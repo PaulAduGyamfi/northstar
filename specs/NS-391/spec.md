@@ -188,11 +188,51 @@ Cut in two PRs:
   - `prepareOraclePackage` (`packages/pipeline`, plain code over ports): with Paul's contact and
     the job's tailored PDF stored, it builds the package and files it in the producer's round
     (`fileRound`); otherwise `package.needs_human` with `no_contact` or `no_resume_file`.
-- **4b. Routing and wording.**
-  - `preparableKind` answers `oracle` for a job with no ATS source whose source
-    `oracleTenantOf` reads (never `generic`), and the job pipeline builds it on the `pipeline`
-    pool (no browser: nothing is read).
-  - To approve names the site and says "Signs the statement with your name: <name>".
+- **4b. Routing and wording**, cut in two again (agent ns-391-routing, 2026-12-10), since 3d
+  isn't merged: routing Oracle jobs before it would fill To approve with packages Paul can't
+  approve, or, with the hold lifted, approvals that end as `OracleNotBuilt` letters.
+  - **4b-1 (now, nothing routed):**
+    - `keyForOracleQuestion` (`packages/pipeline`): the `KeyForQuestion` rule 3d binds. It uses
+      the general filler's own label reading for a setting: not negated or disguised,
+      `answerFactual` from a stored setting, every word known, a plain Yes or No, and only
+      `oracleSettingAllowed`.
+    - The tick list for an Oracle package offers only `oracleSettingAllowed` settings and no
+      banked answer (`readGenericTickContext`'s `oracle`).
+    - To approve's view of the package carries `oracle.signature` and words it:
+      "The last page asks you to sign the company's statement with your name." and "Approving
+      lets Northstar sign it as: <name>" (or that Northstar stops before it, for none). The
+      `missingPackages` hold stays.
+  - **4b-2 (on the same branch; the PR waits for 3d, orchestrator 2026-12-10):**
+    - `preparableKind` answers `oracle` for a job with no ATS source whose source
+      `oracleTenantOf` reads (never `generic`), and the job pipeline builds it on the `pipeline`
+      pool (no browser: nothing is read). Built through `prepareApplication`, the package step
+      the worker binds, so no workflow change and no `patched`.
+    - Address keys: `{ source: "address", field }` over `PostalAddress`'s parts. The producer
+      lists each part Paul gave and stops at `no_address` without one; the Gate resolves a part
+      from `profile_address` exactly, only on an Oracle package, no tick; To approve names each
+      part, never its value.
+    - Once 3d is on main (#905): `oracleQuestionRule` is bound as `oracleStepsPorts`' fifth
+      argument, and To approve says the run ends with a check of the site (no confirmation page
+      is recorded yet). 3d lifted `OracleNotBuilt` itself once its port is bound.
+    - The address boxes turned out to be comboboxes the run has no action for (country, ZIP,
+      city, state, county; only Address Line 1 and 2 are typed). So the hold stays, and the daily
+      queue leaves Oracle jobs out (`ORACLE_FORMS_READY = false`) so none spends a slot it can't
+      finish; Paul can still prepare one himself. Decided without Paul, under his "yes to
+      everything" (2026-12-10).
+  - **4c (done):** a `choose` action in `planOracleSection` and `createOracleSite` (type, the one
+    exact row through `oracleChooseRow`, read back with `oracleComboOf`), the section read again
+    after the country changes which boxes show (at most 3 passes), the address keys mapped to the
+    recorded names, the phone code row (`phoneCodeRow`) and the phone read back by its digits,
+    "Preferred Full Name" from the signature, Paul's saved tiles passed untouched, then
+    `ORACLE_FORMS_READY` and the `missingPackages` hold lifted together. Decided without Paul,
+    under his "yes to everything" (2026-12-10): saved tiles pass; the phone is typed as stored,
+    so whether a `+1` typed into the phone box duplicates the chosen code is for his first run.
+    The security review found the card showed the e-signature only behind "Show the answers", so
+    since this slice `GET /approvals`' `site` carries it and the card says it without a click,
+    with what else the run fills (preferred name, phone code, what he saved on the site).
 
-Done when: an Oracle job's package waits in To approve with the signature shown, no policy can
-approve it, and an approved one sends nothing (`OracleNotBuilt`) until 3d.
+Done when (4b): an Oracle job Paul prepares himself files a package that waits in To approve
+with the signature shown and a line saying it can't be sent yet; no policy can approve it, the
+daily queue leaves Oracle jobs out, and the hold stays until 4c. Done when (4c): an Oracle job is
+queued, its approved package fills every recorded section (address boxes included) and presses
+Submit once, ending as Paul's check of the site.

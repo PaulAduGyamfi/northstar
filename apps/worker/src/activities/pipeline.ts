@@ -250,6 +250,12 @@ export function packageStep(
   filedAs: "filed" | "generic_filed",
 ): PackageStep {
   switch (prepared.kind) {
+    // An earlier run filed this round before a crash (NS-374 finding 4): start it like a new one,
+    // named by the stored round's own kind, never this run's producer.
+    case "resumed":
+      return prepared.packageKind === "generic"
+        ? { kind: "generic_filed", packageSha256: prepared.packageSha256 }
+        : { kind: "filed", packageSha256: prepared.packageSha256 };
     case "filed":
       return filedAs === "filed"
         ? { kind: "filed", packageSha256: prepared.packageSha256 }
@@ -263,6 +269,10 @@ export function packageStep(
       return { kind: "stopped", reasonCode: refusalCode(prepared.kind, prepared.reason) };
     case "generic":
       return { kind: "generic" };
+    // `prepareApplication` builds an Oracle package itself (NS-391 slice 4b): reaching here means
+    // `preparePackage` was bound alone, a bug in the wiring, so the run stops visibly.
+    case "oracle":
+      return { kind: "stopped", reasonCode: "oracle_not_prepared" };
     // The apply host's breaker held the read back: the attempt fails and is retried later (the
     // workflow's retry policy), then becomes a dead letter.
     case "held":

@@ -11,8 +11,16 @@ import type { PostingDetail } from "./types.js";
 
 // The details answered no description we can use: a non-200, a shape we don't know, or no text.
 // The poll saves the posting without a description; the message is plain words, never the body.
+// `status` is the HTTP status when the posting answered with one (#794 item 30's backfill tells a
+// posting that is gone from an ATS that is failing); null when the reader gives none (Workday's).
 export class DetailUnavailable extends Error {
   override name = "DetailUnavailable";
+  constructor(
+    message: string,
+    readonly status: number | null = null,
+  ) {
+    super(message);
+  }
 }
 
 // The job ad's text sections, as SmartRecruiters' public posting API gives them (HTML).
@@ -35,9 +43,17 @@ export async function readPostingDetail(
   switch (ref.kind) {
     case "workday": {
       // The reader `jobs add` uses for a Workday link, on the job path the listing gave.
-      const x = await workday({ ...deps, now: () => now }, { ...ref, postingId: "" });
+      let status: number | null = null;
+      const x = await workday({ ...deps, now: () => now }, { ...ref, postingId: "" }, (s) => {
+        status = s;
+      });
       const text = x?.fields.description?.trim();
-      if (!text) throw new DetailUnavailable("the Workday posting had no description");
+      if (!text) {
+        // A non-200 carries its status, so a caller can tell a failing site from a gone posting.
+        throw status === null || status === 200
+          ? new DetailUnavailable("the Workday posting had no description")
+          : new DetailUnavailable(`the Workday posting answered ${status}`, status);
+      }
       return text;
     }
     case "smartrecruiters": {
@@ -46,7 +62,7 @@ export async function readPostingDetail(
       )}/postings/${encodeURIComponent(ref.id)}`;
       const res = await safeFetch(deps, url);
       if (res.status !== 200) {
-        throw new DetailUnavailable(`the posting answered ${res.status}`);
+        throw new DetailUnavailable(`the posting answered ${res.status}`, res.status);
       }
       const parsed = SrDetail.safeParse(safeJson(res.body));
       if (!parsed.success) {

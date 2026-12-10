@@ -15,7 +15,12 @@ const now = "2026-11-25T12:00:00.000Z";
 
 afterEach(() => vi.unstubAllGlobals());
 
-async function page(status: string, progress: unknown, items: unknown[] = []) {
+async function page(
+  status: string,
+  progress: unknown,
+  items: unknown[] = [],
+  settings?: { field: string; reason: string }[],
+) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
@@ -48,6 +53,7 @@ async function page(status: string, progress: unknown, items: unknown[] = []) {
                 draft: { requestId: id, text: "I build tools that help teams work together." },
               },
             ],
+            ...(settings ? { settings } : {}),
           });
         case "/handoffs":
           return Response.json({ items });
@@ -73,6 +79,15 @@ it("shows fixes for missing details and required fields on the same application"
   expect(html).not.toContain(`href="${postingUrl}"`);
 });
 
+// Robustness pass 2026-12-10 (#794): a question Northstar can't fix now has a way out.
+it("offers the job's posting, the resume and I applied when a question can't be fixed here", async () => {
+  const html = await page("queued", { step: "needs_you", needs: { not_a_choice: 1 } });
+  expect(html).toContain("Or apply on the job site yourself");
+  expect(html).toContain(`href="${postingUrl}"`);
+  expect(html).toContain("Download your resume for this job");
+  expect(html).toContain("I applied");
+});
+
 it("shows only this application's handoff and asks the user to check an uncertain send", async () => {
   const item = {
     handoffId: id,
@@ -93,4 +108,34 @@ it("shows only this application's handoff and asks the user to check an uncertai
   expect(html).toContain("I gave up");
   expect(html).not.toContain("Pre-fill");
   expect(html).not.toContain("other.example.com");
+});
+
+// #794: a required choice question nothing stored answers gets the same way out.
+it("offers the job site for a choice question nothing stored answers", async () => {
+  const html = await page("queued", { step: "needs_you", needs: { no_choice_answer: 1 } });
+  expect([
+    html.includes("Or apply on the job site yourself"),
+    html.includes(`href="${postingUrl}"`),
+  ]).toEqual([true, true]);
+});
+
+it("names each factual answer the form waits on and links to it in Settings", async () => {
+  const html = await page(
+    "queued",
+    { step: "needs_you", needs: { no_setting: 1, no_qualifier: 1 } },
+    [],
+    [
+      { field: "willing_to_relocate", reason: "no_setting" },
+      { field: "work_authorization", reason: "no_qualifier" },
+      { field: "a_key_from_later", reason: "no_setting" },
+    ],
+  );
+  expect([
+    html.includes('href="/settings/answers#answer-willing_to_relocate-question"'),
+    html.includes("Would you move for the right job?"),
+    html.includes('href="/settings/answers#answer-work_authorization-question"'),
+    html.includes("Add one for the country, skill or company this form names."),
+    html.includes("a_key_from_later"),
+    html.includes(`href="${postingUrl}"`),
+  ]).toEqual([true, true, true, true, false, false]);
 });

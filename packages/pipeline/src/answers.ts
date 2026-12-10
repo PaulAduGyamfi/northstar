@@ -105,13 +105,21 @@ export async function draftMissingAnswers(
   const keys = await ports.keys();
   // One draft per application and question, ever: a rejected or withdrawn one means Paul answers
   // it himself. And none while an open draft elsewhere already answers the question.
+  // A field answer's id (`field-…`) names a form field, not a question: another application's
+  // field of the same name is another question, so only this application's count (NS-374 item 10).
   const taken = new Set(
-    keys.filter((k) => k.applicationId === input.applicationId || k.open).map((k) => k.canonicalId),
+    keys
+      .filter(
+        (k) =>
+          k.applicationId === input.applicationId ||
+          (k.open && !k.canonicalId.startsWith("field-")),
+      )
+      .map((k) => k.canonicalId),
   );
   let evidence: Awaited<ReturnType<AnswerDrafterPorts["evidence"]>> | null = null;
   let calls = 0;
   for (const q of input.questions) {
-    const kind = narrativeKindOf(q.canonicalId);
+    const kind = q.thisApplication === true ? "this_application" : narrativeKindOf(q.canonicalId);
     if (kind === null) continue;
     const answerId = answerIdFor(input.applicationId, q.canonicalId);
     if (taken.has(q.canonicalId)) {
@@ -178,6 +186,8 @@ export async function draftMissingAnswers(
         fieldName: q.fieldName,
         canonicalId: q.canonicalId,
         kind,
+        // The employer's question, stored for Paul to read in To approve (NS-374 item 10).
+        ...(q.thisApplication === true ? { question: q.question } : {}),
         shortText: answerText(result.draft),
         longText: null,
         confidence: q.confidence,

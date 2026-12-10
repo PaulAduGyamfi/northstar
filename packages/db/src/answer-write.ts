@@ -3,7 +3,13 @@ import { type CandidateId, err, ok, type Result } from "@northstar/domain";
 import { and, count, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { answerDraft } from "./answer-draft-schema.js";
-import { type BankKind, bankAnswer, bankAnswerCitation, bankAnswerUse } from "./answer-schema.js";
+import {
+  type BankKind,
+  bankAnswer,
+  bankAnswerCitation,
+  bankAnswerUse,
+  type DraftKind,
+} from "./answer-schema.js";
 import { type VerifyError, verifyApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { domainEvent } from "./schema.js";
@@ -21,15 +27,24 @@ export type AnswerContent = { canonicalId: string; shortText: string; longText: 
 // it is for, as JSON so no two contents share a hash. The caller hashes the same when it asks
 // the Gate (kind `answer`), so an approval can't be stored under another kind or application.
 export function answerContentSha256(
-  content: AnswerContent & { kind: BankKind; applicationId: string },
+  content: AnswerContent & {
+    kind: DraftKind;
+    applicationId: string;
+    // The employer's question, for a `this_application` answer only (NS-374 item 10): covered by
+    // the hash so Paul approves the answer to the question he was shown. Left out of every other
+    // kind's hash, so stored hashes don't change.
+    question?: string | null;
+  },
 ): string {
-  const json = JSON.stringify([
+  const parts: unknown[] = [
     content.canonicalId,
     content.kind,
     content.shortText,
     content.longText,
     content.applicationId,
-  ]);
+  ];
+  if (content.kind === "this_application") parts.push(content.question ?? null);
+  const json = JSON.stringify(parts);
   return createHash("sha256").update(json).digest("hex");
 }
 

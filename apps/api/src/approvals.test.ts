@@ -98,7 +98,7 @@ beforeEach(async () => {
       return { ok: false, error: { kind: "NotPending" } };
     },
     // NS-203 slice 6: R1's answer is for Globex; an edit of R1 files R2.
-    answerContext: async () => ({ company: "Globex", maxLength: 40 }),
+    answerContext: async () => ({ company: "Globex", maxLength: 40, reused: true }),
     editAnswer: async (input) => {
       calls.push(["editAnswer", input]);
       return input.requestId === R1
@@ -132,6 +132,7 @@ beforeEach(async () => {
         : { ok: false, error: { kind: "NotPending" } };
     },
     extraFiles: async () => [],
+    offeredByHand: async () => [],
     editPackage: async (input) => {
       calls.push(["editPackage", input]);
       if (input.requestId === R1) {
@@ -177,6 +178,7 @@ beforeEach(async () => {
           tickableLater: (id) => ports.tickableLater(id),
           tickLater: (input) => ports.tickLater(input),
           extraFiles: (ids) => ports.extraFiles(ids),
+          offeredByHand: (ids) => ports.offeredByHand(ids),
         },
         Date.now,
         lettersRead,
@@ -263,10 +265,12 @@ describe("GET /approvals", () => {
   it("names an any-career-site application's site and account step on its card (NS-336)", async () => {
     const long = `careers.globex.com.${"a".repeat(220)}.example`;
     ports.sites = async (ids) =>
-      ids.includes(R1) ? [{ requestId: R1, host: long, account: "create" as const }] : [];
+      ids.includes(R1)
+        ? [{ requestId: R1, host: long, account: "create" as const, oracle: null }]
+        : [];
     const item = JSON.parse((await get("/approvals")).body).items[0];
     // Whole, never cut: the end of a host says who owns the site.
-    expect(item.site).toEqual({ host: long, account: "create" });
+    expect(item.site).toEqual({ host: long, account: "create", oracle: null });
   });
 
   it("fails the queue rather than show an any-career-site card without its site", async () => {
@@ -584,6 +588,15 @@ describe("POST /approvals/edit-answer (NS-203 slice 6)", () => {
     ]);
   });
 
+  it("lets an answer for one application's own question name its company (NS-374 item 10)", async () => {
+    ports.answerContext = async () => ({ company: "Globex", maxLength: 40, reused: false });
+    const res = await post("/approvals/edit-answer", { requestId: R1, text: "I love Globex." });
+    expect([res.status, calls]).toEqual([
+      200,
+      [["editAnswer", { requestId: R1, text: "I love Globex." }]],
+    ]);
+  });
+
   it("answers 409 not_pending for an answer that no longer waits", async () => {
     const res = await post("/approvals/edit-answer", { requestId: D1, text: "I built it." });
     expect([res.status, JSON.parse(res.body).error]).toEqual([409, "not_pending"]);
@@ -617,6 +630,7 @@ describe("any-career-site packages in the queue (NS-336)", () => {
       { label: null, required: true, fill: { from: "resume" as const } },
     ],
     laterPages: [{ fill: { from: "contact" as const, field: "email" as const }, maxUses: 2 }],
+    oracle: { signature: "Test Person" },
   };
 
   it("shows a waiting generic package field by field, with labels cleaned, and 404 for none", async () => {
@@ -639,6 +653,7 @@ describe("any-career-site packages in the queue (NS-336)", () => {
           { label: null, required: true, fill: { from: "resume" } },
         ],
         laterPages: [{ fill: { from: "contact", field: "email" }, maxUses: 2 }],
+        oracle: { signature: "Test Person" },
       },
       404,
     ]);
@@ -787,6 +802,36 @@ describe("any-career-site packages in the queue (NS-336)", () => {
     expect(JSON.parse(res.body).outcomes[0].outcome).toBe("approved");
   });
 
+  it("marks a package whose application was offered the by-hand exit, and no other (#794)", async () => {
+    ports.offeredByHand = async (ids) => ids.filter((id) => id === R1);
+    const items = JSON.parse((await get("/approvals")).body).items as Record<string, unknown>[];
+    expect(
+      items.filter((i) => "byHandOffered" in i).map((i) => [i.requestId, i.byHandOffered]),
+    ).toEqual([[R1, true]]);
+  });
+
+  it("never approves a package whose application was offered the by-hand exit in a batch (#794)", async () => {
+    ports.offeredByHand = async (ids) => ids.filter((id) => id === R2);
+    const res = await post("/approvals/decide", { requestIds: [R1, R2], decision: "approve" });
+    expect(JSON.parse(res.body).outcomes[0]).toEqual({
+      requestId: R2,
+      outcome: "approve_alone_by_hand",
+    });
+  });
+
+  it("approves a package whose application was offered the by-hand exit on its own card (#794)", async () => {
+    ports.offeredByHand = async () => [R1];
+    const res = await post("/approvals/decide", { requestIds: [R1], decision: "approve" });
+    expect(JSON.parse(res.body).outcomes[0].outcome).toBe("approved");
+  });
+
+  it("fails the queue when it can't tell which applications were offered the by-hand exit (#794)", async () => {
+    ports.offeredByHand = async () => {
+      throw new Error("db down");
+    };
+    expect((await get("/approvals")).status).toBe(503);
+  });
+
   it("fails the queue when it can't tell which packages send files Paul added (#794 item 11)", async () => {
     ports.extraFiles = async () => {
       throw new Error("db down");
@@ -843,7 +888,9 @@ describe("any-career-site packages in the queue (NS-336)", () => {
 
   it("approves an any-career-site application only on its own, never in a batch", async () => {
     ports.sites = async (ids) =>
-      ids.includes(R2) ? [{ requestId: R2, host: "careers.example.com", account: null }] : [];
+      ids.includes(R2)
+        ? [{ requestId: R2, host: "careers.example.com", account: null, oracle: null }]
+        : [];
     const batch = await post("/approvals/decide", { requestIds: [R1, R2], decision: "approve" });
     const outcomes = (
       JSON.parse(batch.body) as { outcomes: { requestId: string; outcome: string }[] }
@@ -866,7 +913,7 @@ describe("any-career-site packages in the queue (NS-336)", () => {
   });
 
   it("never approves one whose site can't be shown, even on its own", async () => {
-    ports.sites = async () => [{ requestId: R1, host: null, account: null }];
+    ports.sites = async () => [{ requestId: R1, host: null, account: null, oracle: null }];
     const res = await post("/approvals/decide", { requestIds: [R1], decision: "approve" });
     expect([JSON.parse(res.body).outcomes, calls]).toEqual([
       [{ requestId: R1, outcome: "missing_package" }],
@@ -977,6 +1024,21 @@ describe("an answer draft in the queue (NS-281 slice 3b)", () => {
       storyCount: 0,
       atomCount: 0,
       writtenByYou: true,
+    });
+  });
+
+  it("shows the employer's own question for an answer for this application only (NS-374 item 10)", async () => {
+    ports.readAnswer = async () => ({
+      ...STORED,
+      canonicalId: "field-0123456789abcdef",
+      kind: "this_application",
+      // A hidden right-to-left mark the page must never show.
+      question: "What would you change\u200f about our onboarding?",
+    });
+    const res = await get(`/approvals/answer?requestId=${R1}`);
+    expect(JSON.parse(res.body)).toMatchObject({
+      question: "What would you change about our onboarding?",
+      kind: "this_application",
     });
   });
 
@@ -1092,7 +1154,9 @@ describe("POST /approvals/approve", () => {
   });
 
   it("sends an application for a site's own form to To approve, which names the site, deciding nothing", async () => {
-    ports.sites = async () => [{ requestId: R1, host: "careers.example.com", account: null }];
+    ports.sites = async () => [
+      { requestId: R1, host: "careers.example.com", account: null, oracle: null },
+    ];
     const res = await post("/approvals/approve", { requestId: R1 });
     expect([res.status, JSON.parse(res.body).error, decides().length]).toEqual([
       409,
@@ -1123,6 +1187,16 @@ describe("POST /approvals/approve", () => {
 
   it("sends a package with files Paul added to To approve, which names them, deciding nothing (#794 item 11)", async () => {
     ports.extraFiles = async () => [{ requestId: R1, labels: ["Transcript"] }];
+    const res = await post("/approvals/approve", { requestId: R1 });
+    expect([res.status, JSON.parse(res.body).error, decides().length]).toEqual([
+      409,
+      "approve_in_queue",
+      0,
+    ]);
+  });
+
+  it("sends a package whose application was offered the by-hand exit to To approve, deciding nothing (#794)", async () => {
+    ports.offeredByHand = async () => [R1];
     const res = await post("/approvals/approve", { requestId: R1 });
     expect([res.status, JSON.parse(res.body).error, decides().length]).toEqual([
       409,

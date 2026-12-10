@@ -262,18 +262,14 @@ export async function missingPackages(
         ),
         // A general filler package has its own Queue view since NS-336, and since NS-322 the card
         // words any account step as ADR-0039 item 1 asks, so one with an account is shown too.
-        // An Oracle site's package (NS-391 slice 4) signs the employer's statement in Paul's name:
-        // until the card says so (slice 4b), it counts as one he can't see, so it can't be approved.
+        // An Oracle site's package (NS-391 slice 4) signs the employer's statement in Paul's name,
+        // which its card says (slice 4b-1), and since slice 4c a run fills its address boxes, so it
+        // is approved like any other generic package, on its own card.
         notExists(
           db
             .select({ one: genericApplicationPackage.id })
             .from(genericApplicationPackage)
-            .where(
-              and(
-                eq(genericApplicationPackage.requestId, approvalRequest.id),
-                sql`not (${genericApplicationPackage.package} ? 'oracle')`,
-              ),
-            ),
+            .where(eq(genericApplicationPackage.requestId, approvalRequest.id)),
         ),
       ),
     );

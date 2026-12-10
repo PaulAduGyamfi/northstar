@@ -394,3 +394,17 @@ describe("packagesWithExtraFiles", () => {
     ]);
   });
 });
+
+describe("extra uploads on a general filler's page (NS-374 item 10)", () => {
+  it("offers none from a stored generic page, and takes none", async () => {
+    await saveJobForm(db, {
+      candidateId,
+      jobId,
+      ats: "generic",
+      questions: FORM.map((q) => ({ ...q, genericKind: q.kind, maxLength: null })),
+    });
+    const view = await readApplicationFileView(db, candidateId, applicationId);
+    const refused = await add("question_7", "transcript");
+    expect([view?.fields, refused]).toEqual([[], { ok: false, reason: "no_such_field" }]);
+  });
+});

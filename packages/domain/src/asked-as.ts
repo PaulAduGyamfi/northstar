@@ -1,0 +1,10 @@
+// The employer's question as an answer to it for one application is stored and compared again
+// (NS-374 item 10): the label trimmed and cut to 1,000 characters (answer_draft.question's bound).
+// Here so the producers and the Gate read a label the same way.
+export function askedAs(label: string): string {
+  // Whole code points, so a cut never leaves half a character (the stored question must equal it),
+  // and at most 1,000 UTF-16 units, which is what the filing's own check counts.
+  const points = Array.from(label.trim()).slice(0, 1000);
+  while (points.join("").length > 1000) points.pop();
+  return points.join("").trim();
+}

@@ -12,6 +12,7 @@ import {
   readAnswerDraft,
   readAnswerDraftKeys,
   readApprovedAnswerDrafts,
+  readFieldAnswers,
   reviewApplicationAnswer,
 } from "./answer-draft-write.js";
 import { bankAnswer } from "./answer-schema.js";
@@ -23,12 +24,14 @@ import {
   requestApproval,
   requestTypedAnswer,
   setApprovalPolicies,
+  undoDecision,
   withdrawApproval,
 } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { readPipelineWork } from "./pipeline-state-read.js";
 import { experienceAtom, profileSource } from "./profile-schema.js";
 import { readApprovalsToNotify } from "./push-approval-write.js";
+import * as schema from "./schema.js";
 import { domainEvent } from "./schema.js";
 import { createTestDb, seedApplication, setGateClock, sqlState } from "./test/pglite.js";
 
@@ -270,6 +273,7 @@ describe("banking a rule's approval (NS-365 review)", () => {
     await later();
     const [approved] = await readApprovedAnswerDrafts(db, candidateId);
     if (!approved) throw new Error("policy approval not effective");
+    if (input.kind === "this_application") throw new Error("a bank kind is needed here");
     const base = {
       candidateId,
       answerId: input.answerId,
@@ -961,5 +965,212 @@ describe("editAnswerDraft (NS-203 slice 6)", () => {
       text: EDITED,
     });
     expect(edited.ok ? null : edited.error).toEqual({ kind: "NotFound" });
+  });
+});
+
+describe("answers for this application only (NS-374 item 10)", () => {
+  const QUESTION = "What would you change about our onboarding flow?";
+  const FIELD_ID = "field-0123456789abcdef";
+  const forThisApplication = (over: Partial<AnswerDraftInput> = {}) =>
+    draft({ kind: "this_application", canonicalId: FIELD_ID, question: QUESTION, ...over });
+
+  it("stores the employer's question with the draft", async () => {
+    const filed = await fileAnswerDraft(db, forThisApplication());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const stored = await readAnswerDraft(db, candidateId, filed.value.requestId);
+    expect([stored?.kind, stored?.question, stored?.canonicalId]).toEqual([
+      "this_application",
+      QUESTION,
+      FIELD_ID,
+    ]);
+  });
+
+  it("refuses a this-application draft without its question", async () => {
+    const filed = await fileAnswerDraft(db, forThisApplication({ question: null }));
+    expect(filed.ok ? "filed" : filed.error).toEqual({
+      kind: "InvalidRequest",
+      fields: ["question"],
+    });
+  });
+
+  it("refuses a this-application draft under a catalog question's id", async () => {
+    const filed = await fileAnswerDraft(
+      db,
+      forThisApplication({ canonicalId: "why-this-company" }),
+    );
+    expect(filed.ok ? "filed" : filed.error).toEqual({
+      kind: "InvalidRequest",
+      fields: ["canonicalId"],
+    });
+  });
+
+  it("refuses a question on a bankable draft", async () => {
+    const filed = await fileAnswerDraft(db, draft({ question: QUESTION }));
+    expect(filed.ok ? "filed" : filed.error).toEqual({
+      kind: "InvalidRequest",
+      fields: ["question"],
+    });
+  });
+
+  it("refuses the shape in the database too, whatever the code says", async () => {
+    const refused = await sqlState(
+      db.insert(answerDraft).values({
+        candidateId,
+        requestId: "00000000-0000-4000-8000-00000000f001",
+        answerId: "00000000-0000-4000-8000-00000000f002",
+        applicationId,
+        fieldName: "question_101",
+        canonicalId: "why-this-company",
+        kind: "this_application",
+        question: QUESTION,
+        shortText: "x",
+        longText: null,
+        confidence: 0.5,
+        storyIds: [],
+        atomIds: [],
+        contentSha256: "a".repeat(64),
+      }),
+    );
+    expect(refused).toBe(CHECK_VIOLATION);
+  });
+
+  it("covers the question in the Gate's hash, and leaves other kinds' hashes as they were", () => {
+    const base = {
+      canonicalId: FIELD_ID,
+      kind: "this_application" as const,
+      shortText: "x",
+      longText: null,
+      applicationId,
+    };
+    const bank = { ...base, canonicalId: "why-this-company", kind: "company_specific" as const };
+    expect([
+      answerContentSha256({ ...base, question: "A?" }) ===
+        answerContentSha256({ ...base, question: "B?" }),
+      answerContentSha256({ ...bank, question: "ignored" }) === answerContentSha256(bank),
+    ]).toEqual([false, true]);
+  });
+
+  it("is never approved by a rule, even a grounded one", async () => {
+    await answerRule();
+    const input = await groundedInput();
+    const filed = await fileAnswerDraft(db, {
+      ...input,
+      kind: "this_application",
+      canonicalId: FIELD_ID,
+      question: QUESTION,
+    });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect(await policyApproved(filed.value.requestId)).toBe(false);
+  });
+
+  it("is never banked once approved", async () => {
+    const filed = await fileAnswerDraft(db, forThisApplication());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const decisionId = await approve(filed.value.requestId);
+    await later();
+    const banked = await bankApprovedAnswer(db, {
+      candidateId,
+      requestId: filed.value.requestId,
+      decisionId,
+    });
+    expect([
+      await readApprovedAnswerDrafts(db, candidateId),
+      banked.ok ? "banked" : banked.error,
+    ]).toEqual([[], { kind: "NotBankable" }]);
+  });
+
+  it("is given to its own application's package once approved past the undo window", async () => {
+    const filed = await fileAnswerDraft(db, forThisApplication());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await approve(filed.value.requestId);
+    const during = await readFieldAnswers(db, candidateId, applicationId);
+    await later();
+    const after = await readFieldAnswers(db, candidateId, applicationId);
+    expect([during, after.map((a) => [a.fieldName, a.question])]).toEqual([
+      [],
+      [["question_101", QUESTION]],
+    ]);
+  });
+
+  it("is never given to another application", async () => {
+    // A second application of the same candidate, on another job.
+    const [j] = await db
+      .insert(schema.job)
+      .values({ candidateId, title: null, url: "https://jobs.example.com/second", status: "draft" })
+      .returning({ id: schema.job.id });
+    const [other] = await db
+      .insert(schema.application)
+      .values({ candidateId, jobId: j?.id ?? "", status: "queued" })
+      .returning({ id: schema.application.id });
+    const filed = await fileAnswerDraft(db, forThisApplication());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await approve(filed.value.requestId);
+    await later();
+    expect(await readFieldAnswers(db, candidateId, other?.id ?? "")).toEqual([]);
+  });
+
+  it("refuses a rule's approval of one in the database too, even a grounded one", async () => {
+    const input = await groundedInput();
+    const filed = await fileAnswerDraft(db, {
+      ...input,
+      kind: "this_application",
+      canonicalId: FIELD_ID,
+      question: QUESTION,
+    });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect(await directPolicyDecision(filed.value.requestId)).toBe(CHECK_VIOLATION);
+  });
+
+  it("gives nothing for an approval Paul undid", async () => {
+    const filed = await fileAnswerDraft(db, forThisApplication());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const decisionId = await approve(filed.value.requestId);
+    const undone = await undoDecision(db, { candidateId, decisionId });
+    if (!undone.ok) throw new Error(undone.error.kind);
+    await later();
+    expect(await readFieldAnswers(db, candidateId, applicationId)).toEqual([]);
+  });
+
+  it("gives nothing for one Paul withdrew", async () => {
+    const filed = await fileAnswerDraft(db, forThisApplication());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const withdrawn = await withdrawApproval(db, {
+      candidateId,
+      requestId: filed.value.requestId,
+      by: "user",
+    });
+    if (!withdrawn.ok) throw new Error(withdrawn.error.kind);
+    await later();
+    expect(await readFieldAnswers(db, candidateId, applicationId)).toEqual([]);
+  });
+
+  it("keeps the job's question when Paul edits the answer, and gives his words once approved", async () => {
+    const filed = await fileAnswerDraft(db, forThisApplication());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const edited = await editAnswerDraft(db, {
+      candidateId,
+      requestId: filed.value.requestId,
+      text: "I would add a short first-week checklist.",
+    });
+    if (!edited.ok) throw new Error(edited.error.kind);
+    await approve(edited.value.requestId);
+    await later();
+    expect(
+      (await readFieldAnswers(db, candidateId, applicationId)).map((a) => [a.question, a.text]),
+    ).toEqual([[QUESTION, "I would add a short first-week checklist."]]);
+  });
+
+  it("gives nothing for one Paul turned down", async () => {
+    const filed = await fileAnswerDraft(db, forThisApplication());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [filed.value.requestId],
+      decision: "reject",
+      reason: "not this",
+    });
+    if (!decided.ok) throw new Error(decided.error.kind);
+    await later();
+    expect(await readFieldAnswers(db, candidateId, applicationId)).toEqual([]);
   });
 });

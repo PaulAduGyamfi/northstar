@@ -3,6 +3,7 @@ import {
   fillWords,
   GenericPackageBody,
   genericLines,
+  signatureLines,
   siteLines,
   TickableBody,
   tickBody,
@@ -28,6 +29,7 @@ const body: GenericPackageBody = {
     { fill: { from: "contact", field: "email" }, maxUses: 1 },
     { fill: { from: "value", value: "I like what you build." }, maxUses: 3 },
   ],
+  oracle: null,
 };
 
 describe("genericLines", () => {
@@ -99,6 +101,60 @@ describe("fillWords", () => {
   });
 });
 
+describe("an address part (NS-391 slice 4b)", () => {
+  it("is named, never shown", () => {
+    expect([
+      fillWords({ from: "address", field: "addressLine1" }),
+      fillWords({ from: "address", field: "postalCode" }),
+    ]).toEqual(["your street address", "your ZIP code"]);
+  });
+});
+
+describe("the Oracle e-signature (NS-391 slices 4b and 4c)", () => {
+  it("says the last page signs the company's statement with the name Northstar types, and what else the run fills", () => {
+    expect(
+      genericLines({
+        ...body,
+        fields: [],
+        laterPages: [],
+        oracle: { signature: "Test Person" },
+      }).slice(2),
+    ).toEqual([
+      "The last page asks you to sign the company's statement with your name.",
+      "Approving lets Northstar sign it as: Test Person",
+      "It also gives that name as your preferred name.",
+      "It picks your phone's country code from your phone number or your country.",
+      "Anything you saved on this site before goes with it, unchanged.",
+      "After it sends the form, Northstar asks you to check on the site that it went through.",
+      "It fills nothing on the form's first page.",
+    ]);
+  });
+
+  it("shows the signature on the card itself, so Paul reads it before Approve", () => {
+    expect(
+      siteLines({
+        host: "acme.fa.us2.oraclecloud.com",
+        account: null,
+        oracle: { signature: "Test Person" },
+      }),
+    ).toContain("Approving lets Northstar sign it as: Test Person");
+  });
+
+  it("says Northstar stops before the signature when it has no name to give", () => {
+    expect(signatureLines({ signature: null })).toEqual([
+      "The last page asks you to sign the company's statement with your name.",
+      "Northstar stops before that page, so you sign it yourself.",
+      "It picks your phone's country code from your phone number or your country.",
+      "Anything you saved on this site before goes with it, unchanged.",
+      "After it sends the form, Northstar asks you to check on the site that it went through.",
+    ]);
+  });
+
+  it("says nothing about a signature for any other package", () => {
+    expect(signatureLines(null)).toEqual([]);
+  });
+});
+
 describe("GenericPackageBody", () => {
   it("refuses an answer that carries a contact value the API never sends", () => {
     const withValue = {
@@ -106,6 +162,7 @@ describe("GenericPackageBody", () => {
       account: null,
       fields: [{ label: "Email", required: true, fill: { from: "contact", field: "address" } }],
       laterPages: [],
+      oracle: null,
     };
     expect(GenericPackageBody.safeParse(withValue).success).toBe(false);
   });

@@ -247,10 +247,14 @@ describe("feedLine: sourcing and scoring", () => {
       "You started watching a company's job list",
     ]);
     expect(feedLine(ev("source.quarantined", { ats: "workable", failures: 5 }))).toBe(
-      "Stopped checking a company's job list after 5 tries that didn't work",
+      "Now checking a company's job list only once a day or less after 5 tries that didn't work",
     );
     expect(feedLine(ev("source.retried", { ats: "lever" }, { actor: "user" }))).toBe(
       "You started checking a company's job list again",
+    );
+    // A quarantined board's own probe worked (NS-374 item 33).
+    expect(feedLine(ev("source.retried", { ats: "lever" }, { actor: "system" }))).toBe(
+      "Northstar started checking a company's job list again",
     );
     expect(feedLine(ev("source.unwatched", { ats: "lever" }, { actor: "user" }))).toBe(
       "You stopped watching a company's job list",
@@ -384,6 +388,18 @@ describe("feedLine: applications and approvals", () => {
         ),
       ),
     ).toBe("You asked Northstar to prepare an application again");
+  });
+
+  it("says a round sent back because Paul's details changed will be prepared again (NS-374)", () => {
+    expect(
+      feedLine(
+        ev(
+          "application.queued",
+          { from: "package_ready", to: "queued", reasonCode: "inputs_changed" },
+          { actor: "system" },
+        ),
+      ),
+    ).toBe("Your details changed while Northstar worked: it will prepare the application again");
   });
 
   it("says an email moved an application, by itself or after Paul confirmed (NS-321)", () => {

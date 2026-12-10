@@ -11,6 +11,7 @@ import {
   missingPackages,
   missingReplyDrafts,
   otherDomainReplies,
+  packagesOfferedByHand,
   packagesWithCoverLetter,
   packagesWithExtraFiles,
   readAnswerDraft,
@@ -25,7 +26,12 @@ import {
   tickGenericLaterValues,
   undoDecision,
 } from "@northstar/db";
-import { type CandidateId, type LaterPageValue, valueKeyId } from "@northstar/domain";
+import {
+  type CandidateId,
+  type LaterPageValue,
+  oracleSettingAllowed,
+  valueKeyId,
+} from "@northstar/domain";
 import {
   draftableForApplication,
   type TickableValue,
@@ -68,6 +74,8 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
         : {
             canonicalId: draft.canonicalId,
             kind: draft.kind,
+            // The employer's question, for an answer for this application only (NS-374 item 10).
+            ...(draft.kind === "this_application" ? { question: draft.question } : {}),
             shortText: draft.shortText,
             longText: draft.longText,
             storyCount: draft.storyIds.length,
@@ -83,7 +91,7 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
     answerContext: async (requestId) => {
       const id = await candidateId();
       const draft = await readAnswerDraft(db, id, requestId);
-      if (draft === null) return { company: null, maxLength: null };
+      if (draft === null) return { company: null, maxLength: null, reused: true };
       const inputs = await readPackageInputs(db, id, draft.applicationId);
       // The form's own limit, from the pipeline's reader of the questions it waits on (as typed
       // answers read it); a question no longer listed falls back to the bank's bound.
@@ -92,7 +100,11 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
         applicationId: draft.applicationId,
       });
       const question = questions.find((q) => q.fieldName === draft.fieldName);
-      return { company: inputs?.companyName ?? null, maxLength: question?.maxLength ?? null };
+      return {
+        company: inputs?.companyName ?? null,
+        maxLength: question?.maxLength ?? null,
+        reused: draft.kind !== "this_application",
+      };
     },
     editAnswer: async (input) =>
       editAnswerDraft(db, { ...input, candidateId: await candidateId() }),
@@ -123,6 +135,7 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
       });
     },
     extraFiles: async (requestIds) => packagesWithExtraFiles(db, await candidateId(), requestIds),
+    offeredByHand: async (requestIds) => packagesOfferedByHand(db, await candidateId(), requestIds),
   };
 
   async function tickableFor(requestId: string) {
@@ -171,8 +184,22 @@ function tickableOf(
       { shortText: b.shortText, longText: b.longText, answerId: b.answerId, version: b.version },
     ]),
   );
+  const settings = tickableLaterValues(
+    context.settings,
+    context.firstPage,
+    context.laterPageValues,
+  );
+  // An Oracle site's sections answer only the settings `oracleSettingAllowed` names (NS-391 slice
+  // 4b) and take no banked answer: the Gate would refuse any other tick, so none is offered.
+  if (context.oracle) {
+    return settings.filter(
+      (t) =>
+        t.value.key.source === "setting" &&
+        oracleSettingAllowed(t.value.key.field, t.value.key.qualifier, context.companyName),
+    );
+  }
   return [
-    ...tickableLaterValues(context.settings, context.firstPage, context.laterPageValues),
+    ...settings,
     ...tickableLaterAnswers(bank, context.companyName, context.firstPage, context.laterPageValues),
   ];
 }

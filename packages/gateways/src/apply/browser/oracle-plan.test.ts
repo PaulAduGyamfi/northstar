@@ -1,7 +1,7 @@
 import type { LaterPageValue, ValueKey } from "@northstar/domain";
 import { describe, expect, it } from "vitest";
 import type { OracleField } from "./oracle-collect.js";
-import { type KeyForQuestion, planOracleSection } from "./oracle-plan.js";
+import { type KeyForQuestion, phoneCodeRow, planOracleSection } from "./oracle-plan.js";
 
 // Planning one Oracle section (NS-391 slice 3c): only approved values, only by the recorded rules.
 // Invented people and questions only.
@@ -74,12 +74,22 @@ describe("planOracleSection", () => {
     ]);
   });
 
-  it("never gives Preferred Full Name a value: it stops before Submit until it has its own mapping", () => {
-    expect(planOracleSection([text(BASIC, "namInformation15")], APPROVED, keyFor)).toEqual({
-      kind: "stop",
-      missing: ["namInformation15"],
-      prefilled: [],
-    });
+  it("types the package's signature into Preferred Full Name, never a value from the list (slice 4c)", () => {
+    const box = { ...text(BASIC, "namInformation15"), label: "Preferred Full Name" };
+    const plan = planOracleSection([box], APPROVED, keyFor);
+    expect(plan.kind === "fill" ? plan.actions : plan).toEqual([
+      { kind: "type", locator: "namInformation15", value: "Ada Example" },
+    ]);
+  });
+
+  it("gives Preferred Full Name nothing under another label, or with no signature", () => {
+    const relabelled = { ...text(BASIC, "namInformation15"), label: "Preferred Name" };
+    const named = { ...text(BASIC, "namInformation15"), label: "Preferred Full Name" };
+    const stop = { kind: "stop", missing: ["namInformation15"], prefilled: [] };
+    expect([
+      planOracleSection([relabelled], APPROVED, keyFor),
+      planOracleSection([named], { ...APPROVED, signature: null }, keyFor),
+    ]).toEqual([stop, stop]);
   });
 
   it("answers an employer question only with the approved setting the canon names", () => {
@@ -188,5 +198,98 @@ describe("planOracleSection", () => {
       missing: ["firstName"],
       prefilled: [],
     });
+  });
+
+  const ADDRESS = "personal-information-address-v2";
+  const combo = (block: OracleField["block"], locator: string): OracleField => ({
+    ...text(block, locator),
+    kind: "combobox",
+  });
+  const WITH_ADDRESS = {
+    ...APPROVED,
+    values: [
+      ...VALUES,
+      {
+        key: { source: "address" as const, field: "country" as const },
+        value: "United States",
+        maxUses: 1,
+      },
+      {
+        key: { source: "address" as const, field: "addressLine1" as const },
+        value: "1 Example Street",
+        maxUses: 1,
+      },
+      {
+        key: { source: "address" as const, field: "postalCode" as const },
+        value: "10001",
+        maxUses: 1,
+      },
+      {
+        key: { source: "address" as const, field: "city" as const },
+        value: "Springfield",
+        maxUses: 1,
+      },
+      { key: { source: "address" as const, field: "region" as const }, value: "NY", maxUses: 1 },
+    ],
+  };
+
+  it("chooses the address comboboxes and types Address Line 1 from Paul's approved address (slice 4c)", () => {
+    const fields = [
+      combo(ADDRESS, "country"),
+      { ...text(ADDRESS, "addressLine1"), kind: "suggest" as const },
+      combo(ADDRESS, "postalCode"),
+      combo(ADDRESS, "city"),
+      combo(ADDRESS, "region2"),
+    ];
+    const plan = planOracleSection(fields, WITH_ADDRESS, keyFor);
+    expect(plan.kind === "fill" ? plan.actions : plan).toEqual([
+      { kind: "choose", locator: "country", value: "United States" },
+      { kind: "type", locator: "addressLine1", value: "1 Example Street" },
+      { kind: "choose", locator: "postalCode", value: "10001" },
+      { kind: "choose", locator: "city", value: "Springfield" },
+      { kind: "choose", locator: "region2", value: "NY" },
+    ]);
+  });
+
+  it("stops on a required county Paul gave none for, naming its box only", () => {
+    expect(planOracleSection([combo(ADDRESS, "region1")], WITH_ADDRESS, keyFor)).toEqual({
+      kind: "stop",
+      missing: ["region1"],
+      prefilled: [],
+    });
+  });
+
+  it("chooses an address part only in the box of the recorded kind", () => {
+    expect(planOracleSection([text(ADDRESS, "country")], WITH_ADDRESS, keyFor)).toEqual({
+      kind: "stop",
+      missing: ["country"],
+      prefilled: [],
+    });
+  });
+
+  it("chooses the phone's country code from the address country's code when the phone has none", () => {
+    const plan = planOracleSection([combo(BASIC, "phoneNumber")], WITH_ADDRESS, keyFor);
+    expect(plan.kind === "fill" ? plan.actions : plan).toEqual([
+      { kind: "choose", locator: "phoneNumber", value: "+1 United States" },
+    ]);
+  });
+
+  it("takes the phone's own leading code over the table", () => {
+    const values = WITH_ADDRESS.values.map((v) =>
+      v.key.source === "contact" && v.key.field === "phone"
+        ? { ...v, value: "+44 20 7946 0000" }
+        : v,
+    );
+    expect(phoneCodeRow({ ...WITH_ADDRESS, values })).toBe("+44 United States");
+  });
+
+  it("chooses no country code with no address country, or one the table doesn't know", () => {
+    const other = WITH_ADDRESS.values.map((v) =>
+      v.key.source === "address" && v.key.field === "country" ? { ...v, value: "Atlantis" } : v,
+    );
+    expect([phoneCodeRow(APPROVED), phoneCodeRow({ ...WITH_ADDRESS, values: other })]).toEqual([
+      null,
+      null,
+    ]);
   });
 });
