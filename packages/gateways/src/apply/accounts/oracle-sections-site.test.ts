@@ -331,6 +331,18 @@ describe.runIf(RUNS)("fillOracleSections on a walk built like the recording", ()
   );
 
   it(
+    "never takes typed text for a pick: a click the site ignores stops before Next",
+    async () => {
+      // The site filters its list but its rows do nothing when clicked.
+      const ignores = comboScript("").replace('document.addEventListener("click"', 'void ("click"');
+      const site = await open(walk([addressSection(), signatureSection()], ignores));
+      const outcome = await fillOracleSections(site, ADDRESS_VALUES, keyFor);
+      expect([outcome.kind, await read("__pages")]).toEqual(["unknown", []]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
     "chooses nothing when the value names no row exactly, and stops pressing nothing",
     async () => {
       const values = ADDRESS_VALUES.values.map((v) =>

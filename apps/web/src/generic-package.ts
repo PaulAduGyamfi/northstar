@@ -140,7 +140,7 @@ export function signatureLines(oracle: GenericPackageBody["oracle"]): string[] {
   // check for Paul: he is told before he approves.
   if (oracle.signature !== null) lines.push("It also gives that name as your preferred name.");
   lines.push(
-    "It picks your phone's country code from your phone number.",
+    "It picks your phone's country code from your phone number or your country.",
     "Anything you saved on this site before goes with it, unchanged.",
     "After it sends the form, Northstar asks you to check on the site that it went through.",
   );

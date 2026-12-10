@@ -227,16 +227,17 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
     return combo.inputs === 1 ? combo.value : null;
   };
 
-  // Chooses `value` in a combobox: one already showing it is left as it is; otherwise the value
-  // is typed to filter the list, the one shown row whose words are exactly the value is clicked
-  // (`oracleChooseRow`: never containment, never a row holding a control), and the box must then
-  // show the value. No row, two rows or a box that never shows it is false. Never presses Escape
-  // (the recording: it can clear what was typed).
+  // Chooses `value` in a combobox: one already showing it is left as it is; otherwise all but the
+  // value's last character is typed to filter the list, the one shown row whose words are exactly
+  // the value is clicked (`oracleChooseRow`: never containment, never a row holding a control), and
+  // the box must then show the whole value. Typing less than the value is what makes that read-back
+  // prove the click took: typed text alone never shows it. No row, two rows or a box that never
+  // shows it is false. Never presses Escape (the recording: it can clear what was typed).
   const choose = async (locator: string, value: string): Promise<boolean> => {
     const box = await comboBox(locator);
     if (!box) return false;
     if ((await comboValue(locator)) === value) return true;
-    await box.fill(value);
+    await box.fill(value.length > 1 ? value.slice(0, -1) : value);
     let picked = false;
     for (let i = 0; i < PICK_TRIES && !picked; i++) {
       await page.waitForTimeout(PICK_WAIT_MS);

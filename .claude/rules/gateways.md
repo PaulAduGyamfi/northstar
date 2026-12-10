@@ -335,8 +335,8 @@ For every gateway (the Apply Gateway now, the others when they land):
   `planOracleSection`: every value from the approved package's `laterPageValues` (within
   `maxUses`) or its signature, an employer question only through the `KeyForQuestion` port and
   only with an exact Yes or No the page offers, every value read back and the section read again
-  before Next. A required field nothing fills, an answer the site kept and saved tiles from an
-  earlier application all stop before Submit; never press Submit there, never
+  before Next. A required field nothing fills and an answer the site kept that Paul never approved
+  stop before Submit (since slice 4c Paul's saved tiles pass untouched); never press Submit there, never
   guess a field the recording doesn't name, and never type into one the plan didn't name.
   An Oracle package (NS-391 slice 4, the generic package's `oracle` part), or any package whose
   apply URL `oracleTenantOf` reads, is refused by
@@ -349,8 +349,9 @@ For every gateway (the Apply Gateway now, the others when they land):
   stored name; the last page's `fullName` takes only it (the values never hold Paul's full name,
   so never map that locator to a value), and a null signature stops before the
   signature page, never an empty name. To approve words the signature since slice 4b-1. Since
-  slice 4c a combobox is filled only by `choose` (typed, then the one shown row whose whole words
-  equal the value, read back), never by containment, Escape or the highlighted row. The `KeyForQuestion` port is bound only to `keyForOracleQuestion`
+  slice 4c a combobox is filled only by `choose` (all but the value's last character typed, then
+  the one shown row whose whole words equal the value, read back as the whole value, so typed text
+  alone never passes), never by containment, Escape or the highlighted row. The `KeyForQuestion` port is bound only to `keyForOracleQuestion`
   (`packages/pipeline`): never a looser reading of an employer's question. An address part
   (slice 4b-2) is an approved `laterPageValues` entry like any other: the planner fills an address
   box only from it, by the recording's own names.

@@ -300,7 +300,8 @@ are CSS variables in `apps/web/app/globals.css`.
   value, then what later pages may use. An Oracle site's package (NS-391 slice 4b-1) also says,
   through `signatureLines`, that its last page signs the company's statement and the name
   Northstar signs with (Paul's own, as the API sends it), or that it stops before that page; never
-  hide or shorten it. Since NS-162 slice 3b it may also offer Paul's saved answers to
+  hide or shorten it. Since slice 4c the card itself says it without a click (`siteLines`, from
+  `GET /approvals`' `site.oracle`), with what else the run fills. Since NS-162 slice 3b it may also offer Paul's saved answers to
   sensitive questions as checkboxes (`LaterTicks`, `app/approvals/later-ticks.tsx`, from
   `GET /approvals/generic-package/tickable`, shown only when the list isn't empty; since slice 3c
   a banked answer's whole text too, as text only): "Add the

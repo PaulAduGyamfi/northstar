@@ -344,7 +344,8 @@ in Settings.
 
 - Oracle's form needs **Your postal address** (see "Fill these in first"). Northstar picks your
   country, ZIP code, city, state and county from the site's own lists, and your phone's country
-  code from your phone number.
+  code from your phone number or your country. Write your country as the site lists it, such as
+  "United States".
 - The site signs you in with a code it emails you. Northstar reads that email itself, so connect
   **Gmail and Calendar** and add the company under **Company web addresses**.
 - Its card in To approve says "Approving lets Northstar sign it as: …" with your name, without a

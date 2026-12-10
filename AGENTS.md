@@ -2730,8 +2730,8 @@ Exists now:
     is never cut. A required field nothing fills stops the run before Submit
     (`unmapped_required`, locators only), the draft left on the site. So does anything the site
     already holds that Paul never approved (`unapproved_on_site`): an optional answer it kept
-    (the reader's `filled`) and tile blocks of items saved from an earlier application
-    (`savedItems`). `fillOracleSections` walks at
+    (the reader's `filled`); since slice 4c tile blocks of items Paul saved from an earlier
+    application (`savedItems`) pass untouched. `fillOracleSections` walks at
     most 8 sections over `createOracleSite`'s `section`, `fill` and `next`: each value typed or
     picked by its shown label is read back, the section is read again right before Next (pressed
     with Enter), and a Next that leaves the same section is unknown. Submit is never pressed there:
@@ -2769,9 +2769,8 @@ Exists now:
     `no_confirmation` (no confirmation is recognized yet). No step starts once the run's budget
     (`GENERIC_RUN_BUDGET_MS` from the claim) is spent; a challenge shown after Submit still counts
     as pressed; the site's breaker hears a served page as working and its own timeout as a
-    failure; and each stop keeps what the browser saw (NS-358). "Preferred Full Name" takes
-    nothing (slice 4a's review: the package never holds Paul's full name), so a form requiring it
-    stops before Submit, and an Oracle site's apply URL with no `oracle` part is refused too.
+    failure; and each stop keeps what the browser saw (NS-358). An Oracle site's apply URL with no
+    `oracle` part is refused too.
     Since slice 3d-2 the worker binds the port (`oracleStepsPorts`, `wiring.ts`), only while the
     stored Google reads are set up, through `dbOracleSteps` (`packages/gateways`,
     `accounts/oracle-ports.ts`): the tenant registered under the package's email
