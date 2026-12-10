@@ -21,7 +21,7 @@ const STEP_WORDS: Record<string, string> = {
   tailoring: "Tailoring your resume",
   filling: "Filling in the form",
   needs_you: "Needs you",
-  your_hands: "Needs your hands",
+  your_hands: "Finish it yourself",
   waiting: "Waiting for your OK",
   sending: "Sending",
   sent: "Sent",
@@ -217,7 +217,7 @@ export type JourneyStep = { label: string; state: "done" | "now" | "next" };
 const OFF_JOURNEY: Record<string, { at: (typeof JOURNEY)[number]; label: string }> = {
   not_started: { at: "tailoring", label: "Waiting to be prepared" },
   needs_you: { at: "filling", label: "Needs you" },
-  your_hands: { at: "sending", label: "Needs your hands" },
+  your_hands: { at: "sending", label: "Finish it yourself" },
 };
 
 // The journey with each step done, now or next; null for a closed application or an unknown

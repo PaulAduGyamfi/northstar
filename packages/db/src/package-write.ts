@@ -86,7 +86,8 @@ export async function recordPackageNeedsHuman(
               type: "package.needs_human",
               actor: "system",
               // The feed line: fixed words and a number.
-              reason: `The application package needs you: ${total} item${total === 1 ? "" : "s"}`,
+              // #574: new events say it this way; older events keep the words stored with them.
+              reason: `Northstar needs ${total} thing${total === 1 ? "" : "s"} from you to finish this application`,
               payload: {
                 applicationId: input.applicationId,
                 reasons: Object.fromEntries(entries),

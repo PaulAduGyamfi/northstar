@@ -421,7 +421,7 @@ describe("recordPackageNeedsHuman", () => {
       [
         {
           aggregate: `application:${applicationId}`,
-          reason: "The application package needs you: 3 items",
+          reason: "Northstar needs 3 things from you to finish this application",
           payload: { applicationId, reasons: { no_bank_answer: 2, no_phone: 1 }, items: 3 },
         },
       ],

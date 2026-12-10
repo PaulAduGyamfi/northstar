@@ -275,9 +275,10 @@ Each says what it was and why it stopped. For each one, choose **Try again**, **
 **I'll do it myself**; the page says what happens next after you choose. Stop trying means it won't be tried
 again.
 
-An application that needs your hands (a CAPTCHA, a sign-in or a code to type in) shows on Today
-under **Needs your hands**, with what to do. An application waiting for an answer only you can
-give shows in Today's feed ("The application package needs you"), or, with answer drafts on, as a
+An application you need to finish yourself (a CAPTCHA, a sign-in or a code to type in) shows on
+Activity under **Finish it yourself**, with what to do. An application waiting for an answer only
+you can give shows in Activity's feed ("Northstar needs 2 things from you to finish this
+application"; older ones say "The application package needs you"), or, with answer drafts on, as a
 drafted answer in **To approve**.
 
 ## Things only you can do

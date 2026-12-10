@@ -8,6 +8,7 @@ import {
   createGoogleReadsActivities,
   type GoogleReadsPorts,
   googleReadsLetter,
+  inboxStops,
 } from "./google-reads.js";
 
 // The worker's Gmail and Calendar reads with the stored grant (NS-320 slice 3), on fakes: no
@@ -24,6 +25,7 @@ function ports(over: Partial<GoogleReadsPorts> = {}) {
     access: async () => ({ kind: "ok", token: new GoogleReadToken(ACCESS) }),
     run: async (what, _c, token) => {
       runs.push({ what, token: token.value() });
+      return undefined;
     },
     beat: () => {},
     recordLetter: async (letter) => {
@@ -141,8 +143,8 @@ describe("readGoogle (NS-320 slice 3)", () => {
     const releases: (() => void)[] = [];
     const { p } = ports({
       run: () =>
-        new Promise<void>((resolve) => {
-          releases.push(resolve);
+        new Promise<undefined>((resolve) => {
+          releases.push(() => resolve(undefined));
         }),
     });
     const activities = createGoogleReadsActivities(p);
@@ -232,5 +234,116 @@ describe("recordGoogleReadsFailure (NS-320 slice 3)", () => {
       .recordGoogleReadsFailure({ candidateId: CANDIDATE, what: "inbox", key: "k", why: "other" })
       .catch((e: unknown) => e);
     expect((error as ApplicationFailure).type).toBe("InvalidInput");
+  });
+});
+
+describe("an inbox run whose steps stopped partway (NS-375)", () => {
+  const NOW = new Date("2026-12-10T08:00:00Z");
+
+  it("reads each step's stop from the run's report, in the run's order", () => {
+    expect(
+      inboxStops({
+        pollStoppedBy: "FutureCursorError",
+        classifyStoppedBy: null,
+        statusStoppedBy: "DatabaseError",
+        nudgeStoppedBy: "HeldBack",
+      }),
+    ).toEqual([
+      { step: "poll", by: "FutureCursorError" },
+      { step: "status", by: "DatabaseError" },
+      { step: "nudge", by: "HeldBack" },
+    ]);
+  });
+
+  it("records one letter per faulty step for the day, and never reads as a clean run", async () => {
+    const { p, letters } = ports({
+      now: () => NOW,
+      run: async () => [
+        { step: "poll", by: "FutureCursorError" },
+        { step: "status", by: "DatabaseError" },
+      ],
+    });
+    const r = await createGoogleReadsActivities(p).readGoogle({
+      candidateId: CANDIDATE,
+      what: "inbox",
+    });
+    expect(r).toEqual({ ran: true, stopped: ["poll", "status"] });
+    expect(letters).toEqual([
+      {
+        candidateId: CANDIDATE,
+        what: "inbox",
+        key: `google.read_pass:${CANDIDATE}:inbox:poll:stopped:2026-12-10`,
+        why: "stopped",
+        step: "poll",
+      },
+      {
+        candidateId: CANDIDATE,
+        what: "inbox",
+        key: `google.read_pass:${CANDIDATE}:inbox:status:stopped:2026-12-10`,
+        why: "stopped",
+        step: "status",
+      },
+    ]);
+  });
+
+  it("makes no letter for a step held back on purpose, and says which were held", async () => {
+    const { p, letters } = ports({
+      now: () => NOW,
+      run: async () => [
+        { step: "classify", by: "HeldBack" },
+        { step: "grade", by: "RecruiterExtractOff" },
+      ],
+    });
+    const r = await createGoogleReadsActivities(p).readGoogle({
+      candidateId: CANDIDATE,
+      what: "inbox",
+    });
+    expect([r, letters]).toEqual([{ ran: true, heldBack: ["classify", "grade"] }, []]);
+  });
+
+  it("makes no letter when Gmail or Claude didn't answer, which the breakers show, but still reads as trouble", async () => {
+    const { p, letters } = ports({
+      now: () => NOW,
+      run: async () => [
+        { step: "poll", by: "GmailError" },
+        { step: "classify", by: "LlmTransportError" },
+      ],
+    });
+    const r = await createGoogleReadsActivities(p).readGoogle({
+      candidateId: CANDIDATE,
+      what: "inbox",
+    });
+    expect([r, letters]).toEqual([{ ran: true, stopped: ["poll", "classify"] }, []]);
+  });
+
+  it("fails the pass when a stopped step's letter can't be recorded, so the retry records it", async () => {
+    const { p } = ports({
+      now: () => NOW,
+      run: async () => [{ step: "poll", by: "FutureCursorError" }],
+      recordLetter: async () => {
+        throw new TypeError("database down");
+      },
+    });
+    const failed = await createGoogleReadsActivities(p)
+      .readGoogle({ candidateId: CANDIDATE, what: "inbox" })
+      .catch((e: unknown) => e);
+    expect(failed).toBeInstanceOf(ApplicationFailure);
+    expect((failed as ApplicationFailure).message).toBe("TypeError");
+    expect((failed as ApplicationFailure).nonRetryable).toBe(false);
+  });
+
+  it("names a stopped step's letter by the kind and step, after one try", () => {
+    const letter = googleReadsLetter(
+      CandidateId.parse(CANDIDATE),
+      "inbox",
+      "k",
+      "stopped",
+      "classify",
+    );
+    expect([letter.kind, letter.reasonCode, letter.attempts]).toEqual([
+      "google.read_pass",
+      "inbox_classify_stopped",
+      1,
+    ]);
   });
 });

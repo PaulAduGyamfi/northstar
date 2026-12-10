@@ -109,7 +109,7 @@ describe("readApplicationTimeline", () => {
     expect(timeline?.application.jobTitle).toBe("Backend Engineer");
     expect(timeline?.items.map((i) => [i.type, i.line])).toEqual([
       ["application.package_ready", "Prepared the application"],
-      ["handoff.opened", "Needs your hands: the company's job site stopped at a CAPTCHA"],
+      ["handoff.opened", "Finish it yourself: the company's job site stopped at a CAPTCHA"],
     ]);
   });
 

@@ -65,9 +65,9 @@ export const PRESET_VALUES: Readonly<
 
 // The feed's fixed words for a choice (it shows the event's reason as it is).
 export const PRESET_CHOSEN_WORDS: Readonly<Record<AutonomyPreset, string>> = {
-  observe: "You chose Observe and draft",
-  assisted: "You chose Assisted apply",
-  throughput: "You chose High throughput",
+  observe: "You chose “Observe and draft”",
+  assisted: "You chose “I approve each one”",
+  throughput: "You chose “High throughput”",
 };
 
 export const isAutonomyPreset = (v: unknown): v is AutonomyPreset =>

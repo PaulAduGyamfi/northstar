@@ -242,8 +242,8 @@ export type PushSubject = { handoffId: string } | { jobId: string };
 
 const RESULT_WORDS = {
   handoff: {
-    sent: "Sent you a notification: an application needs your hands",
-    failed: "Couldn't deliver a notification about an application that needs your hands",
+    sent: "Sent you a notification: an application needs you to finish it",
+    failed: "Couldn't deliver a notification about an application you need to finish",
   },
   fresh_job: {
     sent: "Sent you a notification: a fresh job fits you",

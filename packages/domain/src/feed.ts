@@ -132,7 +132,7 @@ const MOVE_WORDS: Record<string, string> = {
   package_ready: "Prepared the application",
   awaiting_approval: "The application is waiting for your OK",
   submitting: "Sending the application",
-  needs_human: "The application needs your hands",
+  needs_human: "The application needs you to finish it",
   submitted: "Sent the application",
   confirmed: "The company confirmed it got your application",
   in_process: "You're interviewing for this job",
@@ -168,7 +168,8 @@ const TEMPLATES: Record<string, Template> = {
   // Verification windows (NS-151, VER-005): the tenant and ATS only, never a code or link.
   "verification.verified": (p) => `Verified email for ${tenantAts(p)}`,
   "verification.resend": (p) => `Sent the email code again for ${tenantAts(p)}`,
-  "verification.needs_human": (p) => `Couldn't verify email for ${tenantAts(p)}: needs your hands`,
+  "verification.needs_human": (p) =>
+    `Couldn't verify email for ${tenantAts(p)}: finish it yourself`,
   // Mail links (NS-158): the step or reason only, never an address, subject or sender.
   "mail.linked": (p) => {
     const by: Record<string, string> = {
@@ -205,7 +206,7 @@ const TEMPLATES: Record<string, Template> = {
     // A challenge, or (NS-361) a required question the approved package didn't answer.
     const challenge =
       (reason && Object.hasOwn(STOP_WORDS, reason) ? STOP_WORDS[reason] : undefined) ?? "a check";
-    return `Needs your hands: ${form(p)} stopped at ${challenge}`;
+    return `Finish it yourself: ${form(p)} stopped at ${challenge}`;
   },
   "handoff.resolved": (p, e) => {
     const outcome = name(p, "outcome");

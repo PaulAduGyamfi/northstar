@@ -25,7 +25,8 @@ const field = (value: unknown, key: string): unknown =>
 const GOOGLE_OFF: ReadonlySet<unknown> = new Set(["not_set_up", "paused", "not_connected"]);
 
 function googleOutcome(r: unknown): LoopOutcome {
-  if (field(r, "ran") !== false) return "ran";
+  // A run whose inbox steps stopped partway by a fault (NS-375) is trouble, not a clean run.
+  if (field(r, "ran") !== false) return Array.isArray(field(r, "stopped")) ? "failed" : "ran";
   const why = field(r, "why");
   if (why === "busy") return "ran";
   return GOOGLE_OFF.has(why) ? "off" : "failed";

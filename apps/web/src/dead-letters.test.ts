@@ -322,3 +322,26 @@ describe("a submission run's ending, by its family (NS-302)", () => {
     ]);
   });
 });
+
+describe("letterLine for a Gmail read whose step stopped partway (NS-375)", () => {
+  it("names every inbox step that can stop, in words, never as its code", () => {
+    const steps = ["poll", "classify", "status", "grade", "reply", "nudge"];
+    const lines = steps.map(
+      (step) =>
+        letterLine({
+          ...ITEM,
+          kind: "google.read_pass",
+          reasonCode: `inbox_${step}_stopped`,
+          attempts: 1,
+        }).why,
+    );
+    expect(lines).toEqual([
+      "It stopped after 1 try: reading your new job emails stopped partway.",
+      "It stopped after 1 try: sorting your job emails stopped partway.",
+      "It stopped after 1 try: updating applications from your email stopped partway.",
+      "It stopped after 1 try: grading recruiter emails stopped partway.",
+      "It stopped after 1 try: drafting replies to recruiters stopped partway.",
+      "It stopped after 1 try: drafting follow-up emails stopped partway.",
+    ]);
+  });
+});

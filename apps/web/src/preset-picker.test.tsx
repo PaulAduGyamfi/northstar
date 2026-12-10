@@ -17,7 +17,7 @@ describe("the autonomy preset picker (NS-351 slice 2)", () => {
       page.match(/>In use</g)?.length,
       page.match(/>Use this</g)?.length,
       page.includes("primary"),
-      page.includes(`You are using ${PRESET_WORDS.assisted.title}.`),
+      page.includes(`You are using “${PRESET_WORDS.assisted.title}”.`),
     ]).toEqual([3, 1, 2, false, true]);
   });
 

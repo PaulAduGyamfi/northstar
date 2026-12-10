@@ -15,10 +15,10 @@ const CONTACT = {
 };
 
 describe("each adapter's fields are on its recorded form", () => {
-  it.each(["greenhouse", "lever", "ashby"] as const)(
+  it.each(["greenhouse", "lever", "ashby", "ashby2026"] as const)(
     "every standard, resume and cover-letter field %s fills is a control on the recorded form",
     (ats) => {
-      const a = adapterFor(ats);
+      const a = adapterFor(ats === "ashby2026" ? "ashby" : ats);
       const keys = new Set(
         RECORDED[ats].controls.filter((c) => c.tag !== "button").map(controlKey),
       );
@@ -94,5 +94,47 @@ describe("the driver's in-page reader on the recorded Ashby page (slice 3)", () 
   it("fills no phone by a system field name, since the recorded board asks phone as its own question", () => {
     const fields = Object.keys(adapterFor("ashby").standardFields(CONTACT));
     expect(fields).toEqual(["_systemfield_name", "_systemfield_email"]);
+  });
+});
+
+describe("the driver's in-page reader on the 2026-12-10 Ashby recording (NS-373)", () => {
+  const page = RECORDED.ashby2026;
+  const ashbyClass = (c: (typeof page.controls)[number]): string => c.attrs?.class ?? "";
+
+  // Still no form element: until a form-less reading is built on a full recording, an Ashby
+  // application stays a handoff.
+  it("finds no form on the newer Ashby page either, so an Ashby application is still a handoff", () => {
+    const read = collectPage(null, recordedPage(page));
+    expect([read.forms, pickForm(read.forms)]).toEqual([[], null]);
+  });
+
+  // The words a future driver would press by: one Submit button with Ashby's own class.
+  it("has exactly one Submit Application button, marked by Ashby's own submit class", () => {
+    const submits = page.controls.filter(
+      (c) => c.tag === "button" && c.label === "Submit Application",
+    );
+    expect(submits.map(ashbyClass)).toEqual(["ashby-application-form-submit-button"]);
+  });
+
+  // Each Yes/No question: a Yes button, a No button, then its hidden checkbox, in that order.
+  it("puts each Yes and No pair right before the hidden checkbox it answers", () => {
+    const yes = page.controls.flatMap((c, i) => (c.label === "Yes" ? [i] : []));
+    const pairs = yes.map((i) => [
+      page.controls[i + 1]?.label,
+      page.controls[i + 2]?.type,
+      page.controls[i + 2]?.attrs?.tabindex,
+    ]);
+    // Three Yes/No questions on the recorded page, so an empty fixture can't pass.
+    const pair = ["No", "checkbox", "-1"];
+    expect(pairs).toEqual([pair, pair, pair]);
+  });
+
+  // The location box can't be filled by name or id: the reader would count it a combobox it can't
+  // type into, which is why form-less filling needs more than this recording (spec, open questions).
+  it("has a location combobox with neither a name nor an id", () => {
+    const boxes = page.controls.filter((c) => c.role === "combobox");
+    expect(boxes.map((c) => [c.name, c.id, ashbyClass(c)])).toEqual([
+      [undefined, undefined, "ashby-application-form-input-autocomplete"],
+    ]);
   });
 });

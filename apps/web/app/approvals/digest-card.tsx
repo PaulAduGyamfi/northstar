@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  DECLINE_MEANS,
   DIGEST_MEANS,
   DIGEST_TITLE,
   digestActions,
@@ -53,9 +54,12 @@ export function DigestCard({
               {whoFor(item) ? <> for {whoFor(item)}</> : null}{" "}
               <span className="muted">waiting {waitedFor(item.requestedAt, now)}</span>
             </span>
-            <button type="button" className="quiet" onClick={() => onOpen(item.requestId)}>
-              Look at this one
-            </button>
+            {/* One way in per row (#574 item 9c): an answer shows itself, the rest open alone. */}
+            {item.kind === "answer" ? null : (
+              <button type="button" className="quiet" onClick={() => onOpen(item.requestId)}>
+                Look at this one
+              </button>
+            )}
             {item.kind === "answer" ? (
               <AnswerPreview
                 requestId={item.requestId}
@@ -77,7 +81,17 @@ export function DigestCard({
           <label htmlFor="digest-reason">
             Why not {items.length === 1 ? "this one" : "these"}?
           </label>
-          <input id="digest-reason" name="reason" className="field" maxLength={500} required />
+          <p id="digest-reason-means" className="muted">
+            {DECLINE_MEANS}
+          </p>
+          <input
+            id="digest-reason"
+            name="reason"
+            className="field"
+            maxLength={500}
+            required
+            aria-describedby="digest-reason-means"
+          />
           <button type="submit" className="secondary" disabled={busy}>
             {actions.confirmDecline}
           </button>{" "}
@@ -87,7 +101,6 @@ export function DigestCard({
         </form>
       ) : (
         <>
-          {actions.readFirst ? <p className="muted">{actions.readFirst}</p> : null}
           <p className="decision-actions">
             <button
               type="button"
@@ -95,7 +108,8 @@ export function DigestCard({
               disabled={busy || !actions.approveReady}
               onClick={() => onDecide(actions.ids, "approve")}
             >
-              <Icon name="check" />
+              {/* The check mark only once it can approve: before that the button says why it waits. */}
+              {actions.approveReady ? <Icon name="check" /> : null}
               {actions.approve}
             </button>
             <button

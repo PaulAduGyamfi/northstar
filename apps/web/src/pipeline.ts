@@ -39,7 +39,7 @@ export const STATUS_WORDS: Record<ApplicationStatus, string> = {
   package_ready: "Getting ready",
   awaiting_approval: "Waiting for your OK",
   submitting: "Sending now",
-  needs_human: "Needs your hands",
+  needs_human: "Finish it yourself",
   submitted: "Submitted",
   confirmed: "Submitted",
   in_process: "Interviewing",

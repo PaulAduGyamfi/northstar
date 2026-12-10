@@ -9,7 +9,7 @@ import { PrefillCode } from "./prefill-code";
 
 type Outcome = "submitted" | "gave_up";
 
-// "Needs your hands" (NS-121): each application a challenge stopped, a link to open its page in a
+// "Finish it yourself" (NS-121): each application a challenge stopped, a link to open its page in a
 // new tab, and Paul's word on what he did. "I submitted it" moves the application to submitted;
 // "I gave up" only closes the handoff. A second click is safe: the API stores the first answer.
 // "Pre-fill" (NS-192 slice 4) gives a one-time code for the extension to fill the form with.
@@ -67,7 +67,7 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
                 </span>
               ) : null}
               <span className="status-label" data-on={false}>
-                Needs your hands
+                Finish it yourself
               </span>
               {card.missing ? (
                 <span className="handoff-missing">

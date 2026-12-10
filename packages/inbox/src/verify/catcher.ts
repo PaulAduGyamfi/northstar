@@ -131,7 +131,7 @@ function allowlist(entries: readonly string[], what: string): readonly string[] 
 // code, link or address (VER-005).
 const verifiedLine = (w: VerificationWindow) => `Verified email for ${w.tenant}`;
 const handoffLine = (w: VerificationWindow) =>
-  `Couldn't verify email for ${w.tenant}: needs your hands`;
+  `Couldn't verify email for ${w.tenant}: finish it yourself`;
 
 export { handoffLine, verifiedLine };
 
