@@ -126,6 +126,12 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Since slice 2b-1 `requestPackageApproval` takes a package's `coverLetter` only when its SHA-256 is
   `readPackageInputs`' `coverLetterSha256` (the Gate derives it; never the producer's word), and the
   Queue reads a package's letter only through `package-cover-letter-read.ts` (read-only).
+  Letters Northstar drafted (NS-390 slice 3, migration 0146) are `cover_letter`, one per candidate
+  and application, append-only (a trigger), written only through `cover-letter-draft-write.ts`
+  (`saveDraftedCoverLetter`, under the application's row lock; a second save stores nothing). The
+  PDF is a `stored_file` row (a composite foreign key) and the text is drafted from Paul's
+  stories: `cover_letter.drafted` carries the application and row ids only. `readPackageInputs`
+  takes it only when Paul has no current letter of his own, and only while its file is stored.
   Jobs Paul added himself (NS-338) have no table either: one `job.added_by_you` event per job
   (by `user`, keyed `job.added_by_you:<jobId>`, payload the job id only; its reason is the feed
   line), written only through `job-added-write.ts` (`recordJobAddedByUser`, the candidate's own
@@ -342,7 +348,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   resume. Since NS-162 slice 3a Paul's tick of later-page values is the one other write:
   `tickGenericLaterValues` (`generic-package-tick.ts`) stores the edited package behind the
   request `editRequest` files, in the same transaction; `readGenericTickContext` is its
-  server-side reader.
+  server-side reader (since slice 3c also the bank and the company, for banked answers to tick).
 - Stored files (NS-227, slice 2) are `stored_file`, append-only (a trigger), one row per candidate
   and SHA-256, written only through `file-write.ts` (`storeFileIn`, inside the caller's
   transaction; `saveTailoredResume` and, since NS-390 slice 2a, `setCoverLetter`). CHECKs make the hash the bytes' own

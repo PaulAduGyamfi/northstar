@@ -749,3 +749,33 @@ describe("a package sending an answer a rule banked (NS-365)", () => {
     expect(READ_ANSWERS_FIRST).toContain("Show the answers");
   });
 });
+
+describe("a package sending a cover letter Northstar drafted (NS-390 slice 3)", () => {
+  const item = {
+    requestId: "r1",
+    kind: "application_package" as const,
+    subject: "application_package:r1",
+    requestedAt: "2026-12-10T12:00:00.000Z",
+    edited: false,
+    coverLetter: "current" as const,
+    coverLetterDrafted: true,
+  };
+
+  it("holds Approve until its letter was shown on the card", () => {
+    expect([
+      mayApprove(item, new Set()),
+      mayApprove(item, new Set(["r1"]), new Set(["other"])),
+      mayApprove(item, new Set(), new Set(["r1"])),
+    ]).toEqual([false, false, true]);
+  });
+
+  it("never holds a package sending Paul's own letter", () => {
+    expect(mayApprove({ ...item, coverLetterDrafted: false }, new Set())).toBe(true);
+  });
+
+  it("says one turned down for an unread letter must be shown and approved on its own", () => {
+    expect(summarizeOutcomes([{ requestId: "r1", outcome: "read_letter_first" }])).toBe(
+      "1 application sends a cover letter Northstar wrote: show it, read it and approve it on its own.",
+    );
+  });
+});

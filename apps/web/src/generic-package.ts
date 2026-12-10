@@ -90,8 +90,9 @@ export function genericLines(body: GenericPackageBody): string[] {
 
 // Answers Paul may let later pages use (NS-162 slice 3, ADR-0034 item 6): the API's
 // GET /approvals/generic-package/tickable answer. Each is one of his saved answers to a sensitive
-// question (such as visa sponsorship), which a later page gets only when he ticks it here. The
-// question is Northstar's own wording and the value his own setting, both shown as text only.
+// question (such as visa sponsorship) or, since slice 3c, one of his approved written answers in
+// full, which a later page gets only when he ticks it here. The question is Northstar's own wording
+// and the value his own setting or banked text, both shown as text only.
 export const TickableBody = z.object({
   tickable: z
     .array(

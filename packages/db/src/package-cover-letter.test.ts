@@ -3,6 +3,7 @@ import { CandidateId, packageSha256, parsePackage } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { applicationPackage } from "./application-package-schema.js";
 import { requestApproval } from "./approval-write.js";
+import { saveDraftedCoverLetter } from "./cover-letter-draft-write.js";
 import { removeCoverLetter, setCoverLetter } from "./cover-letter-write.js";
 import type { Db } from "./db.js";
 import { packagesWithCoverLetter, readPackageCoverLetter } from "./package-cover-letter-read.js";
@@ -71,13 +72,26 @@ async function storedPackage(coverLetter: { sha256: string } | null): Promise<st
   return requestId;
 }
 
+// A letter Northstar drafted for the application (NS-390 slice 3).
+function draftLetter() {
+  return saveDraftedCoverLetter(db, {
+    candidateId,
+    applicationId,
+    draft: { paragraphs: [], followUps: [] },
+    letterText: "Dear hiring team,",
+    evidenceIds: [],
+    promptVersion: "v1",
+    pdf: new TextEncoder().encode("%PDF-1.7 drafted letter"),
+  });
+}
+
 describe("packagesWithCoverLetter", () => {
   it("names only the requests whose package sends a cover letter", async () => {
     const { sha256 } = await setCoverLetter(db, { candidateId, bytes: LETTER });
     const withLetter = await storedPackage({ sha256 });
     const without = await storedPackage(null);
     expect(await packagesWithCoverLetter(db, candidateId, [withLetter, without])).toEqual([
-      { requestId: withLetter, current: true },
+      { requestId: withLetter, current: true, drafted: false },
     ]);
   });
 
@@ -89,8 +103,25 @@ describe("packagesWithCoverLetter", () => {
     await removeCoverLetter(db, { candidateId });
     const removed = await packagesWithCoverLetter(db, candidateId, [old]);
     expect([replaced, removed]).toEqual([
-      [{ requestId: old, current: false }],
-      [{ requestId: old, current: false }],
+      [{ requestId: old, current: false, drafted: false }],
+      [{ requestId: old, current: false, drafted: false }],
+    ]);
+  });
+
+  it("marks the letter Northstar drafted for the application as drafted and current", async () => {
+    const { sha256 } = await draftLetter();
+    const requestId = await storedPackage({ sha256 });
+    expect(await packagesWithCoverLetter(db, candidateId, [requestId])).toEqual([
+      { requestId, current: true, drafted: true },
+    ]);
+  });
+
+  it("says a drafted letter isn't current once Paul adds his own", async () => {
+    const { sha256 } = await draftLetter();
+    const requestId = await storedPackage({ sha256 });
+    await setCoverLetter(db, { candidateId, bytes: LETTER });
+    expect(await packagesWithCoverLetter(db, candidateId, [requestId])).toEqual([
+      { requestId, current: false, drafted: true },
     ]);
   });
 

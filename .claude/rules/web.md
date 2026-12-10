@@ -293,7 +293,8 @@ are CSS variables in `apps/web/app/globals.css`.
   quotes and what fills it, a contact detail or the resume named ("your email address"), never its
   value, then what later pages may use. Since NS-162 slice 3b it may also offer Paul's saved answers to
   sensitive questions as checkboxes (`LaterTicks`, `app/approvals/later-ticks.tsx`, from
-  `GET /approvals/generic-package/tickable`, shown only when the list isn't empty): "Add the
+  `GET /approvals/generic-package/tickable`, shown only when the list isn't empty; since slice 3c
+  a banked answer's whole text too, as text only): "Add the
   ticked answers" sends ids only through `POST /approvals/tick-later`, worded by
   `tickResultWords`, and the edited request waits for his OK again, as after any edit. It has no Edit, and it is approved only on its own card
   (`approve_alone_site`). The card itself names the site and any account step without a click
