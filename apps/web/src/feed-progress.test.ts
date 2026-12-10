@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { showAllLabel } from "../app/live-feed";
+import { foldsBehindTap, showAllLabel } from "../app/live-feed";
 import { type FeedItem, feedDays } from "./feed-cards";
 import { foldTitle, jobCardTitle, STANDS_ALONE, stageOf, stageOfItem } from "./feed-progress";
 
@@ -196,5 +196,16 @@ describe("the tap that opens a gathered card", () => {
       "Show all 14 steps",
       "Show all 4 changes",
     ]);
+  });
+});
+
+describe("a gathered card of one line", () => {
+  it("shows its one line instead of a tap that opens the same line", () => {
+    expect([
+      foldsBehindTap({ group: "job", items: [1] }),
+      foldsBehindTap({ group: "job", items: [1, 2] }),
+      foldsBehindTap({ group: "settings", items: [1, 2, 3] }),
+      foldsBehindTap({ items: [1, 2] }),
+    ]).toEqual([false, true, true, false]);
   });
 });

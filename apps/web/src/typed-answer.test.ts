@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerLimit, answerProblem, limitLine, savedWords } from "./typed-answer";
+import { answerLimit, answerProblem, limitLine, questionPlace, savedWords } from "./typed-answer";
 
 // Typing an answer for a question an application stopped at (NS-341): the page's words and checks.
 
@@ -39,6 +39,14 @@ describe("typed answers", () => {
       "That answer is too long for the form.",
       "Write {company} instead of the company's name, so the answer fits other jobs too.",
       "That did not save. Try again in a minute.",
+    ]);
+  });
+
+  it("numbers each question when there is more than one, and says nothing for one", () => {
+    expect([questionPlace(0, 2), questionPlace(1, 2), questionPlace(0, 1)]).toEqual([
+      "Question 1 of 2",
+      "Question 2 of 2",
+      null,
     ]);
   });
 });

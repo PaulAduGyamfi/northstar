@@ -225,6 +225,18 @@ textarea {
 .pill-nav .health-dot .health-name {
   display: none;
 }
+/* On a wide screen the dot says its state in words beside it (issue 574, item 17). */
+@media (min-width: 1000px) {
+  .pill-nav .health-dot {
+    gap: var(--space-2);
+    padding-inline: var(--space-3);
+  }
+  .pill-nav .health-dot .health-name {
+    display: inline;
+    font-size: var(--text-sm);
+    white-space: nowrap;
+  }
+}
 .top-bar .pill-nav :focus-visible {
   outline-color: var(--action);
   outline-offset: -3px;

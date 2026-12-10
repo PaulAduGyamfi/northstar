@@ -65,3 +65,9 @@ export function savedWords(status: number, error: string | null): string {
   if (status === 401) return "You are signed out. Sign in again, then save.";
   return "That did not save. Try again in a minute.";
 }
+
+// Where a question sits among the ones waiting (#574 walkthrough item 5: the drawer's activity
+// line counted two while the questions weren't numbered). Nothing when there is only one.
+export function questionPlace(index: number, count: number): string | null {
+  return count > 1 ? `Question ${index + 1} of ${count}` : null;
+}

@@ -9,7 +9,7 @@ import { apiFetch } from "../src/client-fetch";
 import { asksQuestions, fitWords, nextAfterSent, peekActions } from "../src/peek";
 import { type ApplicationView, TimelineBody } from "../src/pipeline";
 import { journeySteps } from "../src/progress";
-import { QuestionsBody, type WaitingQuestion } from "../src/typed-answer";
+import { QuestionsBody, questionPlace, type WaitingQuestion } from "../src/typed-answer";
 import { Monogram } from "../src/ui";
 import { TypedAnswerForm } from "./pipeline/[id]/answers/typed-answer-form";
 
@@ -126,7 +126,7 @@ function PeekBody({
   close: () => void;
 }) {
   const { application: app, items, postingUrl, questions } = loaded;
-  const fit = fitWords(app.fitScore);
+  const fit = fitWords(app.fitBand);
   const steps = journeySteps(app.progress);
   const next = nextAfterSent(app);
   return (
@@ -140,7 +140,12 @@ function PeekBody({
           <p className="m-0 text-sub text-muted">{app.company ?? "Unknown company"}</p>
         </div>
         {fit ? (
-          <span className="fit-pill shrink-0 rounded-full border border-sent px-3 py-1 text-meta font-semibold text-sent">
+          // Green only for a strong match: "Weak match" in green said two things at once.
+          <span
+            className={`fit-pill shrink-0 rounded-full border px-3 py-1 text-meta font-semibold ${
+              app.fitBand === "queue" ? "border-sent text-sent" : "border-hairline text-muted"
+            }`}
+          >
             {fit}
           </span>
         ) : null}
@@ -178,8 +183,13 @@ function PeekBody({
           <p className="m-0 text-sub text-ink">
             Your answer goes to To approve. Nothing is sent until you say yes there.
           </p>
-          {questions.map((q) => (
-            <TypedAnswerForm key={q.fieldName} applicationId={app.applicationId} question={q} />
+          {questions.map((q, i) => (
+            <TypedAnswerForm
+              key={q.fieldName}
+              applicationId={app.applicationId}
+              question={q}
+              place={questionPlace(i, questions.length)}
+            />
           ))}
         </section>
       ) : null}

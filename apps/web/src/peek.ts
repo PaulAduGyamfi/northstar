@@ -1,6 +1,6 @@
 import { chipOf } from "./applications";
 import { safeHref } from "./handoffs";
-import type { ApplicationView } from "./pipeline";
+import { type ApplicationView, BAND_WORDS, type FitBand } from "./pipeline";
 import { needsLinks } from "./progress";
 
 // The peek drawer (NS-366, issue 746), as plain code: the actions it offers for one application.
@@ -52,9 +52,10 @@ export function asksQuestions(app: ApplicationView): boolean {
   return app.progress?.needs != null && Object.hasOwn(app.progress.needs, "no_bank_answer");
 }
 
-// The match pill: only from the API's own score, never made up.
-export function fitWords(score: number | null): string | null {
-  return score === null ? null : `Fit ${Math.round(score)}`;
+// The match pill: the API's own band in words, never made up. A bare "Fit 82" meant nothing to
+// the walkthrough's 13-year-old (#574 item 14); the job's own page keeps the number.
+export function fitWords(band: FitBand | null): string | null {
+  return band === null ? null : BAND_WORDS[band];
 }
 
 // A row's link opens the drawer on a plain click; a click with a modifier key or another button

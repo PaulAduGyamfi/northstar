@@ -2,7 +2,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { MORE, PillNav, sectionOf, TABS } from "./pill-nav";
+import { AccountMenu, SIGN_IN_WORD } from "./account-menu";
+import { DOT_WORD, MORE, PillNav, sectionOf, TABS } from "./pill-nav";
 
 // Navigation (NS-292 slice 2, UX-013): every page can be reached from the nav, and each page
 // marks the one place it lives.
@@ -91,5 +92,22 @@ describe("the nav", () => {
     expect(sectionOf("/")?.label).toBe("Activity");
     expect(sectionOf("/jobsearch")).toBeNull();
     expect(sectionOf("/sign-in")).toBeNull();
+  });
+});
+
+describe("the dock's health dot and the sign-in menu (issue 574, items 17 and 18)", () => {
+  it("puts the dot's state in words beside it, keeping its label for screen readers", () => {
+    const html = renderToStaticMarkup(<PillNav current="/" health="degraded" />);
+    expect(html).toContain('aria-label="Status: something needs a look"');
+    expect(html).toContain(
+      `<span class="health-name" aria-hidden="true">${DOT_WORD.degraded}</span>`,
+    );
+    expect(Object.values(DOT_WORD)).toEqual(["All working", "Needs a look", "Can't check"]);
+  });
+
+  it("names the sign-in menu and leaves Account to the dock", () => {
+    const html = renderToStaticMarkup(<AccountMenu />);
+    expect(html).toContain(`<span class="account-menu-word">${SIGN_IN_WORD}</span>`);
+    expect(html).not.toContain('href="/settings"');
   });
 });

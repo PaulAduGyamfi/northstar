@@ -43,6 +43,14 @@ const DOT_LABEL: Record<DotStatus, string> = {
   down: "Status: can't be read",
 };
 
+// The dot's words beside it on a wide screen (#574 item 17: a dot alone said nothing, and a
+// status is never shown by color alone). A phone has Status under More instead.
+export const DOT_WORD: Record<DotStatus, string> = {
+  healthy: "All working",
+  degraded: "Needs a look",
+  down: "Can't check",
+};
+
 // An icon beside a tab's word. Decoration only: the word says the same, so screen readers skip it.
 function TabIcon({ icon: Glyph }: { icon: LucideIcon }) {
   return <Glyph className="icon" aria-hidden="true" focusable="false" strokeWidth={1.8} />;
@@ -89,7 +97,7 @@ export function PillNav({ current, health }: { current: string; health?: DotStat
         >
           <span className="health-indicator" aria-hidden="true" />
           <span className="health-name" aria-hidden="true">
-            System status
+            {DOT_WORD[health]}
           </span>
         </Link>
       ) : null}
