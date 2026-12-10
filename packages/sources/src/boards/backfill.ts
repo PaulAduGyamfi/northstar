@@ -18,8 +18,9 @@ export const BACKFILL_PER_PASS = 2;
 // Jobs looked at a pass: more than the reads, so jobs on an ATS switched off or held by its
 // breaker never starve the other ATS's.
 export const BACKFILL_LOOK_AT = 10;
-// Failed reads (no answer, 429, 5xx) before a job's read is recorded as final: one posting that
-// always fails never holds the rest back, and never costs a read a pass for good.
+// Failed reads (no answer, 429, 5xx), at most one counted a UTC day, before a job's read is
+// recorded as final. A job that failed today waits for tomorrow, so it never holds the rest back,
+// and an outage of a few hours never uses up the backlog.
 export const MAX_READ_FAILURES = 3;
 
 export type BackfillPorts = FetchDeps & {
@@ -30,7 +31,7 @@ export type BackfillPorts = FetchDeps & {
   now: () => Date;
   // Failed reads per job, kept by the caller across passes (the worker keeps one per process, so
   // a restart only starts counting again).
-  failures: Map<string, number>;
+  failures: Map<string, { count: number; day: string }>;
 };
 
 export type BackfillStep = {
@@ -77,6 +78,9 @@ export function backfillDescriptions(ports: BackfillPorts): Promise<BackfillStep
         let reads = 0;
         for (const gap of await ports.read(BACKFILL_LOOK_AT)) {
           if (reads >= BACKFILL_PER_PASS) break;
+          // A job whose read already failed today waits for tomorrow; the rest go ahead.
+          const today = ports.now().toISOString().slice(0, 10);
+          if (ports.failures.get(gap.jobId)?.day === today) continue;
           const detail = detailOf(gap.url);
           // A link no posting API reads, or one whose API isn't its source's ATS (so it would be
           // guarded under the wrong name): final, recorded so it is never listed again.
@@ -113,9 +117,9 @@ export function backfillDescriptions(ports: BackfillPorts): Promise<BackfillStep
               // times; then it is final, so it never blocks the jobs behind it.
               await ports.guard.report(name, { ok: false, error: errorName(error) }, probe);
               step.stoppedBy = errorName(error);
-              const failed = (ports.failures.get(gap.jobId) ?? 0) + 1;
+              const failed = (ports.failures.get(gap.jobId)?.count ?? 0) + 1;
               if (failed < MAX_READ_FAILURES) {
-                ports.failures.set(gap.jobId, failed);
+                ports.failures.set(gap.jobId, { count: failed, day: today });
                 break;
               }
               ports.failures.delete(gap.jobId);

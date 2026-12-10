@@ -49,7 +49,7 @@ function world(pages: Record<string, Page>, gaps: DescriptionGap[]) {
       return { kind: outcome.kind === "found" ? ("filled" as const) : ("tried" as const) };
     },
     now: () => NOW,
-    failures: new Map<string, number>(),
+    failures: new Map<string, { count: number; day: string }>(),
   };
   return { ports, recorded, reports, off, held, asked: web.asked };
 }
@@ -116,15 +116,35 @@ describe("backfillDescriptions", () => {
     ]);
   });
 
-  it("records a job as final once its read has failed MAX_READ_FAILURES times, so it never blocks the rest", async () => {
-    const w = world({ [SR_JSON]: { status: 503, body: "busy" } }, [sr(2), wd(3)]);
-    for (let i = 0; i < MAX_READ_FAILURES - 1; i++) await backfillDescriptions(w.ports);
+  it("records a job as final once its read has failed on MAX_READ_FAILURES days", async () => {
+    const w = world({ [SR_JSON]: { status: 503, body: "busy" } }, [sr(2)]);
+    const day = (n: number) => () => new Date(NOW.getTime() + n * 86_400_000);
+    for (let i = 0; i < MAX_READ_FAILURES - 1; i++) {
+      w.ports.now = day(i);
+      await backfillDescriptions(w.ports);
+      // A second pass the same day reads nothing: the job waits for tomorrow.
+      await backfillDescriptions(w.ports);
+    }
     const before = [...w.recorded];
+    w.ports.now = day(MAX_READ_FAILURES - 1);
     await backfillDescriptions(w.ports);
     expect([before, w.recorded, w.ports.failures.size]).toEqual([
       [],
       [["job-2", { kind: "unavailable" }]],
       0,
+    ]);
+  });
+
+  it("reads the jobs behind one that failed today, and asks that one nothing more today", async () => {
+    const w = world({ [SR_JSON]: { status: 503, body: "busy" }, [WD_JSON]: WD_PAGE }, [
+      sr(2),
+      wd(3),
+    ]);
+    await backfillDescriptions(w.ports);
+    await backfillDescriptions(w.ports);
+    expect([w.recorded, w.asked]).toEqual([
+      [["job-3", { kind: "found", description: "Build the platform." }]],
+      [SR_JSON, WD_JSON],
     ]);
   });
 

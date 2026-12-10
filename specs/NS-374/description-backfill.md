@@ -20,7 +20,7 @@ Workday's and SmartRecruiters' board listings carry no description. Since #907, 
   - Payloads carry the ATS and a code, never the text.
   - The score's fingerprint includes the description, so the job is scored again in the same pass.
 - **What is final.** A posting that answered is final: a 4xx, no text, a shape we don't know, a link no API reads, or a permanent fetch refusal. It counts as the ATS working.
-  - No answer, a 429 or a 5xx counts against the backfill's breaker and stops the step for that pass. It becomes final only after `MAX_READ_FAILURES` (3) such failures, counted in the worker process (review: one stuck posting must never block the rest). `DetailUnavailable` now carries the posting's status for both ATSs. Workday's comes through `workday()`'s optional `onStatus`; `jobs add` doesn't pass it.
+  - No answer, a 429 or a 5xx counts against the backfill's breaker and stops the step for that pass. It becomes final only after failing on `MAX_READ_FAILURES` (3) UTC days, counted in the worker process. A job that failed today is skipped until tomorrow, so one stuck posting never blocks the rest and an outage of a few hours never uses up the backlog (review). `DetailUnavailable` now carries the posting's status for both ATSs. Workday's comes through `workday()`'s optional `onStatus`; `jobs add` doesn't pass it.
   - A pass looks at up to `BACKFILL_LOOK_AT` (10) jobs and reads at most 2, so a paused ATS never starves the other (review).
 - **The worker.** The board poll runs the step after reading drafts again and before scoring.
   - A throw is logged by class.
