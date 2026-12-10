@@ -335,7 +335,8 @@ For every gateway (the Apply Gateway now, the others when they land):
 
   - **Sites Paul applies to himself** (NS-393): it refuses every `byHandHost` (Google's and
     Deloitte's apply hosts) before loading, whatever its ports say. Never open one, sign in there
-    or record a page behind its sign-in: Paul does those himself.
+    or record a page behind its sign-in: Paul does those himself. Only the main frame is held to
+    this; a resource another site embeds from those hosts loads cookie-free in the fresh context.
 
   Never relax any of these to fill a form.
   Its one read before approval (slice 8b) is `readGenericPage` (`src/apply/generic-read.ts`): one

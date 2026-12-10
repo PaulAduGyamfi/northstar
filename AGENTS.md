@@ -2842,8 +2842,8 @@ Exists now:
   such a page, the general driver refuses every such host (`byHandHost`) before loading, and
   `preparePackage` reads no form, opens no browser and files nothing: once his contact and the
   job's tailored PDF are stored it records `package.needs_human` with `apply_by_hand`
-  (`BY_HAND_REASON`). The application page says to apply there himself and links to the job site
-  (`applyByHandLink`, through `safeHref`) and his saved answers. "I applied", the resume to
+  (`BY_HAND_REASON`). The application page says to apply there himself and links to the site's own
+  posting (`applyByHandLink` over the timeline's `byHandUrl`, through `safeHref`) and his saved answers. "I applied", the resume to
   download and the extension filling by label are later slices. `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
   and Jobs says "You already applied to this company…" beside "Prepare an application", which
   still queues it (Paul's override). Since NS-293 Paul can queue a job himself: `queueJobForUser`

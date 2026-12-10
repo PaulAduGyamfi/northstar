@@ -72,8 +72,9 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
       ? await readApi(deps, `/applications/questions?id=${id}`, QuestionsBody)
       : null;
   const links = needsLinks(needs);
-  // A job Paul applies to himself (NS-393): the job site's own page, opened in a new tab.
-  const byHand = applyByHandLink(needs, found.kind === "ok" ? found.body.postingUrl : null);
+  // A job Paul applies to himself (NS-393): the by-hand site's own posting (never the job's own
+  // link, which may be a feed's), opened in a new tab.
+  const byHand = applyByHandLink(needs, found.kind === "ok" ? found.body.byHandUrl : null);
   // A stop with no reason the page can name still points somewhere (NS-339): Status.
   const fallback = application?.progress?.step === "needs_you" ? fallbackLink(needs) : null;
   if (fallback !== null) links.push(fallback);

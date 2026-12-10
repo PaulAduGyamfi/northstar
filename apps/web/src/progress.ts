@@ -296,13 +296,13 @@ export function timeLeftWords(
 export const TAKING_LONGER = "Taking longer than usual";
 const LONGEST_STEP_MINUTES = 6 * 60;
 
-// The job site's own page, for a job Paul applies to himself (NS-393): only with that stop, and
-// only an https link (`safeHref`). The page opens it in a new tab with no referrer or opener.
+// The by-hand site's own posting (the API's `byHandUrl`), for a job Paul applies to himself
+// (NS-393): only with that stop, and only an https link (`safeHref`). The page opens it in a new tab with no referrer or opener.
 export function applyByHandLink(
   needs: Record<string, number> | null,
-  postingUrl: string | null | undefined,
+  byHandUrl: string | null | undefined,
 ): { href: string; label: string } | null {
-  if (needs === null || !Object.hasOwn(needs, "apply_by_hand") || !postingUrl) return null;
-  const href = safeHref(postingUrl);
+  if (needs === null || !Object.hasOwn(needs, "apply_by_hand") || !byHandUrl) return null;
+  const href = safeHref(byHandUrl);
   return href ? { href, label: "Apply on the job site" } : null;
 }

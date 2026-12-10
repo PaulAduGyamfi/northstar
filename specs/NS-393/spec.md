@@ -3,6 +3,7 @@
 Status: slice 1 built (plan sent to the orchestrator before building)
 Requirements: APPLY-006 (human handoff), SRC-001, TLR-001
 Rules that apply: ADR-0003 (no evasion, no sign-in on Paul's behalf), ADR-0002 (the Gate),
+ADR-0047 (Proposed: pre-fill on these sites, slice 3),
 ADR-0029/ADR-0030 (pre-fill grant), ADR-0034 (the general form filler), `.claude/rules/gateways.md`,
 `.claude/rules/worker.md`, `.claude/rules/web.md`, `.claude/rules/db.md`
 Issue: #819 (agent-filed, `Parent: #794`)
@@ -36,7 +37,9 @@ The work comes in slices.
   refuses every by-hand host (`byHandHost`, which covers all of Google's and Deloitte's apply
   hosts whatever the path) before anything loads, whatever its ports say. `termsFor` is unchanged:
   every caller only checks `prohibited`, and reading the public posting once when Paul adds the
-  job involves no sign-in.
+  job involves no sign-in. This holds for the page itself (the main frame). Another site's page
+  may still load a resource from these hosts, such as Google's reCAPTCHA, in the browser's fresh
+  context with no cookies, so nothing there can sign in to Paul's account.
 - **`preparableKind` answers `by_hand`** for a job none of whose sources has an ATS and one of
   whose sources `byHandSite` names. It is checked before `generic`. The queue counts it as
   preparable, so a strong match is queued like any other.
@@ -47,8 +50,9 @@ The work comes in slices.
   contact or resume keeps today's codes (`no_contact`, `no_resume_file`).
 - **The application page says what to do.** The API's `NEEDS_CODES` passes `apply_by_hand` on.
   The web words it (`STOP_SENTENCES`): "This job site needs you to sign in, so you apply there
-  yourself." The page links to the job site's own page (`applyByHandLink`: the timeline's
-  `postingUrl` through `safeHref`, new tab, no opener or referrer) and to "See your saved answers".
+  yourself." The page links to the by-hand site's own posting (`applyByHandLink`: the timeline's
+  `byHandUrl`, the source `byHandUrlOf` names, never the job's own link, which may be a feed's;
+  through `safeHref`, new tab, no opener or referrer) and to "See your saved answers".
   Downloading this job's tailored resume needs a new read route, so it moves to slice 2.
 
 ### Slice 2: "I applied" (later PR)
@@ -98,17 +102,19 @@ existing one. The pipeline's spans gain no new attribute beyond the reason code.
 Signing in to Google or Deloitte, recording any page behind a sign-in, and pressing Submit.
 Workday, Oracle and other account sites keep their own tickets (NS-322, NS-391).
 
+## Decisions
+
+1. **Slice 2's "I applied"** (the orchestrator, 2026-12-10, under Paul's delegation): option A. Allow
+   `queued` → `submitted` by `user` only, with `submittedVia: "handoff"` and reason code
+   `applied_by_hand`, through a new session route. This is a code-only state-machine change, like
+   NS-322's `account_ready` move, with no migration. It is recorded under "Decisions made without
+   Paul".
+2. **Slice 3's extension fill** (the orchestrator, 2026-12-10): ADR-0047 (Proposed) amends ADR-0029
+   and ADR-0030. A by-hand grant gives only contact details, settings answers and banked answers,
+   never a draft, with the same single-use 2-minute grant, and Paul always presses Submit. Slice 3
+   waits until Paul accepts it.
+
 ## Open questions
 
-1. Slice 2's "I applied" (for the orchestrator or Paul). Option A: allow `queued` → `submitted`
-   by `user` only, with `submittedVia: "handoff"` and reason code `applied_by_hand`, through a new
-   session route. That is a code-only state-machine change, like NS-322's `account_ready` move.
-   Option B: a by-hand handoff row without a submission (`apply_handoff.submission_id` nullable, a
-   migration), so the existing card and "I submitted it" work unchanged. I recommend A: no
-   migration, and the card reads by-hand applications from `GET /applications`.
-2. Slice 3: does filling Paul's own signed-in form need a Gate approval first? Paul presses Submit
-   himself, so nothing goes out without him. But the extension would read his details with a
-   one-time code, as Pre-fill does, and Pre-fill today requires an approved package (ADR-0029).
-   Proposed: a by-hand code grants contact, settings answers and banked answers only, never a
-   draft, with the same 2-minute single-use grant. That amends ADR-0029, so it needs a new ADR
-   that Paul accepts.
+- A job that has both a by-hand posting and an ordinary careers page is by-hand today, so the
+  general filler never fills it. Is that what Paul wants?
