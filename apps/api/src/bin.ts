@@ -17,6 +17,7 @@ import {
   deleteGoogleGrant,
   fileTypedAnswer,
   fillDraftJob,
+  finishAccountHandoff,
   isSubsystemOn,
   listApplications,
   listConsentRecords,
@@ -410,6 +411,10 @@ try {
       resolveHandoff(db, { candidateId: await candidateId(), handoffId, outcome }),
     markSubmitted: async (applicationId, idempotencyKey) =>
       markHandoffSubmitted(db, await candidateId(), applicationId, idempotencyKey),
+    // "I made the account" (NS-322 slice 3d-2d): only an account step's handoff, through the one
+    // write path that marks the account ready and sends the application back to be prepared.
+    finishAccount: async (handoffId) =>
+      finishAccountHandoff(db, { candidateId: await candidateId(), handoffId }),
   });
   // The handoff pre-fill's read (NS-192, ADR-0029 option 2): a one-time grant from Paul's session,
   // then the extension's read of that one handoff's package, re-checked by readHandoffPackage.

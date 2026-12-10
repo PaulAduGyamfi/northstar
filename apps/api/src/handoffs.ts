@@ -1,4 +1,5 @@
 import type {
+  FinishAccountRefusal,
   HandoffOutcome,
   HandoffView,
   MissingFields,
@@ -21,6 +22,12 @@ export type HandoffPorts = {
   missing?: () => Promise<Map<string, MissingFields>>;
   // needs_human → submitted through transitionApplication under this key; ok on a replay.
   markSubmitted: (applicationId: string, idempotencyKey: string) => Promise<{ ok: boolean }>;
+  // Paul's "I made the account" on an account step's handoff (NS-322 slice 3d-2d):
+  // finishAccountHandoff marks the account ready and sends the application back to be prepared.
+  // Unbound, the route isn't served.
+  finishAccount?: (
+    handoffId: string,
+  ) => Promise<Result<{ applicationId: string; replayed: boolean }, FinishAccountRefusal>>;
 };
 
 // The key for Paul's "I submitted it": one per handoff, so a retried click never moves twice.
@@ -38,6 +45,9 @@ const Handoffs = z.object({
       ats: z.string(),
       reason: z.string(),
       applyUrl: HttpsUrl,
+      // `account`: an account step stopped before the form was opened (NS-322), so nothing was
+      // sent and "I made the account" applies; `form` otherwise.
+      stage: z.enum(["form", "account"]),
       createdAt: z.string(),
       // Only on a handoff for required fields (NS-361): the labels shown, and how many more.
       missing: z
@@ -108,6 +118,7 @@ export function handoffEndpoints(ports: HandoffPorts): AnyEndpoint[] {
               ats: h.ats,
               reason: h.reason,
               applyUrl: h.applyUrl,
+              stage: h.stage,
               createdAt: h.createdAt.toISOString(),
               ...(m === undefined ? {} : { missing: missingView(m) }),
             };
@@ -142,5 +153,35 @@ export function handoffEndpoints(ports: HandoffPorts): AnyEndpoint[] {
     },
   });
 
-  return [list, resolve];
+  const finish = ports.finishAccount;
+  if (finish === undefined) return [list, resolve];
+  const accountDone = endpoint({
+    method: "POST",
+    path: "/handoffs/account-done",
+    auth: "session",
+    input: z.object({ handoffId: z.uuid() }),
+    output: z.object({ replayed: z.boolean() }),
+    handler: async ({ handoffId }) => {
+      const r = await finish(handoffId);
+      if (r.ok) return { ok: true, body: { replayed: r.value.replayed } };
+      if (r.error.kind === "NotFound") return { ok: false, status: 404, error: "not_found" };
+      // Every other refusal is a fixed code the page words; nothing was moved.
+      return { ok: false, status: 409, error: ACCOUNT_DONE_CODES[r.error.kind] };
+    },
+  });
+  return [list, resolve, accountDone];
 }
+
+// finishAccountHandoff's refusals as the codes the page words (apps/web/src/handoffs.ts).
+export const ACCOUNT_DONE_CODES: Record<
+  Exclude<FinishAccountRefusal["kind"], "NotFound">,
+  string
+> = {
+  NotAccountStage: "not_account_stage",
+  AlreadyResolved: "already_resolved",
+  NotNeedsHuman: "not_needs_human",
+  NoAccount: "no_account",
+  PaulsOwnAccount: "own_account",
+  NoPassword: "no_password",
+  AccountChanged: "account_changed",
+};

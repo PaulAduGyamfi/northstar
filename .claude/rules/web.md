@@ -197,6 +197,10 @@ are CSS variables in `apps/web/app/globals.css`.
 - A handoff for required fields (NS-361) lists the form's questions as plain text from the API's
   `missing` (the employer's words, already cleaned by `postingText`) and links to "Answers for
   application forms"; never a field name or a value.
+- "I made the account" (NS-322 slice 3d-2d) shows only on an account step's card (the API's
+  `stage: "account"`: nothing was sent), goes only through `POST /handoffs/account-done`, and words
+  each refusal with `accountDoneMessage`. The password is shown only through Settings → Job site
+  accounts' passkey reveal; the card only links there.
 - A link to a page outside Northstar (an apply URL in "Finish it yourself", NS-121) goes through
   `safeHref` (https only) and opens in a new tab with `rel="noopener noreferrer"`.
 - Approvals are decided only through the API's session endpoints (`/approvals/*`, NS-139). An
