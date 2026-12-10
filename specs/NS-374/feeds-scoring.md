@@ -1,6 +1,6 @@
 # NS-374: Feeds and Hacker News postings through scoring (#794 item 39, part 2)
 
-Status: in progress
+Status: implemented
 Requirements: SRC-013, SRC-015, MAT-003, RES-002
 Rules that apply: `.claude/rules/worker.md`, `.claude/rules/gateways.md`, `.claude/rules/tests.md`
 
