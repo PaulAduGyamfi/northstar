@@ -118,6 +118,11 @@ resend or a failed wait, never in Temporal's history, a span or an error. It bui
 reader through `pausableReads`: never take a reader from a caller. It opens no window when reads can't happen. Since
 NS-322 slice 3d-2b its caller is the account steps (`accountStepsPorts`, `wiring.ts`), bound into
 submissions only while the stored reads are set up; the vault key is read from its file per run.
+Since NS-194 its optional `pick` puts an email with several codes or links to the
+`verification-extract` route (`verificationPickPort`: one gateway per candidate behind
+`agent:verification-extract`, the breaker and the spend cap, bound only with a Claude key). The
+model answers an index only; the catcher keeps the secret and checks a picked link, and any
+failure is the same handoff. Never pass the model's answer anywhere but the catcher.
 Since NS-294 the board poll (`src/workflows/board-poll.ts`, `src/activities/board-poll.ts`) runs
 only while the board poll is on (since NS-351 Paul's stored `board_poll`, read each pass by
 `boardPollOn`, else `WORKER_BOARD_POLL`; default on since NS-398; its pass does nothing while off; a failed
