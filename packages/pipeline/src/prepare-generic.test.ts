@@ -492,10 +492,14 @@ describe("prepareGenericPackage on a job site with an account wall (NS-322)", ()
   // The job's one source moved to another page (prepare.test.ts's raw-SQL way: no drizzle here).
   const pg = () => (db as unknown as { $client: { exec(q: string): Promise<unknown> } }).$client;
   // A job's sources are append-only (NS-423), so this setup turns triggers off for its change.
-  const sourceAt = (url: string) =>
-    pg().exec(
-      `set session_replication_role = replica; update job_source set url = '${url}'; reset session_replication_role;`,
-    );
+  const sourceAt = async (url: string) => {
+    await pg().exec("set session_replication_role = replica");
+    try {
+      await pg().exec(`update job_source set url = '${url}'`);
+    } finally {
+      await pg().exec("reset session_replication_role");
+    }
+  };
 
   beforeEach(() => sourceAt(WD_POSTING));
   // These drive the account part as it will run once Workday's forms are ready.

@@ -68,8 +68,8 @@ export async function requestGenericPackageApproval(
   },
 ): Promise<{ ok: true; value: RequestResult } | { ok: false; error: RequestError }> {
   // One transaction: the request and the package behind it commit together (as NS-192's). The
-  // package is derived inside it too (NS-423), as requestPackageApproval does, so the contact,
-  // settings and banked answers a rule approves on are read with the request it files.
+  // package is derived inside it too (NS-423), as requestPackageApproval does, so what a rule
+  // approves on is read in the filing transaction, never by an earlier, separate read.
   return db.transaction(async (tx) => {
     const scoped = tx as unknown as Db;
     const derived = await deriveGenericPackage(scoped, input.candidateId, input.package);
