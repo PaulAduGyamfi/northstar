@@ -44,12 +44,42 @@ export type PrepInput = {
   bufferMinutes?: number;
 };
 
+// Why a prep block starts when it does (NS-412), one fixed code per block, so To approve can say
+// it in plain words. Codes only: never a busy event's title or time.
+// - start_of_hours: the first quarter hour of working hours that day.
+// - after_busy: the first free quarter hour after something busy (and its buffer).
+// - after_other_block: right after the other prep block, when both share the one free day.
+// - after_now: the first quarter hour from now, when planning started that day.
+// - first_free: the first free quarter hour that day, for any other reason.
+export const PREP_BLOCK_REASONS = [
+  "start_of_hours",
+  "after_busy",
+  "after_other_block",
+  "after_now",
+  "first_free",
+] as const;
+export type PrepBlockReason = (typeof PREP_BLOCK_REASONS)[number];
+
+// Why blocks are missing (NS-412): no working time was left before the interview at all, or there
+// was some but it was all busy.
+export const PREP_MISSING_REASONS = ["no_time_left", "no_free_time"] as const;
+export type PrepMissingReason = (typeof PREP_MISSING_REASONS)[number];
+
+// Why the warm-up is missing: its time has passed, or something busy covers it.
+export const WARM_UP_MISSING_REASONS = ["passed", "busy"] as const;
+export type WarmUpMissingReason = (typeof WARM_UP_MISSING_REASONS)[number];
+
 export type PrepPlan = {
   blocks: PrepInterval[];
+  // One reason per block, in the blocks' order (NS-412).
+  blockReasons: PrepBlockReason[];
   warmUp: PrepInterval | null;
   // How many of the PREP_BLOCKS couldn't be placed; never shortened or forced.
   missingPrep: number;
+  // Why, when any is missing; null when none is.
+  missingReason: PrepMissingReason | null;
   warmUpMissing: boolean;
+  warmUpMissingReason: WarmUpMissingReason | null;
 };
 
 const validDate = (d: Date) => d instanceof Date && !Number.isNaN(d.getTime());
@@ -127,23 +157,35 @@ export function planPrepBlocks(input: PrepInput): PrepPlan {
   const grid = GRID_MINUTES * MINUTE;
   const from = Math.max(now.getTime(), startMs - PREP_DAYS * 1440 * MINUTE);
   const lastStart = startMs - (WARM_UP_LEAD_MINUTES + PREP_MINUTES) * MINUTE;
-  const byDay = new Map<string, PrepInterval[]>();
-  for (let t = Math.ceil(from / grid) * grid; t <= lastStart; t += grid) {
-    const block = { start: new Date(t), end: new Date(t + PREP_MINUTES * MINUTE) };
+  const firstSlot = Math.ceil(from / grid) * grid;
+  const blockAt = (t: number) => ({ start: new Date(t), end: new Date(t + PREP_MINUTES * MINUTE) });
+  // Whether a block starting at `t` lies inside working hours, on one local day.
+  const inHours = (t: number) => {
+    const block = blockAt(t);
     const first = localTime(format, block.start);
     // The block's last minute, so a block ending exactly at working hours' end fits.
     const last = localTime(format, new Date(block.end.getTime() - MINUTE));
     // first <= last: when clocks fall back inside a block, its local time runs backwards, and a
     // block starting outside working hours could otherwise look inside them.
-    const inHours =
+    return (
       first.day === last.day &&
       first.minute <= last.minute &&
       first.minute >= wh.start &&
-      last.minute < wh.end;
-    if (!inHours || taken.some((b) => overlaps(block, b))) continue;
-    const list = byDay.get(first.day) ?? [];
+      last.minute < wh.end
+    );
+  };
+  const byDay = new Map<string, PrepInterval[]>();
+  // Whether any block fits working hours at all, busy or not: tells "no time left" from "busy".
+  let anyInHours = false;
+  for (let t = firstSlot; t <= lastStart; t += grid) {
+    if (!inHours(t)) continue;
+    anyInHours = true;
+    const block = blockAt(t);
+    if (taken.some((b) => overlaps(block, b))) continue;
+    const day = localTime(format, block.start).day;
+    const list = byDay.get(day) ?? [];
     list.push(block);
-    byDay.set(first.day, list);
+    byDay.set(day, list);
   }
 
   // Days nearest the interview first (Map keeps insertion order, oldest first). One block per
@@ -159,18 +201,35 @@ export function planPrepBlocks(input: PrepInput): PrepPlan {
   }
   blocks.sort((a, b) => a.start.getTime() - b.start.getTime());
 
+  // Why each block starts when it does: what stopped the quarter hour just before it (NS-412).
+  const reasonFor = (block: PrepInterval): PrepBlockReason => {
+    const t = block.start.getTime();
+    if (t === firstSlot) return from === now.getTime() ? "after_now" : "first_free";
+    const before = blockAt(t - grid);
+    if (!inHours(t - grid)) return "start_of_hours";
+    if (taken.some((b) => overlaps(before, b))) return "after_busy";
+    if (blocks.some((b) => b !== block && overlaps(before, b))) return "after_other_block";
+    return "first_free";
+  };
+
   // The warm-up: working hours don't apply, but it must be free and still ahead.
   const warm = {
     start: new Date(startMs - WARM_UP_LEAD_MINUTES * MINUTE),
     end: new Date(startMs - (WARM_UP_LEAD_MINUTES - WARM_UP_MINUTES) * MINUTE),
   };
-  const warmOk = warm.start.getTime() >= now.getTime() && !busy.some((b) => overlaps(warm, b));
+  const warmPassed = warm.start.getTime() < now.getTime();
+  const warmBusy = busy.some((b) => overlaps(warm, b));
+  const warmOk = !warmPassed && !warmBusy;
+  const missingPrep = PREP_BLOCKS - blocks.length;
 
   return {
     blocks,
+    blockReasons: blocks.map(reasonFor),
     warmUp: warmOk ? warm : null,
-    missingPrep: PREP_BLOCKS - blocks.length,
+    missingPrep,
+    missingReason: missingPrep === 0 ? null : anyInHours ? "no_free_time" : "no_time_left",
     warmUpMissing: !warmOk,
+    warmUpMissingReason: warmOk ? null : warmPassed ? "passed" : "busy",
   };
 }
 
