@@ -11,6 +11,8 @@ const Item = z.object({
   ats: z.string(),
   reason: z.string(),
   applyUrl: z.string(),
+  // `account`: an account step stopped before the form was opened (NS-322); absent reads as form.
+  stage: z.string().optional(),
   createdAt: z.string(),
   // Only on a stop for required fields (NS-361): the labels the form still needs, and how many more.
   missing: z.object({ labels: z.array(z.string()), others: z.number().int().min(0) }).optional(),
@@ -28,6 +30,9 @@ export type HandoffCard = {
   // The application's own page, at what the browser saw when it stopped (NS-358).
   sawHref: string;
   prefill: boolean;
+  // An account step stopped it before the form opened (NS-322 slice 3d-2d): nothing was sent,
+  // and "My account is ready" sends it back to be prepared once Paul has made the account.
+  account?: boolean;
   checkSubmission?: boolean;
   // The form's questions Northstar had no answer for (NS-361), in the employer's words.
   missing?: { labels: string[]; more: string | null };
@@ -111,6 +116,7 @@ export function handoffCards(items: HandoffItem[]): HandoffCard[] {
       href: safeHref(h.applyUrl),
       sawHref: browserSawHref(h.applicationId),
       prefill: h.ats !== "generic" && !checkSubmission,
+      ...(h.stage === "account" ? { account: true } : {}),
       ...(checkSubmission ? { checkSubmission } : {}),
       ...(h.reason === "unmapped_required" && h.missing
         ? {
@@ -165,4 +171,35 @@ const GRANT_REFUSALS: Record<string, string> = {
 export function grantMessage(status: number, error: string | null): string {
   if (status === 401) return "You've been signed out. Sign in again.";
   return (error !== null && GRANT_REFUSALS[error]) || "Couldn't get a pre-fill code. Try again.";
+}
+
+// "My account is ready" (NS-322 slice 3d-2d): what the card says, and the API's answers in words.
+export const ACCOUNT_WORDS = {
+  // An account stop is also a sign-in that failed on an account that exists: words for both.
+  lead: "Nothing was sent yet. Make the account or sign in on the site, then press My account is ready.",
+  // Northstar sealed a password before the sign-up: Paul sees it under Job site accounts, behind
+  // his passkey (NS-246), so he makes the account with the one Northstar signs in with next.
+  password: "Use the password Northstar saved for it",
+  passwordHref: "/settings/accounts",
+  button: "My account is ready",
+  after: "Northstar will get it ready again and ask for your OK.",
+} as const;
+
+const ACCOUNT_REFUSALS: Record<string, string> = {
+  not_found: "Northstar doesn't know that item.",
+  not_account_stage: "This one may already be sent, so it can't go back. Check the site first.",
+  already_resolved: "That item is already done.",
+  not_needs_human: "That application isn't waiting on you any more.",
+  no_account: "Northstar has no account for this site, so it can't sign in for you.",
+  own_account: "You said this account is your own, so Northstar won't sign in there.",
+  no_password: "Northstar has no password saved for this account, so it can't sign in.",
+  account_changed: "The account changed just now. Try again.",
+};
+
+export function accountDoneMessage(status: number, error: string | null): string {
+  if (status === 401) return "You've been signed out. Sign in again.";
+  return (
+    (error !== null && Object.hasOwn(ACCOUNT_REFUSALS, error) && ACCOUNT_REFUSALS[error]) ||
+    "That didn't save. Try again."
+  );
 }

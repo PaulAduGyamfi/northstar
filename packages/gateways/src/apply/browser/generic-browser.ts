@@ -1,6 +1,7 @@
 import { isIP } from "node:net";
 import {
   accountTenantOf,
+  byHandHost,
   fieldListSha256,
   type GenericFormPage,
   genericHost,
@@ -19,8 +20,19 @@ import type {
   GenericUpload,
 } from "../generic-driver.js";
 import { ASHBY_APPLY_HOST } from "../guard.js";
-import { ASHBY, checkAshbyCollected, collectAshbyPage } from "./ashby-collect.js";
-import { ashbyChoose, ashbyValueOf } from "./ashby-fill.js";
+import {
+  ASHBY,
+  ASHBY_LOCATION_LOCATOR,
+  checkAshbyCollected,
+  collectAshbyPage,
+} from "./ashby-collect.js";
+import {
+  ashbyChoose,
+  ashbyPickPlace,
+  ashbyPlaceSettled,
+  ashbyValueOf,
+  sameWords,
+} from "./ashby-fill.js";
 import {
   challengeOf,
   checkCollected,
@@ -262,6 +274,9 @@ export function genericChoose(
   return members.length;
 }
 
+// How often the location box's suggestions are read again while the site looks the place up.
+const PLACE_POLL_MS = 250;
+
 export function createGenericDriver(options: GenericDriverOptions): GenericFormDriver {
   const { page, host, checks } = options;
   const ashby = host === ASHBY_APPLY_HOST;
@@ -423,7 +438,62 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
   // Whether a control holds exactly the approved value.
   function holds(fill: GenericFill, now: GenericValue): boolean {
     if (fill.kind === "text" || fill.kind === "textarea") return now.text === fill.value;
+    // The location box holds the place it shows, as Ashby wrote it from the picked suggestion.
+    if (fill.kind === "combobox") return now.text !== null && sameWords(now.text, fill.value);
     return now.chosen.length === 1 && now.chosen[0] === fill.optionIndex;
+  }
+
+  // Ashby's location box (NS-401): type the approved place, wait for the site's own suggestions,
+  // and click the one whose words equal it. Nothing else is clicked or pressed: never Enter, never
+  // the first or highlighted suggestion. A place the list doesn't offer as written is Paul's.
+  async function choosePlace(value: string): Promise<void> {
+    if ((await currentValue(NO_FORM, ASHBY_LOCATION_LOCATOR)).count !== 1) {
+      throw new DriverError(`${shown(ASHBY_LOCATION_LOCATOR)} isn't on the approved page`);
+    }
+    const box = page.locator(`[data-field-path="${ASHBY.locationPath}"] input[role="combobox"]`);
+    guard();
+    if ((await box.count()) !== 1) {
+      throw new DriverError(`${shown(ASHBY_LOCATION_LOCATOR)} isn't one box`);
+    }
+    guard();
+    await box.fill(value);
+    const until = Date.now() + timeout;
+    const where = shown(ASHBY_LOCATION_LOCATOR);
+    let match: { listId: string; index: number };
+    for (;;) {
+      guard();
+      const answer = await page.evaluate(ashbyPickPlace, { path: ASHBY.locationPath, value });
+      if (answer.state === "match") {
+        match = answer;
+        break;
+      }
+      if (answer.state !== "wait") {
+        throw new DriverError(`${where} offered no single match (${answer.state})`);
+      }
+      if (Date.now() >= until) throw new DriverError(`${where} offered no places`);
+      // The suggestions come from the site's own lookup: ask again shortly.
+      await page.waitForTimeout(PLACE_POLL_MS);
+    }
+    // A real pointer press on that one row, as a person's would be (a site may choose on
+    // mousedown), found again by the browser's own count: one list, and the row at that place.
+    const list = page.locator(`[id="${match.listId}"]`);
+    guard();
+    if ((await list.count()) !== 1) throw new DriverError(`${where}'s list isn't one list`);
+    const row = list.locator('[role="option"]').nth(match.index);
+    guard();
+    await row.click();
+    // The pick must take: the box keeps the place and its list closes. Typed words alone don't.
+    for (;;) {
+      guard();
+      const settled = await page.evaluate(ashbyPlaceSettled, {
+        path: ASHBY.locationPath,
+        value,
+        listId: match.listId,
+      });
+      if (settled) return;
+      if (Date.now() >= until) throw new DriverError(`${where} didn't take the picked place`);
+      await page.waitForTimeout(PLACE_POLL_MS);
+    }
   }
 
   async function fillOne(index: number, approved: GenericFormPage, fill: GenericFill) {
@@ -439,6 +509,13 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       const target = await targetOf(index, fill.locator);
       guard();
       await target.fill(fill.value);
+      return;
+    }
+    if (fill.kind === "combobox" && index === NO_FORM && fill.locator === ASHBY_LOCATION_LOCATOR) {
+      if (field.options.length !== 0 || fill.optionIndex !== null) {
+        throw new DriverError(`${shown(fill.locator)} has no such option`);
+      }
+      await choosePlace(fill.value);
       return;
     }
     const option = fill.optionIndex === null ? undefined : field.options[fill.optionIndex];
@@ -480,6 +557,9 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     if (genericHost(url) !== host)
       throw new DriverError("the apply URL isn't on the driver's host");
     if (checks.prohibited(host)) throw new DriverError("the apply host is a prohibited site");
+    // A site Paul applies to himself (NS-393): Northstar's browser never loads it, whatever the
+    // caller asks, so this holds even if a package or a port were to name it.
+    if (byHandHost(host)) throw new DriverError("the apply host is a site Paul applies to himself");
     if (!(await checks.resolvesPublic(host).catch(() => false))) {
       throw new DriverError("the apply host doesn't resolve to public addresses only");
     }

@@ -95,7 +95,12 @@ export const CANONICAL_QUESTIONS = [
     kind: "factual",
     factualField: "current_location",
     text: "Where are you currently located?",
-    examples: ["Where are you based?", "What city do you currently live in?"],
+    examples: [
+      "Where are you based?",
+      "What city do you currently live in?",
+      "Location",
+      "Current location",
+    ],
   },
   {
     id: "relocation",

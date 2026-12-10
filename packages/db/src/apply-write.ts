@@ -15,6 +15,7 @@ import { and, desc, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { type ApplyLimits, checkApplyLimits, DEFAULT_APPLY_LIMITS } from "./apply-config.js";
 import {
   applySubmission,
+  applySubmissionPress,
   type SubmissionStatus,
   submissionDiagnostic,
   submissionProof,
@@ -235,6 +236,19 @@ async function proofOf(tx: Tx | Db, submissionId: string): Promise<ProofView | n
   return row ? toProof(row) : null;
 }
 
+// Which submissions use a daily slot and hold the gap (APPLY-007, NS-389, Paul's "only real tries
+// count"): one that may still press (in progress), one that pressed or may have (a press row,
+// written before the click and never cleared), a submitted one, and a stale claim's
+// `outcome_unknown`, since doubt counts. A stop before the press (a challenge at open, a changed
+// form) uses neither. `AtsBusy`, requisition dedupe and the idempotency key still see every row.
+const countsForPacing = or(
+  eq(applySubmission.status, "in_progress"),
+  eq(applySubmission.status, "submitted"),
+  eq(applySubmission.reason, "outcome_unknown"),
+  sql`exists (select 1 from ${applySubmissionPress}
+    where ${applySubmissionPress.submissionId} = ${applySubmission.id})`,
+);
+
 // Claims the right to submit one application, before the browser does anything. In order: a
 // used idempotency key returns that submission (never a second one); the same requisition is
 // refused (APPLY-009); then pacing (APPLY-007): one in progress per ATS, a minimum gap per ATS
@@ -313,7 +327,7 @@ export async function claimSubmission(
       const [last] = await tx
         .select({ startedAt: applySubmission.startedAt })
         .from(applySubmission)
-        .where(sameAts)
+        .where(and(sameAts, countsForPacing))
         .orderBy(desc(applySubmission.startedAt))
         .limit(1);
       if (last && now.getTime() - last.startedAt.getTime() < minGapMs) {
@@ -328,6 +342,7 @@ export async function claimSubmission(
           and(
             eq(applySubmission.candidateId, input.candidateId),
             sql`${applySubmission.startedAt} > ${since.toISOString()}`,
+            countsForPacing,
           ),
         )
         .orderBy(applySubmission.startedAt);
@@ -361,6 +376,40 @@ export async function claimSubmission(
         now,
       );
       return ok({ claimed: true, submission: toView(row) });
+    }),
+  );
+}
+
+export type PressError = { kind: "NotFound" | "NotInProgress" };
+
+// Records that a submission is about to press submit (NS-389), right before the driver's click:
+// from then on it counts toward the daily cap and the gap, whatever happens next. Only a claim
+// still in progress, the candidate's own; a repeat stores nothing. Ids only on the span.
+export async function recordSubmitPressed(
+  db: Db,
+  candidateId: CandidateId,
+  submissionId: string,
+): Promise<Result<{ replayed: boolean }, PressError>> {
+  type Out = Result<{ replayed: boolean }, PressError>;
+  return inSpan("db.apply.press", { "northstar.apply.submission_id": submissionId }, () =>
+    db.transaction(async (tx): Promise<Out> => {
+      // The submission's row lock, so the press and its ending see one status.
+      const [row] = await tx
+        .select({ status: applySubmission.status })
+        .from(applySubmission)
+        .where(
+          and(eq(applySubmission.id, submissionId), eq(applySubmission.candidateId, candidateId)),
+        )
+        .for("update");
+      if (!row) return err({ kind: "NotFound" as const });
+      if (row.status !== "in_progress") return err({ kind: "NotInProgress" as const });
+      const now = await gateNow(tx);
+      const stored = await tx
+        .insert(applySubmissionPress)
+        .values({ submissionId, candidateId, pressedAt: now })
+        .onConflictDoNothing({ target: applySubmissionPress.submissionId })
+        .returning({ id: applySubmissionPress.submissionId });
+      return ok({ replayed: stored.length === 0 });
     }),
   );
 }

@@ -58,3 +58,37 @@ describe("greenhouseSourceOf", () => {
     expect(greenhouseSourceOf([lever, { ...gh, postingId: null }, second, gh])).toBe(second);
   });
 });
+
+describe("jobs Paul applies to himself (NS-393)", () => {
+  const google = {
+    ats: null,
+    url: "https://www.google.com/about/careers/applications/jobs/results/1-engineer/",
+    postingId: null,
+  };
+  const deloitte = {
+    ats: null,
+    url: "https://apply.deloitte.com/careers/JobDetail/x/1",
+    postingId: null,
+  };
+
+  it("names a Google careers job by_hand", () => {
+    expect(preparableKind([google])).toBe("by_hand");
+  });
+
+  it("names a Deloitte job by_hand even when its site may not be opened", () => {
+    expect(preparableKind([deloitte], { mayOpen: () => false })).toBe("by_hand");
+  });
+
+  it("names it by_hand ahead of another careers page on the same job", () => {
+    expect(preparableKind([page, google])).toBe("by_hand");
+  });
+
+  it("still names Greenhouse first when the job also has a Greenhouse source", () => {
+    expect(preparableKind([google, gh])).toBe("greenhouse");
+  });
+
+  it("never gives a by-hand site to the general filler", () => {
+    expect(genericApplyUrlOf([google])).toBeNull();
+    expect(genericApplyUrlOf([page, deloitte])).toBeNull();
+  });
+});

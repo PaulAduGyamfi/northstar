@@ -197,3 +197,27 @@ export const submissionDiagnostic = pgTable(
     ),
   ],
 );
+
+// A submission that pressed submit, or may have (NS-389, APPLY-007): written right before the
+// driver's press and never cleared, so a crash mid-press still counts toward the daily cap and
+// the gap. A stop before the press (a challenge at open, a changed form) has no row and uses
+// neither. Append-only (migration 0143). Rows the migration wrote for earlier submissions mean
+// "may have pressed": their presses weren't recorded, and doubt counts.
+export const applySubmissionPress = pgTable(
+  "apply_submission_press",
+  {
+    submissionId: uuid("submission_id").primaryKey(),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidate.id),
+    pressedAt: timestamp("pressed_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    // The submission is the candidate's own.
+    foreignKey({
+      name: "apply_submission_press_submission_same_candidate_fk",
+      columns: [t.submissionId, t.candidateId],
+      foreignColumns: [applySubmission.id, applySubmission.candidateId],
+    }),
+  ],
+);

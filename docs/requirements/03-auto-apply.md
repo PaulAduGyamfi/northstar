@@ -31,6 +31,11 @@ The goal is **answers that don't read as AI-written** (meaning 1 below). "AI det
 ## Statuses (application state machine)
 `discovered → scored → queued → package_ready → awaiting_approval → submitting → (needs_human) → submitted → confirmed → in_process(screen/onsite/…) → offer | rejected | withdrawn | ghosted`
 
+Two moves sit off this line, each by Paul only (`packages/domain`'s `nextStatus` holds the full
+table): `needs_human → queued` after he finished a job site's account step (NS-322), and
+`queued → submitted` when he applied himself on a site Northstar never opens (NS-393: Google
+careers, Deloitte).
+
 Every transition emits an event (OBS-001).
 
 ## Acceptance criteria (selected)

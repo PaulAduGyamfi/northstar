@@ -226,6 +226,13 @@ describe("GET /applications/timeline", () => {
     expect([res.status, JSON.parse(res.body).postingUrl]).toEqual([200, postingUrl]);
   });
 
+  it("passes on where Paul applies himself for a Google careers job (NS-393)", async () => {
+    const byHandUrl = "https://www.google.com/about/careers/applications/jobs/results/1-engineer/";
+    ports.timeline = async () => ({ application: ROW, items: [], byHandUrl });
+    const res = await get(`/applications/timeline?id=${A1}`);
+    expect([res.status, JSON.parse(res.body).byHandUrl]).toEqual([200, byHandUrl]);
+  });
+
   it("returns the application and its timeline", async () => {
     const res = await get(`/applications/timeline?id=${A1}`);
     expect([res.status, JSON.parse(res.body)]).toEqual([

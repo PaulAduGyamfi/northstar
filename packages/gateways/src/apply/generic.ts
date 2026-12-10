@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   ApplicationId,
   type ApplicationStatus,
+  byHandHost,
   type CallOutcome,
   type DiagnosticOutcome,
   err,
@@ -31,6 +32,7 @@ import {
   NotApprovedError,
   OK,
   OPEN_TIMEOUT_MS,
+  pressRecorder,
   StepTimeout,
   SUBMIT_TIMEOUT_MS,
   stepReporter,
@@ -63,6 +65,9 @@ export async function submitGeneric(
   if (host === null || target === null || pkg.firstPage.page.actionHost !== host) {
     return err({ kind: "HostNotAllowed" });
   }
+  // A site Paul applies to himself (NS-393): never driven, so refused before anything is claimed,
+  // even for a package filed before the rule existed.
+  if (byHandHost(host)) return err({ kind: "HostNotAllowed" });
 
   // 1. The Gate, now: the id must approve exactly this package, past its undo window.
   const contentSha256 = genericPackageSha256(pkg);
@@ -247,6 +252,19 @@ export async function submitGeneric(
   // the form is reached signed in. Anything but `ready` hands off before the form is opened, so
   // nothing was sent.
   if (account !== null && accountSteps !== null) {
+    // The account pages press on the employer's site too (sign up, sign in), so the run counts
+    // toward the daily cap and the gap from here (NS-389): recorded before the first press, and a
+    // record that fails presses nothing.
+    try {
+      await pressRecorder(ports, input.candidateId, id)();
+    } catch (error) {
+      span.setAttribute(
+        "northstar.apply.press_error",
+        error instanceof Error ? error.name : "UnknownError",
+      );
+      await closeQuietly(driver);
+      return handOff("account", "submitting", null, "account");
+    }
     const stopped = await accountStop(
       accountSteps.run,
       {
@@ -264,7 +282,14 @@ export async function submitGeneric(
     }
   }
 
-  const driven = await driveGeneric(driver, host, pkg, resume, stepReporter(ports.onStep));
+  const driven = await driveGeneric(
+    driver,
+    host,
+    pkg,
+    resume,
+    stepReporter(ports.onStep),
+    pressRecorder(ports, input.candidateId, id),
+  );
   if (driven.ats !== "unknown") await report(driven.ats);
   return handOff(driven.reason, "submitting", driven.diagnostic);
 }
@@ -284,6 +309,7 @@ async function driveGeneric(
   pkg: GenericApplicationPackage,
   resume: Uint8Array,
   step: (s: ApplyStep) => void,
+  press: () => Promise<void>,
 ): Promise<DrivenGeneric> {
   // The steps reached and how each ended (NS-358): fixed codes only, never a value or page text.
   const trace = traceRecorder();
@@ -338,6 +364,8 @@ async function driveGeneric(
     trace.end("done");
     step("submit");
     trace.start("submit");
+    // Recorded before the click and never cleared (NS-389): a crash mid-press still counts.
+    await press();
     const after = await within(SUBMIT_TIMEOUT_MS, driver.fillAndSubmit(fills, uploads));
     if (after.kind === "challenge") return await handoff(after.challenge, "challenge");
     // No confirmation recognizer yet: Paul checks what the page says.

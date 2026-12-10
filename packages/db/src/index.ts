@@ -105,6 +105,7 @@ export {
   readDiagnostic,
   recordDiagnostic,
   recordNeedsHuman,
+  recordSubmitPressed,
   recordSubmitted,
   type SubmissionView,
 } from "./apply-write.js";
@@ -177,6 +178,13 @@ export {
   readBreakers,
   recordCallOutcome,
 } from "./breaker-write.js";
+// Jobs Paul applies to himself (NS-393 slice 2): his "I applied" and the resume he uploads.
+export {
+  type AppliedByHandRefusal,
+  appliedByHandKey,
+  markAppliedByHand,
+  readApplicationResumePdf,
+} from "./by-hand-write.js";
 export { soleCandidate } from "./candidate.js";
 export * as careerDnaSchema from "./career-dna-schema.js";
 // Career DNA report history (NS-130 slice 4, DNA-008).
@@ -890,6 +898,13 @@ export {
   saveApprovedStory,
   startInterview,
 } from "./story-write.js";
+export {
+  REDRIVE_LIMIT,
+  type RedriveRound,
+  readRedriveRounds,
+  recordRedrive,
+  SUBMISSION_REDRIVEN,
+} from "./submission-redrive.js";
 export * as submissionRunStartSchema from "./submission-run-start-schema.js";
 // Rounds whose submission run the starter started, and approved ones it never reached (NS-286).
 export {

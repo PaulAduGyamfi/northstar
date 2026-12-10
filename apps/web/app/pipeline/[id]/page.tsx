@@ -14,6 +14,7 @@ import {
   TimelineBody,
 } from "../../../src/pipeline";
 import {
+  applyByHandLink,
   fallbackLink,
   hasUnsupportedNeeds,
   isWorking,
@@ -30,6 +31,7 @@ import { ProgressBar } from "../../progress-bar";
 import { RefreshWhileWorking } from "../../refresh-while-working";
 import { TypedAnswerForm } from "./answers/typed-answer-form";
 import { BrowserSaw } from "./browser-saw";
+import { ByHandActions } from "./by-hand-actions";
 import { PrepareAgain } from "./prepare-again";
 import { WhatWasSent } from "./what-was-sent";
 
@@ -71,6 +73,9 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
       ? await readApi(deps, `/applications/questions?id=${id}`, QuestionsBody)
       : null;
   const links = needsLinks(needs);
+  // A job Paul applies to himself (NS-393): the by-hand site's own posting (never the job's own
+  // link, which may be a feed's), opened in a new tab.
+  const byHand = applyByHandLink(needs, found.kind === "ok" ? found.body.byHandUrl : null);
   // A stop with no reason the page can name still points somewhere (NS-339): Status.
   const fallback = application?.progress?.step === "needs_you" ? fallbackLink(needs) : null;
   if (fallback !== null) links.push(fallback);
@@ -97,14 +102,25 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             {!handoffs && progressLine(found.body.application.progress) ? (
               <p>{progressLine(found.body.application.progress)}</p>
             ) : null}
-            {links.length > 0 ? (
+            {links.length > 0 || byHand ? (
               <ul className="need-links">
+                {byHand ? (
+                  <li>
+                    <a href={byHand.href} target="_blank" rel="noopener noreferrer">
+                      {byHand.label}
+                    </a>
+                  </li>
+                ) : null}
                 {links.map((link) => (
                   <li key={link.href}>
                     <Link href={link.href}>{link.label}</Link>
                   </li>
                 ))}
               </ul>
+            ) : null}
+            {/* A job Paul applies to himself (NS-393 slice 2): its resume, then "I applied". */}
+            {needs && Object.hasOwn(needs, "apply_by_hand") ? (
+              <ByHandActions applicationId={id} />
             ) : null}
             {questions?.kind === "ok" && questions.body.questions.length > 0 ? (
               <section>

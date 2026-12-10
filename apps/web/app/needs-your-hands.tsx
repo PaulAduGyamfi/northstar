@@ -3,7 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../src/client-fetch";
-import { ANSWERS_HREF, type HandoffCard, MISSING_WORDS } from "../src/handoffs";
+import {
+  ACCOUNT_WORDS,
+  ANSWERS_HREF,
+  accountDoneMessage,
+  type HandoffCard,
+  MISSING_WORDS,
+} from "../src/handoffs";
 import { REACH_FAILED } from "../src/plain-words";
 import { PrefillCode } from "./prefill-code";
 
@@ -49,6 +55,37 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
     }
   }
 
+  // "My account is ready" (NS-322 slice 3d-2d): only on an account step's card.
+  async function accountDone(handoffId: string) {
+    setBusy(handoffId);
+    setError(null);
+    try {
+      const res = await apiFetch("/api/handoffs/account-done", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ handoffId }),
+      });
+      if (!res.ok) {
+        let code: string | null = null;
+        try {
+          const body: unknown = await res.json();
+          if (body && typeof body === "object" && "error" in body) {
+            code = typeof body.error === "string" ? body.error : null;
+          }
+        } catch {
+          code = null;
+        }
+        setError(accountDoneMessage(res.status, code));
+        return;
+      }
+      router.refresh();
+    } catch (error) {
+      setError(isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED);
+    } finally {
+      setBusy(null);
+    }
+  }
+
   return (
     <>
       {error ? (
@@ -69,6 +106,14 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
               <span className="status-label" data-on={false}>
                 Finish it yourself
               </span>
+              {card.account ? (
+                <span className="muted">
+                  {ACCOUNT_WORDS.lead} {ACCOUNT_WORDS.after}{" "}
+                  <a className="link-arrow" href={ACCOUNT_WORDS.passwordHref}>
+                    {ACCOUNT_WORDS.password}
+                  </a>
+                </span>
+              ) : null}
               {card.missing ? (
                 <span className="handoff-missing">
                   {card.missing.labels.length > 0 ? (
@@ -105,14 +150,32 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
                   <PrefillCode handoffId={card.handoffId} />{" "}
                 </>
               ) : null}
-              <button
-                type="button"
-                className="secondary"
-                disabled={busy === card.handoffId}
-                onClick={() => void resolve(card.handoffId, "submitted")}
-              >
-                I submitted it
-              </button>{" "}
+              {card.account ? (
+                <>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy === card.handoffId}
+                    onClick={() => void accountDone(card.handoffId)}
+                  >
+                    {ACCOUNT_WORDS.button}
+                  </button>{" "}
+                </>
+              ) : null}
+              {/* An account step's stop sent nothing, so "I submitted it" would record a wrong
+                  status: that card offers "My account is ready" in its place. */}
+              {card.account ? null : (
+                <>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy === card.handoffId}
+                    onClick={() => void resolve(card.handoffId, "submitted")}
+                  >
+                    I submitted it
+                  </button>{" "}
+                </>
+              )}
               <button
                 type="button"
                 className="secondary"

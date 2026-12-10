@@ -6,3 +6,8 @@
 0d5f95e1157cf3523bf966a36924936cfcfd6b25:packages/db/src/handoff.test.ts:generic-api-key:329
 0d5f95e1157cf3523bf966a36924936cfcfd6b25:packages/db/src/handoff.test.ts:generic-api-key:342
 c8c6a9151ca741b295364d18ebd7ca4ba73f9d22:packages/gateways/src/push/encrypt.test.ts:generic-api-key:15
+# Synthetic test values (grant key "0123456789abcdef") on branch ns-402-by-hand-fill (NS-402),
+# not secrets; the branch is being replaced. Allowed under Paul's 2026-12-10 "I approve ... anything
+# that needs approval", following the 2026-11-27 precedent above. Exact fingerprints only.
+6a61aa2c4ff6dcf47fb1c273955a5825d8647eec:packages/db/src/by-hand-write.test.ts:generic-api-key:53
+6a61aa2c4ff6dcf47fb1c273955a5825d8647eec:packages/db/src/by-hand-write.test.ts:generic-api-key:122

@@ -86,16 +86,16 @@ citations still match your current resume and it fits on one page. To add a job 
 its link in "Add a job you found" on
 the Jobs page (NS-323); a sign-in site or a company's own page asks for the job description
 instead. You can also pick a job yourself: "Prepare an application" on the
-Jobs page (NS-293) adds it for the pipeline's next run (with `WORKER_JOB_PIPELINE=on`), outside the daily limit. An application whose package you turned down can be sent back with "Prepare it again" on
+Jobs page (NS-293) adds it for the pipeline's next run (on unless you turned it off), outside the daily limit. An application whose package you turned down can be sent back with "Prepare it again" on
 its page in Applications; the new version always waits for your approval. A job that needs something from you (a missing setting, answer or
 file) says so on its timeline instead, and is tried again the next day. With
-answer drafts on too (Settings → "What Northstar does for you", or `WORKER_ANSWER_DRAFTS=on`; off by default; NS-281, NS-319), a required question with no answer of yours
+answer drafts on too (Settings → "What Northstar does for you", or `WORKER_ANSWER_DRAFTS`; on by default since NS-398; NS-281, NS-319), a required question with no answer of yours
 in the bank gets a drafted answer from your approved stories and resume lines, sent to your Queue
 (about 10 a day); once you approve it, it is banked and the next package uses it. Off, nothing new is queued
 or started; runs already started finish (stop them in Temporal's UI if you need to), and the
-**Sending applications** switch (`auto_apply`) under **Pause or resume** on the Status page stops any submission at once. With "Check company job lists for new jobs" turned on
-in Settings → "What Northstar does for you" (off by default; NS-294, in the app since NS-351, else
-`WORKER_BOARD_POLL=on`) the worker also checks your watched job boards for new jobs on their own
+**Sending applications** switch (`auto_apply`) under **Pause or resume** on the Status page stops any submission at once. With "Check company job lists for new jobs" on
+in Settings → "What Northstar does for you" (on by default since NS-398; NS-294, in the app since NS-351, else
+`WORKER_BOARD_POLL`) the worker also checks your watched job boards for new jobs on their own
 schedule, scores them and sends fresh-job alerts, so you don't need `jobs run` open in a terminal;
 use one or the other (off, `jobs run` still works). Northstar also finds boards by itself (NS-317):
 when a saved posting links a Greenhouse, Lever, Ashby, SmartRecruiters, Workable or Workday board,
@@ -119,12 +119,12 @@ it shows on the Inbox page. In the same run, an email that changes where an appl
 moves it by itself when Northstar can prove who sent it and which application it is about (a
 rejection or an offer only when its rules, not the model, sorted the email); any other such email
 waits in the Inbox under "Did this email change anything?" for your yes or no (NS-321). Recruiter emails are graded A–F (nudged by what your regrades taught
-it, at most two points) in the same run once you turn grading on (Settings → "What Northstar does
-for you", or `RECRUITER_EXTRACT`; off by default). With replies on (the same page, or
-`RECRUITER_REPLIES`; off by default), the same run
+it, at most two points) in the same run while grading is on (Settings → "What Northstar does
+for you", or `RECRUITER_EXTRACT`; on by default since NS-398). With replies on (the same page, or
+`RECRUITER_REPLIES`; on by default), the same run
 also drafts a short reply to each graded recruiter email you haven't answered (interested,
 asking for more, or a polite no; nothing for an F) and puts it in your Queue: nothing is sent.
-With follow-ups on (the same page, or `FOLLOW_UP_NUDGES`; off by default), the same run also puts a short follow-up in your
+With follow-ups on (the same page, or `FOLLOW_UP_NUDGES`; on by default), the same run also puts a short follow-up in your
 Queue for each application that has gone quiet (7 days after applying, 5 in interviews, when the
 company's newest email left the next move to them); nothing is sent.
 Replies you approve in the Queue go into your Gmail drafts when you run
@@ -151,7 +151,7 @@ watch the monthly Hacker News "Who is hiring?" thread (read through HN's public 
 run` polls; a post that doesn't follow HN's `Company | Role | Place` first line is saved as a draft
 for you to fill in), and any RSS, Atom or JSON Feed of job postings (`--feed`; an item whose title
 isn't "Role at Company" or "Company: Role" is saved as a draft). With "Spot the same job posted
-twice" on (Settings → "What Northstar does for you", or `JOB_EMBEDDINGS`; off by default, and not
+twice" on (Settings → "What Northstar does for you", or `JOB_EMBEDDINGS`; on by default, but nothing is sent
 until its threshold, "How alike two jobs must be", is measured), each `jobs` scoring pass, and since NS-355
 the worker's company checks when it has an OpenAI key, also sends changed
 jobs' titles, companies and requirements to OpenAI for embeddings and lists pairs that look like

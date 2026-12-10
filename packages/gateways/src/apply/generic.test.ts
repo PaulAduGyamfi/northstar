@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ACCOUNT_STEPS_TIMEOUT_MS } from "./generic.js";
 import { genericDependency } from "./guard.js";
 import { NotApprovedError, submitApplication } from "./submit.js";
-import { fakeWorld } from "./test/fakes.js";
+import { type FakeWorld, fakeWorld } from "./test/fakes.js";
 import { RESUME, sha } from "./test/fixtures.js";
 
 // The Apply Gateway's path for a general filler package (NS-316 slice 6): every check before the
@@ -239,6 +239,21 @@ describe("submitApplication with a general filler package", () => {
       "HostNotAllowed",
       "HostNotAllowed",
     ]);
+  });
+
+  it("refuses a package for a site Paul applies to himself before asking the Gate (NS-393)", async () => {
+    const world = fakeWorld({ genericOpen: form });
+    const host = "apply.deloitte.com";
+    const result = await submitApplication(world.ports, {
+      candidateId,
+      decisionId: randomUUID(),
+      package: pkg({
+        applyUrl: `https://${host}/careers/JobDetail/x/1`,
+        firstPage: { ...pkg().firstPage, page: { ...PAGE, actionHost: host } },
+      }),
+    });
+    expect(result.ok ? "ok" : result.error.kind).toBe("HostNotAllowed");
+    expect(world.driverCalls.open).toBe(0);
   });
 
   it("holds a generic package back with nothing claimed while no generic browser is bound", async () => {
@@ -569,6 +584,29 @@ describe("submitApplication with an account step", () => {
     ]);
   });
 
+  it("records the press before the account pages, which press on the employer's site (NS-389)", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    let pressesAtRun = -1;
+    await submitWith(world, {
+      run: async () => {
+        pressesAtRun = world.presses.length;
+        return { kind: "needs_human", reason: "captcha" };
+      },
+    });
+    expect([pressesAtRun, world.presses.length]).toEqual([1, 1]);
+  });
+
+  it("runs no account step, and hands off as account, when the press can't be recorded (NS-389)", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks, pressStore: "throw" });
+    const { result, seen } = await submitWith(world, {});
+    expect([reason(result), seen, world.stages, world.driverCalls.submit]).toEqual([
+      "account",
+      [],
+      ["account"],
+      0,
+    ]);
+  });
+
   it("never asks the account steps anything when the Gate refuses the package", async () => {
     const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
     const p = { ...pkg(), account: ACCOUNT };
@@ -622,5 +660,52 @@ describe("submitApplication with an account step", () => {
       [],
       ["close"],
     ]);
+  });
+});
+
+describe("recording the press before a general filler's click (NS-389)", () => {
+  const submit = async (world: FakeWorld) => {
+    const p = pkg();
+    return submitApplication(world.ports, {
+      candidateId,
+      decisionId: world.approveGeneric(p),
+      package: p,
+    });
+  };
+
+  it("records the press once, before the driver clicks submit", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    await submit(world);
+    expect([world.presses, world.driverCalls.submit]).toEqual([
+      [{ submissionId: world.submissions[0]?.submissionId, submitsBefore: 0 }],
+      1,
+    ]);
+  });
+
+  it("records no press when the form isn't the approved one", async () => {
+    const world = fakeWorld({
+      genericOpen: async () => ({ ...(await form()), page: { ...PAGE, fields: [] } }),
+      genericSubmit: thanks,
+    });
+    await submit(world);
+    expect([world.presses, world.driverCalls.submit]).toEqual([[], 0]);
+  });
+
+  it("presses nothing, and hands off as a driver error, when the press store throws", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks, pressStore: "throw" });
+    const result = await submit(world);
+    expect([
+      result.ok && result.value.outcome === "needs_human" && result.value.reason,
+      world.driverCalls.submit,
+    ]).toEqual(["driver_error", 0]);
+  });
+
+  it("presses nothing, and hands off as a driver error, when the press can't be recorded", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks, pressStore: "refuse" });
+    const result = await submit(world);
+    expect([
+      result.ok && result.value.outcome === "needs_human" && result.value.reason,
+      world.driverCalls.submit,
+    ]).toEqual(["driver_error", 0]);
   });
 });

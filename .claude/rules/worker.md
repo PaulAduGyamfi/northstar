@@ -51,7 +51,9 @@ history, tailor and form only while `queued`, the form read behind `source:green
 rerun at `awaiting_approval` starts the stored round instead of filing again
 (`readPipelineState`). Paul being needed is `package.needs_human`; any other stop is a
 `pipeline.job` dead letter. Since NS-316 slice 8b a job with no job-site source goes to the general
-filler: `preparePackage` answers `generic`, and the workflow runs `prepareGenericPackage` on the
+filler: `preparePackage` answers `generic` (never for a site Paul applies to himself, NS-393:
+Google careers and Deloitte stop at `apply_by_hand` and no browser opens them), and the workflow
+runs `prepareGenericPackage` on the
 `apply-browser` queue (`src/activities/generic-prepare.ts`, behind
 `patched("ns-316-generic-producer")`). The page, its map and Paul's values stay in that activity:
 only ids and codes cross Temporal. Hand it over only while a browser can run (`genericReady`);
@@ -60,7 +62,7 @@ filed generic round (`packageKind: "generic"`) starts its submission run since s
 `patched("ns-316-generic-submit")`), which waits for Paul's decision like any round: no policy can
 approve one.
 Since NS-280 slice 3 its starter (`src/workflows/starter.ts`,
-`src/activities/starter.ts`) acts only while the job pipeline is on (default off; its pass does
+`src/activities/starter.ts`) acts only while the job pipeline is on (default on since NS-398, Paul on #842; its pass does
 nothing while off). Since NS-319 (ADR-0035) the starter runs whenever the worker does, and each
 pass reads the setting in effect (`jobPipelineSetting`, `src/features.ts`: Paul's stored
 `feature_setting` from Settings → "What Northstar does for you", else `WORKER_JOB_PIPELINE` /
@@ -68,12 +70,12 @@ pass reads the setting in effect (`jobPipelineSetting`, `src/features.ts`: Paul'
 pass and never counts as on. A setting read once at start can't follow the app: a new one is read
 per pass the same way. On, it queues ready jobs at the daily cap (never over 25), starts one
 pipeline run per queued (or `package_ready`) application and UTC day, and starts each open round's submission run (pending, or approved within the hour: never restart an older approval's round, whose run may have ended). The hour (`OPEN_ROUND_APPROVED_HOURS`) must stay shorter than how long the Temporal namespace keeps closed runs (the dev server keeps them about a day): inside the window a repeated start is refused only because Temporal still knows the closed run. Never lengthen the window past that retention, and never shorten the retention below it. Since NS-286 each round the starter or the job pipeline started (or found already started) is recorded once (`submission_run_start`), and an approved round that left the window with no record is one `pipeline.round` dead letter (`round_never_started`), checked on every pass whether the pipeline is on or off; nothing starts it later. Before the letter the starter asks Temporal whether the round's run is known (`TemporalPort.known`, a describe only): a run held back by a pause or its pacing still sits at `awaiting_approval`, so a known run is recorded and never lettered (the letter sends Paul to apply by hand, which must never race a live run). Off stops
-new runs only: runs already started finish, and `auto_apply` is the immediate stop. Never default
-it on.
+new runs only: runs already started finish, and `auto_apply` is the immediate stop. A file value other than `on` or
+`off` reads as off, never as the default.
 Since NS-281 slice 3c-2 the `preparePackage` activity banks Paul's approved answer drafts before it
 builds a package, and while answer drafts are on (since NS-319 slice 3 Paul's stored
 `answer_drafts`, read by `answerDraftsOn` each time a package stops, else `WORKER_ANSWER_DRAFTS=on`;
-default off; never default it on; a failed read fails the step, never counts as on; nothing without
+default on since NS-398; a failed read fails the step, never counts as on; nothing without
 a Claude key, `config.draftingLlm`) drafts
 answers for the questions a stopped package left, in its own `draftAnswers` activity (one attempt,
 20 minutes, behind `patched("ns-281-answer-drafts")`; a failure is the run's letter, never a failed
@@ -118,8 +120,8 @@ NS-322 slice 3d-2b its caller is the account steps (`accountStepsPorts`, `wiring
 submissions only while the stored reads are set up; the vault key is read from its file per run.
 Since NS-294 the board poll (`src/workflows/board-poll.ts`, `src/activities/board-poll.ts`) runs
 only while the board poll is on (since NS-351 Paul's stored `board_poll`, read each pass by
-`boardPollOn`, else `WORKER_BOARD_POLL=on`; default off; its pass does nothing while off; a failed
-read retries the pass and never counts as on; never default it on; `ensureLoops` always starts it): a pass a minute runs `pollDue` with the stored `source:<ats>` switches and breakers (each
+`boardPollOn`, else `WORKER_BOARD_POLL`; default on since NS-398; its pass does nothing while off; a failed
+read retries the pass and never counts as on; `ensureLoops` always starts it): a pass a minute runs `pollDue` with the stored `source:<ats>` switches and breakers (each
 board only when its tier is due), then scoring, then the fresh-job alert pass (whose failure never
 fails the pass; a bad `ALERT_*` default skips alerts only, named in the start log). It heartbeats every 20 s (2-minute `heartbeatTimeout`), and a second pass for
 the same candidate in the same process reads nothing (`busy`); since NS-356 so does a pass while
@@ -188,6 +190,10 @@ proxy resolves and dials nothing, so it never touches the network. Since NS-342 
 page's WebTransport sends no UDP datagram to a local listener; that case turns off Chromium's
 `LocalNetworkAccessChecks` so only the proxy stands in the way, and keeps a positive control with no
 proxy. Never turn that feature off in the product's own launch.
+Since NS-372 `src/loop-faults.test.ts` and `src/loop-faults-browser.test.ts` (real Chromium, the stub
+pages in `src/test/ats-pages.ts`) inject one fault at a time into the same loop (its harness in
+`src/test/loop-harness.ts`): each fault must end visibly, send nothing twice and recover. Like
+the beta test, never loosen it to get green; a bug it finds gets its own issue.
 Other domains' workflows arrive with their tickets.
 
 Rules:
@@ -212,14 +218,20 @@ Rules:
 - A task on `apply-browser` never waits silently: the submit call has a start limit (NS-384), and
   a run whose task no pool picked up ends as `not_started` with one letter. Never let it ask again
   by itself: Paul may act on the letter (apply himself), and a later send would be a second one.
+- A run counts only waits with no known end toward `MAX_WAITS` (NS-385, `COUNTED_REFUSALS`), and
+  stops after `MAX_TOTAL_WAITS` of any kind. Paul's Try again on a submission letter starts the
+  round again only through the starter's redrive (`readRedriveRounds`, `startRedrive`,
+  `recordRedrive`): one run per letter, its own workflow id, the same three ids, signalled with the
+  live approval, recorded once, and only for a recent press of Paul's own on the newest letter
+  (`readRedriveRounds`' rules). Never redrive a `refused_*` or `not_approved_*` ending.
 - A Temporal reset gives the run a new run id, so an ending already recorded files a second dead
   letter (`endingKey`): a visible duplicate, not handled.
 - The worker connects only to a Temporal on this machine (`TEMPORAL_ADDRESS` is loopback only; no
   TLS), and the `apply-browser` pool runs only while sending applications is on: Paul's stored
   `apply_browser` from Settings → "What Northstar does for you", else `WORKER_APPLY_BROWSER=on`
-  (default off), read every 30 s by `browserPool` (`src/browser-pool.ts`, NS-319 slice 2), which
+  (default on since NS-398, Paul on #842; `off` in the file keeps it off), read every 30 s by `browserPool` (`src/browser-pool.ts`, NS-319 slice 2), which
   creates the pool's Worker while it is on and shuts it down while it is off. A failed read never
-  starts it, and three failed reads in a row stop a running one (fail closed). Never default it on or start the pool some other way: off is how Paul keeps
+  starts it, and three failed reads in a row stop a running one (fail closed). Never start the pool some other way: off is how Paul keeps
   anything from being submitted. It also needs `WORKER_CHROMIUM_PATH`; without it the pool never
   starts. The Gate's checks and the `auto_apply` switch stay the immediate stop. A pool gets only
   its own activities (`workerActivities`).
