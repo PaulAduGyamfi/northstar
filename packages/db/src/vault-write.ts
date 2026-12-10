@@ -113,53 +113,72 @@ async function appendEvent(
   await tx.insert(domainEvent).values(parsed.value);
 }
 
-// Stores a new version of a tenant's secret (create or rotate): the next version number under a
-// per-tenant lock, so two rotations can't both claim the same version.
+type StoreInput = {
+  candidateId: CandidateId;
+  tenantKey: string;
+  actor: string;
+  sealed: SealedSecret;
+};
+
+// The tenant's next version, under a per-tenant lock so two rotations can't both claim the same
+// version, with its event. Inside the caller's transaction.
+async function insertVersion(
+  tx: Tx,
+  span: Span,
+  input: StoreInput,
+): Promise<{ secretId: string; version: number }> {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext(${`vault:${input.candidateId}:${input.tenantKey}`}))`,
+  );
+  const [latest] = await tx
+    .select({ version: vaultSecret.version })
+    .from(vaultSecret)
+    .where(
+      and(
+        eq(vaultSecret.candidateId, input.candidateId),
+        eq(vaultSecret.tenantKey, input.tenantKey),
+      ),
+    )
+    .orderBy(desc(vaultSecret.version))
+    .limit(1);
+  const version = (latest?.version ?? 0) + 1;
+  const [row] = await tx
+    .insert(vaultSecret)
+    .values({
+      candidateId: input.candidateId,
+      tenantKey: input.tenantKey,
+      version,
+      ...input.sealed,
+    })
+    .returning({ id: vaultSecret.id });
+  if (!row) throw new Error("vault_secret insert returned no row");
+  await appendEvent(tx, span, {
+    candidateId: input.candidateId,
+    secretId: row.id,
+    type: "vault_secret.stored",
+    actor: input.actor,
+    payload: { tenant: input.tenantKey, version },
+    idempotencyKey: `vault_secret:${row.id}:stored`,
+  });
+  return { secretId: row.id, version };
+}
+
+// The input checks every store shares.
+function storeInputProblem(input: { tenantKey: string; actor: string }): InvalidVaultInput | null {
+  if (!TENANT_KEY.test(input.tenantKey)) return { kind: "InvalidVaultInput", field: "tenantKey" };
+  if (!ACTOR.test(input.actor)) return { kind: "InvalidVaultInput", field: "actor" };
+  return null;
+}
+
+// Stores a new version of a tenant's secret (create or rotate).
 export async function storeSealedSecret(
   db: Db,
-  input: { candidateId: CandidateId; tenantKey: string; actor: string; sealed: SealedSecret },
+  input: StoreInput,
 ): Promise<Result<{ secretId: string; version: number }, InvalidVaultInput>> {
-  if (!TENANT_KEY.test(input.tenantKey)) {
-    return err({ kind: "InvalidVaultInput", field: "tenantKey" });
-  }
-  if (!ACTOR.test(input.actor)) return err({ kind: "InvalidVaultInput", field: "actor" });
+  const problem = storeInputProblem(input);
+  if (problem) return err(problem);
   return inSpan("db.vault.store", input.tenantKey, (span) =>
-    db.transaction(async (tx) => {
-      await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtext(${`vault:${input.candidateId}:${input.tenantKey}`}))`,
-      );
-      const [latest] = await tx
-        .select({ version: vaultSecret.version })
-        .from(vaultSecret)
-        .where(
-          and(
-            eq(vaultSecret.candidateId, input.candidateId),
-            eq(vaultSecret.tenantKey, input.tenantKey),
-          ),
-        )
-        .orderBy(desc(vaultSecret.version))
-        .limit(1);
-      const version = (latest?.version ?? 0) + 1;
-      const [row] = await tx
-        .insert(vaultSecret)
-        .values({
-          candidateId: input.candidateId,
-          tenantKey: input.tenantKey,
-          version,
-          ...input.sealed,
-        })
-        .returning({ id: vaultSecret.id });
-      if (!row) throw new Error("vault_secret insert returned no row");
-      await appendEvent(tx, span, {
-        candidateId: input.candidateId,
-        secretId: row.id,
-        type: "vault_secret.stored",
-        actor: input.actor,
-        payload: { tenant: input.tenantKey, version },
-        idempotencyKey: `vault_secret:${row.id}:stored`,
-      });
-      return ok({ secretId: row.id, version });
-    }),
+    db.transaction(async (tx) => ok(await insertVersion(tx, span, input))),
   );
 }
 
@@ -325,6 +344,23 @@ export async function openSealedSecret(
   );
 }
 
+// Whether a tenant has any sealed password (NS-322 slice 3d): the account steps sign in with a
+// crashed run's sealed password rather than create a second account. A yes or no only: no row,
+// version or byte leaves here.
+export async function hasTenantSecret(
+  db: Db,
+  candidateId: CandidateId,
+  tenantKey: string,
+): Promise<boolean> {
+  if (!TENANT_KEY.test(tenantKey)) return false;
+  const [row] = await db
+    .select({ id: vaultSecret.id })
+    .from(vaultSecret)
+    .where(and(eq(vaultSecret.candidateId, candidateId), eq(vaultSecret.tenantKey, tenantKey)))
+    .limit(1);
+  return row !== undefined;
+}
+
 // The purpose an account step opens a password for: signing in (NS-322 slice 3c). A reset never
 // opens the old one; it seals a new one after the email came.
 export const ACCOUNT_SIGN_IN_PURPOSE = "sign_in";
@@ -339,6 +375,9 @@ export type AccountOpenInput = {
   claimId: string;
 };
 
+// What binds a vault call to a run: the candidate, the tenant and the run's claim.
+type ClaimedRun = { candidateId: CandidateId; tenantKey: string; claimId: string };
+
 // The claim isn't this candidate's, isn't in progress, or is past CLAIM_STALE_AFTER_MS, so its run
 // may be dead and another may already have taken over (ADR-0039 item 3).
 export type ClaimNotLive = { kind: "ClaimNotLive" };
@@ -347,8 +386,8 @@ export type ClaimNotLive = { kind: "ClaimNotLive" };
 export type NotThisAccount = { kind: "NotThisAccount" };
 
 // The claim, locked against a finish while the password is handed out, if it is live by the Gate's
-// clock. Null otherwise.
-async function liveClaim(tx: Tx, input: AccountOpenInput) {
+// clock. Null otherwise. The same rule as `claimLive` in tenant-write.ts; change them together.
+async function liveClaim(tx: Tx, input: ClaimedRun) {
   if (!UUID.test(input.claimId)) return null;
   const [row] = await tx
     .select({
@@ -374,7 +413,7 @@ async function liveClaim(tx: Tx, input: AccountOpenInput) {
 // the kind, so a reveal or any other kind never matches.
 async function packageNamesTenant(
   tx: Tx,
-  input: AccountOpenInput,
+  input: ClaimedRun,
   claim: { decisionId: string; applicationId: string },
 ): Promise<boolean> {
   const [row] = await tx
@@ -446,6 +485,46 @@ export async function openAccountSecret(
           decisionId: claim.decisionId,
         };
         return ok(await recordAccess(tx, span, open, row));
+      }),
+  );
+}
+
+// Stores a tenant's new password for an account step (NS-322 slice 3d-1), bound to the run as
+// openAccountSecret is: the run's claim must be live, its decision a live approval, and the package
+// it approved must name this tenant for the claim's application. So a run can only add a version to
+// the account its approved package names, never rotate another tenant's password.
+export async function storeAccountSecret(
+  db: Db,
+  input: {
+    candidateId: CandidateId;
+    tenantKey: string;
+    actor: string;
+    claimId: string;
+    sealed: SealedSecret;
+  },
+): Promise<
+  Result<
+    { secretId: string; version: number },
+    InvalidVaultInput | ClaimNotLive | NotApproved | NotThisAccount
+  >
+> {
+  const problem = storeInputProblem(input);
+  if (problem) return err(problem);
+  type Refusal = ClaimNotLive | NotApproved | NotThisAccount;
+  return inSpan(
+    "db.vault.store_account",
+    input.tenantKey,
+    (span): Promise<Result<{ secretId: string; version: number }, Refusal>> =>
+      db.transaction(async (tx) => {
+        const claim = await liveClaim(tx, input);
+        if (!claim) return err({ kind: "ClaimNotLive" as const });
+        if (!(await liveApproval(tx, input.candidateId, claim.decisionId))) {
+          return err({ kind: "NotApproved" as const });
+        }
+        if (!(await packageNamesTenant(tx, input, claim))) {
+          return err({ kind: "NotThisAccount" as const });
+        }
+        return ok(await insertVersion(tx, span, input));
       }),
   );
 }

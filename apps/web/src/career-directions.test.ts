@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  addTrackWords,
   type CareerDirectionView,
   DirectionsBody,
   directionRow,
   gapLine,
+  trackFromGap,
 } from "./career-directions";
 
 // The words for directions and evidence gaps on the Career DNA page (NS-130 slice 9). Invented
@@ -90,6 +92,69 @@ describe("gapLine", () => {
       what: "Build proof for Kafka",
       why: "75% of backend engineer jobs ask for it (3 jobs)",
     });
+  });
+});
+
+describe("trackFromGap", () => {
+  it("names the track with the row's own words: a project for a strength, a skill for a job's ask", () => {
+    expect([
+      trackFromGap({
+        rank: 1,
+        kind: "dimension",
+        label: "Leadership",
+        band: "low",
+        evidenceCount: 4,
+      }),
+      trackFromGap({
+        rank: 2,
+        kind: "requirement",
+        requirement: "Kafka",
+        role: "backend engineer",
+        jobs: 3,
+        share: 75,
+      }),
+    ]).toEqual([
+      { name: "Build proof for Leadership", type: "project" },
+      { name: "Build proof for Kafka", type: "skill" },
+    ]);
+  });
+
+  it("offers no track for a name over 120 characters, never a cut one", () => {
+    const gap = (requirement: string) => ({
+      rank: 1,
+      kind: "requirement" as const,
+      requirement,
+      role: "backend engineer",
+      jobs: 2,
+      share: 50,
+    });
+    // "Build proof for " is 16 characters, so 104 more is exactly 120.
+    expect(trackFromGap(gap("k".repeat(104)))?.name).toHaveLength(120);
+    expect(trackFromGap(gap("k".repeat(105)))).toBeNull();
+  });
+});
+
+describe("addTrackWords", () => {
+  it("words every answer, linking to the tracks page except when nothing could be saved", () => {
+    expect(
+      ["added", "already", "too_many", "invalid_track", "unavailable", null].map(addTrackWords),
+    ).toEqual([
+      { text: "Added to your growth tracks as one to start later.", toTracks: true },
+      { text: "This is already one of your growth tracks.", toTracks: true },
+      {
+        text: "You have 50 growth tracks, the most there can be. Remove one first.",
+        toTracks: true,
+      },
+      { text: "Northstar couldn't save this as a track. Add it by hand instead.", toTracks: true },
+      {
+        text: "Northstar couldn't save this right now. Nothing is lost. Try again soon.",
+        toTracks: false,
+      },
+      {
+        text: "Northstar couldn't save this right now. Nothing is lost. Try again soon.",
+        toTracks: false,
+      },
+    ]);
   });
 });
 

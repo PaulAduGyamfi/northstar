@@ -134,7 +134,9 @@ describe("who may call them", () => {
       (await post("/growth/tracks", { tracks: [pageTrack()] }, false)).status,
       (await post("/growth/settings", SETTINGS, false)).status,
       (await post("/growth/plan", {}, false)).status,
-    ]).toEqual([401, 401, 401, 401]);
+      (await post("/growth/tracks/add", { name: "Build proof for Go", type: "skill" }, false))
+        .status,
+    ]).toEqual([401, 401, 401, 401, 401]);
     expect([saved, savedSettings, plans]).toEqual([[], [], []]);
   });
 });
@@ -254,6 +256,91 @@ describe("POST /growth/tracks", () => {
   it("says unavailable, never the database's words, when the write fails", async () => {
     failWrites = true;
     const res = await post("/growth/tracks", { tracks: [pageTrack()] });
+    expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
+  });
+});
+
+describe("POST /growth/tracks/add", () => {
+  it("adds one planned track with a fresh key at the end, keeping the others as they were", async () => {
+    everUsed = ["cloud-cert", "build-proof-for-kubernetes"];
+    const res = await post("/growth/tracks/add", {
+      name: "Build proof for Kubernetes",
+      type: "skill",
+    });
+    expect([res.status, JSON.parse(res.body)]).toEqual([200, { status: "added" }]);
+    expect(saved).toHaveLength(1);
+    const [kept, added] = saved[0] ?? [];
+    // Every field of the stored track comes back as it was, through the file's own parser.
+    expect(kept).toEqual({
+      key: "cloud-cert",
+      name: "Cloud certification",
+      type: "cert",
+      status: "active",
+      priority: 4,
+      target: "2027-02-01",
+      untouchedDays: 7,
+      next: { title: "Practice exam 1", minutes: 60 },
+      goal: "Pass the associate exam",
+      milestones: [{ title: "Exam booked", doneOn: null }],
+    });
+    expect(added).toMatchObject({
+      key: "build-proof-for-kubernetes-2",
+      name: "Build proof for Kubernetes",
+      type: "skill",
+      status: "backlogged",
+      priority: 3,
+      target: null,
+      untouchedDays: 7,
+      next: null,
+    });
+  });
+
+  it("adds the first track before any list was stored", async () => {
+    stored = null;
+    everUsed = [];
+    const res = await post("/growth/tracks/add", {
+      name: "Build proof for Architecture",
+      type: "project",
+    });
+    expect(res.status).toBe(200);
+    expect(saved[0]?.map((t) => t.key)).toEqual(["build-proof-for-architecture"]);
+  });
+
+  it("stores nothing for a name already on the list, case and spacing aside", async () => {
+    const res = await post("/growth/tracks/add", {
+      name: "  cloud   CERTIFICATION ",
+      type: "skill",
+    });
+    expect([res.status, JSON.parse(res.body)]).toEqual([200, { status: "already" }]);
+    expect(saved).toEqual([]);
+  });
+
+  it("refuses a name the tracks file would refuse, storing nothing and never repeating it", async () => {
+    const res = await post("/growth/tracks/add", { name: "Go | done", type: "skill" });
+    expect([res.status, JSON.parse(res.body)]).toEqual([400, { error: "invalid_track" }]);
+    expect(saved).toEqual([]);
+  });
+
+  it("refuses a 51st track, the file's limit", async () => {
+    stored = Array.from({ length: 50 }, (_, i) => ({
+      ...STORED,
+      key: `t-${i}`,
+      name: `Track ${i}`,
+    }));
+    const res = await post("/growth/tracks/add", { name: "Build proof for Go", type: "skill" });
+    expect([res.status, JSON.parse(res.body)]).toEqual([400, { error: "too_many" }]);
+    expect(saved).toEqual([]);
+  });
+
+  it("refuses an empty name or a type the file doesn't know", async () => {
+    expect((await post("/growth/tracks/add", { name: "", type: "skill" })).status).toBe(400);
+    expect((await post("/growth/tracks/add", { name: "Go", type: "hobby" })).status).toBe(400);
+    expect(saved).toEqual([]);
+  });
+
+  it("says unavailable, never the database's words, when the write fails", async () => {
+    failWrites = true;
+    const res = await post("/growth/tracks/add", { name: "Build proof for Go", type: "skill" });
     expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
   });
 });

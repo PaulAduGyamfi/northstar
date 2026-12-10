@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DOMAINS_HREF } from "./company-domains";
 
 // The interview brief on /interviews (NS-283 slice 3b, CAL-005): the API's GET /interviews/brief
 // answer and its words. The API builds the brief only from stored jobs, Paul's resume lines and
@@ -166,6 +167,13 @@ export function briefProblem(status: number, error: unknown): string {
     return "Northstar couldn't check every line of this brief, so it isn't shown.";
   }
   return "The brief couldn't be read right now. Try again in a minute.";
+}
+
+// Where Paul saves a company's web address, offered when a press finds none saved (NS-369).
+export function refreshLink(error: unknown): { href: string; text: string } | null {
+  return error === "no_domain"
+    ? { href: DOMAINS_HREF, text: "Add the company's web address" }
+    : null;
 }
 
 // Why a "Read the company's website" press changed nothing, in words. The brief already on screen
