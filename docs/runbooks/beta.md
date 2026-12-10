@@ -125,7 +125,11 @@ from the first start. Nothing goes out under your name without your OK: applicat
 replies still wait in **To approve** (unless you set a rule under "Send applications for me"), and
 the pauses on the Status page still stop things at once. If you'd rather start slowly, turn the
 switches off on that page and back on one at a time, giving each a day or two. The steps below say
-what each one does and what it still needs from you. They take effect with no restart. The rest are lines in `.env.app` (remove the `#` at the start and set it to
+what each one does and what it still needs from you. They take effect with no restart. To start
+one off from the settings file, its line there must say `off`: an empty value counts as unset,
+which is on. Two of them use paid AI once your Claude key is set (answer drafts and grading
+recruiter emails), so set `LLM_DAILY_CAP_USD` and `LLM_MONTHLY_CAP_USD` in `.env.app` before you
+add the key. Other settings are lines in `.env.app` (remove the `#` at the start and set it to
 `on`); after changing `.env.app`, stop Northstar with Ctrl-C and run `pnpm start` again.
 
 1. Checking for new jobs: in Northstar, open **Settings**, then **What Northstar does for you**,

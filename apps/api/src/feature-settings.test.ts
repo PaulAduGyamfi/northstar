@@ -295,4 +295,15 @@ describe("the starting values (NS-398)", () => {
       [],
     ]);
   });
+
+  // The worker refuses to start on a DISCOVERY_SEED other than on or off (NS-382); Settings must
+  // never show such a typo as on (the gap PR #847 left for this ticket)
+  it("reads a switch the settings file names with a typo as off, never as on", async () => {
+    ports.envText = { queue_daily_cap: "3", discovery_seed: "yes" };
+    const res = await get();
+    const seed = (
+      JSON.parse(res.body).features as { key: string; on?: boolean; setByYou?: boolean }[]
+    ).find((f) => f.key === "discovery_seed");
+    expect(seed?.on).toBe(false);
+  });
 });

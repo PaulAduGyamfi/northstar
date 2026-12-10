@@ -6,7 +6,7 @@ import { effectiveFeature, MAX_PREP_BUFFER_MINUTES, PREP_BUFFER_MINUTES } from "
 
 export type FunnelConfig = {
   // NS-238 item 1 slice 2: whether `funnel inbox` reads recruiter emails with the
-  // recruiter-extract route to grade them. Off unless Paul turns it on (#266).
+  // recruiter-extract route to grade them. On by default since NS-398 (Paul on #842).
   recruiterExtract: boolean;
 };
 
@@ -14,7 +14,8 @@ export class FunnelConfigError extends Error {
   override name = "FunnelConfigError";
 }
 
-// `on` or `off`; unset means off. Anything else is refused, naming the setting and never echoing
+// `on` or `off` (these loaders read unset as off; `inboxSteps` below passes unset on to the
+// catalog's default, on since NS-398). Anything else is refused, naming the setting and never echoing
 // its value.
 export function loadFunnelConfig(env: Readonly<Record<string, string | undefined>>): FunnelConfig {
   const raw = env.RECRUITER_EXTRACT;
@@ -24,9 +25,9 @@ export function loadFunnelConfig(env: Readonly<Record<string, string | undefined
 }
 
 // NS-238 item 2's caller: whether `funnel inbox` files a reply draft for each graded recruiter
-// email (REC-002). Its own switch, so grading can run without filing anything; off unless Paul
-// turns it on. Same rule as RECRUITER_EXTRACT: `on` or `off`, unset is off, anything else refused
-// naming the setting only.
+// email (REC-002). Its own switch, so grading can run without filing anything; on by default since NS-398
+// (through `inboxSteps`). Same rule as RECRUITER_EXTRACT: `on` or `off`, unset is off for this
+// loader, anything else refused naming the setting only.
 export function loadRecruiterReplies(env: Readonly<Record<string, string | undefined>>): boolean {
   const raw = env.RECRUITER_REPLIES;
   if (raw === undefined || raw === "" || raw === "off") return false;
@@ -34,7 +35,7 @@ export function loadRecruiterReplies(env: Readonly<Record<string, string | undef
   throw new FunnelConfigError("RECRUITER_REPLIES must be on or off");
 }
 
-// Follow-up nudges in `funnel inbox` (NS-281 slice 2): off unless Paul turns them on.
+// Follow-up nudges in `funnel inbox` (NS-281 slice 2): on by default since NS-398.
 export function loadFollowUpNudges(env: Readonly<Record<string, string | undefined>>): boolean {
   const raw = env.FOLLOW_UP_NUDGES;
   if (raw === undefined || raw === "" || raw === "off") return false;
@@ -42,13 +43,15 @@ export function loadFollowUpNudges(env: Readonly<Record<string, string | undefin
   throw new FunnelConfigError("FOLLOW_UP_NUDGES must be on or off");
 }
 
-// The three `funnel inbox` steps in effect for one run (NS-319 slice 4, ADR-0035): Paul's stored
-// setting from Settings → "What Northstar does for you" wins, else the settings file's starting
-// value, else off. A bad file value still stops the run first, naming the setting (the loaders
-// above); a stored value is one the API checked.
 // A file value as the catalog reads it: unset or empty is nothing set.
 const fileText = (raw: string | undefined): string | undefined =>
   raw === undefined || raw === "" ? undefined : raw;
+
+// The three `funnel inbox` steps in effect for one run (NS-319 slice 4, ADR-0035): Paul's stored
+// setting from Settings → "What Northstar does for you" wins, else the settings file's starting
+// value, else the catalog's default (on since NS-398). The loaders above only check the file
+// now: a bad file value still stops the run first, naming the setting; a stored value is one the
+// API checked.
 
 export type InboxSteps = {
   recruiterExtract: boolean;

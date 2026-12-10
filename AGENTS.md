@@ -29,7 +29,7 @@ Exists now:
 - `docs/`: vision, `requirements/`, `architecture/`, `adr/` (`NNNN-title.md`), `design/`
   (research brief, tokens, mockups), `cost-model.md`, `roadmap.md`, `open-questions.md`, and since
   NS-295 `runbooks/beta.md` (Paul's routine: first-time setup, every day `pnpm start`, turning
-  the worker's settings on one at a time with `auto_apply` (**Sending applications**) paused first, and "When something gets stuck";
+  the worker's settings, which start on since NS-398 (turn them off to start slowly), and "When something gets stuck";
   since NS-307 also "Steps you run yourself": checking the inbox and the calendar, adding growth
   skills and planning the week, and turning on notifications). A web page that points to it names
   one of its headings through `inGuide` (`apps/web/src/setup-guide.ts`), checked by a test.
@@ -379,7 +379,7 @@ Exists now:
   the `agent:job-embed` switch, the `openai` breaker (no answer, a cut-off body, 408, 409, 429 and 5xx count) and the shared
   spend cap (route `job-embed`, priority `low`, its cost in `llm_spend`); its `llm.embed` span holds
   counts, tokens and status, never text or the key. `loadEmbedConfig` reads `JOB_EMBEDDINGS`
-  (default off) and `OPENAI_API_KEY` (`.env.app` only). The text sent is only `embeddingText(job)`
+  (the loader's own default is off; the setting in effect, `embeddingSettings`, is on by default since NS-398) and `OPENAI_API_KEY` (`.env.app` only). The text sent is only `embeddingText(job)`
   (`packages/sources`: title, company and requirements lines). Since slice 2 (migration 0111)
   vectors and suggestions are stored in `packages/db` (`job-embedding-schema.ts`,
   `job-embedding-write.ts`, append-only): `job_embedding` (`vector(512)`, a new row whenever a job's
@@ -838,7 +838,7 @@ Exists now:
     no-reply recipient, and `fileReplyDraft` files it like any reply. A company that goes quiet
     after Paul's reply isn't nudged yet (one live reply per message).
   - Since NS-281 (slice 2) its caller is `funnel inbox`, only while follow-ups are on (Paul's setting in the app since NS-319 slice 4, else `FOLLOW_UP_NUDGES=on`)
-    (`loadFollowUpNudges`; default off). After the recruiter replies, `runNudges`
+    (`loadFollowUpNudges` checks the file; on by default since NS-398). After the recruiter replies, `runNudges`
     (`packages/funnel`, `nudge.ts`) runs `nudgesDue` over `readNudgeCandidates` with
     `DEFAULT_NUDGE_DAYS`, leaves out any silent over 60 days (`MAX_NUDGE_SILENT_DAYS`: an answer,
     and stale mail when the step is first turned on), takes the most recently due first (so ones
@@ -1141,7 +1141,7 @@ Exists now:
   lists it again (`readRecordedMessageIds`). A held-back call, the token, the Claude API or Gmail
   not answering stops that part of the run instead, with no letter.
   Since slice 2 the run then grades recruiter mail, only while grading is on (Paul's setting in the app since NS-319 slice 4, else `RECRUITER_EXTRACT=on`)
-  (`loadFunnelConfig`, `src/config.ts`; default off, any other value stops the run naming it):
+  (`loadFunnelConfig`, `src/config.ts`; on by default since NS-398, any other value stops the run naming it):
   `runGrading` (`src/grade.ts`) takes up to 10 classified `recruiter_inbound` messages with no
   grade, newest first (`readUngradedRecruiterMail`), reads each body in memory, runs
   `extractRecruiterFacts` (behind `agent:recruiter-extract`, the breaker and the spend cap) and
@@ -1155,7 +1155,7 @@ Exists now:
   pass-over rule). `@northstar/funnel` depends on `@northstar/sources` for the grader. Off, the
   run counts recruiter mail waiting for a grade (`countUngradedRecruiterMail`).
   Since NS-238 item 2's caller the run then files reply drafts by grade, only while
-  `RECRUITER_REPLIES=on` (`loadRecruiterReplies`; default off, its own switch apart from grading).
+  replies are on (Paul's setting, else `RECRUITER_REPLIES`, checked by `loadRecruiterReplies`; on by default since NS-398, its own switch apart from grading).
   `runReplies` (`src/reply.ts`) takes graded recruiter mail from the last 14 days with no
   `reply_draft` ever filed, not dismissed and not F by Paul's newest regrade, else the grader's
   letter (`readReplyCandidates`, `packages/db`). It files at most 10 a run, looking at no more than
@@ -1456,7 +1456,7 @@ Exists now:
   `recruiter.graded` event whose feed line is its fixed-word `reason` ("Graded a recruiter email:
   B"). `readInboxThreads` gives each thread its newest grade, `GET /inbox` passes it on, and the
   Inbox tab shows it in words (`gradeWords`). Its caller is `funnel inbox` (NS-238 item 1 slice 2),
-  only while `RECRUITER_EXTRACT=on`. Since NS-238 slice 2 also replies by grade (REC-002), plain code built like a nudge:
+  only while grading is on (on by default since NS-398). Since NS-238 slice 2 also replies by grade (REC-002), plain code built like a nudge:
   `recruiterReplyPackage` (`packages/profile`, `reply/recruiter.ts`) gives A/B an interested
   sentence, C a "share more" sentence and D a polite no (`RECRUITER_REPLY_SENTENCES`: no fact,
   number, link or commitment word, so nothing to cite), filed by `fileReplyDraft`; an F gets no
