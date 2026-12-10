@@ -22,6 +22,8 @@ const DiagnosticAnswer = z.object({
   capturedAt: z.string(),
   // The PNG's bytes, base64, or null when none was kept.
   screenshotBase64: z.string().nullable(),
+  // Whether submit was pressed, or may have been (a press row, NS-389).
+  pressed: z.boolean(),
 });
 
 export function diagnosticEndpoints(ports: DiagnosticPorts): AnyEndpoint[] {
@@ -51,6 +53,7 @@ export function diagnosticEndpoints(ports: DiagnosticPorts): AnyEndpoint[] {
             found.screenshotPng === null
               ? null
               : Buffer.from(found.screenshotPng).toString("base64"),
+          pressed: found.pressed,
         },
       };
     },

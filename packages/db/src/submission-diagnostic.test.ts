@@ -8,6 +8,7 @@ import {
   readDiagnostic,
   recordDiagnostic,
   recordNeedsHuman,
+  recordSubmitPressed,
   recordSubmitted,
 } from "./apply-write.js";
 import { decideApprovals, requestApproval } from "./approval-write.js";
@@ -288,7 +289,24 @@ describe("readDiagnostic", () => {
       ...trace,
       screenshotPng: PNG,
       capturedAt: NOW,
+      pressed: false,
     });
+  });
+
+  // The wording sweep (2026-12-10): the page says "may have gone out" only after a press.
+  it("says submit was pressed when the submission has a press row", async () => {
+    const { applicationId, submissionId } = await claimed();
+    const pressed = await recordSubmitPressed(db, candidateId, submissionId);
+    if (!pressed.ok) throw new Error("not pressed");
+    await recordNeedsHuman(
+      db,
+      candidateId,
+      submissionId,
+      "captcha",
+      "https://boards.example.com/x",
+    );
+    await recordDiagnostic(db, candidateId, submissionId, { trace, screenshotPng: null });
+    expect((await readDiagnostic(db, candidateId, applicationId))?.pressed).toBe(true);
   });
 
   it("reads nothing for another candidate's application", async () => {

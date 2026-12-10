@@ -11,6 +11,8 @@ export const BrowserSawBody = z.object({
   steps: z.array(z.object({ step: z.string(), outcome: z.string() })),
   capturedAt: z.string(),
   screenshotBase64: z.string().nullable(),
+  // Whether submit was pressed, or may have been. Missing (an older server) reads as pressed.
+  pressed: z.boolean().optional(),
 });
 export type BrowserSawBody = z.infer<typeof BrowserSawBody>;
 
@@ -48,11 +50,15 @@ export function stepLines(reason: string, steps: BrowserSawBody["steps"]): strin
 }
 
 // The first line: whether it may have gone out. Never say it didn't when it might have, or Paul
-// could send it twice.
-export function leadLine(reason: string): string {
-  return MAY_HAVE_GONE.includes(reason)
-    ? "It may have gone out. Check the site or your email before you send it again."
-    : "Northstar stopped before this went out. Here is how far it got.";
+// could send it twice: only a stop with no press recorded (`pressed: false`, NS-389's row, written
+// before the click) says it never pressed send, the same rule as the "Finish it yourself" card.
+export function leadLine(reason: string, pressed?: boolean): string {
+  if (!MAY_HAVE_GONE.includes(reason)) {
+    return "Northstar stopped before this went out. Here is how far it got.";
+  }
+  return pressed === false
+    ? "Northstar never pressed send, so this did not go out. Here is how far it got."
+    : "It may have gone out. Check the site or your email before you send it again.";
 }
 
 export const BROWSER_SAW_WORDS = {

@@ -24,6 +24,7 @@ const KEPT: DiagnosticView = {
   ],
   screenshotPng: PNG,
   capturedAt: new Date("2026-12-09T12:00:00Z"),
+  pressed: true,
 };
 
 let server: Server;
@@ -76,6 +77,7 @@ describe("GET /applications/diagnostic", () => {
         ],
         capturedAt: "2026-12-09T12:00:00.000Z",
         screenshotBase64: Buffer.from(PNG).toString("base64"),
+        pressed: true,
       },
     ]);
   });

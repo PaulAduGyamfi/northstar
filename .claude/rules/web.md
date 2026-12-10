@@ -147,7 +147,9 @@ are CSS variables in `apps/web/app/globals.css`.
   from `GET /applications/diagnostic`: the steps in words (`stepLines`; an unknown code is left
   out) and the last page's picture from a `blob:` URL of type `image/png` made and revoked in that
   component, only when `pngBytes` finds a PNG; never a `data:` URL, storage or the page URL. The
-  "Finish it yourself" card links to it (`browserSawHref`).
+  "Finish it yourself" card links to it (`browserSawHref`). Its first line (`leadLine`) says a
+  stop may have gone out unless the API's `pressed` is false (no press row, NS-389), the card's
+  own rule; a missing `pressed` reads as pressed.
 - Settings → "Send applications for me" (NS-326, `/settings/send-for-me`, `src/send-for-me.ts`)
   changes Paul's auto-approve rule only through the API's `/settings/send-for-me` session routes,
   which check it with the Gate's own parser. The page says what always holds (a known job site, a
