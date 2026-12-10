@@ -147,7 +147,13 @@ function linkOf(s: PartState): { href: string; text: string } | null {
 }
 
 // Worst first, as the API sends them; the server's reason and retry time go to details only.
-export function statusView(health: HealthView, timeText: (iso: string) => string): StatusView {
+// `stuck` is how many items wait under "Needs your attention" (the page's own dead-letter read),
+// so the headline never says everything works above a stuck item (the 2026-12-10 click-through).
+export function statusView(
+  health: HealthView,
+  timeText: (iso: string) => string,
+  stuck = 0,
+): StatusView {
   // A switch for a feature Northstar doesn't have stays off the page (NS-312) unless it is still
   // paused from before, so the nav's health dot never turns amber with nothing here to explain it.
   const parts = health.subsystems.filter((s) => isBuilt(s.subsystem) || s.health !== "healthy");
@@ -171,7 +177,7 @@ export function statusView(health: HealthView, timeText: (iso: string) => string
   const paused = problems.filter((p) => p.label === "Paused").length;
   const needs = problems.length - paused;
   return {
-    summary: summaryOf(parts.length, needs, paused),
+    summary: summaryOf(parts.length, needs, paused, stuck),
     // How many need a look, less what Paul paused himself: Today's count too (NS-328).
     needs,
     problems,
@@ -180,12 +186,19 @@ export function statusView(health: HealthView, timeText: (iso: string) => string
 }
 
 // "2 things need a look. One thing is paused. Everything else keeps working."
-function summaryOf(parts: number, needs: number, paused: number): string {
-  if (parts === 0) return STATUS_EMPTY;
-  if (needs === 0 && paused === 0) return "Everything is working.";
+function summaryOf(parts: number, needs: number, paused: number, stuck: number): string {
+  const stuckLine =
+    stuck === 0
+      ? null
+      : stuck === 1
+        ? "One item is stuck: see Needs your attention."
+        : `${stuck} items are stuck: see Needs your attention.`;
+  if (parts === 0) return stuckLine ?? STATUS_EMPTY;
+  if (needs === 0 && paused === 0 && stuck === 0) return "Everything is working.";
   const lines = [
     needs === 0 ? null : needs === 1 ? "One thing needs a look." : `${needs} things need a look.`,
     paused === 0 ? null : paused === 1 ? "One thing is paused." : `${paused} things are paused.`,
+    stuckLine,
     "Everything else keeps working.",
   ];
   return lines.filter((l) => l !== null).join(" ");

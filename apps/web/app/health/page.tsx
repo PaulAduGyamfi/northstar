@@ -47,7 +47,12 @@ export default async function HealthPage() {
     );
   }
   const health = result.body;
-  const status = statusView(health, shortTime);
+  // Stuck items count in the headline, so it never says everything works above one.
+  const status = statusView(
+    health,
+    shortTime,
+    letters.kind === "ok" ? letters.body.items.length : 0,
+  );
   // Approved applications that can't go out now (NS-384 slice 2): never green while they wait.
   const waiting = waitingView(waitingRead, "/health");
   return (

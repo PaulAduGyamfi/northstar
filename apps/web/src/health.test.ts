@@ -157,6 +157,28 @@ describe("statusView", () => {
     ]);
   });
 
+  it("never says everything is working while an item is stuck under Needs your attention", () => {
+    const healthy = {
+      overall: "healthy" as const,
+      subsystems: [part("push", "switch", "healthy")],
+    };
+    expect([
+      statusView(healthy, String, 0).summary,
+      statusView(healthy, String, 1).summary,
+      statusView(healthy, String, 3).summary,
+    ]).toEqual([
+      "Everything is working.",
+      "One item is stuck: see Needs your attention. Everything else keeps working.",
+      "3 items are stuck: see Needs your attention. Everything else keeps working.",
+    ]);
+  });
+
+  it("names stuck items even before any part has run", () => {
+    expect(statusView({ overall: "healthy", subsystems: [] }, String, 2).summary).toBe(
+      "2 items are stuck: see Needs your attention.",
+    );
+  });
+
   it("says nothing has run yet when there are no parts", () => {
     const empty = statusView({ overall: "healthy", subsystems: [] }, String);
     expect([empty.summary, empty.problems, empty.working]).toEqual([STATUS_EMPTY, [], []]);
