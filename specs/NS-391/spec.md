@@ -28,6 +28,9 @@ Paul's decisions (2026-12-10, recorded on #794):
      is Paul's call.
    - Done for the posting and the email page (`recorded-oracle.md`); `static.oracle.com` was
      allowed for it on 2026-12-10.
+   - Paul then chose to go further (2026-12-10): the recorder typed his email and he gave the
+     code, then his details and answers in the session, never kept in a file. Every page up to
+     the last is recorded; Submit was never pressed.
 2. **Tenant parser and terms.**
    - `oracleTenantOf` (`packages/domain`, plain code, no request) reads
      `<tenant>.fa.<region>.oraclecloud.com` links on the `/hcmUI/CandidateExperience/` path as
@@ -62,6 +65,7 @@ first.
 
 ## Open questions
 
-1. How to record the code step and the form pages behind the email page (Paul's call).
+1. Decided: recorded with Paul's own details up to the last page, Submit never pressed. Still
+   unseen: Education's add form, the confirmation page and the code email's sender domain.
 2. Whether other employers use another host shape (such as `….fa.ocs.oraclecloud.com`). Until one
    is seen, such links read as no Oracle site and fail closed to the general filler.

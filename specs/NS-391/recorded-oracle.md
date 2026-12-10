@@ -132,12 +132,70 @@ are found by `name`; seven controls are script-built comboboxes that NS-316's `p
 doesn't cover as recorded (no `aria-controls` list was captured, since none was opened); and the
 title pills and the nameless phone input refuse the general filler as it is today.
 
+## Filling section 1 (recorded 2026-12-10, Paul's details, given in the session)
+
+Paul gave his details in the session and they were typed, never written to a file. What the
+widgets need:
+
+- Plain inputs take `fill`, then Tab. The phone input reformats what was typed, so a driver
+  can't read it back character for character.
+- The `cx-select-input` comboboxes (`aria-haspopup="grid"`) open a `div.cx-select__list` named
+  by `aria-controls` (`<id>-listbox`). Its choices are `[role="row"]` rows, not
+  `role="option"`, so NS-316's `pickComboOption` doesn't read them as they are. A choice is
+  clicked on its row or on the cell whose text is exactly the value.
+- The country list filters by what is typed. Typing "United States" left 2 rows, one of them a
+  longer name containing it, so only an exact match is safe.
+- ZIP, city, state and county fill in order. The ZIP list answers the typed code with one row.
+  The city list for that ZIP had 3 rows, and the state list shows the postal code ("NY", not the
+  name). Each is opened with its `<id>-toggle-button`.
+- Address Line 1's suggestions come from `elocation.oracle.com` (Oracle Maps). That host is off
+  the tenant, so a driver types the line and leaves the suggestions alone; the typed line is
+  accepted.
+- Escape after typing in a combobox can clear the typed value: never press it to close a list.
+
+## Section 2: profile items
+
+Education (required), Experience, Skills, Licenses and Certificates and Languages, each a
+`--tile-profile-items` (or `--skill`, `--unique-tile-profile-items`) block of saved tiles with
+Edit and Delete icon buttons and an "Add …" button (`data-qa="add<n>"`). The site kept Paul's
+tiles from an earlier application, so Next went through with nothing typed. A first-time
+applicant has to add an Education tile, which opens its own form (not recorded).
+
+## Section 3: application questions
+
+`.apply-flow-block--disqualification-questions`: 20 required Yes/No questions written by the
+employer (age, legal authorization, sponsorship, past employment with the employer, government
+roles and contracts, conflicts of interest with its auditor, outside work, restrictive covenants).
+Each is a `div[role=radiogroup].input-row--radiogroup` labelled by its question
+(`<questionId>-<n>-label`), with two hidden `input[type=radio]` named `<questionId>-<n>`, each
+followed by a visible `label.apply-flow-input-radio[for=<radio id>]` reading "Yes" or "No". The
+click goes on that label. Some questions carry an extra `p` of definitions. The question ids
+are long numbers fixed per question; the `-<n>` suffix is a running index.
+
+Most of these questions name the employer or its auditor, so a factual setting doesn't answer
+them. Only authorization, sponsorship and "ever worked here" match a known question.
+
+## Section 4: last page, with Submit
+
+- **Demographics** (`--diversity`): an equal opportunity statement, an "Other Veteran" checkbox
+  (`label.apply-flow-input-checkbox` for `af-checkbox-…`), and `cx-select-input` comboboxes for
+  Gender (International) and Race/Ethnic Group. All are optional and voluntary; a filler leaves
+  them alone unless Paul set an answer.
+- **Veteran Information** (`--veteran`): one optional `cx-select-input`, Veteran Status.
+- **E-Signature** (`--apply-flow-e-signature`): two paragraphs of attestation text, the second
+  folded behind "Show More" (`button.text-truncate__toggle`), and a required plain input
+  `name="fullName"`, "Full Name". Typing a name here signs the statement, so only an approved
+  package may fill it.
+- **Pagination:** Back and `button.apply-flow-pagination__submit-button` "Submit" (no `data-qa`,
+  no `aria-label`). There is no Next on this page. Submit was never pressed.
+
+Every section's Next saves that section to the tenant (11 writes to its `hcmRestApi` in all). So
+an application that stops partway leaves a draft on the site, which the next visit resumes.
+
 ## Still open
 
-- **Behind section 1's Next:** the later pages (questions, disclosures, review, Submit). Next on
-  section 1 saves Paul's contact details and address to Oracle, so recording them is Paul's call.
-- **The comboboxes' lists:** what a `cx-select-input` shows when opened (needs a click and,
-  for some, typing).
+- **Education's add form:** what "Add Education" opens, for an applicant with no saved tile.
+- **After Submit:** the confirmation page. Recording it needs a real submission.
 - **The code email:** its sender domain, for the verification window. Paul has the email; its
   headers weren't read.
 - **Host shapes:** whether other employers use host shapes other than
