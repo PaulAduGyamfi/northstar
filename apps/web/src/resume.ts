@@ -32,6 +32,9 @@ const TYPE_FIX = "Northstar reads PDF, Word (.docx) and plain text files. Try sa
 const SIZE_FIX = "That file is bigger than 5 MB. Try saving it as a PDF without pictures.";
 const UNREADABLE = "Northstar couldn't read that file. Try saving it as a PDF.";
 const PAUSED = "Northstar is paused; try again later.";
+// The same words as the setup checklist's Claude key step: `pnpm start` asks for the key.
+export const NO_KEY =
+  "Northstar needs your Claude key to read your resume. Stop Northstar and start it again. It will ask for your key.";
 const UNAVAILABLE = "Northstar couldn't finish reading it right now. Try again in a few minutes.";
 const UNREACHABLE = "Couldn't reach Northstar. Nothing was added.";
 // A timeout: the import may still have finished. Sending the same file again is safe: an unchanged
@@ -82,6 +85,7 @@ export function resumeResultWords(
     return TYPE_FIX;
   }
   if (status === 503 && error === "paused") return PAUSED;
+  if (status === 503 && error === "no_key") return NO_KEY;
   return UNAVAILABLE;
 }
 

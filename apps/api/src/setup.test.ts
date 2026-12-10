@@ -16,18 +16,19 @@ const WEB = "http://northstar.localhost:3100";
 const FACTS: SetupFacts = {
   resume: true,
   contact: false,
+  address: true,
   factualAnswers: true,
   preferences: false,
-  watchedBoard: true,
+  companySource: true,
   notifications: false,
   running: true,
   googleWorking: false,
+  googleConnected: true,
   findingJobs: true,
   preparing: false,
   sending: true,
   browserReady: false,
   sendingUnpaused: true,
-  companyDomains: false,
 };
 
 let server: Server;

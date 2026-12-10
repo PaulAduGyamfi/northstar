@@ -1,19 +1,18 @@
 import { z } from "zod";
-import { inGuide } from "./setup-guide";
 import type { ApiResult } from "./system";
 
 // The first-run checklist (NS-297, #506): what's left to set up, in everyday words, each with one
-// next step. Plain code; Today shows it (NS-296, #498). The facts are yes or no only
-// (`GET /setup`), so nothing here can show Paul's data. Commands are typed in a terminal: they
-// are the only way to do some steps today, and each is shown whole so it can be copied.
+// next step. Plain code; Activity shows it (NS-296, #498). The facts are yes or no only
+// (`GET /setup`), so nothing here can show Paul's data.
+// Since the first-run pass of 2026-12-10 (Paul: "There shouldn't be anything for me to do besides
+// login and test it out") it asks only for what the app can't know, never a command: `pnpm start`
+// sets up the machine, and every other setting starts on. A step that something broke or Paul
+// turned off still shows, and points to the page that fixes it.
 
-// One next step: a place in the app, or what to type in a terminal. Angle brackets mark what to
-// fill in, always inside quotes, so a pasted line that wasn't filled in can't be read as a file.
+// One next step: a place in the app, or (only when nothing in the app can fix it) what to do.
 export type SetupStep =
   | { kind: "page"; href: string; label: string }
-  | { kind: "commands"; label: string; commands: string[] }
-  // A section of the setup guide to follow, named through `inGuide` (nothing to type here).
-  | { kind: "guide"; label: string };
+  | { kind: "note"; label: string };
 
 export type SetupItem = {
   key: keyof SetupView;
@@ -22,32 +21,15 @@ export type SetupItem = {
   step: SetupStep;
 };
 
-const TERMINAL = "Type this in a terminal, in the Northstar folder:";
-
-// Steps that live on "What Northstar does for you" (NS-377).
+// Steps that live on "What Northstar does for you" (NS-377), shown only once Paul turned one off.
 const FEATURES: SetupStep = {
   kind: "page",
   href: "/settings/features",
   label: "Turn it on in Settings, What Northstar does for you",
 };
 
-// Steps that live in the settings file, which only Paul edits (NS-377). The check names what's
-// missing without showing a value.
-const SETTINGS_FILE: SetupStep = {
-  kind: "commands",
-  label: `Follow ${inGuide("turningOn")}. To see what's missing, type this in a terminal, in the Northstar folder:`,
-  commands: ["pnpm beta:check"],
-};
-
-// Notifications need a pair of keys in the settings file first (the 2026-12-10 click-through):
-// until they are there, Today has no "Turn on notifications" button to point at.
-const NOTIFICATION_KEYS: SetupStep = {
-  kind: "guide",
-  label: `Follow ${inGuide("notifications")} to make the keys it needs, then start Northstar again.`,
-};
-
-// In the order a new person does them: who you are, what you want, where to look, how to hear
-// back, then start it.
+// What only Paul can tell Northstar, in the order a new person gives it, then anything that has
+// since stopped an application from going out.
 const ITEMS: readonly SetupItem[] = [
   // First when it happens (NS-320 slice 4): Paul set it up once and it stopped, so new email and
   // interviews wait for him. Never shown before he connects; connecting stays optional.
@@ -59,6 +41,16 @@ const ITEMS: readonly SetupItem[] = [
       kind: "page",
       href: "/settings/google",
       label: "Reconnect them in Settings, Gmail and Calendar",
+    },
+  },
+  // The key is a secret in the settings file, which `pnpm start` asks for; the app can't take it.
+  {
+    key: "claudeKey",
+    title: "Northstar needs your Claude key",
+    why: "It reads your resume and drafts your answers with it.",
+    step: {
+      kind: "note",
+      label: "Stop Northstar and start it again. It will ask for your key.",
     },
   },
   {
@@ -78,6 +70,16 @@ const ITEMS: readonly SetupItem[] = [
     },
   },
   {
+    key: "address",
+    title: "Add your postal address",
+    why: "Some job sites ask for it. Northstar fills it in only where a form asks.",
+    step: {
+      kind: "page",
+      href: "/settings/contact#address",
+      label: "Add it in Settings, Your contact details",
+    },
+  },
+  {
     key: "factualAnswers",
     title: "Answer two questions every form asks",
     why: "Whether you can work in the country, and whether you need a visa sponsor.",
@@ -90,45 +92,31 @@ const ITEMS: readonly SetupItem[] = [
   {
     key: "preferences",
     title: "Tell Northstar what jobs you want",
-    why: "It only suggests jobs that match the titles you name.",
+    why: "Name the job titles and places you want. Northstar finds companies hiring for them.",
     step: {
       kind: "page",
       href: "/settings/jobs",
       label: "Choose them in Settings, What jobs you want",
     },
   },
+  // Daily discovery finds companies from the titles (on from the start, #794). Only once Paul
+  // turned it off and watches no company is there nowhere to find jobs.
   {
-    key: "watchedBoard",
-    title: "Pick companies to watch",
-    why: "Northstar checks their job pages for new openings.",
+    key: "companySource",
+    title: "Name companies to watch",
+    why: "Finding new companies is off, and you watch none. So Northstar has nowhere to look for jobs.",
     step: {
       kind: "page",
       href: "/settings/companies",
-      label: "Add them in Settings, Companies to watch",
+      label: "Add them, or start finding new companies, in Settings, Companies to watch",
     },
   },
-  {
-    key: "notifications",
-    title: "Turn on notifications",
-    why: "So you hear when something is waiting for your OK.",
-    // The control is further down Today itself (NS-296).
-    step: {
-      kind: "page",
-      href: "/#notifications",
-      label: "Use “Turn on notifications” further down this page",
-    },
-  },
-  // Since NS-377: what still stops an application from going out, in the order it flows.
-  {
-    key: "claudeKey",
-    title: "Add your Claude key",
-    why: "Northstar needs it to sort your email and to draft answers.",
-    step: SETTINGS_FILE,
-  },
+  // Since NS-377: what still stops an application from going out, in the order it flows. Each
+  // starts on (NS-398), so these show only once Paul turned one off or something broke.
   {
     key: "findingJobs",
     title: "Turn on checking for new jobs",
-    why: "Northstar reads the job lists of the companies you watch only while this is on.",
+    why: "Northstar reads companies' job lists only while this is on.",
     step: FEATURES,
   },
   {
@@ -136,18 +124,6 @@ const ITEMS: readonly SetupItem[] = [
     title: "Turn on preparing applications",
     why: "Northstar gets an application ready for each strong match only while this is on.",
     step: FEATURES,
-  },
-  // Since NS-377: matching email and interviews needs a company's own address. Only a company
-  // with a saved job can take one, so it comes after the steps that find and save jobs.
-  {
-    key: "companyDomains",
-    title: "Add a company's web address",
-    why: "It lets Northstar match email and interviews to your jobs. A company shows there once you save one of its jobs.",
-    step: {
-      kind: "page",
-      href: "/settings/domains",
-      label: "Add one in Settings, Company web addresses",
-    },
   },
   {
     key: "sending",
@@ -168,11 +144,39 @@ const ITEMS: readonly SetupItem[] = [
     why: "Sending is paused on the Status page, so nothing goes out.",
     step: { kind: "page", href: "/health", label: "Resume it on Status, under Pause or resume" },
   },
+  // `pnpm start` runs it; a worker that isn't beating stopped or failed to start, and Status says
+  // which part and why.
   {
     key: "running",
-    title: "Start Northstar",
+    title: "Northstar isn't running right now",
     why: "It looks for jobs and prepares applications only while it runs.",
-    step: { kind: "commands", label: TERMINAL, commands: ["pnpm start"] },
+    step: { kind: "page", href: "/health", label: "See why on Status" },
+  },
+];
+
+// Nice to have, never needed before Northstar finds and prepares jobs: they never take the main
+// button and never keep the checklist open.
+const OPTIONAL: readonly SetupItem[] = [
+  {
+    key: "googleConnected",
+    title: "Connect Gmail and Calendar",
+    why: "Northstar can then read replies from companies and spot your interviews. It never sends email.",
+    step: {
+      kind: "page",
+      href: "/settings/google",
+      label: "Connect them in Settings, Gmail and Calendar",
+    },
+  },
+  {
+    key: "notifications",
+    title: "Turn on notifications",
+    why: "So you hear when something is waiting for your OK.",
+    // The control is further down Activity itself (NS-296).
+    step: {
+      kind: "page",
+      href: "/#notifications",
+      label: "Use “Turn on notifications” further down this page",
+    },
   },
 ];
 
@@ -181,19 +185,20 @@ const ITEMS: readonly SetupItem[] = [
 export const SetupBody = z.object({
   resume: z.boolean(),
   contact: z.boolean(),
+  address: z.boolean(),
   factualAnswers: z.boolean(),
   preferences: z.boolean(),
-  watchedBoard: z.boolean(),
+  companySource: z.boolean(),
   notifications: z.boolean(),
   running: z.boolean(),
   googleWorking: z.boolean(),
+  googleConnected: z.boolean(),
   findingJobs: z.boolean(),
   preparing: z.boolean(),
   sending: z.boolean(),
   browserReady: z.boolean(),
   sendingUnpaused: z.boolean(),
   claudeKey: z.boolean(),
-  companyDomains: z.boolean(),
 });
 export type SetupView = z.infer<typeof SetupBody>;
 
@@ -207,37 +212,34 @@ export function mainSetup(left: readonly SetupItem[]): SetupItem[] {
   return left.filter((item) => !NOT_FOR_MAIN.has(item.key));
 }
 
-// What's left to do, in order; an empty list means everything is set up. The browser step shows
-// only once sending is on and Northstar runs: before that its own steps come first, and a browser
-// that isn't running can't say whether it is ready.
-// `pushKeys` says whether notifications' keys are set (GET /push/key), null when unknown: without
-// them the notifications step sends Paul to the guide, since Today has no button to press yet.
-export function setupChecklist(facts: SetupView, pushKeys: boolean | null = null): SetupItem[] {
+// What's left to do, in order; an empty list means everything needed is set up. The browser step
+// shows only once sending is on and Northstar runs: before that its own steps come first, and a
+// browser that isn't running can't say whether it is ready.
+export function setupChecklist(facts: SetupView): SetupItem[] {
   return ITEMS.filter((item) => {
     if (facts[item.key]) return false;
     if (item.key === "browserReady") return facts.sending && facts.running;
     return true;
-  }).map((item) =>
-    item.key === "notifications" && pushKeys === false
-      ? { ...item, step: NOTIFICATION_KEYS }
-      : item,
-  );
+  });
 }
 
-// The one line Today shows about whether Northstar is running.
-export function runningLine(facts: Pick<SetupView, "running">): string {
-  return facts.running
-    ? "Northstar is running."
-    : "Northstar is paused. The last step below shows how to start it.";
+// The optional steps still open. `pushKeys` says whether notifications' keys are set
+// (GET /push/key), null when unknown: without them Activity has no button to point at, so the step
+// waits until `pnpm start` has made them.
+export function optionalSteps(facts: SetupView, pushKeys: boolean | null = null): SetupItem[] {
+  return OPTIONAL.filter((item) => {
+    if (facts[item.key]) return false;
+    if (item.key === "notifications") return pushKeys === true;
+    return true;
+  });
 }
 
 // Shown when the checklist can't be read (the database didn't answer).
 export const SETUP_UNREADABLE = "Northstar can't check your setup right now. Nothing is lost.";
 
-// What Today shows from `GET /setup` (NS-296): whether Northstar is running, and what's left to set
-// up. A read that failed shows SETUP_UNREADABLE instead, and the rest of Today renders as before.
+// What Activity shows from `GET /setup` (NS-296): what's left to set up, and the optional steps. A read that failed shows SETUP_UNREADABLE instead, and the rest of Today renders as before.
 export type TodaySetup =
-  | { kind: "read"; running: string; left: SetupItem[] }
+  | { kind: "read"; left: SetupItem[]; optional: SetupItem[] }
   | { kind: "unreadable"; line: string };
 
 export function todaySetup(
@@ -247,7 +249,7 @@ export function todaySetup(
   if (result.kind !== "ok") return { kind: "unreadable", line: SETUP_UNREADABLE };
   return {
     kind: "read",
-    running: runningLine(result.body),
-    left: setupChecklist(result.body, pushKeys),
+    left: setupChecklist(result.body),
+    optional: optionalSteps(result.body, pushKeys),
   };
 }

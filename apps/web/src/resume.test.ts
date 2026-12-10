@@ -3,6 +3,7 @@ import {
   dataUrlBase64,
   fileProblem,
   MAX_RESUME_BYTES,
+  NO_KEY,
   READING,
   RESUME_TIMED_OUT,
   type ResumeResult,
@@ -68,6 +69,10 @@ describe("resumeResultWords", () => {
     expect(ok({ outcome: "not_matched" })).toBe(
       "Northstar couldn't match everything it read to your file. Try saving it as a PDF, or try again.",
     );
+  });
+
+  it("says the Claude key is missing, and how to give it, when the server has none", () => {
+    expect(resumeResultWords(503, null, "no_key")).toBe(NO_KEY);
   });
 
   it("says Northstar is paused when the model was held back", () => {

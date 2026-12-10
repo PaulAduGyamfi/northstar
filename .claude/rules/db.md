@@ -829,11 +829,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   tailored version of the application's own job carrying `rewordedFrom` (NS-187): Paul approves
   every reworded resume himself (`reworded_resume`), even one reworded before he saved the rule.
   `readSetupFacts` (`setup-read.ts`, NS-297) is the first-run checklist's read-only reader:
-  booleans from the existing readers (resume, contact, `REQUIRED_FACTUAL_FIELDS`, preferences with a
-  title, a watch, a push subscription, a fresh `pipeline` heartbeat). Only booleans leave it. Since NS-377 also
+  booleans from the existing readers (resume, contact, a postal address, `REQUIRED_FACTUAL_FIELDS`,
+  preferences with a title, a company source (discovery on, or a watch), a push subscription, a fresh `pipeline` heartbeat, whether a Google grant
+  is stored and whether it broke). Only booleans leave it. Since NS-377 also
   whether the board poll, the job pipeline and sending are on (the stored value, else the caller's
-  `SetupEnvText`), whether the browser pool beats ready, whether `auto_apply` is on and whether a
-  company has a live web address.
+  `SetupEnvText`), whether the browser pool beats ready, and whether `auto_apply` is on.
   `readPipelineState` (`pipeline-state-read.ts`, NS-280 slice 2) is the job pipeline's read-only
   reader: an application's status, job and the newest round's stored package hash (the round's
   package id from `readPackageRounds`, the newest `application_package` row for it, else, since

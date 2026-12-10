@@ -431,11 +431,23 @@ Exists now:
   settings file's starting values passed as `SetupEnvText`), whether the browser pool beats ready,
   whether `auto_apply` is paused and whether any company has a web address, and `GET /setup` adds
   `claudeKey` (`isRealKey`, a yes or no only). Each missing one is a step: the switches go to
-  "What Northstar does for you", a pause and the browser to Status, an address to Settings (after
-  the steps that save jobs), and the key to "Turning things on" and `pnpm beta:check`; the browser
+  "What Northstar does for you", a pause and the browser to Status, and (until the first-run pass
+  below) an address to Settings and the key to "Turning things on" and `pnpm beta:check`; the browser
   step shows only once sending is on and Northstar runs. Neither the pause Paul chose nor the
   browser step takes Today's main button (`mainSetup`): the browser keeps NS-360's "Set up
   sending". `googleWorking` keeps its meaning: connecting Google stays optional.
+  Since the first-run pass of 2026-12-10 (Paul: "There shouldn't be anything for me to do besides
+  login and test it out") "Get started" asks only for what the app can't know, each one tap away,
+  and never shows a command: the Claude key (a note that `pnpm start` asks for it), the resume,
+  contact details, the postal address (`readSetupFacts`' `address`, a card anchored `#address` on
+  `/settings/contact`), both factual answers and job titles; the switches, a pause, the browser
+  and a stopped Northstar (linking to Status) show only when something is off. A company's web
+  address is no longer a step, and a watched board is one only when there is nowhere to find jobs
+  (`companySource`: finding new companies off by its setting or `source:discovery`, and no watch).
+  Connecting Gmail and Calendar (`googleConnected`) and notifications (only once their keys exist)
+  are optional steps (`optionalSteps`) that never take the main button. The resume upload answers
+  `503 no_key` before reading anything when no real Claude key is set (`hasClaudeKey`), and the
+  page says so (`NO_KEY`).
   Since NS-188 also application origin (INB-007), stored in events: `createApplication`
   (`origin-write.ts`) writes the row and `application.created` with `startedBy` in one
   transaction; a move to `submitted` must carry `submittedVia` (`auto` or `approved` from the

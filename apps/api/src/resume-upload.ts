@@ -28,6 +28,10 @@ export type ResumeUploadPorts = {
   // DNA-008): true when it was rebuilt, found unchanged or had nothing to build from; false when
   // it was refused. Optional so a caller without it still imports.
   refreshCareerDna?: () => Promise<boolean>;
+  // Whether a real Claude key is set (`isRealKey`, never the key). False answers `503 no_key`
+  // before anything is read, so the page can say what's missing (the first-run pass, 2026-12-10).
+  // Optional: a caller without it imports as before.
+  hasClaudeKey?: boolean;
 };
 
 const Upload = z.object({
@@ -127,6 +131,11 @@ export function resumeUploadEndpoint(ports: ResumeUploadPorts): AnyEndpoint {
       const bytes = new Uint8Array(Buffer.from(contentBase64, "base64"));
       if (!looksLike(kind, bytes)) return refuse("file_type");
 
+      // Reading a resume needs Claude; without a key the call would fail later with no reason.
+      if (ports.hasClaudeKey === false) {
+        span.setAttribute("northstar.resume.outcome", "no_key");
+        return { ok: false, status: 503, error: "no_key" };
+      }
       const answer = (body: Uploaded) => {
         span.setAttribute("northstar.resume.outcome", body.outcome);
         return { ok: true as const, body };
