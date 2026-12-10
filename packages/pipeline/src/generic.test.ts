@@ -35,6 +35,7 @@ import {
   checkFieldMap,
   codePicks,
   type GenericBuildInput,
+  genericDraftable,
   type MapContext,
 } from "./generic.js";
 import { pageQuestions, storedPage } from "./generic-form-store.js";
@@ -987,5 +988,20 @@ describe("a generic page kept with the job (NS-374 item 10)", () => {
         },
       ]),
     ).toBeNull();
+  });
+});
+
+describe("an approved answer to a question code reads as another one (NS-374 item 10)", () => {
+  // Matches a narrative question, but its extra ask keeps a banked answer out of it.
+  const ASKED = "Describe a challenging project you worked on. Also list your salary.";
+  const box = field({ locator: "q1", kind: "textarea", label: ASKED, maxLength: 300 });
+
+  it("is offered for drafting in the employer's words, and then fills the field", () => {
+    const before = genericDraftable(page(box), ctx());
+    const own = ctx({ fieldAnswers: new Map([["q1", { question: ASKED, text: "A migration." }]]) });
+    expect([
+      before.map((q) => [q.question, q.thisApplication]),
+      checkFieldMap(page(box), codePicks(page(box), own), own).fields.map((f) => [f.key, f.value]),
+    ]).toEqual([[[ASKED, true]], [[{ source: "this_application" }, "A migration."]]]);
   });
 });

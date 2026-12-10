@@ -780,7 +780,9 @@ Exists now:
   again from `readFieldAnswers`, on the first page only, in a text box (`mapProblems`'
   `own_answer_kind`). `draftableForApplication` maps a generic job's stored page again
   (`genericDraftable`): a narrative question with no banked answer in the canonical wording first,
-  else the employer's words; never a negated, disguised, optional or choice field. Paul can also type one himself on
+  else the employer's words; never a negated, disguised, optional or choice field. A general filler
+  handoff's missing fields are now named by the stored page's labels too (`readHandoffMissingFields`).
+  Paul can also type one himself on
   `/pipeline/<id>/answers` (after turning a draft down, say): `GET /applications/questions` lists
   it in the job's own words (cleaned), and `POST /applications/answer` files it the same way, as
   his own, with the raw question stored and no company-name rule (it is never reused). Assembly

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { CandidateId } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -138,6 +139,21 @@ describe("readJobAtsSources", () => {
 });
 
 describe("a general filler's page (NS-374 item 10)", () => {
+  it("leaves an ATS's form hashing as it always has", async () => {
+    await save(FORM);
+    const [row] = await db.select({ sha256: jobForm.sha256 }).from(jobForm);
+    // The hash of the form's own keys in their fixed order, with nothing added.
+    const plain = FORM.map((q) => ({
+      fieldName: q.fieldName,
+      label: q.label,
+      required: q.required,
+      kind: q.kind,
+      choices: q.choices,
+      group: q.group,
+    }));
+    expect(row?.sha256).toBe(createHash("sha256").update(JSON.stringify(plain)).digest("hex"));
+  });
+
   it("keeps each field's own kind and length limit, which an ATS's form never has", async () => {
     const page = [
       Q({ fieldName: "q", kind: "select", choices: [], genericKind: "combobox", maxLength: 80 }),

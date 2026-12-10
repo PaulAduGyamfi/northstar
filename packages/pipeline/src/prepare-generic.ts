@@ -138,8 +138,9 @@ export async function prepareGenericPackage(
   }
   pageSha = fieldListSha256(read.page);
   // The page is kept with the job (NS-374 item 10), so the draft step and the typed-answer page,
-  // which open no browser, find the questions it leaves for Paul. The same page stores nothing; a
-  // page over the store's bounds is only never drafted for.
+  // which open no browser, find the questions it leaves for Paul. The same page stores nothing. A
+  // read page is always within the store's bounds (the reader's own limits are lower: 200 fields,
+  // 200 characters, 100 options), so the save is never refused.
   await saveJobForm(db, {
     candidateId: input.candidateId,
     jobId: inputs.application.jobId,

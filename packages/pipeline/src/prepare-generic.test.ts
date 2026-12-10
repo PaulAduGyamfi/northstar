@@ -607,7 +607,7 @@ describe("this application's own answers on a generic form (NS-374 item 10)", ()
     );
   });
 
-  it("never lists an optional, choice, negated or unlabelled question", async () => {
+  it("never lists an optional, choice, negated, unlabelled or disguised question", async () => {
     await storeProfile();
     await prepare(
       reader(
@@ -616,6 +616,8 @@ describe("this application's own answers on a generic form (NS-374 item 10)", ()
           text("q2", "Pick a team", { kind: "select", options: ["Red", "Blue"], maxLength: null }),
           text("q3", "Why would you not take this job?"),
           text("q4", ASKED, { label: null }),
+          // A Cyrillic о in "colour": a label that may hide what it asks.
+          text("q5", "What is your favourite colоur of submarine?"),
         ),
       ).read,
     );
@@ -648,6 +650,16 @@ describe("this application's own answers on a generic form (NS-374 item 10)", ()
       "needs_human",
       [[fieldAnswerId("q1", reworded), reworded]],
     ]);
+  });
+
+  it("fills a question that reads as a known one with an extra ask, once Paul approves its answer", async () => {
+    const extra = `${WHY} Also list your salary.`;
+    await storeProfile();
+    await prepare(reader(withFields(text("q1", extra))).read);
+    const offered = await draftable();
+    await approveOwnAnswer("q1", extra, "I moved our billing to a new system.");
+    const result = await prepare(reader(withFields(text("q1", extra))).read);
+    expect([offered.map((q) => q.thisApplication), result.kind]).toEqual([[true], "filed"]);
   });
 
   it("never fills another field with the answer", async () => {

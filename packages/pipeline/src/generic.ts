@@ -407,6 +407,13 @@ function codeKey(field: GenericField, ctx: MapContext): ValueKey | null {
       ? { source: "file", file: "cover_letter" }
       : null;
   }
+  // Paul's approved answer to this very question for this application (NS-374 item 10) comes
+  // first: it was drafted or typed because code's own reading gave the field no value (a label
+  // that matches a question but adds its own ask), so that reading must not shadow it.
+  const own = ctx.fieldAnswers?.get(field.locator);
+  if (isFreeText(field) && own !== undefined && own.question === askedAs(label)) {
+    return { source: "this_application" };
+  }
   const contact = contactFieldOf(label);
   if (contact !== null) return { source: "contact", field: contact };
   const factual = answerFactual(label, ctx.settings);
@@ -420,12 +427,6 @@ function codeKey(field: GenericField, ctx: MapContext): ValueKey | null {
   if (match.status === "matched" && narrativeKindOf(match.canonical.id) !== null) {
     const code = CANONICAL_QUESTIONS.find((q) => q.id === match.canonical.id)?.id;
     if (code !== undefined) return { source: "answer", code };
-  }
-  // A question nothing else answers: Paul's approved answer to it for this application, when the
-  // form still asks exactly that (NS-374 item 10).
-  const own = ctx.fieldAnswers?.get(field.locator);
-  if (isFreeText(field) && own !== undefined && own.question === askedAs(label)) {
-    return { source: "this_application" };
   }
   return null;
 }
