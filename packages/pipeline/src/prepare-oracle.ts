@@ -68,8 +68,6 @@ export async function prepareOraclePackage(
       applyUrl,
       contact: formContact,
       resume: { fileName: resumeFileName(formContact), sha256: pdf },
-      settings: inputs.settings,
-      company: inputs.companyName,
     };
     return buildOraclePackage(buildInput);
   };

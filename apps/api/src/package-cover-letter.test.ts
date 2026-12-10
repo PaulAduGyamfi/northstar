@@ -6,6 +6,7 @@ import {
   type PackageCoverLetterPorts,
   packageCoverLetterEndpoints,
 } from "./package-cover-letter.js";
+import { createReadMarks, type ReadMarks } from "./read-marks.js";
 import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
 import { portOf, type Sent, send } from "./test/http.js";
@@ -23,11 +24,13 @@ let cookie: string;
 let calls: string[];
 let stored: PackageCoverLetter;
 let failing: boolean;
+let lettersRead: ReadMarks;
 
 beforeEach(async () => {
   calls = [];
   stored = { kind: "letter", pdf: new TextEncoder().encode("%PDF-1.7 letter") };
   failing = false;
+  lettersRead = createReadMarks();
   const ports: PackageCoverLetterPorts = {
     read: async (requestId) => {
       calls.push(requestId);
@@ -46,7 +49,7 @@ beforeEach(async () => {
       config,
       sessions,
       extensionTokenSha256: EXT_HASH,
-      extra: packageCoverLetterEndpoints(ports),
+      extra: packageCoverLetterEndpoints(ports, lettersRead),
     }),
   );
 });
@@ -65,6 +68,18 @@ describe("GET /approvals/cover-letter", () => {
       200,
       { pdfBase64: Buffer.from("%PDF-1.7 letter").toString("base64") },
     ]);
+  });
+
+  it("marks a served letter as shown (NS-390 slice 3)", async () => {
+    const before = lettersRead.wasRead(R1);
+    await get(`?requestId=${R1}`);
+    expect([before, lettersRead.wasRead(R1)]).toEqual([false, true]);
+  });
+
+  it("never marks a letter shown when its file isn't stored (NS-390 slice 3)", async () => {
+    stored = { kind: "letter", pdf: null };
+    await get(`?requestId=${R1}`);
+    expect(lettersRead.wasRead(R1)).toBe(false);
   });
 
   it("answers no PDF when the letter's file isn't stored", async () => {

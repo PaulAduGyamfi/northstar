@@ -19,6 +19,7 @@ import {
   LOOKUP_KEY,
   type MappedField,
   ok,
+  type PackageAccount,
   type PackageFile,
   parseGenericPackage,
   type Result,
@@ -412,6 +413,9 @@ export type GenericBuildInput = MapContext & {
   page: GenericFormPage;
   // Picks to check; code's own (codePicks) when none are given.
   picks?: readonly FieldPick[];
+  // The job site's account step (ADR-0039 item 1, NS-322), when the page is behind one: the
+  // registry's tenant and email, and the mode its stored status gives. The Gate derives it again.
+  account?: PackageAccount | null;
 };
 
 export type GenericBuilt = { package: GenericApplicationPackage; sha256: string };
@@ -439,6 +443,7 @@ export function buildGenericPackage(
     resume: input.resume,
     firstPage: { page: input.page, fields: checked.fields },
     laterPageValues: [],
+    ...(input.account ? { account: input.account } : {}),
   });
   if (!parsed.ok) return parsed;
   return ok({ package: parsed.value, sha256: genericPackageSha256(parsed.value) });

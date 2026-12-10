@@ -1,11 +1,16 @@
 import { createServer, type Server } from "node:http";
 import type { ThesisProfile, ThesisView } from "@northstar/db";
+import { type CallRecord, HeldBack } from "@northstar/llm";
+import type { ThesisDraftResult } from "@northstar/profile";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
 import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
 import { portOf, type Sent, send } from "./test/http.js";
 import { type ThesisPorts, thesisEndpoints } from "./thesis.js";
+
+// A call record as the gateway gives it; its fields never reach the page.
+const RECORD = {} as CallRecord;
 
 // The one-line thesis in the app (NS-324 slice 2c) over a real http server, with the database
 // faked. Invented roles and lines only.
@@ -43,6 +48,8 @@ let profile: ThesisProfile | null;
 let current: ThesisView | null;
 let notCurrent: boolean;
 let failReads: boolean;
+let drafted: () => Promise<ThesisDraftResult>;
+let draftCalls: number;
 
 beforeEach(async () => {
   saved = [];
@@ -50,6 +57,8 @@ beforeEach(async () => {
   current = null;
   notCurrent = false;
   failReads = false;
+  draftCalls = 0;
+  drafted = async () => ({ kind: "drafted", theses: [], dropped: 0, record: RECORD });
   const ports: ThesisPorts = {
     month: () => "2026-12",
     profile: async () => {
@@ -61,6 +70,10 @@ beforeEach(async () => {
       if (notCurrent) return { ok: false, error: { kind: "AtomNotCurrent", atomIds } };
       saved.push({ text, atomIds });
       return { ok: true, version: 2, saved: true };
+    },
+    draft: async () => {
+      draftCalls++;
+      return drafted();
     },
   };
   const sessions = createSessions(() => 0);
@@ -198,5 +211,108 @@ describe("POST /profile/thesis", () => {
     profile = null;
     const res = await post("/profile/thesis", { text: GOOD, atomIds: [LATENCY] });
     expect([res.status, JSON.parse(res.body)]).toEqual([409, { error: "no_resume" }]);
+  });
+});
+
+describe("POST /profile/thesis/draft (NS-195)", () => {
+  it("refuses without a session with 401, asking the model nothing", async () => {
+    expect([(await post("/profile/thesis/draft", {}, false)).status, draftCalls]).toEqual([401, 0]);
+  });
+
+  it("gives only the drafts the save check takes, with their lines and how many it dropped", async () => {
+    drafted = async () => ({
+      kind: "drafted",
+      theses: [
+        { text: GOOD, atomIds: [LATENCY] },
+        // A number the cited line doesn't hold: the save would refuse it, so it never shows.
+        { text: "Backend engineer who cut payment latency by 95%.", atomIds: [LATENCY] },
+      ],
+      dropped: 1,
+      record: RECORD,
+    });
+    const res = await post("/profile/thesis/draft", {});
+    expect([res.status, JSON.parse(res.body)]).toEqual([
+      200,
+      { status: "drafted", theses: [{ text: GOOD, atomIds: [LATENCY] }], dropped: 2 },
+    ]);
+  });
+
+  it("drops a draft holding an invisible character, and the same draft twice", async () => {
+    drafted = async () => ({
+      kind: "drafted",
+      theses: [
+        {
+          text: "Backend engineer at Init\u200Bech who cut payment latency by 80%.",
+          atomIds: [LATENCY],
+        },
+        { text: GOOD, atomIds: [LATENCY] },
+        { text: GOOD, atomIds: [LATENCY] },
+      ],
+      dropped: 0,
+      record: RECORD,
+    });
+    expect(JSON.parse((await post("/profile/thesis/draft", {})).body)).toEqual({
+      status: "drafted",
+      theses: [{ text: GOOD, atomIds: [LATENCY] }],
+      dropped: 2,
+    });
+  });
+
+  it("saves nothing when it drafts", async () => {
+    drafted = async () => ({
+      kind: "drafted",
+      theses: [{ text: GOOD, atomIds: [LATENCY] }],
+      dropped: 0,
+      record: RECORD,
+    });
+    await post("/profile/thesis/draft", {});
+    expect(saved).toEqual([]);
+  });
+
+  it("asks nothing when there are no resume lines to cite", async () => {
+    profile = { ...PROFILE, atoms: [] };
+    const res = await post("/profile/thesis/draft", {});
+    expect([res.status, JSON.parse(res.body), draftCalls]).toEqual([200, { status: "none" }, 0]);
+  });
+
+  it("says the drafting failed when the model refused or answered badly", async () => {
+    drafted = async () => ({ kind: "failed", reason: "invalid_output", record: RECORD });
+    expect(JSON.parse((await post("/profile/thesis/draft", {})).body)).toEqual({
+      status: "failed",
+    });
+  });
+
+  it("answers 503 paused when the switch, breaker or spend cap holds the call back", async () => {
+    drafted = async () => {
+      throw new HeldBack("kill_switch", "agent:positioning-thesis");
+    };
+    const res = await post("/profile/thesis/draft", {});
+    expect([res.status, JSON.parse(res.body).error]).toEqual([503, "paused"]);
+  });
+
+  it("answers 503 unavailable for any other failure, never its text", async () => {
+    drafted = async () => {
+      throw new Error("database down: Initech");
+    };
+    const res = await post("/profile/thesis/draft", {});
+    expect([res.status, res.body.includes("Initech")]).toEqual([503, false]);
+  });
+
+  it("runs one draft at a time: a second press while one runs gets 409 busy", async () => {
+    let finish: () => void = () => {};
+    drafted = () =>
+      new Promise((done) => {
+        finish = () => done({ kind: "drafted", theses: [], dropped: 0, record: RECORD });
+      });
+    const first = post("/profile/thesis/draft", {});
+    // Wait until the first press has reached the model before pressing again.
+    while (draftCalls === 0) await new Promise((r) => setImmediate(r));
+    const second = await post("/profile/thesis/draft", {});
+    finish();
+    expect([second.status, JSON.parse(second.body).error, (await first).status]).toEqual([
+      409,
+      "busy",
+      200,
+    ]);
   });
 });

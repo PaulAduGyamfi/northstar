@@ -43,6 +43,10 @@ export type PipelineSteps = {
   // started before it existed (the workflow's `patched`). One attempt, never retried; its failure
   // records a letter and never fails the run, whose needs-you line already stands.
   draft?: () => Promise<unknown>;
+  // NS-390 slice 3: when the draft step stored a cover letter (its result's `letter` is
+  // "drafted"), prepare the package once more, so it files the same day. Absent in runs started
+  // before it existed (the workflow's `patched`).
+  reprepare?: boolean;
   // The run's one dead letter.
   letter: (reasonCode: string, attempts: number) => Promise<unknown>;
   // How a step's thrown error reads: the workflow was cancelled (no letter), the step's retries ran
@@ -51,6 +55,16 @@ export type PipelineSteps = {
   // Fails the run visibly after a refusal's letter (the workflow throws a non-retryable failure).
   stop: (reasonCode: string) => never;
 };
+
+// Whether the draft step stored a cover letter (its result's `letter`), read defensively: a result
+// recorded before NS-390 slice 3 has none.
+function letterDrafted(result: unknown): boolean {
+  return (
+    typeof result === "object" &&
+    result !== null &&
+    (result as { letter?: unknown }).letter === "drafted"
+  );
+}
 
 export async function runPipeline(steps: PipelineSteps): Promise<PipelineResult> {
   // A step whose activity failed for good: a dead letter makes it visible, then the error is
@@ -95,15 +109,22 @@ export async function runPipeline(steps: PipelineSteps): Promise<PipelineResult>
   }
   // Already visible: Paul's needs-you line, or nothing to do for this application.
   if (prepared.kind === "needs_human") {
+    let drafted: unknown = null;
     if (steps.draft) {
       try {
-        await steps.draft();
+        drafted = await steps.draft();
       } catch (error) {
         if (steps.failureOf(error) === "cancelled") throw error;
         await steps.letter(ANSWER_DRAFT_FAILED, 1);
       }
     }
-    return { kind: "needs_human" };
+    if (!steps.reprepare || !letterDrafted(drafted)) return { kind: "needs_human" };
+    // The cover letter just stored is the package's now: prepare it once more (never a second
+    // draft: a package that still stops waits for Paul, its needs-you line updated).
+    prepared = await step("prepare", steps.prepare);
+    if (prepared.kind !== "filed" && prepared.kind !== "skipped" && prepared.kind !== "stopped") {
+      return { kind: "needs_human" };
+    }
   }
   if (prepared.kind === "skipped") return prepared;
   if (prepared.kind === "stopped") {

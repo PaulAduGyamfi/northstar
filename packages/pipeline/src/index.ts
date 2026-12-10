@@ -25,6 +25,13 @@ export {
   type NeedsHuman,
   type Unanswered,
 } from "./assemble.js";
+// A cover letter drafted when Paul has none of his own (NS-390 slice 3).
+export {
+  type CoverLetterDrafterPorts,
+  draftLetterForApplication,
+  type LetterOutcome,
+  letterWanted,
+} from "./cover-letter.js";
 export { filePackage } from "./file.js";
 // A stored form as the questions a package answers (NS-227).
 export { type FormQuestions, formQuestions } from "./form.js";
@@ -61,7 +68,15 @@ export {
   type UnmappedReason,
 } from "./generic.js";
 export { genericApplyUrl } from "./generic-source.js";
-export { type LaterPageMap, mapLaterPage, mapStoredLaterPage } from "./later-page.js";
+export {
+  type LaterPageMap,
+  laterPageValuesFor,
+  mapLaterPage,
+  mapStoredLaterPage,
+  type TickableValue,
+  tickableLaterAnswers,
+  tickableLaterValues,
+} from "./later-page.js";
 export { buildOraclePackage, oracleApplyUrlOf } from "./oracle.js";
 // The caller that assembles and files a package (NS-227).
 export {

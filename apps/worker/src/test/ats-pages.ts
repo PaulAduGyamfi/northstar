@@ -44,11 +44,90 @@ function formPage(changed: boolean): string {
   <button type="submit">Submit application</button>
 </form></body></html>`;
 }
+// Greenhouse's current board (#794 item 8), built on the 2026-12-02 recording's structure
+// (`packages/gateways/src/apply/test/recorded.ts`, `greenhouseBoard2026`):
+// - fields with ids and no names, and the resume input hidden by class;
+// - a react-select dropdown whose list renders only after typing, followed by its own button and
+//   its required stand-in input (`tabindex="-1"`, no id, name or type);
+// - a `method="get"` form that the page's own script sends.
+// The labels, the script, and where and how the option list renders are invented. Sending is a small script that stands in for
+// Greenhouse's: it posts the answers, then opens the confirmation page.
+const idField = (id: string, label: string, type = "text") =>
+  `<label for="${id}">${label}</label><input type="${type}" id="${id}" aria-required="true">`;
+function currentBoardPage(scriptSends: boolean): string {
+  return `<!doctype html><html><head><title>Backend Engineer at Globex</title></head><body>
+<h1>Backend Engineer</h1>
+<form id="application-form" method="get" action="${POSTING_PATH}">
+  ${idField("first_name", "First Name")}
+  ${idField("last_name", "Last Name")}
+  ${idField("email", "Email")}
+  <label for="resume">Resume/CV</label><input type="file" id="resume" class="hidden">
+  <label id="question_1-label" for="question_1">Will you now or in the future require visa sponsorship?</label>
+  <div class="select__control">
+    <div class="select__single-value" id="question_1-shown"></div>
+    <input type="text" id="question_1" role="combobox" aria-required="true" aria-expanded="false"
+      aria-controls="react-select-question_1-listbox" aria-labelledby="question_1-label">
+  </div>
+  <button type="button" tabindex="-1" aria-label="Toggle flyout"></button>
+  <input tabindex="-1" aria-hidden="true" required class="stand-in">
+  <button type="submit">Submit application</button>
+</form>
+<script>
+  const combo = document.getElementById("question_1");
+  const shown = document.getElementById("question_1-shown");
+  let picked = "";
+  // The list renders only once something is typed, as react-select's does.
+  combo.addEventListener("input", () => {
+    document.getElementById("react-select-question_1-listbox")?.remove();
+    const list = document.createElement("div");
+    list.id = "react-select-question_1-listbox";
+    list.setAttribute("role", "listbox");
+    for (const label of ["Yes", "No"]) {
+      if (!label.toLowerCase().startsWith(combo.value.toLowerCase())) continue;
+      const option = document.createElement("div");
+      option.setAttribute("role", "option");
+      option.textContent = label;
+      option.addEventListener("click", () => {
+        picked = label;
+        shown.textContent = label;
+        combo.value = "";
+        list.remove();
+        // A picked dropdown drops its stand-in, as react-select's RequiredInput renders only
+        // while empty. The recording opened no dropdown, so this follows the library, not a page.
+        document.querySelector(".stand-in")?.remove();
+      });
+      list.append(option);
+    }
+    combo.parentElement.append(list);
+  });
+  // The page's own script sends the form: never the browser's native get submit.
+  if (${scriptSends}) document.getElementById("application-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    // The script's own work before it posts (checking the answers, fetching a token): the page is
+    // still idle when the click returns.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const body = new FormData();
+    for (const id of ["first_name", "last_name", "email"]) {
+      body.append(id, document.getElementById(id).value);
+    }
+    const resume = document.getElementById("resume").files[0];
+    if (resume) body.append("resume", resume);
+    body.append("question_1", picked);
+    const answer = await fetch("${POSTING_PATH}/applications", { method: "POST", body });
+    if (answer.ok) location.assign("${POSTING_PATH}/confirmation");
+  });
+</script></body></html>`;
+}
 const CONFIRMATION_PAGE = `<!doctype html><html><body><h1>Thank you for applying.</h1>
 <p>Your application has been submitted.</p></body></html>`;
 
 // What a step does: answer normally, answer with an HTTP status, or never answer (a timeout).
 export type PageFault = {
+  // Which form the posting shows: the older form, or Greenhouse's current board (#794 item 8).
+  board: "classic" | "current";
+  // Whether the current board's own script sends the form. Without it, pressing submit is the
+  // browser's native get submit, which only reloads the posting: its fields have no names.
+  scriptSends: boolean;
   form: "approved" | "changed";
   open: "ok" | "hang";
   submit: "ok" | number | "hang";
@@ -62,7 +141,13 @@ export function stubAtsPages() {
   // for nothing but the ATS's own pages.
   const browserRequests: string[] = [];
   const held: ServerResponse[] = [];
-  const fault: PageFault = { form: "approved", open: "ok", submit: "ok" };
+  const fault: PageFault = {
+    board: "classic",
+    scriptSends: true,
+    form: "approved",
+    open: "ok",
+    submit: "ok",
+  };
   const server = createServer((req: IncomingMessage, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => chunks.push(c));
@@ -74,8 +159,15 @@ export function stubAtsPages() {
           held.push(res);
           return;
         }
-        res.end(formPage(fault.form === "changed"));
-      } else if (req.method === "POST" && path === `${POSTING_PATH}/confirmation`) {
+        res.end(
+          fault.board === "current"
+            ? currentBoardPage(fault.scriptSends)
+            : formPage(fault.form === "changed"),
+        );
+      } else if (
+        req.method === "POST" &&
+        path === `${POSTING_PATH}/${fault.board === "current" ? "applications" : "confirmation"}`
+      ) {
         received.push(Buffer.concat(chunks));
         if (fault.submit === "hang") {
           held.push(res);
@@ -86,6 +178,18 @@ export function stubAtsPages() {
           res.end("<!doctype html><html><body><h1>Something went wrong.</h1></body></html>");
           return;
         }
+        if (fault.board === "current") {
+          // A real server takes a moment to take an application: the page stays idle meanwhile,
+          // and its script opens the confirmation page only once this answers (#794 item 8).
+          setTimeout(() => res.end("{}"), 500);
+          return;
+        }
+        res.end(CONFIRMATION_PAGE);
+      } else if (
+        req.method === "GET" &&
+        fault.board === "current" &&
+        path === `${POSTING_PATH}/confirmation`
+      ) {
         res.end(CONFIRMATION_PAGE);
       } else {
         res.statusCode = 404;

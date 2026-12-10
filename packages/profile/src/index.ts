@@ -63,6 +63,9 @@ export {
   type EvidenceGap,
   evidenceGaps,
   type GapDirection,
+  type OverlookedInput,
+  type OverlookedStrength,
+  overlookedStrengths,
   scoreDimensions,
 } from "./career-dna/index.js";
 // The Career DNA refresh the CLI runs after an import, for the app's resume upload too (NS-306).
@@ -91,6 +94,7 @@ export {
   SIGN_OFF,
   signatureName,
 } from "./cover-letter/frame.js";
+export { coverLetterTitle, renderCoverLetterPdf } from "./cover-letter/pdf.js";
 export {
   COVER_LETTER_VERSION,
   type CoverLetterInput,
@@ -267,6 +271,7 @@ export {
   type ModelTailorResult,
   resumeTailorInput,
   tailorWithModel,
+  unbackedWords,
 } from "./tailor/model-tailor.js";
 export { type RenderedPdf, renderResumePdf } from "./tailor/pdf.js";
 export { HEADERS, renderResumeText } from "./tailor/render.js";
@@ -278,7 +283,12 @@ export {
   resumeTailorRoute,
 } from "./tailor/route.js";
 // Tailoring a stored job end to end (NS-146), for the worker's job pipeline (NS-280).
-export { type TailorRun, type TailorRunDeps, tailorForJob } from "./tailor/run.js";
+export {
+  type RewordOutcome,
+  type TailorRun,
+  type TailorRunDeps,
+  tailorForJob,
+} from "./tailor/run.js";
 export {
   ATS_MIN_RECOVERED,
   type AtsCheck,

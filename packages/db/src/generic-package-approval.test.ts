@@ -16,19 +16,25 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { answerContentSha256, saveApprovedAnswer } from "./answer-write.js";
 import { missingPackages, readDecisionPackage } from "./application-package-read.js";
 import { approvalRequest } from "./approval-schema.js";
-import { decideApprovals, requestApproval, setApprovalPolicies } from "./approval-write.js";
+import {
+  decideApprovals,
+  listPendingApprovals,
+  requestApproval,
+  setApprovalPolicies,
+} from "./approval-write.js";
 import { setConsentPolicy } from "./consent-write.js";
 import { setContact } from "./contact-write.js";
 import type { Db } from "./db.js";
 import { searchPreference } from "./fit-schema.js";
 import { PREFERENCE_DEFAULTS, saveFitScore, savePreferences } from "./fit-write.js";
-import { requestGenericPackageApproval } from "./generic-package-approval.js";
+import { deriveGenericPackage, requestGenericPackageApproval } from "./generic-package-approval.js";
 import {
   genericPackageRequests,
   genericPackageSites,
   readGenericPackageView,
 } from "./generic-package-read.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
+import { readGenericTickContext, tickGenericLaterValues } from "./generic-package-tick.js";
 import { assignTag } from "./mail-link-write.js";
 import { readPackageInputs } from "./package-read.js";
 import { readPackageResume } from "./package-resume-read.js";
@@ -529,6 +535,45 @@ describe("requestGenericPackageApproval", () => {
     );
   });
 
+  it("accepts a plain setting on the later-page list, with no tick from Paul (NS-162 slice 2)", async () => {
+    await setProfileSetting(db, { candidateId, field: "willing_to_relocate", value: "yes" });
+    const filed = await request(
+      genericPkg(undefined, {
+        laterPageValues: [
+          {
+            key: { source: "setting", field: "willing_to_relocate", qualifier: null },
+            value: "Yes",
+            maxUses: 1,
+          },
+        ],
+      }),
+    );
+    expect(filed.ok).toBe(true);
+  });
+
+  it("refuses a later-page answer or sponsorship value until Paul can tick it (ADR-0034 item 6)", async () => {
+    await bankAnswer("I want to build at {company}.");
+    await setProfileSetting(db, { candidateId, field: "needs_sponsorship", value: "no" });
+    const later = genericPkg(undefined, {
+      laterPageValues: [
+        {
+          key: { source: "answer", code: "why-this-company" },
+          value: "I want to build at Example Corp.",
+          maxUses: 1,
+        },
+        {
+          key: { source: "setting", field: "needs_sponsorship", qualifier: null },
+          value: "No",
+          maxUses: 1,
+        },
+      ],
+    });
+    expect(await refusal(later)).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.laterPageValues.0", "package.laterPageValues.1"],
+    });
+  });
+
   it("keeps a later page's setting value equal-only (ADR-0047)", async () => {
     const later = genericPkg(undefined, {
       laterPageValues: [
@@ -838,11 +883,6 @@ describe("an Oracle site's package (NS-391 slice 4)", () => {
         { key: { source: "contact", field: "firstName" }, value: "Test", maxUses: 1 },
         { key: { source: "contact", field: "lastName" }, value: "Person", maxUses: 1 },
         { key: { source: "file", file: "resume" }, value: "Test-Person-resume.pdf", maxUses: 1 },
-        {
-          key: { source: "setting", field: "work_authorization", qualifier: "United States" },
-          value: "yes",
-          maxUses: 1,
-        },
       ],
       oracle,
     });
@@ -882,6 +922,40 @@ describe("an Oracle site's package (NS-391 slice 4)", () => {
     ]);
   });
 
+  // Settings reach an Oracle package only by Paul's tick (NS-162 slice 3), which derives it again
+  // with `ticked`; the Oracle rule still holds them to what its sections ask.
+  const ticked = (p: unknown) =>
+    deriveGenericPackage(db, candidateId, p, { ticked: true }).then((r) =>
+      r.ok ? "filed" : r.error,
+    );
+  const withSetting = (
+    field: "work_authorization" | "previously_employed" | "salary_expectation",
+    qualifier: string | null,
+    value: string,
+  ) => {
+    const p = oraclePkg();
+    return {
+      ...p,
+      laterPageValues: [
+        ...p.laterPageValues,
+        { key: { source: "setting" as const, field, qualifier }, value, maxUses: 1 },
+      ],
+    };
+  };
+
+  it("takes a ticked setting the sections ask, Paul's stored value", async () => {
+    await oracleSource();
+    expect(await ticked(withSetting("work_authorization", "United States", "yes"))).toBe("filed");
+  });
+
+  it("refuses a ticked setting that isn't Paul's stored value", async () => {
+    await oracleSource();
+    expect(await ticked(withSetting("work_authorization", "United States", "no"))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.laterPageValues.3"],
+    });
+  });
+
   it("refuses another company's 'worked here before', and a setting the sections don't ask", async () => {
     await oracleSource();
     await setProfileSetting(db, {
@@ -891,30 +965,21 @@ describe("an Oracle site's package (NS-391 slice 4)", () => {
       value: "yes",
     });
     await setProfileSetting(db, { candidateId, field: "salary_expectation", value: "150000" });
-    const p = oraclePkg();
-    const extra = (later: GenericApplicationPackage["laterPageValues"][number]) => ({
-      ...p,
-      laterPageValues: [...p.laterPageValues, later],
-    });
     expect([
-      await refusal(
-        extra({
-          key: { source: "setting", field: "previously_employed", qualifier: "Initech" },
-          value: "yes",
-          maxUses: 1,
-        }),
-      ),
-      await refusal(
-        extra({
-          key: { source: "setting", field: "salary_expectation", qualifier: null },
-          value: "150000",
-          maxUses: 1,
-        }),
-      ),
+      await ticked(withSetting("previously_employed", "Initech", "yes")),
+      await ticked(withSetting("salary_expectation", null, "150000")),
     ]).toEqual([
-      { kind: "InvalidRequest", fields: ["package.laterPageValues.4"] },
+      { kind: "InvalidRequest", fields: ["package.laterPageValues.3"] },
       { kind: "InvalidRequest", fields: ["package.firstPage.fields"] },
     ]);
+  });
+
+  it("refuses a setting the producer listed without Paul's tick", async () => {
+    await oracleSource();
+    expect(await refusal(withSetting("work_authorization", "United States", "yes"))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.laterPageValues.3"],
+    });
   });
 
   it("refuses a package for an Oracle site that leaves the Oracle part off", async () => {
@@ -924,16 +989,6 @@ describe("an Oracle site's package (NS-391 slice 4)", () => {
       firstPage: { page: { ...PAGE, actionHost: HOST }, fields: [NAME, AUTHORIZED, CV] },
     });
     expect(await refusal(p)).toEqual({ kind: "InvalidRequest", fields: ["package.oracle"] });
-  });
-
-  it("refuses a section value that isn't Paul's stored setting", async () => {
-    await oracleSource();
-    const p = oraclePkg();
-    const later = p.laterPageValues.map((v, i) => (i === 3 ? { ...v, value: "no" } : v));
-    expect(await refusal({ ...p, laterPageValues: later })).toEqual({
-      kind: "InvalidRequest",
-      fields: ["package.laterPageValues.3"],
-    });
   });
 
   it("waits for Paul under a policy that would approve anything (Paul's decision 4 on #817)", async () => {
@@ -1318,5 +1373,193 @@ describe("readGenericPackageView (NS-336)", () => {
     const read = await readPackageResume(db, candidateId, filed.value.requestId);
     expect(new TextDecoder().decode(read?.pdf ?? new Uint8Array())).toBe("%PDF-1.7 synthetic");
     expect(read?.resume).toEqual({});
+  });
+});
+
+describe("tickGenericLaterValues (NS-162 slice 3, ADR-0034 item 6)", () => {
+  const SPONSORSHIP = {
+    key: { source: "setting" as const, field: "needs_sponsorship" as const, qualifier: null },
+    value: "No",
+    maxUses: 1,
+  };
+  const filed = async () => {
+    await setProfileSetting(db, { candidateId, field: "needs_sponsorship", value: "no" });
+    const result = await request(genericPkg());
+    if (!result.ok) throw new Error(result.error.kind);
+    return result.value.requestId;
+  };
+
+  it("files Paul's ticked value as an edit of the waiting request, stored behind the new one", async () => {
+    const requestId = await filed();
+    const ticked = await tickGenericLaterValues(db, {
+      candidateId,
+      requestId,
+      values: [SPONSORSHIP],
+    });
+    if (!ticked.ok) throw new Error(ticked.error.kind);
+    const pending = await listPendingApprovals(db, candidateId);
+    const [row] = await db
+      .select({ package: genericApplicationPackage.package })
+      .from(genericApplicationPackage)
+      .where(eq(genericApplicationPackage.requestId, ticked.value.requestId));
+    expect([
+      ticked.value.previousRequestId,
+      pending.map((p) => p.requestId),
+      (row?.package as GenericApplicationPackage | undefined)?.laterPageValues.map((v) => v.key),
+    ]).toEqual([
+      requestId,
+      [ticked.value.requestId],
+      [{ source: "contact", field: "email" }, SPONSORSHIP.key],
+    ]);
+  });
+
+  it("says the tick context's request waits until Paul's tick withdraws it", async () => {
+    const requestId = await filed();
+    const before = await readGenericTickContext(db, candidateId, requestId);
+    await tickGenericLaterValues(db, { candidateId, requestId, values: [SPONSORSHIP] });
+    const after = await readGenericTickContext(db, candidateId, requestId);
+    expect([before?.pending, after?.pending]).toEqual([true, false]);
+  });
+
+  it("answers a repeat with the same edited request", async () => {
+    const requestId = await filed();
+    const first = await tickGenericLaterValues(db, {
+      candidateId,
+      requestId,
+      values: [SPONSORSHIP],
+    });
+    const again = await tickGenericLaterValues(db, {
+      candidateId,
+      requestId,
+      values: [SPONSORSHIP],
+    });
+    expect([again.ok && again.value.requestId, again.ok && again.value.replayed]).toEqual([
+      first.ok && first.value.requestId,
+      true,
+    ]);
+  });
+
+  it("refuses a value that needs no tick, more than one use and a key already listed", async () => {
+    const requestId = await filed();
+    const result = await tickGenericLaterValues(db, {
+      candidateId,
+      requestId,
+      values: [
+        {
+          key: { source: "setting", field: "notice_period", qualifier: null },
+          value: "2 weeks",
+          maxUses: 1,
+        },
+        { ...SPONSORSHIP, maxUses: 2 },
+      ],
+    });
+    const listed = await tickGenericLaterValues(db, {
+      candidateId,
+      requestId,
+      values: [
+        SPONSORSHIP,
+        {
+          key: { source: "contact", field: "email" },
+          value: CONTACT.email,
+          maxUses: 1,
+        },
+      ],
+    });
+    expect([result, listed]).toEqual([
+      { ok: false, error: { kind: "InvalidRequest", fields: ["values.0", "values.1"] } },
+      { ok: false, error: { kind: "InvalidRequest", fields: ["values.1"] } },
+    ]);
+  });
+
+  it("refuses a key ticked twice in one call, and one the edited request already lists", async () => {
+    const requestId = await filed();
+    const twice = await tickGenericLaterValues(db, {
+      candidateId,
+      requestId,
+      values: [SPONSORSHIP, SPONSORSHIP],
+    });
+    const first = await tickGenericLaterValues(db, {
+      candidateId,
+      requestId,
+      values: [SPONSORSHIP],
+    });
+    if (!first.ok) throw new Error(first.error.kind);
+    const again = await tickGenericLaterValues(db, {
+      candidateId,
+      requestId: first.value.requestId,
+      values: [SPONSORSHIP],
+    });
+    expect([twice, again]).toEqual([
+      { ok: false, error: { kind: "InvalidRequest", fields: ["values.1"] } },
+      { ok: false, error: { kind: "InvalidRequest", fields: ["values.0"] } },
+    ]);
+  });
+
+  it("files a ticked banked answer, exactly its newest text with the company filled", async () => {
+    const requestId = await filed();
+    await bankAnswer("I want to build at {company}.");
+    const why = {
+      key: { source: "answer" as const, code: "why-this-company" as const },
+      value: "I want to build at Example Corp.",
+      maxUses: 1,
+    };
+    const ticked = await tickGenericLaterValues(db, { candidateId, requestId, values: [why] });
+    if (!ticked.ok) throw new Error(ticked.error.kind);
+    const [row] = await db
+      .select({ package: genericApplicationPackage.package })
+      .from(genericApplicationPackage)
+      .where(eq(genericApplicationPackage.requestId, ticked.value.requestId));
+    expect((row?.package as GenericApplicationPackage | undefined)?.laterPageValues.at(-1)).toEqual(
+      why,
+    );
+  });
+
+  it("refuses a ticked banked answer that isn't its banked text, by its place", async () => {
+    const requestId = await filed();
+    await bankAnswer("I want to build at {company}.");
+    const result = await tickGenericLaterValues(db, {
+      candidateId,
+      requestId,
+      values: [
+        {
+          key: { source: "answer", code: "why-this-company" },
+          value: "I want to build at Example Corp, and more.",
+          maxUses: 1,
+        },
+      ],
+    });
+    expect(result).toEqual({
+      ok: false,
+      error: { kind: "InvalidRequest", fields: ["package.laterPageValues.1"] },
+    });
+  });
+
+  it("refuses a ticked value Paul's stored setting doesn't give, by its place", async () => {
+    const requestId = await filed();
+    const result = await tickGenericLaterValues(db, {
+      candidateId,
+      requestId,
+      values: [{ ...SPONSORSHIP, value: "Yes" }],
+    });
+    expect(result).toEqual({
+      ok: false,
+      error: { kind: "InvalidRequest", fields: ["package.laterPageValues.1"] },
+    });
+  });
+
+  it("finds nothing to tick behind another candidate's or an unknown request", async () => {
+    const requestId = await filed();
+    const other = CandidateId.parse(randomUUID());
+    expect([
+      await tickGenericLaterValues(db, { candidateId: other, requestId, values: [SPONSORSHIP] }),
+      await tickGenericLaterValues(db, {
+        candidateId,
+        requestId: randomUUID(),
+        values: [SPONSORSHIP],
+      }),
+    ]).toEqual([
+      { ok: false, error: { kind: "NotFound" } },
+      { ok: false, error: { kind: "NotFound" } },
+    ]);
   });
 });

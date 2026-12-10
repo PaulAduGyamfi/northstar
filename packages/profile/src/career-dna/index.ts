@@ -16,6 +16,11 @@ export {
   diffCareerDna,
 } from "./history.js";
 export {
+  type OverlookedInput,
+  type OverlookedStrength,
+  overlookedStrengths,
+} from "./overlooked.js";
+export {
   buildCareerDna,
   type CareerDnaFailure,
   type CareerDnaReport,

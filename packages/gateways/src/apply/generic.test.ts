@@ -9,6 +9,7 @@ import {
 } from "@northstar/domain";
 import { describe, expect, it, vi } from "vitest";
 import { ACCOUNT_STEPS_TIMEOUT_MS, GENERIC_RUN_BUDGET_MS } from "./generic.js";
+import type { GenericPageState } from "./generic-driver.js";
 import { genericDependency } from "./guard.js";
 import { NotApprovedError, submitApplication } from "./submit.js";
 import { type FakeWorld, fakeWorld } from "./test/fakes.js";
@@ -82,8 +83,12 @@ const form = async () => ({
 });
 const thanks = async () => ({ kind: "page" as const, url: `https://${HOST}/thanks` });
 
+// A handoff's reason, or null for any other result.
+const reasonOf = (r: Awaited<ReturnType<typeof submitApplication>>) =>
+  r.ok && r.value.outcome === "needs_human" ? r.value.reason : null;
+
 describe("submitApplication with a general filler package", () => {
-  it("checks the form, fills exactly the approved map and hands off, since no confirmation is recognized yet", async () => {
+  it("checks the form, fills exactly the approved map and hands off on a page it can't confirm", async () => {
     const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
     const p = pkg();
     const result = await submitApplication(world.ports, {
@@ -306,6 +311,130 @@ describe("submitApplication with a general filler package", () => {
       0,
       0,
     ]);
+  });
+
+  describe("Ashby's confirmation (NS-401 slice 3)", () => {
+    const ashbyHost = "jobs.ashbyhq.com";
+    const applyUrl = `https://${ashbyHost}/examplecorp/00000000-0000-4000-8000-000000000001/application`;
+    const ashbyPkg = () =>
+      pkg({
+        applyUrl,
+        firstPage: { ...pkg().firstPage, page: { ...PAGE, actionHost: ashbyHost } },
+      });
+    const ashbyForm = async () => ({
+      kind: "form" as const,
+      url: applyUrl,
+      page: { ...PAGE, actionHost: ashbyHost },
+    });
+    const shownAfter =
+      (over: { url?: string; formGone?: boolean; visibleText?: string } = {}) =>
+      async () => ({
+        kind: "page" as const,
+        url: over.url ?? applyUrl,
+        shown: {
+          html: "<html>success</html>",
+          visibleText:
+            over.visibleText ??
+            "Application\nSuccess\nYour application was successfully submitted. We'll contact you if there are next steps.",
+          wordsBefore: "Application\nSubmit Application",
+          formGone: over.formGone ?? true,
+        },
+      });
+    const run = async (after: () => Promise<GenericPageState>) => {
+      const world = fakeWorld({ genericOpen: ashbyForm, genericSubmit: after });
+      const p = ashbyPkg();
+      const result = await submitApplication(world.ports, {
+        candidateId,
+        decisionId: world.approveGeneric(p),
+        package: p,
+      });
+      return { world, result, p };
+    };
+
+    it("records the submission with its proof once Ashby's page confirms it", async () => {
+      const { world, result, p } = await run(shownAfter());
+      expect(result.ok && result.value.outcome).toBe("submitted");
+      expect([world.status(), world.submittedVia, world.submissions[0]?.status]).toEqual([
+        "submitted",
+        ["approved"],
+        "submitted",
+      ]);
+      expect(
+        world.proofs.map((proof) => [
+          proof.confirmationHtml,
+          proof.fieldValues,
+          proof.resumeSha256,
+        ]),
+      ).toEqual([
+        [
+          "<html>success</html>",
+          { first_name: "Ada", authorized: "Yes", cv: "Ada-Example-resume.pdf" },
+          p.resume.sha256,
+        ],
+      ]);
+    });
+
+    it("answers a repeat call with the same submission, pressing nothing again", async () => {
+      const world = fakeWorld({ genericOpen: ashbyForm, genericSubmit: shownAfter() });
+      const p = ashbyPkg();
+      const decisionId = world.approveGeneric(p);
+      const first = await submitApplication(world.ports, { candidateId, decisionId, package: p });
+      const again = await submitApplication(world.ports, { candidateId, decisionId, package: p });
+      const proofId = (r: typeof first) =>
+        r.ok && r.value.outcome === "submitted" ? [r.value.proofId, r.value.replayed] : null;
+      expect([
+        proofId(first),
+        proofId(again),
+        world.submissions.length,
+        world.driverCalls.submit,
+      ]).toEqual([[world.proofs[0]?.proofId, false], [world.proofs[0]?.proofId, true], 1, 1]);
+    });
+
+    it("hands off when the submit button is still on the page", async () => {
+      const { world, result } = await run(shownAfter({ formGone: false }));
+      expect([reasonOf(result), world.status(), world.proofs.length]).toEqual([
+        "no_confirmation",
+        "needs_human",
+        0,
+      ]);
+    });
+
+    it("hands off when the page ends somewhere other than the approved application page", async () => {
+      const { world, result } = await run(
+        shownAfter({ url: applyUrl.replace("/application", "/thanks") }),
+      );
+      expect([reasonOf(result), world.proofs.length]).toEqual(["no_confirmation", 0]);
+    });
+
+    it("hands off when the page doesn't show the success words", async () => {
+      const { world, result } = await run(
+        shownAfter({ visibleText: "Application\nSubmit Application" }),
+      );
+      expect([reasonOf(result), world.proofs.length]).toEqual(["no_confirmation", 0]);
+    });
+  });
+
+  it("hands off a page on another site that shows Ashby's words, since only Ashby's page is read", async () => {
+    const world = fakeWorld({
+      genericOpen: form,
+      genericSubmit: async () => ({
+        kind: "page" as const,
+        url: `https://${HOST}/jobs/42/apply`,
+        shown: {
+          html: "",
+          visibleText: "Your application was successfully submitted.",
+          wordsBefore: "",
+          formGone: true,
+        },
+      }),
+    });
+    const p = pkg();
+    const result = await submitApplication(world.ports, {
+      candidateId,
+      decisionId: world.approveGeneric(p),
+      package: p,
+    });
+    expect([reasonOf(result), world.proofs.length]).toEqual(["no_confirmation", 0]);
   });
 
   it("refuses a package that only says it is generic", async () => {
@@ -999,6 +1128,42 @@ describe("a general filler form's later pages (NS-162, ADR-0034 item 6)", () => 
       missing: [],
     }));
     expect([reason, world.driverCalls.submit]).toEqual(["driver_error", 1]);
+  });
+
+  it("counts page 1's uses too, so a key page 1 filled can't fill a later page past its maxUses", async () => {
+    const FIRST_NAME = { source: "contact", field: "firstName" } as const;
+    const again: GenericFormPage = {
+      ...SECOND,
+      fields: [
+        {
+          ...SECOND.fields[0],
+          locator: "given_name",
+          label: "First name",
+        } as GenericFormPage["fields"][number],
+      ],
+    };
+    const world = fakeWorld({ genericOpen: form, genericSubmit: pagesAfter(asForm(again)) });
+    // A mapper that forgets page 1: the gateway's own count must still stop it.
+    const reason = await run(
+      world,
+      pkg({ laterPageValues: [{ key: FIRST_NAME, value: "Ada", maxUses: 1 }] }),
+      async () => ({
+        fields: [{ locator: "given_name", key: FIRST_NAME, optionIndex: null, value: "Ada" }],
+        missing: [],
+      }),
+    );
+    expect([reason, world.driverCalls.submit]).toEqual(["driver_error", 1]);
+  });
+
+  it("never fills a later page whose form posts to another host", async () => {
+    const elsewhere: GenericFormPage = { ...SECOND, actionHost: "collector.example.net" };
+    const world = fakeWorld({ genericOpen: form, genericSubmit: pagesAfter(asForm(elsewhere)) });
+    const reason = await run(world, laterPkg());
+    expect([reason, world.driverCalls.submit, world.generic.fills.length]).toEqual([
+      "no_confirmation",
+      1,
+      2,
+    ]);
   });
 
   it("never presses page 1 again when the site shows it with a field more", async () => {

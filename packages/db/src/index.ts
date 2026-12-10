@@ -6,6 +6,8 @@ export {
   type FinishAccountRefusal,
   finishAccountHandoff,
 } from "./account-handoff-write.js";
+// Paul's postal address, for forms that ask for one (NS-391).
+export { type AddressRefusal, readAddress, setAddress } from "./address-write.js";
 // Paul's fresh-job alert settings, stored over the ALERT_* defaults (NS-199 slice 2).
 export {
   type AlertSettingField,
@@ -241,6 +243,17 @@ export {
 } from "./consent-write.js";
 // Paul's contact details for application packages (NS-227).
 export { type ContactRefusal, readContact, setContact } from "./contact-write.js";
+// Cover letters Northstar drafted (NS-390 slice 3).
+export {
+  COVER_LETTER_DRAFTED,
+  type DraftedCoverLetterInput,
+  readCoverLetterTarget,
+  readDraftedCoverLetterSha,
+  readDraftedCoverLetterShas,
+  type SavedCoverLetter,
+  saveDraftedCoverLetter,
+} from "./cover-letter-draft-write.js";
+export * as coverLetterSchema from "./cover-letter-schema.js";
 // Paul's own cover letter (NS-390 slice 2a): the PDF in stored_file, the current one by event.
 export {
   COVER_LETTER_REMOVED,
@@ -351,6 +364,7 @@ export {
   SHOWN_HOST,
 } from "./generic-package-read.js";
 export * as genericPackageSchema from "./generic-package-schema.js";
+export { readGenericTickContext, tickGenericLaterValues } from "./generic-package-tick.js";
 // The stored read-only Google grant (NS-320, ADR-0040).
 export * as googleGrantSchema from "./google-grant-schema.js";
 export {
@@ -729,6 +743,19 @@ export {
   readApprovalsToNotify,
   recordApprovalPushResult,
 } from "./push-approval-write.js";
+export {
+  APPLIED_PUSH_WINDOW_HOURS,
+  type AppliedToNotify,
+  appliedNotifyKey,
+  claimAppliedNotification,
+  claimReplyNotification,
+  type EventClaimResult,
+  REPLY_PUSH_WINDOW_HOURS,
+  type ReplyToNotify,
+  readAppliedToNotify,
+  readRepliesToNotify,
+  replyNotifyKey,
+} from "./push-event-write.js";
 export {
   type ClaimResult,
   claimFreshJobNotification,

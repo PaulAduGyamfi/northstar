@@ -47,6 +47,8 @@ function fakes(options: {
   start?: PipelinePorts["start"];
   // NS-316 slice 8b: whether a browser can run, and what the "no browser" producer answers.
   genericReady?: boolean;
+  // NS-390 slice 3: what the cover-letter step answers.
+  letter?: "drafted" | "none";
 }) {
   const calls: Calls = {
     tailor: 0,
@@ -101,6 +103,7 @@ function fakes(options: {
     draftAnswers: async (_c, applicationId) => {
       calls.drafted.push(applicationId);
     },
+    draftLetter: async () => options.letter ?? "none",
     start: options.start ?? (async () => ok({ workflowId: `submission:${APP}:${SHA}` })),
     recordLetter: async (letter) => {
       calls.letters.push(letter);
@@ -260,7 +263,15 @@ describe("the answer-draft step (NS-281 slice 3c-2)", () => {
       queued.calls.drafted,
       await later.activities.draftAnswers(args),
       later.calls.drafted,
-    ]).toEqual([{ kind: "drafted" }, [APP], { kind: "skipped" }, []]);
+    ]).toEqual([{ kind: "drafted", letter: "none" }, [APP], { kind: "skipped" }, []]);
+  });
+
+  it("says a cover letter was stored, so the run prepares the package again (NS-390)", async () => {
+    const { activities, calls } = fakes({ letter: "drafted" });
+    expect([await activities.draftAnswers(args), calls.drafted]).toEqual([
+      { kind: "drafted", letter: "drafted" },
+      [APP],
+    ]);
   });
 });
 

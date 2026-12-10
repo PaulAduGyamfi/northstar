@@ -87,3 +87,66 @@ export function genericLines(body: GenericPackageBody): string[] {
   }
   return lines;
 }
+
+// Answers Paul may let later pages use (NS-162 slice 3, ADR-0034 item 6): the API's
+// GET /approvals/generic-package/tickable answer. Each is one of his saved answers to a sensitive
+// question (such as visa sponsorship) or, since slice 3c, one of his approved written answers in
+// full, which a later page gets only when he ticks it here. The question is Northstar's own wording
+// and the value his own setting or banked text, both shown as text only.
+export const TickableBody = z.object({
+  tickable: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(200),
+        question: z.string(),
+        value: z.string(),
+        // The SHA-256 of the text shown, sent back with a tick so only that text is taken.
+        sha: z.string().regex(/^[0-9a-f]{64}$/),
+      }),
+    )
+    .max(50),
+});
+export type TickableItem = z.infer<typeof TickableBody>["tickable"][number];
+
+export const TICK_INTRO = [
+  "Later pages of this form may ask more questions.",
+  "Tick any saved answer Northstar may also give there. Each goes once, and only if a page asks.",
+];
+export const TICK_BUTTON = "Add the ticked answers";
+export const TICK_NONE = "Tick at least one answer first.";
+// The API's own limit on one tick (POST /approvals/tick-later takes 1 to 20 ids).
+export const MAX_TICKS = 20;
+export const TICK_TOO_MANY = "Tick 20 answers or fewer at a time.";
+
+// Why a tick can't be sent yet, or null when it can.
+export function tickProblem(count: number): string | null {
+  if (count === 0) return TICK_NONE;
+  if (count > MAX_TICKS) return TICK_TOO_MANY;
+  return null;
+}
+
+// One tickable answer in words: the question, then Paul's own answer.
+export function tickLabel(item: TickableItem): string {
+  return `${item.question} Your answer: ${item.value}`;
+}
+
+// The request body for POST /approvals/tick-later: each ticked value's id and the SHA-256 of the
+// text the page showed, never the text, so the server matches each again against what may be
+// ticked now and refuses one whose text changed since.
+export function tickBody(requestId: string, ticked: readonly TickableItem[]): string {
+  return JSON.stringify({ requestId, ticks: ticked.map((t) => ({ id: t.id, sha: t.sha })) });
+}
+
+// What happened to a tick, in words. A tick is an edit: the ticked request is replaced by a new
+// one that waits for Paul's OK, as after any edit.
+export function tickResultWords(status: number, code: unknown): string {
+  if (status === 200) return "Added. The application is waiting for your OK again.";
+  if (status === 401) return "You've been signed out. Sign in again to add answers.";
+  if (code === "not_pending") return "That application isn't waiting any more, so nothing changed.";
+  if (code === "not_found") return "That application is gone. Reload the page.";
+  if (code === "invalid_body" || code === "invalid_input") {
+    return "Your saved answers changed. Show the answers again and tick them again.";
+  }
+  if (status >= 500) return "That didn't save. Try again.";
+  return "Those answers couldn't be added.";
+}

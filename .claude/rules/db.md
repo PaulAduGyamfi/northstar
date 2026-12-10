@@ -126,6 +126,12 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Since slice 2b-1 `requestPackageApproval` takes a package's `coverLetter` only when its SHA-256 is
   `readPackageInputs`' `coverLetterSha256` (the Gate derives it; never the producer's word), and the
   Queue reads a package's letter only through `package-cover-letter-read.ts` (read-only).
+  Letters Northstar drafted (NS-390 slice 3, migration 0146) are `cover_letter`, one per candidate
+  and application, append-only (a trigger), written only through `cover-letter-draft-write.ts`
+  (`saveDraftedCoverLetter`, under the application's row lock; a second save stores nothing). The
+  PDF is a `stored_file` row (a composite foreign key) and the text is drafted from Paul's
+  stories: `cover_letter.drafted` carries the application and row ids only. `readPackageInputs`
+  takes it only when Paul has no current letter of his own, and only while its file is stored.
   Jobs Paul added himself (NS-338) have no table either: one `job.added_by_you` event per job
   (by `user`, keyed `job.added_by_you:<jobId>`, payload the job id only; its reason is the feed
   line), written only through `job-added-write.ts` (`recordJobAddedByUser`, the candidate's own
@@ -248,6 +254,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `setContact` checks them with `ContactDetails` (`packages/domain`) and the CHECKs' bounds before
   insert, refusing by field name. Names, email and phone are Paul's data: `profile.contact_set`
   carries the row id and a phone flag only.
+  His postal address (NS-391, migration 0145) is `profile_address`, append-only (a trigger),
+  written only through `address-write.ts` (`setAddress`, `readAddress`): the newest row is current,
+  the same address stores nothing, `PostalAddress` (`packages/domain`) and the CHECKs refuse by
+  field name. It is Paul's data: `profile.address_set` carries the row id only, never a place.
 - Tailored resumes (NS-146) are `tailored_resume`, one row per version per job, append-only (a
   trigger), written only through `tailor-write.ts`; `readTailorInput` reads the current resume
   import (`kind = 'resume'`) and a ready job. The stored resume, validation and score hold Paul's
@@ -335,7 +345,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   locators or the account's email; `genericPackageSites` gives each one's host (null when it can't
   be shown, never a throw) and account mode for the card, since NS-322 `missingPackages` treats
   one with an account step like any other stored generic package (the card words the step), and `readPackageResume` finds its
-  resume.
+  resume. Since NS-162 slice 3a Paul's tick of later-page values is the one other write:
+  `tickGenericLaterValues` (`generic-package-tick.ts`) stores the edited package behind the
+  request `editRequest` files, in the same transaction; `readGenericTickContext` is its
+  server-side reader (since slice 3c also the bank and the company, for banked answers to tick).
 - Stored files (NS-227, slice 2) are `stored_file`, append-only (a trigger), one row per candidate
   and SHA-256, written only through `file-write.ts` (`storeFileIn`, inside the caller's
   transaction; `saveTailoredResume` and, since NS-390 slice 2a, `setCoverLetter`). CHECKs make the hash the bytes' own
@@ -645,7 +658,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   ago by `northstar_gate_now()`, `claimApprovalNotification` re-checks it under the
   request's row lock (`claimApprovalNotifications` takes an overflow push's set all or nothing,
   locking the rows in id order), and `recordApprovalPushResult` checks each claim's key and records one push for every claim it covered
-  (an overflow push covers many) with one event. The endpoint must pass `endpointAllowed` (`packages/domain`) before it
+  (an overflow push covers many) with one event. Since NS-374 item 23 (migration 0147) a claim may
+  also be an application Northstar sent (`application_submitted:<application id>:notify`) or a
+  company's reply (`mail_reply:<mail_classification id>:notify`), read and claimed only through
+  `push-event-write.ts`: the `application.submitted` event with `submittedVia` `auto` or
+  `approved`, or a `classified` answer kind on the candidate's own application (the link step's or
+  Paul's link, never a dismissal), each within 24 hours by `northstar_gate_now()` (a reply both
+  received and sorted in it), the claim checking the same rule again. The endpoint must pass `endpointAllowed` (`packages/domain`) before it
   is stored. Never put an endpoint, key or a push's words in an event or span: events carry row
   ids only.
 - Human handoffs (NS-121) are `apply_handoff` (one per submission a challenge or another stop for Paul stopped, with its

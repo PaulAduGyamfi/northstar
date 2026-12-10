@@ -10,8 +10,12 @@ import {
   refreshLink,
   refreshProblem,
   SITE_RESULTS,
+  SUMMARY_NOTE,
+  SummaryBody,
   siteWords,
   sourceWords,
+  summaryProblem,
+  summaryView,
 } from "./interview-brief";
 
 const posting = { kind: "posting" as const, label: "Backend Engineer" };
@@ -19,6 +23,7 @@ const posting = { kind: "posting" as const, label: "Backend Engineer" };
 // A synthetic brief as the API answers it: every line already checked and cited.
 const brief: BriefBody = {
   company: "Example Logistics",
+  canSummarize: false,
   leftOut: 0,
   lines: [
     { section: "role", text: "Backend Engineer", sources: [posting] },
@@ -260,6 +265,97 @@ describe("refreshLink", () => {
       { href: "/settings/domains", text: "Add the company's web address" },
       null,
       null,
+    ]);
+  });
+});
+
+describe("the brief's summary (NS-283 slice 6)", () => {
+  const summary = (over: Partial<SummaryBody> = {}): SummaryBody => ({
+    outcome: "summarized",
+    sentences: [
+      {
+        text: "Example Logistics moves freight for small shops.",
+        from: ["Example Logistics moves freight for small shops."],
+      },
+      {
+        text: "The role asks for PostgreSQL, which you have used.",
+        from: ["PostgreSQL", "Experience with PostgreSQL", "PostgreSQL"],
+      },
+    ],
+    dropped: 0,
+    ...over,
+  });
+
+  it("shows each sentence with the brief lines it cites, word for word, once each", () => {
+    expect(summaryView(summary())).toEqual({
+      note: SUMMARY_NOTE,
+      sentences: [
+        {
+          text: "Example Logistics moves freight for small shops.",
+          from: ["Example Logistics moves freight for small shops."],
+        },
+        {
+          text: "The role asks for PostgreSQL, which you have used.",
+          from: ["PostgreSQL", "Experience with PostgreSQL"],
+        },
+      ],
+    });
+  });
+
+  it("never shows a sentence with no cited line, and counts it as left out", () => {
+    const view = summaryView(
+      summary({ sentences: [...summary().sentences, { text: "Made up.", from: [] }], dropped: 1 }),
+    );
+    expect([view.sentences.map((s) => s.text), view.note]).toEqual([
+      [
+        "Example Logistics moves freight for small shops.",
+        "The role asks for PostgreSQL, which you have used.",
+      ],
+      `${SUMMARY_NOTE} 2 sentences were left out because the brief doesn't back them.`,
+    ]);
+  });
+
+  it("says why there is no summary, never showing a sentence", () => {
+    const words = (over: Partial<SummaryBody>) => summaryView(summary(over));
+    expect([
+      words({ outcome: "no_lines", sentences: [] }),
+      words({ outcome: "unchecked_lines", sentences: [] }),
+      words({ outcome: "refused", sentences: [] }),
+      words({ sentences: [], dropped: 4 }),
+    ]).toEqual([
+      { note: "This brief has nothing to sum up yet.", sentences: [] },
+      {
+        note: "Northstar couldn't check every line of this brief, so it didn't ask for a summary.",
+        sentences: [],
+      },
+      {
+        note: "Northstar couldn't get a summary it can check against the brief. Try again later.",
+        sentences: [],
+      },
+      {
+        note: "Northstar couldn't get a summary it can check against the brief. Try again later.",
+        sentences: [],
+      },
+    ]);
+  });
+
+  it("refuses an answer of another shape", () => {
+    expect(SummaryBody.safeParse({ outcome: "off", sentences: [], dropped: 0 }).success).toBe(
+      false,
+    );
+  });
+
+  it("says why a press gave nothing, never the server's code", () => {
+    expect([
+      summaryProblem(503, "paused"),
+      summaryProblem(409, "busy"),
+      summaryProblem(503, "unavailable"),
+      summaryProblem(409, "not_confirmed"),
+    ]).toEqual([
+      "Summaries are paused right now. The Status page says why.",
+      "Northstar is already writing a summary. Try again in a minute.",
+      "The summary couldn't be made right now. Try again in a minute.",
+      "Confirm this interview first, then ask for its brief.",
     ]);
   });
 });

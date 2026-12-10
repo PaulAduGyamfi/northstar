@@ -2,9 +2,13 @@ import { createServer, type Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type ApprovalPorts, approvalEndpoints, MAX_BATCH } from "./approvals.js";
 import type { ApiConfig } from "./config.js";
+import { createReadMarks, type ReadMarks } from "./read-marks.js";
 import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
 import { portOf, type Sent, send } from "./test/http.js";
+
+// The SHA-256 of "No", the one tickable value the fake offers (NS-162).
+const NO_SHA = "1ea442a134b2a184bd5d40104401f2a37fbc09ccf3f4bc9da161c6099be3691d";
 
 // The approval queue endpoints (NS-139) over a real http server, with the Gate faked. Synthetic
 // ids only.
@@ -23,6 +27,7 @@ let server: Server;
 let cookie: string;
 let calls: unknown[];
 let ports: ApprovalPorts;
+let lettersRead: ReadMarks;
 
 beforeEach(async () => {
   calls = [];
@@ -108,6 +113,24 @@ beforeEach(async () => {
     ruleBankedAnswers: async () => [],
     // NS-390: no package sends a cover letter unless a test says so.
     coverLetters: async () => [],
+    // NS-162 slice 3: R1 offers one sponsorship value to tick; ticking it files R2.
+    tickableLater: async (id) =>
+      id === R1
+        ? [
+            {
+              id: "setting:needs_sponsorship:",
+              question: "Will you now or in the future require visa sponsorship?",
+              value: "No",
+              sha: NO_SHA,
+            },
+          ]
+        : null,
+    tickLater: async (input) => {
+      calls.push(["tickLater", input]);
+      return input.requestId === R1
+        ? { ok: true, value: { requestId: R2, previousRequestId: R1, replayed: false } }
+        : { ok: false, error: { kind: "NotPending" } };
+    },
     editPackage: async (input) => {
       calls.push(["editPackage", input]);
       if (input.requestId === R1) {
@@ -118,6 +141,7 @@ beforeEach(async () => {
   };
   const sessions = createSessions(() => 0);
   cookie = `ns_session=${sessions.open().token}`;
+  lettersRead = createReadMarks();
   server = createServer();
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const config: ApiConfig = { signinKeySha256: HASH, port: portOf(server), webOrigin: WEB };
@@ -127,28 +151,34 @@ beforeEach(async () => {
       config,
       sessions,
       extensionTokenSha256: EXT_HASH,
-      extra: approvalEndpoints({
-        list: (k) => ports.list(k),
-        names: (ids) => ports.names(ids),
-        routine: (ids) => ports.routine(ids),
-        decide: (i) => ports.decide(i),
-        undo: (d) => ports.undo(d),
-        readReply: (id) => ports.readReply(id),
-        missingReplies: (ids) => ports.missingReplies(ids),
-        otherDomainReplies: (ids) => ports.otherDomainReplies(ids),
-        readAnswer: (id) => ports.readAnswer(id),
-        missingAnswers: (ids) => ports.missingAnswers(ids),
-        missingPackages: (ids) => ports.missingPackages(ids),
-        editReply: (input) => ports.editReply(input),
-        answerContext: (id) => ports.answerContext(id),
-        editAnswer: (input) => ports.editAnswer(input),
-        readPackage: (id) => ports.readPackage(id),
-        readGenericPackage: (id) => ports.readGenericPackage(id),
-        sites: (ids) => ports.sites(ids),
-        editPackage: (input) => ports.editPackage(input),
-        ruleBankedAnswers: (ids) => ports.ruleBankedAnswers(ids),
-        coverLetters: (ids) => ports.coverLetters(ids),
-      }),
+      extra: approvalEndpoints(
+        {
+          list: (k) => ports.list(k),
+          names: (ids) => ports.names(ids),
+          routine: (ids) => ports.routine(ids),
+          decide: (i) => ports.decide(i),
+          undo: (d) => ports.undo(d),
+          readReply: (id) => ports.readReply(id),
+          missingReplies: (ids) => ports.missingReplies(ids),
+          otherDomainReplies: (ids) => ports.otherDomainReplies(ids),
+          readAnswer: (id) => ports.readAnswer(id),
+          missingAnswers: (ids) => ports.missingAnswers(ids),
+          missingPackages: (ids) => ports.missingPackages(ids),
+          editReply: (input) => ports.editReply(input),
+          answerContext: (id) => ports.answerContext(id),
+          editAnswer: (input) => ports.editAnswer(input),
+          readPackage: (id) => ports.readPackage(id),
+          readGenericPackage: (id) => ports.readGenericPackage(id),
+          sites: (ids) => ports.sites(ids),
+          editPackage: (input) => ports.editPackage(input),
+          ruleBankedAnswers: (ids) => ports.ruleBankedAnswers(ids),
+          coverLetters: (ids) => ports.coverLetters(ids),
+          tickableLater: (id) => ports.tickableLater(id),
+          tickLater: (input) => ports.tickLater(input),
+        },
+        Date.now,
+        lettersRead,
+      ),
     }),
   );
 });
@@ -219,6 +249,7 @@ describe("GET /approvals", () => {
             routine: false,
             readAnswersFirst: false,
             coverLetter: null,
+            coverLetterDrafted: false,
           },
         ],
       },
@@ -618,20 +649,24 @@ describe("any-career-site packages in the queue (NS-336)", () => {
 
   it("marks a package that sends Paul's current cover letter (NS-390)", async () => {
     ports.coverLetters = async (ids) =>
-      ids.filter((id) => id === R1).map((requestId) => ({ requestId, current: true }));
+      ids
+        .filter((id) => id === R1)
+        .map((requestId) => ({ requestId, current: true, drafted: false }));
     const res = await get("/approvals");
     expect(JSON.parse(res.body).items[0].coverLetter).toBe("current");
   });
 
   it("marks a package whose cover letter Paul has since removed or replaced (NS-390)", async () => {
-    ports.coverLetters = async () => [{ requestId: R1, current: false }];
+    ports.coverLetters = async () => [{ requestId: R1, current: false, drafted: false }];
     const res = await get("/approvals");
     expect(JSON.parse(res.body).items[0].coverLetter).toBe("changed");
   });
 
   it("never approves a package with a cover letter in a batch (NS-390)", async () => {
     ports.coverLetters = async (ids) =>
-      ids.filter((id) => id === R2).map((requestId) => ({ requestId, current: true }));
+      ids
+        .filter((id) => id === R2)
+        .map((requestId) => ({ requestId, current: true, drafted: false }));
     const res = await post("/approvals/decide", { requestIds: [R1, R2], decision: "approve" });
     expect(JSON.parse(res.body).outcomes[0]).toEqual({
       requestId: R2,
@@ -640,7 +675,7 @@ describe("any-career-site packages in the queue (NS-336)", () => {
   });
 
   it("never approves a package whose cover letter Paul has since removed, even alone (NS-390)", async () => {
-    ports.coverLetters = async () => [{ requestId: R1, current: false }];
+    ports.coverLetters = async () => [{ requestId: R1, current: false, drafted: false }];
     const res = await post("/approvals/decide", { requestIds: [R1], decision: "approve" });
     expect([
       JSON.parse(res.body).outcomes,
@@ -649,13 +684,59 @@ describe("any-career-site packages in the queue (NS-336)", () => {
   });
 
   it("approves a package with Paul's current cover letter on its own card (NS-390)", async () => {
-    ports.coverLetters = async () => [{ requestId: R1, current: true }];
+    ports.coverLetters = async () => [{ requestId: R1, current: true, drafted: false }];
     const res = await post("/approvals/decide", { requestIds: [R1], decision: "approve" });
     expect(JSON.parse(res.body).outcomes[0].outcome).toBe("approved");
   });
 
+  it("marks a package whose cover letter Northstar drafted (NS-390 slice 3)", async () => {
+    ports.coverLetters = async () => [{ requestId: R1, current: true, drafted: true }];
+    const item = JSON.parse((await get("/approvals")).body).items[0];
+    expect([item.coverLetter, item.coverLetterDrafted]).toEqual(["current", true]);
+  });
+
+  it("approves a package with a drafted letter only once the letter was shown (NS-390 slice 3)", async () => {
+    ports.coverLetters = async () => [{ requestId: R1, current: true, drafted: true }];
+    const unread = await post("/approvals/decide", { requestIds: [R1], decision: "approve" });
+    lettersRead.mark(R1);
+    const read = await post("/approvals/decide", { requestIds: [R1], decision: "approve" });
+    expect([
+      JSON.parse(unread.body).outcomes[0].outcome,
+      JSON.parse(read.body).outcomes[0].outcome,
+    ]).toEqual(["read_letter_first", "approved"]);
+  });
+
+  it("reads an uppercase id as the same request, so no refusal is skipped (NS-390 slice 3)", async () => {
+    ports.coverLetters = async (ids) =>
+      ids
+        .filter((id) => id === R1)
+        .map((requestId) => ({ requestId, current: true, drafted: true }));
+    const alone = await post("/approvals/decide", {
+      requestIds: [R1.toUpperCase()],
+      decision: "approve",
+    });
+    const batch = await post("/approvals/decide", {
+      requestIds: [R1.toUpperCase(), R2],
+      decision: "approve",
+    });
+    expect([JSON.parse(alone.body).outcomes, JSON.parse(batch.body).outcomes[0]]).toEqual([
+      [{ requestId: R1, outcome: "read_letter_first" }],
+      { requestId: R1, outcome: "approve_alone_letter" },
+    ]);
+  });
+
+  it("turns down a package with a drafted letter without showing it (NS-390 slice 3)", async () => {
+    ports.coverLetters = async () => [{ requestId: R1, current: true, drafted: true }];
+    const res = await post("/approvals/decide", {
+      requestIds: [R1],
+      decision: "reject",
+      reason: "not this letter",
+    });
+    expect(JSON.parse(res.body).outcomes[0].outcome).toBe("rejected");
+  });
+
   it("still turns down a package whose cover letter changed (NS-390)", async () => {
-    ports.coverLetters = async () => [{ requestId: R1, current: false }];
+    ports.coverLetters = async () => [{ requestId: R1, current: false, drafted: false }];
     const res = await post("/approvals/decide", {
       requestIds: [R1],
       decision: "reject",
@@ -982,7 +1063,7 @@ describe("POST /approvals/approve", () => {
   });
 
   it("sends a package with Paul's cover letter to To approve, which shows it, deciding nothing (NS-390)", async () => {
-    ports.coverLetters = async () => [{ requestId: R1, current: true }];
+    ports.coverLetters = async () => [{ requestId: R1, current: true, drafted: false }];
     const res = await post("/approvals/approve", { requestId: R1 });
     expect([res.status, JSON.parse(res.body).error, decides().length]).toEqual([
       409,
@@ -1030,5 +1111,59 @@ describe("POST /approvals/approve", () => {
       (await post("/approvals/approve", { requestId: [R1, R2] })).status,
     ];
     expect([statuses, decides().length]).toEqual([[401, 400, 400], 0]);
+  });
+});
+
+describe("ticking later-page values on a general filler package (NS-162 slice 3)", () => {
+  const ID = "setting:needs_sponsorship:";
+
+  it("lists the values Paul may tick, with each question and its text's SHA-256, and 404 for no generic package", async () => {
+    const found = await get(`/approvals/generic-package/tickable?requestId=${R1}`);
+    const none = await get(`/approvals/generic-package/tickable?requestId=${R2}`);
+    expect([found.status, JSON.parse(found.body), none.status]).toEqual([
+      200,
+      {
+        tickable: [
+          {
+            id: ID,
+            question: "Will you now or in the future require visa sponsorship?",
+            value: "No",
+            sha: NO_SHA,
+          },
+        ],
+      },
+      404,
+    ]);
+  });
+
+  const TICK = { id: ID, sha: NO_SHA };
+
+  it("passes Paul's ticks, each an id and the text's SHA-256, to the Gate and answers with the new request", async () => {
+    const res = await post("/approvals/tick-later", { requestId: R1, ticks: [TICK] });
+    expect([res.status, JSON.parse(res.body), calls]).toEqual([
+      200,
+      { requestId: R2 },
+      [["tickLater", { requestId: R1, ticks: [TICK] }]],
+    ]);
+  });
+
+  it("answers 409 not_pending for a package that no longer waits", async () => {
+    const res = await post("/approvals/tick-later", { requestId: D1, ticks: [TICK] });
+    expect([res.status, JSON.parse(res.body).error]).toEqual([409, "not_pending"]);
+  });
+
+  it("refuses no ticks, or a tick with no proper SHA-256, without reaching the Gate", async () => {
+    const none = await post("/approvals/tick-later", { requestId: R1, ticks: [] });
+    const noSha = await post("/approvals/tick-later", {
+      requestId: R1,
+      ticks: [{ id: ID, sha: "x" }],
+    });
+    expect([none.status, noSha.status, calls]).toEqual([400, 400, []]);
+  });
+
+  it("refuses to list or tick without a session", async () => {
+    const list = await get(`/approvals/generic-package/tickable?requestId=${R1}`, {});
+    const tick = await post("/approvals/tick-later", { requestId: R1, ticks: [TICK] }, false);
+    expect([list.status, tick.status]).toEqual([401, 401]);
   });
 });

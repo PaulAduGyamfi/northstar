@@ -7,7 +7,8 @@ import type {
   StoryView,
 } from "@northstar/db";
 import type { CompanySnapshot, SitePage } from "@northstar/domain";
-import type { SiteRead } from "@northstar/sources";
+import { HeldBack } from "@northstar/llm";
+import type { BriefSummaryInput, BriefSummaryResult, SiteRead } from "@northstar/sources";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
 import {
@@ -148,6 +149,14 @@ beforeEach(async () => {
       },
     },
   };
+  basePorts = ports;
+  await startServer(ports);
+});
+
+// The fakes above, kept so a test can serve them again with the summary bound (slice 6).
+let basePorts: BriefPorts;
+
+async function startServer(ports: BriefPorts): Promise<void> {
   const sessions = createSessions(() => 0);
   cookie = `ns_session=${sessions.open().token}`;
   server = createServer();
@@ -162,7 +171,7 @@ beforeEach(async () => {
       extra: interviewBriefEndpoints(ports),
     }),
   );
-});
+}
 
 afterEach(async () => {
   await new Promise<void>((done) => server.close(() => done()));
@@ -183,6 +192,7 @@ describe("GET /interviews/brief", () => {
     expect(res.status).toBe(200);
     expect(JSON.parse(res.body)).toEqual({
       company: "Initech",
+      canSummarize: false,
       leftOut: 0,
       lines: [
         {
@@ -457,5 +467,162 @@ describe("POST /interviews/brief/refresh", () => {
     // Once it ends, another refresh runs.
     holdRead = null;
     expect((await refresh(D1)).status).toBe(200);
+  });
+});
+
+// The model summary (slice 6): summarizeBrief is faked; the real one is tested in packages/sources.
+const RECORD = {} as Extract<BriefSummaryResult, { kind: "summarized" }>["record"];
+let summaryInputs: BriefSummaryInput[];
+let summaryAnswer: () => Promise<BriefSummaryResult>;
+
+const summarize = (
+  detectionId: string,
+  headers: Record<string, string> = { cookie },
+): Promise<Sent> =>
+  send(server, {
+    method: "POST",
+    path: "/interviews/brief/summary",
+    headers: { ...headers, origin: WEB, "content-type": "application/json" },
+    body: JSON.stringify({ detectionId }),
+  });
+
+describe("POST /interviews/brief/summary while the setting is off", () => {
+  it("isn't served, and the brief says it can't be summarized", async () => {
+    const res = await summarize(D1);
+    expect([res.status, JSON.parse((await get(D1)).body).canSummarize]).toEqual([404, false]);
+  });
+});
+
+describe("POST /interviews/brief/summary while the setting is on", () => {
+  beforeEach(async () => {
+    summaryInputs = [];
+    summaryAnswer = async () => ({
+      kind: "summarized",
+      sentences: [{ text: "Initech builds payroll software for small firms.", lines: [2] }],
+      dropped: 1,
+      record: RECORD,
+    });
+    await new Promise<void>((done) => server.close(() => done()));
+    await startServer({
+      ...basePorts,
+      summarize: async (input) => {
+        summaryInputs.push(input);
+        return summaryAnswer();
+      },
+    });
+  });
+
+  it("refuses no session with 401 and calls no model", async () => {
+    const res = await summarize(D1, {});
+    expect([res.status, summaryInputs]).toEqual([401, []]);
+  });
+
+  it("says on the brief that it can be summarized", async () => {
+    expect(JSON.parse((await get(D1)).body).canSummarize).toBe(true);
+  });
+
+  it("summarizes the checked brief's lines, in order, under the company's stored name", async () => {
+    const brief = JSON.parse((await get(D1)).body) as {
+      lines: { section: string; text: string }[];
+    };
+    const res = await summarize(D1);
+    expect([res.status, JSON.parse(res.body)]).toEqual([
+      200,
+      {
+        outcome: "summarized",
+        sentences: [
+          {
+            text: "Initech builds payroll software for small firms.",
+            from: ["Initech builds payroll software for small firms."],
+          },
+        ],
+        dropped: 1,
+      },
+    ]);
+    expect(summaryInputs).toEqual([
+      { company: "Initech", lines: brief.lines.map((l) => ({ section: l.section, text: l.text })) },
+    ]);
+  });
+
+  it("says why there is no summary, with no sentences", async () => {
+    const outcomes: unknown[] = [];
+    for (const answer of [
+      { kind: "skipped", reason: "no_lines" },
+      { kind: "skipped", reason: "unchecked_lines" },
+      { kind: "failed", reason: "refused", record: RECORD },
+      { kind: "failed", reason: "truncated", record: RECORD },
+      { kind: "failed", reason: "invalid_output", record: RECORD },
+    ] as BriefSummaryResult[]) {
+      summaryAnswer = async () => answer;
+      outcomes.push(JSON.parse((await summarize(D1)).body));
+    }
+    expect(outcomes).toEqual(
+      ["no_lines", "unchecked_lines", "refused", "truncated", "invalid_output"].map((outcome) => ({
+        outcome,
+        sentences: [],
+        dropped: 0,
+      })),
+    );
+  });
+
+  it("answers paused when the switch, breaker or spend cap holds the call", async () => {
+    summaryAnswer = async () => {
+      throw new HeldBack("kill_switch", "agent:interview-brief-summary");
+    };
+    const res = await summarize(D1);
+    expect([res.status, res.body]).toEqual([503, JSON.stringify({ error: "paused" })]);
+  });
+
+  it("answers unavailable when the call fails another way, never the error's text", async () => {
+    summaryAnswer = async () => {
+      throw new Error("connection reset with token=abc");
+    };
+    const res = await summarize(D1);
+    expect([res.status, res.body]).toEqual([503, JSON.stringify({ error: "unavailable" })]);
+  });
+
+  it("calls no model for an interview Paul hasn't confirmed, or an unknown one", async () => {
+    const waiting = await summarize(D_WAITING);
+    const unknown = await summarize("7a1e2a10-6b2c-4f0e-8a51-7c2b9d0e1fff");
+    expect([waiting.status, unknown.status, summaryInputs]).toEqual([409, 404, []]);
+  });
+
+  it("runs one summary at a time: a second press while one runs answers busy", async () => {
+    let release = () => {};
+    const held = new Promise<void>((done) => {
+      release = done;
+    });
+    const answer = summaryAnswer;
+    summaryAnswer = async () => {
+      await held;
+      return answer();
+    };
+    const first = summarize(D1);
+    while (summaryInputs.length === 0) await new Promise((r) => setTimeout(r, 5));
+    const second = await summarize(D1);
+    release();
+    expect([second.status, second.body, (await first).status, summaryInputs.length]).toEqual([
+      409,
+      JSON.stringify({ error: "busy" }),
+      200,
+      1,
+    ]);
+  });
+
+  it("answers each cited line as the text the model saw, once each, never a number", async () => {
+    // A website read adds lines to the page's brief, so a number would point at the wrong one.
+    summaryAnswer = async () => ({
+      kind: "summarized",
+      sentences: [{ text: "Initech builds payroll software for small firms.", lines: [2, 2] }],
+      dropped: 0,
+      record: RECORD,
+    });
+    const res = await summarize(D1);
+    expect(JSON.parse(res.body).sentences).toEqual([
+      {
+        text: "Initech builds payroll software for small firms.",
+        from: [summaryInputs[0]?.lines[1]?.text],
+      },
+    ]);
   });
 });
