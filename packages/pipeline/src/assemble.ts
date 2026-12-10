@@ -280,7 +280,9 @@ export function bankSource(source: AnswerSource): PackageFacts["answers"][number
 
 // The code for a required question left unanswered. A choice field whose stop isn't about a
 // factual setting gets `no_choice_answer`: a free-text question with the same stop can still get
-// a typed or drafted answer, but nothing fills a choice, so Paul may apply himself (#794). A
+// a typed or drafted answer, but nothing fills a choice, so Paul may apply himself (#794). It is
+// "can't fix now", as #921's codes are: a banked answer equal to a choice, a changed form or a
+// newly known question may clear it later, which is why the page asks for "I applied" at once. A
 // disguised label keeps `not_matched`: it may hide a "not", so it never earns a new way out. A
 // plainly negated one may: the way out is Paul's own action, with nothing sent for him.
 // `reason` is always set when called; the fallback only satisfies the type.

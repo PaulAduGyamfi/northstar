@@ -747,6 +747,36 @@ describe("preparePackage", () => {
     ]);
   });
 
+  it("names no missing answer once the application isn't queued", async () => {
+    await complete([
+      ...STANDARD,
+      SPONSORSHIP,
+      {
+        fieldName: "question_2",
+        label: "Are you willing to relocate?",
+        required: true,
+        kind: "select",
+        choices: [
+          { label: "Yes", value: "1" },
+          { label: "No", value: "0" },
+        ],
+        group: 3,
+      },
+    ]);
+    await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from: "queued",
+      to: "withdrawn",
+      actor: "user",
+      reason: "",
+      inputsSummary: "",
+      links: [],
+      idempotencyKey: `application:${applicationId}:test:withdrawn`,
+    });
+    expect(await missingSettingsForApplication(db, { candidateId, applicationId })).toEqual([]);
+  });
+
   it("names no missing answer when the package would build", async () => {
     await complete();
     expect(await missingSettingsForApplication(db, { candidateId, applicationId })).toEqual([]);
