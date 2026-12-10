@@ -33,6 +33,7 @@ import {
   progressLine,
   stoppedOnQuestions,
 } from "../../../src/progress";
+import { inQueue, mayStar } from "../../../src/queue-actions";
 import { noCopyLine, SentBody } from "../../../src/sent";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
@@ -40,6 +41,7 @@ import { QuestionsBody, questionPlace } from "../../../src/typed-answer";
 import { NeedsYourHands } from "../../needs-your-hands";
 import { ByHandCode } from "../../prefill-code";
 import { ProgressBar } from "../../progress-bar";
+import { QueueActions } from "../../queue-actions";
 import { RefreshWhileWorking } from "../../refresh-while-working";
 import { TypedAnswerForm } from "./answers/typed-answer-form";
 import { BrowserSaw } from "./browser-saw";
@@ -280,6 +282,14 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             })()}
             {found.body.canPrepareAgain === true ? (
               <PrepareAgain applicationId={found.body.application.applicationId} />
+            ) : null}
+            {/* Star it or take it out of the queue while it hasn't gone out (NS-405). */}
+            {inQueue(found.body.application.status) ? (
+              <QueueActions
+                applicationId={found.body.application.applicationId}
+                kept={found.body.application.kept === true}
+                canStar={mayStar(found.body.application.status)}
+              />
             ) : null}
             {/* What the browser saw when Northstar's try stopped (NS-358): read only when Paul
                 asks, while the application waits for his hands. */}

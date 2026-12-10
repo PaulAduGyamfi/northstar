@@ -65,7 +65,9 @@ export type TransitionReasonCode =
   | "applied_by_hand"
   // NS-374 finding 4: a crashed round resumed with changed inputs and was never filed (the only
   // package_ready → queued).
-  | "inputs_changed";
+  | "inputs_changed"
+  // NS-405: Paul took a job out of his queue before it went out (to withdrawn, by `user`).
+  | "removed_by_you";
 
 export type StaleStatus = {
   kind: "StaleStatus";
@@ -397,11 +399,15 @@ export async function refuseRequeuedRound(
   applicationId: string,
   packageId: string,
 ): Promise<boolean> {
-  await tx.execute(sql`
-    select 1 from application
+  const locked = (await tx.execute(sql`
+    select status from application
     where id = ${applicationId} and candidate_id = ${candidateId}
     for update
-  `);
+  `)) as unknown as { rows: { status: string }[] };
+  // A withdrawn application never files a round (NS-405): Paul removed it from his queue, or its
+  // posting closed, while the round was being prepared. Its open requests were closed then; a
+  // request filed after that would wait in To approve for a job that is gone.
+  if (locked.rows[0]?.status === "withdrawn") return true;
   const requeued = (await tx.execute(sql`
     select 1 as yes from domain_event
     where candidate_id = ${candidateId}

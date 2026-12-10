@@ -15,6 +15,7 @@ import {
 } from "../../../src/job-page";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
+import { QueueActions } from "../../queue-actions";
 import { QueueButton } from "../queue-button";
 
 // Asked for on every request: a new score or application shows at once, behind Paul's session.
@@ -72,6 +73,13 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                 <span className="status-label status-word">{job.application.words}</span>{" "}
                 <Link href={job.application.href}>{SEE_APPLICATION}</Link>
               </p>
+            ) : null}
+            {job.queue !== null ? (
+              <QueueActions
+                applicationId={job.queue.applicationId}
+                kept={job.queue.kept}
+                canStar={job.queue.canStar}
+              />
             ) : job.queueId !== null ? (
               <QueueButton jobId={job.queueId} label={job.title} />
             ) : null}

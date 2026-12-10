@@ -4,6 +4,7 @@ import { applicationPackage } from "./application-package-schema.js";
 import type { Db } from "./db.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
 import { readPackageRounds } from "./package-read.js";
+import { isKept } from "./queue-actions-write.js";
 import { application } from "./schema.js";
 
 // Where one application stands for the job pipeline workflow (NS-280 slice 2), read-only: its
@@ -140,8 +141,13 @@ export async function readPipelineWork(db: Db, candidateId: CandidateId): Promis
         inArray(application.status, ["queued", "package_ready"]),
       ),
     )
-    // Freshest first, so applications stuck waiting for Paul can't crowd out new ones.
-    .orderBy(desc(application.createdAt), desc(application.id))
+    // Starred by Paul first (NS-405, "Keep"), then freshest first, so applications stuck waiting
+    // for Paul can't crowd out new ones.
+    .orderBy(
+      desc(isKept(application.candidateId, application.id)),
+      desc(application.createdAt),
+      desc(application.id),
+    )
     .limit(PIPELINE_WORK_LIMIT);
   const toPrepare: PipelineWork["toPrepare"] = [];
   for (const row of prepareRows) {

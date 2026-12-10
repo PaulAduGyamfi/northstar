@@ -2101,3 +2101,15 @@ button.quiet:hover:not(:disabled) {
   margin: 0 0 var(--space-2);
   overflow-wrap: anywhere;
 }
+
+/* "Star it" and "Remove from queue" (NS-405 slice 2): side by side, wrapping on a phone. */
+.queue-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.queue-ask {
+  flex-basis: 100%;
+  margin: 0;
+}

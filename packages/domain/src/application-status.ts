@@ -78,3 +78,11 @@ export function isTerminal(status: ApplicationStatus): boolean {
 export function isApplicationStatus(value: string): value is ApplicationStatus {
   return (APPLICATION_STATUSES as readonly string[]).includes(value);
 }
+
+// An application still in Paul's queue (NS-405): not yet sent, so he may remove or star it.
+// Queued, being prepared, or waiting for his OK. The web app keeps a copy (a parity test).
+export const IN_QUEUE: readonly ApplicationStatus[] = [
+  "queued",
+  "package_ready",
+  "awaiting_approval",
+];

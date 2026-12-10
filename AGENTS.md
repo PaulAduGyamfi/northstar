@@ -1333,6 +1333,19 @@ Exists now:
     `safeHref` and the description as plain lines.
   - **Links to it** come from Jobs' titles, Activity's new matches and the peek drawer's "See the
     job". `listApplications` and the timeline now give `jobId` for that.
+  Since slice 2 Paul can trim and star his queue: `removeFromQueue` and `setKept` (`packages/db`,
+  `queue-actions-write.ts`), only for an application not yet sent (`IN_QUEUE`: queued, being
+  prepared, waiting for his OK).
+  - **Remove from queue** moves it to `withdrawn` by `user` (reason code `removed_by_you`), then
+    closes its open package requests and this job's own answers through `withdrawApproval` by
+    `user`. The finder `openPackageRequestIds` is shared with the posting-closed sweep. The job is
+    never queued again (its one application stays).
+  - **Keep** is a `queue.kept` / `queue.unkept` event by `user`, the newest current (`readKept`).
+    The starter prepares starred applications first (`readPipelineWork`, `isKept`).
+  - The API's `POST /applications/remove` and `POST /applications/keep` (session only) serve
+    them, and `GET /applications` and the timeline give `kept`. The application's page and the
+    job's page show "Star it" and "Remove from queue" (`QueueActions`), and Remove asks once
+    more first. No migration.
 
   No Profile Grade handoff or share card yet; the share card waits
   on a Publish gateway ADR and Q-10.

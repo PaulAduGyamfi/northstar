@@ -501,6 +501,10 @@ are CSS variables in `apps/web/app/globals.css`.
   states none), and the application's status only through `STATUS_WORDS`. A job's title on Jobs,
   a new match on Activity and the peek drawer's "See the job" link there (`jobPage`); the
   posting's own link is a separate "Open the job posting".
+  Since slice 2 an application not yet sent (`inQueue`, `src/queue-actions.ts`) shows "Star it"
+  and "Remove from queue" (`QueueActions`, `app/queue-actions.tsx`) on its own page and its job's
+  page. They go only through `POST /applications/keep` and `POST /applications/remove`, and are
+  worded by `keepWords` and `removeWords`, never a code. Remove asks once more before it acts.
 - Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, in the nav's "More") shows each
   detection in words (`interviewRow`): the format, the job's own title and company, the time and
   an interviewer count, never an invite's title, an address or a name. A waiting one reads "Not

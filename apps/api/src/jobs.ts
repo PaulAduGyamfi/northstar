@@ -60,6 +60,8 @@ export type JobsPorts = {
   // One job for its own page (the job queue, slice 1, readJobDetail); null when it isn't Paul's.
   // Absent: GET /jobs/detail answers 503.
   detail?: (jobId: string) => Promise<JobDetail | null>;
+  // Which applications Paul starred (NS-405 slice 2, readKept). Absent or failing: none.
+  kept?: (applicationIds: string[]) => Promise<Set<string>>;
 };
 
 // What filling a draft came to (bin.ts maps setJobField onto it). Only a draft is filled here.
@@ -259,8 +261,11 @@ const Detail = z.object({
   fit: Job.shape.fit,
   why: Job.shape.why,
   url: z.string().nullable(),
-  // The job's one application and its status code (the page words it), or null.
-  application: z.object({ id: z.string().min(1), status: z.string() }).nullable(),
+  // The job's one application, its status code (the page words it) and whether Paul starred it
+  // (NS-405 slice 2), or null.
+  application: z
+    .object({ id: z.string().min(1), status: z.string(), kept: z.boolean() })
+    .nullable(),
   // As on Jobs: an open application at the same company (NS-354), and why the queue leaves out
   // this strong match (NS-374 finding 6), so "Prepare an application" here is an informed choice.
   appliedAtCompany: z.boolean(),
@@ -495,6 +500,14 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       }
       const age = ageHours(job.postedAt, job.firstSeenAt, ports.now());
       const status = String(job.application?.status ?? "");
+      let kept = false;
+      if (job.application !== null) {
+        try {
+          kept = (await ports.kept?.([job.application.id]))?.has(job.application.id) ?? false;
+        } catch {
+          kept = false;
+        }
+      }
       // The same reads GET /jobs uses; a failed one leaves the line off, never a wrong one.
       let appliedAtCompany = false;
       try {
@@ -544,7 +557,11 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
           application:
             job.application === null
               ? null
-              : { id: job.application.id, status: /^[a-z_]{1,40}$/.test(status) ? status : "" },
+              : {
+                  id: job.application.id,
+                  status: /^[a-z_]{1,40}$/.test(status) ? status : "",
+                  kept,
+                },
           appliedAtCompany,
           notQueued,
         },

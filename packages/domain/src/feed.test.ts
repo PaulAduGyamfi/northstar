@@ -478,6 +478,28 @@ describe("feedLine: applications and approvals", () => {
     ).toBe("Application withdrawn: the job's posting closed");
   });
 
+  it("says Paul removed a job from his queue (NS-405)", () => {
+    expect(
+      feedLine(
+        ev(
+          "application.withdrawn",
+          { from: "queued", to: "withdrawn", reasonCode: "removed_by_you" },
+          { actor: "user" },
+        ),
+      ),
+    ).toBe("You removed a job from your queue");
+  });
+
+  it("says Paul starred a job in his queue, and took the star off (NS-405)", () => {
+    expect([
+      feedLine(ev("queue.kept", { applicationId: "x" }, { actor: "user" })),
+      feedLine(ev("queue.unkept", { applicationId: "x" }, { actor: "user" })),
+    ]).toEqual([
+      "You starred a job in your queue, so Northstar works on it first",
+      "You took the star off a job in your queue",
+    ]);
+  });
+
   it("describes a withdrawal by Paul or by a gateway (NS-140)", () => {
     expect([
       feedLine(ev("approval.withdrawn", { withdrawnBy: "user" }, { actor: "user" })),
@@ -637,6 +659,8 @@ describe("feedLine: fallbacks and bad payloads", () => {
       "profile.imported",
       "profile.locked_fact_edited",
       "profile.setting_set",
+      "queue.kept",
+      "queue.unkept",
       "source.discovered",
       "source.polled",
       "source.quarantined",

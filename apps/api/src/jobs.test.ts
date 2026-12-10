@@ -66,6 +66,7 @@ let cantPrepare: Set<string> | "throw";
 let cantAsked: string[][];
 let detailRow: JobDetail | null | "throw";
 let detailAsked: string[];
+let keptApps: Set<string>;
 
 beforeEach(async () => {
   jobs = [];
@@ -85,6 +86,7 @@ beforeEach(async () => {
   cantAsked = [];
   detailRow = null;
   detailAsked = [];
+  keptApps = new Set();
   fillAnswer = { kind: "ready" };
   filled = [];
   scored = 0;
@@ -133,6 +135,7 @@ beforeEach(async () => {
       return whys;
     },
     now: () => NOW,
+    kept: async () => keptApps,
     detail: async (jobId) => {
       detailAsked.push(jobId);
       if (detailRow === "throw") throw new Error("connection refused (secret detail)");
@@ -772,11 +775,17 @@ describe("GET /jobs/detail (the job queue, slice 1)", () => {
         fit: { score: 80, band: "queue", reason: "ok", stretch: false },
         why: null,
         url: `https://boards.greenhouse.io/initech/jobs/${JOB}`,
-        application: { id: APP, status: "queued" },
+        application: { id: APP, status: "queued", kept: false },
         appliedAtCompany: false,
         notQueued: null,
       },
     ]);
+  });
+
+  it("says Paul starred the job's application", async () => {
+    detailRow = detailOf();
+    keptApps = new Set([APP]);
+    expect(JSON.parse((await detail()).body).application.kept).toBe(true);
   });
 
   it("marks a job at a company Paul already applied to, as Jobs does", async () => {
