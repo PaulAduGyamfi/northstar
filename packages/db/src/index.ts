@@ -36,6 +36,7 @@ export {
   type AnswerDraftKey,
   APPROVED_ANSWER_LIMIT,
   type ApprovedAnswerDraft,
+  answerRequestIds,
   type BankDraftError,
   bankApprovedAnswer,
   type EditAnswerError,

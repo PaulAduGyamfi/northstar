@@ -39,6 +39,7 @@ import {
   QUEUE_KEYS_HINT,
   type QueueItem,
   queueKey,
+  READ_ANSWER_FIRST,
   READ_ANSWERS_FIRST,
   ReplyBody,
   replyLines,
@@ -490,6 +491,9 @@ export function ApprovalQueue({
             : null}
           <p className="approve-means">{APPROVE_MEANS[current.kind]}</p>
           {current.readAnswersFirst ? <p className="who-for">{READ_ANSWERS_FIRST}</p> : null}
+          {current.kind === "answer" && !answersShown.has(current.requestId) ? (
+            <p className="who-for">{READ_ANSWER_FIRST}</p>
+          ) : null}
           {current.coverLetter === "current" ? (
             <p className="who-for">{current.coverLetterDrafted ? DRAFTED_LETTER : SENDS_LETTER}</p>
           ) : null}
@@ -726,7 +730,14 @@ function RequestDetails({
   if (hasPlanPreview(item.kind))
     return <PrepPlanPreview key={item.requestId} requestId={item.requestId} />;
   if (hasAnswerPreview(item.kind))
-    return <AnswerPreview key={item.requestId} requestId={item.requestId} onEdited={onEdited} />;
+    return (
+      <AnswerPreview
+        key={item.requestId}
+        requestId={item.requestId}
+        onEdited={onEdited}
+        onShown={() => onAnswersShown(item.requestId)}
+      />
+    );
   return null;
 }
 

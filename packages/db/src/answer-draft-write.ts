@@ -419,6 +419,27 @@ export async function missingAnswerDrafts(
   return rows.map((r) => r.id);
 }
 
+// Which of the given request ids are the candidate's answer requests (#794 audit M1): the API
+// approves an answer only once it served its text to Paul. Read-only, ids only.
+export async function answerRequestIds(
+  db: Db,
+  candidateId: CandidateId,
+  requestIds: readonly string[],
+): Promise<string[]> {
+  if (requestIds.length === 0) return [];
+  const rows = await db
+    .select({ id: approvalRequest.id })
+    .from(approvalRequest)
+    .where(
+      and(
+        eq(approvalRequest.candidateId, candidateId),
+        eq(approvalRequest.kind, "answer"),
+        inArray(approvalRequest.id, [...requestIds]),
+      ),
+    );
+  return rows.map((r) => r.id);
+}
+
 export type AnswerDraftKey = { applicationId: string; canonicalId: string; open: boolean };
 
 type KeyRow = { application_id: string; canonical_id: string; open: boolean };

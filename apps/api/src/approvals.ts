@@ -54,6 +54,9 @@ export type ApprovalPorts = {
   // are answers with no draft. Required for the same reason.
   readAnswer: (requestId: string) => Promise<AnswerDraftView | null>;
   missingAnswers: (requestIds: string[]) => Promise<string[]>;
+  // Which of these ids are answer requests (#794 audit M1): an answer is approved only once this
+  // server served its text to Paul, alone or in a batch.
+  answerRequests: (requestIds: string[]) => Promise<string[]>;
   // Which of a batch's requests are application packages with no stored package of either kind
   // (NS-316, NS-336): Paul couldn't see what he approves, so it is never approved here.
   missingPackages: (requestIds: string[]) => Promise<string[]>;
@@ -343,6 +346,9 @@ const Outcome = z.union([
       // approve_alone_by_hand: a package whose application was once offered "apply on the job
       // site yourself" is approved only on its own card, which warns he may have applied (#794).
       "approve_alone_by_hand",
+      // read_answer_first: an answer whose text this server hasn't shown Paul (#794 audit M1). A
+      // drafted answer he approves is banked and later counts as his reuse, so he reads it first.
+      "read_answer_first",
     ]),
   }),
 ]);
@@ -569,6 +575,11 @@ export function approvalEndpoints(
       const missing = new Set(approving ? await ports.missingReplies(requestIds) : []);
       // The same for an answer: nothing behind it to show Paul or to bank (NS-281 slice 3b).
       const missingAnswer = new Set(approving ? await ports.missingAnswers(requestIds) : []);
+      // An answer, alone or in a batch, only once this server served its text (#794 audit M1):
+      // "Show the answer" on its card or on the Quick items card, within ANSWERS_READ_MS.
+      const unreadAnswer = new Set(
+        approving ? (await ports.answerRequests(requestIds)).filter((id) => !wasRead(id)) : [],
+      );
       // And for a package with no stored package, deterministic or general filler: Paul couldn't
       // see what he approves (NS-316, NS-336).
       const missingPackage = new Set(approving ? await ports.missingPackages(requestIds) : []);
@@ -620,27 +631,29 @@ export function approvalEndpoints(
           ? ("missing_draft" as const)
           : missingAnswer.has(id)
             ? ("missing_answer" as const)
-            : missingPackage.has(id)
-              ? ("missing_package" as const)
-              : alone.has(id)
-                ? ("approve_alone" as const)
-                : aloneSite.has(id)
-                  ? ("approve_alone_site" as const)
-                  : aloneAnswers.has(id)
-                    ? ("approve_alone_answers" as const)
-                    : unread.has(id)
-                      ? ("read_answers_first" as const)
-                      : letterChanged.has(id)
-                        ? ("letter_changed" as const)
-                        : aloneLetter.has(id)
-                          ? ("approve_alone_letter" as const)
-                          : unreadLetter.has(id)
-                            ? ("read_letter_first" as const)
-                            : aloneFiles.has(id)
-                              ? ("approve_alone_files" as const)
-                              : aloneByHand.has(id)
-                                ? ("approve_alone_by_hand" as const)
-                                : null;
+            : unreadAnswer.has(id)
+              ? ("read_answer_first" as const)
+              : missingPackage.has(id)
+                ? ("missing_package" as const)
+                : alone.has(id)
+                  ? ("approve_alone" as const)
+                  : aloneSite.has(id)
+                    ? ("approve_alone_site" as const)
+                    : aloneAnswers.has(id)
+                      ? ("approve_alone_answers" as const)
+                      : unread.has(id)
+                        ? ("read_answers_first" as const)
+                        : letterChanged.has(id)
+                          ? ("letter_changed" as const)
+                          : aloneLetter.has(id)
+                            ? ("approve_alone_letter" as const)
+                            : unreadLetter.has(id)
+                              ? ("read_letter_first" as const)
+                              : aloneFiles.has(id)
+                                ? ("approve_alone_files" as const)
+                                : aloneByHand.has(id)
+                                  ? ("approve_alone_by_hand" as const)
+                                  : null;
       const toDecide = requestIds.filter((id) => outcomeOf(id) === null);
       // Refusals come first, then the Gate's outcomes: the page counts them, never relies on order.
       const refused = requestIds.flatMap((requestId) => {
@@ -717,6 +730,8 @@ export function approvalEndpoints(
     handler: async ({ requestId }) => {
       const found = await ports.readAnswer(requestId);
       if (found === null) return { ok: false, status: 404, error: "not_found" };
+      // Its text reaches Paul now, so it may be approved (#794 audit M1).
+      markRead(requestId);
       return {
         ok: true,
         body: {
