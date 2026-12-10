@@ -160,6 +160,10 @@ setting read each pass, nothing sent unless it is on with a threshold, one clien
 behind the switch, breaker and spend cap, and a throw logged by class, never a failed poll.
 Since NS-374 item 25 an alert or embedding pass that throws is also one `jobs.poll` letter a step a
 UTC day (`stepLetter`, best effort): never only a log line, and never a failed poll.
+Since #794 R8 postings a board read but couldn't save (`pollDue`'s `saveFailed`) and jobs scoring
+couldn't save (`counts.failed`) are each one `jobs.poll` letter a UTC day (`save_pass_failed`,
+`score_pass_failed`) once `FAILING_PASSES` (3) passes that day saw them, counted in the process:
+one failure is often a blip the next pass clears. Never letter on the first, and never fail the poll.
 Since NS-374 item 32 a pass with a Claude key (`config.draftingLlm`) reads drafts again before
 scoring (`draftExtractStep`, `completeDrafts`): a few a pass within a daily limit, one gateway per
 candidate behind `agent:job-extract`, the breaker and the spend cap; a throw is logged by class and a

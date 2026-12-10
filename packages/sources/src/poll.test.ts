@@ -237,7 +237,9 @@ describe("pollDue", () => {
       return save(input);
     };
     const summary = await pollDue(w.deps, T0);
-    expect(summary).toEqual({ boards: 1, added: 2, failed: 0, quarantined: 0 });
+    // The board read fine, so it isn't a failed board; the posting it couldn't save is counted
+    // for the worker's letter (#794 R8).
+    expect(summary).toEqual({ boards: 1, added: 2, failed: 0, quarantined: 0, saveFailed: 1 });
     expect(w.recorded[0]?.result).toEqual({
       outcome: "ok",
       seen: 3,
@@ -253,7 +255,8 @@ describe("pollDue", () => {
     w.deps.store.save = async () => {
       throw Object.assign(new Error("x"), { name: "DbDown" });
     };
-    expect((await pollDue(w.deps, T0)).failed).toBe(1);
+    const summary = await pollDue(w.deps, T0);
+    expect([summary.failed, summary.saveFailed]).toEqual([1, 2]);
     expect(w.recorded[0]?.result).toEqual({
       outcome: "failed",
       seen: 2,

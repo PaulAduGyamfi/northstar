@@ -38,6 +38,17 @@ describe("letterLine", () => {
 
 // NS-374 item 25: the board poll's own letters, and a step after scoring that threw.
 describe("letterLine for a board poll", () => {
+  it("words postings that keep failing to save and jobs that keep failing to score (#794 R8)", () => {
+    const poll = { ...ITEM, kind: "jobs.poll", attempts: 1 };
+    expect([
+      letterLine({ ...poll, reasonCode: "save_pass_failed" }).why,
+      letterLine({ ...poll, reasonCode: "score_pass_failed" }).why,
+    ]).toEqual([
+      "It stopped after 1 try: some new job postings couldn't be saved on several checks in one day.",
+      "It stopped after 1 try: some saved jobs couldn't be scored on several checks in one day.",
+    ]);
+  });
+
   it("words a failed pass, alert step and embedding step, never as codes", () => {
     const poll = { ...ITEM, kind: "jobs.poll" };
     expect([
