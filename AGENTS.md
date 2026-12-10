@@ -437,7 +437,10 @@ Exists now:
   a fraction of a cent, `OPENAI_API_KEY`) embeds each pair job's `embeddingText` (now exported by
   `@northstar/sources`) once through `createEmbedClient` and writes
   `evals/job-embed/fixtures/vectors.json` once, keyed by each text's SHA-256 and stamped with the
-  model and size. `--record` runs with no stored switch, breaker or spend cap, like the route evals.
+  model and size. Replay prints two tables: every pair, then only the pairs the shingle rule kept
+  apart, which is what the threshold decides (the rule merges its matches at ingest). Once vectors
+  are committed, an edited pair needs `--record` again: a text with no vector fails `--all` by the
+  pair's id. `--record` runs with no stored switch, breaker or spend cap, like the route evals.
   Replay is free; with no vectors it says so and passes. `--all` replays it as a report, never a
   gate, until Paul picks `JOB_DUPLICATE_THRESHOLD` from it.
 - `packages/prompts/` (NS-110): versioned prompt files (`prompts/<route>/vN.md`), locked by

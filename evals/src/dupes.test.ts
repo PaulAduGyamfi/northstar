@@ -52,6 +52,10 @@ describe("the committed pair set", () => {
     for (const p of pairs) {
       expect([pairText(p.a) !== null, pairText(p.b) !== null]).toEqual([true, true]);
     }
+    // The shingle rule's answer on the set, pinned: a changed pair or dedupe rule shows here.
+    const caught = pairs.filter((p) => p.label === "duplicate" && shingleSaysDuplicate(p)).length;
+    const wrong = pairs.filter((p) => p.label === "different" && shingleSaysDuplicate(p)).length;
+    expect([caught, wrong]).toEqual([6, 0]);
     // Synthetic only: the repo is public.
     expect(readFileSync(dupesPaths(evalsRoot).pairs, "utf8")).not.toMatch(/@(?!example\.com)/);
   });
@@ -68,6 +72,15 @@ describe("readPairs", () => {
       problem: "pairs line 2: id repeated",
     });
     expect(readPairs(JSON.stringify({ id: "x" }))).toEqual({
+      ok: false,
+      problem: "pairs line 1: not a pair",
+    });
+    // A duplicate must be a rewording.
+    const mislabelled = {
+      ...pair("y", "duplicate", job("A", "B", [], DESC), job("A", "B", [], DESC)),
+      kind: "unrelated",
+    };
+    expect(readPairs(JSON.stringify(mislabelled))).toEqual({
       ok: false,
       problem: "pairs line 1: not a pair",
     });
@@ -251,15 +264,21 @@ describe("eval dupes", () => {
       calls.texts.map(sha).sort(),
     ]);
 
-    const replayed = await run(root, ["dupes"]);
-    expect(replayed.code).toBe(0);
+    // Replay never calls the client, even when one is there.
+    const replayed = await run(root, ["dupes"], fakeClient(calls));
+    expect([replayed.code, calls.texts.length]).toEqual([0, 3]);
     expect(replayed.printed).toContain(
       "threshold  caught  missed  wrongly paired  precision  recall",
     );
     expect(replayed.printed).toContain(
       "     0.99       1       0               0     100.0%  100.0%",
     );
-    expect(replayed.printed.filter((l) => /^ {5}0\.\d\d/.test(l))).toHaveLength(50);
+    // Two tables: every pair, then the pairs the shingle rule kept apart. It caught the one
+    // duplicate, so the second table holds only the different pair.
+    expect(replayed.printed.filter((l) => /^ {5}0\.\d\d/.test(l))).toHaveLength(100);
+    expect(replayed.printed).toContain(
+      "Pairs the shingle rule kept apart (the ones the threshold decides): 1",
+    );
   });
 
   it("refuses vectors from another model, and names a pair with no vector", async () => {
@@ -283,6 +302,19 @@ describe("eval dupes", () => {
       1,
       "vectors.json has no vector for pair same: record again",
     ]);
+    // A vector of another length is no vector either (a hand-edited file).
+    const texts = pairs.flatMap((p) => [p.a, p.b]).map((j) => pairText(j) ?? "");
+    writeFileSync(
+      dupesPaths(root).vectors,
+      JSON.stringify({
+        model: EMBED_MODEL,
+        dimensions: EMBED_DIMENSIONS,
+        vectors: Object.fromEntries(texts.map((t) => [sha(t), [1, 0]])),
+      }),
+    );
+    expect((await run(root, ["dupes"])).printed.at(-1)).toBe(
+      "vectors.json has no vector for pair same: record again",
+    );
   });
 
   it("records nothing without a key or when a call fails, and refuses unknown flags", async () => {
@@ -298,6 +330,12 @@ describe("eval dupes", () => {
     expect([failed.code, failed.printed.at(-1)]).toEqual([
       1,
       "recording stopped: TypeError; nothing written",
+    ]);
+    const short: EmbedClient = { embed: async () => [] };
+    const shorted = await run(root, ["dupes", "--record"], short);
+    expect([shorted.code, shorted.printed.at(-1)]).toEqual([
+      1,
+      "recording stopped: RangeError; nothing written",
     ]);
     expect((await run(root, ["dupes"])).printed.at(-1)).toBe(
       "embeddings: not recorded yet (Paul runs eval dupes --record once)",

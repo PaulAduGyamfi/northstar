@@ -30,7 +30,10 @@ export const Pair = z
     a: PairJob,
     b: PairJob,
   })
-  .strict();
+  .strict()
+  // A duplicate is always a rewording, and a rewording always a duplicate, so counts by kind and
+  // by label agree.
+  .refine((p) => (p.label === "duplicate") === (p.kind === "reworded"));
 export type Pair = z.infer<typeof Pair>;
 
 // Vectors keyed by the SHA-256 of the exact text embedded, stamped with the model and size, so a
@@ -189,7 +192,10 @@ function similarities(
   for (const p of pairs) {
     const va = file.vectors[sha256(pairText(p.a) ?? "")];
     const vb = file.vectors[sha256(pairText(p.b) ?? "")];
-    if (!va || !vb) return { ok: false, pairId: p.id };
+    // A missing vector, or one of another size (a hand-edited file), is no vector at all.
+    if (va?.length !== file.dimensions || vb?.length !== file.dimensions) {
+      return { ok: false, pairId: p.id };
+    }
     sims.set(p.id, cosine(va, vb));
   }
   return { ok: true, sims };
@@ -202,6 +208,22 @@ function uniqueTexts(pairs: readonly Pair[]): string[] {
     for (const job of [p.a, p.b]) seen.add(pairText(job) ?? "");
   }
   return [...seen];
+}
+
+function printTable(
+  print: (line: string) => void,
+  title: string,
+  pairs: readonly Pair[],
+  sims: ReadonlyMap<string, number>,
+): void {
+  print(title);
+  print("threshold  caught  missed  wrongly paired  precision  recall");
+  for (const row of thresholdTable(pairs, sims)) {
+    const t = row.tally;
+    print(
+      `     ${row.threshold.toFixed(2)}  ${String(t.caught).padStart(6)}  ${String(t.missed).padStart(6)}  ${String(t.wronglyPaired).padStart(14)}  ${pct(t.precision).padStart(9)}  ${pct(t.recall)}`,
+    );
+  }
 }
 
 // `eval dupes [--record]`. Replay is the default and what CI runs; it reads only the committed
@@ -241,8 +263,10 @@ export async function runDupes(deps: {
       for (let i = 0; i < texts.length; i += MAX_EMBED_INPUTS) {
         const batch = texts.slice(i, i + MAX_EMBED_INPUTS);
         const out = await client.embed(batch);
+        // The client answers one vector per text or throws; anything else is a bug, never a gap.
+        if (out.length !== batch.length) throw new RangeError("short batch");
         batch.forEach((text, j) => {
-          vectors[sha256(text)] = out[j] ?? [];
+          vectors[sha256(text)] = out[j] as number[];
         });
       }
     } catch (e) {
@@ -284,12 +308,18 @@ export async function runDupes(deps: {
     deps.print(`vectors.json has no vector for pair ${sims.pairId}: record again`);
     return 1;
   }
-  deps.print("threshold  caught  missed  wrongly paired  precision  recall");
-  for (const row of thresholdTable(pairs, sims.sims)) {
-    const t = row.tally;
-    deps.print(
-      `     ${row.threshold.toFixed(2)}  ${String(t.caught).padStart(6)}  ${String(t.missed).padStart(6)}  ${String(t.wronglyPaired).padStart(14)}  ${pct(t.precision).padStart(9)}  ${pct(t.recall)}`,
-    );
-  }
+  printTable(deps.print, "Every pair", pairs, sims.sims);
+  // In the product the shingle rule merges its matches at ingest, so the threshold only ever
+  // decides the pairs it kept apart: this is the table to choose from.
+  const keptApart = pairs.filter((p) => !shingleSaysDuplicate(p));
+  printTable(
+    deps.print,
+    `Pairs the shingle rule kept apart (the ones the threshold decides): ${keptApart.length}`,
+    keptApart,
+    sims.sims,
+  );
+  deps.print(
+    "Note: pairs named *-other-co share every requirement line but the company, so they test the hardest wrong pairings.",
+  );
   return 0;
 }
