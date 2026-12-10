@@ -173,6 +173,16 @@ describe("statusView", () => {
     ]);
   });
 
+  it("never says everything is working when the stuck list can't be read", () => {
+    const healthy = {
+      overall: "healthy" as const,
+      subsystems: [part("push", "switch", "healthy")],
+    };
+    expect(statusView(healthy, String, null).summary).toBe(
+      "The list of stuck items can't be read right now. Everything else keeps working.",
+    );
+  });
+
   it("names stuck items even before any part has run", () => {
     expect(statusView({ overall: "healthy", subsystems: [] }, String, 2).summary).toBe(
       "2 items are stuck: see Needs your attention.",

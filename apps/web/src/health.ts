@@ -148,11 +148,12 @@ function linkOf(s: PartState): { href: string; text: string } | null {
 
 // Worst first, as the API sends them; the server's reason and retry time go to details only.
 // `stuck` is how many items wait under "Needs your attention" (the page's own dead-letter read),
-// so the headline never says everything works above a stuck item (the 2026-12-10 click-through).
+// so the headline never says everything works above a stuck item (the 2026-12-10 click-through);
+// null when that list couldn't be read, so the headline doesn't claim nothing is stuck either.
 export function statusView(
   health: HealthView,
   timeText: (iso: string) => string,
-  stuck = 0,
+  stuck: number | null = 0,
 ): StatusView {
   // A switch for a feature Northstar doesn't have stays off the page (NS-312) unless it is still
   // paused from before, so the nav's health dot never turns amber with nothing here to explain it.
@@ -186,13 +187,15 @@ export function statusView(
 }
 
 // "2 things need a look. One thing is paused. Everything else keeps working."
-function summaryOf(parts: number, needs: number, paused: number, stuck: number): string {
+function summaryOf(parts: number, needs: number, paused: number, stuck: number | null): string {
   const stuckLine =
-    stuck === 0
-      ? null
-      : stuck === 1
-        ? "One item is stuck: see Needs your attention."
-        : `${stuck} items are stuck: see Needs your attention.`;
+    stuck === null
+      ? "The list of stuck items can't be read right now."
+      : stuck === 0
+        ? null
+        : stuck === 1
+          ? "One item is stuck: see Needs your attention."
+          : `${stuck} items are stuck: see Needs your attention.`;
   if (parts === 0) return stuckLine ?? STATUS_EMPTY;
   if (needs === 0 && paused === 0 && stuck === 0) return "Everything is working.";
   const lines = [

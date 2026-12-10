@@ -47,11 +47,12 @@ export default async function HealthPage() {
     );
   }
   const health = result.body;
-  // Stuck items count in the headline, so it never says everything works above one.
+  // Stuck items count in the headline, so it never says everything works above one; an unread
+  // list is null, so it doesn't say so then either.
   const status = statusView(
     health,
     shortTime,
-    letters.kind === "ok" ? letters.body.items.length : 0,
+    letters.kind === "ok" ? letters.body.items.length : null,
   );
   // Approved applications that can't go out now (NS-384 slice 2): never green while they wait.
   const waiting = waitingView(waitingRead, "/health");
