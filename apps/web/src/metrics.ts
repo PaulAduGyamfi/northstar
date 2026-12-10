@@ -97,3 +97,15 @@ export function medianText(m: { days: number | null; n: number }): string {
   if (m.days === null) return "no data yet";
   return `${m.days} ${m.days === 1 ? "day" : "days"} (from ${m.n})`;
 }
+
+// Steps and rates that come only from Gmail (NS-425): a company's reply moves an application only
+// through the inbox. Without Gmail they read as unmeasured, never as 0.
+const FROM_MAIL: ReadonlySet<string> = new Set(["responded", "interviewing", "offer"]);
+export const MAIL_NOT_CONNECTED =
+  "Replies, interviews and offers show once Gmail is connected. Until then they aren't counted.";
+
+// A funnel step's count in words: the number, or that Gmail isn't connected for a mail step.
+export function stageCount(stage: string, count: number, gmailMeasured: boolean): string {
+  return !gmailMeasured && FROM_MAIL.has(stage) ? "connect Gmail to see this" : String(count);
+}
+export const fromMail = (stage: string): boolean => FROM_MAIL.has(stage);

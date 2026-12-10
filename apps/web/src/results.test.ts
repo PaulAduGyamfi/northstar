@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  anyRuleOn,
   type ResultsView,
+  repliesNote,
+  repliesState,
   resultRows,
   resultsNext,
   savedLine,
+  showResults,
   variantWords,
   weekLines,
 } from "./results";
@@ -27,21 +31,21 @@ describe("weekLines", () => {
   it("says how many went out, how many Northstar sent and how many by Paul's rule", () => {
     expect(weekLines(view())).toEqual([
       "3 applications went out this week, since Monday.",
-      "Northstar sent 2 of them, 1 by your own rule.",
+      "Northstar sent 2 of them, 1 with no click from you.",
     ]);
   });
 
   it("says when Northstar sent every one, all by Paul's rule", () => {
     expect(weekLines(view({ week: { since: "x", sent: 1, byNorthstar: 1, auto: 1 } }))).toEqual([
       "1 application went out this week, since Monday.",
-      "Northstar sent it, all by your own rule.",
+      "Northstar sent it, all with no click from you.",
     ]);
   });
 
   it("says when Northstar sent every one and Paul's rule sent some", () => {
     expect(weekLines(view({ week: { since: "x", sent: 3, byNorthstar: 3, auto: 1 } }))).toEqual([
       "3 applications went out this week, since Monday.",
-      "Northstar sent all of them, 1 by your own rule.",
+      "Northstar sent all of them, 1 with no click from you.",
     ]);
   });
 
@@ -106,7 +110,70 @@ describe("resultRows", () => {
   });
 });
 
+describe("replies without Gmail (NS-425)", () => {
+  it("says to connect Gmail instead of a count of 0 when Gmail isn't connected", () => {
+    const off = repliesState({ connected: false, working: true }, 0);
+    expect(resultRows(view().bySource, "source", off)).toEqual([
+      {
+        label: "Greenhouse",
+        replies: "Heard back: connect Gmail to see this",
+        interviews: "Asked to interview: connect Gmail to see this",
+      },
+    ]);
+  });
+
+  it("reads a broken Gmail sign-in as not connected", () => {
+    expect(repliesState({ connected: true, working: false }, 3)).toEqual({
+      kind: "not_connected",
+    });
+  });
+
+  it("points to Gmail when it isn't connected, and to the Inbox when emails wait there", () => {
+    expect([
+      repliesNote({ kind: "not_connected" })?.href,
+      repliesNote(repliesState({ connected: true, working: true }, 2)),
+      repliesNote({ kind: "measured" }),
+    ]).toEqual([
+      "/settings/google",
+      {
+        line: "2 emails to check in the Inbox. They may be replies not counted yet.",
+        href: "/inbox",
+        label: "Check them in the Inbox",
+      },
+      null,
+    ]);
+  });
+
+  it("keeps the numbers when it couldn't read whether Gmail is connected", () => {
+    expect([repliesState(null, null), repliesState({ connected: true, working: true }, 0)]).toEqual(
+      [{ kind: "measured" }, { kind: "measured" }],
+    );
+  });
+});
+
+describe("showResults (NS-425)", () => {
+  it("hides the results until the first application went out", () => {
+    expect([showResults(view({ bySource: [] })), showResults(view())]).toEqual([false, true]);
+  });
+});
+
+describe("anyRuleOn (NS-425)", () => {
+  it("counts the built-in rule as a rule that sends by itself", () => {
+    expect([
+      anyRuleOn(false, true),
+      anyRuleOn(true, false),
+      anyRuleOn(false, false),
+      anyRuleOn(null, false),
+      anyRuleOn(null, true),
+    ]).toEqual([true, true, false, null, true]);
+  });
+});
+
 describe("resultsNext", () => {
+  it("never suggests a rule while the built-in rule already sends by itself", () => {
+    expect(resultsNext(view(), anyRuleOn(false, true)).href).toBe("/pipeline/metrics");
+  });
+
   it("points to jobs before anything was sent", () => {
     expect(resultsNext(view({ bySource: [] }), true).href).toBe("/jobs");
   });

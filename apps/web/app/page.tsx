@@ -2,7 +2,13 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { operatingMode } from "../src/activity";
-import { companyPlace, handsIntro, newestMatches, postedAgo } from "../src/activity-feed";
+import {
+  companyPlace,
+  handsIntro,
+  newestMatches,
+  noMatchesLine,
+  postedAgo,
+} from "../src/activity-feed";
 import { AppShell } from "../src/app-shell";
 import { QueueBody, whoFor } from "../src/approvals";
 import { CantReach, Unreadable } from "../src/cant-reach";
@@ -16,6 +22,7 @@ import { webConfig } from "../src/config";
 import { DeadLettersBody } from "../src/dead-letters";
 import { HandoffsBody, handoffCards } from "../src/handoffs";
 import { statusView } from "../src/health";
+import { ProposalsBody } from "../src/inbox";
 import { InterviewsBody } from "../src/interviews";
 import { jobPage } from "../src/job-page";
 import { JobsBody, type JobView } from "../src/jobs";
@@ -23,15 +30,19 @@ import { ApplicationsBody } from "../src/pipeline";
 import { isWorking } from "../src/progress";
 import { KeyBody as PushKeyBody } from "../src/push";
 import {
+  anyRuleOn,
   RESULTS_TITLE,
   type ResultRow,
   ResultsBody,
+  repliesNote,
+  repliesState,
   resultRows,
   resultsNext,
   savedLine,
+  showResults,
   weekLines,
 } from "../src/results";
-import { SendForMeBody } from "../src/send-for-me";
+import { profileSendOn, SendForMeBody } from "../src/send-for-me";
 import { readSession, SESSION_COOKIE, todayView } from "../src/session";
 import { mainSetup, SetupBody, type SetupItem, todaySetup } from "../src/setup";
 import { dotStatus, FeedBody, HealthBody, readApi } from "../src/system";
@@ -75,6 +86,7 @@ export default async function ActivityPage() {
     pushKey,
     domains,
     results,
+    proposals,
   ] = await Promise.all([
     readSession(deps),
     readApi(deps, "/system/health", HealthBody),
@@ -95,6 +107,8 @@ export default async function ActivityPage() {
     readApi(deps, "/settings/domains", DomainsBody),
     // "Your results" (NS-414): what Northstar did this week, and who wrote back.
     readApi(deps, "/pipeline/results", ResultsBody),
+    // Emails that may change an application (NS-321), so "Heard back" says they wait (NS-425).
+    readApi(deps, "/inbox/status-proposals", ProposalsBody),
   ]);
   const view = todayView(session);
   if ("redirect" in view) redirect(view.redirect);
@@ -143,11 +157,14 @@ export default async function ActivityPage() {
       (part) =>
         part.kind === "switch" && part.subsystem === "auto_apply" && part.health !== "healthy",
     );
+  // The built-in "Your profile only" rule sends by itself too (ADR-0050, NS-425).
+  const profileOn = profileSendOn(health.kind === "ok" ? health.body.subsystems : null);
   const mode = operatingMode(
     setupFacts.kind === "ok" ? setupFacts.body.running : null,
     sending.kind === "ok" && health.kind === "ok" ? sending.body.on : null,
     sendingPaused,
     sending.kind === "ok" && sending.body.otherRules > 0,
+    profileOn,
   );
   // The Live chip's dot is green only while the API says Northstar is moving an application.
   const working =
@@ -159,8 +176,19 @@ export default async function ActivityPage() {
   // The one step "Your results" points to (NS-414); a rule it can't read is never suggested.
   const nextFromResults =
     results.kind === "ok"
-      ? resultsNext(results.body, sending.kind === "ok" ? sending.body.on : null)
+      ? resultsNext(
+          results.body,
+          anyRuleOn(sending.kind === "ok" ? sending.body.on : null, profileOn),
+        )
       : null;
+  // Replies come only from Gmail (NS-425): without it they read "connect Gmail", never 0.
+  const replies = repliesState(
+    setupFacts.kind === "ok"
+      ? { connected: setupFacts.body.googleConnected, working: setupFacts.body.googleWorking }
+      : null,
+    proposals.kind === "ok" ? proposals.body.items.length : null,
+  );
+  const note = repliesNote(replies);
   // Suggested company addresses: a few here, the rest on Settings. An unreadable list shows
   // nothing here; Settings says it can't be read.
   const suggestions = activitySuggestions(domains.kind === "ok" ? domains.body.suggestions : null);
@@ -214,7 +242,7 @@ export default async function ActivityPage() {
           <Unreadable what="New jobs" unreachable={jobs.kind === "unreachable"} />
         ) : matches.length === 0 ? (
           <p className="muted m-0">
-            No new matches yet. Northstar adds them here as companies post them.
+            {noMatchesLine(setupFacts.kind === "ok" ? setupFacts.body : null)}
           </p>
         ) : (
           <RowList label="Newest matches">
@@ -246,35 +274,44 @@ export default async function ActivityPage() {
       </section>
 
       {/* What Northstar did for Paul (NS-414): this week, the time saved (an estimate), who wrote
-          back by job site and by resume, and one next step. Never a .primary: Up next has it. */}
-      <section className="mt-8 flex flex-col gap-3" aria-labelledby="your-results">
-        <SectionHeader id="your-results">{RESULTS_TITLE}</SectionHeader>
-        {results.kind !== "ok" ? (
-          <Unreadable what="Your results" unreachable={results.kind === "unreachable"} />
-        ) : (
-          <div className="card results-card">
-            {weekLines(results.body).map((line) => (
-              <p key={line} className="m-0">
-                {line}
-              </p>
-            ))}
-            {savedLine(results.body) ? (
-              <p className="muted m-0">{savedLine(results.body)}</p>
-            ) : null}
-            <ResultTable
-              title="Who wrote back, by job site"
-              rows={resultRows(results.body.bySource, "source")}
-            />
-            <ResultTable
-              title="Who wrote back, by what was sent"
-              rows={resultRows(results.body.byVariant, "variant")}
-            />
-            {nextFromResults ? (
-              <PillLink href={nextFromResults.href}>{nextFromResults.label}</PillLink>
-            ) : null}
-          </div>
-        )}
-      </section>
+          back by job site and by resume, and one next step. Never a .primary: Up next has it.
+          Hidden until the first application went out (NS-425). */}
+      {results.kind === "ok" && !showResults(results.body) ? null : (
+        <section className="mt-8 flex flex-col gap-3" aria-labelledby="your-results">
+          <SectionHeader id="your-results">{RESULTS_TITLE}</SectionHeader>
+          {results.kind !== "ok" ? (
+            <Unreadable what="Your results" unreachable={results.kind === "unreachable"} />
+          ) : (
+            <div className="card results-card">
+              {weekLines(results.body).map((line) => (
+                <p key={line} className="m-0">
+                  {line}
+                </p>
+              ))}
+              {savedLine(results.body) ? (
+                <p className="muted m-0">{savedLine(results.body)}</p>
+              ) : null}
+              <ResultTable
+                title="Who wrote back, by job site"
+                rows={resultRows(results.body.bySource, "source", replies)}
+              />
+              <ResultTable
+                title="Who wrote back, by what was sent"
+                rows={resultRows(results.body.byVariant, "variant", replies)}
+              />
+              {/* One step only: replies that can't be counted yet come before the usual one. */}
+              {note ? (
+                <>
+                  <p className="muted m-0">{note.line}</p>
+                  <PillLink href={note.href}>{note.label}</PillLink>
+                </>
+              ) : nextFromResults ? (
+                <PillLink href={nextFromResults.href}>{nextFromResults.label}</PillLink>
+              ) : null}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Always mounted (it draws nothing while empty), so its answer stays after the last one. */}
       <SuggestionSection

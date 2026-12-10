@@ -966,7 +966,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (`removeKey(id, n)`, round 0 the original key), so a removal after a put-back is a new move.
   Before it moves, `putBackInQueue` closes again every request the removal should have closed and
   refuses while one stays open: a stopped removal must never put a live package back in a run's way.
-  `readApplicationHistories` (NS-208) gives each application's creation time, source, newest fit
-  band, posting time and status moves (`application.*` events with a `to`), never names or text.
+  `readApplicationHistories` (NS-208) gives each application's creation time, source, fit band
+  (since NS-425 the one when Paul applied: the newest score at or before its first `submitted`
+  move, else the first after it; not sent yet, the newest), posting time and status moves (`application.*` events with a `to`), never names or text.
   Since NS-414 also each one's newest `submittedVia` and the resume its newest stored package
   (either table) sends: `edited`, `reworded` or `tailored`, codes only, never the package.
+  Since NS-425 `edited` needs an edit in the chain that changed more than a generic package's
+  `laterPageValues`: Paul's tick (`tickGenericLaterValues`) is no edit.

@@ -1404,6 +1404,23 @@ Exists now:
   names its request, `reworded` when its resume PDF is a tailored version with `rewordedFrom`,
   else `tailored`). One next step: jobs, the queue, "Send applications for me" when no rule is on,
   else the metrics page. No new data, no migration.
+  Since NS-425 (#1011, Paul's audit) they tell the truth from day one:
+  - **Rules.** The built-in "Your profile only" rule counts as sending by itself (`operatingMode`'s
+    `profileOn` and `anyRuleOn`, from Status's `agent:profile-send`). The week says "with no click
+    from you", never "your own rule".
+  - **Replies.** Without Gmail connected and working (`GET /setup`), "Heard back", "Asked to
+    interview" and the metrics page's mail steps read "connect Gmail to see this", never 0
+    (`repliesState`, `stageCount`). Connected, open status proposals add "N emails to check in the
+    Inbox".
+  - **Day one.** Activity's jobs section says what Northstar needs first until a resume, the jobs
+    wanted and somewhere to look exist (`noMatchesLine`), and "Your results" stays hidden until the
+    first application went out (`showResults`).
+  - **Counting.** A tick of saved answers on a career site's package (NS-162 slice 3) is no edit:
+    an edit counts only when some edit in the chain changed more than `laterPageValues`. The week
+    starts on Monday where Paul lives (`weekStartIn`: his stored alert zone, else `ALERT_TIME_ZONE`,
+    else the machine's). `newestMatches` leaves out a job with an application. The metrics' band
+    is the one when Paul applied (the newest score at or before the first `submitted` move, else
+    the first after it).
 
   No Profile Grade handoff or share card yet; the share card waits
   on a Publish gateway ADR and Q-10.

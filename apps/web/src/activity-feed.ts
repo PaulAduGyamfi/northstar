@@ -9,10 +9,11 @@ import type { Tone } from "./ui";
 // (GET /jobs, GET /applications); nothing here makes up a number.
 
 // "New jobs found for you": the newest jobs with a match score that isn't a weak match, newest
-// first by the API's own age, at most `limit`. A job with no score yet isn't a match.
+// first by the API's own age, at most `limit`. A job with no score yet isn't a match, and one with
+// an application isn't new (NS-425): it shows under "Your applications".
 export function newestMatches(jobs: readonly JobView[], limit = 5): JobView[] {
   return jobs
-    .filter((job) => job.fit !== null && job.fit.band !== "skip")
+    .filter((job) => job.fit !== null && job.fit.band !== "skip" && !job.application)
     .map((job, at) => ({ job, at }))
     .sort((a, b) => a.job.ageHours - b.job.ageHours || a.at - b.at)
     .slice(0, limit)
@@ -110,4 +111,20 @@ export function handsIntro(cards: readonly { missing?: unknown }[]): string {
     return "A check only you can pass stopped these. Open the page, finish it yourself, then say what happened.";
   }
   return "Each of these needs a few answers or a check only you can pass. Open the page, finish it, then say what happened.";
+}
+
+// What the jobs section says while it lists none (NS-425). Before Northstar has Paul's resume, the
+// jobs he wants and somewhere to look, it isn't finding anything yet, so it never says it is.
+// Unknown setup keeps the plain line.
+export const NO_MATCHES_YET =
+  "No new matches yet. Northstar adds them here as companies post them.";
+export const MATCHES_NEED_SETUP =
+  "Northstar starts finding matches once it has your resume, the jobs you want and somewhere to look.";
+export function noMatchesLine(
+  setup: { resume: boolean; preferences: boolean; companySource: boolean } | null,
+): string {
+  if (setup === null) return NO_MATCHES_YET;
+  return setup.resume && setup.preferences && setup.companySource
+    ? NO_MATCHES_YET
+    : MATCHES_NEED_SETUP;
 }

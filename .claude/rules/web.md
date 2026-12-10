@@ -565,6 +565,13 @@ are CSS variables in `apps/web/app/globals.css`.
   and was asked to interview by job site and by resume (`resultRows`, `rateText`'s "too few yet"
   rule; an unknown resume code is left out) and one next step (`resultsNext`, a `PillLink`, never
   `.primary`: Up next keeps the page's one).
+  Since NS-425 it shows only once an application went out (`showResults`), counts the built-in
+  rule as a rule (`anyRuleOn`, and `operatingMode`'s `profileOn`), and without Gmail connected and
+  working never shows a reply or interview count of 0: it reads "connect Gmail to see this"
+  (`repliesState`; on the metrics page `stageCount`), and the card's one step goes to Gmail or,
+  with emails to decide, the Inbox (`repliesNote`). Unknown setup keeps the numbers: never say
+  Gmail is off without knowing. Before a resume, the jobs wanted and somewhere to look exist, the
+  jobs section says so (`noMatchesLine`), never "No new matches yet".
 - Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, in the nav's "More") shows each
   detection in words (`interviewRow`): the format, the job's own title and company, the time and
   an interviewer count, never an invite's title, an address or a name. A waiting one reads "Not
