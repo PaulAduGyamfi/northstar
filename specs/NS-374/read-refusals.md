@@ -1,6 +1,6 @@
 # NS-374 (#794): Gmail, Claude and Calendar refusals become letters
 
-Status: in progress. From the robustness pass of 2026-12-10 (#794), findings 2 and 3.
+Status: implemented. From the robustness pass of 2026-12-10 (#794), findings 2 and 3.
 
 ## Problem
 

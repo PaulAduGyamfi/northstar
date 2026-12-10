@@ -38,6 +38,8 @@ export function toInterviewCandidates(rows: readonly LinkCandidateRow[]): Interv
 // Where a stopped run stopped, in words.
 const STOPPED: Record<NonNullable<DetectionRunReport["stoppedBy"]>, string> = {
   read: "reading the calendar or your applications failed",
+  read_refused: "Google said no to reading your calendar (check Gmail and Calendar in Settings)",
+  candidates: "reading your applications failed",
   record: "saving an interview failed",
   dead_letter: "recording a refused interview failed",
 };

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import type { CalendarClient } from "../calendar/client.js";
+import { isGoogleRefusal } from "../gmail.js";
 import { detectInterview, type InterviewCandidate, type InterviewFormat } from "./detect.js";
 
 // The interview detection run (NS-240 slice 4, CAL-002): read one window of calendar events,
@@ -80,7 +81,10 @@ export type DetectionRunReport = {
   // also gets a dead letter, so none passes silently.
   skipped: number;
   // Where a failure stopped the run, or null when it finished. In the report and span only.
-  stoppedBy: null | "read" | "record" | "dead_letter";
+  // `read`: Calendar didn't answer (the `calendar` breaker shows it); `read_refused`: Google
+  // refused the read itself (the API turned off, a missing permission: no breaker counts it);
+  // `candidates`: the open applications couldn't be read (robustness pass 2026-12-10, #794).
+  stoppedBy: null | "read" | "read_refused" | "candidates" | "record" | "dead_letter";
 };
 
 // A short, stable stand-in for an event id in a dead-letter key: the key pattern is lowercase
@@ -131,10 +135,16 @@ async function detect(deps: DetectionRunDeps, report: DetectionRunReport): Promi
       timeMin: now,
       timeMax: new Date(now.getTime() + DETECTION_WINDOW_DAYS * DAY_MS),
     });
+  } catch (e) {
+    // A failed read stores nothing; the next run reads the same window again. Google refusing it
+    // is named apart: it won't pass on its own, and no breaker shows it.
+    report.stoppedBy = isGoogleRefusal(e) ? "read_refused" : "read";
+    return;
+  }
+  try {
     candidates = await deps.candidates();
   } catch {
-    // A failed read stores nothing; the next run reads the same window again.
-    report.stoppedBy = "read";
+    report.stoppedBy = "candidates";
     return;
   }
   report.events = events.length;

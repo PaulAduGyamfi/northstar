@@ -332,6 +332,8 @@ const REASONS: Record<string, string> = {
   inbox_reply_stopped: "drafting replies to recruiters stopped partway",
   inbox_nudge_stopped: "drafting follow-up emails stopped partway",
   interviews_pass_failed: "none of the tries at reading your Calendar worked",
+  // Robustness pass 2026-12-10 (#794): interview detection stopped partway. One a day.
+  interviews_detect_stopped: "finding interviews on your calendar stopped partway",
   // The board poll's and discovery's own pass letters (NS-294, NS-382), which had no words.
   poll_pass_failed: "none of the tries at checking your job boards worked",
   discover_pass_failed: "none of the tries at finding new companies worked",

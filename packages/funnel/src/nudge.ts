@@ -7,7 +7,7 @@ import {
   nudgesDue,
 } from "@northstar/domain";
 import type { MessageHeaders, ReplyHeaders } from "@northstar/inbox";
-import { dependencyDown, errorName, type LetterRow, letterKey, letterState } from "./inbox.js";
+import { dependencyDown, type LetterRow, letterKey, letterState, stopName } from "./inbox.js";
 import { paulAnswered } from "./reply.js";
 
 // Follow-up nudges in `funnel inbox` (NS-281 slice 2, RPL-004, RPL-002). After the recruiter
@@ -111,7 +111,7 @@ export async function runNudges(deps: NudgeDeps): Promise<NudgeReport> {
       inbound = await deps.getReplyHeaders(d.gmailMessageId);
     } catch (e) {
       if (dependencyDown(e)) {
-        r.nudgeStoppedBy = errorName(e);
+        r.nudgeStoppedBy = stopName(e);
         examined--;
         break;
       }
@@ -138,7 +138,7 @@ export async function runNudges(deps: NudgeDeps): Promise<NudgeReport> {
       // A failure of the dependency stops the step; anything else is this nudge's letter, so one
       // bad filing never ends the run before its counts are printed.
       if (dependencyDown(e)) {
-        r.nudgeStoppedBy = errorName(e);
+        r.nudgeStoppedBy = stopName(e);
         break;
       }
       saved = { ok: false };

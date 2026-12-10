@@ -2,6 +2,7 @@ import type { ClassificationResult, UnclassifiedMail } from "@northstar/db";
 import {
   type FullMessage,
   GmailError,
+  isGoogleRefusal,
   type MailPollReport,
   OAuthError,
   type TriageResult,
@@ -173,9 +174,26 @@ export function dependencyDown(e: unknown): boolean {
 // Stops the poll reports by an error's name that say Gmail, the token, a breaker or the cursor
 // failed, not the message it stopped at: no letter for these. Gmail's own 400s and 404s are
 // GmailErrors too; such a message stays at the head and the run says Gmail didn't answer.
-const NOT_THE_MESSAGE = new Set(["HeldBack", "GmailError", "OAuthError", "FutureCursorError"]);
+const NOT_THE_MESSAGE = new Set([
+  "HeldBack",
+  "GmailError",
+  "GmailRefused",
+  "OAuthError",
+  "FutureCursorError",
+]);
 
 export const errorName = (e: unknown) => (e instanceof Error ? e.name : "Error");
+
+// The name a step reports when it stops (robustness pass 2026-12-10, #794). Google refusing the
+// account (a 403 that isn't a rate limit: the API turned off, a missing permission) and Claude
+// refusing the request itself (a non-retryable error, such as a wrong key) count against no
+// breaker, so naming them like an outage would leave Status with no reason and no letter. They
+// get their own names, which the worker letters; anything else keeps its class name.
+export function stopName(e: unknown): string {
+  if (e instanceof GmailError && e.status === 403 && isGoogleRefusal(e)) return "GmailRefused";
+  if (e instanceof LlmTransportError && !e.retryable) return "LlmRefused";
+  return errorName(e);
+}
 
 export async function runInbox(deps: InboxRunDeps): Promise<InboxRunReport> {
   const r: InboxRunReport = {
@@ -275,8 +293,8 @@ async function relinkRetried(
       await deps.relink(gmailId);
       r.relinked++;
     } catch (e) {
-      if (NOT_THE_MESSAGE.has(errorName(e))) {
-        r.pollStoppedBy = errorName(e);
+      if (NOT_THE_MESSAGE.has(stopName(e))) {
+        r.pollStoppedBy = stopName(e);
         return false;
       }
       await deps.recordPollLetter(letterKey("mail.poll", gmailId, letters.count), 1);
@@ -301,7 +319,7 @@ async function linkNewMail(deps: InboxRunDeps, r: InboxRunReport): Promise<void>
       p = await deps.poll(skip);
     } catch (e) {
       // The listing or the cursor failed: nothing more to link this run; classification still runs.
-      r.pollStoppedBy = errorName(e);
+      r.pollStoppedBy = stopName(e);
       return;
     }
     r.polls++;
@@ -351,7 +369,7 @@ async function classifyRecorded(deps: InboxRunDeps, r: InboxRunReport): Promise<
       mail = await deps.readFull(m.gmailMessageId);
     } catch (e) {
       if (dependencyDown(e)) {
-        r.classifyStoppedBy = errorName(e);
+        r.classifyStoppedBy = stopName(e);
         break;
       }
       await giveUp(m, "read_failed");
@@ -364,7 +382,7 @@ async function classifyRecorded(deps: InboxRunDeps, r: InboxRunReport): Promise<
       t = await deps.classify(mail);
     } catch (e) {
       if (dependencyDown(e)) {
-        r.classifyStoppedBy = errorName(e);
+        r.classifyStoppedBy = stopName(e);
         break;
       }
       await giveUp(m, "classify_failed");

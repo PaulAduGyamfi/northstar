@@ -22,8 +22,11 @@ export type GoogleReadsLetterWhy = "failed" | "unreadable" | "refused" | "stoppe
 // The inbox run's steps, in the order it runs them (`runInboxWith`'s report: `<step>StoppedBy`).
 export const INBOX_STEPS = ["poll", "classify", "status", "grade", "reply", "nudge"] as const;
 export type InboxStep = (typeof INBOX_STEPS)[number];
+// Interview detection's one step (robustness pass 2026-12-10, #794): its stop is lettered by
+// the same rule as an inbox step's.
+export type ReadStep = InboxStep | "detect";
 // One step that stopped partway, and the class name of what stopped it.
-export type InboxStop = { step: InboxStep; by: string };
+export type InboxStop = { step: ReadStep; by: string };
 // Stops that make no letter (`funnel inbox`'s own rule, AGENTS.md): a call held back by a switch,
 // a breaker or the spend cap, and recruiter reading turned off (`heldBack`, read as a clean run).
 // `HeldBack` also covers a guard that couldn't read its switch or breaker; the report carries only
@@ -31,7 +34,14 @@ export type InboxStop = { step: InboxStep; by: string };
 const CHOSEN_STOPS: ReadonlySet<string> = new Set(["HeldBack", "RecruiterExtractOff"]);
 // Gmail or the Claude API not answering: the `gmail` or `anthropic` breaker already shows it on
 // Status, so no letter blames the work, but the pass still reads as trouble (`stopped`).
-const OUTAGE_STOPS: ReadonlySet<string> = new Set(["GmailError", "LlmTransportError"]);
+// Calendar not answering is the same (`CalendarUnavailable`, from detection's `read`). Gmail or
+// Claude refusing outright (`GmailRefused`, `LlmRefused`) is not: no breaker counts a refusal, so
+// it is lettered like any fault.
+const OUTAGE_STOPS: ReadonlySet<string> = new Set([
+  "GmailError",
+  "LlmTransportError",
+  "CalendarUnavailable",
+]);
 
 // The steps an inbox run's report says stopped, from its `<step>StoppedBy` fields (NS-375).
 export function inboxStops(
@@ -44,6 +54,15 @@ export function inboxStops(
   }
   return stops;
 }
+// Where interview detection stopped (`runInterviewsWith`'s report), as a `detect` step: Calendar
+// not answering is an outage; Google refusing the read, the applications or a store failing are
+// each a letter. Its fixed code only.
+export function interviewStops(report: { stoppedBy: string | null }): InboxStop[] {
+  if (report.stoppedBy === null) return [];
+  return [
+    { step: "detect", by: report.stoppedBy === "read" ? "CalendarUnavailable" : report.stoppedBy },
+  ];
+}
 export const GOOGLE_READS_WHAT: readonly GoogleReadsWhat[] = ["inbox", "interviews"];
 
 export type GoogleReadsPorts = {
@@ -52,8 +71,8 @@ export type GoogleReadsPorts = {
   ready: (what: GoogleReadsWhat) => boolean;
   // googleReadAccess with the stored grant, the `google_reads` switch and the `google` breaker.
   access: (candidateId: CandidateId) => Promise<ReadAccess>;
-  // One run of `funnel inbox`'s steps, or of interview detection, with that token. The inbox run
-  // answers the steps that stopped partway (NS-375); interview detection answers nothing.
+  // One run of `funnel inbox`'s steps, or of interview detection, with that token. Each answers
+  // the steps that stopped partway (NS-375; detection since the 2026-12-10 pass, #794).
   run: (
     what: GoogleReadsWhat,
     candidateId: CandidateId,
@@ -66,7 +85,7 @@ export type GoogleReadsPorts = {
     what: GoogleReadsWhat;
     key: string;
     why: GoogleReadsLetterWhy;
-    step?: InboxStep;
+    step?: ReadStep;
   }) => ReturnType<typeof recordDeadLetter>;
   // Today's UTC day, for the stopped-step letters' keys (one a step a day).
   now?: () => Date;
@@ -77,7 +96,7 @@ export type GoogleReadsPass =
   | { ran: false; why: "not_set_up" | "busy" | Exclude<ReadAccess["kind"], "ok"> }
   // `stopped`: inbox steps that stopped partway by a fault, each now a letter (NS-375);
   // `heldBack`: steps a switch, breaker or the spend cap held back. Step names only.
-  | { ran: true; stopped?: InboxStep[]; heldBack?: InboxStep[] };
+  | { ran: true; stopped?: ReadStep[]; heldBack?: ReadStep[] };
 
 const invalid = (what: string) => ApplicationFailure.nonRetryable(what, "InvalidInput");
 
@@ -152,8 +171,8 @@ export function createGoogleReadsActivities(ports: GoogleReadsPorts) {
   ): Promise<GoogleReadsPass> {
     if (stops.length === 0) return { ran: true };
     const day = (ports.now?.() ?? new Date()).toISOString().slice(0, 10);
-    const stopped: InboxStep[] = [];
-    const heldBack: InboxStep[] = [];
+    const stopped: ReadStep[] = [];
+    const heldBack: ReadStep[] = [];
     for (const { step, by } of stops) {
       if (CHOSEN_STOPS.has(by)) {
         heldBack.push(step);
@@ -240,7 +259,7 @@ export const googleReadsLetter = (
   what: GoogleReadsWhat,
   key: string,
   why: GoogleReadsLetterWhy = "failed",
-  step?: InboxStep,
+  step?: ReadStep,
 ) => ({
   candidateId,
   kind: "google.read_pass" as const,

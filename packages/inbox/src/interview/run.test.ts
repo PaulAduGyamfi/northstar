@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { CalendarAccess } from "../calendar/access.js";
+import { createCalendarClient } from "../calendar/client.js";
 import type { CalendarEvent, InterviewCandidate } from "./detect.js";
 import {
   DETECTION_WINDOW_DAYS,
@@ -204,6 +206,36 @@ describe("runInterviewDetection", () => {
     const run = fakeRun({ listFails: true });
     const report = await runInterviewDetection(run.deps);
     expect([run.stored, report.stoppedBy]).toEqual([[], "read"]);
+  });
+
+  // Robustness pass 2026-12-10 (#794): what stopped a read, so the worker can tell Paul.
+  it("names Google refusing the calendar read apart from Calendar not answering", async () => {
+    const answering = (status: number) =>
+      createCalendarClient({
+        access: new CalendarAccess("ya29.test-access-token"),
+        fetch: async () =>
+          new Response("{}", { status, headers: { "content-type": "application/json" } }),
+        sleep: async () => {},
+        random: () => 0,
+      });
+    const stopped = [];
+    for (const status of [403, 503]) {
+      const run = fakeRun({});
+      const report = await runInterviewDetection({ ...run.deps, calendar: answering(status) });
+      stopped.push(report.stoppedBy);
+    }
+    expect(stopped).toEqual(["read_refused", "read"]);
+  });
+
+  it("stops as candidates when the applications can't be read, storing nothing", async () => {
+    const run = fakeRun({});
+    const report = await runInterviewDetection({
+      ...run.deps,
+      candidates: async () => {
+        throw new Error("db down");
+      },
+    });
+    expect([run.stored, report.stoppedBy]).toEqual([[], "candidates"]);
   });
 
   it("stops at a failed store call, and at a dead letter that threw or was refused", async () => {
