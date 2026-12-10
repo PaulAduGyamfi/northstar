@@ -12,6 +12,8 @@ import {
   needLine,
   RISK_WORDS,
   riskOf,
+  urgencyChip,
+  urgentFirst,
 } from "../../src/approval-needs";
 import {
   APPROVE_MEANS,
@@ -306,7 +308,9 @@ export function ApprovalQueue({
   // Everyday items go on the digest card (NS-353); the rest is one decision at a time (NS-296
   // slice 2): the card, then compact rows.
   const { oneByOne, digest } = splitRoutine(live, chosenId, focusId);
-  const current = currentRequest(oneByOne, chosenId, focusId);
+  // The most urgent card takes the card first (NS-421); with none urgent, the same as before.
+  const current = currentRequest(urgentFirst(oneByOne), chosenId, focusId);
+  const currentChip = current ? urgencyChip(current, now) : null;
   const rest = oneByOne.filter((i) => i !== current);
   const card = current
     ? cardState(current.requestId, seenId, decidedLast, current.requestId === focusId)
@@ -507,6 +511,12 @@ export function ApprovalQueue({
               <span className="badge">{RISK_WORDS[riskOf(current)]}</span> {needLine(current)}
             </p>
           ) : null}
+          {/* Why it is urgent (NS-421), in words. */}
+          {currentChip ? (
+            <p className="who-for">
+              <span className="badge">{currentChip}</span>
+            </p>
+          ) : null}
           {current.site
             ? siteLines(current.site).map((line) => (
                 <p key={line} className="who-for">
@@ -640,6 +650,12 @@ export function ApprovalQueue({
                         <span className="muted">waiting {waitedFor(item.requestedAt, now)}</span>
                         {item.edited ? <span className="muted"> · {EDITED_MARK}</span> : null}{" "}
                         <span className="badge">{RISK_WORDS[riskOf(item)]}</span>
+                        {urgencyChip(item, now) ? (
+                          <>
+                            {" "}
+                            <span className="badge">{urgencyChip(item, now)}</span>
+                          </>
+                        ) : null}
                         {aloneIds.has(item.requestId) ? (
                           <span className="muted"> · {ALONE_WORDS}</span>
                         ) : null}
