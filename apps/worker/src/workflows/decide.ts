@@ -33,9 +33,24 @@ const MAX_BACKOFF_MS = 15 * 60_000;
 const MIN_WAIT_MS = 1_000;
 const MAX_WAIT_MS = 24 * 60 * 60_000;
 // After this many waits the workflow stops as gave_up, so a switch left off can't loop forever.
+// Since NS-385 only waits with no known end count toward it (COUNTED_REFUSALS): a pause Paul's
+// switch decides, pacing, the daily cap and the undo window each end on their own.
 export const MAX_WAITS = 20;
+// Waits of any kind a run takes before it stops as gave_up all the same (NS-385): about three
+// weeks of 15-minute waits behind a pause, so a run's history stays bounded.
+export const MAX_TOTAL_WAITS = 2_000;
 
-export function decide(step: SubmitStep, waitsSoFar: number): Decision {
+// The waits that count toward MAX_WAITS (NS-385): another run holds the claim, or the job site's
+// lane is busy. Neither has an end anyone knows.
+export const COUNTED_REFUSALS: ReadonlySet<RefusalKind> = new Set<RefusalKind>([
+  "InProgress",
+  "AtsBusy",
+]);
+
+// `waitsSoFar` is every wait the run took (it sets the backoff); `countedSoFar` only those of a
+// COUNTED_REFUSALS kind. A caller that passes no count (a run from before NS-385, replaying) gets
+// the old rule: every wait counts.
+export function decide(step: SubmitStep, waitsSoFar: number, countedSoFar?: number): Decision {
   if (step.kind === "done") {
     const { outcome, submissionId, reason, replayed } = step;
     return { kind: "finish", result: { kind: outcome, submissionId, reason, replayed } };
@@ -43,7 +58,12 @@ export function decide(step: SubmitStep, waitsSoFar: number): Decision {
   if (!WAIT_REFUSALS.has(step.refusal)) {
     return { kind: "finish", result: { kind: "refused", refusal: step.refusal } };
   }
-  if (waitsSoFar >= MAX_WAITS) {
+  const overLimit =
+    countedSoFar === undefined
+      ? waitsSoFar >= MAX_WAITS
+      : (COUNTED_REFUSALS.has(step.refusal) && countedSoFar >= MAX_WAITS) ||
+        waitsSoFar >= MAX_TOTAL_WAITS;
+  if (overLimit) {
     return { kind: "finish", result: { kind: "gave_up", refusal: step.refusal } };
   }
   if (step.waitMs !== null) {
