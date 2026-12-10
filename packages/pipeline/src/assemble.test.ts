@@ -316,6 +316,23 @@ describe("assemblePackage", () => {
     });
   });
 
+  it("needs Paul for a No setting when the No choice explains itself with a negation (NS-388)", () => {
+    const result = assemblePackage(
+      base({
+        questions: [
+          q("question_1", "Will you now or in the future require visa sponsorship?", {
+            choices: ["No, I do not require sponsorship", "Yes, I will require sponsorship"],
+          }),
+        ],
+        settings: [{ field: "needs_sponsorship", qualifier: "", value: "no" }],
+      }),
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      error: { unanswered: [{ fieldName: "question_1", reason: "not_a_choice" }] },
+    });
+  });
+
   it("never fills a banked answer by a choice's first word (NS-388)", () => {
     const result = assemblePackage(
       base({

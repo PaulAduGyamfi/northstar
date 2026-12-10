@@ -15,7 +15,8 @@ required question and Paul fills it by hand.
 
 - One rule in `packages/domain` (`yesNoOption`): for an answer that is exactly Yes or No, the
   one option whose label starts with that word. Its rules:
-  - the word is whole and followed only by the end of the label or a `,` `.` `:` `-` `–` `—`;
+  - the word is whole and followed only by the end of the label or a `,` `.` `:` `–` `—`, or a
+    `-` with a space or the end after it ("Yes-man" isn't Yes);
   - exactly one option starts with Yes or No in that way and has the answer's word, counted
     before any other check, so two such options refuse;
   - the option has no hidden or lookalike characters (`isDisguisedLabel`), and what follows the
@@ -28,6 +29,12 @@ required question and Paul fills it by hand.
 - The deterministic producer (`assemblePackage`) uses it only after an exact match fails, and only
   for an answer from Paul's factual settings, never a banked answer. The value still counts as
   `new` for every policy (`bankSource`), so Paul reads it in the Queue before it goes out.
+- A No answer rarely fills: a No choice that explains itself ("No, I do not require
+  sponsorship") is negated after the word, so it refuses and Paul answers it (a test pins this).
+  Letting a No answer skip the negation check would also let "No, I am authorized" through, so
+  that is Paul's call, not this ticket's.
+- ADR-0037 (Accepted, not built yet) counts a choice as `setting` reuse only when the value is
+  exactly what `answerFactual` gives. A value this rule picks never is, so it stays `new` then too.
 - The deterministic Gate doesn't check a factual value against a setting today, so nothing
   changes there.
 

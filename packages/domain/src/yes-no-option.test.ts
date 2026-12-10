@@ -40,6 +40,13 @@ describe("yesNoOption (NS-388)", () => {
     ).toEqual([null, null, null, null, null]);
   });
 
+  it("doesn't take a hyphenated word for the answer's word", () => {
+    expect([yesNoOption("Yes", ["Yes-man", "No"]), yesNoOption("No", ["No-show", "Yes"])]).toEqual([
+      null,
+      null,
+    ]);
+  });
+
   it("answers nothing for an answer other than Yes or No", () => {
     expect(yesNoOption("Remote", ["Remote, anywhere", "On-site"])).toBeNull();
   });

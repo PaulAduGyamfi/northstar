@@ -299,7 +299,8 @@ export function assemblePackage(
     if (found.ok) {
       value = q.choices === null ? found.value : pickChoice(q.choices, found.value);
       // A factual Yes or No only: the one choice that starts with that word (NS-388), never a
-      // banked answer, and only when no choice equals it.
+      // banked answer, and only when no choice equals it. Such a value isn't what answerFactual
+      // gives, so it stays `new` even once ADR-0037's `setting` reuse is built.
       if (value === null && q.choices !== null && found.source.from === "setting") {
         const index = yesNoOption(found.value, q.choices);
         value = index === null ? null : (q.choices[index] ?? null);

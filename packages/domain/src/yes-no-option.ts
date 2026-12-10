@@ -12,7 +12,8 @@ const plain = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 
 // The whole word Yes or No, then the end of the label or one punctuation mark and the rest.
 // "Yesterday" and "Yes I am" (no mark) don't start this way; neither does "Not yes".
-const LEADING = /^(yes|no)(?:\s?([,.:\-–—])(.*))?$/s;
+// A hyphen counts only with a space or the end after it, so "Yes-man" and "No-show" aren't the word.
+const LEADING = /^(yes|no)(?:\s?([,.:–—]|-(?=\s|$))(.*))?$/s;
 
 // The word an option starts with in that way, and what follows its mark, or null.
 function leading(option: string): { word: "yes" | "no"; rest: string } | null {
