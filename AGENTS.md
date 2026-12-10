@@ -2847,6 +2847,18 @@ Exists now:
     shows the state box), at most `MAX_SECTION_PASSES` (3). Items Paul saved on the site from an
     earlier application pass untouched (his "yes" of 2026-12-10), while an optional answer the site
     kept that he never approved still stops the run.
+    `apps/worker/src/oracle-e2e.test.ts` drives an approved package that way in a real
+    Chromium. Its site is a synthetic flow with the recording's structure
+    (`apps/worker/src/test/oracle-site.ts`): the cookie banner, the email and code steps, the
+    full recorded section 1 (address boxes, phone code, "Preferred Full Name", a phone box that
+    reformats), tiles, an employer question and the e-signature. It is served through a browser
+    route that aborts every other host, behind the real checking proxy refusing every lookup and
+    dial. Only the emailed code is a fake, and `keyForQuestion` is the worker's own
+    `oracleQuestionRule`. Each walk's sections outcome is read from its span.
+    - A walk presses Submit once and ends as `no_confirmation`, with every value sent as approved.
+    - A repeat presses nothing.
+    - Saved tiles pass untouched, and a question Paul's ticked setting answers goes through.
+    - An unticked one stops before Submit as `unmapped_required`.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own

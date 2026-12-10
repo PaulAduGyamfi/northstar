@@ -236,3 +236,70 @@ with the signature shown and a line saying it can't be sent yet; no policy can a
 daily queue leaves Oracle jobs out, and the hold stays until 4c. Done when (4c): an Oracle job is
 queued, its approved package fills every recorded section (address boxes included) and presses
 Submit once, ending as Paul's check of the site.
+
+## End-to-end check in a real browser (agent 7, 2026-12-10)
+
+Goal: show in a real Chromium that an approved Oracle package goes from the worker's submission
+activity, through the Apply Gateway, to one Submit press with every value as approved, and that
+what the run must still stop on stops before Submit.
+
+- `apps/worker/src/oracle-e2e.test.ts`. The run has no live site. It uses the real
+  `submitApplication`, `dbPorts`, `browserPorts`, `launchGenericDriver` (with its checking proxy,
+  given ports that refuse every lookup and dial, and the WebRTC check), `dbOracleSteps` with the
+  worker's own `oracleQuestionRule`, `genericAddressChecks`, the producer
+  (`prepareOraclePackage`), Paul's tick (`tickGenericLaterValues`), and the stored package, Gate
+  and ledger on PGlite.
+- The site is synthetic: `apps/worker/src/test/oracle-site.ts`, built from
+  `recorded-oracle.md`'s structure and the gateway's own `sectionOne` fixture, with an invented
+  company and `example.com` addresses.
+  - It shows the cookie banner, the email step, the terms notice and the six-box code step.
+  - Section 1 is the full recorded one: profile import, the optional file and link, title pills,
+    names with the required "Preferred Full Name", the disabled email, the phone's country code
+    and a phone box that reformats what is typed. The address has country and ZIP, then city and
+    state once the country is picked, Address Line 1 and 2.
+  - Comboboxes filter their rows by what is typed, and a clicked row sets the box. Then come
+    tiles (empty or saved), an employer question in a setting's known wording, and the
+    e-signature with Submit. The last section is reduced (no diversity block).
+  - It is served through `context.route`, which aborts every other host. The page asks for one
+    stylesheet from Oracle's static host, as the real page does, and the test checks that this
+    is the only other host asked for.
+  - Submit posts every value typed on the way, so the test checks what would have been sent.
+- The emailed code comes from a fake `VerificationPort`. The worker's own port reads Paul's
+  Gmail.
+- The gateway's spans are captured (`@opentelemetry/sdk-trace-base`, now a worker dev
+  dependency at the gateway's own version), so a stop is checked by its real reason.
+- Cases:
+  - A walk presses Submit once and ends as a `no_confirmation` handoff (sections
+    `ready_to_submit`). The application is at `needs_human`, with no proof stored.
+  - The values sent are:
+    - the package's email and an empty honeypot;
+    - the first and last name, and "Preferred Full Name" as the signature;
+    - the phone code row and the phone's digits (as reformatted);
+    - the country, ZIP, city, state and street;
+    - empty optional boxes;
+    - the signature "Test Person".
+  - The same approval run again presses nothing more and answers the same handoff, replayed.
+  - A question Paul's ticked setting answers is answered Yes, and Submit is pressed once.
+  - The same question unticked stops before Submit with `unmapped_required` on that question
+    alone.
+  - Saved tiles pass untouched, and Submit is pressed once.
+  - In every case, no request leaves the made-up Oracle host but the page's own stylesheet,
+    which is aborted.
+- Like the beta test, it fails rather than skips in CI without Chromium.
+- Mutation checks run by hand show the walk really depends on these steps:
+  - a wrong code stops at sign-in;
+  - a site that ignores row clicks stops before Submit.
+
+Decisions made without Paul (Paul, relayed 2026-12-10: "give all agents my yes to everything that
+needs my approval"):
+- `@opentelemetry/sdk-trace-base@2.12.1` is a worker dev dependency, used by tests only. It was
+  already in the lock file through `packages/gateways`. It lets the test tell stops apart that
+  share a handoff reason.
+- Until 4c landed, the test pinned the phone read-back gap and the unfilled "Preferred Full
+  Name". Since 4c (#928) both are fixed, and the test now expects them to go through to Submit.
+
+Remaining:
+- The last section's diversity block (optional) and a county box aren't in the stub. A recording
+  of what the phone box shows after typing would let the stub reformat exactly as Oracle does.
+- The stub's cookie banner is shown but doesn't cover the buttons, so a change from Enter to a
+  click on Next would still pass (tried: it did). Modelling it needs the real page's layout.

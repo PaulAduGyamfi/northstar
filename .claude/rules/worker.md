@@ -257,6 +257,12 @@ launcher (`routedGenericLaunch`, `src/test/career-pages.ts`) changes only the ca
 answer; never loosen any other check there to make it pass.
 Its part 2, `src/feeds-scoring-e2e.test.ts`, runs the board poll pass over an HN watch and an RSS
 feed to scored jobs and unscored drafts; it reads the readers' answers, never their parsing rules.
+Since NS-391 `src/oracle-e2e.test.ts` drives an approved Oracle package the same way. It uses the
+synthetic flow in `src/test/oracle-site.ts` (structure from `specs/NS-391/recorded-oracle.md`,
+with the full recorded section 1), and only the emailed code is a fake `VerificationPort`. Keep that
+flow to the recording, including behaviour the code depends on (the phone box's reformatting, rows
+that set a combobox only when clicked; the cookie banner is shown but doesn't cover the buttons),
+and never loosen the test to get green.
 `src/limits-e2e.test.ts` (#794 item 39) holds the same-company hold, the queue's daily cap and
 the apply daily cap end to end on the worker's own activities; its browser is a stand-in
 `FormDriver`, so the claim, the press record and the submitted move stay the gateway's own.
