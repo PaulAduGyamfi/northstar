@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { memorySettings } from "../test/settings-files.js";
+import { FIRST_RUN_WORDS } from "./first-run.js";
 import { lineSplitter, shownLine } from "./output.js";
 import {
   APP_LINK,
@@ -24,7 +26,10 @@ function fakes(options: {
   stubborn?: string[];
   // The short wait after an app's exit (by default it passes at once).
   settle?: () => Promise<void>;
+  // The settings files (#794); none by default, so the first run makes nothing in these tests.
+  files?: Parameters<typeof memorySettings>[0];
 }) {
+  const settings = memorySettings(options.files ?? {});
   const ran: string[] = [];
   const printed: string[] = [];
   const children: FakeChild[] = [];
@@ -74,8 +79,9 @@ function fakes(options: {
       stop = handler;
     },
     print: (text) => printed.push(text),
+    settings: settings.ports,
   };
-  return { ports, ran, printed, children, readySeen, pressCtrlC: () => stop() };
+  return { ports, ran, printed, children, readySeen, pressCtrlC: () => stop(), settings };
 }
 
 // Lets the launcher reach its next wait.
@@ -323,5 +329,84 @@ describe("what pnpm start shows from the apps (NS-295 slice 2)", () => {
     s.push("o\nthr");
     s.end();
     expect(lines).toEqual(["one", "two", "thr"]);
+  });
+});
+
+describe("pnpm start's first run (#794)", () => {
+  const OWNER = "POSTGRES_USER=northstar\nPOSTGRES_DB=northstar\n";
+  const APPS = (password: string) =>
+    `DATABASE_URL=postgres://northstar_app:${password}@127.0.0.1:5432/northstar\n`;
+  const MARKER = "# ===== Apps: copy everything below into .env.app =====\n";
+  const LOGIN = "docker compose -f docker-compose.yml exec -T postgres psql";
+
+  it("gives the app's database login its password right after the updates, before the full check", async () => {
+    const f = fakes({ files: { ".env": OWNER, ".env.app": APPS("abc123") } });
+    const done = launch(f.ports);
+    await f.readySeen;
+    f.pressCtrlC();
+    await done;
+    const login = f.ran.findIndex((r) => r.startsWith(LOGIN));
+    expect([
+      login,
+      f.ran[login - 1]?.includes("db:migrate"),
+      f.ran[login + 1]?.includes("check --ready"),
+    ]).toEqual([3, true, true]);
+  });
+
+  it("asks nothing of the database while the app's password is still the placeholder", async () => {
+    const f = fakes({ files: { ".env": OWNER, ".env.app": APPS("change-me") } });
+    const done = launch(f.ports);
+    await f.readySeen;
+    f.pressCtrlC();
+    await done;
+    expect(f.ran.some((r) => r.startsWith(LOGIN))).toBe(false);
+  });
+
+  it("stops with one plain sentence when the database login can't be given its password", async () => {
+    const f = fakes({
+      files: { ".env": OWNER, ".env.app": APPS("abc123") },
+      results: { "exec -T postgres": { code: 1 } },
+    });
+    expect([await launch(f.ports), f.printed.at(-1), f.children.length]).toEqual([
+      1,
+      FIRST_RUN_WORDS.loginFailed,
+      0,
+    ]);
+  });
+
+  it("makes the settings files before the settings check reads them", async () => {
+    const example = `${OWNER}POSTGRES_PASSWORD=change-me\n${MARKER}${APPS("change-me")}NORTHSTAR_SIGNIN_KEY_SHA256=change-me\n`;
+    const f = fakes({ files: { ".env.example": example } });
+    const done = launch(f.ports);
+    await f.readySeen;
+    f.pressCtrlC();
+    await done;
+    expect([
+      f.settings.printed.includes(FIRST_RUN_WORDS.made),
+      f.settings.store[".env.app"]?.includes("change-me"),
+    ]).toEqual([true, false]);
+  });
+
+  it("says to sign in with the key shown above, under the link, when it made one", async () => {
+    const f = fakes({
+      files: { ".env.example": `${OWNER}${MARKER}NORTHSTAR_SIGNIN_KEY_SHA256=change-me\n` },
+    });
+    const done = launch(f.ports);
+    await f.readySeen;
+    await tick();
+    f.pressCtrlC();
+    await done;
+    const open = f.printed.indexOf(WORDS.open);
+    expect([open > -1, f.printed[open + 1]]).toEqual([true, WORDS.signInAbove]);
+  });
+
+  it("says nothing about a sign-in key when it made none", async () => {
+    const f = fakes({ files: { ".env": OWNER, ".env.app": APPS("abc123") } });
+    const done = launch(f.ports);
+    await f.readySeen;
+    await tick();
+    f.pressCtrlC();
+    await done;
+    expect(f.printed.includes(WORDS.signInAbove)).toBe(false);
   });
 });

@@ -227,10 +227,17 @@ Since NS-320 slice 4 it also says whether Gmail and Calendar are connected (`rea
 read apart so a database waiting for its update says "unknown"), never failing on it: reading
 them is optional.
 Since NS-295 slice 2 `bin.ts launch` is `pnpm start` and `bin.ts stop` is `pnpm stop`
-(`src/launch/`): plain steps over ports, tested on fakes. The launcher loads no settings file
+(`src/launch/`): plain steps over ports, tested on fakes. The launcher passes no setting on
 (each app it starts loads its own), runs compose only as `docker compose -f docker-compose.yml
-up -d --wait` and `… stop` (never `down`), and every failure is one plain sentence with the
-command that shows the details; keep it that way.
+up -d --wait`, `… stop` (never `down`) and, since #794, `… exec -T postgres psql` for the app's
+login, and every failure is one plain sentence with the command that shows the details; keep it
+that way. Its first run (`first-run.ts`, #794) makes the settings files and keys: it fills only a
+line still holding `change-me` (the push and Chromium lines only while none is active), never
+makes a file that exists, writes mode 600, prints no secret but the sign-in key once (after its
+file is written), and gives `northstar_app` a SCRAM verifier on stdin only while it can't log in.
+Never let it replace a value Paul set, print or log another secret, or put a password in a
+command's arguments. Its tests use files in memory (`src/test/settings-files.ts`) or a temp folder,
+never the repo's own settings files.
 Since NS-224 `src/temporal.test.ts` runs the real workflow bundle on Temporal's time-skipping
 test server (worker restarts, a retry after a mid-submit crash, not-found over both clients), in
 the normal `test` script so CI runs it; its test-only workflow lives in `src/test/` (excluded from
