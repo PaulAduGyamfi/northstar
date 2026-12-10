@@ -97,8 +97,11 @@ const FIXED = [
   "agent:verification-extract",
   "agent:resume-tailor",
   "agent:cover-letter",
-  // NS-415 slice 3: drafts and prep time with the stored write grant, which run every 5 minutes.
+  // NS-415 slice 3: drafts and prep time with the stored write grant, which run every 5 minutes,
+  // and each writer's own switch, so either can be paused before it was ever switched.
   "google_writes",
+  "gmail_drafts",
+  "calendar_writes",
 ];
 
 // A copy of packages/domain's `NOT_BUILT_SWITCHES` (NS-313: this app doesn't depend on that

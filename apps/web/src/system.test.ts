@@ -93,6 +93,8 @@ describe("switchList", () => {
       { subsystem: "agent:resume-tailor", on: true },
       { subsystem: "agent:cover-letter", on: true },
       { subsystem: "google_writes", on: true },
+      { subsystem: "gmail_drafts", on: true },
+      { subsystem: "calendar_writes", on: true },
     ]);
   });
 
@@ -131,6 +133,8 @@ describe("switchList", () => {
       "agent:resume-tailor",
       "agent:cover-letter",
       "google_writes",
+      "gmail_drafts",
+      "calendar_writes",
       "source:greenhouse",
       "source:lever",
     ]);
@@ -164,6 +168,8 @@ describe("switchList", () => {
       { subsystem: "agent:resume-tailor", on: true },
       { subsystem: "agent:cover-letter", on: true },
       { subsystem: "google_writes", on: true },
+      { subsystem: "gmail_drafts", on: true },
+      { subsystem: "calendar_writes", on: true },
       { subsystem: "agent:mail-classify", on: true },
     ]);
   });
@@ -191,6 +197,8 @@ describe("switchList for features Northstar doesn't have (NS-312)", () => {
       { subsystem: "agent:resume-tailor", on: true },
       { subsystem: "agent:cover-letter", on: true },
       { subsystem: "google_writes", on: true },
+      { subsystem: "gmail_drafts", on: true },
+      { subsystem: "calendar_writes", on: true },
     ]);
   });
 
@@ -215,6 +223,8 @@ describe("switchList for features Northstar doesn't have (NS-312)", () => {
       { subsystem: "agent:resume-tailor", on: true },
       { subsystem: "agent:cover-letter", on: true },
       { subsystem: "google_writes", on: true },
+      { subsystem: "gmail_drafts", on: true },
+      { subsystem: "calendar_writes", on: true },
       { subsystem: "outreach_send", on: false },
     ]);
   });

@@ -69,6 +69,7 @@ function fake(over: Partial<PrepRunDeps> = {}) {
     recordLetter: async (p, reason, key) => {
       letters.push({ decisionId: p.decisionId, reason, key });
     },
+    switchOn: async () => true,
     consent: async () => {
       consents++;
       return async (p) => {
@@ -223,8 +224,21 @@ describe("writePrep: writing approved plans only (NS-415 slice 3)", () => {
         passedOver: 0,
         stuck: 0,
         scopeMissing: false,
+        writesSwitchedOff: false,
         writeStoppedBy: null,
       },
+    ]);
+  });
+
+  it("asks no consent and writes nothing while calendar writes are switched off, so no claim builds up", async () => {
+    const f = fake({ approved: async () => [plan(1)], switchOn: async () => false });
+    const r = await writePrep(f.deps);
+    expect([f.consents(), f.written, f.letters, r.writesSwitchedOff, r.approved]).toEqual([
+      0,
+      [],
+      [],
+      true,
+      0,
     ]);
   });
 });
@@ -624,6 +638,7 @@ const REPORT: PrepRunReport = {
   passedOver: 0,
   stuck: 0,
   scopeMissing: false,
+  writesSwitchedOff: false,
   writeStoppedBy: null,
   calendarBusy: null,
 };

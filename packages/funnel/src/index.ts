@@ -21,6 +21,7 @@ export {
   type PrepConfig,
 } from "./config.js";
 export { parseCsv, parseTracker, type TrackerError } from "./csv.js";
+export { type DraftsRunDeps, type DraftsRunReport, runDrafts } from "./drafts.js";
 export {
   COLD_SHARE,
   FAST_REJECTION_SHARE,
@@ -39,7 +40,6 @@ export {
   planPrep,
   writePrep,
 } from "./prep.js";
-export { type DraftsRunDeps, type DraftsRunReport, runDrafts } from "./drafts.js";
 export { storedPrepPorts } from "./prep-ports.js";
 export * from "./records.js";
 export {

@@ -79,6 +79,9 @@ export type PrepRunReport = {
   stuck: number;
   // The grant lacks calendar.app.created: Paul enables it, then reruns.
   scopeMissing: boolean;
+  // The `calendar_writes` kill switch is off: nothing was claimed and no consent was asked
+  // (NS-415 slice 3, as `funnel drafts` does for `gmail_drafts`).
+  writesSwitchedOff: boolean;
   // Why writing stopped early (consent or Google not answering), by the error's name.
   writeStoppedBy: string | null;
   // Paul's own calendar as busy time (slice 7, `--busy-from-calendar`): null when not asked for
@@ -113,6 +116,10 @@ export type PrepRunDeps = {
   letters: () => Promise<readonly LetterRow[]>;
   recordLetter: (plan: ApprovedPrepPlan, reason: PrepLetterReason, key: string) => Promise<void>;
   // Asks Calendar write consent for this run and returns the writer bound to that token.
+  // Whether the stored `calendar_writes` kill switch is on. Asked before consent: the writer claims
+  // each decision before its own guard asks the switch, so a pass while it is off would only add a
+  // claim (each a step towards `claims_exhausted`, at the worker's 5-minute pace within hours).
+  switchOn: () => Promise<boolean>;
   consent: () => Promise<PrepWriter>;
   // Only with `--busy-from-calendar` (slice 7): asks read-only Calendar consent for this run and
   // gives the primary calendar's events in the window as start and end times only.
@@ -139,10 +146,20 @@ export type PrepPlanReport = Pick<
 
 // The write part of a run (NS-415 slice 3): what the worker runs every few minutes with the stored
 // write grant in place of consent. It writes only plans the Gate approved, each once.
-export type PrepWriteDeps = Pick<PrepRunDeps, "approved" | "letters" | "recordLetter" | "consent">;
+export type PrepWriteDeps = Pick<
+  PrepRunDeps,
+  "approved" | "letters" | "recordLetter" | "switchOn" | "consent"
+>;
 export type PrepWriteReport = Pick<
   PrepRunReport,
-  "approved" | "written" | "skipped" | "passedOver" | "stuck" | "scopeMissing" | "writeStoppedBy"
+  | "approved"
+  | "written"
+  | "skipped"
+  | "passedOver"
+  | "stuck"
+  | "scopeMissing"
+  | "writesSwitchedOff"
+  | "writeStoppedBy"
 >;
 
 export async function runPrep(deps: PrepRunDeps): Promise<PrepRunReport> {
@@ -158,6 +175,7 @@ export async function writePrep(deps: PrepWriteDeps): Promise<PrepWriteReport> {
     passedOver: 0,
     stuck: 0,
     scopeMissing: false,
+    writesSwitchedOff: false,
     writeStoppedBy: null,
   };
   await writeApproved(deps, r);
@@ -326,6 +344,10 @@ async function writeApproved(deps: PrepWriteDeps, r: PrepWriteReport): Promise<v
   r.passedOver = all.length - plans.length;
   // Nothing approved: no consent page for nothing.
   if (plans.length === 0) return;
+  if (!(await deps.switchOn())) {
+    r.writesSwitchedOff = true;
+    return;
+  }
   let write: PrepWriter;
   try {
     write = await deps.consent();
@@ -441,6 +463,11 @@ export async function prepCommand(deps: PrepDeps): Promise<number> {
   } else if (r.scopeMissing) {
     deps.print(
       "Approved plans weren't written: Google didn't grant calendar access for the Northstar calendar. Allow it on the consent page and run it again.",
+    );
+    code = 1;
+  } else if (r.writesSwitchedOff) {
+    deps.print(
+      "Approved plans weren't written: calendar writes are switched off on the Status page. Turn them on there and run it again.",
     );
     code = 1;
   } else {

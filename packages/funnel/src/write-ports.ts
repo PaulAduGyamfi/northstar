@@ -76,6 +76,7 @@ export function storedPrepWriteDeps(
       // A letter that can't be stored stops the run: a silent drop would hide the plan.
       if (!saved.ok) throw new Error(`dead letter refused: ${saved.error.field}`);
     },
+    switchOn: () => isSubsystemOn(db, candidateId, "calendar_writes"),
   };
 }
 

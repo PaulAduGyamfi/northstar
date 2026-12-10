@@ -1487,11 +1487,20 @@ export function googleWritesPorts(
         seen.grant = kind;
         throw new Error("WriteGrantNotReady");
       };
+      // A vault key this worker can't read is a grant it can't open: one letter a run, as for the
+      // reads' `grant_unreadable`, never only a stopped pass.
+      const portsOrUnreadable = async (): Promise<GoogleWritePorts> => {
+        try {
+          return await grantPorts(candidateId);
+        } catch {
+          return notReady("unreadable");
+        }
+      };
       if (what === "gmail_drafts") {
         const report = await runDrafts({
           ...storedDraftsDeps(db, candidateId),
           consent: async () => {
-            const got = await storedComposeAccess(await grantPorts(candidateId), candidateId);
+            const got = await storedComposeAccess(await portsOrUnreadable(), candidateId);
             if (got.kind !== "ok") return notReady(got.kind);
             const ports = draftWriterPorts(db, guard);
             return (reply) =>
@@ -1510,13 +1519,14 @@ export function googleWritesPorts(
           // scopes), but if it did, nothing was written: a stop, never a clean pass.
           stoppedBy:
             seen.grant !== null ? null : report.scopeMissing ? "ScopeMissing" : report.stoppedBy,
-          grant: seen.grant,
+          // `gmail_drafts` paused reads as the grant paused: off, nothing claimed or asked.
+          grant: seen.grant ?? (report.switchedOff ? "paused" : null),
         };
       }
       const report = await writePrep({
         ...storedPrepWriteDeps(db, candidateId),
         consent: async () => {
-          const got = await storedCalendarAccess(await grantPorts(candidateId), candidateId);
+          const got = await storedCalendarAccess(await portsOrUnreadable(), candidateId);
           if (got.kind !== "ok") return notReady(got.kind);
           const ports = prepWriterPorts(db, guard);
           return (plan) =>
@@ -1533,7 +1543,8 @@ export function googleWritesPorts(
         stuck: report.stuck,
         stoppedBy:
           seen.grant !== null ? null : report.scopeMissing ? "ScopeMissing" : report.writeStoppedBy,
-        grant: seen.grant,
+        // `calendar_writes` paused reads as the grant paused: off, nothing claimed or asked.
+        grant: seen.grant ?? (report.writesSwitchedOff ? "paused" : null),
       };
     },
     beat,
