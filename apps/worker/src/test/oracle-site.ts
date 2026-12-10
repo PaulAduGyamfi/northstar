@@ -188,7 +188,8 @@ export type OracleTraffic = {
 
 // The real Chromium, with one route on each context: the made-up Oracle host is served the walk,
 // its Submit counted, and every other request aborted, so the browser never reaches the network.
-// The checking proxy and the driver's guard stay in place: the route answers before either.
+// The driver's guard still checks each request first (Playwright runs the later-registered route
+// first) and falls back to this route, which serves or aborts it, so the proxy sees nothing.
 export function routedOracleChromium(
   page: () => string,
   traffic: OracleTraffic,

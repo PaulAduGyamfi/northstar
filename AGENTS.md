@@ -2682,9 +2682,9 @@ Exists now:
       `unmapped_required`.
     - A saved tile stops before Submit as `form_changed`.
     - So does a typed phone: the recorded box reformats it, and the site's read-back is exact.
-      That gap stops every real Oracle package that carries Paul's phone, until a recording of
-      the reformatted value lets the read-back compare digits (`specs/NS-391/spec.md`,
-      Remaining).
+      That gap stops every real Oracle package that carries Paul's phone before Submit (its code
+      email has already gone out). It lasts until a recording of the reformatted value lets the
+      read-back compare digits (`specs/NS-391/spec.md`, Remaining).
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own

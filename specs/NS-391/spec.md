@@ -251,8 +251,8 @@ needs my approval"):
 Remaining:
 - **The phone gap.** `createOracleSite`'s `type()` and `holds()` read the phone box back
   character for character. The recorded box reformats what is typed, so on the real site a
-  package carrying Paul's phone stops in the first section as `form_changed`, and nothing is
-  sent.
+  package carrying Paul's phone stops in the first section as `form_changed`. No application is
+  sent, though the email step's code email has already gone out.
   - Fixing it needs one recording of what the box shows after a phone is typed, then a read-back
     of the phone by its digits.
   - The plain walk carries no phone until then.

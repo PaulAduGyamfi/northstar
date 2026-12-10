@@ -147,6 +147,15 @@ beforeEach(async () => {
 });
 afterEach(() => close());
 
+const NO_NETWORK = {
+  lookup: async (): Promise<never> => {
+    throw new Error("no lookups in this test");
+  },
+  connect: (): never => {
+    throw new Error("no outgoing connections in this test");
+  },
+};
+
 // The emailed code: the window opens, and the wait answers the placeholder code.
 const verification: VerificationPort = {
   open: async () => ({ ok: true, windowId: "w1" }),
@@ -186,7 +195,9 @@ async function approvedRun(walk: OracleWalk, phone: string | null = null) {
               launch: launchFormDriver,
               launchGeneric: (options) =>
                 launchGenericDriver(
-                  options,
+                  // The real proxy, refusing every lookup and dial: even a connection the route
+                  // never sees (a guard's WebSocket, a browser preconnect) can't reach the network.
+                  { ...options, proxyPorts: NO_NETWORK },
                   routedOracleChromium(() => oraclePage(walk), traffic),
                 ),
               // The real rule, over a lookup that names one public address for the made-up host.
