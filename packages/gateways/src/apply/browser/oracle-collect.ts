@@ -80,6 +80,9 @@ export type OracleField = {
   label: string | null;
   options: string[];
   maxLength: number | null;
+  // Whether the page already holds an answer here (a value typed, a choice picked, a file
+  // chosen): Oracle keeps a returning applicant's answers, which Paul never approved.
+  filled: boolean;
 };
 
 // The reader's raw answer. Everything is checked again in Node (`checkOracleView`).
@@ -106,7 +109,10 @@ export type OracleCollected = {
     label: string;
     options: string[];
     maxLength: number | null;
+    filled: boolean;
   }[];
+  // Tile blocks holding saved items (any button but their Add): kept from an earlier application.
+  savedItems: number;
   // Shown answerable controls the reader couldn't place.
   unknown: number;
   // The answer passed the reader's own size budget: the view is refused.
@@ -126,6 +132,10 @@ type OracleElement = {
   querySelectorAll(selector: string): ArrayLike<OracleElement>;
   closest(selector: string): OracleElement | null;
   getClientRects(): ArrayLike<unknown>;
+  // A control's state, read only to see whether the page already answered it.
+  value?: unknown;
+  checked?: unknown;
+  files?: { length: number } | null;
   getBoundingClientRect?(): { left: number; top: number; right: number; bottom: number };
 };
 type OracleDocument = {
@@ -243,6 +253,7 @@ export function collectOracleView(_arg: null, d?: OracleDocument): OracleCollect
     pins: 0,
     blocks: [],
     fields: [],
+    savedItems: 0,
     unknown: 0,
     truncated: false,
   };
@@ -368,6 +379,12 @@ export function collectOracleView(_arg: null, d?: OracleDocument): OracleCollect
           label,
           options: pills.map((b) => words(b)),
           maxLength: null,
+          // A pill the site picked: `aria-checked`, or the recorded `--selected` class.
+          filled: pills.some(
+            (b) =>
+              b.getAttribute("aria-checked") === "true" ||
+              Array.from(b.classList).some((c) => c.endsWith("--selected")),
+          ),
         });
         continue;
       }
@@ -403,6 +420,7 @@ export function collectOracleView(_arg: null, d?: OracleDocument): OracleCollect
           label: words(question),
           options: labels.map((l) => words(l)),
           maxLength: null,
+          filled: radios.some((r) => r.checked === true),
         });
         continue;
       }
@@ -422,6 +440,10 @@ export function collectOracleView(_arg: null, d?: OracleDocument): OracleCollect
           label: labelText,
           options: [],
           maxLength: max,
+          filled:
+            e.checked === true ||
+            (typeof e.value === "string" && e.value !== "") ||
+            (e.files?.length ?? 0) > 0,
         });
       // A hidden native box, clicked on its one shown label.
       if (t === "input" && ty === "checkbox") {
@@ -477,6 +499,15 @@ export function collectOracleView(_arg: null, d?: OracleDocument): OracleCollect
         const kind = Array.from(b.classList).find((c) => c.startsWith("apply-flow-block--"));
         if (kind !== undefined)
           answer.blocks.push(kind.slice("apply-flow-block--".length).slice(0, 100));
+        // A tile block with any button but its Add holds saved items (each tile's Edit and
+        // Delete): what the site kept from an earlier application, never approved in this one.
+        if (
+          kind !== undefined &&
+          /tile-profile-items$|--skill$/.test(kind) &&
+          all(b, "button").some((x) => !(x.getAttribute("data-qa") ?? "").startsWith("add"))
+        ) {
+          answer.savedItems++;
+        }
       }
     }
   }
@@ -489,7 +520,14 @@ export type OracleView =
   | { view: "email" }
   | { view: "code" }
   // A section with its own Next (`last: false`), or the last one, with Submit.
-  | { view: "section"; last: boolean; blocks: OracleBlock[]; fields: OracleField[] };
+  | {
+      view: "section";
+      last: boolean;
+      blocks: OracleBlock[];
+      fields: OracleField[];
+      // Tile blocks holding items the site kept from an earlier application.
+      savedItems: number;
+    };
 export const ORACLE_VIEW_PROBLEMS = [
   "not_oracle",
   "bad_answer",
@@ -546,6 +584,7 @@ export function checkOracleView(value: unknown, pageUrl: string): OracleViewChec
     a.emails,
     a.pins,
     a.unknown,
+    a.savedItems,
   ];
   if (!counts.every(isCount)) return fail("bad_answer");
   const h = a.honeypots;
@@ -595,7 +634,12 @@ export function checkOracleView(value: unknown, pageUrl: string): OracleViewChec
     if (typeof f !== "object" || f === null || !Array.isArray(f.options)) return fail("bad_answer");
     if (!isText(f.block, 100) || !BLOCKS.has(f.block)) return fail("unknown_block");
     if (!isText(f.kind, 20) || !KINDS.has(f.kind)) return fail("field_kind");
-    if (!isText(f.locator, 500) || typeof f.required !== "boolean" || !isText(f.label)) {
+    if (
+      !isText(f.locator, 500) ||
+      typeof f.required !== "boolean" ||
+      typeof f.filled !== "boolean" ||
+      !isText(f.label)
+    ) {
       return fail("bad_answer");
     }
     if (f.maxLength !== null && !(isCount(f.maxLength) && f.maxLength > 0))
@@ -642,6 +686,7 @@ export function checkOracleView(value: unknown, pageUrl: string): OracleViewChec
           : label,
       options: options as string[],
       maxLength: f.maxLength,
+      filled: f.filled,
     });
   }
   return {
@@ -650,5 +695,6 @@ export function checkOracleView(value: unknown, pageUrl: string): OracleViewChec
     last: a.submit === 1,
     blocks: a.blocks as OracleBlock[],
     fields,
+    savedItems: a.savedItems as number,
   };
 }
