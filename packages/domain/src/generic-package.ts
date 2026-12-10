@@ -248,6 +248,80 @@ export function isApplicationShaped(fields: readonly MappedField[]): boolean {
   return contact.has("firstName") && contact.has("lastName") && contact.has("email");
 }
 
+// Oracle Recruiting Cloud (NS-391 slice 4). Its sections are behind an emailed code, and pressing
+// the email step's Next sends that email, so nothing is read before Paul approves: the package is
+// the recorded email step plus the values the sections may take (Paul's decision 1 on #817).
+
+// The email step's one field (`specs/NS-391/recorded-oracle.md`); the gateway's reader names it
+// the same (`ORACLE.emailName`, held equal by a test there).
+export const ORACLE_EMAIL_LOCATOR = "primary-email";
+// The e-signature: a name typed into the last page's `fullName`, which signs the employer's
+// statement. Shown apart in To approve and never in the values list, so nothing else can type it.
+const SIGNATURE_MAX = 200;
+
+export const OraclePart = z
+  .object({
+    // The registry's and vault's key for the employer's site (`oracleTenantOf`).
+    tenantKey: z
+      .string()
+      .max(200)
+      .regex(/^oracle:[a-z0-9]+(?:-[a-z0-9]+)*$/),
+    // The name the e-signature takes, or null when Paul's name can't be given whole.
+    signature: shownText(SIGNATURE_MAX).nullable(),
+  })
+  .strict();
+export type OraclePart = z.infer<typeof OraclePart>;
+
+// The recorded email step as a page: its one required email field, posting to the tenant's own
+// host. Our own label: the step's words are the employer's site's, and nothing is read before
+// approval. The gateway checks the live step with its own reader, not by this page's hash.
+export function oracleEmailPage(tenantHost: string): GenericFormPage {
+  return {
+    actionHost: tenantHost,
+    method: "post",
+    fields: [
+      {
+        locator: ORACLE_EMAIL_LOCATOR,
+        kind: "text",
+        required: true,
+        label: "Email address",
+        options: [],
+        maxLength: null,
+      },
+    ],
+  };
+}
+
+// Why an Oracle package isn't one Northstar may file, as codes; empty when it is. Its first page
+// is exactly the email step taking Paul's email, it has no account part (the code is the sign-in,
+// no password), and its values give his first name, last name and the resume.
+export function oracleShapeProblems(
+  pkg: Pick<GenericApplicationPackage, "firstPage" | "laterPageValues" | "account" | "oracle">,
+): string[] {
+  const problems: string[] = [];
+  if (pkg.oracle === undefined) return ["not_oracle"];
+  if (pkg.account !== undefined) problems.push("account_part");
+  const page = pkg.firstPage.page;
+  const field = page.fields[0];
+  if (
+    page.fields.length !== 1 ||
+    field?.locator !== ORACLE_EMAIL_LOCATOR ||
+    field.kind !== "text"
+  ) {
+    problems.push("email_page");
+  }
+  const mapped = pkg.firstPage.fields;
+  const key = mapped[0]?.key;
+  if (mapped.length !== 1 || key?.source !== "contact" || key.field !== "email") {
+    problems.push("email_map");
+  }
+  const later = new Set(pkg.laterPageValues.map((v) => valueKeyId(v.key)));
+  for (const needed of ["contact:firstName", "contact:lastName", "file:resume"]) {
+    if (!later.has(needed)) problems.push(`missing:${needed}`);
+  }
+  return problems;
+}
+
 export const GenericApplicationPackage = z
   .object({
     packageId: z.uuid(),
@@ -274,9 +348,6 @@ export const GenericApplicationPackage = z
             path: ["fields"],
           });
         }
-        if (!isApplicationShaped(first.fields)) {
-          ctx.addIssue({ code: "custom", message: "not_an_application", path: ["fields"] });
-        }
       }),
     // The only values later pages may use; each key once.
     laterPageValues: z
@@ -288,8 +359,26 @@ export const GenericApplicationPackage = z
     // A site behind an account wall (ADR-0039 item 1, NS-322): the account the run signs in to or
     // creates. Absent for every other site, so a package without one hashes as it always did.
     account: PackageAccount.optional(),
+    // An Oracle Recruiting Cloud site (NS-391 slice 4): its tenant and the e-signature. Absent for
+    // every other site, so a package without one hashes as it always did.
+    oracle: OraclePart.optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((pkg, ctx) => {
+    // An Oracle package's first page is the recorded email step, never an application form by
+    // itself: what makes it one is the list of values its sections may take.
+    const shaped =
+      pkg.oracle === undefined
+        ? isApplicationShaped(pkg.firstPage.fields)
+        : oracleShapeProblems(pkg).length === 0;
+    if (!shaped) {
+      ctx.addIssue({
+        code: "custom",
+        message: "not_an_application",
+        path: ["firstPage", "fields"],
+      });
+    }
+  });
 export type GenericApplicationPackage = z.infer<typeof GenericApplicationPackage>;
 
 export type InvalidGenericPackage = { kind: "InvalidGenericPackage"; fields: string[] };

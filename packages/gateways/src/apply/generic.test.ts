@@ -4,6 +4,8 @@ import {
   type GenericApplicationPackage,
   type GenericFormPage,
   genericPackageSha256,
+  ORACLE_EMAIL_LOCATOR,
+  oracleEmailPage,
 } from "@northstar/domain";
 import { describe, expect, it, vi } from "vitest";
 import { ACCOUNT_STEPS_TIMEOUT_MS, GENERIC_RUN_BUDGET_MS } from "./generic.js";
@@ -387,6 +389,38 @@ describe("the generic path's own guards", () => {
       package: p,
     });
     await expect(refused).rejects.toThrow(new NotApprovedError("AccountStepNotBuilt"));
+    expect([world.submissions, world.generic.fills]).toEqual([[], []]);
+  });
+
+  it("never drives an Oracle site's package before its steps are wired: it would send a code email (NS-391 slice 4)", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    const oracleHost = "acme.fa.us2.oraclecloud.com";
+    const p = pkg({
+      applyUrl: `https://${oracleHost}/hcmUI/CandidateExperience/en/sites/CX_1/job/1001`,
+      firstPage: {
+        page: oracleEmailPage(oracleHost),
+        fields: [
+          {
+            locator: ORACLE_EMAIL_LOCATOR,
+            key: { source: "contact", field: "email" },
+            optionIndex: null,
+            value: "ada@example.com",
+          },
+        ],
+      },
+      laterPageValues: [
+        { key: { source: "contact", field: "firstName" }, value: "Ada", maxUses: 1 },
+        { key: { source: "contact", field: "lastName" }, value: "Example", maxUses: 1 },
+        { key: { source: "file", file: "resume" }, value: "x.pdf", maxUses: 1 },
+      ],
+      oracle: { tenantKey: "oracle:acme", signature: "Ada Example" },
+    });
+    const refused = submitApplication(world.ports, {
+      candidateId,
+      decisionId: world.approveGeneric(p),
+      package: p,
+    });
+    await expect(refused).rejects.toThrow(new NotApprovedError("OracleNotBuilt"));
     expect([world.submissions, world.generic.fills]).toEqual([[], []]);
   });
 

@@ -99,6 +99,10 @@ export async function submitGeneric(
   if (account !== null && accountSteps === null) {
     throw new NotApprovedError("AccountStepNotBuilt");
   }
+  // An Oracle site's package (NS-391 slice 4) is driven only once its own steps are wired (slice
+  // 3d). The general driver would type Paul's email into the email step and press Next, which
+  // makes the site send a real code email. Refused here, before any file is read or claim taken.
+  if (pkg.oracle !== undefined) throw new NotApprovedError("OracleNotBuilt");
 
   // 2. The resume Paul approved, by hash. Its name on the form is made here from his name, never
   // the package's string (the security review's note on slice 5).

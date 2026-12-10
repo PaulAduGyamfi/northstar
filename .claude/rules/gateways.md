@@ -309,6 +309,11 @@ For every gateway (the Apply Gateway now, the others when they land):
   terms notice kept by `recordConsent` before its box is ticked, never the notice's own "Agree",
   the verification window opened before Next (which sends the email), only a code typed, never a
   link opened, and never the email, notice or code in an outcome, span or error.
+  An Oracle package (NS-391 slice 4, the generic package's `oracle` part) is refused by
+  `submitGeneric` right after the Gate (`OracleNotBuilt`), before any file is read or claim taken,
+  until slice 3d drives it: never let the general driver open its email step, whose Next sends a
+  real email. Its e-signature is only the part's `signature`, which the Gate makes from Paul's
+  stored name; never type `fullName` from anything else.
   On `jobs.ashbyhq.com` the general driver fills that page (slice 2b) only through the reader's
   locators, page-wide with exactly one match, `ashbyChoose` and `ashbyValueOf`
   (`browser/ashby-fill.ts`: inside the application container only). It presses a Yes/No button

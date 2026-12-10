@@ -9,6 +9,7 @@ import {
   genericPackageSha256,
   isDisguisedLabel,
   isNegatedQuestion,
+  oracleTenantOf,
   type PackageFacts,
   parseGenericPackage,
   type ValueKey,
@@ -130,6 +131,7 @@ export async function deriveGenericPackage(
       : "package.firstPage.page.actionHost",
     sameContact(inputs.contact, pkg.contact, tag) ? null : "package.contact",
     inputs.resume?.pdfSha256 === pkg.resume.sha256 ? null : "package.resume",
+    ...oracleMismatches(pkg),
   ].filter((f): f is string => f !== null);
   if (mismatched.length > 0) {
     return { ok: false, error: { kind: "InvalidRequest", fields: mismatched } };
@@ -238,6 +240,22 @@ function resolves(
       // The resume's own name: the file uploaded is the stored PDF its SHA-256 names, never a value.
       return value === pkg.resume.fileName;
   }
+}
+
+// An Oracle site's part (NS-391 slice 4), derived again here: its tenant is the one the apply URL
+// names (`oracleTenantOf`), and its e-signature is Paul's own name, his stored first and last name
+// joined (the package's contact was already checked against them), or null when that can't be
+// given whole. Only a name the Gate made itself ever signs the employer's statement.
+function oracleMismatches(pkg: GenericApplicationPackage): string[] {
+  if (pkg.oracle === undefined) return [];
+  const wrong: string[] = [];
+  if (oracleTenantOf(pkg.applyUrl)?.tenantKey !== pkg.oracle.tenantKey) {
+    wrong.push("package.oracle.tenantKey");
+  }
+  if (pkg.oracle.signature !== contactValue(pkg.contact, "fullName")) {
+    wrong.push("package.oracle.signature");
+  }
+  return wrong;
 }
 
 // The apply URL's host is one the job reached as a plain page (a source with no ATS). A host a

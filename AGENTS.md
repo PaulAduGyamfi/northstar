@@ -2454,6 +2454,19 @@ Exists now:
     rethrown as `OracleStepFailed` with its class only (Playwright quotes typed values). The notice
     is read only while its dialog shows it, the same on two reads, and the terms link only when it
     is `href="#"` with no target and the box stays unticked.
+    Since slice 4a an Oracle job's package exists, with no caller yet (4b routes the job to it):
+    nothing on the site is read before approval, since pressing the email step's Next sends a real
+    email. It is a `GenericApplicationPackage` with an optional `oracle` part (`tenantKey` and the
+    e-signature's name; `packages/domain`, `OraclePart`): the first page is the recorded email step
+    (`oracleEmailPage`, `ORACLE_EMAIL_LOCATOR`), and `laterPageValues` hold what the sections may
+    take (`oracleShapeProblems`: first name, last name and the resume at least).
+    `buildOraclePackage` and `prepareOraclePackage` (`packages/pipeline`, `oracle.ts`,
+    `prepare-oracle.ts`) build it from Paul's stored contact, the job's tailored PDF and the settings
+    section 3 may take (work authorization, sponsorship, the NS-397 eligibility answers, and "worked
+    here before" for this job's company only), and file it through `requestGenericPackageApproval`,
+    which makes the tenant (`oracleTenantOf` of the apply URL) and the signature (his stored name)
+    itself. No policy approves it. `submitGeneric` refuses one right after the Gate
+    (`OracleNotBuilt`) until slice 3d drives it.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own

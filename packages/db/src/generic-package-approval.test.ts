@@ -5,6 +5,8 @@ import {
   type GenericFormPage,
   genericPackageSha256,
   type MappedField,
+  ORACLE_EMAIL_LOCATOR,
+  oracleEmailPage,
   PACKAGE_TENANT_KEY_PATTERN,
   type PackageFacts,
   UNDO_WINDOW_MS,
@@ -801,6 +803,106 @@ describe("an Ashby posting and a full name (NS-401)", () => {
       await refusal(genericPkg([FULL, CV])),
       await refusal(genericPkg([{ ...FULL, value: "Someone Else" }, CV])),
     ]).toEqual(["filed", { kind: "InvalidRequest", fields: ["package.firstPage.fields.0"] }]);
+  });
+});
+
+describe("an Oracle site's package (NS-391 slice 4)", () => {
+  const HOST = "acme.fa.us2.oraclecloud.com";
+  const POSTING = `https://${HOST}/hcmUI/CandidateExperience/en/sites/CX_1/job/1001`;
+  const oracleSource = () =>
+    db.insert(jobSource).values({
+      candidateId,
+      jobId,
+      url: POSTING,
+      method: "jsonld",
+      ats: null,
+      atsPostingId: null,
+    });
+  const oraclePkg = (
+    oracle = { tenantKey: "oracle:acme", signature: "Test Person" as string | null },
+  ) =>
+    genericPkg(undefined, {
+      applyUrl: POSTING,
+      firstPage: {
+        page: oracleEmailPage(HOST),
+        fields: [
+          {
+            locator: ORACLE_EMAIL_LOCATOR,
+            key: { source: "contact", field: "email" },
+            optionIndex: null,
+            value: CONTACT.email,
+          },
+        ],
+      },
+      laterPageValues: [
+        { key: { source: "contact", field: "firstName" }, value: "Test", maxUses: 1 },
+        { key: { source: "contact", field: "lastName" }, value: "Person", maxUses: 1 },
+        { key: { source: "file", file: "resume" }, value: "Test-Person-resume.pdf", maxUses: 1 },
+        {
+          key: { source: "setting", field: "work_authorization", qualifier: "United States" },
+          value: "yes",
+          maxUses: 1,
+        },
+      ],
+      oracle,
+    });
+
+  it("files the email step and the sections' values at the job's own Oracle site", async () => {
+    await oracleSource();
+    expect(await refusal(oraclePkg())).toBe("filed");
+  });
+
+  it("refuses a tenant the apply URL doesn't name", async () => {
+    await oracleSource();
+    expect(
+      await refusal(oraclePkg({ tenantKey: "oracle:initech", signature: "Test Person" })),
+    ).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.oracle.tenantKey"],
+    });
+  });
+
+  it("refuses an e-signature that isn't Paul's stored name, or none where his name is whole", async () => {
+    await oracleSource();
+    expect([
+      await refusal(oraclePkg({ tenantKey: "oracle:acme", signature: "Someone Else" })),
+      await refusal(oraclePkg({ tenantKey: "oracle:acme", signature: null })),
+    ]).toEqual([
+      { kind: "InvalidRequest", fields: ["package.oracle.signature"] },
+      { kind: "InvalidRequest", fields: ["package.oracle.signature"] },
+    ]);
+  });
+
+  it("refuses a section value that isn't Paul's stored setting", async () => {
+    await oracleSource();
+    const p = oraclePkg();
+    const later = p.laterPageValues.map((v, i) => (i === 3 ? { ...v, value: "no" } : v));
+    expect(await refusal({ ...p, laterPageValues: later })).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.laterPageValues.3"],
+    });
+  });
+
+  it("waits for Paul under a policy that would approve anything (Paul's decision 4 on #817)", async () => {
+    await oracleSource();
+    await scoreJob(95);
+    await setApprovalPolicies(db, {
+      candidateId,
+      rules: [
+        {
+          name: "anything",
+          kind: "application_package",
+          minFit: 0,
+          allowHighConfidenceAnswers: true,
+          maxFreeTextWords: 1000,
+        },
+      ],
+    });
+    const filed = await request(oraclePkg());
+    expect(filed.ok ? filed.value.outcome : filed.error).toEqual({
+      auto: false,
+      why: [{ rule: "anything", failed: ["adapter", "form_seen_before", "answers_reused"] }],
+    });
   });
 });
 
