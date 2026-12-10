@@ -187,8 +187,9 @@ export const LATER_PAGE_PLAIN_FIELDS = [
 ] as const satisfies readonly (typeof FACTUAL_FIELDS)[number][];
 
 // Whether a later-page key needs Paul's tick (ADR-0034 item 6): a banked answer, or any setting but
-// a plain, unkeyed one. Contact and file keys need none. The Gate refuses a key that needs a tick
-// until ticking exists (slice 3).
+// a plain, unkeyed one. Contact and file keys need none: item 6 names only APPLY-012 and answer
+// keys, so the Gate accepts them on purpose (they go only to the host Paul approved). The producer
+// lists none of them anyway. The Gate refuses a key that needs a tick until ticking exists (slice 3).
 export function laterValueNeedsTick(key: ValueKey): boolean {
   if (key.source === "answer") return true;
   if (key.source !== "setting") return false;

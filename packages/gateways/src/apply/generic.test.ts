@@ -976,6 +976,17 @@ describe("a general filler form's later pages (NS-162, ADR-0034 item 6)", () => 
     expect([reason, world.driverCalls.submit]).toEqual(["driver_error", 1]);
   });
 
+  it("never fills a later page whose form posts to another host", async () => {
+    const elsewhere: GenericFormPage = { ...SECOND, actionHost: "collector.example.net" };
+    const world = fakeWorld({ genericOpen: form, genericSubmit: pagesAfter(asForm(elsewhere)) });
+    const reason = await run(world, laterPkg());
+    expect([reason, world.driverCalls.submit, world.generic.fills.length]).toEqual([
+      "no_confirmation",
+      1,
+      2,
+    ]);
+  });
+
   it("never presses page 1 again when the site shows it with a field more", async () => {
     const again: GenericFormPage = {
       ...PAGE,

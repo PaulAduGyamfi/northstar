@@ -484,6 +484,8 @@ async function driveGeneric(
       if (
         after.kind !== "form" ||
         genericHost(after.url) !== host ||
+        // A later form must post to the apply host too (ADR-0034 item 7), as page 1 must.
+        after.page.actionHost !== host ||
         pressed.has(pageHash(after.page)) ||
         after.page.fields.some((f) => firstLocators.has(f.locator)) ||
         pages >= MAX_GENERIC_PAGES ||
