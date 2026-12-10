@@ -14,9 +14,9 @@ You need, once per computer:
   Docker even though it's installed.
 - **nvm**, the tool that installs Node.js (nvm's own page shows the one command that installs it).
 - **A Claude API key**, from the Anthropic Console (console.anthropic.com). Northstar uses it to
-  read your resume and, if you turn it on, to draft answers. It costs a little each time. To set
-  the most it may spend in a day, remove the `#` in front of `LLM_DAILY_CAP_USD` in `.env.app`
-  and set a dollar amount.
+  read your resume and to draft answers. It costs a little each time. To set the most it may
+  spend in a day, remove the `#` in front of `LLM_DAILY_CAP_USD` in `.env.app` and set a dollar
+  amount. You can start without one: the AI steps stay off until you add it.
 
 Then:
 
@@ -30,74 +30,57 @@ Then:
    pnpm install --frozen-lockfile
    ```
 
-2. Make the two settings files. Copy `.env.example` to `.env`. Then move everything from the
-   line `===== Apps: copy everything below into .env.app =====` downwards into a new file called
-   `.env.app`. Never share or commit these two files.
-
-   Fill in only these for now; every other `change-me` can stay as it is until you need it:
-
-   - In `.env`: make up a database password and put it in both `POSTGRES_PASSWORD` and
-     `DATABASE_MIGRATION_URL` (in place of `change-me`). Choose it now: the database keeps the
-     first one it's given. Make up another for `S3_SECRET_KEY`.
-   - In `.env.app`: make up a second password for Northstar's own database login and put it in
-     `DATABASE_URL`, and put your Claude API key in `ANTHROPIC_API_KEY`.
-
-   In the two lines that start with `postgres://`, a password with any of `# / ? @ %` in it
-   needs those written as `%23 %2F %3F %40 %25`. Simplest: use only letters and numbers.
-
-3. Make your sign-in key:
-
-   ```bash
-   pnpm keys
-   ```
-
-   Do its two steps: keep the sign-in key it prints somewhere safe (a password manager), and put
-   the two lines it shows in `.env.app`.
-
-4. Start Northstar for the first time:
+2. Start Northstar:
 
    ```bash
    pnpm start
    ```
 
-   If it stops with a problem, it says in one sentence what to do. Do that, then run
-   `pnpm start` again.
+   The first time, it sets itself up. It makes the two settings files (`.env` and `.env.app`)
+   with new passwords and keys, and gives Northstar's own database login its password. It also
+   finds Chromium or Chrome if one is installed, for sending applications. Never share or commit
+   those two files. Then:
 
-   The very first time, it stops after "Updating the database…" saying the database didn't
-   accept Northstar's password. That's expected: Northstar's own database login has no password
-   yet. To give it one:
+   - It asks for your Claude API key. Paste it and press Enter (it doesn't show as you type), or
+     just press Enter to skip it for now: it asks again each time you start Northstar until you
+     add one.
+   - It prints your **sign-in key** once. Keep it somewhere safe, such as a password manager:
+     it isn't saved anywhere you can read it again (`pnpm keys` makes a new one).
 
-   ```bash
-   docker compose -f docker-compose.yml exec postgres psql -U northstar northstar
-   ```
+   It never changes a value you already set. If it stops with a problem, it says in one sentence
+   what to do. Do that, then run `pnpm start` again. Keep `.env` once it is made: the database
+   keeps the first password it was given, so a new `.env` can't open the database you already
+   have.
 
-   then type `ALTER ROLE northstar_app LOGIN;`, press Enter, type `\password northstar_app`, and
-   enter the password you put in `DATABASE_URL` (the password itself, not the `%` form). Type
-   `\q` to leave. Then run `pnpm start` again.
+3. Open the link it prints (`http://northstar.localhost:3100`) and sign in with your key. On
+   Activity, choose "Add a passkey" so you can sign in without the key next time.
 
-5. Open the link it prints (`http://northstar.localhost:3100`) and sign in with your key. On Today,
-   choose "Add a passkey" so you can sign in without the key next time.
+   Nothing is sent under your name until you approve it in **To approve**. To keep even approved
+   applications from going out while you look around, open **More** → **Status** and pause
+   **Sending applications** under **Pause or resume**.
 
-6. **Switch off sending before anything else.** Open **More** → **Status** (`/health`). Under
-   **Pause or resume**, choose **Pause** next to **Sending applications**, write why (for example
-   "not ready yet") and choose **Pause** again. Everything starts on,
-   and that one lets an approved application actually be sent. Keep it paused until you've watched
-   a few applications go through **To approve**.
+4. Follow **Get started** on Activity. It asks only for what Northstar can't know, and each step
+   is one tap to the page that does it:
 
-7. Tell Northstar about you. Add your resume in the app first: open Settings, then Your resume
-   (`http://northstar.localhost:3100/settings/resume`), pick the file (PDF, Word or text, up to
-   5 MB) and press Add. Northstar sends your resume's text to Claude to read it, and nowhere else.
+   - **Your resume**: pick the file (PDF, Word or text, up to 5 MB) and press Add. Northstar sends
+     your resume's text to Claude to read it, and nowhere else. It needs your Claude key: if you
+     skipped it, stop Northstar with Ctrl-C and run `pnpm start` again, and it asks.
+   - **Your contact details** and **your postal address**, on one page.
+   - **Two questions every form asks**: whether you can work in the country, and whether you need a
+     visa sponsor.
+   - **What jobs you want**: the job titles and places. Northstar finds companies hiring for them
+     on its own, so you don't have to name any. To watch a company yourself as well, paste the
+     link to its job list under **Settings** → **Companies to watch**.
 
-   Then, still under **More** → **Settings**, add your name, email and phone under **Your contact
-   details**, the jobs you want under **What jobs you want**, the companies whose jobs you want
-   to hear about under **Companies to watch**, and whether you can work in the country and need a
-   visa sponsor under **Answers for application forms**. For a company, paste the link to its job
-   list on Greenhouse, Lever, Ashby, SmartRecruiters, Workable or Workday (for example
-   `https://boards.greenhouse.io/<company>`).
+   Everything else starts on. Get started shows another step only when something needs you, such as
+   a switch you turned off, and says where to fix it.
 
-   `pnpm start` says when something is still to set up. To see what, open a second Ubuntu
-   terminal, `cd ~/projects/northstar` (leave `pnpm start` running in the first one) and run
-   `pnpm beta:check`: each line says where to fix it.
+5. Optional, also in Get started:
+
+   - **Connect Gmail and Calendar**, so Northstar reads replies from companies and spots your
+     interviews on its own. That needs a Google sign-in for reading, made once in Google Cloud:
+     step 5 of "Turning things on" says how.
+   - **Turn on notifications**, so your browser tells you when something needs you.
 
 ## Every day
 
@@ -154,8 +137,8 @@ add the key. Other settings are lines in `.env.app` (remove the `#` at the start
    restart: turned on, it starts within a minute (NS-319). Approved applications (by you, or by
    a rule you set to approve some for you) can now be sent, but only while **Sending
    applications** on the Status page isn't paused. It also needs `WORKER_CHROMIUM_PATH` in
-   `.env.app`, the place Chromium is installed; that one stays in the file, so ask for help with
-   this step. It must be full Chromium, not Playwright's smaller "headless shell": that one sends
+   `.env.app`, the place Chromium is installed. `pnpm start` fills it in when it finds Chromium or
+   Chrome; if it found none, ask for help with this step. It must be full Chromium, not Playwright's smaller "headless shell": that one sends
    on job sites Northstar knows but can't fill forms on other career sites, and the Status page
    says "Needs setting up" while it is named. After you set or change it, stop Northstar with
    Ctrl-C and run `pnpm start` again. (`WORKER_APPLY_BROWSER=off` starts it off
@@ -165,14 +148,16 @@ add the key. Other settings are lines in `.env.app` (remove the `#` at the start
 5. Reading Gmail and Calendar on their own: Northstar checks your inbox every 15 minutes and your
    calendar every hour, so you don't have to run the two steps under "Steps you run yourself". It
    needs its own Google sign-in for reading, set up once: `GOOGLE_READS_OAUTH_CLIENT_ID` and
-   `GOOGLE_READS_OAUTH_CLIENT_SECRET` (a second Google sign-in that can only read), and
-   `VAULT_MASTER_KEY_FILE` (the file with the key that locks saved sign-ins) in `.env.app`. Ask for
-   help with that the first time, then stop Northstar with Ctrl-C and run `pnpm start` again.
+   `GOOGLE_READS_OAUTH_CLIENT_SECRET` (a second Google sign-in that can only read) in `.env.app`.
+   In Google Cloud, enable the Gmail and Calendar APIs, create an OAuth client of type "Desktop
+   app", add yourself as a test user, and paste its ID and secret there. (`pnpm start` already made
+   `VAULT_MASTER_KEY_FILE`, the key that locks saved sign-ins: back up `~/.northstar/vault.key`.)
+   Then stop Northstar with Ctrl-C and run `pnpm start` again.
    Then in Northstar open **Settings**, then **Gmail and Calendar**, and choose **Connect Gmail and
    Calendar**. Google asks once; Northstar can only read, never send or change anything. Sorting
    your email also needs your Claude key in `ANTHROPIC_API_KEY`. To stop it, choose **Disconnect**
    on the same page, or pause **Reading your Gmail and Calendar on its own** on the Status page. If Google stops
-   accepting the sign-in (for example after you change your Google password), Today and
+   accepting the sign-in (for example after you change your Google password), Activity and
    `pnpm beta:check` say "Reconnect Gmail and Calendar": open the same page and connect again.
 6. Planning interview prep on its own: once you confirm an interview, Northstar can plan prep time
    for it every hour and put each plan in **To approve**. It plans only from what it already knows
@@ -269,16 +254,11 @@ line, as `profile growth tracks set` describes) with
 
 ### Turn on notifications
 
-Notifications tell your browser on this computer when something needs you. They need a pair of
-keys you make once:
-
-1. In `.env.example`, under "Web push", find the line that starts with `#   node -e`. Copy it
-   without the `#` and the spaces after it, and run it. It prints two lines.
-2. In `.env.app`, find the three `PUSH_VAPID_` lines. Remove the `#` at the start of each. Replace
-   the first two with the two lines the command printed, and set `PUSH_VAPID_SUBJECT` to `mailto:`
-   followed by your email address. Set all three together: with only some of them, Northstar stops
-   and names the one that's missing.
-3. Restart Northstar, then choose **Turn on notifications** on Today.
+Notifications tell your browser on this computer when something needs you. `pnpm start` makes
+the keys they need the first time, so choose **Turn on notifications** on Activity, and allow them
+when the browser asks. If you set `PUSH_VAPID_PUBLIC_KEY` empty in `.env.app` yourself, they stay
+off: put back a key pair (the line under "Web push" in `.env.example` makes one), then stop
+Northstar with Ctrl-C and run `pnpm start` again.
 
 ## Testing everything
 

@@ -168,6 +168,22 @@ export const ReplyPush = z
   .strict();
 export type ReplyPush = z.infer<typeof ReplyPush>;
 
+// A company confirmed it got one of Paul's applications (#794: "I get a confirmation email from
+// the company oh, thank you for applying … without me even doing anything"): the application's id
+// and whether the confirmation was checked, nothing else, never a company or subject. `checked`:
+// the company's own mail domain vouched for the email and it moved the application to confirmed,
+// so a tap opens the application. Otherwise the email only may confirm it (a proposal Paul decides
+// in the Inbox), so the words say "may" and a tap opens the Inbox.
+export const ConfirmedPush = z
+  .object({
+    v: z.literal(1),
+    kind: z.literal("confirmed"),
+    id: Uuid,
+    checked: z.boolean(),
+  })
+  .strict();
+export type ConfirmedPush = z.infer<typeof ConfirmedPush>;
+
 // The most items one "needs your attention" push may count (NS-374 item 23): the notifier claims
 // at most this many a push.
 export const MAX_ATTENTION_PER_PUSH = 50;
@@ -193,6 +209,7 @@ export const PushPayload = z.discriminatedUnion("kind", [
   FreshJobPush,
   AppliedPush,
   ReplyPush,
+  ConfirmedPush,
   AttentionPush,
 ]);
 export type PushPayload = z.infer<typeof PushPayload>;
@@ -293,6 +310,19 @@ export function pushWords(payload: PushPayload): PushWords {
       tag: `reply:${payload.id}`,
     };
   }
+  if (payload.kind === "confirmed") {
+    return payload.checked
+      ? {
+          title: "Application confirmed",
+          body: "A company wrote to say it got your application. Open it to see where it stands.",
+          tag: `confirmed:${payload.id}`,
+        }
+      : {
+          title: "An email may confirm an application",
+          body: "Check it in the Inbox to say whether it does.",
+          tag: `confirmed:${payload.id}`,
+        };
+  }
   if (payload.kind === "fresh_job") {
     return {
       title: "A fresh job fits you",
@@ -340,6 +370,7 @@ export function pushPath(payload: PushPayload): string {
   if (payload.kind === "approval") return `/approvals?request=${payload.id}`;
   if (payload.kind === "applied") return `/pipeline/${payload.id}`;
   if (payload.kind === "reply") return "/inbox";
+  if (payload.kind === "confirmed") return payload.checked ? `/pipeline/${payload.id}` : "/inbox";
   if (payload.kind === "attention") return "/health";
   return payload.kind === "approvals_waiting" || payload.kind === "quick_items"
     ? "/approvals"

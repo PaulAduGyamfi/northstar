@@ -6,6 +6,7 @@ import {
   type LivePushSubscription,
   listOpenDeadLetters,
   listOpenHandoffs,
+  moveByMail,
   readEventsAfter,
   readLivePushSubscriptions,
   readRepliesToNotify,
@@ -14,6 +15,7 @@ import {
   recordFreshAlert,
   recordMailClassification,
   recordMailLink,
+  recordMailStatusProposal,
   recordNeedsHuman,
   requestApproval,
   resolveHandoff,
@@ -530,6 +532,93 @@ describe("notifyPass: an application sent and a company's reply (NS-374 item 23)
         ["outcome_unknown", `application:${applicationId}`],
         ["outcome_unknown", `mail_classification:${replyId}`],
       ],
+      [],
+    ]);
+  });
+});
+
+// An application Paul sent himself (so it has no "applied" push of its own) that a company's
+// email then confirmed: by itself when the company's own domain vouched for it (`checked`), else
+// a proposal waiting in the Inbox. Its id. Invented Gmail ids only.
+async function confirmedApplication(checked: boolean): Promise<string> {
+  const applicationId = await sentApplication("handoff");
+  const gmailMessageId = `c0ffee${String(nextMessage++)}`;
+  const done = checked
+    ? await moveByMail(db, {
+        candidateId,
+        applicationId,
+        gmailMessageId,
+        kind: "confirmation",
+        from: "submitted",
+        to: "confirmed",
+        by: "system",
+      })
+    : await recordMailStatusProposal(db, {
+        candidateId,
+        applicationId,
+        gmailMessageId,
+        kind: "confirmation",
+        from: "submitted",
+        to: "confirmed",
+        reason: "sender_not_verified",
+      });
+  if (!done.ok) throw new Error("not confirmed");
+  return applicationId;
+}
+
+describe("notifyPass: a company confirming an application (#794)", () => {
+  beforeEach(async () => {
+    // The Gate's clock at the real time: these events are stamped by the database's now().
+    await setGateClock(db, new Date());
+  });
+
+  it("pushes a checked confirmation once, even when the pass runs twice", async () => {
+    const applicationId = await confirmedApplication(true);
+    await subscribe();
+    const { ports: p, sent } = ports();
+    const first = await notifyPass(p, candidateId);
+    const second = await notifyPass(p, candidateId);
+    expect([
+      first.notified,
+      second.notified,
+      sent.map((s) => s.payload),
+      await pushEvents(),
+    ]).toEqual([
+      1,
+      0,
+      [{ v: 1, kind: "confirmed", id: applicationId, checked: true }],
+      ["push.sent"],
+    ]);
+  });
+
+  it("pushes a proposal that an email may confirm an application as unchecked, and only that", async () => {
+    const applicationId = await confirmedApplication(false);
+    await subscribe();
+    const { ports: p, sent } = ports();
+    await notifyPass(p, candidateId);
+    // Not also counted in the "needs your attention" push: one email, one notification.
+    expect(sent.map((s) => s.payload)).toEqual([
+      { v: 1, kind: "confirmed", id: applicationId, checked: false },
+    ]);
+  });
+
+  it("turns a confirmation no browser took into a letter on its application", async () => {
+    const applicationId = await confirmedApplication(true);
+    await subscribe();
+    await notifyPass(ports(new PushError("push service answered 503", 503)).ports, candidateId);
+    expect(await letterSubjects()).toEqual([["not_delivered", `application:${applicationId}`]]);
+  });
+
+  it("reports a confirmation's claim left without a result as outcome_unknown, never re-sent", async () => {
+    const applicationId = await confirmedApplication(true);
+    await subscribe();
+    const { ports: p, sent } = ports();
+    await p.claimConfirmed(candidateId, applicationId);
+    // Twenty minutes later by the Gate's clock: past the 15-minute lease.
+    await setGateClock(db, new Date(Date.now() + 20 * 60_000));
+    await notifyPass(p, candidateId);
+    expect([await letterSubjects(), sent]).toEqual([
+      [["outcome_unknown", `application:${applicationId}`]],
       [],
     ]);
   });

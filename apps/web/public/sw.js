@@ -111,6 +111,20 @@ function isApplied(data) {
   );
 }
 
+// A company confirmed an application (#794, ConfirmedPush in push-payload.ts): a valid id and a
+// true or false `checked`, nothing else, else false.
+function isConfirmed(data) {
+  return (
+    data &&
+    data.v === 1 &&
+    data.kind === "confirmed" &&
+    Object.keys(data).length === 4 &&
+    typeof data.id === "string" &&
+    UUID.test(data.id) &&
+    typeof data.checked === "boolean"
+  );
+}
+
 // What a company's answer was about (REPLY_WORDS in push-payload.ts). Never "rejected".
 const REPLY = {
   interview: "A company wants to talk about an interview.",
@@ -141,6 +155,7 @@ function path(data) {
   if (isApproval(data)) return `/approvals?request=${data.id}`;
   if (isApplied(data)) return `/pipeline/${data.id}`;
   if (isReply(data)) return "/inbox";
+  if (isConfirmed(data)) return data.checked ? `/pipeline/${data.id}` : "/inbox";
   if (isAttention(data)) return "/health";
   return isWaiting(data) || isQuickItems(data) ? "/approvals" : "/";
 }
@@ -243,6 +258,19 @@ function words(data) {
       body: `${REPLY[data.about]} Open the Inbox to read it.`,
       tag: `reply:${data.id}`,
     };
+  }
+  if (isConfirmed(data)) {
+    return data.checked
+      ? {
+          title: "Application confirmed",
+          body: "A company wrote to say it got your application. Open it to see where it stands.",
+          tag: `confirmed:${data.id}`,
+        }
+      : {
+          title: "An email may confirm an application",
+          body: "Check it in the Inbox to say whether it does.",
+          tag: `confirmed:${data.id}`,
+        };
   }
   if (
     data &&

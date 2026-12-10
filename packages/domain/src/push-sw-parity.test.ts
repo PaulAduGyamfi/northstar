@@ -250,6 +250,56 @@ describe("the service worker and the applied and reply pushes (NS-374 item 23)",
   });
 });
 
+describe("the service worker and the confirmed push (#794)", () => {
+  it("matches pushWords and pushPath for a checked and an unchecked confirmation", () => {
+    const sw = serviceWorker();
+    for (const checked of [true, false]) {
+      const p = { v: 1, kind: "confirmed", id: ID, checked } as const;
+      expect([sw.words(p), sw.path(p), sw.actions(p)]).toEqual([
+        pushWords(p),
+        pushPath(p),
+        pushActions(p),
+      ]);
+    }
+  });
+
+  it("opens the application for a checked confirmation and the Inbox for one that may be", () => {
+    expect([
+      pushPath({ v: 1, kind: "confirmed", id: ID, checked: true }),
+      pushPath({ v: 1, kind: "confirmed", id: ID, checked: false }),
+    ]).toEqual([`/pipeline/${ID}`, "/inbox"]);
+  });
+
+  it("says 'may' when the confirmation wasn't checked", () => {
+    expect(pushWords({ v: 1, kind: "confirmed", id: ID, checked: false }).title).toBe(
+      "An email may confirm an application",
+    );
+  });
+
+  it("open Today and show the generic line for a bad confirmed push, never its text", () => {
+    const sw = serviceWorker();
+    for (const data of [
+      { v: 1, kind: "confirmed", id: ID },
+      { v: 1, kind: "confirmed", id: ID, checked: "yes" },
+      { v: 1, kind: "confirmed", id: "../../evil", checked: true },
+      { v: 1, kind: "confirmed", id: ID, checked: true, company: "Acme" },
+      { v: 2, kind: "confirmed", id: ID, checked: true },
+    ]) {
+      expect([sw.words(data), sw.path(data)]).toEqual([GENERIC, "/"]);
+    }
+  });
+
+  it("is refused by the schema without a true or false checked", () => {
+    expect(
+      [
+        { v: 1, kind: "confirmed", id: ID, checked: true },
+        { v: 1, kind: "confirmed", id: ID },
+        { v: 1, kind: "confirmed", id: ID, checked: 1 },
+      ].map((p) => PushPayload.safeParse(p).success),
+    ).toEqual([true, false, false]);
+  });
+});
+
 describe("the service worker and the needs-your-attention push (NS-374 item 23)", () => {
   it("matches pushWords and pushPath for every count, opening Status", () => {
     const sw = serviceWorker();

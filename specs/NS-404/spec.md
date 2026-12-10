@@ -63,7 +63,7 @@ acceptance. This ticket offers him the domains, so one tap ahead of time is all 
 - [ ] Yes adds the domain as `paul`, and the next confirmation from it links with
   `verified_by = company`. No hides it for good. Neither answers a domain that isn't an open
   suggestion.
-- [ ] One migration (0153): the table, its append-only trigger and the app role's grants
+- [ ] One migration (0154): the table, its append-only trigger and the app role's grants
   (`app-role.test.ts`). `db:generate` prints "No schema changes" afterwards.
 
 ## Failure modes
@@ -93,7 +93,7 @@ acceptance. This ticket offers him the domains, so one tap ahead of time is all 
   page on a vanity host proves nothing about mail").
 - Site suggestions are derived at read time, not filed when an application is created, so jobs
   saved before this get them too. They need no hook.
-- A schema change (migration 0153), against the orchestrator's "no migration if you can". The db
+- A schema change (migration 0154), against the orchestrator's "no migration if you can". The db
   rules forbid a company domain in an event or span, so suggestions and Paul's No can't be
   stored as events. One small append-only table holds both.
 

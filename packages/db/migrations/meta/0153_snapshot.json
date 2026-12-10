@@ -1,5 +1,5 @@
 {
-  "id": "48231d66-1123-4c18-aaf3-f00cc492b614",
+  "id": "73f31f15-edd2-4e37-89b6-2c9410729eb0",
   "prevId": "9cb44e81-f9b5-496d-8f90-5854b83d21f0",
   "version": "7",
   "dialect": "postgresql",
@@ -11527,130 +11527,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.company_domain_suggestion": {
-      "name": "company_domain_suggestion",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "position": {
-          "name": "position",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "company_domain_suggestion_position_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "candidate_id": {
-          "name": "candidate_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "company_id": {
-          "name": "company_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "domain": {
-          "name": "domain",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "company_domain_suggestion_candidate_id_candidate_id_fk": {
-          "name": "company_domain_suggestion_candidate_id_candidate_id_fk",
-          "tableFrom": "company_domain_suggestion",
-          "tableTo": "candidate",
-          "columnsFrom": [
-            "candidate_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "company_domain_suggestion_company_same_candidate_fk": {
-          "name": "company_domain_suggestion_company_same_candidate_fk",
-          "tableFrom": "company_domain_suggestion",
-          "tableTo": "company",
-          "columnsFrom": [
-            "company_id",
-            "candidate_id"
-          ],
-          "columnsTo": [
-            "id",
-            "candidate_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "company_domain_suggestion_position_unique": {
-          "name": "company_domain_suggestion_position_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "position"
-          ]
-        },
-        "company_domain_suggestion_once": {
-          "name": "company_domain_suggestion_once",
-          "nullsNotDistinct": false,
-          "columns": [
-            "candidate_id",
-            "company_id",
-            "domain",
-            "kind"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "company_domain_suggestion_domain_shape": {
-          "name": "company_domain_suggestion_domain_shape",
-          "value": "length(\"company_domain_suggestion\".\"domain\") BETWEEN 3 AND 253 AND \"company_domain_suggestion\".\"domain\" ~ '^[a-z0-9]([a-z0-9-]*[a-z0-9])?([.][a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'"
-        },
-        "company_domain_suggestion_kind_valid": {
-          "name": "company_domain_suggestion_kind_valid",
-          "value": "\"company_domain_suggestion\".\"kind\" in ('suggested', 'dismissed')"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.mail_poll_cursor": {
       "name": "mail_poll_cursor",
       "schema": "",
@@ -12829,7 +12705,7 @@
       "checkConstraints": {
         "push_notification_item_key_shape": {
           "name": "push_notification_item_key_shape",
-          "value": "\"push_notification\".\"item_key\" ~ '^(apply_handoff|job_fresh_alert|approval_request|application_submitted|mail_reply|attention_event):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:notify$'"
+          "value": "\"push_notification\".\"item_key\" ~ '^(apply_handoff|job_fresh_alert|approval_request|application_submitted|mail_reply|attention_event|application_confirmed):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:notify$'"
         }
       },
       "isRLSEnabled": false

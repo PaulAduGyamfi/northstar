@@ -24,12 +24,14 @@ const Setup = z
   .object({
     resume: z.boolean(),
     contact: z.boolean(),
+    address: z.boolean(),
     factualAnswers: z.boolean(),
     preferences: z.boolean(),
-    watchedBoard: z.boolean(),
+    companySource: z.boolean(),
     notifications: z.boolean(),
     running: z.boolean(),
     googleWorking: z.boolean(),
+    googleConnected: z.boolean(),
     // What still stops an application from going out (NS-377).
     findingJobs: z.boolean(),
     preparing: z.boolean(),
@@ -37,7 +39,6 @@ const Setup = z
     browserReady: z.boolean(),
     sendingUnpaused: z.boolean(),
     claudeKey: z.boolean(),
-    companyDomains: z.boolean(),
   })
   .strict();
 
@@ -62,19 +63,20 @@ export function setupEndpoints(ports: SetupPorts): AnyEndpoint[] {
         body: {
           resume: facts.resume,
           contact: facts.contact,
+          address: facts.address,
           factualAnswers: facts.factualAnswers,
           preferences: facts.preferences,
-          watchedBoard: facts.watchedBoard,
+          companySource: facts.companySource,
           notifications: facts.notifications,
           running: facts.running,
           googleWorking: facts.googleWorking,
+          googleConnected: facts.googleConnected,
           findingJobs: facts.findingJobs,
           preparing: facts.preparing,
           sending: facts.sending,
           browserReady: facts.browserReady,
           sendingUnpaused: facts.sendingUnpaused,
           claudeKey: ports.claudeKey,
-          companyDomains: facts.companyDomains,
         },
       };
     },

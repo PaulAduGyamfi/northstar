@@ -29,7 +29,8 @@ type Rows<T> = { rows: T[] };
 // What needs Paul, as one rule over `domain_event e`:
 // - stuck work (a dead letter), except a push that didn't arrive (`push.notify`): pushing about a
 //   failed push could loop, and Status already lists it;
-// - an email that may change an application, waiting for his yes or no in the Inbox;
+// - an email that may change an application, waiting for his yes or no in the Inbox (but one that
+//   may confirm it, which has its own push, NS-406);
 // - an application package stopped for him, except "apply on the job site yourself", which he
 //   already sees on the application and which isn't Northstar asking him for anything;
 // - a Google sign-in that broke.
@@ -38,7 +39,8 @@ function attentionRule(candidateId: CandidateId): SQL {
     and e.occurred_at > northstar_gate_now() - make_interval(hours => ${ATTENTION_PUSH_WINDOW_HOURS})
     and (
       (e.type = 'dead_letter.recorded' and coalesce(e.payload ->> 'kind', '') <> 'push.notify')
-      or e.type = 'mail.status_proposed'
+      -- A proposal toward confirmed has its own push (NS-406), so it isn't pushed twice.
+      or (e.type = 'mail.status_proposed' and coalesce(e.payload ->> 'to', '') <> 'confirmed')
       or (e.type = 'package.needs_human' and (e.payload -> 'reasons' -> 'apply_by_hand') is null)
       or e.type = 'google.grant_broken'
     )
