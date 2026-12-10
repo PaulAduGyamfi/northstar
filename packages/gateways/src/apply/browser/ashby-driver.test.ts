@@ -81,7 +81,7 @@ document.querySelector(".ashby-application-form-submit-button").addEventListener
 // A page whose Yes/No buttons show pressed but leave the checkbox the page sends as it was.
 const MISLEADING = SCRIPT.replace("tick.checked = b === yes;", "");
 
-// Ashby's place lookup, stood in for (NS-497): typing into the location box shows a list the box
+// Ashby's place lookup, stood in for (NS-401): typing into the location box shows a list the box
 // names by aria-controls, its first row highlighted as Ashby's is; clicking a row writes its words
 // into the box and closes the list. `rows` are the suggestions; the submit keeps the box's words.
 const lookup = (rows: string[], after = "", on = "click") => `

@@ -597,7 +597,7 @@ async function bankAnswer(
   if (!saved.ok) throw new Error(saved.error.kind);
 }
 
-describe("a lookup box (NS-497)", () => {
+describe("a lookup box (NS-401)", () => {
   const PLACE = "Springfield, Ohio, United States";
   const settings = [{ field: "current_location", qualifier: "", value: PLACE }];
   const box = (label: string) =>

@@ -155,7 +155,7 @@ export const LaterPageValue = z
   .strict();
 export type LaterPageValue = z.infer<typeof LaterPageValue>;
 
-// A lookup box (NS-497): a combobox with no fixed options, whose suggestions the site looks up as
+// A lookup box (NS-401): a combobox with no fixed options, whose suggestions the site looks up as
 // you type (Ashby's location box). It takes only Paul's stored location as text, never an option
 // index: the driver types it and clicks the one suggestion equal to it.
 export const LOOKUP_KEY = {

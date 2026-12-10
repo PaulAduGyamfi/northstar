@@ -1,4 +1,4 @@
-# NS-497: fill a location question from Paul's stored location, then route Ashby jobs
+# NS-401: fill a location question from Paul's stored location, then route Ashby jobs
 
 Status: in progress (slice 1: the location answer and the driver's lookup step)
 Requirements: APPLY-002, APPLY-003, ANS-001

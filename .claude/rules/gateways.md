@@ -300,7 +300,7 @@ For every gateway (the Apply Gateway now, the others when they land):
   locators, page-wide with exactly one match, `ashbyChoose` and `ashbyValueOf`
   (`browser/ashby-fill.ts`: inside the application container only). It presses a Yes/No button
   only when it isn't pressed yet and reads `aria-pressed` back, and presses only Ashby's one
-  submit button. The location box (NS-497) takes only the approved `current_location` text: type
+  submit button. The location box (NS-401) takes only the approved `current_location` text: type
   it, then click the one suggestion in the list its `aria-controls` names whose shown words equal
   it (spacing and case aside, `ashbyPickPlace`), and read the box back before submit. Never match
   by containment, take the highlighted row, press Enter or pick a suggestion by place. That host also needs `adapter:ashby` on

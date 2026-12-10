@@ -35,7 +35,7 @@ export function ashbyValueOf(arg: { locator: string }, d?: AshbyDoc): GenericVal
   if (apps.length !== 1 || !app) return { count: -1, text: null, chosen: [] };
   let found: AshbyNode[];
   if (arg.locator.startsWith("path:")) {
-    // The location box (NS-497) has no name or id: its entry's field path names it, and the one
+    // The location box (NS-401) has no name or id: its entry's field path names it, and the one
     // combobox input in that entry is the control.
     const path = arg.locator.slice("path:".length);
     const entries = all(doc, "[data-field-path]").filter(
@@ -145,7 +145,7 @@ export function sameWords(a: string, b: string): boolean {
   return norm(a) === norm(b);
 }
 
-// The location box's one exact suggestion (NS-497): `wait` while the list the box names has no
+// The location box's one exact suggestion (NS-401): `wait` while the list the box names has no
 // option yet; `match` with the list's id and the row's place among its options when exactly one
 // option's shown words equal `value` (spacing and case aside, never containment); else why not:
 // `none`, `several`, or `bad` (the box or its list isn't one plain element where the approved page
@@ -205,7 +205,7 @@ export function ashbyPickPlace(
   return { state: "match", listId, index: options.indexOf(pick) };
 }
 
-// Whether the place took (NS-497): the box still holds the place's words and its list has closed,
+// Whether the place took (NS-401): the box still holds the place's words and its list has closed,
 // as it does once a suggestion is chosen. The typed words alone leave the list open, so they
 // never pass for a pick.
 export function ashbyPlaceSettled(

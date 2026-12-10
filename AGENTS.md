@@ -1933,7 +1933,7 @@ Exists now:
   answers a Yes/No by pressing its button and a fieldset through `ashbyChoose`, reads every value
   back with `ashbyValueOf` (`src/apply/browser/ashby-fill.ts`: only inside the application
   container, never the survey; a Yes/No by which button is `aria-pressed`), and presses Ashby's
-  one submit button (`ashby-application-form-submit-button`). Since NS-497 it also fills the
+  one submit button (`ashby-application-form-submit-button`). Since NS-401 it also fills the
   location box: a combobox with no options (`isLookupBox`, `packages/domain`) takes only Paul's
   `current_location` setting, as text with no option (`LOOKUP_KEY`, held by `mapProblems` and
   `checkFieldMap`; "Location" and "Current location" are now that question's wordings), and the

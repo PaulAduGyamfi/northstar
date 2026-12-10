@@ -442,7 +442,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     return now.chosen.length === 1 && now.chosen[0] === fill.optionIndex;
   }
 
-  // Ashby's location box (NS-497): type the approved place, wait for the site's own suggestions,
+  // Ashby's location box (NS-401): type the approved place, wait for the site's own suggestions,
   // and click the one whose words equal it. Nothing else is clicked or pressed: never Enter, never
   // the first or highlighted suggestion. A place the list doesn't offer as written is Paul's.
   async function choosePlace(value: string): Promise<void> {

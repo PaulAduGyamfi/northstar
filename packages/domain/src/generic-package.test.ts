@@ -252,7 +252,7 @@ describe("mapProblems", () => {
   });
 });
 
-// A lookup box (NS-497): a combobox with no fixed options, like Ashby's location box.
+// A lookup box (NS-401): a combobox with no fixed options, like Ashby's location box.
 const lookupPage: GenericFormPage = {
   actionHost: "jobs.ashbyhq.com",
   method: "post",

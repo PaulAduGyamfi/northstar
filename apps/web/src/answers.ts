@@ -73,7 +73,7 @@ export const OTHER_QUESTIONS: FieldInfo[] = [
     field: "current_location",
     question: "Where do you live now?",
     input: "text",
-    // Some job sites (Ashby, NS-497) only take a place their own list offers, word for word.
+    // Some job sites (Ashby, NS-401) only take a place their own list offers, word for word.
     hint: "Write it the way job sites list places, such as: Springfield, Ohio, United States.",
   }),
   info({
