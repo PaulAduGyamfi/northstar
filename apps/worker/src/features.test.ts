@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { answerDraftsOn, applyBrowserOn, discoverySeedOn, jobPipelineSetting } from "./features.js";
+import {
+  answerDraftsOn,
+  applyBrowserOn,
+  coverLettersOn,
+  discoverySeedOn,
+  jobPipelineSetting,
+} from "./features.js";
 
 // The job pipeline's setting in effect for one pass (NS-319, ADR-0035).
 
@@ -110,5 +116,23 @@ describe("discoverySeedOn", () => {
 
   it("turns on from Paul's stored setting while the environment says off", () => {
     expect(discoverySeedOn({ discovery_seed: "on" }, { discovery_seed: "off" })).toBe(true);
+  });
+});
+
+describe("coverLettersOn", () => {
+  // NS-390: on by default like the other AI steps; Paul's stored value wins, then the file's.
+  it("is on with nothing stored and nothing in the settings file", () => {
+    expect(coverLettersOn({}, {})).toBe(true);
+  });
+
+  it("is off when the settings file turns it off and nothing is stored", () => {
+    expect(coverLettersOn({}, { cover_letters: "off" })).toBe(false);
+  });
+
+  it("follows Paul's stored setting over the settings file", () => {
+    expect([
+      coverLettersOn({ cover_letters: "off" }, { cover_letters: "on" }),
+      coverLettersOn({ cover_letters: "on" }, { cover_letters: "off" }),
+    ]).toEqual([false, true]);
   });
 });

@@ -25,7 +25,7 @@ describe("feature settings (NS-319)", () => {
   it("defaults every switch to on", () => {
     const switches = FEATURE_KEYS.filter((key) => FEATURE_SPECS[key].kind === "switch");
     expect(switches.filter((key) => FEATURE_SPECS[key].default !== true)).toEqual([]);
-    expect(switches.length).toBe(9);
+    expect(switches.length).toBe(10);
   });
 
   it("defaults discovery_seed to on, as Paul chose on #794 and #803", () => {

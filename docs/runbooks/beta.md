@@ -290,8 +290,9 @@ to tick and where to look when something stops.
   and only when its own list shows the same words. Answer the Yes or No questions too, such as
   "Are you 18 or older?". A form that asks one you left empty stops for you.
 - **Your cover letter** (optional). It is sent only where a form asks for one. Without one,
-  Northstar can write a letter where a form requires it, but only with `WORKER_COVER_LETTERS=on`
-  in the settings file and a Claude key (at most 3 a day).
+  Northstar writes a letter where a form requires it, when a Claude key is set (at most 3 a
+  day). It is on from the start; turn off **Write cover letters** in "What Northstar does for
+  you" to stop it.
 - **What jobs you want** and **Companies to watch**, so Northstar finds jobs to score.
 - **Gmail and Calendar** (optional). Step 5 of "Turning things on" says how.
 

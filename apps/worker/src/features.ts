@@ -62,3 +62,15 @@ export function discoverySeedOn(
 export function boardPollOn(stored: StoredFeatures, envText: WorkerConfig["featureEnv"]): boolean {
   return effectiveFeature("board_poll", stored.board_poll, envText.board_poll).value === true;
 }
+
+// Drafting cover letters in effect now (NS-390): Paul's stored `cover_letters` wins, else
+// WORKER_COVER_LETTERS, else on (like the other AI steps, NS-398). Read each time a package stops,
+// so no restart is needed; nothing is drafted without a Claude key whatever it says.
+export function coverLettersOn(
+  stored: StoredFeatures,
+  envText: WorkerConfig["featureEnv"],
+): boolean {
+  return (
+    effectiveFeature("cover_letters", stored.cover_letters, envText.cover_letters).value === true
+  );
+}

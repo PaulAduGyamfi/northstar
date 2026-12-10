@@ -86,12 +86,14 @@ export async function readApi<T>(
 // `agent:verification-extract` since NS-194: it stops a job site's sign-up email, with its codes,
 // going to Claude when the email holds several, and it is on by default. `agent:resume-tailor`
 // since NS-187: the model rewords tailored resumes by default, and Paul may pause it first.
+// `agent:cover-letter` since NS-390: it stops Claude drafting cover letters, on by default.
 const FIXED = [
   "auto_apply",
   "push",
   "agent:mail-status",
   "agent:verification-extract",
   "agent:resume-tailor",
+  "agent:cover-letter",
 ];
 
 // A copy of packages/domain's `NOT_BUILT_SWITCHES` (NS-313: this app doesn't depend on that

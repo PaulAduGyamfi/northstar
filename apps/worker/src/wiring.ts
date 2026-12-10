@@ -239,6 +239,7 @@ import {
   answerDraftsOn,
   applyBrowserOn,
   boardPollOn,
+  coverLettersOn,
   discoverySeedOn,
   jobPipelineSetting,
 } from "./features.js";
@@ -280,13 +281,7 @@ export function workerActivities(
     Partial<
       Pick<
         WorkerConfig,
-        | "draftingLlm"
-        | "boardPoll"
-        | "featureEnv"
-        | "googleReads"
-        | "embedding"
-        | "prep"
-        | "coverLetters"
+        "draftingLlm" | "boardPoll" | "featureEnv" | "googleReads" | "embedding" | "prep"
       >
     >,
   launch: typeof launchFormDriver = launchFormDriver,
@@ -333,7 +328,6 @@ export function workerActivities(
           config.featureEnv ?? {},
           {},
           config.chromiumPath,
-          config.coverLetters ?? false,
         ),
       ),
       // Its starter (slice 3): registered always, and does nothing while the job pipeline is off
@@ -742,8 +736,6 @@ export function pipelinePorts(
   } = {},
   // WORKER_CHROMIUM_PATH: without a browser the general filler can't read a page (NS-316 slice 8b).
   chromiumPath: string | null = null,
-  // WORKER_COVER_LETTERS (NS-390 slice 3): off, no cover letter is drafted.
-  coverLetters = false,
 ): PipelinePorts {
   // The model's rewording of a tailored resume (NS-187 slice 2), on whenever there is a Claude
   // key: behind the `agent:resume-tailor` switch (Paul pauses it on Status), the breaker, the
@@ -753,11 +745,10 @@ export function pipelinePorts(
     seams.rules ?? ((candidateId: CandidateId) => readApprovalPolicies(db, candidateId));
   // Without a Claude key nothing is drafted; banking still runs, so approved ones are used.
   const step = seams.step ?? (drafting === null ? null : answerDraftPorts(db, drafting));
-  // Cover letters only while on and with a Claude key: off, no letter is ever paid for.
+  // Cover letters only with a Claude key; whether to draft one is Paul's `cover_letters` setting,
+  // read each time (draftLetter), so off never pays for a letter.
   const letterStep =
-    coverLetters && drafting !== null
-      ? (seams.letterStep ?? coverLetterStepPorts(db, drafting))
-      : null;
+    drafting !== null ? (seams.letterStep ?? coverLetterStepPorts(db, drafting)) : null;
   // The model's pick for a required question code left new (NS-374 item 10), only with a Claude
   // key: confirmQuestion through a drafting gateway, behind `agent:question-confirm`, the
   // `anthropic` breaker and the spend cap. A pick still counts as new for the Gate, so Paul
@@ -893,6 +884,12 @@ export function pipelinePorts(
       try {
         return await spanned("pipeline.cover_letter", async (span) => {
           span.setAttribute("northstar.application_id", applicationId);
+          // The setting in effect each time (NS-390): off, nothing is read or drafted. Read inside
+          // the span, so a failed read marks it like any other failure and never counts as on.
+          if (!coverLettersOn(await readFeatureSettings(db, candidateId), featureEnv)) {
+            span.setAttribute("northstar.cover_letter.outcome", "off");
+            return "none";
+          }
           const report = await runCoverLetterDraft(letterStep, { candidateId, applicationId });
           span.setAttributes(coverLetterSpanAttributes(report));
           return report.kind === "drafted" ? "drafted" : "none";
