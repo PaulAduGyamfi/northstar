@@ -274,6 +274,57 @@ keys you make once:
    and names the one that's missing.
 3. Restart Northstar, then choose **Turn on notifications** on Today.
 
+## Testing everything
+
+Use this for your first full test. It says what to fill in, what each kind of job site does, what
+to tick and where to look when something stops.
+
+**Fill these in first.** All are under **Settings**:
+
+- **Your resume.** Northstar tailors it for each job.
+- **Your contact details.** Your name, email and phone. The same page has **Your postal address**;
+  fill it in now, since some job sites' forms ask for it.
+- **Answers for application forms.** Your right to work and whether you need sponsorship (the
+  "Get started" list asks for both). Fill in **Where do you live now?** the way job sites list
+  places, such as "Springfield, Ohio, United States". Ashby's location box takes only that answer,
+  and only when its own list shows the same words. Answer the Yes or No questions too, such as
+  "Are you 18 or older?". A form that asks one you left empty stops for you.
+- **Your cover letter** (optional). It is sent only where a form asks for one.
+- **What jobs you want** and **Companies to watch**, so Northstar finds jobs to score.
+- **Gmail and Calendar** (optional). Step 5 of "Turning things on" says how.
+
+**What each kind of job site does:**
+
+- **Greenhouse:** Northstar fills the form and sends it after your OK, and it knows the page that
+  says it was received.
+- **Ashby:** the same. It picks your place from the site's own list and knows Ashby's "Your
+  application was successfully submitted" page.
+- **Other career sites** (a company's own page): Northstar fills the first page, and later pages
+  with what you allowed. It can't yet tell whether the site took it, so after sending it shows
+  under **Finish it yourself** for you to check it went through.
+- **Google careers and Deloitte:** these need your own sign-in, so you apply yourself. The
+  application page has the tailored resume to download and **Fill the form with the extension**.
+  Sign in to the site, then paste the code into the extension on that tab; it fills the boxes it
+  knows and never presses a button. When you're done, choose **I applied**.
+- **Workday:** not ready yet. Its sign-up pages haven't been recorded, so Northstar doesn't
+  prepare these, and preparing one yourself stops before anything opens.
+- **Oracle:** not ready yet. Its steps are built but not joined up to sending, so apply yourself.
+- **Lever, SmartRecruiters and Workable:** Northstar can't prepare these yet and leaves them out.
+
+**What to tick in To approve.** Open **Show the resume** and **Show the answers** before you approve.
+An application to a company's own career site is approved on its own card. Its answers may list
+saved answers to sensitive questions with a box beside each. Tick only the ones you're happy for a
+later page to get, then choose **Add the ticked answers**. It waits for your OK again.
+
+**Where stops show:**
+
+- **Finish it yourself** on Activity: an application that needs your hands (a CAPTCHA, a sign-in,
+  a question nobody answered, or a send to check). Its page shows **What the browser saw**. Where
+  the form may have gone out, check before you send it again.
+- **Needs your attention** on the Status page: work that gave up after several tries. "When
+  something gets stuck" below says what to do.
+- The rest of the Status page: anything paused, broken or still to set up.
+
 ## When something gets stuck
 
 The Status page (**More** → **Status**) shows a **Needs your attention** list: things Northstar

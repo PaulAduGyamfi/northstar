@@ -114,6 +114,41 @@ describe("mapPackage", () => {
     ]);
   });
 
+  it("plans each file Paul added into its own upload field (#794 item 11)", () => {
+    const form = [
+      ...FORMS.greenhouse,
+      { name: "question_7", type: "file" as const, required: true },
+    ];
+    const pkg = makePackage("greenhouse", {
+      extraFiles: [
+        { field: "question_7", file: { fileName: "Ada-Example-file-1.pdf", sha256: sha(COVER) } },
+      ],
+    });
+    const result = mapPackage(greenhouse, form, pkg);
+    expect(result.ok && result.value.files).toEqual([
+      { field: "resume", kind: "resume" },
+      { field: "question_7", kind: "extra", index: 0 },
+    ]);
+  });
+
+  it("refuses an added file for a field the form doesn't show as an upload, or one the adapter fills", () => {
+    const extra = (field: string) =>
+      makePackage("greenhouse", {
+        extraFiles: [{ field, file: { fileName: "Ada-Example-file-1.pdf", sha256: sha(COVER) } }],
+      });
+    expect(
+      ["question_404", "question_1002", "resume", "email"].map((field) => {
+        const r = mapPackage(greenhouse, FORMS.greenhouse, extra(field));
+        return r.ok ? "planned" : r.error;
+      }),
+    ).toEqual([
+      { kind: "form_changed", fields: ["question_404"] },
+      { kind: "form_changed", fields: ["question_1002"] },
+      { kind: "form_changed", fields: ["resume"] },
+      { kind: "form_changed", fields: ["email"] },
+    ]);
+  });
+
   it("fills SmartRecruiters' standard fields and its phone only when given (NS-173)", () => {
     const sr = adapterFor("smartrecruiters");
     const pkg = makePackage("smartrecruiters", {

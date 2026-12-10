@@ -129,8 +129,29 @@ describe("GET /profile/thesis", () => {
           { id: MENTOR, text: "Mentored four new engineers" },
         ],
         current: { text: GOOD, atomIds: [LATENCY] },
+        headline: { status: "ready", text: GOOD },
       },
     ]);
+  });
+
+  it("gives no headline before a thesis is saved", async () => {
+    expect(JSON.parse((await get("/profile/thesis")).body).headline).toBeNull();
+  });
+
+  it("marks the headline stale, without its words, once a cited line left the resume", async () => {
+    current = { version: 1, text: GOOD, atomIds: [OTHER], approvedAt: new Date(0) };
+    const body = (await get("/profile/thesis")).body;
+    expect(JSON.parse(body).headline).toEqual({ status: "stale" });
+    expect(body.split(GOOD).length).toBe(2);
+  });
+
+  it("marks the headline stale once its number lost its backing", async () => {
+    current = { version: 1, text: GOOD, atomIds: [LATENCY], approvedAt: new Date(0) };
+    profile = {
+      ...PROFILE,
+      atoms: [{ id: LATENCY, roleId: null, quote: "Cut payment latency for 2 million users" }],
+    };
+    expect(JSON.parse((await get("/profile/thesis")).body).headline).toEqual({ status: "stale" });
   });
 
   it("says when there is no resume to cite", async () => {
@@ -139,6 +160,7 @@ describe("GET /profile/thesis", () => {
       hasResume: false,
       lines: [],
       current: null,
+      headline: null,
     });
   });
 

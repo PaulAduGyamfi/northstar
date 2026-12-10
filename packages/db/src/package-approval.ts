@@ -14,6 +14,7 @@ import {
 } from "@northstar/domain";
 import { and, eq, inArray } from "drizzle-orm";
 import { bankAnswer } from "./answer-schema.js";
+import { extraFileFields } from "./application-file-write.js";
 import { applicationPackage } from "./application-package-schema.js";
 import { approvalDecision } from "./approval-schema.js";
 import {
@@ -23,7 +24,7 @@ import {
 } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { readApplicationTag } from "./mail-link-write.js";
-import { readPackageInputs } from "./package-read.js";
+import { type PackageInputs, readPackageInputs } from "./package-read.js";
 
 // The Gate's entry point for an application package (NS-213 slice 1, APR-004, ADR-0002): it
 // derives the package's policy facts from stored records instead of trusting its producer, so a
@@ -148,6 +149,9 @@ export async function derivePackage(
     pkg.coverLetter === null || pkg.coverLetter.sha256 === inputs.coverLetterSha256
       ? null
       : "package.coverLetter",
+    // Each extra file only for an upload field of this job's stored form, and only the file Paul
+    // added for that field on this application (#794 item 11): never one the producer chose.
+    extraFilesMatch(pkg, inputs) ? null : "package.extraFiles",
   ].filter((f): f is string => f !== null);
   if (mismatched.length > 0) {
     return { ok: false, error: { kind: "InvalidRequest", fields: mismatched } };
@@ -214,6 +218,8 @@ export async function derivePackage(
   const answers: PackageFacts["answers"] = [];
   // A cover letter is Paul's own file but never counts as reuse: it is new for every policy.
   if (pkg.coverLetter !== null) answers.push({ source: "new", freeTextWords: 0 });
+  // So is each extra file Paul added (#794 item 11).
+  for (const _ of pkg.extraFiles ?? []) answers.push({ source: "new", freeTextWords: 0 });
   for (const [fieldName, value] of Object.entries(pkg.fields)) {
     const claim = claims.get(fieldName);
     answers.push({
@@ -298,5 +304,21 @@ function wellFormed(claim: BankClaim): boolean {
     claim.version >= 1 &&
     (claim.variant === "long" || claim.variant === "short") &&
     (claim.source === "bank_exact" || claim.source === "bank_high_confidence")
+  );
+}
+
+// Every extra file names an upload field of the package's own stored form (not the resume's or
+// cover letter's, and not a field the package also fills with text) and is exactly the file Paul
+// added for that field on this application.
+function extraFilesMatch(pkg: ApplicationPackage, inputs: PackageInputs): boolean {
+  const files = pkg.extraFiles ?? [];
+  if (files.length === 0) return true;
+  const form = inputs.form?.ats === pkg.ats ? inputs.form : null;
+  const allowed = new Set(extraFileFields(form?.questions ?? []).map((f) => f.fieldName));
+  return files.every(
+    (f) =>
+      allowed.has(f.field) &&
+      !Object.hasOwn(pkg.fields, f.field) &&
+      inputs.extraFiles.get(f.field)?.sha256 === f.file.sha256,
   );
 }

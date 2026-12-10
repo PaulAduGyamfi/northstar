@@ -9,6 +9,7 @@ import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import { ThesisBody } from "../../../src/thesis-settings";
 import styles from "../profile-settings.module.css";
+import { HeadlineCard } from "./headline-card";
 import { ThesisForm } from "./thesis-form";
 
 // Asked for on every request: it needs Paul's session, and a save must show at once.
@@ -54,6 +55,11 @@ export default async function ThesisSettingsPage() {
           <div className={`card ${styles.panel} ${styles.thesis}`}>
             {/* Keyed on the resume's lines, so a refresh after a re-import starts the form afresh. */}
             <ThesisForm key={thesis.body.lines.map((l) => l.id).join(",")} view={thesis.body} />
+          </div>
+        ) : null}
+        {thesis.kind === "ok" && thesis.body.hasResume && thesis.body.headline !== null ? (
+          <div className={`card ${styles.panel}`}>
+            <HeadlineCard headline={thesis.body.headline} />
           </div>
         ) : null}
       </div>

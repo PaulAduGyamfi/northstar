@@ -335,6 +335,11 @@ export {
   thesisEvidence,
   thesisProblems,
 } from "./thesis-draft.js";
+export {
+  HEADLINE_MAX_CHARS,
+  type HeadlineResult,
+  thesisHeadline,
+} from "./thesis-headline.js";
 export { normalize, type ProvenanceFailure, validateProvenance } from "./validate.js";
 export {
   AVOID_AFTER,
