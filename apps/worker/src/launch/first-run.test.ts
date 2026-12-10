@@ -218,7 +218,7 @@ describe("prepareSettings on a later run (#794)", () => {
 
   it("changes nothing in a .env.app with every value set", async () => {
     const apps =
-      "DATABASE_URL=postgres://northstar_app:mine@127.0.0.1:5432/northstar\nNORTHSTAR_SIGNIN_KEY_SHA256=abc\nVAULT_MASTER_KEY_FILE=/keys/vault.key\nANTHROPIC_API_KEY=change-me\nPUSH_VAPID_PUBLIC_KEY=pub\n# PUSH_VAPID_PRIVATE_KEY=change-me\n";
+      "DATABASE_URL=postgres://northstar_app:mine@127.0.0.1:5432/northstar\nNORTHSTAR_SIGNIN_KEY_SHA256=abc\nVAULT_MASTER_KEY_FILE=/keys/vault.key\nANTHROPIC_API_KEY=sk-ant-mine-0123456789abcdef\nPUSH_VAPID_PUBLIC_KEY=pub\n# PUSH_VAPID_PRIVATE_KEY=change-me\n";
     const s = memorySettings({ ".env.example": EXAMPLE, ".env": FILLED_OWNER, ".env.app": apps });
     const result = await prepareSettings(s.ports);
     expect([s.store[".env.app"], s.asked.length, s.vaultKeys.length, result.signinKeyMade]).toEqual(
@@ -226,18 +226,41 @@ describe("prepareSettings on a later run (#794)", () => {
     );
   });
 
-  it("fills only the placeholders left in an existing .env.app, asking nothing", async () => {
-    const apps =
-      "ANTHROPIC_API_KEY=change-me\nNORTHSTAR_SIGNIN_KEY_SHA256=change-me\nNORTHSTAR_API_PORT=9999\n";
+  it("fills only the placeholders left in an existing .env.app", async () => {
+    const apps = "NORTHSTAR_SIGNIN_KEY_SHA256=change-me\nNORTHSTAR_API_PORT=9999\n";
     const s = memorySettings({ ".env.example": EXAMPLE, ".env": FILLED_OWNER, ".env.app": apps });
     await prepareSettings(s.ports);
     const out = s.store[".env.app"] ?? "";
     expect([
       activeValue(out, "NORTHSTAR_SIGNIN_KEY_SHA256")?.length,
       activeValue(out, "NORTHSTAR_API_PORT"),
-      activeValue(out, "ANTHROPIC_API_KEY"),
-      s.asked.length,
-    ]).toEqual([64, "9999", "change-me", 0]);
+    ]).toEqual([64, "9999"]);
+  });
+
+  it("asks for the Claude key again on a later start while it is still missing, and saves it", async () => {
+    const s = memorySettings(
+      {
+        ".env.example": EXAMPLE,
+        ".env": FILLED_OWNER,
+        ".env.app": "ANTHROPIC_API_KEY=change-me\n",
+      },
+      { answer: KEY },
+    );
+    await prepareSettings(s.ports);
+    expect([s.asked.length, activeValue(s.store[".env.app"] ?? "", "ANTHROPIC_API_KEY")]).toEqual([
+      1,
+      KEY,
+    ]);
+  });
+
+  it("never asks for a Claude key that is set", async () => {
+    const s = memorySettings({
+      ".env.example": EXAMPLE,
+      ".env": FILLED_OWNER,
+      ".env.app": `ANTHROPIC_API_KEY=${KEY}\n`,
+    });
+    await prepareSettings(s.ports);
+    expect(s.asked.length).toBe(0);
   });
 
   it("keeps a vault key file that already exists", async () => {
@@ -281,6 +304,23 @@ describe("the line fillers (#794)", () => {
       fillLine("# A=change-me\n", "A", "x"),
       fillLine("AB=change-me\n", "A", "x"),
     ]).toEqual(["A=x\n", "A=mine\n", "# A=change-me\n", "AB=change-me\n"]);
+  });
+
+  it("writes a value holding a dollar sign as it is, never as a replacement pattern", () => {
+    expect(fillLine("A=change-me\nB=2\n", "A", "x$'y")).toBe("A=x$'y\nB=2\n");
+  });
+
+  it("never names a vault key file whose path holds a dollar sign or a space", async () => {
+    for (const path of ["/home/a$'b/.northstar/vault.key", "/home/a b/vault.key"]) {
+      const s = memorySettings({
+        ".env.example": EXAMPLE,
+        ".env": "",
+        ".env.app": "VAULT_MASTER_KEY_FILE=change-me\n",
+      });
+      s.ports.vaultKeyFile = async () => path;
+      await prepareSettings(s.ports);
+      expect(activeValue(s.store[".env.app"] ?? "", "VAULT_MASTER_KEY_FILE")).toBe("change-me");
+    }
   });
 
   it("fills only a link's placeholder password", () => {
@@ -338,6 +378,10 @@ describe("appLoginCommand (#794)", () => {
     expect(
       appLoginCommand("POSTGRES_USER=x; drop\n", apps("postgres://northstar_app:x@h/d"), SALT),
     ).toBe(null);
+  });
+
+  it("does nothing for a password outside printable ASCII, which its verifier couldn't match", () => {
+    expect(appLoginCommand(OWNER, apps("postgres://northstar_app:p%C3%A9@h/d"), SALT)).toBe(null);
   });
 
   it("reads a percent-encoded password as the password itself", () => {

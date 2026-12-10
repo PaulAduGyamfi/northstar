@@ -7,7 +7,7 @@ import { isHeadlessShell } from "../browser-path.js";
 // - `.env.app` from its "Apps" part, with a database login password, a sign-in key (printed
 //   once; only its SHA-256 is kept), a vault master key file, a push key pair, the path of a
 //   full Chromium already installed, and the Claude key Paul pastes once (or skips);
-// - after the database updates, the app's database login (`ensureAppLogin`).
+// - after the database updates, the app's database login (`appLoginCommand`).
 // It never replaces a value: it fills only a line still holding the placeholder `change-me`, and a
 // file that exists is never made again. No secret is printed but the sign-in key, once, and none
 // is logged. Plain code over ports, so tests use a temp folder and fixed random bytes.
@@ -20,7 +20,9 @@ export const VAPID_SUBJECT = "https://github.com/PaulAduGyamfi/northstar";
 const VAPID_NAMES = ["PUSH_VAPID_PUBLIC_KEY", "PUSH_VAPID_PRIVATE_KEY", "PUSH_VAPID_SUBJECT"];
 // What a Claude key may hold: one line of these characters, so it can't add a setting.
 const CLAUDE_KEY = /^[A-Za-z0-9_-]{20,300}$/;
-// The app's database login, the one `ensureAppLogin` gives a password.
+// A path written into the settings: absolute, with no space, `#`, `$` or quote.
+const SAFE_PATH = /^\/[A-Za-z0-9._/+@:-]+$/;
+// The app's database login, the one `appLoginCommand` gives a password.
 export const APP_ROLE = "northstar_app";
 
 export type SettingsFile = ".env" | ".env.app" | ".env.example";
@@ -45,10 +47,10 @@ export type FirstRunPorts = {
 export const FIRST_RUN_WORDS = {
   made: "Made your settings files (.env and .env.app). Keep them private.",
   askClaude:
-    "Paste your Claude API key and press Enter. It won't show as you type.\nTo skip it, just press Enter: Northstar's AI steps stay off until you add one to .env.app.",
+    "Paste your Claude API key and press Enter. It won't show as you type.\nTo skip it, just press Enter: Northstar's AI steps stay off, and it asks again next time.",
   claudeSaved: "Saved your Claude key in .env.app.",
   claudeSkipped:
-    "No Claude key, so Northstar's AI steps are off. To add one later, put it in ANTHROPIC_API_KEY in .env.app, then run: pnpm start",
+    "No Claude key, so Northstar's AI steps are off. To add one, stop Northstar with Ctrl-C and run pnpm start again: it will ask.",
   claudeBad:
     "That doesn't look like a Claude key, so it wasn't saved. Put it in ANTHROPIC_API_KEY in .env.app, then run: pnpm start",
   signinKey: (key: string) =>
@@ -82,7 +84,7 @@ export async function prepareSettings(ports: FirstRunPorts): Promise<FirstRunRes
   let made = false;
   if (owner === null) made = (await ports.create(".env", fillOwner(parts.owner, ports))) || made;
   const created = apps === null;
-  const filled = await fillApps(created ? parts.apps : apps, created, ports);
+  const filled = await fillApps(created ? parts.apps : apps, ports);
   if (created) {
     if (!(await ports.create(".env.app", filled.text))) return { signinKeyMade: false };
     made = true;
@@ -113,7 +115,6 @@ function fillOwner(text: string, ports: FirstRunPorts): string {
 
 async function fillApps(
   text: string,
-  created: boolean,
   ports: FirstRunPorts,
 ): Promise<{ text: string; signinKey: string | null }> {
   let out = fillUrlPassword(text, "DATABASE_URL", ports.random(24).toString("hex"));
@@ -124,13 +125,14 @@ async function fillApps(
   }
   if (activeValue(out, "VAULT_MASTER_KEY_FILE") === PLACEHOLDER) {
     const path = await ports.vaultKeyFile(`${ports.random(32).toString("base64")}\n`);
-    // A path that would end the line or start a comment is never written.
-    if (/^[^\s#]+$/.test(path)) out = fillLine(out, "VAULT_MASTER_KEY_FILE", path);
+    // A path that would end the line, start a comment or be read as a setting is never written.
+    if (SAFE_PATH.test(path)) out = fillLine(out, "VAULT_MASTER_KEY_FILE", path);
   }
   out = fillVapid(out, ports);
   out = await fillBrowser(out, ports);
-  // Asked only on the very first run, so a skip is never asked again.
-  if (created && activeValue(out, "ANTHROPIC_API_KEY") === PLACEHOLDER) {
+  // Asked on every start while it is missing, so the app can say "start it again; it will ask".
+  // A skip is one Enter.
+  if (activeValue(out, "ANTHROPIC_API_KEY") === PLACEHOLDER) {
     out = await askClaudeKey(out, ports);
   }
   return { text: out, signinKey };
@@ -161,7 +163,7 @@ function fillVapid(text: string, ports: FirstRunPorts): string {
   if (pair === null) return text;
   const values = [pair.publicKey, pair.privateKey, VAPID_SUBJECT];
   return VAPID_NAMES.reduce(
-    (out, name, i) => out.replace(commented(name), `${name}=${values[i]}`),
+    (out, name, i) => out.replace(commented(name), () => `${name}=${values[i]}`),
     text,
   );
 }
@@ -173,8 +175,8 @@ async function fillBrowser(text: string, ports: FirstRunPorts): Promise<string> 
   const commented = /^# WORKER_CHROMIUM_PATH=.*$/m;
   if (activeValue(text, "WORKER_CHROMIUM_PATH") !== null || !commented.test(text)) return text;
   const path = await ports.findBrowser();
-  if (path === null || isHeadlessShell(path) || !/^\/[^\s#]+$/.test(path)) return text;
-  return text.replace(commented, `WORKER_CHROMIUM_PATH=${path}`);
+  if (path === null || isHeadlessShell(path) || !SAFE_PATH.test(path)) return text;
+  return text.replace(commented, () => `WORKER_CHROMIUM_PATH=${path}`);
 }
 
 // A P-256 pair from 32 random bytes, in the forms the worker's `loadVapidConfig` reads; null for
@@ -200,7 +202,8 @@ export function activeValue(text: string, name: string): string | null {
 
 // Fills `NAME=change-me`; any other value is kept.
 export function fillLine(text: string, name: string, value: string): string {
-  return text.replace(new RegExp(`^${name}=${PLACEHOLDER}[ \\t]*$`, "m"), `${name}=${value}`);
+  // A function, so a `$` in the value is never read as a replacement pattern.
+  return text.replace(new RegExp(`^${name}=${PLACEHOLDER}[ \\t]*$`, "m"), () => `${name}=${value}`);
 }
 
 // Fills the password in `NAME=postgres://user:change-me@…`; any other password is kept.
@@ -238,7 +241,8 @@ export function appLoginCommand(
   } catch {
     return null;
   }
-  if (password === "" || password === PLACEHOLDER) return null;
+  // Printable ASCII only: the verifier skips SASLprep, which leaves only those as they are.
+  if (password === "" || password === PLACEHOLDER || !/^[\x21-\x7e]+$/.test(password)) return null;
   const user = activeValue(owner, "POSTGRES_USER") ?? "northstar";
   const db = activeValue(owner, "POSTGRES_DB") ?? "northstar";
   const plain = /^[a-z_][a-z0-9_]{0,62}$/;

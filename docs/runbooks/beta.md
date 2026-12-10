@@ -41,8 +41,9 @@ Then:
    finds Chromium or Chrome if one is installed, for sending applications. Never share or commit
    those two files. Then:
 
-   - It asks once for your Claude API key. Paste it and press Enter (it doesn't show as you
-     type), or just press Enter to skip it for now.
+   - It asks for your Claude API key. Paste it and press Enter (it doesn't show as you type), or
+     just press Enter to skip it for now: it asks again each time you start Northstar until you
+     add one.
    - It prints your **sign-in key** once. Keep it somewhere safe, such as a password manager:
      it isn't saved anywhere you can read it again (`pnpm keys` makes a new one).
 

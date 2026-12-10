@@ -14,7 +14,8 @@ shouldn't be anything for me to do besides login and test it out".
   and `VAULT_MASTER_KEY_FILE` (`~/.northstar/vault.key`, kept if it exists).
 - While no active line sets them: the `PUSH_VAPID_*` pair and `WORKER_CHROMIUM_PATH` (an installed
   full Chromium or Chrome; never the headless shell; nothing downloaded).
-- The Claude key, asked once with hidden input when `.env.app` was just made; Enter skips it.
+- The Claude key, asked with hidden input on every start while it is still the placeholder
+  (agent 3's in-app checklist says "start it again; it will ask"); Enter skips it.
 - After the database updates: `northstar_app` gets LOGIN and a SCRAM verifier of `DATABASE_URL`'s
   password, through `docker compose -f docker-compose.yml exec -T postgres psql` on stdin, only
   while it can't log in.

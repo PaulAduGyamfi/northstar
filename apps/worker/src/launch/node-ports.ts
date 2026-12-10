@@ -10,8 +10,9 @@ import { lineSplitter } from "./output.js";
 import type { Child, Command, Exit, LaunchPorts, RunResult } from "./run.js";
 
 // The launcher's ports on real child processes (NS-295 slice 2). `env` is the launcher's own
-// environment, handed in by bin.ts (the only file that reads process.env); the launcher loads no
-// settings file, so it holds no secret, and each child loads its own.
+// environment, handed in by bin.ts (the only file that reads process.env). The launcher loads no
+// settings file into it, so no child gets a secret from the launcher: each loads its own. The
+// first run's settings ports (#794, below) write and read those files, never passing them on.
 
 // How long one "is the app answering yet?" request may take, and the pause between them.
 const PROBE_MS = 2_000;
@@ -173,13 +174,25 @@ export function askHidden(prompt: string): Promise<string | null> {
   process.stdout.write(prompt);
   return new Promise((resolve) => {
     let typed = "";
+    let done = false;
+    // The terminal always gets its echo back, even when the launcher ends while asking.
+    const restore = () => {
+      if (input.isTTY) input.setRawMode(false);
+    };
     const finish = (answer: string) => {
+      if (done) return;
+      done = true;
       input.off("data", onData);
-      input.setRawMode(false);
+      input.off("end", skip);
+      input.off("error", skip);
+      process.off("exit", restore);
+      restore();
       input.pause();
       process.stdout.write("\n");
       resolve(answer);
     };
+    // The input ended or failed: nothing more can be typed, so it is a skip.
+    const skip = () => finish("");
     const onData = (chunk: Buffer) => {
       for (const char of chunk.toString("utf8")) {
         if (char === "\r" || char === "\n") return finish(typed);
@@ -188,6 +201,9 @@ export function askHidden(prompt: string): Promise<string | null> {
         else if (char >= " ") typed += char;
       }
     };
+    process.once("exit", restore);
+    input.once("end", skip);
+    input.once("error", skip);
     input.setRawMode(true);
     input.resume();
     input.on("data", onData);
