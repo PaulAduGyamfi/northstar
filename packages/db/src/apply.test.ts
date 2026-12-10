@@ -622,6 +622,8 @@ describe("only submissions that pressed count toward pacing (NS-389)", () => {
     expect(next.ok ? next.value : next.error.kind).toBe("DailyCapReached");
   });
 
+  // 25 full approve, claim, press and end rounds: about 6 s on a busy CI runner, past the 5 s
+  // default, so this one test gets 30 s, as run-read.test.ts does for its heavy tests.
   it("still holds the cap at 25 pressed tries by default", async () => {
     for (let i = 0; i < 25; i++) {
       await setClock(after(i * 2 * 60_000));
@@ -634,7 +636,7 @@ describe("only submissions that pressed count toward pacing (NS-389)", () => {
     await setClock(after(60 * 60_000));
     const next = await claimSubmission(db, await claimInput());
     expect(next.ok ? next.value : next.error.kind).toBe("DailyCapReached");
-  });
+  }, 30_000);
 
   it("still refuses a second submission on an ATS while one is in progress, pressed or not", async () => {
     await claimOk(await claimInput());
