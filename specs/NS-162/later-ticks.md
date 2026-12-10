@@ -51,7 +51,17 @@ the API. The To approve checkboxes are slice 3b.
 - [x] `tickableLaterValues` offers each stored setting that needs a tick with its question, never a plain one or a key already used or listed; a ticked value maps exactly on a later page.
 - [x] The API lists, ticks (matched again on the server) and refuses without a session.
 
+## Slice 3b: the To approve checkboxes
+- `readGenericTickContext` also says whether the request still waits (the Gate's own queue rule,
+  `listPendingApprovals`); the tickable GET answers an empty list when it doesn't, so a decided or
+  edited request offers nothing to tick.
+- To approve's "Show the answers" on a general filler package lists the tickable answers as
+  checkboxes (`LaterTicks`): the question, then "Your answer: …". "Add the ticked answers" sends
+  the ticked ids only; a saved tick follows the new request, like a package edit. Nothing shows
+  when there is nothing to tick or the list can't be read.
+- [x] The tick context says the request waits until Paul's tick withdraws it.
+- [x] The web words: each answer's label, the ids-only body, the list's shape and each result.
+
 ## Out of scope
-- The To approve checkboxes (slice 3b).
 - Ticking banked answers.
 - Confirmation recognition (#76).

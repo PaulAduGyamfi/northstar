@@ -1,0 +1,127 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { editedRequestId } from "../../src/approvals";
+import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
+import {
+  TICK_BUTTON,
+  TICK_INTRO,
+  TICK_NONE,
+  TickableBody,
+  type TickableItem,
+  tickBody,
+  tickLabel,
+  tickResultWords,
+} from "../../src/generic-package";
+import { REACH_FAILED } from "../../src/plain-words";
+
+// Paul's ticks for an any-career-site application's later pages (NS-162 slice 3, ADR-0034 item 6):
+// his saved answers to sensitive questions, offered as checkboxes under "Show the answers". Read
+// only while the request waits (the API offers nothing otherwise), and shown only when there is
+// something to tick. Adding them files an edit: the request is replaced by one that waits for his
+// OK, so ticking never sends anything.
+export function LaterTicks({
+  requestId,
+  onEdited,
+}: {
+  requestId: string;
+  onEdited: (newId: string, words: string) => void;
+}) {
+  const router = useRouter();
+  const [items, setItems] = useState<TickableItem[] | null>(null);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try {
+        const res = await apiFetch(
+          `/api/approvals/generic-package/tickable?requestId=${encodeURIComponent(requestId)}`,
+        );
+        const parsed = res.ok ? TickableBody.safeParse(await res.json()) : null;
+        // A failed read offers nothing: the application still goes as Paul sees it above.
+        if (live) setItems(parsed?.success ? parsed.data.tickable : []);
+      } catch {
+        if (live) setItems([]);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [requestId]);
+
+  async function add() {
+    if (ticked.size === 0) {
+      setError(TICK_NONE);
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await apiFetch("/api/approvals/tick-later", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: tickBody(requestId, [...ticked]),
+      });
+      const answer: unknown = await res.json().catch(() => null);
+      const code =
+        answer !== null && typeof answer === "object" && "error" in answer
+          ? answer.error
+          : undefined;
+      const words = tickResultWords(res.status, code);
+      const newId = res.ok ? editedRequestId(answer) : null;
+      if (newId !== null) {
+        onEdited(newId, words);
+        router.refresh();
+        return;
+      }
+      setError(words);
+      if (code === "not_pending") router.refresh();
+    } catch (e) {
+      setError(isTimeout(e) ? TIMED_OUT_MESSAGE : REACH_FAILED);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (items === null || items.length === 0) return null;
+  return (
+    <div>
+      {TICK_INTRO.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+      {items.map((item) => (
+        // One per line: a checkbox's label is an inline row of its own.
+        <div key={item.id}>
+          <label>
+            <input
+              type="checkbox"
+              checked={ticked.has(item.id)}
+              disabled={saving}
+              onChange={(e) => {
+                const next = new Set(ticked);
+                if (e.target.checked) next.add(item.id);
+                else next.delete(item.id);
+                setTicked(next);
+              }}
+            />
+            <span className="pre-wrap">{tickLabel(item)}</span>
+          </label>
+        </div>
+      ))}
+      <div className="preview-actions">
+        <button type="button" className="secondary" disabled={saving} onClick={() => void add()}>
+          {TICK_BUTTON}
+        </button>
+      </div>
+      {error !== null && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

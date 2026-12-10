@@ -32,7 +32,7 @@ import {
   readGenericPackageView,
 } from "./generic-package-read.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
-import { tickGenericLaterValues } from "./generic-package-tick.js";
+import { readGenericTickContext, tickGenericLaterValues } from "./generic-package-tick.js";
 import { assignTag } from "./mail-link-write.js";
 import { readPackageInputs } from "./package-read.js";
 import { readPackageResume } from "./package-resume-read.js";
@@ -1246,6 +1246,14 @@ describe("tickGenericLaterValues (NS-162 slice 3, ADR-0034 item 6)", () => {
       [ticked.value.requestId],
       [{ source: "contact", field: "email" }, SPONSORSHIP.key],
     ]);
+  });
+
+  it("says the tick context's request waits until Paul's tick withdraws it", async () => {
+    const requestId = await filed();
+    const before = await readGenericTickContext(db, candidateId, requestId);
+    await tickGenericLaterValues(db, { candidateId, requestId, values: [SPONSORSHIP] });
+    const after = await readGenericTickContext(db, candidateId, requestId);
+    expect([before?.pending, after?.pending]).toEqual([true, false]);
   });
 
   it("answers a repeat with the same edited request", async () => {

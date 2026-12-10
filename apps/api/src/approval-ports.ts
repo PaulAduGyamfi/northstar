@@ -104,14 +104,16 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
     coverLetters: async (requestIds) =>
       packagesWithCoverLetter(db, await candidateId(), requestIds),
     tickableLater: async (requestId) => {
-      const tickable = await tickableFor(requestId);
-      return (
-        tickable?.map((t) => ({
-          id: valueKeyId(t.value.key),
-          question: t.question,
-          value: t.value.value,
-        })) ?? null
-      );
+      const context = await readGenericTickContext(db, await candidateId(), requestId);
+      if (context === null) return null;
+      // A request that no longer waits can't be edited, so nothing is offered to tick on it.
+      if (!context.pending) return [];
+      const tickable = tickableOf(context);
+      return tickable.map((t) => ({
+        id: valueKeyId(t.value.key),
+        question: t.question,
+        value: t.value.value,
+      }));
     },
     // The ids Paul ticked are matched again against what may be ticked now: a value is never the
     // browser's, and an id no longer offered refuses the whole tick.
@@ -130,9 +132,15 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
 
   async function tickableFor(requestId: string) {
     const context = await readGenericTickContext(db, await candidateId(), requestId);
-    if (context === null) return null;
-    return tickableLaterValues(context.settings, context.firstPage, context.laterPageValues);
+    return context === null ? null : tickableOf(context);
   }
+}
+
+// What may be ticked on a stored generic package now, from Paul's settings read now.
+function tickableOf(
+  context: NonNullable<Awaited<ReturnType<typeof readGenericTickContext>>>,
+): TickableValue[] {
+  return tickableLaterValues(context.settings, context.firstPage, context.laterPageValues);
 }
 
 // The values behind the ids Paul ticked, matched against what may be ticked now: a value is never

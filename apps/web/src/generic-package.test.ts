@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { fillWords, GenericPackageBody, genericLines, siteLines } from "./generic-package";
+import {
+  fillWords,
+  GenericPackageBody,
+  genericLines,
+  siteLines,
+  TickableBody,
+  tickBody,
+  tickLabel,
+  tickResultWords,
+} from "./generic-package";
 
 // A synthetic any-career-site application as the API answers it.
 const body: GenericPackageBody = {
@@ -94,5 +103,48 @@ describe("GenericPackageBody", () => {
       laterPages: [],
     };
     expect(GenericPackageBody.safeParse(withValue).success).toBe(false);
+  });
+});
+
+describe("later-page ticks (NS-162 slice 3)", () => {
+  const ITEM = {
+    id: "setting:needs_sponsorship:",
+    question: "Will you now or in the future require visa sponsorship?",
+    value: "No",
+  };
+
+  it("words a tickable answer as the question, then Paul's own answer", () => {
+    expect(tickLabel(ITEM)).toBe(
+      "Will you now or in the future require visa sponsorship? Your answer: No",
+    );
+  });
+
+  it("sends the ticked ids only, never a value", () => {
+    expect(JSON.parse(tickBody("r-1", [ITEM.id]))).toEqual({ requestId: "r-1", ids: [ITEM.id] });
+  });
+
+  it("reads the API's list and refuses one without ids", () => {
+    expect([
+      TickableBody.safeParse({ tickable: [ITEM] }).success,
+      TickableBody.safeParse({ tickable: [{ ...ITEM, id: "" }] }).success,
+    ]).toEqual([true, false]);
+  });
+
+  it("words each answer to a tick", () => {
+    expect([
+      tickResultWords(200, undefined),
+      tickResultWords(409, "not_pending"),
+      tickResultWords(404, "not_found"),
+      tickResultWords(400, "invalid_body"),
+      tickResultWords(401, undefined),
+      tickResultWords(503, undefined),
+    ]).toEqual([
+      "Added. The application is waiting for your OK again.",
+      "That application isn't waiting any more, so nothing changed.",
+      "That application is gone. Reload the page.",
+      "Your saved answers changed. Show the answers again and tick them again.",
+      "You've been signed out. Sign in again to add answers.",
+      "That didn't save. Try again.",
+    ]);
   });
 });
