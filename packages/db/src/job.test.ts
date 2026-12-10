@@ -316,6 +316,45 @@ describe("reads", () => {
     ]);
   });
 
+  it("readDedupeCandidates groups every source under its own job, merged ones included", async () => {
+    const { jobId: first } = await saveIngestedJob(db, {
+      candidateId,
+      fields,
+      source,
+      mergeInto: null,
+    });
+    const other = { ...source, url: "https://boards.example.com/globex/jobs/2", atsPostingId: "2" };
+    const { jobId: second } = await saveIngestedJob(db, {
+      candidateId,
+      fields: { ...fields, title: "Data Engineer" },
+      source: other,
+      mergeInto: null,
+    });
+    const copy = {
+      ...source,
+      url: "https://jobs.example.org/globex/backend",
+      ats: null,
+      atsPostingId: null,
+    };
+    await saveIngestedJob(db, { candidateId, fields, source: copy, mergeInto: first });
+    const read = await readDedupeCandidates(db, candidateId);
+    expect(read.find((j) => j.jobId === first)?.sources.map((s) => s.url)).toEqual([
+      source.url,
+      copy.url,
+    ]);
+    expect(read.find((j) => j.jobId === second)?.sources.map((s) => s.url)).toEqual([other.url]);
+  });
+
+  it("readDedupeCandidates leaves out the description of a job first seen over 90 days ago", async () => {
+    const { jobId } = await saveIngestedJob(db, { candidateId, fields, source, mergeInto: null });
+    const later = new Date(Date.now() + 91 * 86_400_000);
+    const [old] = await readDedupeCandidates(db, candidateId, later);
+    // Its link and ATS id still match, so it is never saved twice; only the content rule skips it.
+    expect(old).toMatchObject({ jobId, description: null, sources: [{ url: source.url }] });
+    const [recent] = await readDedupeCandidates(db, candidateId);
+    expect(recent?.description).toBe("Build payment APIs.");
+  });
+
   it("listJobs puts the newest posting first", async () => {
     await saveIngestedJob(db, { candidateId, fields, source, mergeInto: null });
     const newer = { ...source, url: "https://boards.example.com/globex/jobs/2", atsPostingId: "2" };

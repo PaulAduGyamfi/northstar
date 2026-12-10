@@ -170,6 +170,56 @@ describe("pollDue", () => {
     });
   });
 
+  it("one pass over several boards reads the stored jobs once", async () => {
+    const w = world(
+      {
+        [GH]: { body: { jobs: [ghJob(1)] } },
+        [LEVER]: { body: [] },
+      },
+      [watch({}), watch({ id: "w-initech", ats: "lever", board: "initech" })],
+    );
+    let reads = 0;
+    const read = w.deps.store.candidates;
+    w.deps.store.candidates = async () => {
+      reads++;
+      return read();
+    };
+    await pollDue(w.deps, T0);
+    expect(reads).toBe(1);
+  });
+
+  it("a posting a later board lists is not saved again when an earlier board saved it that pass", async () => {
+    // Two watches of one board: the second reads the same postings the first just saved.
+    const w = world({ [GH]: { body: { jobs: [ghJob(1), ghJob(2)] } } }, [
+      watch({}),
+      watch({ id: "w-globex-again" }),
+    ]);
+    const summary = await pollDue(w.deps, T0);
+    expect(summary.added).toBe(2);
+    expect(w.jobs).toHaveLength(2);
+  });
+
+  it("a stored-jobs read that fails fails that board and is tried again for the next", async () => {
+    const w = world(
+      {
+        [GH]: { body: { jobs: [ghJob(1)] } },
+        [LEVER]: { body: [] },
+      },
+      [watch({}), watch({ id: "w-initech", ats: "lever", board: "initech" })],
+    );
+    let reads = 0;
+    const read = w.deps.store.candidates;
+    w.deps.store.candidates = async () => {
+      reads++;
+      if (reads === 1) throw new Error("database down");
+      return read();
+    };
+    const summary = await pollDue(w.deps, T0);
+    expect(reads).toBe(2);
+    expect(w.recorded.map((r) => r.result.outcome)).toEqual(["failed", "ok"]);
+    expect(summary.failed).toBe(1);
+  });
+
   it("polling the same board twice adds nothing the second time", async () => {
     const w = world({ [GH]: { body: { jobs: [ghJob(1), ghJob(2)] } } }, [watch({})]);
     await pollDue(w.deps, T0);

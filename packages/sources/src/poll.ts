@@ -140,6 +140,17 @@ async function pollHeld(deps: PollDeps, now: Date, holder: string): Promise<Pass
   ];
   const summary: PassSummary = { boards: due.length, added: 0, failed: 0, quarantined: 0 };
   if (found.length > FOUND_POLLS_PER_PASS) summary.deferred = found.length - FOUND_POLLS_PER_PASS;
+  // The stored jobs dedupe compares against (NS-426): read once a pass, when the first board
+  // answers, and kept current as the pass saves, so a posting on a later board is compared with
+  // one an earlier board saved. A read that fails is tried again for the next board.
+  let stored: Promise<DedupeCandidate[]> | null = null;
+  const existing = () => {
+    stored ??= deps.store.candidates().catch((error: unknown) => {
+      stored = null;
+      throw error;
+    });
+    return stored;
+  };
   // Read once a pass, and only when a found board is due.
   let prefs: PreferenceValues | null | undefined;
   const preferences = async () => {
@@ -175,7 +186,15 @@ async function pollHeld(deps: PollDeps, now: Date, holder: string): Promise<Pass
     // Renewed before each posting's details read too (NS-374 item 30): a board with many new
     // postings can take longer than the lease, and a lost lease stops the board where it is.
     const renew = () => deps.store.lease.take(holder);
-    const { result, gone, leaseLost } = await pollBoard(deps, watch, admission, now, keep, renew);
+    const { result, gone, leaseLost } = await pollBoard(
+      deps,
+      watch,
+      admission,
+      now,
+      existing,
+      keep,
+      renew,
+    );
     const next = nextState(watch, result.outcome === "ok", now, result.seen === 0, gone);
     await deps.store.record(watch, now, result, next);
     summary.added += result.added;
@@ -283,6 +302,8 @@ function pollBoard(
   watch: Watch,
   admission: { dependency: string; probeToken: string | null },
   now: Date,
+  // The pass's stored jobs, read once a pass (NS-426); this board's saves are added to them.
+  candidates: () => Promise<DedupeCandidate[]>,
   // For a found board: which postings to save; the rest are never stored (NS-330).
   keep: ((x: Extraction) => boolean) | null = null,
   // Claims the pass's lease again; false once another pass holds it.
@@ -362,8 +383,13 @@ function pollBoard(
           }
           await report({ ok: true });
           seen = postings.length;
-          const existing = await deps.store.candidates();
-          const known = new Known(existing);
+          const existing = await candidates();
+          // Built once a pass with the stored jobs, then kept current by this pass's saves.
+          let known = knownOf.get(existing);
+          if (!known) {
+            known = new Known(existing);
+            knownOf.set(existing, known);
+          }
           let tried = 0;
           // Off once one details read fails: the board's other new postings this pass are saved
           // without one, so a broken details answer costs one try and never stops jobs being saved.
@@ -417,6 +443,9 @@ function pollBoard(
       },
     );
 }
+
+// One index per pass's stored jobs (NS-426): every board of the pass shares it.
+const knownOf = new WeakMap<DedupeCandidate[], Known>();
 
 // The links and ATS ids already stored, for a constant-time "seen before?" per posting.
 class Known {
