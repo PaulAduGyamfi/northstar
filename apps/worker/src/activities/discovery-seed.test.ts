@@ -25,6 +25,7 @@ const DONE: SeedResult = {
     skipped: 1,
     patternsStopped: 0,
     capped: false,
+    pausedMidRun: false,
   },
 };
 

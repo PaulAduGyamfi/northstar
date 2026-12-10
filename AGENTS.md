@@ -1562,6 +1562,10 @@ Exists now:
   switch on by default; off, the pass reads nothing, and a paused `source:discovery` is an `off`
   pass on Status. It answers counts and a status code only, heartbeats, runs one pass at a time
   per candidate, and a pass failing its 3 attempts is a `jobs.discover` dead letter (one per run).
+  `seedBoards` now asks `source:discovery` and its caller's optional `stillOn` (the worker binds
+  Paul's setting) before each board, so a pause stops a run under way (`pausedMidRun`, the rest
+  left for a later run). A `DISCOVERY_SEED` other than `on` or `off` stops the worker at start,
+  since a typo would otherwise read as on.
   Migration 0142 adds the key to `feature_setting` and the loop to `worker_loop_pass`.
   Since slice 3 `pollDue` reads Paul's due boards first, then at most `FOUND_POLLS_PER_PASS` (5; a pass a
   minute, so at most 300 an hour)

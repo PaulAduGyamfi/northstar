@@ -1053,6 +1053,9 @@ export function discoverySeedPorts(
         sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
         known: () => readKnownBoards(db, candidateId),
         preferences: () => readPreferences(db, candidateId),
+        // Paul's setting asked again before each board, so turning it off stops a run under way.
+        stillOn: async () =>
+          discoverySeedOn(await readFeatureSettings(db, candidateId), featureEnv),
         // Crawled boards are ATS boards only (never the HN thread or a feed).
         add: async (b) =>
           b.ats === "hn_hiring" || b.ats === "feed"

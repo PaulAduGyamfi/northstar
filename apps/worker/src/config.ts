@@ -172,6 +172,19 @@ function boardPoll(
     : { alerts: null, alertProblem: alerts.setting };
 }
 
+// The feature settings' starting values, with DISCOVERY_SEED checked first (NS-382): it is the one
+// switch on by default, so a mistyped value (`false`, `0`) would read as on. A bad value stops the
+// worker at start, naming it, as WORKER_BOARD_POLL does.
+function discoverySeedChecked(
+  env: Record<string, string | undefined>,
+): Partial<Record<FeatureKey, string>> {
+  const value = raw(env, "DISCOVERY_SEED");
+  if (value !== undefined && value !== "on" && value !== "off") {
+    throw new Error("DISCOVERY_SEED: on or off");
+  }
+  return featureEnvText(env);
+}
+
 export type DraftingLlm = { llm: LlmConfig; budget: LlmBudget };
 
 // The key and caps for drafting: always when the file turns drafting on (a missing key stops the
@@ -281,7 +294,7 @@ export function loadWorkerConfig(
     answerDrafts: drafts,
     draftingLlm: draftingLlm(env, drafts),
     boardPoll: boardPoll(env, machineZone),
-    featureEnv: featureEnvText(env),
+    featureEnv: discoverySeedChecked(env),
     googleReads: googleReads(env),
     embedding: embeddingKey(env),
     prep: prep(env),
