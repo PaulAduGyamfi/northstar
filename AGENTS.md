@@ -1772,7 +1772,19 @@ Exists now:
   since NS-266): for the requirements the rules left unmatched it proposes an atom and a verbatim
   quote, `checkJobMatches` keeps only those whose atom and quote check out, and `scorePending`
   takes them through an optional `assist` step (a score that used one is stored as
-  `method: "rules_model"`; a failed assist keeps the rules score). No caller turns it on yet.
+  `method: "rules_model"`; a failed assist keeps the rules score).
+  Since NS-191 (#158) every scoring pass uses it whenever a real Claude key is set: the worker's
+  board poll (`boardPollPorts`, one gateway per candidate through `claudeGateways`, shared with
+  answer drafts), the `jobs` command and the API's captures and preference changes, through
+  `assistFor` and `jobMatchAssist` (`fit/assist.ts`). Each pass asks at most
+  `MAX_ASSISTS_PER_PASS` (20) jobs, freshest first; a job past that keeps its rules score until it,
+  the preferences or the resume change. It has no setting: Paul pauses it with the
+  `agent:job-match` switch on Status, and the `anthropic` breaker and the spend cap hold it too. A
+  held-back or failed ask keeps the rules score. A model-helped score never feeds a send rule:
+  `readPackageInputs` gives `fit: null` unless the newest score is `rules` only, so a fit floor
+  fails and Paul approves that package himself. It can still put a job in the queue band. Board
+  postings carry no requirements (only a link's JSON-LD or `job-extract` does), so it helps only
+  jobs that have some.
   Since NS-173 also posting liveness (SRC-010, `liveness.ts`): `checkPosting` re-checks a saved
   job's posting through its ATS's public API (Greenhouse, Lever, SmartRecruiters: 404 is closed;
   Ashby: absent from a board that answered, the board read once a pass); anything else is

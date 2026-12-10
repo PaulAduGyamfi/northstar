@@ -192,6 +192,7 @@ import {
   storyDraftRoute,
 } from "@northstar/profile";
 import {
+  assistFor,
   DISCOVERY_SOURCE,
   dbDiscover,
   type IngestDeps,
@@ -358,6 +359,9 @@ try {
       keys: (preferenceId, profileSourceId) =>
         readScoreKeys(db, { candidateId: owner, preferenceId, profileSourceId }),
       save: (input) => saveFitScore(db, { ...input, candidateId: owner, now: new Date() }),
+      // The job-match model's help (NS-191), as in the worker and `jobs`: only with a Claude key,
+      // through this API's gateway (the `agent:job-match` switch, the breaker and the spend cap).
+      assist: assistFor(isRealKey(process.env.ANTHROPIC_API_KEY), () => lazyGateway),
     });
   };
   const capture = captureEndpoint({

@@ -72,6 +72,7 @@ import { parseDiscoverySeed } from "./discover-cli.js";
 import { suggestDuplicates } from "./dupes.js";
 import { embedAfterScore, embedPass } from "./embed-pass.js";
 import { blockedLine, EmbeddingSettingError, embeddingSettings } from "./embed-settings.js";
+import { assistFor, hasClaudeKey } from "./fit/assist.js";
 import { scorePending } from "./fit/run.js";
 import { type IngestDeps, ingestText, ingestUrl } from "./ingest.js";
 import { jobExtractRoute } from "./job-extract-route.js";
@@ -162,6 +163,9 @@ try {
   };
   // One scoring pass over the current preferences and resume import (NS-116), then the alert
   // pass over what it scored (NS-163).
+  // The job-match model helps with what the rules left unmatched (NS-191) whenever a Claude key is
+  // set, through the same gateway as `jobs add`: the `agent:job-match` switch, the breaker and the
+  // spend cap hold it, and at most MAX_ASSISTS_PER_PASS jobs a pass are asked.
   const scoreOnly = () =>
     scorePending({
       preferences: () => readPreferences(db, candidateId),
@@ -170,6 +174,7 @@ try {
       keys: (preferenceId, profileSourceId) =>
         readScoreKeys(db, { candidateId, preferenceId, profileSourceId }),
       save: (input) => saveFitScore(db, { ...input, candidateId, now: new Date() }),
+      assist: assistFor(hasClaudeKey(process.env.ANTHROPIC_API_KEY), () => lazyGateway),
     });
   // Job embeddings (NS-129 slice 3, ADR-0033): off unless on (Paul's setting in the app since
   // NS-319 slice 5, else JOB_EMBEDDINGS), and then only with a real key and a threshold. Read at

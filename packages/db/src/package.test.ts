@@ -322,6 +322,34 @@ describe("readPackageInputs", () => {
     });
   });
 
+  it("gives no fit when the newest score is one the job-match model helped", async () => {
+    const sourceId = await importResume();
+    await savePreferences(db, { candidateId, values: PREFERENCE_DEFAULTS, now: NOW });
+    const [pref] = await db.select({ id: searchPreference.id }).from(searchPreference);
+    const score = (fingerprint: string, value: number, method: "rules" | "rules_model", at: Date) =>
+      saveFitScore(db, {
+        candidateId,
+        now: at,
+        jobId,
+        preferenceId: pref?.id ?? "",
+        preferenceVersion: 1,
+        profileSourceId: sourceId,
+        jobFingerprint: fingerprint.repeat(64),
+        score: value,
+        band: "queue",
+        reason: "ok",
+        stretch: false,
+        components: {},
+        evidence: {},
+        method,
+      });
+    await score("a", 70, "rules", NOW);
+    const before = (await readPackageInputs(db, candidateId, applicationId))?.fit;
+    await score("b", 91, "rules_model", new Date(NOW.getTime() + 60_000));
+    const after = (await readPackageInputs(db, candidateId, applicationId))?.fit;
+    expect([before, after]).toEqual([70, null]);
+  });
+
   it("reads the newest banked answer for each canonical question", async () => {
     await bankAnswer("why-this-role", "First answer.");
     await bankAnswer("why-this-role", "Second answer.");

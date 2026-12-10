@@ -33,6 +33,9 @@ export type PackageInputs = {
   // The newest approved answer per canonical question.
   bank: BankAnswerView[];
   form: { ats: string; sha256: string; questions: JobFormQuestion[] } | null;
+  // The newest score only when the rules alone gave it (NS-191): a score the job-match model helped
+  // (`rules_model`) rests on a model's reading of an employer's text, so no send rule may count it.
+  // Null makes any fit floor fail, and Paul approves the package himself.
   fit: number | null;
   // APPLY-003: this form's exact shape went out through the Apply Gateway on another job (see
   // seenBefore). Only stored shapes and the ledger count, never a model's or the extension's say.
@@ -81,7 +84,7 @@ export async function readPackageInputs(
     .limit(1);
 
   const [fit] = await db
-    .select({ score: fitScore.score })
+    .select({ score: fitScore.score, method: fitScore.method })
     .from(fitScore)
     .where(and(eq(fitScore.candidateId, candidateId), eq(fitScore.jobId, jobId)))
     // The same order as the pipeline's view (pipeline-read.ts), so both show one score.
@@ -100,7 +103,7 @@ export async function readPackageInputs(
     settings: await readProfileSettings(db, candidateId),
     bank,
     form: form ?? null,
-    fit: fit?.score ?? null,
+    fit: fit?.method === "rules" ? fit.score : null,
     formSeenBefore: form ? await seenBefore(db, candidateId, jobId, form) : false,
   };
 }

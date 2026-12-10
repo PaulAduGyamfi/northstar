@@ -36,8 +36,11 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   as `validateAnswerDraft` does. Turning it on is Paul's call; it has no caller yet.
 - The `job-match` route (NS-138) lives in `packages/sources/src/fit/model-match.ts`. Call it
   only through `assistUnmatched`, which sends only what the rules left unmatched and keeps a
-  proposal only when `checkJobMatches` finds its quote verbatim in a real atom. It is off by
-  default (`enabled: true` turns it on); its fixtures are real recordings since NS-266.
+  proposal only when `checkJobMatches` finds its quote verbatim in a real atom. Its fixtures are
+  real recordings since NS-266. Since NS-191 every scoring pass uses it, through
+  `jobMatchAssist` (`fit/assist.ts`). It runs only with a real Claude key and at most
+  `MAX_ASSISTS_PER_PASS` jobs a pass. Paul pauses it with `agent:job-match`. A `rules_model`
+  score never reaches a send rule: `readPackageInputs` gives no fit for it. Keep it that way.
 - The `positioning-thesis` route (NS-152) lives in `packages/profile/src/thesis-draft.ts`. Call
   it only through `draftTheses`, which keeps a candidate only when `thesisProblems` finds
   nothing. It is off by default (`enabled: true` turns it on); its fixtures are real

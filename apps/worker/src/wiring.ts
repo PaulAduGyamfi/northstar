@@ -125,6 +125,7 @@ import {
   type FetchDeps,
   freshSince,
   isPublicAddress,
+  jobMatchAssist,
   pollDue,
   readGreenhouseFormResult,
   SEED_DAILY_CAP,
@@ -290,6 +291,7 @@ export function workerActivities(
           config.featureEnv ?? {},
           fetchDeps,
           config.embedding ?? null,
+          config.draftingLlm ? { llm: config.draftingLlm } : null,
         ),
       ),
       // Daily discovery through the public web index (NS-382): registered always; a pass does
@@ -699,28 +701,18 @@ async function spanned<T>(name: string, body: (span: Span) => Promise<T>): Promi
   });
 }
 
-// The answer-draft step's ports (NS-281 slice 3c-2): the Claude gateway behind the stored
-// `agent:answer-draft` switch, the `anthropic` breaker and the spend cap, Paul's approved stories
-// and his resume's imported atoms as evidence, his reviewed voice, and the Gate's answer filing.
-export function answerDraftPorts(
+// One Claude gateway per candidate for the worker's life, behind the stored `agent:<route>`
+// switches, the `anthropic` breaker and the spend cap. Spend a reply couldn't record waits in the
+// gateway's own queue for the next call, so it is never lost with a short-lived gateway.
+export function claudeGateways(
   db: Db,
-  answers: DraftingLlm,
-  // Test seams: a fake Anthropic client, or a fake model call, so no test calls the Claude API.
-  seams: {
-    client?: MessagesClient;
-    draftWith?: (gateway: LlmGateway) => AnswerDrafterPorts["draft"];
-  } = {},
-): AnswerDraftStepPorts {
-  const client = seams.client ?? createAnthropicClient(answers.llm);
-  const draftWith =
-    seams.draftWith ??
-    ((gateway: LlmGateway): AnswerDrafterPorts["draft"] =>
-      (request) =>
-        draftAnswer({ gateway, enabled: true }, request));
-  // One gateway per candidate for the worker's life: spend a reply couldn't record waits in the
-  // gateway's own queue for the next call, so it is never lost with a short-lived gateway.
+  llm: DraftingLlm,
+  // Test seam: a fake Anthropic client, so no test calls the Claude API.
+  fakeClient?: MessagesClient,
+): (candidateId: CandidateId) => LlmGateway {
+  const client = fakeClient ?? createAnthropicClient(llm.llm);
   const gateways = new Map<CandidateId, LlmGateway>();
-  const gatewayFor = (candidateId: CandidateId): LlmGateway => {
+  return (candidateId) => {
     const known = gateways.get(candidateId);
     if (known) return known;
     const guard: CallGuard = {
@@ -734,11 +726,31 @@ export function answerDraftPorts(
       client,
       now: () => performance.now(),
       guard,
-      budget: { caps: answers.budget, meter: dbSpendMeter(db, () => candidateId) },
+      budget: { caps: llm.budget, meter: dbSpendMeter(db, () => candidateId) },
     });
     gateways.set(candidateId, gateway);
     return gateway;
   };
+}
+
+// The answer-draft step's ports (NS-281 slice 3c-2): the Claude gateway behind the stored
+// `agent:answer-draft` switch, the `anthropic` breaker and the spend cap, Paul's approved stories
+// and his resume's imported atoms as evidence, his reviewed voice, and the Gate's answer filing.
+export function answerDraftPorts(
+  db: Db,
+  answers: DraftingLlm,
+  // Test seams: a fake Anthropic client, or a fake model call, so no test calls the Claude API.
+  seams: {
+    client?: MessagesClient;
+    draftWith?: (gateway: LlmGateway) => AnswerDrafterPorts["draft"];
+  } = {},
+): AnswerDraftStepPorts {
+  const draftWith =
+    seams.draftWith ??
+    ((gateway: LlmGateway): AnswerDrafterPorts["draft"] =>
+      (request) =>
+        draftAnswer({ gateway, enabled: true }, request));
+  const gatewayFor = claudeGateways(db, answers, seams.client);
   return {
     callsToday: (candidateId) =>
       countRouteCallsToday(db, candidateId, ANSWER_DRAFT_ROUTE, new Date()),
@@ -944,7 +956,11 @@ export function boardPollPorts(
   featureEnv: WorkerConfig["featureEnv"],
   deps: FetchDeps = fetchDeps,
   embedding: EmbeddingKey | null = null,
+  // The job-match model's help in scoring (NS-191): only with a Claude key (`config.draftingLlm`).
+  // Test seam: a fake Anthropic client.
+  matching: { llm: DraftingLlm; client?: MessagesClient } | null = null,
 ): BoardPollPorts {
+  const matchGateway = matching === null ? null : claudeGateways(db, matching.llm, matching.client);
   // One embedding client per candidate for the worker's life, so a cost the spend meter couldn't
   // take yet stays queued in it (the client keeps it until the meter does).
   const embedClients = new Map<CandidateId, EmbedClient>();
@@ -1022,6 +1038,10 @@ export function boardPollPorts(
         keys: (preferenceId, profileSourceId) =>
           readScoreKeys(db, { candidateId, preferenceId, profileSourceId }),
         save: (input) => saveFitScore(db, { ...input, candidateId, now: new Date() }),
+        // Asks the job-match route about what the rules left unmatched, at most
+        // MAX_ASSISTS_PER_PASS jobs a pass; `agent:job-match`, the breaker and the cap hold it, and
+        // a held-back or failed ask keeps the rules score.
+        assist: matchGateway === null ? undefined : jobMatchAssist(matchGateway(candidateId)),
       }),
     alertPass: (candidateId, defaults) => {
       // One clock for the pass: the read's window and every decision use the same now.
