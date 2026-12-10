@@ -21,7 +21,10 @@ the loop was running. Each of these stops is a step's `*StoppedBy` in `runInboxW
   So a step that keeps stopping shows once a day under "Needs your attention", not every 15
   minutes. Its reason is `inbox_<step>_stopped`, after 1 try, worded on Status.
 - **A choice:** a step stopped by `HeldBack` (a switch, a breaker or the spend cap, all already on
-  Status) or by `RecruiterExtractOff` makes no letter.
+  Status) or by `RecruiterExtractOff` makes no letter and reads as a clean run (`heldBack`).
+- **An outage:** a step stopped by Gmail or the Claude API not answering (`GmailError`,
+  `LlmTransportError`) makes no letter, by `funnel inbox`'s own rule, since their breakers already
+  show it on Status. It still counts in `stopped`, so the loop reads as trouble.
 - **The result:** the pass answers `{ ran: true, stopped, heldBack }`, step names only (it lands in
   Temporal's history). The span's outcome is `stopped`, with the step names.
 - **Status:** "What runs in the background" reads a pass with a faulty stop as "Having trouble",
@@ -33,6 +36,8 @@ the loop was running. Each of these stops is a step's `*StoppedBy` in `runInboxW
 ## Acceptance criteria
 - [x] Each faulty step makes one letter per day, and the pass isn't a clean run (test).
 - [x] Held-back and turned-off steps make no letter (test).
+- [x] An outage makes no letter but reads as trouble (test).
+- [x] The worker's port keeps the run's report (wiring test, which fails if it is dropped).
 - [x] A letter that can't be recorded fails the pass as retryable (test).
 - [x] The loop reads a faulty stop as failed and a held-back one as ran (test).
 - [x] Every step's reason reads in words on Status (test).

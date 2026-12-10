@@ -2336,8 +2336,9 @@ Exists now:
   - Since NS-375 the inbox pass keeps the run's report: each step that stopped partway by a fault
     (`inboxStops`: a stopped poll, a future cursor, a database failure in the status step, and the
     like) is one `google.read_pass` letter a step a UTC day (`inbox_<step>_stopped`), the pass
-    answers `stopped` and Status reads it as trouble; a step held back on purpose (`HeldBack`,
-    recruiter reading off) answers `heldBack` and makes no letter.
+    answers `stopped` and Status reads it as trouble; Gmail or Claude not answering is in
+    `stopped` too but makes no letter (their breakers show it); a step held back on purpose
+    (`HeldBack`, recruiter reading off) answers `heldBack` and makes no letter.
   - `loadWorkerConfig` reads `googleReads`: the reads client (`loadGoogleReadsClient`, now in
     `packages/domain`, shared with the API) and `VAULT_MASTER_KEY_FILE`.
   - `ensureLoops` starts interviews while both are set, and the inbox only with a Claude key too

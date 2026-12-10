@@ -301,10 +301,25 @@ describe("an inbox run whose steps stopped partway (NS-375)", () => {
     expect([r, letters]).toEqual([{ ran: true, heldBack: ["classify", "grade"] }, []]);
   });
 
+  it("makes no letter when Gmail or Claude didn't answer, which the breakers show, but still reads as trouble", async () => {
+    const { p, letters } = ports({
+      now: () => NOW,
+      run: async () => [
+        { step: "poll", by: "GmailError" },
+        { step: "classify", by: "LlmTransportError" },
+      ],
+    });
+    const r = await createGoogleReadsActivities(p).readGoogle({
+      candidateId: CANDIDATE,
+      what: "inbox",
+    });
+    expect([r, letters]).toEqual([{ ran: true, stopped: ["poll", "classify"] }, []]);
+  });
+
   it("fails the pass when a stopped step's letter can't be recorded, so the retry records it", async () => {
     const { p } = ports({
       now: () => NOW,
-      run: async () => [{ step: "poll", by: "GmailError" }],
+      run: async () => [{ step: "poll", by: "FutureCursorError" }],
       recordLetter: async () => {
         throw new TypeError("database down");
       },

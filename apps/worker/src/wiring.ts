@@ -763,6 +763,8 @@ export function googleReadsPorts(
   db: Db,
   config: Pick<WorkerConfig, "googleReads" | "draftingLlm" | "featureEnv">,
   beat: () => void,
+  // `funnel inbox`'s own run; a test passes a stand-in to check the report is kept (NS-375).
+  runInbox: typeof runInboxWith = runInboxWith,
 ): GoogleReadsPorts {
   const reads = config.googleReads;
   const guardFor = (candidateId: CandidateId): CallGuard => ({
@@ -830,7 +832,7 @@ export function googleReadsPorts(
       }
       const steps = await loadInboxSteps(stepsFile, () => readFeatureSettings(db, candidateId));
       // The run's own report says which steps stopped partway (NS-375); kept, never dropped.
-      const report = await runInboxWith({
+      const report = await runInbox({
         db,
         candidateId,
         guard,

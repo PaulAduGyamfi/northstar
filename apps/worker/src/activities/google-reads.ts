@@ -24,9 +24,14 @@ export const INBOX_STEPS = ["poll", "classify", "status", "grade", "reply", "nud
 export type InboxStep = (typeof INBOX_STEPS)[number];
 // One step that stopped partway, and the class name of what stopped it.
 export type InboxStop = { step: InboxStep; by: string };
-// Stops that are someone's choice, not a fault: a switch, breaker or the spend cap holding a call
-// back (shown on Status already), and recruiter reading turned off. They make no letter.
+// Stops that make no letter (`funnel inbox`'s own rule, AGENTS.md): a call held back by a switch,
+// a breaker or the spend cap, and recruiter reading turned off (`heldBack`, read as a clean run).
+// `HeldBack` also covers a guard that couldn't read its switch or breaker; the report carries only
+// the class name, so that rare fault reads the same.
 const CHOSEN_STOPS: ReadonlySet<string> = new Set(["HeldBack", "RecruiterExtractOff"]);
+// Gmail or the Claude API not answering: the `gmail` or `anthropic` breaker already shows it on
+// Status, so no letter blames the work, but the pass still reads as trouble (`stopped`).
+const OUTAGE_STOPS: ReadonlySet<string> = new Set(["GmailError", "LlmTransportError"]);
 
 // The steps an inbox run's report says stopped, from its `<step>StoppedBy` fields (NS-375).
 export function inboxStops(
@@ -136,8 +141,8 @@ export function createGoogleReadsActivities(ports: GoogleReadsPorts) {
       running.delete(slot);
     }
   }
-  // A run that finished but whose steps stopped partway (NS-375): each fault is one letter a step
-  // a UTC day, so a poll that keeps stopping shows under "Needs your attention" without a new
+  // A run that finished but whose steps stopped partway (NS-375): each fault other than an outage
+  // is one letter a step a UTC day, so a poll that keeps stopping shows under "Needs your attention" without a new
   // item every 15 minutes, and the pass never reads as a clean run. A letter that can't be
   // recorded fails the pass, so the retry records it (the inbox run is safe to repeat).
   async function reportStops(
@@ -155,6 +160,7 @@ export function createGoogleReadsActivities(ports: GoogleReadsPorts) {
         continue;
       }
       stopped.push(step);
+      if (OUTAGE_STOPS.has(by)) continue;
       const key = `google.read_pass:${candidateId}:${what}:${step}:stopped:${day}`;
       let result: Awaited<ReturnType<GoogleReadsPorts["recordLetter"]>>;
       try {
@@ -188,6 +194,9 @@ export function createGoogleReadsActivities(ports: GoogleReadsPorts) {
             );
             if (result.ran && result.stopped) {
               span.setAttribute("northstar.google.stopped", result.stopped.join(","));
+            }
+            if (result.ran && result.heldBack) {
+              span.setAttribute("northstar.google.held_back", result.heldBack.join(","));
             }
             return result;
           } catch (error) {
