@@ -221,6 +221,10 @@ Since NS-374 (#794 item 8) `src/greenhouse-current-board.test.ts` drives the sam
 Greenhouse's current board shape (`board: "current"`: fields with ids only, a react-select
 dropdown, a get form its own script sends). Keep that stub on the 2026-12-02 recording's
 structure. Change it only with a new recording, never to make the driver pass.
+Since NS-391 `src/oracle-e2e.test.ts` drives an approved Oracle package the same way. It uses the
+synthetic flow in `src/test/oracle-site.ts` (structure from `specs/NS-391/recorded-oracle.md`),
+and only the emailed code is a fake `VerificationPort`. Keep that flow to the recording, and
+never loosen the test to get green.
 Other domains' workflows arrive with their tickets.
 
 Rules:

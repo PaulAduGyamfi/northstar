@@ -196,3 +196,32 @@ Cut in two PRs:
 
 Done when: an Oracle job's package waits in To approve with the signature shown, no policy can
 approve it, and an approved one sends nothing (`OracleNotBuilt`) until 3d.
+
+## End-to-end check in a real browser (agent 7, 2026-12-10)
+
+Goal: show in a real Chromium that an approved Oracle package goes from the worker's submission
+activity, through the Apply Gateway, to one Submit press, and that what slice 3c stops on still
+stops before Submit there.
+
+- `apps/worker/src/oracle-e2e.test.ts`. The run has no live site. It uses the real
+  `submitApplication`, `dbPorts`, `browserPorts`, `launchGenericDriver` (with its checking proxy
+  and WebRTC check), `dbOracleSteps`, `genericAddressChecks` and the stored package, Gate and
+  ledger on PGlite.
+- The site is synthetic: `apps/worker/src/test/oracle-site.ts`, built from
+  `recorded-oracle.md`'s structure, with an invented company and `example.com` addresses. It
+  covers the email step, the terms notice, the six-box code step, the sections and Submit. It is
+  served through `context.route`, and every other host is aborted and counted.
+- The emailed code comes from a fake `VerificationPort`. The worker's own port reads Paul's
+  Gmail.
+- `keyForQuestion` answers nothing until 4b binds the pipeline's rule.
+- Cases:
+  - A plain walk presses Submit once and ends as a `no_confirmation` handoff. The application
+    is at `needs_human` with no proof stored.
+  - The same approval run again presses nothing more.
+  - A required employer question stops before Submit with `unmapped_required`.
+  - A saved tile stops before Submit with `form_changed`.
+  - In every case, no request leaves the made-up Oracle host.
+- Like the beta test, it fails rather than skips in CI without Chromium.
+
+Remaining: once 4b binds `keyForQuestion`, add a walk where the question is answered from Paul's
+ticked setting.

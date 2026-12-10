@@ -2672,6 +2672,12 @@ Exists now:
     (`verificationPortFor`), whose wait the gateway caps to the run's time left (`capped`). Its
     `keyForQuestion` answers nothing until the pipeline's question rule is bound (slice 4b), so a
     required employer question stops before Submit.
+    `apps/worker/src/oracle-e2e.test.ts` drives an approved package that way in a real Chromium
+    (a synthetic flow built from the recording, `apps/worker/src/test/oracle-site.ts`, served
+    through a browser route that aborts every other host; only the emailed code is a fake). A
+    plain walk presses Submit once and ends as `no_confirmation`. A repeat presses nothing.
+    A required question stops before Submit as `unmapped_required`, and a saved tile as
+    `form_changed`.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own

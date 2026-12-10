@@ -1,0 +1,281 @@
+import { existsSync } from "node:fs";
+import {
+  applySchema,
+  type Db,
+  decideApprovals,
+  listOpenHandoffs,
+  loadApplyLimits,
+  profileSchema,
+  readDecisionPackage,
+  readPackageInputs,
+  readStoredFile,
+  saveTailoredResume,
+  schema,
+  setCompanyDomain,
+  setContact,
+  writeProfileImport,
+} from "@northstar/db";
+import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
+import { CandidateId } from "@northstar/domain";
+import {
+  dbOracleSteps,
+  dbPorts,
+  launchFormDriver,
+  launchGenericDriver,
+  submitApplication,
+  type VerificationPort,
+} from "@northstar/gateways";
+import { prepareOraclePackage } from "@northstar/pipeline";
+import { chromium } from "playwright-core";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createApplyActivities } from "./activities/apply.js";
+import {
+  ORACLE_CODE,
+  ORACLE_HOST,
+  ORACLE_POSTING,
+  type OracleTraffic,
+  type OracleWalk,
+  oraclePage,
+  routedOracleChromium,
+} from "./test/oracle-site.js";
+import { browserPorts, genericAddressChecks } from "./wiring.js";
+
+// An Oracle Recruiting Cloud application end to end in real Chromium (NS-391, #817): an approved
+// package through the worker's submission activity and the Apply Gateway, with the real general
+// driver, its guard and checking proxy, the emailed-code sign-in and the sections on a synthetic
+// flow built from the 2026-12-10 recording, served through a browser route that aborts every other
+// host. Only the site and the emailed code are fakes: the verification port hands back a
+// placeholder code, since the worker's own port reads Paul's Gmail. Ports are bound as
+// `workerActivities` binds them otherwise. Synthetic data only: "Example Corp" and example.com.
+
+const CHROMIUM =
+  [process.env.NORTHSTAR_E2E_CHROMIUM, "/opt/pw-browsers/chromium", chromium.executablePath()].find(
+    (path): path is string => path !== undefined && path !== "" && existsSync(path),
+  ) ?? null;
+// Never skipped in CI: a missing browser fails the test there, as the beta test does.
+const RUNS = CHROMIUM !== null || process.env.CI === "true";
+const TIMEOUT_MS = 180_000;
+const CONTACT = {
+  firstName: "Test",
+  lastName: "Person",
+  email: "test@example.com",
+  phone: "+1 555 0100",
+};
+
+let db: Db;
+let close: () => Promise<void>;
+let candidateId: CandidateId;
+let applicationId: string;
+
+beforeEach(async () => {
+  ({ db, close } = await createTestDb());
+  const seeded = await seedApplication(db, "queued");
+  candidateId = CandidateId.parse(seeded.candidateId);
+  applicationId = seeded.applicationId;
+  await setGateClock(db, new Date());
+  // The job's own posting on the Oracle site, with no ATS: the producer builds from it.
+  await db.insert(schema.jobSource).values({
+    candidateId,
+    jobId: seeded.jobId,
+    url: ORACLE_POSTING,
+    method: "jsonld",
+    ats: null,
+    atsPostingId: null,
+  });
+  // The company's own mail domain Paul entered: the code's sender.
+  await setCompanyDomain(db, {
+    candidateId,
+    companyId: seeded.companyId,
+    domain: "examplecorp.example.com",
+    action: "add",
+  });
+  await setContact(db, { candidateId, contact: CONTACT });
+  await writeProfileImport(db, {
+    candidateId,
+    fileName: "resume.txt",
+    textSha256: "e".repeat(64),
+    promptVersion: 1,
+    model: "claude-opus-5-5",
+    traceId: null,
+    call: {},
+    extract: { roles: [], education: [], atoms: [], skills: [], certifications: [], links: [] },
+  });
+  const [source] = await db
+    .select({ id: profileSchema.profileSource.id })
+    .from(profileSchema.profileSource);
+  await saveTailoredResume(db, {
+    candidateId,
+    jobId: seeded.jobId,
+    profileSourceId: source?.id ?? "",
+    resume: {},
+    validation: {},
+    score: {},
+    droppedSkills: [],
+    summary: {
+      lines: 0,
+      atoms: 0,
+      addedSkills: 0,
+      droppedSkills: 0,
+      notClaimed: 0,
+      keywordsCovered: 0,
+      keywordsTotal: 0,
+      titleMatch: "none",
+      atsPass: true,
+      valid: true,
+      failures: 0,
+    },
+    pdf: new TextEncoder().encode("%PDF-1.7 synthetic"),
+  });
+});
+afterEach(() => close());
+
+// The emailed code: the window opens, and the wait answers the placeholder code.
+const verification: VerificationPort = {
+  open: async () => ({ ok: true, windowId: "w1" }),
+  wait: async () => ({
+    status: "verified",
+    windowId: "w1",
+    kind: "code",
+    secret: { reveal: () => ORACLE_CODE },
+  }),
+};
+
+// Files the Oracle package, approves it as Paul and moves past the undo window; then binds the
+// submission activity over the given walk.
+async function approvedRun(walk: OracleWalk) {
+  const filed = await prepareOraclePackage(db, { candidateId, applicationId });
+  if (filed.kind !== "filed") throw new Error(`not filed: ${filed.kind}`);
+  const decided = await decideApprovals(db, {
+    candidateId,
+    requestIds: [filed.requestId],
+    decision: "approve",
+  });
+  const decision = decided.ok ? decided.value[0]?.result : undefined;
+  if (decision === undefined || !decision.ok) throw new Error("not approved");
+  await setGateClock(db, new Date(Date.now() + 3 * 60_000));
+
+  const traffic: OracleTraffic = { requests: [], submits: 0 };
+  const chromiumPath = CHROMIUM ?? "";
+  const activities = createApplyActivities(
+    (input, onStep) =>
+      submitApplication(
+        dbPorts(
+          db,
+          {
+            ...browserPorts(input.candidateId, chromiumPath, {
+              readFile: (c, sha256) => readStoredFile(db, c, sha256),
+              launch: launchFormDriver,
+              launchGeneric: (options) =>
+                launchGenericDriver(
+                  options,
+                  routedOracleChromium(() => oraclePage(walk), traffic),
+                ),
+              // The real rule, over a lookup that names one public address for the made-up host.
+              checks: genericAddressChecks(async () => ["93.184.216.34"]),
+            }),
+            onStep,
+            oracleSteps: dbOracleSteps(db, {
+              verification,
+              // The pipeline's question rule isn't bound yet (slice 4b): no question is answered.
+              keyForQuestion: async () => () => null,
+            }),
+          },
+          loadApplyLimits({}),
+        ),
+        input,
+      ),
+    (c, named) => readDecisionPackage(db, c, named),
+  );
+  const args = {
+    candidateId,
+    applicationId,
+    decisionId: decision.value.decisionId,
+    packageSha256: filed.packageSha256,
+  };
+  return { traffic, run: () => activities.submitApplication(args) };
+}
+
+const status = async () =>
+  (await readPackageInputs(db, candidateId, applicationId))?.application.status;
+const handoffReasons = async () => (await listOpenHandoffs(db, candidateId)).map((h) => h.reason);
+// Requests the browser made to any host but the made-up Oracle site: all aborted, none expected.
+const offHost = (traffic: OracleTraffic) =>
+  traffic.requests.filter((r) => r.split(" ")[1]?.split("/")[0] !== ORACLE_HOST);
+
+describe.runIf(RUNS)("an Oracle application in real Chromium (NS-391)", () => {
+  it(
+    "signs in with the emailed code, fills the sections, presses Submit once and hands off for Paul",
+    async () => {
+      const { traffic, run } = await approvedRun("plain");
+      const result = await run();
+      const proofs = await db.select().from(applySchema.submissionProof);
+      expect({
+        result: result.kind === "done" && result.reason,
+        submits: traffic.submits,
+        status: await status(),
+        handoffs: await handoffReasons(),
+        proofs: proofs.length,
+        offHost: offHost(traffic),
+      }).toEqual({
+        result: "no_confirmation",
+        submits: 1,
+        status: "needs_human",
+        handoffs: ["no_confirmation"],
+        proofs: 0,
+        offHost: [],
+      });
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "presses Submit only once when the same approval's run is called again",
+    async () => {
+      const { traffic, run } = await approvedRun("plain");
+      await run();
+      await run();
+      expect([traffic.submits, await handoffReasons()]).toEqual([1, ["no_confirmation"]]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "stops before Submit on a required employer question the package can't answer",
+    async () => {
+      const { traffic, run } = await approvedRun("question");
+      const result = await run();
+      expect({
+        result: result.kind === "done" && result.reason,
+        submits: traffic.submits,
+        handoffs: await handoffReasons(),
+        offHost: offHost(traffic),
+      }).toEqual({
+        result: "unmapped_required",
+        submits: 0,
+        handoffs: ["unmapped_required"],
+        offHost: [],
+      });
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "stops before Submit on an item the site saved from an earlier application",
+    async () => {
+      const { traffic, run } = await approvedRun("saved");
+      const result = await run();
+      expect({
+        result: result.kind === "done" && result.reason,
+        submits: traffic.submits,
+        handoffs: await handoffReasons(),
+        offHost: offHost(traffic),
+      }).toEqual({
+        result: "form_changed",
+        submits: 0,
+        handoffs: ["form_changed"],
+        offHost: [],
+      });
+    },
+    TIMEOUT_MS,
+  );
+});
