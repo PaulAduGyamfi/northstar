@@ -3,7 +3,7 @@ import { CandidateId, packageSha256, parsePackage } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { applicationPackage } from "./application-package-schema.js";
 import { requestApproval } from "./approval-write.js";
-import { setCoverLetter } from "./cover-letter-write.js";
+import { removeCoverLetter, setCoverLetter } from "./cover-letter-write.js";
 import type { Db } from "./db.js";
 import { packagesWithCoverLetter, readPackageCoverLetter } from "./package-cover-letter-read.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
@@ -77,7 +77,20 @@ describe("packagesWithCoverLetter", () => {
     const withLetter = await storedPackage({ sha256 });
     const without = await storedPackage(null);
     expect(await packagesWithCoverLetter(db, candidateId, [withLetter, without])).toEqual([
-      withLetter,
+      { requestId: withLetter, current: true },
+    ]);
+  });
+
+  it("says a letter Paul has since replaced or removed isn't his current one", async () => {
+    const { sha256 } = await setCoverLetter(db, { candidateId, bytes: LETTER });
+    const old = await storedPackage({ sha256 });
+    await setCoverLetter(db, { candidateId, bytes: new TextEncoder().encode("%PDF-1.7 newer") });
+    const replaced = await packagesWithCoverLetter(db, candidateId, [old]);
+    await removeCoverLetter(db, { candidateId });
+    const removed = await packagesWithCoverLetter(db, candidateId, [old]);
+    expect([replaced, removed]).toEqual([
+      [{ requestId: old, current: false }],
+      [{ requestId: old, current: false }],
     ]);
   });
 

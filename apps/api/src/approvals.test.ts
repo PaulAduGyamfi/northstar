@@ -208,7 +208,7 @@ describe("GET /approvals", () => {
             site: null,
             routine: false,
             readAnswersFirst: false,
-            coverLetter: false,
+            coverLetter: null,
           },
         ],
       },
@@ -572,10 +572,52 @@ describe("any-career-site packages in the queue (NS-336)", () => {
     expect(JSON.parse(res.body).items[0].readAnswersFirst).toBe(true);
   });
 
-  it("marks a package that sends Paul's cover letter (NS-390)", async () => {
-    ports.coverLetters = async (ids) => ids.filter((id) => id === R1);
+  it("marks a package that sends Paul's current cover letter (NS-390)", async () => {
+    ports.coverLetters = async (ids) =>
+      ids.filter((id) => id === R1).map((requestId) => ({ requestId, current: true }));
     const res = await get("/approvals");
-    expect(JSON.parse(res.body).items[0].coverLetter).toBe(true);
+    expect(JSON.parse(res.body).items[0].coverLetter).toBe("current");
+  });
+
+  it("marks a package whose cover letter Paul has since removed or replaced (NS-390)", async () => {
+    ports.coverLetters = async () => [{ requestId: R1, current: false }];
+    const res = await get("/approvals");
+    expect(JSON.parse(res.body).items[0].coverLetter).toBe("changed");
+  });
+
+  it("never approves a package with a cover letter in a batch (NS-390)", async () => {
+    ports.coverLetters = async (ids) =>
+      ids.filter((id) => id === R2).map((requestId) => ({ requestId, current: true }));
+    const res = await post("/approvals/decide", { requestIds: [R1, R2], decision: "approve" });
+    expect(JSON.parse(res.body).outcomes[0]).toEqual({
+      requestId: R2,
+      outcome: "approve_alone_letter",
+    });
+  });
+
+  it("never approves a package whose cover letter Paul has since removed, even alone (NS-390)", async () => {
+    ports.coverLetters = async () => [{ requestId: R1, current: false }];
+    const res = await post("/approvals/decide", { requestIds: [R1], decision: "approve" });
+    expect([
+      JSON.parse(res.body).outcomes,
+      calls.filter((c) => Array.isArray(c) && c[0] === "decide").length,
+    ]).toEqual([[{ requestId: R1, outcome: "letter_changed" }], 0]);
+  });
+
+  it("approves a package with Paul's current cover letter on its own card (NS-390)", async () => {
+    ports.coverLetters = async () => [{ requestId: R1, current: true }];
+    const res = await post("/approvals/decide", { requestIds: [R1], decision: "approve" });
+    expect(JSON.parse(res.body).outcomes[0].outcome).toBe("approved");
+  });
+
+  it("still turns down a package whose cover letter changed (NS-390)", async () => {
+    ports.coverLetters = async () => [{ requestId: R1, current: false }];
+    const res = await post("/approvals/decide", {
+      requestIds: [R1],
+      decision: "reject",
+      reason: "old letter",
+    });
+    expect(JSON.parse(res.body).outcomes[0].outcome).toBe("rejected");
   });
 
   it("fails the queue when it can't tell which packages send a cover letter (NS-390)", async () => {
@@ -896,7 +938,7 @@ describe("POST /approvals/approve", () => {
   });
 
   it("sends a package with Paul's cover letter to To approve, which shows it, deciding nothing (NS-390)", async () => {
-    ports.coverLetters = async () => [R1];
+    ports.coverLetters = async () => [{ requestId: R1, current: true }];
     const res = await post("/approvals/approve", { requestId: R1 });
     expect([res.status, JSON.parse(res.body).error, decides().length]).toEqual([
       409,

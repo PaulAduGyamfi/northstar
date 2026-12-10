@@ -9,7 +9,11 @@ export type LetterBody = z.infer<typeof LetterBody>;
 
 // On the card of a package that sends it, without a click.
 export const SENDS_LETTER =
-  "This application also sends your own cover letter, exactly as you added it.";
+  "This application also sends your own cover letter. It goes exactly as you added it, with any details saved inside the file.";
+// The package names a letter Paul removed or replaced since: approving would send a file he
+// stopped using, so the API refuses it and the card says what to do instead.
+export const LETTER_CHANGED =
+  'You changed your cover letter after this application was made. Choose "Not this one", then prepare it again.';
 export const SHOW_LETTER = "Show the cover letter";
 export const HIDE_LETTER = "Hide the cover letter";
 export const OPEN_LETTER = "Open the cover letter in a new tab";

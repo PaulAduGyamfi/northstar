@@ -82,14 +82,15 @@ export async function requestPackageApproval(
     idempotencyKey: string;
   },
 ): Promise<{ ok: true; value: RequestResult } | { ok: false; error: RequestError }> {
-  const derived = await derivePackage(db, input.candidateId, input.package, input.claims);
-  if (!derived.ok) return derived;
-  const { pkg, sha, facts } = derived.value;
   // One transaction (NS-192): the request and the package behind it commit together, so an
   // approved request always has the exact package to fill from (the Gate's own transaction nests
-  // as a savepoint).
+  // as a savepoint). The package is checked against storage inside it too (NS-390 slice 2b), as
+  // an edit's is, so what it is checked against and what is filed are read together.
   return db.transaction(async (tx) => {
     const scoped = tx as unknown as Db;
+    const derived = await derivePackage(scoped, input.candidateId, input.package, input.claims);
+    if (!derived.ok) return derived;
+    const { pkg, sha, facts } = derived.value;
     const filed = await requestApprovalWithFacts(
       scoped,
       {

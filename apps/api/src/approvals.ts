@@ -4,6 +4,7 @@ import type {
   EditResult,
   GenericPackageView,
   PackageAnswer,
+  PackageLetter,
   PendingApproval,
   ReasonRequired,
   UndoError,
@@ -78,7 +79,9 @@ export type ApprovalPorts = {
   // Which of these packages send Paul's own cover letter (NS-390 slice 2b): its card says so
   // without a click, and the notification's Approve page, which doesn't show it, sends him to the
   // Queue. Required, so a wiring that leaves it out doesn't compile.
-  coverLetters: (requestIds: string[]) => Promise<string[]>;
+  // Each says whether the letter is still Paul's current one: one he removed or replaced while it
+  // waited is never approved.
+  coverLetters: (requestIds: string[]) => Promise<PackageLetter[]>;
 };
 
 const PackageAnswers = z.object({
@@ -205,8 +208,9 @@ const Queue = z.object({
       // A package sending an answer a rule banked (NS-365): approved only on its own card, once
       // Paul has shown its answers.
       readAnswersFirst: z.boolean(),
-      // It sends Paul's own cover letter (NS-390): the card says so, and shows it on request.
-      coverLetter: z.boolean(),
+      // It sends Paul's own cover letter (NS-390): `current` while it is still his letter,
+      // `changed` once he removed or replaced it (never approved then), null for none.
+      coverLetter: z.enum(["current", "changed"]).nullable(),
     }),
   ),
 });
@@ -246,6 +250,11 @@ const Outcome = z.union([
       "approve_alone_answers",
       // read_answers_first: such a package, alone, whose answers this server hasn't shown Paul.
       "read_answers_first",
+      // letter_changed: a package sending a cover letter Paul has since removed or replaced
+      // (NS-390): never approved; he turns it down and prepares it again.
+      "letter_changed",
+      // approve_alone_letter: a package sending his cover letter is approved only on its own card.
+      "approve_alone_letter",
     ]),
   }),
 ]);
@@ -363,12 +372,14 @@ export function approvalEndpoints(
       }
       // A package sending Paul's cover letter: its card says so (NS-390). A failed read fails the
       // queue, as for sites: never a card that sends a file without saying so.
-      let letters: Set<string>;
+      let letters: Map<string, boolean>;
       try {
-        letters = new Set(
-          await ports.coverLetters(
-            pending.filter((p) => p.kind === "application_package").map((p) => p.requestId),
-          ),
+        letters = new Map(
+          (
+            await ports.coverLetters(
+              pending.filter((p) => p.kind === "application_package").map((p) => p.requestId),
+            )
+          ).map((l) => [l.requestId, l.current]),
         );
       } catch {
         return { ok: false, status: 503, error: "unavailable" };
@@ -389,7 +400,11 @@ export function approvalEndpoints(
             site: sites.get(p.requestId) ?? null,
             routine: routine.has(p.requestId),
             readAnswersFirst: ruleBanked.has(p.requestId),
-            coverLetter: letters.has(p.requestId),
+            coverLetter: !letters.has(p.requestId)
+              ? null
+              : letters.get(p.requestId)
+                ? ("current" as const)
+                : ("changed" as const),
           })),
         },
       };
@@ -430,6 +445,12 @@ export function approvalEndpoints(
       const unread = new Set(
         requestIds.length === 1 ? ruleBanked.filter((id) => !wasRead(id)) : [],
       );
+      // A package sending Paul's cover letter (NS-390): never in a batch, where its letter isn't
+      // shown, and never once he removed or replaced that letter, which would send a file he
+      // stopped using.
+      const letters = approving ? await ports.coverLetters(requestIds) : [];
+      const letterChanged = new Set(letters.filter((l) => !l.current).map((l) => l.requestId));
+      const aloneLetter = new Set(requestIds.length > 1 ? letters.map((l) => l.requestId) : []);
       const outcomeOf = (id: string) =>
         missing.has(id)
           ? ("missing_draft" as const)
@@ -445,7 +466,11 @@ export function approvalEndpoints(
                     ? ("approve_alone_answers" as const)
                     : unread.has(id)
                       ? ("read_answers_first" as const)
-                      : null;
+                      : letterChanged.has(id)
+                        ? ("letter_changed" as const)
+                        : aloneLetter.has(id)
+                          ? ("approve_alone_letter" as const)
+                          : null;
       const toDecide = requestIds.filter((id) => outcomeOf(id) === null);
       // Refusals come first, then the Gate's outcomes: the page counts them, never relies on order.
       const refused = requestIds.flatMap((requestId) => {
@@ -671,7 +696,7 @@ export function approvalEndpoints(
       let missing: string[];
       let sites: { requestId: string }[];
       let ruleBanked: string[];
-      let letters: string[];
+      let letters: PackageLetter[];
       try {
         pending = await ports.list("application_package");
         missing = await ports.missingPackages([requestId]);

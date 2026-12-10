@@ -571,11 +571,11 @@ try {
   // The approval queue (NS-139): the only path to decideApprovals and undoDecision, behind
   // Paul's session, so every decision is his (ADR-0002).
   const approvals = approvalEndpoints(dbApprovalPorts(db, candidateId));
-  // The tailored resume a waiting application request sends (NS-318 slice 1), read-only.
   // Paul's cover letter a waiting package sends, for the Queue's preview (NS-390 slice 2b).
   const packageCoverLetter = packageCoverLetterEndpoints({
     read: async (requestId) => readPackageCoverLetter(db, await candidateId(), requestId),
   });
+  // The tailored resume a waiting application request sends (NS-318 slice 1), read-only.
   const packageResume = packageResumeEndpoints({
     read: async (requestId) => readPackageResume(db, await candidateId(), requestId),
   });

@@ -723,7 +723,11 @@ Exists now:
     `coverLetter` (a failed read fails the queue), `GET /approvals/cover-letter` (session only,
     `apps/api/src/package-cover-letter.ts`) answers the PDF as base64, and `POST /approvals/approve`
     sends one to To approve (`approve_in_queue`), since the notification's page doesn't show it.
-    The card says "This application also sends your own cover letter, exactly as you added it." and
+    The flag is `current`, or `changed` once Paul removed or replaced the letter while it waited:
+    `POST /approvals/decide` never approves that one (`letter_changed`; he turns it down and
+    prepares it again) nor any package with a letter in a batch (`approve_alone_letter`). The Gate
+    checks a package inside its filing transaction and names only a letter whose file is stored.
+    The card says the letter goes exactly as added, with any details saved inside the file, and
     "Show the cover letter" shows it from a `blob:` URL typed `application/pdf`
     (`app/approvals/cover-letter-preview.tsx`, words in `src/cover-letter-preview.ts`).
 - Reply drafts (NS-166, RPL-001) in `packages/profile/src/reply/`:

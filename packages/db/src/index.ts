@@ -594,6 +594,7 @@ export { type BankClaim, requestPackageApproval } from "./package-approval.js";
 // The cover letter a waiting package sends (NS-390 slice 2b), for the Queue.
 export {
   type PackageCoverLetter,
+  type PackageLetter,
   packagesWithCoverLetter,
   readPackageCoverLetter,
 } from "./package-cover-letter-read.js";

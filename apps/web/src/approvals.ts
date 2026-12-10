@@ -75,7 +75,8 @@ const Item = z.object({
   readAnswersFirst: z.boolean().optional(),
   // A package sending Paul's own cover letter (NS-390): the card says so and shows it on request.
   // Optional, so a page served before the API has it still reads the queue.
-  coverLetter: z.boolean().optional(),
+  // `current` while it is still his letter, `changed` once he removed or replaced it.
+  coverLetter: z.enum(["current", "changed"]).nullable().optional(),
 });
 export type QueueItem = z.infer<typeof Item>;
 
@@ -87,11 +88,15 @@ export const READ_ANSWERS_FIRST =
 // banked, until Paul has shown its answers on this card.
 // The requests "Decide several at once" lists: never a package sending a rule-banked answer, which
 // is approved only on its own card once its answers are shown (NS-365, ADR-0046).
+// Nor one sending Paul's cover letter, approved only on its own card where the letter is (NS-390).
 export function batchItems<T extends QueueItem>(items: readonly T[]): T[] {
-  return items.filter((i) => i.readAnswersFirst !== true);
+  return items.filter((i) => i.readAnswersFirst !== true && !i.coverLetter);
 }
 
+// Never for a package whose cover letter Paul has since removed or replaced (NS-390): the API
+// refuses it too, so the card offers only "Not this one".
 export function mayApprove(item: QueueItem, shownIds: ReadonlySet<string>): boolean {
+  if (item.coverLetter === "changed") return false;
   return item.readAnswersFirst !== true || shownIds.has(item.requestId);
 }
 export const QueueBody = z.object({ items: z.array(Item) });
@@ -123,6 +128,10 @@ export const Outcome = z.union([
       "approve_alone_answers",
       // read_answers_first: such a package, alone, whose answers weren't shown first.
       "read_answers_first",
+      // letter_changed: its cover letter was removed or replaced since (NS-390), never approved.
+      "letter_changed",
+      // approve_alone_letter: a package sending a cover letter is approved only on its own card.
+      "approve_alone_letter",
     ]),
   }),
 ]);
@@ -191,6 +200,8 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   const unread = outcomes.filter(
     (o) => o.outcome === "approve_alone_answers" || o.outcome === "read_answers_first",
   ).length;
+  const aloneLetter = outcomes.filter((o) => o.outcome === "approve_alone_letter").length;
+  const oldLetter = outcomes.filter((o) => o.outcome === "letter_changed").length;
   const parts: string[] = [];
   if (approved > 0) parts.push(`Approved ${approved}.`);
   if (rejected > 0) parts.push(`Turned down ${rejected}.`);
@@ -214,6 +225,16 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   if (unread > 0) {
     parts.push(
       `${unread} ${unread === 1 ? "application has" : "applications have"} an answer no one has read: open ${unread === 1 ? "it" : "each"}, read the answers and approve ${unread === 1 ? "it" : "each"} on its own.`,
+    );
+  }
+  if (aloneLetter > 0) {
+    parts.push(
+      `${aloneLetter} ${aloneLetter === 1 ? "application sends" : "applications send"} your cover letter: open ${aloneLetter === 1 ? "it" : "each"} and approve ${aloneLetter === 1 ? "it" : "each"} on its own.`,
+    );
+  }
+  if (oldLetter > 0) {
+    parts.push(
+      `${oldLetter} ${oldLetter === 1 ? "application sends" : "applications send"} a cover letter you since changed, so ${oldLetter === 1 ? "it wasn't" : "they weren't"} approved.`,
     );
   }
   if (noAnswer > 0) {

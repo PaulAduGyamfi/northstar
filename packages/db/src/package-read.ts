@@ -5,6 +5,7 @@ import { type BankAnswerView, readBankAnswer } from "./answer-write.js";
 import { readContact } from "./contact-write.js";
 import { readCoverLetter } from "./cover-letter-write.js";
 import type { Db } from "./db.js";
+import { readStoredFile } from "./file-write.js";
 import { fitScore } from "./fit-schema.js";
 import { type JobFormQuestion, jobForm } from "./job-form-schema.js";
 import { application, company, domainEvent, job, jobSource } from "./schema.js";
@@ -104,7 +105,7 @@ export async function readPackageInputs(
     sources,
     contact: await readContact(db, candidateId),
     resume: resume ?? null,
-    coverLetterSha256: (await readCoverLetter(db, candidateId))?.sha256 ?? null,
+    coverLetterSha256: await currentLetterSha(db, candidateId),
     settings: await readProfileSettings(db, candidateId),
     bank,
     form: form ?? null,
@@ -174,4 +175,12 @@ async function seenBefore(
         )
     ) as seen`)) as unknown as { rows: { seen: boolean }[] };
   return result.rows[0]?.seen === true;
+}
+
+// Paul's current cover letter's SHA-256 (NS-390 slice 2b), only while its file is stored as the
+// candidate's own: a letter whose bytes can't be read is no letter a package may name.
+async function currentLetterSha(db: Db, candidateId: CandidateId): Promise<string | null> {
+  const letter = await readCoverLetter(db, candidateId);
+  if (letter === null) return null;
+  return (await readStoredFile(db, candidateId, letter.sha256)) === null ? null : letter.sha256;
 }

@@ -48,7 +48,7 @@ import {
   whoFor,
 } from "../../src/approvals";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
-import { SENDS_LETTER } from "../../src/cover-letter-preview";
+import { LETTER_CHANGED, SENDS_LETTER } from "../../src/cover-letter-preview";
 import { GenericPackageBody, genericLines, siteLines } from "../../src/generic-package";
 import { Icon } from "../../src/icons";
 import { REACH_FAILED } from "../../src/plain-words";
@@ -485,7 +485,8 @@ export function ApprovalQueue({
             : null}
           <p className="approve-means">{APPROVE_MEANS[current.kind]}</p>
           {current.readAnswersFirst ? <p className="who-for">{READ_ANSWERS_FIRST}</p> : null}
-          {current.coverLetter ? <p className="who-for">{SENDS_LETTER}</p> : null}
+          {current.coverLetter === "current" ? <p className="who-for">{SENDS_LETTER}</p> : null}
+          {current.coverLetter === "changed" ? <p className="who-for">{LETTER_CHANGED}</p> : null}
           <RequestDetails
             item={current}
             onEdited={(newId, words) => {
