@@ -3,12 +3,10 @@ import {
   genericPackageSchema,
   listPendingApprovals,
   listTenants,
-  markAccountPaulOwned,
   profileSchema,
   readEventsAfter,
   readPackageInputs,
   readPipelineState,
-  registerTenant,
   saveTailoredResume,
   schema,
   setApprovalPolicies,
@@ -422,24 +420,6 @@ describe("prepareGenericPackage on a job site with an account wall (NS-322)", ()
     expect(again.kind === "account" && again.account.email).toBe(first);
   });
 
-  it("stops for Paul, opening nothing, on a site he marked as his own account", async () => {
-    await storeProfile();
-    const marked = await markAccountPaulOwned(db, {
-      candidateId,
-      tenantKey: "workday:acme",
-      tenantUrl: `https://${WD_HOST}/`,
-      accountEmail: CONTACT.email,
-    });
-    if (!marked.ok) throw new Error(marked.error.kind);
-    const page = reader({ kind: "form", page: WD_PAGE });
-    const result = await prepareReady(page.read);
-    expect([result.kind, page.urls, (await needsHumanEvents())[0]?.reasons]).toEqual([
-      "needs_human",
-      [],
-      { account_needs_you: 1 },
-    ]);
-  });
-
   it("stops for Paul when he asks to decide each site's terms, since no notice is checked yet", async () => {
     await storeProfile();
     await setConsentPolicy(db, { candidateId, policy: "ask_per_tenant" });
@@ -470,37 +450,6 @@ describe("prepareGenericPackage on a job site with an account wall (NS-322)", ()
       await listTenants(db, candidateId),
       (await needsHumanEvents())[0]?.reasons,
     ]).toEqual(["needs_human", [], [], { account_wall_not_ready: 1 }]);
-  });
-
-  it("keeps the address of a tenant registered earlier", async () => {
-    await storeProfile();
-    const earlier = await registerTenant(db, {
-      candidateId,
-      tenantKey: "workday:acme",
-      tenantUrl: `https://${WD_HOST}/`,
-      accountEmail: "test+ns-abcdef@example.com",
-    });
-    if (!earlier.ok) throw new Error(earlier.error.kind);
-    await prepareReady(reader({ kind: "form", page: WD_PAGE }).read);
-    expect((await storedAccount())?.email).toBe("test+ns-abcdef@example.com");
-  });
-
-  it("stops for Paul, opening nothing, when the site was registered on another of Workday's hosts", async () => {
-    await storeProfile();
-    const earlier = await registerTenant(db, {
-      candidateId,
-      tenantKey: "workday:acme",
-      tenantUrl: "https://acme.wd1.myworkdayjobs.com/",
-      accountEmail: "test+ns-abcdef@example.com",
-    });
-    if (!earlier.ok) throw new Error(earlier.error.kind);
-    const page = reader({ kind: "form", page: WD_PAGE });
-    const result = await prepareReady(page.read);
-    expect([result.kind, page.urls, (await needsHumanEvents())[0]?.reasons]).toEqual([
-      "needs_human",
-      [],
-      { account_needs_you: 1 },
-    ]);
   });
 
   it("gives a package on any other site no account step", async () => {

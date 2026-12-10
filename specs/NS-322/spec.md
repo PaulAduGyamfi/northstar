@@ -397,8 +397,10 @@ The orchestrator agreed the plan on 2026-12-10 (#568's "Remaining" note):
 - [x] A Workday job's package carries `create` under the tenant's own tagged address, and the
   tenant is registered (`prepare-generic.test.ts`).
 - [x] A second round reuses the same address; another site's package has no account step.
-- [x] Paul's own account, "ask per site", an address with its own `+` part and another Workday
-  host stop for Paul before the page is opened; a tenant registered earlier keeps its address.
+- [x] A tenant waiting on Paul, "ask per site", an address with its own `+` part and another
+  Workday host stop for Paul before the page is opened; a tenant registered earlier keeps its
+  address, and an active one signs in (`generic-account.test.ts`, which makes only the run's own
+  moves: `paul-owned-boundary.test.ts` keeps Paul's mark to packages/db and the API).
 - [x] While Workday's forms aren't ready, Paul's own prepare stops with `account_wall_not_ready`,
   registering nothing.
 - [x] The queue never queues a Workday page while its forms aren't ready, and still asks the
