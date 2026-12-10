@@ -1880,7 +1880,17 @@ Exists now:
   GET only): it has no form element, so the driver hands off there as well; name and email match by
   name and the resume input only by id (`_systemfield_resume`); phone is the board's own question,
   not a system field, so neither the adapter nor the extension fills `_systemfield_phone` any more. All confirmation markers stay hand-written
-  (recording one needs a submission). The package schema and its hash
+  (recording one needs a submission). Since NS-373 two more read-only recordings of a public Ashby
+  page (Paul, 2026-12-10; `specs/NS-373/`) show its fields in `.ashby-application-form-container`,
+  and slice 2a reads them: `collectAshbyPage` (`src/apply/browser/ashby-collect.ts`, self-contained
+  in the page) answers in the general reader's raw shape, leaving out the resume autofill uploader
+  and the voluntary survey, and counts any control it can't place (a hidden field, an unknown shape,
+  a title naming another control) as unreachable. `checkAshbyCollected` checks Ashby's own facts
+  (no `<form>`, one container, one submit) and then `checkGenericCollected`, which takes a
+  `combobox` (the location box, locator `path:_systemfield_location`) only when its caller names
+  the kind (`extraKinds`); the general reader never does. Required marks (a generated
+  `_required_…` class) count only when the name field's title carries one; otherwise every
+  question is required. No driver or caller yet (slices 2b and 2c). The package schema and its hash
   are in `packages/domain` (`apply-package.ts`). Its tests run on fakes and, through `dbPorts`,
   on the real write paths: `@northstar/db/testing` exports `createTestDb` and friends for that.
   Since NS-142 (slice 1, ADR-0028, Accepted) also the browser driver, `src/apply/browser/`:

@@ -274,6 +274,12 @@ For every gateway (the Apply Gateway now, the others when they land):
   label with a hidden character or lookalike letters is read as none. An option it can't show
   refuses the whole form, never dropped, since options are picked by place. Comboboxes, submits
   and challenges stay `collectPage`'s to judge.
+  Ashby's form-less page (NS-373) is read only by `collectAshbyPage`, checked by
+  `checkAshbyCollected`: only the one application container outside the survey, only the shapes
+  its recordings show, a locator naming exactly its own control in the page, and anything else
+  unreachable. Only it may pass `extraKinds` (`combobox`, the location box) to
+  `checkGenericCollected`; never let the general reader report a combobox. Change its shapes only
+  with a new recording.
   Its browser driver (slice 7b) is `createGenericDriver` (`browser/generic-browser.ts`):
   - **Ports:** its `AddressChecks` are required ports, never optional. They check the apply
     host's address before `goto`, and every request's host name once per name per session (at
