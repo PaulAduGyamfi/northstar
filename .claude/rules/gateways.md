@@ -242,9 +242,12 @@ For every gateway (the Apply Gateway now, the others when they land):
 - Adapters fail into quarantine and assisted apply, never into a silent drop.
 - Greenhouse's and SmartRecruiters' confirmation markers need the confirmation page's URL and its
   visible words (NS-387); a new or changed marker must too. Never text alone, which a job
-  description or a re-shown form can carry, and never words inside a script, style, template,
-  noscript or comment (`pageText` drops them in one linear pass, searching the page itself, never a
-  lower-cased copy). Text CSS hides still counts: HTML alone can't tell. Lever's and Ashby's still
+  description or a re-shown form can carry, and never words a person doesn't see: inside a script,
+  style, template, noscript, title, iframe, noembed, noframes, textarea, xmp or comment. `pageText`
+  drops them in one linear pass over the page itself (never a lower-cased copy), closes an element
+  only at HTML's own whitespace, `/` or `>`, and fails closed (drops the rest of the page) wherever
+  the browser could read an end differently. Never loosen that to match more. Text CSS hides still
+  counts: HTML alone can't tell. Lever's and Ashby's still
   match on less, since neither site can submit yet (#794 items 5 and 7); tighten them before
   either can.
 - No CAPTCHA solving, stealth plugins, fingerprint spoofing or credential storage. A challenge

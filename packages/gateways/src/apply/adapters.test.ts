@@ -229,6 +229,36 @@ describe("pageText (NS-387)", () => {
     expect(pageText("<p>Shown</p><!-- a > Thank you for applying -->")).toBe(" shown ");
   });
 
+  it("takes a script holding a comment opener as never closed, as the browser may read it", () => {
+    expect(
+      pageText("<script><!--<script></script>thank you for applying</script>-->"),
+    ).not.toContain("thank you for applying");
+  });
+
+  it("closes an element only at HTML's own whitespace, never a vertical tab or a no-break space", () => {
+    expect([
+      pageText("<script></script\u000b>thank you for applying</script>"),
+      pageText("<style></style\u00a0>thank you for applying</style>"),
+    ]).toEqual([" ", " "]);
+  });
+
+  it("takes a template holding a script, style or comment as never closed", () => {
+    expect([
+      pageText("<template><script></template></script>thank you for applying</template>"),
+      pageText("<template><style></template></style>thank you for applying</template>"),
+      pageText("<template><!--</template>-->thank you for applying</template>"),
+    ]).toEqual([" ", " ", " "]);
+  });
+
+  it("leaves out a title, an iframe's fallback and a text box's contents", () => {
+    expect(
+      pageText(
+        "<title>Thank you for applying</title><iframe>thank you for applying</iframe>" +
+          "<textarea>thank you for applying</textarea><p>Shown</p>",
+      ),
+    ).toBe(" shown ");
+  });
+
   it("keeps a custom element whose name only starts like a hidden one", () => {
     expect(pageText("<template-card>Seen</template-card>")).toBe(" seen ");
   });
