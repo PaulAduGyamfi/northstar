@@ -86,7 +86,34 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
     Array.from(from.querySelectorAll(s));
   const words = (e: AshbyElement | null | undefined): string =>
     (e?.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, LIMIT);
-  const shown = (e: AshbyElement): boolean => e.getClientRects().length > 0;
+  // Shown as the general reader judges it, and by the browser's own computed style too: a field
+  // hidden from sight (a robots-only honeypot) is never one to fill.
+  const HIDDEN_CLASSES = ["hidden", "visually-hidden", "sr-only", "d-none"];
+  const shown = (e: AshbyElement): boolean => {
+    if (e.getClientRects().length === 0) return false;
+    if (e.hasAttribute("hidden") || e.getAttribute("aria-hidden") === "true") return false;
+    if (Array.from(e.classList).some((c) => HIDDEN_CLASSES.includes(c.toLowerCase()))) return false;
+    const style = (e.getAttribute("style") ?? "").toLowerCase().replace(/\s/g, "");
+    if (style.includes("display:none") || style.includes("visibility:hidden")) return false;
+    const view = globalThis as unknown as {
+      getComputedStyle?: (el: unknown) => { visibility: string; opacity: string; display: string };
+    };
+    const computed = view.getComputedStyle?.(e);
+    return (
+      !computed ||
+      (computed.visibility === "visible" && computed.opacity !== "0" && computed.display !== "none")
+    );
+  };
+  // A locator is one plain selector input, as the general reader's: printable ASCII, at most 300
+  // characters, never starting with "@" (a place) or "path:" (the location box's own locator).
+  const usable = (v: string | null): v is string =>
+    v !== null && /^[\x21-\x7E]{1,300}$/.test(v) && !v.startsWith("@") && !v.startsWith("path:");
+  // How many elements in the whole page carry this name or id: a driver finds a field page-wide,
+  // so a locator must name exactly its own control (or its own group's inputs).
+  const named = (v: string): number =>
+    all(root, "[name]").filter((e) => e.getAttribute("name") === v).length;
+  const ided = (v: string): number =>
+    all(root, "[id]").filter((e) => e.getAttribute("id") === v).length;
   const has = (e: AshbyElement | null | undefined, c: string): boolean =>
     !!e && Array.from(e.classList).includes(c);
   const tag = (e: AshbyElement): string => e.tagName.toLowerCase();
@@ -122,8 +149,9 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
   const nameInput = nameEntry?.querySelector("input[name='_systemfield_name']");
   facts.marksTrusted =
     marked(nameEntry?.querySelector(`.${C.title}`)) && nameInput?.hasAttribute("required") === true;
+  // With no title there is no mark to trust, so such a question is required too.
   const required = (title: AshbyElement | null | undefined, own: boolean): boolean =>
-    own || (facts.marksTrusted ? marked(title) : true);
+    own || !facts.marksTrusted || !title || marked(title);
 
   type Raw = GenericCollected["forms"][number]["controls"][number];
   const controls: Raw[] = [];
@@ -133,16 +161,25 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
     for (const e of els) placed.add(e);
   };
 
+  const groupSelector = `fieldset.${C.radioGroup}, fieldset.${C.checkboxGroup}`;
   // One field entry as one field, or null when its controls aren't a shape the recordings show.
   const readEntry = (entry: AshbyElement, inside: AshbyElement[]): Raw | null => {
     const path = entry.getAttribute("data-field-path");
     const title = entry.querySelector(`.${C.title}`);
     const label = words(title);
     const [first, second, third] = inside;
-    // One shown text input or textarea, by its name, else its id.
+    // One shown text input or textarea, by its name alone in the page, else its id alone in it,
+    // whose title's `for` names it.
     if (inside.length === 1 && first && shown(first)) {
-      const locator = first.getAttribute("name") ?? first.getAttribute("id");
-      if (locator === null || locator === "") return null;
+      const name = first.getAttribute("name");
+      const id = first.getAttribute("id");
+      const locator =
+        usable(name) && named(name) === 1
+          ? name
+          : usable(id) && ided(id) === 1 && named(id) === 0
+            ? id
+            : null;
+      if (locator === null || !id || title?.getAttribute("for") !== id) return null;
       const own = first.hasAttribute("required");
       if (
         tag(first) === "textarea" ||
@@ -169,8 +206,15 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
       type(first) === "file" &&
       tag(second) === "button"
     ) {
-      const locator = first.getAttribute("id") ?? first.getAttribute("name");
-      if (locator === null || locator === "") return null;
+      const id = first.getAttribute("id");
+      const name = first.getAttribute("name");
+      const locator =
+        usable(id) && ided(id) === 1 && named(id) === 0
+          ? id
+          : usable(name) && named(name) === 1
+            ? name
+            : null;
+      if (locator === null) return null;
       return {
         locator,
         kind: "file",
@@ -195,10 +239,11 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
       first.closest(`.${C.yesNo}`) === box &&
       second.closest(`.${C.yesNo}`) === box &&
       tag(third) === "input" &&
-      type(third) === "checkbox"
+      type(third) === "checkbox" &&
+      third.closest(`.${C.yesNo}`) === box
     ) {
       const locator = third.getAttribute("name");
-      if (locator === null || locator === "") return null;
+      if (!usable(locator) || named(locator) !== 1) return null;
       return {
         locator,
         kind: "radio_group",
@@ -239,7 +284,9 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
     const want = radio ? "radio" : "checkbox";
     const names = new Set(inside.map((e) => e.getAttribute("name")));
     const [name] = [...names];
-    if (inside.length === 0 || names.size !== 1 || !name) return null;
+    // One shared name, carried by this group's inputs and nothing else in the page.
+    if (inside.length === 0 || names.size !== 1 || !usable(name ?? null) || !name) return null;
+    if (named(name) !== inside.length) return null;
     const labels = all(group, "label");
     const options: string[] = [];
     for (const input of inside) {
@@ -249,12 +296,17 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
       if (!own) return null;
       options.push(words(own));
     }
+    // Its title: its own legend, else the one title beside it, only when its parent holds exactly
+    // one title and one group (with two, which title is whose would be a guess).
+    const parent = group.parentElement;
+    const beside = (s: string) =>
+      parent ? all(parent, s).filter((e) => e.parentElement === parent) : [];
+    const titles = beside(`.${C.title}`);
+    const groups = beside(groupSelector);
     const title =
       group.querySelector("legend") ??
-      Array.from(group.parentElement ? all(group.parentElement, `.${C.title}`) : []).find(
-        (t) => t.parentElement === group.parentElement,
-      ) ??
-      null;
+      (titles.length === 1 && groups.length === 1 ? titles[0] : null);
+    if (!title) return null;
     return {
       locator: name,
       kind: radio ? "radio_group" : "checkbox_group",
@@ -265,7 +317,6 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
     };
   };
 
-  const groupSelector = `fieldset.${C.radioGroup}, fieldset.${C.checkboxGroup}`;
   for (const q of all(app, `.${C.entry}, ${groupSelector}`)) {
     const isEntry = has(q, C.entry);
     // A question inside another question is a shape the recordings never showed.

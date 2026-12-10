@@ -3,8 +3,12 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ASHBY_LOCATION_LOCATOR, checkAshbyCollected, collectAshbyPage } from "./ashby-collect.js";
-import { checkGenericCollected, GenericCollectedError } from "./generic-collect.js";
+import {
+  ASHBY,
+  ASHBY_LOCATION_LOCATOR,
+  checkAshbyCollected,
+  collectAshbyPage,
+} from "./ashby-collect.js";
 
 // Ashby's page reader (NS-373 slice 2a). Its in-page half runs in real Chromium on a synthetic page
 // built from the 2026-12-10 recordings' structure (`specs/NS-373/spec.md`): Ashby's own classes,
@@ -285,6 +289,136 @@ describe.runIf(RUNS)("collectAshbyPage on a page built like the recording", () =
   );
 });
 
+// Pages the reader must refuse, each changed from the recorded shape in one way.
+const swap = (index: number, question: string) =>
+  QUESTIONS.map((q, i) => (i === index ? question : q));
+const REFUSED: [string, string, string][] = [
+  [
+    "a text field hidden from sight, like a robots-only trap",
+    pageHtml(
+      swap(
+        3,
+        text("q-website", "Website", false).replace("<input ", '<input style="visibility:hidden" '),
+      ),
+    ),
+    "unreachable_field",
+  ],
+  [
+    "two radio groups under one parent with one title between them",
+    pageHtml(
+      swap(
+        6,
+        radios("q-heard", "How did you hear about us?", ["A friend", "A job board"]).replace(
+          "</fieldset></div>",
+          `</fieldset><fieldset class="ashby-application-form-input-radio-group"><div><input type="radio" name="q-other" id="q-other-0"><label for="q-other-0">Other</label></div></fieldset></div>`,
+        ),
+      ),
+    ),
+    "unreachable_field",
+  ],
+  [
+    "a text field whose title names another control",
+    pageHtml(
+      swap(
+        3,
+        text("q-website", "Website", false).replace('for="f-q-website"', 'for="f-elsewhere"'),
+      ),
+    ),
+    "unreachable_field",
+  ],
+  [
+    "a combobox outside the location entry",
+    pageHtml(swap(3, (QUESTIONS[5] ?? "").replace("_systemfield_location", "q-place"))),
+    "unreachable_field",
+  ],
+  [
+    "Yes and No buttons in the other order",
+    pageHtml(
+      swap(
+        4,
+        (QUESTIONS[4] ?? "").replace(
+          '<button aria-pressed="false">Yes</button><button aria-pressed="false">No</button>',
+          '<button aria-pressed="false">No</button><button aria-pressed="false">Yes</button>',
+        ),
+      ),
+    ),
+    "unreachable_field",
+  ],
+  [
+    "a radio with no label",
+    pageHtml(
+      swap(
+        6,
+        (QUESTIONS[6] ?? "").replace(
+          '<label for="q-heard-labeled-radio-1">A job board</label>',
+          "",
+        ),
+      ),
+    ),
+    "unreachable_field",
+  ],
+  [
+    "a question inside another question",
+    pageHtml(
+      swap(3, entry("q-outer", `${title("Outer", true)}${text("q-website", "Website", false)}`)),
+    ),
+    "unreachable_field",
+  ],
+  [
+    "two application containers",
+    pageHtml().replace(
+      '<button class="ashby-application-form-submit-button">',
+      `<div class="ashby-application-form-container"></div><button class="ashby-application-form-submit-button">`,
+    ),
+    "no_application",
+  ],
+  [
+    "only the voluntary survey and no application",
+    pageHtml().replace(
+      /<div class="ashby-application-form-container"><div class="ashby-application-form-section-container">.*?<\/div><\/div><button/,
+      "<button",
+    ),
+    "no_application",
+  ],
+];
+
+// A field whose name can't be its locator is found by its own id, as the general reader does.
+const websiteLocator = async (html: string) => {
+  const answer = checkAshbyCollected(await read(html), PAGE_URL);
+  return answer.ok ? answer.page.fields[3]?.locator : answer.problem;
+};
+
+describe.runIf(RUNS)("collectAshbyPage's locators", () => {
+  it(
+    "finds a field by its id when another control in the page carries its name",
+    async () => {
+      const html = pageHtml().replace("</body>", `<input type="text" name="q-website"></body>`);
+      expect(await websiteLocator(html)).toBe("f-q-website");
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "never uses a name shaped like the location box's own locator",
+    async () => {
+      expect(await websiteLocator(pageHtml(swap(3, text("path:x", "Website", false))))).toBe(
+        "f-path:x",
+      );
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe.runIf(RUNS)("collectAshbyPage refuses a page that differs from the recording", () => {
+  it.each(REFUSED)(
+    "refuses %s",
+    async (_case, html, problem) => {
+      expect(checkAshbyCollected(await read(html), PAGE_URL)).toEqual({ ok: false, problem });
+    },
+    TIMEOUT_MS,
+  );
+});
+
 describe("checkAshbyCollected", () => {
   it("refuses an answer whose Ashby facts aren't counts", () => {
     const answer = {
@@ -294,26 +428,9 @@ describe("checkAshbyCollected", () => {
     expect(checkAshbyCollected(answer, PAGE_URL)).toEqual({ ok: false, problem: "bad_facts" });
   });
 
-  it("never lets the general reader report a combobox", () => {
-    const answer = {
-      forms: [
-        {
-          action: null,
-          method: "post",
-          unreachable: 0,
-          controls: [
-            {
-              locator: "place",
-              kind: "combobox",
-              required: true,
-              label: "Place",
-              options: [],
-              maxLength: null,
-            },
-          ],
-        },
-      ],
-    };
-    expect(() => checkGenericCollected(answer, PAGE_URL)).toThrow(GenericCollectedError);
+  // The in-page reader can't import ASHBY, so it keeps its own copy of the class names.
+  it("uses every one of Ashby's class names and the location path the driver uses", () => {
+    const source = collectAshbyPage.toString();
+    expect(Object.values(ASHBY).filter((name) => !source.includes(name))).toEqual([]);
   });
 });

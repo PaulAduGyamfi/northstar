@@ -1,6 +1,6 @@
 # NS-373: Fill Ashby applications on the page Ashby builds without a form
 
-Status: slice 1 (recording) built; slice 2 (the form-less driver) waits on the open questions
+Status: slice 1 (recording) merged (#808); slice 2a (the reader) built; 2b (driver) and 2c (producer) next
 Requirements: APPLY-002, APPLY-006, APPLY-007
 Rules that apply: ADR-0002, ADR-0003, ADR-0028, `.claude/rules/gateways.md`, NS-142 slice 3's
 recording limits (`specs/NS-142/recorded-3.md`)
@@ -112,12 +112,31 @@ location lookup on focus, before the press; it was refused.
   The **first result is already `aria-selected="true"`**, so the driver never presses Enter: it
   clicks the one option whose text equals the approved value, or hands off.
 
+## Acceptance criteria (slice 2a)
+
+- [x] The recorded page's questions read as a `GenericFormPage` (locator, kind, label, options,
+      required), leaving out the autofill uploader and the voluntary survey.
+- [x] Required marks are trusted only when the name field's title carries one; a question with
+      no title, or on a page whose marks aren't trusted, is required.
+- [x] Refused (`unreachable_field`): a control outside a question, an unknown shape, a field hidden
+      from sight, a text field whose title names another control, a combobox outside the location
+      entry, Yes/No in another order, a radio with no label, a nested question, two groups sharing
+      one title, a survey inside the application.
+- [x] Refused by Ashby's own facts: a `<form>` (`has_form`), not exactly one application container
+      (`no_application`), not exactly one submit button (`submits`).
+- [x] A locator names exactly its own control in the whole page (else the field's own id), never
+      a place (`@`) or `path:`; only the location box is `path:_systemfield_location`.
+- [x] The general reader still never reports a combobox.
+
 ## Slice plan for the driver (each its own PR on #793)
 
-- **2a, the reader:** the second recording as a fixture, and `collectAshbyPage` (self-contained
-  in the page) with `checkAshbyCollected`: the application container's entries as fields (locator,
-  kind, label, options, required), leaving out the uploader and the survey, refusing any control
-  in the container it can't place. Tests on the stand-in DOM only.
+- **2a, the reader:** `collectAshbyPage` (self-contained in the page) with
+  `checkAshbyCollected`: the application container's entries as fields (locator, kind, label,
+  options, required), leaving out the uploader and the survey, refusing any control in the
+  container it can't place. Its tests run it from its own source in real Chromium on a synthetic
+  page built from the second recording's structure (above), with every request aborted, as
+  `launch-real.test.ts` does: the stand-in DOM can't show what `closest`, computed style and
+  `getClientRects` answer in a real page.
 - **2b, the driver:** fill text by name, the resume by its id, Yes/No by pressing the button and
   reading `aria-pressed` and the hidden checkbox back, the location by typing and clicking the one
   exact option, then read the page again and press the one submit button. Behind `adapter:ashby`.
