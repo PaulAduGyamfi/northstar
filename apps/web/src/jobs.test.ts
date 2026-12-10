@@ -3,6 +3,7 @@ import {
   APPLIED_AT_COMPANY,
   addedRow,
   addedStateWords,
+  CANT_PREPARE,
   fillProblem,
   fillResultWords,
   fitWords,
@@ -18,6 +19,7 @@ import {
   safeLink,
   scoreBlock,
   scoreHelp,
+  TOO_OLD,
   WATCH_COMPANIES_LINK,
   whyLines,
 } from "./jobs";
@@ -137,6 +139,7 @@ describe("jobRow", () => {
       queueId: null,
       application: null,
       sameCompany: null,
+      notQueued: null,
     });
   });
 
@@ -444,5 +447,55 @@ describe("a job at a company Paul already applied to (NS-354)", () => {
       addedRow(mine).sameCompany,
       addedRow({ ...mine, state: "draft", title: null }).sameCompany,
     ]).toEqual([APPLIED_AT_COMPANY, null]);
+  });
+});
+
+describe("a strong match the queue leaves out (NS-374 finding 6)", () => {
+  const ranked: JobView = {
+    rank: 1,
+    id: "4f1c2b3a-0000-4000-8000-000000000004",
+    application: null,
+    appliedAtCompany: false,
+    notQueued: "cant_prepare",
+    title: "Platform Engineer",
+    company: "Globex",
+    location: null,
+    remote: null,
+    ageHours: 2,
+    fit: { score: 88, band: "queue", reason: "ok", stretch: false },
+    url: null,
+  };
+
+  it("says why for each code and still offers to prepare it", () => {
+    expect([
+      jobRow(ranked).notQueued,
+      jobRow({ ...ranked, notQueued: "too_old" }).notQueued,
+      jobRow(ranked).queueId,
+    ]).toEqual([CANT_PREPARE, TOO_OLD, ranked.id]);
+  });
+
+  it("says nothing with no code, from an older answer, or once it has an application", () => {
+    expect([
+      jobRow({ ...ranked, notQueued: null }).notQueued,
+      jobRow({ ...ranked, notQueued: undefined }).notQueued,
+      jobRow({ ...ranked, application: { id: "a1", open: true } }).notQueued,
+    ]).toEqual([null, null, null]);
+  });
+
+  it("says why for a ready job Paul added, never a draft", () => {
+    const mine = {
+      id: "4f1c2b3a-0000-4000-8000-000000000004",
+      state: "ready" as const,
+      application: null,
+      notQueued: "too_old" as const,
+      title: "Platform Engineer",
+      company: "Globex",
+      fit: null,
+      url: null,
+    };
+    expect([
+      addedRow(mine).notQueued,
+      addedRow({ ...mine, state: "draft", title: null }).notQueued,
+    ]).toEqual([TOO_OLD, null]);
   });
 });

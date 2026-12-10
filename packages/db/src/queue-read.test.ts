@@ -11,6 +11,7 @@ import { writeProfileImport } from "./profile-write.js";
 import {
   countQueuedToday,
   MAX_QUEUE_READ,
+  readCantPrepare,
   readJobsAtAppliedCompanies,
   readQueueCandidates,
   readQueuePass,
@@ -390,6 +391,17 @@ describe("only jobs Northstar can prepare (NS-380)", () => {
       cantPrepare: 0,
       tooOld: 0,
     });
+  });
+
+  it("names the jobs no package can be built for, by the queue's own rule (NS-374 finding 6)", async () => {
+    const lever = await newJob({ source: { ats: "lever", postingId: "x" } });
+    const greenhouse = await newJob();
+    const page = await newJob({
+      source: { ats: null, url: "https://signin.example.org/jobs/7", postingId: null },
+    });
+    const mayOpen = (url: string) => !url.startsWith("https://signin.example.org/");
+    const named = await readCantPrepare(db, candidateId, [lever, greenhouse, page], { mayOpen });
+    expect([named.has(lever), named.has(greenhouse), named.has(page)]).toEqual([true, false, true]);
   });
 
   it("never counts a job outside the queue band", async () => {

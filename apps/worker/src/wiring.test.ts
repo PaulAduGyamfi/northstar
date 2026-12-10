@@ -56,10 +56,12 @@ const launch = async () => {
 };
 
 describe("workerActivities", () => {
-  it("gives the pipeline pool the ending, sweep, relay, notifier, job pipeline, starter, board poll, daily discovery and Google reads activities, and no browser pool while it is off", () => {
+  it("gives the pipeline pool the ending, sweep, relay, notifier, job pipeline, starter, board poll, daily discovery, posting check and Google reads activities, and no browser pool while it is off", () => {
     const pools = workerActivities(db, loadWorkerConfig({}), launch);
     expect([Object.keys(pools.pipeline).sort(), pools.applyBrowser]).toEqual([
       [
+        // NS-374 (#794 item 31): the hourly posting liveness loop, registered always.
+        "checkPostings",
         // NS-281 slice 3c-2: the answer-draft step, registered always (it does nothing while off).
         "draftAnswers",
         "notifyHandoffs",
@@ -78,6 +80,7 @@ describe("workerActivities", () => {
         "recordGoogleReadsFailure",
         "recordNotifyFailure",
         "recordPipelineEnding",
+        "recordPostingCheckFailure",
         "recordPrepPlanFailure",
         "recordRelayFailure",
         "recordStarterFailure",

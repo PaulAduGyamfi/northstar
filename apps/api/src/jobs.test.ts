@@ -58,6 +58,8 @@ let filled: unknown[];
 let scored: number;
 let scoreFail: boolean;
 let added: { jobId: string; addedAt: Date }[] | "throw";
+let cantPrepare: Set<string> | "throw";
+let cantAsked: string[][];
 
 beforeEach(async () => {
   jobs = [];
@@ -73,6 +75,8 @@ beforeEach(async () => {
   queued = [];
   added = [];
   appliedAt = new Set();
+  cantPrepare = new Set();
+  cantAsked = [];
   fillAnswer = { kind: "ready" };
   filled = [];
   scored = 0;
@@ -89,6 +93,11 @@ beforeEach(async () => {
     appliedCompanies: async () => {
       if (appliedAt === "throw") throw new Error("connection refused (secret detail)");
       return appliedAt;
+    },
+    cantPrepare: async (ids) => {
+      cantAsked.push(ids);
+      if (cantPrepare === "throw") throw new Error("connection refused (secret detail)");
+      return cantPrepare;
     },
     fill: async (input) => {
       filled.push(input);
@@ -158,6 +167,7 @@ describe("GET /jobs", () => {
           id: "1",
           application: null,
           appliedAtCompany: false,
+          notQueued: null,
           title: "Backend Engineer",
           company: "Initech",
           location: "New York, NY",
@@ -491,6 +501,68 @@ describe("jobs at a company Paul already applied to (NS-354)", () => {
   });
 });
 
+describe("why a strong match wasn't queued (NS-374 finding 6)", () => {
+  const notQueued = async () =>
+    (await body()).jobs.map((j: { id: string; notQueued: string | null }) => [j.id, j.notQueued]);
+
+  it("names a queue-band job no package can be built for, and leaves the rest null", async () => {
+    jobs = [job("1"), job("2")];
+    open = [
+      { id: "1", remote: null },
+      { id: "2", remote: null },
+    ];
+    cantPrepare = new Set(["1"]);
+    expect(await notQueued()).toEqual([
+      ["1", "cant_prepare"],
+      ["2", null],
+    ]);
+  });
+
+  it("names a queue-band job posted over 30 days ago, age first as the queue checks it", async () => {
+    jobs = [job("1", { postedAt: hoursAgo(31 * 24), firstSeenAt: hoursAgo(31 * 24) })];
+    open = [{ id: "1", remote: null }];
+    cantPrepare = new Set(["1"]);
+    expect(await notQueued()).toEqual([["1", "too_old"]]);
+  });
+
+  it("asks only about queue-band jobs with no application and no application at the company", async () => {
+    jobs = [
+      job("1"),
+      job("2"),
+      job("3"),
+      job("4", { fit: { score: 60, band: "suggest", reason: "ok", stretch: false } }),
+    ];
+    open = ["1", "2", "3", "4"].map((id) => ({ id, remote: null }));
+    applied = [{ jobId: "2", applicationId: APP, open: true }];
+    appliedAt = new Set(["3"]);
+    cantPrepare = new Set(["1", "2", "3", "4"]);
+    const named = new Map(await notQueued());
+    expect([cantAsked, [...named.values()]]).toEqual([[["1"]], ["cant_prepare", null, null, null]]);
+  });
+
+  it("names a job Paul added the same way", async () => {
+    jobs = [job("1")];
+    open = [{ id: "1", remote: null }];
+    added = [{ jobId: "1", addedAt: NOW }];
+    cantPrepare = new Set(["1"]);
+    expect((await body()).added.map((a: { notQueued: string | null }) => a.notQueued)).toEqual([
+      "cant_prepare",
+    ]);
+  });
+
+  it("still lists the jobs, none named, when that read fails", async () => {
+    jobs = [job("1")];
+    open = [{ id: "1", remote: null }];
+    cantPrepare = "throw";
+    const r = await get();
+    expect([
+      r.status,
+      JSON.parse(r.body).jobs.map((j: { notQueued: string | null }) => j.notQueued),
+      r.body.includes("secret"),
+    ]).toEqual([200, [null], false]);
+  });
+});
+
 describe("jobs Paul added (NS-338)", () => {
   const mine = (...ids: string[]) => ids.map((jobId) => ({ jobId, addedAt: NOW }));
 
@@ -504,6 +576,7 @@ describe("jobs Paul added (NS-338)", () => {
         state: "ready",
         application: null,
         appliedAtCompany: false,
+        notQueued: null,
         title: "Backend Engineer",
         company: "Initech",
         fit: { score: 80, band: "queue" },

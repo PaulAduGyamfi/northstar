@@ -203,6 +203,16 @@ const KINDS: Record<string, KindWords> = {
       hand_off: `Noted. Northstar still checks again on its next round. If it keeps failing, ${inGuide("turningOn")} shows how to turn off checking job boards.`,
     },
   },
+  // #794 item 31: a pass of the worker's hourly check of saved job postings. The next hour's pass
+  // checks again, so resolving only records Paul's choice.
+  "jobs.check": {
+    what: "Checking whether saved job postings are still open",
+    next: {
+      retry: "The next check, within an hour, looks again on its own.",
+      skip: "Nothing more is done about this check. The next one still runs.",
+      hand_off: "Noted. To pause it for one job site, turn off that site in Pause or resume.",
+    },
+  },
   // NS-382: a pass of the worker's daily search of a public web index for companies' job lists.
   // The next day's pass searches again, so resolving only records Paul's choice.
   "jobs.discover": {
@@ -337,6 +347,7 @@ const REASONS: Record<string, string> = {
   // The board poll's and discovery's own pass letters (NS-294, NS-382), which had no words.
   poll_pass_failed: "none of the tries at checking your job boards worked",
   discover_pass_failed: "none of the tries at finding new companies worked",
+  check_pass_failed: "none of the tries at checking saved job postings worked",
   // NS-374 item 25: a step after scoring that threw. One a step a day; the next check tries again.
   alert_pass_failed: "sending alerts about fresh jobs failed",
   embed_pass_failed: "spotting the same job posted twice failed",
