@@ -22,6 +22,15 @@ import { JobsBody, type JobView } from "../src/jobs";
 import { ApplicationsBody } from "../src/pipeline";
 import { isWorking } from "../src/progress";
 import { KeyBody as PushKeyBody } from "../src/push";
+import {
+  RESULTS_TITLE,
+  type ResultRow,
+  ResultsBody,
+  resultRows,
+  resultsNext,
+  savedLine,
+  weekLines,
+} from "../src/results";
 import { SendForMeBody } from "../src/send-for-me";
 import { readSession, SESSION_COOKIE, todayView } from "../src/session";
 import { mainSetup, SetupBody, type SetupItem, todaySetup } from "../src/setup";
@@ -64,6 +73,7 @@ export default async function ActivityPage() {
     waitingRead,
     pushKey,
     domains,
+    results,
   ] = await Promise.all([
     readSession(deps),
     readApi(deps, "/system/health", HealthBody),
@@ -82,6 +92,8 @@ export default async function ActivityPage() {
     readApi(deps, "/push/key", PushKeyBody),
     // Company addresses Northstar suggests (NS-404 slice 2), answered here with one tap.
     readApi(deps, "/settings/domains", DomainsBody),
+    // "Your results" (NS-414): what Northstar did this week, and who wrote back.
+    readApi(deps, "/pipeline/results", ResultsBody),
   ]);
   const view = todayView(session);
   if ("redirect" in view) redirect(view.redirect);
@@ -145,6 +157,11 @@ export default async function ActivityPage() {
   const waiting = waitingView(waitingRead);
   // Suggested company addresses: a few here, the rest on Settings. An unreadable list shows
   // nothing here; Settings says it can't be read.
+  // The one step "Your results" points to (NS-414); a rule it can't read is never suggested.
+  const nextFromResults =
+    results.kind === "ok"
+      ? resultsNext(results.body, sending.kind === "ok" ? sending.body.on : null)
+      : null;
   const suggestions = activitySuggestions(domains.kind === "ok" ? domains.body.suggestions : null);
 
   return (
@@ -222,6 +239,37 @@ export default async function ActivityPage() {
             item 2). */}
         <SectionHeader id="your-applications">Your applications</SectionHeader>
         <ActivityFeed initial={applications.kind === "ok" ? applications.body.items : null} />
+      </section>
+
+      {/* What Northstar did for Paul (NS-414): this week, the time saved (an estimate), who wrote
+          back by job site and by resume, and one next step. Never a .primary: Up next has it. */}
+      <section className="mt-8 flex flex-col gap-3" aria-labelledby="your-results">
+        <SectionHeader id="your-results">{RESULTS_TITLE}</SectionHeader>
+        {results.kind !== "ok" ? (
+          <Unreadable what="Your results" unreachable={results.kind === "unreachable"} />
+        ) : (
+          <div className="card results-card">
+            {weekLines(results.body).map((line) => (
+              <p key={line} className="m-0">
+                {line}
+              </p>
+            ))}
+            {savedLine(results.body) ? (
+              <p className="muted m-0">{savedLine(results.body)}</p>
+            ) : null}
+            <ResultTable
+              title="Who wrote back, by job site"
+              rows={resultRows(results.body.bySource, "source")}
+            />
+            <ResultTable
+              title="Who wrote back, by resume"
+              rows={resultRows(results.body.byVariant, "variant")}
+            />
+            {nextFromResults ? (
+              <PillLink href={nextFromResults.href}>{nextFromResults.label}</PillLink>
+            ) : null}
+          </div>
+        )}
       </section>
 
       {/* Always mounted (it draws nothing while empty), so its answer stays after the last one. */}
@@ -353,6 +401,26 @@ function MatchRow({ job }: { job: JobView }) {
       subtitle={companyPlace(job.company, job.location)}
       trailing={<span>{postedAgo(job.ageHours)}</span>}
     />
+  );
+}
+
+// One "Your results" list: each job site or resume with who wrote back and who asked to
+// interview. Nothing when there is no row yet.
+function ResultTable({ title, rows }: { title: string; rows: readonly ResultRow[] }) {
+  if (rows.length === 0) return null;
+  return (
+    <div>
+      <h3 className="mt-4">{title}</h3>
+      <ul className="results-list">
+        {rows.map((row) => (
+          <li key={row.label}>
+            <strong>{row.label}</strong>
+            <span className="muted">{row.replies}</span>
+            <span className="muted">{row.interviews}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

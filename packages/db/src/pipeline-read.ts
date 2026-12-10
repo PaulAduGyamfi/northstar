@@ -5,6 +5,10 @@ import {
   byHandUrlOf,
   type CandidateId,
   feedLine,
+  isSubmittedVia,
+  REWORDED_RESUME_KEY,
+  type ResumeVariant,
+  type SubmittedVia,
 } from "@northstar/domain";
 import { and, asc, desc, eq, gte, isNull, lt, or, type SQL, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
@@ -219,6 +223,7 @@ export async function readApplicationHistories(
       .select({
         aggregate: domainEvent.aggregate,
         to: sql<string | null>`${domainEvent.payload}->>'to'`,
+        via: sql<string | null>`${domainEvent.payload}->>'submittedVia'`,
         at: domainEvent.occurredAt,
       })
       .from(domainEvent)
@@ -231,7 +236,10 @@ export async function readApplicationHistories(
       )
       .orderBy(asc(domainEvent.position));
     const byApp = new Map<string, { to: ApplicationStatus; at: Date }[]>();
+    // How each went out (NS-414): the newest `submittedVia` its events carry, as readOrigins folds it.
+    const viaOf = new Map<string, SubmittedVia>();
     for (const m of moves) {
+      if (isSubmittedVia(m.via)) viaOf.set(m.aggregate.slice("application:".length), m.via);
       // Status moves and `application.created` (its entry status, or `submitted` for one Paul
       // sent by hand) carry a `to`; any other application event is skipped.
       if (m.to === null || !STATUS_SET.has(m.to)) continue;
@@ -240,6 +248,7 @@ export async function readApplicationHistories(
       list.push({ to: m.to as ApplicationStatus, at: m.at });
       byApp.set(id, list);
     }
+    const variants = await readResumeVariants(db, candidateId);
     span.setAttribute("northstar.pipeline.applications", apps.length);
     return apps.map((a) => ({
       createdAt: a.createdAt,
@@ -247,6 +256,51 @@ export async function readApplicationHistories(
       fitBand: a.fitBand as ApplicationHistory["fitBand"],
       postedAt: a.postedAt,
       moves: byApp.get(a.id) ?? [],
+      submittedVia: viaOf.get(a.id) ?? null,
+      variant: variants.get(a.id) ?? null,
     }));
   });
+}
+
+// Which resume each application's newest stored package sends (NS-414), of either kind:
+// `edited` when Paul's edit filed that package (an `approval_edit` names its request),
+// `reworded` when its resume PDF is a tailored version of the application's own job that Claude
+// reworded (`rewordedFrom`, as resumeIsReworded reads it), else `tailored`. Ids and codes only.
+async function readResumeVariants(
+  db: Db,
+  candidateId: CandidateId,
+): Promise<Map<string, ResumeVariant>> {
+  const result = (await db.execute(sql`
+    select distinct on (p.application_id)
+      p.application_id as "applicationId",
+      exists (
+        select 1 from approval_edit e
+        where e.request_id = p.request_id and e.candidate_id = p.candidate_id
+      ) as "edited",
+      exists (
+        select 1
+        from tailored_resume t
+        join application a on a.job_id = t.job_id and a.candidate_id = t.candidate_id
+        where a.id = p.application_id
+          and t.candidate_id = p.candidate_id
+          and t.pdf_sha256 = p.package -> 'resume' ->> 'sha256'
+          and jsonb_exists(t.resume, ${REWORDED_RESUME_KEY})
+      ) as "reworded"
+    from (
+      select candidate_id, application_id, request_id, package, created_at
+      from application_package
+      union all
+      select candidate_id, application_id, request_id, package, created_at
+      from generic_application_package
+    ) p
+    where p.candidate_id = ${candidateId}
+    order by p.application_id, p.created_at desc, p.request_id desc
+  `)) as unknown as {
+    rows: { applicationId: string; edited: boolean; reworded: boolean }[];
+  };
+  const out = new Map<string, ResumeVariant>();
+  for (const r of result.rows) {
+    out.set(r.applicationId, r.edited ? "edited" : r.reworded ? "reworded" : "tailored");
+  }
+  return out;
 }

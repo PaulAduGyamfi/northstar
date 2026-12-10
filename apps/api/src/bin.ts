@@ -173,6 +173,7 @@ import {
   effectiveFeature,
   featureEnvText,
   pipelineMetrics,
+  results,
   resumeFileName,
   usualStepMinutes,
 } from "@northstar/domain";
@@ -701,6 +702,9 @@ try {
     timeline: async (id) => readApplicationTimeline(db, await candidateId(), id),
     // The funnel and breakdowns (NS-208): plain code over the status histories.
     metrics: async () => pipelineMetrics(await readApplicationHistories(db, await candidateId())),
+    // "Your results" (NS-414): the same histories, with this week by the server's clock.
+    results: async () =>
+      results(await readApplicationHistories(db, await candidateId()), new Date()),
     // "Prepare it again" (NS-293): only Paul's signed-in path reaches it, so the move is his.
     canPrepareAgain: async (id) => canPrepareAgain(db, await candidateId(), id),
     requeue: async (id) => {

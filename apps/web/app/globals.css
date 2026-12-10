@@ -866,6 +866,26 @@ samp {
   margin: var(--space-1) 0 var(--space-2);
 }
 
+/* Activity's "Your results" (NS-414): a job site or resume per row, its rates under its name. */
+.results-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.results-list {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.results-list li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+}
+
 /* A command shown whole so it can be copied; it wraps rather than widening a phone's page. */
 .command {
   margin: var(--space-2) 0 0;

@@ -508,6 +508,12 @@ are CSS variables in `apps/web/app/globals.css`.
   Since slice 3 Applications has a Queue view beside Live and List (`queueRows`): the order is the
   starter's own (starred, then freshest being prepared), then those waiting for an OK; never an
   order the server doesn't follow.
+- "Your results" on Activity (NS-414, `src/results.ts`) comes from the API's
+  `GET /pipeline/results`, read apart so it fails alone: this week's counts (`weekLines`), the time
+  saved only as an estimate with its figure (`savedLine`; never as a measurement), who heard back
+  and was asked to interview by job site and by resume (`resultRows`, `rateText`'s "too few yet"
+  rule; an unknown resume code is left out) and one next step (`resultsNext`, a `PillLink`, never
+  `.primary`: Up next keeps the page's one).
 - Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, in the nav's "More") shows each
   detection in words (`interviewRow`): the format, the job's own title and company, the time and
   an interviewer count, never an invite's title, an address or a name. A waiting one reads "Not

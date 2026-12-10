@@ -1350,6 +1350,18 @@ Exists now:
   `apps/web/src/applications.ts`): every application not yet sent, in the order Northstar works on them (being
   prepared, starred then freshest, then waiting for his OK, oldest first). Each row opens its job's
   page and has the same two buttons.
+  Since NS-414 (#984) Activity also has "Your results" (`src/results.ts`), from the API's
+  `GET /pipeline/results` (session only): `results` (`packages/domain`, `pipeline-metrics.ts`,
+  plain code over `readApplicationHistories`) gives this week's applications (since Monday, UTC),
+  those Northstar sent (`auto` or `approved`) and those a rule sent, the time saved as a fixed
+  estimate (`MINUTES_PER_APPLICATION`, 20 for each application Northstar sent, always said as an
+  estimate), and the reply and interview rates by job site and by resume (`RESUME_VARIANTS`: made
+  for the job, reworded by Claude, or answers Paul edited) with `rate`'s Wilson interval and
+  "too few yet" rule. `readApplicationHistories` now also gives each application's newest
+  `submittedVia` and the resume its newest stored package sends (`edited` when an `approval_edit`
+  names its request, `reworded` when its resume PDF is a tailored version with `rewordedFrom`,
+  else `tailored`). One next step: jobs, the queue, "Send applications for me" when no rule is on,
+  else the metrics page. No new data, no migration.
 
   No Profile Grade handoff or share card yet; the share card waits
   on a Publish gateway ADR and Q-10.
