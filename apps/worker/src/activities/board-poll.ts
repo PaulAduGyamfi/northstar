@@ -53,8 +53,14 @@ export type BoardPollPorts = {
   now?: () => Date;
 };
 
-// The steps after scoring whose failure is a letter of its own (NS-374 item 25).
-export type StepLetter = "alert" | "embed" | "drafts";
+// The steps whose failure is a letter of its own (NS-374 item 25). `save` and `score` (#794 R8)
+// are postings a board read that couldn't be saved and jobs that couldn't be scored: each fails
+// alone and is tried again, so they are lettered only once they keep failing (FAILING_PASSES).
+export type StepLetter = "alert" | "embed" | "drafts" | "save" | "score";
+
+// How many passes in one UTC day must see a posting save or a job score fail before its letter
+// (#794 R8). One failure is often a blip the next pass clears; three in a day is a pattern.
+export const FAILING_PASSES = 3;
 
 // What the embedding step did: off (Paul's setting), blocked (on, but no threshold yet), failed
 // (it threw), stopped (the request was held back or failed: nothing stored, the next pass
@@ -88,6 +94,9 @@ export type BoardPollPass =
       embed?: EmbedStep;
       // Only with a Claude key (NS-374 item 32): what reading drafts again did, or `failed`.
       drafts?: DraftStep | { kind: "failed" };
+      // Postings read but not saved, and jobs not scored, this pass (#794 R8); only when some.
+      saveFailed?: number;
+      scoreFailed?: number;
     };
 
 const invalid = (what: string) => ApplicationFailure.nonRetryable(what, "InvalidInput");
@@ -109,6 +118,10 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
   // this in-process guard is enough; `jobs run` in a terminal is a separate process, and the docs
   // say not to run both.
   const running = new Set<CandidateId>();
+  // Passes today whose saves or scores failed, per candidate and step (#794 R8): in this process
+  // only, so a restart starts counting again, which can only delay a letter, never repeat one (its
+  // key holds the day). The day is in the key, so yesterday's counts are simply never read again.
+  const failingPasses = new Map<string, number>();
   return {
     async pollBoards(args: { candidateId: string }): Promise<BoardPollPass> {
       const candidateId = candidate(args.candidateId);
@@ -123,6 +136,14 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
             if (result.on && "busy" in result) span.setAttribute("northstar.board_poll.busy", true);
             if (result.on && "drafts" in result && result.drafts !== undefined) {
               span.setAttribute("northstar.board_poll.drafts", result.drafts.kind);
+            }
+            if (result.on && "alerted" in result) {
+              if (result.saveFailed !== undefined) {
+                span.setAttribute("northstar.board_poll.save_failed", result.saveFailed);
+              }
+              if (result.scoreFailed !== undefined) {
+                span.setAttribute("northstar.board_poll.score_failed", result.scoreFailed);
+              }
             }
             if (result.on && "embed" in result && result.embed !== undefined) {
               span.setAttribute("northstar.board_poll.embed", result.embed.kind);
@@ -213,6 +234,11 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
     } catch (error) {
       throw ApplicationFailure.retryable(errorName(error), "BoardPollFailed");
     }
+    // After scoring, so a letter never holds the scoring up. Best effort, as every step letter.
+    const saveFailed = summary.saveFailed ?? 0;
+    const scoreFailed = scoring.status === "done" ? scoring.counts.failed : 0;
+    if (saveFailed > 0) await keepsFailing(candidateId, "save");
+    if (scoreFailed > 0) await keepsFailing(candidateId, "score");
     let alerted = alerts !== null;
     try {
       // With a bad ALERT_* default there is nothing to alert by: the pass still counts as polled.
@@ -237,7 +263,24 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
       scored: scoring.status === "done" ? scoring.counts.jobs : 0,
       ...(embed === undefined ? {} : { embed }),
       ...(drafts === undefined ? {} : { drafts }),
+      ...(saveFailed > 0 ? { saveFailed } : {}),
+      ...(scoreFailed > 0 ? { scoreFailed } : {}),
     };
+  }
+
+  // One more failing pass today for this step; its letter once the day's count reaches
+  // FAILING_PASSES. Later failing passes that day ask again, and the day's key stores one letter.
+  async function keepsFailing(candidateId: CandidateId, step: "save" | "score"): Promise<void> {
+    const key = `${candidateId}:${step}:${today()}`;
+    const count = (failingPasses.get(key) ?? 0) + 1;
+    failingPasses.set(key, count);
+    // Only today's keys are ever read again: drop the rest so the map stays small.
+    for (const old of failingPasses.keys()) if (!old.endsWith(today())) failingPasses.delete(old);
+    if (count >= FAILING_PASSES) await stepLetter(candidateId, step);
+  }
+
+  function today(): string {
+    return (ports.now?.() ?? new Date()).toISOString().slice(0, 10);
   }
 
   async function draftsStep(
@@ -271,8 +314,7 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
   // Best effort: a letter that can't be recorded is logged by class and never fails the poll (the
   // boards were read and scored); the next failing pass tries again.
   async function stepLetter(candidateId: CandidateId, step: StepLetter): Promise<void> {
-    const day = (ports.now?.() ?? new Date()).toISOString().slice(0, 10);
-    const key = `jobs.poll:${candidateId}:${step}_pass_failed:${day}`;
+    const key = `jobs.poll:${candidateId}:${step}_pass_failed:${today()}`;
     try {
       const result = await ports.recordLetter({ candidateId, key, step });
       if (!result.ok) ports.onLetterError?.("InvalidDeadLetter");

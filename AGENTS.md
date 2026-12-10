@@ -3698,6 +3698,11 @@ Exists now:
   step a UTC day (`alert_pass_failed`, `embed_pass_failed`, 1 try, key
   `jobs.poll:<candidate>:<step>_pass_failed:<day>`), still never failing the poll; a letter that
   can't be stored is logged by class. A held-back embedding request makes none.
+  Since #794 R8 postings a board read but couldn't save (`PassSummary.saveFailed`, `pollDue`) and
+  jobs a scoring pass couldn't save (`counts.failed`) are each one `jobs.poll` letter a UTC day too
+  (`save_pass_failed`, `score_pass_failed`), only once `FAILING_PASSES` (3) passes that day saw
+  them (counted in the worker process; a restart only delays a letter); the pass's result and span
+  carry both counts.
   Since NS-356 running both is safe anyway: `pollDue` takes the candidate's board-poll lease first
   (`board_poll_lease`, `packages/db`, `board-poll-lease-write.ts`: `takePollLease` claims or renews
   it for a random holder on the database's clock, `POLL_LEASE_SECONDS` 300; `releasePollLease`), renews
