@@ -52,6 +52,7 @@ export const SITES: Record<string, string> = {
 // folder in packages/prompts/prompts, plus the embedding route and the email status step.
 export const ROUTES: Record<string, string> = {
   "answer-draft": "Drafting answers to application questions",
+  "interview-brief-summary": "Summing up your interview briefs",
   "job-extract": "Reading job postings",
   "job-match": "Matching jobs to your experience",
   "mail-classify": "Sorting your email",

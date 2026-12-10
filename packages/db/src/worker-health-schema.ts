@@ -31,7 +31,7 @@ export const workerHeartbeat = pgTable(
     // Only the known codes, and only on the browser pool's row.
     check(
       "worker_heartbeat_readiness_known",
-      sql`${t.readiness} is null or (${t.readiness} in ('no_browser', 'headless_shell') and ${t.queue} = 'apply-browser')`,
+      sql`${t.readiness} is null or (${t.readiness} in ('no_browser', 'headless_shell', 'start_failed', 'setting_unreadable') and ${t.queue} = 'apply-browser')`,
     ),
   ],
 );

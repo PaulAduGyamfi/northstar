@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { FeedItem, FeedNames, SetKillSwitchResult } from "@northstar/db";
-import type { SystemHealth } from "@northstar/domain";
+import { POOL_STOP_CAUSES, type SystemHealth } from "@northstar/domain";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 import { errorClassOf } from "./prefill.js";
@@ -47,6 +47,8 @@ const Health = z.object({
       health: z.enum(["healthy", "degraded", "down"]),
       reason: z.string(),
       retryAt: z.string().nullable(),
+      // Why the sending pool stopped (NS-367), on that part only.
+      cause: z.enum(POOL_STOP_CAUSES).optional(),
     }),
   ),
 });

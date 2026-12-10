@@ -279,3 +279,91 @@ An application that needs your hands (a CAPTCHA, a sign-in or a code to type in)
 under **Needs your hands**, with what to do. An application waiting for an answer only you can
 give shows in Today's feed ("The application package needs you"), or, with answer drafts on, as a
 drafted answer in **To approve**.
+
+## Things only you can do
+
+Most of what is left waits on you. Each step needs your own account or your key, costs a little
+money, or is a decision. The steps that make Northstar sturdier come first, then the ones that
+unblock new work. Each item names its issue on GitHub where there is one; tick it off there when
+you're done. The eval commands below call Claude with made-up examples only, so nothing of yours
+is sent. They need your Claude key in `.env.app`.
+
+1. **Name full Chromium for the worker.** Sending needs `WORKER_CHROMIUM_PATH` in `.env.app`,
+   the place full Chromium is installed (never Playwright's smaller "headless shell"). Step 4 of
+   "Turning things on" says how. Then run `pnpm beta:check`: it says when the path is missing or
+   names the headless shell. Until then the Status page says "Needs setting up". About 15
+   minutes, with an agent's help the first time.
+2. **Send one real Greenhouse application (#76, #794).** This proves sending works end to end and
+   sets how Northstar recognizes a sent application. What you do:
+   - Pick a real Greenhouse job you want.
+   - Turn on **Send applications you approved** and resume **Sending applications**, as step 4 of
+     "Turning things on" says.
+   - Let Northstar prepare the application, and approve it under **To approve**.
+
+   What an agent records: only the structure of Greenhouse's "application received" page (its
+   tags, marks and where the thank-you words sit), with every word of yours replaced by made-up
+   text. Nothing personal is kept or committed: no name, email, job or company. That page sets
+   the real confirmation check for Greenhouse; the general form filler (#113) and Workday accounts
+   (#169) build on it. About 30 minutes.
+3. **Connect Gmail and Calendar.** Without it, mail and interviews are read only when you run
+   `funnel inbox` and `funnel interviews` yourself. Follow step 5 of "Turning things on": the read
+   sign-in in `.env.app`, then **Settings** → **Gmail and Calendar** → **Connect Gmail and
+   Calendar**. `pnpm beta:check` then says it is connected. About 20 minutes the first time.
+4. **Re-record each AI helper once, so its cost is watched (#724).** No helper still runs on
+   hand-written examples. But no saved baseline has its cost yet, so CI can't catch a helper that
+   suddenly costs much more. For each helper, run one command, then hand the changed files
+   (`evals/<name>/`) to an agent for a pull request (`main` takes changes only through one):
+   `pnpm --filter evals eval <name> --record --update-baseline`
+   Use one run, not a recording and then a separate live run: a second run can cost a little
+   differently, and CI compares against this one. The names are `answer-draft`, `job-extract`,
+   `job-match`, `mail-classify`, `positioning-thesis`, `profile-extract`, `question-confirm`,
+   `recruiter-extract`, `reply-draft`, `resume-tailor`, `story-draft` and
+   `verification-extract`. Do `profile-extract` after step 5. If a helper passes fewer cases than
+   its old `baseline.json` says, keep its old files and say so on #724. About 5 minutes and a few
+   cents each.
+5. **Fix the two-column resume case (#133).** Paste the text from the issue into the
+   `two-column-pdf` case in `evals/profile-extract/cases.jsonl`. Then run
+   `pnpm --filter evals eval profile-extract --record --update-baseline` and hand the files to an
+   agent, as in step 4. The baseline should go from 7 of 8 to 8 of 8. About 10 minutes.
+6. **Check one reply case (#394).** Run
+   `pnpm --filter evals eval reply-draft --live` three times. On the issue, say how many of the
+   three runs printed `FAIL salary-question`, and paste that line. About 10 minutes.
+7. **Try "Pre-fill" once (#161).** The next time an application from Greenhouse, Lever, Ashby or
+   SmartRecruiters shows under **Needs your hands**, press **Pre-fill**. Copy the code, open the job's page in Chrome, and paste the code
+   into the Northstar extension's **Fill this form**. Say on the issue whether it filled the form.
+   About 10 minutes.
+8. **Let Northstar make one test account on a Workday site (#568).** Northstar can't yet tell
+   what Workday shows after each button (signed in, a wrong password, "check your email"). Seeing
+   it once means making a real account under your name on a Workday career site you pick. Say yes
+   or no on the issue, and name the site. About 20 minutes with an agent.
+9. **Accept or change two decisions (ADR-0045 and ADR-0008).** Open
+   `docs/adr/0045-obsidian-dark-look-and-three-tab-dock.md` (the dark look and the three-tab
+   dock, already built) and `docs/adr/0008-observability-stack.md`. Say "accept", or what to
+   change. About 10 minutes.
+10. **Decide which AI helpers to turn on.** Their real recordings are in already. Say on each
+    issue whether to turn it on. About 5 minutes each.
+    - Resume rewording (#149).
+    - Model help with job matching (#158).
+    - Model help picking a sign-in code from an email (#164).
+    - Drafting your one-line summary (#166).
+11. **Grade 50 recruiter emails (#266).** Give 50 real recruiter emails your own A–F grade, so
+    Northstar can measure how often it agrees with you. An agent makes the empty file in
+    `evals/**/private/` (never committed); you paste the emails in yourself. Never paste them into
+    a GitHub issue, and never run `--live` or `--record` on that file. About an hour.
+12. **Pick how alike two jobs must be (#469).** This waits on an agent building the test set,
+    who adds its one recording command here. Then put an OpenAI key in `.env.app`, run that
+    command (less than a cent) and pick the number from its report. Then turn on **Spot the same
+    job posted twice** under **Settings** → **What Northstar does for you**. About 15 minutes.
+13. **Let an agent tighten the shell-command guard (#381, really NS-264).** Agents may not change
+    `.claude/hooks/` without you. Say yes or no on the issue; if yes, approve the edit when it
+    asks. About 5 minutes.
+14. **Look at the dependency updates (#769, #558, #345).** Dependabot opened them for the npm
+    packages, the compose images and the GitHub Actions. Agents may not change those, so each
+    needs your review and merge. About 10 minutes each.
+
+Waiting on you, but not needed for the beta:
+
+- **Share card for Career DNA (#54) and a public Career DNA page (#55):** where a public page
+  would live, and whether to launch one at all.
+- **Copy saved job-site passwords to 1Password (#137):** you chose 1Password and said to wait.
+  Say "go" when you want it.

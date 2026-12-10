@@ -128,6 +128,31 @@ describe("the browser pool's readiness (NS-360 slice 2)", () => {
   });
 });
 
+describe("a pool that stopped while sending may be on (NS-367)", () => {
+  it("stores both stop codes on the browser pool's row and refuses them on the pipeline's", async () => {
+    const stored = async (
+      queue: "pipeline" | "apply-browser",
+      readiness: "start_failed" | "setting_unreadable",
+    ) =>
+      recordWorkerHeartbeat(db, candidateId, {
+        queue,
+        enabled: false,
+        startedAt: STARTED,
+        readiness,
+      }).then(
+        async () =>
+          (await readWorkerHeartbeats(db, candidateId)).find((b) => b.queue === queue)?.readiness,
+        () => "refused",
+      );
+    expect([
+      await stored("apply-browser", "start_failed"),
+      await stored("apply-browser", "setting_unreadable"),
+      await stored("pipeline", "start_failed"),
+      await stored("pipeline", "setting_unreadable"),
+    ]).toEqual(["start_failed", "setting_unreadable", "refused", "refused"]);
+  });
+});
+
 describe("readSystemHealth with worker pools", () => {
   it("shows a pool that went quiet as down and one turned off as off", async () => {
     await recordWorkerHeartbeat(db, candidateId, {
