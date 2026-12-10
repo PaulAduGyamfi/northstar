@@ -130,12 +130,13 @@ export const MARKS_LINE = "Each circle is one application. Tap one to see it.";
 export function queueRows(apps: readonly ApplicationView[]): ApplicationView[] {
   const preparing = apps
     .filter((a) => a.status === "queued" || a.status === "package_ready")
-    .map((a, at) => ({ a, at }))
+    .map((a) => ({ a }))
     .sort(
       (x, y) =>
         Number(y.a.kept === true) - Number(x.a.kept === true) ||
         y.a.createdAt.localeCompare(x.a.createdAt) ||
-        x.at - y.at,
+        // The starter's own last key (readPipelineWork: id, newest first).
+        y.a.applicationId.localeCompare(x.a.applicationId),
     )
     .map(({ a }) => a);
   const waiting = apps
@@ -149,4 +150,6 @@ export function queueRows(apps: readonly ApplicationView[]): ApplicationView[] {
 export const QUEUE_INTRO =
   "Jobs Northstar will apply to, in the order it works on them. Star one to put it first, or remove it.";
 export const QUEUE_EMPTY = "Nothing is in your queue right now.";
+export const QUEUE_FILTERED =
+  "Showing only the jobs that match your filters, so their places in line aren't shown.";
 export const STARRED_WORD = "Starred";

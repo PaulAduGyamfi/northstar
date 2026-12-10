@@ -13,6 +13,7 @@ import {
   liveMarks,
   MARKS_LINE,
   QUEUE_EMPTY,
+  QUEUE_FILTERED,
   QUEUE_INTRO,
   queueRows,
   STARRED_WORD,
@@ -43,6 +44,7 @@ export function ApplicationsView({
   initialView,
   initialChip,
   pollPath,
+  filtered = false,
   children,
 }: {
   // The list's own path with the page's filters, so a poll never drops them (NS-207).
@@ -50,6 +52,8 @@ export function ApplicationsView({
   initial: ApplicationView[];
   initialView: View;
   initialChip: ChipKey;
+  // The page's filters narrow the list (NS-207), so the Queue view's places aren't the real line.
+  filtered?: boolean;
   // The page's review link and View options, drawn under the view.
   children?: React.ReactNode;
 }) {
@@ -109,7 +113,7 @@ export function ApplicationsView({
       {view === "live" ? (
         <LiveView apps={apps} now={now} open={open} />
       ) : view === "queue" ? (
-        <QueueView apps={apps} />
+        <QueueView apps={apps} filtered={filtered} />
       ) : (
         <ListView
           apps={apps}
@@ -317,11 +321,18 @@ function agoWords(at: string, now: number): string {
 // The Queue view (NS-405 slice 3; Paul: "inspect those jobs … remove it from the queue, or … keep
 // it"): each application not yet sent, in the order it will go, linked to its job's own page, with
 // "Star it" and "Remove from queue" under it.
-function QueueView({ apps }: { apps: ApplicationView[] }) {
+function QueueView({ apps, filtered }: { apps: ApplicationView[]; filtered: boolean }) {
   const rows = queueRows(apps);
+  // A removal's words, kept here: the removed row leaves the list on the next poll.
+  const [removed, setRemoved] = useState<string | null>(null);
   return (
     <section className="flex flex-col gap-4" aria-label="Your queue">
-      <p className="muted m-0">{QUEUE_INTRO}</p>
+      <p className="muted m-0">{filtered ? QUEUE_FILTERED : QUEUE_INTRO}</p>
+      {removed === null ? null : (
+        <p role="status" className="muted m-0">
+          {removed}
+        </p>
+      )}
       {rows.length === 0 ? (
         <p className="muted m-0">{QUEUE_EMPTY}</p>
       ) : (
@@ -340,7 +351,8 @@ function QueueView({ apps }: { apps: ApplicationView[] }) {
                 >
                   <ListRow
                     lead={<Monogram name={app.company ?? app.jobTitle ?? ""} />}
-                    title={`${i + 1}. ${app.company ?? "Unknown company"}`}
+                    // A filtered list's places aren't the real line, so they aren't shown.
+                    title={`${filtered ? "" : `${i + 1}. `}${app.company ?? "Unknown company"}`}
                     subtitle={app.jobTitle ?? "Untitled job"}
                     trailing={
                       <>
@@ -356,6 +368,9 @@ function QueueView({ apps }: { apps: ApplicationView[] }) {
                   applicationId={app.applicationId}
                   kept={app.kept === true}
                   canStar={mayStar(app.status)}
+                  // The row's pill already says it is starred.
+                  showKept={false}
+                  onRemoved={setRemoved}
                 />
               </li>
             );
