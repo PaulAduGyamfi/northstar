@@ -58,7 +58,10 @@ export type TransitionReasonCode =
   | "mail_verified"
   | "mail_confirmed"
   // NS-322 slice 3d-2c: Paul finished an account step's handoff (the only needs_human → queued).
-  | "account_ready";
+  | "account_ready"
+  // NS-393 slice 2: Paul applied himself on a site Northstar never opens (the only queued →
+  // submitted).
+  | "applied_by_hand";
 
 export type StaleStatus = {
   kind: "StaleStatus";
@@ -73,6 +76,9 @@ export type MissingSubmittedVia = { kind: "MissingSubmittedVia" };
 // needs_human → queued other than Paul's account_ready (ADR-0039 item 7): a run that stopped on
 // the form may have sent it, so only an account step's handoff may send it back (RES-006).
 export type NotAccountReady = { kind: "NotAccountReady" };
+// queued → submitted other than Paul's "I applied" on a by-hand stop (NS-393): nothing else may
+// skip the Gate and the Apply Gateway to reach submitted.
+export type NotAppliedByHand = { kind: "NotAppliedByHand" };
 
 export type TransitionError =
   | IllegalTransition
@@ -81,7 +87,8 @@ export type TransitionError =
   | NotFound
   | IdempotencyKeyReused
   | MissingSubmittedVia
-  | NotAccountReady;
+  | NotAccountReady
+  | NotAppliedByHand;
 
 export type TransitionResult = StoredEvent & { replayed: boolean };
 
@@ -139,6 +146,19 @@ async function transition(
   if (requeued && !(input.actor === "user" && input.reasonCode === "account_ready")) {
     return err({ kind: "NotAccountReady" });
   }
+  // queued → submitted is Paul's "I applied" on a site he applies to himself, alone (NS-393): by
+  // `user`, with its reason code, as a handoff (he sent it). The stop itself is checked below.
+  const byHand = input.from === "queued" && input.to === "submitted";
+  if (
+    byHand &&
+    !(
+      input.actor === "user" &&
+      input.reasonCode === "applied_by_hand" &&
+      input.submittedVia === "handoff"
+    )
+  ) {
+    return err({ kind: "NotAppliedByHand" });
+  }
 
   // 2. Build and check the event before the transaction starts, so a bad one writes nothing.
   const spanContext = span.spanContext();
@@ -181,6 +201,12 @@ async function transition(
       if (input.from === "needs_human" && input.to === "queued") {
         if (!(await accountReadyHandoff(tx, input)))
           throw new Rollback({ kind: "NotAccountReady" });
+      }
+      // 3c. queued → submitted only while the application's newest status move or package stop
+      //     is the package step's `apply_by_hand` stop (NS-393), checked in the move's own
+      //     transaction: a queued application Northstar is still preparing never skips the Gate.
+      if (byHand && !(await stoppedForHand(tx, input))) {
+        throw new Rollback({ kind: "NotAppliedByHand" });
       }
 
       // 4. Conditional update: only succeeds if the status is still `from`, so of two racing
@@ -233,6 +259,22 @@ async function accountReadyHandoff(tx: Tx, input: TransitionInput): Promise<bool
       and h.stage = 'account' and d.outcome = 'account_ready'
   `)) as unknown as { rows: unknown[] };
   return result.rows.length > 0;
+}
+
+// Whether the application's newest status move or package stop is a `package.needs_human` whose
+// reasons name `apply_by_hand` (the progress reader's rule, readApplicationProgress).
+async function stoppedForHand(tx: Tx, input: TransitionInput): Promise<boolean> {
+  const result = (await tx.execute(sql`
+    select type, payload from domain_event
+    where candidate_id = ${input.candidateId}
+      and aggregate = ${`application:${input.applicationId}`}
+      and (type = 'package.needs_human' or type like 'application.%')
+    order by position desc limit 1
+  `)) as unknown as { rows: { type: string; payload: unknown }[] };
+  const [newest] = result.rows;
+  if (newest?.type !== "package.needs_human") return false;
+  const reasons = (newest.payload as { reasons?: unknown } | null)?.reasons;
+  return typeof reasons === "object" && reasons !== null && Object.hasOwn(reasons, "apply_by_hand");
 }
 
 // The stored event for this idempotency key, if the same move already happened.

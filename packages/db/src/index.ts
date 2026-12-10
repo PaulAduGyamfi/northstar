@@ -177,6 +177,13 @@ export {
   readBreakers,
   recordCallOutcome,
 } from "./breaker-write.js";
+// Jobs Paul applies to himself (NS-393 slice 2): his "I applied" and the resume he uploads.
+export {
+  type AppliedByHandRefusal,
+  appliedByHandKey,
+  markAppliedByHand,
+  readApplicationResumePdf,
+} from "./by-hand-write.js";
 export { soleCandidate } from "./candidate.js";
 export * as careerDnaSchema from "./career-dna-schema.js";
 // Career DNA report history (NS-130 slice 4, DNA-008).

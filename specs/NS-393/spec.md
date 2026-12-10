@@ -55,11 +55,30 @@ The work comes in slices.
   through `safeHref`, new tab, no opener or referrer) and to "See your saved answers".
   Downloading this job's tailored resume needs a new read route, so it moves to slice 2.
 
-### Slice 2: "I applied" (later PR)
+### Slice 2: the resume and "I applied" (decision 1, option A)
 
-The resume for this job to download, and "I applied": the application leaves `queued` once Paul
-says he applied. This needs either a state-machine move
-or a by-hand handoff row. Both are a contract change: see the open questions.
+- **The move.** The state machine allows `queued` → `submitted`. `transitionApplication` allows
+  it only by `user`, with reason code `applied_by_hand` and `submittedVia: "handoff"`
+  (`NotAppliedByHand` otherwise). In the move's own transaction, the application's newest
+  status move or package stop must be the `apply_by_hand` stop (`stoppedForHand`, the progress
+  reader's rule). So a queued application Northstar is still preparing never skips the Gate and
+  the Apply Gateway.
+- **"I applied".** `markAppliedByHand` (`packages/db`, `by-hand-write.ts`) makes that move under
+  one key per application (`appliedByHandKey`), so a second press replays the first. It answers
+  `NotWaiting` or `NotFound`, never telling another candidate's application apart from a missing
+  one. The feed already reads a handoff submission as "You sent the application yourself", and
+  INB-007 counts it as Paul's own.
+- **The resume.** `readApplicationResumePdf` gives the job's newest tailored PDF (read-only, the
+  candidate's own).
+- **The API** (session only, `apps/api/src/by-hand.ts`): `POST /applications/applied-by-hand`
+  (`submitted`, `409 not_waiting`, `404 not_found`, `503 unavailable`) and
+  `GET /applications/by-hand-resume`. The resume answers the PDF and the name it goes out under
+  (`resumeFileName` from Paul's stored contact, the one the Apply Gateway uploads, else
+  `resume.pdf`).
+- **The page.** On an application with the `apply_by_hand` stop, "Download your resume for this
+  job" and "I applied" (`app/pipeline/[id]/by-hand-actions.tsx`, words in `src/by-hand.ts`). The
+  file is saved from a `blob:` URL made and revoked at once, and only when its bytes start as a
+  PDF (`pdfBytes`).
 
 ### Slice 3: the extension fills by visible label (later PR)
 

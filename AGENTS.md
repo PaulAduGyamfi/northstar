@@ -2918,8 +2918,15 @@ Exists now:
   `preparePackage` reads no form, opens no browser and files nothing: once his contact and the
   job's tailored PDF are stored it records `package.needs_human` with `apply_by_hand`
   (`BY_HAND_REASON`). The application page says to apply there himself and links to the site's own
-  posting (`applyByHandLink` over the timeline's `byHandUrl`, through `safeHref`) and his saved answers. "I applied", the resume to
-  download and the extension filling by label are later slices.
+  posting (`applyByHandLink` over the timeline's `byHandUrl`, through `safeHref`) and his saved answers. Since slice 2 he says he
+  applied: `markAppliedByHand` (`packages/db`, `by-hand-write.ts`) moves the application
+  `queued` → `submitted` by `user` (reason code `applied_by_hand`, `submittedVia: "handoff"`, one
+  key per application). `transitionApplication` refuses that move otherwise (`NotAppliedByHand`),
+  and it checks in the move's own transaction that the newest stop is `apply_by_hand`. The API's
+  `POST /applications/applied-by-hand` and `GET /applications/by-hand-resume` (session only,
+  `apps/api/src/by-hand.ts`; the job's newest tailored PDF, named by `resumeFileName`) serve the
+  page's "I applied" and "Download your resume for this job" (`by-hand-actions.tsx`, words in
+  `src/by-hand.ts`). The extension filling by label (ADR-0048) is NS-402.
 - `apps/worker/` (NS-157, ADR-0001): Temporal workflows and activities. The domain task queues
   (`pipeline`, `apply-browser`; RES-001) and `submissionWorkflow`, which waits for the Gate's
   decision as an `approval` signal (or `withdrawn`), then runs the `submitApplication` activity
