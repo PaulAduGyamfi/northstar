@@ -245,6 +245,11 @@ describe("a resume's sources", () => {
       failures: 1,
     });
     expect(await readJobResume(db, candidateId, fixture.jobId)).toBeNull();
+    // Paul's choices page still reads the last checked version, so he can change his choices.
+    const forChoices = await readJobResume(db, candidateId, fixture.jobId, { evenIfRefused: true });
+    expect(forChoices?.sourceLines).toEqual({
+      [atomId]: "Built a synthetic thing for example.com",
+    });
   });
 
   it("reads no job resume for another candidate's job or a malformed id", async () => {

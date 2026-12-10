@@ -63,9 +63,27 @@ export type TailorRunDeps = {
   // only: never the failures, which quote resume lines. A throw fails the tailoring, so the
   // refusal is never lost.
   refused?: (r: { profileSourceId: string; page: unknown; failures: number }) => Promise<void>;
+  // Paul's stored choices for the job (NS-413: readResumeChoices), or null. Ids of lines an older
+  // resume import held, and skills this job no longer adds, do nothing. With any choice in force
+  // the model never rewords the page: it is his own lines, shaped by him.
+  readChoices?: (jobId: string) => Promise<ResumeChoices | null>;
 };
 
 export const REWORD_TIMEOUT_MS = 60_000;
+
+// Paul's choices for one job's resume (NS-413), as stored: atom ids he always keeps or leaves out,
+// and the SHA-256 of each added skill's lowercase name he left off (never the name itself).
+export type ResumeChoices = {
+  keep: readonly string[];
+  leaveOut: readonly string[];
+  dropSkillSha256: readonly string[];
+};
+
+// The hash a left-off skill is stored by: its lowercase name's SHA-256, so "Terraform" and
+// "terraform" are one choice.
+export function skillSha256(name: string): string {
+  return createHash("sha256").update(name.toLowerCase()).digest("hex");
+}
 
 // What became of the model's rewording: used, not asked (no `reword` port), or why the
 // deterministic resume was kept. Codes only, for the caller's span.
@@ -133,17 +151,32 @@ export async function tailorForJob(
     niceToHaves: input.value.job.niceToHaves,
   };
   const thesis = await deps.readThesis?.();
-  const fitted = await fitWithThesis(master, job, thesis ?? null);
-  const added = new Set(
-    fitted.resume.skills.filter((s) => s.added).map((s) => s.name.toLowerCase()),
-  );
+  const choices = (await deps.readChoices?.(input.value.job.id)) ?? null;
+  // Only lines of this import count: a choice made on an older import names no line now.
+  const atomIds = new Set(master.atoms.map((a) => a.id));
+  const keep = new Set((choices?.keep ?? []).filter((id) => atomIds.has(id)));
+  const leaveOut = new Set((choices?.leaveOut ?? []).filter((id) => atomIds.has(id)));
+  const fitted = await fitWithThesis(master, job, thesis ?? null, { keep, leaveOut });
+  const addedSkills = fitted.resume.skills.filter((s) => s.added);
+  const added = new Set(addedSkills.map((s) => s.name.toLowerCase()));
   const bad = drop.filter((name) => !added.has(name.toLowerCase()));
   if (bad.length > 0) return { kind: "bad_toggle", names: bad };
-  // Paul's own toggles are a hand-made resume: the model never rewords one (`profile tailor`).
+  // A skill Paul left off in the app, matched by its name's hash; one this job no longer adds
+  // does nothing.
+  const leftOff = new Set(choices?.dropSkillSha256 ?? []);
+  for (const skill of addedSkills) {
+    if (leftOff.has(skillSha256(skill.name)) && !seen.has(skill.name.toLowerCase())) {
+      seen.add(skill.name.toLowerCase());
+      drop.push(skill.name);
+    }
+  }
+  const steered = drop.length > 0 || keep.size > 0 || leaveOut.size > 0;
+  // Paul's own toggles and choices make a hand-made resume: the model never rewords one
+  // (`profile tailor`), so a steered page is always his own lines (never `reworded_resume`).
   const worded =
     deps.reword === undefined
       ? { fitted, outcome: "not_asked" as const }
-      : drop.length > 0
+      : steered
         ? { fitted, outcome: "toggles" as const }
         : await rewordOrReuse(deps, deps.reword, input.value.job.id, master, job, fitted);
   const resume = applySkillToggles(worded.fitted.resume, [...drop]);
@@ -320,20 +353,21 @@ async function fitWithThesis(
   master: MasterResume,
   job: TailorJob,
   thesis: DraftedThesis | null,
+  choices: { keep: ReadonlySet<string>; leaveOut: ReadonlySet<string> },
 ): Promise<FittedResume> {
-  if (thesis === null) return tailorToPages(master, job);
+  if (thesis === null) return tailorToPages(master, job, choices);
   const profile = {
     roles: master.roles.map(({ isCurrent, ...role }) => ({ ...role, current: isCurrent })),
     atoms: master.atoms.map(({ id, roleId, sourceQuote }) => ({ id, roleId, quote: sourceQuote })),
     skills: master.skills,
   };
   if (thesisProblems(thesis, profile, new Date().toISOString().slice(0, 7)).length > 0) {
-    return tailorToPages(master, job);
+    return tailorToPages(master, job, choices);
   }
   const { text, atomIds } = thesis;
-  const fitted = await tailorToPages(master, job, { summary: [{ text, atomIds }] });
+  const fitted = await tailorToPages(master, job, { summary: [{ text, atomIds }], ...choices });
   if (fitted.pdf.pages > 1 || !validateTailoredResume(fitted.resume, master, job).ok) {
-    return tailorToPages(master, job);
+    return tailorToPages(master, job, choices);
   }
   return fitted;
 }

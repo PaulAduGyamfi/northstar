@@ -37,6 +37,7 @@ import {
   markAccountPaulOwned,
   markAppliedByHand,
   nextAtomForInterview,
+  pageSha256,
   previewPolicy,
   queueJobForUser,
   readAddress,
@@ -101,6 +102,7 @@ import {
   readPreferences,
   readPrepPlanView,
   readProfileSettings,
+  readResumeChoices,
   readRun,
   readScorableJobs,
   readScoreKeys,
@@ -113,6 +115,7 @@ import {
   readStepStartedAt,
   readStories,
   readSystemHealth,
+  readTailorInput,
   readThesisProfile,
   readWaitingToSend,
   readWeekPlan,
@@ -126,6 +129,7 @@ import {
   recordJobAddedByUser,
   recordPasskeyUse,
   recordRescore,
+  recordTailorRefused,
   regradeThread,
   removeCoverLetter,
   removeFromQueue,
@@ -146,6 +150,7 @@ import {
   saveIngestedJob,
   savePasskey,
   savePreferences,
+  saveTailoredResume,
   saveVoiceProfile,
   saveWeekPlan,
   saveWeekReview,
@@ -166,6 +171,7 @@ import {
   setKept,
   setKillSwitch,
   setProfileSetting,
+  setResumeChoices,
   soleCandidate,
   startInterview,
   subscribePush,
@@ -210,7 +216,9 @@ import {
   refreshCareerDna,
   resumeBytesToText,
   SCRIPT,
+  skillSha256,
   storyDraftRoute,
+  tailorForJob,
 } from "@northstar/profile";
 import {
   DISCOVERY_SOURCE,
@@ -278,6 +286,7 @@ import { createPrefillGrants, prefillEndpoints } from "./prefill.js";
 import { prepPlanEndpoints } from "./prep-plan-view.js";
 import { pushEndpoints } from "./push.js";
 import { createReadMarks } from "./read-marks.js";
+import { resumeChoicesEndpoints } from "./resume-choices.js";
 import { resumeUploadEndpoint } from "./resume-upload.js";
 import { runEndpoints } from "./run.js";
 import { sendForMeEndpoints } from "./send-for-me.js";
@@ -671,6 +680,50 @@ try {
     read: async (requestId) => readPackageResume(db, await candidateId(), requestId),
     readForJob: async (jobId) => readJobResume(db, await candidateId(), jobId),
     pages: pdfPageCount,
+  });
+  // Paul's choices for one job's resume (NS-413 slice 2): stored as ids and hashes, then the job
+  // is tailored again at once, his own lines only (no rewording: no `reword` port here).
+  const resumeChoices = resumeChoicesEndpoints({
+    // Even after choices made a page fail its check, so Paul can always see and change them.
+    readForJob: async (jobId) =>
+      readJobResume(db, await candidateId(), jobId, { evenIfRefused: true }),
+    read: async (jobId) => readResumeChoices(db, await candidateId(), jobId),
+    save: async (jobId, choices) => {
+      const r = await setResumeChoices(db, { candidateId: await candidateId(), jobId, ...choices });
+      if (r.ok) return { ok: true, changed: r.value.changed };
+      return { ok: false, reason: r.error.kind === "NotFound" ? "not_found" : "invalid" };
+    },
+    retailor: async (jobId) => {
+      const id = await candidateId();
+      const run = await tailorForJob(
+        {
+          readInput: (job) => readTailorInput(db, id, job),
+          save: (input) => saveTailoredResume(db, { ...input, candidateId: id }),
+          readWork: async () => {
+            const view = await readIndependentWork(db, id);
+            return view === null ? null : { version: view.version, entries: view.entries };
+          },
+          readContact: () => readContact(db, id),
+          readThesis: () => readCurrentThesis(db, id),
+          readChoices: (job) => readResumeChoices(db, id, job),
+          // A refused page is recorded (NS-403), so no older page goes out in its place.
+          refused: async (r) => {
+            await recordTailorRefused(db, {
+              candidateId: id,
+              jobId,
+              profileSourceId: r.profileSourceId,
+              pageSha256: pageSha256(r.page),
+              failures: r.failures,
+            });
+          },
+        },
+        jobId,
+        [],
+      );
+      if (run.kind === "tailored") return "tailored";
+      return run.kind === "invalid" ? "invalid" : "refused";
+    },
+    skillId: skillSha256,
   });
   // Jobs Paul applies to himself (NS-393 slice 2): his "I applied" and the resume he uploads.
   const byHand = byHandEndpoints({
@@ -1181,6 +1234,7 @@ try {
       ...answers,
       ...approvals,
       ...packageResume,
+      ...resumeChoices,
       ...byHand,
       ...packageCoverLetter,
       ...sent,

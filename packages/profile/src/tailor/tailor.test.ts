@@ -43,6 +43,40 @@ describe("tailorResume", () => {
     ]);
   });
 
+  it("keeps a line Paul always keeps over a more relevant one past the budget (NS-413)", () => {
+    const resume = tailorResume(sampleMaster(), sampleJob(), {
+      maxLines: 3,
+      keep: new Set(["atom-5"]),
+    });
+    expect(ids(resume)).toEqual([
+      ["role-1", ["atom-1", "atom-3"]],
+      ["role-2", []],
+      [null, ["atom-5"]],
+    ]);
+  });
+
+  it("never shows a line Paul left out, even with room for it (NS-413)", () => {
+    const resume = tailorResume(sampleMaster(), sampleJob(), { leaveOut: new Set(["atom-1"]) });
+    expect(ids(resume)).toEqual([
+      ["role-1", ["atom-3", "atom-2"]],
+      ["role-2", ["atom-4"]],
+      [null, ["atom-5"]],
+    ]);
+  });
+
+  it("gives a left-out line's place in the budget to the next one (NS-413)", () => {
+    const resume = tailorResume(sampleMaster(), sampleJob(), {
+      maxLines: 3,
+      leaveOut: new Set(["atom-1"]),
+    });
+    // atom-2 and atom-5 tie at no relevance: the one further down the resume goes.
+    expect(ids(resume)).toEqual([
+      ["role-1", ["atom-3", "atom-2"]],
+      ["role-2", ["atom-4"]],
+      [null, []],
+    ]);
+  });
+
   it("drops the atom further down the resume first when relevance ties", () => {
     const resume = tailorResume(
       sampleMaster(),

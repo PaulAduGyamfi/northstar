@@ -166,6 +166,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (`draft-extract-write.ts`) under the job's row lock. It fills only a title or company the draft
   lacks, never one Paul set; `readExtractableDrafts` lists drafts with a description and no such
   event. Field names and codes only, never a title, company or text.
+  Paul's choices for a job's resume (NS-413 slice 2) have no table either: one
+  `resume.choices_set` event by `user` on `job:<id>` per save, the newest current, written only
+  through `setResumeChoices` (`resume-choices-write.ts`, under the job's row lock; the same choices
+  store nothing) and read by `readResumeChoices`. Its payload is atom ids, lowercase skill-name
+  SHA-256s and counts only, never a line or skill name.
   Jobs Paul added himself (NS-338) have no table either: one `job.added_by_you` event per job
   (by `user`, keyed `job.added_by_you:<jobId>`, payload the job id only; its reason is the feed
   line), written only through `job-added-write.ts` (`recordJobAddedByUser`, the candidate's own
@@ -322,7 +327,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Since NS-403 a reader that sends a job's resume asks `readUsableTailoredResume`
   (`tailor-usable.ts`): the current import's newest version whose stored `validation.ok` is true,
   unless a later `resume.tailor_refused` event (`recordTailorRefused`, keyed per newest version and
-  page) stands, then nothing. Never read "the newest version" for sending.
+  page) stands, then nothing. Never read "the newest version" for sending. Its `evenIfRefused`
+  option (NS-413 slice 2) is only for Paul's own choices page, never for sending.
 - Resume audits (NS-190) are `resume_audit`, `resume_audit_suggestion`, `resume_audit_decision`
   (one per suggestion of a run; accepted with a line or rejected) and `atom_line_edit` (Paul's
   line for an atom, from an accepted decision; the newest is the atom's current line),

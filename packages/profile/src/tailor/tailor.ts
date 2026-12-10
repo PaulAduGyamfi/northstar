@@ -17,6 +17,10 @@ export type TailorOptions = {
   // Bullet lines to keep. The default is a guess at one page; tailorToPages (NS-145) measures the
   // rendered PDF instead (TLR-001).
   maxLines?: number;
+  // Paul's choices for this job (NS-413): atom ids he always keeps (the last dropped to fit) and
+  // ids he leaves out (never on this resume). An id the master doesn't hold does nothing.
+  keep?: ReadonlySet<string>;
+  leaveOut?: ReadonlySet<string>;
 };
 
 export const DEFAULT_MAX_LINES = 16;
@@ -60,11 +64,20 @@ export function tailorResume(
   const rel = (a: MasterAtom) => relevance.get(a.id) ?? 0;
   const pos = (a: MasterAtom) => position.get(a.id) ?? 0;
 
-  // Over budget: drop the least relevant first, and on a tie the one further down the resume.
-  const dropOrder = [...master.atoms].sort((a, b) => rel(a) - rel(b) || pos(b) - pos(a));
-  const dropped = new Set(
-    dropOrder.slice(0, Math.max(0, master.atoms.length - maxLines)).map((a) => a.id),
+  const keep = options.keep ?? new Set<string>();
+  const leaveOut = options.leaveOut ?? new Set<string>();
+  // A line Paul left out is never shown; the rest compete for the budget.
+  const shown = master.atoms.filter((a) => !leaveOut.has(a.id));
+  // Over budget: drop the least relevant first, and on a tie the one further down the resume. A
+  // line he keeps goes last, so it is dropped only when his kept lines alone pass the budget.
+  const kept = (a: MasterAtom) => (keep.has(a.id) ? 1 : 0);
+  const dropOrder = [...shown].sort(
+    (a, b) => kept(a) - kept(b) || rel(a) - rel(b) || pos(b) - pos(a),
   );
+  const dropped = new Set([
+    ...master.atoms.filter((a) => leaveOut.has(a.id)).map((a) => a.id),
+    ...dropOrder.slice(0, Math.max(0, shown.length - maxLines)).map((a) => a.id),
+  ]);
 
   // Most relevant first inside a section, resume order on a tie.
   const linesFor = (roleId: string | null): Line[] =>

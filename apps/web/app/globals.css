@@ -1132,6 +1132,20 @@ samp {
   font-size: var(--text-sm);
 }
 
+/* Paul's choices for a job's resume (NS-413 slice 2): each line with its choice under it, so a
+   long line wraps and the list never scrolls sideways on a phone. */
+.choice-line,
+.choice-skill {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+  min-width: 0;
+}
+.choice-line select {
+  max-width: 100%;
+}
+
 /* The Queue's keys, said once under the card. A phone has no keyboard to press them on, so a small
    screen that can't hover doesn't show them (NS-328 slice 4g, Paul's answer on the slice 4e pull
    request). A computer zoomed in still has its keys, so width alone never hides them. */

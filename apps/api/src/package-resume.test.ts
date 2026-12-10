@@ -48,6 +48,7 @@ const STORED: PackageResume = {
   },
   roles: { "role-1": { title: "Engineer", employer: "Example Co" } },
   validationOk: true,
+  droppedSkills: [],
 };
 
 // What the view answers for STORED (NS-413), with a one-page PDF.
@@ -150,6 +151,7 @@ describe("GET /approvals/resume", () => {
       sourceLines: {},
       roles: {},
       validationOk: true,
+      droppedSkills: [],
     };
     const res = await get(`?requestId=${R1}`);
     expect(JSON.parse(res.body)).toEqual({

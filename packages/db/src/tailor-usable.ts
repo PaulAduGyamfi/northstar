@@ -24,10 +24,14 @@ export type UsableResume =
 // earlier import cites atoms the current master doesn't have, so the import rule is the
 // database's form of "passes the check against the current master". A refusal recorded after it
 // (its afterVersion at least this version's number) wins.
+// With `evenIfRefused` (NS-413 slice 2, only for Paul's own choices page, never for sending) the
+// newest valid version is given even after a refusal, so choices that made a page fail can still be
+// seen and changed.
 export async function readUsableTailoredResume(
   db: Db,
   candidateId: CandidateId,
   jobId: string,
+  options: { evenIfRefused?: boolean } = {},
 ): Promise<UsableResume> {
   const [current] = await db
     .select({ id: profileSource.id })
@@ -73,7 +77,9 @@ export async function readUsableTailoredResume(
     .orderBy(desc(domainEvent.position))
     .limit(1);
   const usableVersion = row?.version ?? 0;
-  if (refusal !== undefined && Number(refusal.after) >= usableVersion) return { kind: "refused" };
+  if (!options.evenIfRefused && refusal !== undefined && Number(refusal.after) >= usableVersion) {
+    return { kind: "refused" };
+  }
   if (row?.pdfSha256 == null) return { kind: "none" };
   return { kind: "usable", version: row.version, pdfSha256: row.pdfSha256 };
 }
