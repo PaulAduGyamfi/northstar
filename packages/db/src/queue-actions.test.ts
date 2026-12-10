@@ -1,7 +1,7 @@
 import { ApplicationId, CandidateId } from "@northstar/domain";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type AnswerDraftInput, fileAnswerDraft } from "./answer-draft-write.js";
+import { type AnswerDraftInput, editAnswerDraft, fileAnswerDraft } from "./answer-draft-write.js";
 import { approvalWithdrawal } from "./approval-schema.js";
 import { decideApprovals, listPendingApprovals, requestApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
@@ -209,6 +209,18 @@ describe("removeFromQueue", () => {
       kind: "InvalidRequest",
       fields: ["applicationId"],
     });
+  });
+
+  it("still lets Paul edit a reusable answer that stays waiting after the removal", async () => {
+    const known = await fileAnswerDraft(db, draft(false));
+    if (!known.ok) throw new Error("not filed");
+    await removeFromQueue(db, candidateId, applicationId);
+    const edited = await editAnswerDraft(db, {
+      candidateId,
+      requestId: known.value.requestId,
+      text: "I want to keep building billing systems that people trust.",
+    });
+    expect(edited.ok).toBe(true);
   });
 
   it("refuses a package round filed after the removal", async () => {

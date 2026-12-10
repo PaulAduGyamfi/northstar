@@ -251,9 +251,10 @@ async function fileDraft(
       where id = ${d.applicationId} and candidate_id = ${input.candidateId}
       for no key update`)) as unknown as { rows: { status: string }[] };
     // A withdrawn application (Paul removed it from his queue, NS-405, or its posting closed)
-    // never gets a new request: a draft that finished after the removal would wait in To approve
-    // for a job that is gone.
-    if (locked.rows[0]?.status === "withdrawn") {
+    // never gets a new draft from Northstar: one that finished after the removal would wait in To
+    // approve for a job that is gone. Paul's own words still file (an edit of a reusable answer
+    // Remove left waiting, so he can bank it).
+    if (!byPaul && locked.rows[0]?.status === "withdrawn") {
       return {
         ok: false as const,
         error: { kind: "InvalidRequest" as const, fields: ["applicationId"] },
