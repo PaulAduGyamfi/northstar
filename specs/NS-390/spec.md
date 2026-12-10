@@ -205,6 +205,8 @@ on by default like NS-398's switches.
 - [x] The step drafts nothing while it is off, with no key, or when the setting can't be read, and
       drafts when nothing names it (`apps/worker`, `wiring.test.ts`).
 - [x] The page has its words and its save line (`apps/web`); the API lists it.
+- [x] Status offers `agent:cover-letter` from the start, so Paul can pause drafting before it
+      ever runs (`apps/web/src/system.ts`).
 - [ ] The migration widens the key CHECK, and Paul's stored value turns it off (`packages/db`,
       `wiring.test.ts`).
 

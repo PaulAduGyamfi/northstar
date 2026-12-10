@@ -877,7 +877,8 @@ Exists now:
     like the other AI steps (NS-398; Paul via the orchestrator, 2026-12-10). `coverLettersOn`
     (`apps/worker/src/features.ts`) reads Paul's stored value each time a package stops, else
     `WORKER_COVER_LETTERS` (its starting setting; a value other than on or off still stops the
-    worker), else on; a failed read drafts nothing.
+    worker), else on; a failed read drafts nothing. Status always offers its `agent:cover-letter`
+    switch (`FIXED`, `apps/web/src/system.ts`).
     - **When.** The job pipeline's draft step (`draftAnswers`) runs it after a package stopped,
       for a queued application that wants one (`letterWanted`, `packages/pipeline`,
       `cover-letter.ts`): a required `cover_letter` upload, no letter of Paul's or drafted one,
