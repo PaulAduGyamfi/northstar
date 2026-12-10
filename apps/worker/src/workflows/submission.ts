@@ -16,13 +16,7 @@ import type { ApplyActivities } from "../activities/apply.js";
 import type { EndingActivities } from "../activities/ending.js";
 import { APPLY_BROWSER_QUEUE, PIPELINE_QUEUE } from "../queues.js";
 import { decide, isStartTimeout, notApprovedReason, stillWaiting } from "./decide.js";
-import {
-  endingLetter,
-  failedAttempts,
-  inputProblem,
-  NOT_STARTED_REASON,
-  type SubmissionEnding,
-} from "./ending.js";
+import { endingLetter, failedAttempts, inputProblem, type SubmissionEnding } from "./ending.js";
 import { NOT_APPROVED, SUBMIT_ATTEMPTS, type SubmissionResult } from "./types.js";
 
 // One application submission as a durable workflow (NS-157, ADR-0001). It waits for the Gate's
@@ -47,9 +41,6 @@ export type SubmissionInput = { candidateId: string; applicationId: string; pack
 
 // How long an approved round's submit task may wait for the browser pool (NS-384).
 const START_LIMIT = "1 hour";
-// Runs that wait this many limits with the pool never picking them up end (about 14 days), so a
-// run can't live for good while sending stays off; its ending is its own letter.
-const MAX_NOT_STARTED = 14 * 24;
 
 // Kept in step with the gateway: its browser steps take at most OPEN + SUBMIT + CLOSE = 6.5
 // minutes, and a claim older than 15 minutes is treated as dead, so 10 minutes sits between.
@@ -76,7 +67,7 @@ const { submitApplication: submitOnce } = proxyActivities<ApplyActivities>(SUBMI
 // NS-384: the same call with a limit on how long it may wait for the browser pool to pick it up.
 // The pool runs only while sending is on, so with sending off an approved round's task would
 // otherwise sit in the queue for good with nothing on screen. Temporal never retries this
-// timeout; the workflow records one letter and asks again (runSubmission). An hour, not less:
+// timeout; the run ends as `not_started`, one letter (runSubmission). An hour, not less:
 // with one browser at a time, a few rounds queued behind each other must not read as "off".
 const { submitApplication: submitWithStartLimit } = proxyActivities<ApplyActivities>({
   ...SUBMIT_OPTIONS,
@@ -114,19 +105,6 @@ async function recordEnding(
   });
 }
 
-// The one letter of a run whose task the browser pool didn't pick up (NS-384): its own key, so the
-// run's ending can still record its letter later.
-async function recordNotStarted(input: SubmissionInput): Promise<void> {
-  await recordSubmissionEnding({
-    candidateId: input.candidateId,
-    applicationId: input.applicationId,
-    runId: workflowInfo().runId,
-    reasonCode: NOT_STARTED_REASON,
-    attempts: 1,
-    stage: "not_started",
-  });
-}
-
 export async function submissionWorkflow(input: SubmissionInput): Promise<SubmissionResult> {
   const problem = inputProblem(input);
   if (problem !== null) throw ApplicationFailure.nonRetryable(problem, "InvalidInput");
@@ -159,8 +137,6 @@ async function runSubmission(
   // Calls that reached the gateway, and the "not now" waits between them (decide's MAX_WAITS).
   let calls = 0;
   let waits = 0;
-  // Times the task waited out its start limit with no browser pool to pick it up (NS-384).
-  let notStarted = 0;
   // Old runs keep the call without a start limit, as their history recorded it.
   const startLimit = patched("ns-384-start-limit");
   for (;;) {
@@ -174,16 +150,13 @@ async function runSubmission(
         packageSha256: input.packageSha256,
       });
     } catch (error) {
-      // No pool picked the task up in time: sending is off (or stopped). Nothing was claimed, so
-      // asking again is safe. The first time in a run is one letter Paul sees; then the run keeps
-      // asking, so it goes on by itself once sending is back.
+      // No pool picked the task up in time: sending is off (or stopped). The run ends here, with
+      // one letter, rather than waiting on: Paul's choices on a letter (do it yourself, stop
+      // trying) must never be followed by a send he can't see coming (NS-384 review). The
+      // approval stays live, so the round can be started again (NS-385). An attempt that started
+      // earlier and died may still hold its claim: the stale-claim sweep closes it.
       if (error instanceof ActivityFailure && isStartTimeout(error.cause)) {
-        notStarted++;
-        if (notStarted === 1) await recordNotStarted(input);
-        if (notStarted >= MAX_NOT_STARTED) {
-          return { result: { kind: "not_started" }, calls: Math.max(calls, 1) };
-        }
-        continue;
+        return { result: { kind: "not_started" }, calls: Math.max(calls, 1) };
       }
       calls++;
       const reason = error instanceof ActivityFailure ? notApprovedReason(error.cause) : null;

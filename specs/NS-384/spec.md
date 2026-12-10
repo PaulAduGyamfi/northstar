@@ -16,19 +16,17 @@ applications were waiting.
 - The submission run's call to the gateway now has a one-hour start limit (`START_LIMIT`). It
   applies only to runs that reach this code, behind `patched("ns-384-start-limit")`; older runs
   keep the call their history recorded.
-- When no browser pool picks the task up within the hour, nothing was claimed, so asking again is
-  safe. The run then:
-  - records one `apply.submission` dead letter, `not_started_sending_off`, on its own key
-    (`notStartedKey`), so the run's later ending still records its own letter;
-  - asks again. The round stays restartable by itself: once sending is back on, the same run
-    submits, with no click.
-- Start timeouts don't count as gateway calls or as `decide`'s waits.
-- After `MAX_NOT_STARTED` (14 × 24) limits pass with no pool, about two weeks, the run ends as
-  `not_started`. That ending is its own letter (`not_started_ended`), so a run can't live for good
-  while sending stays off.
+- When no browser pool picks the task up within the hour (sending is off), the run ends as
+  `not_started` and records one `apply.submission` dead letter, `not_started_sending_off`.
+- It never asks again by itself. The first draft did, so it would go on once sending was back on.
+  The security review found that unsafe: Status offers "I'll do it myself" and "Stop trying" on
+  the letter, and a send after Paul applied by hand would be a second application. The approval
+  stays live, so the round can be started again on purpose (NS-385, #806, "Try again").
+- An attempt that started earlier, took its claim and died may still hold that claim. The
+  stale-claim sweep closes it as before (`outcome_unknown`).
 - An hour, not less: with one browser at a time, a few rounds queued behind each other must not
   read as "sending off".
-- Status words both reasons in plain words (`apps/web/src/dead-letters.ts`).
+- Status words the reason in plain words (`apps/web/src/dead-letters.ts`).
 
 ### Slice 2: the count (next)
 "Approved, waiting to send: N" on Status and Today while any approved round can't start. It
@@ -38,28 +36,26 @@ links to "What Northstar does for you" and names the paused switch when that swi
 ## Acceptance criteria
 - [x] `isStartTimeout` reads only Temporal's `SCHEDULE_TO_START` as a start timeout
   (`decide.test.ts`).
-- [x] The not-started letter and the run's ending are stored apart, so both show
-  (`activities/ending.test.ts`).
-- [x] On Temporal's test server, an approved round with only the pipeline pool running records
-  one letter over three start limits, then submits once when the browser pool starts
-  (`temporal.test.ts`; CI runs it, since the sandbox can't download the test server).
-- [x] Status words the two reasons without their codes (`dead-letters.test.ts`, and the
-  plain-words and readability checks).
+- [x] `endingReason` names a `not_started` ending `not_started_sending_off` (`ending.test.ts`).
+- [x] On Temporal's test server, an approved round with only the pipeline pool running ends as
+  `not_started` with exactly one letter (`temporal.test.ts`; CI runs it, since the sandbox can't
+  download the test server).
+- [x] Status words the reason without its code (`dead-letters.test.ts`, and the plain-words and
+  readability checks).
 - [ ] Slice 2: the count on Status and Today.
 
 ## Failure modes
 - The ending activity fails while recording the letter: it retries until the database is back,
   as any ending does, and the run waits on it.
-- A pool that is on but busy for over an hour (many rounds queued) records the letter once per run
-  too. Its words say sending couldn't start yet, not that Paul did anything wrong, and the run
-  still goes on by itself.
+- A pool that is on but busy for over an hour (many rounds queued) ends that run too, with the
+  same letter. Nothing is lost: the approval stays live for a restart.
 
 ## Observability
 One `dead_letter.recorded` feed line per run (the letter's own event). No new span: the workflow
 does no I/O.
 
 ## Out of scope
-- Restarting a run that already ended. That is NS-385 (#806), the redrive.
+- Restarting a run that ended. That is NS-385 (#806), the redrive.
 - The count on Status and Today (slice 2).
 
 ## Open questions

@@ -2878,9 +2878,9 @@ Exists now:
   `dead_letter.recorded` event is its feed line; the failure is still rethrown. Submitted,
   needs-human and withdrawn endings are already visible and record nothing. Since NS-384 (slice 1)
   the submit call has a one-hour start limit (behind `patched("ns-384-start-limit")`): when no
-  browser pool picks it up (sending off), the run records one `not_started_sending_off` letter on
-  its own key (`notStartedKey`) and asks again, so it goes on by itself once sending is back; after
-  about two weeks it ends as `not_started` (`not_started_ended`). Since NS-242 the workflow carries ids only
+  browser pool picks it up (sending off), the run ends as `not_started` with one
+  `not_started_sending_off` letter. It never sends later by itself, so Paul's choice on the letter
+  holds; the approval stays live for a restart (NS-385). Since NS-242 the workflow carries ids only
   (`candidateId`, `applicationId`, `packageSha256`; `inputProblem` refuses any other key, so the
   package never enters Temporal's history), and the activity loads the package with
   `readDecisionPackage` (`packages/db`: the package behind the decision's request, refused as

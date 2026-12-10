@@ -36,7 +36,7 @@ export type SubmissionResult =
   | { kind: "not_approved"; reason: string }
   // Paul (or a gateway) withdrew the request before it was approved.
   | { kind: "withdrawn" }
-  // No browser pool picked the approved round up for about 14 days (NS-384): sending stayed off.
+  // No browser pool picked the approved round up within its start limit (NS-384): sending is off.
   | { kind: "not_started" };
 
 // Error type of the activity failure for a decision the Gate didn't verify. Not retryable: the
