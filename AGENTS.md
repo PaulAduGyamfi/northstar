@@ -2424,7 +2424,16 @@ Exists now:
     It also refuses a tenant on another host than the apply URL, any tenant Paul ever marked his
     own, and, until notices are checked, a pinned notice under `auto` or on a sign-in and any
     `create` under `ask_per_tenant`. The facts gain `newAccount`, which fails every policy
-    (`new_account`). No producer sets it yet.
+    (`new_account`). Since NS-322's producer slice the general filler's producer sets it
+    (`accountPartFor`, `packages/pipeline`, `generic-account.ts`): for an apply page on a job site
+    `accountTenantOf` names (Workday), it registers the tenant under its own tagged address
+    (`assignTag` for the tenant) before the page is read, gives the mode its stored status implies,
+    and stops with `account_needs_you` (unopened) on Paul's own account, a tenant at `needs_human`
+    or `locked`, or a sign-up under "ask per site". The queue leaves such jobs out
+    (`queueMayOpen`, `ACCOUNT_WALL_FORMS_READY = false`) until Workday's pages after sign-in are
+    recorded, and Paul's own prepare of one stops with `account_wall_not_ready` before anything is
+    registered or opened. A tenant registered on another Workday host stops with
+    `account_needs_you` (`readAccountTenant` gives `tenantUrl`).
   - Since NS-322 slice 2c (migration 0128) `tenant_account_status.claim_id` records the
     submission claim on `none` → `creating` (the candidate's own claim by a composite foreign key; a
     CHECK keeps it to that move; `beginAccountCreation`'s optional `claimId`), the `account_create`
