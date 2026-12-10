@@ -377,8 +377,9 @@ are CSS variables in `apps/web/app/globals.css`.
   facts only; since NS-377 also whatever still stops an application from going out, so it never
   reads as done while nothing can be sent). Notifications are one button whose words follow this browser's state
   (`pushControl`, `pushedHere` in `src/push.ts`). Until notifications' keys are set (`GET /push/key`'s `publicKey`
-  is null) there is no button, so the checklist's notifications step points to the guide instead
-  (`setupChecklist`'s `pushKeys`, the 2026-12-10 click-through). Since NS-366 Activity follows Paul's order (Up
+  is null) there is no button, so the checklist offers no notifications step until they are. Since the first-run pass the checklist never shows a command:
+  it asks only for what the app can't know (`setupChecklist`), and Gmail and Calendar and
+  notifications (once their keys exist) are optional steps apart (`optionalSteps`), never the main button. Since NS-366 Activity follows Paul's order (Up
   next first since NS-328 slice 4l, so the next step is never below the fold): Up next with the
   page's one `.primary` (To approve's count named as its items, "Review 5 items in To approve"),
   "New jobs found for you" (`newestMatches`: scored, not weak, newest first, at most 5) with "See
