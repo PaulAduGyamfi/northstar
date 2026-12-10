@@ -327,7 +327,9 @@ are CSS variables in `apps/web/app/globals.css`.
   `POST /approvals/edit-answer` after `answerEditProblem`, worded by `answerEditResultWords`: the
   saved words are Paul's own answer, waiting for his OK, and the queue reloads. An answer Paul
   typed himself (NS-341, `writtenByYou`) reads "You wrote this answer yourself." in place of the
-  cites line: never claim it cites anything.
+  cites line: never claim it cites anything. An answer for this application only (NS-374 item 10,
+  kind `this_application`) reads "The job's question: …" with the employer's words as text only
+  (the API removes hidden characters) and says it won't be reused.
 - Typing an answer (NS-341, `/pipeline/<id>/answers`, `src/typed-answer.ts`): the questions come
   only from `GET /applications/questions`, in the known question's own wording (never the
   employer's label), and an answer is saved only through `POST /applications/answer`, which files

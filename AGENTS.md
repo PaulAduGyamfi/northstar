@@ -745,6 +745,19 @@ Exists now:
   through `requestTypedAnswer` (`approval-write.ts`, exported from that file only: answers only,
   no facts). It waits in To approve, which says "You wrote this answer yourself." (`writtenByYou`
   on `GET /approvals/answer`), and only Paul's approval there banks it. No migration.
+  Since NS-374 item 10 (slice 2, migration 0148) a required free-text question no catalog question
+  matches (`not_matched`, never disguised, a choice or optional) is drafted too, for that
+  application only: `draftableQuestions(…, { unmatched: true })` asks it in the employer's own words
+  (`askedAs`, the label trimmed to 1,000 characters, inside the route's `untrustedBlock`; prompt v3
+  unchanged), and the drafter files it as kind `this_application` under the form field's own id
+  (`fieldAnswerId`: `field-` and 16 hex) with the question stored (`answer_draft.question`, covered
+  by `answerContentSha256` for that kind only). It is never rule-approved, never banked
+  (`readApprovedAnswerDrafts` leaves it out, `bankApprovedAnswer` answers `NotBankable`) and never
+  another application's. `readFieldAnswers` gives the application's approved ones to
+  `readPackageInputs` (`fieldAnswers`), and assembly fills that field while the form still asks
+  exactly the stored question and it fits (source `this_application`, counted `new`). To approve
+  shows "The job's question: …" (hidden characters removed) and that it won't be reused. The
+  general filler's producer doesn't use them yet.
   Since NS-203 slice 6 Paul can also edit a waiting answer from To approve: "Show the answer" has
   Edit (`app/approvals/answer-preview.tsx`, on the card and the Quick items card), which sends the
   text to `POST /approvals/edit-answer` (session only; empty, over 5,000 characters or naming the

@@ -9,8 +9,11 @@ step (slice 1, #900) couldn't place, always stops the package. Nothing drafts it
 cover only `no_bank_answer` questions, keyed by a canonical question.
 
 ## Decisions (orchestrator, under Paul's standing approval)
-- New answer kind `this_application`: `answer_draft.canonical_id` null exactly for it, the form's
-  field name is the key, and it is **never banked** (no `bank_answer` row, never reused).
+- New answer kind `this_application`, keyed by the form field and **never banked** (no
+  `bank_answer` row, never reused). Built with a per-field canonical id (`field-` and 16 hex of the
+  field name, `FIELD_ANSWER_ID`) instead of a null one: every reader and writer already keyed on the
+  canonical id (typed answers, edits, reviews, the Queue) keeps working, and a CHECK ties the kind,
+  the id's shape and the stored question together.
 - The employer's label goes to the answer-draft route inside `untrustedBlock("question", …)`. The
   route already treats the question as an employer's text (prompt v3, recorded at 8/8, with two
   cases that plant an instruction in the question), so **no new prompt version**: v3 is reused.
@@ -22,8 +25,9 @@ cover only `no_bank_answer` questions, keyed by a canonical question.
    `this_application`, asked in the employer's own words (the label, cut at 1,000 characters).
 2. **Draft** (`draftMissingAnswers`): the same `draftAnswer` and checks (every sentence cites
    Paul's stories or atoms verbatim; names and numbers from what it cites; never the company's
-   name). Its id is `answerIdFor(applicationId, "field:" + fieldName)`. One draft per application
-   and field, ever.
+   name). Its id is `answerIdFor(applicationId, fieldAnswerId(fieldName))`. One draft per
+   application and field, ever; another application's field of the same name never counts.
+   Picking unmatched questions is opt-in (`{ unmatched: true }`), which both package callers pass.
 3. **File** (`fileAnswerDraft`): the same Gate `answer` request, no facts, never rule-approved
    (`requestApprovalIfEligible` refuses the kind), stored with the label (`question`, ≤ 1,000
    characters, no control characters) so To approve can show what was asked.
@@ -35,7 +39,8 @@ cover only `no_bank_answer` questions, keyed by a canonical question.
    withdrawn), fill that field when code finds nothing else. The value counts `new` for the Gate.
 
 ## Migration
-- `answer_draft.canonical_id` drops NOT NULL; a CHECK: null exactly when `kind = 'this_application'`.
+- A CHECK: `kind = 'this_application'` exactly when `question` is set and `canonical_id` is a field
+  id (`^field-[0-9a-f]{16}$`).
 - `answer_draft.kind` CHECK adds `this_application`.
 - `answer_draft.question` text, null unless `this_application` (≤ 1,000 characters, no control
   characters).
