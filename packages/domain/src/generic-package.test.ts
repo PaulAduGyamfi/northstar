@@ -19,6 +19,7 @@ import {
   oracleSettingAllowed,
   oracleShapeProblems,
   parseGenericPackage,
+  valueKeyId,
 } from "./generic-package.js";
 
 const page: GenericFormPage = {
@@ -691,5 +692,28 @@ describe("the cover letter (NS-390)", () => {
       false,
       true,
     ]);
+  });
+});
+
+describe("an answer to the field's own question (NS-374 item 10)", () => {
+  const own = (locator: string, value: string): MappedField => ({
+    locator,
+    key: { source: "this_application" },
+    optionIndex: null,
+    value,
+  });
+
+  it("goes only into a text box", () => {
+    expect([
+      mapProblems(page, [own("first_name", "Test")]),
+      mapProblems(page, [own("authorized", "Yes")]),
+    ]).toEqual([[], ["option_mismatch:authorized", "own_answer_kind:authorized"]]);
+  });
+
+  it("is never a later page's value without a tick, and counts as one key", () => {
+    expect([
+      laterValueNeedsTick({ source: "this_application" }),
+      valueKeyId({ source: "this_application" }),
+    ]).toEqual([true, "this_application"]);
   });
 });

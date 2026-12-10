@@ -2,6 +2,7 @@ import {
   ASHBY_HOST,
   adapterKindOf,
   ashbyPageOf,
+  askedAs,
   type CandidateId,
   contactValue,
   coverLetterFileName,
@@ -164,10 +165,18 @@ export async function deriveGenericPackage(
   const wrong: string[] = [];
   pkg.firstPage.fields.forEach((mapped, i) => {
     if (
-      !resolves(mapped.key, mapped.value, pkg, inputs, {
-        options: options.get(mapped.locator) ?? [],
-        index: mapped.optionIndex,
-      }) ||
+      !resolves(
+        mapped.key,
+        mapped.value,
+        pkg,
+        inputs,
+        { options: options.get(mapped.locator) ?? [], index: mapped.optionIndex },
+        {
+          locator: mapped.locator,
+          label: labels.get(mapped.locator) ?? null,
+          kind: kinds.get(mapped.locator) ?? null,
+        },
+      ) ||
       !labelTakes(mapped.key, labels.get(mapped.locator) ?? null, required.get(mapped.locator))
     )
       wrong.push(`package.firstPage.fields.${i}`);
@@ -238,6 +247,8 @@ function resolves(
   inputs: PackageInputs,
   // The field's own options and the one picked, for a first-page choice; none for a later page.
   choice?: { options: readonly string[]; index: number | null },
+  // The first-page field the value goes into; none for a later page.
+  field?: { locator: string; label: string | null; kind: string | null },
 ): boolean {
   switch (key.source) {
     case "contact": {
@@ -272,6 +283,20 @@ function resolves(
       return [row.longText, row.shortText].some(
         (template) => typeof template === "string" && fill(template, company) === value,
       );
+    }
+    case "this_application": {
+      // Paul's approved answer to this field's own question (NS-374 item 10), read again from
+      // storage (readFieldAnswers: this application's own, past its undo window, not undone or
+      // withdrawn): only on the first page, in a text box whose label is still the question he
+      // approved it for, with only {company} filled by a plain short name.
+      if (field === undefined || field.label === null) return false;
+      if (field.kind !== "text" && field.kind !== "textarea") return false;
+      const label = field.label;
+      const row = inputs.fieldAnswers.find(
+        (a) => a.fieldName === field.locator && a.question === askedAs(label),
+      );
+      if (row === undefined) return false;
+      return fill(row.text, inputs.companyName?.trim() ?? "") === value;
     }
     case "file":
       // The file's own name: the file uploaded is the stored PDF its SHA-256 names, never a value.

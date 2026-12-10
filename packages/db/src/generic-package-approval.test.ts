@@ -13,6 +13,7 @@ import {
 } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { fileAnswerDraft } from "./answer-draft-write.js";
 import { answerContentSha256, saveApprovedAnswer } from "./answer-write.js";
 import { missingPackages, readDecisionPackage } from "./application-package-read.js";
 import { approvalRequest } from "./approval-schema.js";
@@ -1561,5 +1562,101 @@ describe("tickGenericLaterValues (NS-162 slice 3, ADR-0034 item 6)", () => {
       { ok: false, error: { kind: "NotFound" } },
       { ok: false, error: { kind: "NotFound" } },
     ]);
+  });
+});
+
+describe("an answer to the field's own question (NS-374 item 10)", () => {
+  const QUESTION = "Why this company?";
+  const OWN: MappedField = {
+    locator: "why",
+    key: { source: "this_application" },
+    optionIndex: null,
+    value: "I want to build checkouts here.",
+  };
+
+  // Paul's approved answer to the "why" field's question, past its undo window.
+  async function approveOwn(fieldName = "why", question = QUESTION): Promise<void> {
+    const filed = await fileAnswerDraft(db, {
+      candidateId,
+      answerId: randomUUID(),
+      applicationId,
+      fieldName,
+      canonicalId: `field-${"a".repeat(16)}`,
+      kind: "this_application",
+      question,
+      shortText: "I want to build checkouts here.",
+      longText: null,
+      confidence: 0,
+      storyIds: [],
+      atomIds: [],
+    });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [filed.value.requestId],
+      decision: "approve",
+    });
+    if (!decided.ok) throw new Error(decided.error.kind);
+    await setClock(new Date(clock.getTime() + UNDO_WINDOW_MS + 60_000));
+  }
+
+  it("files the field with Paul's approved answer, as new text", async () => {
+    await approveOwn();
+    const facts = await storedFacts(genericPkg([NAME, AUTHORIZED, OWN, CV]));
+    expect(facts?.answers[2]).toEqual({ source: "new", freeTextWords: 6 });
+  });
+
+  it("refuses any other text in the field", async () => {
+    await approveOwn();
+    expect(
+      await refusal(genericPkg([NAME, AUTHORIZED, { ...OWN, value: "Something else." }, CV])),
+    ).toEqual({ kind: "InvalidRequest", fields: ["package.firstPage.fields.2"] });
+  });
+
+  it("refuses an answer approved for another question or another field", async () => {
+    await approveOwn("why", "Why this team?");
+    await approveOwn("other", QUESTION);
+    expect(await refusal(genericPkg([NAME, AUTHORIZED, OWN, CV]))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.firstPage.fields.2"],
+    });
+  });
+
+  it("refuses an answer still in its undo window", async () => {
+    const filed = await fileAnswerDraft(db, {
+      candidateId,
+      answerId: randomUUID(),
+      applicationId,
+      fieldName: "why",
+      canonicalId: `field-${"b".repeat(16)}`,
+      kind: "this_application",
+      question: QUESTION,
+      shortText: "I want to build checkouts here.",
+      longText: null,
+      confidence: 0,
+      storyIds: [],
+      atomIds: [],
+    });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await decideApprovals(db, {
+      candidateId,
+      requestIds: [filed.value.requestId],
+      decision: "approve",
+    });
+    expect(await refusal(genericPkg([NAME, AUTHORIZED, OWN, CV]))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.firstPage.fields.2"],
+    });
+  });
+
+  it("never takes it on a later page", async () => {
+    await approveOwn();
+    expect(
+      await refusal(
+        genericPkg([NAME, AUTHORIZED, CV], {
+          laterPageValues: [{ key: { source: "this_application" }, value: OWN.value, maxUses: 1 }],
+        }),
+      ),
+    ).toEqual({ kind: "InvalidRequest", fields: ["package.laterPageValues.0"] });
   });
 });

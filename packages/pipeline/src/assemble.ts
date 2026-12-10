@@ -3,6 +3,7 @@ import {
   type ApplicationPackage,
   type ApplyAts,
   adapterKindOf,
+  askedAs,
   err,
   type InvalidPackage,
   isDisguisedLabel,
@@ -184,7 +185,7 @@ export type DraftableQuestion = {
   thisApplication?: true;
 };
 
-const genericWording = (text: string) => text.replace(/\{([a-z]+)\}/g, "the $1");
+export const genericWording = (text: string) => text.replace(/\{([a-z]+)\}/g, "the $1");
 
 // The unanswered questions a drafter may draft for: required free-text questions left at
 // `no_bank_answer` whose narrative question code itself matched. Never a model's pick (NS-233: it
@@ -250,15 +251,9 @@ export function fieldAnswerId(fieldName: string, question: string): string {
   return `field-${id.slice(0, 16)}`;
 }
 
-// The employer's question as it is stored with such an answer and compared again at assembly: the
-// label trimmed and cut to 1,000 characters (answer_draft.question's bound).
-export function askedAs(label: string): string {
-  // Whole code points, so a cut never leaves half a character (the stored question must equal it),
-  // and at most 1,000 UTF-16 units, which is what the filing's own check counts.
-  const points = Array.from(label.trim()).slice(0, 1000);
-  while (points.join("").length > 1000) points.pop();
-  return points.join("").trim();
-}
+// The employer's question as such an answer stores it (`askedAs`, packages/domain since the
+// general filler's slice, so the Gate reads a label the same way).
+export { askedAs };
 
 // The answer Paul approved for this application's own question, while the form still asks exactly
 // what he approved it for and it fits the field. Never for a choice question.

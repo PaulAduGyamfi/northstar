@@ -1,5 +1,7 @@
 import {
   type Db,
+  decideApprovals,
+  fileAnswerDraft,
   genericPackageSchema,
   listPendingApprovals,
   listTenants,
@@ -19,8 +21,10 @@ import {
 } from "@northstar/db";
 import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
 import { ApplicationId, CandidateId, type GenericFormPage } from "@northstar/domain";
+import { matchQuestion } from "@northstar/profile";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { preparePackage } from "./prepare.js";
+import { fieldAnswerId } from "./assemble.js";
+import { draftableForApplication, preparePackage } from "./prepare.js";
 import { type GenericPageRead, prepareGenericPackage } from "./prepare-generic.js";
 
 // The general filler's producer (NS-316 slice 8b) on the real write paths (PGlite), with a
@@ -521,5 +525,136 @@ describe("prepareGenericPackage on a job site with an account wall (NS-322)", ()
     await storeProfile();
     await prepareReady(reader({ kind: "form", page: PAGE }).read);
     expect([await storedAccount(), await listTenants(db, candidateId)]).toEqual([undefined, []]);
+  });
+});
+
+describe("this application's own answers on a generic form (NS-374 item 10)", () => {
+  const ASKED = "What would you change about our onboarding flow?";
+  const WHY = "Describe a challenging project you worked on.";
+  const text = (
+    locator: string,
+    label: string,
+    extra: Partial<GenericFormPage["fields"][number]> = {},
+  ) => ({
+    locator,
+    kind: "textarea" as const,
+    required: true,
+    label,
+    options: [],
+    maxLength: 500,
+    ...extra,
+  });
+  const withFields = (...fields: GenericFormPage["fields"]): GenericPageRead => ({
+    kind: "form",
+    page: { ...PAGE, fields: [...PAGE.fields, ...fields] },
+  });
+  const draftable = () => draftableForApplication(db, { candidateId, applicationId });
+
+  // Paul's approved answer to the field's own question, past its undo window.
+  async function approveOwnAnswer(fieldName: string, question: string, shortText: string) {
+    const filed = await fileAnswerDraft(db, {
+      candidateId,
+      answerId: "00000000-0000-4000-8000-00000000ab01",
+      applicationId,
+      fieldName,
+      canonicalId: fieldAnswerId(fieldName, question),
+      kind: "this_application",
+      question,
+      shortText,
+      longText: null,
+      confidence: 0,
+      storyIds: [],
+      atomIds: [],
+    });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [filed.value.requestId],
+      decision: "approve",
+    });
+    if (!decided.ok) throw new Error(decided.error.kind);
+    await setGateClock(db, new Date("2026-12-04T13:00:00Z"));
+  }
+
+  it("keeps the read page with the job, so its questions can be drafted without a browser", async () => {
+    await storeProfile();
+    const result = await prepare(reader(withFields(text("q1", ASKED))).read);
+    expect([result.kind, await draftable()]).toEqual([
+      "needs_human",
+      [
+        {
+          fieldName: "q1",
+          canonicalId: fieldAnswerId("q1", ASKED),
+          confidence: 0,
+          question: ASKED,
+          maxLength: 500,
+          thisApplication: true,
+        },
+      ],
+    ]);
+  });
+
+  it("lists a narrative question with no banked answer first, in the canonical wording", async () => {
+    await storeProfile();
+    await prepare(reader(withFields(text("q1", ASKED), text("q2", WHY))).read);
+    const why = matchQuestion(WHY);
+    if (why.status !== "matched") throw new Error("fixture must match");
+    expect((await draftable()).map((q) => [q.fieldName, q.canonicalId, q.thisApplication])).toEqual(
+      [
+        ["q2", why.canonical.id, undefined],
+        ["q1", fieldAnswerId("q1", ASKED), true],
+      ],
+    );
+  });
+
+  it("never lists an optional, choice, negated or unlabelled question", async () => {
+    await storeProfile();
+    await prepare(
+      reader(
+        withFields(
+          text("q1", ASKED, { required: false }),
+          text("q2", "Pick a team", { kind: "select", options: ["Red", "Blue"], maxLength: null }),
+          text("q3", "Why would you not take this job?"),
+          text("q4", ASKED, { label: null }),
+        ),
+      ).read,
+    );
+    expect(await draftable()).toEqual([]);
+  });
+
+  it("files the package with the answer Paul approved for the field, as his own answer", async () => {
+    await storeProfile();
+    await prepare(reader(withFields(text("q1", ASKED))).read);
+    await approveOwnAnswer("q1", ASKED, "I would add a checklist for the first week.");
+    const result = await prepare(reader(withFields(text("q1", ASKED))).read);
+    const [stored] = await db.select().from(genericPackageSchema.genericApplicationPackage);
+    const mapped = stored?.package.firstPage.fields.find(
+      (f: { locator: string }) => f.locator === "q1",
+    );
+    expect([result.kind, mapped?.key, mapped?.value]).toEqual([
+      "filed",
+      { source: "this_application" },
+      "I would add a checklist for the first week.",
+    ]);
+  });
+
+  it("never uses the answer once the employer rewords the question, and offers it again", async () => {
+    await storeProfile();
+    await prepare(reader(withFields(text("q1", ASKED))).read);
+    await approveOwnAnswer("q1", ASKED, "I would add a checklist for the first week.");
+    const reworded = `${ASKED} Be brief.`;
+    const result = await prepare(reader(withFields(text("q1", reworded))).read);
+    expect([result.kind, (await draftable()).map((q) => [q.canonicalId, q.question])]).toEqual([
+      "needs_human",
+      [[fieldAnswerId("q1", reworded), reworded]],
+    ]);
+  });
+
+  it("never fills another field with the answer", async () => {
+    await storeProfile();
+    await prepare(reader(withFields(text("q1", ASKED))).read);
+    await approveOwnAnswer("q1", ASKED, "I would add a checklist for the first week.");
+    const result = await prepare(reader(withFields(text("q9", ASKED))).read);
+    expect(result.kind).toBe("needs_human");
   });
 });

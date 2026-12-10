@@ -136,3 +136,14 @@ describe("readJobAtsSources", () => {
     ]);
   });
 });
+
+describe("a general filler's page (NS-374 item 10)", () => {
+  it("keeps each field's own kind and length limit, which an ATS's form never has", async () => {
+    const page = [
+      Q({ fieldName: "q", kind: "select", choices: [], genericKind: "combobox", maxLength: 80 }),
+    ];
+    await saveJobForm(db, { candidateId, jobId, ats: "generic", questions: page });
+    const stored = await readJobForm(db, candidateId, jobId);
+    expect([stored?.ats, stored?.questions]).toEqual(["generic", page]);
+  });
+});

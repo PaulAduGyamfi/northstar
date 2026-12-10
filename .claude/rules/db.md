@@ -316,6 +316,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   the questions' canonical SHA-256 under a lock on the job row), the newest current. Labels and
   choices are the employer's text, bounded before insert (200 fields, 1,000 characters per text,
   500 choices); `job.form_read` carries the job id, ATS and a count only.
+  Since NS-374 item 10 the general filler also keeps its read page there (ats `generic`, with each
+  field's `genericKind` and `maxLength`, present only on such rows so an ATS's form hashes as
+  before). A reader of a job's form checks its ats: only a Greenhouse form builds a deterministic
+  package or offers extra uploads (`extraFileFields`' callers).
 - A package's inputs (NS-227 slice 5) are read only through `readPackageInputs`
   (`package-read.ts`, read-only, the candidate's own application). `formSeenBefore` counts only an
   Apply Gateway submission (`apply_submission` finished `submitted`) of another job whose form, as
