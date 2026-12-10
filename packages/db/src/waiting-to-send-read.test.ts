@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
+import type { GenericApplicationPackage } from "@northstar/domain";
 import { CandidateId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { GenericApplicationPackage } from "@northstar/domain";
 import {
   decideApprovals,
   requestApproval,
