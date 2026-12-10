@@ -72,6 +72,13 @@ cut in four, each its own PR:
   Workday's); decided without Paul, recorded on the PR.
 - **3c. The sections**, filled from the approved package, each read back before its Next, stopping
   before Submit on anything unapproved.
+  Built as `planOracleSection` (which value, if any, each field takes) and `fillOracleSections`
+  over `createOracleSite`'s section methods. The package shape is agent 6's slice 4: values come
+  from its `laterPageValues` and the `oracle.signature`. An employer question's setting is decided
+  by a `KeyForQuestion` port the worker binds to the pipeline's factual rule (the gateway can't
+  depend on `packages/profile`). "Preferred Full Name" takes Paul's full name; the title, the phone
+  country code, the address boxes and diversity questions take nothing yet, so a form that requires
+  them stops before Submit (decided without Paul: no approved value covers them).
 - **3d. Wiring** into `submitGeneric` behind `adapter:oracle` and the per-host breaker.
 
 Paul's decisions for 3b–4 (2026-12-10, relayed by the orchestrator and recorded on #817), all the

@@ -2399,6 +2399,19 @@ Exists now:
     rethrown as `OracleStepFailed` with its class only (Playwright quotes typed values). The notice
     is read only while its dialog shows it, the same on two reads, and the terms link only when it
     is `href="#"` with no target and the box stays unticked.
+    Since slice 3c the sections after the sign-in can be filled, with no caller yet
+    (`apply/browser/oracle-plan.ts`, `apply/accounts/oracle-sections.ts`): `planOracleSection`
+    gives each recorded field a value only from the approved package's `laterPageValues`, within
+    each value's `maxUses` across the run. The name boxes and the nameless phone box take Paul's
+    contact details, the e-signature's name box only the package's signature, and an employer
+    Yes/No question only the setting its words ask for (`KeyForQuestion`, a port the worker binds to
+    the pipeline's factual-question rule), and only an exact Yes or No. A value longer than its box
+    is never cut. A required field nothing fills stops the run before Submit
+    (`unmapped_required`, locators only), the draft left on the site. `fillOracleSections` walks at
+    most 8 sections over `createOracleSite`'s `section`, `fill` and `next`: each value typed or
+    picked by its shown label is read back, the section is read again right before Next (pressed
+    with Enter), and a Next that leaves the same section is unknown. Submit is never pressed there:
+    3d presses it under the gateway's claim.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own
