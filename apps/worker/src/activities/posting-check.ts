@@ -63,7 +63,7 @@ export function createPostingCheckActivities(ports: PostingCheckPorts) {
         .startActiveSpan("posting_check.pass", async (span) => {
           try {
             const result = await runPass(candidateId);
-            // After the span's counts: a letter never changes what the pass answers.
+            // A letter never changes what the pass answers or the span's counts.
             if (!result.busy && (result.withdrawn === null || result.withdrawFailed > 0)) {
               await withdrawLetter(candidateId);
             }
