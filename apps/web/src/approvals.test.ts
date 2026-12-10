@@ -667,7 +667,13 @@ describe("the daily digest (NS-353)", () => {
       firstSeen([item("a", true), item("b")], "a"),
       firstSeen([item("a", true), item("b", true)], null),
       firstSeen([], null),
-    ]).toEqual([null, null, null]);
+      // A notification naming a quick item that isn't first: that one leads, and waits.
+      firstSeen([item("a"), item("b", true)], "b"),
+    ]).toEqual([null, null, null, null]);
+  });
+
+  it("opens the oldest one-by-one request when the notification's request is gone", () => {
+    expect(firstSeen([item("a", true), item("b"), item("c")], "gone")).toBe("b");
   });
 
   it("takes a routine item Paul opened, or a notification named, out of the digest", () => {
