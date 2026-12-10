@@ -428,6 +428,15 @@ describe("tailorForJob with the model's rewording", () => {
     expect([run.reword, lines.some((l) => l.includes("999"))]).toEqual(["invalid", false]);
   });
 
+  it("keeps the deterministic resume when the reworded one has a character the font can't show (NS-424)", async () => {
+    const { deps, saved } = fake();
+    deps.reword = reworded((t) => t.replace(" in Go and", " in Go \u2192 and"));
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    const lines = savedLines(saved);
+    expect([run.reword, lines.some((l) => l.includes("\u2192"))]).toEqual(["invalid", false]);
+  });
+
   it("keeps the deterministic resume when the model's lines are another selection", async () => {
     const { deps } = fake();
     deps.reword = async (master, job, maxLines) => ({

@@ -381,6 +381,9 @@ async function acceptReworded(
   const pdf = await renderResumePdf(resume, master);
   // Reworded lines can be longer: one that no longer fits the page keeps the fitted resume.
   if (pdf.pages > fitted.pdf.pages) return keep("too_long");
+  // A reworded line with a character the font can't show (NS-424): the plain page goes out
+  // instead, so the model's wording never turns a good page into a refusal.
+  if (pdf.lost > fitted.pdf.lost) return keep("invalid");
   return { fitted: { resume, pdf }, outcome: "used" };
 }
 
