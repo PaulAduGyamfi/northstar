@@ -86,9 +86,12 @@ describe("the worker's board poll on the real write paths (NS-294)", () => {
     );
     const first = await poll.pollBoards({ candidateId });
     const second = await poll.pollBoards({ candidateId });
+    // No resume is imported here, so each pass says scoring couldn't run (NS-379).
+    const rest = { failed: 0, quarantined: 0, paused: 0, alerted: true };
+    const unscored = { scoring: "no_profile", scored: 0 };
     expect([first, second]).toEqual([
-      { on: true, boards: 1, added: 1, failed: 0, quarantined: 0, paused: 0, alerted: true },
-      { on: true, boards: 0, added: 0, failed: 0, quarantined: 0, paused: 0, alerted: true },
+      { on: true, boards: 1, added: 1, ...rest, ...unscored },
+      { on: true, boards: 0, added: 0, ...rest, ...unscored },
     ]);
     expect(web.requests).toEqual([BOARD_URL]);
     const jobs = await listJobs(db, candidateId);
@@ -115,6 +118,8 @@ describe("the worker's board poll on the real write paths (NS-294)", () => {
       quarantined: 0,
       paused: 1,
       alerted: true,
+      scoring: "no_profile",
+      scored: 0,
     });
     expect(web.requests).toEqual([]);
     const [watch] = await listWatches(db, candidateId);

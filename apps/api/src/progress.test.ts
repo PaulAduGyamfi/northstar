@@ -75,6 +75,13 @@ describe("progressOf", () => {
     expect(progressOf("queued", { tailored: true, needs }, true)?.needs).toEqual(needs);
   });
 
+  it("passes on a job Paul applies to himself (NS-393)", () => {
+    expect(progressOf("queued", { tailored: true, needs: { apply_by_hand: 1 } }, true)).toEqual({
+      step: "needs_you",
+      needs: { apply_by_hand: 1 },
+    });
+  });
+
   it("gives a queued application with no facts no step", () => {
     expect(progressOf("queued", undefined, true)).toBe(null);
   });

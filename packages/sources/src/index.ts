@@ -40,7 +40,13 @@ export {
 export { type BoardTarget, detectBoard } from "./boards/detect.js";
 export { boardsIn } from "./boards/discover.js";
 export { DISCOVERY_DAILY_CAP, dbDiscover } from "./boards/discover-db.js";
-export { DISCOVERY_SOURCE } from "./boards/seed.js";
+export {
+  DISCOVERY_SOURCE,
+  SEED_DAILY_CAP,
+  type SeedDeps,
+  type SeedResult,
+  seedBoards,
+} from "./boards/seed.js";
 export { findDuplicate, type Match, nameKey, SIMILARITY, similarity } from "./dedupe.js";
 // Duplicate suggestions from job embeddings (NS-129 slice 2): they never merge a job.
 export { MAX_SUGGESTIONS_PER_JOB, type SuggestResult, suggestDuplicates } from "./dupes.js";

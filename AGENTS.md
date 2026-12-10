@@ -275,7 +275,9 @@ Exists now:
       "Will your spouse require visa sponsorship?" gets nothing;
     - a choice takes the one option equal to the value (NFKC, spacing and case aside, and as the
       Gate compares them; never containment; a disguised or negated option other than "No"
-      never);
+      never); since NS-399 (ADR-0047, amending ADR-0034 item 4) a factual Yes or No that equals no
+      option takes the one option `yesNoOption` picks, and the Gate's `resolves` accepts only that
+      pick at that index (a later-page value stays equal-only);
     - a setting whose rendered answer the Gate wouldn't accept ("onsite" as "On-site") is left
       out;
     - a value over `maxLength` stops, never cut.
@@ -1575,6 +1577,20 @@ Exists now:
   "…in a public web index…"). A board that is gone or answers in an unknown shape is the ATS
   answering (`atsAnswered`, `boards/types.ts`) and never counts against a breaker; boards of a
   paused ATS are skipped and counted. Nothing read during a check is saved; it prints counts only.
+  Since NS-382 (#803, Paul on #794) the worker runs it too, once a day: `discoverySeedWorkflow`
+  (`apps/worker/src/workflows/discovery-seed.ts`, on `pipeline`, continuing as new after 100
+  passes, always started by `ensureLoops`) runs `seedFromIndex` (`src/activities/discovery-seed.ts`,
+  ports `discoverySeedPorts` in `wiring.ts`, the same `seedBoards` binding as `jobs discover`).
+  Each pass reads the new feature setting `discovery_seed` ("Find new companies through a public
+  web index", `discoverySeedOn`): Paul's stored value, else `DISCOVERY_SEED`, else **on**, the one
+  switch on by default; off, the pass reads nothing, and a paused `source:discovery` is an `off`
+  pass on Status. It answers counts and a status code only, heartbeats, runs one pass at a time
+  per candidate, and a pass failing its 3 attempts is a `jobs.discover` dead letter (one per run).
+  `seedBoards` now asks `source:discovery` and its caller's optional `stillOn` (the worker binds
+  Paul's setting) before each board, so a pause stops a run under way (`pausedMidRun`, the rest
+  left for a later run). A `DISCOVERY_SEED` other than `on` or `off` stops the worker at start,
+  since a typo would otherwise read as on.
+  Migration 0142 adds the key to `feature_setting` and the loop to `worker_loop_pass`.
   Since slice 3 `pollDue` reads Paul's due boards first, then at most `FOUND_POLLS_PER_PASS` (5; a pass a
   minute, so at most 300 an hour)
   found ones (`deferred` counts the rest), and a found board saves only postings `matchesPaul`
@@ -1831,6 +1847,12 @@ Exists now:
   with a plain reason, and `feedLine` (`feed.ts`) turns an event into one plain sentence from
   checked payload fields only. `packages/db` reads them with `readSystemHealth` and `readFeed`
   (newest first, paged by position) and `readFeedAfter` (what's new after a position).
+  Since NS-379 `systemHealth` also takes `scoring` (`{ resume, preferences }`, read by
+  `readSystemHealth` with one-row queries by `readScoringProfile`'s and `readPreferences`' rules)
+  and adds a degraded `setup` part for each missing input (`scoring:resume`,
+  `scoring:preferences`): without either, scoring does nothing and new jobs wait unscored. Status
+  words each with a link to "Your resume" or "What jobs you want" (`apps/web/src/health.ts`);
+  with both stored there is no part.
   Since NS-153 they're in the app: the API's `GET /system/health`, `GET /feed` and
   `POST /system/kill-switches` (session only; a flip is Paul's, ADR-0002), the web app's
   `/health` page (titled **Status** since NS-292, in the nav's "More") with kill-switch toggles under "Pause or resume", the nav's health dot, and a feed on Today that polls
@@ -2768,7 +2790,7 @@ Exists now:
   two such choices (a full-width twin counts), a disguised one, or one whose words after the mark
   are negated or qualify it (`but`, `unless`, `pending`, `sponsorship`, a second Yes or No…)
   refuse; never a banked answer).
-  It still counts as `new`. The general filler's choices stay equal-only (ADR-0034 item 4).
+  It still counts as `new`. Since NS-399 (ADR-0047) the general filler uses the same rule.
   The negation check runs on the normalized label (curly quotes, NFKC):
   since NS-244 one `isNegatedQuestion` (in `packages/domain` since NS-249, re-exported by `packages/profile`) serves the matcher, `confirmQuestion`
   and assembly.
@@ -2886,6 +2908,18 @@ Exists now:
   `/pipeline/<id>` has "Prepare it again" (`prepare-again.tsx`, `prepareAgainWords`). It submits nothing. Its caller is the worker's job pipeline starter
   (NS-280 slice 3, off by default). Since slice 2 `preparePackage`'s `filed` result also carries the package's
   `packageSha256`, which names its submission round.
+  Since NS-393 (#819, slice 1) `preparableKind` also names `by_hand`: a job none of whose sources has an ATS, with one on a site
+  Paul applies to himself (`byHandSite`, `packages/domain`: Google careers postings on
+  `www.google.com` or `google.com` under `/about/careers/applications/`, `careers.google.com`, and
+  `apply.deloitte.com`; https, whole hosts). Paul chose "Prepare, you click" (2026-12-10): Google
+  needs his own sign-in and Deloitte refuses automated browsers. `genericApplyUrlOf` never names
+  such a page, the general driver refuses every such host (`byHandHost`) before loading
+  (`readGenericPage` answers `bad_url` and `submitGeneric` `HostNotAllowed` before any claim), and
+  `preparePackage` reads no form, opens no browser and files nothing: once his contact and the
+  job's tailored PDF are stored it records `package.needs_human` with `apply_by_hand`
+  (`BY_HAND_REASON`). The application page says to apply there himself and links to the site's own
+  posting (`applyByHandLink` over the timeline's `byHandUrl`, through `safeHref`) and his saved answers. "I applied", the resume to
+  download and the extension filling by label are later slices.
 - `apps/worker/` (NS-157, ADR-0001): Temporal workflows and activities. The domain task queues
   (`pipeline`, `apply-browser`; RES-001) and `submissionWorkflow`, which waits for the Gate's
   decision as an `approval` signal (or `withdrawn`), then runs the `submitApplication` activity
@@ -3070,6 +3104,8 @@ Exists now:
   setting that blocks it is named once per process (`warnOnce`, the name only). With a real key a
   malformed `LLM_*_CAP_USD` stops the worker at start, as for drafting. Use the
   worker's poll or `jobs run`, not both at once.
+  Since NS-379 the pass keeps scoring's answer: `scoring` (`done`, `no_profile` or
+  `no_preferences`) and `scored` (jobs scored) in its result and on the `board_poll.pass` span.
   Since NS-356 running both is safe anyway: `pollDue` takes the candidate's board-poll lease first
   (`board_poll_lease`, `packages/db`, `board-poll-lease-write.ts`: `takePollLease` claims or renews
   it for a random holder on the database's clock, `POLL_LEASE_SECONDS` 300; `releasePollLease`), renews

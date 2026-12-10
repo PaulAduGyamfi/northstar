@@ -112,6 +112,8 @@ const OFF_VIEW = [
   // Slice 5: job embeddings and their threshold, which has no starting value.
   { key: "job_embeddings", kind: "switch", on: false, setByYou: false },
   { key: "duplicate_threshold", kind: "share", value: null, min: 0.5, max: 0.99, setByYou: false },
+  // NS-382: on with nothing set, Paul's choice on #794.
+  { key: "discovery_seed", kind: "switch", on: true, setByYou: false },
 ];
 
 describe("who may call them", () => {

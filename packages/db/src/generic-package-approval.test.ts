@@ -497,6 +497,53 @@ describe("requestGenericPackageApproval", () => {
     expect(await refusal(genericPkg([NAME, lower, CV]))).toBe("filed");
   });
 
+  // ADR-0047: a Yes setting may fill the one option that starts with Yes, the rule's own pick.
+  const pageWith = (options: string[]): GenericFormPage => ({
+    ...PAGE,
+    fields: PAGE.fields.map((f) => (f.locator === "authorized" ? { ...f, options } : f)),
+  });
+  const startsYes = (options: string[], optionIndex: number): GenericApplicationPackage => {
+    const value = options[optionIndex] ?? "";
+    return genericPkg([NAME, { ...AUTHORIZED, optionIndex, value }, CV], {
+      firstPage: {
+        page: pageWith(options),
+        fields: [NAME, { ...AUTHORIZED, optionIndex, value }, CV],
+      },
+    });
+  };
+
+  it("files a Yes setting in the one option that starts with Yes (ADR-0047)", async () => {
+    expect(await refusal(startsYes(["Yes, I am authorized", "No"], 0))).toBe("filed");
+  });
+
+  it("refuses a Yes setting in an option the rule doesn't pick, by its position only (ADR-0047)", async () => {
+    const results = [
+      await refusal(startsYes(["Yes, but I will require sponsorship", "No"], 0)),
+      await refusal(startsYes(["Yes, as a citizen", "Yes, with a permit", "No"], 1)),
+      await refusal(startsYes(["I said yes, I am authorized", "No"], 0)),
+    ];
+    expect(results).toEqual(
+      Array(3).fill({ kind: "InvalidRequest", fields: ["package.firstPage.fields.1"] }),
+    );
+  });
+
+  it("keeps a later page's setting value equal-only (ADR-0047)", async () => {
+    const later = genericPkg(undefined, {
+      laterPageValues: [
+        { key: { source: "contact", field: "email" }, value: CONTACT.email, maxUses: 1 },
+        {
+          key: { source: "setting", field: "work_authorization", qualifier: "United States" },
+          value: "Yes, I am authorized",
+          maxUses: 1,
+        },
+      ],
+    });
+    expect(await refusal(later)).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.laterPageValues.1"],
+    });
+  });
+
   it("refuses an answer that isn't the newest banked text with the company filled in", async () => {
     await bankAnswer("I want to build at {company}.", "I want to build at {company}, for years.");
     const why = (value: string): MappedField => ({

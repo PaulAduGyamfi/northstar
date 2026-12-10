@@ -15,6 +15,7 @@ const SUMMARY: SeedSummary = {
   left: 0,
   skipped: 0,
   patternsStopped: 0,
+  pausedMidRun: false,
   capped: false,
 };
 

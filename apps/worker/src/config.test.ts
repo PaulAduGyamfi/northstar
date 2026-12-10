@@ -178,6 +178,24 @@ describe("loadWorkerConfig", () => {
     ]);
   });
 
+  it("refuses a DISCOVERY_SEED that isn't on or off, naming it, so a typo never reads as on", () => {
+    const messages = ["false", "0"].map((value) => {
+      try {
+        loadWorkerConfig({ DISCOVERY_SEED: value });
+        return "loaded";
+      } catch (error) {
+        return (error as Error).message;
+      }
+    });
+    expect(messages).toEqual(["DISCOVERY_SEED: on or off", "DISCOVERY_SEED: on or off"]);
+  });
+
+  it("keeps DISCOVERY_SEED=off as the starting setting", () => {
+    expect(loadWorkerConfig({ DISCOVERY_SEED: "off" }, "UTC").featureEnv.discovery_seed).toBe(
+      "off",
+    );
+  });
+
   it("keeps WORKER_BOARD_POLL as the starting setting the app's setting falls back to", () => {
     expect([
       loadWorkerConfig({}, "UTC").featureEnv.board_poll,

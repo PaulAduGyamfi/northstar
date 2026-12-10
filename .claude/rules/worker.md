@@ -51,7 +51,9 @@ history, tailor and form only while `queued`, the form read behind `source:green
 rerun at `awaiting_approval` starts the stored round instead of filing again
 (`readPipelineState`). Paul being needed is `package.needs_human`; any other stop is a
 `pipeline.job` dead letter. Since NS-316 slice 8b a job with no job-site source goes to the general
-filler: `preparePackage` answers `generic`, and the workflow runs `prepareGenericPackage` on the
+filler: `preparePackage` answers `generic` (never for a site Paul applies to himself, NS-393:
+Google careers and Deloitte stop at `apply_by_hand` and no browser opens them), and the workflow
+runs `prepareGenericPackage` on the
 `apply-browser` queue (`src/activities/generic-prepare.ts`, behind
 `patched("ns-316-generic-producer")`). The page, its map and Paul's values stay in that activity:
 only ids and codes cross Temporal. Hand it over only while a browser can run (`genericReady`);
@@ -128,8 +130,17 @@ another process (`jobs run`) holds the database board-poll lease (`pollDue`'s `b
 for its own ticket. A pass failing its 3 attempts is a `jobs.poll` letter. Since NS-355 a pass
 with a real OpenAI key (`config.embedding`) runs job embeddings last (`embedForPass`): Paul's
 setting read each pass, nothing sent unless it is on with a threshold, one client per candidate
-behind the switch, breaker and spend cap, and a throw logged by class, never a failed poll. `ensureLoops`
+behind the switch, breaker and spend cap, and a throw logged by class, never a failed poll. Since
+NS-379 the pass keeps scoring's answer (`scoring`, `scored`; codes and a count only): never throw
+it away, since a pass with no resume or preferences scores nothing. `ensureLoops`
 (`src/client.ts`) starts every long-running workflow by its setting; a new one goes there.
+Since NS-382 the daily discovery loop (`src/workflows/discovery-seed.ts`,
+`src/activities/discovery-seed.ts`) runs `seedBoards`, `jobs discover`'s own function, once a day
+on `pipeline`, always started by `ensureLoops`: each pass reads Paul's `discovery_seed`
+(`discoverySeedOn`: stored, else `DISCOVERY_SEED`, else on, Paul's choice on #794), and the
+`source:discovery` switch, each ATS's switch, the found boards' breakers and the shared daily cap
+stay `seedBoards`' own. Counts and a status code only cross Temporal; a pass failing its 3
+attempts is one `jobs.discover` letter a run. Never fork `seedBoards`' steps here.
 Since NS-355 slice 2 the prep planning loop (`src/workflows/prep-plan.ts`,
 `src/activities/prep-plan.ts`) runs `funnel prep`'s own `planPrep` hourly over stored busy time:
 it proposes and files plans with the Gate, never reads or writes a calendar, and starts only while

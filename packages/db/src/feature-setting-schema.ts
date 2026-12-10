@@ -28,7 +28,7 @@ export const featureSetting = pgTable(
       "feature_setting_key_known",
       sql`${t.key} IN ('job_pipeline', 'queue_daily_cap', 'apply_browser', 'answer_drafts',
         'recruiter_extract', 'recruiter_replies', 'follow_up_nudges', 'job_embeddings',
-        'duplicate_threshold', 'board_poll')`,
+        'duplicate_threshold', 'board_poll', 'discovery_seed')`,
     ),
     // The shapes encodeFeatureValue writes; the code checks each key's own kind and bounds.
     check(

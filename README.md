@@ -101,10 +101,11 @@ use one or the other (off, `jobs run` still works). Northstar also finds boards 
 when a saved posting links a Greenhouse, Lever, Ashby, SmartRecruiters, Workable or Workday board,
 it starts checking that board hourly (at most 10 new boards a day, never one it added that you removed); they
 show in Companies to watch, where you can remove them, see how many there are, and stop or
-start finding new ones (NS-330). With `DISCOVERY_SEED=on`,
-`pnpm --filter @northstar/sources jobs discover` also finds boards through Common Crawl's public
-index (NS-330): it checks each new one once and adds up to 100 a day that have jobs matching your
-titles and places. Boards Northstar found are checked after yours, at most 5 a minute, and keep
+start finding new ones (NS-330). Once a day the worker also finds boards through Common Crawl's
+public index (NS-330, in the worker since NS-382; on unless you turn off "Find new companies
+through a public web index" in Settings): it checks each new one once and adds up to 100 a day
+that have jobs matching your titles and places. `pnpm --filter @northstar/sources jobs discover`
+does the same once, with `DISCOVERY_SEED=on`. Boards Northstar found are checked after yours, at most 5 a minute, and keep
 only the jobs that match you. Once you connect Gmail and Calendar in Settings (NS-320, a
 read-only Google sign-in stored locked, its own OAuth client), the worker reads your inbox every 15
 minutes and your calendar hourly; until then no mail is polled automatically. Its browser pool

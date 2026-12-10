@@ -31,6 +31,9 @@ export type HealthInput = {
   // The stored Gmail and Calendar sign-in (NS-320, NS-360): its state only, never its bytes.
   // Absent when the caller didn't read it.
   google?: "connected" | "broken" | "not_connected";
+  // What scoring needs (NS-379): a current resume import and search preferences. Without either,
+  // every scoring pass does nothing and new jobs wait unscored. Absent when the caller didn't read it.
+  scoring?: { resume: boolean; preferences: boolean };
 };
 
 // Why the apply-browser pool can't fully run (NS-360 slice 2), from the worker's own settings:
@@ -211,6 +214,36 @@ function fromGoogle(state: "connected" | "broken"): SubsystemHealth {
   return { ...base, health: "healthy", reason: "Connected" };
 }
 
+// The parts that say scoring can't run (NS-379), one per missing input, so each names its own fix.
+export const SCORING_RESUME_PART = "scoring:resume";
+export const SCORING_PREFERENCES_PART = "scoring:preferences";
+
+// Degraded, never down: Northstar keeps finding and saving jobs, it just can't score them yet.
+// Only a missing input is a part: once both are there, scoring says nothing.
+function fromScoring(scoring: NonNullable<HealthInput["scoring"]>): SubsystemHealth[] {
+  const base = { kind: "setup" as const, health: "degraded" as const, retryAt: null };
+  return [
+    ...(scoring.resume
+      ? []
+      : [
+          {
+            ...base,
+            subsystem: SCORING_RESUME_PART,
+            reason: "Northstar can't score new jobs until you add your resume",
+          },
+        ]),
+    ...(scoring.preferences
+      ? []
+      : [
+          {
+            ...base,
+            subsystem: SCORING_PREFERENCES_PART,
+            reason: "Northstar can't score new jobs until you say what jobs you want",
+          },
+        ]),
+  ];
+}
+
 const RANK: Record<Health, number> = { down: 0, degraded: 1, healthy: 2 };
 
 export function systemHealth(input: HealthInput): SystemHealth {
@@ -222,6 +255,7 @@ export function systemHealth(input: HealthInput): SystemHealth {
     ...(input.google === undefined || input.google === "not_connected"
       ? []
       : [fromGoogle(input.google)]),
+    ...(input.scoring === undefined ? [] : fromScoring(input.scoring)),
   ].sort((a, b) => RANK[a.health] - RANK[b.health] || a.subsystem.localeCompare(b.subsystem));
   // One subsystem down never makes the whole system "down" (ADR-0007: the rest keeps working).
   // Overall "down" means the state can't be read at all, which the reader reports by throwing.

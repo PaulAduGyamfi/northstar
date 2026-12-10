@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApplicationsBody, tableRows } from "./pipeline";
 import {
+  applyByHandLink,
   cardStep,
   fallbackLink,
   isWorking,
@@ -377,5 +378,32 @@ describe("timeLeftWords (NS-337 slice 2)", () => {
       ),
       timeLeftWords(null, START),
     ]).toEqual([null, null, null, null]);
+  });
+});
+
+describe("a job Paul applies to himself (NS-393)", () => {
+  const needs = { apply_by_hand: 1 };
+  const POSTING = "https://www.google.com/about/careers/applications/jobs/results/1-engineer/";
+
+  it("says to apply on the job site and links to the saved answers", () => {
+    expect([progressLine(at("needs_you", needs)), needsLinks(needs), fallbackLink(needs)]).toEqual([
+      "This job site needs you to sign in, so you apply there yourself.",
+      [{ href: "/settings/answers", label: "See your saved answers" }],
+      null,
+    ]);
+  });
+
+  it("links to the job site's own page", () => {
+    expect(applyByHandLink(needs, POSTING)).toEqual({
+      href: POSTING,
+      label: "Apply on the job site",
+    });
+  });
+
+  it("gives no link for a page that isn't https, or without the stop", () => {
+    expect(applyByHandLink(needs, "http://apply.deloitte.com/x")).toBeNull();
+    expect(applyByHandLink(needs, "javascript:alert(1)")).toBeNull();
+    expect(applyByHandLink(needs, null)).toBeNull();
+    expect(applyByHandLink({ no_form: 1 }, POSTING)).toBeNull();
   });
 });

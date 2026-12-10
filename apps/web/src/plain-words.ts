@@ -34,6 +34,8 @@ export const PARTS: Record<string, string> = {
   "worker:pipeline": "Background work",
   "worker:apply-browser": "Filling in applications",
   "google:grant": "Gmail and Calendar",
+  "scoring:resume": "Your resume",
+  "scoring:preferences": "What jobs you want",
 };
 
 // A job site by its code (ATS_KINDS and WATCH_KINDS in packages/db), as people know it.
