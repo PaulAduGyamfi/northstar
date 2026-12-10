@@ -283,64 +283,72 @@ drafted answer in **To approve**.
 ## Things only you can do
 
 Most of what is left waits on you. Each step needs your own account or your key, costs a little
-money, or is a decision. The list goes from the step that unblocks the most to the least. Each item
-names its issue on GitHub; tick it off there when you're done. The eval commands below call
-Claude with made-up examples only, so nothing of yours is sent. Each costs a few cents and needs
-your Claude key in `.env.app`.
+money, or is a decision. The steps that make Northstar sturdier come first, then the ones that
+unblock new work. Each item names its issue on GitHub where there is one; tick it off there when
+you're done. The eval commands below call Claude with made-up examples only, so nothing of yours
+is sent. They need your Claude key in `.env.app`.
 
-1. **Send your first real application (#76).** Pick a real Greenhouse job you want, let
+1. **Name full Chromium for the worker.** Sending needs `WORKER_CHROMIUM_PATH` in `.env.app`,
+   the place full Chromium is installed (never Playwright's smaller "headless shell"). Step 4 of
+   "Turning things on" says how. Then run `pnpm beta:check`: it says when the path is missing or
+   names the headless shell. Until then the Status page says "Needs setting up". About 15
+   minutes, with an agent's help the first time.
+2. **Connect Gmail and Calendar.** Without it, mail and interviews are read only when you run
+   `funnel inbox` and `funnel interviews` yourself. Follow step 5 of "Turning things on": the read
+   sign-in in `.env.app`, then **Settings** → **Gmail and Calendar** → **Connect Gmail and
+   Calendar**. `pnpm beta:check` then says it is connected. About 20 minutes the first time.
+3. **Re-record each AI helper once, so its cost is watched.** No helper still runs on
+   hand-written examples. But no saved baseline has its cost yet, so CI can't catch a helper that
+   suddenly costs much more. For each helper, run one command, then commit the files it changes
+   (`evals/<name>/`):
+   `pnpm --filter evals eval <name> --record --update-baseline`
+   Use one run, not a recording and then a separate live run: a second run can cost a little
+   differently, and CI compares against this one. The names are `answer-draft`, `job-extract`,
+   `job-match`, `mail-classify`, `positioning-thesis`, `profile-extract`, `question-confirm`,
+   `recruiter-extract`, `reply-draft`, `resume-tailor`, `story-draft` and
+   `verification-extract`. Do `profile-extract` after step 4. About 5 minutes and a few cents
+   each.
+4. **Fix the two-column resume case (#133).** Paste the text from the issue into the
+   `two-column-pdf` case in `evals/profile-extract/cases.jsonl`. Then run
+   `pnpm --filter evals eval profile-extract --record --update-baseline` and commit. The baseline
+   should go from 7 of 8 to 8 of 8. About 10 minutes.
+5. **Check one reply case (#394).** Run
+   `pnpm --filter evals eval reply-draft --live` three times. If the salary question fails,
+   paste the failing reply into the issue. About 10 minutes.
+6. **Try "Pre-fill" once (#161).** The next time an application shows under **Needs your
+   hands**, press **Pre-fill**. Copy the code, open the job's page in Chrome, and paste the code
+   into the Northstar extension's **Fill this form**. Say on the issue whether it filled the form.
+   About 10 minutes.
+7. **Send your first real application (#76).** Pick a real Greenhouse job you want, let
    Northstar prepare it, and approve it under **To approve**. First turn on **Send applications
    you approved** and resume **Sending applications**, as step 4 of "Turning things on" says.
-   This records the first real confirmation
-   page, which the general form filler (#113) and Workday accounts (#169) build on. About 30
-   minutes.
-2. **Let Northstar make one test account on a Workday site (#568).** Northstar can't yet tell
+   This records the first real confirmation page, which the general form filler (#113) and
+   Workday accounts (#169) build on. About 30 minutes.
+8. **Let Northstar make one test account on a Workday site (#568).** Northstar can't yet tell
    what Workday shows after each button (signed in, a wrong password, "check your email"). Seeing
    it once means making a real account under your name on a Workday career site you pick. Say yes
    or no on the issue, and name the site. If yes, also confirm that Northstar may read that
    site's verification emails through your Gmail connection (ADR-0040 item 6). About 20 minutes
    with an agent.
-3. **Accept or change two decisions (ADR-0045 and ADR-0008).** Open
+9. **Accept or change two decisions (ADR-0045 and ADR-0008).** Open
    `docs/adr/0045-obsidian-dark-look-and-three-tab-dock.md` (the dark look and the three-tab
    dock, already built) and `docs/adr/0008-observability-stack.md`. Say "accept", or what to
    change. About 10 minutes.
-4. **Record real answers for four AI helpers.** Each one replaces hand-written examples with
-   Claude's real answers, so its quality is measured for real and it can be turned on. Run the
-   two commands, then commit the files they change (`evals/<name>/`). About 5 minutes each.
-   - Job matching (#158):
-     `pnpm --filter evals eval job-match --record`, then
-     `pnpm --filter evals eval job-match --live --update-baseline`
-   - Reading sign-in codes from email (#164):
-     `pnpm --filter evals eval verification-extract --record`, then
-     `pnpm --filter evals eval verification-extract --live --update-baseline`
-   - Your one-line summary (#166):
-     `pnpm --filter evals eval positioning-thesis --record`, then
-     `pnpm --filter evals eval positioning-thesis --live --update-baseline`
-   - Reading a two-column resume (#133): first paste the text from the issue into the
-     `two-column-pdf` case in `evals/profile-extract/cases.jsonl`. Then run
-     `pnpm --filter evals eval profile-extract --record` and
-     `pnpm --filter evals eval profile-extract --live --update-baseline`.
-5. **Check one reply case (#394).** Run
-   `pnpm --filter evals eval reply-draft --live` three times. If the salary question fails,
-   paste the failing reply into the issue. About 10 minutes.
-6. **Decide which AI helpers to turn on.** After their recordings (step 4), say on each issue
-   whether to turn it on. About 5 minutes each.
-   - Resume rewording (#149).
-   - Model help with job matching (#158).
-   - Drafting your one-line summary (#166).
-7. **Try "Pre-fill" once (#161).** The next time an application shows under **Needs your
-   hands**, press **Pre-fill**. Copy the code, open the job's page in Chrome, and paste the code
-   into the Northstar extension's **Fill this form**. Say on the issue whether it filled the form.
-   About 10 minutes.
-8. **Grade 50 recruiter emails (#266).** Give 50 real recruiter emails your own A–F grade, so
-   Northstar can measure how often it agrees with you. The emails stay on your computer (in
-   `evals/**/private/`, never committed). An agent sets up the file for you to fill. About an
-   hour.
-9. **Pick how alike two jobs must be (#469).** Once an agent has built the test set, put an
-   OpenAI key in `.env.app`. Run the one recording command the issue names (less than a cent) and
-   pick the number from its report. Then turn on **Spot the same job posted twice** under
-   **Settings** → **What Northstar does for you**. About 15 minutes.
-10. **Approve or turn down one safety-guard change (#381).** It tightens a check on shell
+10. **Decide which AI helpers to turn on.** Their real recordings are in already. Say on each
+    issue whether to turn it on. About 5 minutes each.
+    - Resume rewording (#149).
+    - Model help with job matching (#158).
+    - Model help picking a sign-in code from an email (#164).
+    - Drafting your one-line summary (#166).
+11. **Grade 50 recruiter emails (#266).** Give 50 real recruiter emails your own A–F grade, so
+    Northstar can measure how often it agrees with you. An agent makes the empty file in
+    `evals/**/private/` (never committed); you paste the emails in yourself. Never paste them into
+    a GitHub issue, and never run `--live` or `--record` on that file. About an hour.
+12. **Pick how alike two jobs must be (#469).** Once an agent has built the test set, put an
+    OpenAI key in `.env.app`. Run the one recording command the issue names (less than a cent) and
+    pick the number from its report. Then turn on **Spot the same job posted twice** under
+    **Settings** → **What Northstar does for you**. About 15 minutes.
+13. **Approve or turn down one safety-guard change (#381).** It tightens a check on shell
     commands, so it needs your yes. About 5 minutes.
 
 Waiting on you, but not needed for the beta:
