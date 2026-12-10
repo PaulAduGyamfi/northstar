@@ -591,6 +591,13 @@ export {
 // A package's inputs and the needs-you event (NS-227).
 // The Gate derives a package's policy facts itself (NS-213).
 export { type BankClaim, requestPackageApproval } from "./package-approval.js";
+// The cover letter a waiting package sends (NS-390 slice 2b), for the Queue.
+export {
+  type PackageCoverLetter,
+  type PackageLetter,
+  packagesWithCoverLetter,
+  readPackageCoverLetter,
+} from "./package-cover-letter-read.js";
 // Paul's edit of a waiting application package (NS-203 slice 4).
 export { editPackage, type PackageAnswer, readPackageAnswers } from "./package-edit.js";
 export { type PackageInputs, readPackageInputs, readPackageRounds } from "./package-read.js";
