@@ -2674,7 +2674,10 @@ Exists now:
   lock, key `attention_event:<event id>:notify`, `recordAttentionPushResult`, one event on
   `candidate:<id>`). One push covers them all, at most one an hour (`ATTENTION_PUSH_GAP_MINUTES`,
   from the newest such claim by the database clock); events in between wait for the next. The
-  worker's pass sends it last, after fresh jobs; its letters are on `candidate:<id>`.
+  worker's pass sends it last, after fresh jobs; its letters are on `candidate:<id>`. Status,
+  where the tap lands, also points to the two kinds other pages decide (`elsewhereLines`,
+  `apps/web/src/status-elsewhere.ts`): applications stopped for Paul and emails to decide in the
+  Inbox, each counted from that page's own list.
 - Verification windows (NS-151, VER-001…006) in `packages/db` (`verification-schema.ts`,
   `verification-write.ts`, append-only): `verification_window`, one `verification_window_restart`
   and one `verification_window_close` per window, and `verification_used_message` (one window per

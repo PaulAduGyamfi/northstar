@@ -155,7 +155,7 @@ function linkOf(s: PartState): { href: string; text: string } | null {
 export function statusView(
   health: HealthView,
   timeText: (iso: string) => string,
-  extra: { stuck?: number | null; neverStarted?: boolean } = {},
+  extra: { stuck?: number | null; neverStarted?: boolean; elsewhere?: number } = {},
 ): StatusView {
   // A switch for a feature Northstar doesn't have stays off the page (NS-312) unless it is still
   // paused from before, so the nav's health dot never turns amber with nothing here to explain it.
@@ -187,6 +187,7 @@ export function statusView(
       // Not `?? 0`: null (the list couldn't be read) must stay null.
       extra.stuck === undefined ? 0 : extra.stuck,
       extra.neverStarted === true,
+      extra.elsewhere ?? 0,
     ),
     // How many need a look, less what Paul paused himself: Today's count too (NS-328).
     needs,
@@ -196,6 +197,9 @@ export function statusView(
 }
 
 // "2 things need a look. One thing is paused. Everything else keeps working."
+// Every part works, but something below waits for Paul on another page (#794).
+export const WAITING_ELSEWHERE = "Northstar is working. Some things below are waiting for you.";
+
 // Said first when Northstar has never run (the 2026-12-10 click-through).
 export const NEVER_STARTED = "Northstar hasn't started yet, so it isn't looking for jobs.";
 
@@ -205,6 +209,7 @@ function summaryOf(
   paused: number,
   stuck: number | null,
   neverStarted: boolean,
+  elsewhere: number,
 ): string {
   const stuckLine =
     stuck === null
@@ -216,7 +221,10 @@ function summaryOf(
           : `${stuck} items are stuck: see Needs your attention.`;
   if (neverStarted) return stuckLine === null ? NEVER_STARTED : `${NEVER_STARTED} ${stuckLine}`;
   if (parts === 0) return stuckLine ?? STATUS_EMPTY;
-  if (needs === 0 && paused === 0 && stuck === 0) return "Everything is working.";
+  // Things waiting on other pages (`elsewhereLines`, #794) are listed under the headline: it says
+  // so instead of "Everything is working." above them.
+  if (needs === 0 && paused === 0 && stuck === 0)
+    return elsewhere > 0 ? WAITING_ELSEWHERE : "Everything is working.";
   const lines = [
     needs === 0 ? null : needs === 1 ? "One thing needs a look." : `${needs} things need a look.`,
     paused === 0 ? null : paused === 1 ? "One thing is paused." : `${paused} things are paused.`,

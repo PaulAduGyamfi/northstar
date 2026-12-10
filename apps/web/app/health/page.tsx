@@ -6,10 +6,13 @@ import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import { DeadLettersBody } from "../../src/dead-letters";
 import { shortTime, statusView } from "../../src/health";
+import { ProposalsBody } from "../../src/inbox";
 import { type LoopRow, LoopsBody, loopRows, neverStarted } from "../../src/loops";
+import { ApplicationsBody } from "../../src/pipeline";
 import { SESSION_COOKIE } from "../../src/session";
 import { inGuide } from "../../src/setup-guide";
 import { SpendBody, spendView } from "../../src/spend";
+import { elsewhereLines } from "../../src/status-elsewhere";
 import { dotStatus, HealthBody, readApi, switchList } from "../../src/system";
 import { WaitingBody, waitingView } from "../../src/waiting-to-send";
 import { KillSwitches } from "./kill-switches";
@@ -23,12 +26,16 @@ export const dynamic = "force-dynamic";
 export default async function HealthPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [result, letters, spend, loops, waitingRead] = await Promise.all([
+  const [result, letters, spend, loops, waitingRead, apps, proposals] = await Promise.all([
     readApi(deps, "/system/health", HealthBody),
     readApi(deps, "/dead-letters", DeadLettersBody),
     readApi(deps, "/system/spend", SpendBody),
     readApi(deps, "/system/loops", LoopsBody),
     readApi(deps, "/system/waiting-to-send", WaitingBody),
+    // What the "needs your attention" push also counts but other pages decide (#794): each read
+    // apart, and one that fails adds no line.
+    readApi(deps, "/applications", ApplicationsBody),
+    readApi(deps, "/inbox/status-proposals", ProposalsBody),
   ]);
   if (result.kind === "signed_out") redirect("/sign-in");
   if (result.kind !== "ok") {
@@ -49,9 +56,15 @@ export default async function HealthPage() {
   const health = result.body;
   // Stuck items count in the headline, so it never says everything works above one; an unread
   // list is null, so it doesn't say so then either. No loop ever run means Northstar never started.
+  // What waits on other pages (#794), so the headline never says everything works above it.
+  const elsewhere = elsewhereLines(
+    apps.kind === "ok" ? apps.body.items : null,
+    proposals.kind === "ok" ? proposals.body.items.length : null,
+  );
   const status = statusView(health, shortTime, {
     stuck: letters.kind === "ok" ? letters.body.items.length : null,
     neverStarted: loops.kind === "ok" && neverStarted(loops.body),
+    elsewhere: elsewhere.length,
   });
   // Approved applications that can't go out now (NS-384 slice 2): never green while they wait.
   const waiting = waitingView(waitingRead, "/health");
@@ -68,6 +81,17 @@ export default async function HealthPage() {
               {waiting.meaning === null ? null : <span>{waiting.meaning}</span>}
               {waiting.link ? <Link href={waiting.link.href}>{waiting.link.text}</Link> : null}
             </li>
+          </ul>
+        )}
+        {elsewhere.length === 0 ? null : (
+          <ul className="status-list">
+            {elsewhere.map((e) => (
+              <li key={e.key} data-health="degraded">
+                <span className="status-label status-word">Needs you</span>
+                <span>{e.line}</span>
+                <Link href={e.href}>{e.text}</Link>
+              </li>
+            ))}
           </ul>
         )}
         {status.problems.length === 0 ? null : (
