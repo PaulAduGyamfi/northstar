@@ -69,6 +69,11 @@ export {
 } from "./answer-write.js";
 // Files Paul adds for one application's other upload fields (#794 item 11).
 export {
+  type ApplicationFileField,
+  packagesWithExtraFiles,
+  readApplicationFileView,
+} from "./application-file-read.js";
+export {
   APPLICATION_FILE_ADDED,
   type ApplicationFile,
   extraFileFields,

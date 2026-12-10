@@ -11,6 +11,7 @@ import {
   missingReplyDrafts,
   otherDomainReplies,
   packagesWithCoverLetter,
+  packagesWithExtraFiles,
   readAnswerDraft,
   readGenericPackageView,
   readPackageAnswers,
@@ -97,5 +98,6 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
       ruleBankedAnswerPackages(db, await candidateId(), requestIds),
     coverLetters: async (requestIds) =>
       packagesWithCoverLetter(db, await candidateId(), requestIds),
+    extraFiles: async (requestIds) => packagesWithExtraFiles(db, await candidateId(), requestIds),
   };
 }

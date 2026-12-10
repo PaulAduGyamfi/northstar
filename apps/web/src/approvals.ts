@@ -77,6 +77,9 @@ const Item = z.object({
   // Optional, so a page served before the API has it still reads the queue.
   // `current` while it is still his letter, `changed` once he removed or replaced it.
   coverLetter: z.enum(["current", "changed"]).nullable().optional(),
+  // The files Paul added that a package sends, by their form labels (#794 item 11). Optional, so a
+  // page served before the API has it still reads the queue.
+  extraFiles: z.array(z.string()).nullable().optional(),
 });
 export type QueueItem = z.infer<typeof Item>;
 
@@ -90,7 +93,10 @@ export const READ_ANSWERS_FIRST =
 // is approved only on its own card once its answers are shown (NS-365, ADR-0046).
 // Nor one sending Paul's cover letter, approved only on its own card where the letter is (NS-390).
 export function batchItems<T extends QueueItem>(items: readonly T[]): T[] {
-  return items.filter((i) => i.readAnswersFirst !== true && !i.coverLetter);
+  // Nor one sending files Paul added, named only on its own card (#794 item 11).
+  return items.filter(
+    (i) => i.readAnswersFirst !== true && !i.coverLetter && (i.extraFiles ?? []).length === 0,
+  );
 }
 
 // Never for a package whose cover letter Paul has since removed or replaced (NS-390): the API
@@ -132,6 +138,8 @@ export const Outcome = z.union([
       "letter_changed",
       // approve_alone_letter: a package sending a cover letter is approved only on its own card.
       "approve_alone_letter",
+      // approve_alone_files: a package sending files Paul added is approved only on its own card.
+      "approve_alone_files",
     ]),
   }),
 ]);
@@ -202,6 +210,7 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   ).length;
   const aloneLetter = outcomes.filter((o) => o.outcome === "approve_alone_letter").length;
   const oldLetter = outcomes.filter((o) => o.outcome === "letter_changed").length;
+  const aloneFiles = outcomes.filter((o) => o.outcome === "approve_alone_files").length;
   const parts: string[] = [];
   if (approved > 0) parts.push(`Approved ${approved}.`);
   if (rejected > 0) parts.push(`Turned down ${rejected}.`);
@@ -225,6 +234,11 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   if (unread > 0) {
     parts.push(
       `${unread} ${unread === 1 ? "application has" : "applications have"} an answer no one has read: open ${unread === 1 ? "it" : "each"}, read the answers and approve ${unread === 1 ? "it" : "each"} on its own.`,
+    );
+  }
+  if (aloneFiles > 0) {
+    parts.push(
+      `${aloneFiles} ${aloneFiles === 1 ? "application sends" : "applications send"} files you added: open ${aloneFiles === 1 ? "it" : "each"} and approve ${aloneFiles === 1 ? "it" : "each"} on its own.`,
     );
   }
   if (aloneLetter > 0) {

@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
+import { FilesView } from "../../../src/application-files";
 import { Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { feedDays, whenWords } from "../../../src/feed-cards";
@@ -33,6 +34,7 @@ import { RefreshWhileWorking } from "../../refresh-while-working";
 import { TypedAnswerForm } from "./answers/typed-answer-form";
 import { BrowserSaw } from "./browser-saw";
 import { ByHandActions } from "./by-hand-actions";
+import { ExtraFiles } from "./files-form";
 import { PrepareAgain } from "./prepare-again";
 import { WhatWasSent } from "./what-was-sent";
 
@@ -73,6 +75,9 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
     needs && Object.hasOwn(needs, "no_bank_answer")
       ? await readApi(deps, `/applications/questions?id=${id}`, QuestionsBody)
       : null;
+  // Uploads the job's form asks for beside the resume and cover letter (#794 item 11), read apart
+  // so it fails alone; shown only when the form has any.
+  const files = application ? await readApi(deps, `/applications/files?id=${id}`, FilesView) : null;
   const links = needsLinks(needs);
   // A job Paul applies to himself (NS-393): the by-hand site's own posting (never the job's own
   // link, which may be a feed's), opened in a new tab.
@@ -124,6 +129,9 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                   </li>
                 ))}
               </ul>
+            ) : null}
+            {files?.kind === "ok" && files.body.fields.length > 0 ? (
+              <ExtraFiles applicationId={id} initial={files.body} />
             ) : null}
             {/* A job Paul applies to himself (NS-393 slice 2): its resume, then "I applied". */}
             {needs && Object.hasOwn(needs, "apply_by_hand") ? (

@@ -95,6 +95,10 @@ export type ApprovalPorts = {
   // Each says whether the letter is still Paul's current one: one he removed or replaced while it
   // waited is never approved.
   coverLetters: (requestIds: string[]) => Promise<PackageLetter[]>;
+  // Which of these packages send files Paul added for the job's other uploads (#794 item 11), with
+  // each file's form label: the card names them, and such a package is approved only on its own
+  // card, never in a batch or from the notification's Approve page. Required, as above.
+  extraFiles: (requestIds: string[]) => Promise<{ requestId: string; labels: (string | null)[] }[]>;
 };
 
 const PackageAnswers = z.object({
@@ -224,6 +228,8 @@ const Queue = z.object({
       // It sends Paul's own cover letter (NS-390): `current` while it is still his letter,
       // `changed` once he removed or replaced it (never approved then), null for none.
       coverLetter: z.enum(["current", "changed"]).nullable(),
+      // The labels of the files Paul added that the package sends (#794 item 11), or null.
+      extraFiles: z.array(z.string()).nullable(),
     }),
   ),
 });
@@ -268,6 +274,8 @@ const Outcome = z.union([
       "letter_changed",
       // approve_alone_letter: a package sending his cover letter is approved only on its own card.
       "approve_alone_letter",
+      // approve_alone_files: a package sending files Paul added is approved only on its own card.
+      "approve_alone_files",
     ]),
   }),
 ]);
@@ -407,6 +415,20 @@ export function approvalEndpoints(
       } catch {
         return { ok: false, status: 503, error: "unavailable" };
       }
+      // A package sending files Paul added (#794 item 11): its card names them. A failed read fails
+      // the queue, as for letters.
+      let extras: Map<string, (string | null)[]>;
+      try {
+        extras = new Map(
+          (
+            await ports.extraFiles(
+              pending.filter((p) => p.kind === "application_package").map((p) => p.requestId),
+            )
+          ).map((e) => [e.requestId, e.labels]),
+        );
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
       // Posting text: hidden characters removed and cut, as every page that shows it.
       const shown = (text: string | null | undefined) => (text ? postingText(text) || null : null);
       return {
@@ -428,6 +450,9 @@ export function approvalEndpoints(
               : letters.get(p.requestId)
                 ? ("current" as const)
                 : ("changed" as const),
+            extraFiles:
+              extras.get(p.requestId)?.map((label) => shown(label) ?? "A file the job asks for") ??
+              null,
           })),
         },
       };
@@ -474,6 +499,12 @@ export function approvalEndpoints(
       const letters = approving ? await ports.coverLetters(requestIds) : [];
       const letterChanged = new Set(letters.filter((l) => !l.current).map((l) => l.requestId));
       const aloneLetter = new Set(requestIds.length > 1 ? letters.map((l) => l.requestId) : []);
+      // A package sending files Paul added (#794 item 11): never in a batch, where they aren't named.
+      const aloneFiles = new Set(
+        approving && requestIds.length > 1
+          ? (await ports.extraFiles(requestIds)).map((e) => e.requestId)
+          : [],
+      );
       const outcomeOf = (id: string) =>
         missing.has(id)
           ? ("missing_draft" as const)
@@ -493,7 +524,9 @@ export function approvalEndpoints(
                         ? ("letter_changed" as const)
                         : aloneLetter.has(id)
                           ? ("approve_alone_letter" as const)
-                          : null;
+                          : aloneFiles.has(id)
+                            ? ("approve_alone_files" as const)
+                            : null;
       const toDecide = requestIds.filter((id) => outcomeOf(id) === null);
       // Refusals come first, then the Gate's outcomes: the page counts them, never relies on order.
       const refused = requestIds.flatMap((requestId) => {
@@ -748,12 +781,14 @@ export function approvalEndpoints(
       let sites: { requestId: string }[];
       let ruleBanked: string[];
       let letters: PackageLetter[];
+      let extras: { requestId: string }[];
       try {
         pending = await ports.list("application_package");
         missing = await ports.missingPackages([requestId]);
         sites = await ports.sites([requestId]);
         ruleBanked = await ports.ruleBankedAnswers([requestId]);
         letters = await ports.coverLetters([requestId]);
+        extras = await ports.extraFiles([requestId]);
       } catch {
         // Storage couldn't be read: say so, never "not pending", and decide nothing.
         span.setAttribute("northstar.approve.outcome", "unavailable");
@@ -772,7 +807,8 @@ export function approvalEndpoints(
       // the site that gets Paul's details (ADR-0034 item 5); this page doesn't.
       // So is one sending an answer a rule banked: this page doesn't show the answers (NS-365).
       // And one sending Paul's cover letter: this page doesn't show it either (NS-390).
-      if (sites.length > 0 || ruleBanked.length > 0 || letters.length > 0) {
+      // And one sending files Paul added (#794 item 11): this page doesn't name them.
+      if (sites.length > 0 || ruleBanked.length > 0 || letters.length > 0 || extras.length > 0) {
         span.setAttribute("northstar.approve.outcome", "approve_in_queue");
         return { ok: false, status: 409, error: "approve_in_queue" };
       }
