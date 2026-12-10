@@ -696,7 +696,7 @@ export {
 // Paul's edit of a waiting application package (NS-203 slice 4).
 export { editPackage, type PackageAnswer, readPackageAnswers } from "./package-edit.js";
 export { type PackageInputs, readPackageInputs, readPackageRounds } from "./package-read.js";
-export { type PackageResume, readPackageResume } from "./package-resume-read.js";
+export { type PackageResume, readJobResume, readPackageResume } from "./package-resume-read.js";
 // The Gate's settled package outcomes for the worker's signal relay (NS-213 slice 2).
 export {
   type PackageSignal,

@@ -15,6 +15,7 @@ import {
 } from "../../../src/job-page";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
+import { ResumePreview } from "../../approvals/resume-preview";
 import { QueueActions } from "../../queue-actions";
 import { QueueButton } from "../queue-button";
 
@@ -92,6 +93,15 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                 </a>
               </p>
             )}
+            {/* NS-413: the resume this job sends now, with where each line came from. */}
+            <section aria-labelledby="resume-for-job">
+              <h2 id="resume-for-job">Your resume for this job</h2>
+              <ResumePreview
+                jobId={id}
+                missing="Northstar hasn't made a resume for this job yet."
+                frameTitle="Your resume for this job"
+              />
+            </section>
             <section aria-labelledby="about-the-job">
               <h2 id="about-the-job">{DESCRIPTION_HEADING}</h2>
               {job.description.length === 0 ? (

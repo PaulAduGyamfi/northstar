@@ -2,7 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { apiFetch, isTimeout } from "../../src/client-fetch";
-import { changeLines, notClaimedLead, pdfBytes, ResumeBody } from "../../src/resume-preview";
+import {
+  changeLines,
+  checkBadges,
+  notClaimedLead,
+  pdfBytes,
+  ResumeBody,
+  sectionHeading,
+  sourceWords,
+} from "../../src/resume-preview";
 
 // "Show the resume" for one application request (NS-318 slice 1b, APR-002): the PDF it sends,
 // what changed from Paul's resume, and the job's requirements it doesn't claim. Fetched only when
@@ -11,12 +19,18 @@ import { changeLines, notClaimedLead, pdfBytes, ResumeBody } from "../../src/res
 // turning it down stays the queue's own buttons.
 // `missing` is what to say when no resume is stored for the request: the Queue's words by default,
 // or the application page's own (NS-327), where there is nothing to clear.
+// Since NS-413 it also shows a badge for each check the resume passed and, under "Where each line
+// came from", every line with the lines of Paul's resume it came from. With `jobId` (and no
+// `requestId`) it reads the resume a job sends now, for the job's own page.
+// Exactly one of the two: a waiting request's resume, or the one a job sends now.
+type Target = { requestId: string; jobId?: never } | { jobId: string; requestId?: never };
+
 export function ResumePreview({
   requestId,
+  jobId,
   missing = "This application's resume wasn't saved. Choose \"Not this one\" to clear it.",
   frameTitle = "The resume this application sends",
-}: {
-  requestId: string;
+}: Target & {
   missing?: string;
   frameTitle?: string;
 }) {
@@ -42,9 +56,11 @@ export function ResumePreview({
   async function show() {
     setError(null);
     try {
-      const res = await apiFetch(
-        `/api/approvals/resume?requestId=${encodeURIComponent(requestId)}`,
-      );
+      const path =
+        jobId !== undefined
+          ? `/api/jobs/resume?jobId=${encodeURIComponent(jobId)}`
+          : `/api/approvals/resume?requestId=${encodeURIComponent(requestId ?? "")}`;
+      const res = await apiFetch(path);
       if (res.status === 404) {
         setError(missing);
         return;
@@ -82,6 +98,15 @@ export function ResumePreview({
         ) : unreadable ? (
           <p className="muted">The resume file couldn't be shown. Try again.</p>
         ) : null}
+        {checkBadges(body.checks).length > 0 ? (
+          <ul className="resume-checks" aria-label="Checks this resume passed">
+            {checkBadges(body.checks).map((badge) => (
+              <li key={badge} className="badge" data-tone="good">
+                {badge}
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <h3>What changed from your resume</h3>
         <ul>
           {changeLines(body.changes).map((line) => (
@@ -98,6 +123,35 @@ export function ResumePreview({
               <li key={i}>{req}</li>
             ))}
           </ul>
+        ) : null}
+        {body.sections.length > 0 ? (
+          <details className="resume-sources">
+            <summary>Where each line came from</summary>
+            {body.sections.map((section, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the resume's sections, in order.
+              <section key={i}>
+                <h4>{sectionHeading(section)}</h4>
+                <ul>
+                  {section.lines.map((line, j) => {
+                    const source = sourceWords(section.kind, line.from);
+                    return (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: the section's lines, in order.
+                      <li key={j} className="resume-line">
+                        <p>{line.text}</p>
+                        <p className="muted">{source.lead}</p>
+                        {source.lines.map((from, k) => (
+                          // biome-ignore lint/suspicious/noArrayIndexKey: its sources, in order.
+                          <blockquote key={k} className="muted">
+                            {from}
+                          </blockquote>
+                        ))}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
+          </details>
         ) : null}
         <div className="preview-actions">
           <button type="button" className="secondary" onClick={() => setBody(null)}>

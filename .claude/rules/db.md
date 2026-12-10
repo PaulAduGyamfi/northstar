@@ -386,7 +386,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   value and whether it is editable, never the contact, files or apply URL, or (NS-318)
   `readPackageResume` (`package-resume-read.ts`), the Queue's resume reader, which takes only the
   package's resume SHA-256 and gives that stored PDF, the job's tailored version naming it and the
-  import's line count; never copy it into an event, span, log or error.
+  import's line count (since NS-413 also the import's lines by atom id as of the version's time, its roles and the stored
+  check's `ok`; `readJobResume` gives the same for a job's usable version); never copy it into an
+  event, span, log or error.
   An Oracle site's package (NS-391 slice 4) is a generic one with an `oracle` part: the Gate makes
   its tenant (`oracleTenantOf` of the apply URL) and its e-signature (Paul's stored name) itself,
   keeps its settings to `oracleSettingAllowed`, refuses an Oracle apply URL without the part, and
