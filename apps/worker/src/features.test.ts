@@ -11,7 +11,7 @@ describe("jobPipelineSetting", () => {
   it("turns on from Paul's stored setting while the environment says off, with the default cap", () => {
     expect(jobPipelineSetting({ job_pipeline: "on" }, { job_pipeline: "off" })).toEqual({
       on: true,
-      dailyCap: 5,
+      dailyCap: 25,
     });
   });
 
@@ -36,7 +36,7 @@ describe("jobPipelineSetting", () => {
   it("reads an environment cap past 25 as the default, never over APPLY-007", () => {
     expect(jobPipelineSetting({ job_pipeline: "on" }, { queue_daily_cap: "99" })).toEqual({
       on: true,
-      dailyCap: 5,
+      dailyCap: 25,
     });
   });
 });

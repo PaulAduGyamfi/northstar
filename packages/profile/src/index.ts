@@ -2,8 +2,8 @@
 // guided story interview (NS-111), the employment-facts consistency check (NS-112, DX-011) and the
 // question canon for the answer bank (NS-118, ANS-001/002), answer reuse (GH-59, ANS-003),
 // resume tailoring (NS-117, TLR-001…004), answer drafting (NS-135, ANS-004), the voice profile
-// (NS-136, ANS-007/008), the resume audit (NS-159, AUD-001/002) and reply drafting (NS-166,
-// RPL-001).
+// (NS-136, ANS-007/008), the resume audit (NS-159, AUD-001/002), reply drafting (NS-166,
+// RPL-001) and cover letters (NS-390).
 
 export { type DraftRequest, type DraftResult, draftAnswer } from "./answer/draft.js";
 export {
@@ -72,6 +72,47 @@ export {
   type RefreshedCareerDna,
   refreshCareerDna,
 } from "./career-dna/store.js";
+// Cover letters (NS-390): the body drafted from cited evidence, the frame in plain code.
+export {
+  type CoverLetterReason,
+  type CoverLetterRequest,
+  type CoverLetterResult,
+  draftCoverLetter,
+} from "./cover-letter/draft.js";
+export {
+  CLOSING,
+  coverLetterParagraphs,
+  coverLetterText,
+  GREETING,
+  isPlainFramePart,
+  isSafeTitle,
+  type LetterFrame,
+  openingSentence,
+  SIGN_OFF,
+  signatureName,
+} from "./cover-letter/frame.js";
+export {
+  COVER_LETTER_VERSION,
+  type CoverLetterInput,
+  coverLetterRoute,
+  MAX_REQUIREMENT_LENGTH,
+  MAX_REQUIREMENT_LINES,
+  requirementLines,
+} from "./cover-letter/route.js";
+export {
+  COVER_LETTER_MAX_PARAGRAPH_SENTENCES,
+  COVER_LETTER_MAX_PARAGRAPHS,
+  COVER_LETTER_MAX_SENTENCES,
+  CoverLetterDraft,
+} from "./cover-letter/schema.js";
+export {
+  COVER_LETTER_MAX_CHARS,
+  type CoverLetterFailure,
+  type CoverLetterValidation,
+  coverLetterBody,
+  coverLetterSentences,
+  validateCoverLetter,
+} from "./cover-letter/validate.js";
 export {
   blocksAutoSubmit,
   type Claim,

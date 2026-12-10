@@ -8,8 +8,16 @@ import { candidate } from "./schema.js";
 // (ADR-0003). Both tables are append-only (migration trigger); write them only through
 // handoff-write.ts and recordNeedsHuman. The apply URL never goes into an event or span.
 
-export const HANDOFF_OUTCOMES = ["submitted", "gave_up"] as const;
+// `account_ready` (NS-322 slice 3d-2c): Paul finished an account step's handoff, so the
+// application goes back to be prepared again (ADR-0039 item 7). Only finishAccountHandoff writes it.
+export const HANDOFF_OUTCOMES = ["submitted", "gave_up", "account_ready"] as const;
 export type HandoffOutcome = (typeof HANDOFF_OUTCOMES)[number];
+
+// Where the run stopped (NS-322 slice 3d-2c, ADR-0039 item 7): `account` for an account step,
+// before the application form was opened, so nothing was sent; `form` for everything else. Only
+// an `account` handoff may send the application back to be prepared.
+export const HANDOFF_STAGES = ["form", "account"] as const;
+export type HandoffStage = (typeof HANDOFF_STAGES)[number];
 
 // One per challenged submission, written in the same transaction as its needs_human row.
 export const applyHandoff = pgTable(
@@ -24,10 +32,13 @@ export const applyHandoff = pgTable(
       .references(() => applySubmission.id),
     // The page Paul opens: the package's apply URL, https only (no javascript: or data: links).
     applyUrl: text("apply_url").notNull(),
+    // Every handoff before this column was a form's.
+    stage: text("stage").notNull().default("form"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (t) => [
     unique("apply_handoff_one_per_submission").on(t.submissionId),
+    check("apply_handoff_stage_valid", sql`${t.stage} in ('form', 'account')`),
     check("apply_handoff_url_https", sql`${t.applyUrl} ~ '^https://[^\\s]+$'`),
     check("apply_handoff_url_length", sql`length(${t.applyUrl}) <= 2048`),
   ],
@@ -49,6 +60,9 @@ export const applyHandoffDone = pgTable(
   },
   (t) => [
     unique("apply_handoff_done_once").on(t.handoffId),
-    check("apply_handoff_done_outcome_valid", sql`${t.outcome} in ('submitted', 'gave_up')`),
+    check(
+      "apply_handoff_done_outcome_valid",
+      sql`${t.outcome} in ('submitted', 'gave_up', 'account_ready')`,
+    ),
   ],
 );

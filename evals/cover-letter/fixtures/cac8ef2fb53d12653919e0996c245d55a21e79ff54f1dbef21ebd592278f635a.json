@@ -1,0 +1,27 @@
+{
+  "requestSha256": "cac8ef2fb53d12653919e0996c245d55a21e79ff54f1dbef21ebd592278f635a",
+  "handWritten": "Hand-written by an agent, not recorded from the model (ADR-0016 item 8). Replace with: eval cover-letter --record.",
+  "response": {
+    "id": "msg_handwritten_3",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-opus-5-5",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"paragraphs\":[{\"sentences\":[{\"text\":\"I worked on the billing migration.\",\"cites\":[{\"id\":\"a-billing\",\"quote\":\"Worked on the billing migration.\"}]}]}],\"followUps\":[\"What was your part in the billing migration, and how did it turn out?\"]}",
+        "citations": null
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    }
+  }
+}

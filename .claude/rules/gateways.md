@@ -240,6 +240,16 @@ For every gateway (the Apply Gateway now, the others when they land):
 - Timeouts, jittered retries and a circuit breaker per dependency (each ATS domain, Gmail,
   Calendar, GitHub). Breaker state shows up in the health model.
 - Adapters fail into quarantine and assisted apply, never into a silent drop.
+- Greenhouse's and SmartRecruiters' confirmation markers need the confirmation page's URL and its
+  visible words (NS-387); a new or changed marker must too. Never text alone, which a job
+  description or a re-shown form can carry, and never words a person doesn't see: inside a script,
+  style, template, noscript, title, iframe, noembed, noframes, textarea, xmp or comment. `pageText`
+  drops them in one linear pass over the page itself (never a lower-cased copy), closes an element
+  only at HTML's own whitespace, `/` or `>`, and fails closed (drops the rest of the page) wherever
+  the browser could read an end differently. Never loosen that to match more. Text CSS hides still
+  counts: HTML alone can't tell. Lever's and Ashby's still
+  match on less, since neither site can submit yet (#794 items 5 and 7); tighten them before
+  either can.
 - No CAPTCHA solving, stealth plugins, fingerprint spoofing or credential storage. A challenge
   returns `needs_human` with a deep link. The Apply Gateway passes the package's apply URL to
   `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121) or on
@@ -265,7 +275,8 @@ For every gateway (the Apply Gateway now, the others when they land):
   before the claim (a wait or hold claims nothing), and after the claim the account steps run
   first on the same browser session; only `ready` reaches the form, and every other answer hands
   off before the form is opened. Never fill the form after an account stop, and never take the
-  tenant from anywhere but the loaded package.
+  tenant from anywhere but the loaded package. An account stop's handoff is recorded at the `account` stage
+  (slice 3d-2c), and only such a stop: a stop at or after the form is the `form` stage.
   The steps see the site only through the driver's `accountSite` (slice 3d-2b): the same page,
   loaded through `open`'s checks, Workday only and only for the apply URL's own tenant, every
   action behind the driver's guard. Never hand the steps another page or a host the package
@@ -278,6 +289,12 @@ For every gateway (the Apply Gateway now, the others when they land):
   label with a hidden character or lookalike letters is read as none. An option it can't show
   refuses the whole form, never dropped, since options are picked by place. Comboboxes, submits
   and challenges stay `collectPage`'s to judge.
+  Ashby's form-less page (NS-373) is read only by `collectAshbyPage`, checked by
+  `checkAshbyCollected`: only the one application container outside the survey, only the shapes
+  its recordings show, a locator naming exactly its own control in the page, and anything else
+  unreachable. Only it may pass `extraKinds` (`combobox`, the location box) to
+  `checkGenericCollected`; never let the general reader report a combobox. Change its shapes only
+  with a new recording.
   Its browser driver (slice 7b) is `createGenericDriver` (`browser/generic-browser.ts`):
   - **Ports:** its `AddressChecks` are required ports, never optional. They check the apply
     host's address before `goto`, and every request's host name once per name per session (at

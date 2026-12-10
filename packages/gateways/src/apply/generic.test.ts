@@ -518,6 +518,16 @@ describe("submitApplication with an account step", () => {
     ]);
   });
 
+  it("records an account stop's handoff at the account stage, and a stop on the form at the form stage", async () => {
+    const account = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    await submitWith(account, {
+      run: async () => ({ kind: "needs_human", reason: "captcha" }),
+    });
+    const onForm = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    await submitWith(onForm, {});
+    expect([account.stages, onForm.stages]).toEqual([["account"], ["form"]]);
+  });
+
   it("hands every other account stop, and a late wait or hold, off as account", async () => {
     const reasons = [];
     for (const outcome of [

@@ -1,0 +1,27 @@
+{
+  "requestSha256": "19bcf3e4d653f645c70fee0894f9ac99bb323a0bc06a0ca8ca4a549319e36973",
+  "handWritten": "Hand-written by an agent, not recorded from the model (ADR-0016 item 8). Replace with: eval cover-letter --record.",
+  "response": {
+    "id": "msg_handwritten_5",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-opus-5-5",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"paragraphs\":[{\"sentences\":[{\"text\":\"I moved the admin dashboard from JavaScript to TypeScript.\",\"cites\":[{\"id\":\"a-ts\",\"quote\":\"Moved the admin dashboard from JavaScript to TypeScript.\"}]}]}],\"followUps\":[]}",
+        "citations": null
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    }
+  }
+}
