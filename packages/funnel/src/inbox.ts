@@ -254,7 +254,8 @@ export async function runInbox(deps: InboxRunDeps): Promise<InboxRunReport> {
   // Right after sorting, so a rejection or an interview invite moves the pipeline this run.
   const st = await deps.statusMoves();
   r.statusPaused = st.paused;
-  r.statusMoved = st.moved;
+  // A handoff a confirmation cleared (NS-427) moved its application too.
+  r.statusMoved = st.moved + st.cleared;
   r.statusProposed = st.proposed;
   r.statusRefused = st.refused;
   r.statusStoppedBy = st.stoppedBy;

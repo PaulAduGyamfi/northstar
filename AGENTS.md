@@ -119,6 +119,22 @@ Exists now:
   (`sender_is_job_site`, "It came through the job site's mail…"), and a link stored before 0131
   has none, so it is a proposal too. `MAIL_PROPOSAL_REASONS` (`packages/domain`) lists the reasons
   once for the db, API and funnel.
+  Since NS-427 (#1013, slice 1, migration 0161) a confirmation can also settle a stop where the
+  form may have gone out: for an application at `needs_human`, a confirmation the rules sorted,
+  linked by `matchMail` and vouched for by the company's own domain (`mailClearsHandoff`,
+  `MAIL_HANDOFF_FROM`, read by the same step; never the model's reading, a job site's domain or a
+  link Paul made), goes to `clearHandoffByMail` (`packages/db`, `handoff-mail-write.ts`). That
+  checks again from storage that the application's newest submission pressed submit and stopped
+  as `no_confirmation`, `driver_error` or `outcome_unknown` (`MAY_HAVE_GONE_REASONS`), that its
+  form handoff is still open and opened before the email came. Then it closes the handoff as
+  `mail_confirmed` by `system` and moves `needs_human` → `submitted` (reason code
+  `mail_confirmed_handoff`, `submittedVia` from the stopped run's decision, keyed
+  `mail:<id>:status_submitted`) and then → `confirmed` (`mail_verified`, the email's own move key).
+  `transitionApplication` refuses `needs_human` → `submitted` by `system` without that reason code
+  and a `mail_confirmed` handoff the key's email links to (`NotMailConfirmed`), and a trigger holds
+  `mail_confirmed` to a pressed may-have-gone form stop. Any weaker email does nothing there; the
+  card keeps "I submitted it". The cleared application gets the confirmed push only, never also
+  "Application sent".
   Since NS-316 (slices 3–4, ADR-0034) also `adapterKindOf` (`apply-package.ts`: `known` only for
   `DETERMINISTIC_ADAPTER_ATS`, its own list pinned against the gateway's adapters; the Gate's and
   the producer's `adapter` fact) and the general filler's package shape (`generic-package.ts`):

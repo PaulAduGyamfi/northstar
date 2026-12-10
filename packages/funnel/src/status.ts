@@ -4,7 +4,12 @@ import type {
   MailProposalReason,
   MailVerifiedBy,
 } from "@northstar/domain";
-import { MAIL_MOVABLE_FROM, mailStatusDecision } from "@northstar/domain";
+import {
+  MAIL_HANDOFF_FROM,
+  MAIL_MOVABLE_FROM,
+  mailClearsHandoff,
+  mailStatusDecision,
+} from "@northstar/domain";
 import { trace } from "@opentelemetry/api";
 import { errorName } from "./inbox.js";
 
@@ -36,6 +41,11 @@ export type StatusCandidate = {
 
 type Outcome = { ok: true } | { ok: false };
 
+// What clearing a handoff did (NS-427): `cleared` (or already, by an earlier run), `not_eligible`
+// when there is no pressed `no_confirmation` stop for this email to clear (nothing to do), and
+// `changed` when the application moved on meanwhile.
+export type ClearOutcome = "cleared" | "not_eligible" | "changed";
+
 export type StatusDeps = {
   now: () => Date;
   // isSubsystemOn(MAIL_STATUS_SWITCH): asked before anything is read.
@@ -54,6 +64,9 @@ export type StatusDeps = {
     to: ApplicationStatus,
     reason: MailProposalReason,
   ) => Promise<Outcome>;
+  // clearHandoffByMail (NS-427): closes the stop and moves the application to submitted, then
+  // confirmed, by `system`, each keyed per email. It checks the stop again from storage.
+  clearHandoff: (c: StatusCandidate) => Promise<ClearOutcome>;
 };
 
 export type StatusReport = {
@@ -61,6 +74,8 @@ export type StatusReport = {
   paused: boolean;
   moved: number;
   proposed: number;
+  // Handoffs a confirmation email cleared (NS-427): each also moved its application to confirmed.
+  cleared: number;
   // A move or proposal refused (the status changed meanwhile): left for a later run.
   refused: number;
   // Why the step stopped early (the database failing); null when it got through.
@@ -73,6 +88,7 @@ export async function runStatusMoves(deps: StatusDeps): Promise<StatusReport> {
     paused: false,
     moved: 0,
     proposed: 0,
+    cleared: 0,
     refused: 0,
     stoppedBy: null,
     moreWaiting: false,
@@ -85,20 +101,44 @@ export async function runStatusMoves(deps: StatusDeps): Promise<StatusReport> {
         return r;
       }
       const since = new Date(deps.now().getTime() - STATUS_WINDOW_DAYS * 86_400_000);
-      const rows = await deps.candidates(since, MAIL_MOVABLE_FROM, MAX_STATUS_EXAMINE);
+      // A confirmation about an application waiting on Paul is read too (NS-427): it may clear
+      // the handoff, never move the status the ordinary way.
+      const rows = await deps.candidates(
+        since,
+        [...MAIL_MOVABLE_FROM, MAIL_HANDOFF_FROM],
+        MAX_STATUS_EXAMINE,
+      );
       // Each application's status as this run leaves it: a second email about the same one
       // decides from the first one's move, not the status read before it.
       const status = new Map<string, ApplicationStatus>();
       for (const c of rows) {
-        if (r.moved + r.proposed >= MAX_STATUS_ACTIONS) {
+        if (r.moved + r.proposed + r.cleared >= MAX_STATUS_ACTIONS) {
           r.moreWaiting = true;
           break;
         }
         const current = status.get(c.applicationId) ?? c.status;
+        const link = { source: c.source, verifiedBy: c.verifiedBy };
+        if (current === "needs_human") {
+          // Only the strictest email may say a stopped application went out; any other does
+          // nothing here, and Paul's card keeps "I submitted it".
+          if (!mailClearsHandoff({ kind: c.kind, current, link, classifiedBy: c.classifiedBy })) {
+            continue;
+          }
+          if (!(await deps.isOn())) {
+            r.paused = true;
+            break;
+          }
+          const done = await deps.clearHandoff({ ...c, status: current });
+          if (done === "cleared") {
+            r.cleared++;
+            status.set(c.applicationId, "confirmed");
+          } else if (done === "changed") r.refused++;
+          continue;
+        }
         const change = mailStatusDecision({
           kind: c.kind,
           current,
-          link: { source: c.source, verifiedBy: c.verifiedBy },
+          link,
           classifiedBy: c.classifiedBy,
         });
         if (change.action === "none") continue;
@@ -129,6 +169,7 @@ export async function runStatusMoves(deps: StatusDeps): Promise<StatusReport> {
         "northstar.mail_status.paused": r.paused,
         "northstar.mail_status.moved": r.moved,
         "northstar.mail_status.proposed": r.proposed,
+        "northstar.mail_status.cleared": r.cleared,
         "northstar.mail_status.refused": r.refused,
         ...(r.stoppedBy ? { "northstar.mail_status.stopped_by": r.stoppedBy } : {}),
       });

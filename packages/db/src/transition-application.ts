@@ -71,7 +71,10 @@ export type TransitionReasonCode =
   // NS-405: Paul took a job out of his queue before it went out (to withdrawn, by `user`).
   | "removed_by_you"
   // NS-417: Paul put back a job he removed (the only withdrawn → queued, by `user`).
-  | "put_back";
+  | "put_back"
+  // NS-427: the company's own confirmation email cleared a pressed `no_confirmation` handoff (the
+  // only needs_human → submitted by `system`).
+  | "mail_confirmed_handoff";
 
 export type StaleStatus = {
   kind: "StaleStatus";
@@ -89,6 +92,9 @@ export type NotAccountReady = { kind: "NotAccountReady" };
 // queued → submitted other than Paul's "I applied" on a by-hand stop (NS-393): nothing else may
 // skip the Gate and the Apply Gateway to reach submitted.
 export type NotAppliedByHand = { kind: "NotAppliedByHand" };
+// needs_human → submitted by anyone but Paul, other than a confirmation email that closed the
+// pressed handoff its key names (NS-427): only he may say a stopped application went out.
+export type NotMailConfirmed = { kind: "NotMailConfirmed" };
 // package_ready → queued other than the package step's own requeue of a round it never filed
 // (NS-374 finding 4): a filed round's request would be left waiting with no run behind it.
 export type NotRequeueable = { kind: "NotRequeueable" };
@@ -105,6 +111,7 @@ export type TransitionError =
   | MissingSubmittedVia
   | NotAccountReady
   | NotAppliedByHand
+  | NotMailConfirmed
   | NotRequeueable
   | NotPutBack;
 
@@ -185,6 +192,17 @@ async function transition(
     return err({ kind: "NotAppliedByHand" });
   }
 
+  // needs_human → submitted is Paul's "I submitted it", or (NS-427) by `system` only for a
+  // confirmation email that cleared the handoff its key names, checked below.
+  const mailCleared = input.from === "needs_human" && input.to === "submitted";
+  if (
+    mailCleared &&
+    input.actor !== "user" &&
+    !(input.actor === "system" && input.reasonCode === "mail_confirmed_handoff")
+  ) {
+    return err({ kind: "NotMailConfirmed" });
+  }
+
   // package_ready → queued is the package step's own requeue of a round whose inputs changed
   // after a crash (NS-374 finding 4): by `system`, with its reason code. The round is checked below.
   const unfiled = input.from === "package_ready" && input.to === "queued";
@@ -249,6 +267,12 @@ async function transition(
       //     transaction: a queued application Northstar is still preparing never skips the Gate.
       if (byHand && !(await stoppedForHand(tx, input))) {
         throw new Rollback({ kind: "NotAppliedByHand" });
+      }
+
+      // 3c'. needs_human → submitted by `system` only for the handoff the confirmation email's key
+      //      names, closed as `mail_confirmed` (NS-427), checked in the move's own transaction.
+      if (mailCleared && input.actor === "system" && !(await mailClearedHandoff(tx, input))) {
+        throw new Rollback({ kind: "NotMailConfirmed" });
       }
 
       // 3d. package_ready → queued only for the round its key names, the application's newest,
@@ -331,6 +355,26 @@ async function retriedHandoff(tx: Tx, input: TransitionInput): Promise<boolean> 
     where h.id = ${key[2]} and h.candidate_id = ${input.candidateId}
       and s.application_id = ${input.applicationId}
       and h.stage = 'form' and d.outcome in ('retry', 'retry_not_sent')
+  `)) as unknown as { rows: unknown[] };
+  return result.rows.length > 0;
+}
+
+// The move's key names a confirmation email (`mail:<gmail id>:status_submitted`, NS-427); that
+// email is linked to this application, and the application's form handoff is closed as
+// `mail_confirmed` (its trigger already held it to a pressed `no_confirmation` stop).
+const MAIL_CLEAR_KEY = /^mail:([0-9a-f]{1,32}):status_submitted$/;
+async function mailClearedHandoff(tx: Tx, input: TransitionInput): Promise<boolean> {
+  const key = MAIL_CLEAR_KEY.exec(input.idempotencyKey);
+  if (!key) return false;
+  const result = (await tx.execute(sql`
+    select 1 as yes from apply_handoff h
+    join apply_submission s on s.id = h.submission_id
+    join apply_handoff_done d on d.handoff_id = h.id
+    join mail_link l on l.candidate_id = h.candidate_id and l.gmail_message_id = ${key[1]}
+    where h.candidate_id = ${input.candidateId}
+      and s.application_id = ${input.applicationId}
+      and l.application_id = ${input.applicationId}
+      and h.stage = 'form' and d.outcome = 'mail_confirmed'
   `)) as unknown as { rows: unknown[] };
   return result.rows.length > 0;
 }

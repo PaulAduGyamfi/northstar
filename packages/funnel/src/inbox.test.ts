@@ -90,6 +90,7 @@ const STATUS_NONE: StatusReport = {
   paused: false,
   moved: 0,
   proposed: 0,
+  cleared: 0,
   refused: 0,
   stoppedBy: null,
   moreWaiting: false,

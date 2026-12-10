@@ -821,6 +821,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   rule-approves a round of that application (`applicationSentBackByPaul`, `sent_back_by_you`, and
   the same rule in 0160's `approval_policy_profile_check`): Paul may have submitted on the site
   himself from the card, so a plain `retry` is no proof nothing went out. Never drop that check.
+  Since NS-427 (migration 0161) a `form` handoff may also close as `mail_confirmed`, written only
+  by `clearHandoffByMail` (`handoff-mail-write.ts`), by `system`, when a confirmation the rules
+  sorted from the company's own domain shows a pressed may-have-gone stop went out. A trigger
+  (`apply_handoff_done_mail_guard`) refuses it on anything but a pressed form stop of
+  `MAY_HAVE_GONE_REASONS`, and `transitionApplication` takes `needs_human` → `submitted` by
+  `system` only with reason code `mail_confirmed_handoff` and a key naming an email linked to the
+  application whose handoff closed so (`NotMailConfirmed`). It releases nothing: the form went out.
   Since NS-361 a handoff also opens for `unmapped_required` (`HANDOFF_REASONS`), and that stop's
   `apply_submission.needs_human` event keeps `missingFields` (the form's field names only, at most
   20, `keptMissingFields`), read back with the job's stored form labels by
