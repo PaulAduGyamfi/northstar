@@ -1,8 +1,11 @@
-import { CandidateId, type ReplyPackage } from "@northstar/domain";
+import { randomUUID } from "node:crypto";
+import { CandidateId, type GenericApplicationPackage, type ReplyPackage } from "@northstar/domain";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type AnswerDraftInput, fileAnswerDraft } from "./answer-draft-write.js";
+import { requestApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
+import { genericApplicationPackage } from "./generic-package-schema.js";
 import { proposeInterviewPrep } from "./interview-prep-write.js";
 import { decideInterview, recordInterviewDetection } from "./interview-write.js";
 import { decideQueuedThread } from "./mail-link-decision-write.js";
@@ -140,6 +143,30 @@ describe("readQueueNames (NS-296 slice 2b)", () => {
     const fixture = await packageFixture(db, candidateId);
     const filed = await fixture.file({});
     if (!filed.ok) throw new Error(filed.error.kind);
+    const names = await readQueueNames(db, candidateId, [filed.value.requestId]);
+    expect([...names]).toEqual([[filed.value.requestId, BACKEND]]);
+  });
+
+  it("names a general filler package by its application's job and company (#794 click-through)", async () => {
+    // As requestGenericPackageApproval leaves it: the request, and the package stored behind it.
+    const sha = "c".repeat(64);
+    const filed = await requestApproval(db, {
+      candidateId,
+      kind: "application_package",
+      subject: `application_package:${randomUUID()}`,
+      contentSha256: sha,
+      facts: null,
+      actor: "system",
+      idempotencyKey: randomUUID(),
+    });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await db.insert(genericApplicationPackage).values({
+      candidateId,
+      requestId: filed.value.requestId,
+      applicationId,
+      contentSha256: sha,
+      package: { ats: "generic" } as unknown as GenericApplicationPackage,
+    });
     const names = await readQueueNames(db, candidateId, [filed.value.requestId]);
     expect([...names]).toEqual([[filed.value.requestId, BACKEND]]);
   });

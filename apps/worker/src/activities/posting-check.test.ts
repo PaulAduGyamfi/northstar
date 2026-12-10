@@ -24,26 +24,46 @@ const SUMMARY: CheckPassSummary = {
   withdrawFailed: 0,
 };
 
-function fakes(options: { fail?: boolean; hold?: Promise<void> } = {}) {
+function fakes(
+  options: {
+    fail?: boolean;
+    hold?: Promise<void>;
+    summary?: CheckPassSummary;
+    letterFails?: boolean;
+  } = {},
+) {
   const calls: string[] = [];
   const letters: string[] = [];
+  const withdrawLetters: string[] = [];
+  const letterErrors: string[] = [];
   const ports: PostingCheckPorts = {
     check: async () => {
       calls.push("check");
       if (options.hold) await options.hold;
       // A connection error's message could name the host: only the class may leave the activity.
       if (options.fail) throw new TypeError("connect refused db.example.com:5432");
-      return SUMMARY;
+      return options.summary ?? SUMMARY;
     },
     beat: () => {
       calls.push("beat");
     },
-    recordLetter: async ({ key }) => {
-      letters.push(key);
+    recordLetter: async ({ key, withdraw }) => {
+      if (withdraw === true && options.letterFails) throw new TypeError("db.example.com down");
+      (withdraw === true ? withdrawLetters : letters).push(key);
       return ok({ status: "recorded", deadLetterId: "00000000-0000-4000-8000-0000000000d1" });
     },
+    now: () => new Date("2026-12-10T09:30:00Z"),
+    onLetterError: (errorClass) => {
+      letterErrors.push(errorClass);
+    },
   };
-  return { activities: createPostingCheckActivities(ports), calls, letters };
+  return {
+    activities: createPostingCheckActivities(ports),
+    calls,
+    letters,
+    withdrawLetters,
+    letterErrors,
+  };
 }
 
 describe("checkPostings", () => {
@@ -113,5 +133,52 @@ describe("recordPostingCheckFailure", () => {
       attempts: POSTING_CHECK_ATTEMPTS,
       idempotencyKey: "k",
     });
+  });
+
+  it("names a withdraw letter by its own reason, as one try's answer", () => {
+    const candidateId = CandidateId.parse(CANDIDATE);
+    expect(postingCheckLetter(candidateId, "k", true)).toEqual({
+      candidateId,
+      kind: "jobs.check",
+      subject: `candidate:${CANDIDATE}`,
+      reasonCode: "withdraw_failed",
+      attempts: 1,
+      idempotencyKey: "k",
+    });
+  });
+});
+
+describe("a pass whose withdraw step failed (#794 audit M2)", () => {
+  const KEY = `jobs.check:${CANDIDATE}:withdraw_failed:2026-12-10`;
+
+  it("records one letter for the day when the withdraw step couldn't run", async () => {
+    const { activities, withdrawLetters } = fakes({ summary: { ...SUMMARY, withdrawn: null } });
+    const pass = await activities.checkPostings({ candidateId: CANDIDATE });
+    expect([pass, withdrawLetters]).toEqual([{ busy: false, ...SUMMARY, withdrawn: null }, [KEY]]);
+  });
+
+  it("records the same day's letter when some applications couldn't be withdrawn", async () => {
+    const { activities, withdrawLetters } = fakes({ summary: { ...SUMMARY, withdrawFailed: 2 } });
+    await activities.checkPostings({ candidateId: CANDIDATE });
+    await activities.checkPostings({ candidateId: CANDIDATE });
+    expect(withdrawLetters).toEqual([KEY, KEY]);
+  });
+
+  it("records nothing when every withdrawal went through", async () => {
+    const { activities, withdrawLetters, letters } = fakes();
+    await activities.checkPostings({ candidateId: CANDIDATE });
+    expect([withdrawLetters, letters]).toEqual([[], []]);
+  });
+
+  it("still answers the pass when the letter can't be stored, naming only the error's class", async () => {
+    const { activities, letterErrors } = fakes({
+      summary: { ...SUMMARY, withdrawn: null },
+      letterFails: true,
+    });
+    const pass = await activities.checkPostings({ candidateId: CANDIDATE });
+    expect([pass, letterErrors]).toEqual([
+      { busy: false, ...SUMMARY, withdrawn: null },
+      ["TypeError"],
+    ]);
   });
 });

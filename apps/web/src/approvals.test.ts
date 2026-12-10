@@ -13,6 +13,7 @@ import {
   editedRequestId,
   editProblem,
   editResultWords,
+  firstSeen,
   focusLine,
   focusRequestId,
   KIND_WORDS,
@@ -658,6 +659,29 @@ describe("the daily digest (NS-353)", () => {
       ["a", "d"],
       ["b", "c"],
     ]);
+  });
+
+  it("opens the card on load on the first request it shows, not a quick item before it (#794 click-through)", () => {
+    const items = [item("a", true), item("b", false), item("c")];
+    expect(firstSeen(items, null)).toBe("b");
+    // The card shows that same request, so it opens with its choices and no "changed" line.
+    const { oneByOne } = splitRoutine(items, null, null);
+    const shown = currentRequest(oneByOne, null, null)?.requestId ?? "";
+    expect(cardState(shown, firstSeen(items, null), false)).toEqual({ kind: "deciding" });
+  });
+
+  it("opens nothing on load while a notification's request leads, and nothing with only quick items", () => {
+    expect([
+      firstSeen([item("a", true), item("b")], "a"),
+      firstSeen([item("a", true), item("b", true)], null),
+      firstSeen([], null),
+      // A notification naming a quick item that isn't first: that one leads, and waits.
+      firstSeen([item("a"), item("b", true)], "b"),
+    ]).toEqual([null, null, null, null]);
+  });
+
+  it("opens the oldest one-by-one request when the notification's request is gone", () => {
+    expect(firstSeen([item("a", true), item("b"), item("c")], "gone")).toBe("b");
   });
 
   it("takes a routine item Paul opened, or a notification named, out of the digest", () => {

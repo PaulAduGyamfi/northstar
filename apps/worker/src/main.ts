@@ -5,13 +5,14 @@ import {
   connectDb,
   loadDbConfig,
   readFeatureSettings,
+  recordLoopPass,
   recordWorkerHeartbeat,
   soleCandidate,
 } from "@northstar/db";
 import { Client, Connection } from "@temporalio/client";
 import { NativeConnection, Worker } from "@temporalio/worker";
 import { type BrowserPoolState, browserPool } from "./browser-pool.js";
-import { ensureLoops, temporalPort } from "./client.js";
+import { ensureLoops, loopsNotStarted, temporalPort } from "./client.js";
 import { loadWorkerConfig } from "./config.js";
 import { applyBrowserOn } from "./features.js";
 import { browserReadiness, startHeartbeats } from "./heartbeat.js";
@@ -56,6 +57,16 @@ export async function main(env: Record<string, string | undefined>): Promise<voi
       );
       // The sweep and relay always; the notifier, the starter and the board poll per setting.
       await ensureLoops(port, config, [candidateId]);
+      // A loop these settings leave unstarted reads "Off" on Status, not "Never yet". Best effort:
+      // a failed record is logged by class and never stops the worker.
+      for (const loop of loopsNotStarted(config)) {
+        await recordLoopPass(db, candidateId, loop, "off").catch((error: unknown) => {
+          const errorClass = error instanceof Error ? error.constructor.name : "unknown";
+          console.error(
+            JSON.stringify({ level: "warn", msg: "loop state not recorded", loop, errorClass }),
+          );
+        });
+      }
     } finally {
       // A close error never hides a start's own failure.
       await clientConnection.close().catch(() => {});

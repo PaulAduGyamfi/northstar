@@ -10,6 +10,7 @@ import {
   readLivePushSubscriptions,
   readRepliesToNotify,
   recordAlertHeld,
+  recordDeadLetter,
   recordFreshAlert,
   recordMailClassification,
   recordMailLink,
@@ -529,6 +530,121 @@ describe("notifyPass: an application sent and a company's reply (NS-374 item 23)
         ["outcome_unknown", `application:${applicationId}`],
         ["outcome_unknown", `mail_classification:${replyId}`],
       ],
+      [],
+    ]);
+  });
+});
+
+describe("notifyPass: things that need Paul's attention (NS-374 item 23)", () => {
+  beforeEach(async () => {
+    // The Gate's clock at the real time: letters are stamped by the database's now().
+    await setGateClock(db, new Date());
+  });
+
+  // A stuck item of a kind, as a producer records it.
+  const stuck = async (kind: "pipeline.job" | "jobs.poll" | "push.notify") => {
+    const recorded = await recordDeadLetter(db, {
+      candidateId,
+      kind,
+      subject: `candidate:${candidateId}`,
+      reasonCode: "test_failed",
+      attempts: 3,
+      idempotencyKey: randomUUID(),
+    });
+    if (!recorded.ok) throw new Error(recorded.error.kind);
+  };
+
+  it("pushes one notification counting everything waiting, once, even when the pass runs twice", async () => {
+    await stuck("pipeline.job");
+    await stuck("jobs.poll");
+    await subscribe();
+    const { ports: p, sent } = ports();
+    const first = await notifyPass(p, candidateId);
+    const second = await notifyPass(p, candidateId);
+    expect([first.notified, second.notified, sent.map((s) => s.payload)]).toEqual([
+      1,
+      0,
+      [{ v: 1, kind: "attention", count: 2 }],
+    ]);
+    expect(await pushEvents()).toEqual(["push.sent"]);
+  });
+
+  it("waits an hour before the next one, so a new stuck item isn't pushed at once", async () => {
+    await stuck("pipeline.job");
+    await subscribe();
+    const { ports: p, sent } = ports();
+    await notifyPass(p, candidateId);
+    await stuck("jobs.poll");
+    await notifyPass(p, candidateId);
+    expect(sent.map((s) => s.payload)).toEqual([{ v: 1, kind: "attention", count: 1 }]);
+  });
+
+  it("never pushes about a push that didn't arrive", async () => {
+    await stuck("push.notify");
+    await subscribe();
+    const { ports: p, sent } = ports();
+    await notifyPass(p, candidateId);
+    expect(sent).toEqual([]);
+  });
+
+  it("claims nothing while no browser listens, and pushes once one does", async () => {
+    await stuck("pipeline.job");
+    const { ports: p, sent } = ports();
+    const idle = await notifyPass(p, candidateId);
+    await subscribe();
+    await notifyPass(p, candidateId);
+    expect([idle.idle, sent.map((s) => s.payload)]).toEqual([
+      "no_browsers",
+      [{ v: 1, kind: "attention", count: 1 }],
+    ]);
+  });
+
+  it("turns a push no browser took into one letter on Paul's own aggregate, never pushed again", async () => {
+    await stuck("pipeline.job");
+    await subscribe();
+    const failing = ports(new PushError("push service answered 503", 503));
+    await notifyPass(failing.ports, candidateId);
+    await notifyPass(failing.ports, candidateId);
+    expect([await letterSubjects(), failing.sent.length]).toEqual([
+      [["not_delivered", `candidate:${candidateId}`]],
+      1,
+    ]);
+  });
+
+  it("claims and sends nothing while push is switched off", async () => {
+    await stuck("pipeline.job");
+    await subscribe();
+    await setKillSwitch(db, {
+      candidateId,
+      subsystem: "push",
+      enabled: false,
+      actor: "user",
+      reason: "Quiet for a while",
+    });
+    const { ports: p, sent } = ports();
+    const pass = await notifyPass(p, candidateId);
+    expect([pass.idle, sent, (await p.attentionToNotify(candidateId)).length]).toEqual([
+      "switched_off",
+      [],
+      1,
+    ]);
+  });
+
+  it("reports a lost push of several items as one outcome_unknown letter on Paul's own aggregate", async () => {
+    await stuck("pipeline.job");
+    await stuck("jobs.poll");
+    await subscribe();
+    const { ports: p, sent } = ports();
+    const listed = await p.attentionToNotify(candidateId);
+    await p.claimAttention(
+      candidateId,
+      listed.map((a) => a.eventId),
+    );
+    // Twenty minutes later by the Gate's clock: past the 15-minute lease.
+    await setGateClock(db, new Date(Date.now() + 20 * 60_000));
+    await notifyPass(p, candidateId);
+    expect([await letterSubjects(), sent]).toEqual([
+      [["outcome_unknown", `candidate:${candidateId}`]],
       [],
     ]);
   });

@@ -19,6 +19,7 @@ import {
   editedRequestId,
   editProblem,
   editResultWords,
+  firstSeen,
   focusLine,
   KIND_ICONS,
   KIND_WORDS,
@@ -106,10 +107,7 @@ export function ApprovalQueue({
   // whether his own decision moved the card on: a request he hasn't opened never gets the card's
   // buttons under his click (`cardState`).
   // A notification's request starts unopened, so it waits behind "Show it" (NS-296 slice 3).
-  const [seenId, setSeenId] = useState<string | null>(() => {
-    const first = currentRequest(items, null, focusId);
-    return first === null || first.requestId === focusId ? null : first.requestId;
-  });
+  const [seenId, setSeenId] = useState<string | null>(() => firstSeen(items, focusId));
   const [decidedLast, setDecidedLast] = useState(false);
   // Packages whose answers Paul has shown on the card (NS-365): one with a rule-banked answer is
   // approved only after that.

@@ -14,17 +14,17 @@ const PLAN: PrepPlanBody = {
 };
 
 describe("prepPlanLines", () => {
-  it("gives the interview, then each block in time order, in the given zone", () => {
+  it("gives the interview, then each block in time order, in the given zone, with AM and PM as the rest of the app says times (#794)", () => {
     expect(prepPlanLines(PLAN, "America/New_York")).toEqual([
-      "Interview: Tue, Dec 1, 10:00",
-      "Prep: Mon, Nov 30, 09:00-09:45",
-      "Warm-up: Tue, Dec 1, 09:00-09:15",
+      "Interview: Tue, Dec 1, 10:00 AM",
+      "Prep: Mon, Nov 30, 9:00 AM to 9:45 AM",
+      "Warm-up: Tue, Dec 1, 9:00 AM to 9:15 AM",
     ]);
   });
 
   it("says when no block fit", () => {
     expect(prepPlanLines({ ...PLAN, blocks: [] }, "UTC")).toEqual([
-      "Interview: Tue, Dec 1, 15:00",
+      "Interview: Tue, Dec 1, 3:00 PM",
       "No prep blocks fit before this interview.",
     ]);
   });

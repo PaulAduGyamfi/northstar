@@ -47,7 +47,10 @@ nudge replies) are left out of those pushes and share one `quick_items` push at 
 (`quickItemsPushedToday`); a failed routine read pushes them one by one rather than not at all.
 Since NS-374 item 23 the pass also pushes a company's reply and an application Northstar sent,
 after waiting requests and before fresh jobs, with the same claim-first rules; their stale claims'
-letters are on `mail_classification:<id>` and `application:<id>`.
+letters are on `mail_classification:<id>` and `application:<id>`. Last of all it sends one
+"needs your attention" push counting what waits for Paul (`attentionToNotify`, at most one an
+hour); its letters, and a stale attention claim's, are on `candidate:<id>`, since the claim names
+an event, not something Paul knows.
 Since NS-280 slice 2 the job pipeline (`src/workflows/pipeline.ts`, `src/activities/pipeline.ts`)
 takes one application from queued to a filed package and its submission run: ids only in
 history, tailor and form only while `queued`, the form read behind `source:greenhouse`, and a
@@ -203,7 +206,9 @@ stops the worker). Never default it on. Never fork `planPrep`'s steps here; writ
 Since NS-351 slice 3 each loop's pass records its last outcome for Status (`recordingLoopPasses`,
 `src/activities/loop-pass.ts`, wrapping the `pipeline` pool's loop activities in `wiring.ts`;
 `LOOP_ACTIVITIES` reads each result as `ran` or `off`, a throw as `failed`): no workflow change, and
-a record that fails is logged by class, never failing the pass. A new loop goes in `WORKER_LOOPS`
+a record that fails is logged by class, never failing the pass. At start the worker records an
+`off` pass for each loop its settings leave unstarted (`loopsNotStarted`, `src/client.ts`; keep it
+in step with `ensureLoops`). A new loop goes in `WORKER_LOOPS`
 (`packages/domain`), `LOOP_ACTIVITIES`, the table's CHECK and the web's `LOOP_NAMES`.
 Since NS-295 `bin.ts check` runs the setup check (`src/check/`, `pnpm beta:check`): read-only,
 it connects as the app and never creates the candidate; it handles names, yes/no answers and counts

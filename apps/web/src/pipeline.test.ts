@@ -65,6 +65,13 @@ describe("STATUS_WORDS case (NS-312)", () => {
 });
 
 describe("nextStep", () => {
+  it("says Paul applies on the site himself when the job is one he applies to by hand (#794)", () => {
+    expect([nextStep("queued", false, true), nextStep("queued", false, false)]).toEqual([
+      "You apply on this job site yourself. Your resume and saved answers are below.",
+      "Northstar prepares the application next. If it needs something from you, it says so below.",
+    ]);
+  });
+
   it("says what happens next for every status, never a bare status word", () => {
     expect(
       ["discovered", "queued", "awaiting_approval", "submitting", "needs_human"].map((s) =>

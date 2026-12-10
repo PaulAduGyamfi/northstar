@@ -174,6 +174,12 @@ add the key. Other settings are lines in `.env.app` (remove the `#` at the start
    on the same page, or pause **Reading your Gmail and Calendar on its own** on the Status page. If Google stops
    accepting the sign-in (for example after you change your Google password), Today and
    `pnpm beta:check` say "Reconnect Gmail and Calendar": open the same page and connect again.
+6. Planning interview prep on its own: once you confirm an interview, Northstar can plan prep time
+   for it every hour and put each plan in **To approve**. It plans only from what it already knows
+   and never writes your calendar (approved plans still go to your calendar through the prep step
+   under "Steps you run yourself"). It is off until you set `WORKER_PREP_PLAN=on` and your time
+   zone in `PREP_TIME_ZONE` (or `ALERT_TIME_ZONE`) in `.env.app`; then stop Northstar with Ctrl-C
+   and run `pnpm start` again. Until then the Status page lists it as off.
 
 **To stop sending at once**, pause **Sending applications** on the Status page: nothing is sent
 from the next step on, with no restart. The Status page can also pause new jobs from each kind of
@@ -346,11 +352,14 @@ in Settings.
 - Oracle's form needs **Your postal address** (see "Fill these in first"). Northstar picks your
   country, ZIP code, city, state and county from the site's own lists, and your phone's country
   code from your phone number or your country. Write your country as the site lists it, such as
-  "United States".
+  "United States". Northstar types your street into the site's address box, and the site's own
+  address hints may see it, as when you type it yourself. Northstar never picks one of them.
 - The site signs you in with a code it emails you. Northstar reads that email itself, so connect
   **Gmail and Calendar** and add the company under **Company web addresses**.
 - Its card in To approve says "Approving lets Northstar sign it as: …" with your name, without a
-  click. Approve only if that is right. The same name goes in the site's preferred name box.
+  click. Approving signs the company's e-signature statement with that name. The statement's
+  words are the company's own and aren't shown on the card: read them on its site first if you
+  want to. Approve only if that is right. The same name goes in the site's preferred name box.
 - If you saved details on the site from an earlier application (your education, say), Northstar
   leaves them as they are and sends them with this one. An answer the site kept that you never
   approved still makes it stop for you before Submit.

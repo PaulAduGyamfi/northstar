@@ -179,7 +179,11 @@ are CSS variables in `apps/web/app/globals.css`.
   `GET /system/loops`, read apart so it fails alone: each loop by name (`LOOP_NAMES`, a copy of
   `WORKER_LOOPS` held by the parity test; an unknown loop or outcome is left out), how often it
   runs (`everyWords`) and its last pass in words (`agoWords`); "Never yet" before its first pass,
-  and an unreadable list never says a loop is off.
+  and an unreadable list never says a loop is off. A loop the worker leaves unstarted until its settings are
+  there (notifications, Gmail and Calendar reads, interview prep) gets an `off` pass at start and
+  reads "Off" with every reason it may be off and when it last checked (`LOOP_OFF_WORDS`); when no loop has ever run, Status's
+  headline says Northstar hasn't started (`NEVER_STARTED`, `neverStarted`), never "Everything is working." (the
+  2026-12-10 click-through).
 - Companies to watch (NS-330 slice 4) says how many companies Northstar found (`foundCountLine`)
   and has one "Stop/Start finding new companies" button (`DiscoveryToggle`), which only flips the
   `source:discovery` switch through `POST /system/kill-switches`, as the Status page does.
@@ -272,6 +276,8 @@ are CSS variables in `apps/web/app/globals.css`.
   Since NS-322 slice 5 "Accounts you already have" (`app/settings/accounts/mark-mine-form.tsx`)
   sends a pasted link only to `POST /accounts/mine` (never opened by the browser) and words the
   answer with `markWords`; Paul's own account reads `YOUR_OWN_WORDS` and has no Reveal password.
+  Since #794 Reveal password shows only where `GET /accounts`' `hasPassword` is true
+  (`accountRows`' `reveal`); a check the API couldn't make reads as true, never hiding a password.
 - An "Email reply" in the Queue (NS-237) shows its stored draft only when Paul asks ("Show the
   reply", the API's `GET /approvals/reply`), as plain text through `replyLines`: the recipient
   first, with the other-domain warning under it. An approve of a reply with no draft comes back
@@ -303,7 +309,9 @@ are CSS variables in `apps/web/app/globals.css`.
   through `signatureLines`, that its last page signs the company's statement and the name
   Northstar signs with (Paul's own, as the API sends it), or that it stops before that page; never
   hide or shorten it. Since slice 4c the card itself says it without a click (`siteLines`, from
-  `GET /approvals`' `site.oracle`), with what else the run fills. Since NS-162 slice 3b it may also offer Paul's saved answers to
+  `GET /approvals`' `site.oracle`), with what else the run fills. Since the security pass of 2026-12-10 it also says the statement's words are the company's own,
+  to read on its site, and that the street typed into the site's address box reaches the site's own
+  hints; never drop either line. Since NS-162 slice 3b it may also offer Paul's saved answers to
   sensitive questions as checkboxes (`LaterTicks`, `app/approvals/later-ticks.tsx`, from
   `GET /approvals/generic-package/tickable`, shown only when the list isn't empty; since slice 3c
   a banked answer's whole text too, as text only): "Add the
@@ -366,7 +374,9 @@ are CSS variables in `apps/web/app/globals.css`.
   everything is set up, "Get started" (`todaySetup`, `src/setup.ts`, from `GET /setup`: yes-or-no
   facts only; since NS-377 also whatever still stops an application from going out, so it never
   reads as done while nothing can be sent). Notifications are one button whose words follow this browser's state
-  (`pushControl`, `pushedHere` in `src/push.ts`). Since NS-366 Activity follows Paul's order (Up
+  (`pushControl`, `pushedHere` in `src/push.ts`). Until notifications' keys are set (`GET /push/key`'s `publicKey`
+  is null) there is no button, so the checklist's notifications step points to the guide instead
+  (`setupChecklist`'s `pushKeys`, the 2026-12-10 click-through). Since NS-366 Activity follows Paul's order (Up
   next first since NS-328 slice 4l, so the next step is never below the fold): Up next with the
   page's one `.primary` (To approve's count named as its items, "Review 5 items in To approve"),
   "New jobs found for you" (`newestMatches`: scored, not weak, newest first, at most 5) with "See
@@ -420,6 +430,8 @@ are CSS variables in `apps/web/app/globals.css`.
 - "Needs your attention" (NS-215 as Stuck work, renamed in NS-292; on `/health`, `src/dead-letters.ts`) shows a dead letter's kind and reason
   in words (`letterLine`), never its subject, and after Try again, Stop trying or I'll do it myself (NS-328) says what happens
   next for that kind (`nextStep`). A new producer's kind gets its words there.
+  Status's headline counts them too (`statusView`'s `stuck`, the 2026-12-10 click-through): it
+  never says "Everything is working." above a stuck item.
 - The Inbox (NS-165, `/inbox`, `src/inbox.ts`) shows Gmail ids, counts, steps and flags only:
   subjects, senders and bodies are never stored, so never fetch or show them. A thread's link is
   shown only when `safeHref` passes and it points at `https://mail.google.com/`.
@@ -533,5 +545,6 @@ are CSS variables in `apps/web/app/globals.css`.
   from "Approve" only, `/approvals/approve?request=<uuid>`. Since NS-353 the day's quick-items push (`quick_items`,
   a count only, its words a copy of `pushWords` held by the parity test) opens `/approvals` too.
   Since NS-374 item 23 an application sent (`applied`, an id only) opens `/pipeline/<uuid>` and a
-  company's reply (`reply`, an id and an `about` code; never "rejected") opens `/inbox`; those two
-  are the only other paths `notificationclick` takes.
+  company's reply (`reply`, an id and an `about` code; never "rejected") opens `/inbox`, and
+  "needs your attention" (`attention`, a count only) opens `/health`; those three are the only
+  other paths `notificationclick` takes.
