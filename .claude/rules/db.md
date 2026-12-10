@@ -226,6 +226,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (`actor = 'system'`) whose stored grounding passes `answer_grounding_ok`, the one SQL grounding
   rule; the Gate's code calls the same function before it files, so keep any change to the rule in
   that function, never in a second copy.
+  Since NS-407 (ADR-0050, migration 0155) the built-in "Your profile only" rule approves a
+  package whose facts the Gate derived as `profileOnly`, with no policy set (the decision CHECK
+  allows a null set for that rule name only), while `agent:profile-send` isn't paused. The deferred
+  `approval_policy_profile_check` refuses any other such decision at commit. Keep the rule name and
+  the switch name in that SQL equal to `PROFILE_RULE_NAME` and `PROFILE_SEND_SWITCH`
+  (`profile-rule-sql.test.ts`). `profileOnly` comes only from the Gate's own derivation
+  (`derivePackage`, `fromPaulsDetails`), never from a producer.
 - The answer bank (GH-59) is `bank_answer`, `bank_answer_citation` and `bank_answer_use`:
   append-only (a trigger refuses UPDATE, DELETE and TRUNCATE), written only through
   `answer-write.ts`. An answer is stored only with a live Gate approval (kind `answer`, subject
@@ -386,7 +393,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   value and whether it is editable, never the contact, files or apply URL, or (NS-318)
   `readPackageResume` (`package-resume-read.ts`), the Queue's resume reader, which takes only the
   package's resume SHA-256 and gives that stored PDF, the job's tailored version naming it and the
-  import's line count; never copy it into an event, span, log or error.
+  import's line count (since NS-413 also the import's lines by atom id as of the version's time, its roles and the stored
+  check's `ok`; `readJobResume` gives the same for a job's usable version); never copy it into an
+  event, span, log or error.
   An Oracle site's package (NS-391 slice 4) is a generic one with an `oracle` part: the Gate makes
   its tenant (`oracleTenantOf` of the apply URL) and its e-signature (Paul's stored name) itself,
   keeps its settings to `oracleSettingAllowed`, refuses an Oracle apply URL without the part, and
@@ -675,6 +684,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `interview-prep-write.ts`. Code plans the times from the stored interview; the caller passes busy
   time, working hours, time zone and the clock. Never a time zone in a row, event or span:
   `interview.prep_proposed` carries ids and counts only.
+  Since NS-412 (migration 0156) a prep block also stores its reason code and a proposal why prep or
+  the warm-up couldn't be placed (CHECKs list the planner's codes from `packages/domain`; a new
+  code needs a migration). `readPrepPlanView` reads them beside the stored plan: never add them to
+  what `prepPlanContentSha256` covers, or every filed plan's hash changes.
   Prep plans (NS-241 slice 4, ADR-0031, migration 0104) are `prep_plan_request` (one per
   `prep_plan` Gate request and per proposal, filed only by `requestPrepPlanApproval` in the same
   transaction as the request; its foreign key names the request's id, candidate, kind and hash),
@@ -909,3 +922,5 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   package rounds, `fileDraft` for answers), so nothing files for a job Paul removed after he did.
   `readApplicationHistories` (NS-208) gives each application's creation time, source, newest fit
   band, posting time and status moves (`application.*` events with a `to`), never names or text.
+  Since NS-414 also each one's newest `submittedVia` and the resume its newest stored package
+  (either table) sends: `edited`, `reworded` or `tailored`, codes only, never the package.

@@ -183,6 +183,112 @@ describe("planPrepBlocks", () => {
   });
 });
 
+describe("why each prep block landed where it did (NS-412)", () => {
+  it("says each block starts at the start of working hours on its day", () => {
+    const plan = planPrepBlocks(base);
+    expect(plan.blockReasons).toEqual(["start_of_hours", "start_of_hours"]);
+    expect([plan.missingReason, plan.warmUpMissingReason]).toEqual([null, null]);
+  });
+
+  it("says a block starts after something busy, buffer included", () => {
+    const busy = [span("2026-01-15T14:00:00Z", "2026-01-15T15:10:00Z")];
+    const plan = planPrepBlocks({ ...base, busy, bufferMinutes: 15 });
+    expect([plan.blocks[1]?.start.toISOString(), plan.blockReasons]).toEqual([
+      "2026-01-15T15:30:00.000Z",
+      ["start_of_hours", "after_busy"],
+    ]);
+  });
+
+  it("says the second block follows the other when both share the one free day", () => {
+    const plan = planPrepBlocks({
+      ...base,
+      busy: [span("2026-01-12T00:00:00Z", "2026-01-15T05:00:00Z")],
+    });
+    expect(plan.blockReasons).toEqual(["start_of_hours", "after_other_block"]);
+  });
+
+  it("says a block starts at the first quarter hour from now when planning began that day", () => {
+    // Planned at 10:05 on the interview's day: the first quarter hour ahead is 10:15.
+    const plan = planPrepBlocks({ ...base, now: at("2026-01-15T15:05:00Z") });
+    expect([plan.blocks.map((b) => b.start.toISOString()), plan.blockReasons]).toEqual([
+      ["2026-01-15T15:15:00.000Z", "2026-01-15T16:00:00.000Z"],
+      ["after_now", "after_other_block"],
+    ]);
+  });
+
+  it("finds room between back-to-back holds only where a block and its buffers fit", () => {
+    // 09:00-10:00, 10:30-11:30 and 12:00-13:00 local: the 30-minute gaps are too short for 45
+    // minutes with 15 on each side, so the block waits until 13:15 after the last hold.
+    const busy = [
+      span("2026-01-15T14:00:00Z", "2026-01-15T15:00:00Z"),
+      span("2026-01-15T15:30:00Z", "2026-01-15T16:30:00Z"),
+      span("2026-01-15T17:00:00Z", "2026-01-15T18:00:00Z"),
+    ];
+    const plan = planPrepBlocks({ ...base, busy, bufferMinutes: 15 });
+    expect([plan.blocks[1] && iso(plan.blocks[1]), plan.blockReasons[1]]).toEqual([
+      ["2026-01-15T18:15:00.000Z", "2026-01-15T19:00:00.000Z"],
+      "after_busy",
+    ]);
+  });
+
+  it("keeps working hours in local time when clocks fall back between now and the interview", () => {
+    // Clocks go back on Sunday 1 November 2026 in Toronto. Planned Saturday at 10:00 EDT, the
+    // interview Tuesday 3 November at 10:00 EST: 09:00 local is 13:00 UTC before the change and
+    // 14:00 UTC after it.
+    const plan = planPrepBlocks({
+      ...base,
+      interview: span("2026-11-03T15:00:00Z", "2026-11-03T16:00:00Z"),
+      now: at("2026-10-31T14:00:00Z"),
+    });
+    expect([plan.blocks.map((b) => b.start.toISOString()), plan.blockReasons]).toEqual([
+      ["2026-11-01T14:00:00.000Z", "2026-11-02T14:00:00.000Z"],
+      ["start_of_hours", "start_of_hours"],
+    ]);
+  });
+
+  it("says no working time was left when the interview is too soon for any block", () => {
+    const plan = planPrepBlocks({ ...base, now: at("2026-01-15T19:30:00Z") });
+    expect([plan.missingPrep, plan.missingReason, plan.warmUpMissingReason]).toEqual([
+      2,
+      "no_time_left",
+      "passed",
+    ]);
+  });
+
+  it("says no working time was left when one block fits and nothing is busy", () => {
+    // Planned at 13:00 local for a 15:00 interview: one 45-minute block fits before the hour of
+    // margin, and nothing on the calendar stopped the second.
+    const plan = planPrepBlocks({ ...base, now: at("2026-01-15T18:00:00Z") });
+    expect([plan.blocks.length, plan.missingPrep, plan.missingReason]).toEqual([
+      1,
+      1,
+      "no_time_left",
+    ]);
+  });
+
+  it("says working hours start rather than now when both are true of the first block", () => {
+    // Planned at 08:50 local on the interview's day: 09:00 is the first quarter hour from now and
+    // the start of working hours; the second reason is the more useful one.
+    const plan = planPrepBlocks({ ...base, now: at("2026-01-15T13:50:00Z") });
+    expect([plan.blocks[0]?.start.toISOString(), plan.blockReasons[0]]).toEqual([
+      "2026-01-15T14:00:00.000Z",
+      "start_of_hours",
+    ]);
+  });
+
+  it("says the time was all busy when working time was left but none of it was free", () => {
+    const plan = planPrepBlocks({
+      ...base,
+      busy: [span("2026-01-12T00:00:00Z", "2026-01-15T19:10:00Z")],
+    });
+    expect([plan.missingPrep, plan.missingReason, plan.warmUpMissingReason]).toEqual([
+      2,
+      "no_free_time",
+      "busy",
+    ]);
+  });
+});
+
 describe("planPrepBlocks with a buffer (NS-359)", () => {
   it("keeps the buffer after busy time before a block starts", () => {
     const busy = [span("2026-01-15T14:00:00Z", "2026-01-15T15:10:00Z")];

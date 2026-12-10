@@ -1,4 +1,6 @@
 import type { ApplicationStatus } from "./application-status.js";
+import { weekStartOf } from "./growth-progress.js";
+import type { SubmittedVia } from "./origin.js";
 import { wilson } from "./stats.js";
 
 // Pipeline metrics (NS-208, DSH-002, DSH-004): the funnel, time in stage and response rates by
@@ -18,7 +20,18 @@ export type ApplicationHistory = {
   postedAt: Date | null;
   // Status moves, oldest first.
   moves: { to: ApplicationStatus; at: Date }[];
+  // How it went out (NS-414): the newest `submittedVia` its events carry, or null. Absent reads
+  // as null.
+  submittedVia?: SubmittedVia | null;
+  // Which resume its newest stored package sends (NS-414), or null with no package.
+  variant?: ResumeVariant | null;
 };
+
+// Which resume a package sent (NS-414): the tailored page as built, one Claude reworded and code
+// checked (NS-187), or a package Paul edited before approving it (NS-203). An edit wins: what went
+// out was then his.
+export const RESUME_VARIANTS = ["tailored", "reworded", "edited"] as const;
+export type ResumeVariant = (typeof RESUME_VARIANTS)[number];
 
 export type Rate = {
   k: number;
@@ -165,5 +178,97 @@ export function pipelineMetrics(histories: readonly ApplicationHistory[]): Pipel
         BUCKET_ORDER,
       ),
     },
+  };
+}
+
+// "Your results" (NS-414): what Northstar did for Paul, from the same histories. An estimate of
+// the time saved uses a fixed figure per application Northstar sent, never a measurement: it is
+// said as an estimate wherever it is shown.
+export const MINUTES_PER_APPLICATION = 20;
+
+// Northstar sent it: a rule Paul set, or his approval in Northstar. Applying by hand (a handoff
+// finished outside, or a site he applies to himself) doesn't count toward time saved.
+const SENT_BY_NORTHSTAR: ReadonlySet<SubmittedVia> = new Set(["auto", "approved"]);
+
+export type ResultGroup = { key: string; replies: Rate; interviews: Rate };
+
+export type Results = {
+  // Since Monday (UTC) of this week, as YYYY-MM-DD, and the applications that went out since.
+  week: { since: string; sent: number; byNorthstar: number; auto: number };
+  // Every application Northstar sent, and the minutes that saved at the fixed figure.
+  saved: { applications: number; minutes: number; perApplication: number };
+  // Reply and interview rates among applications sent, by job site and by resume.
+  bySource: ResultGroup[];
+  byVariant: ResultGroup[];
+};
+
+// Reply and interview rate per key, in the given order first and then alphabetically.
+function resultGroups(
+  rows: { key: string; replied: boolean; interviewed: boolean }[],
+  order: readonly string[] = [],
+): ResultGroup[] {
+  const by = new Map<string, { n: number; replied: number; interviewed: number }>();
+  for (const r of rows) {
+    const g = by.get(r.key) ?? { n: 0, replied: 0, interviewed: 0 };
+    g.n++;
+    if (r.replied) g.replied++;
+    if (r.interviewed) g.interviewed++;
+    by.set(r.key, g);
+  }
+  const rank = (key: string) => {
+    const i = order.indexOf(key);
+    return i === -1 ? order.length : i;
+  };
+  return [...by.entries()]
+    .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
+    .map(([key, g]) => ({
+      key,
+      replies: rate(g.replied, g.n),
+      interviews: rate(g.interviewed, g.n),
+    }));
+}
+
+export function results(histories: readonly ApplicationHistory[], now: Date): Results {
+  const since = weekStartOf(now);
+  const weekStart = Date.parse(`${since}T00:00:00Z`);
+  const week = { since, sent: 0, byNorthstar: 0, auto: 0 };
+  let byNorthstar = 0;
+  const rows: {
+    source: string;
+    variant: ResumeVariant | null;
+    replied: boolean;
+    interviewed: boolean;
+  }[] = [];
+  for (const h of histories) {
+    const at = firstAt(h, new Set(["submitted"]));
+    if (at === null) continue;
+    const via = h.submittedVia ?? null;
+    const northstar = via !== null && SENT_BY_NORTHSTAR.has(via);
+    if (northstar) byNorthstar++;
+    if (at.getTime() >= weekStart && at.getTime() <= now.getTime()) {
+      week.sent++;
+      if (northstar) week.byNorthstar++;
+      if (via === "auto") week.auto++;
+    }
+    rows.push({
+      source: h.source ?? "other",
+      variant: h.variant ?? null,
+      replied: firstAt(h, RESPONSES, at) !== null,
+      interviewed: firstAt(h, INTERVIEWING, at) !== null,
+    });
+  }
+  return {
+    week,
+    saved: {
+      applications: byNorthstar,
+      minutes: byNorthstar * MINUTES_PER_APPLICATION,
+      perApplication: MINUTES_PER_APPLICATION,
+    },
+    bySource: resultGroups(rows.map((r) => ({ ...r, key: r.source }))),
+    // An application with no stored package (applied outside Northstar) has no resume to compare.
+    byVariant: resultGroups(
+      rows.flatMap((r) => (r.variant === null ? [] : [{ ...r, key: r.variant }])),
+      RESUME_VARIANTS,
+    ),
   };
 }

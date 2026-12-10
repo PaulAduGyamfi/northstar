@@ -1,0 +1,6 @@
+ALTER TABLE "interview_prep_block" ADD COLUMN "reason" text;--> statement-breakpoint
+ALTER TABLE "interview_prep_proposal" ADD COLUMN "missing_reason" text;--> statement-breakpoint
+ALTER TABLE "interview_prep_proposal" ADD COLUMN "warm_up_missing_reason" text;--> statement-breakpoint
+ALTER TABLE "interview_prep_block" ADD CONSTRAINT "interview_prep_block_reason_listed" CHECK ("interview_prep_block"."reason" is null or ("interview_prep_block"."kind" = 'prep' and "interview_prep_block"."reason" in ('start_of_hours', 'after_busy', 'after_other_block', 'after_now', 'first_free')));--> statement-breakpoint
+ALTER TABLE "interview_prep_proposal" ADD CONSTRAINT "interview_prep_proposal_missing_reason_listed" CHECK ("interview_prep_proposal"."missing_reason" is null or ("interview_prep_proposal"."missing_prep" > 0 and "interview_prep_proposal"."missing_reason" in ('no_time_left', 'no_free_time')));--> statement-breakpoint
+ALTER TABLE "interview_prep_proposal" ADD CONSTRAINT "interview_prep_proposal_warm_up_reason_listed" CHECK ("interview_prep_proposal"."warm_up_missing_reason" is null or ("interview_prep_proposal"."warm_up_missing" and "interview_prep_proposal"."warm_up_missing_reason" in ('passed', 'busy')));

@@ -113,3 +113,15 @@ export async function renderResumePdf(
   }
   return { bytes: await doc.save(), pages: doc.getPageCount() };
 }
+
+// How many pages a stored resume PDF has (NS-413), so the app can say it fits on one page. The
+// PDF is one Northstar rendered and stored, but a file that doesn't load counts as unknown
+// (null), never as one page.
+export async function pdfPageCount(bytes: Uint8Array): Promise<number | null> {
+  try {
+    const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+    return doc.getPageCount();
+  } catch {
+    return null;
+  }
+}

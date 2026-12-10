@@ -866,6 +866,26 @@ samp {
   margin: var(--space-1) 0 var(--space-2);
 }
 
+/* Activity's "Your results" (NS-414): a job site or resume per row, its rates under its name. */
+.results-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.results-list {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.results-list li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+}
+
 /* A command shown whole so it can be copied; it wraps rather than widening a phone's page. */
 .command {
   margin: var(--space-2) 0 0;
@@ -1090,6 +1110,26 @@ samp {
   border: 1px solid var(--line);
   border-radius: var(--radius-tile);
   background: var(--surface);
+}
+
+/* The checks a tailored resume passed and where each line came from (NS-413): badges that wrap
+   on a phone, and each line with its source quoted under it. */
+.resume-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+  margin: var(--space-2) 0;
+}
+.resume-line {
+  margin-bottom: var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.resume-line blockquote {
+  margin: 0 0 0 var(--space-3);
+  font-size: var(--text-sm);
 }
 
 /* The Queue's keys, said once under the card. A phone has no keyboard to press them on, so a small
@@ -2112,4 +2152,12 @@ button.quiet:hover:not(:disabled) {
 .queue-ask {
   flex-basis: 100%;
   margin: 0;
+}
+
+/* One application in the Queue view (NS-405 slice 3): its row, then its buttons under it. */
+.queue-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
 }

@@ -122,9 +122,12 @@ export const approvalDecision = pgTable(
     check("approval_decision_decision_valid", sql`${t.decision} in ('approved', 'rejected')`),
     check("approval_decision_decided_by_valid", sql`${t.decidedBy} in ('user', 'policy')`),
     // A policy only ever approves, and always names its set and rule; Paul's decisions name none.
+    // The one rule with no set is ADR-0050's built-in "Your profile only" (PROFILE_RULE_NAME, held
+    // equal by a test); approval_policy_profile_check (migration 0155) checks its decisions.
     check(
       "approval_decision_policy_fields",
-      sql`(${t.decidedBy} = 'policy' and ${t.decision} = 'approved' and ${t.policySetId} is not null and ${t.ruleName} is not null)
+      sql`(${t.decidedBy} = 'policy' and ${t.decision} = 'approved' and ${t.ruleName} is not null
+          and (${t.policySetId} is not null or ${t.ruleName} = 'Your profile only'))
         or (${t.decidedBy} = 'user' and ${t.policySetId} is null and ${t.ruleName} is null)`,
     ),
     // A rejection always says why (APR-002: the reason feeds learning).

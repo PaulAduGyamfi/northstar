@@ -3,8 +3,10 @@ import { ApplicationId, type ApplicationStatus, CandidateId } from "@northstar/d
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
 import { createApplication } from "./origin-write.js";
+import { editPackage } from "./package-edit.js";
 import { readApplicationHistories } from "./pipeline-read.js";
-import { domainEvent, job } from "./schema.js";
+import { candidate, domainEvent, job } from "./schema.js";
+import { packageFixture } from "./test/package-fixture.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
 import { transitionApplication } from "./transition-application.js";
 
@@ -130,5 +132,69 @@ describe("readApplicationHistories", () => {
       (await readApplicationHistories(db, candidateId)).length,
       (await readApplicationHistories(db, otherId)).length,
     ]).toEqual([1, 1]);
+  });
+});
+
+// "Your results" (NS-414): how each application went out and which resume its package sends.
+describe("readApplicationHistories: how it went out and which resume", () => {
+  it("gives the newest submittedVia an application's events carry", async () => {
+    await walk(applicationId, [
+      "queued",
+      "package_ready",
+      "awaiting_approval",
+      "submitting",
+      "submitted",
+    ]);
+    const [h] = await readApplicationHistories(db, candidateId);
+    expect(h?.submittedVia).toBe("approved");
+  });
+
+  it("gives null for an application not sent and with no package", async () => {
+    const [h] = await readApplicationHistories(db, candidateId);
+    expect([h?.submittedVia, h?.variant]).toEqual([null, null]);
+  });
+});
+
+describe("readApplicationHistories: resume variant from the stored package", () => {
+  let fresh: Db;
+  let freshClose: () => Promise<void>;
+  let me: CandidateId;
+  beforeEach(async () => {
+    ({ db: fresh, close: freshClose } = await createTestDb());
+    const [c] = await fresh.insert(candidate).values({ displayName: "Test Candidate" }).returning();
+    if (!c) throw new Error("no candidate");
+    me = CandidateId.parse(c.id);
+  });
+  afterEach(() => freshClose());
+
+  // The variants of the applications that have a stored package (the fixture may seed others).
+  const variants = async () =>
+    (await readApplicationHistories(fresh, me)).flatMap((h) => (h.variant ? [h.variant] : []));
+
+  it("reads a plain tailored resume as tailored", async () => {
+    const fx = await packageFixture(fresh, me);
+    const filed = await fx.file({ packageId: randomUUID() });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect(await variants()).toEqual(["tailored"]);
+  });
+
+  it("reads a resume Claude reworded as reworded", async () => {
+    const fx = await packageFixture(fresh, me, { reworded: true });
+    const filed = await fx.file({ packageId: randomUUID() });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect(await variants()).toEqual(["reworded"]);
+  });
+
+  it("reads a package Paul edited as edited, even when its resume was reworded", async () => {
+    const fx = await packageFixture(fresh, me, { reworded: true });
+    const filed = await fx.file({ fields: { question_1: "I like building search tools." } });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const edited = await editPackage(fresh, {
+      candidateId: me,
+      requestId: filed.value.requestId,
+      fields: { question_1: "I like building tools for search." },
+    });
+    if (!edited.ok) throw new Error(edited.error.kind);
+    expect(await variants()).toEqual(["edited"]);
   });
 });

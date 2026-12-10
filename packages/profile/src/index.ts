@@ -273,7 +273,7 @@ export {
   tailorWithModel,
   unbackedWords,
 } from "./tailor/model-tailor.js";
-export { type RenderedPdf, renderResumePdf } from "./tailor/pdf.js";
+export { pdfPageCount, type RenderedPdf, renderResumePdf } from "./tailor/pdf.js";
 export { HEADERS, renderResumeText } from "./tailor/render.js";
 export {
   RESUME_TAILOR_VERSION,

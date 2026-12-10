@@ -224,12 +224,14 @@ describe("readPackageInputs", () => {
       resume: null,
       resumeRefused: false,
       coverLetterSha256: null,
+      coverLetterIsPauls: false,
       extraFiles: new Map(),
       settings: [],
       bank: [],
       fieldAnswers: [],
       form: null,
       fit: null,
+      fitBand: null,
       formSeenBefore: false,
     });
   });

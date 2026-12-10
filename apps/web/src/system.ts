@@ -87,9 +87,12 @@ export async function readApi<T>(
 // going to Claude when the email holds several, and it is on by default. `agent:resume-tailor`
 // since NS-187: the model rewords tailored resumes by default, and Paul may pause it first.
 // `agent:cover-letter` since NS-390: it stops Claude drafting cover letters, on by default.
+// `agent:profile-send` since NS-407: it stops applications made only from Paul's own details going
+// out without his tap (ADR-0050), on by default.
 const FIXED = [
   "auto_apply",
   "push",
+  "agent:profile-send",
   "agent:mail-status",
   "agent:verification-extract",
   "agent:resume-tailor",

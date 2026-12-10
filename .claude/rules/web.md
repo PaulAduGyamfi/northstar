@@ -298,7 +298,11 @@ are CSS variables in `apps/web/app/globals.css`.
   the resume", `app/approvals/resume-preview.tsx`, the API's `GET /approvals/resume`): the PDF in
   a frame from a `blob:` URL of type `application/pdf`, made in that component and revoked on hide
   or unmount, never a `data:` URL, storage or the page URL; a link to open it in a new tab; and
-  `changeLines` and `notClaimedLead` (`src/resume-preview.ts`) in words. Requirements are the API's
+  `changeLines` and `notClaimedLead` (`src/resume-preview.ts`) in words. Since NS-413 it also shows a
+  badge only for each check the API says passed (`checkBadges`; a failed or unknown check gets
+  none) and, behind "Where each line came from", each line with the resume lines it cites as text
+  (`sectionHeading`, `sourceWords`), never an id. The job page (`/jobs/<id>`) shows the same
+  preview for the resume the job sends now, through `GET /jobs/resume`. Requirements are the API's
   `postingText` output, shown as text, never as HTML.
   Since NS-336 an any-career-site application (a general filler package) shows through the same
   "Show the answers": on the package read's 404 it reads `GET /approvals/generic-package` and words
@@ -505,6 +509,15 @@ are CSS variables in `apps/web/app/globals.css`.
   and "Remove from queue" (`QueueActions`, `app/queue-actions.tsx`) on its own page and its job's
   page. They go only through `POST /applications/keep` and `POST /applications/remove`, and are
   worded by `keepWords` and `removeWords`, never a code. Remove asks once more before it acts.
+  Since slice 3 Applications has a Queue view beside Live and List (`queueRows`): the order is the
+  starter's own (starred, then freshest being prepared), then those waiting for an OK; never an
+  order the server doesn't follow.
+- "Your results" on Activity (NS-414, `src/results.ts`) comes from the API's
+  `GET /pipeline/results`, read apart so it fails alone: this week's counts (`weekLines`), the time
+  saved only as an estimate with its figure (`savedLine`; never as a measurement), who heard back
+  and was asked to interview by job site and by resume (`resultRows`, `rateText`'s "too few yet"
+  rule; an unknown resume code is left out) and one next step (`resultsNext`, a `PillLink`, never
+  `.primary`: Up next keeps the page's one).
 - Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, in the nav's "More") shows each
   detection in words (`interviewRow`): the format, the job's own title and company, the time and
   an interviewer count, never an invite's title, an address or a name. A waiting one reads "Not
