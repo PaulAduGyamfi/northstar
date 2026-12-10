@@ -629,6 +629,7 @@ async function requestOnce(
     ) {
       outcome = { auto: false, why: "declined_before" };
     }
+    // Checked after declined_before, so when both hold the feed says that one: either keeps it waiting.
     // A round of an application that was once offered "apply on the job site yourself" (#794):
     // Paul may already have applied there, so a rule never sends it again for him.
     if (

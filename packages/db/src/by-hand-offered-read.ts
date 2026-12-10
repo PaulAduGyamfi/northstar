@@ -7,7 +7,9 @@ import type { Db } from "./db.js";
 // fix (`NO_FIX_QUESTION_REASONS`). Either one's page showed the job site and "I applied", and he
 // may have applied there without pressing it. A later round of the same application could then
 // send it a second time, so no rule may approve one: it waits for Paul, and To approve warns him.
-// Read from the application's own `package.needs_human` events, which keep the reason codes.
+// Read from the application's own `package.needs_human` events, which keep the reason codes. Any
+// shape of `reasons` is read (an object's keys, an array's strings), so a changed payload can only
+// make this stricter, never let a round through.
 // Read-only; no table, no migration.
 
 export const BY_HAND_OFFER_CODES: readonly string[] = [BY_HAND_REASON, ...NO_FIX_QUESTION_REASONS];
@@ -37,7 +39,6 @@ async function offeredAmong(
     where candidate_id = ${candidateId}
       and type = 'package.needs_human'
       and aggregate in (${ids})
-      and jsonb_typeof(payload->'reasons') = 'object'
       and jsonb_exists_any(payload->'reasons', array[${codes}]::text[])
   `)) as unknown as { rows: { aggregate: string }[] };
   return new Set(result.rows.map((r) => r.aggregate.slice("application:".length)));
