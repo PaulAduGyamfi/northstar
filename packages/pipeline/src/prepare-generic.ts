@@ -50,14 +50,26 @@ export type GenericPageRead =
   | { kind: "held"; retryAt: Date | null };
 
 // The read's answers that go to Paul, as `package.needs_human` codes (agreed with the progress
-// words, NS-339): no page the filler may open, sending switched off or no browser on this
-// machine, a challenge on the page, and a page with no form the filler can read.
+// words, NS-339): no page the filler may open, a challenge on the page, and a page with no form
+// the filler can read. An `off` read is worded by its cause (`offCode`).
 const READ_CODES = {
   bad_url: "no_apply_page",
-  off: "browser_off",
   challenge: "page_challenge",
   not_a_form: "not_a_form",
 } as const;
+
+// What `off` names that is this machine's browser rather than a setting: no browser bound or
+// named, or one that can't hold WebRTC to the checking proxy (a headless shell). The Apply
+// Gateway's read and the worker both say `browser` for it.
+export const NO_BROWSER_WHAT = "browser";
+
+// An `off` read's code (robustness pass 2026-12-10, finding 9): `no_browser` when this machine
+// has no browser the filler may use, so Paul sets one up; `browser_off` when sending applications
+// is off or a safety switch is paused, so Paul turns it on. Turning sending on never fixes the
+// first, so the two are never worded alike.
+export function offCode(what: string): "no_browser" | "browser_off" {
+  return what === NO_BROWSER_WHAT ? "no_browser" : "browser_off";
+}
 
 export async function prepareGenericPackage(
   db: Db,
@@ -128,7 +140,7 @@ export async function prepareGenericPackage(
   const read = await readPage(applyUrl);
   if (read.kind === "held") return { kind: "held", retryAt: read.retryAt };
   if (read.kind !== "form") {
-    add(READ_CODES[read.kind]);
+    add(read.kind === "off" ? offCode(read.what) : READ_CODES[read.kind]);
     return needsYou();
   }
   pageSha = fieldListSha256(read.page);

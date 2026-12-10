@@ -345,6 +345,29 @@ describe("browserPorts", () => {
     ]);
   });
 
+  it("tells a Greenhouse browser left running to the letter as one that still has its network", async () => {
+    const told: unknown[] = [];
+    const fake: FormDriver = {
+      open: async () => ({ kind: "challenge", challenge: "captcha" }) as const,
+      fillAndSubmit: async () => ({ kind: "challenge", challenge: "captcha" }) as const,
+      close: async () => {},
+    };
+    const ports = browserPorts(CANDIDATE, "/opt/chromium/chrome", {
+      readFile: async () => null,
+      launch: async (options) => {
+        await options.onLeftRunning?.("BrowserCloseTimeout");
+        return fake;
+      },
+      launchGeneric,
+      checks: CHECKS,
+      onLeftRunning: async (...args) => {
+        told.push(args);
+      },
+    });
+    await ports.openDriver(["boards.greenhouse.io"]).open("https://boards.greenhouse.io/x/jobs/1");
+    expect(told).toEqual([[CANDIDATE, "BrowserCloseTimeout", "left_running_open"]]);
+  });
+
   it("starts the general filler's browser bound to the apply host and the address checks, only on the first open", async () => {
     const launches: unknown[] = [];
     const state = { kind: "page", url: "https://jobs.example.com/" } as const;

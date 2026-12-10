@@ -119,6 +119,7 @@ import {
   draftableForApplication,
   draftLetterForApplication,
   mapStoredLaterPage,
+  NO_BROWSER_WHAT,
   prepareGenericPackage,
   preparePackage,
   queueReadyJobs,
@@ -295,7 +296,9 @@ export function workerActivities(
   // logged by class and never fails the pass.
   const pipeline = recordingLoopPasses(
     {
-      ...createEndingActivities(db),
+      ...createEndingActivities(db, async (candidateId) =>
+        applyBrowserOn(await readFeatureSettings(db, candidateId), config.featureEnv ?? {}),
+      ),
       ...createSweepActivities(
         (candidateId) => sweepStaleClaims(dbSweepPorts(db), candidateId),
         db,
@@ -423,18 +426,22 @@ export function workerActivities(
 // restarts, cut off from the network since its checking proxy closed, and Paul sees one "Needs your
 // attention" item a candidate per worker process (`browser_close:<process run>`), whose fix is
 // restarting the worker. A failed record is logged by class and never fails the submission.
+// The Greenhouse driver's browser has no checking proxy, so one it left running still has its
+// network (the robustness pass's wording sweep, 2026-12-10): its letter says so
+// (`left_running_open`). Either way one letter a candidate per process: a restart clears both.
+export type LeftRunningReason = "left_running" | "left_running_open";
 export function leftRunningLetter(
   db: Db,
   processRun: string,
-): (candidateId: CandidateId, errorClass: string) => Promise<void> {
-  return async (candidateId, errorClass) => {
+): (candidateId: CandidateId, errorClass: string, reason?: LeftRunningReason) => Promise<void> {
+  return async (candidateId, errorClass, reason = "left_running") => {
     console.error(JSON.stringify({ level: "warn", msg: "a browser was left running", errorClass }));
     try {
       const recorded = await recordDeadLetter(db, {
         candidateId,
         kind: "apply.browser_close",
         subject: `candidate:${candidateId}`,
-        reasonCode: "left_running",
+        reasonCode: reason,
         attempts: 1,
         idempotencyKey: `browser_close:${processRun}`,
       });
@@ -588,14 +595,32 @@ export function browserPorts(
     launch: typeof launchFormDriver;
     launchGeneric: typeof launchGenericDriver;
     checks: AddressChecks;
-    // A general-filler browser that wouldn't close (NS-346), by its error's class only.
-    onLeftRunning?: (candidateId: CandidateId, errorClass: string) => Promise<void>;
+    // A browser that wouldn't close (NS-346; the Greenhouse driver's too since the robustness
+    // pass's wording sweep), by its error's class only.
+    onLeftRunning?: (
+      candidateId: CandidateId,
+      errorClass: string,
+      reason?: LeftRunningReason,
+    ) => Promise<void>;
   },
 ): Pick<ApplyPorts, "readFile" | "openDriver"> & Required<Pick<ApplyPorts, "openGenericDriver">> {
   return {
     readFile: (sha256) => deps.readFile(candidateId, sha256),
+    // A browser that won't close is told to the same once-per-process letter as the general
+    // filler's (the robustness pass's wording sweep, 2026-12-10).
     openDriver: (hosts) =>
-      deferredFormDriver(() => deps.launch({ hosts, executablePath: chromiumPath })),
+      deferredFormDriver(() =>
+        deps.launch({
+          hosts,
+          executablePath: chromiumPath,
+          ...(deps.onLeftRunning === undefined
+            ? {}
+            : {
+                onLeftRunning: (errorClass: string) =>
+                  deps.onLeftRunning?.(candidateId, errorClass, "left_running_open"),
+              }),
+        }),
+      ),
     openGenericDriver: (host) =>
       deferredGenericDriver(() =>
         deps.launchGeneric({
@@ -778,11 +803,17 @@ export function pipelinePorts(
     genericReady: async (candidateId) =>
       chromiumPath !== null &&
       applyBrowserOn(await readFeatureSettings(db, candidateId), featureEnv),
-    genericOff: (candidateId, applicationId) =>
-      prepareGenericPackage(db, { candidateId, applicationId }, async () => ({
+    // Why no browser can run, so the needs-you line names the fix (robustness pass 2026-12-10,
+    // finding 9): sending off is Paul's switch; sending on with no Chromium named is this
+    // machine's setup. A failed read throws, so the step retries, as genericReady's does.
+    genericOff: async (candidateId, applicationId) => {
+      const sending = applyBrowserOn(await readFeatureSettings(db, candidateId), featureEnv);
+      const what = sending ? NO_BROWSER_WHAT : "sending";
+      return prepareGenericPackage(db, { candidateId, applicationId }, async () => ({
         kind: "off",
-        what: "browser",
-      })),
+        what,
+      }));
+    },
     bankAnswers: (candidateId) =>
       spanned("pipeline.answers_bank", async (span) => {
         const report = await bankApprovedDrafts({

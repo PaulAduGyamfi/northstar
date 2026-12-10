@@ -7,6 +7,14 @@ import { SUBMIT_ATTEMPTS, type SubmissionResult } from "./types.js";
 // How a run ended: a result, or the activity failing all its attempts.
 export type SubmissionEnding = SubmissionResult | { kind: "activity_failed" };
 
+// The gateway's needs_human reason for an application that wasn't waiting for approval.
+export const STATUS_CONFLICT = "status_conflict";
+// The `not_started` letter's codes (NS-384; the second since the robustness pass 2026-12-10,
+// finding 9): sending was off, or sending was on but no browser pool ran (no Chromium named, a
+// pool that failed to start, a setting it couldn't read).
+export const NOT_STARTED_SENDING_OFF = "not_started_sending_off";
+export const NOT_STARTED_NO_BROWSER = "not_started_no_browser";
+
 // The dead letter's reason-code limit (REASON_CODE_PATTERN in packages/db: up to 64 characters).
 const MAX_REASON = 64;
 
@@ -63,9 +71,13 @@ const NOT_APPROVED_REASONS: ReadonlySet<string> = new Set([
 export function endingReason(ending: SubmissionEnding): string | null {
   switch (ending.kind) {
     case "submitted":
-    case "needs_human":
     case "withdrawn":
       return null;
+    // A handoff shows every other needs_human stop. `status_conflict` opens none: the application
+    // wasn't waiting for approval, so nothing was tried and nothing moved (robustness pass
+    // 2026-12-10, finding 12). Its letter is the one visible item.
+    case "needs_human":
+      return ending.reason === STATUS_CONFLICT ? "needs_human_status_conflict" : null;
     case "refused":
       return code("refused", ending.refusal);
     case "gave_up":
@@ -77,9 +89,10 @@ export function endingReason(ending: SubmissionEnding): string | null {
       );
     case "activity_failed":
       return "activity_failed";
-    // No browser pool picked the approved round up: sending is off (NS-384).
+    // No browser pool picked the approved round up (NS-384). The ending activity names the cause
+    // from the setting in effect: sending off, or on with no browser pool running.
     case "not_started":
-      return "not_started_sending_off";
+      return NOT_STARTED_SENDING_OFF;
   }
 }
 

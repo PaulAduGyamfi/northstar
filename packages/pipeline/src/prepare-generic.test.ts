@@ -295,6 +295,8 @@ describe("prepareGenericPackage", () => {
     await storeProfile();
     const answers: [GenericPageRead, string][] = [
       [{ kind: "off", what: "auto_apply" }, "browser_off"],
+      [{ kind: "off", what: "sending" }, "browser_off"],
+      [{ kind: "off", what: "browser" }, "no_browser"],
       [{ kind: "challenge" }, "page_challenge"],
       [{ kind: "not_a_form" }, "not_a_form"],
       [{ kind: "bad_url" }, "no_apply_page"],

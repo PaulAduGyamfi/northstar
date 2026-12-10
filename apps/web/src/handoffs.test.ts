@@ -112,6 +112,18 @@ describe("handoffCards", () => {
     ]);
   });
 
+  // The wording sweep (2026-12-10): a claim closed before submit was pressed can't have sent it.
+  it("never says it may have gone out when submit was never pressed, and offers pre-fill", () => {
+    const cards = handoffCards([
+      item({ ats: "lever", reason: "outcome_unknown", pressed: false }),
+      item({ ats: "lever", reason: "outcome_unknown", pressed: true }),
+    ]);
+    expect(cards.map((c) => [c.prefill, c.checkSubmission ?? false])).toEqual([
+      [true, false],
+      [false, true],
+    ]);
+  });
+
   it("shows no link for a handoff whose link isn't https", () => {
     expect(handoffCards([item({ applyUrl: "javascript:alert(1)" })])[0]?.href).toBeNull();
   });

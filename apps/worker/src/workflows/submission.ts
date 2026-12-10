@@ -19,6 +19,9 @@ import { countAfter, decide, isStartTimeout, notApprovedReason, stillWaiting } f
 import { endingLetter, failedAttempts, inputProblem, type SubmissionEnding } from "./ending.js";
 import { NOT_APPROVED, SUBMIT_ATTEMPTS, type SubmissionResult } from "./types.js";
 
+// The robustness pass's wording sweep: a status_conflict ending records a letter.
+const STATUS_CONFLICT_LETTER_PATCH = "ns-374-status-conflict-letter";
+
 // One application submission as a durable workflow (NS-157, ADR-0001). It waits for the Gate's
 // decision as a signal (never polls), then asks the Apply Gateway to submit, waiting on durable
 // timers while the gateway says "not now". Deterministic: no clock, randomness or I/O here
@@ -97,6 +100,9 @@ async function recordEnding(
 ): Promise<void> {
   const letter = endingLetter(ending, attempts);
   if (letter === null) return;
+  // A status_conflict stop recorded nothing before; a run that already passed this point without
+  // the letter must replay the same way (the robustness pass's wording sweep).
+  if (ending.kind === "needs_human" && !patched(STATUS_CONFLICT_LETTER_PATCH)) return;
   await recordSubmissionEnding({
     candidateId: input.candidateId,
     applicationId: input.applicationId,

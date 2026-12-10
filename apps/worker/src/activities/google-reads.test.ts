@@ -255,6 +255,34 @@ describe("an inbox run whose steps stopped partway (NS-375)", () => {
     ]);
   });
 
+  it("records one letter a day when Google refuses the reads client, and runs nothing", async () => {
+    const { p, runs, letters } = ports({
+      now: () => NOW,
+      access: async () => ({ kind: "client_refused" }),
+    });
+    const r = await createGoogleReadsActivities(p).readGoogle({
+      candidateId: CANDIDATE,
+      what: "interviews",
+    });
+    expect([r, runs, letters]).toEqual([
+      { ran: false, why: "client_refused" },
+      [],
+      [
+        {
+          candidateId: CANDIDATE,
+          what: "interviews",
+          key: `google.read_pass:${CANDIDATE}:interviews:client_refused:2026-12-10`,
+          why: "client_refused",
+        },
+      ],
+    ]);
+  });
+
+  it("words a refused client's letter as its own reason, tried once", () => {
+    const letter = googleReadsLetter(CandidateId.parse(CANDIDATE), "inbox", "k", "client_refused");
+    expect([letter.reasonCode, letter.attempts]).toEqual(["client_refused", 1]);
+  });
+
   it("records one letter per faulty step for the day, and never reads as a clean run", async () => {
     const { p, letters } = ports({
       now: () => NOW,

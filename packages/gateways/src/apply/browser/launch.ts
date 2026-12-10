@@ -35,6 +35,10 @@ export type LaunchOptions = {
   // The installed Chromium; playwright-core's own lookup when absent.
   executablePath?: string;
   stepTimeoutMs?: number;
+  // Told when the browser was left running (the general filler's rule, NS-346): it didn't close
+  // within BROWSER_CLOSE_MS, or its close failed. The error's class only (the robustness pass's
+  // wording sweep, 2026-12-10): before, a Greenhouse browser that wouldn't close left no trace.
+  onLeftRunning?: (errorClass: string) => void | Promise<void>;
 };
 
 export async function launchFormDriver(
@@ -53,8 +57,9 @@ export async function launchFormDriver(
       hosts: options.hosts,
       ...(options.stepTimeoutMs === undefined ? {} : { stepTimeoutMs: options.stepTimeoutMs }),
       // Closing the browser closes its context and every page at once: a context close that
-      // hangs can't keep a click waiting behind it.
-      onClose: () => browser.close(),
+      // hangs can't keep a click waiting behind it. Within the general filler's limit, and a
+      // browser left running is on the `apply.browser_close` span and told to the hook.
+      onClose: () => closeSession(browser, null, options.onLeftRunning),
     });
   } catch (error) {
     // A browser that started but couldn't open a page must not be left running.
@@ -271,9 +276,10 @@ export async function launchSession(
 // browser server's endpoint can be found and driven by any local process (NS-343, #667), so it is
 // recorded instead: the `apply.browser_close` span holds the outcome and error classes only, never
 // a URL or page data, and is marked an error so it shows in the dashboards.
+// The deterministic driver's browser (`launchFormDriver`) has no proxy: `proxy` is null there.
 async function closeSession(
   browser: { close(): Promise<void> },
-  proxy: CheckingProxy,
+  proxy: CheckingProxy | null,
   onLeftRunning?: GenericBrowserOptions["onLeftRunning"],
 ) {
   await tracer.startActiveSpan("apply.browser_close", async (span) => {
@@ -291,7 +297,7 @@ async function closeSession(
     try {
       // The proxy first, so a browser left running loses its network at once, whatever the hook
       // does next (NS-346 review).
-      await proxy.close();
+      await proxy?.close();
     } finally {
       try {
         // Since NS-346 (options 1 + 4) the browser stays until the worker restarts; the hook makes

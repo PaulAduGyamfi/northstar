@@ -50,6 +50,9 @@ export const NEEDS_CODES = [
   "invalid_package",
   "no_apply_page",
   "browser_off",
+  // The robustness pass's wording sweep (2026-12-10): no browser the filler may use on this
+  // machine, apart from sending being off.
+  "no_browser",
   "page_challenge",
   "not_a_form",
   // NS-393: a site Paul applies to himself (Google careers, Deloitte); its resume is ready.

@@ -13,6 +13,9 @@ const Item = z.object({
   applyUrl: z.string(),
   // `account`: an account step stopped before the form was opened (NS-322); absent reads as form.
   stage: z.string().optional(),
+  // Whether submit was pressed or may have been (the wording sweep, 2026-12-10); absent reads as
+  // pressed, so an older server never loses the warning.
+  pressed: z.boolean().optional(),
   createdAt: z.string(),
   // Only on a stop for required fields (NS-361): the labels the form still needs, and how many more.
   missing: z.object({ labels: z.array(z.string()), others: z.number().int().min(0) }).optional(),
@@ -109,7 +112,9 @@ export function handoffCards(items: HandoffItem[]): HandoffCard[] {
           ? `${h.ats[0]?.toUpperCase()}${h.ats.slice(1)}`
           : "Application";
     const why = Object.hasOwn(REASONS, h.reason) ? REASONS[h.reason] : "a check only you can pass";
-    const checkSubmission = MAY_HAVE_GONE.includes(h.reason);
+    // Only when submit was pressed, or may have been: a claim the sweep closed before any press
+    // can't have sent the form, so it gets Pre-fill like any stop before the press.
+    const checkSubmission = MAY_HAVE_GONE.includes(h.reason) && h.pressed !== false;
     return {
       handoffId: h.handoffId,
       title: `${form} form: ${why}`,

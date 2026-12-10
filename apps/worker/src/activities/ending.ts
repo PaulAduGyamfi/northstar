@@ -1,7 +1,7 @@
 import { type Db, recordDeadLetter } from "@northstar/db";
 import { CandidateId } from "@northstar/domain";
 import { ApplicationFailure } from "@temporalio/common";
-import { endingKey } from "../workflows/ending.js";
+import { endingKey, NOT_STARTED_NO_BROWSER, NOT_STARTED_SENDING_OFF } from "../workflows/ending.js";
 
 // The pipeline pool's activity that records a submission workflow's ending as a dead letter
 // (NS-226, RES-007, ADR-0007: never a silent drop). recordDeadLetter writes the
@@ -23,7 +23,26 @@ export type EndingArgs = {
 // Bad input never improves on a retry.
 const invalid = (what: string) => ApplicationFailure.nonRetryable(what, "InvalidInput");
 
-export function createEndingActivities(db: Db) {
+// Whether sending applications is on now (Paul's stored apply_browser, else the starting
+// setting). Read only to name a `not_started` run's cause: sending on means no browser pool was
+// running (no Chromium named, a failed start, an unreadable setting), not that sending was off.
+export type SendingOn = (candidateId: CandidateId) => Promise<boolean>;
+
+// The `not_started` letter's cause (robustness pass 2026-12-10, finding 9). A setting that can't
+// be read keeps the workflow's own code: the letter must land, and both codes are redriven alike.
+async function notStartedCause(
+  sendingOn: SendingOn | undefined,
+  candidateId: CandidateId,
+): Promise<string> {
+  if (sendingOn === undefined) return NOT_STARTED_SENDING_OFF;
+  try {
+    return (await sendingOn(candidateId)) ? NOT_STARTED_NO_BROWSER : NOT_STARTED_SENDING_OFF;
+  } catch {
+    return NOT_STARTED_SENDING_OFF;
+  }
+}
+
+export function createEndingActivities(db: Db, sendingOn?: SendingOn) {
   return {
     async recordSubmissionEnding(args: EndingArgs): Promise<{ status: "recorded" | "exists" }> {
       // Ids cross Temporal as JSON: checked again here rather than trusted as branded.
@@ -31,11 +50,15 @@ export function createEndingActivities(db: Db) {
       if (!candidateId.success) throw invalid("candidateId is not a uuid");
       if (!UUID.test(args.applicationId)) throw invalid("applicationId is not a uuid");
       if (!UUID.test(args.runId)) throw invalid("runId is not a uuid");
+      const reasonCode =
+        args.reasonCode === NOT_STARTED_SENDING_OFF
+          ? await notStartedCause(sendingOn, candidateId.data)
+          : args.reasonCode;
       const result = await recordDeadLetter(db, {
         candidateId: candidateId.data,
         kind: "apply.submission",
         subject: `application:${args.applicationId}`,
-        reasonCode: args.reasonCode,
+        reasonCode,
         attempts: args.attempts,
         idempotencyKey: endingKey(args.applicationId, args.runId),
       });

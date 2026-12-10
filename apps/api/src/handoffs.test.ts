@@ -29,6 +29,7 @@ const OPEN: HandoffView = {
   reason: "captcha",
   applyUrl: "https://boards.greenhouse.io/example/jobs/123",
   stage: "form",
+  pressed: true,
   createdAt: T,
 };
 
@@ -138,10 +139,16 @@ describe("GET /handoffs", () => {
           reason: "captcha",
           applyUrl: "https://boards.greenhouse.io/example/jobs/123",
           stage: "form",
+          pressed: true,
           createdAt: "2026-11-25T12:00:00.000Z",
         },
       ],
     });
+  });
+
+  it("says when submit was never pressed, so the form can't have gone out", async () => {
+    open = [{ ...OPEN, reason: "outcome_unknown", pressed: false }];
+    expect(JSON.parse((await list()).body).items[0].pressed).toBe(false);
   });
 
   it("says when an account step stopped before the form", async () => {
