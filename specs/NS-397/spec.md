@@ -39,7 +39,9 @@ waits for Paul every time.
 
 **Each wording is the broad question,** about Paul himself in general, never one employer. Where
 it says "in the last 5 years", that timeframe is part of what his answer means. So one answer
-serves every form that asks the same thing.
+serves every form that asks the same thing. Paul confirmed it (2026-12-10): a question about
+another number of years is a different question ("No those are different questions"), so it
+waits for him.
 
 **Known wording only (`KNOWN_WORDING_FIELDS`, `packages/domain`).** The matcher scores word
 overlap. That alone would let these questions take Paul's answer to another question. Reviewers
