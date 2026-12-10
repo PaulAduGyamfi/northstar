@@ -21,6 +21,7 @@ export {
   type GmailClient,
   type GmailDeps,
   GmailError,
+  gmailStopName,
   // Google answered that a read is wrong (NS-357): a caller doesn't retry it.
   isGoogleRefusal,
   type MessageHeaders,
@@ -148,6 +149,7 @@ export {
 export { RED_FLAGS, RecruiterFacts, type RedFlag } from "./recruiter/schema.js";
 export {
   classifyLinkedMail,
+  NeedsModel,
   type ReviewReason as TriageReviewReason,
   type TriageDeps,
   type TriageResult,

@@ -4,10 +4,12 @@ import {
   readPackageInputs,
   recordPackageNeedsHuman,
   requestGenericPackageApproval,
+  saveJobForm,
 } from "@northstar/db";
 import {
   accountTenantOf,
   type CandidateId,
+  coverLetterFileName,
   fieldListSha256,
   type GenericFormPage,
   genericPackageSha256,
@@ -17,11 +19,13 @@ import {
 } from "@northstar/domain";
 import { buildGenericPackage, type GenericBuildInput } from "./generic.js";
 import { ACCOUNT_NEEDS_YOU, accountPartFor } from "./generic-account.js";
+import { GENERIC_FORM_ATS, pageQuestions } from "./generic-form-store.js";
 import { genericApplyUrl } from "./generic-source.js";
 import { laterPageValuesFor } from "./later-page.js";
 import {
   bankByCanonical,
   basisOf,
+  fieldAnswersOf,
   fileRound,
   PLACEHOLDER_ID,
   type PrepareResult,
@@ -80,7 +84,9 @@ export async function prepareGenericPackage(
   let pageSha: string | null = null;
   const needsYou = async (): Promise<PrepareResult> => {
     const basis = createHash("sha256")
-      .update(`${basisOf(inputs, reasons)}:${pageSha ?? "no-page"}`)
+      // The page is in the basis by its own hash: its stored copy (job_form, read before this run
+      // stored it) is left out, so the same page records its line once.
+      .update(`${basisOf({ ...inputs, form: null }, reasons)}:${pageSha ?? "no-page"}`)
       .digest("hex");
     const recorded = await recordPackageNeedsHuman(db, {
       candidateId: input.candidateId,
@@ -131,6 +137,16 @@ export async function prepareGenericPackage(
     return needsYou();
   }
   pageSha = fieldListSha256(read.page);
+  // The page is kept with the job (NS-374 item 10), so the draft step and the typed-answer page,
+  // which open no browser, find the questions it leaves for Paul. The same page stores nothing. A
+  // read page is always within the store's bounds (the reader's own limits are lower: 200 fields,
+  // 200 characters, 100 options), so the save is never refused.
+  await saveJobForm(db, {
+    candidateId: input.candidateId,
+    jobId: inputs.application.jobId,
+    ats: GENERIC_FORM_ATS,
+    questions: pageQuestions(read.page),
+  });
 
   // The application's tagged address, kept for good once assigned, so a rerun builds the same
   // package (NS-248), as the deterministic producer does.
@@ -147,9 +163,17 @@ export async function prepareGenericPackage(
       page: read.page,
       contact: formContact,
       resume: { fileName: resumeFileName(formContact), sha256: pdf },
+      // Paul's current letter, else the one drafted for this application (NS-390), as the Gate
+      // reads it; a required cover letter upload takes it.
+      coverLetter:
+        inputs.coverLetterSha256 === null
+          ? null
+          : { fileName: coverLetterFileName(formContact), sha256: inputs.coverLetterSha256 },
       settings: inputs.settings,
       bank: bankByCanonical(inputs),
       company: inputs.companyName,
+      // This application's approved answers to its own questions (NS-374 item 10).
+      fieldAnswers: fieldAnswersOf(inputs),
       account: accountPart.kind === "account" ? accountPart.account : null,
     };
     const built = buildGenericPackage(buildInput);

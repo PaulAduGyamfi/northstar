@@ -7,6 +7,7 @@ import {
   readPipelineState,
   saveTailoredResume,
   schema,
+  setAddress,
   setApprovalPolicies,
   setContact,
   setProfileSetting,
@@ -15,7 +16,9 @@ import {
 import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
 import { CandidateId, type GenericApplicationPackage } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { prepareOraclePackage } from "./prepare-oracle.js";
+import { preparePackage } from "./prepare.js";
+import { prepareApplication } from "./prepare-application.js";
+import { oracleQuestionRule, prepareOraclePackage } from "./prepare-oracle.js";
 
 // The Oracle Recruiting Cloud producer (NS-391 slice 4) on the real write paths (PGlite). Nothing
 // is opened: the package is built from Paul's stored records alone. Synthetic data only; the seeded
@@ -57,9 +60,21 @@ afterEach(() => close());
 const setting = (field: string, qualifier: string | null, value: string) =>
   setProfileSetting(db, { candidateId, field, qualifier: qualifier ?? undefined, value });
 
-// Paul's contact, a tailored PDF and some settings: what the package is built from.
-async function storeProfile(): Promise<void> {
+// A synthetic postal address: no second line or county, so those parts are listed as none.
+const ADDRESS = {
+  country: "United States",
+  addressLine1: "1 Example Street",
+  addressLine2: null,
+  city: "Springfield",
+  region: "NY",
+  postalCode: "10001",
+  county: null,
+};
+
+// Paul's contact, address, a tailored PDF and some settings: what the package is built from.
+async function storeProfile({ withAddress = true } = {}): Promise<void> {
   await setContact(db, { candidateId, contact: CONTACT });
+  if (withAddress) await setAddress(db, { candidateId, address: ADDRESS });
   await setting("work_authorization", "United States", "yes");
   await setting("needs_sponsorship", null, "no");
   await setting("age_18_or_older", null, "yes");
@@ -138,7 +153,7 @@ describe("prepareOraclePackage", () => {
     ]);
   });
 
-  it("lists only the contact details and the resume: Paul ticks any setting himself", async () => {
+  it("lists only the contact details, the address and the resume: Paul ticks any setting himself", async () => {
     await storeProfile();
     await prepare();
     const stored = await storedPackage();
@@ -146,6 +161,11 @@ describe("prepareOraclePackage", () => {
       [{ source: "contact", field: "firstName" }, "Test"],
       [{ source: "contact", field: "lastName" }, "Person"],
       [{ source: "contact", field: "phone" }, "+1 555 0100"],
+      [{ source: "address", field: "country" }, "United States"],
+      [{ source: "address", field: "addressLine1" }, "1 Example Street"],
+      [{ source: "address", field: "city" }, "Springfield"],
+      [{ source: "address", field: "region" }, "NY"],
+      [{ source: "address", field: "postalCode" }, "10001"],
       [{ source: "file", file: "resume" }, "Test-Person-resume.pdf"],
     ]);
   });
@@ -191,10 +211,23 @@ describe("prepareOraclePackage", () => {
     ]).toEqual([{ kind: "refused", reason: "not_queued" }, 1, 1]);
   });
 
-  it("files nothing and says why while Paul's contact or the job's resume is missing", async () => {
+  it("files nothing and says why while Paul's contact, address or the job's resume is missing", async () => {
     const result = await prepare();
     expect([result, await status()]).toEqual([
-      { kind: "needs_human", reasons: { no_contact: 1, no_resume_file: 1 }, recorded: true },
+      {
+        kind: "needs_human",
+        reasons: { no_contact: 1, no_address: 1, no_resume_file: 1 },
+        recorded: true,
+      },
+      "queued",
+    ]);
+  });
+
+  it("files nothing and asks for the address alone when it is the one thing missing", async () => {
+    await storeProfile({ withAddress: false });
+    const result = await prepare();
+    expect([result.kind === "needs_human" && result.reasons, await status()]).toEqual([
+      { no_address: 1 },
       "queued",
     ]);
   });
@@ -215,5 +248,59 @@ describe("prepareOraclePackage", () => {
       { no_apply_page: 1 },
       "queued",
     ]);
+  });
+});
+
+describe("routing an Oracle job (NS-391 slice 4b)", () => {
+  it("leaves an Oracle posting to its own producer, recording nothing", async () => {
+    await storeProfile();
+    expect([
+      await preparePackage(db, { candidateId, applicationId }),
+      await status(),
+      await storedPackage(),
+    ]).toEqual([{ kind: "oracle" }, "queued", undefined]);
+  });
+
+  it("files an Oracle job's package through the one package step, opening nothing", async () => {
+    await storeProfile();
+    const result = await prepareApplication(db, { candidateId, applicationId });
+    expect([result.kind, await status(), (await storedPackage())?.oracle?.tenantKey]).toEqual([
+      "filed",
+      "awaiting_approval",
+      "oracle:acme",
+    ]);
+  });
+
+  it("stops an Oracle job for Paul through the one package step when his contact is missing", async () => {
+    const result = await prepareApplication(db, { candidateId, applicationId });
+    expect(result.kind === "needs_human" && result.reasons).toEqual({
+      no_contact: 1,
+      no_address: 1,
+      no_resume_file: 1,
+    });
+  });
+});
+
+describe("oracleQuestionRule (NS-391 slice 4b)", () => {
+  it("reads Paul's settings and the job's company from storage for the run", async () => {
+    await storeProfile();
+    const keyFor = await oracleQuestionRule(db)({ candidateId, applicationId });
+    expect([
+      keyFor("Will you now or in the future require visa sponsorship?"),
+      keyFor("Have you previously been employed by Example Corp?"),
+      keyFor("Have you previously been employed by Initech?"),
+    ]).toEqual([
+      { source: "setting", field: "needs_sponsorship", qualifier: null },
+      { source: "setting", field: "previously_employed", qualifier: "Example Corp" },
+      null,
+    ]);
+  });
+
+  it("answers nothing for an application it can't read", async () => {
+    const keyFor = await oracleQuestionRule(db)({
+      candidateId,
+      applicationId: "00000000-0000-4000-8000-000000000000",
+    });
+    expect(keyFor("Will you now or in the future require visa sponsorship?")).toBeNull();
   });
 });

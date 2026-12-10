@@ -39,6 +39,14 @@ export {
   readGreenhouseForm,
   readGreenhouseFormResult,
 } from "./ats/greenhouse-form.js";
+// Descriptions read again for jobs saved without one (#794 item 30's backfill).
+export {
+  BACKFILL_PER_PASS,
+  type BackfillPorts,
+  type BackfillStep,
+  backfillDescriptions,
+  detailOf,
+} from "./boards/backfill.js";
 // `jobs watch add`'s own board check (NS-115), for "Companies to watch" (NS-298 slice 3).
 export { type BoardTarget, detectBoard } from "./boards/detect.js";
 export { boardsIn } from "./boards/discover.js";
@@ -51,6 +59,17 @@ export {
   seedBoards,
 } from "./boards/seed.js";
 export { findDuplicate, type Match, nameKey, SIMILARITY, similarity } from "./dedupe.js";
+// Drafts read again with the job-extract route (NS-374 item 32).
+export {
+  completeDrafts,
+  DRAFTS_PER_PASS,
+  type DraftPorts,
+  type DraftStep,
+  isDuplicateDraft,
+  MAX_DRAFT_EXTRACTS_PER_DAY,
+  NAME_MAX,
+  plainName,
+} from "./drafts.js";
 // Duplicate suggestions from job embeddings (NS-129 slice 2): they never merge a job.
 export { MAX_SUGGESTIONS_PER_JOB, type SuggestResult, suggestDuplicates } from "./dupes.js";
 // One embedding pass and the setting in effect (NS-129 slice 3, NS-319 slice 5); since NS-355 the

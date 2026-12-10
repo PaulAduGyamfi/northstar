@@ -27,6 +27,11 @@ export type JobFormQuestion = {
   // The question it belongs to: fields with the same group are alternatives (a resume's file
   // and its paste-in text).
   group: number;
+  // A page the general filler read (ats `generic`, NS-374 item 10): the reader's own kind and the
+  // field's length limit, so the page can be mapped again. Absent on an ATS's form, which hashes
+  // as before.
+  genericKind?: string;
+  maxLength?: number | null;
 };
 
 export const jobForm = pgTable(

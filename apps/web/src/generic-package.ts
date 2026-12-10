@@ -11,6 +11,22 @@ const Fill = z.discriminatedUnion("from", [
     field: z.enum(["firstName", "lastName", "fullName", "email", "phone"]),
   }),
   z.object({ from: z.literal("resume") }),
+  // NS-390: the cover letter, shown by "Show the cover letter" on the card.
+  z.object({ from: z.literal("cover_letter") }),
+  // A part of Paul's address (NS-391 slice 4b), named only. The parts are `POSTAL_ADDRESS_FIELDS`
+  // (packages/domain), as the API's own schema lists them; the web app doesn't import domain.
+  z.object({
+    from: z.literal("address"),
+    field: z.enum([
+      "country",
+      "addressLine1",
+      "addressLine2",
+      "city",
+      "region",
+      "postalCode",
+      "county",
+    ]),
+  }),
   z.object({ from: z.literal("value"), value: z.string() }),
 ]);
 export type GenericFillView = z.infer<typeof Fill>;
@@ -20,6 +36,8 @@ export const GenericPackageBody = z.object({
   account: z.enum(["create", "sign_in"]).nullable(),
   fields: z.array(z.object({ label: z.string().nullable(), required: z.boolean(), fill: Fill })),
   laterPages: z.array(z.object({ fill: Fill, maxUses: z.number() })),
+  // An Oracle site's e-signature (NS-391 slice 4b), shown so Paul approves it knowingly.
+  oracle: z.object({ signature: z.string().nullable() }).nullable(),
 });
 export type GenericPackageBody = z.infer<typeof GenericPackageBody>;
 
@@ -31,18 +49,33 @@ const CONTACT_WORDS: Record<"firstName" | "lastName" | "fullName" | "email" | "p
   phone: "your phone number",
 };
 
+// A part of Paul's address in words (NS-391 slice 4b): named, as a contact detail is.
+const ADDRESS_WORDS: Record<Extract<GenericFillView, { from: "address" }>["field"], string> = {
+  country: "your country",
+  addressLine1: "your street address",
+  addressLine2: "the second line of your street address",
+  city: "your city",
+  region: "your state",
+  postalCode: "your ZIP code",
+  county: "your county",
+};
+
 // What fills a field, in words.
 export function fillWords(fill: GenericFillView): string {
   if (fill.from === "contact") return CONTACT_WORDS[fill.field];
   if (fill.from === "resume") return "your resume";
+  if (fill.from === "cover_letter") return "your cover letter";
+  if (fill.from === "address") return ADDRESS_WORDS[fill.field];
   return fill.value;
 }
 
 // The site and any account step, which the card shows without a click (ADR-0034 item 5): the
-// site's own host on its own line, whole, and what approving means for it.
+// site's own host on its own line, whole, and what approving means for it. An Oracle site's
+// e-signature too (NS-391 slice 4c): approving signs with Paul's name, so he reads it before.
 export function siteLines(site: {
   host: string | null;
   account: "create" | "sign_in" | null;
+  oracle?: GenericPackageBody["oracle"] | undefined;
 }): string[] {
   // A site Northstar can't show is never approved here (the API refuses it).
   if (site.host === null) {
@@ -65,6 +98,7 @@ export function siteLines(site: {
   } else if (site.account === "sign_in") {
     lines.push("Northstar will also sign in to the account it made for you on this site.");
   }
+  lines.push(...signatureLines(site.oracle ?? null));
   return lines;
 }
 
@@ -85,6 +119,31 @@ export function genericLines(body: GenericPackageBody): string[] {
       lines.push(`${fillWords(v.fill)} (${times})`);
     }
   }
+  return lines;
+}
+
+// An Oracle site's e-signature in words (NS-391 slice 4b, Paul's decision 2 on #817): the last
+// page asks for a typed name that signs the company's statement, and approving lets Northstar type
+// it. His name is shown as the Gate made it, as text only. With no name to give whole, the run
+// stops before that page and leaves it to him.
+export function signatureLines(oracle: GenericPackageBody["oracle"]): string[] {
+  if (oracle === null) return [];
+  const lines = ["The last page asks you to sign the company's statement with your name."];
+  lines.push(
+    oracle.signature === null
+      ? "Northstar stops before that page, so you sign it yourself."
+      : `Approving lets Northstar sign it as: ${oracle.signature}`,
+  );
+  // What else the run fills from what he approved (NS-391 slice 4c): his preferred name from the
+  // signature, the phone's country code, and the details he saved on this site before, which pass
+  // unchanged. No Oracle confirmation page is recorded yet, so a pressed Submit always ends as a
+  // check for Paul: he is told before he approves.
+  if (oracle.signature !== null) lines.push("It also gives that name as your preferred name.");
+  lines.push(
+    "It picks your phone's country code from your phone number or your country.",
+    "Anything you saved on this site before goes with it, unchanged.",
+    "After it sends the form, Northstar asks you to check on the site that it went through.",
+  );
   return lines;
 }
 

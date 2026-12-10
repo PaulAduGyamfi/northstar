@@ -12,6 +12,8 @@ export * from "./answer-quote.js";
 export * from "./application-status.js";
 export * from "./apply-package.js";
 export * from "./approval.js";
+// How an answer for one application names its question (NS-374 item 10).
+export { askedAs } from "./asked-as.js";
 export * from "./autonomy-presets.js";
 export * from "./breaker.js";
 export * from "./by-hand-site.js";
@@ -22,6 +24,7 @@ export * from "./consent.js";
 export * from "./domain-event.js";
 export * from "./feature-settings.js";
 export * from "./feed.js";
+export * from "./file-labels.js";
 export * from "./follow-up.js";
 export * from "./generic-package.js";
 export * from "./google-reads-client.js";

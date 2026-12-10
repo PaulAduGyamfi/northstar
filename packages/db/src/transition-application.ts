@@ -10,6 +10,7 @@ import {
   type InvalidEvent,
   isApplicationStatus,
   type MailKind,
+  mayApplyByHand,
   nextStatus,
   ok,
   parseDomainEvent,
@@ -61,7 +62,10 @@ export type TransitionReasonCode =
   | "account_ready"
   // NS-393 slice 2: Paul applied himself on a site Northstar never opens (the only queued →
   // submitted).
-  | "applied_by_hand";
+  | "applied_by_hand"
+  // NS-374 finding 4: a crashed round resumed with changed inputs and was never filed (the only
+  // package_ready → queued).
+  | "inputs_changed";
 
 export type StaleStatus = {
   kind: "StaleStatus";
@@ -79,6 +83,9 @@ export type NotAccountReady = { kind: "NotAccountReady" };
 // queued → submitted other than Paul's "I applied" on a by-hand stop (NS-393): nothing else may
 // skip the Gate and the Apply Gateway to reach submitted.
 export type NotAppliedByHand = { kind: "NotAppliedByHand" };
+// package_ready → queued other than the package step's own requeue of a round it never filed
+// (NS-374 finding 4): a filed round's request would be left waiting with no run behind it.
+export type NotRequeueable = { kind: "NotRequeueable" };
 
 export type TransitionError =
   | IllegalTransition
@@ -88,7 +95,8 @@ export type TransitionError =
   | IdempotencyKeyReused
   | MissingSubmittedVia
   | NotAccountReady
-  | NotAppliedByHand;
+  | NotAppliedByHand
+  | NotRequeueable;
 
 export type TransitionResult = StoredEvent & { replayed: boolean };
 
@@ -160,6 +168,13 @@ async function transition(
     return err({ kind: "NotAppliedByHand" });
   }
 
+  // package_ready → queued is the package step's own requeue of a round whose inputs changed
+  // after a crash (NS-374 finding 4): by `system`, with its reason code. The round is checked below.
+  const unfiled = input.from === "package_ready" && input.to === "queued";
+  if (unfiled && !(input.actor === "system" && input.reasonCode === "inputs_changed")) {
+    return err({ kind: "NotRequeueable" });
+  }
+
   // 2. Build and check the event before the transaction starts, so a bad one writes nothing.
   const spanContext = span.spanContext();
   const aggregate = `application:${input.applicationId}`;
@@ -203,10 +218,17 @@ async function transition(
           throw new Rollback({ kind: "NotAccountReady" });
       }
       // 3c. queued → submitted only while the application's newest status move or package stop
-      //     is the package step's `apply_by_hand` stop (NS-393), checked in the move's own
+      //     is the package step's `apply_by_hand` stop (NS-393) or a question stop (#794), checked in the move's own
       //     transaction: a queued application Northstar is still preparing never skips the Gate.
       if (byHand && !(await stoppedForHand(tx, input))) {
         throw new Rollback({ kind: "NotAppliedByHand" });
+      }
+
+      // 3d. package_ready → queued only for the round its key names, the application's newest,
+      //     with no Gate request filed for its package, checked here so a filed request is never
+      //     left waiting with no run behind it.
+      if (unfiled && !(await unfiledNewestRound(tx, input))) {
+        throw new Rollback({ kind: "NotRequeueable" });
       }
 
       // 4. Conditional update: only succeeds if the status is still `from`, so of two racing
@@ -261,8 +283,42 @@ async function accountReadyHandoff(tx: Tx, input: TransitionInput): Promise<bool
   return result.rows.length > 0;
 }
 
+// The round a requeue's key names (`application:<id>:package:<packageId>:requeued`) is this
+// application's newest (its round-opening move is the newest, readPackageRounds' rule), and the
+// Gate holds no request for its package's subject (packageSubject). A stored package is filed in
+// the request's own transaction, so no request means no package either.
+const UNFILED_KEY = /^application:([0-9a-f-]{36}):package:([0-9a-f-]{36}):requeued$/;
+async function unfiledNewestRound(tx: Tx, input: TransitionInput): Promise<boolean> {
+  const key = UNFILED_KEY.exec(input.idempotencyKey);
+  if (!key || key[1] !== input.applicationId) return false;
+  // The application's row lock, the one the Gate's package filing takes first
+  // (`refuseRequeuedRound`): a filing and a requeue of one round never both pass their checks.
+  await tx.execute(sql`
+    select 1 from application
+    where id = ${input.applicationId} and candidate_id = ${input.candidateId}
+    for update
+  `);
+  const prefix = `application:${input.applicationId}:package:`;
+  const newest = (await tx.execute(sql`
+    select idempotency_key as key from domain_event
+    where candidate_id = ${input.candidateId}
+      and aggregate = ${`application:${input.applicationId}`}
+      and idempotency_key ~ ${`^${prefix}[0-9a-f-]{36}:package_ready$`}
+    order by position desc limit 1
+  `)) as unknown as { rows: { key: string }[] };
+  if (newest.rows[0]?.key !== `${prefix}${key[2]}:package_ready`) return false;
+  const filed = (await tx.execute(sql`
+    select 1 as yes from approval_request
+    where candidate_id = ${input.candidateId}
+      and subject = ${`application_package:${key[2]}`}
+    limit 1
+  `)) as unknown as { rows: unknown[] };
+  return filed.rows.length === 0;
+}
+
 // Whether the application's newest status move or package stop is a `package.needs_human` whose
-// reasons name `apply_by_hand` (the progress reader's rule, readApplicationProgress).
+// reasons name `apply_by_hand` or (2026-12-10 pass, #794) a question Northstar can't fix with what is stored
+// now (`mayApplyByHand`; the progress reader's rule, readApplicationProgress).
 // It takes no row lock: a pipeline run that moves the application meanwhile changes its status,
 // and step 4's conditional update (`status = 'queued'`) then refuses the move as StaleStatus.
 async function stoppedForHand(tx: Tx, input: TransitionInput): Promise<boolean> {
@@ -276,7 +332,12 @@ async function stoppedForHand(tx: Tx, input: TransitionInput): Promise<boolean> 
   const [newest] = result.rows;
   if (newest?.type !== "package.needs_human") return false;
   const reasons = (newest.payload as { reasons?: unknown } | null)?.reasons;
-  return typeof reasons === "object" && reasons !== null && Object.hasOwn(reasons, "apply_by_hand");
+  // A by-hand site's stop, or a form question Northstar can't fix now (2026-12-10 pass, #794).
+  return (
+    typeof reasons === "object" &&
+    reasons !== null &&
+    mayApplyByHand(reasons as Record<string, unknown>)
+  );
 }
 
 // The stored event for this idempotency key, if the same move already happened.
@@ -324,4 +385,28 @@ async function whyNotMoved(tx: Tx, input: TransitionInput): Promise<NotFound | S
     expected: input.from,
     actual: row.status,
   };
+}
+
+// A package round that `preparePackage` sent back to `queued` (NS-374 finding 4) never files: a
+// run still holding that round (an attempt past its timeout, an older day's run) would otherwise
+// file it beside the fresh round. Called first in the Gate's package filing transactions, under
+// the application's row lock, which the requeue's check takes too, so the two serialise.
+export async function refuseRequeuedRound(
+  tx: Tx,
+  candidateId: string,
+  applicationId: string,
+  packageId: string,
+): Promise<boolean> {
+  await tx.execute(sql`
+    select 1 from application
+    where id = ${applicationId} and candidate_id = ${candidateId}
+    for update
+  `);
+  const requeued = (await tx.execute(sql`
+    select 1 as yes from domain_event
+    where candidate_id = ${candidateId}
+      and idempotency_key = ${`application:${applicationId}:package:${packageId}:requeued`}
+    limit 1
+  `)) as unknown as { rows: unknown[] };
+  return requeued.rows.length > 0;
 }

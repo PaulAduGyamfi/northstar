@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ContactDetails, PackageFile } from "./apply-package.js";
 import { canonicalJson } from "./canonical-json.js";
 import { PackageAccount } from "./package-account.js";
+import { POSTAL_ADDRESS_FIELDS } from "./postal-address.js";
 import { CANONICAL_QUESTIONS, FACTUAL_FIELDS, KNOWN_WORDING_FIELDS } from "./question-canon.js";
 import { err, ok, type Result } from "./result.js";
 
@@ -138,7 +139,17 @@ export const ValueKey = z.discriminatedUnion("source", [
     })
     .strict(),
   z.object({ source: z.literal("answer"), code: z.enum(CANON_CODES) }).strict(),
-  z.object({ source: z.literal("file"), file: z.literal("resume") }).strict(),
+  // The tailored resume, or (NS-390) the cover letter the package names: each a stored PDF by its
+  // SHA-256, never a value.
+  z.object({ source: z.literal("file"), file: z.enum(["resume", "cover_letter"]) }).strict(),
+  // One part of Paul's stored postal address (NS-391 slice 4b, his decision 5 on #817): only an
+  // Oracle site's package carries one, since its form requires the address and no other path's
+  // mapper reads one. The Gate resolves it from `profile_address`.
+  z.object({ source: z.literal("address"), field: z.enum(POSTAL_ADDRESS_FIELDS) }).strict(),
+  // Paul's approved answer to this application's own question in this very field (NS-374 item
+  // 10): the field is the mapped field's own locator, so the key holds nothing else. Only on the
+  // first page, on a free-text field; the Gate reads the answer again from storage.
+  z.object({ source: z.literal("this_application") }).strict(),
 ]);
 export type ValueKey = z.infer<typeof ValueKey>;
 
@@ -187,11 +198,13 @@ export const LATER_PAGE_PLAIN_FIELDS = [
 ] as const satisfies readonly (typeof FACTUAL_FIELDS)[number][];
 
 // Whether a later-page key needs Paul's tick (ADR-0034 item 6): a banked answer, or any setting but
-// a plain, unkeyed one. Contact and file keys need none: item 6 names only APPLY-012 and answer
-// keys, so the Gate accepts them on purpose (they go only to the host Paul approved). The producer
+// a plain, unkeyed one. Contact, file and (NS-391) address keys need none: item 6 names only
+// APPLY-012 and answer keys, so the Gate accepts them on purpose (they go only to the host Paul
+// approved). The producer
 // lists none of them anyway. The Gate refuses a key that needs a tick until ticking exists (slice 3).
 export function laterValueNeedsTick(key: ValueKey): boolean {
-  if (key.source === "answer") return true;
+  // An answer for one field of one form: never a later page's (the Gate refuses it there anyway).
+  if (key.source === "answer" || key.source === "this_application") return true;
   if (key.source !== "setting") return false;
   return (
     key.qualifier !== null || !(LATER_PAGE_PLAIN_FIELDS as readonly string[]).includes(key.field)
@@ -210,6 +223,10 @@ export function valueKeyId(key: ValueKey): string {
       return `setting:${key.field}:${key.qualifier ?? ""}`;
     case "answer":
       return `answer:${key.code}`;
+    case "address":
+      return `address:${key.field}`;
+    case "this_application":
+      return "this_application";
   }
 }
 
@@ -255,6 +272,14 @@ export function mapProblems(page: GenericFormPage, fields: readonly MappedField[
     } else if (mapped.optionIndex !== null) {
       problems.push(`option_on_free_text:${field.locator}`);
     }
+    // An answer to the field's own question goes only into a text box (NS-374 item 10).
+    if (
+      mapped.key.source === "this_application" &&
+      field.kind !== "text" &&
+      field.kind !== "textarea"
+    ) {
+      problems.push(`own_answer_kind:${field.locator}`);
+    }
     // A value longer than the field allows stops; it is never cut (ANS-003).
     if (field.maxLength !== null && mapped.value.length > field.maxLength) {
       problems.push(`too_long:${field.locator}`);
@@ -268,7 +293,8 @@ export function mapProblems(page: GenericFormPage, fields: readonly MappedField[
 // email all have their own fields. Anything else is never filed (NS-316 slice 8b review): a page's
 // one "Email address" box must not take Paul's address under an application's name.
 export function isApplicationShaped(fields: readonly MappedField[]): boolean {
-  if (fields.some((f) => f.key.source === "file")) return true;
+  // The resume only: a cover letter box alone is no application (NS-390).
+  if (fields.some((f) => f.key.source === "file" && f.key.file === "resume")) return true;
   const contact = new Set(fields.flatMap((f) => (f.key.source === "contact" ? [f.key.field] : [])));
   // A full name never counts here (NS-401 review): "Name" and "Email" is a newsletter's or a
   // contact form's whole shape. Ashby's page counts by its resume box.
@@ -391,8 +417,12 @@ export const GenericApplicationPackage = z
     ats: z.literal("generic"),
     applyUrl: z.url({ protocol: /^https$/ }),
     contact: ContactDetails,
-    // The tailored PDF, by its SHA-256: the only file a generic form is ever given (item 4).
+    // The tailored PDF, by its SHA-256 (item 4).
     resume: PackageFile,
+    // Paul's cover letter, or the one Northstar drafted for this application (NS-390, ADR-0049
+    // amending item 4), by its SHA-256: present exactly when a first-page field takes it, so a package without one hashes as
+    // it always did. The only other file a generic form is ever given.
+    coverLetter: PackageFile.optional(),
     // The first page as read before approval, in full, and its map: so the hash covers every label
     // and option Paul sees, and the map is checked against the page itself.
     firstPage: z
@@ -426,6 +456,22 @@ export const GenericApplicationPackage = z
   })
   .strict()
   .superRefine((pkg, ctx) => {
+    // The cover letter is named exactly when a first-page field takes it, and never on a later
+    // page: Paul approves it with the page he sees (NS-390).
+    const letterFields = pkg.firstPage.fields.filter(
+      (f) => f.key.source === "file" && f.key.file === "cover_letter",
+    );
+    // At most one box takes it: two would send the same file twice under one approval.
+    if (letterFields.length > 0 !== (pkg.coverLetter !== undefined) || letterFields.length > 1) {
+      ctx.addIssue({ code: "custom", message: "cover_letter", path: ["coverLetter"] });
+    }
+    const letter = pkg.coverLetter;
+    if (letter !== undefined && letterFields.some((f) => f.value !== letter.fileName)) {
+      ctx.addIssue({ code: "custom", message: "cover_letter", path: ["firstPage", "fields"] });
+    }
+    if (pkg.laterPageValues.some((v) => v.key.source === "file" && v.key.file === "cover_letter")) {
+      ctx.addIssue({ code: "custom", message: "cover_letter", path: ["laterPageValues"] });
+    }
     // An Oracle package's first page is the recorded email step, never an application form by
     // itself: what makes it one is the list of values its sections may take.
     const shaped =

@@ -19,6 +19,8 @@ const EXPECTED_MOVES: ReadonlyArray<readonly [ApplicationStatus, ApplicationStat
   ["queued", "submitted"],
   ["package_ready", "awaiting_approval"],
   ["package_ready", "withdrawn"],
+  // NS-374 finding 4: a crashed round whose inputs changed, never filed (packages/db guards it).
+  ["package_ready", "queued"],
   ["awaiting_approval", "submitting"],
   ["awaiting_approval", "queued"],
   ["awaiting_approval", "withdrawn"],

@@ -15,12 +15,14 @@ import {
   decideMailStatusProposal,
   decideQueuedThread,
   deleteGoogleGrant,
+  dismissDuplicateSuggestion,
   fileTypedAnswer,
   fillDraftJob,
   finishAccountHandoff,
   isSubsystemOn,
   listApplications,
   listConsentRecords,
+  listDuplicateSuggestions,
   listInterviews,
   listJobs,
   listOpenDeadLetters,
@@ -179,7 +181,7 @@ import {
   loadLlmBudget,
   loadLlmConfig,
 } from "@northstar/llm";
-import { draftableForApplication } from "@northstar/pipeline";
+import { draftableForApplication, missingSettingsForApplication } from "@northstar/pipeline";
 import {
   draftStoryOnce,
   draftTheses,
@@ -235,6 +237,7 @@ import { contactEndpoints } from "./contact.js";
 import { coverLetterEndpoints } from "./cover-letter.js";
 import { deadLetterEndpoints } from "./dead-letters.js";
 import { diagnosticEndpoints } from "./diagnostic.js";
+import { duplicateEndpoints } from "./duplicates.js";
 import { employmentFactsEndpoints } from "./employment-facts.js";
 import { featureSettingsEndpoints } from "./feature-settings.js";
 import { CALLBACK_PATH, createPendingConsents, googleConnectEndpoints } from "./google-connect.js";
@@ -549,8 +552,14 @@ try {
         candidateId: await candidateId(),
         applicationId,
       });
-      return qs.map((q) => ({ ...q, kind: narrativeKindOf(q.canonicalId) }));
+      return qs.map((q) => ({
+        ...q,
+        kind: q.thisApplication === true ? "this_application" : narrativeKindOf(q.canonicalId),
+      }));
     },
+    // #794: which "Answers for application forms" answers the form waits on, by key only.
+    settings: async (applicationId) =>
+      missingSettingsForApplication(db, { candidateId: await candidateId(), applicationId }),
     waiting: async (applicationId) => {
       const keys = await readAnswerDraftKeys(db, await candidateId());
       return new Set(
@@ -1136,6 +1145,12 @@ try {
       ...careerDirections,
       ...careerOverlooked,
       ...jobsPage,
+      // Saved jobs that look like the same role, and "Not the same job" (NS-284).
+      ...duplicateEndpoints({
+        list: async () => listDuplicateSuggestions(db, await candidateId()),
+        dismiss: async (suggestionId) =>
+          dismissDuplicateSuggestion(db, { candidateId: await candidateId(), suggestionId }),
+      }),
       ...deadLetters,
       ...interviews,
       ...interviewBrief,

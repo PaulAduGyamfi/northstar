@@ -1,4 +1,5 @@
 import {
+  askedAs,
   CANONICAL_QUESTIONS,
   type ContactDetails,
   type ContactKeyField,
@@ -12,12 +13,15 @@ import {
   genericPackageSha256,
   type InvalidGenericPackage,
   isApplicationShaped,
+  isCoverLetterLabel,
   isDisguisedLabel,
   isKnownWording,
   isLookupBox,
   isNegatedQuestion,
+  isResumeLabel,
   LOOKUP_KEY,
   type MappedField,
+  namesCoverLetter,
   ok,
   type PackageAccount,
   type PackageFile,
@@ -34,7 +38,12 @@ import {
   QUALIFIED_FIELDS,
   type Setting,
 } from "@northstar/profile";
-import type { BankEntry } from "./assemble.js";
+import {
+  type BankEntry,
+  type DraftableQuestion,
+  fieldAnswerId,
+  genericWording,
+} from "./assemble.js";
 
 // The general form filler's map and package (NS-316 slice 8a, ADR-0034 items 3 and 4), as plain
 // code with no model or I/O. A page the generic reader read (its labels and options are the
@@ -54,11 +63,17 @@ export type MapContext = {
   contact: ContactDetails;
   // The tailored PDF the package uploads; its name is the file field's value.
   resume: PackageFile;
+  // Paul's current cover letter, else the one drafted for this application (NS-390): the PDF a
+  // required cover letter upload takes. Absent or null when there is none.
+  coverLetter?: PackageFile | null;
   settings: readonly Setting[];
   // The newest banked answer per canonical question.
   bank: ReadonlyMap<string, BankEntry>;
   // The job's company, for a banked answer's {company} slot.
   company: string | null;
+  // This application's approved answers to its own unmatched questions (NS-374 item 10), by the
+  // field's locator, with the question each was approved for.
+  fieldAnswers?: ReadonlyMap<string, { question: string; text: string }>;
 };
 
 // Why a field has no value. The locator is the employer's own text, kept for the caller to match
@@ -154,11 +169,8 @@ function contactFieldOf(label: string): keyof typeof CONTACT_LABELS | null {
   return fieldOfText(text);
 }
 
-const COVER_LETTER = /\bcover\s+letter\b/;
-// The resume, by its own words; a label that also names a cover letter is not it.
-const RESUME = /(?<![\p{L}\p{N}])(r[eé]sum[eé]|cv|curriculum vitae)(?![\p{L}\p{N}])/u;
-const isResumeLabel = (label: string) =>
-  RESUME.test(plain(label)) && !COVER_LETTER.test(plain(label));
+// Which file an upload asks for (`isResumeLabel`, `isCoverLetterLabel`) lives in packages/domain
+// (NS-390), so the Gate reads a file box's label by the same rule.
 
 const CHOICE_KINDS: ReadonlySet<string> = new Set([
   "select",
@@ -200,7 +212,7 @@ function optionFor(field: GenericField, value: string): number | null {
 // a filler word, the company's whole name or, for a setting, its whole qualifier (NS-277's rule).
 // "Are you authorized to work in a country other than the United States?" or "Will your spouse
 // require visa sponsorship?" matches a factual question but asks something else: never answered.
-function knownWording(
+export function knownWording(
   label: string,
   canonicalId: string,
   company: string,
@@ -216,7 +228,7 @@ function knownWording(
   return isKnownWording(rest, canonical, company);
 }
 
-const isFactualField = (field: string): field is FactualField =>
+export const isFactualField = (field: string): field is FactualField =>
   (FACTUAL_FIELDS as readonly string[]).includes(field);
 
 type Resolved = { ok: true; value: string } | { ok: false; reason: UnmappedReason };
@@ -232,11 +244,25 @@ function resolve(field: GenericField, label: string, key: ValueKey, ctx: MapCont
       return value === null ? { ok: false, reason: "no_value" } : { ok: true, value };
     }
     case "file": {
-      // Only the approved tailored PDF, only into a file field whose label is the resume's.
       if (field.kind !== "file") return { ok: false, reason: "kind_mismatch" };
+      if (key.file === "cover_letter") {
+        // The stored letter, only into a required upload whose label is a cover letter's (NS-390):
+        // an optional one stays empty, as on a Greenhouse form (slice 2b-2).
+        if (!field.required || !isCoverLetterLabel(label))
+          return { ok: false, reason: "not_matched" };
+        const letter = ctx.coverLetter ?? null;
+        return letter === null
+          ? { ok: false, reason: "no_value" }
+          : { ok: true, value: letter.fileName };
+      }
+      // Only the approved tailored PDF, only into a file field whose label is the resume's.
       if (!isResumeLabel(label)) return { ok: false, reason: "not_matched" };
       return { ok: true, value: ctx.resume.fileName };
     }
+    // An address part fills only an Oracle site's sections (NS-391 slice 4b): the general filler
+    // never reads a label as one.
+    case "address":
+      return { ok: false, reason: "not_matched" };
     case "setting": {
       if (!isFreeText(field) && !isChoice(field)) return { ok: false, reason: "kind_mismatch" };
       // Code answers the label from the settings itself; the pick stands only if that answer used
@@ -279,6 +305,22 @@ function resolve(field: GenericField, label: string, key: ValueKey, ctx: MapCont
       if (adapted.status !== "ok") return { ok: false, reason: "no_value" };
       return { ok: true, value: adapted.text };
     }
+    case "this_application": {
+      // Paul's approved answer to this field's own question (NS-374 item 10), only while the form
+      // still asks exactly what he approved it for, and only into a text box.
+      if (!isFreeText(field)) return { ok: false, reason: "kind_mismatch" };
+      const found = ctx.fieldAnswers?.get(field.locator);
+      if (found === undefined) return { ok: false, reason: "no_value" };
+      if (found.question !== askedAs(label)) return { ok: false, reason: "not_matched" };
+      // The same slot filling as a banked answer ({company}), and never cut to fit.
+      const adapted = adaptAnswer(
+        { shortText: found.text, longText: null },
+        { company: ctx.company, maxLength: field.maxLength },
+      );
+      if (adapted.status === "too_long") return { ok: false, reason: "too_long" };
+      if (adapted.status !== "ok") return { ok: false, reason: "no_value" };
+      return { ok: true, value: adapted.text };
+    }
   }
 }
 
@@ -287,7 +329,7 @@ function resolve(field: GenericField, label: string, key: ValueKey, ctx: MapCont
 // take, and a field with no pick all come back unmapped. A pick for a locator not on the page, or
 // a second pick for one, is ignored: the page is the list of fields.
 export function checkFieldMap(
-  page: GenericFormPage,
+  page: Pick<GenericFormPage, "fields">,
   picks: readonly FieldPick[],
   ctx: MapContext,
 ): CheckedMap {
@@ -354,15 +396,28 @@ export function checkFieldMap(
 // Code's own picks for a page: each field's label read by code alone, with no model. A contact
 // label, the resume, a factual question Paul's settings answer, or a narrative question with a
 // banked answer; anything else is no pick. The result still goes through checkFieldMap.
-export function codePicks(page: GenericFormPage, ctx: MapContext): FieldPick[] {
+export function codePicks(page: Pick<GenericFormPage, "fields">, ctx: MapContext): FieldPick[] {
   return page.fields.map((field) => ({ locator: field.locator, key: codeKey(field, ctx) }));
 }
 
 function codeKey(field: GenericField, ctx: MapContext): ValueKey | null {
   const label = field.label;
   if (label === null) return null;
-  if (field.kind === "file")
-    return isResumeLabel(label) ? { source: "file", file: "resume" } : null;
+  if (field.kind === "file") {
+    if (isResumeLabel(label)) return { source: "file", file: "resume" };
+    // A required cover letter upload takes the stored letter when there is one (NS-390).
+    const hasLetter = (ctx.coverLetter ?? null) !== null;
+    return field.required && hasLetter && isCoverLetterLabel(label)
+      ? { source: "file", file: "cover_letter" }
+      : null;
+  }
+  // Paul's approved answer to this very question for this application (NS-374 item 10) comes
+  // first: it was drafted or typed because code's own reading gave the field no value (a label
+  // that matches a question but adds its own ask), so that reading must not shadow it.
+  const own = ctx.fieldAnswers?.get(field.locator);
+  if (isFreeText(field) && own !== undefined && own.question === askedAs(label)) {
+    return { source: "this_application" };
+  }
   const contact = contactFieldOf(label);
   if (contact !== null) return { source: "contact", field: contact };
   const factual = answerFactual(label, ctx.settings);
@@ -380,6 +435,61 @@ function codeKey(field: GenericField, ctx: MapContext): ValueKey | null {
   return null;
 }
 
+// The required free-text questions of a generic page a drafter may draft for (NS-374 item 10),
+// as `draftableQuestions` gives them for a Greenhouse form. A narrative question with no banked
+// answer is asked in the canonical wording, its answer banked for reuse; any other question code
+// can't answer is asked in the employer's own words, for this application only, after them. A
+// negated, disguised or unlabelled field, a choice, a file, an optional field and a value that
+// can't fit are never offered: the general filler gives such fields no value anyway.
+export function genericDraftable(
+  page: Pick<GenericFormPage, "fields">,
+  ctx: MapContext,
+): DraftableQuestion[] {
+  const picks = new Map(codePicks(page, ctx).map((p) => [p.locator, p.key]));
+  const checked = checkFieldMap(
+    page,
+    [...picks].map(([locator, key]) => ({ locator, key })),
+    ctx,
+  );
+  const fields = new Map(page.fields.map((f) => [f.locator, f]));
+  const banked: DraftableQuestion[] = [];
+  const own: DraftableQuestion[] = [];
+  for (const miss of checked.unmapped) {
+    const field = fields.get(miss.locator);
+    const label = field?.label ?? null;
+    if (!miss.required || field === undefined || label === null || !isFreeText(field)) continue;
+    if (isNegatedQuestion(label) || isDisguisedLabel(label)) continue;
+    const key = picks.get(miss.locator) ?? null;
+    if (key?.source === "answer" && miss.reason === "no_value") {
+      const match = matchQuestion(label);
+      const canonical = CANONICAL_QUESTIONS.find((q) => q.id === key.code);
+      if (match.status !== "matched" || canonical === undefined) continue;
+      banked.push({
+        fieldName: field.locator,
+        canonicalId: key.code,
+        confidence: match.confidence,
+        question: genericWording(canonical.text),
+        maxLength: field.maxLength,
+      });
+      continue;
+    }
+    // Code found nothing for it, or a banked answer it can't take (its other words): the
+    // employer's own question. A value that is there but doesn't fit is Paul's to shorten.
+    if (miss.reason !== "no_pick" && miss.reason !== "not_matched") continue;
+    const question = askedAs(label);
+    if (question.length === 0 || /\p{Cc}/u.test(question)) continue;
+    own.push({
+      fieldName: field.locator,
+      canonicalId: fieldAnswerId(field.locator, question),
+      confidence: 0,
+      question,
+      maxLength: field.maxLength,
+      thisApplication: true,
+    });
+  }
+  return [...banked, ...own];
+}
+
 // The needs-you codes for a checked map's required fields with no value, with counts.
 export function needsCodes(page: GenericFormPage, checked: CheckedMap, ctx: MapContext) {
   const fieldsByLocator = new Map(page.fields.map((f) => [f.locator, f]));
@@ -391,8 +501,9 @@ export function needsCodes(page: GenericFormPage, checked: CheckedMap, ctx: MapC
     if (!miss.required) continue;
     const field = fieldsByLocator.get(miss.locator);
     const label = field?.label ?? "";
-    // A cover letter, as a file or a text box: none is drafted yet, so Paul writes it.
-    if (COVER_LETTER.test(plain(label))) {
+    // A cover letter with nothing to fill it: a text box (no letter is ever pasted), or an upload
+    // with no stored letter. Paul writes or adds one.
+    if (namesCoverLetter(label)) {
       add("cover_letter");
     } else if (field?.kind === "file") {
       add("file_upload");
@@ -441,6 +552,11 @@ export function buildGenericPackage(
     applyUrl: input.applyUrl,
     contact: input.contact,
     resume: input.resume,
+    // Named only when a field takes it, so a package with no letter hashes as before (NS-390).
+    ...(input.coverLetter &&
+    checked.fields.some((f) => f.key.source === "file" && f.key.file === "cover_letter")
+      ? { coverLetter: input.coverLetter }
+      : {}),
     firstPage: { page: input.page, fields: checked.fields },
     laterPageValues: [],
     ...(input.account ? { account: input.account } : {}),

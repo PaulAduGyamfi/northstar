@@ -387,11 +387,12 @@ export async function ensureLoops(
   // queue. Each job site's `source:<ats>` switch and breaker hold its postings back.
   await ensurePostingCheck(port, { candidateIds });
   // Gmail and Calendar reads with the stored grant (NS-320 slice 3): only while their client and
-  // the vault key are set; the inbox also needs a Claude key to sort mail. Each pass does nothing
-  // until Paul connects them in Settings.
+  // the vault key are set. Since NS-374 item 38 the inbox runs without a Claude key too: linking,
+  // rule-sorted mail, status moves and nudges go ahead, and model sorting and grading wait for a
+  // key. Each pass does nothing until Paul connects them in Settings.
   if (config.googleReads) {
     await ensureGoogleReads(port, { candidateIds, what: "interviews" });
-    if (config.draftingLlm) await ensureGoogleReads(port, { candidateIds, what: "inbox" });
+    await ensureGoogleReads(port, { candidateIds, what: "inbox" });
   }
   // Interview prep planning (NS-355 slice 2): while the prep settings read. It only plans and
   // files plans with the Gate, from what is stored; it never writes a calendar.
