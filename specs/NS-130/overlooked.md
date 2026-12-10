@@ -1,4 +1,4 @@
-# NS-130 slice 15: strengths your resume doesn't mention yet (DNA-005, detection only)
+# NS-130 slice 15: strengths your resume doesn't show yet (DNA-005, detection only)
 
 Status: in progress (autonomous lane, ADR-0016)
 Issue: #54
@@ -24,7 +24,7 @@ exist yet, and the LinkedIn headline isn't imported, so this slice only finds an
   lines through ports wired in `bin.ts`, and answers `{ strengths: [{ key, label, band, linkedin,
   site }] }`: counts only, never an atom id or line. No report: `{ strengths: [] }`. A dimension
   the rubric no longer names is left out. A failed read answers `503 unavailable`.
-- The Career DNA page adds "Strengths your resume doesn't mention yet", read apart so it fails
+- The Career DNA page adds "Strengths your resume doesn't show yet", read apart so it fails
   alone (`Unreadable`), with a link to Settings → Your resume. Its words are in
   `apps/web/src/career-overlooked.ts`. Nothing shows while there is no report; an empty list says
   the resume already covers them.
@@ -36,12 +36,12 @@ exist yet, and the LinkedIn headline isn't imported, so this slice only finds an
 - "Well-evidenced" means the dimension has a band (low or better), as the report shows it.
 
 ## Acceptance criteria
-- [ ] A LinkedIn line not on the resume counts under the dimension citing it; the same line on the
+- [x] A LinkedIn line not on the resume counts under the dimension citing it; the same line on the
       resume (other case or spacing) doesn't; an unknown id counts nowhere; a `not_enough`
       dimension is left out (profile tests).
-- [ ] 401 without a session; no report gives `[]`; the answer has no id or line; a throwing
+- [x] 401 without a session; no report gives `[]`; the answer has no id or line; a throwing
       reader gives 503 (API tests).
-- [ ] The section words each count, says the resume covers them when empty, and passes the plain
+- [x] The section words each count, says the resume covers them when empty, and passes the plain
       words and readability tests (web tests).
 
 ## Remaining (on #54)

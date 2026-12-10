@@ -63,6 +63,9 @@ export {
   type EvidenceGap,
   evidenceGaps,
   type GapDirection,
+  type OverlookedInput,
+  type OverlookedStrength,
+  overlookedStrengths,
   scoreDimensions,
 } from "./career-dna/index.js";
 // The Career DNA refresh the CLI runs after an import, for the app's resume upload too (NS-306).

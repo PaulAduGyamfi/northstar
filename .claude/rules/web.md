@@ -409,6 +409,9 @@ are CSS variables in `apps/web/app/globals.css`.
   Since slice 14 each "What to build next" row has "Make it a growth track" (never `.primary`),
   which stores only on Paul's click through `POST /growth/tracks/add` and words the answer with
   `addTrackWords`; the API checks the name with the tracks file's own parser.
+  Since slice 15 "Strengths your resume doesn't show yet" (`src/career-overlooked.ts`,
+  `overlookedRow`) comes from `GET /career-dna/overlooked`, read apart so it fails alone: each
+  strength's name and how many LinkedIn and website lines back it, never the lines or their ids.
   Since slice 13 a radar chart (`app/career-dna/dna-chart.tsx`, geometry in
   `src/career-dna-chart.ts`) draws the bands, never points, with the last report as a dashed
   outline; plain SVG in tokens only, each point a link to its `stack-table` row (`rowId`), which is
