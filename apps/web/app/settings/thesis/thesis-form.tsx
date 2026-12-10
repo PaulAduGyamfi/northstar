@@ -5,8 +5,10 @@ import { useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetch";
 import { REACH_FAILED } from "../../../src/plain-words";
 import {
+  draftWords,
   initialPicks,
   MAX_THESIS,
+  type ThesisDraft,
   type ThesisView,
   thesisProblem,
   thesisSaveWords,
@@ -15,16 +17,51 @@ import {
 
 // "Your one-line summary" (NS-324 slice 2c): Paul writes one sentence and ticks the resume lines
 // that back it. It goes only through the API's session endpoint, which checks it with the same
-// rule as `profile thesis set`.
+// rule as `profile thesis set`. Since NS-195 "Draft it for me" asks for drafts that pass that same
+// check; "Use this one" only fills the form, and Paul still saves it himself.
 export function ThesisForm({ view }: { view: ThesisView }) {
   const router = useRouter();
   const [text, setText] = useState(view.current?.text ?? "");
   const [picked, setPicked] = useState<string[]>(() => initialPicks(view));
   const [busy, setBusy] = useState(false);
   const [messages, setMessages] = useState<string[]>([]);
+  const [drafts, setDrafts] = useState<ThesisDraft[]>([]);
+  const [drafting, setDrafting] = useState(false);
+  const [draftMessages, setDraftMessages] = useState<string[]>([]);
 
   const toggle = (id: string, on: boolean) =>
     setPicked(on ? [...picked, id] : picked.filter((p) => p !== id));
+
+  async function draft() {
+    setDrafting(true);
+    setDrafts([]);
+    setDraftMessages([]);
+    try {
+      const res = await apiFetch("/api/profile/thesis/draft", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      });
+      const body: unknown = await res.json().catch(() => null);
+      const answer = draftWords(res.status, body);
+      // Only drafts whose lines are on this page: a draft citing a line Paul can't see couldn't
+      // be saved anyway.
+      setDrafts(
+        answer.drafts.filter((d) => visiblePicks(view, d.atomIds).length === d.atomIds.length),
+      );
+      setDraftMessages(answer.messages);
+    } catch (error) {
+      setDraftMessages([isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED]);
+    } finally {
+      setDrafting(false);
+    }
+  }
+
+  function use(d: ThesisDraft) {
+    setText(d.text);
+    setPicked([...d.atomIds]);
+    setMessages([]);
+  }
 
   async function save() {
     const lines = visiblePicks(view, picked);
@@ -60,6 +97,24 @@ export function ThesisForm({ view }: { view: ThesisView }) {
         void save();
       }}
     >
+      <section aria-label="Drafts">
+        <button type="button" onClick={() => void draft()} disabled={drafting || busy}>
+          {drafting ? "Drafting…" : "Draft it for me"}
+        </button>
+        <div role="status" aria-live="polite">
+          {draftMessages.map((m) => (
+            <p key={m}>{m}</p>
+          ))}
+        </div>
+        {drafts.map((d) => (
+          <div key={d.text}>
+            <p>{d.text}</p>
+            <button type="button" onClick={() => use(d)}>
+              Use this one
+            </button>
+          </div>
+        ))}
+      </section>
       <label htmlFor="thesis-text">Your summary, in one sentence</label>
       <textarea
         id="thesis-text"

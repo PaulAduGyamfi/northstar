@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  DRAFT_NOTE,
+  draftWords,
   initialPicks,
   type ThesisView,
   thesisProblem,
@@ -79,5 +81,44 @@ describe("initialPicks and visiblePicks", () => {
 
   it("sends only lines on the page, each once", () => {
     expect(visiblePicks(view, ["old-1", "new-1", "new-1"])).toEqual(["new-1"]);
+  });
+});
+
+describe("draftWords (NS-195)", () => {
+  const draft = { text: "Backend engineer who cut latency by 80%.", atomIds: ["a"] };
+
+  it("shows each draft with a note to read it first", () => {
+    expect(draftWords(200, { status: "drafted", theses: [draft], dropped: 1 })).toEqual({
+      drafts: [draft],
+      messages: [DRAFT_NOTE],
+    });
+  });
+
+  it("says to write your own when no draft passed the check", () => {
+    expect([
+      draftWords(200, { status: "drafted", theses: [], dropped: 3 }).messages,
+      draftWords(200, { status: "failed" }).messages,
+    ]).toEqual([
+      ["No draft passed the check this time. Write your own."],
+      ["No draft passed the check this time. Write your own."],
+    ]);
+  });
+
+  it("words the other answers in plain words, with no drafts", () => {
+    expect([
+      draftWords(200, { status: "none" }),
+      draftWords(409, { error: "busy" }),
+      draftWords(503, { error: "paused" }),
+      draftWords(503, { error: "unavailable" }),
+      draftWords(401, {}),
+      draftWords(200, { status: "drafted", theses: "not a list" }),
+    ]).toEqual([
+      { drafts: [], messages: ["Add your resume first."] },
+      { drafts: [], messages: ["A draft is already on its way."] },
+      { drafts: [], messages: ["Drafting is paused right now. Check Status, or write your own."] },
+      { drafts: [], messages: ["Northstar couldn't draft this right now. Try again in a minute."] },
+      { drafts: [], messages: ["You've been signed out. Sign in again."] },
+      { drafts: [], messages: ["Northstar couldn't draft this right now. Try again in a minute."] },
+    ]);
   });
 });

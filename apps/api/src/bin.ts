@@ -178,6 +178,7 @@ import {
 import { draftableForApplication } from "@northstar/pipeline";
 import {
   draftStoryOnce,
+  draftTheses,
   importResume,
   narrativeKindOf,
   profileExtractRoute,
@@ -822,6 +823,9 @@ try {
     current: async () => readCurrentThesis(db, await candidateId()),
     save: async (text, atomIds) =>
       saveApprovedThesis(db, { candidateId: await candidateId(), text, atomIds }),
+    // On since NS-195 (Paul: "Turn them all on by default"), through the same gateway as capture,
+    // so the agent:positioning-thesis switch, the anthropic breaker and the spend cap apply.
+    draft: (profile, asOf) => draftTheses({ gateway: lazyGateway, enabled: true }, profile, asOf),
   });
   // The official employment record in the app (NS-324 slice 2b): the command's own parser, the
   // same write path as `profile facts set`.
