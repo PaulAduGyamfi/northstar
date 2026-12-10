@@ -223,7 +223,14 @@ export async function seedCandidate(db: Db, boards: string[] = ["globex"]): Prom
 }
 
 // The loop's steps as the worker binds them, over the fake ATS and Temporal.
-export function loop(db: Db, candidateId: CandidateId, ats: ReturnType<typeof fakeAts>) {
+export function loop(
+  db: Db,
+  candidateId: CandidateId,
+  ats: ReturnType<typeof fakeAts>,
+  // Slice 2: a real browser for the submit (the stub ATS's pages, `ats-pages.ts`). Without it the
+  // launchers refuse.
+  browser?: { chromiumPath: string; launch: typeof launchFormDriver },
+) {
   const temporal = fakeTemporal();
   const poll = createBoardPollActivities(
     boardPollPorts(
@@ -240,6 +247,7 @@ export function loop(db: Db, candidateId: CandidateId, ats: ReturnType<typeof fa
   const launches: string[] = [];
   const launch: typeof launchFormDriver = async (options) => {
     launches.push(options.hosts.join(","));
+    if (browser) return browser.launch(options);
     throw new Error(
       "no browser in this test: the submission should have stopped before opening one",
     );
@@ -254,7 +262,11 @@ export function loop(db: Db, candidateId: CandidateId, ats: ReturnType<typeof fa
   // The pipeline and board poll steps above use the fake ATS instead.
   const activities = workerActivities(
     db,
-    { chromiumPath: "/nonexistent/chromium", applyLimits: loadApplyLimits({}), push: null },
+    {
+      chromiumPath: browser?.chromiumPath ?? "/nonexistent/chromium",
+      applyLimits: loadApplyLimits({}),
+      push: null,
+    },
     launch,
     () => {},
     () => temporal.port,
@@ -369,6 +381,8 @@ export function loop(db: Db, candidateId: CandidateId, ats: ReturnType<typeof fa
     applicationOf,
     approve,
     relay: () => activities.pipeline.relayPackageDecisions({ candidateId }),
+    // The stale-claim sweep's pass, as its workflow runs it every 5 minutes.
+    sweep: () => activities.pipeline.sweepStaleClaims({ candidateId }),
     submit,
     launches,
   };
