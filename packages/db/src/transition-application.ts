@@ -290,6 +290,13 @@ const UNFILED_KEY = /^application:([0-9a-f-]{36}):package:([0-9a-f-]{36}):requeu
 async function unfiledNewestRound(tx: Tx, input: TransitionInput): Promise<boolean> {
   const key = UNFILED_KEY.exec(input.idempotencyKey);
   if (!key || key[1] !== input.applicationId) return false;
+  // The application's row lock, the one the Gate's package filing takes first
+  // (`refuseRequeuedRound`): a filing and a requeue of one round never both pass their checks.
+  await tx.execute(sql`
+    select 1 from application
+    where id = ${input.applicationId} and candidate_id = ${input.candidateId}
+    for update
+  `);
   const prefix = `application:${input.applicationId}:package:`;
   const newest = (await tx.execute(sql`
     select idempotency_key as key from domain_event
@@ -371,4 +378,28 @@ async function whyNotMoved(tx: Tx, input: TransitionInput): Promise<NotFound | S
     expected: input.from,
     actual: row.status,
   };
+}
+
+// A package round that `preparePackage` sent back to `queued` (NS-374 finding 4) never files: a
+// run still holding that round (an attempt past its timeout, an older day's run) would otherwise
+// file it beside the fresh round. Called first in the Gate's package filing transactions, under
+// the application's row lock, which the requeue's check takes too, so the two serialise.
+export async function refuseRequeuedRound(
+  tx: Tx,
+  candidateId: string,
+  applicationId: string,
+  packageId: string,
+): Promise<boolean> {
+  await tx.execute(sql`
+    select 1 from application
+    where id = ${applicationId} and candidate_id = ${candidateId}
+    for update
+  `);
+  const requeued = (await tx.execute(sql`
+    select 1 as yes from domain_event
+    where candidate_id = ${candidateId}
+      and idempotency_key = ${`application:${applicationId}:package:${packageId}:requeued`}
+    limit 1
+  `)) as unknown as { rows: unknown[] };
+  return requeued.rows.length > 0;
 }

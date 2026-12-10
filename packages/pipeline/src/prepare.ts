@@ -74,7 +74,13 @@ export type PrepareResult =
   // A crashed round whose inputs changed since had already filed its package (NS-374 finding 4):
   // the application moved on to awaiting_approval with that round's stored package, and its
   // waiting request is the one Paul decides. Nothing new was filed.
-  | { kind: "resumed"; packageId: string; packageSha256: string }
+  // A crashed round's own stored package, of whichever kind was filed (the round's, not this run's).
+  | {
+      kind: "resumed";
+      packageId: string;
+      packageSha256: string;
+      packageKind: "deterministic" | "generic";
+    }
   // The Gate refused the request, or a status move was refused: the error's kind only. The caller
   // (the worker, #230) turns these into a dead letter, so they are never silently dropped.
   | { kind: "file_refused" | "move_refused"; reason: string };
@@ -329,7 +335,12 @@ export async function fileRound(
     if (state?.packageSha256) {
       const onward = await moveFor(stuck)("package_ready", "awaiting_approval");
       if (!onward.ok) return { kind: "move_refused", reason: onward.error.kind };
-      return { kind: "resumed", packageId: stuck, packageSha256: state.packageSha256 };
+      return {
+        kind: "resumed",
+        packageId: stuck,
+        packageSha256: state.packageSha256,
+        packageKind: state.packageKind === "generic" ? "generic" : "deterministic",
+      };
     }
     const requeued = await transitionApplication(db, {
       candidateId: input.candidateId,

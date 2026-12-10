@@ -276,9 +276,10 @@ describe("prepareGenericPackage", () => {
     const again = await prepare(reader({ kind: "form", page: fewer }).read);
     expect([
       again.kind,
+      again.kind === "resumed" ? again.packageKind : null,
       await status(),
       (await listPendingApprovals(db, candidateId)).length,
-    ]).toEqual(["resumed", "awaiting_approval", 1]);
+    ]).toEqual(["resumed", "generic", "awaiting_approval", 1]);
   });
 
   it("opens no page until the package could be built from what Paul stored", async () => {

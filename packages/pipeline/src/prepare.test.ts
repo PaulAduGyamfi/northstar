@@ -15,6 +15,7 @@ import {
   readPackageInputs,
   readPipelineState,
   requestApproval,
+  requestPackageApproval,
   requeueKey,
   requeueTurnedDown,
   saveApprovedAnswer,
@@ -214,6 +215,42 @@ async function crashBeforeFiling(): Promise<void> {
   if ((await listPendingApprovals(db, candidateId)).length !== 0) throw new Error("it filed");
 }
 
+// A database handle that records each package given to an `application_package` insert, inside
+// any transaction, and otherwise behaves as `inner`.
+function recording(inner: Db, sink: unknown[]): Db {
+  const table = applicationPackageSchema.applicationPackage;
+  return new Proxy(inner, {
+    get(target, prop) {
+      if (prop === "transaction") {
+        return (run: (tx: Db) => Promise<unknown>, config?: unknown) =>
+          (
+            target.transaction as (r: (tx: Db) => Promise<unknown>, c?: unknown) => Promise<unknown>
+          )((tx) => run(recording(tx, sink)), config);
+      }
+      if (prop === "insert") {
+        return (into: unknown) => {
+          const builder = (target.insert as (t: unknown) => object)(into);
+          if (into !== table) return builder;
+          return new Proxy(builder, {
+            get(b, key) {
+              const value = Reflect.get(b, key, b) as unknown;
+              if (key === "values" && typeof value === "function") {
+                return (row: { package: unknown }) => {
+                  sink.push(row.package);
+                  return (value as (r: unknown) => unknown).call(b, row);
+                };
+              }
+              return typeof value === "function" ? value.bind(b) : value;
+            },
+          });
+        };
+      }
+      const value = Reflect.get(target, prop, target) as unknown;
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
 // The reason codes of the application's package_ready → queued moves, oldest first.
 async function requeueReasons(): Promise<unknown[]> {
   return (await readEventsAfter(db, candidateId, 0n, 500))
@@ -357,6 +394,37 @@ describe("preparePackage", () => {
       result.kind === "filed" && pending[0]?.subject === `application_package:${result.packageId}`,
       await requeueReasons(),
     ]).toEqual(["filed", "awaiting_approval", 1, true, ["inputs_changed"]]);
+  });
+
+  it("refuses a late filing of the round that was sent back, keeping the fresh round alone", async () => {
+    await complete();
+    // A run still holding the old round (an attempt past its timeout): its package as it built it,
+    // recorded as the filing stores it, and that store made to fail so the round stays unfiled.
+    const built: unknown[] = [];
+    const pg = (db as unknown as { $client: { exec(q: string): Promise<unknown> } }).$client;
+    await pg.exec(`
+      create function test_crash() returns trigger language plpgsql as $$
+      begin raise exception 'test crash'; end $$;
+      create trigger test_crash before insert on application_package for each row
+        execute function test_crash();`);
+    await preparePackage(recording(db, built), { candidateId, applicationId }).catch(
+      () => undefined,
+    );
+    await pg.exec("drop trigger test_crash on application_package; drop function test_crash();");
+    const [stale] = built;
+    await setProfileSetting(db, { candidateId, field: "needs_sponsorship", value: "yes" });
+    await prepare();
+    const late = await requestPackageApproval(db, {
+      candidateId,
+      package: stale,
+      claims: [],
+      actor: "system",
+      idempotencyKey: `package:${(stale as { packageId: string }).packageId}`,
+    });
+    expect([late, (await listPendingApprovals(db, candidateId)).length]).toEqual([
+      { ok: false, error: { kind: "InvalidRequest", fields: ["package.packageId"] } },
+      1,
+    ]);
   });
 
   it("requeues a never-filed round once when run twice", async () => {

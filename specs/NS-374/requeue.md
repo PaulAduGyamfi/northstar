@@ -25,6 +25,12 @@ daily rerun stops the same way: the application is stuck for good, while its pag
 - `transitionApplication` takes `package_ready` → `queued` only by `system` with reason code
   `inputs_changed`, and checks in the move's own transaction that the round has no stored package
   (`NotRequeueable` otherwise), so no caller can strand a filed request.
+- A run still holding the round that was sent back (an attempt past its timeout, an older day's
+  run) can never file it beside the fresh round: the Gate's package filings
+  (`requestPackageApproval`, `requestGenericPackageApproval`) take the application's row lock
+  first and refuse a round with a `:requeued` key (`refuseRequeuedRound`); the requeue's check takes
+  the same lock, so a filing and a requeue of one round never both pass.
+- `resumed` carries the stored round's own kind, so the worker starts a generic round as generic.
 - `file_refused` is unchanged: a Gate refusal is the run's `pipeline.job` letter, and the daily
   rerun files again under the same round.
 
@@ -35,6 +41,8 @@ daily rerun stops the same way: the application is stuck for good, while its pag
       and files nothing new (test).
 - [x] `transitionApplication` refuses `package_ready` → `queued` by `user`, without the reason
       code, or when the round's package is stored (tests).
+- [x] A late filing of the round that was sent back is refused and the fresh round stays the one
+      request (test, failing without the refusal).
 - [x] The state machine allows `package_ready` → `queued` (test).
 
 ## Decisions made without Paul
