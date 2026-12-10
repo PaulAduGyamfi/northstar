@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { MessageHeaders } from "../gmail.js";
+import { createGmailClient, type MessageHeaders } from "../gmail.js";
+import { GmailAccess } from "../oauth.js";
 import {
   MAX_PER_POLL,
   type MailPollDeps,
@@ -177,6 +178,21 @@ describe("pollNewMail", () => {
       report.nextSince,
       recorded,
     ]).toEqual(["Error", "m2", 1, minutes(1), ["m1"]]);
+  });
+
+  // Robustness pass 2026-12-10 (#794): the caller letters a refusal, never an outage.
+  it("names Gmail refusing a message's headers GmailRefused, not an outage", async () => {
+    const { deps } = fakeDeps([message(1)]);
+    const refusing = createGmailClient({
+      access: new GmailAccess("ya29.test-access-token"),
+      fetch: async () =>
+        new Response("{}", { status: 403, headers: { "content-type": "application/json" } }),
+      sleep: async () => {},
+      random: () => 0,
+    });
+    deps.gmail.getHeaders = (id) => refusing.getHeaders(id);
+    const report = await pollNewMail(deps, { since: SINCE });
+    expect([report.stoppedBy, report.stoppedAt]).toEqual(["GmailRefused", "m1"]);
   });
 
   it("passes over a message the caller has given up on, so the mail after it still gets through", async () => {

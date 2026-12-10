@@ -1,6 +1,6 @@
 import type { ReplyCandidate } from "@northstar/db";
 import { GmailError, type MessageHeaders, type ReplyHeaders } from "@northstar/inbox";
-import { dependencyDown, errorName, type LetterRow, letterKey, letterState } from "./inbox.js";
+import { dependencyDown, type LetterRow, letterKey, letterState, stopName } from "./inbox.js";
 
 // Reply drafts by grade in `funnel inbox` (NS-238 item 2's caller, REC-002, RPL-002). After
 // grading, each graded recruiter email with no draft yet gets one reply package from
@@ -137,7 +137,7 @@ export async function runReplies(deps: ReplyDeps): Promise<ReplyReport> {
       inbound = await deps.getReplyHeaders(m.gmailMessageId);
     } catch (e) {
       if (dependencyDown(e)) {
-        r.replyStoppedBy = errorName(e);
+        r.replyStoppedBy = stopName(e);
         examined--;
         break;
       }
@@ -166,7 +166,7 @@ export async function runReplies(deps: ReplyDeps): Promise<ReplyReport> {
       // A failure of the dependency stops the step; anything else is this email's letter, so
       // one bad filing never ends the run before its counts are printed.
       if (dependencyDown(e)) {
-        r.replyStoppedBy = errorName(e);
+        r.replyStoppedBy = stopName(e);
         break;
       }
       saved = { ok: false };

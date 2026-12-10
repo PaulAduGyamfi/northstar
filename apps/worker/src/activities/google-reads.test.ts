@@ -9,6 +9,7 @@ import {
   type GoogleReadsPorts,
   googleReadsLetter,
   inboxStops,
+  interviewStops,
 } from "./google-reads.js";
 
 // The worker's Gmail and Calendar reads with the stored grant (NS-320 slice 3), on fakes: no
@@ -345,5 +346,103 @@ describe("an inbox run whose steps stopped partway (NS-375)", () => {
       "inbox_classify_stopped",
       1,
     ]);
+  });
+});
+
+// Robustness pass 2026-12-10 (#794): refusals and interview detection's stops are lettered too.
+describe("refusals and interview detection's stops", () => {
+  const NOW = new Date("2026-12-10T08:00:00Z");
+
+  it("letters an inbox step Gmail or Claude refused outright, which no breaker shows", async () => {
+    const { p, letters } = ports({
+      now: () => NOW,
+      run: async () => [
+        { step: "poll", by: "GmailRefused" },
+        { step: "classify", by: "LlmRefused" },
+      ],
+    });
+    const r = await createGoogleReadsActivities(p).readGoogle({
+      candidateId: CANDIDATE,
+      what: "inbox",
+    });
+    expect(r).toEqual({ ran: true, stopped: ["poll", "classify"] });
+    expect((letters as { key: string }[]).map((l) => l.key)).toEqual([
+      `google.read_pass:${CANDIDATE}:inbox:poll:stopped:2026-12-10`,
+      `google.read_pass:${CANDIDATE}:inbox:classify:stopped:2026-12-10`,
+    ]);
+  });
+
+  it("reads detection's stop as its one step, Calendar not answering as an outage", () => {
+    expect([
+      interviewStops({ stoppedBy: null }),
+      interviewStops({ stoppedBy: "read" }),
+      interviewStops({ stoppedBy: "read_refused" }),
+      interviewStops({ stoppedBy: "record" }),
+      interviewStops({ stoppedBy: "held_back" }),
+    ]).toEqual([
+      [],
+      [{ step: "detect", by: "CalendarUnavailable" }],
+      [{ step: "detect", by: "read_refused" }],
+      [{ step: "detect", by: "record" }],
+      [{ step: "detect", by: "HeldBack" }],
+    ]);
+  });
+
+  it("letters an interview pass that stopped partway once a day, and never reads it as clean", async () => {
+    const { p, letters } = ports({
+      now: () => NOW,
+      run: async () => interviewStops({ stoppedBy: "read_refused" }),
+    });
+    const r = await createGoogleReadsActivities(p).readGoogle({
+      candidateId: CANDIDATE,
+      what: "interviews",
+    });
+    expect([r, letters]).toEqual([
+      { ran: true, stopped: ["detect"] },
+      [
+        {
+          candidateId: CANDIDATE,
+          what: "interviews",
+          key: `google.read_pass:${CANDIDATE}:interviews:detect:stopped:2026-12-10`,
+          why: "stopped",
+          step: "detect",
+        },
+      ],
+    ]);
+  });
+
+  it("makes no letter when Calendar didn't answer, which its breaker shows, but still reads as trouble", async () => {
+    const { p, letters } = ports({
+      now: () => NOW,
+      run: async () => interviewStops({ stoppedBy: "read" }),
+    });
+    const r = await createGoogleReadsActivities(p).readGoogle({
+      candidateId: CANDIDATE,
+      what: "interviews",
+    });
+    expect([r, letters]).toEqual([{ ran: true, stopped: ["detect"] }, []]);
+  });
+
+  it("makes no letter for an interview read held back on purpose, and reads it as held back", async () => {
+    const { p, letters } = ports({
+      now: () => NOW,
+      run: async () => interviewStops({ stoppedBy: "held_back" }),
+    });
+    const r = await createGoogleReadsActivities(p).readGoogle({
+      candidateId: CANDIDATE,
+      what: "interviews",
+    });
+    expect([r, letters]).toEqual([{ ran: true, heldBack: ["detect"] }, []]);
+  });
+
+  it("names an interview stop's letter by the kind and step", () => {
+    const letter = googleReadsLetter(
+      CandidateId.parse(CANDIDATE),
+      "interviews",
+      "k",
+      "stopped",
+      "detect",
+    );
+    expect(letter.reasonCode).toBe("interviews_detect_stopped");
   });
 });

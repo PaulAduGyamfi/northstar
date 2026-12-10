@@ -193,6 +193,7 @@ import {
   type GoogleReadsPorts,
   googleReadsLetter,
   inboxStops,
+  interviewStops,
 } from "./activities/google-reads.js";
 import { recordingLoopPasses } from "./activities/loop-pass.js";
 import { createNotifyActivities } from "./activities/notify.js";
@@ -1305,13 +1306,14 @@ export function googleReadsPorts(
     run: async (what, candidateId, token) => {
       const guard = pausableReads(guardFor(candidateId));
       if (what === "interviews") {
-        await runInterviewsWith({
+        // Its report says where it stopped; kept, never dropped (robustness pass 2026-12-10).
+        const run = await runInterviewsWith({
           db,
           candidateId,
           guard,
           access: new CalendarAccess(token.value()),
         });
-        return undefined;
+        return interviewStops(run.report);
       }
       const steps = await loadInboxSteps(stepsFile, () => readFeatureSettings(db, candidateId));
       // The run's own report says which steps stopped partway (NS-375); kept, never dropped.
