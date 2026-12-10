@@ -121,21 +121,22 @@ export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
     costs:
       "It uses paid AI, for up to 10 emails each time. Your daily AI spending limit applies if you set one.",
     never: "It never replies, deletes or moves an email. It never changes anything in Gmail.",
-    needs: `It runs only when you check your inbox with Northstar: ${inGuide("inbox")} shows how.`,
+    needs: "It reads your email once you connect Gmail in Settings, Gmail and Calendar.",
   },
   recruiter_replies: {
     title: "Draft replies to recruiters",
     does: "For recruiter emails you have not answered, Northstar writes a short reply that fits the grade. It writes none for an F. You check each one under To approve.",
     costs: "It costs nothing. It does not use paid AI.",
     never: `It never sends a reply. To put the ones you approve in Gmail drafts, see ${inGuide("drafts")}. You send them yourself.`,
-    needs: `It needs emails that have a grade, and runs only when you check your inbox with Northstar: ${inGuide("inbox")} shows how.`,
+    needs:
+      "It needs emails that have a grade. It reads your email once you connect Gmail in Settings, Gmail and Calendar.",
   },
   follow_up_nudges: {
     title: "Follow up when a company goes quiet",
     does: "Sometimes a company owes you a reply and stays quiet for a week. Then Northstar writes a short, polite follow up. Once you are interviewing, it waits 5 days. You check each one under To approve.",
     costs: "It costs nothing. It does not use paid AI.",
     never: `It never sends a follow up. To put the ones you approve in Gmail drafts, see ${inGuide("drafts")}. You send them yourself.`,
-    needs: `It runs only when you check your inbox with Northstar: ${inGuide("inbox")} shows how.`,
+    needs: "It reads your email once you connect Gmail in Settings, Gmail and Calendar.",
   },
   job_embeddings: {
     title: "Spot the same job posted twice",
@@ -236,12 +237,12 @@ export function featureSaveWords(
     }
     if (after?.key === "recruiter_extract" || after?.key === "recruiter_replies") {
       return after.on === true
-        ? "Saved. It starts the next time you check your inbox with Northstar."
-        : "Saved. It stops the next time you check your inbox with Northstar.";
+        ? "Saved. It starts the next time Northstar reads your email."
+        : "Saved. It stops the next time Northstar reads your email.";
     }
     if (after?.key === "follow_up_nudges") {
       return after.on === true
-        ? "Saved. Follow ups start the next time you check your inbox with Northstar."
+        ? "Saved. Follow ups start the next time Northstar reads your email."
         : "Saved. Northstar will not write new follow ups. Ones already waiting stay under To approve.";
     }
     if (after?.key === "job_embeddings") {

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { inGuide } from "./setup-guide";
 
 // Detected interviews (NS-240 slice 5, CAL-002): the API's list and the plain words the confirm
 // page shows. A detection comes from a calendar invite, which isn't authenticated, so it waits for
@@ -114,7 +113,7 @@ export function waitingFirst(items: readonly InterviewItem[]): {
 // when it is checked by hand (`funnel interviews`, consent each run, no schedule, #400), and only
 // for companies whose email domains were entered (NS-252), so the empty state says it looks only
 // when checked, and points to the guide's step (NS-307), which covers both, without the command.
-export const NO_INTERVIEWS = `Interviews with companies you applied to show up here. Confirm the ones that are right. Northstar looks for them each time you check your calendar with it (${inGuide("calendar")} shows how). None found yet.`;
+export const NO_INTERVIEWS = `Interviews with companies you applied to show up here. Confirm the ones that are right. Connect Google in Settings, Gmail and Calendar. Then Northstar checks your calendar every hour. None found yet.`;
 // The intro once there are some: why each one waits for Paul, and what confirming does.
 export const INTERVIEWS_INTRO =
   "Found on your calendar. An invite can come from anyone, so each one waits for you to confirm it. Confirming doesn't change where an application stands.";
