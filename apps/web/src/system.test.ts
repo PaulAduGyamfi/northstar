@@ -87,6 +87,7 @@ describe("switchList", () => {
     expect(switchList(health([]))).toEqual([
       { subsystem: "auto_apply", on: true },
       { subsystem: "push", on: true },
+      { subsystem: "agent:profile-send", on: true },
       { subsystem: "agent:mail-status", on: true },
       { subsystem: "agent:verification-extract", on: true },
       { subsystem: "agent:resume-tailor", on: true },
@@ -123,6 +124,7 @@ describe("switchList", () => {
     expect(list.map((s) => s.subsystem)).toEqual([
       "auto_apply",
       "push",
+      "agent:profile-send",
       "agent:mail-status",
       "agent:verification-extract",
       "agent:resume-tailor",
@@ -154,6 +156,7 @@ describe("switchList", () => {
     expect(list).toEqual([
       { subsystem: "auto_apply", on: false },
       { subsystem: "push", on: true },
+      { subsystem: "agent:profile-send", on: true },
       { subsystem: "agent:mail-status", on: true },
       { subsystem: "agent:verification-extract", on: true },
       { subsystem: "agent:resume-tailor", on: true },
@@ -179,6 +182,7 @@ describe("switchList for features Northstar doesn't have (NS-312)", () => {
     expect(list).toEqual([
       { subsystem: "auto_apply", on: true },
       { subsystem: "push", on: true },
+      { subsystem: "agent:profile-send", on: true },
       { subsystem: "agent:mail-status", on: true },
       { subsystem: "agent:verification-extract", on: true },
       { subsystem: "agent:resume-tailor", on: true },
@@ -201,6 +205,7 @@ describe("switchList for features Northstar doesn't have (NS-312)", () => {
     expect(list).toEqual([
       { subsystem: "auto_apply", on: true },
       { subsystem: "push", on: true },
+      { subsystem: "agent:profile-send", on: true },
       { subsystem: "agent:mail-status", on: true },
       { subsystem: "agent:verification-extract", on: true },
       { subsystem: "agent:resume-tailor", on: true },

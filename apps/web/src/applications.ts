@@ -138,3 +138,33 @@ export function waitingLine(apps: readonly ApplicationView[]): string | null {
 
 // Under the marks: what a mark is, since each shows only the company's first letter.
 export const MARKS_LINE = "Each circle is one application. Tap one to see it.";
+
+// The Queue view (NS-405 slice 3): applications that haven't gone out, in the order they'll go.
+// Being prepared first, starred ones before the rest and then the freshest, as the starter takes
+// them (`readPipelineWork`); then the ones waiting for Paul's OK, oldest first.
+export function queueRows(apps: readonly ApplicationView[]): ApplicationView[] {
+  const preparing = apps
+    .filter((a) => a.status === "queued" || a.status === "package_ready")
+    .map((a) => ({ a }))
+    .sort(
+      (x, y) =>
+        Number(y.a.kept === true) - Number(x.a.kept === true) ||
+        y.a.createdAt.localeCompare(x.a.createdAt) ||
+        // The starter's own last key (readPipelineWork: id, newest first).
+        y.a.applicationId.localeCompare(x.a.applicationId),
+    )
+    .map(({ a }) => a);
+  const waiting = apps
+    .filter((a) => a.status === "awaiting_approval")
+    .map((a, at) => ({ a, at }))
+    .sort((x, y) => x.a.updatedAt.localeCompare(y.a.updatedAt) || x.at - y.at)
+    .map(({ a }) => a);
+  return [...preparing, ...waiting];
+}
+
+export const QUEUE_INTRO =
+  "Jobs Northstar will apply to, in the order it works on them. Star one to put it first, or remove it.";
+export const QUEUE_EMPTY = "Nothing is in your queue right now.";
+export const QUEUE_FILTERED =
+  "Showing only the jobs that match your filters, so their places in line aren't shown.";
+export const STARRED_WORD = "Starred";

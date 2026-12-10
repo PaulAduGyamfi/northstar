@@ -6,6 +6,7 @@ import {
   liveMarks,
   liveTone,
   MAX_MARKS,
+  queueRows,
   waitingLine,
   workingCount,
 } from "./applications";
@@ -146,5 +147,48 @@ describe("the Live view's other count", () => {
       waitingLine([working, waits, app("d", "needs_human", "your_hands")]),
       waitingLine([working]),
     ]).toEqual(["and 1 needs you", "and 2 need you", null]);
+  });
+});
+
+describe("queueRows (NS-405 slice 3)", () => {
+  const at = (status: ApplicationView["status"], id: string, over: Partial<ApplicationView> = {}) =>
+    ({ ...app(id, status, null), ...over }) as ApplicationView;
+  const ids = (rows: ApplicationView[]) => rows.map((r) => r.applicationId);
+
+  it("puts a starred application being prepared before a fresher one", () => {
+    const rows = queueRows([
+      at("queued", "newer", { createdAt: "2026-12-02T00:00:00.000Z" }),
+      at("package_ready", "starred", { createdAt: "2026-11-01T00:00:00.000Z", kept: true }),
+    ]);
+    expect(ids(rows)).toEqual(["starred", "newer"]);
+  });
+
+  it("puts the freshest unstarred application being prepared first", () => {
+    const rows = queueRows([
+      at("queued", "older", { createdAt: "2026-12-01T00:00:00.000Z" }),
+      at("queued", "newer", { createdAt: "2026-12-02T00:00:00.000Z" }),
+    ]);
+    expect(ids(rows)).toEqual(["newer", "older"]);
+  });
+
+  it("puts those waiting for an OK after those being prepared, oldest first", () => {
+    const rows = queueRows([
+      at("awaiting_approval", "late", { updatedAt: "2026-12-03T00:00:00.000Z" }),
+      at("awaiting_approval", "early", { updatedAt: "2026-12-01T00:00:00.000Z" }),
+      at("queued", "preparing"),
+    ]);
+    expect(ids(rows)).toEqual(["preparing", "early", "late"]);
+  });
+
+  it("never moves a starred application waiting for an OK ahead", () => {
+    const rows = queueRows([
+      at("awaiting_approval", "waiting", { kept: true }),
+      at("queued", "preparing"),
+    ]);
+    expect(ids(rows)).toEqual(["preparing", "waiting"]);
+  });
+
+  it("leaves out an application that went out", () => {
+    expect(ids(queueRows([at("submitted", "sent"), at("queued", "queued")]))).toEqual(["queued"]);
   });
 });

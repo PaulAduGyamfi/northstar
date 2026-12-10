@@ -22,11 +22,17 @@ export function QueueActions({
   applicationId,
   kept,
   canStar,
+  showKept = true,
+  onRemoved,
 }: {
   applicationId: string;
   kept: boolean;
   // Still being prepared, so a star changes what Northstar works on first (`mayStar`).
   canStar: boolean;
+  // Whether to say it is starred here (a list row shows it in its own pill).
+  showKept?: boolean;
+  // Told the removal's words, for a list whose row disappears on its next read.
+  onRemoved?: (words: string) => void;
 }) {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
@@ -48,8 +54,10 @@ export function QueueActions({
       setMessage(words(code));
       // Once removed, the words stay up and the buttons go: reloading at once would drop this card
       // (the page no longer offers it) before Paul reads what it did. Anything else reloads.
-      if (res.ok && code === "removed") setRemoved(true);
-      else router.refresh();
+      if (res.ok && code === "removed") {
+        setRemoved(true);
+        onRemoved?.(words(code));
+      } else router.refresh();
     } catch (caught) {
       setMessage(isTimeout(caught) ? TIMED_OUT_MESSAGE : words(null));
     } finally {
@@ -60,7 +68,7 @@ export function QueueActions({
 
   return (
     <div className="queue-actions">
-      {kept && canStar ? <p className="muted">{KEPT_LINE}</p> : null}
+      {kept && canStar && showKept ? <p className="muted">{KEPT_LINE}</p> : null}
       {removed ? null : asking ? (
         <div className="queue-actions-row">
           <p className="queue-ask">{REMOVE_ASK}</p>
