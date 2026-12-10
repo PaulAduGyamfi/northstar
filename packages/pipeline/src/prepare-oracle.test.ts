@@ -55,7 +55,7 @@ beforeEach(async () => {
 afterEach(() => close());
 
 const setting = (field: string, qualifier: string | null, value: string) =>
-  setProfileSetting(db, { candidateId, field, qualifier, value });
+  setProfileSetting(db, { candidateId, field, qualifier: qualifier ?? undefined, value });
 
 // Paul's contact, a tailored PDF and some settings: what the package is built from.
 async function storeProfile(): Promise<void> {

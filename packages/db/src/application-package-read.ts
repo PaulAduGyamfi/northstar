@@ -11,7 +11,7 @@ import {
   parsePackage,
   type Result,
 } from "@northstar/domain";
-import { and, eq, inArray, notExists } from "drizzle-orm";
+import { and, eq, inArray, notExists, sql } from "drizzle-orm";
 import { applicationPackage } from "./application-package-schema.js";
 import { applySubmission } from "./apply-schema.js";
 import { inSpan } from "./apply-write.js";
@@ -258,11 +258,18 @@ export async function missingPackages(
         ),
         // A general filler package has its own Queue view since NS-336, and since NS-322 the card
         // words any account step as ADR-0039 item 1 asks, so one with an account is shown too.
+        // An Oracle site's package (NS-391 slice 4) signs the employer's statement in Paul's name:
+        // until the card says so (slice 4b), it counts as one he can't see, so it can't be approved.
         notExists(
           db
             .select({ one: genericApplicationPackage.id })
             .from(genericApplicationPackage)
-            .where(eq(genericApplicationPackage.requestId, approvalRequest.id)),
+            .where(
+              and(
+                eq(genericApplicationPackage.requestId, approvalRequest.id),
+                sql`not (${genericApplicationPackage.package} ? 'oracle')`,
+              ),
+            ),
         ),
       ),
     );

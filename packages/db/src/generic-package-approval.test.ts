@@ -852,6 +852,15 @@ describe("an Oracle site's package (NS-391 slice 4)", () => {
     expect(await refusal(oraclePkg())).toBe("filed");
   });
 
+  it("can't be approved until To approve shows the e-signature (slice 4b)", async () => {
+    await oracleSource();
+    const filed = await request(oraclePkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect(await missingPackages(db, candidateId, [filed.value.requestId])).toEqual([
+      filed.value.requestId,
+    ]);
+  });
+
   it("refuses a tenant the apply URL doesn't name", async () => {
     await oracleSource();
     expect(

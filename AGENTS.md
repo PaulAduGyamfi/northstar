@@ -2465,8 +2465,9 @@ Exists now:
     section 3 may take (work authorization, sponsorship, the NS-397 eligibility answers, and "worked
     here before" for this job's company only), and file it through `requestGenericPackageApproval`,
     which makes the tenant (`oracleTenantOf` of the apply URL) and the signature (his stored name)
-    itself. No policy approves it. `submitGeneric` refuses one right after the Gate
-    (`OracleNotBuilt`) until slice 3d drives it.
+    itself. No policy approves it, and until To approve words the signature (4b) `missingPackages`
+    keeps it unapprovable. `submitGeneric` refuses one right after the Gate (`OracleNotBuilt`)
+    until slice 3d drives it.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own
