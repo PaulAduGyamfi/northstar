@@ -18,7 +18,7 @@ Semantic tokens stay in `globals.css`; responsive workspace and material rules a
 `app/workspace.css`. Applications keeps secondary filters and alternate views in View options.
 
 `apps/web` exists since NS-156 (a Next.js shell; Today, `/health` since NS-153, the Queue,
-`/approvals`, since NS-139, My applications ("the Pipeline" before NS-328), `/pipeline`, since NS-168, and Settings → Accounts,
+`/approvals`, since NS-139, Applications ("the Pipeline" before NS-328, "My applications" until the first-run pass, matching the dock tab), `/pipeline`, since NS-168, and Settings → Accounts,
 `/settings/accounts`, since NS-198, Settings → Search, `/settings/search`, since NS-199, and "Your
 contact details", `/settings/contact`, "What jobs you want", `/settings/jobs`, "Companies to
 watch", `/settings/companies`, and "Answers for application forms", `/settings/answers`, since
@@ -377,8 +377,9 @@ are CSS variables in `apps/web/app/globals.css`.
   facts only; since NS-377 also whatever still stops an application from going out, so it never
   reads as done while nothing can be sent). Notifications are one button whose words follow this browser's state
   (`pushControl`, `pushedHere` in `src/push.ts`). Until notifications' keys are set (`GET /push/key`'s `publicKey`
-  is null) there is no button, so the checklist's notifications step points to the guide instead
-  (`setupChecklist`'s `pushKeys`, the 2026-12-10 click-through). Since NS-366 Activity follows Paul's order (Up
+  is null) there is no button, so the checklist offers no notifications step until they are. Since the first-run pass the checklist never shows a command:
+  it asks only for what the app can't know (`setupChecklist`), and Gmail and Calendar and
+  notifications (once their keys exist) are optional steps apart (`optionalSteps`), never the main button. Since NS-366 Activity follows Paul's order (Up
   next first since NS-328 slice 4l, so the next step is never below the fold): Up next with the
   page's one `.primary` (To approve's count named as its items, "Review 5 items in To approve"),
   "New jobs found for you" (`newestMatches`: scored, not weak, newest first, at most 5) with "See
@@ -571,4 +572,8 @@ are CSS variables in `apps/web/app/globals.css`.
   Since NS-374 item 23 an application sent (`applied`, an id only) opens `/pipeline/<uuid>` and a
   company's reply (`reply`, an id and an `about` code; never "rejected") opens `/inbox`, and
   "needs your attention" (`attention`, a count only) opens `/health`; those three are the only
-  other paths `notificationclick` takes.
+  other paths `notificationclick` takes. Since #794 a company confirming an application
+  (`confirmed`, an id and `checked`) opens `/pipeline/<uuid>` when checked and `/inbox` when only
+  an email may confirm it, whose words say "may": never claim a confirmation Northstar didn't check.
+  Applications' Confirmed chip (`inChip`, `src/applications.ts`) lists the Sent applications a
+  company confirmed; they stay under Sent too, so Sent's number matches Activity's.

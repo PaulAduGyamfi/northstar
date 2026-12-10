@@ -18,7 +18,7 @@ import { isWorking } from "../src/progress";
 import { KeyBody as PushKeyBody } from "../src/push";
 import { SendForMeBody } from "../src/send-for-me";
 import { readSession, SESSION_COOKIE, todayView } from "../src/session";
-import { mainSetup, SetupBody, todaySetup } from "../src/setup";
+import { mainSetup, SetupBody, type SetupItem, todaySetup } from "../src/setup";
 import { dotStatus, FeedBody, HealthBody, readApi } from "../src/system";
 import { mainNote, problemLine, todayMain } from "../src/today";
 import { TryAgain } from "../src/try-again";
@@ -219,38 +219,21 @@ export default async function ActivityPage() {
             <TryAgain />
           </p>
         </div>
-      ) : setup.left.length > 0 ? (
+      ) : setup.left.length > 0 || setup.optional.length > 0 ? (
         <div className="card mt-8" id="get-started">
           <h2>Get started</h2>
           <p className="muted">
-            {setup.left.length === 1
-              ? "One thing left to set up."
-              : `${setup.left.length} things left to set up, in this order.`}
+            {setup.left.length === 0
+              ? "You're set up. These are optional."
+              : setup.left.length === 1
+                ? "One thing left to set up."
+                : `${setup.left.length} things left to set up, in this order.`}
           </p>
-          <ol className="setup-list">
-            {setup.left.map((item) => (
-              <li key={item.key}>
-                <strong>{item.title}</strong>
-                <p className="muted">{item.why}</p>
-                {item.step.kind === "page" ? (
-                  <Link href={item.step.href} className="link-arrow">
-                    {item.step.label}
-                  </Link>
-                ) : item.step.kind === "guide" ? (
-                  <p>{item.step.label}</p>
-                ) : (
-                  <>
-                    <p>{item.step.label}</p>
-                    {item.step.commands.map((command) => (
-                      <pre key={command} className="command">
-                        <code>{command}</code>
-                      </pre>
-                    ))}
-                  </>
-                )}
-              </li>
-            ))}
-          </ol>
+          {setup.left.length > 0 ? <SetupList items={setup.left} /> : null}
+          {setup.left.length > 0 && setup.optional.length > 0 ? (
+            <h3 className="mt-6">Optional</h3>
+          ) : null}
+          {setup.optional.length > 0 ? <SetupList items={setup.optional} /> : null}
         </div>
       ) : null}
 
@@ -343,5 +326,26 @@ function MatchRow({ job }: { job: JobView }) {
       subtitle={companyPlace(job.company, job.location)}
       trailing={<span>{postedAgo(job.ageHours)}</span>}
     />
+  );
+}
+
+// One list of setup steps: each one's title, why, and the one place that does it.
+function SetupList({ items }: { items: readonly SetupItem[] }) {
+  return (
+    <ol className="setup-list">
+      {items.map((item) => (
+        <li key={item.key}>
+          <strong>{item.title}</strong>
+          <p className="muted">{item.why}</p>
+          {item.step.kind === "page" ? (
+            <Link href={item.step.href} className="link-arrow">
+              {item.step.label}
+            </Link>
+          ) : (
+            <p>{item.step.label}</p>
+          )}
+        </li>
+      ))}
+    </ol>
   );
 }

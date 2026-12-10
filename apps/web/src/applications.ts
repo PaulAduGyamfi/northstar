@@ -5,11 +5,13 @@ import { isWorking } from "./progress";
 // Applications (NS-366, issue 746), as plain code: the status chips over the List, and the Live
 // view's round marks. Everything comes from GET /applications; nothing here makes up a number.
 
-// Paul's chips: All, Applied, In queue, Needs you, Interview, Rejected, in the app's own words
+// Paul's chips: All, Applied, Confirmed, In queue, Needs you, Interview, Rejected, in the app's own words
 // (UX-020: one status vocabulary, "Sent" as on Activity; UX-045: an ending reads "Closed").
 export const CHIPS = [
   { key: "all", label: "All" },
   { key: "sent", label: "Sent" },
+  // A company wrote to say it got the application (#794): the Sent ones it confirmed.
+  { key: "confirmed", label: "Confirmed" },
   { key: "queue", label: "In queue" },
   { key: "needs", label: "Needs you" },
   { key: "interview", label: "Interviewing" },
@@ -17,22 +19,35 @@ export const CHIPS = [
 ] as const;
 export type ChipKey = (typeof CHIPS)[number]["key"];
 
-// The chip an application sits under (besides All). Interviewing and an offer have their own.
-export function chipOf(app: ApplicationView): Exclude<ChipKey, "all"> {
+// The chip an application sits under (besides All and Confirmed). Interviewing and an offer have
+// their own. A confirmed application is still Sent, as on Activity, so Sent's number matches.
+export function chipOf(app: ApplicationView): Exclude<ChipKey, "all" | "confirmed"> {
   if (app.status === "in_process" || app.status === "offer") return "interview";
   return segmentOf(app) ?? "closed";
+}
+
+// Whether an application shows under a chip: All shows every one, and Confirmed the Sent ones a
+// company wrote to say it got (#794).
+export function inChip(app: ApplicationView, chip: ChipKey): boolean {
+  if (chip === "all") return true;
+  if (chip === "confirmed") return app.status === "confirmed";
+  return chipOf(app) === chip;
 }
 
 export function chipCounts(apps: readonly ApplicationView[]): Record<ChipKey, number> {
   const counts: Record<ChipKey, number> = {
     all: apps.length,
     sent: 0,
+    confirmed: 0,
     queue: 0,
     needs: 0,
     interview: 0,
     closed: 0,
   };
-  for (const app of apps) counts[chipOf(app)] += 1;
+  for (const app of apps) {
+    counts[chipOf(app)] += 1;
+    if (app.status === "confirmed") counts.confirmed += 1;
+  }
   return counts;
 }
 
@@ -45,7 +60,7 @@ export function listRows(
 ): ApplicationView[] {
   const words = search.trim().toLocaleLowerCase("en");
   return apps
-    .filter((app) => chip === "all" || chipOf(app) === chip)
+    .filter((app) => inChip(app, chip))
     .filter(
       (app) =>
         words === "" ||

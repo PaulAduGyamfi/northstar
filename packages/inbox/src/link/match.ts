@@ -67,7 +67,9 @@ export const SHARED_DOMAINS: readonly string[] = Object.freeze([
 // Any DKIM signature passes for its own domain, so an unaligned one (a shared ATS signing
 // someone else's From) proves nothing. A signer under the From domain doesn't count either:
 // with a bare public-suffix From domain such as `co.uk`, every signer would be "under" it.
-function verifiedDomains(mail: MessageHeaders): string[] {
+// Exported for company-domain suggestions (NS-404): the same reading, so a suggestion is offered
+// only for a domain matchMail would accept as the sender's.
+export function authenticatedSenderDomains(mail: MessageHeaders): string[] {
   const from = mail.senderDomain.toLowerCase();
   if (from === "") return [];
   return authenticatedDomains(mail.authenticationResults).filter((d) => underDomain(from, d));
@@ -95,7 +97,7 @@ export function matchMail(
   candidates: readonly LinkCandidate[],
 ): MatchResult {
   if (isVerificationMail(mail)) return { kind: "skip", reason: "verification" };
-  const verified = verifiedDomains(mail);
+  const verified = authenticatedSenderDomains(mail);
   const linked = (c: LinkCandidate, step: MatchStep): MatchResult => {
     // The company's own domain wins when both vouch: it is the stronger proof.
     const verifiedBy: VerifiedBy = underAny(verified, ownDomains(c))

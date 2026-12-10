@@ -931,6 +931,7 @@ try {
   // through the same gateway as capture, so the agent:profile-extract switch, the anthropic breaker
   // and the spend cap hold it the same way.
   const resumeUpload = resumeUploadEndpoint({
+    hasClaudeKey: isRealKey(process.env.ANTHROPIC_API_KEY),
     readText: resumeBytesToText,
     runImport: async (fileName, text) => {
       const owner = await candidateId();

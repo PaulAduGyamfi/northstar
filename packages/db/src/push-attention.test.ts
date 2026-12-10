@@ -83,6 +83,15 @@ describe("what needs Paul's attention", () => {
     expect(await readAttentionToNotify(db, candidateId)).toEqual([]);
   });
 
+  it("never lists an email that may confirm an application, which has its own push (NS-406)", async () => {
+    await event("mail.status_proposed", { applicationId: randomUUID(), to: "confirmed" });
+    const other = await event("mail.status_proposed", {
+      applicationId: randomUUID(),
+      to: "rejected",
+    });
+    expect((await readAttentionToNotify(db, candidateId)).map((r) => r.eventId)).toEqual([other]);
+  });
+
   it("never lists an event over a day old by the Gate's clock", async () => {
     await letter("pipeline.job");
     await gateNow(new Date(AT.getTime() + 24 * 3_600_000 + 60_000));

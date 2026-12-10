@@ -107,7 +107,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
   return (
     <AppShell current="/pipeline" health={dotStatus(health)}>
       <p>
-        <Link href="/pipeline">Back to My applications</Link>
+        <Link href="/pipeline">Back to Applications</Link>
       </p>
       <div className="card">
         {found.kind === "ok" ? (

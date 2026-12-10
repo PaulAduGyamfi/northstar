@@ -235,6 +235,16 @@ export {
   type StoredCareerDna,
   saveCareerDnaReport,
 } from "./career-dna-write.js";
+// Suggested company domains Paul answers (NS-404, #313's decision).
+export {
+  type AnswerRefusal,
+  answerDomainSuggestion,
+  type DomainSuggestion,
+  readDomainSuggestions,
+  type SuggestionSource,
+  type SuggestSkip,
+  suggestCompanyDomain,
+} from "./company-domain-suggest.js";
 // A company's own mail domains, entered by Paul (NS-252).
 export {
   type CompanyDomainRefusal,
@@ -810,12 +820,17 @@ export {
   APPLIED_PUSH_WINDOW_HOURS,
   type AppliedToNotify,
   appliedNotifyKey,
+  CONFIRMED_PUSH_WINDOW_HOURS,
+  type ConfirmedToNotify,
   claimAppliedNotification,
+  claimConfirmedNotification,
   claimReplyNotification,
+  confirmedNotifyKey,
   type EventClaimResult,
   REPLY_PUSH_WINDOW_HOURS,
   type ReplyToNotify,
   readAppliedToNotify,
+  readConfirmedToNotify,
   readRepliesToNotify,
   replyNotifyKey,
 } from "./push-event-write.js";

@@ -43,9 +43,10 @@ describe("the status chips", () => {
     app("d", "needs_human", "your_hands"),
     app("e", "rejected", "closed"),
     app("f", "offer", "offer"),
+    app("g", "confirmed", "sent"),
   ];
 
-  it("files interviews and offers under Interviewing and endings under Closed", () => {
+  it("files interviews and offers under Interviewing, a confirmation under Sent and endings under Closed", () => {
     expect(apps.map(chipOf)).toEqual([
       "sent",
       "interview",
@@ -53,18 +54,29 @@ describe("the status chips", () => {
       "needs",
       "closed",
       "interview",
+      "sent",
     ]);
   });
 
-  it("counts every chip, with All counting everything", () => {
+  it("counts every chip, Sent with its confirmed ones, and All counting everything", () => {
     expect(chipCounts(apps)).toEqual({
-      all: 6,
-      sent: 1,
+      all: 7,
+      sent: 2,
+      confirmed: 1,
       queue: 1,
       needs: 1,
       interview: 2,
       closed: 1,
     });
+  });
+
+  it("lists only confirmed applications under Confirmed, and them under Sent too (#794)", () => {
+    expect([
+      listRows(apps, "confirmed", "").map((a) => a.applicationId),
+      listRows(apps, "sent", "")
+        .map((a) => a.applicationId)
+        .sort(),
+    ]).toEqual([["g"], ["a", "g"]]);
   });
 
   it("searches company and role, ignoring case and spaces at the ends", () => {

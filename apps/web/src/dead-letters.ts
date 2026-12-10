@@ -51,9 +51,9 @@ const KINDS: Record<string, KindWords> = {
     next: {
       retry:
         "Northstar tries to send it again within about 10 minutes, if it still has your OK. If Northstar stopped it on purpose, it stays stopped.",
-      skip: "Nothing more is done about this run. The application stays where it is in My applications.",
+      skip: "Nothing more is done about this run. The application stays where it is in Applications.",
       hand_off:
-        "Nothing runs now. Check the application in My applications and your email first: the run may already have sent it, or the job may have closed. Only if it wasn't sent, apply on the job's own page yourself.",
+        "Nothing runs now. Check the application in Applications and your email first: the run may already have sent it, or the job may have closed. Only if it wasn't sent, apply on the job's own page yourself.",
     },
   },
   // NS-213 slice 2: a pass of the relay that tells waiting submissions about Paul's decisions
@@ -157,7 +157,7 @@ const KINDS: Record<string, KindWords> = {
       retry: "The next inbox check with follow-ups on tries this follow-up again.",
       skip: "Later inbox checks prepare no follow-up on this email.",
       hand_off:
-        "Later inbox checks prepare no follow-up on this email. Follow up from Gmail yourself if you want to; the application is in My applications.",
+        "Later inbox checks prepare no follow-up on this email. Follow up from Gmail yourself if you want to; the application is in Applications.",
     },
   },
   // NS-280 slice 2: a queued application whose pipeline run (tailor, form, package, start) stopped
@@ -166,10 +166,10 @@ const KINDS: Record<string, KindWords> = {
     what: "Preparing an application",
     next: {
       retry:
-        "Nothing runs now: Northstar can't start preparing an application again from here yet. It stays where it is in My applications.",
-      skip: "Nothing more is done about this run. The application stays where it is in My applications.",
+        "Nothing runs now: Northstar can't start preparing an application again from here yet. It stays where it is in Applications.",
+      skip: "Nothing more is done about this run. The application stays where it is in Applications.",
       hand_off:
-        "Nothing runs now. Check the application in My applications. If it isn't waiting for your OK, apply on the job's own page yourself.",
+        "Nothing runs now. Check the application in Applications. If it isn't waiting for your OK, apply on the job's own page yourself.",
     },
   },
   // NS-280 slice 3: a pass of the job pipeline's starter. It reads again on every pass, so
@@ -265,7 +265,7 @@ const KINDS: Record<string, KindWords> = {
         "The next time Northstar prepares this application, the next day, it drafts this answer again.",
       skip: "Later runs leave this question for you to answer.",
       hand_off:
-        "Later runs leave this question for you. The application waits in My applications; apply on the job's own page yourself, answering it there.",
+        "Later runs leave this question for you. The application waits in Applications; apply on the job's own page yourself, answering it there.",
     },
   },
   // NS-390 slice 3: an application whose cover letter Northstar couldn't draft. Later runs pass

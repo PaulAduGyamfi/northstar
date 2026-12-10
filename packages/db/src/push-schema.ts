@@ -86,7 +86,7 @@ export const pushSubscriptionRemoval = pgTable(
 // (one per sorted email), and `attention_event:<domain event uuid>:notify` (one per event that needs
 // Paul, whichever "needs your attention" push covered it); later kinds add their own prefix here and in the CHECK.
 export const PUSH_ITEM_KEY_PATTERN =
-  "^(apply_handoff|job_fresh_alert|approval_request|application_submitted|mail_reply|attention_event):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:notify$";
+  "^(apply_handoff|job_fresh_alert|approval_request|application_submitted|mail_reply|attention_event|application_confirmed):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:notify$";
 
 // The claim, written before any push goes out, so a second run sends nothing (at most once).
 export const pushNotification = pgTable(

@@ -4,6 +4,7 @@ import {
   claimApprovalNotification,
   claimApprovalNotifications,
   claimAttentionNotifications,
+  claimConfirmedNotification,
   claimFreshJobNotification,
   claimHandoffNotification,
   claimReplyNotification,
@@ -13,6 +14,7 @@ import {
   readAppliedToNotify,
   readApprovalsToNotify,
   readAttentionToNotify,
+  readConfirmedToNotify,
   readFreshAlertsToNotify,
   readHandoffsToNotify,
   readLivePushSubscriptions,
@@ -71,6 +73,9 @@ export function dbNotifyPorts(db: Db, vapid: VapidConfig | null): NotifyPorts {
     appliedToNotify: (candidateId) => readAppliedToNotify(db, candidateId),
     claimApplied: (candidateId, applicationId) =>
       claimAppliedNotification(db, candidateId, applicationId),
+    confirmedToNotify: (candidateId) => readConfirmedToNotify(db, candidateId),
+    claimConfirmed: (candidateId, applicationId) =>
+      claimConfirmedNotification(db, candidateId, applicationId),
     approvalsToNotify: (candidateId) => readApprovalsToNotify(db, candidateId),
     claimApproval: (candidateId, requestId) =>
       claimApprovalNotification(db, candidateId, requestId),

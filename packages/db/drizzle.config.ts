@@ -43,6 +43,7 @@ export default defineConfig({
     "./src/feature-setting-schema.ts",
     "./src/google-grant-schema.ts",
     "./src/company-domain-schema.ts",
+    "./src/company-domain-suggestion-schema.ts",
     "./src/mail-poll-schema.ts",
     "./src/mail-classification-schema.ts",
     "./src/worker-health-schema.ts",
