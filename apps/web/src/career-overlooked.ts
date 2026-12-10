@@ -18,7 +18,10 @@ export type OverlookedView = z.infer<typeof OverlookedBody>;
 
 export const OVERLOOKED_INTRO =
   "These strengths come from your LinkedIn or your website. Your resume doesn't show them yet.";
-export const NOTHING_OVERLOOKED = "Your resume already shows every strength we found.";
+// Hedged: an empty list may also mean no LinkedIn or website lines were added, or a report not yet
+// rebuilt after an import (its old lines count nowhere), so it never claims the resume covers all.
+export const NOTHING_OVERLOOKED =
+  "We found no strengths from your LinkedIn or website that your resume leaves out.";
 export const OVERLOOKED_LINK = { href: "/settings/resume", text: "Update your resume" };
 
 const lines = (n: number) => (n === 1 ? "1 line" : `${n} lines`);

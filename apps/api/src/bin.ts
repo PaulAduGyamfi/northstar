@@ -922,6 +922,8 @@ try {
   const careerOverlooked = careerOverlookedEndpoints({
     strengths: async () => {
       const owner = await candidateId();
+      // Four reads, not one snapshot: a reimport in between only undercounts for a moment. The
+      // resume's lines are the imported quotes, as scoring cites them (not audit edits).
       const [[newest], linkedin, site, resume] = await Promise.all([
         readCareerDnaHistory(db, owner),
         readSourceAtoms(db, owner, "linkedin"),

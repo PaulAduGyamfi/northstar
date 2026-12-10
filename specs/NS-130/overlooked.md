@@ -26,8 +26,9 @@ exist yet, and the LinkedIn headline isn't imported, so this slice only finds an
   the rubric no longer names is left out. A failed read answers `503 unavailable`.
 - The Career DNA page adds "Strengths your resume doesn't show yet", read apart so it fails
   alone (`Unreadable`), with a link to Settings → Your resume. Its words are in
-  `apps/web/src/career-overlooked.ts`. Nothing shows while there is no report; an empty list says
-  the resume already covers them.
+  `apps/web/src/career-overlooked.ts`. Nothing shows while there is no report; an empty list says no
+  LinkedIn or website strength was found that the resume leaves out (hedged: it may also mean
+  nothing was imported, or a report not yet rebuilt after an import).
 
 ## Decisions made without Paul
 - Counts only, no line text on the page: the page's rule (web.md) is scores and counts only.

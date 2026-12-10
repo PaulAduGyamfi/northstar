@@ -43,6 +43,7 @@ export function careerOverlookedEndpoints(ports: OverlookedPorts): AnyEndpoint[]
       // Field by field, and only dimensions the rubric still names (the page shows no codes).
       const strengths = found.flatMap((s) => {
         const label = ports.labelOf(s.key);
+        // The band check repeats overlookedStrengths' own, narrowing the type for the answer.
         if (label === null || s.band === "not_enough") return [];
         return [{ key: s.key, label, band: s.band, linkedin: s.linkedin, site: s.site }];
       });
