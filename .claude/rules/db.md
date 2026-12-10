@@ -193,6 +193,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   a fresh bank id, and its request filed as `user` by `requestTypedAnswer`, the only path besides
   `editRequest` that files a request as `user` (answers only, never facts; `requestApproval` still
   refuses that actor). `readAnswerDraft` reports it as `writtenByPaul`.
+  Paul's edit of a waiting answer (NS-203 slice 6) is `editAnswerDraft`: under the application's
+  row lock it withdraws the pending request by `user` and files his text through `fileTypedAnswer`
+  (a fresh answer id, so a new subject and no `approval_edit` row), all or nothing. It approves
+  nothing, unlike `reviewApplicationAnswer` (#710), which saves and approves together.
 - Resilience state (NS-126, ADR-0007) is `dependency_breaker` (one row per dependency, written
   only through `breaker-write.ts`) and `kill_switch` (append-only, written only through
   `kill-switch-write.ts`; the newest row per subsystem is its state, no row means on). Breaker

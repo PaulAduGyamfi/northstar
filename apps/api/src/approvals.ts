@@ -1,5 +1,6 @@
 import type {
   BatchOutcome,
+  EditAnswerError,
   EditError,
   EditResult,
   GenericPackageView,
@@ -18,6 +19,7 @@ import {
 import { z } from "zod";
 import { postingText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
+import { MAX_ANSWER_CHARS, namesCompany } from "./typed-answers.js";
 
 // The approval queue (NS-139, APR-001…003, ADR-0002): what waits for Paul, and his decisions.
 // Every endpoint needs his session, and these are the only callers of decideApprovals and
@@ -56,6 +58,14 @@ export type ApprovalPorts = {
   // Paul's edit of a waiting reply's body (NS-203): the Gate withdraws the old request and files
   // one pinning the edited body.
   editReply: (input: { requestId: string; body: string }) => Promise<Result<EditResult, EditError>>;
+  // Paul's edit of a waiting answer (NS-203 slice 6): the waiting request is withdrawn by him and
+  // his wording filed as his own answer, still waiting for his OK. The company is the answer's
+  // application's, for the same names_company check typed answers get.
+  answerCompany: (requestId: string) => Promise<string | null>;
+  editAnswer: (input: {
+    requestId: string;
+    text: string;
+  }) => Promise<Result<{ requestId: string }, EditAnswerError>>;
   // A waiting package's answers and Paul's edit of them (NS-203 slice 5): the Gate withdraws the
   // old request and files the edited package, every field counting as new.
   readPackage: (requestId: string) => Promise<PackageAnswer[] | null>;
@@ -276,6 +286,12 @@ const EDIT_ERRORS: Record<EditError["kind"], { status: 400 | 404 | 409; error: s
   NotEditable: { status: 409, error: "not_editable" },
   ContentUnchanged: { status: 409, error: "unchanged" },
   InvalidRequest: { status: 400, error: "invalid_body" },
+};
+
+const ANSWER_EDIT_ERRORS: Record<EditAnswerError["kind"], { status: 404 | 409; error: string }> = {
+  NotFound: { status: 404, error: "not_found" },
+  NotPending: { status: 409, error: "not_pending" },
+  Unchanged: { status: 409, error: "unchanged" },
 };
 
 // One request id in its one written form (lowercase), so the same request is never two strings.
@@ -597,6 +613,33 @@ export function approvalEndpoints(
     },
   });
 
+  // Paul edits a waiting answer's text before approving it (NS-203 slice 6, APR-002). The edited
+  // answer is his own (it cites nothing) and waits in To approve; a banked answer is reused on
+  // later applications, so it may not name this one's company (as typed answers, NS-341).
+  const editAnswer = endpoint({
+    method: "POST",
+    path: "/approvals/edit-answer",
+    auth: "session",
+    input: z.object({ requestId: z.uuid(), text: z.string().max(MAX_ANSWER_CHARS * 2) }),
+    output: z.object({ requestId: z.string() }),
+    handler: async ({ requestId, text }) => {
+      const trimmed = text.trim();
+      if (trimmed.length === 0) return { ok: false, status: 400, error: "invalid:empty" };
+      if (trimmed.length > MAX_ANSWER_CHARS) {
+        return { ok: false, status: 400, error: "invalid:too_long" };
+      }
+      if (namesCompany(trimmed, await ports.answerCompany(requestId))) {
+        return { ok: false, status: 400, error: "invalid:names_company" };
+      }
+      const r = await ports.editAnswer({ requestId, text: trimmed });
+      if (!r.ok) {
+        const e = ANSWER_EDIT_ERRORS[r.error.kind];
+        return { ok: false, status: e.status, error: e.error };
+      }
+      return { ok: true, body: { requestId: r.value.requestId } };
+    },
+  });
+
   // A waiting package's answers (NS-203 slice 5): labels, values and which ones Paul may edit,
   // never the contact details, files or apply URL.
   const packageAnswers = endpoint({
@@ -754,6 +797,7 @@ export function approvalEndpoints(
     reply,
     answer,
     editReply,
+    editAnswer,
     packageAnswers,
     genericPackage,
     editPackage,

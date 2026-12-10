@@ -707,7 +707,7 @@ function RequestDetails({
   if (hasPlanPreview(item.kind))
     return <PrepPlanPreview key={item.requestId} requestId={item.requestId} />;
   if (hasAnswerPreview(item.kind))
-    return <AnswerPreview key={item.requestId} requestId={item.requestId} />;
+    return <AnswerPreview key={item.requestId} requestId={item.requestId} onEdited={onEdited} />;
   return null;
 }
 

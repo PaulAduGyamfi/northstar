@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   type AnswerBody,
   AnswerBody as AnswerSchema,
+  answerEditProblem,
+  answerEditResultWords,
   answerLines,
   hasAnswerPreview,
 } from "./answer-draft";
@@ -70,5 +72,35 @@ describe("AnswerBody", () => {
 describe("hasAnswerPreview", () => {
   it("is shown on answer requests only", () => {
     expect([hasAnswerPreview("answer"), hasAnswerPreview("email_reply")]).toEqual([true, false]);
+  });
+});
+
+describe("answerEditProblem (NS-203 slice 6)", () => {
+  it("refuses an empty, overlong or unchanged answer, and passes a real edit", () => {
+    expect([
+      answerEditProblem("I built it.", "   "),
+      answerEditProblem("I built it.", "a".repeat(5001)) !== null,
+      answerEditProblem("I built it.", " I built it. "),
+      answerEditProblem("I built it.", "I built and ran it."),
+    ]).toEqual([
+      "The answer can't be empty.",
+      true,
+      "Nothing changed, so there's nothing to save.",
+      null,
+    ]);
+  });
+});
+
+describe("answerEditResultWords (NS-203 slice 6)", () => {
+  it("says a saved edit waits for Paul, and reads a second click as done", () => {
+    expect([
+      answerEditResultWords(200, undefined),
+      answerEditResultWords(409, "not_pending"),
+      answerEditResultWords(400, "invalid:names_company"),
+    ]).toEqual([
+      "Saved. Your words now wait for your OK.",
+      "That answer isn't waiting any more, so nothing changed.",
+      "Write {company} instead of the company's name. The answer is reused for other jobs.",
+    ]);
   });
 });

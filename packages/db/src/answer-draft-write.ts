@@ -506,6 +506,82 @@ export async function reviewApplicationAnswer(
   }
 }
 
+export type EditAnswerError = { kind: "NotFound" } | { kind: "NotPending" } | { kind: "Unchanged" };
+
+// Rolls an answer edit back with its refusal: thrown inside the transaction, caught outside it.
+class EditAnswerRollback extends Error {
+  constructor(readonly error: EditAnswerError) {
+    super("answer edit rolled back");
+  }
+}
+
+// Paul edits a waiting answer from To approve (NS-203 slice 6, APR-002), by #710's lighter rule: in
+// one transaction, under the application's row lock, the waiting request is withdrawn by him and
+// his wording is filed as his own typed answer (fileTypedAnswer: a fresh answer id, citing nothing,
+// filed as `user`, so no rule ever approves it). Unlike reviewApplicationAnswer it approves nothing:
+// the edited answer waits in To approve for his OK. A new subject, so no approval_edit row.
+export async function editAnswerDraft(
+  db: Db,
+  input: { candidateId: CandidateId; requestId: string; text: string },
+): Promise<Result<{ requestId: string }, EditAnswerError>> {
+  const text = input.text.trim();
+  const draft = await readAnswerDraft(db, input.candidateId, input.requestId);
+  if (!draft) return { ok: false, error: { kind: "NotFound" } };
+  if (text === draft.shortText) return { ok: false, error: { kind: "Unchanged" } };
+  try {
+    return await db.transaction(async (tx) => {
+      const scoped = tx as unknown as Db;
+      // The application's lock first, as fileTypedAnswer takes it, then the request's: a decision
+      // landing meanwhile waits on the request row and finds it withdrawn.
+      await tx.execute(sql`select 1 from application
+        where id = ${draft.applicationId} and candidate_id = ${input.candidateId}
+        for no key update`);
+      await tx.execute(
+        sql`select 1 from approval_request where id = ${draft.requestId} for update`,
+      );
+      if (!(await stillPending(scoped, input.candidateId, draft.requestId))) {
+        return { ok: false as const, error: { kind: "NotPending" as const } };
+      }
+      const withdrawn = await withdrawApproval(scoped, {
+        candidateId: input.candidateId,
+        requestId: draft.requestId,
+        by: "user",
+      });
+      if (!withdrawn.ok) throw new EditAnswerRollback({ kind: "NotPending" });
+      const filed = await fileTypedAnswer(scoped, {
+        candidateId: input.candidateId,
+        applicationId: draft.applicationId,
+        fieldName: draft.fieldName,
+        canonicalId: draft.canonicalId,
+        kind: draft.kind,
+        confidence: draft.confidence,
+        text,
+      });
+      // Another answer for the question opened meanwhile, or the Gate refused the text: nothing of
+      // the edit stays, the withdrawal included.
+      if (!filed.ok) throw new EditAnswerRollback({ kind: "NotPending" });
+      return { ok: true as const, value: { requestId: filed.value.requestId } };
+    });
+  } catch (error) {
+    if (error instanceof EditAnswerRollback) return { ok: false, error: error.error };
+    throw error;
+  }
+}
+
+// The candidate's request has no live decision (none, or only undone ones) and no withdrawal.
+async function stillPending(db: Db, candidateId: CandidateId, requestId: string) {
+  const result = (await db.execute(sql`
+    select 1 from approval_request r
+    where r.id = ${requestId} and r.candidate_id = ${candidateId}
+      and not exists (select 1 from approval_withdrawal w where w.request_id = r.id)
+      and not exists (
+        select 1 from approval_decision d
+        where d.request_id = r.id
+          and not exists (select 1 from approval_undo u where u.decision_id = d.id))
+  `)) as unknown as { rows: unknown[] };
+  return result.rows.length > 0;
+}
+
 // At most this many approved drafts a run, newest first.
 export const APPROVED_ANSWER_LIMIT = 50;
 

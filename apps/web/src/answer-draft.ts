@@ -51,3 +51,35 @@ export function answerLines(answer: AnswerBody): string[] {
   );
   return lines;
 }
+
+// The bank's own bound on an answer (the API's MAX_ANSWER_CHARS).
+export const MAX_ANSWER_TEXT = 5_000;
+
+// Why an edited answer can't be saved, or null when it can (NS-203 slice 6). Nothing goes out for
+// these: the API would refuse them, and an unchanged answer would only file the same words again.
+export function answerEditProblem(original: string, edited: string): string | null {
+  const text = edited.trim();
+  if (text.length === 0) return "The answer can't be empty.";
+  if (text.length > MAX_ANSWER_TEXT) {
+    return `The answer is too long: at most ${MAX_ANSWER_TEXT.toLocaleString("en-US")} characters.`;
+  }
+  if (text === original.trim()) return "Nothing changed, so there's nothing to save.";
+  return null;
+}
+
+// The edit's answer in plain words. A 409 `not_pending` is usually a second click after the first
+// one went through, so it reads as done, not failed.
+export function answerEditResultWords(status: number, code: unknown): string {
+  if (status === 200) return "Saved. Your words now wait for your OK.";
+  if (status === 401) return "You've been signed out. Sign in again to edit.";
+  if (code === "not_pending") return "That answer isn't waiting any more, so nothing changed.";
+  if (code === "unchanged") return "Nothing changed, so there's nothing to save.";
+  if (code === "not_found") return "That answer is gone. Reload the page.";
+  if (code === "invalid:names_company") {
+    return "Write {company} instead of the company's name. The answer is reused for other jobs.";
+  }
+  if (code === "invalid:empty") return "The answer can't be empty.";
+  if (code === "invalid:too_long") return "The answer is too long.";
+  if (status >= 500) return "That didn't save. Try again.";
+  return "That edit couldn't be saved.";
+}

@@ -1,6 +1,7 @@
 import {
   type Db,
   decideApprovals,
+  editAnswerDraft,
   editPackage,
   editReplyDraft,
   genericPackageSites,
@@ -13,6 +14,7 @@ import {
   readAnswerDraft,
   readGenericPackageView,
   readPackageAnswers,
+  readPackageInputs,
   readQueueNames,
   readReplyDraft,
   routineRequests,
@@ -68,6 +70,14 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
     missingPackages: async (requestIds) => missingPackages(db, await candidateId(), requestIds),
     // The server's candidate comes last here too.
     editReply: async (input) => editReplyDraft(db, { ...input, candidateId: await candidateId() }),
+    answerCompany: async (requestId) => {
+      const draft = await readAnswerDraft(db, await candidateId(), requestId);
+      if (draft === null) return null;
+      const inputs = await readPackageInputs(db, await candidateId(), draft.applicationId);
+      return inputs?.companyName ?? null;
+    },
+    editAnswer: async (input) =>
+      editAnswerDraft(db, { ...input, candidateId: await candidateId() }),
     readPackage: async (requestId) => readPackageAnswers(db, await candidateId(), requestId),
     readGenericPackage: async (requestId) =>
       readGenericPackageView(db, await candidateId(), requestId),
