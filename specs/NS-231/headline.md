@@ -1,6 +1,6 @@
 # NS-231: The approved thesis as Paul's LinkedIn headline
 
-Status: in progress
+Status: implemented
 Requirements: DX-009, GRD-003, PRF-004, VIS-003
 Rules that apply: ADR-0003 (no LinkedIn writes), ADR-0004 (no fabrication), issue #245
 
@@ -30,10 +30,10 @@ does for `profile work linkedin`.
 
 ## Acceptance criteria
 
-- [ ] A saved thesis the current resume backs is the headline, word for word.
-- [ ] A thesis whose cited line left the resume, or whose number lost its backing, is no headline.
-- [ ] A thesis over 220 characters or holding a hidden character is no headline.
-- [ ] The page offers Copy only for a ready headline and says nothing is sent to LinkedIn.
+- [x] A saved thesis the current resume backs is the headline, word for word.
+- [x] A thesis whose cited line left the resume, or whose number lost its backing, is no headline.
+- [x] A thesis over 220 characters or holding a hidden character is no headline.
+- [x] The page offers Copy only for a ready headline and says nothing is sent to LinkedIn.
 
 ## Failure modes
 

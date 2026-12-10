@@ -1,6 +1,11 @@
 import type { SaveThesisResult, ThesisProfile, ThesisView } from "@northstar/db";
 import { HeldBack } from "@northstar/llm";
-import { INVISIBLE_IN_WORK, type ThesisDraftResult, thesisProblems } from "@northstar/profile";
+import {
+  INVISIBLE_IN_WORK,
+  linkedinHeadline,
+  type ThesisDraftResult,
+  thesisProblems,
+} from "@northstar/profile";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 import { errorClassOf } from "./prefill.js";
@@ -52,6 +57,15 @@ const View = z.object({
   lines: z.array(z.object({ id: z.string(), text: z.string() })),
   // The newest saved thesis, or null.
   current: z.object({ text: z.string(), atomIds: z.array(z.string()) }).nullable(),
+  // The saved thesis as Paul's LinkedIn headline (NS-231, DX-009): word for word while the
+  // current resume still backs it, `stale` when it doesn't (never the failing word), null with no
+  // saved thesis. Paul pastes it into LinkedIn himself; nothing writes there (ADR-0003).
+  headline: z
+    .discriminatedUnion("status", [
+      z.object({ status: z.literal("ready"), text: z.string() }),
+      z.object({ status: z.literal("stale") }),
+    ])
+    .nullable(),
 });
 
 // A refusal's kinds, in a fixed order, so the page can word each one.
@@ -68,6 +82,18 @@ const PROBLEM_ORDER = [
 // is dropped, never shown.
 const CONTROL = /\p{Cc}/u;
 const hidden = (text: string): boolean => CONTROL.test(text) || INVISIBLE_IN_WORK.test(text);
+
+// Checked now against the current resume and month, never trusted from the day it was saved.
+export function headlineOf(
+  current: { text: string; atomIds: string[] } | null,
+  profile: ThesisProfile | null,
+  month: string,
+): { status: "ready"; text: string } | { status: "stale" } | null {
+  if (current === null) return null;
+  if (profile === null) return { status: "stale" };
+  const headline = linkedinHeadline(current, profile, month);
+  return headline.ok ? { status: "ready", text: headline.text } : { status: "stale" };
+}
 
 export function problemCodes(kinds: readonly string[]): string[] {
   return PROBLEM_ORDER.filter((k) => kinds.includes(k));
@@ -89,6 +115,7 @@ export function thesisEndpoints(ports: ThesisPorts): AnyEndpoint[] {
             hasResume: profile !== null,
             lines: (profile?.atoms ?? []).map((a) => ({ id: a.id, text: a.quote })),
             current: current === null ? null : { text: current.text, atomIds: current.atomIds },
+            headline: headlineOf(current, profile, ports.month()),
           },
         };
       } catch (error) {

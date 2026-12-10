@@ -30,6 +30,7 @@ import {
 import { parseSiteText } from "./site.js";
 import { parseDrop, type TailorCliDeps, tailorCommand } from "./tailor-cli.js";
 import { type ThesisDraftResult, thesisProblems } from "./thesis-draft.js";
+import { LINKEDIN_HEADLINE_MAX, linkedinHeadline } from "./thesis-headline.js";
 import { type VoiceCliDeps, voiceCommand } from "./voice-cli.js";
 import { type WorkCliDeps, workCommand } from "./work-cli.js";
 
@@ -73,7 +74,7 @@ export type CliDeps = {
   DnaCliDeps;
 
 const USAGE =
-  'usage: profile import-resume <path> [--reimport] | profile show | profile interview [--atom <id>] | profile stories | profile facts set <file> | profile facts check | profile thesis draft | profile thesis set "<text>" --atoms <id,id> | profile thesis show | profile import-linkedin <folder>';
+  'usage: profile import-resume <path> [--reimport] | profile show | profile interview [--atom <id>] | profile stories | profile facts set <file> | profile facts check | profile thesis draft | profile thesis set "<text>" --atoms <id,id> | profile thesis show | profile thesis linkedin | profile import-linkedin <folder>';
 // Their own line for the NS-141 commands: the line above stays as it was.
 const SETTINGS_USAGE =
   'usage: profile settings set <field> <value> [--for <qualifier>] | profile settings show | profile answer "<question>"';
@@ -109,6 +110,9 @@ export async function main(deps: CliDeps): Promise<number> {
   if (command === "thesis" && path === "draft" && flags.length === 0)
     return thesisDraftCommand(deps);
   if (command === "thesis" && path === "show" && flags.length === 0) return thesisShowCommand(deps);
+  if (command === "thesis" && path === "linkedin" && flags.length === 0) {
+    return thesisLinkedinCommand(deps);
+  }
   if (command === "thesis" && path === "set" && flags.length === 3 && flags[1] === "--atoms") {
     const [text, , atoms] = flags;
     const atomIds = (atoms ?? "")
@@ -525,6 +529,39 @@ async function thesisShowCommand(deps: CliDeps): Promise<number> {
   deps.print(`Version ${thesis.version}, atoms: ${thesis.atomIds.join(",")}`);
   return 0;
 }
+
+// `profile thesis linkedin`: the approved thesis as Paul's LinkedIn headline (NS-231, DX-009),
+// word for word, only while the current resume still backs it. Nothing is sent to LinkedIn
+// (ADR-0003): Paul pastes it himself. A refusal names the reason, never the word that failed.
+async function thesisLinkedinCommand(deps: CliDeps): Promise<number> {
+  const thesis = await deps.readThesis();
+  if (!thesis) {
+    deps.print("No thesis yet. Run: profile thesis draft");
+    return 0;
+  }
+  const profile = await deps.readThesisProfile();
+  const headline =
+    profile === null
+      ? ({ ok: false, reason: "unbacked" } as const)
+      : linkedinHeadline(thesis, profile, deps.month());
+  if (!headline.ok) {
+    deps.print(HEADLINE_REFUSED[headline.reason]);
+    return 1;
+  }
+  deps.print(
+    "Your LinkedIn headline (paste it into LinkedIn yourself; Northstar never changes it):",
+  );
+  deps.print(headline.text);
+  return 0;
+}
+
+const HEADLINE_REFUSED = {
+  unbacked:
+    "No headline: your resume no longer backs your thesis. Save a new one with: profile thesis set",
+  hidden:
+    "No headline: your thesis holds a hidden character. Save a new one with: profile thesis set",
+  too_long: `No headline: your thesis is over LinkedIn's ${LINKEDIN_HEADLINE_MAX} characters.`,
+} as const;
 
 // `profile import-linkedin <folder>`: Paul's unzipped LinkedIn export, parsed by plain code (no
 // model) and stored as its own source. Counts only: never a position or a line.

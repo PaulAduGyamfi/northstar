@@ -82,7 +82,8 @@ Score is in the queue band become queued applications (at most the page's daily 
 default 25, never over 25), and each one's resume is tailored, its Greenhouse form read, its
 package filed to your Queue (the **To approve** tab) and its submission run started, waiting for your approval (or one by
 an approval policy you set). Your approved one-line summary can open the tailored resume when its
-citations still match your current resume and it fits on one page. To add a job you found, paste
+citations still match your current resume and it fits on one page, and Settings → "Your one-line
+summary" offers it as your LinkedIn headline to copy (Northstar never changes LinkedIn). To add a job you found, paste
 its link in "Add a job you found" on
 the Jobs page (NS-323); a sign-in site or a company's own page asks for the job description
 instead. You can also pick a job yourself: "Prepare an application" on the

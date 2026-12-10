@@ -8,6 +8,14 @@ export const ThesisBody = z.object({
   hasResume: z.boolean(),
   lines: z.array(z.object({ id: z.string(), text: z.string() })),
   current: z.object({ text: z.string(), atomIds: z.array(z.string()) }).nullable(),
+  // The saved summary as Paul's LinkedIn headline (NS-231): word for word while his resume backs
+  // it, `stale` when it doesn't, null before he saves one. The API checks it; the page only shows it.
+  headline: z
+    .discriminatedUnion("status", [
+      z.object({ status: z.literal("ready"), text: z.string() }),
+      z.object({ status: z.literal("stale") }),
+    ])
+    .nullable(),
 });
 export type ThesisView = z.infer<typeof ThesisBody>;
 
@@ -123,3 +131,12 @@ export function draftWords(
   }
   return { drafts: answer.theses, messages: [DRAFT_NOTE] };
 }
+
+// The headline card (NS-231, DX-009). Northstar never writes to LinkedIn (ADR-0003): Paul copies it.
+export const HEADLINE_TITLE = "Your LinkedIn headline";
+export const HEADLINE_NOTE =
+  "Use your summary as the headline on LinkedIn. Northstar never changes LinkedIn, so copy it and paste it there yourself.";
+export const HEADLINE_STALE =
+  "Your resume no longer backs your summary, so it can't be your headline yet. Save a new summary above.";
+export const COPIED = "Copied. Paste it into the headline on your LinkedIn profile.";
+export const COPY_FAILED = "Couldn't copy. Select the headline and copy it yourself.";
