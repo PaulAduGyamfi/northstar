@@ -255,6 +255,12 @@ are CSS variables in `apps/web/app/globals.css`.
   shows a package's letter only from a `blob:` URL typed `application/pdf`, revoked on hide or
   unmount, as the resume preview does (an uploaded PDF may hold scripts); never a `data:` URL,
   storage or the page's URL.
+- "Files this job asks for" (NS-374, #794 item 11, `app/pipeline/[id]/files-form.tsx`, words in
+  `src/application-files.ts`) lists the job's uploads beside the resume and cover letter from
+  `GET /applications/files` (labels already cleaned by `postingText`), checks a file is a PDF under
+  5 MB (`fileProblem`), sends it only to `POST /applications/files`, and reads the stored day back
+  after a save. It never shows the file's name or text. To approve names such files on the card
+  (`sendsFilesLine`); "Decide several at once" never lists that package (`batchItems`).
 - Settings → Accounts (NS-198) never shows an account email: rows are built field by field
   (`accountRows`, `noticeRows` in `src/accounts.ts`), and a notice's text is fetched only when
   Paul asks for it. A password shows only when Paul clicks "Reveal password" (NS-246): a fresh

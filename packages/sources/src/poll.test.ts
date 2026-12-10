@@ -11,6 +11,7 @@ import { PREFS } from "./fit/test/sample.js";
 import {
   FOUND_POLLS_PER_PASS,
   GONE_PROBE_MINUTES,
+  MAX_DETAIL_READS,
   nextState,
   type PollDeps,
   pollDue,
@@ -910,5 +911,137 @@ describe("pollDue for boards Northstar found (NS-330)", () => {
     const w = world({ [GH]: { status: 503, body: "down" } }, [watch({})]);
     await pollDue(w.deps, T0);
     expect(w.g.reports.map((r) => r.outcome.ok)).toEqual([false]);
+  });
+});
+
+// NS-374 item 30: SmartRecruiters' and Workday's lists give no description, so the poll reads one
+// posting's details before it saves it, within a limit a board a pass.
+describe("pollDue reads posting details for the listings that give none", () => {
+  const SR = "https://api.smartrecruiters.com/v1/companies/Acme/postings?limit=100";
+  const detailUrl = (id: string) =>
+    `https://api.smartrecruiters.com/v1/companies/Acme/postings/${id}`;
+  const srId = (n: number) => String(744000000000000 + n);
+  const srList = (count: number) => ({
+    body: {
+      content: Array.from({ length: count }, (_, i) => ({ id: srId(i), name: `SRE ${i}` })),
+    },
+  });
+  const srDetail = (n: number) => ({
+    body: { jobAd: { sections: { qualifications: { text: `<p>Needs Go ${n}</p>` } } } },
+  });
+  const acme = () => watch({ id: "w-acme", ats: "smartrecruiters", board: "Acme" });
+
+  it("saves a new posting with the description its details give", async () => {
+    const w = world({ [SR]: srList(1), [detailUrl(srId(0))]: srDetail(0) }, [acme()]);
+    await pollDue(w.deps, T0);
+    expect(w.jobs.map((j) => j.description)).toEqual(["Needs Go 0"]);
+  });
+
+  it("never reads details for a posting already saved", async () => {
+    const w = world({ [SR]: srList(1), [detailUrl(srId(0))]: srDetail(0) }, [acme()]);
+    await pollDue(w.deps, T0);
+    w.asked.length = 0;
+    await pollDue(w.deps, at(60));
+    expect(w.asked).toEqual([SR]);
+  });
+
+  it("reads at most MAX_DETAIL_READS a board a pass and leaves the rest for the next poll", async () => {
+    const count = MAX_DETAIL_READS + 3;
+    const pages: Record<string, Page> = { [SR]: srList(count) };
+    for (let n = 0; n < count; n++) pages[detailUrl(srId(n))] = srDetail(n);
+    const w = world(pages, [acme()]);
+    await pollDue(w.deps, T0);
+    const first = w.jobs.length;
+    await pollDue(w.deps, at(60));
+    expect([first, w.jobs.length, w.jobs.every((j) => j.description !== null)]).toEqual([
+      MAX_DETAIL_READS,
+      count,
+      true,
+    ]);
+  });
+
+  it("after one details read fails, saves that posting and the board's other new ones without a description", async () => {
+    const w = world(
+      { [SR]: srList(3), [detailUrl(srId(1))]: srDetail(1), [detailUrl(srId(2))]: srDetail(2) },
+      [acme()],
+    );
+    await pollDue(w.deps, T0);
+    const detailAsks = w.asked.filter((u) => u !== SR);
+    expect([w.jobs.map((j) => j.description), detailAsks]).toEqual([
+      [null, null, null],
+      [detailUrl(srId(0))],
+    ]);
+  });
+
+  it("reports only the board read to the breaker, never a details read", async () => {
+    const w = world({ [SR]: srList(2) }, [acme()]);
+    await pollDue(w.deps, T0);
+    expect(w.g.reports.map((r) => [r.dependency, r.outcome.ok])).toEqual([
+      ["source:smartrecruiters", true],
+    ]);
+  });
+
+  it("puts the details counts on the source.poll span", async () => {
+    const w = world({ [SR]: srList(2), [detailUrl(srId(0))]: srDetail(0) }, [acme()]);
+    await pollDue(w.deps, T0);
+    const span = exporter.getFinishedSpans().find((s) => s.name === "source.poll");
+    expect(span?.attributes).toMatchObject({
+      "source.details_read": 1,
+      "source.details_failed": 1,
+      "source.deferred": 0,
+      "source.details_error": "DetailUnavailable",
+    });
+  });
+
+  it("reads no details for a listing that gives a description", async () => {
+    const w = world({ [GH]: { body: { jobs: [ghJob(1)] } } }, [watch({})]);
+    await pollDue(w.deps, T0);
+    expect(w.asked).toEqual([GH]);
+  });
+});
+
+describe("pollDue's lease and found boards while reading details (NS-374 item 30)", () => {
+  const SR = "https://api.smartrecruiters.com/v1/companies/Acme/postings?limit=100";
+  const srList = (count: number, from = 0) => ({
+    body: {
+      content: Array.from({ length: count }, (_, i) => ({
+        id: String(744000000000000 + from + i),
+        name: `Site Reliability Engineer ${from + i}`,
+      })),
+    },
+  });
+  const srDetails = (count: number) =>
+    Object.fromEntries(
+      Array.from({ length: count }, (_, i) => [
+        `https://api.smartrecruiters.com/v1/companies/Acme/postings/${744000000000000 + i}`,
+        { body: { jobAd: { sections: { qualifications: { text: "<p>Go</p>" } } } } },
+      ]),
+    );
+
+  it("renews the lease before each details read and stops the board once another pass holds it", async () => {
+    const w = world({ [SR]: srList(5), ...srDetails(5) }, [
+      watch({ id: "w-acme", ats: "smartrecruiters", board: "Acme" }),
+      watch({ id: "w-globex" }),
+    ]);
+    // The pass's first take, then two renewals before details reads; the third is refused.
+    w.lease.lapseAfterTakes(3);
+    const summary = await pollDue(w.deps, T0);
+    expect([w.jobs.length, summary.busy, w.recorded.map((r) => r.watchId)]).toEqual([
+      2,
+      true,
+      ["w-acme"],
+    ]);
+  });
+
+  it("reads one page of a found board's listing, so found boards cost what they did", async () => {
+    const pages: Record<string, Page> = {
+      [SR]: srList(100),
+      [`${SR}&offset=100`]: srList(100, 100),
+    };
+    const w = world(pages, [
+      watch({ id: "w-acme", ats: "smartrecruiters", board: "Acme", origin: "northstar" }),
+    ]);
+    await pollDue(w.deps, T0);
+    expect(w.asked.filter((u) => u.startsWith(SR))).toEqual([SR]);
   });
 });

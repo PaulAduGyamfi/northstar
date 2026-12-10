@@ -191,6 +191,8 @@ export type TailorSummary = {
   // needn't set them; `summarize` in packages/profile always does.
   workEntries?: number;
   workLines?: number;
+  // The model reworded the lines and every check passed (NS-187); absent counts as no.
+  reworded?: boolean;
 };
 
 export type SaveTailoredInput = {
@@ -208,6 +210,9 @@ export type SaveTailoredInput = {
   // is part of the comparison, so a changed name, email or phone stores a new version and PDF
   // instead of keeping the old one; the contact itself is never stored in the row.
   contactSha256?: string;
+  // What became of the model's rewording (NS-187), a code for the span only: never stored or
+  // hashed, so a capped or reused run is visible in traces whether or not it saves.
+  reword?: string;
 };
 
 // Stable JSON (sorted keys) so the same content always hashes the same.
@@ -246,7 +251,11 @@ export async function saveTailoredResume(
   try {
     return await inSpan(
       "resume.tailor",
-      { "northstar.job.id": input.jobId, "northstar.tailor.lines": input.summary.lines },
+      {
+        "northstar.job.id": input.jobId,
+        "northstar.tailor.lines": input.summary.lines,
+        ...(input.reword === undefined ? {} : { "northstar.tailor.reword": input.reword }),
+      },
       (span) =>
         db.transaction(async (tx) => {
           const [latest] = await tx
@@ -300,7 +309,7 @@ export async function saveTailoredResume(
             type: "resume.tailored",
             actor: "user",
             // Numbers and fixed words only.
-            reason: `Resume tailored (version ${version}): ${s.lines} line${s.lines === 1 ? "" : "s"}, ${s.keywordsCovered} of ${s.keywordsTotal} keywords, ${s.valid ? "every line cited" : `${s.failures} problem${s.failures === 1 ? "" : "s"} to fix`}`,
+            reason: `Resume tailored (version ${version}): ${s.lines} line${s.lines === 1 ? "" : "s"}, ${s.keywordsCovered} of ${s.keywordsTotal} keywords, ${s.valid ? "every line cited" : `${s.failures} problem${s.failures === 1 ? "" : "s"} to fix`}${s.reworded === true ? ", reworded by Claude and checked" : ""}`,
             payload: {
               tailoredResumeId: row.id,
               jobId: input.jobId,

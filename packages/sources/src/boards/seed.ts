@@ -95,7 +95,7 @@ async function check(
     }
   };
   try {
-    const postings = await listBoard(deps, board, now);
+    const postings = await listBoard(deps, board, now, { firstPageOnly: true });
     await report(true);
     return postings.some((p) => matchesPaul(p.extraction, prefs)) ? "match" : "no_match";
   } catch (error) {

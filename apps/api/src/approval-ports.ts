@@ -12,6 +12,7 @@ import {
   missingReplyDrafts,
   otherDomainReplies,
   packagesWithCoverLetter,
+  packagesWithExtraFiles,
   readAnswerDraft,
   readGenericPackageView,
   readGenericTickContext,
@@ -121,6 +122,7 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
         values: picked.value,
       });
     },
+    extraFiles: async (requestIds) => packagesWithExtraFiles(db, await candidateId(), requestIds),
   };
 
   async function tickableFor(requestId: string) {

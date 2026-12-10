@@ -1,4 +1,4 @@
-# NS-374 slice: files Paul adds for an application's other uploads (#794 item 11, slice A)
+# NS-374 slice: files Paul adds for an application's other uploads (#794 item 11, slices A and B)
 
 Parent: #794. Requirements: APPLY-001, APPLY-002, APPLY-006. Rules: ADR-0002, ADR-0004, ADR-0017.
 
@@ -38,16 +38,27 @@ Northstar that file. His own cover letter (NS-390) solved the same problem for o
   nothing is opened. It uploads each file into its own field. `mapPackage` refuses (`form_changed`)
   a field the form doesn't show as an upload, or one the adapter fills itself.
 
-## Next (slice B)
+## Slice B: Paul adds the file, and To approve names it
 
-- The API and a page on the application, where Paul adds the file a stopped package asks for,
-  named by the form's label.
-- To approve shows which files a package sends. As for the cover letter (NS-390 slice 2b-1), such a
-  package is approved only on its own card, never in a batch or from the notification's page.
-- Maybe: the Gate checks each file's name is exactly `extraFileName` (it doesn't check the
-  resume's or cover letter's name either today).
-
-Until slice B, `setApplicationFile` has no caller, so no package carries an extra file.
+- `readApplicationFileView` (`packages/db`, `application-file-read.ts`, read-only) gives the job's
+  upload fields with Paul's file for each and whether one can still be added.
+  `packagesWithExtraFiles` gives which waiting packages send files, by each file's form label.
+- The API's `GET /applications/files?id=` and `POST /applications/files` (session only,
+  `apps/api/src/application-files.ts`). The file is checked like the cover letter (a `.pdf` name,
+  a PDF's first bytes, 1 byte to 5 MiB) and stored through `setApplicationFile`. The labels go
+  through `postingText`. A refusal is a fixed code, never the file's name or bytes.
+- The application page has "Files this job asks for" (`app/pipeline/[id]/files-form.tsx`, words in
+  `src/application-files.ts`): each upload, whether the form needs it, Paul's file for it, and Add
+  while the application is still being made.
+- To approve:
+  - `GET /approvals` gives each item `extraFiles` (the labels), and the card says the files go
+    exactly as Paul added them (`sendsFilesLine`).
+  - Such a package is never approved in a batch (`approve_alone_files`, and "Decide several at
+    once" doesn't list it).
+  - It is never approved from the notification's page (`approve_in_queue`).
+  - Its files can't change while it waits: slice A takes a file only before the package waits.
+- Left for later, if wanted: a preview of each file in To approve, as the cover letter has, and
+  the Gate checking each file's name is `extraFileName`.
 
 ## Acceptance
 
@@ -57,3 +68,6 @@ Until slice B, `setApplicationFile` has no caller, so no package carries an extr
   counts this one as `new`.
 - [x] The gateway re-hashes the file and uploads it into its field. A changed file opens nothing.
 - [x] A package with no extra files hashes as before.
+- [x] Paul adds a file on the application page while it is being made. The page says what the
+  form needs and what he added.
+- [x] To approve names the files a package sends and approves it only on its own card.

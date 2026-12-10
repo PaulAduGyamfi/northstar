@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { hasAnswerPreview } from "../../src/answer-draft";
+import { sendsFilesLine } from "../../src/application-files";
 import {
   APPROVE_MEANS,
   alsoWaiting,
@@ -492,6 +493,9 @@ export function ApprovalQueue({
             <p className="who-for">{current.coverLetterDrafted ? DRAFTED_LETTER : SENDS_LETTER}</p>
           ) : null}
           {current.coverLetter === "changed" ? <p className="who-for">{LETTER_CHANGED}</p> : null}
+          {(current.extraFiles ?? []).length > 0 ? (
+            <p className="who-for">{sendsFilesLine(current.extraFiles ?? [])}</p>
+          ) : null}
           <RequestDetails
             item={current}
             onEdited={(newId, words) => {

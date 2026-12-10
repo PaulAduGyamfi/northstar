@@ -1,5 +1,5 @@
 import type { SaveTailoredInput } from "@northstar/db";
-import type { CallRecord } from "@northstar/llm";
+import { type CallRecord, HeldBack } from "@northstar/llm";
 import { describe, expect, it, vi } from "vitest";
 import { pdfToText } from "../text.js";
 import { renderResumePdf } from "./pdf.js";
@@ -343,6 +343,168 @@ describe("tailorForJob with the model's rewording", () => {
     expect([run.reword, savedLines(saved).some((l) => l.includes("clearance"))]).toEqual([
       "invalid",
       false,
+    ]);
+  });
+
+  it("stamps a reworded save with its deterministic base and flags it for the feed", async () => {
+    const { deps, saved } = fake();
+    deps.reword = reworded((t) => t.replace(" in Go and", " with Go and"));
+    await tailorForJob(deps, JOB_ID, []);
+    const stamp = saved[0]?.resume.rewordedFrom;
+    expect([typeof stamp, String(stamp).length, saved[0]?.summary.reworded]).toEqual([
+      "string",
+      64,
+      true,
+    ]);
+  });
+
+  it("stamps nothing and flags nothing when the deterministic resume is kept", async () => {
+    const { deps, saved } = fake();
+    deps.reword = reworded(() => "Holds an active security clearance.");
+    await tailorForJob(deps, JOB_ID, []);
+    expect([saved[0]?.resume.rewordedFrom, saved[0]?.summary.reworded]).toEqual([
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it("reuses the stored rewording of the same page on a rerun, with no model call", async () => {
+    const first = fake();
+    first.deps.reword = reworded((t) => t.replace(" in Go and", " with Go and"));
+    await tailorForJob(first.deps, JOB_ID, []);
+    const stored = first.saved[0]?.resume ?? null;
+    const again = fake();
+    let calls = 0;
+    again.deps.reword = async (...args) => {
+      calls += 1;
+      return reworded((t) => t)(...args);
+    };
+    again.deps.readLatest = async () => stored;
+    const run = await tailorForJob(again.deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([run.reword, calls, again.saved[0]?.resume]).toEqual(["reused", 0, stored]);
+  });
+
+  it("asks the model again when the stored rewording came from another page", async () => {
+    const first = fake();
+    first.deps.reword = reworded((t) => t.replace(" in Go and", " with Go and"));
+    await tailorForJob(first.deps, JOB_ID, []);
+    const stored = { ...(first.saved[0]?.resume ?? {}), rewordedFrom: "0".repeat(64) };
+    const again = fake();
+    let calls = 0;
+    again.deps.reword = async (...args) => {
+      calls += 1;
+      return reworded((t) => t.replace(" in Go and", " with Go and"))(...args);
+    };
+    again.deps.readLatest = async () => stored;
+    const run = await tailorForJob(again.deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([run.reword, calls]).toEqual(["used", 1]);
+  });
+
+  it("checks a stored rewording again and asks anew when it no longer passes", async () => {
+    const first = fake();
+    first.deps.reword = reworded((t) => t.replace(" in Go and", " with Go and"));
+    await tailorForJob(first.deps, JOB_ID, []);
+    const good = first.saved[0]?.resume as TailoredResume & { rewordedFrom: string };
+    const [section, ...rest] = good.sections;
+    if (!section) throw new Error("no section");
+    const [line, ...others] = section.lines;
+    if (!line) throw new Error("no line");
+    // The same stamp, but a line a stored row could hold that no atom backs.
+    const tampered = {
+      ...good,
+      sections: [
+        {
+          ...section,
+          lines: [{ ...line, text: "Holds an active security clearance." }, ...others],
+        },
+        ...rest,
+      ],
+    };
+    const again = fake();
+    let calls = 0;
+    again.deps.reword = async (...args) => {
+      calls += 1;
+      return reworded((t) => t.replace(" in Go and", " with Go and"))(...args);
+    };
+    again.deps.readLatest = async () => tampered;
+    const run = await tailorForJob(again.deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([run.reword, calls]).toEqual(["used", 1]);
+  });
+
+  it("asks anew when a stored rewording claims a number its atoms don't hold", async () => {
+    const first = fake();
+    first.deps.reword = reworded((t) => t.replace(" in Go and", " with Go and"));
+    await tailorForJob(first.deps, JOB_ID, []);
+    const good = first.saved[0]?.resume as TailoredResume & { rewordedFrom: string };
+    const [section, ...rest] = good.sections;
+    if (!section) throw new Error("no section");
+    const [line, ...others] = section.lines;
+    if (!line) throw new Error("no line");
+    const tampered = {
+      ...good,
+      sections: [
+        { ...section, lines: [{ ...line, text: `${line.text} by 90%` }, ...others] },
+        ...rest,
+      ],
+    };
+    const again = fake();
+    let calls = 0;
+    again.deps.reword = async (...args) => {
+      calls += 1;
+      return reworded((t) => t.replace(" in Go and", " with Go and"))(...args);
+    };
+    again.deps.readLatest = async () => tampered;
+    const run = await tailorForJob(again.deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([run.reword, calls]).toEqual(["used", 1]);
+  });
+
+  it("asks anew when a stored rewording lists other skills than the page", async () => {
+    const first = fake();
+    first.deps.reword = reworded((t) => t.replace(" in Go and", " with Go and"));
+    await tailorForJob(first.deps, JOB_ID, []);
+    const good = first.saved[0]?.resume as TailoredResume & { rewordedFrom: string };
+    const tampered = { ...good, skills: good.skills.slice(1) };
+    const again = fake();
+    let calls = 0;
+    again.deps.reword = async (...args) => {
+      calls += 1;
+      return reworded((t) => t.replace(" in Go and", " with Go and"))(...args);
+    };
+    again.deps.readLatest = async () => tampered;
+    const run = await tailorForJob(again.deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([run.reword, calls]).toEqual(["used", 1]);
+  });
+
+  it("keeps the deterministic resume when the daily count is used up", async () => {
+    const { deps, saved } = fake();
+    deps.reword = async () => "capped";
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([run.reword, saved.length, saved[0]?.resume.rewordedFrom]).toEqual([
+      "capped",
+      1,
+      undefined,
+    ]);
+  });
+
+  it("keeps the deterministic resume and saves it in the same attempt when the call is held back", async () => {
+    const { deps, saved } = fake();
+    // The pause on Status, the breaker or the spend cap: the gateway throws HeldBack, and the
+    // tailor step neither fails nor waits for a retry (NS-187 slice 2's condition).
+    deps.reword = async () => {
+      throw new HeldBack("kill_switch", "agent:resume-tailor");
+    };
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([run.reword, saved.length, saved[0]?.resume.rewordedFrom]).toEqual([
+      "failed",
+      1,
+      undefined,
     ]);
   });
 

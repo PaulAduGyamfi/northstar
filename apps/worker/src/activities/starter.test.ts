@@ -23,6 +23,7 @@ const QUEUED = {
   taken: 0,
   sameCompany: 0,
   cantPrepare: 0,
+  tooOld: 0,
 };
 
 function fakes(options: {

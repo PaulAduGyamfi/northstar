@@ -321,6 +321,7 @@ describe("only jobs Northstar can prepare (NS-380)", () => {
       jobIds: [],
       sameCompany: 0,
       cantPrepare: 1,
+      tooOld: 0,
     });
   });
 
@@ -356,6 +357,7 @@ describe("only jobs Northstar can prepare (NS-380)", () => {
       jobIds: [greenhouse],
       sameCompany: 0,
       cantPrepare: 1,
+      tooOld: 0,
     });
   });
 
@@ -369,6 +371,7 @@ describe("only jobs Northstar can prepare (NS-380)", () => {
       jobIds: [],
       sameCompany: 0,
       cantPrepare: 1,
+      tooOld: 0,
     });
   });
 
@@ -385,6 +388,7 @@ describe("only jobs Northstar can prepare (NS-380)", () => {
       jobIds: [google],
       sameCompany: 0,
       cantPrepare: 0,
+      tooOld: 0,
     });
   });
 
@@ -392,5 +396,32 @@ describe("only jobs Northstar can prepare (NS-380)", () => {
     const lever = await newJob({ source: { ats: "lever", postingId: "x" } });
     await score(lever, "suggest");
     expect((await readQueuePass(db, candidateId)).cantPrepare).toBe(0);
+  });
+});
+
+describe("a maximum age for the queue (#794 item 31)", () => {
+  const DAY = 24;
+  it("leaves out a job first seen longer ago than the limit, and counts it", async () => {
+    const stale = await newJob({ hoursAgo: 40 * DAY });
+    const fresh = await newJob({ hoursAgo: 2 });
+    await score(stale, "queue");
+    await score(fresh, "queue");
+    expect(await readQueuePass(db, candidateId, { maxAgeDays: 30 })).toEqual({
+      jobIds: [fresh],
+      sameCompany: 0,
+      cantPrepare: 0,
+      tooOld: 1,
+    });
+  });
+
+  it("treats no job as too old when no limit is given", async () => {
+    const stale = await newJob({ hoursAgo: 400 * DAY });
+    await score(stale, "queue");
+    expect((await readQueuePass(db, candidateId)).tooOld).toBe(0);
+  });
+
+  it("refuses a limit that isn't a whole number of at least 1", async () => {
+    await expect(readQueuePass(db, candidateId, { maxAgeDays: 0 })).rejects.toThrow(RangeError);
+    await expect(readQueuePass(db, candidateId, { maxAgeDays: 1.5 })).rejects.toThrow(RangeError);
   });
 });
