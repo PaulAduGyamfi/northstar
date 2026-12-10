@@ -405,7 +405,7 @@ describe("appLoginCommand (#794)", () => {
   const OWNER = "POSTGRES_USER=northstar\nPOSTGRES_DB=northstar\n";
   const apps = (url: string) => `DATABASE_URL=${url}\n`;
   const SALT = Buffer.alloc(16, 7);
-  const PASSWORD = "0123456789abcdef0123456789abcdef";
+  const PASSWORD = "plainpassword";
   const command = appLoginCommand(
     OWNER,
     apps(`postgres://northstar_app:${PASSWORD}@127.0.0.1:5432/northstar`),

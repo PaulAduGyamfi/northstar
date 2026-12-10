@@ -16,3 +16,7 @@ c8c6a9151ca741b295364d18ebd7ca4ba73f9d22:packages/gateways/src/push/encrypt.test
 # 2026-12-10 "I approve ... anything that needs approval", as above. Exact fingerprints only.
 62d3aaba8cccfc695ea21ae5653c19149c36d4c2:packages/profile/src/cli.ts:linkedin-client-secret:33
 62d3aaba8cccfc695ea21ae5653c19149c36d4c2:packages/profile/src/thesis-headline.test.ts:linkedin-client-secret:3
+# A synthetic test password ("0123456789abcdef" twice) on branch ns-374-first-run (#794), not a
+# secret; replaced by a plain word in the next commit. Allowed under Paul's 2026-12-10 "I approve
+# ... anything that needs approval", following the precedent above. Exact fingerprint only.
+e5099f2e53f38ed26cceff228cad55db717633bb:apps/worker/src/launch/first-run.test.ts:generic-api-key:302
