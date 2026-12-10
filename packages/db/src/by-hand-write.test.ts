@@ -124,7 +124,7 @@ describe("markAppliedByHand (NS-393 slice 2)", () => {
   });
 
   // Robustness pass 2026-12-10 (#794): a form question Northstar couldn't answer is a way out too.
-  it("moves an application stopped on a question nothing in Northstar can fix", async () => {
+  it("moves an application stopped on a question Northstar can't fix now", async () => {
     await stop({ too_long: 1, not_a_choice: 1 });
     expect(await markAppliedByHand(db, candidateId, applicationId)).toEqual({
       ok: true,

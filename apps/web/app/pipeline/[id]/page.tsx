@@ -187,7 +187,8 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 unreachable={questions.kind === "unreachable"}
               />
             ) : null}
-            {hasUnsupportedNeeds(needs) ? (
+            {/* The apply-yourself section already says it for a question stop (#794). */}
+            {hasUnsupportedNeeds(needs) && !stoppedOnQuestions(needs) ? (
               <p>Some steps on this form are beyond what Northstar can fill.</p>
             ) : null}
             {handoffs && handoffs.kind !== "ok" ? (

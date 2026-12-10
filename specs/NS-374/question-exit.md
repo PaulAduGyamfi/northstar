@@ -17,7 +17,7 @@ A required question Northstar can't answer stops the package for good. The codes
 
 ## Change
 
-A package stop on a question nothing in Northstar can fix also offers the exit Paul already has
+A package stop on a question Northstar can't fix with what is stored now also offers the exit Paul already has
 for sites he applies to himself (NS-393). Northstar sends nothing on this path.
 
 1. `packages/domain`: `NO_FIX_QUESTION_REASONS` lists `too_long`, `not_a_choice`, `missing_slot` and
@@ -34,6 +34,13 @@ The other question codes (`not_matched`, `no_bank_answer`, `no_setting`, `no_qua
 `form_mismatch`) stay Northstar's to finish: settings, typed answers and agent 4's drafts clear
 them, and showing the job site then could send the application twice. An existing page test
 already holds that: no posting link for such a stop.
+
+Remaining risk (reviewer): a later setting, a newer banked answer or a changed form can still clear
+one of these four, and the starter's daily rerun then prepares the application again. If Paul
+applied on the site and never pressed "I applied", that new round waits in To approve (or a
+"Strong matches" rule could approve it). The section tells him to press "I applied" as soon as he
+sends it (`APPLY_YOURSELF_HINT`). A `no-fix-parity.test.ts` holds the web copy of the codes equal
+to the domain's.
 
 Left open: a choice field with no banked answer shares `no_bank_answer` with a free-text one, so
 the page can't tell them apart. It stays a dead end until the stop says which kind it is.

@@ -3388,13 +3388,15 @@ Exists now:
   `apps/api/src/by-hand.ts`; the job's newest tailored PDF, named by `resumeFileName`) serve the
   page's "I applied" and "Download your resume for this job" (`by-hand-actions.tsx`, words in
   `src/by-hand.ts`).
-  Since the robustness pass of 2026-12-10 (#794) the same exit also follows a question nothing in
-  Northstar can fix (`NO_FIX_QUESTION_REASONS`, `packages/domain`: `too_long`, `not_a_choice`,
+  Since the robustness pass of 2026-12-10 (#794) the same exit also follows a question Northstar
+  can't fix with what is stored now (`NO_FIX_QUESTION_REASONS`, `packages/domain`: `too_long`, `not_a_choice`,
   `missing_slot`, `unsafe_company`; `mayApplyByHand` is the move's check). The application page
   shows "Or apply on the job site yourself" with the job's own posting (the timeline's
   `postingUrl`, through `safeHref`), the resume and "I applied" (`stoppedOnQuestions`,
   `applyYourselfLink`, `src/progress.ts`). Other question stops stay Northstar's to finish, since
-  showing the site then could send the application twice.
+  showing the site then could send the application twice. A later change may still clear
+  such a stop and the daily rerun prepare it again, so the page tells Paul to press "I applied" at
+  once (`APPLY_YOURSELF_HINT`); `no-fix-parity.test.ts` holds the web copy of the codes equal.
   Since NS-402 (#853, slice 3, ADR-0048) the extension fills such a form by label. The
   application page's "Fill the form with the extension" (`ByHandCode`, `app/prefill-code.tsx`) asks
   the API's `POST /applications/by-hand-grant` (session only, `apps/api/src/by-hand-fill.ts`) for a

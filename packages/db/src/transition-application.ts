@@ -263,8 +263,8 @@ async function accountReadyHandoff(tx: Tx, input: TransitionInput): Promise<bool
 }
 
 // Whether the application's newest status move or package stop is a `package.needs_human` whose
-// reasons name `apply_by_hand` or (2026-12-10 pass, #794) a question nothing in Northstar can fix
-// (`mayApplyByHand`; the progress reader's rule, readApplicationProgress).
+// reasons name `apply_by_hand` or (2026-12-10 pass, #794) a question Northstar can't fix with what is stored
+// now (`mayApplyByHand`; the progress reader's rule, readApplicationProgress).
 // It takes no row lock: a pipeline run that moves the application meanwhile changes its status,
 // and step 4's conditional update (`status = 'queued'`) then refuses the move as StaleStatus.
 async function stoppedForHand(tx: Tx, input: TransitionInput): Promise<boolean> {
@@ -278,7 +278,7 @@ async function stoppedForHand(tx: Tx, input: TransitionInput): Promise<boolean> 
   const [newest] = result.rows;
   if (newest?.type !== "package.needs_human") return false;
   const reasons = (newest.payload as { reasons?: unknown } | null)?.reasons;
-  // A by-hand site's stop, or a form question nothing in Northstar can fix (2026-12-10 pass, #794).
+  // A by-hand site's stop, or a form question Northstar can't fix now (2026-12-10 pass, #794).
   return (
     typeof reasons === "object" &&
     reasons !== null &&

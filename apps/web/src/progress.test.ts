@@ -431,7 +431,7 @@ describe("a job site's account stops (NS-322)", () => {
 describe("applying yourself after a question stop", () => {
   const POSTING = "https://boards.greenhouse.io/initech/jobs/101";
 
-  it("offers it only for a question nothing in Northstar can fix", () => {
+  it("offers it only for a question Northstar can't fix now", () => {
     expect([
       stoppedOnQuestions({ too_long: 1 }),
       stoppedOnQuestions({ not_a_choice: 2, no_setting: 1 }),
@@ -454,9 +454,9 @@ describe("applying yourself after a question stop", () => {
     ]).toEqual([{ href: POSTING, label: "Open the job posting" }, null, null, null]);
   });
 
-  it("says plainly that Paul can send it himself", () => {
+  it("says plainly that Paul can send it himself, and to say so at once", () => {
     expect(APPLY_YOURSELF_HINT).toBe(
-      "If Northstar can't answer these questions, you can send the application yourself.",
+      "If Northstar can't answer these questions, you can send it yourself. Press I applied as soon as you do, so Northstar doesn't prepare it again.",
     );
   });
 });

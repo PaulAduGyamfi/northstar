@@ -65,7 +65,7 @@ describe("byHandHost (NS-393)", () => {
 
 // Robustness pass 2026-12-10 (#794): when Paul may say he applied himself.
 describe("mayApplyByHand", () => {
-  it("allows a by-hand site's stop and every question stop nothing in Northstar can fix", () => {
+  it("allows a by-hand site's stop and every question stop Northstar can't fix now", () => {
     expect([
       mayApplyByHand({ apply_by_hand: 1 }),
       ...NO_FIX_QUESTION_REASONS.map((code) => mayApplyByHand({ [code]: 1 })),

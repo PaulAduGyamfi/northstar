@@ -73,7 +73,7 @@ it("shows fixes for missing details and required fields on the same application"
   expect(html).not.toContain(`href="${postingUrl}"`);
 });
 
-// Robustness pass 2026-12-10 (#794): a question nothing in Northstar can fix has a way out.
+// Robustness pass 2026-12-10 (#794): a question Northstar can't fix now has a way out.
 it("offers the job's posting, the resume and I applied when a question can't be fixed here", async () => {
   const html = await page("queued", { step: "needs_you", needs: { not_a_choice: 1 } });
   expect(html).toContain("Or apply on the job site yourself");

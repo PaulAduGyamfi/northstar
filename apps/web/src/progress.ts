@@ -313,11 +313,12 @@ export function applyByHandLink(
   return href ? { href, label: "Apply on the job site" } : null;
 }
 
-// The question stops nothing in Northstar can fix (robustness pass 2026-12-10, #794): the same list
-// as `packages/domain`'s `NO_FIX_QUESTION_REASONS`, which lets Paul say he applied himself. Other
-// question codes stay Northstar's to finish (settings, typed answers, drafts): showing the job site
-// then could send the application twice.
-const NO_FIX_CODES = ["too_long", "not_a_choice", "missing_slot", "unsafe_company"];
+// The question stops Northstar can't fix with what is stored now (robustness pass 2026-12-10, #794):
+// a later setting, saved answer or form change may still clear one. The same list as
+// `packages/domain`'s `NO_FIX_QUESTION_REASONS` (held equal by its parity test), which lets Paul say
+// he applied himself. Other question codes stay Northstar's to finish (settings, typed answers,
+// drafts): showing the job site then could send the application twice.
+export const NO_FIX_CODES = ["too_long", "not_a_choice", "missing_slot", "unsafe_company"];
 
 // Whether to offer Paul the job site for a question stop. A by-hand site's stop has its own section.
 export function stoppedOnQuestions(needs: Record<string, number> | null): boolean {
@@ -326,8 +327,9 @@ export function stoppedOnQuestions(needs: Record<string, number> | null): boolea
 }
 
 export const APPLY_YOURSELF_HEADING = "Or apply on the job site yourself";
+// Pressing "I applied" stops Northstar from preparing it again once a later change clears the stop.
 export const APPLY_YOURSELF_HINT =
-  "If Northstar can't answer these questions, you can send the application yourself.";
+  "If Northstar can't answer these questions, you can send it yourself. Press I applied as soon as you do, so Northstar doesn't prepare it again.";
 
 // The job's own posting, for a question stop: only an https link (`safeHref`).
 export function applyYourselfLink(

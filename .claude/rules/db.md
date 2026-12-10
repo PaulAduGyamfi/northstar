@@ -77,7 +77,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Since NS-393 slice 2 its one `queued` → `submitted` move is Paul's "I applied" on a site he
   applies to himself: by `user`, reason code `applied_by_hand`, `submittedVia: "handoff"`, and
   only while the application's newest status move or package stop is `apply_by_hand` or (2026-12-10
-  pass, #794) a question nothing in Northstar can fix (`mayApplyByHand`), checked in the move's own
+  pass, #794) a question Northstar can't fix with what is stored now (`mayApplyByHand`), checked in the move's own
   transaction (`stoppedForHand`). Never widen it to a stop Northstar can still clear: Paul applying
   then could send the application twice. Its one caller is `markAppliedByHand`
   (`by-hand-write.ts`); never let anything else skip the Gate this way.
