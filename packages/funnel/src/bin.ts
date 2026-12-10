@@ -4,30 +4,20 @@ import { resolve } from "node:path";
 import {
   acquireCall,
   connectDb,
-  dbCalendarLedger,
-  dbMailLedger,
   dbSpendMeter,
   isSubsystemOn,
   knownGmailIds,
   latestFactsCheck,
   loadDbConfig,
-  readApprovedPrepPlans,
-  readApprovedReplies,
-  readDeadLetterKeys,
   readFeatureSettings,
   readFunnelMessages,
   readManualRows,
-  readPrepPlan,
-  readReplyDraft,
   recordCallOutcome,
-  recordDeadLetter,
   recordFunnelEvent,
   resolveReview,
   saveFunnelMessages,
   setManualRows,
   soleCandidate,
-  verifyApproval,
-  withdrawApproval,
 } from "@northstar/db";
 import {
   authorizeCalendar,
@@ -56,6 +46,12 @@ import { runInterviewsWith } from "./interviews-run.js";
 import { calendarBusyIntervals, runPrep } from "./prep.js";
 import { storedPrepPorts } from "./prep-ports.js";
 import { Baselines } from "./report.js";
+import {
+  draftWriterPorts,
+  prepWriterPorts,
+  storedDraftsDeps,
+  storedPrepWriteDeps,
+} from "./write-ports.js";
 
 // Entry point for `pnpm --filter @northstar/funnel funnel …`. The only place in this package that
 // reads process.env (DATABASE_URL, GOOGLE_OAUTH_CLIENT_*, ANTHROPIC_API_KEY from .env.app, NS-235). Paul runs
@@ -167,20 +163,7 @@ try {
         config,
         now: () => new Date(),
         ...storedPrepPorts(db, candidateId),
-        approved: () => readApprovedPrepPlans(db, candidateId),
-        letters: () => readDeadLetterKeys(db, candidateId, "calendar.prep_write"),
-        recordLetter: async (plan, reason, key) => {
-          const saved = await recordDeadLetter(db, {
-            candidateId,
-            kind: "calendar.prep_write",
-            subject: `approval_decision:${plan.decisionId}`,
-            reasonCode: reason,
-            attempts: 1,
-            idempotencyKey: key,
-          });
-          // A letter that can't be stored stops the run: a silent drop would hide the plan.
-          if (!saved.ok) throw new Error(`dead letter refused: ${saved.error.field}`);
-        },
+        ...storedPrepWriteDeps(db, candidateId),
         // Only with --busy-from-calendar (slice 7): read-only consent on this run (ADR-0026), the
         // token kept in this call alone, and start and end times only out of each event.
         calendarBusy: busyFromCalendar
@@ -227,17 +210,7 @@ try {
               openInBrowser(url);
             },
           });
-          const ports = {
-            readPrepPlan: (owner: typeof candidateId, requestId: string) =>
-              readPrepPlan(db, owner, requestId),
-            verifyApproval: (input: Parameters<typeof verifyApproval>[1]) =>
-              verifyApproval(db, input),
-            withdrawApproval: (input: Parameters<typeof withdrawApproval>[1]) =>
-              withdrawApproval(db, input),
-            ...dbCalendarLedger(db),
-            // The stored calendar_writes switch and calendar breaker, asked per request.
-            guard: () => guard,
-          };
+          const ports = prepWriterPorts(db, guard);
           return (plan) =>
             writePrepPlan(ports, access, {
               candidateId,
@@ -249,21 +222,7 @@ try {
     },
     runDrafts: () =>
       runDrafts({
-        approved: () => readApprovedReplies(db, candidateId),
-        letters: () => readDeadLetterKeys(db, candidateId, "mail.draft_write"),
-        recordLetter: async (reply, reason, key) => {
-          const saved = await recordDeadLetter(db, {
-            candidateId,
-            kind: "mail.draft_write",
-            subject: `approval_decision:${reply.decisionId}`,
-            reasonCode: reason,
-            attempts: 1,
-            idempotencyKey: key,
-          });
-          // A letter that can't be stored stops the run: a silent drop would hide the reply.
-          if (!saved.ok) throw new Error(`dead letter refused: ${saved.error.field}`);
-        },
-        switchOn: () => isSubsystemOn(db, candidateId, "gmail_drafts"),
+        ...storedDraftsDeps(db, candidateId),
         consent: async () => {
           // Loaded only when an approved reply is waiting, so other funnel commands never load
           // the Mail Gateway's writer.
@@ -281,15 +240,7 @@ try {
               openInBrowser(url);
             },
           });
-          const ports = {
-            readReplyDraft: (owner: typeof candidateId, requestId: string) =>
-              readReplyDraft(db, owner, requestId),
-            verifyApproval: (input: Parameters<typeof verifyApproval>[1]) =>
-              verifyApproval(db, input),
-            ...dbMailLedger(db),
-            // The stored gmail_drafts switch and gmail breaker, asked per request.
-            guard: () => guard,
-          };
+          const ports = draftWriterPorts(db, guard);
           return (reply) =>
             writeReplyDraft(ports, access, {
               candidateId,

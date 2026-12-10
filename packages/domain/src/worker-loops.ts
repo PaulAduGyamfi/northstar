@@ -16,6 +16,10 @@ export const WORKER_LOOPS = [
   "google_inbox",
   "google_interviews",
   "prep_plan",
+  // NS-415 slice 3: approved replies into Gmail drafts and approved prep plans onto Northstar's
+  // calendar, with the stored write grant, every 5 minutes.
+  "gmail_drafts",
+  "prep_writes",
   "stale_sweep",
 ] as const;
 export type WorkerLoop = (typeof WORKER_LOOPS)[number];
@@ -33,6 +37,9 @@ export const LOOP_SPECS: Record<WorkerLoop, LoopSpec> = {
   google_interviews: { everyMinutes: 60, setting: null },
   // NS-355's hourly prep planning: read from the settings file (WORKER_PREP_PLAN), not the app.
   prep_plan: { everyMinutes: 60, setting: null },
+  // Paul turns them on by allowing the write grant in Settings; `google_writes` pauses them.
+  gmail_drafts: { everyMinutes: 5, setting: null },
+  prep_writes: { everyMinutes: 5, setting: null },
   stale_sweep: { everyMinutes: 5, setting: null },
 };
 

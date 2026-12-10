@@ -234,6 +234,17 @@ const KINDS: Record<string, KindWords> = {
         "Noted. Northstar still reads again on its next round. To stop it, disconnect in Settings, Gmail and Calendar.",
     },
   },
+  // NS-415 slice 3: a pass of the worker's writes with the stored write grant. It writes again on
+  // every pass, and each approved reply or plan once, so resolving only records Paul's choice.
+  "google.write_pass": {
+    what: "Putting approved drafts and prep time in Gmail and Calendar",
+    next: {
+      retry: "The next round, within minutes, tries again on its own.",
+      skip: "Nothing more is done about this round. The next one still runs.",
+      hand_off:
+        "Noted. Northstar still tries on its next round. To stop it, disconnect drafts and prep time in Settings.",
+    },
+  },
   // NS-346: a browser that wouldn't close after an application. It stays until Northstar restarts,
   // so restarting is the fix. Whether it can still reach the internet is the reason's to say: a
   // company's own site's browser is cut off, a Greenhouse one isn't (the wording sweep, 2026-12-10).
@@ -334,6 +345,11 @@ const REASONS: Record<string, string> = {
   start_pass_failed: "none of the tries worked",
   round_never_started: "it never started sending in time",
   inbox_pass_failed: "none of the tries at reading your Gmail worked",
+  gmail_drafts_pass_failed: "none of the tries at putting approved replies in Gmail worked",
+  prep_writes_pass_failed: "none of the tries at adding approved prep time worked",
+  write_grant_unreadable: "Northstar couldn't open its saved Google sign-in for drafts",
+  write_client_refused: "Google turned down Northstar's sign-in app for drafts",
+  write_grant_broken: "Google stopped letting Northstar add drafts and prep time",
   // NS-375: a step of a Gmail read that stopped partway. One a step a day; the next read tries again.
   inbox_poll_stopped: "reading your new job emails stopped partway",
   inbox_classify_stopped: "sorting your job emails stopped partway",

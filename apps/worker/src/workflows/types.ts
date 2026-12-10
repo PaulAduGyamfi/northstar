@@ -70,6 +70,8 @@ export const POSTING_CHECK_ATTEMPTS = 3;
 
 // Attempts a pass of the Gmail or Calendar reads gets (NS-320 slice 3) before its dead letter.
 export const GOOGLE_READS_ATTEMPTS = 3;
+// A pass of the writes with the stored write grant (NS-415 slice 3): tries before its letter.
+export const GOOGLE_WRITES_ATTEMPTS = 3;
 
 // The ApplicationFailure type of a permanent error (NS-357, src/permanent.ts): an upstream answer
 // that won't change on a retry. Here, in plain code, so workflows can list it as non-retryable.

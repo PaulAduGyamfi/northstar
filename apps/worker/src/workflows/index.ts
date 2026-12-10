@@ -3,6 +3,7 @@
 export { boardPollWorkflow } from "./board-poll.js";
 export { discoverySeedWorkflow } from "./discovery-seed.js";
 export { googleReadsWorkflow } from "./google-reads.js";
+export { googleWritesWorkflow } from "./google-writes.js";
 export { handoffNotifyWorkflow } from "./notify.js";
 export { jobPipelineWorkflow } from "./pipeline.js";
 export { postingCheckWorkflow } from "./posting-check.js";

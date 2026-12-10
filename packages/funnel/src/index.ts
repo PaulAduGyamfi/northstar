@@ -21,6 +21,7 @@ export {
   type PrepConfig,
 } from "./config.js";
 export { parseCsv, parseTracker, type TrackerError } from "./csv.js";
+export { type DraftsRunDeps, type DraftsRunReport, runDrafts } from "./drafts.js";
 export {
   COLD_SHARE,
   FAST_REJECTION_SHARE,
@@ -31,7 +32,14 @@ export {
 export { FIRST_RUN_DAYS, type InboxRunDeps, runInboxWith } from "./inbox-run.js";
 export type { InterviewsRun } from "./interviews.js";
 export { type InterviewsRunDeps, runInterviewsWith } from "./interviews-run.js";
-export { type PrepPlanDeps, type PrepPlanReport, planPrep } from "./prep.js";
+export {
+  type PrepPlanDeps,
+  type PrepPlanReport,
+  type PrepWriteDeps,
+  type PrepWriteReport,
+  planPrep,
+  writePrep,
+} from "./prep.js";
 export { storedPrepPorts } from "./prep-ports.js";
 export * from "./records.js";
 export {
@@ -45,3 +53,9 @@ export {
   TOO_NEW_DAYS,
   wilson,
 } from "./report.js";
+export {
+  draftWriterPorts,
+  prepWriterPorts,
+  storedDraftsDeps,
+  storedPrepWriteDeps,
+} from "./write-ports.js";

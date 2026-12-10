@@ -1,6 +1,11 @@
 import { isAbsolute } from "node:path";
 import { type ApplyLimits, loadApplyLimits } from "@northstar/db";
-import { type FeatureKey, featureEnvText, loadGoogleReadsClient } from "@northstar/domain";
+import {
+  type FeatureKey,
+  featureEnvText,
+  loadGoogleReadsClient,
+  loadGoogleWritesClient,
+} from "@northstar/domain";
 import { loadPrepConfig, type PrepConfig } from "@northstar/funnel";
 import { loadVapidConfig, type VapidConfig } from "@northstar/gateways";
 import { type LlmBudget, type LlmConfig, loadLlmBudget, loadLlmConfig } from "@northstar/llm";
@@ -59,6 +64,10 @@ export type WorkerConfig = {
   // OAuth client and the vault key's file, or null while either is unset. Then the worker never
   // reads with it, whatever Paul connected.
   googleReads: GoogleReads | null;
+  // Putting approved drafts and prep blocks in place with the stored write grant (NS-415 slice 3,
+  // ADR-0052): its own OAuth client (refused when shared with the reads or per-run client) and the
+  // vault key's file, or null while either is unset. Optional so a config built by hand needs none.
+  googleWrites?: GoogleReads | null;
   // Job embeddings after the board poll's scoring (NS-355): the OpenAI key (it stays in the
   // settings file) and the spend caps, or null while no real key is set. Whether embeddings run is
   // Paul's `job_embeddings` setting, read on every pass; without a key nothing is ever sent.
@@ -246,6 +255,15 @@ function googleReads(settings: Record<string, string | undefined>): GoogleReads 
   return { client, vaultKeyFile: keyFile };
 }
 
+// The writes client and the vault key's file, or null (NS-415 slice 3). The loader refuses a
+// half-set client or one shared with the reads or per-run client, naming settings only.
+function googleWrites(settings: Record<string, string | undefined>): GoogleReads | null {
+  const client = loadGoogleWritesClient(settings);
+  const keyFile = raw(settings, "VAULT_MASTER_KEY_FILE");
+  if (client === null || keyFile === undefined || keyFile === "change-me") return null;
+  return { client, vaultKeyFile: keyFile };
+}
+
 // Prep planning in the worker (NS-355 slice 2): off unless WORKER_PREP_PLAN=on (a bad value stops
 // the worker at start, as for the other WORKER_* switches). On, it needs `funnel prep`'s own
 // settings and, like the command, a zone Paul named (PREP_TIME_ZONE, else ALERT_TIME_ZONE): a
@@ -307,6 +325,7 @@ export function loadWorkerConfig(
     boardPoll: boardPoll(env, machineZone),
     featureEnv: discoverySeedChecked(env),
     googleReads: googleReads(env),
+    googleWrites: googleWrites(env),
     embedding: embeddingKey(env),
     prep: prep(env),
   };

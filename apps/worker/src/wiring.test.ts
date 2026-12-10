@@ -57,7 +57,7 @@ const launch = async () => {
 };
 
 describe("workerActivities", () => {
-  it("gives the pipeline pool the ending, sweep, relay, notifier, job pipeline, starter, board poll, daily discovery, posting check and Google reads activities, and no browser pool while it is off", () => {
+  it("gives the pipeline pool the ending, sweep, relay, notifier, job pipeline, starter, board poll, daily discovery, posting check, Google reads and Google writes activities, and no browser pool while it is off", () => {
     const pools = workerActivities(db, loadWorkerConfig({}), launch);
     expect([Object.keys(pools.pipeline).sort(), pools.applyBrowser]).toEqual([
       [
@@ -79,6 +79,8 @@ describe("workerActivities", () => {
         // NS-382: the daily discovery's letter, registered always.
         "recordDiscoverySeedFailure",
         "recordGoogleReadsFailure",
+        // NS-415 slice 3: the writes' letter, registered always.
+        "recordGoogleWritesFailure",
         "recordNotifyFailure",
         "recordPipelineEnding",
         "recordPostingCheckFailure",
@@ -94,6 +96,9 @@ describe("workerActivities", () => {
         "startSubmission",
         "sweepStaleClaims",
         "tailorResume",
+        // NS-415 slice 3: drafts and prep time with the stored write grant, registered always
+        // (they do nothing until set up).
+        "writeGoogle",
       ],
       null,
     ]);
@@ -831,7 +836,9 @@ describe("each loop's pass is recorded for Status (NS-351 slice 3)", () => {
     const names = Object.keys(LOOP_ACTIVITIES);
     const loops = new Set(
       Object.values(LOOP_ACTIVITIES).flatMap((r) =>
-        ["inbox", "interviews"].map((what) => r.loop({ candidateId: "x", what })),
+        ["inbox", "interviews", "gmail_drafts", "prep_writes"].map((what) =>
+          r.loop({ candidateId: "x", what }),
+        ),
       ),
     );
     expect([

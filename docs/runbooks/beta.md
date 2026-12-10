@@ -165,8 +165,9 @@ add the key. Other settings are lines in `.env.app` (remove the `#` at the start
    "Desktop app", never one of the two above: `GOOGLE_WRITES_OAUTH_CLIENT_ID` and
    `GOOGLE_WRITES_OAUTH_CLIENT_SECRET` in the same settings file, then restart. It asks only to
    write drafts and to add events to a calendar Northstar makes; it never sends an email, and you
-   send each draft from Gmail yourself. Until the background steps that use it arrive, keep running
-   those two commands.
+   send each draft from Gmail yourself. Once allowed, Northstar checks every 5 minutes for replies
+   and prep plans you approved and puts each in place once; pause it with **Putting approved drafts
+   and prep time in Gmail and Calendar** on the Status page.
 6. Planning interview prep on its own: once you confirm an interview, Northstar can plan prep time
    for it every hour and put each plan in **To approve**. It plans only from what it already knows
    and never writes your calendar (approved plans still go to your calendar through the prep step

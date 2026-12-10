@@ -23,7 +23,7 @@ export const workerLoopPass = pgTable(
     // WORKER_LOOPS in packages/domain (a test holds them equal); a new loop needs a migration.
     check(
       "worker_loop_pass_loop_known",
-      sql`${t.loop} in ('board_poll', 'job_pipeline', 'decision_relay', 'notify', 'google_inbox', 'google_interviews', 'prep_plan', 'stale_sweep', 'discovery_seed', 'posting_check')`,
+      sql`${t.loop} in ('board_poll', 'job_pipeline', 'decision_relay', 'notify', 'google_inbox', 'google_interviews', 'prep_plan', 'stale_sweep', 'discovery_seed', 'posting_check', 'gmail_drafts', 'prep_writes')`,
     ),
     // LOOP_OUTCOMES in packages/domain.
     check("worker_loop_pass_outcome_known", sql`${t.outcome} in ('ran', 'off', 'failed')`),

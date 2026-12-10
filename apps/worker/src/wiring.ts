@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { lookup, Resolver } from "node:dns/promises";
 import { readFile } from "node:fs/promises";
 import {
+  type ApprovedReply,
   acquireCall,
   bankApprovedAnswer,
   countRouteCallsToday,
@@ -14,6 +15,7 @@ import {
   isSubsystemOn,
   listWatches,
   markGoogleGrantBroken,
+  markGoogleWriteGrantBroken,
   pageSha256,
   readAlertCandidates,
   readAlertSettings,
@@ -46,6 +48,7 @@ import {
   readScoreKeys,
   readScoringProfile,
   readSealedGoogleGrant,
+  readSealedGoogleWriteGrant,
   readStoredFile,
   readStories,
   readTailoredResumes,
@@ -75,12 +78,18 @@ import {
 } from "@northstar/db";
 import { CandidateId, isPackageRule, type PolicyRule } from "@northstar/domain";
 import {
+  draftWriterPorts,
   loadInboxSteps,
   type PrepConfig,
   planPrep,
+  prepWriterPorts,
+  runDrafts,
   runInboxWith,
   runInterviewsWith,
+  storedDraftsDeps,
   storedPrepPorts,
+  storedPrepWriteDeps,
+  writePrep,
 } from "@northstar/funnel";
 import {
   type AddressChecks,
@@ -93,6 +102,7 @@ import {
   deferredFormDriver,
   deferredGenericDriver,
   GOOGLE_READS_SUBSYSTEM,
+  type GoogleWritePorts,
   googleReadAccess,
   type KeyForQuestion,
   launchFormDriver,
@@ -100,8 +110,12 @@ import {
   loadVaultKey,
   readGenericPage,
   type SubmitInput,
+  storedCalendarAccess,
+  storedComposeAccess,
   submitApplication,
   sweepStaleClaims,
+  writePrepPlan,
+  writeReplyDraft,
 } from "@northstar/gateways";
 import {
   CalendarAccess,
@@ -208,6 +222,12 @@ import {
   inboxStops,
   interviewStops,
 } from "./activities/google-reads.js";
+import {
+  createGoogleWritesActivities,
+  type GoogleWritesPorts,
+  googleWritesLetter,
+  type WriteGrantState,
+} from "./activities/google-writes.js";
 import { recordingLoopPasses } from "./activities/loop-pass.js";
 import { createNotifyActivities } from "./activities/notify.js";
 import { createPipelineActivities, type PipelinePorts } from "./activities/pipeline.js";
@@ -266,6 +286,7 @@ export type PoolActivities = {
     ReturnType<typeof createDiscoverySeedActivities> &
     ReturnType<typeof createPostingCheckActivities> &
     ReturnType<typeof createGoogleReadsActivities> &
+    ReturnType<typeof createGoogleWritesActivities> &
     ReturnType<typeof createPrepPlanActivities>;
   // Null while no Chromium is named (WORKER_CHROMIUM_PATH): nothing can be submitted. Bound
   // whenever one is, and run only while sending is on (browser-pool.ts, NS-319 slice 2).
@@ -284,7 +305,13 @@ export function workerActivities(
     Partial<
       Pick<
         WorkerConfig,
-        "draftingLlm" | "boardPoll" | "featureEnv" | "googleReads" | "embedding" | "prep"
+        | "draftingLlm"
+        | "boardPoll"
+        | "featureEnv"
+        | "googleReads"
+        | "googleWrites"
+        | "embedding"
+        | "prep"
       >
     >,
   launch: typeof launchFormDriver = launchFormDriver,
@@ -358,6 +385,11 @@ export function workerActivities(
       // Gmail and Calendar reads with the stored grant (NS-320 slice 3): registered always; a pass
       // does nothing until the reads client and vault key are set and Paul connects.
       ...createGoogleReadsActivities(google),
+      // Approved drafts and prep blocks with the stored write grant (NS-415 slice 3): registered
+      // always; a pass does nothing until the writes client and vault key are set and Paul allows it.
+      ...createGoogleWritesActivities(
+        googleWritesPorts(db, config.googleWrites ?? null, () => Context.current().heartbeat()),
+      ),
       // Interview prep planning (NS-355 slice 2): registered always; a pass plans nothing while the
       // prep settings are bad.
       ...createPrepPlanActivities(prepPlanPorts(db, config.prep?.config ?? null)),
@@ -1409,6 +1441,139 @@ export function googleReadsPorts(
     beat,
     recordLetter: ({ candidateId, what, key, why, step }) =>
       recordDeadLetter(db, googleReadsLetter(candidateId, what, key, why, step)),
+  };
+}
+
+// The writes with the stored write grant (NS-415 slice 3, ADR-0052): `funnel drafts`' and
+// `funnel prep`'s own steps, the same stored records (`storedDraftsDeps`, `storedPrepWriteDeps`),
+// and consent bound to the grant in place of a browser page. The grant is swapped only when an
+// approved item waits (the steps ask consent only then), behind `google_writes` and the `google`
+// breaker, and its token goes straight into the writer's own type inside packages/gateways.
+export function googleWritesPorts(
+  db: Db,
+  writes: WorkerConfig["googleReads"],
+  beat: () => void,
+  // The approved replies to write; a test passes a stand-in so it needs no stored approval.
+  approvedReplies?: () => Promise<readonly ApprovedReply[]>,
+): GoogleWritesPorts {
+  const guardFor = (candidateId: CandidateId): CallGuard => ({
+    isOn: (subsystem) => isSubsystemOn(db, candidateId, subsystem),
+    acquire: (dependency) => acquireCall(db, { candidateId, dependency }),
+    report: async (dependency, outcome, probeToken) => {
+      await recordCallOutcome(db, { candidateId, dependency, outcome, probeToken });
+    },
+  });
+  const grantPorts = async (candidateId: CandidateId): Promise<GoogleWritePorts> => {
+    if (writes === null) throw new Error("GoogleWritesNotSetUp");
+    const masterKey = await loadVaultKey({ VAULT_MASTER_KEY_FILE: writes.vaultKeyFile }, (path) =>
+      readFile(path, "utf8"),
+    );
+    const guard = guardFor(candidateId);
+    return {
+      masterKey,
+      client: writes.client,
+      isOn: guard.isOn,
+      breaker: { acquire: guard.acquire, report: guard.report },
+      readSealed: (c) => readSealedGoogleWriteGrant(db, c),
+      markBroken: (c, grantId) =>
+        markGoogleWriteGrantBroken(db, { candidateId: c, grantId, now: new Date() }),
+    };
+  };
+  return {
+    ready: () => writes !== null,
+    run: async (what, candidateId) => {
+      const guard = guardFor(candidateId);
+      // Set when the grant couldn't be used: the steps then stop with no write and no letter.
+      // In an object: TypeScript doesn't follow a write from inside the consent closure.
+      const seen: { grant: WriteGrantState | null; thrown: unknown } = {
+        grant: null,
+        thrown: undefined,
+      };
+      // Asks the stored grant for the writer's token. Anything else that fails on the way (a
+      // database read) is kept and rethrown after the steps return: the steps would keep only its
+      // name as a stop, but a fault must retry and end as a letter, as the reads' does.
+      const tokenFrom = async <T>(ask: (ports: GoogleWritePorts) => Promise<T>): Promise<T> => {
+        const ports = await portsOrUnreadable();
+        try {
+          return await ask(ports);
+        } catch (error) {
+          seen.thrown = error;
+          throw error;
+        }
+      };
+      const rethrow = () => {
+        if (seen.thrown !== undefined) throw seen.thrown;
+      };
+      const notReady = (kind: WriteGrantState): never => {
+        seen.grant = kind;
+        throw new Error("WriteGrantNotReady");
+      };
+      // A vault key this worker can't read is a grant it can't open: one letter a run, as for the
+      // reads' `grant_unreadable`, never only a stopped pass.
+      const portsOrUnreadable = async (): Promise<GoogleWritePorts> => {
+        try {
+          return await grantPorts(candidateId);
+        } catch {
+          return notReady("unreadable");
+        }
+      };
+      if (what === "gmail_drafts") {
+        const report = await runDrafts({
+          ...storedDraftsDeps(db, candidateId),
+          ...(approvedReplies ? { approved: approvedReplies } : {}),
+          consent: async () => {
+            const got = await tokenFrom((ports) => storedComposeAccess(ports, candidateId));
+            if (got.kind !== "ok") return notReady(got.kind);
+            const ports = draftWriterPorts(db, guard);
+            return (reply) =>
+              writeReplyDraft(ports, got.access, {
+                candidateId,
+                decisionId: reply.decisionId,
+                requestId: reply.requestId,
+              });
+          },
+        });
+        rethrow();
+        return {
+          approved: report.approved,
+          written: report.written + report.alreadyThere,
+          stuck: report.stuck,
+          // A grant without gmail.compose can't happen (the gateway keeps only exactly the two
+          // scopes), but if it did, nothing was written: a stop, never a clean pass.
+          stoppedBy:
+            seen.grant !== null ? null : report.scopeMissing ? "ScopeMissing" : report.stoppedBy,
+          // `gmail_drafts` paused reads as the grant paused: off, nothing claimed or asked.
+          grant: seen.grant ?? (report.switchedOff ? "paused" : null),
+        };
+      }
+      const report = await writePrep({
+        ...storedPrepWriteDeps(db, candidateId),
+        consent: async () => {
+          const got = await tokenFrom((ports) => storedCalendarAccess(ports, candidateId));
+          if (got.kind !== "ok") return notReady(got.kind);
+          const ports = prepWriterPorts(db, guard);
+          return (plan) =>
+            writePrepPlan(ports, got.access, {
+              candidateId,
+              decisionId: plan.decisionId,
+              requestId: plan.requestId,
+            });
+        },
+      });
+      rethrow();
+      return {
+        approved: report.approved,
+        written: report.written,
+        stuck: report.stuck,
+        stoppedBy:
+          seen.grant !== null ? null : report.scopeMissing ? "ScopeMissing" : report.writeStoppedBy,
+        // `calendar_writes` paused reads as the grant paused: off, nothing claimed or asked.
+        grant: seen.grant ?? (report.writesSwitchedOff ? "paused" : null),
+      };
+    },
+    beat,
+    recordLetter: ({ candidateId, what, key, why }) =>
+      recordDeadLetter(db, googleWritesLetter(candidateId, what, key, why)),
   };
 }
 

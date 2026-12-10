@@ -95,6 +95,9 @@ describe("switchList", () => {
       { subsystem: "agent:auto-prep-plan", on: true },
       { subsystem: "agent:auto-follow-up", on: true },
       { subsystem: "agent:auto-recruiter-reply", on: true },
+      { subsystem: "google_writes", on: true },
+      { subsystem: "gmail_drafts", on: true },
+      { subsystem: "calendar_writes", on: true },
     ]);
   });
 
@@ -135,6 +138,9 @@ describe("switchList", () => {
       "agent:auto-prep-plan",
       "agent:auto-follow-up",
       "agent:auto-recruiter-reply",
+      "google_writes",
+      "gmail_drafts",
+      "calendar_writes",
       "source:greenhouse",
       "source:lever",
     ]);
@@ -170,6 +176,9 @@ describe("switchList", () => {
       { subsystem: "agent:auto-prep-plan", on: true },
       { subsystem: "agent:auto-follow-up", on: true },
       { subsystem: "agent:auto-recruiter-reply", on: true },
+      { subsystem: "google_writes", on: true },
+      { subsystem: "gmail_drafts", on: true },
+      { subsystem: "calendar_writes", on: true },
       { subsystem: "agent:mail-classify", on: true },
     ]);
   });
@@ -199,6 +208,9 @@ describe("switchList for features Northstar doesn't have (NS-312)", () => {
       { subsystem: "agent:auto-prep-plan", on: true },
       { subsystem: "agent:auto-follow-up", on: true },
       { subsystem: "agent:auto-recruiter-reply", on: true },
+      { subsystem: "google_writes", on: true },
+      { subsystem: "gmail_drafts", on: true },
+      { subsystem: "calendar_writes", on: true },
     ]);
   });
 
@@ -225,6 +237,9 @@ describe("switchList for features Northstar doesn't have (NS-312)", () => {
       { subsystem: "agent:auto-prep-plan", on: true },
       { subsystem: "agent:auto-follow-up", on: true },
       { subsystem: "agent:auto-recruiter-reply", on: true },
+      { subsystem: "google_writes", on: true },
+      { subsystem: "gmail_drafts", on: true },
+      { subsystem: "calendar_writes", on: true },
       { subsystem: "outreach_send", on: false },
     ]);
   });
