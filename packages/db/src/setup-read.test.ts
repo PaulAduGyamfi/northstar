@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { CandidateId } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { setCompanyDomain } from "./company-domain-write.js";
+import { setAddress } from "./address-write.js";
 import { setContact } from "./contact-write.js";
 import type { Db } from "./db.js";
 import { setFeatureSetting } from "./feature-setting-write.js";
@@ -11,7 +11,7 @@ import { markGoogleGrantBroken, saveGoogleGrant } from "./google-grant-write.js"
 import { setKillSwitch } from "./kill-switch-write.js";
 import { writeProfileImport } from "./profile-write.js";
 import { subscribePush } from "./push-write.js";
-import { candidate, company } from "./schema.js";
+import { candidate } from "./schema.js";
 import { setProfileSetting } from "./settings-write.js";
 import { readSetupFacts } from "./setup-read.js";
 import { createTestDb } from "./test/pglite.js";
@@ -28,22 +28,51 @@ let candidateId: CandidateId;
 const NONE = {
   resume: false,
   contact: false,
+  address: false,
   factualAnswers: false,
   preferences: false,
-  watchedBoard: false,
+  companySource: false,
   notifications: false,
   running: false,
   googleWorking: true,
+  googleConnected: false,
   findingJobs: false,
   preparing: false,
   sending: false,
   browserReady: false,
   sendingUnpaused: true,
-  companyDomains: false,
+};
+
+// A synthetic postal address.
+const ADDRESS = {
+  country: "United States",
+  addressLine1: "1 Example Street",
+  addressLine2: null,
+  city: "Springfield",
+  region: "Illinois",
+  postalCode: "62701",
+  county: null,
+};
+
+// Sealed bytes of the right shapes; nothing here ever opens them.
+const bytes = (n: number) => new Uint8Array(n).fill(1);
+const sealed = {
+  masterKeyId: "a".repeat(64),
+  wrappedKeyIv: bytes(12),
+  wrappedKey: bytes(32),
+  wrappedKeyTag: bytes(16),
+  iv: bytes(12),
+  ciphertext: bytes(40),
+  tag: bytes(16),
 };
 
 // The settings file turning the three switches off (NS-398: with nothing named, every switch is on)
-const FILE_OFF = { board_poll: "off", job_pipeline: "off", apply_browser: "off" };
+const FILE_OFF = {
+  board_poll: "off",
+  job_pipeline: "off",
+  apply_browser: "off",
+  discovery_seed: "off",
+};
 
 async function newCandidate(): Promise<CandidateId> {
   const [c] = await db.insert(candidate).values({ displayName: "Test Candidate" }).returning();
@@ -86,16 +115,7 @@ async function setUpEverything(id: CandidateId): Promise<void> {
     values: { ...PREFERENCE_DEFAULTS, titles: ["Backend Engineer"] },
     now: new Date(),
   });
-  await addWatch(db, {
-    candidateId: id,
-    now: new Date(),
-    watch: {
-      ats: "greenhouse",
-      board: "example",
-      url: "https://boards.greenhouse.io/example",
-      tier: 2,
-    },
-  });
+  await setAddress(db, { candidateId: id, address: ADDRESS });
   await subscribePush(db, id, {
     endpoint: "https://fcm.googleapis.com/fcm/send/device-1",
     p256dh: `B${"A".repeat(86)}`,
@@ -110,17 +130,7 @@ async function setUpEverything(id: CandidateId): Promise<void> {
     enabled: true,
     startedAt: new Date(),
   });
-  const [co] = await db
-    .insert(company)
-    .values({ candidateId: id, name: "Example Corp" })
-    .returning();
-  if (!co) throw new Error("no company");
-  await setCompanyDomain(db, {
-    candidateId: id,
-    companyId: co.id,
-    domain: "example.com",
-    action: "add",
-  });
+  await saveGoogleGrant(db, { candidateId: id, grantId: randomUUID(), now: new Date(), sealed });
 }
 
 describe("readSetupFacts (NS-297)", () => {
@@ -138,18 +148,19 @@ describe("readSetupFacts (NS-297)", () => {
     expect(await readSetupFacts(db, candidateId)).toEqual({
       resume: true,
       contact: true,
+      address: true,
       factualAnswers: true,
       preferences: true,
-      watchedBoard: true,
+      companySource: true,
       notifications: true,
       running: true,
       googleWorking: true,
+      googleConnected: true,
       findingJobs: true,
       preparing: true,
       sending: true,
       browserReady: true,
       sendingUnpaused: true,
-      companyDomains: true,
     });
   });
 
@@ -203,23 +214,9 @@ describe("readSetupFacts (NS-297)", () => {
   });
 
   it("says Google needs reconnecting only once a connected sign-in broke (NS-320 slice 4)", async () => {
-    const bytes = (n: number) => new Uint8Array(n).fill(1);
     const grantId = randomUUID();
     const now = new Date("2026-12-03T12:00:00Z");
-    await saveGoogleGrant(db, {
-      candidateId,
-      grantId,
-      now,
-      sealed: {
-        masterKeyId: "a".repeat(64),
-        wrappedKeyIv: bytes(12),
-        wrappedKey: bytes(32),
-        wrappedKeyTag: bytes(16),
-        iv: bytes(12),
-        ciphertext: bytes(40),
-        tag: bytes(16),
-      },
-    });
+    await saveGoogleGrant(db, { candidateId, grantId, now, sealed });
     const connected = (await readSetupFacts(db, candidateId)).googleWorking;
     await markGoogleGrantBroken(db, { candidateId, grantId, now });
     const broken = (await readSetupFacts(db, candidateId)).googleWorking;
@@ -294,13 +291,50 @@ describe("readSetupFacts (NS-297)", () => {
     expect((await readSetupFacts(db, candidateId)).sendingUnpaused).toBe(false);
   });
 
-  it("doesn't count a company whose only web address was removed (NS-377)", async () => {
-    const [co] = await db.insert(company).values({ candidateId, name: "Example Corp" }).returning();
-    if (!co) throw new Error("no company");
-    for (const action of ["add", "remove"] as const) {
-      await setCompanyDomain(db, { candidateId, companyId: co.id, domain: "example.com", action });
-    }
-    expect((await readSetupFacts(db, candidateId)).companyDomains).toBe(false);
+  it("says Gmail and Calendar are connected while a grant is stored, broken or not", async () => {
+    const grantId = randomUUID();
+    const now = new Date("2026-12-03T12:00:00Z");
+    const before = (await readSetupFacts(db, candidateId)).googleConnected;
+    await saveGoogleGrant(db, { candidateId, grantId, now, sealed });
+    const connected = (await readSetupFacts(db, candidateId)).googleConnected;
+    await markGoogleGrantBroken(db, { candidateId, grantId, now });
+    const broken = (await readSetupFacts(db, candidateId)).googleConnected;
+    expect([before, connected, broken]).toEqual([false, true, true]);
+  });
+
+  it("finds companies on its own while discovery is on, with no company watched", async () => {
+    expect((await readSetupFacts(db, candidateId)).companySource).toBe(true);
+  });
+
+  it("has nowhere to find jobs once discovery is off or paused and no company is watched", async () => {
+    const fileOff = (await readSetupFacts(db, candidateId, { discovery_seed: "off" }))
+      .companySource;
+    await setKillSwitch(db, {
+      candidateId,
+      subsystem: "source:discovery",
+      enabled: false,
+      actor: "user",
+      reason: "Paused for a test",
+    });
+    const paused = (await readSetupFacts(db, candidateId)).companySource;
+    await addWatch(db, {
+      candidateId,
+      now: new Date(),
+      watch: {
+        ats: "greenhouse",
+        board: "example",
+        url: "https://boards.greenhouse.io/example",
+        tier: 2,
+      },
+    });
+    const watched = (await readSetupFacts(db, candidateId)).companySource;
+    expect([fileOff, paused, watched]).toEqual([false, false, true]);
+  });
+
+  it("counts a postal address once one is saved", async () => {
+    const before = (await readSetupFacts(db, candidateId)).address;
+    await setAddress(db, { candidateId, address: ADDRESS });
+    expect([before, (await readSetupFacts(db, candidateId)).address]).toEqual([false, true]);
   });
 
   it("counts nothing that belongs to another candidate", async () => {

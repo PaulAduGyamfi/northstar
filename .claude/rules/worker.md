@@ -47,7 +47,9 @@ nudge replies) are left out of those pushes and share one `quick_items` push at 
 (`quickItemsPushedToday`); a failed routine read pushes them one by one rather than not at all.
 Since NS-374 item 23 the pass also pushes a company's reply and an application Northstar sent,
 after waiting requests and before fresh jobs, with the same claim-first rules; their stale claims'
-letters are on `mail_classification:<id>` and `application:<id>`. Last of all it sends one
+letters are on `mail_classification:<id>` and `application:<id>`. Since #794 a company
+confirming an application comes next (`confirmedToNotify`, `claimConfirmed`), letters on
+`application:<id>`. Last of all it sends one
 "needs your attention" push counting what waits for Paul (`attentionToNotify`, at most one an
 hour); its letters, and a stale attention claim's, are on `candidate:<id>`, since the claim names
 an event, not something Paul knows.
@@ -227,10 +229,17 @@ Since NS-320 slice 4 it also says whether Gmail and Calendar are connected (`rea
 read apart so a database waiting for its update says "unknown"), never failing on it: reading
 them is optional.
 Since NS-295 slice 2 `bin.ts launch` is `pnpm start` and `bin.ts stop` is `pnpm stop`
-(`src/launch/`): plain steps over ports, tested on fakes. The launcher loads no settings file
+(`src/launch/`): plain steps over ports, tested on fakes. The launcher passes no setting on
 (each app it starts loads its own), runs compose only as `docker compose -f docker-compose.yml
-up -d --wait` and `… stop` (never `down`), and every failure is one plain sentence with the
-command that shows the details; keep it that way.
+up -d --wait`, `… stop` (never `down`) and, since #794, `… exec -T postgres psql` for the app's
+login, and every failure is one plain sentence with the command that shows the details; keep it
+that way. Its first run (`first-run.ts`, #794) makes the settings files and keys: it fills only a
+line still holding `change-me` (the push and Chromium lines only while none is active), never
+makes a file that exists, writes mode 600, prints no secret but the sign-in key once (after its
+file is written), and gives `northstar_app` a SCRAM verifier on stdin only while it can't log in.
+Never let it replace a value Paul set, print or log another secret, or put a password in a
+command's arguments. Its tests use files in memory (`src/test/settings-files.ts`) or a temp folder,
+never the repo's own settings files.
 Since NS-224 `src/temporal.test.ts` runs the real workflow bundle on Temporal's time-skipping
 test server (worker restarts, a retry after a mid-submit crash, not-found over both clients), in
 the normal `test` script so CI runs it; its test-only workflow lives in `src/test/` (excluded from

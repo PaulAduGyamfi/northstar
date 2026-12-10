@@ -431,11 +431,23 @@ Exists now:
   settings file's starting values passed as `SetupEnvText`), whether the browser pool beats ready,
   whether `auto_apply` is paused and whether any company has a web address, and `GET /setup` adds
   `claudeKey` (`isRealKey`, a yes or no only). Each missing one is a step: the switches go to
-  "What Northstar does for you", a pause and the browser to Status, an address to Settings (after
-  the steps that save jobs), and the key to "Turning things on" and `pnpm beta:check`; the browser
+  "What Northstar does for you", a pause and the browser to Status, and (until the first-run pass
+  below) an address to Settings and the key to "Turning things on" and `pnpm beta:check`; the browser
   step shows only once sending is on and Northstar runs. Neither the pause Paul chose nor the
   browser step takes Today's main button (`mainSetup`): the browser keeps NS-360's "Set up
   sending". `googleWorking` keeps its meaning: connecting Google stays optional.
+  Since the first-run pass of 2026-12-10 (Paul: "There shouldn't be anything for me to do besides
+  login and test it out") "Get started" asks only for what the app can't know, each one tap away,
+  and never shows a command: the Claude key (a note that `pnpm start` asks for it), the resume,
+  contact details, the postal address (`readSetupFacts`' `address`, a card anchored `#address` on
+  `/settings/contact`), both factual answers and job titles; the switches, a pause, the browser
+  and a stopped Northstar (linking to Status) show only when something is off. A company's web
+  address is no longer a step, and a watched board is one only when there is nowhere to find jobs
+  (`companySource`: finding new companies off by its setting or `source:discovery`, and no watch).
+  Connecting Gmail and Calendar (`googleConnected`) and notifications (only once their keys exist)
+  are optional steps (`optionalSteps`) that never take the main button. The resume upload answers
+  `503 no_key` before reading anything when no real Claude key is set (`hasClaudeKey`), and the
+  page says so (`NO_KEY`).
   Since NS-188 also application origin (INB-007), stored in events: `createApplication`
   (`origin-write.ts`) writes the row and `application.created` with `startedBy` in one
   transaction; a move to `submitted` must carry `submittedVia` (`auto` or `approved` from the
@@ -2695,11 +2707,23 @@ Exists now:
   reads as `other`). Each only within 24 hours by the Gate's clock (a reply received and sorted
   in it). The worker's pass pushes them after waiting requests and before fresh jobs;
   their letters are on `application:<id>` and `mail_classification:<id>`, and `sw.js` mirrors both.
+  Since #794 (Paul: "I get a confirmation email from the company oh, thank you for applying …
+  without me even doing anything"; migration 0153) also `ConfirmedPush` (`{ v, kind: "confirmed",
+  id, checked }`, the application's id only). The inbox run's move to `confirmed` by `system` with
+  `mail_verified` is `checked` ("Application confirmed", opening `/pipeline/<id>`). Its proposal
+  toward `confirmed` is not ("An email may confirm an application", opening `/inbox`). Paul's own
+  confirm (`mail_confirmed`) is never pushed. `readConfirmedToNotify` and
+  `claimConfirmedNotification` (`push-event-write.ts`) claim
+  `application_confirmed:<id>:notify`, once per application, within 24 hours by the Gate's clock.
+  The worker pushes it after an application sent, its letters on `application:<id>`, and `sw.js`
+  mirrors it. Applications has a Confirmed chip (`inChip`, `apps/web/src/applications.ts`): the
+  Sent applications a company confirmed, still counted under Sent as on Activity.
   Since its last part (migration 0152) also "needs your attention": `AttentionPush`
   (`{ v, kind: "attention", count }`, at most `MAX_ATTENTION_PER_PUSH`, 50; "N things need you in
   Northstar", opening Status, `/health`, one replacing tag). It counts the candidate's events from
   the last 24 hours by the Gate's clock that wait for Paul: a dead letter (never `push.notify`, so a
-  failed push never pushes again), `mail.status_proposed`, `package.needs_human` (never
+  failed push never pushes again), `mail.status_proposed` (never one toward `confirmed`, which has
+  its own push), `package.needs_human` (never
   `apply_by_hand`) and `google.grant_broken` (`push-attention-write.ts`, `packages/db`:
   `readAttentionToNotify`, `claimAttentionNotifications`, all or nothing under a per-candidate
   lock, key `attention_event:<event id>:notify`, `recordAttentionPushResult`, one event on
@@ -3938,9 +3962,32 @@ Exists now:
   and Next.js's own address left out (`shownLine`, `output.ts`), and the link
   (`http://northstar.localhost:3100`) printed once the app answers. A failed step prints one plain
   sentence with the command that shows the details. Ctrl-C stops the three (ended after 10 s) and
-  keeps the data; an app that stops by itself stops the rest. The launcher loads no settings file:
+  keeps the data; an app that stops by itself stops the rest. The launcher passes no setting on:
   each child loads its own. `stopStack` runs `docker compose -f docker-compose.yml stop`, never
   `down`.
+  Since #794 (Paul: "There shouldn't be anything for me to do besides login and test it out") its
+  first step is the first run (`first-run.ts`, `prepareSettings`, ports in `settingsPorts`):
+  - It makes `.env` and `.env.app` from `.env.example`'s two parts when either is missing (`wx`,
+    mode 600). A file that exists is never made again.
+  - It fills only a line still holding `change-me`: the database owner's password (also in
+    `DATABASE_MIGRATION_URL`), the storage key, `DATABASE_URL`'s password, and the sign-in key's
+    SHA-256. The key itself is printed once, only after its file is written, and "Sign in with the
+    sign-in key shown above." follows the link.
+  - Also `VAULT_MASTER_KEY_FILE`: `~/.northstar/vault.key`, 32 random bytes, folder 700 and file
+    600, an existing file kept.
+  - Only while no active line sets them: the three `PUSH_VAPID_*` lines (a P-256 pair, subject
+    the project's public page) and `WORKER_CHROMIUM_PATH` (Playwright's newest full Chromium,
+    else the system's; never its headless shell, only looked at with `browserRuns`). Each says
+    so in one line, since an existing file gets them too. Push lines set empty stay off.
+  - While `ANTHROPIC_API_KEY` is still the placeholder, every start asks for it, input hidden
+    (the app tells Paul to start again to be asked). A skip, no terminal or a key that isn't one
+    line of plain characters leaves the placeholder, and the AI steps are off.
+  - The extension key, the Google clients and the OpenAI key stay Paul's.
+  - After `db:migrate`, `appLoginCommand` runs `docker compose -f docker-compose.yml exec -T
+    postgres psql` as the owner. It gives `northstar_app` LOGIN and a SCRAM verifier of
+    `DATABASE_URL`'s password, sent on stdin (never the password or an argument), only while the
+    role can't log in, so a password Paul set stays.
+  No secret is printed but the sign-in key, and none is logged.
 - `data/`, `private/`: **gitignored.** Paul's real resume, stories, writing samples, inbox exports
   and real-mail eval labels live here and never get committed.
 
@@ -4014,9 +4061,9 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/sources jobs discover` | find company job boards through Common Crawl's public index (NS-330): reads the newest crawl's Greenhouse, Lever, Ashby, Workable, SmartRecruiters and Workday boards, checks each new one with one read of its public job list, and adds up to 100 a day that have a job matching your titles and places (checked hourly after that; remove any in Companies to watch). Off until `DISCOVERY_SEED=on`; prints counts only. Paul only: real network and database |
 | repo root | `pnpm --filter @northstar/sources jobs dupes` | the newest 50 pairs of saved jobs that look like the same role (from job embeddings, NS-129), each with both jobs' titles, companies and ids and how alike they are; nothing is merged. With "Spot the same job posted twice" on and "How alike two jobs must be" chosen (Settings → "What Northstar does for you", NS-319; else `JOB_EMBEDDINGS` and `JOB_DUPLICATE_THRESHOLD`; on by default since NS-398, but nothing is sent before a threshold is chosen), every `jobs` scoring pass embeds up to 64 changed jobs through OpenAI first (costs money, behind the `agent:job-embed` switch, the `openai` breaker and the spend cap). Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs check` | re-check the postings of saved jobs not tried in a day (closed ones weekly; at most 50 a pass); a job closes after two closed answers in a row and leaves scoring; prints counts only. Since NS-374 (#794 item 31) the worker runs the same pass hourly, so this isn't needed while it runs, and running both at once could close a job on one look. Paul only: real network and database |
-| repo root | `cp .env.example .env` | once per clone (Paul): keep the part above the "Apps" line in `.env` (compose and `db:migrate`: the owner's credentials) and move the "Apps" part into `.env.app`, which the API and the `profile`, `jobs`, `funnel` and `eval` commands load (NS-235); then replace every `change-me`. An app refuses to start while `DATABASE_MIGRATION_URL` or `POSTGRES_PASSWORD` is in its environment |
+| repo root | `cp .env.example .env` | not needed since #794: `pnpm start` makes `.env` (above the "Apps" line: compose and `db:migrate`, the owner's credentials) and `.env.app` (the "Apps" part, which the API and the `profile`, `jobs`, `funnel` and `eval` commands load, NS-235) the first time, with new passwords and keys. Replace any other `change-me` yourself when you need it. An app refuses to start while `DATABASE_MIGRATION_URL` or `POSTGRES_PASSWORD` is in its environment |
 | repo root | `pnpm keys` | make a new sign-in key and extension token (NS-295): prints each once, for Paul to keep, and the two `…_SHA256=` lines to put in `.env.app`; stores nothing. Paul only: agents never run it (it prints a key) |
-| repo root | `pnpm start` | the whole of Northstar in one terminal (NS-295 slice 2): checks the settings, starts the local stack, applies new database updates, checks the rest, builds, then runs the API, the web app and the worker with short labelled lines and prints the link to open; a problem stops it with one plain sentence and the fix. Ctrl-C stops the three apps and keeps the data. Paul only: real settings, Docker and database; agents never run it |
+| repo root | `pnpm start` | the whole of Northstar in one terminal (NS-295 slice 2): the first time it makes the settings files, keys and the database login, and it asks for the Claude key while none is set (#794); then it checks the settings, starts the local stack, applies new database updates, checks the rest, builds, then runs the API, the web app and the worker with short labelled lines and prints the link to open; a problem stops it with one plain sentence and the fix. Ctrl-C stops the three apps and keeps the data. Paul only: real settings, Docker and database; agents never run it |
 | repo root | `pnpm stop` | stop the local stack (`docker compose -f docker-compose.yml stop`) and keep the data; never `down -v`. Paul only: agents ask |
 | repo root | `pnpm beta:check` | read-only setup check (NS-295, `pnpm --filter @northstar/worker check`): one plain line per item with the command that fixes each problem: the settings files (names only, never a value), the database and its updates (migration 0118's count), Temporal, Paul's profile (resume, contact, factual answers, preferences, watched boards), the worker's settings and every safety switch. Fails only on what Northstar can't start without. Paul only: it reads his settings and database; agents never run it |
 | repo root | `docker compose -f docker-compose.yml up -d --wait` | local stack: Postgres+pgvector :5432, Temporal :7233 (UI :8233), SeaweedFS S3 :8333, Grafana :3000 + OTLP :4317/:4318, all on 127.0.0.1. Agents must use this exact form (runs outside the sandbox) |

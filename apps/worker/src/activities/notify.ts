@@ -2,6 +2,7 @@ import type {
   AppliedToNotify,
   ApprovalToNotify,
   ClaimResult,
+  ConfirmedToNotify,
   EventClaimResult,
   FreshAlertToNotify,
   HandoffToNotify,
@@ -56,6 +57,10 @@ export type NotifyPorts = {
   claimReply: (candidateId: CandidateId, replyId: string) => Promise<EventClaimResult>;
   appliedToNotify: (candidateId: CandidateId) => Promise<AppliedToNotify[]>;
   claimApplied: (candidateId: CandidateId, applicationId: string) => Promise<EventClaimResult>;
+  // A company confirming an application (#794): the reader keeps to the inbox run's verified move
+  // to confirmed or its proposal toward it, within a day, once per application.
+  confirmedToNotify: (candidateId: CandidateId) => Promise<ConfirmedToNotify[]>;
+  claimConfirmed: (candidateId: CandidateId, applicationId: string) => Promise<EventClaimResult>;
   // Things that need Paul (NS-374 item 23): the reader keeps to the kinds that wait for him, within
   // a day, and lists nothing within an hour of the last such push. The claims are all or nothing.
   attentionToNotify: (candidateId: CandidateId) => Promise<Array<{ eventId: string }>>;
@@ -122,6 +127,7 @@ const STALE_SUBJECT: ReadonlyArray<readonly [RegExp, string]> = [
   [/^approval_request:([0-9a-f-]{36}):notify$/, "approval"],
   [/^application_submitted:([0-9a-f-]{36}):notify$/, "application"],
   [/^mail_reply:([0-9a-f-]{36}):notify$/, "mail_classification"],
+  [/^application_confirmed:([0-9a-f-]{36}):notify$/, "application"],
 ];
 
 const ATTENTION_KEY = /^attention_event:[0-9a-f-]{36}:notify$/;
@@ -301,6 +307,29 @@ export async function notifyPass(
         appliedApplicationId: applied.applicationId,
       }),
       letterSubject: `application:${applied.applicationId}`,
+    });
+    if (!go) return counts;
+  }
+
+  // Then a company confirming an application (#794): checked when the company's own domain
+  // vouched for the email (it opens the application), else an email that may confirm it (the
+  // Inbox). One push per application, ever.
+  for (const confirmed of await ports.confirmedToNotify(candidateId)) {
+    if (!(await ports.isOn(candidateId))) return { ...counts, idle: "switched_off" };
+    const claim = await ports.claimConfirmed(candidateId, confirmed.applicationId);
+    if (claim.kind !== "claimed") continue;
+    const go = await pushOne({
+      notificationId: claim.notificationId,
+      payload: {
+        v: 1,
+        kind: "confirmed",
+        id: confirmed.applicationId,
+        checked: confirmed.checked,
+      },
+      record: recordOne(ports, candidateId, claim.notificationId, {
+        confirmedApplicationId: confirmed.applicationId,
+      }),
+      letterSubject: `application:${confirmed.applicationId}`,
     });
     if (!go) return counts;
   }

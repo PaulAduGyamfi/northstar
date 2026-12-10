@@ -50,8 +50,11 @@ let stored: ProfileImportInput[];
 // The Career DNA refresh (NS-306): how it answers, and how many times it ran.
 let refresh: () => Promise<boolean>;
 let refreshes: number;
+// Whether a Claude key is set (the first-run pass): undefined is a caller that doesn't say.
+let hasKey: boolean | undefined;
 
 beforeEach(async () => {
+  hasKey = undefined;
   reads = [];
   modelCalls = 0;
   stored = [];
@@ -79,6 +82,10 @@ beforeEach(async () => {
       extensionTokenSha256: EXT_HASH,
       extra: [
         resumeUploadEndpoint({
+          // Read per request, so a test can set it after the server starts.
+          get hasClaudeKey() {
+            return hasKey;
+          },
           readText: (name, bytes) => {
             reads.push(name);
             return readText(name, bytes);
@@ -243,6 +250,20 @@ describe("POST /profile/resume (NS-299)", () => {
       { error: "paused" },
     ]);
     expect(stored.length).toBe(0);
+  });
+
+  it("answers no_key with 503 before reading anything when no Claude key is set", async () => {
+    hasKey = false;
+    expect([
+      ...(await parsed(upload({ fileName: "resume.txt", contentBase64: b64(RESUME) }))),
+      reads.length,
+      modelCalls,
+    ]).toEqual([503, { error: "no_key" }, 0, 0]);
+  });
+
+  it("adds a resume as usual when a Claude key is set", async () => {
+    hasKey = true;
+    expect((await upload({ fileName: "resume.txt", contentBase64: b64(RESUME) })).status).toBe(200);
   });
 
   it("answers unavailable with 503 and no detail when the import fails another way", async () => {

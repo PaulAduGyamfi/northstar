@@ -1,3 +1,9 @@
+import {
+  appLoginCommand,
+  FIRST_RUN_WORDS,
+  type FirstRunPorts,
+  prepareSettings,
+} from "./first-run.js";
 import { type ServiceName, shownLine } from "./output.js";
 
 // `pnpm start` (NS-295 slice 2): the whole of Northstar in one command and one terminal. In order:
@@ -6,8 +12,10 @@ import { type ServiceName, shownLine } from "./output.js";
 // worker side by side with labelled, quiet output, and the link to open. Ctrl-C stops all three
 // and keeps every piece of data; `pnpm stop` then stops the database and services (never
 // `down -v`). Plain code over ports, so it is tested without Docker, pnpm or child processes.
-// It reads no setting itself: each child loads the settings file it needs (the apps `.env.app`,
-// the database updates and compose `.env`), as when run one by one.
+// Since #794 it first makes what a first run needs and no person has to (`first-run.ts`: the
+// settings files and keys, and after the updates the app's database login), filling only
+// placeholders. It passes no setting on: each child loads the settings file it needs (the apps
+// `.env.app`, the database updates and compose `.env`), as when run one by one.
 
 // One command: the program, its arguments, the folder it runs in (relative to the repo root) and
 // any extra settings it needs (never a secret: the children read their own files).
@@ -16,6 +24,8 @@ export type Command = {
   args: string[];
   cwd: string;
   env?: Record<string, string>;
+  // Text for the command's input (the database login's statement), never its arguments.
+  input?: string;
 };
 
 // "missing": the program isn't installed (Docker, most likely).
@@ -44,6 +54,8 @@ export type LaunchPorts = {
   print: (text: string) => void;
   // The Node.js that runs the launcher, so the children use the same one.
   node: string;
+  // The settings files, the keys and the Claude key question (#794).
+  settings: FirstRunPorts;
 };
 
 // Where Paul opens Northstar: the web app's own name (ADR-0018: sign-in works only there).
@@ -139,6 +151,7 @@ export const WORDS = {
   build: "Getting the apps ready…",
   buildFailed: "Northstar couldn't get its apps ready. To see the details, run: pnpm build",
   open: `Northstar is running. Open ${APP_LINK} in your browser.\nTo stop it, press Ctrl-C.`,
+  signInAbove: "Sign in with the sign-in key shown above.",
   slow: `The app is taking longer than usual to start. Try opening ${APP_LINK} in a minute.\nTo stop Northstar, press Ctrl-C.`,
   stopping: "Stopping Northstar…",
   stopped:
@@ -153,6 +166,7 @@ export const WORDS = {
 export async function launch(ports: LaunchPorts): Promise<number> {
   const s = steps(ports.node);
   ports.print(WORDS.starting);
+  const first = await prepareSettings(ports.settings);
   // The check prints its own plain lines; a failure there has said what to do.
   if (!ok(await ports.run(s.settings, true))) return 1;
   ports.print(WORDS.stack);
@@ -161,13 +175,22 @@ export async function launch(ports: LaunchPorts): Promise<number> {
   if (stack.code !== 0) return fail(ports, WORDS.stackFailed);
   ports.print(WORDS.migrate);
   if (!ok(await ports.run(s.migrate, false))) return fail(ports, WORDS.migrateFailed);
+  // The updates made the app's login; it gets the apps file's password once, while it can't log in.
+  const login = appLoginCommand(
+    await ports.settings.read(".env"),
+    await ports.settings.read(".env.app"),
+    ports.settings.random(16),
+  );
+  if (login !== null && !ok(await ports.run(login, false))) {
+    return fail(ports, FIRST_RUN_WORDS.loginFailed);
+  }
   if (!ok(await ports.run(s.ready, true))) return 1;
   ports.print(WORDS.build);
   if (!ok(await ports.run(s.build, false))) return fail(ports, WORDS.buildFailed);
-  return runServices(ports);
+  return runServices(ports, first.signinKeyMade);
 }
 
-async function runServices(ports: LaunchPorts): Promise<number> {
+async function runServices(ports: LaunchPorts, signinKeyMade: boolean): Promise<number> {
   let stopping = false;
   const stopRequested = new Promise<"stop">((resolve) =>
     ports.onStop(() => {
@@ -189,6 +212,7 @@ async function runServices(ports: LaunchPorts): Promise<number> {
   const early = await Promise.race([ready, firstExit, stopRequested]);
   if (typeof early === "object" && "answered" in early) {
     ports.print(early.answered ? WORDS.open : WORDS.slow);
+    if (signinKeyMade) ports.print(WORDS.signInAbove);
   }
   const ended = await Promise.race([firstExit, stopRequested]);
   // A Ctrl-C reaches the apps too, and their exits may be seen first: wait a moment for it.

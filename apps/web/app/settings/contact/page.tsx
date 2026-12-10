@@ -57,7 +57,7 @@ export default async function ContactSettingsPage() {
         {contact.kind !== "ok" ? null : (
           // NS-391: some job sites' forms ask for a postal address. Kept apart from the contact
           // details, so a failed read here leaves the form above usable.
-          <div className={`card ${styles.panel} ${styles.contact}`}>
+          <div className={`card ${styles.panel} ${styles.contact}`} id="address">
             <h2>Your postal address</h2>
             {address.kind === "ok" ? (
               <>

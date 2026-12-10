@@ -273,6 +273,7 @@ export type PushSubject =
   | { handoffId: string }
   | { jobId: string }
   | { appliedApplicationId: string }
+  | { confirmedApplicationId: string }
   | { replyId: string };
 
 const RESULT_WORDS = {
@@ -292,6 +293,10 @@ const RESULT_WORDS = {
     sent: "Sent you a notification: a company wrote back",
     failed: "Couldn't deliver a notification about a company writing back",
   },
+  confirmed: {
+    sent: "Sent you a notification: a company got your application",
+    failed: "Couldn't deliver a notification about a company getting your application",
+  },
 } as const;
 
 // The event's aggregate and words for what a claim was for.
@@ -304,6 +309,11 @@ function subjectOf(input: PushSubject): {
     return {
       aggregate: `application:${input.appliedApplicationId}`,
       words: RESULT_WORDS.applied,
+    };
+  if ("confirmedApplicationId" in input)
+    return {
+      aggregate: `application:${input.confirmedApplicationId}`,
+      words: RESULT_WORDS.confirmed,
     };
   if ("replyId" in input)
     return { aggregate: `mail_classification:${input.replyId}`, words: RESULT_WORDS.reply };

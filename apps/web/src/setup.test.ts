@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   mainSetup,
-  runningLine,
+  optionalSteps,
   SETUP_UNREADABLE,
   SetupBody,
   type SetupView,
@@ -12,13 +12,15 @@ import {
 const nothing: SetupView = {
   resume: false,
   contact: false,
+  address: false,
   factualAnswers: false,
   preferences: false,
-  watchedBoard: false,
+  companySource: false,
   notifications: false,
   running: false,
   // A new person hasn't connected Google, which is no problem.
   googleWorking: true,
+  googleConnected: false,
   findingJobs: false,
   preparing: false,
   sending: false,
@@ -26,7 +28,6 @@ const nothing: SetupView = {
   // Nothing is paused for a new person.
   sendingUnpaused: true,
   claudeKey: false,
-  companyDomains: false,
 };
 const everything: SetupView = Object.fromEntries(
   Object.keys(nothing).map((k) => [k, true]),
@@ -60,51 +61,56 @@ function allWords(): string[] {
     running: true,
     sendingUnpaused: false,
   };
-  // With notifications' keys set and missing, so both versions of that step are checked.
-  const items = [...setupChecklist(facts), ...setupChecklist(facts, false)];
-  const texts = items.flatMap((i) => [
-    i.title,
-    i.why,
-    i.step.label,
-    ...(i.step.kind === "commands" ? i.step.commands : []),
-  ]);
-  return [
-    ...texts,
-    runningLine({ running: true }),
-    runningLine({ running: false }),
-    SETUP_UNREADABLE,
-  ];
+  const items = [...setupChecklist(facts), ...optionalSteps(facts, true)];
+  const texts = items.flatMap((i) => [i.title, i.why, i.step.label]);
+  return [...texts, SETUP_UNREADABLE];
 }
 
 describe("setupChecklist", () => {
-  it("lists every step in the order a new person does them when nothing is set up", () => {
-    expect(setupChecklist(nothing).map((i) => i.key)).toEqual([
+  it("asks a new person only for what Northstar can't know, in the order they give it", () => {
+    // Every switch starts on (NS-398) and `pnpm start` runs Northstar and sets the key.
+    const fresh = { ...nothing, claudeKey: true, running: true, companySource: true };
+    const on = { findingJobs: true, preparing: true, sending: true, browserReady: true };
+    expect(setupChecklist({ ...fresh, ...on }).map((i) => i.key)).toEqual([
       "resume",
       "contact",
+      "address",
       "factualAnswers",
       "preferences",
-      "watchedBoard",
-      "notifications",
+    ]);
+  });
+
+  it("lists every step in order when nothing at all is set up", () => {
+    expect(setupChecklist(nothing).map((i) => i.key)).toEqual([
       "claudeKey",
+      "resume",
+      "contact",
+      "address",
+      "factualAnswers",
+      "preferences",
+      "companySource",
       "findingJobs",
       "preparing",
-      "companyDomains",
       "sending",
       "running",
     ]);
   });
 
   it("drops the steps that are done and keeps the rest in order", () => {
-    const left = setupChecklist({ ...nothing, resume: true, preferences: true, running: true });
+    const left = setupChecklist({
+      ...nothing,
+      claudeKey: true,
+      resume: true,
+      preferences: true,
+      running: true,
+    });
     expect(left.map((i) => i.key)).toEqual([
       "contact",
+      "address",
       "factualAnswers",
-      "watchedBoard",
-      "notifications",
-      "claudeKey",
+      "companySource",
       "findingJobs",
       "preparing",
-      "companyDomains",
       "sending",
     ]);
   });
@@ -120,24 +126,25 @@ describe("setupChecklist", () => {
     expect(setupChecklist(everything)).toEqual([]);
   });
 
-  it("gives each step one next step, a page, what to type or a section of the guide", () => {
-    for (const item of [...setupChecklist(nothing), ...setupChecklist(nothing, false)]) {
-      if (item.step.kind === "page") expect(item.step.href.startsWith("/")).toBe(true);
-      else if (item.step.kind === "guide") expect(item.step.label).toContain("in the setup guide");
-      else expect(item.step.commands.length).toBeGreaterThan(0);
+  it("never asks a person to type a command", () => {
+    for (const item of [...setupChecklist(nothing), ...optionalSteps(nothing, true)]) {
+      expect(item.step.label, item.key).not.toMatch(/\bpnpm\b|terminal|\bnode\b/i);
     }
   });
 
-  it("keeps every fill-in placeholder inside quotes so an unfilled paste isn't read as a file", () => {
+  it("sends every step to a page in the app, but the Claude key, which the start asks for", () => {
+    const notes = setupChecklist(nothing)
+      .filter((i) => i.step.kind !== "page")
+      .map((i) => [i.key, i.step.label]);
+    expect(notes).toEqual([
+      ["claudeKey", "Stop Northstar and start it again. It will ask for your key."],
+    ]);
     for (const item of setupChecklist(nothing)) {
-      if (item.step.kind !== "commands") continue;
-      for (const command of item.step.commands) {
-        expect(command.replace(/"[^"]*"/g, ""), command).not.toMatch(/[<>]/);
-      }
+      if (item.step.kind === "page") expect(item.step.href.startsWith("/")).toBe(true);
     }
   });
 
-  it("sends a person to Settings, Your resume to add a resume, not to a terminal", () => {
+  it("sends a person to Settings, Your resume to add a resume", () => {
     expect(setupChecklist(nothing).find((i) => i.key === "resume")?.step).toEqual({
       kind: "page",
       href: "/settings/resume",
@@ -153,7 +160,15 @@ describe("setupChecklist", () => {
     });
   });
 
-  it("sends a person to Settings, What jobs you want to choose jobs, not to a terminal", () => {
+  it("sends a person to the postal address card on the contact details page", () => {
+    expect(setupChecklist(nothing).find((i) => i.key === "address")?.step).toEqual({
+      kind: "page",
+      href: "/settings/contact#address",
+      label: "Add it in Settings, Your contact details",
+    });
+  });
+
+  it("sends a person to Settings, What jobs you want to choose jobs", () => {
     expect(setupChecklist(nothing).find((i) => i.key === "preferences")?.step).toEqual({
       kind: "page",
       href: "/settings/jobs",
@@ -161,15 +176,7 @@ describe("setupChecklist", () => {
     });
   });
 
-  it("sends a person to Settings, Companies to watch to pick companies, not to a terminal", () => {
-    expect(setupChecklist(nothing).find((i) => i.key === "watchedBoard")?.step).toEqual({
-      kind: "page",
-      href: "/settings/companies",
-      label: "Add them in Settings, Companies to watch",
-    });
-  });
-
-  it("sends a person to Settings, Answers for application forms, not to a terminal", () => {
+  it("sends a person to Settings, Answers for application forms", () => {
     expect(setupChecklist(nothing).find((i) => i.key === "factualAnswers")?.step).toEqual({
       kind: "page",
       href: "/settings/answers",
@@ -177,14 +184,20 @@ describe("setupChecklist", () => {
     });
   });
 
+  it("sends a stopped Northstar to Status, which says which part stopped and why", () => {
+    expect(setupChecklist({ ...everything, running: false })[0]?.step).toEqual({
+      kind: "page",
+      href: "/health",
+      label: "See why on Status",
+    });
+  });
+
   it("names the steps in everyday words", () => {
     const titles = setupChecklist(nothing).map((i) => i.title);
     expect(titles).toContain("Add your resume");
     expect(titles).toContain("Add your contact details");
+    expect(titles).toContain("Add your postal address");
     expect(titles).toContain("Tell Northstar what jobs you want");
-    expect(titles).toContain("Pick companies to watch");
-    expect(titles).toContain("Turn on notifications");
-    expect(titles).toContain("Start Northstar");
   });
 
   it("uses none of the words a non-technical person would have to ask about", () => {
@@ -193,6 +206,41 @@ describe("setupChecklist", () => {
         expect(new RegExp(`\\b${word}\\b`, "i").test(text), `"${word}" in "${text}"`).toBe(false);
       }
     }
+  });
+});
+
+describe("optionalSteps", () => {
+  it("offers Gmail and Calendar and notifications, never as steps that block setup", () => {
+    const keys = optionalSteps(nothing, true).map((i) => i.key);
+    expect([keys, setupChecklist(nothing).some((i) => keys.includes(i.key))]).toEqual([
+      ["googleConnected", "notifications"],
+      false,
+    ]);
+  });
+
+  it("sends a person to Settings, Gmail and Calendar to connect them", () => {
+    expect(optionalSteps(nothing)[0]?.step).toEqual({
+      kind: "page",
+      href: "/settings/google",
+      label: "Connect them in Settings, Gmail and Calendar",
+    });
+  });
+
+  it("offers notifications only once their keys are set, so it never points at a missing button", () => {
+    const has = (keys: boolean | null) =>
+      optionalSteps(nothing, keys).some((i) => i.key === "notifications");
+    expect([has(true), has(false), has(null)]).toEqual([true, false, false]);
+  });
+
+  it("drops what is done", () => {
+    expect(optionalSteps({ ...nothing, googleConnected: true, notifications: true }, true)).toEqual(
+      [],
+    );
+  });
+
+  it("doesn't offer connecting again while a connected sign-in needs reconnecting", () => {
+    const facts = { ...everything, googleWorking: false, googleConnected: true };
+    expect(optionalSteps(facts, true)).toEqual([]);
   });
 });
 
@@ -217,7 +265,7 @@ describe("setupChecklist: what stops an application from going out (NS-377)", ()
     expect(only({ browserReady: false })).toEqual(["browserReady"]);
   });
 
-  it("doesn't ask for a browser while Northstar isn't running, only to start it", () => {
+  it("doesn't ask for a browser while Northstar isn't running, only says it isn't", () => {
     expect(only({ browserReady: false, running: false })).toEqual(["running"]);
   });
 
@@ -225,12 +273,16 @@ describe("setupChecklist: what stops an application from going out (NS-377)", ()
     expect(only({ sendingUnpaused: false })).toEqual(["sendingUnpaused"]);
   });
 
-  it("isn't complete without a Claude key", () => {
-    expect(only({ claudeKey: false })).toEqual(["claudeKey"]);
+  it("asks for a company to watch only once finding new companies is off and none is watched", () => {
+    const step = setupChecklist({ ...everything, companySource: false })[0];
+    expect([step?.key, step?.step.kind === "page" && step.step.href]).toEqual([
+      "companySource",
+      "/settings/companies",
+    ]);
   });
 
-  it("isn't complete until a company has a web address", () => {
-    expect(only({ companyDomains: false })).toEqual(["companyDomains"]);
+  it("isn't complete without a Claude key", () => {
+    expect(only({ claudeKey: false })).toEqual(["claudeKey"]);
   });
 
   it("sends each switch to What Northstar does for you", () => {
@@ -245,29 +297,9 @@ describe("setupChecklist: what stops an application from going out (NS-377)", ()
     expect(step).toEqual({ kind: "page", href: "/health", label: "See what to fix on Status" });
   });
 
-  it("asks for a company's web address only after the steps that save jobs", () => {
-    const keys = setupChecklist(nothing).map((i) => i.key);
-    expect(keys.indexOf("companyDomains")).toBe(keys.indexOf("preparing") + 1);
-  });
-
-  it("sends a settings-file step to the setup guide and the read-only check", () => {
-    const step = setupChecklist(nothing).find((i) => i.key === "claudeKey")?.step;
-    expect(
-      step?.kind === "commands" ? [step.label.includes("Turning things on"), step.commands] : step,
-    ).toEqual([true, ["pnpm beta:check"]]);
-  });
-
-  it("sends a pause to Status and a web address to its Settings page", () => {
-    const href = (key: string) => {
-      const step = setupChecklist({ ...nothing, sendingUnpaused: false }).find(
-        (i) => i.key === key,
-      )?.step;
-      return step?.kind === "page" ? step.href : null;
-    };
-    expect([href("sendingUnpaused"), href("companyDomains")]).toEqual([
-      "/health",
-      "/settings/domains",
-    ]);
+  it("sends a pause to Status", () => {
+    const step = setupChecklist({ ...everything, sendingUnpaused: false })[0]?.step;
+    expect(step?.kind === "page" ? step.href : step).toBe("/health");
   });
 });
 
@@ -286,42 +318,23 @@ describe("mainSetup (NS-377)", () => {
   });
 });
 
-describe("runningLine", () => {
-  it("says whether Northstar is running and how to start it", () => {
-    expect(runningLine({ running: true })).toBe("Northstar is running.");
-    expect(runningLine({ running: false })).toBe(
-      "Northstar is paused. The last step below shows how to start it.",
-    );
-  });
-});
-
 describe("todaySetup (NS-296)", () => {
-  it("says Northstar is running and lists nothing when everything is set up", () => {
-    expect(todaySetup({ kind: "ok", body: everything })).toEqual({
+  it("lists nothing when everything is set up", () => {
+    expect(todaySetup({ kind: "ok", body: everything }, true)).toEqual({
       kind: "read",
-      running: "Northstar is running.",
       left: [],
+      optional: [],
     });
   });
 
-  it("lists what's left in order, with the paused line pointing at the last step", () => {
-    const view = todaySetup({ kind: "ok", body: { ...nothing, resume: true } });
-    expect(view.kind === "read" ? [view.running, view.left.map((i) => i.key)] : view).toEqual([
-      "Northstar is paused. The last step below shows how to start it.",
-      [
-        "contact",
-        "factualAnswers",
-        "preferences",
-        "watchedBoard",
-        "notifications",
-        "claudeKey",
-        "findingJobs",
-        "preparing",
-        "companyDomains",
-        "sending",
-        "running",
-      ],
-    ]);
+  it("lists what's left in order, and the optional steps apart", () => {
+    const view = todaySetup({
+      kind: "ok",
+      body: { ...everything, resume: false, googleConnected: false },
+    });
+    expect(
+      view.kind === "read" ? [view.left.map((i) => i.key), view.optional.map((i) => i.key)] : view,
+    ).toEqual([["resume"], ["googleConnected"]]);
   });
 
   it("says the setup can't be checked when the read failed, whatever the reason", () => {
@@ -333,33 +346,20 @@ describe("todaySetup (NS-296)", () => {
     expect(failed).toEqual(Array(3).fill({ kind: "unreadable", line: SETUP_UNREADABLE }));
   });
 
-  it("sends a person to the notifications control further down Today", () => {
-    expect(setupChecklist(nothing).find((i) => i.key === "notifications")?.step).toEqual({
+  it("passes the keys' answer through to the optional notifications step", () => {
+    const read = (keys: boolean) => {
+      const view = todaySetup({ kind: "ok", body: nothing }, keys);
+      return view.kind === "read" && view.optional.some((i) => i.key === "notifications");
+    };
+    expect([read(true), read(false)]).toEqual([true, false]);
+  });
+
+  it("sends a person to the notifications control further down Activity", () => {
+    expect(optionalSteps(nothing, true).find((i) => i.key === "notifications")?.step).toEqual({
       kind: "page",
       href: "/#notifications",
       label: "Use “Turn on notifications” further down this page",
     });
-  });
-
-  it("sends a person to the guide for notifications' keys while there is no button to press yet", () => {
-    const step = (keys: boolean | null) =>
-      setupChecklist(nothing, keys).find((i) => i.key === "notifications")?.step;
-    expect([step(false), step(true)?.kind, step(null)?.kind]).toEqual([
-      {
-        kind: "guide",
-        label:
-          'Follow "Turn on notifications" in the setup guide to make the keys it needs, then start Northstar again.',
-      },
-      "page",
-      "page",
-    ]);
-  });
-
-  it("passes the keys' answer through Today's checklist", () => {
-    const read = todaySetup({ kind: "ok", body: nothing }, false);
-    expect(
-      read.kind === "read" && read.left.find((i) => i.key === "notifications")?.step.kind,
-    ).toBe("guide");
   });
 });
 

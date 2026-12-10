@@ -190,7 +190,7 @@ export type JobRow = {
   // The job's id for "Prepare an application", or null where the button shouldn't show (it has
   // an application, or the API didn't say).
   queueId: string | null;
-  // A line about the job's application and a link to it in My applications, when it has one.
+  // A line about the job's application and a link to it in Applications, when it has one.
   application: { words: string; link: string } | null;
   // NS-354: Paul already applied to this company, so Northstar won't prepare this job by itself.
   sameCompany: string | null;
@@ -258,7 +258,7 @@ export function jobRow(j: JobView, block: ScoreBlock = null): JobRow {
 export const QUEUE_BUTTON = "Prepare an application";
 export const APPLYING = "You're applying to this job.";
 export const APPLIED_BEFORE = "You applied to this job before.";
-export const SEE_IN_PIPELINE = "See it in My applications";
+export const SEE_IN_PIPELINE = "See it in Applications";
 
 export function queueResultWords(code: unknown): string {
   switch (code) {
@@ -291,7 +291,7 @@ export const WATCH_COMPANIES = "Choose companies to watch";
 export const WATCH_COMPANIES_LINK = "/settings/companies";
 // The page's intro once there are jobs.
 export const JOBS_INTRO =
-  "Jobs from companies you watch, shown by freshness and fit. Open a job to see the posting.";
+  "Jobs Northstar found for you, the newest and best matches first. Open a job to see the posting.";
 export const NO_ROLE_JOBS = "No ready jobs in this role right now.";
 // The page's one line when no job can get a score until Paul adds something (NS-312): the
 // sentence itself is the link, so its words aren't said twice.

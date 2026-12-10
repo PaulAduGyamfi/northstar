@@ -725,7 +725,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `push-event-write.ts`: the `application.submitted` event with `submittedVia` `auto` or
   `approved`, or a `classified` answer kind on the candidate's own application (the link step's or
   Paul's link, never a dismissal), each within 24 hours by `northstar_gate_now()` (a reply both
-  received and sorted in it), the claim checking the same rule again. Since its last part
+  received and sorted in it), the claim checking the same rule again. Since #794 (migration 0153)
+  also a company confirming an application (`application_confirmed:<application id>:notify`,
+  `readConfirmedToNotify` and `claimConfirmedNotification` there): the inbox run's
+  `application.confirmed` by `system` with reason code `mail_verified`, or its
+  `mail.status_proposed` toward `confirmed` that Paul hasn't decided (no dismissal, no later move),
+  within 24 hours, once per application; never Paul's own `mail_confirmed`, and the attention push
+  leaves such a proposal out so one email gives one push. Since its last part
   (migration 0152) a claim may also be an event that needs Paul
   (`attention_event:<domain_event id>:notify`), read and claimed only through
   `push-attention-write.ts`: a dead letter other than `push.notify`, `mail.status_proposed`,
@@ -829,11 +835,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   tailored version of the application's own job carrying `rewordedFrom` (NS-187): Paul approves
   every reworded resume himself (`reworded_resume`), even one reworded before he saved the rule.
   `readSetupFacts` (`setup-read.ts`, NS-297) is the first-run checklist's read-only reader:
-  booleans from the existing readers (resume, contact, `REQUIRED_FACTUAL_FIELDS`, preferences with a
-  title, a watch, a push subscription, a fresh `pipeline` heartbeat). Only booleans leave it. Since NS-377 also
+  booleans from the existing readers (resume, contact, a postal address, `REQUIRED_FACTUAL_FIELDS`,
+  preferences with a title, a company source (discovery on, or a watch), a push subscription, a fresh `pipeline` heartbeat, whether a Google grant
+  is stored and whether it broke). Only booleans leave it. Since NS-377 also
   whether the board poll, the job pipeline and sending are on (the stored value, else the caller's
-  `SetupEnvText`), whether the browser pool beats ready, whether `auto_apply` is on and whether a
-  company has a live web address.
+  `SetupEnvText`), whether the browser pool beats ready, and whether `auto_apply` is on.
   `readPipelineState` (`pipeline-state-read.ts`, NS-280 slice 2) is the job pipeline's read-only
   reader: an application's status, job and the newest round's stored package hash (the round's
   package id from `readPackageRounds`, the newest `application_package` row for it, else, since
