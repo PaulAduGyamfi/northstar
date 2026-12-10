@@ -51,17 +51,18 @@ export function siteLines(site: {
     `Job site: ${site.host}`,
     "Northstar read this site's own form. Approving gives the details below to this site.",
   ];
+  // The host is named once, on the line above: a host inside a sentence fails the reading bar.
   // An account step in ADR-0039 item 1's words, so approving covers it knowingly. The password is
   // never shown here: Northstar makes it and keeps it safe, and Paul sees it under Job site accounts.
   if (site.account === "create") {
     lines.push(
       // What the sign-up types (createWorkdaySite): the site's own email address and a password.
-      `Northstar will also make an account on ${site.host} with an email address for this site.`,
+      "Northstar will also make an account on this site, with an email address just for it.",
       "It also accepts the site's terms for job seekers.",
       "It makes a password for the account and keeps it safe. You can see it under Job site accounts.",
     );
   } else if (site.account === "sign_in") {
-    lines.push(`Northstar will also sign in to the account it made for you on ${site.host}.`);
+    lines.push("Northstar will also sign in to the account it made for you on this site.");
   }
   return lines;
 }

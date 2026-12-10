@@ -157,7 +157,7 @@ Exists now:
   names its site and any account step without a click (`GET /approvals`' `site`, through
   `genericPackageSites`; the host whole, never cut). A package whose site can't be shown can only be turned down.
   Since NS-322 the card words an account step in ADR-0039 item 1's words (`siteLines`: "Northstar
-  will also make an account on <host> with an email address for this site", that it accepts
+  will also make an account on this site, with an email address just for it", that it accepts
   the site's terms for job seekers and keeps the password it makes, or that it signs in to the
   account it made there), and such a package is approved like any other generic one, on its own
   card. The API's `GET /approvals/generic-package` (session only,
