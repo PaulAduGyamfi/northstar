@@ -268,7 +268,7 @@ describe("GET /approvals", () => {
         : [];
     const item = JSON.parse((await get("/approvals")).body).items[0];
     // Whole, never cut: the end of a host says who owns the site.
-    expect(item.site).toEqual({ host: long, account: "create" });
+    expect(item.site).toEqual({ host: long, account: "create", oracle: null });
   });
 
   it("fails the queue rather than show an any-career-site card without its site", async () => {
