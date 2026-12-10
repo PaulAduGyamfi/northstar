@@ -100,3 +100,25 @@ export const jobDuplicateSuggestion = pgTable(
     ),
   ],
 );
+
+// Paul's "these aren't the same job" (NS-284, #469 item 3): one row per suggestion he dismissed,
+// append-only (a migration trigger), written only through job-embedding-write.ts. A dismissed pair
+// leaves `jobs dupes` and Jobs for good; the pair is never suggested again (its suggestion stays,
+// and the pair's unique key stops a second one). Ids and a time only.
+export const jobDuplicateDismissal = pgTable(
+  "job_duplicate_dismissal",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidate.id),
+    suggestionId: uuid("suggestion_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // A dismissal names a suggestion of its own candidate: checked by an insert trigger
+    // (migration), not a foreign key, which would make TRUNCATE on the append-only suggestion
+    // table fail on the key before its own refusal.
+    unique("job_duplicate_dismissal_suggestion_unique").on(t.suggestionId),
+  ],
+);

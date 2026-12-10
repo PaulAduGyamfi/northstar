@@ -7,6 +7,7 @@ import {
 } from "@opentelemetry/sdk-trace-base";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { requestApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { application, domainEvent } from "./schema.js";
 import { createTestDb, type Seeded, seedApplication } from "./test/pglite.js";
@@ -244,5 +245,102 @@ describe("how an application went out (INB-007, NS-188)", () => {
       from: "submitting",
       to: "needs_human",
     });
+  });
+});
+
+describe("package_ready back to queued (NS-374 finding 4)", () => {
+  const ROUND = "11111111-1111-4111-8111-111111111111";
+  const OLDER = "22222222-2222-4222-8222-222222222222";
+  let queued: Seeded;
+
+  beforeEach(async () => {
+    queued = await seedApplication(db, "queued");
+  });
+
+  const at = (overrides: Partial<TransitionInput>): TransitionInput => ({
+    candidateId: CandidateId.parse(queued.candidateId),
+    applicationId: ApplicationId.parse(queued.applicationId),
+    from: "queued",
+    to: "package_ready",
+    actor: "system",
+    reason: "",
+    inputsSummary: "",
+    links: [],
+    idempotencyKey: `application:${queued.applicationId}:package:${ROUND}:package_ready`,
+    now: NOW,
+    ...overrides,
+  });
+  // The round opens as the package step opens it: queued → package_ready, keyed by its package id.
+  const open = async (packageId = ROUND) => {
+    const opened = await transitionApplication(
+      db,
+      at({
+        idempotencyKey: `application:${queued.applicationId}:package:${packageId}:package_ready`,
+      }),
+    );
+    if (!opened.ok) throw new Error(opened.error.kind);
+  };
+  const requeue = (overrides: Partial<TransitionInput> = {}) =>
+    transitionApplication(
+      db,
+      at({
+        from: "package_ready",
+        to: "queued",
+        reasonCode: "inputs_changed",
+        idempotencyKey: `application:${queued.applicationId}:package:${ROUND}:requeued`,
+        ...overrides,
+      }),
+    );
+
+  it("moves a never-filed newest round back to queued, by system with inputs_changed", async () => {
+    await open();
+    const moved = await requeue();
+    expect([moved.ok && moved.value.event.payload, await statusOf(queued.applicationId)]).toEqual([
+      { from: "package_ready", to: "queued", reasonCode: "inputs_changed" },
+      "queued",
+    ]);
+  });
+
+  it("refuses the move by user", async () => {
+    await open();
+    expect(await requeue({ actor: "user" })).toEqual({
+      ok: false,
+      error: { kind: "NotRequeueable" },
+    });
+  });
+
+  it("refuses the move without the inputs_changed reason code", async () => {
+    await open();
+    expect(await requeue({ reasonCode: undefined })).toEqual({
+      ok: false,
+      error: { kind: "NotRequeueable" },
+    });
+  });
+
+  it("refuses the move for a round that isn't the application's newest", async () => {
+    await open();
+    const older = `application:${queued.applicationId}:package:${OLDER}:requeued`;
+    expect([
+      await requeue({ idempotencyKey: older }),
+      await statusOf(queued.applicationId),
+    ]).toEqual([{ ok: false, error: { kind: "NotRequeueable" } }, "package_ready"]);
+  });
+
+  it("refuses the move once the round's package has a Gate request, leaving it at package_ready", async () => {
+    await open();
+    const requested = await requestApproval(db, {
+      candidateId: CandidateId.parse(queued.candidateId),
+      kind: "application_package",
+      subject: `application_package:${ROUND}`,
+      contentSha256: "a".repeat(64),
+      facts: null,
+      actor: "agent:apply",
+      idempotencyKey: `package:${ROUND}`,
+    });
+    if (!requested.ok) throw new Error(requested.error.kind);
+    expect([await requeue(), await statusOf(queued.applicationId)]).toEqual([
+      { ok: false, error: { kind: "NotRequeueable" } },
+      "package_ready",
+    ]);
   });
 });

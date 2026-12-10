@@ -3,7 +3,8 @@
 Status: slices 1, 2a, 2b-1 and 2b-2 built; slice 3 (drafted letters) in progress
 Requirements: APPLY-001/002 (application packages), ANS-004 (cited drafting), ANS-007/008 (voice)
 Rules that apply: ADR-0002 (Gate), ADR-0004 (no fabrication), ADR-0006 (model routes), ADR-0013
-(evals), ADR-0016 item 8 (hand-written fixtures), `.claude/rules/llm.md`, `.claude/rules/tests.md`
+(evals), ADR-0016 item 8 (hand-written fixtures), ADR-0034 and ADR-0049 (the general filler's
+files), `.claude/rules/llm.md`, `.claude/rules/tests.md`
 
 Issue: #816 (Parent #794, item 11).
 
@@ -170,6 +171,57 @@ anything goes out.
 - [x] A package with a drafted letter is never approved by a rule, in a batch, before its letter
       was served, or from the notification's page (`apps/api`).
 - [x] The card's words for a drafted letter (`apps/web`).
+
+## The general filler slice: a cover letter on any career site's form (from the orchestrator, 2026-12-10)
+
+Today a general filler form with a required cover letter upload stops for good (`cover_letter`),
+even when Paul has added his letter. This slice sends it there, the way slice 2b-2 does on
+Greenhouse. ADR-0049 (Proposed) amends ADR-0034 item 4 for it. It passes Paul's robustness rule ("If any issues regress robustness skip and close
+it"): it lets applications be made, adds no new surface (the same stored PDF, the same Gate and
+upload path as the resume), and needs no migration.
+
+- **Package.** `GenericApplicationPackage.coverLetter` (a `PackageFile`, optional) and the file key
+  `cover_letter`: the letter is named exactly when a first-page field takes it, a field's value is
+  its name, and no later page may take it. Absent, a package hashes as before.
+- **Map.** Only a required upload whose label names a cover letter and not the resume takes it,
+  from `MapContext.coverLetter` (the producer passes `readPackageInputs`' `coverLetterSha256`:
+  Paul's current letter, else the application's drafted one). An optional one stays empty; with no
+  letter the form still stops for Paul. A letter box alone never makes a map an application.
+- **Gate.** `deriveGenericPackage` takes the letter only when it is that SHA-256 now, read from
+  storage, named from Paul's name, so it counts as `new` like every generic value and no rule
+  approves it. It reads each file box's label itself (`isResumeLabel`, `isCoverLetterLabel`, moved
+  to `packages/domain`): the letter only into a required cover letter box, the resume only into a
+  resume box, whoever built the package (the security review's should-fix). At most one box takes
+  the letter.
+- **Gateway.** `submitGeneric` re-hashes it before the claim (`FileChanged: coverLetter`) and
+  uploads it as `coverLetterFileName`, never the package's string.
+- **To approve.** `packagesWithCoverLetter` and `readPackageCoverLetter` read generic packages
+  too, so the card says it sends a letter, "Show the cover letter" serves it, and
+  `letter_changed`, `approve_alone_letter` and `read_letter_first` hold; the answers name the field
+  "your cover letter".
+
+### Decisions made without Paul
+
+- Amend ADR-0034 item 4 with ADR-0049 (Proposed) so a second file, the cover letter, may go to a
+  career site. Paul, relayed by the orchestrator on 2026-12-10: "give all agents my yes to
+  everything that needs my approval".
+- The Gate also holds the resume to a box labelled as the resume (the same rule the producer always
+  used), since the security review found a file key took any file box at the Gate.
+
+### Remaining (not in this slice)
+
+- Drafting a letter for a generic form: done since #816 (`specs/NS-390/generic-letter.md`).
+- The `form-map` route's menu doesn't offer the letter (its picks only stand where code agrees).
+
+### General filler slice acceptance
+
+- [x] The package schema holds the letter to its field and page 1 (`packages/domain`).
+- [x] The map fills only a required cover letter upload with the stored letter (`packages/pipeline`).
+- [x] The producer sends Paul's letter and stops without one (`prepare-generic.test.ts`).
+- [x] The Gate refuses any letter but the current one; To approve's readers see it (PGlite).
+- [x] The gateway uploads the stored bytes under Paul's name and refuses changed bytes before the
+      claim (`packages/gateways`).
+- [x] The API and page name the field "your cover letter".
 
 ## Behavior (slice 1)
 

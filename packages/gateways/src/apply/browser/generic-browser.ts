@@ -163,6 +163,10 @@ function guardedOraclePage(page: OraclePage, guard: () => void): OraclePage {
       guard();
       return page.waitForTimeout(ms);
     },
+    evaluate: async (fn, arg) => {
+      guard();
+      return page.evaluate(fn, arg);
+    },
   };
 }
 

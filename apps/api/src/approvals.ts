@@ -14,10 +14,11 @@ import {
   APPROVAL_KINDS,
   type ApprovalKind,
   CANONICAL_QUESTIONS,
+  POSTAL_ADDRESS_FIELDS,
   type Result,
 } from "@northstar/domain";
 import { z } from "zod";
-import { postingText } from "./career-directions.js";
+import { postingText, unhiddenText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 import { createReadMarks, type ReadMarks } from "./read-marks.js";
 import { answerLimit, MAX_ANSWER_CHARS, namesCompany } from "./typed-answers.js";
@@ -62,10 +63,11 @@ export type ApprovalPorts = {
   // Paul's edit of a waiting answer (NS-203 slice 6): the waiting request is withdrawn by him and
   // his wording filed as his own answer, still waiting for his OK. The context is the answer's
   // application's company and its form field's own limit (null: the bank's), for the same checks
-  // typed answers get.
+  // typed answers get. `reused` is false for an answer to one application's own question
+  // (NS-374 item 10): it is never banked, so it may name the company, as on the typed page.
   answerContext: (
     requestId: string,
-  ) => Promise<{ company: string | null; maxLength: number | null }>;
+  ) => Promise<{ company: string | null; maxLength: number | null; reused: boolean }>;
   editAnswer: (input: {
     requestId: string;
     text: string;
@@ -79,9 +81,15 @@ export type ApprovalPorts = {
   // The site and account step of each general filler package among these (NS-336, ADR-0034 item
   // 5): its card shows them, it is approved only on its own card, and never while its site can't
   // be shown (host null). Required, so a wiring that leaves it out doesn't compile.
-  sites: (
-    requestIds: string[],
-  ) => Promise<{ requestId: string; host: string | null; account: "create" | "sign_in" | null }[]>;
+  // An Oracle site's package also gives its e-signature (NS-391 slice 4c), shown on the card.
+  sites: (requestIds: string[]) => Promise<
+    {
+      requestId: string;
+      host: string | null;
+      account: "create" | "sign_in" | null;
+      oracle: { signature: string | null } | null;
+    }[]
+  >;
   editPackage: (input: {
     requestId: string;
     fields: Record<string, string>;
@@ -109,6 +117,14 @@ export type ApprovalPorts = {
     requestId: string;
     ticks: { id: string; sha: string }[];
   }) => Promise<Result<EditResult, EditError>>;
+  // Which of these packages send files Paul added for the job's other uploads (#794 item 11), with
+  // each file's form label: the card names them, and such a package is approved only on its own
+  // card, never in a batch or from the notification's Approve page. Required, as above.
+  extraFiles: (requestIds: string[]) => Promise<{ requestId: string; labels: (string | null)[] }[]>;
+  // Which of these packages belong to an application once offered "apply on the job site
+  // yourself" (#794): Paul may already have applied there, so its card warns him, a batch never
+  // carries it and the notification's Approve page sends him to the Queue. Required.
+  offeredByHand: (requestIds: string[]) => Promise<string[]>;
 };
 
 // A text's SHA-256 as the API names it: 64 lowercase hex characters.
@@ -138,6 +154,10 @@ const GenericFill = z.discriminatedUnion("from", [
     field: z.enum(["firstName", "lastName", "fullName", "email", "phone"]),
   }),
   z.object({ from: z.literal("resume") }),
+  // NS-390: the cover letter by name; "Show the cover letter" serves the file itself.
+  z.object({ from: z.literal("cover_letter") }),
+  // A part of Paul's address (NS-391 slice 4b), by name: its value never reaches the page.
+  z.object({ from: z.literal("address"), field: z.enum(POSTAL_ADDRESS_FIELDS) }),
   z.object({ from: z.literal("value"), value: z.string() }),
 ]);
 
@@ -150,6 +170,9 @@ const GenericPackageBody = z.object({
     z.object({ label: z.string().nullable(), required: z.boolean(), fill: GenericFill }),
   ),
   laterPages: z.array(z.object({ fill: GenericFill, maxUses: z.number() })),
+  // An Oracle site's e-signature (NS-391 slice 4b): Paul's own name as the Gate made it, or null
+  // when the run signs nothing; null for any other package.
+  oracle: z.object({ signature: z.string().nullable() }).nullable(),
 });
 
 // An edit names at most this many fields (a form's own bound, job-form-write.ts) and each value at
@@ -186,7 +209,9 @@ const Reply = z.object({
 // answers, its kind, its texts and how many stories and atoms it cites. Never an id.
 export type AnswerDraftView = {
   canonicalId: string;
-  kind: "reusable_narrative" | "company_specific";
+  kind: "reusable_narrative" | "company_specific" | "this_application";
+  // The employer's question, for a `this_application` answer only (NS-374 item 10). Untrusted.
+  question?: string | null;
   shortText: string;
   longText: string | null;
   storyCount: number;
@@ -196,9 +221,10 @@ export type AnswerDraftView = {
 };
 
 const Answer = z.object({
-  // The canon's own wording, or null for an id the canon doesn't know.
+  // The canon's own wording, or null for an id the canon doesn't know. For an answer for this
+  // application only (NS-374 item 10), the employer's own question with hidden characters removed.
   question: z.string().nullable(),
-  kind: z.enum(["reusable_narrative", "company_specific"]),
+  kind: z.enum(["reusable_narrative", "company_specific", "this_application"]),
   shortText: z.string(),
   longText: z.string().nullable(),
   storyCount: z.number().int().nonnegative(),
@@ -206,6 +232,14 @@ const Answer = z.object({
   // Sent only when true (NS-341): a drafted answer's view is unchanged.
   writtenByYou: z.literal(true).optional(),
 });
+
+// The employer's question as the page shows it (NS-374 item 10): its hidden and control
+// characters removed, at most the 1,000 characters it is stored with, or null when nothing is left.
+function employerQuestion(text: string | null | undefined): string | null {
+  if (!text) return null;
+  const shown = Array.from(unhiddenText(text)).slice(0, 1000).join("").trim();
+  return shown.length > 0 ? shown : null;
+}
 
 // A canon wording's slots ({company}, {skill}…) read as "the company", "the skill" on the page.
 const QUESTION_TEXT = new Map<string, string>(
@@ -232,7 +266,15 @@ const Queue = z.object({
       // An application for any career site (NS-336, ADR-0034 item 5): the site that gets Paul's
       // details and any account step, shown on the card without a click; null for any other.
       // A null host: the site can't be shown, so the card says it can't be approved here.
-      site: z.object({ host: Host.nullable(), account: Account }).nullable(),
+      // An Oracle site's package also carries its e-signature (NS-391 slice 4c): approving lets
+      // Northstar sign with it, so the card shows it without a click.
+      site: z
+        .object({
+          host: Host.nullable(),
+          account: Account,
+          oracle: z.object({ signature: z.string().nullable() }).nullable(),
+        })
+        .nullable(),
       // A routine request (NS-353): the Queue gathers these into its digest card.
       routine: z.boolean(),
       // A package sending an answer a rule banked (NS-365): approved only on its own card, once
@@ -244,6 +286,11 @@ const Queue = z.object({
       // The letter it sends is one Northstar drafted from Paul's stories (NS-390 slice 3), not his
       // own file: approved only once "Show the cover letter" served it to him.
       coverLetterDrafted: z.boolean(),
+      // The labels of the files Paul added that the package sends (#794 item 11), or null.
+      extraFiles: z.array(z.string()).nullable(),
+      // Its application was once offered "apply on the job site yourself" (#794): Paul may have
+      // applied already. Sent only when true.
+      byHandOffered: z.literal(true).optional(),
     }),
   ),
 });
@@ -291,6 +338,11 @@ const Outcome = z.union([
       // read_letter_first: a package sending a letter Northstar drafted, alone, whose letter this
       // server hasn't shown Paul (NS-390 slice 3).
       "read_letter_first",
+      // approve_alone_files: a package sending files Paul added is approved only on its own card.
+      "approve_alone_files",
+      // approve_alone_by_hand: a package whose application was once offered "apply on the job
+      // site yourself" is approved only on its own card, which warns he may have applied (#794).
+      "approve_alone_by_hand",
     ]),
   }),
 ]);
@@ -398,12 +450,21 @@ export function approvalEndpoints(
       }
       // An any-career-site application's card names its site without a click (ADR-0034 item 5).
       // Unlike names, a failed read fails the queue: such a card must never show without its site.
-      let sites: Map<string, { host: string | null; account: "create" | "sign_in" | null }>;
+      let sites: Map<
+        string,
+        {
+          host: string | null;
+          account: "create" | "sign_in" | null;
+          oracle: { signature: string | null } | null;
+        }
+      >;
       try {
         const found = await ports.sites(
           pending.filter((p) => p.kind === "application_package").map((p) => p.requestId),
         );
-        sites = new Map(found.map((x) => [x.requestId, { host: x.host, account: x.account }]));
+        sites = new Map(
+          found.map((x) => [x.requestId, { host: x.host, account: x.account, oracle: x.oracle }]),
+        );
       } catch {
         return { ok: false, status: 503, error: "unavailable" };
       }
@@ -433,6 +494,32 @@ export function approvalEndpoints(
       } catch {
         return { ok: false, status: 503, error: "unavailable" };
       }
+      // A package sending files Paul added (#794 item 11): its card names them. A failed read fails
+      // the queue, as for letters.
+      let extras: Map<string, (string | null)[]>;
+      try {
+        extras = new Map(
+          (
+            await ports.extraFiles(
+              pending.filter((p) => p.kind === "application_package").map((p) => p.requestId),
+            )
+          ).map((e) => [e.requestId, e.labels]),
+        );
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+      // An application once offered "apply on the job site yourself" (#794): its card warns Paul.
+      // A failed read fails the queue, as for letters: never a card without the warning.
+      let byHand: Set<string>;
+      try {
+        byHand = new Set(
+          await ports.offeredByHand(
+            pending.filter((p) => p.kind === "application_package").map((p) => p.requestId),
+          ),
+        );
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
       // Posting text: hidden characters removed and cut, as every page that shows it.
       const shown = (text: string | null | undefined) => (text ? postingText(text) || null : null);
       return {
@@ -455,6 +542,10 @@ export function approvalEndpoints(
                 ? ("current" as const)
                 : ("changed" as const),
             coverLetterDrafted: letters.get(p.requestId)?.drafted === true,
+            extraFiles:
+              extras.get(p.requestId)?.map((label) => shown(label) ?? "A file the job asks for") ??
+              null,
+            ...(byHand.has(p.requestId) ? { byHandOffered: true as const } : {}),
           })),
         },
       };
@@ -505,6 +596,17 @@ export function approvalEndpoints(
       const letters = approving ? await ports.coverLetters(requestIds) : [];
       const letterChanged = new Set(letters.filter((l) => !l.current).map((l) => l.requestId));
       const aloneLetter = new Set(requestIds.length > 1 ? letters.map((l) => l.requestId) : []);
+      // A package sending files Paul added (#794 item 11): never in a batch, where they aren't named.
+      const aloneFiles = new Set(
+        approving && requestIds.length > 1
+          ? (await ports.extraFiles(requestIds)).map((e) => e.requestId)
+          : [],
+      );
+      // A package whose application was offered "apply on the job site yourself" (#794): never in
+      // a batch, where its warning isn't shown.
+      const aloneByHand = new Set(
+        approving && requestIds.length > 1 ? await ports.offeredByHand(requestIds) : [],
+      );
       // A letter Northstar drafted (NS-390 slice 3): alone, only once this server served it to him.
       const unreadLetter = new Set(
         requestIds.length === 1
@@ -534,7 +636,11 @@ export function approvalEndpoints(
                           ? ("approve_alone_letter" as const)
                           : unreadLetter.has(id)
                             ? ("read_letter_first" as const)
-                            : null;
+                            : aloneFiles.has(id)
+                              ? ("approve_alone_files" as const)
+                              : aloneByHand.has(id)
+                                ? ("approve_alone_by_hand" as const)
+                                : null;
       const toDecide = requestIds.filter((id) => outcomeOf(id) === null);
       // Refusals come first, then the Gate's outcomes: the page counts them, never relies on order.
       const refused = requestIds.flatMap((requestId) => {
@@ -614,7 +720,10 @@ export function approvalEndpoints(
       return {
         ok: true,
         body: {
-          question: QUESTION_TEXT.get(found.canonicalId) ?? null,
+          question:
+            found.kind === "this_application"
+              ? employerQuestion(found.question)
+              : (QUESTION_TEXT.get(found.canonicalId) ?? null),
           kind: found.kind,
           shortText: found.shortText,
           longText: found.longText,
@@ -677,7 +786,7 @@ export function approvalEndpoints(
       if (trimmed.length > answerLimit(context.maxLength)) {
         return { ok: false, status: 400, error: "invalid:too_long" };
       }
-      if (namesCompany(trimmed, context.company)) {
+      if (context.reused && namesCompany(trimmed, context.company)) {
         return { ok: false, status: 400, error: "invalid:names_company" };
       }
       const r = await ports.editAnswer({ requestId, text: trimmed });
@@ -729,12 +838,21 @@ export function approvalEndpoints(
       const found = await ports.readGenericPackage(requestId);
       if (found === null) return { ok: false, status: 404, error: "not_found" };
       markRead(requestId);
-      const fill = (f: (typeof found.fields)[number]["fill"]) =>
-        f.from === "contact"
-          ? { from: "contact" as const, field: f.field }
-          : f.from === "resume"
-            ? { from: "resume" as const }
-            : { from: "value" as const, value: f.value };
+      // Field by field, by kind: a contact detail, file or address part by name, never its value.
+      const fill = (f: (typeof found.fields)[number]["fill"]) => {
+        switch (f.from) {
+          case "contact":
+            return { from: "contact" as const, field: f.field };
+          case "resume":
+            return { from: "resume" as const };
+          case "cover_letter":
+            return { from: "cover_letter" as const };
+          case "address":
+            return { from: "address" as const, field: f.field };
+          case "value":
+            return { from: "value" as const, value: f.value };
+        }
+      };
       // Field by field: nothing else from the stored package reaches the page.
       return {
         ok: true,
@@ -747,6 +865,7 @@ export function approvalEndpoints(
             return { label: label === "" ? null : label, required: f.required, fill: fill(f.fill) };
           }),
           laterPages: found.laterPages.map((v) => ({ fill: fill(v.fill), maxUses: v.maxUses })),
+          oracle: found.oracle === null ? null : { signature: found.oracle.signature },
         },
       };
     },
@@ -848,12 +967,16 @@ export function approvalEndpoints(
       let sites: { requestId: string }[];
       let ruleBanked: string[];
       let letters: PackageLetter[];
+      let extras: { requestId: string }[];
+      let byHand: string[];
       try {
         pending = await ports.list("application_package");
         missing = await ports.missingPackages([requestId]);
         sites = await ports.sites([requestId]);
         ruleBanked = await ports.ruleBankedAnswers([requestId]);
         letters = await ports.coverLetters([requestId]);
+        extras = await ports.extraFiles([requestId]);
+        byHand = await ports.offeredByHand([requestId]);
       } catch {
         // Storage couldn't be read: say so, never "not pending", and decide nothing.
         span.setAttribute("northstar.approve.outcome", "unavailable");
@@ -872,7 +995,16 @@ export function approvalEndpoints(
       // the site that gets Paul's details (ADR-0034 item 5); this page doesn't.
       // So is one sending an answer a rule banked: this page doesn't show the answers (NS-365).
       // And one sending Paul's cover letter: this page doesn't show it either (NS-390).
-      if (sites.length > 0 || ruleBanked.length > 0 || letters.length > 0) {
+      // And one sending files Paul added (#794 item 11): this page doesn't name them.
+      // And one whose application was offered "apply on the job site yourself" (#794): this page
+      // doesn't warn that Paul may have applied already.
+      if (
+        sites.length > 0 ||
+        ruleBanked.length > 0 ||
+        letters.length > 0 ||
+        extras.length > 0 ||
+        byHand.length > 0
+      ) {
         span.setAttribute("northstar.approve.outcome", "approve_in_queue");
         return { ok: false, status: 409, error: "approve_in_queue" };
       }

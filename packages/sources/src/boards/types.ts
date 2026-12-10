@@ -12,7 +12,14 @@ export type BoardPosting = {
   // The posting's canonical link, the same one `jobs add` would store for it.
   url: string;
   extraction: Extraction;
+  // Where its details are, for a listing that gives none (NS-374 item 30): read by the poll only
+  // for a posting it is about to save. Built from the listing's own checked fields.
+  detail?: PostingDetail;
 };
+
+export type PostingDetail =
+  | { kind: "workday"; host: string; tenant: string; site: string; path: string }
+  | { kind: "smartrecruiters"; company: string; id: string };
 
 // The board can't be read this time (an error status, or JSON in a shape we don't know). The
 // poll backs the board off; the message is plain words, never the response body.
@@ -32,6 +39,11 @@ export class BoardUnavailable extends Error {
 // board does (a gone tenant, a DNS failure, a burst) can pause Paul's own boards on that ATS. The
 // kill switch stays `source:<ats>`, so switching an ATS off stops both.
 export const foundBreaker = (ats: string): string => `source:${ats}:found`;
+
+// The breaker for reading saved jobs' descriptions again (#794 item 30's backfill): its own, so a
+// run of failed posting reads can never pause Paul's own boards on that ATS. The kill switch stays
+// `source:<ats>`, so switching an ATS off stops it too.
+export const detailsBreaker = (ats: string): string => `source:${ats}:details`;
 
 // Did the ATS answer, so this failure is the board's and not the ATS's (NS-330)? A board that is
 // gone (404) or answers in a shape we don't know is the ATS working; no answer, 429 and 5xx are

@@ -67,25 +67,65 @@ const CODE_VIEW = `<form class="pin-code-verification">${Array.from(
 ).join("")}<button type="submit">Verify</button></form>`;
 
 // The sections a walk can show, built from the recorded blocks.
-// The recorded phone box is nameless and reformats what is typed (`recorded-oracle.md`).
-const PHONE = `<input type="tel" aria-label="Phone Number" maxlength="30">`;
-const contact = (extra = "") =>
-  form(
+// A recorded combobox: a `cx-select-input` box and the grid of rows its `aria-controls` names.
+const combo = (name: string, label: string, rows: string[]) =>
+  `<label class="input-row__label input-row__label--required" for="${name}-7">${label}</label>` +
+  `<input id="${name}-7" name="${name}" role="combobox" class="cx-select-input" aria-haspopup="grid" ` +
+  `aria-controls="${name}-7-listbox" aria-required="true">` +
+  `<button type="button" id="${name}-7-reset-button">x</button><button type="button" id="${name}-7-toggle-button">v</button>` +
+  `<div class="cx-select__list" id="${name}-7-listbox" role="grid">${rows
+    .map((r) => `<div role="row"><span role="gridcell">${r}</span></div>`)
+    .join("")}</div>`;
+// The recorded section 1 as the gateway's own fixture has it: the profile import and an optional
+// file and link, the title pills, the names with the required "Preferred Full Name", the disabled
+// email, the phone's country code and the nameless phone box (which reformats what is typed), then
+// the address: country, ZIP, Address Line 1 (typed, its off-site suggestions left alone) and 2.
+// Picking the country adds the city and state boxes, as the recording shows (the page's script).
+const SECTION_ONE = form(
+  block(
+    "profile-import",
+    `<button type="button">Resume</button><input type="file" class="apply-flow-profile-import-awli__file-upload">`,
+  ) +
+    block(
+      "file-upload",
+      `<label for="attachment-upload-3">Cover Letter</label><input type="file" id="attachment-upload-3" name="attachment-upload">` +
+        `<label class="input-row__label" for="siteLink-1-39">Link 1</label><input id="siteLink-1-39" name="siteLink-1" type="url">`,
+    ) +
     block(
       "personal-information-basic",
-      input("firstName", "First Name", 39) + input("lastName", "Last Name", 40) + extra + PHONE,
-    ) + next,
-  );
-const CONTACT = contact();
-// The recorded section 1's required "Preferred Full Name": the package never holds the full name.
-const CONTACT_PREFERRED = contact(input("namInformation15", "Preferred Full Name", 42));
+      `<ul role="radiogroup" aria-label="Title"><li><button type="button" role="radio" class="cx-select-pill-section">Mr.</button></li>` +
+        `<li><button type="button" role="radio" class="cx-select-pill-section">Ms.</button></li></ul>` +
+        input("firstName", "First Name", 39) +
+        input("lastName", "Last Name", 40) +
+        input("namInformation15", "Preferred Full Name", 42) +
+        `<label class="input-row__label" for="middleNames-43">Middle Name</label><input id="middleNames-43" name="middleNames" type="text">` +
+        `<label for="email-44">Email</label><input id="email-44" name="email" type="email" disabled>` +
+        `<button type="button">Edit</button>` +
+        combo("phoneNumber", "Country Code", ["+1 United States", "+44 United Kingdom"]) +
+        `<input type="tel" aria-label="Phone Number" maxlength="30">`,
+    ) +
+    block(
+      "personal-information-address-v2",
+      combo("country", "Country", ["United States", "United States Minor Outlying Islands"]) +
+        combo("postalCode", "ZIP Code", ["10001", "10002"]) +
+        `<label class="input-row__label input-row__label--required" for="addressLine1-8">Address Line 1</label>` +
+        `<input id="addressLine1-8" name="addressLine1" role="combobox" class="cx-select-input cx-select-input--auto-suggest" aria-controls="addressLine1-8-listbox" aria-required="true">` +
+        `<label class="input-row__label" for="addressLine2-9">Address Line 2</label><input id="addressLine2-9" name="addressLine2" type="text">`,
+    ) +
+    next,
+);
+// The boxes the country adds: the city for the ZIP (three rows, as recorded) and the state by its
+// postal code.
+const COUNTRY_ADDS =
+  combo("city", "City", ["Springfield", "Springfield Gardens", "Shelbyville"]) +
+  combo("region2", "State", ["NY", "NJ"]);
 const EMPTY_TILES = form(
   block(
     "tile-profile-items",
     `<h3>Education</h3><button type="button" data-qa="add1">Add Education</button>`,
   ) + next,
 );
-// A returning applicant's saved item: Paul never approved it, so the run stops before Submit.
+// A returning applicant's saved item: Paul's "yes" of 2026-12-10, it passes untouched.
 const SAVED_TILES = form(
   block(
     "tile-profile-items",
@@ -94,24 +134,22 @@ const SAVED_TILES = form(
       `<button type="button" data-qa="add1">Add Education</button>`,
   ) + next,
 );
-// An employer question nothing in the package answers: the run stops before Submit.
+// An employer question in a setting's known wording: answered only once Paul ticks the setting.
+export const QUESTION_ID = "300000999-1";
 const QUESTION = form(
-  block(
-    "disqualification-questions",
-    question("300000999", 1, "Have you held a security clearance in the last ten years?"),
-  ) + next,
+  block("disqualification-questions", question("300000999", 1, "Are you 18 years or older?")) +
+    next,
 );
 const SIGNATURE = form(
   block("apply-flow-e-signature", `<p>I attest that…</p>${input("fullName", "Full Name", 41)}`) +
     submit,
 );
 
-export type OracleWalk = "plain" | "question" | "saved" | "preferred";
+export type OracleWalk = "plain" | "question" | "saved";
 const WALKS: Record<OracleWalk, string[]> = {
-  plain: [CONTACT, EMPTY_TILES, SIGNATURE],
-  question: [CONTACT, EMPTY_TILES, QUESTION, SIGNATURE],
-  saved: [CONTACT, SAVED_TILES, SIGNATURE],
-  preferred: [CONTACT_PREFERRED, EMPTY_TILES, SIGNATURE],
+  plain: [SECTION_ONE, EMPTY_TILES, SIGNATURE],
+  question: [SECTION_ONE, EMPTY_TILES, QUESTION, SIGNATURE],
+  saved: [SECTION_ONE, SAVED_TILES, SIGNATURE],
 };
 
 // The whole flow as one page, behaving as Oracle's app does: the link opens the notice, the toggle
@@ -122,23 +160,46 @@ export function oraclePage(walk: OracleWalk): string {
   const js = `
     const CODE = ${JSON.stringify(CODE_VIEW)};
     const SECTIONS = ${JSON.stringify(WALKS[walk])};
+    const ADDS = ${JSON.stringify(COUNTRY_ADDS)};
     let at = 0;
     const sent = {};
     // What each view held when it was left: named boxes by name, the nameless phone as "phone".
     const keep = (root) => {
-      for (const i of root.querySelectorAll("input[name]")) if (i.type !== "radio") sent[i.name] = i.value;
+      for (const i of root.querySelectorAll("input[name]")) {
+        if (i.type === "radio") { if (i.checked) sent[i.name] = i.value; }
+        else if (i.type !== "file") sent[i.name] = i.value;
+      }
       const tel = root.querySelector("input[type=tel]");
       if (tel) sent.phone = tel.value;
     };
     // The exact format wasn't recorded, only that it changes what was typed: digits regrouped.
     document.addEventListener("input", (e) => {
       const t = e.target;
+      // A combobox's list shows only the rows starting with what is typed.
+      if (t.getAttribute("role") === "combobox" && t.getAttribute("aria-haspopup") === "grid") {
+        const list = document.getElementById(t.getAttribute("aria-controls"));
+        for (const row of list.querySelectorAll('[role="row"]')) {
+          if (row.innerText.startsWith(t.value)) row.removeAttribute("hidden");
+          else row.setAttribute("hidden", "");
+        }
+      }
       if (t.type !== "tel") return;
       const d = t.value.replace(/\\D/g, "");
       t.value = d.length > 3 ? "(" + d.slice(0, 3) + ") " + d.slice(3) : d;
     });
     document.addEventListener("click", (e) => {
       const t = e.target;
+      // A clicked row sets its box; the country adds the city and state boxes.
+      const row = t.closest('[role="row"]');
+      if (row) {
+        const list = row.closest('[role="grid"]');
+        const box = document.querySelector('[aria-controls="' + list.id + '"]');
+        box.value = row.innerText.trim();
+        if (box.name === "country" && !document.querySelector('[name="region2"]')) {
+          box.closest(".apply-flow-block").insertAdjacentHTML("beforeend", ADDS);
+        }
+        return;
+      }
       if (t.closest("#legal-disclaimer-link")) {
         e.preventDefault();
         document.querySelector(".app-dialog__content").style.display = "block";

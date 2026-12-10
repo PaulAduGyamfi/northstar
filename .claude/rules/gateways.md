@@ -181,9 +181,22 @@ and never hand its `gmail.modify` token to code that reads mail.
 
 - Every page fetch goes through `safeFetch` (https only, public addresses on every redirect,
   2 MB, 15 s). Never call `fetch` on a pasted link directly. Whole-board listings (NS-115,
-  `boards/list.ts`) pass `BOARD_MAX_BYTES` (10 MB); nothing else does.
+  `boards/list.ts`) pass `BOARD_MAX_BYTES` (10 MB); nothing else does. A listing that pages
+  (Workday, SmartRecruiters, NS-374 item 30) reads at most its `*_MAX_PAGES`, and a posting's
+  details (`readPostingDetail`) are read only from the `detail` reference the list built from its
+  own checked fields, never from a link in the answer, only for a posting the poll will save, at
+  most `MAX_DETAIL_READS` a board a pass. A failed details read never stops a posting being saved.
+  The description backfill (#794, `boards/backfill.ts`) reads details only from a reference
+  `detectAts` rebuilds from a job's stored ATS link, at most `BACKFILL_PER_PASS` a pass, behind the
+  `source:<ats>` switch and its own breaker `source:<ats>:details` (`detailsBreaker`, never the
+  one Paul's boards use); a posting that answered is recorded once and never read again.
 - Board polling (`poll.ts`) never throws for one board: a failure is that board's result, it
-  backs off, and after 5 failures it is quarantined until Paul retries it (RES-002/003). A board
+  backs off, and after 5 failures it is quarantined (RES-002/003). Since NS-374 item 33 a
+  quarantined board is still probed on its own, once a day (`QUARANTINE_PROBE_MINUTES`) or once a
+  week when its last answer was gone (`GONE_PROBE_MINUTES`), under the same switch, breaker and
+  lease, at most `QUARANTINE_PROBES_PER_PASS` a pass; a probe that works puts it back to `ok`
+  (`source.retried` by `system`), and Paul's retry checks it now. Never probe it sooner, more a
+  pass or outside its guard. A board
   gone for good (`boardGone`, NS-357: a 404 or 410, or a permanent `FetchRefused`; never the HN
   thread) is quarantined on its second failure in a row and, Paul's own too, never counts against
   its breaker (Paul, 2026-12-09); never name a failure that may pass (no answer, 429, 5xx, a
@@ -281,7 +294,9 @@ For every gateway (the Apply Gateway now, the others when they land):
 - A general filler package (NS-316 slice 6, ADR-0034) goes only through `submitGeneric`
   (`src/apply/generic.ts`), in the deterministic path's order: the apply host by `genericHost`
   and the form's action host, `verifyApproval` for `genericPackageSha256`, the resume by its hash
-  (uploaded as `resumeFileName`, never the package's name), `isPostingClosed`, the `auto_apply`
+  (uploaded as `resumeFileName`, never the package's name) and, when the package names one
+  (NS-390), the cover letter by its hash (uploaded as `coverLetterFileName`, only into a first-page
+  field its map gives the `cover_letter` key), `isPostingClosed`, the `auto_apply`
   and `adapter:generic` switches and the per-host breaker `ats:generic:<hash>` (the first 16 hex of the host's SHA-256: a punycode host's `--` breaks the name rule, and the site's name stays out of the table), then one claim.
   A package with an account step is refused right after the Gate (`AccountStepNotBuilt`, slice
   8c) unless the `accountSteps` port is bound (NS-322 slice 3d-2a). Bound, its `precheck` runs
@@ -320,8 +335,8 @@ For every gateway (the Apply Gateway now, the others when they land):
   `planOracleSection`: every value from the approved package's `laterPageValues` (within
   `maxUses`) or its signature, an employer question only through the `KeyForQuestion` port and
   only with an exact Yes or No the page offers, every value read back and the section read again
-  before Next. A required field nothing fills, an answer the site kept and saved tiles from an
-  earlier application all stop before Submit; never press Submit there, never
+  before Next. A required field nothing fills and an answer the site kept that Paul never approved
+  stop before Submit (since slice 4c Paul's saved tiles pass untouched); never press Submit there, never
   guess a field the recording doesn't name, and never type into one the plan didn't name.
   An Oracle package (NS-391 slice 4, the generic package's `oracle` part), or any package whose
   apply URL `oracleTenantOf` reads, is refused by
@@ -333,8 +348,13 @@ For every gateway (the Apply Gateway now, the others when they land):
   budget. Its e-signature is only the part's `signature`, which the Gate makes from Paul's
   stored name; the last page's `fullName` takes only it (the values never hold Paul's full name,
   so never map that locator to a value), and a null signature stops before the
-  signature page, never an empty name. Until To approve words the signature (slice 4b),
-  `missingPackages` keeps an Oracle package unapprovable.
+  signature page, never an empty name. To approve words the signature since slice 4b-1. Since
+  slice 4c a combobox is filled only by `choose` (all but the value's last character typed, then
+  the one shown row whose whole words equal the value, read back as the whole value, so typed text
+  alone never passes), never by containment, Escape or the highlighted row. The `KeyForQuestion` port is bound only to `keyForOracleQuestion`
+  (`packages/pipeline`): never a looser reading of an employer's question. An address part
+  (slice 4b-2) is an approved `laterPageValues` entry like any other: the planner fills an address
+  box only from it, by the recording's own names.
   On `jobs.ashbyhq.com` the general driver fills that page (slice 2b) only through the reader's
   locators, page-wide with exactly one match, `ashbyChoose` and `ashbyValueOf`
   (`browser/ashby-fill.ts`: inside the application container only). It presses a Yes/No button

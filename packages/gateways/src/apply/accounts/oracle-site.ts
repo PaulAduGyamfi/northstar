@@ -6,6 +6,7 @@ import {
   ORACLE_PIN_LENGTH,
   type OracleField,
 } from "../browser/oracle-collect.js";
+import { type OracleCombo, oracleChooseRow, oracleComboOf } from "../browser/oracle-pick.js";
 import type { OracleAction } from "../browser/oracle-plan.js";
 import type { OracleSignInSite } from "./oracle-run.js";
 import type { OracleSectionSite } from "./oracle-sections.js";
@@ -43,6 +44,9 @@ export interface OraclePage {
   locator(selector: string): OracleLocator;
   // A short pause while a view renders after a press.
   waitForTimeout(ms: number): Promise<void>;
+  // Runs a self-contained in-page function with one serializable argument (Playwright's own
+  // `page.evaluate(fn, arg)`): the combobox reader and picker (slice 4c), run from their source.
+  evaluate<R, A>(fn: (arg: A) => R, arg: A): Promise<R>;
 }
 
 export type OracleSiteOptions = {
@@ -91,6 +95,26 @@ type View = Awaited<ReturnType<OracleSignInSite["view"]>>;
 // element Playwright hands them is unused (each reads the whole document).
 const readView = collectOracleView as unknown as (root: unknown) => unknown;
 const readSignals = collectPage as unknown as (root: unknown) => CollectedPage;
+// The combobox reader and picker run in the page from their own source, given their argument
+// alone (the document is the page's own).
+const readCombo = oracleComboOf as (arg: { locator: string }) => OracleCombo;
+const pickRow = oracleChooseRow as (arg: { locator: string; value: string }) => number;
+
+// How long a combobox's list may take to show its rows after the value is typed, and its value to
+// settle after the row is clicked: PICK_TRIES reads, PICK_WAIT_MS apart (about 5 s).
+const PICK_TRIES = 20;
+const PICK_WAIT_MS = 250;
+
+// Whether what a box shows is what was typed. Exact for every box but the phone: Oracle's phone
+// box reformats what is typed ("555 0100" as "(555) 0100"), so it holds when the digits, in
+// order, are the typed ones' and it shows nothing but digits, spaces and + ( ) - . (agent 7's
+// e2e finding, slice 4c). Anything else, a letter or another digit, still fails.
+export function shownHolds(locator: string, typed: string, shown: string): boolean {
+  if (locator !== ORACLE_PHONE_LOCATOR) return shown === typed;
+  if (!/^[0-9 +().-]*$/.test(shown)) return false;
+  const digits = (s: string) => s.replace(/[^0-9]/g, "");
+  return digits(typed) !== "" && digits(shown) === digits(typed);
+}
 
 export function createOracleSite(options: OracleSiteOptions): OracleSignInSite & OracleSectionSite {
   const { page, host } = options;
@@ -188,7 +212,47 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
     const box = await textBox(locator);
     if (!box) return false;
     await box.fill(value);
-    return (await box.inputValue()) === value;
+    return shownHolds(locator, value, await box.inputValue());
+  };
+
+  // A `cx-select` combobox by its recorded name (slice 4c), or null: one match by the browser's
+  // count, and the page's own reader must agree it is one input with one list.
+  const comboBox = async (locator: string): Promise<OracleLocator | null> =>
+    PLAIN.test(locator)
+      ? only(`${CONTENT} input[role="combobox"].cx-select-input[name="${locator}"]`)
+      : null;
+  const comboValue = async (locator: string): Promise<string | null> => {
+    if (!onHost()) return null;
+    const combo = await page.evaluate(readCombo, { locator });
+    return combo.inputs === 1 ? combo.value : null;
+  };
+
+  // Chooses `value` in a combobox: one already showing it is left as it is; otherwise all but the
+  // value's last character is typed to filter the list, the one shown row whose words are exactly
+  // the value is clicked (`oracleChooseRow`: never containment, never a row holding a control), and
+  // the box must then show the whole value. Typing less than the value is what makes that read-back
+  // prove the click took: typed text alone never shows it. No row, two rows or a box that never
+  // shows it is false. Never presses Escape (the recording: it can clear what was typed).
+  const choose = async (locator: string, value: string): Promise<boolean> => {
+    const box = await comboBox(locator);
+    if (!box) return false;
+    if ((await comboValue(locator)) === value) return true;
+    await box.fill(value.length > 1 ? value.slice(0, -1) : value);
+    let picked = false;
+    for (let i = 0; i < PICK_TRIES && !picked; i++) {
+      await page.waitForTimeout(PICK_WAIT_MS);
+      if (!onHost()) return false;
+      const matched = await page.evaluate(pickRow, { locator, value });
+      // Two rows, or one holding a control of its own, is never guessed between.
+      if (matched === -1 || matched > 1) return false;
+      picked = matched === 1;
+    }
+    if (!picked) return false;
+    for (let i = 0; i < PICK_TRIES; i++) {
+      if ((await comboValue(locator)) === value) return true;
+      await page.waitForTimeout(PICK_WAIT_MS);
+    }
+    return false;
   };
 
   // A Yes/No question's radios, each with the one shown label whose words name it.
@@ -240,8 +304,12 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
         if (!(await answered(action))) return false;
         continue;
       }
+      if (action.kind === "choose") {
+        if ((await comboValue(action.locator)) !== action.value) return false;
+        continue;
+      }
       const box = await textBox(action.locator);
-      if (!box || (await box.inputValue()) !== action.value) return false;
+      if (!box || !shownHolds(action.locator, action.value, await box.inputValue())) return false;
     }
     return true;
   };
@@ -384,7 +452,11 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
       if (planned === null || now.shape !== planned) return UNKNOWN;
       for (const action of actions) {
         const done =
-          action.kind === "type" ? await type(action.locator, action.value) : await answer(action);
+          action.kind === "type"
+            ? await type(action.locator, action.value)
+            : action.kind === "choose"
+              ? await choose(action.locator, action.value)
+              : await answer(action);
         if (!done) return UNKNOWN;
       }
       // Read every value back once all are typed: a later box's script can clear an earlier one.

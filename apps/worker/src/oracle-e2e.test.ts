@@ -3,6 +3,7 @@ import {
   applySchema,
   type Db,
   decideApprovals,
+  genericPackageSchema,
   listOpenHandoffs,
   loadApplyLimits,
   profileSchema,
@@ -11,8 +12,11 @@ import {
   readStoredFile,
   saveTailoredResume,
   schema,
+  setAddress,
   setCompanyDomain,
   setContact,
+  setProfileSetting,
+  tickGenericLaterValues,
   writeProfileImport,
 } from "@northstar/db";
 import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
@@ -25,7 +29,7 @@ import {
   submitApplication,
   type VerificationPort,
 } from "@northstar/gateways";
-import { prepareOraclePackage } from "@northstar/pipeline";
+import { oracleQuestionRule, prepareOraclePackage } from "@northstar/pipeline";
 import { trace } from "@opentelemetry/api";
 import {
   BasicTracerProvider,
@@ -43,6 +47,7 @@ import {
   type OracleTraffic,
   type OracleWalk,
   oraclePage,
+  QUESTION_ID,
   routedOracleChromium,
 } from "./test/oracle-site.js";
 import { browserPorts, genericAddressChecks } from "./wiring.js";
@@ -62,14 +67,24 @@ const CHROMIUM =
 // Never skipped in CI: a missing browser fails the test there, as the beta test does.
 const RUNS = CHROMIUM !== null || process.env.CI === "true";
 const TIMEOUT_MS = 180_000;
-// No phone by default: the recorded phone box reformats what is typed, and the site's read-back
-// needs it character for character, so a typed phone stops the run (the `phone` case below).
 const CONTACT = {
   firstName: "Test",
   lastName: "Person",
   email: "test@example.com",
-  phone: null,
+  phone: "+1 555 0100",
 };
+// A synthetic postal address: no second line or county, so the site's county box never shows.
+const ADDRESS = {
+  country: "United States",
+  addressLine1: "1 Example Street",
+  addressLine2: null,
+  city: "Springfield",
+  region: "NY",
+  postalCode: "10001",
+  county: null,
+};
+// Paul's answer to the walk's employer question, offered to him to tick in To approve.
+const AGE = { source: "setting", field: "age_18_or_older", qualifier: null } as const;
 
 // The gateway's spans, to tell apart stops that share a handoff reason.
 const exporter = new InMemorySpanExporter();
@@ -108,6 +123,8 @@ beforeEach(async () => {
     action: "add",
   });
   await setContact(db, { candidateId, contact: CONTACT });
+  await setAddress(db, { candidateId, address: ADDRESS });
+  await setProfileSetting(db, { candidateId, field: "age_18_or_older", value: "yes" });
   await writeProfileImport(db, {
     candidateId,
     fileName: "resume.txt",
@@ -167,15 +184,34 @@ const verification: VerificationPort = {
   }),
 };
 
-// Files the Oracle package, approves it as Paul and moves past the undo window; then binds the
-// submission activity over the given walk.
-async function approvedRun(walk: OracleWalk, phone: string | null = null) {
-  if (phone !== null) await setContact(db, { candidateId, contact: { ...CONTACT, phone } });
+// Files the Oracle package, with Paul's tick of his age answer when asked (his edit of the waiting
+// request, as To approve files it), approves it as Paul and moves past the undo window; then binds
+// the submission activity over the given walk.
+async function approvedRun(walk: OracleWalk, { tick = false } = {}) {
   const filed = await prepareOraclePackage(db, { candidateId, applicationId });
   if (filed.kind !== "filed") throw new Error(`not filed: ${filed.kind}`);
+  let requestId = filed.requestId;
+  if (tick) {
+    const ticked = await tickGenericLaterValues(db, {
+      candidateId,
+      requestId,
+      values: [{ key: AGE, value: "Yes", maxUses: 1 }],
+    });
+    if (!ticked.ok) throw new Error(`not ticked: ${ticked.error.kind}`);
+    requestId = ticked.value.requestId;
+  }
+  const [stored] = (
+    await db
+      .select({
+        requestId: genericPackageSchema.genericApplicationPackage.requestId,
+        sha256: genericPackageSchema.genericApplicationPackage.contentSha256,
+      })
+      .from(genericPackageSchema.genericApplicationPackage)
+  ).filter((row) => row.requestId === requestId);
+  if (stored === undefined) throw new Error("no stored package");
   const decided = await decideApprovals(db, {
     candidateId,
-    requestIds: [filed.requestId],
+    requestIds: [requestId],
     decision: "approve",
   });
   const decision = decided.ok ? decided.value[0]?.result : undefined;
@@ -206,8 +242,8 @@ async function approvedRun(walk: OracleWalk, phone: string | null = null) {
             onStep,
             oracleSteps: dbOracleSteps(db, {
               verification,
-              // The pipeline's question rule isn't bound yet (slice 4b): no question is answered.
-              keyForQuestion: async () => () => null,
+              // The pipeline's own question rule, as the worker binds it.
+              keyForQuestion: oracleQuestionRule(db),
             }),
           },
           loadApplyLimits({}),
@@ -220,7 +256,7 @@ async function approvedRun(walk: OracleWalk, phone: string | null = null) {
     candidateId,
     applicationId,
     decisionId: decision.value.decisionId,
-    packageSha256: filed.packageSha256,
+    packageSha256: stored.sha256,
   };
   return { traffic, run: () => activities.submitApplication(args) };
 }
@@ -254,7 +290,7 @@ const missingFields = async () =>
 
 describe.runIf(RUNS)("an Oracle application in real Chromium (NS-391)", () => {
   it(
-    "signs in with the emailed code, fills the sections, presses Submit once and hands off for Paul",
+    "signs in with the emailed code, fills every section, presses Submit once and hands off for Paul",
     async () => {
       const { traffic, run } = await approvedRun("plain");
       const result = await run();
@@ -281,7 +317,7 @@ describe.runIf(RUNS)("an Oracle application in real Chromium (NS-391)", () => {
   );
 
   it(
-    "sends the package's email, Paul's name, his signature and an empty honeypot",
+    "sends the package's email, Paul's name, phone, address and signature, and an empty honeypot",
     async () => {
       const { traffic, run } = await approvedRun("plain");
       await run();
@@ -291,14 +327,35 @@ describe.runIf(RUNS)("an Oracle application in real Chromium (NS-391)", () => {
         honeypot: sent?.["honey-pot"],
         firstName: sent?.firstName,
         lastName: sent?.lastName,
-        phone: sent?.phone,
+        preferredName: sent?.namInformation15,
+        middleName: sent?.middleNames,
+        phoneCode: sent?.phoneNumber,
+        // The site regrouped what was typed; the digits are Paul's.
+        phoneDigits: sent?.phone?.replace(/\D/g, ""),
+        country: sent?.country,
+        postalCode: sent?.postalCode,
+        city: sent?.city,
+        state: sent?.region2,
+        street: sent?.addressLine1,
+        secondLine: sent?.addressLine2,
+        link: sent?.["siteLink-1"],
         signature: sent?.fullName,
       }).toEqual({
         email: true,
         honeypot: "",
         firstName: "Test",
         lastName: "Person",
-        phone: "",
+        preferredName: "Test Person",
+        middleName: "",
+        phoneCode: "+1 United States",
+        phoneDigits: "15550100",
+        country: "United States",
+        postalCode: "10001",
+        city: "Springfield",
+        state: "NY",
+        street: "1 Example Street",
+        secondLine: "",
+        link: "",
         signature: "Test Person",
       });
     },
@@ -327,7 +384,27 @@ describe.runIf(RUNS)("an Oracle application in real Chromium (NS-391)", () => {
   );
 
   it(
-    "stops before Submit on a required employer question the package can't answer",
+    "answers an employer question from the setting Paul ticked, then presses Submit once",
+    async () => {
+      const { traffic, run } = await approvedRun("question", { tick: true });
+      const result = await run();
+      expect({
+        result: result.kind === "done" && result.reason,
+        submits: traffic.submits,
+        answer: traffic.sent[0]?.[QUESTION_ID],
+        sections: sectionsEnded(),
+      }).toEqual({
+        result: "no_confirmation",
+        submits: 1,
+        answer: "Y",
+        sections: ["ready_to_submit"],
+      });
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "stops before Submit on an employer question whose setting Paul didn't tick",
     async () => {
       const { traffic, run } = await approvedRun("question");
       const result = await run();
@@ -341,7 +418,7 @@ describe.runIf(RUNS)("an Oracle application in real Chromium (NS-391)", () => {
         result: "unmapped_required",
         submits: 0,
         handoffs: ["unmapped_required"],
-        missing: [["300000999-1"]],
+        missing: [[QUESTION_ID]],
         offHost: [OFF_HOST],
       });
     },
@@ -349,21 +426,7 @@ describe.runIf(RUNS)("an Oracle application in real Chromium (NS-391)", () => {
   );
 
   it(
-    "stops before Submit on the recorded required Preferred Full Name, which no package fills",
-    async () => {
-      const { traffic, run } = await approvedRun("preferred");
-      const result = await run();
-      expect({
-        result: result.kind === "done" && result.reason,
-        submits: traffic.submits,
-        missing: await missingFields(),
-      }).toEqual({ result: "unmapped_required", submits: 0, missing: [["namInformation15"]] });
-    },
-    TIMEOUT_MS,
-  );
-
-  it(
-    "stops before Submit on an item the site saved from an earlier application",
+    "leaves items Paul saved on the site from an earlier application as they are, and presses Submit once",
     async () => {
       const { traffic, run } = await approvedRun("saved");
       const result = await run();
@@ -371,32 +434,13 @@ describe.runIf(RUNS)("an Oracle application in real Chromium (NS-391)", () => {
         result: result.kind === "done" && result.reason,
         submits: traffic.submits,
         sections: sectionsEnded(),
-        handoffs: await handoffReasons(),
         offHost: [...new Set(offHost(traffic))],
       }).toEqual({
-        result: "form_changed",
-        submits: 0,
-        sections: ["unapproved_on_site"],
-        handoffs: ["form_changed"],
+        result: "no_confirmation",
+        submits: 1,
+        sections: ["ready_to_submit"],
         offHost: [OFF_HOST],
       });
-    },
-    TIMEOUT_MS,
-  );
-
-  // A known gap, pinned so it can't pass unnoticed: the recorded phone box reformats what is
-  // typed, and the site's read-back is exact, so a package with Paul's phone stops in the first
-  // section. A fix needs the reformatted value recorded (#817, Remaining).
-  it(
-    "stops before Submit when the phone box reformats the typed phone",
-    async () => {
-      const { traffic, run } = await approvedRun("plain", "+1 555 0100");
-      const result = await run();
-      expect({
-        result: result.kind === "done" && result.reason,
-        submits: traffic.submits,
-        sections: sectionsEnded(),
-      }).toEqual({ result: "form_changed", submits: 0, sections: ["unknown"] });
     },
     TIMEOUT_MS,
   );

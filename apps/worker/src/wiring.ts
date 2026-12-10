@@ -17,6 +17,7 @@ import {
   readAlertCandidates,
   readAlertSettings,
   readAnswerDraftKeys,
+  readApprovalPolicies,
   readApprovedAnswerDrafts,
   readContact,
   readCoverLetterTarget,
@@ -24,8 +25,10 @@ import {
   readDeadLetterKeys,
   readDecisionPackage,
   readDedupeCandidates,
+  readDescriptionGaps,
   readEmbeddableJobs,
   readEmbeddingHashes,
+  readExtractableDrafts,
   readFeatureSettings,
   readIndependentWork,
   readJobAtsSources,
@@ -42,11 +45,14 @@ import {
   readSealedGoogleGrant,
   readStoredFile,
   readStories,
+  readTailoredResumes,
   readTailorInput,
   readThesisProfile,
   recordAlertHeld,
   recordCallOutcome,
   recordDeadLetter,
+  recordDescriptionRead,
+  recordDraftExtract,
   recordFreshAlert,
   recordLoopPass,
   recordRedrive,
@@ -61,7 +67,7 @@ import {
   saveTailoredResume,
   takePollLease,
 } from "@northstar/db";
-import { CandidateId } from "@northstar/domain";
+import { CandidateId, isPackageRule, type PolicyRule } from "@northstar/domain";
 import {
   loadInboxSteps,
   type PrepConfig,
@@ -115,8 +121,9 @@ import {
   draftableForApplication,
   draftLetterForApplication,
   mapStoredLaterPage,
+  oracleQuestionRule,
+  prepareApplication,
   prepareGenericPackage,
-  preparePackage,
   queueReadyJobs,
 } from "@northstar/pipeline";
 import {
@@ -132,7 +139,10 @@ import {
 } from "@northstar/profile";
 import {
   alertPass,
+  backfillDescriptions,
+  completeDrafts,
   DNS_TIMEOUT_MS,
+  type DraftStep,
   dbDiscover,
   dbPollGuard,
   detectAts,
@@ -143,6 +153,7 @@ import {
   type FetchDeps,
   freshSince,
   isPublicAddress,
+  jobExtractRoute,
   pollDue,
   readGreenhouseFormResult,
   SEED_DAILY_CAP,
@@ -186,6 +197,7 @@ import {
   type GoogleReadsPorts,
   googleReadsLetter,
   inboxStops,
+  interviewStops,
 } from "./activities/google-reads.js";
 import { recordingLoopPasses } from "./activities/loop-pass.js";
 import { createNotifyActivities } from "./activities/notify.js";
@@ -322,6 +334,8 @@ export function workerActivities(
           config.featureEnv ?? {},
           fetchDeps,
           config.embedding ?? null,
+          // Drafts read again (NS-374 item 32): only with a Claude key.
+          config.draftingLlm ? draftExtractStep(db, config.draftingLlm) : null,
         ),
       ),
       // Daily discovery through the public web index (NS-382): registered always; a pass does
@@ -346,7 +360,7 @@ export function workerActivities(
   // steps and an Oracle package's code sign-in.
   const pick = verificationPickFor(db, config.draftingLlm);
   const accountSteps = accountStepsPorts(db, config.googleReads ?? null, google.access, pick);
-  const oracleSteps = oracleStepsPorts(db, config.googleReads ?? null, google.access, pick);
+  const oracleSteps = boundOracleSteps(db, config.googleReads ?? null, google.access, pick);
 
   // The gateway with its ports, bound per call (browserPorts).
   // The gateway reports its browser steps through onStep, which the activity turns into
@@ -476,11 +490,22 @@ export function accountStepsPorts(
   });
 }
 
+// The Oracle steps the worker binds (NS-391 slice 4b): an employer's Yes/No questions are read
+// only by the pipeline's own rule, `oracleQuestionRule`, never the port's answer-nothing default.
+export function boundOracleSteps(
+  db: Db,
+  reads: GoogleReads | null,
+  access: VerificationPortDeps["access"],
+  pick?: VerificationPortDeps["pick"],
+): ApplyPorts["oracleSteps"] {
+  return oracleStepsPorts(db, reads, access, pick, oracleQuestionRule(db));
+}
+
 // An Oracle package's steps (NS-391 slice 3d-2), bound, like the account steps, only while the
 // stored Google reads are set up: the emailed code is read with Paul's stored read-only grant.
 // Unset, the gateway refuses an Oracle package (`OracleNotBuilt`). The gateway caps the code's wait
-// to the run's time. Until the pipeline's question rule is bound (slice 4b), every employer
-// question answers nothing, so a required one stops the run before Submit.
+// to the run's time. Its employer questions are read by the pipeline's own rule
+// (`oracleQuestionRule`, slice 4b); left unset, every one answers nothing.
 export function oracleStepsPorts(
   db: Db,
   reads: GoogleReads | null,
@@ -665,8 +690,10 @@ export function pipelinePorts(
   // Test seams: the step and the question read, so a test sees what drafting touched.
   seams: {
     step?: AnswerDraftStepPorts;
-    // The tailor's rewording, per candidate (tailorRewordPort), until Paul turns it on.
+    // The tailor's rewording, per candidate (tailorRewordPort by default, with a Claude key).
     reword?: (candidateId: CandidateId) => TailorRunDeps["reword"];
+    // Paul's saved auto-approve rules (readApprovalPolicies).
+    rules?: (candidateId: CandidateId) => Promise<PolicyRule[]>;
     draftable?: typeof draftableForApplication;
     warn?: (line: string) => void;
     letterStep?: CoverLetterStepPorts;
@@ -678,10 +705,12 @@ export function pipelinePorts(
   // WORKER_COVER_LETTERS (NS-390 slice 3): off, no cover letter is drafted.
   coverLetters = false,
 ): PipelinePorts {
-  // The model's rewording of a tailored resume (NS-187) stays unbound until Paul turns it on: a
-  // daily rerun of a stuck application would reword it again (a new PDF and needs-you line each
-  // day), and it changes what goes out under his name. Only a test binds it, through the seam.
-  const reword = seams.reword ?? null;
+  // The model's rewording of a tailored resume (NS-187 slice 2), on whenever there is a Claude
+  // key: behind the `agent:resume-tailor` switch (Paul pauses it on Status), the breaker, the
+  // spend cap and a daily count. A rerun reuses the stored rewording of the same page (readLatest).
+  const reword = seams.reword ?? (drafting === null ? null : tailorRewordPort(db, drafting));
+  const rulesOf =
+    seams.rules ?? ((candidateId: CandidateId) => readApprovalPolicies(db, candidateId));
   // Without a Claude key nothing is drafted; banking still runs, so approved ones are used.
   const step = seams.step ?? (drafting === null ? null : answerDraftPorts(db, drafting));
   // Cover letters only while on and with a Claude key: off, no letter is ever paid for.
@@ -701,6 +730,17 @@ export function pipelinePorts(
   return {
     state: (candidateId, applicationId) => readPipelineState(db, candidateId, applicationId),
     tailor: async (candidateId, jobId) => {
+      // Never while an application auto-approve rule is saved (NS-187 slice 2): a rule could send
+      // a reworded resume Paul never saw, so every reworded one is one he approves himself. The
+      // deterministic resume (his own lines) goes out then; a stored rewording isn't reused either.
+      // Paused on Status, the stored rewording isn't reused either: the switch stops Claude's
+      // wording going out, not only new calls (as with no Claude key).
+      const rewording =
+        reword !== null &&
+        !(await rulesOf(candidateId)).some(isPackageRule) &&
+        (await isSubsystemOn(db, candidateId, REWORD_SWITCH))
+          ? reword
+          : null;
       const run = await tailorForJob(
         {
           readInput: (id) => readTailorInput(db, candidateId, id),
@@ -713,7 +753,13 @@ export function pipelinePorts(
           // Paul's stored contact heads the resume (NS-333), so an employer knows whose it is.
           readContact: () => readContact(db, candidateId),
           readThesis: () => readCurrentThesis(db, candidateId),
-          ...(reword === null ? {} : { reword: reword(candidateId) }),
+          ...(rewording === null
+            ? {}
+            : {
+                reword: rewording(candidateId),
+                readLatest: async (id: string) =>
+                  (await readTailoredResumes(db, candidateId, id))[0]?.resume ?? null,
+              }),
         },
         jobId,
         [],
@@ -737,7 +783,7 @@ export function pipelinePorts(
     saveForm: (candidateId, jobId, questions) =>
       saveJobForm(db, { candidateId, jobId, ats: "greenhouse", questions, actor: "system" }),
     prepare: (candidateId, applicationId) =>
-      preparePackage(
+      prepareApplication(
         db,
         { candidateId, applicationId },
         undefined,
@@ -895,12 +941,53 @@ export function verificationPickPort(
 
 // The tailor step's rewording (NS-187, TLR-001): tailorWithModel turned on, through one Claude
 // gateway per candidate behind the stored `agent:resume-tailor` switch, the `anthropic` breaker
-// and the spend cap. tailorForJob keeps the deterministic resume unless every check holds. Not
-// bound into the pipeline yet (see pipelinePorts).
+// and the spend cap, at most MAX_TAILOR_REWORDS_PER_DAY calls a UTC day (counted from llm_spend
+// before each call, so runs at the same time can go a few over). tailorForJob keeps the
+// deterministic resume unless every check holds.
+export const MAX_TAILOR_REWORDS_PER_DAY = 20;
+// Drafts read again with the job-extract route (NS-374 item 32): one Claude gateway per candidate
+// behind the stored `agent:job-extract` switch, the `anthropic` breaker and the spend cap, at most
+// MAX_DRAFT_EXTRACTS_PER_DAY `job-extract` calls a UTC day (counted with `jobs add`'s).
+export function draftExtractStep(
+  db: Db,
+  llm: DraftingLlm,
+  client: MessagesClient = createAnthropicClient(llm.llm),
+): (candidateId: CandidateId) => Promise<DraftStep> {
+  const route = jobExtractRoute();
+  const gateways = new Map<CandidateId, LlmGateway>();
+  return (candidateId) => {
+    let gateway = gateways.get(candidateId);
+    if (gateway === undefined) {
+      gateway = createLlmGateway({
+        client,
+        now: () => performance.now(),
+        guard: dbPollGuard(db, candidateId),
+        budget: { caps: llm.budget, meter: dbSpendMeter(db, () => candidateId) },
+      });
+      gateways.set(candidateId, gateway);
+    }
+    const bound = gateway;
+    return completeDrafts({
+      read: (limit) => readExtractableDrafts(db, candidateId, limit),
+      extract: (input) => bound.call(route, input),
+      record: (jobId, outcome) => recordDraftExtract(db, { candidateId, jobId, outcome }),
+      callsToday: () => countRouteCallsToday(db, candidateId, route.name, new Date()),
+      // Claude refusing one draft's request: recorded unreadable, never retried every pass.
+      isRefusal: isRequestRefusal,
+      candidates: () => readDedupeCandidates(db, candidateId),
+    });
+  };
+}
+
+const RESUME_TAILOR_ROUTE = "resume-tailor";
+const REWORD_SWITCH = "agent:resume-tailor";
+
 export function tailorRewordPort(
   db: Db,
   llm: DraftingLlm,
   client: MessagesClient = createAnthropicClient(llm.llm),
+  callsToday: (candidateId: CandidateId) => Promise<number> = (candidateId) =>
+    countRouteCallsToday(db, candidateId, RESUME_TAILOR_ROUTE, new Date()),
 ): (candidateId: CandidateId) => NonNullable<TailorRunDeps["reword"]> {
   const gateways = new Map<CandidateId, LlmGateway>();
   return (candidateId) => {
@@ -922,8 +1009,10 @@ export function tailorRewordPort(
       gateways.set(candidateId, gateway);
     }
     const bound = gateway;
-    return (master, job, maxLines) =>
-      tailorWithModel({ gateway: bound, enabled: true }, master, job, { maxLines });
+    return async (master, job, maxLines) =>
+      (await callsToday(candidateId)) >= MAX_TAILOR_REWORDS_PER_DAY
+        ? "capped"
+        : tailorWithModel({ gateway: bound, enabled: true }, master, job, { maxLines });
   };
 }
 
@@ -1209,7 +1298,8 @@ export function googleReadsPorts(
     FOLLOW_UP_NUDGES: env.follow_up_nudges,
   };
   return {
-    ready: (what) => reads !== null && (what === "interviews" || client !== null),
+    // The inbox runs without a Claude key too (NS-374 item 38), with no model.
+    ready: () => reads !== null,
     access: async (candidateId) => {
       if (reads === null) throw new Error("GoogleReadsNotSetUp");
       const masterKey = await loadVaultKey({ VAULT_MASTER_KEY_FILE: reads.vaultKeyFile }, (path) =>
@@ -1232,13 +1322,14 @@ export function googleReadsPorts(
     run: async (what, candidateId, token) => {
       const guard = pausableReads(guardFor(candidateId));
       if (what === "interviews") {
-        await runInterviewsWith({
+        // Its report says where it stopped; kept, never dropped (robustness pass 2026-12-10).
+        const run = await runInterviewsWith({
           db,
           candidateId,
           guard,
           access: new CalendarAccess(token.value()),
         });
-        return undefined;
+        return interviewStops(run.report);
       }
       const steps = await loadInboxSteps(stepsFile, () => readFeatureSettings(db, candidateId));
       // The run's own report says which steps stopped partway (NS-375); kept, never dropped.
@@ -1246,7 +1337,7 @@ export function googleReadsPorts(
         db,
         candidateId,
         guard,
-        gateway: () => gatewayFor(candidateId),
+        gateway: client === null ? null : () => gatewayFor(candidateId),
         access: new GmailAccess(token.value()),
         steps,
       });
@@ -1267,6 +1358,7 @@ export function boardPollPorts(
   featureEnv: WorkerConfig["featureEnv"],
   deps: FetchDeps = fetchDeps,
   embedding: EmbeddingKey | null = null,
+  drafts: ((candidateId: CandidateId) => Promise<DraftStep>) | null = null,
 ): BoardPollPorts {
   // One embedding client per candidate for the worker's life, so a cost the spend meter couldn't
   // take yet stays queued in it (the client keeps it until the meter does).
@@ -1274,6 +1366,8 @@ export function boardPollPorts(
   // A setting that blocks embeddings is named once per worker process (its name, never its
   // value), as the `jobs` command names it, instead of a line every minute.
   const warned = new Set<string>();
+  // Failed description reads per job (#794 item 30), across passes, for this process.
+  const backfillFailures = new Map<string, { count: number; day: string }>();
   const warnOnce = (setting: string) => {
     if (warned.has(setting)) return;
     warned.add(setting);
@@ -1293,6 +1387,26 @@ export function boardPollPorts(
     return client;
   };
   return {
+    // Descriptions read again (#794 item 30's backfill): plain reads, no key needed.
+    backfill: (candidateId: CandidateId) =>
+      backfillDescriptions({
+        failures: backfillFailures,
+        ...deps,
+        guard: dbPollGuard(db, candidateId),
+        read: (limit) => readDescriptionGaps(db, candidateId, limit),
+        record: (gap, outcome) =>
+          recordDescriptionRead(db, { candidateId, jobId: gap.jobId, ats: gap.ats, outcome }),
+        now: () => new Date(),
+      }),
+    onBackfillError: (errorClass: string) =>
+      console.error(JSON.stringify({ level: "warn", msg: "backfill pass failed", errorClass })),
+    ...(drafts === null
+      ? {}
+      : {
+          drafts,
+          onDraftsError: (errorClass: string) =>
+            console.error(JSON.stringify({ level: "warn", msg: "drafts pass failed", errorClass })),
+        }),
     // Job embeddings (NS-355): only with an OpenAI key; Paul's setting is read every pass.
     ...(embedding === null
       ? {}

@@ -188,76 +188,116 @@ Cut in two PRs:
   - `prepareOraclePackage` (`packages/pipeline`, plain code over ports): with Paul's contact and
     the job's tailored PDF stored, it builds the package and files it in the producer's round
     (`fileRound`); otherwise `package.needs_human` with `no_contact` or `no_resume_file`.
-- **4b. Routing and wording.**
-  - `preparableKind` answers `oracle` for a job with no ATS source whose source
-    `oracleTenantOf` reads (never `generic`), and the job pipeline builds it on the `pipeline`
-    pool (no browser: nothing is read).
-  - To approve names the site and says "Signs the statement with your name: <name>".
+- **4b. Routing and wording**, cut in two again (agent ns-391-routing, 2026-12-10), since 3d
+  isn't merged: routing Oracle jobs before it would fill To approve with packages Paul can't
+  approve, or, with the hold lifted, approvals that end as `OracleNotBuilt` letters.
+  - **4b-1 (now, nothing routed):**
+    - `keyForOracleQuestion` (`packages/pipeline`): the `KeyForQuestion` rule 3d binds. It uses
+      the general filler's own label reading for a setting: not negated or disguised,
+      `answerFactual` from a stored setting, every word known, a plain Yes or No, and only
+      `oracleSettingAllowed`.
+    - The tick list for an Oracle package offers only `oracleSettingAllowed` settings and no
+      banked answer (`readGenericTickContext`'s `oracle`).
+    - To approve's view of the package carries `oracle.signature` and words it:
+      "The last page asks you to sign the company's statement with your name." and "Approving
+      lets Northstar sign it as: <name>" (or that Northstar stops before it, for none). The
+      `missingPackages` hold stays.
+  - **4b-2 (on the same branch; the PR waits for 3d, orchestrator 2026-12-10):**
+    - `preparableKind` answers `oracle` for a job with no ATS source whose source
+      `oracleTenantOf` reads (never `generic`), and the job pipeline builds it on the `pipeline`
+      pool (no browser: nothing is read). Built through `prepareApplication`, the package step
+      the worker binds, so no workflow change and no `patched`.
+    - Address keys: `{ source: "address", field }` over `PostalAddress`'s parts. The producer
+      lists each part Paul gave and stops at `no_address` without one; the Gate resolves a part
+      from `profile_address` exactly, only on an Oracle package, no tick; To approve names each
+      part, never its value.
+    - Once 3d is on main (#905): `oracleQuestionRule` is bound as `oracleStepsPorts`' fifth
+      argument, and To approve says the run ends with a check of the site (no confirmation page
+      is recorded yet). 3d lifted `OracleNotBuilt` itself once its port is bound.
+    - The address boxes turned out to be comboboxes the run has no action for (country, ZIP,
+      city, state, county; only Address Line 1 and 2 are typed). So the hold stays, and the daily
+      queue leaves Oracle jobs out (`ORACLE_FORMS_READY = false`) so none spends a slot it can't
+      finish; Paul can still prepare one himself. Decided without Paul, under his "yes to
+      everything" (2026-12-10).
+  - **4c (done):** a `choose` action in `planOracleSection` and `createOracleSite` (type, the one
+    exact row through `oracleChooseRow`, read back with `oracleComboOf`), the section read again
+    after the country changes which boxes show (at most 3 passes), the address keys mapped to the
+    recorded names, the phone code row (`phoneCodeRow`) and the phone read back by its digits,
+    "Preferred Full Name" from the signature, Paul's saved tiles passed untouched, then
+    `ORACLE_FORMS_READY` and the `missingPackages` hold lifted together. Decided without Paul,
+    under his "yes to everything" (2026-12-10): saved tiles pass; the phone is typed as stored,
+    so whether a `+1` typed into the phone box duplicates the chosen code is for his first run.
+    The security review found the card showed the e-signature only behind "Show the answers", so
+    since this slice `GET /approvals`' `site` carries it and the card says it without a click,
+    with what else the run fills (preferred name, phone code, what he saved on the site).
 
-Done when: an Oracle job's package waits in To approve with the signature shown, no policy can
-approve it, and an approved one sends nothing (`OracleNotBuilt`) until 3d.
+Done when (4b): an Oracle job Paul prepares himself files a package that waits in To approve
+with the signature shown and a line saying it can't be sent yet; no policy can approve it, the
+daily queue leaves Oracle jobs out, and the hold stays until 4c. Done when (4c): an Oracle job is
+queued, its approved package fills every recorded section (address boxes included) and presses
+Submit once, ending as Paul's check of the site.
 
 ## End-to-end check in a real browser (agent 7, 2026-12-10)
 
 Goal: show in a real Chromium that an approved Oracle package goes from the worker's submission
-activity, through the Apply Gateway, to one Submit press, and that what slice 3c stops on still
-stops before Submit there.
+activity, through the Apply Gateway, to one Submit press with every value as approved, and that
+what the run must still stop on stops before Submit.
 
 - `apps/worker/src/oracle-e2e.test.ts`. The run has no live site. It uses the real
-  `submitApplication`, `dbPorts`, `browserPorts`, `launchGenericDriver` (with its checking proxy
-  and WebRTC check), `dbOracleSteps`, `genericAddressChecks` and the stored package, Gate and
-  ledger on PGlite.
+  `submitApplication`, `dbPorts`, `browserPorts`, `launchGenericDriver` (with its checking proxy,
+  given ports that refuse every lookup and dial, and the WebRTC check), `dbOracleSteps` with the
+  worker's own `oracleQuestionRule`, `genericAddressChecks`, the producer
+  (`prepareOraclePackage`), Paul's tick (`tickGenericLaterValues`), and the stored package, Gate
+  and ledger on PGlite.
 - The site is synthetic: `apps/worker/src/test/oracle-site.ts`, built from
-  `recorded-oracle.md`'s structure, with an invented company and `example.com` addresses.
-  - It shows the cookie banner, the email step, the terms notice, the six-box code step, the
-    sections and Submit.
-  - Like the gateway's own slice 3c walk, its sections are a reduced subset of the recording: no
-    title pills, address or phone country boxes. One walk keeps the recorded required "Preferred
-    Full Name".
-  - The phone box reformats what is typed, as recorded. The exact format wasn't recorded, so
-    the stub regroups the digits.
+  `recorded-oracle.md`'s structure and the gateway's own `sectionOne` fixture, with an invented
+  company and `example.com` addresses.
+  - It shows the cookie banner, the email step, the terms notice and the six-box code step.
+  - Section 1 is the full recorded one: profile import, the optional file and link, title pills,
+    names with the required "Preferred Full Name", the disabled email, the phone's country code
+    and a phone box that reformats what is typed. The address has country and ZIP, then city and
+    state once the country is picked, Address Line 1 and 2.
+  - Comboboxes filter their rows by what is typed, and a clicked row sets the box. Then come
+    tiles (empty or saved), an employer question in a setting's known wording, and the
+    e-signature with Submit. The last section is reduced (no diversity block).
   - It is served through `context.route`, which aborts every other host. The page asks for one
     stylesheet from Oracle's static host, as the real page does, and the test checks that this
     is the only other host asked for.
   - Submit posts every value typed on the way, so the test checks what would have been sent.
 - The emailed code comes from a fake `VerificationPort`. The worker's own port reads Paul's
   Gmail.
-- `keyForQuestion` answers nothing until 4b binds the pipeline's rule.
 - The gateway's spans are captured (`@opentelemetry/sdk-trace-base`, now a worker dev
   dependency at the gateway's own version), so a stop is checked by its real reason.
 - Cases:
-  - With no phone, a plain walk presses Submit once and ends as a `no_confirmation` handoff
-    (sections `ready_to_submit`). The application is at `needs_human`, with no proof stored.
-  - The values sent are the package's email, the first and last name, the signature "Test
-    Person" and an empty honeypot.
+  - A walk presses Submit once and ends as a `no_confirmation` handoff (sections
+    `ready_to_submit`). The application is at `needs_human`, with no proof stored.
+  - The values sent are:
+    - the package's email and an empty honeypot;
+    - the first and last name, and "Preferred Full Name" as the signature;
+    - the phone code row and the phone's digits (as reformatted);
+    - the country, ZIP, city, state and street;
+    - empty optional boxes;
+    - the signature "Test Person".
   - The same approval run again presses nothing more and answers the same handoff, replayed.
-  - A required employer question stops before Submit with `unmapped_required` on that question
+  - A question Paul's ticked setting answers is answered Yes, and Submit is pressed once.
+  - The same question unticked stops before Submit with `unmapped_required` on that question
     alone.
-  - The recorded required "Preferred Full Name" stops before Submit with `unmapped_required` on
-    `namInformation15`.
-  - A saved tile stops before Submit with `form_changed` (sections `unapproved_on_site`).
-  - A typed phone stops before Submit with `form_changed` (sections `unknown`). This pins the gap
-    below.
+  - Saved tiles pass untouched, and Submit is pressed once.
+  - In every case, no request leaves the made-up Oracle host but the page's own stylesheet,
+    which is aborted.
 - Like the beta test, it fails rather than skips in CI without Chromium.
+- Mutation checks run by hand show the walk really depends on these steps:
+  - a wrong code stops at sign-in;
+  - a site that ignores row clicks stops before Submit.
 
 Decisions made without Paul (Paul, relayed 2026-12-10: "give all agents my yes to everything that
 needs my approval"):
 - `@opentelemetry/sdk-trace-base@2.12.1` is a worker dev dependency, used by tests only. It was
-  already in the lock file through `packages/gateways`. It lets the test tell a saved tile apart
-  from a page the reader doesn't know, which share `form_changed`.
-- The phone gap is pinned, not fixed. The fix needs the real reformatted value, and a fix
-  written against a made-up format would prove nothing.
+  already in the lock file through `packages/gateways`. It lets the test tell stops apart that
+  share a handoff reason.
+- Until 4c landed, the test pinned the phone read-back gap and the unfilled "Preferred Full
+  Name". Since 4c (#928) both are fixed, and the test now expects them to go through to Submit.
 
 Remaining:
-- **The phone gap.** `createOracleSite`'s `type()` and `holds()` read the phone box back
-  character for character. The recorded box reformats what is typed, so on the real site a
-  package carrying Paul's phone stops in the first section as `form_changed`. No application is
-  sent, though the email step's code email has already gone out.
-  - Fixing it needs one recording of what the box shows after a phone is typed, then a read-back
-    of the phone by its digits.
-  - The plain walk carries no phone until then.
-- **The sections the stub leaves out.** The recorded section 1 also has required "Preferred Full
-  Name" and address boxes, which no package fills today. So a real Oracle form stops before
-  Submit (as the `preferred` case shows) until a slice fills them.
-- **After 4b.** Once 4b binds `keyForQuestion`, add a walk where Paul's ticked setting answers
-  the question.
+- The last section's diversity block (optional) and a county box aren't in the stub. A recording
+  of what the phone box shows after typing would let the stub reformat exactly as Oracle does.

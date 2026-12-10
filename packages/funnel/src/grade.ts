@@ -1,7 +1,7 @@
 import type { UnclassifiedMail } from "@northstar/db";
 import type { RecruiterWeights } from "@northstar/domain";
 import type { FullMessage, RecruiterExtractResult } from "@northstar/inbox";
-import { dependencyDown, errorName, type LetterRow, letterKey, letterState } from "./inbox.js";
+import { dependencyDown, type LetterRow, letterKey, letterState, stopName } from "./inbox.js";
 
 // Grading recruiter mail in `funnel inbox` (NS-238 item 1 slice 2, REC-001): the route reads the
 // facts, `checkRecruiterFacts` keeps only what the email states, and plain code grades them. The
@@ -108,7 +108,7 @@ export async function runGrading(deps: GradingDeps): Promise<GradingReport> {
       mail = await deps.readFull(m.gmailMessageId);
     } catch (e) {
       if (dependencyDown(e)) {
-        r.gradeStoppedBy = errorName(e);
+        r.gradeStoppedBy = stopName(e);
         break;
       }
       await giveUp(m, "read_failed");
@@ -120,7 +120,7 @@ export async function runGrading(deps: GradingDeps): Promise<GradingReport> {
       result = await deps.extract(mail.body);
     } catch (e) {
       if (dependencyDown(e)) {
-        r.gradeStoppedBy = errorName(e);
+        r.gradeStoppedBy = stopName(e);
         break;
       }
       await giveUp(m, "grade_failed");

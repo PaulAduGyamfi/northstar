@@ -273,7 +273,7 @@ const TEMPLATES: Record<string, Template> = {
   "source.quarantined": (p) => {
     const n = count(p, "failures");
     const after = n === undefined ? "" : ` after ${plural(n, "try", "tries")} that didn't work`;
-    return `Stopped checking ${board(p)}${after}`;
+    return `Now checking ${board(p)} only once a day or less${after}`;
   },
   "source.retried": (p, e) => `${who(e.actor)} started checking ${board(p)} again`,
   "source.unwatched": (p, e) => `${who(e.actor)} stopped watching ${board(p)}`,
@@ -332,6 +332,10 @@ const TEMPLATES: Record<string, Template> = {
     // Paul finished an account step's handoff (NS-322, ADR-0039 item 7).
     if (to === "queued" && p.reasonCode === "account_ready") {
       return "You finished the job site's account step: Northstar will prepare the application again";
+    }
+    // A round that never reached the Queue, whose details changed meanwhile (NS-374 finding 4).
+    if (to === "queued" && p.reasonCode === "inputs_changed") {
+      return "Your details changed while Northstar worked: it will prepare the application again";
     }
     // An email moved it (NS-321): by itself from a verified sender, or after Paul confirmed.
     const moved = to !== undefined && Object.hasOwn(MOVE_WORDS, to) ? MOVE_WORDS[to] : undefined;

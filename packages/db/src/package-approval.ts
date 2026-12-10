@@ -25,6 +25,7 @@ import {
 import type { Db } from "./db.js";
 import { readApplicationTag } from "./mail-link-write.js";
 import { type PackageInputs, readPackageInputs } from "./package-read.js";
+import { refuseRequeuedRound } from "./transition-application.js";
 
 // The Gate's entry point for an application package (NS-213 slice 1, APR-004, ADR-0002): it
 // derives the package's policy facts from stored records instead of trusting its producer, so a
@@ -92,6 +93,10 @@ export async function requestPackageApproval(
     const derived = await derivePackage(scoped, input.candidateId, input.package, input.claims);
     if (!derived.ok) return derived;
     const { pkg, sha, facts } = derived.value;
+    // A round sent back to be prepared again never files (NS-374 finding 4).
+    if (await refuseRequeuedRound(tx, input.candidateId, pkg.applicationId, pkg.packageId)) {
+      return { ok: false, error: { kind: "InvalidRequest", fields: ["package.packageId"] } };
+    }
     const filed = await requestApprovalWithFacts(
       scoped,
       {

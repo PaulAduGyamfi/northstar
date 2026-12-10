@@ -36,7 +36,9 @@ const ALLOWED_MOVES: Readonly<Record<ApplicationStatus, readonly ApplicationStat
   // careers, Deloitte), which Northstar never opens: packages/db allows it by `user` with reason
   // code `applied_by_hand`, while the application's newest stop is `apply_by_hand`.
   queued: ["package_ready", "withdrawn", "submitted"],
-  package_ready: ["awaiting_approval", "withdrawn"],
+  // Back to queued only when a crashed round resumed with changed inputs and its package was never
+  // stored (NS-374 finding 4): packages/db allows it by `system` with reason code `inputs_changed`.
+  package_ready: ["awaiting_approval", "withdrawn", "queued"],
   // Back to queued: the approval was rejected and the package gets re-tailored.
   awaiting_approval: ["submitting", "queued", "withdrawn"],
   // needs_human: a CAPTCHA, login wall or odd page hands the form to Paul (APPLY-006).

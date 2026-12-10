@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { CandidateId, type PackageFacts } from "@northstar/domain";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { packagesWithExtraFiles, readApplicationFileView } from "./application-file-read.js";
 import {
   APPLICATION_FILE_ADDED,
   extraFileFields,
@@ -329,5 +330,81 @@ describe("requestPackageApproval with extra files", () => {
         pkg([{ field: "question_7", sha256: added.ok ? added.sha256 : "" }]),
       ),
     }).toEqual({ forms: 2, refused: ["package.extraFiles"] });
+  });
+});
+
+describe("readApplicationFileView", () => {
+  it("lists the job's uploads with Paul's file for each, and whether one can still be added", async () => {
+    await add("question_7", "transcript");
+    const view = await readApplicationFileView(db, candidateId, applicationId);
+    expect({
+      open: view?.open,
+      fields: view?.fields.map((f) => [f.fieldName, f.label, f.required, f.added !== null]),
+    }).toEqual({
+      open: true,
+      fields: [
+        ["question_7", "Transcript", true, true],
+        ["question_8", "Work sample", false, false],
+      ],
+    });
+  });
+
+  it("says a file can't be added once the package waits, and reads another candidate's as none", async () => {
+    await db
+      .update(application)
+      .set({ status: "awaiting_approval" })
+      .where(eq(application.id, applicationId));
+    const other = await seedApplication(db, "queued");
+    expect([
+      (await readApplicationFileView(db, candidateId, applicationId))?.open,
+      await readApplicationFileView(db, candidateId, other.applicationId),
+    ]).toEqual([false, null]);
+  });
+});
+
+describe("packagesWithExtraFiles", () => {
+  it("names each file a waiting package sends by its form label, and leaves out packages with none", async () => {
+    const added = await add("question_7", "transcript");
+    const withFile = await requestPackageApproval(db, {
+      candidateId,
+      package: {
+        packageId: randomUUID(),
+        applicationId,
+        ats: "greenhouse",
+        postingId: "4012345",
+        applyUrl: "https://boards.greenhouse.io/example/jobs/4012345",
+        contact: CONTACT,
+        resume: { fileName: "Test-Person-resume.pdf", sha256: resumeSha },
+        coverLetter: null,
+        extraFiles: [
+          {
+            field: "question_7",
+            file: { fileName: "Test-Person-file-1.pdf", sha256: added.ok ? added.sha256 : "" },
+          },
+        ],
+        fields: {},
+      },
+      claims: [],
+      actor: "system",
+      idempotencyKey: randomUUID(),
+    });
+    const requestId = withFile.ok ? withFile.value.requestId : "";
+    expect(await packagesWithExtraFiles(db, candidateId, [requestId, randomUUID()])).toEqual([
+      { requestId, labels: ["Transcript"] },
+    ]);
+  });
+});
+
+describe("extra uploads on a general filler's page (NS-374 item 10)", () => {
+  it("offers none from a stored generic page, and takes none", async () => {
+    await saveJobForm(db, {
+      candidateId,
+      jobId,
+      ats: "generic",
+      questions: FORM.map((q) => ({ ...q, genericKind: q.kind, maxLength: null })),
+    });
+    const view = await readApplicationFileView(db, candidateId, applicationId);
+    const refused = await add("question_7", "transcript");
+    expect([view?.fields, refused]).toEqual([[], { ok: false, reason: "no_such_field" }]);
   });
 });

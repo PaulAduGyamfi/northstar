@@ -100,7 +100,7 @@ describe("watchlist", () => {
     expect((await dueWatches(db, candidateId, NOW)).map((w) => w.board)).toEqual(["globex"]);
   });
 
-  it("only boards whose next poll has passed are due, quarantined ones never", async () => {
+  it("only boards whose next poll has passed are due, a quarantined one too once its probe is", async () => {
     const a = await addWatch(db, { candidateId, now: NOW, watch: globex });
     const b = await addWatch(db, { candidateId, now: NOW, watch: { ...globex, board: "initech" } });
     await savePollResult(db, {
@@ -122,8 +122,51 @@ describe("watchlist", () => {
         consecutiveEmpty: 0,
       },
     });
-    expect(await dueWatches(db, candidateId, later(5))).toEqual([]);
-    expect((await dueWatches(db, candidateId, later(10))).map((w) => w.board)).toEqual(["globex"]);
+    expect(await dueWatches(db, candidateId, NOW)).toEqual([]);
+    expect((await dueWatches(db, candidateId, later(5))).map((w) => w.board)).toEqual(["initech"]);
+    expect((await dueWatches(db, candidateId, later(10))).map((w) => w.board)).toEqual([
+      // Same tier, so the board due first comes first.
+      "initech",
+      "globex",
+    ]);
+  });
+
+  it("puts a quarantined board back by Northstar's own hand when its probe works", async () => {
+    const { id } = await addWatch(db, { candidateId, now: NOW, watch: globex });
+    const quarantine = {
+      nextPollAt: later(1440),
+      status: "quarantined" as const,
+      consecutiveFailures: 5,
+      consecutiveEmpty: 0,
+    };
+    await savePollResult(db, {
+      candidateId,
+      watchId: id,
+      now: NOW,
+      result: { outcome: "failed", seen: 0, added: 0, failed: 0, errorName: "TimeoutError" },
+      next: quarantine,
+    });
+    // A failed probe stays quarantined and writes no second quarantine or retry.
+    await savePollResult(db, {
+      candidateId,
+      watchId: id,
+      now: later(1440),
+      result: { outcome: "failed", seen: 0, added: 0, failed: 0, errorName: "TimeoutError" },
+      next: { ...quarantine, nextPollAt: later(2880), consecutiveFailures: 6 },
+    });
+    await savePollResult(db, {
+      candidateId,
+      watchId: id,
+      now: later(2880),
+      result: { outcome: "ok", seen: 3, added: 0, failed: 0, errorName: null },
+      next: { nextPollAt: later(2890), status: "ok", consecutiveFailures: 0, consecutiveEmpty: 0 },
+    });
+    const all = await events();
+    expect(all.filter((e) => e.type !== "source.polled").map((e) => [e.type, e.actor])).toEqual([
+      ["source.watched", "user"],
+      ["source.quarantined", "system"],
+      ["source.retried", "system"],
+    ]);
   });
 
   it("records a poll's counts and error name, and a counts-only event", async () => {

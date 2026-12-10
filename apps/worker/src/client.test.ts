@@ -203,7 +203,7 @@ describe("ensureLoops' Google reads (NS-320 slice 3)", () => {
     expect(types(t).includes("googleReadsWorkflow")).toBe(false);
   });
 
-  it("starts interview detection, and the inbox only with a Claude key to sort mail", async () => {
+  it("starts interview detection and the inbox, with or without a Claude key (NS-374 item 38)", async () => {
     const without = fakeTemporal();
     await ensureLoops(without.port, { ...off, googleReads: reads, draftingLlm: null }, [CANDIDATE]);
     const withKey = fakeTemporal();
@@ -213,7 +213,7 @@ describe("ensureLoops' Google reads (NS-320 slice 3)", () => {
         .filter((s) => (s as { workflowType: string }).workflowType === "googleReadsWorkflow")
         .map((s) => (s as { workflowId: string }).workflowId);
     expect([ids(without), ids(withKey)]).toEqual([
-      ["google-reads-interviews"],
+      ["google-reads-interviews", "google-reads-inbox"],
       ["google-reads-interviews", "google-reads-inbox"],
     ]);
   });

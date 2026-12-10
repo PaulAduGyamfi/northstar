@@ -255,6 +255,12 @@ are CSS variables in `apps/web/app/globals.css`.
   shows a package's letter only from a `blob:` URL typed `application/pdf`, revoked on hide or
   unmount, as the resume preview does (an uploaded PDF may hold scripts); never a `data:` URL,
   storage or the page's URL.
+- "Files this job asks for" (NS-374, #794 item 11, `app/pipeline/[id]/files-form.tsx`, words in
+  `src/application-files.ts`) lists the job's uploads beside the resume and cover letter from
+  `GET /applications/files` (labels already cleaned by `postingText`), checks a file is a PDF under
+  5 MB (`fileProblem`), sends it only to `POST /applications/files`, and reads the stored day back
+  after a save. It never shows the file's name or text. To approve names such files on the card
+  (`sendsFilesLine`); "Decide several at once" never lists that package (`batchItems`).
 - Settings → Accounts (NS-198) never shows an account email: rows are built field by field
   (`accountRows`, `noticeRows` in `src/accounts.ts`), and a notice's text is fetched only when
   Paul asks for it. A password shows only when Paul clicks "Reveal password" (NS-246): a fresh
@@ -291,7 +297,11 @@ are CSS variables in `apps/web/app/globals.css`.
   it with `genericLines` (`src/generic-package.ts`): the job site's host on its own line and that
   approving gives these details to it (ADR-0034 item 5), any account step, each box's label in
   quotes and what fills it, a contact detail or the resume named ("your email address"), never its
-  value, then what later pages may use. Since NS-162 slice 3b it may also offer Paul's saved answers to
+  value, then what later pages may use. An Oracle site's package (NS-391 slice 4b-1) also says,
+  through `signatureLines`, that its last page signs the company's statement and the name
+  Northstar signs with (Paul's own, as the API sends it), or that it stops before that page; never
+  hide or shorten it. Since slice 4c the card itself says it without a click (`siteLines`, from
+  `GET /approvals`' `site.oracle`), with what else the run fills. Since NS-162 slice 3b it may also offer Paul's saved answers to
   sensitive questions as checkboxes (`LaterTicks`, `app/approvals/later-ticks.tsx`, from
   `GET /approvals/generic-package/tickable`, shown only when the list isn't empty; since slice 3c
   a banked answer's whole text too, as text only): "Add the
@@ -311,6 +321,10 @@ are CSS variables in `apps/web/app/globals.css`.
   An any-career-site application (NS-336) is never approved there: the page doesn't name its site,
   so the API answers `409 approve_in_queue` and the page sends Paul to To approve. Since NS-365 the
   same goes for a package sending an answer a rule banked: the page doesn't show its answers.
+- A package whose application was once offered "apply on the job site yourself" (#794, the API's
+  `byHandOffered`) shows `MAY_HAVE_APPLIED` on its card, is never in "Decide several at once"
+  (`batchItems`; the API refuses a batch, `approve_alone_by_hand`) and is never approved from the
+  notification's Approve page (`approve_in_queue`).
 - A package sending an answer a rule banked (NS-365, ADR-0046) is approved only on its own card,
   once its answers are shown. `GET /approvals` marks it `readAnswersFirst`; the card says why
   (`READ_ANSWERS_FIRST`), and its Approve and the `a` key wait for "Show the answers"
@@ -327,12 +341,20 @@ are CSS variables in `apps/web/app/globals.css`.
   `POST /approvals/edit-answer` after `answerEditProblem`, worded by `answerEditResultWords`: the
   saved words are Paul's own answer, waiting for his OK, and the queue reloads. An answer Paul
   typed himself (NS-341, `writtenByYou`) reads "You wrote this answer yourself." in place of the
-  cites line: never claim it cites anything.
+  cites line: never claim it cites anything. An answer for this application only (NS-374 item 10,
+  kind `this_application`) reads "The job's question: …" with the employer's words as text only
+  (the API removes hidden characters) and says it won't be reused.
 - Typing an answer (NS-341, `/pipeline/<id>/answers`, `src/typed-answer.ts`): the questions come
   only from `GET /applications/questions`, in the known question's own wording (never the
-  employer's label), and an answer is saved only through `POST /applications/answer`, which files
-  it for Paul's OK in To approve. The page says so; nothing is saved for later forms until he
+  employer's label, except for a question no known question matches, NS-374 item 10: the job's
+  own words, hidden characters removed by the API, shown as text only; its answer is for that
+  application only and never reused), and an answer is saved only through
+  `POST /applications/answer`, which files it for Paul's OK in To approve. The page says so; nothing is saved for later forms until he
   approves it. The application page links to it from "answer N questions" (`needsLinks`).
+  Since #794's choice-exit follow-up the same read's `settings` (setting keys and why, never a
+  label or value) lists "Answers to add in Settings" on the application page through
+  `missingAnswerRows` (`src/answers.ts`): each in the Settings page's own question words, linked to
+  `/settings/answers#answer-<field>-question`; an unknown key or reason is left out.
 - The run inspector (NS-154) fetches a feed line's run (`GET /feed/run`) only when Paul asks, and
   shows it as plain text through `src/run.ts` (`callLine`, `totalsLine`).
 - Pipeline filters (NS-207) live in the URL (`parseFilters`, `filterQuery` in `src/pipeline.ts`)

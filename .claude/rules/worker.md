@@ -98,11 +98,15 @@ Since NS-390 slice 3 the same draft step first drafts a cover letter, only while
 most `MAX_COVER_LETTER_CALLS_PER_DAY` a UTC day, once per application, a `pipeline.cover_letter`
 letter when it gives up, and its failure only marks its span, never the answer drafts. A stored
 letter makes the run prepare the package once more (`reprepare`, behind
-`patched("ns-390-letter-reprepare")`); never a second draft in the same run.
+`patched("ns-390-letter-reprepare")`); never a second draft in the same run. Since #816 a general
+filler job's letter (its stored page wants one) makes the run hand the job to the general filler
+once more (`genericReprepare`, behind `patched("ns-390-generic-letter-reprepare")`), on the browser
+pool as the first time; a second hand-off is the same `generic_loop` letter.
 Since NS-320 slice 3 Gmail and Calendar are read with Paul's stored read-only grant
 (`src/workflows/google-reads.ts`, `src/activities/google-reads.ts`, ADR-0040): the inbox every 15
 minutes and interview detection hourly, on `pipeline` like the board poll, started only while the
-reads client and the vault key are set (the inbox also needs a Claude key). The token is swapped
+reads client and the vault key are set (no Claude key needed since NS-374 item 38: without
+one, mail only the model could sort waits unsorted, with no letter, and grading is off). The token is swapped
 inside `packages/gateways` for each pass and held only in its ports: never in a workflow input,
 result, error or log; a failure leaves its error's class. A pass asks nothing while `google_reads`
 is off, nothing is connected, the grant is broken or the `google` breaker is open, and pausing
@@ -112,7 +116,9 @@ grant the worker can't open is one `grant_unreadable` letter a run, never a sile
 Since NS-375 the inbox pass keeps the run's report (`inboxStops`): a step stopped partway by a fault
 is one letter a step a day and reads as trouble on Status; never drop the report, and never letter
 a step held back on purpose (`HeldBack`, `RecruiterExtractOff`) or an outage the breakers already
-show (`GmailError`, `LlmTransportError`).
+show (`GmailError`, `LlmTransportError`, `CalendarUnavailable`). A refusal no breaker counts
+(`GmailRefused`, `LlmRefused`, a refused Calendar read) is a fault, never an outage, and the
+interviews pass keeps detection's report too (`interviewStops`, 2026-12-10 pass, #794).
 Since NS-357 an upstream answer that won't change on a retry (`permanentReason`,
 `src/permanent.ts`: a Google refusal, a non-retryable Claude error) is thrown as a non-retryable
 `PermanentFailure` (`PERMANENT`, `src/workflows/types.ts`, listed in the workflow's
@@ -138,7 +144,9 @@ model answers an index only; the catcher keeps the secret and checks a picked li
 failure is the same handoff. Never pass the model's answer anywhere but the catcher.
 Since NS-391 slice 3d-2 an Oracle package's code sign-in uses the same port (`oracleStepsPorts`,
 through `dbOracleSteps`), bound under the same condition; the gateway caps its wait to the run's
-time. Never bind its `keyForQuestion` to anything but the pipeline's own factual rule.
+time. Never bind its `keyForQuestion` to anything but the pipeline's own factual rule:
+`oracleQuestionRule` (NS-391 slice 4b), which reads Paul's settings and the job's company when the
+run starts.
 Since NS-294 the board poll (`src/workflows/board-poll.ts`, `src/activities/board-poll.ts`) runs
 only while the board poll is on (since NS-351 Paul's stored `board_poll`, read each pass by
 `boardPollOn`, else `WORKER_BOARD_POLL`; default on since NS-398; its pass does nothing while off; a failed
@@ -153,7 +161,19 @@ with a real OpenAI key (`config.embedding`) runs job embeddings last (`embedForP
 setting read each pass, nothing sent unless it is on with a threshold, one client per candidate
 behind the switch, breaker and spend cap, and a throw logged by class, never a failed poll.
 Since NS-374 item 25 an alert or embedding pass that throws is also one `jobs.poll` letter a step a
-UTC day (`stepLetter`, best effort): never only a log line, and never a failed poll. Since
+UTC day (`stepLetter`, best effort): never only a log line, and never a failed poll.
+Since #794 R8 postings a board read but couldn't save (`pollDue`'s `saveFailed`) and jobs scoring
+couldn't save (`counts.failed`) are each one `jobs.poll` letter a UTC day (`save_pass_failed`,
+`score_pass_failed`) once `FAILING_PASSES` (3) passes that day saw them, counted in the process:
+one failure is often a blip the next pass clears. Never letter on the first, and never fail the poll.
+Since NS-374 item 32 a pass with a Claude key (`config.draftingLlm`) reads drafts again before
+scoring (`draftExtractStep`, `completeDrafts`): a few a pass within a daily limit, one gateway per
+candidate behind `agent:job-extract`, the breaker and the spend cap; a throw is logged by class and a
+`drafts_pass_failed` letter a day, never a failed poll.
+Since #794 (item 30's backfill) a pass also reads saved Workday and SmartRecruiters jobs'
+descriptions again before scoring (`backfillDescriptions`, bound in `boardPollPorts` with no key):
+2 a pass behind each `source:<ats>` switch and its own `source:<ats>:details` breaker, each job recorded once; a throw is a
+`backfill_pass_failed` letter a day, never a failed poll. Since
 NS-379 the pass keeps scoring's answer (`scoring`, `scored`; codes and a count only): never throw
 it away, since a pass with no resume or preferences scores nothing. `ensureLoops`
 (`src/client.ts`) starts every long-running workflow by its setting; a new one goes there.
@@ -221,11 +241,18 @@ Since NS-374 (#794 item 8) `src/greenhouse-current-board.test.ts` drives the sam
 Greenhouse's current board shape (`board: "current"`: fields with ids only, a react-select
 dropdown, a get form its own script sends). Keep that stub on the 2026-12-02 recording's
 structure. Change it only with a new recording, never to make the driver pass.
+Since NS-374 (#794 item 39) `src/generic-submit-e2e.test.ts` drives the general form filler the
+same way: a feed's career-site posting through the read, the filing, the approval and
+`submitGeneric` in a real Chromium, with the real WebRTC check and guard and its checking proxy started (it carries no traffic: the route answers first; the proxy's own rules are `generic-browser-e2e.test.ts`'s and its own tests'). Its
+launcher (`routedGenericLaunch`, `src/test/career-pages.ts`) changes only the career site's DNS
+answer; never loosen any other check there to make it pass.
+Its part 2, `src/feeds-scoring-e2e.test.ts`, runs the board poll pass over an HN watch and an RSS
+feed to scored jobs and unscored drafts; it reads the readers' answers, never their parsing rules.
 Since NS-391 `src/oracle-e2e.test.ts` drives an approved Oracle package the same way. It uses the
 synthetic flow in `src/test/oracle-site.ts` (structure from `specs/NS-391/recorded-oracle.md`,
-with reduced sections), and only the emailed code is a fake `VerificationPort`. Keep that flow to
-the recording, including behaviour the code depends on (the cookie banner, the phone box's
-reformatting), and never loosen the test to get green.
+with the full recorded section 1), and only the emailed code is a fake `VerificationPort`. Keep that
+flow to the recording, including behaviour the code depends on (the cookie banner, the phone box's
+reformatting, rows that set a combobox only when clicked), and never loosen the test to get green.
 Other domains' workflows arrive with their tickets.
 
 Rules:
