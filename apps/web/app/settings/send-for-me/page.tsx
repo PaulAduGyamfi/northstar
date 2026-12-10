@@ -8,6 +8,7 @@ import {
   KIND_KEYS,
   KindsBody,
   otherRulesLine,
+  profileSendOn,
   SEND_WORDS,
   SendForMeBody,
 } from "../../../src/send-for-me";
@@ -15,6 +16,7 @@ import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import styles from "../profile-settings.module.css";
 import { KindSwitch } from "./kind-switch";
+import { ProfileSwitch } from "./profile-switch";
 import { SendForMeForm } from "./send-for-me-form";
 import sendStyles from "./send-settings.module.css";
 
@@ -34,6 +36,8 @@ export default async function SendForMePage() {
   ]);
   if (settings.kind === "signed_out") redirect("/sign-in");
   const other = settings.kind === "ok" ? otherRulesLine(settings.body.otherRules) : null;
+  // The built-in rule's state comes from Status's switches (NS-416); unread means unknown.
+  const profileOn = profileSendOn(health.kind === "ok" ? health.body.subsystems : null);
   return (
     <AppShell current="/settings/send-for-me" health={dotStatus(health)}>
       <div className={styles.layout}>
@@ -55,7 +59,12 @@ export default async function SendForMePage() {
         </div>
         {settings.kind === "ok" ? (
           <>
+            {/* Built into Northstar (ADR-0050): on unless Paul stops it here or on Status. */}
+            <div className={`card ${styles.panel} ${sendStyles.controls}`}>
+              <ProfileSwitch on={profileOn} />
+            </div>
             <div className={`card ${sendStyles.safeguards}`}>
+              <h2>{SEND_WORDS.ownTitle}</h2>
               <p className="feature-text feature-state">
                 {settings.body.on ? SEND_WORDS.on : SEND_WORDS.off}
               </p>

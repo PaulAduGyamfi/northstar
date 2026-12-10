@@ -55,7 +55,7 @@ const CONTACT_LABELS: Record<"first" | "last" | "full" | "email" | "phone", stri
 };
 
 // Everything the page may be filled with: the contact under its fixed labels, then the answers.
-export function byHandEntries(values: ByHandValues): LabelledValue[] {
+export function byHandEntries(values: Pick<ByHandValues, "contact" | "answers">): LabelledValue[] {
   const c = values.contact;
   const contact: LabelledValue[] = [];
   if (c !== null) {
@@ -112,6 +112,73 @@ export function byHandTarget(tabUrl: string): ByHandTarget | null {
       ? ""
       : "/about/careers/applications";
   return { host, pathPrefix };
+}
+
+// A general filler handoff's labelled values (NS-411, ADR-0051), from `POST /handoffs/package`:
+// the first-page answers Paul approved, by the labels the page showed him, and where they may be
+// filled (the apply URL's host, and on Ashby's shared host the posting's own path).
+export type LabelFill = {
+  fill: "by_label";
+  fillAt: { host: string; pathPrefix: string };
+  contact: { firstName: string; lastName: string; email: string; phone: string | null };
+  entries: LabelledValue[];
+};
+
+// The answer's shape, checked before anything reads it.
+export function looksLikeLabelFill(body: unknown): body is LabelFill {
+  if (body === null || typeof body !== "object") return false;
+  const b = body as Record<string, unknown>;
+  const at = b.fillAt as Record<string, unknown> | null | undefined;
+  const c = b.contact as Record<string, unknown> | null | undefined;
+  return (
+    b.fill === "by_label" &&
+    typeof at === "object" &&
+    at !== null &&
+    typeof at.host === "string" &&
+    at.host !== "" &&
+    typeof at.pathPrefix === "string" &&
+    typeof c === "object" &&
+    c !== null &&
+    typeof c.firstName === "string" &&
+    typeof c.lastName === "string" &&
+    typeof c.email === "string" &&
+    (c.phone === null || typeof c.phone === "string") &&
+    Array.isArray(b.entries) &&
+    b.entries.every(
+      (e: unknown) =>
+        e !== null &&
+        typeof e === "object" &&
+        typeof (e as Record<string, unknown>).label === "string" &&
+        typeof (e as Record<string, unknown>).value === "string",
+    )
+  );
+}
+
+// The target for a tab on the answer's own site: https on the default port, no credentials, the
+// host exactly the one the server named (a trailing dot read away) and, when a path is named, under
+// it. Null for any other tab, so nothing is filled there.
+export function labelFillTarget(tabUrl: string, fillAt: LabelFill["fillAt"]): ByHandTarget | null {
+  let url: URL;
+  try {
+    url = new URL(tabUrl);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || url.port !== "") return null;
+  if (url.username !== "" || url.password !== "") return null;
+  const bare = url.hostname.toLowerCase().replace(/\.+$/, "");
+  if (bare !== fillAt.host.toLowerCase()) return null;
+  const prefix = fillAt.pathPrefix;
+  if (prefix !== "" && url.pathname !== prefix && !url.pathname.startsWith(`${prefix}/`)) {
+    return null;
+  }
+  // The page reports the host as Chrome shows it; fillByLabel checks that again in the page.
+  return { host: url.hostname, pathPrefix: prefix };
+}
+
+// Everything a labelled fill may type: the contact under its fixed labels, then the answers.
+export function labelFillEntries(fill: LabelFill): LabelledValue[] {
+  return byHandEntries({ contact: fill.contact, answers: fill.entries });
 }
 
 // Runs inside the page (Chrome serialises it, so it uses nothing from this module). Fills a

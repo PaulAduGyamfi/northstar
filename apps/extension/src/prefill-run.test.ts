@@ -248,6 +248,104 @@ describe("runPrefill on a site Paul applies to himself (NS-402)", () => {
   });
 });
 
+describe("runPrefill on a job site the general filler opened (NS-411, ADR-0051)", () => {
+  const SITE = "https://careers.example.com/jobs/42/apply";
+  const LABELS = {
+    fill: "by_label",
+    handoffId: HANDOFF,
+    applicationId: "5c1e2a7d-3b4f-4e8a-9c6d-7f0a1b2c3d4e",
+    fillAt: { host: "careers.example.com", pathPrefix: "" },
+    contact: { firstName: "Jo", lastName: "Example", email: "jo@example.com", phone: null },
+    entries: [{ label: "Why this role?", value: "I build tools." }],
+  };
+  const labelPorts = (tabUrl = SITE, body: unknown = LABELS) =>
+    ports({ fetch: async () => json(200, body), activeTab: async () => ({ id: 9, url: tabUrl }) });
+
+  it("fills the approved answers by label on the site's own host, never through the handoff fill", async () => {
+    const p = labelPorts();
+    const message = await runPrefill(CODE, p);
+    const call = p.injectByLabel.mock.calls[0] as unknown as [number, { label: string }[], unknown];
+    expect([
+      message,
+      p.inject.mock.calls.length,
+      call[0],
+      call[1].some((e) => e.label === "Why this role?"),
+      call[1].some((e) => e.label === "Email address"),
+      call[2],
+    ]).toEqual([
+      "Filled 3 fields. Check the form, then submit it yourself.",
+      0,
+      9,
+      true,
+      true,
+      { host: "careers.example.com", pathPrefix: "" },
+    ]);
+  });
+
+  it("fills nothing on a tab off the site the server named", async () => {
+    const results = [];
+    for (const url of [
+      "https://other.example.com/jobs/42/apply",
+      "https://careers.example.com.evil.example/jobs",
+      "http://careers.example.com/jobs/42/apply",
+      "https://careers.example.com:8443/jobs/42/apply",
+    ]) {
+      const p = labelPorts(url);
+      results.push([await runPrefill(CODE, p), p.injectByLabel.mock.calls.length]);
+    }
+    const wrong = "This tab isn't on that job's site, so nothing was filled.";
+    expect(results).toEqual([
+      [wrong, 0],
+      [wrong, 0],
+      [wrong, 0],
+      [wrong, 0],
+    ]);
+  });
+
+  it("holds an Ashby fill to the posting's own path on that shared host", async () => {
+    const ashby = {
+      ...LABELS,
+      fillAt: {
+        host: "jobs.ashbyhq.com",
+        pathPrefix: "/acme/0b9c1d2e-3f40-4a5b-8c6d-7e8f9a0b1c2d",
+      },
+    };
+    const own = labelPorts(
+      "https://jobs.ashbyhq.com/acme/0b9c1d2e-3f40-4a5b-8c6d-7e8f9a0b1c2d/application",
+      ashby,
+    );
+    const other = labelPorts(
+      "https://jobs.ashbyhq.com/other/0b9c1d2e-3f40-4a5b-8c6d-7e8f9a0b1c2d/application",
+      ashby,
+    );
+    await runPrefill(CODE, own);
+    await runPrefill(CODE, other);
+    expect([own.injectByLabel.mock.calls.length, other.injectByLabel.mock.calls.length]).toEqual([
+      1, 0,
+    ]);
+  });
+
+  it("says nothing was filled when the page moved before the fill ran", async () => {
+    const p = ports({
+      fetch: async () => json(200, LABELS),
+      activeTab: async () => ({ id: 9, url: SITE }),
+      injectByLabel: async () => ({ filled: 0, skipped: 0, moved: true as const }),
+    });
+    expect(await runPrefill(CODE, p)).toBe(
+      "This tab moved to another site, so nothing was filled.",
+    );
+  });
+
+  it("fills nothing when the labelled answer is missing where to fill", async () => {
+    const p = labelPorts(SITE, { ...LABELS, fillAt: { host: "", pathPrefix: "" } });
+    expect([
+      await runPrefill(CODE, p),
+      p.injectByLabel.mock.calls.length,
+      p.inject.mock.calls.length,
+    ]).toEqual(["Northstar couldn't pre-fill this form.", 0, 0]);
+  });
+});
+
 describe("fillForm's page check", () => {
   const input = () => ({
     tagName: "INPUT",

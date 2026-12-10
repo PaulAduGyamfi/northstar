@@ -243,3 +243,97 @@ describe("readHead with dashes (NS-363)", () => {
     ]).toEqual(new Array(8).fill({ company: null, title: null, location: null }));
   });
 });
+
+describe("readHead's other shapes (NS-410)", () => {
+  const none = { company: null, title: null, location: null };
+
+  it("reads bullets and middle dots as field separators", () => {
+    expect([
+      readHead("Acme • Senior Engineer • Remote (US)"),
+      readHead("Acme · Staff Designer · Berlin"),
+    ]).toEqual([
+      { company: "Acme", title: "Senior Engineer", location: "Remote (US)" },
+      { company: "Acme", title: "Staff Designer", location: "Berlin" },
+    ]);
+  });
+
+  it("reads a first field of 'Role at Company', alone or with other fields", () => {
+    expect([
+      readHead("Senior Backend Engineer at Acme | Remote (EU)"),
+      readHead("Staff Data Scientist at Globex Labs"),
+    ]).toEqual([
+      { company: "Acme", title: "Senior Backend Engineer", location: "Remote (EU)" },
+      { company: "Globex Labs", title: "Staff Data Scientist", location: null },
+    ]);
+  });
+
+  it("reads a first field of 'Company is hiring a Role', 'is looking for' and 'seeks'", () => {
+    expect([
+      readHead("Acme (YC W24) is hiring a Senior Engineer | Remote"),
+      readHead("Globex is looking for an Engineering Manager"),
+      readHead("Initech seeks Product Designers · NYC"),
+    ]).toEqual([
+      { company: "Acme (YC W24)", title: "Senior Engineer", location: "Remote" },
+      { company: "Globex", title: "Engineering Manager", location: null },
+      { company: "Initech", title: "Product Designers", location: "NYC" },
+    ]);
+  });
+
+  it("guesses nothing when either side of those forms isn't plain", () => {
+    expect([
+      // A company that doesn't start like a name, or is a place, a mode, a role or a slash list.
+      readHead("Senior Engineer at a fast-growing startup"),
+      readHead("Senior Engineer at Berlin"),
+      readHead("Senior Engineer at Remote"),
+      readHead("Senior Engineer at Engineering Manager"),
+      readHead("Senior Engineer at SF / NYC"),
+      // A title that reads as a sentence about hiring, or doesn't name a role.
+      readHead("We're hiring engineers at Acme"),
+      readHead("Come build things at Acme"),
+      readHead("Acme is hiring"),
+      readHead("We are hiring a Senior Engineer"),
+    ]).toEqual(new Array(9).fill(none));
+  });
+});
+
+describe("readHead's NS-410 shapes refuse what isn't plain (review)", () => {
+  const none = { company: null, title: null, location: null };
+
+  it("takes no team, sentence or phrase as the company", () => {
+    expect([
+      readHead("Our team is hiring a Senior Engineer | Remote"),
+      readHead("The Data team is looking for a Senior Engineer"),
+      readHead("This month Acme is hiring a Senior Engineer"),
+      readHead("Senior Engineer at Acme, a Series B startup in Berlin"),
+      readHead("Senior Engineer at Acme in Berlin"),
+      readHead("Senior Engineer at Acme or Globex"),
+    ]).toEqual(new Array(6).fill(none));
+  });
+
+  it("takes no prose as the title", () => {
+    expect([
+      readHead("Join us as Lead Engineer at Acme"),
+      readHead("Acme is hiring a Senior Engineer to build our data platform"),
+    ]).toEqual(new Array(2).fill(none));
+  });
+
+  it("guesses nothing when both forms fit one field", () => {
+    expect(readHead("Acme is hiring a Senior Engineer at Globex")).toEqual(none);
+  });
+
+  it("holds bullet lines to the dash line's rules and keeps an unspaced bullet in a name", () => {
+    expect([
+      readHead("We are hiring · Senior Engineer"),
+      readHead("Location: Berlin • Senior Engineer • Acme"),
+      readHead("Acme•AI | Senior Engineer"),
+    ]).toEqual([none, none, { company: "Acme•AI", title: "Senior Engineer", location: null }]);
+  });
+
+  it("reads a line with a long run of spaces in linear time", () => {
+    // Untrusted text: a comment of 200,000 em spaces must not stall the worker (security review).
+    const start = performance.now();
+    readHead(`Acme${" ".repeat(200_000)}Engineer`);
+    readHead(`Acme${" ".repeat(200_000)}Engineer`);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+});

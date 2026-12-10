@@ -13,6 +13,7 @@ import {
   OPEN_POSTING,
   SEE_APPLICATION,
 } from "../../../src/job-page";
+import { SEE_THAT_APPLICATION } from "../../../src/jobs";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import { ResumePreview } from "../../approvals/resume-preview";
@@ -84,6 +85,11 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             ) : job.queueId !== null ? (
               <QueueButton jobId={job.queueId} label={job.title} />
             ) : null}
+            {job.duplicate === null ? null : (
+              <p className="muted">
+                {job.duplicate.words} <a href={job.duplicate.link}>{SEE_THAT_APPLICATION}</a>
+              </p>
+            )}
             {job.sameCompany === null ? null : <p className="muted">{job.sameCompany}</p>}
             {job.notQueued === null ? null : <p className="muted">{job.notQueued}</p>}
             {job.link === null ? null : (

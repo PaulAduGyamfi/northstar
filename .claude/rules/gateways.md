@@ -79,7 +79,8 @@ and never hand its `gmail.modify` token to code that reads mail.
   are an `ApplyLimits` from `loadApplyLimits`, given to `dbPorts`; never per call.
 
 - The handoff pre-fill (NS-192) reads the approved package only through `readHandoffPackage`
-  (`packages/db`). It re-checks the handoff (open, the candidate's), the approval
+  (`packages/db`), or since NS-411 (ADR-0051) `readHandoffFill`, which makes the same checks for a
+  general filler package and gives only its labelled first-page values and where to fill them. It re-checks the handoff (open, the candidate's), the approval
   (`verifyApproval` for the stored package's subject and hash) and the package's own hash on every
   read. ADR-0029 (Accepted, option 2) allows serving it only with a one-time, 2-minute grant from
   Paul's own session plus the extension token; never on the token alone, and never widen that.

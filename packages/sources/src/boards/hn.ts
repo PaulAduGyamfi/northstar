@@ -1,6 +1,17 @@
 import { z } from "zod";
 import { type Extraction, emptyFields, remoteFrom } from "../extraction.js";
-import { cleanHtml, DASH, HIRING_TALK, MAX_DESCRIPTION, ROLE, usable } from "./text.js";
+import {
+  cleanHtml,
+  HIRING,
+  HIRING_TALK,
+  isKnownPlace,
+  MAX_DESCRIPTION,
+  nameLike,
+  ROLE,
+  splitAt,
+  TITLE_PROSE,
+  usable,
+} from "./text.js";
 import { type BoardPosting, BoardUnavailable, MAX_POSTINGS } from "./types.js";
 
 // The monthly Hacker News "Ask HN: Who is hiring?" thread (NS-282 slice 1), read through HN's
@@ -115,14 +126,21 @@ export function readHead(head: string): {
   title: string | null;
   location: string | null;
 } {
+  // Only `|` gets the piped rules. A spaced `•` or `·` separates fields as a spaced dash does
+  // (NS-410), under the dash line's stricter rules, so "We are hiring · Senior Engineer" stays a
+  // draft; an unspaced one is part of a name ("Acme•AI").
   const piped = head.includes("|");
   const parts = head
-    .split(piped ? "|" : DASH)
+    .split(piped ? "|" : DASH_OR_BULLET)
     // Already decoded once by htmlToText: a second decode would turn a commenter's literal
     // `&#x202E;` into the real character.
     .map((p) => p.trim())
     .filter((p) => p !== "");
   const none = { company: null, title: null, location: null };
+  // "Senior Engineer at Acme | Remote" or "Acme is hiring a Senior Engineer" (NS-410): the first
+  // field holds both, so the line may have no other field.
+  const lead = parts[0] === undefined ? null : leadForm(parts[0]);
+  if (lead !== null) return { ...lead, location: placeIn(parts.slice(1)) };
   if (parts.length < 2) return none;
   const [company, ...rest] = parts;
   // A role or a bare work-mode word ("REMOTE") where the company belongs: guess nothing.
@@ -141,15 +159,56 @@ export function readHead(head: string): {
   );
   if (titleIndex === -1) return none;
   const title = rest[titleIndex] ?? null;
-  const others = rest.filter((_, i) => i !== titleIndex);
-  // A place is never another role ("Frontend Engineer") or terms, pay, funding or a link. Best is a
-  // work mode with a place ("Remote (US)"), then any other place ("Berlin, Germany"), and a bare
-  // work-mode word ("ONSITE") only when nothing else names one (remoteFrom reads it into `remote`).
+  return { company, title, location: placeIn(rest.filter((_, i) => i !== titleIndex)) };
+}
+
+// A spaced hyphen, en dash, em dash, bullet or middle dot between two fields (NS-363, NS-410).
+const DASH_OR_BULLET = / [-\u2013\u2014\u2022\u00b7] /;
+
+// A place is never another role ("Frontend Engineer") or terms, pay, funding or a link. Best is a
+// work mode with a place ("Remote (US)"), then any other place ("Berlin, Germany"), and a bare
+// work-mode word ("ONSITE") only when nothing else names one (remoteFrom reads it into `remote`).
+function placeIn(others: readonly string[]): string | null {
   const place = (p: string) => usable(p) && !ROLE.test(p) && !NOT_PLACE.test(p) && /[a-z]/i.test(p);
-  const location =
+  return (
     others.find((p) => place(p) && MODE_WORD.test(p) && !PURE_MODE.test(p)) ??
     others.find((p) => place(p) && !PURE_MODE.test(p)) ??
     others.find((p) => place(p)) ??
-    null;
-  return { company, title, location };
+    null
+  );
+}
+
+// One field that names both the role and the company (NS-410): "Role at Company" or "Company is
+// hiring [a|an] Role" (also "is looking for", "seeks"). Only when the field names a role at all,
+// and only when exactly one form fits ("Acme is hiring a Senior Engineer at Globex" is a draft).
+// The company reads as a name (`nameLike`) and isn't a role, mode, sentence about hiring, slash
+// list or known place. The title names a role, starts like a name, and isn't prose
+// (`TITLE_PROSE`), a sentence about hiring ("We're hiring engineers at Acme") or a slash list of
+// roles ("Backend / Frontend Engineers wanted at Acme"), which NS-363 leaves a draft.
+function leadForm(field: string): { company: string; title: string } | null {
+  if (!ROLE.test(field)) return null;
+  const hiring = HIRING.exec(field);
+  const at = splitAt(field, [" at "]);
+  if (hiring !== null && at !== null) return null;
+  const split = hiring
+    ? { company: (hiring[1] ?? "").trim(), title: (hiring[3] ?? "").trim() }
+    : at;
+  if (split === null) return null;
+  const { company, title } = split;
+  const companyOk =
+    usable(company) &&
+    nameLike(company) &&
+    !ROLE.test(company) &&
+    !MODE_WORD.test(company) &&
+    !HIRING_TALK.test(company) &&
+    !company.includes("/") &&
+    !isKnownPlace(company);
+  const titleOk =
+    usable(title) &&
+    ROLE.test(title) &&
+    !/^[a-z]{2}/.test(title) &&
+    !HIRING_TALK.test(title) &&
+    !TITLE_PROSE.test(title) &&
+    !title.includes("/");
+  return companyOk && titleOk ? { company, title } : null;
 }

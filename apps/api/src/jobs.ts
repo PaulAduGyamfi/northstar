@@ -60,6 +60,9 @@ export type JobsPorts = {
   // One job for its own page (the job queue, slice 1, readJobDetail); null when it isn't Paul's.
   // Absent: GET /jobs/detail answers 503.
   detail?: (jobId: string) => Promise<JobDetail | null>;
+  // Jobs a stored duplicate suggestion pairs with a job Paul already applied to (NS-409,
+  // readDuplicatesOfApplied): that job and its application. Absent, or a failed read: none.
+  duplicates?: () => Promise<Map<string, { jobId: string; applicationId: string }>>;
   // Which applications Paul starred (NS-405 slice 2, readKept). Absent or failing: none.
   kept?: (applicationIds: string[]) => Promise<Set<string>>;
 };
@@ -106,6 +109,15 @@ const Job = z.object({
   // No application of its own, but an open one at the same company (NS-354): Northstar won't queue
   // it, and Paul's "Prepare an application" still can.
   appliedAtCompany: z.boolean(),
+  // The same role as a job Paul already applied to (NS-409): that job's title and company and its
+  // application, so the page can name it and link there. Null when none, or the job has its own.
+  duplicateOf: z
+    .object({
+      title: z.string().nullable(),
+      company: z.string().nullable(),
+      applicationId: z.string().min(1),
+    })
+    .nullable(),
   // Why the queue leaves out this strong match (NS-374 finding 6), or null.
   notQueued: z.enum(["cant_prepare", "too_old"]).nullable(),
   title: z.string().nullable(),
@@ -147,6 +159,7 @@ const Added = z.object({
   state: z.enum(["ready", "draft", "closed"]),
   application: z.object({ id: z.string().min(1), open: z.boolean() }).nullable(),
   appliedAtCompany: z.boolean(),
+  duplicateOf: Job.shape.duplicateOf,
   notQueued: z.enum(["cant_prepare", "too_old"]).nullable(),
   title: z.string().nullable(),
   company: z.string().nullable(),
@@ -269,8 +282,29 @@ const Detail = z.object({
   // As on Jobs: an open application at the same company (NS-354), and why the queue leaves out
   // this strong match (NS-374 finding 6), so "Prepare an application" here is an informed choice.
   appliedAtCompany: z.boolean(),
+  duplicateOf: Job.shape.duplicateOf,
   notQueued: z.enum(["cant_prepare", "too_old"]).nullable(),
 });
+
+type DuplicateOf = z.infer<typeof Job.shape.duplicateOf>;
+
+// A job's duplicate line (NS-409): the twin's own title and company, cleaned like any posting
+// field, and its application. Null for a job with its own application or no twin.
+function duplicateOf(
+  jobId: string,
+  hasOwn: boolean,
+  twins: Map<string, { jobId: string; applicationId: string }>,
+  named: Map<string, { title: string | null; company: string | null }>,
+): DuplicateOf {
+  const twin = twins.get(jobId);
+  if (hasOwn || twin === undefined) return null;
+  const n = named.get(twin.jobId);
+  return {
+    title: text(n?.title ?? null),
+    company: text(n?.company ?? null),
+    applicationId: twin.applicationId,
+  };
+}
 
 export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
   const list = endpoint({
@@ -324,6 +358,13 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       } catch {
         appliedAt = new Set();
       }
+      let twins = new Map<string, { jobId: string; applicationId: string }>();
+      try {
+        twins = (await ports.duplicates?.()) ?? new Map();
+      } catch {
+        twins = new Map();
+      }
+      const named = new Map(all.map((j) => [j.id, { title: j.title, company: j.company }]));
       // Why the queue leaves out a strong match with no application (NS-374 finding 6): the
       // queueing rule's own checks, age first as the pass checks it. A job at a company Paul
       // already applied to has its own line (NS-354), so it gets none here.
@@ -333,7 +374,8 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
           remoteOf.has(j.id) &&
           j.fit?.band === "queue" &&
           !applied.has(j.id) &&
-          !appliedAt.has(j.id),
+          !appliedAt.has(j.id) &&
+          !twins.has(j.id),
       );
       let cantPrepare = new Set<string>();
       try {
@@ -374,6 +416,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
               state,
               application: applied.get(j.id) ?? null,
               appliedAtCompany: appliedAt.has(j.id),
+              duplicateOf: duplicateOf(j.id, applied.has(j.id), twins, named),
               notQueued: notQueued.get(j.id) ?? null,
               title: text(j.title),
               company: text(j.company),
@@ -394,6 +437,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
             id: j.id,
             application: applied.get(j.id) ?? null,
             appliedAtCompany: appliedAt.has(j.id),
+            duplicateOf: duplicateOf(j.id, applied.has(j.id), twins, named),
             notQueued: notQueued.get(j.id) ?? null,
             title: text(j.title),
             company: text(j.company),
@@ -515,13 +559,26 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       } catch {
         appliedAtCompany = false;
       }
+      // The job's duplicate line (NS-409); its twin's names come from the same list Jobs reads.
+      let duplicate: DuplicateOf = null;
+      try {
+        const twins = (await ports.duplicates?.()) ?? new Map();
+        if (job.application === null && twins.has(id)) {
+          const all = await ports.jobs();
+          const named = new Map(all.map((j) => [j.id, { title: j.title, company: j.company }]));
+          duplicate = duplicateOf(id, false, twins, named);
+        }
+      } catch {
+        duplicate = null;
+      }
       let notQueued: "cant_prepare" | "too_old" | null = null;
       if (
         job.status === "ready" &&
         !job.closed &&
         job.fit?.band === "queue" &&
         job.application === null &&
-        !appliedAtCompany
+        !appliedAtCompany &&
+        duplicate === null
       ) {
         if (age > MAX_QUEUE_AGE_DAYS * 24) notQueued = "too_old";
         else {
@@ -563,6 +620,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
                   kept,
                 },
           appliedAtCompany,
+          duplicateOf: duplicate,
           notQueued,
         },
       };

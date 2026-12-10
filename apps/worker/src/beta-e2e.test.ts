@@ -51,6 +51,7 @@ import { createStarterActivities } from "./activities/starter.js";
 import { browserPool } from "./browser-pool.js";
 import type { TemporalPort } from "./client.js";
 import { applyBrowserOn } from "./features.js";
+import { pauseProfileRule } from "./test/loop-harness.js";
 import { boardPollPorts, pipelinePorts, starterPorts, workerActivities } from "./wiring.js";
 import { runPipeline } from "./workflows/pipeline-run.js";
 
@@ -380,6 +381,8 @@ beforeEach(async () => {
     contact: { firstName: "Test", lastName: "Person", email: "test@example.com", phone: null },
   });
   await setProfileSetting(db, { candidateId, field: "needs_sponsorship", value: "no" });
+  // Paul approves it himself: the built-in rule (ADR-0050) would send it unseen (NS-416).
+  await pauseProfileRule(db, candidateId);
   await savePreferences(db, {
     candidateId,
     values: { ...PREFERENCE_DEFAULTS, titles: ["Backend Engineer"] },

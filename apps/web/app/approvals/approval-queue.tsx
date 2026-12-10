@@ -61,6 +61,10 @@ import { AnswerPreview } from "./answer-preview";
 import { CoverLetterPreview } from "./cover-letter-preview";
 import { DigestCard } from "./digest-card";
 import { LaterTicks } from "./later-ticks";
+
+// After "Add them and approve" on a package whose answers or letter must be read first (NS-416).
+const READ_THEN_APPROVE = "Show it again and read it, then approve it.";
+
 import { PrepPlanPreview } from "./prep-plan-preview";
 import { ResumePreview } from "./resume-preview";
 
@@ -502,9 +506,18 @@ export function ApprovalQueue({
           {current.byHandOffered ? <p className="who-for">{MAY_HAVE_APPLIED}</p> : null}
           <RequestDetails
             item={current}
-            onEdited={(newId, words) => {
+            onEdited={(newId, words, approve) => {
               open_(newId);
               setMessage(words);
+              // "Add them and approve" (NS-416): Paul's own approval of the edited request, through
+              // the same decide as the card's Approve, so the server's checks and the undo hold.
+              // A package whose answers or letter must be read first waits for that on its new card:
+              // the server keeps its read marks by request, so the edit has none yet.
+              if (approve === true && !current.readAnswersFirst && !current.coverLetter)
+                // decide refreshes only when something was decided: refresh anyway, so a refusal
+                // still shows the edited request the tick filed.
+                void decide([newId], "approve").then(() => router.refresh());
+              else if (approve === true) setMessage(`${words} ${READ_THEN_APPROVE}`);
             }}
             onAnswersShown={(id) => setAnswersShown((was) => new Set(was).add(id))}
             onLetterShown={(id) => setLettersShown((was) => new Set(was).add(id))}
@@ -676,7 +689,7 @@ type PreviewProps = {
   requestId: string;
   isEdited: boolean;
   // Paul saved an edit: the new request's id and the words saying so.
-  onEdited: (newId: string, words: string) => void;
+  onEdited: (newId: string, words: string, approve?: boolean) => void;
 };
 
 function RequestDetails({
@@ -686,7 +699,7 @@ function RequestDetails({
   onLetterShown,
 }: {
   item: QueueItem;
-  onEdited: (newId: string, words: string) => void;
+  onEdited: (newId: string, words: string, approve?: boolean) => void;
   // A package's answers came on screen (NS-365).
   onAnswersShown: (requestId: string) => void;
   // A package's cover letter came on screen (NS-390 slice 3).

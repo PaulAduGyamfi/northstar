@@ -48,67 +48,123 @@ describe("browserSawHref", () => {
 });
 
 describe("handoffCards", () => {
-  it("calls a form the general filler opened a job site's form, never by a code", () => {
+  it("calls a form the general filler opened a job site's form, and offers its pre-fill (NS-411)", () => {
     expect(
-      handoffCards([item({ ats: "generic", applyUrl: "https://careers.example.com/a" })]),
+      handoffCards([
+        item({ ats: "generic", applyUrl: "https://careers.example.com/a", pressed: false }),
+      ]),
     ).toEqual([
       {
         handoffId: "0b6f3f8e-6a55-4c7e-9a52-5d6b2f8a1c01",
         title: "Job site form: a check that you're a person",
         href: "https://careers.example.com/a",
         sawHref: "/pipeline/5c1e2a7d-3b4f-4e8a-9c6d-7f0a1b2c3d4e#browser-saw",
-        prefill: false,
+        prefill: true,
+        kind: "person_check",
+        lead: "Northstar never answers these. Pass it on the site yourself, then finish the form.",
       },
     ]);
   });
 
-  it("offers no pre-fill code on a form the general filler opened, and one on a known site's", () => {
+  it("offers pre-fill on a general filler form and a known site's, but never at an account step", () => {
     expect(
-      handoffCards([item({ ats: "generic" }), item({ ats: "lever" })]).map((c) => c.prefill),
-    ).toEqual([false, true]);
+      handoffCards([
+        item({ ats: "generic", pressed: false }),
+        item({ ats: "lever" }),
+        item({ ats: "generic", reason: "account", stage: "account", pressed: false }),
+      ]).map((c) => c.prefill),
+    ).toEqual([true, true, false]);
   });
 
-  it("says which form stopped and why, in plain words, with its link", () => {
-    const second = item({
-      handoffId: "7a2c9e41-1d3b-4f6a-8e5c-2b9d0f1a3c55",
-      ats: "ashby",
-      reason: "mfa",
-      applyUrl: "https://jobs.ashbyhq.com/example/456",
-    });
-    expect(handoffCards([item(), second])).toEqual([
-      {
-        handoffId: "0b6f3f8e-6a55-4c7e-9a52-5d6b2f8a1c01",
-        title: "Greenhouse form: a check that you're a person",
-        href: "https://boards.greenhouse.io/example/jobs/123",
-        sawHref: "/pipeline/5c1e2a7d-3b4f-4e8a-9c6d-7f0a1b2c3d4e#browser-saw",
-        prefill: true,
-      },
-      {
-        handoffId: "7a2c9e41-1d3b-4f6a-8e5c-2b9d0f1a3c55",
-        title: "Ashby form: a verification code",
-        href: "https://jobs.ashbyhq.com/example/456",
-        sawHref: "/pipeline/5c1e2a7d-3b4f-4e8a-9c6d-7f0a1b2c3d4e#browser-saw",
-        prefill: true,
-      },
+  // The security review: a general filler run may have sent page 1 before any stop, so once a
+  // press is recorded (or the server doesn't say) its card offers no pre-fill.
+  it("offers no pre-fill on a general filler card once submit was pressed, whatever the reason", () => {
+    expect(
+      handoffCards([
+        item({ ats: "generic", reason: "captcha", pressed: true }),
+        item({ ats: "generic", reason: "unmapped_required", pressed: true }),
+        item({ ats: "generic", reason: "captcha" }),
+      ]).map((c) => c.prefill),
+    ).toEqual([false, false, false]);
+  });
+
+  // NS-411: each stop reason names its kind, in plain words, with what Paul does next.
+  it("names each kind of stop and what to do next", () => {
+    const reasons = [
+      "unmapped_required",
+      "mfa",
+      "login",
+      "account",
+      "captcha",
+      "form_changed",
+      "driver_error",
+      "no_confirmation",
+      "outcome_unknown",
+    ];
+    expect(
+      handoffCards(reasons.map((reason) => item({ ats: "lever", reason, pressed: false }))).map(
+        (c) => [c.title, c.kind, c.lead],
+      ),
+    ).toEqual([
+      ["Lever form: questions Northstar has no answer for", "answers", null],
+      [
+        "Lever form: a code or link sent to your email",
+        "code",
+        "Find the email from the site, then enter its code or open its link there.",
+      ],
+      ["Lever form: a sign-in", "account", "Sign in on the site yourself, then finish the form."],
+      [
+        "Lever form: a sign-in or a new account",
+        "account",
+        "Sign in on the site yourself, then finish the form.",
+      ],
+      [
+        "Lever form: a check that you're a person",
+        "person_check",
+        "Northstar never answers these. Pass it on the site yourself, then finish the form.",
+      ],
+      [
+        "Lever form: the page changed",
+        "page",
+        "See what the browser saw, then finish the form on the site.",
+      ],
+      [
+        "Lever form: Northstar couldn't read the page",
+        "page",
+        "See what the browser saw, then finish the form on the site.",
+      ],
+      ["Lever form: the site gave no clear receipt", "maybe_sent", null],
+      ["Lever form: Northstar could not tell if it was sent", "maybe_sent", null],
     ]);
   });
 
-  // NS-383: every stop that needs Paul opens a card. A changed form can't have gone out, so a
-  // known site's card offers the pre-fill code; a stop where it may already have gone asks him to
-  // check first and offers none, so filling it again can't send a second application.
+  it("leaves the lead to an account step's own lines and to the check-first line", () => {
+    expect(
+      handoffCards([
+        item({ ats: "generic", reason: "mfa", stage: "account" }),
+        item({ ats: "lever", reason: "driver_error", pressed: true }),
+      ]).map((c) => [c.kind, c.lead]),
+    ).toEqual([
+      ["code", null],
+      ["page", null],
+    ]);
+  });
+
+  // NS-383: every stop that needs Paul opens a card. A changed form can't have gone out, so its
+  // card offers the pre-fill code; a stop where it may already have gone asks him to check first
+  // and offers none, so filling it again can't send a second application.
   it("offers pre-fill on a changed form, and asks to check first with no pre-fill where it may have gone", () => {
     const reasons = ["form_changed", "no_confirmation", "driver_error", "outcome_unknown"];
     expect(
       handoffCards(reasons.map((reason) => item({ ats: "lever", reason }))).map((c) => [
-        c.title,
         c.prefill,
         c.checkSubmission ?? false,
       ]),
     ).toEqual([
-      ["Lever form: the form changed", true, false],
-      ["Lever form: the site gave no clear receipt", false, true],
-      ["Lever form: the browser stopped", false, true],
-      ["Lever form: Northstar could not tell if it was sent", false, true],
+      [true, false],
+      [false, true],
+      [false, true],
+      [false, true],
     ]);
   });
 
@@ -129,9 +185,12 @@ describe("handoffCards", () => {
   });
 
   it("falls back to plain words for an ATS or reason it doesn't know", () => {
-    expect(handoffCards([item({ ats: "", reason: "odd" })])[0]?.title).toBe(
-      "Application form: a check only you can pass",
-    );
+    const [card] = handoffCards([item({ ats: "", reason: "odd" })]);
+    expect([card?.title, card?.kind, card?.lead]).toEqual([
+      "Application form: a step only you can finish",
+      "other",
+      null,
+    ]);
   });
 });
 
@@ -176,12 +235,14 @@ describe("grantMessage", () => {
       grantMessage(409, "closed"),
       grantMessage(409, "changed"),
       grantMessage(409, "not_by_hand"),
+      grantMessage(409, "account_step"),
       grantMessage(500, null),
     ]).toEqual([
       "You've been signed out. Sign in again.",
       "That item is already done.",
       "The application changed after you approved it, so it can't be filled in.",
       "This application isn't waiting for you to apply on the job site.",
+      "Finish the account on the site first. There is nothing to fill yet.",
       "Couldn't get a pre-fill code. Try again.",
     ]);
   });

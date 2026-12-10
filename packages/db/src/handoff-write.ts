@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import {
-  type ApplyAts,
   type CandidateId,
   err,
   type NeedsHumanReason,
@@ -317,7 +316,7 @@ export async function resolveHandoff(
 // handoff.prefilled's feed line: its `reason`, built only from fixed words (no template in feed.ts).
 // It never names the job site's software (NS-328 slice 4j), so every site reads the same; the ATS
 // stays in the event's payload.
-export function prefillReason(_ats: ApplyAts): string {
+export function prefillReason(_ats: SubmissionAts): string {
   return "Pre-filled the form on the company's job site for you to finish";
 }
 
@@ -334,7 +333,8 @@ export async function recordHandoffPrefill(
     candidateId: CandidateId;
     handoffId: string;
     applicationId: string;
-    ats: ApplyAts;
+    // A general filler handoff's fill (NS-411, ADR-0051) records `generic`.
+    ats: SubmissionAts;
     fieldCount: number;
     grantKey: string;
   },
