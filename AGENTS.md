@@ -707,6 +707,14 @@ Exists now:
   each role's top two (`RESERVED_PER_ROLE`), then each role's second line, then its first, a
   past role's before the current one's, and Paul's kept lines last, so no role is left a bare
   title while another shows three.
+  Since slice 3 a reworded line must also keep what its cited atoms say about Paul's part
+  (`meaningChanges`, `tailor/meaning.ts`, plain code): each atom's leading verb on a role line (by a
+  rough `stem`), every word saying the work was shared (assisted, helped, supported, contributed,
+  participated, collaborated, a `co-` word), any negation, and each "from N to M" pair whenever the
+  line names either number. `tailorWithModel`, `acceptReworded` and the `resume-tailor` eval's
+  grader run it, and a failing page keeps the deterministic resume. It checks markers, not meaning,
+  so To approve's badge reads "Reworded by Claude: facts and numbers checked, so read its meaning
+  yourself".
   Since NS-159 also the resume audit (`audit/`, AUD-001/002), plain code with no model or
   database yet:
   - `auditResume(master, targets)` scores impact, verbs, ATS re-parse, length, keyword coverage
