@@ -329,6 +329,10 @@ const TEMPLATES: Record<string, Template> = {
     if (to === "queued" && p.reasonCode === "prepare_again") {
       return "You asked Northstar to prepare an application again";
     }
+    // Paul finished an account step's handoff (NS-322, ADR-0039 item 7).
+    if (to === "queued" && p.reasonCode === "account_ready") {
+      return "You finished the job site's account step: Northstar will prepare the application again";
+    }
     // An email moved it (NS-321): by itself from a verified sender, or after Paul confirmed.
     const moved = to !== undefined && Object.hasOwn(MOVE_WORDS, to) ? MOVE_WORDS[to] : undefined;
     if (moved && p.reasonCode === "mail_verified") return `${moved} (from the company's email)`;

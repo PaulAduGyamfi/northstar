@@ -2274,8 +2274,18 @@ Exists now:
   paused `account_create` or a used-up day as `HeldBack`, with nothing claimed. After the claim the
   steps run on the same browser session: `ready` goes on to the form; a challenge hands off with its
   own reason, and any other stop or a thrown step as `account`, before the form is opened. The
-  worker's binding (3d-2b) and the handoff stage with the move back to `queued` (3d-2c, a
-  migration) come next.
+  worker's binding (3d-2b) comes next. Since slice 3d-2c (migration 0141) an account stop's
+  handoff is stored at the `account` stage (`apply_handoff.stage`), and Paul's "I'm done" is
+  `finishAccountHandoff` (`packages/db`, `account-handoff-write.ts`): only for an `account`
+  handoff, the tenant its approved package names (not Paul's own, with a sealed password), it marks
+  the tenant `active`, closes the handoff as `account_ready` and moves the application
+  `needs_human` → `queued` by `user` (reason code `account_ready`, keyed per handoff;
+  `transitionApplication` refuses that move otherwise, `NotAccountReady`, also checking the key
+  names that finished handoff). Such a stop sent nothing, so it releases its claim key and
+  requisition (`keyChain`, `apply-write.ts`: the next claim takes `<key>#<n>`); one submission
+  per application is now the trigger `apply_submission_one_per_application`, with the same
+  release, and one claim per approval decision a unique key, so the spent approval never claims
+  again. Its API route and buttons come next (3d-2d).
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`
   (envelope-encrypted tenant passwords, one row per version) and `vault_access` (every opening,
   under a Gate decision id) in `packages/db` (`vault-schema.ts`, `vault-write.ts`:

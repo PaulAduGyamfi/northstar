@@ -71,6 +71,8 @@ export type ApplyPorts = {
     applyUrl?: string,
     // The required fields the package didn't fill, on `unmapped_required` (NS-361).
     missingFields?: readonly string[],
+    // `account` for an account step's stop, before the form opened (NS-322 slice 3d-2c).
+    stage?: Parameters<typeof recordNeedsHuman>[6],
   ) => ReturnType<typeof recordNeedsHuman>;
   transitionApplication: (
     input: Parameters<typeof transitionApplication>[1],
@@ -137,7 +139,8 @@ export function dbPorts(
     withdrawApproval: (input) => withdrawApproval(db, input),
     claimSubmission: (input) => claimSubmission(db, input, limits),
     recordSubmitted: (c, s, p) => recordSubmitted(db, c, s, p),
-    recordNeedsHuman: (c, s, r, url, missing) => recordNeedsHuman(db, c, s, r, url, missing),
+    recordNeedsHuman: (c, s, r, url, missing, stage) =>
+      recordNeedsHuman(db, c, s, r, url, missing, stage),
     recordDiagnostic: (c, s, d) => recordDiagnostic(db, c, s, d),
     transitionApplication: (input) => transitionApplication(db, input),
     isPostingClosed: (c, applicationId) => isPostingClosed(db, c, applicationId),

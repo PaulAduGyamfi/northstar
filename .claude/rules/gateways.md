@@ -275,7 +275,8 @@ For every gateway (the Apply Gateway now, the others when they land):
   before the claim (a wait or hold claims nothing), and after the claim the account steps run
   first on the same browser session; only `ready` reaches the form, and every other answer hands
   off before the form is opened. Never fill the form after an account stop, and never take the
-  tenant from anywhere but the loaded package.
+  tenant from anywhere but the loaded package. An account stop's handoff is recorded at the `account` stage
+  (slice 3d-2c), and only such a stop: a stop at or after the form is the `form` stage.
   Its browser is a `GenericFormDriver` bound to the apply host alone; the read form must hash to
   the approved first page (`fieldListSha256`) before anything is typed. Until a confirmation
   recognizer exists every ending after submit is a handoff: never record a generic submission as
