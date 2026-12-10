@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { ApplicationId, CandidateId } from "@northstar/domain";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
 import { listApplications, readApplicationTimeline } from "./pipeline-read.js";
-import { application, domainEvent, job } from "./schema.js";
+import { application, domainEvent, job, jobSource } from "./schema.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
 import { transitionApplication } from "./transition-application.js";
 
@@ -100,6 +101,41 @@ describe("readApplicationTimeline", () => {
   it("returns the job's posting link on its application timeline", async () => {
     const timeline = await readApplicationTimeline(db, candidateId, applicationId);
     expect(timeline?.postingUrl).toBe("https://jobs.example.com/backend-engineer");
+  });
+
+  it("names no by-hand posting for an ordinary job", async () => {
+    expect((await readApplicationTimeline(db, candidateId, applicationId))?.byHandUrl).toBeNull();
+  });
+
+  it("names the Google careers source, not the job's own link, for a job Paul applies to himself (NS-393)", async () => {
+    const [app] = await db
+      .select({ jobId: application.jobId })
+      .from(application)
+      .where(eq(application.id, applicationId));
+    const google = "https://www.google.com/about/careers/applications/jobs/results/1-engineer/";
+    await db.insert(jobSource).values([
+      {
+        candidateId,
+        jobId: app?.jobId ?? "",
+        url: "https://feeds.example.com/item/9",
+        method: "jsonld",
+        ats: null,
+        atsPostingId: null,
+      },
+      {
+        candidateId,
+        jobId: app?.jobId ?? "",
+        url: google,
+        method: "jsonld",
+        ats: null,
+        atsPostingId: null,
+      },
+    ]);
+    const timeline = await readApplicationTimeline(db, candidateId, applicationId);
+    expect([timeline?.postingUrl, timeline?.byHandUrl]).toEqual([
+      "https://jobs.example.com/backend-engineer",
+      google,
+    ]);
   });
 
   it("collects the application's own events and events naming it, oldest first, as feed lines", async () => {

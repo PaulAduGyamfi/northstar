@@ -10,6 +10,13 @@ const CANDIDATE = "00000000-0000-4000-8000-0000000000c1";
 const ALERTS: AlertConfig = { quiet: null, timeZone: "UTC", tier1InQuietHours: true };
 const SUMMARY: PassSummary = { boards: 3, added: 2, failed: 1, quarantined: 0, paused: 1 };
 
+// A scoring pass that scored 2 jobs, as scorePending answers it.
+const SCORED = {
+  status: "done" as const,
+  preferences: {} as never,
+  counts: { jobs: 2, queue: 1, suggest: 1, skip: 0, failed: 0 },
+};
+
 function fakes(options: {
   on?: boolean;
   failPoll?: boolean;
@@ -34,7 +41,7 @@ function fakes(options: {
     score: async () => {
       calls.push("score");
       if (options.failScore) throw new RangeError("score failed");
-      return { scored: 2 };
+      return SCORED;
     },
     alertPass: async (_c, defaults) => {
       calls.push(`alerts:${defaults.timeZone}`);
@@ -68,6 +75,8 @@ describe("pollBoards (NS-294)", () => {
       quarantined: 0,
       paused: 1,
       alerted: true,
+      scoring: "done",
+      scored: 2,
     });
     expect(calls).toEqual(["beat", "poll", "score", "alerts:UTC"]);
   });
@@ -84,8 +93,20 @@ describe("pollBoards (NS-294)", () => {
       quarantined: 0,
       paused: 0,
       alerted: true,
+      scoring: "done",
+      scored: 2,
     });
   });
+
+  it.each(["no_profile", "no_preferences"] as const)(
+    "keeps scoring's %s answer and counts no jobs scored (NS-379)",
+    async (status) => {
+      const { ports } = fakes({});
+      ports.score = async () => ({ status });
+      const pass = await createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE });
+      expect(pass).toMatchObject({ on: true, added: 2, alerted: true, scoring: status, scored: 0 });
+    },
+  );
 
   it("fails the attempt by error class only when the poll itself fails, and scores nothing", async () => {
     const { activities, calls } = fakes({ failPoll: true });
@@ -200,7 +221,17 @@ describe("pollBoards (NS-294)", () => {
     ports.alerts = null;
     const pass = await createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE });
     expect([pass, calls]).toEqual([
-      { on: true, boards: 3, added: 2, failed: 1, quarantined: 0, paused: 1, alerted: false },
+      {
+        on: true,
+        boards: 3,
+        added: 2,
+        failed: 1,
+        quarantined: 0,
+        paused: 1,
+        alerted: false,
+        scoring: "done",
+        scored: 2,
+      },
       ["beat", "poll", "score"],
     ]);
   });

@@ -12,7 +12,9 @@ import {
   isApplicationShaped,
   isDisguisedLabel,
   isKnownWording,
+  isLookupBox,
   isNegatedQuestion,
+  LOOKUP_KEY,
   type MappedField,
   ok,
   type PackageFile,
@@ -302,7 +304,14 @@ export function checkFieldMap(
     }
     let value = resolved.value;
     let optionIndex: number | null = null;
-    if (isChoice(field)) {
+    if (isLookupBox(field)) {
+      // A lookup box (NS-401) has no options to pick: it takes only Paul's stored location, as
+      // text, which the driver types and matches against the site's own suggestions.
+      if (key.source !== "setting" || key.field !== LOOKUP_KEY.field || key.qualifier !== null) {
+        miss("kind_mismatch");
+        continue;
+      }
+    } else if (isChoice(field)) {
       // An equal option first; else, for a factual Yes or No only, the one option starting with
       // that word (ADR-0047), by the rule the Gate checks it with.
       optionIndex =

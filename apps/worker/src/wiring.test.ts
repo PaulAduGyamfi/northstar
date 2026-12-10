@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   type Db,
   decideInterview,
@@ -685,18 +687,26 @@ describe("each loop's pass is recorded for Status (NS-351 slice 3)", () => {
     ]).toEqual([[], []]);
   });
 
-  it("records a stale-claim sweep pass as ran, on the real write path", async () => {
-    const { db: real, close } = await createTestDb();
-    try {
+  describe("on the database", () => {
+    let real: Db;
+    let close: () => Promise<void>;
+
+    // Opened in the hook, under the 30 s hookTimeout: a start inside the test body counted against
+    // the 5 s test limit and timed out on busy runners (NS-400).
+    beforeEach(async () => {
+      ({ db: real, close } = await createTestDb());
+    });
+    // `close` is unset when the open itself failed; that failure is the one to read.
+    afterEach(() => close?.());
+
+    it("records a stale-claim sweep pass as ran, on the real write path", async () => {
       const { candidateId } = await seedApplication(real, "queued");
       const pools = workerActivities(real, loadWorkerConfig({}), launch);
       await pools.pipeline.sweepStaleClaims({ candidateId });
       expect(await readLoopPasses(real, CandidateId.parse(candidateId))).toEqual([
         { loop: "stale_sweep", outcome: "ran", minutesAgo: 0 },
       ]);
-    } finally {
-      await close();
-    }
+    });
   });
 });
 
@@ -797,5 +807,27 @@ describe("googleReadsPorts' inbox run (NS-375)", () => {
       { step: "poll", by: "FutureCursorError" },
       { step: "grade", by: "RecruiterExtractOff" },
     ]);
+  });
+});
+
+describe("this file's test databases (NS-400)", () => {
+  // Opening PGlite takes 3.5–10 s on a busy runner: inside a test body it counts against Vitest's
+  // 5 s test limit and times out, so every open belongs in a hook (the 30 s hookTimeout).
+  it("opens every database in a beforeEach or beforeAll, never in a test's own body", () => {
+    const source = readFileSync(fileURLToPath(import.meta.url), "utf8");
+    // Openers as whole names only, so `submit(` or `re.test(` is never one, and `it.each(…)(` or
+    // `test.only(` is: a test's own body. The nearest opener before a call is the block it runs in.
+    const opener = /(?<![\w.$])(?:(it|test)(?:\.\w+)*|before(?:Each|All))\(/g;
+    const inBodies = [...source.matchAll(/(?<![\w.$])createTestDb\(/g)]
+      .map((call) => {
+        const before = [...source.slice(0, call.index).matchAll(opener)].at(-1);
+        return {
+          line: source.slice(0, call.index).split("\n").length,
+          inTest: Boolean(before?.[1]),
+        };
+      })
+      .filter((c) => c.inTest)
+      .map((c) => c.line);
+    expect(inBodies).toEqual([]);
   });
 });

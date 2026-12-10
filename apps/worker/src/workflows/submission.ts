@@ -15,7 +15,7 @@ import {
 import type { ApplyActivities } from "../activities/apply.js";
 import type { EndingActivities } from "../activities/ending.js";
 import { APPLY_BROWSER_QUEUE, PIPELINE_QUEUE } from "../queues.js";
-import { decide, isStartTimeout, notApprovedReason, stillWaiting } from "./decide.js";
+import { countAfter, decide, isStartTimeout, notApprovedReason, stillWaiting } from "./decide.js";
 import { endingLetter, failedAttempts, inputProblem, type SubmissionEnding } from "./ending.js";
 import { NOT_APPROVED, SUBMIT_ATTEMPTS, type SubmissionResult } from "./types.js";
 
@@ -136,6 +136,10 @@ async function runSubmission(
 
   // Old runs keep the call without a start limit, as their history recorded it.
   const startLimit = patched("ns-384-start-limit");
+  // Waits with no known end, which alone count toward MAX_WAITS (NS-385). Old runs, replaying,
+  // count every wait as before.
+  const countsKinds = patched("ns-385-counted-waits");
+  let counted = 0;
   for (let waits = 0; ; waits++) {
     let step: Awaited<ReturnType<typeof submitOnce>>;
     try {
@@ -165,8 +169,9 @@ async function runSubmission(
       await recordEnding(input, { kind: "activity_failed" }, failedAttempts(waits, retryState));
       throw error;
     }
-    const next = decide(step, waits);
+    const next = countsKinds ? decide(step, waits, counted) : decide(step, waits);
     if (next.kind === "finish") return { result: next.result, calls: waits + 1 };
+    counted = countAfter(step, counted);
     await sleep(next.ms);
   }
 }

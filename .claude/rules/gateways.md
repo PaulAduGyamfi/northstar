@@ -297,11 +297,20 @@ For every gateway (the Apply Gateway now, the others when they land):
   unreachable. Only it may pass `extraKinds` (`combobox`, the location box) to
   `checkGenericCollected`; never let the general reader report a combobox. Change its shapes only
   with a new recording.
+  Oracle Recruiting Cloud's apply pages (NS-391 slice 3a) are read only by `collectOracleView`,
+  checked by `checkOracleView`: only the views and block kinds its recording shows, anything else
+  refused, the honeypot never a field. A combobox row is picked only by `oracleChooseRow`'s exact
+  match in the list its `aria-controls` names. Change its shapes only with a new recording.
   On `jobs.ashbyhq.com` the general driver fills that page (slice 2b) only through the reader's
   locators, page-wide with exactly one match, `ashbyChoose` and `ashbyValueOf`
   (`browser/ashby-fill.ts`: inside the application container only). It presses a Yes/No button
-  only when it isn't pressed yet and reads `aria-pressed` back, never types into the location box,
-  and presses only Ashby's one submit button. That host also needs `adapter:ashby` on
+  only when it isn't pressed yet and reads `aria-pressed` back, and presses only Ashby's one
+  submit button. The location box (NS-401) takes only the approved `current_location` text: type
+  it, then press with a real pointer the one suggestion in the list its `aria-controls` names
+  whose shown words equal it (spacing and case aside, `ashbyPickPlace`), require the box to keep
+  it with the list closed (`ashbyPlaceSettled`: typed words alone never pass), and read the box
+  back before submit. Never match
+  by containment, take the highlighted row, press Enter or pick a suggestion by place. That host also needs `adapter:ashby` on
   (`genericExtraSwitches`). Never fill the survey or the autofill uploader.
   Its browser driver (slice 7b) is `createGenericDriver` (`browser/generic-browser.ts`):
   - **Ports:** its `AddressChecks` are required ports, never optional. They check the apply
@@ -332,6 +341,11 @@ For every gateway (the Apply Gateway now, the others when they land):
     `formProblem` and never calls `pickForm`.
   - **Before the click:** it reads every value back and reads the form again, and a mismatch
     presses nothing.
+
+  - **Sites Paul applies to himself** (NS-393): it refuses every `byHandHost` (Google's and
+    Deloitte's apply hosts) before loading, whatever its ports say. Never open one, sign in there
+    or record a page behind its sign-in: Paul does those himself. Only the main frame is held to
+    this; a resource another site embeds from those hosts loads cookie-free in the fresh context.
 
   Never relax any of these to fill a form.
   Its one read before approval (slice 8b) is `readGenericPage` (`src/apply/generic-read.ts`): one

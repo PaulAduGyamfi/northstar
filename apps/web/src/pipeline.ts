@@ -114,6 +114,8 @@ export const TimelineBody = z.object({
   application: Application,
   items: z.array(Item),
   postingUrl: z.string().nullable().optional(),
+  // NS-393: the posting on a site Paul applies to himself; the job's own link may be a feed's.
+  byHandUrl: z.string().nullable().optional(),
   // Paul turned its package down and can send it back to be prepared (NS-293). Optional so a
   // page served before the API's NS-293 still reads (no button then).
   canPrepareAgain: z.boolean().optional(),

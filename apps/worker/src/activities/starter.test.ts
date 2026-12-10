@@ -1,4 +1,4 @@
-import type { PipelineWork } from "@northstar/db";
+import type { PipelineWork, RedriveRound } from "@northstar/db";
 import { CandidateId, err, ok } from "@northstar/domain";
 import { ApplicationFailure } from "@temporalio/common";
 import { describe, expect, it } from "vitest";
@@ -33,9 +33,14 @@ function fakes(options: {
   existingSubmissions?: string[];
   missed?: { applicationId: string; packageSha256: string }[];
   known?: string[];
+  redrive?: RedriveRound[];
+  // How the redrive's start answers: started, an earlier run, or a throw.
+  redriveStart?: "started" | "ended" | "throws";
 }) {
   const starts: unknown[] = [];
   const missedLetters: unknown[] = [];
+  const redriveStarts: unknown[] = [];
+  const redriveRecords: unknown[] = [];
   const calls: { queue: number[]; pipelines: unknown[]; submissions: unknown[] } = {
     queue: [],
     pipelines: [],
@@ -76,6 +81,17 @@ function fakes(options: {
       missedLetters.push(round);
       return ok({ status: "recorded", deadLetterId: app(9) });
     },
+    redriveRounds: async () => options.redrive ?? [],
+    startRedrive: async (input, at) => {
+      if (options.redriveStart === "throws") throw new TypeError("connect refused");
+      redriveStarts.push([input, at]);
+      return options.redriveStart === "ended"
+        ? err({ kind: "NotRunning" })
+        : ok({ workflowId: "r", started: true });
+    },
+    recordRedrive: async (_c, round) => {
+      redriveRecords.push(round.deadLetterId);
+    },
   };
   return {
     activities: createStarterActivities(ports),
@@ -83,8 +99,59 @@ function fakes(options: {
     ports,
     starts,
     missedLetters,
+    redriveStarts,
+    redriveRecords,
   };
 }
+
+const ROUND: RedriveRound = {
+  deadLetterId: app(30),
+  applicationId: app(31),
+  packageSha256: SHA,
+  decisionId: app(32),
+};
+
+describe("startPipelines' redrive (NS-385)", () => {
+  it("starts a round Paul asked to try again with its approval, and records it, even while off", async () => {
+    const { activities, redriveStarts, redriveRecords } = fakes({ on: false, redrive: [ROUND] });
+    expect([
+      await activities.startPipelines({ candidateId: CANDIDATE }),
+      redriveStarts,
+      redriveRecords,
+    ]).toEqual([
+      { on: false },
+      [
+        [
+          { candidateId: CANDIDATE, applicationId: app(31), packageSha256: SHA },
+          { deadLetterId: app(30), decisionId: app(32) },
+        ],
+      ],
+      [app(30)],
+    ]);
+  });
+
+  it("records a letter whose run already existed and ended, so it is never started again", async () => {
+    const { activities, redriveRecords } = fakes({
+      on: false,
+      redrive: [ROUND],
+      redriveStart: "ended",
+    });
+    await activities.startPipelines({ candidateId: CANDIDATE });
+    expect(redriveRecords).toEqual([app(30)]);
+  });
+
+  it("records nothing when the start throws, and fails the pass for a retry", async () => {
+    const { activities, redriveRecords } = fakes({
+      on: false,
+      redrive: [ROUND],
+      redriveStart: "throws",
+    });
+    await expect(activities.startPipelines({ candidateId: CANDIDATE })).rejects.toMatchObject({
+      type: "StarterStepsFailed",
+    });
+    expect(redriveRecords).toEqual([]);
+  });
+});
 
 describe("startPipelines (NS-280 slice 3)", () => {
   it("does nothing at all while the job pipeline is off", async () => {

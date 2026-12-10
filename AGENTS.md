@@ -1847,6 +1847,12 @@ Exists now:
   with a plain reason, and `feedLine` (`feed.ts`) turns an event into one plain sentence from
   checked payload fields only. `packages/db` reads them with `readSystemHealth` and `readFeed`
   (newest first, paged by position) and `readFeedAfter` (what's new after a position).
+  Since NS-379 `systemHealth` also takes `scoring` (`{ resume, preferences }`, read by
+  `readSystemHealth` with one-row queries by `readScoringProfile`'s and `readPreferences`' rules)
+  and adds a degraded `setup` part for each missing input (`scoring:resume`,
+  `scoring:preferences`): without either, scoring does nothing and new jobs wait unscored. Status
+  words each with a link to "Your resume" or "What jobs you want" (`apps/web/src/health.ts`);
+  with both stored there is no part.
   Since NS-153 they're in the app: the API's `GET /system/health`, `GET /feed` and
   `POST /system/kill-switches` (session only; a flip is Paul's, ADR-0002), the web app's
   `/health` page (titled **Status** since NS-292, in the nav's "More") with kill-switch toggles under "Pause or resume", the nav's health dot, and a feed on Today that polls
@@ -1989,8 +1995,17 @@ Exists now:
   `jobs.ashbyhq.com`: it reads with `collectAshbyPage`, finds each field page-wide (one match),
   answers a Yes/No by pressing its button and a fieldset through `ashbyChoose`, reads every value
   back with `ashbyValueOf` (`src/apply/browser/ashby-fill.ts`: only inside the application
-  container, never the survey; a Yes/No by which button is `aria-pressed`), never types into the
-  location box, and presses Ashby's one submit button (`ashby-application-form-submit-button`).
+  container, never the survey; a Yes/No by which button is `aria-pressed`), and presses Ashby's
+  one submit button (`ashby-application-form-submit-button`). Since NS-401 it also fills the
+  location box: a combobox with no options (`isLookupBox`, `packages/domain`) takes only Paul's
+  `current_location` setting, as text with no option (`LOOKUP_KEY`, held by `mapProblems` and
+  `checkFieldMap`; "Location" and "Current location" are now that question's wordings), and the
+  driver types it, waits for the site's own suggestions in the list the box names, and presses
+  with a real pointer the one row whose shown words equal it, spacing and case aside
+  (`ashbyPickPlace`): never containment, the highlighted row or Enter. The pick counts only once
+  the box keeps the place with its list closed (`ashbyPlaceSettled`). No single match, or a pick
+  that doesn't take, presses nothing. Paul's place is his setting in Settings → "Answers for application
+  forms", never in code.
   The read before approval and the submission on that host also ask `adapter:ashby`
   (`genericExtraSwitches`, `guard.ts`). No caller sends an Ashby job there yet (slice 2c). The package schema and its hash
   are in `packages/domain` (`apply-package.ts`). Its tests run on fakes and, through `dbPorts`,
@@ -2298,6 +2313,20 @@ Exists now:
     (`specs/NS-391/recorded-oracle.md`: Knockout `data-bind` markers, a honeypot never to fill, a
     required terms box whose notice opens in an `oj-dialog`); the code step and the form pages
     behind Next wait on Paul, since pressing Next sends a real code email.
+    Since slice 3a the browser side can read the recorded views, with no caller yet
+    (`packages/gateways`, `src/apply/browser/oracle-collect.ts`, `oracle-pick.ts`):
+    `collectOracleView` (self-contained in the page) and `checkOracleView` say which view the page
+    is (`email`, `code`, or a `section`, `last` when it shows Submit) and refuse anything the
+    recording doesn't show: a shown honeypot in any form, a block or control it can't place, a
+    required control the page hides, a control drawn but marked hidden, a field with two labels or
+    a hidden one, the code step without exactly 6 boxes and one Verify. Words are read with
+    `innerText` within a size budget. A section's fields are found by `name` (the phone input by
+    `phone`), the title pills and the employer's Yes/No questions as choices, Address Line 1 as
+    `suggest` (typed, its off-site suggestions left alone), never the profile import or the
+    disabled email. `oracleChooseRow` clicks the one shown `role="row"` of a `cx-select-input`'s
+    own list whose whole words are exactly the value, never one cell, never by containment and
+    never a row holding a control. Slices 3b–3d (the email and code steps, the sections, the
+    wiring) and Paul's decisions for them are in `specs/NS-391/spec.md`.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own
@@ -2912,6 +2941,18 @@ Exists now:
   `/pipeline/<id>` has "Prepare it again" (`prepare-again.tsx`, `prepareAgainWords`). It submits nothing. Its caller is the worker's job pipeline starter
   (NS-280 slice 3, on by default since NS-398). Since slice 2 `preparePackage`'s `filed` result also carries the package's
   `packageSha256`, which names its submission round.
+  Since NS-393 (#819, slice 1) `preparableKind` also names `by_hand`: a job none of whose sources has an ATS, with one on a site
+  Paul applies to himself (`byHandSite`, `packages/domain`: Google careers postings on
+  `www.google.com` or `google.com` under `/about/careers/applications/`, `careers.google.com`, and
+  `apply.deloitte.com`; https, whole hosts). Paul chose "Prepare, you click" (2026-12-10): Google
+  needs his own sign-in and Deloitte refuses automated browsers. `genericApplyUrlOf` never names
+  such a page, the general driver refuses every such host (`byHandHost`) before loading
+  (`readGenericPage` answers `bad_url` and `submitGeneric` `HostNotAllowed` before any claim), and
+  `preparePackage` reads no form, opens no browser and files nothing: once his contact and the
+  job's tailored PDF are stored it records `package.needs_human` with `apply_by_hand`
+  (`BY_HAND_REASON`). The application page says to apply there himself and links to the site's own
+  posting (`applyByHandLink` over the timeline's `byHandUrl`, through `safeHref`) and his saved answers. "I applied", the resume to
+  download and the extension filling by label are later slices.
 - `apps/worker/` (NS-157, ADR-0001): Temporal workflows and activities. The domain task queues
   (`pipeline`, `apply-browser`; RES-001) and `submissionWorkflow`, which waits for the Gate's
   decision as an `approval` signal (or `withdrawn`), then runs the `submitApplication` activity
@@ -2943,7 +2984,18 @@ Exists now:
   the submit call has a one-hour start limit (behind `patched("ns-384-start-limit")`): when no
   browser pool picks it up (sending off), the run ends as `not_started` with one
   `not_started_sending_off` letter. It never sends later by itself, so Paul's choice on the letter
-  holds; the approval stays live for a restart (NS-385). Since NS-242 the workflow carries ids only
+  holds; the approval stays live for a restart (NS-385). Since NS-385 only waits with no known end
+  (`InProgress`, `AtsBusy`; `COUNTED_REFUSALS`) count toward the 20; a pause, pacing, the daily cap
+  and the undo window don't, and any run stops after `MAX_TOTAL_WAITS` (300) waits, about three days behind a pause (behind
+  `patched("ns-385-counted-waits")`). Paul's Try again on an `apply.submission` letter whose run
+  ended without sending (`gave_up_*`, `activity_failed`, `not_started_sending_off`) starts the round
+  once more, only for his own press within 24 hours and after `REDRIVE_FROM`, on the application's
+  newest letter, written after the approval took effect: the starter's pass, on or off, reads `readRedriveRounds` (`packages/db`,
+  `submission-redrive.ts`: retried, not yet redriven, the application still `awaiting_approval`, its
+  newest stored package with a live approval past its undo window), starts
+  `submission:<applicationId>:<packageSha256>:redrive:<letterId>` with the same three ids and
+  signals it the approval (`startRedrive`, `client.ts`), then records `apply.submission_redriven`
+  keyed per letter (`recordRedrive`), so one Try again starts one run. Since NS-242 the workflow carries ids only
   (`candidateId`, `applicationId`, `packageSha256`; `inputProblem` refuses any other key, so the
   package never enters Temporal's history), and the activity loads the package with
   `readDecisionPackage` (`packages/db`: the package behind the decision's request, refused as
@@ -3060,6 +3112,18 @@ Exists now:
   build, which CI installs) and fails rather than skips in CI without one. For it
   `@northstar/worker` has dev dependencies on `@northstar/api` (which exports those endpoint
   factories) and `playwright-core` (test-only: no `src/` code imports it).
+  Since NS-372 (slice 1) also `src/loop-faults.test.ts`, the fault-injection test over
+  `src/test/loop-harness.ts` (the beta test's synthetic profile, board and fakes, with a fault
+  switch per ATS call): the board read and the form read failing (5xx and no answer), a paused
+  `source:greenhouse`, `auto_apply` or `adapter:greenhouse`, the same approval relayed twice and a
+  posting that closes before submit, each checked to end visibly (a letter, a breaker or switch on
+  Status, the withdrawal), to send nothing twice and to recover once the fault clears. No browser:
+  its launcher refuses. Since slice 2 also `src/loop-faults-browser.test.ts`, the submit faults in
+  the real Chromium against the stub ATS's pages (`src/test/ats-pages.ts`, the beta test's routing):
+  a pause carried through to exactly one submission, a form asking a new required question after
+  approval, the submit answering 503 or never answering, and a worker dying mid-submit (the live
+  claim, then the stale sweep's `outcome_unknown` handoff); the stub never receives an application
+  twice. Like the beta test it fails rather than skips in CI without a browser.
   Since NS-294 also the board poll: `boardPollWorkflow` (`src/workflows/board-poll.ts`, on
   `pipeline`, a pass a minute like `jobs run`, continuing as new after 100 passes) runs
   `pollBoards` (`src/activities/board-poll.ts`, ports bound by `boardPollPorts` in `wiring.ts`):
@@ -3084,6 +3148,8 @@ Exists now:
   setting that blocks it is named once per process (`warnOnce`, the name only). With a real key a
   malformed `LLM_*_CAP_USD` stops the worker at start, as for drafting. Use the
   worker's poll or `jobs run`, not both at once.
+  Since NS-379 the pass keeps scoring's answer: `scoring` (`done`, `no_profile` or
+  `no_preferences`) and `scored` (jobs scored) in its result and on the `board_poll.pass` span.
   Since NS-356 running both is safe anyway: `pollDue` takes the candidate's board-poll lease first
   (`board_poll_lease`, `packages/db`, `board-poll-lease-write.ts`: `takePollLease` claims or renews
   it for a random holder on the database's clock, `POLL_LEASE_SECONDS` 300; `releasePollLease`), renews
