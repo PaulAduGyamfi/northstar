@@ -78,6 +78,7 @@ import {
   readInterview,
   readInterviewAnswers,
   readJobApplications,
+  readJobDetail,
   readJobsAddedByUser,
   readJobsAtAppliedCompanies,
   readLinkTargets,
@@ -1018,6 +1019,8 @@ try {
       }),
     // "Apply to this job" (NS-293): only Paul's signed-in path reaches it, so the event is his.
     applications: async () => readJobApplications(db, await candidateId()),
+    // One job for its own page (the job queue, slice 1): read-only.
+    detail: async (jobId) => readJobDetail(db, await candidateId(), jobId),
     queue: async (jobId) => {
       const r = await queueJobForUser(db, await candidateId(), jobId);
       if (r.ok) {

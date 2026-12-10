@@ -182,6 +182,8 @@ export type JobRow = {
   fit: string;
   why: string[];
   link: string | null;
+  // The job's own page (the job queue, slice 1), or null when the API sent no id.
+  page: string | null;
   // The job's id for "Prepare an application", or null where the button shouldn't show (it has
   // an application, or the API didn't say).
   queueId: string | null;
@@ -235,6 +237,7 @@ export function jobRow(j: JobView, block: ScoreBlock = null): JobRow {
     fit: fitWords(j.fit, block),
     why: whyLines(j.why),
     link: safeLink(j.url),
+    page: j.id === undefined ? null : `/jobs/${encodeURIComponent(j.id)}`,
     queueId: j.id !== undefined && j.application === null ? j.id : null,
     application: j.application
       ? {
@@ -322,6 +325,8 @@ export type AddedRow = {
   where: string;
   state: string;
   link: string | null;
+  // The job's own page (the job queue, slice 1).
+  page: string;
   queueId: string | null;
   application: { words: string; link: string } | null;
   sameCompany: string | null;
@@ -339,6 +344,7 @@ export function addedRow(a: AddedJobView): AddedRow {
     where: a.company ?? "Company unknown",
     state: addedStateWords(a),
     link: safeLink(a.url),
+    page: `/jobs/${encodeURIComponent(a.id)}`,
     // Only a ready job can be prepared; a draft or closed posting can't get an application.
     queueId: a.state === "ready" && a.application === null ? a.id : null,
     application: a.application

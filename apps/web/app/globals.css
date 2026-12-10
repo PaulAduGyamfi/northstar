@@ -2076,3 +2076,28 @@ button.quiet:hover:not(:disabled) {
     padding: var(--space-6);
   }
 }
+
+/* One job's own page (the job queue, slice 1): pay and fit as a short list of facts, and the
+   posting's description as plain lines. Posting text can hold a long unbroken word: it wraps,
+   never scrolls sideways. */
+.job-page h1,
+.job-page .muted {
+  overflow-wrap: anywhere;
+}
+.job-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-3) 0;
+}
+.job-facts dt {
+  font-weight: 600;
+}
+.job-facts dd {
+  margin: 0;
+  min-width: 0;
+}
+.job-line {
+  margin: 0 0 var(--space-2);
+  overflow-wrap: anywhere;
+}

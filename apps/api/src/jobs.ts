@@ -1,9 +1,9 @@
-import type { FitWhy, JobListItem, ScorableJob } from "@northstar/db";
+import type { FitWhy, JobDetail, JobListItem, ScorableJob } from "@northstar/db";
 import { MAX_QUEUE_AGE_DAYS } from "@northstar/pipeline";
 import { INVISIBLE_IN_WORK } from "@northstar/profile";
 import { ageHours, freshness, queueScore, roleFamily } from "@northstar/sources";
 import { z } from "zod";
-import { POSTING_TEXT_MAX, postingText } from "./career-directions.js";
+import { POSTING_TEXT_MAX, postingText, unhiddenText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
 // The jobs page (NS-130 slice 10, DNA-004, SRC-013), behind Paul's session. Read-only and plain
@@ -57,6 +57,9 @@ export type JobsPorts = {
   fill?: (input: { jobId: string; title: string; company: string }) => Promise<FillAnswer>;
   // One Fit Score pass after a fill, as after `jobs set`; a failure never fails the fill.
   score?: () => Promise<unknown>;
+  // One job for its own page (the job queue, slice 1, readJobDetail); null when it isn't Paul's.
+  // Absent: GET /jobs/detail answers 503.
+  detail?: (jobId: string) => Promise<JobDetail | null>;
 };
 
 // What filling a draft came to (bin.ts maps setJobField onto it). Only a draft is filled here.
@@ -202,6 +205,63 @@ export function jobWhy(stored: FitWhy | undefined): Why {
     dealbreaker: e.dealbreaker !== null,
   };
 }
+
+// A job's description as its page shows it: the posting's own lines, each with its hidden
+// characters gone and spaces collapsed (unhiddenText), empty lines dropped, at most
+// DESCRIPTION_LINES lines of DESCRIPTION_LINE_MAX characters. Posting text is untrusted, so it
+// only ever leaves the API as plain lines; the page renders them as text, never HTML.
+export const DESCRIPTION_LINES = 200;
+export const DESCRIPTION_LINE_MAX = 2_000;
+export function descriptionLines(description: string | null): string[] {
+  if (description === null) return [];
+  return description
+    .split(/\r\n|\r|\n|\u2028|\u2029/)
+    .map((line) => Array.from(unhiddenText(line)).slice(0, DESCRIPTION_LINE_MAX).join(""))
+    .filter((line) => line !== "")
+    .slice(0, DESCRIPTION_LINES);
+}
+
+// The pay a posting states, or null when it states none. Only a plain three-letter currency code
+// leaves the API (a stored currency is posting text); a negative number is never shown.
+export function statedPay(salary: JobDetail["salary"]): {
+  min: number | null;
+  max: number | null;
+  currency: string | null;
+  period: "year" | "month" | "hour" | null;
+} | null {
+  const amount = (n: number | null) => (n !== null && Number.isFinite(n) && n > 0 ? n : null);
+  const min = amount(salary.min);
+  const max = amount(salary.max);
+  if (min === null && max === null) return null;
+  const currency =
+    salary.currency !== null && /^[A-Z]{3}$/.test(salary.currency) ? salary.currency : null;
+  return { min, max, currency, period: salary.period };
+}
+
+const Detail = z.object({
+  id: z.string().min(1),
+  // ready, a draft missing its title or company, or a posting known closed.
+  state: z.enum(["ready", "draft", "closed"]),
+  title: z.string().nullable(),
+  company: z.string().nullable(),
+  location: z.string().nullable(),
+  remote: z.enum(["remote", "hybrid", "onsite"]).nullable(),
+  pay: z
+    .object({
+      min: z.number().int().nullable(),
+      max: z.number().int().nullable(),
+      currency: z.string().nullable(),
+      period: z.enum(["year", "month", "hour"]).nullable(),
+    })
+    .nullable(),
+  ageHours: z.number().int(),
+  description: z.array(z.string()),
+  fit: Job.shape.fit,
+  why: Job.shape.why,
+  url: z.string().nullable(),
+  // The job's one application and its status code (the page words it), or null.
+  application: z.object({ id: z.string().min(1), status: z.string() }).nullable(),
+});
 
 export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
   const list = endpoint({
@@ -403,5 +463,63 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       return { ok: true, body: { result: answer.kind } };
     },
   });
-  return [list, queue, fill];
+  // One job's own page (the job queue, slice 1): the posting's description, stated pay, place,
+  // fit and why, and its application. Read-only; every posting field is cleaned here.
+  const detail = endpoint({
+    method: "GET",
+    path: "/jobs/detail",
+    auth: "session",
+    input: z.object({ id: z.uuid() }),
+    output: Detail,
+    handler: async ({ id }) => {
+      if (!ports.detail) return { ok: false, status: 503, error: "unavailable" };
+      let job: JobDetail | null;
+      try {
+        job = await ports.detail(id);
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+      if (job === null) return { ok: false, status: 404, error: "not_found" };
+      let why: Why = null;
+      if (job.fit !== null) {
+        try {
+          why = jobWhy((await ports.why([id])).get(id));
+        } catch {
+          // The page still shows the score, without a why.
+          why = null;
+        }
+      }
+      const age = ageHours(job.postedAt, job.firstSeenAt, ports.now());
+      const status = String(job.application?.status ?? "");
+      return {
+        ok: true,
+        body: {
+          id: job.id,
+          state: job.status === "draft" ? "draft" : job.closed ? "closed" : "ready",
+          title: text(job.title),
+          company: text(job.company),
+          location: text(job.location),
+          remote: job.remote,
+          pay: statedPay(job.salary),
+          ageHours: Math.max(0, Math.floor(age)),
+          description: descriptionLines(job.description),
+          fit: job.fit
+            ? {
+                score: Math.round(job.fit.score),
+                band: job.fit.band,
+                reason: REASON.test(job.fit.reason) ? job.fit.reason : null,
+                stretch: job.fit.stretch,
+              }
+            : null,
+          why,
+          url: postingLink(job.url),
+          application:
+            job.application === null
+              ? null
+              : { id: job.application.id, status: /^[a-z_]{1,40}$/.test(status) ? status : "" },
+        },
+      };
+    },
+  });
+  return [list, queue, fill, detail];
 }

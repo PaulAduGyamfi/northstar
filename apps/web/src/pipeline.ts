@@ -96,6 +96,9 @@ export function nextStep(
 
 const Application = z.object({
   applicationId: z.string(),
+  // The job it is for, so it links to the job's own page (the job queue, slice 1). Absent from an
+  // API served before it.
+  jobId: z.string().optional(),
   status: z.enum(APPLICATION_STATUSES),
   jobTitle: z.string().nullable(),
   company: z.string().nullable(),

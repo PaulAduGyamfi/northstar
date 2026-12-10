@@ -30,6 +30,14 @@ export function peekActions(app: ApplicationView, postingUrl: string | null): Pe
   for (const link of needsLinks(app.progress?.needs ?? null, app.applicationId)) {
     if (!link.href.endsWith("/answers")) actions.push({ kind: "page", ...link });
   }
+  // The job's own page (the job queue, slice 1): its description, pay and fit.
+  if (app.jobId !== undefined) {
+    actions.push({
+      kind: "page",
+      href: `/jobs/${encodeURIComponent(app.jobId)}`,
+      label: "See the job",
+    });
+  }
   const posting = postingUrl ? safeHref(postingUrl) : null;
   if (posting) actions.push({ kind: "outside", href: posting, label: "Open the job posting" });
   actions.push({ kind: "page", href: base, label: "Open the full page" });

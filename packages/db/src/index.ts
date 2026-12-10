@@ -514,6 +514,7 @@ export {
   readJobsAddedByUser,
   recordJobAddedByUser,
 } from "./job-added-write.js";
+export { type JobDetail, readJobDetail } from "./job-detail-read.js";
 // Job embeddings and duplicate suggestions (NS-129 slice 2, ADR-0033): vectors of employer text
 // only, and suggestions that never merge a job.
 export {

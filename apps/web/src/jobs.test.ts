@@ -136,6 +136,7 @@ describe("jobRow", () => {
       fit: "Fit 80 out of 100 · strong match",
       why: [],
       link: "https://boards.greenhouse.io/initech/jobs/1",
+      page: null,
       queueId: null,
       application: null,
       sameCompany: null,

@@ -69,6 +69,8 @@ const Metrics = z.object({
 
 const Application = z.object({
   applicationId: z.string(),
+  // The job it is for, so the page links to the job's own page (the job queue, slice 1).
+  jobId: z.string(),
   status: z.enum(APPLICATION_STATUSES),
   jobTitle: z.string().nullable(),
   company: z.string().nullable(),
@@ -125,6 +127,7 @@ const Item = z.object({
 // Built field by field, so nothing the read adds later leaks out.
 const toApplication = (a: ApplicationRow, progress: ProgressView | null) => ({
   applicationId: a.applicationId,
+  jobId: a.jobId,
   status: a.status,
   jobTitle: a.jobTitle,
   company: a.company,
