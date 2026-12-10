@@ -94,10 +94,14 @@ export {
 } from "./application-file-write.js";
 export {
   type DecisionPackageError,
+  type HandoffFill,
+  type HandoffLabelFill,
   type HandoffPackage,
   type HandoffPackageError,
+  handoffFillTarget,
   missingPackages,
   readDecisionPackage,
+  readHandoffFill,
   readHandoffPackage,
 } from "./application-package-read.js";
 // Stored application packages (NS-192): the package behind each application_package request.
@@ -192,6 +196,11 @@ export {
   type StoredSuggestion,
   saveResumeAudit,
 } from "./audit-write.js";
+export {
+  readUndoableAutoApprovals,
+  UNDOABLE_LIMIT,
+  type UndoableAutoApproval,
+} from "./auto-approved-read.js";
 // One board poll pass at a time per candidate (NS-356).
 export * as boardPollLeaseSchema from "./board-poll-lease-schema.js";
 export {
@@ -336,6 +345,13 @@ export {
   readExtractableDrafts,
   recordDraftExtract,
 } from "./draft-extract-write.js";
+// Duplicates of a job Paul already applied to (NS-409), held out of the queue.
+export {
+  type AppliedTwin,
+  CLOSED_FOR_DUPLICATES,
+  readDuplicatePairs,
+  readDuplicatesOfApplied,
+} from "./duplicate-hold-read.js";
 export type { StoredEvent } from "./events.js";
 export {
   type OfficialPosition,

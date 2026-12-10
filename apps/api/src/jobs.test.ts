@@ -57,6 +57,7 @@ let appliedFail: boolean;
 let queueAnswer: QueueAnswer | "throw";
 let queued: string[];
 let appliedAt: Set<string> | "throw";
+let twins: Map<string, { jobId: string; applicationId: string }> | "throw";
 let fillAnswer: FillAnswer | "throw";
 let filled: unknown[];
 let scored: number;
@@ -82,6 +83,7 @@ beforeEach(async () => {
   queued = [];
   added = [];
   appliedAt = new Set();
+  twins = new Map();
   cantPrepare = new Set();
   cantAsked = [];
   detailRow = null;
@@ -103,6 +105,10 @@ beforeEach(async () => {
     appliedCompanies: async () => {
       if (appliedAt === "throw") throw new Error("connection refused (secret detail)");
       return appliedAt;
+    },
+    duplicates: async () => {
+      if (twins === "throw") throw new Error("connection refused (secret detail)");
+      return twins;
     },
     cantPrepare: async (ids) => {
       cantAsked.push(ids);
@@ -183,6 +189,7 @@ describe("GET /jobs", () => {
           id: "1",
           application: null,
           appliedAtCompany: false,
+          duplicateOf: null,
           notQueued: null,
           title: "Backend Engineer",
           company: "Initech",
@@ -517,6 +524,55 @@ describe("jobs at a company Paul already applied to (NS-354)", () => {
   });
 });
 
+describe("the same role as a job Paul already applied to (NS-409)", () => {
+  it("names the job applied to, with its application, in the list and under the jobs he added", async () => {
+    jobs = [job("1", { title: "Platform Engineer", company: "Globex" }), job("2")];
+    open = [
+      { id: "1", remote: null },
+      { id: "2", remote: null },
+    ];
+    applied = [{ jobId: "1", applicationId: APP, open: true }];
+    added = [{ jobId: "2", addedAt: NOW }];
+    twins = new Map([["2", { jobId: "1", applicationId: APP }]]);
+    const res = await body();
+    const dupOf = (id: string) => res.jobs.find((j: { id: string }) => j.id === id).duplicateOf;
+    const named = { title: "Platform Engineer", company: "Globex", applicationId: APP };
+    expect([dupOf("1"), dupOf("2"), res.added[0].duplicateOf]).toEqual([null, named, named]);
+  });
+
+  it("gives no reason for leaving a duplicate out of the queue but the duplicate line", async () => {
+    jobs = [job("2")];
+    open = [{ id: "2", remote: null }];
+    twins = new Map([["2", { jobId: "1", applicationId: APP }]]);
+    cantPrepare = new Set(["2"]);
+    const res = await body();
+    expect([res.jobs[0].notQueued, cantAsked]).toEqual([null, [[]]]);
+  });
+
+  it("still lists the jobs, none marked, when that read fails", async () => {
+    jobs = [job("1")];
+    open = [{ id: "1", remote: null }];
+    twins = "throw";
+    const r = await get();
+    expect([r.status, JSON.parse(r.body).jobs[0].duplicateOf, r.body.includes("secret")]).toEqual([
+      200,
+      null,
+      false,
+    ]);
+  });
+
+  it("names it on the job's own page too", async () => {
+    detailRow = detailOf({ application: null });
+    jobs = [job("1", { title: "Platform Engineer", company: "Globex" })];
+    twins = new Map([[JOB, { jobId: "1", applicationId: APP }]]);
+    expect(JSON.parse((await detail()).body).duplicateOf).toEqual({
+      title: "Platform Engineer",
+      company: "Globex",
+      applicationId: APP,
+    });
+  });
+});
+
 describe("why a strong match wasn't queued (NS-374 finding 6)", () => {
   const notQueued = async () =>
     (await body()).jobs.map((j: { id: string; notQueued: string | null }) => [j.id, j.notQueued]);
@@ -592,6 +648,7 @@ describe("jobs Paul added (NS-338)", () => {
         state: "ready",
         application: null,
         appliedAtCompany: false,
+        duplicateOf: null,
         notQueued: null,
         title: "Backend Engineer",
         company: "Initech",
@@ -777,6 +834,7 @@ describe("GET /jobs/detail (the job queue, slice 1)", () => {
         url: `https://boards.greenhouse.io/initech/jobs/${JOB}`,
         application: { id: APP, status: "queued", kept: false },
         appliedAtCompany: false,
+        duplicateOf: null,
         notQueued: null,
       },
     ]);

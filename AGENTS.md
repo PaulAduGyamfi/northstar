@@ -175,7 +175,8 @@ Exists now:
   package's resume too, so Paul approves one himself like any other (every value `new`). Posting
   closure also closes a generic request. The starter reads the newest stored package across both
   tables (since slice 8c it starts a generic round's run too), and "Prepare it again" does as well. The
-  worker names `PolicyNotAllowed`, and "Needs your hands" offers no Pre-fill on a generic handoff.
+  worker names `PolicyNotAllowed`. "Needs your hands" offered no Pre-fill on a generic handoff
+  until NS-411 (ADR-0051), which fills its approved first-page answers by label.
   Since slice 7a the page reader exists (`src/apply/browser/generic-collect.ts`):
   - `collectGenericPage`, self-contained in the page like `collectPage`, lists each form's visible
     answerable controls. For each it gives the locator (name, else id, else `@<index>`), kind,
@@ -1976,7 +1977,14 @@ Exists now:
   whole-field match on a fixed list in `boards/text.ts`); anything else keeps no company and is
   saved as a draft. Since NS-363 an HN
   first line with no `|` is split by spaced dashes (never ` / `), refusing lines that read as a
-  sentence. No model reads it. The text rules HN and
+  sentence. Since NS-410 an HN line with no `|` also splits on a spaced `•` or `·`, under the dash
+  line's rules, and a first field "Role at Company" or "Company is hiring [a|an] Role" (also "is
+  looking for", "seeks") is read when exactly one form fits, the company reads as a name
+  (`nameLike`: no comma, team, determiner or lowercase word but `&`, `and`, `of`) and isn't a role,
+  mode, place or hiring talk, and the title isn't prose (`TITLE_PROSE`), hiring talk or a slash
+  list (`leadForm`, `hn.ts`). A feed title also reads "Role @ Company" with the later forms'
+  company rules and `nameLike`, and "is looking for" and "seeks", whose company must read as a name
+  too ("is hiring" keeps NS-363's rules; `splitAt`, `HIRING`, `text.ts`). No model reads it. The text rules HN and
   feeds share are in `boards/text.ts`. Behind `source:feed`. Since NS-374 item 32 the worker's board poll reads such
   drafts again before scoring (`completeDrafts`, `packages/sources`, `drafts.ts`; only with a
   Claude key, `draftExtractStep` in `wiring.ts`): up to `DRAFTS_PER_PASS` (5) drafts with a
@@ -2258,10 +2266,13 @@ Exists now:
   - a setting by `answerFactual` and NS-277's `knownWording`, all moved to `packages/domain`;
   - a banked answer by `labelReuse`.
 
-  For a Greenhouse package (slice 1), every field must be a verified claim of an answer Paul banked
-  himself, or his own answer for this application. It drops the APPLY-003 floor and "factual
+  For a Greenhouse package, every field must be one of these: a verified claim of an answer Paul
+  banked himself, his own answer for this application, or (NS-416) the value the Gate itself reads
+  from his settings for the stored label. That reading is `answerFactual` with `knownWording`, never
+  a disguised label, and exactly the choice assembly gives. It drops the APPLY-003 floor and "factual
   settings count as new" for this rule only. It is on unless Paul pauses `agent:profile-send`
-  (Status offers it from the start).
+  (Status offers it from the start; since NS-416 so does "Send applications for me",
+  `ProfileSwitch`, which flips the same switch).
   - The decision names no policy set (`approval_decision_policy_fields` allows that for this rule
     name only).
   - The deferred `approval_policy_profile_check` (migration 0155) re-checks the stored facts and
@@ -2274,6 +2285,14 @@ Exists now:
     or Oracle part (`VerifiedApproval.ruleName`). A saved rule can't take this rule's name
     (`parsePolicySet`).
   - Its feed line is "Approved automatically: every answer came from your profile".
+  - Since NS-416 Activity's "Going out by themselves" (`app/auto-approved.tsx`) lists what any rule
+    approved still inside its undo window: `readUndoableAutoApprovals` (`packages/db`,
+    `auto-approved-read.ts`, read-only), served by the API's `GET /approvals/auto-approved` (session
+    only; the job's names through `postingText`, `byProfileRule` instead of a rule's name).
+    Undo is the Queue's own `POST /approvals/undo`.
+  - An Oracle package still waits. To approve's tick list has "Add them and approve"
+    (`TICK_AND_APPROVE_BUTTON`): one press ticks the values and then approves the edited request as
+    Paul, through the Queue's own decide.
 - Resilience (NS-126, ADR-0007): the circuit breaker state machine in `packages/domain`
   (`breaker.ts`: 5 failures open it, 60 s pause doubling to 15 min, one probe), stored per
   dependency in `packages/db` (`dependency_breaker`, `breaker-write.ts`: `acquireCall`,
@@ -2632,7 +2651,8 @@ Exists now:
   application never moved). With no apply URL from the caller (the stale-claim sweep's
   `outcome_unknown`), `openHandoff` reads it from the package the submission's own decision
   approved (`storedApplyUrl`). The card's Pre-fill and "check before you send it again" rules are
-  unchanged: Pre-fill only on a known site where the form can't have gone out.
+  unchanged: Pre-fill only where the form can't have gone out (since NS-411 on a general filler
+  site too, never at an account step).
   Since slice 2 every handoff reason is pushed, not only the challenges: `PUSH_HANDOFF_REASONS`
   (`packages/domain`, the challenges plus `PUSH_ENDINGS`, held equal to `HANDOFF_REASONS` by a
   test) in the feed's own words, ending "check before you send it again" for the three stops where
@@ -2680,6 +2700,29 @@ Exists now:
   file fields) against the gateway's adapters, `fillForm` sets values through the prototype's
   setter (a safety net for a shadowed `value`; the isolated world already reaches the native one), and a thrown `handoff.prefilled` write puts its
   class name on the span (`northstar.prefill.record_error`, `errorClassOf`), never its message.
+  Since NS-411 (ADR-0051, Proposed) a general filler handoff can be pre-filled too:
+  - **The read.** `readHandoffFill` (`packages/db`) makes `readHandoffPackage`'s checks for a
+    `generic_application_package` too, and answers the first-page values Paul approved by their
+    page labels. Only text boxes, text areas, lists and radio groups; never a file, checkbox group,
+    combobox or later-page value.
+  - **Where.** `fillAt`: the apply host, plus the posting's path on Ashby's shared host
+    (`handoffFillTarget`).
+  - **The API.** `POST /handoffs/package` answers that as `fill: "by_label"`, after
+    `handoff.prefilled` with ats `generic`.
+  - **The extension.** It fills only a tab on exactly that host and path (`labelFillTarget`),
+    through ADR-0048's `fillByLabel`.
+  - **The card.** "Finish it yourself" offers Pre-fill on such a card, never at an account step.
+
+  Each card also names its kind of stop with one next step (`kind`, `lead` in
+  `apps/web/src/handoffs.ts`). The kinds are:
+  - questions Northstar has no answer for;
+  - a code or link sent by email;
+  - a sign-in or account;
+  - a check that you're a person;
+  - the page changed or couldn't be read;
+  - it may have been sent.
+
+  An account step's `verify_email` now hands off as `mfa`.
 - Web push (NS-193, ADR-0032, Proposed), slice 1: the sender in `packages/gateways/src/push/`, on
   `node:crypto` with no library. `encryptPayload` (RFC 8291 `aes128gcm`, one record, checked byte
   for byte against the RFC's Appendix A) and `vapidAuthorization` (RFC 8292 ES256, `aud` the
@@ -3656,6 +3699,16 @@ Exists now:
   nothing is tailored or sent to a model for it; once that application closes, the job can be
   queued again. A pass also queues only the freshest of several new jobs at one company
   (`readQueuePass`), and the pass's `QueueResult.sameCompany` counts every job held back.
+  Since NS-409 (#980) it also leaves out a job a stored duplicate suggestion (NS-129) pairs with a job
+  Paul already applied to (`readDuplicatesOfApplied`, `packages/db`, `duplicate-hold-read.ts`,
+  read-only: pairs he didn't mark "Not the same job", the other job's application not rejected
+  or withdrawn, `CLOSED_FOR_DUPLICATES`, the terminal statuses), and queues only the freshest of a pair in one pass
+  (`readDuplicatePairs`); `QueueResult.duplicate` counts both. The shingle rule needs no copy here:
+  `findDuplicate` merges such postings into one job at ingest. `GET /jobs` and `GET /jobs/detail`
+  answer `duplicateOf` (the applied job's title and company through `postingText`, and its
+  application), and Jobs and the job page say "Looks like the same role as … which you already
+  applied to." with a link to it (`duplicateLine`, `apps/web/src/jobs.ts`). "Prepare an
+  application" still queues it; nothing is merged.
   Since NS-380 it also leaves out a job no application package can be built for, so it never
   uses a day's slot and then stops for good: `preparableKind` (`packages/domain`, `preparable.ts`)
   names `greenhouse` (a Greenhouse source with a posting id) or `generic` (no source has an ATS and

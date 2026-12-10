@@ -10,11 +10,12 @@ import {
   schema,
   setContact,
   setFeatureSetting,
+  setKillSwitch,
   setProfileSetting,
   writeProfileImport,
 } from "@northstar/db";
 import { setGateClock } from "@northstar/db/testing";
-import { CandidateId } from "@northstar/domain";
+import { CandidateId, PROFILE_SEND_SWITCH } from "@northstar/domain";
 import type { launchFormDriver, launchGenericDriver } from "@northstar/gateways";
 import type { FetchDeps } from "@northstar/sources";
 import type { AnswerDraftStepPorts } from "../activities/answers.js";
@@ -173,7 +174,13 @@ export function fakeTemporal() {
 // A synthetic candidate: a resume with TypeScript and PostgreSQL work, contact details, the
 // factual answer the form asks for, preferences naming the title, and the given boards watched an
 // hour ago (so they are due now). The board poll and the job pipeline are on in the app.
-export async function seedCandidate(db: Db, boards: string[] = ["globex"]): Promise<CandidateId> {
+// Paul approves each application himself: ADR-0050's built-in rule is paused, since the factual
+// answer now counts as his own (NS-416), unless `profileRule` leaves it on to test a send with no tap.
+export async function seedCandidate(
+  db: Db,
+  boards: string[] = ["globex"],
+  opts: { profileRule?: boolean } = {},
+): Promise<CandidateId> {
   const [c] = await db
     .insert(schema.candidate)
     .values({ displayName: "Test Candidate" })
@@ -234,6 +241,7 @@ export async function seedCandidate(db: Db, boards: string[] = ["globex"]): Prom
     contact: { firstName: "Test", lastName: "Person", email: "test@example.com", phone: null },
   });
   await setProfileSetting(db, { candidateId, field: "needs_sponsorship", value: "no" });
+  if (opts.profileRule !== true) await pauseProfileRule(db, candidateId);
   await savePreferences(db, {
     candidateId,
     values: { ...PREFERENCE_DEFAULTS, titles: ["Backend Engineer"] },
@@ -449,4 +457,17 @@ export function loop(
     submit,
     launches,
   };
+}
+
+// Pauses ADR-0050's built-in "Your profile only" rule, so a test's application waits for Paul's own
+// approval as before NS-416 counted factual settings as his details.
+export async function pauseProfileRule(db: Db, candidateId: CandidateId): Promise<void> {
+  const paused = await setKillSwitch(db, {
+    candidateId,
+    subsystem: PROFILE_SEND_SWITCH,
+    enabled: false,
+    actor: "user",
+    reason: "Paul approves each one himself in this test",
+  });
+  if (!paused.ok) throw new Error(paused.error.kind);
 }

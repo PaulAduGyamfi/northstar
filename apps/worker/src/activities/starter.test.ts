@@ -24,6 +24,7 @@ const QUEUED = {
   sameCompany: 0,
   cantPrepare: 0,
   tooOld: 0,
+  duplicate: 0,
 };
 
 function fakes(options: {

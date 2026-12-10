@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { editedRequestId } from "../../src/approvals";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
 import {
+  TICK_AND_APPROVE_BUTTON,
   TICK_BUTTON,
   TICK_INTRO,
   TickableBody,
@@ -21,13 +22,15 @@ import { REACH_FAILED } from "../../src/plain-words";
 // offered as checkboxes under "Show the answers". Read
 // only while the request waits (the API offers nothing otherwise), and shown only when there is
 // something to tick. Adding them files an edit: the request is replaced by one that waits for his
-// OK, so ticking never sends anything.
+// OK, so ticking never sends anything. Since NS-416 "Add them and approve" also approves that
+// edited request as Paul, in one press, through the Queue's own decide (its undo window too): his
+// tick and his approval are the same click, never a rule's.
 export function LaterTicks({
   requestId,
   onEdited,
 }: {
   requestId: string;
-  onEdited: (newId: string, words: string) => void;
+  onEdited: (newId: string, words: string, approve?: boolean) => void;
 }) {
   const router = useRouter();
   const [items, setItems] = useState<TickableItem[] | null>(null);
@@ -54,7 +57,7 @@ export function LaterTicks({
     };
   }, [requestId]);
 
-  async function add() {
+  async function add(approve: boolean) {
     const problem = tickProblem(ticked.size);
     if (problem !== null) {
       setError(problem);
@@ -80,8 +83,8 @@ export function LaterTicks({
       const words = tickResultWords(res.status, code);
       const newId = res.ok ? editedRequestId(answer) : null;
       if (newId !== null) {
-        onEdited(newId, words);
-        router.refresh();
+        onEdited(newId, words, approve);
+        if (!approve) router.refresh();
         return;
       }
       setError(words);
@@ -119,8 +122,21 @@ export function LaterTicks({
         </div>
       ))}
       <div className="preview-actions">
-        <button type="button" className="secondary" disabled={saving} onClick={() => void add()}>
+        <button
+          type="button"
+          className="secondary"
+          disabled={saving}
+          onClick={() => void add(false)}
+        >
           {TICK_BUTTON}
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          disabled={saving}
+          onClick={() => void add(true)}
+        >
+          {TICK_AND_APPROVE_BUTTON}
         </button>
       </div>
       {error !== null && (

@@ -22,6 +22,7 @@ import {
   readPackageInputs,
   readQueueNames,
   readReplyDraft,
+  readUndoableAutoApprovals,
   routineRequests,
   ruleBankedAnswerPackages,
   tickGenericLaterValues,
@@ -51,6 +52,7 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
     // The server's candidate comes last, so nothing in the input can ever replace it.
     decide: async (input) => decideApprovals(db, { ...input, candidateId: await candidateId() }),
     undo: async (decisionId) => undoDecision(db, { candidateId: await candidateId(), decisionId }),
+    autoApproved: async () => readUndoableAutoApprovals(db, await candidateId()),
     readReply: async (requestId) => {
       const draft = await readReplyDraft(db, await candidateId(), requestId);
       return draft === null

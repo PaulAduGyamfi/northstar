@@ -27,6 +27,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createPipelineActivities } from "./activities/pipeline.js";
 import { createStarterActivities } from "./activities/starter.js";
 import type { TemporalPort } from "./client.js";
+import { pauseProfileRule } from "./test/loop-harness.js";
 import { pipelinePorts, starterPorts } from "./wiring.js";
 import { runPipeline } from "./workflows/pipeline-run.js";
 
@@ -142,6 +143,8 @@ beforeEach(async () => {
     contact: { firstName: "Test", lastName: "Person", email: "test@example.com", phone: null },
   });
   await setProfileSetting(db, { candidateId, field: "needs_sponsorship", value: "no" });
+  // Paul approves it himself: the built-in rule (ADR-0050) would send it unseen (NS-416).
+  await pauseProfileRule(db, candidateId);
   // The job's newest Fit Score is in the queue band.
   await savePreferences(db, { candidateId, values: PREFERENCE_DEFAULTS, now: new Date() });
   const [pref] = await db

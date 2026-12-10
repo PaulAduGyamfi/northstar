@@ -5,8 +5,12 @@ import {
   byHandMessage,
   byHandSite,
   byHandTarget,
+  type LabelFill,
   type LabelFillResult,
   type LabelledValue,
+  labelFillEntries,
+  labelFillTarget,
+  looksLikeLabelFill,
   looksLikeValues,
   valuesRequest,
 } from "./by-hand.js";
@@ -110,6 +114,8 @@ export async function runPrefill(rawCode: string, ports: PrefillPorts): Promise<
       body !== null && typeof body === "object" && "error" in body ? String(body.error) : "";
     return prefillMessage(error);
   }
+  // A job site the general filler opened (NS-411, ADR-0051): its approved answers by label.
+  if (looksLikeLabelFill(body)) return fillByLabels(body, ports);
   if (!looksLikePackage(body)) return prefillMessage("bad_answer");
   const pkg = body;
 
@@ -156,6 +162,21 @@ async function runByHand(
   const at = byHandTarget(tab.url);
   if (at === null || byHandSite(tab.url) !== body.site) return byHandMessage("wrong_site");
   const result = await ports.injectByLabel(tab.id, byHandEntries(body), at).catch(() => null);
+  if (result === null) return NOT_FILLED_MESSAGE;
+  if (result.moved) return byHandMessage("moved");
+  return byHandFilledMessage(result);
+}
+
+// A general filler handoff's fill (NS-411, ADR-0051): the approved first-page answers by their
+// labels, only on the tab the server named (the apply host and, on Ashby, the posting's path), in
+// its main frame, through ADR-0048's fillByLabel, which checks the page's host and path again.
+async function fillByLabels(fill: LabelFill, ports: PrefillPorts): Promise<string> {
+  // Read again after the network wait: the tab Paul is on now is the one checked and filled.
+  const tab = await ports.activeTab().catch(() => undefined);
+  if (tab?.id === undefined || tab.url === undefined) return NO_TAB_MESSAGE;
+  const at = labelFillTarget(tab.url, fill.fillAt);
+  if (at === null) return byHandMessage("wrong_site");
+  const result = await ports.injectByLabel(tab.id, labelFillEntries(fill), at).catch(() => null);
   if (result === null) return NOT_FILLED_MESSAGE;
   if (result.moved) return byHandMessage("moved");
   return byHandFilledMessage(result);

@@ -6,6 +6,14 @@ import { safeHref } from "./handoffs";
 // hidden characters, and the page shows them as text only. Links are https only (the API drops
 // any other), and the page checks again before rendering one.
 
+// The job Paul already applied to that this one looks like (NS-409): its title and company as the
+// API cleaned them, and its application.
+export const DuplicateOf = z.object({
+  title: z.string().nullable(),
+  company: z.string().nullable(),
+  applicationId: z.string().min(1),
+});
+
 const Job = z.object({
   // Its place in the queue, 1 first: the row key.
   rank: z.number(),
@@ -43,6 +51,8 @@ const Job = z.object({
   application: z.object({ id: z.string(), open: z.boolean() }).nullable().optional(),
   // An open application at the same company (NS-354). Optional: an older API sends none.
   appliedAtCompany: z.boolean().optional(),
+  // The same role as a job Paul already applied to (NS-409). Optional: an older API sends none.
+  duplicateOf: DuplicateOf.nullable().optional(),
   // Why the queue leaves out this strong match (NS-374 finding 6). Optional: an older API sends none.
   notQueued: z.enum(["cant_prepare", "too_old"]).nullable().optional(),
 });
@@ -54,6 +64,7 @@ const AddedJob = z.object({
   state: z.enum(["ready", "draft", "closed"]),
   application: z.object({ id: z.string(), open: z.boolean() }).nullable(),
   appliedAtCompany: z.boolean().optional(),
+  duplicateOf: DuplicateOf.nullable().optional(),
   notQueued: z.enum(["cant_prepare", "too_old"]).nullable().optional(),
   title: z.string().nullable(),
   company: z.string().nullable(),
@@ -194,6 +205,8 @@ export type JobRow = {
   application: { words: string; link: string } | null;
   // NS-354: Paul already applied to this company, so Northstar won't prepare this job by itself.
   sameCompany: string | null;
+  // NS-409: the same role as a job he already applied to, with a link to that application.
+  duplicate: { words: string; link: string } | null;
   // NS-374 finding 6: why Northstar won't prepare this strong match by itself.
   notQueued: string | null;
 };
@@ -205,10 +218,33 @@ export const APPLIED_AT_COMPANY =
 export const sameCompanyLine = (j: {
   appliedAtCompany?: boolean;
   application?: unknown;
+  duplicateOf?: unknown;
 }): string | null =>
-  j.appliedAtCompany === true && (j.application === null || j.application === undefined)
+  j.appliedAtCompany === true &&
+  (j.application === null || j.application === undefined) &&
+  // The duplicate line says more about the same thing (NS-409), so it stands alone.
+  (j.duplicateOf === null || j.duplicateOf === undefined)
     ? APPLIED_AT_COMPANY
     : null;
+
+// "Looks like the same role as …" (NS-409): a stored duplicate pairs this job with one Paul already
+// applied to, so Northstar won't prepare it by itself; "Prepare an application" still does. The
+// link opens that application. Names are the API's cleaned text; a missing one reads plainly.
+export const SEE_THAT_APPLICATION = "See that application";
+export function duplicateLine(j: {
+  application?: unknown;
+  duplicateOf?: z.infer<typeof DuplicateOf> | null;
+}): { words: string; link: string } | null {
+  const d = j.duplicateOf;
+  if (d === null || d === undefined) return null;
+  if (j.application !== null && j.application !== undefined) return null;
+  const role = d.title ?? "a job";
+  const at = d.company === null ? "" : ` at ${d.company}`;
+  return {
+    words: `Looks like the same role as ${role}${at}, which you already applied to.`,
+    link: `/pipeline/${encodeURIComponent(d.applicationId)}`,
+  };
+}
 
 // Why the queue leaves out a strong match (NS-374 finding 6), in plain words. "Prepare an
 // application" stays, so Paul may still ask; a site Northstar can't fill sends him to the site.
@@ -249,6 +285,7 @@ export function jobRow(j: JobView, block: ScoreBlock = null): JobRow {
         }
       : null,
     sameCompany: sameCompanyLine(j),
+    duplicate: duplicateLine(j),
     notQueued: notQueuedLine(j),
   };
 }
@@ -333,6 +370,7 @@ export type AddedRow = {
   queueId: string | null;
   application: { words: string; link: string } | null;
   sameCompany: string | null;
+  duplicate: { words: string; link: string } | null;
   notQueued: string | null;
   // A draft: Paul fills in its title and company here (NS-338 slice 3), starting from what it has.
   fill: { jobId: string; title: string; company: string } | null;
@@ -357,6 +395,7 @@ export function addedRow(a: AddedJobView): AddedRow {
         }
       : null,
     sameCompany: a.state === "ready" ? sameCompanyLine(a) : null,
+    duplicate: a.state === "ready" ? duplicateLine(a) : null,
     notQueued: a.state === "ready" ? notQueuedLine(a) : null,
     fill:
       a.state === "draft" ? { jobId: a.id, title: a.title ?? "", company: a.company ?? "" } : null,

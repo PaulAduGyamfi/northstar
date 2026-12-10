@@ -835,7 +835,7 @@ describe("submitApplication with an account step", () => {
   it("hands every other account stop, and a late wait or hold, off as account", async () => {
     const reasons = [];
     for (const outcome of [
-      { kind: "needs_human" as const, reason: "verify_email" as const },
+      { kind: "needs_human" as const, reason: "sign_in_failed" as const },
       { kind: "wait" as const },
       { kind: "held_back" as const, reason: "daily_limit" as const },
     ]) {
@@ -848,6 +848,14 @@ describe("submitApplication with an account step", () => {
       ["account", 0],
       ["account", 0],
     ]);
+  });
+
+  it("hands a verification email the steps couldn't finish off as the code step, at the account stage (NS-411)", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    const { result } = await submitWith(world, {
+      run: async () => ({ kind: "needs_human", reason: "verify_email" }),
+    });
+    expect([reason(result), world.stages, world.generic.fills]).toEqual(["mfa", ["account"], []]);
   });
 
   it("records the press before the account pages, which press on the employer's site (NS-389)", async () => {
