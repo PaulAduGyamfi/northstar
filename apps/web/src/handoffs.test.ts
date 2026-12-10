@@ -162,11 +162,13 @@ describe("grantMessage", () => {
       grantMessage(401, null),
       grantMessage(409, "closed"),
       grantMessage(409, "changed"),
+      grantMessage(409, "not_by_hand"),
       grantMessage(500, null),
     ]).toEqual([
       "You've been signed out. Sign in again.",
       "That item is already done.",
       "The application changed after you approved it, so it can't be filled in.",
+      "This application isn't waiting for you to apply on the job site.",
       "Couldn't get a pre-fill code. Try again.",
     ]);
   });

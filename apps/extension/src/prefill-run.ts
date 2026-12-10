@@ -1,4 +1,16 @@
 import {
+  type ByHandTarget,
+  byHandEntries,
+  byHandFilledMessage,
+  byHandMessage,
+  byHandSite,
+  byHandTarget,
+  type LabelFillResult,
+  type LabelledValue,
+  looksLikeValues,
+  valuesRequest,
+} from "./by-hand.js";
+import {
   type Fill,
   type FillResult,
   type FillTarget,
@@ -34,6 +46,13 @@ export type PrefillPorts = {
   // fillForm injected into that tab's main frame only, re-checking `at` in the page; null when
   // Chrome refused.
   inject: (tabId: number, fills: Fill[], at: FillTarget) => Promise<FillResult | null>;
+  // fillByLabel injected into that tab's main frame only, re-checking the host in the page
+  // (NS-402, ADR-0048); null when Chrome refused.
+  injectByLabel: (
+    tabId: number,
+    entries: LabelledValue[],
+    at: ByHandTarget,
+  ) => Promise<LabelFillResult | null>;
 };
 
 export const BAD_CODE_MESSAGE =
@@ -70,6 +89,14 @@ export async function runPrefill(rawCode: string, ports: PrefillPorts): Promise<
   if (checked === null) return prefillMessage("");
   if (!checked.ok) return `${checked.message} Open the extension's options.`;
 
+  // A tab on a site Paul applies to himself (NS-402) takes the by-hand read; any other tab the
+  // handoff read, as before. The two host lists never overlap, so one code shape serves both,
+  // and each grant store refuses the other's codes.
+  const first = await ports.activeTab().catch(() => undefined);
+  if (first?.url !== undefined && byHandSite(first.url) !== null) {
+    return runByHand(code.handoffId, code.grant, checked.settings, ports);
+  }
+
   const { url, init } = packageRequest(checked.settings, code.handoffId, code.grant);
   let res: Response;
   try {
@@ -99,4 +126,37 @@ export async function runPrefill(rawCode: string, ports: PrefillPorts): Promise<
   // The page navigated away between the check and the fill: nothing was touched.
   if (result.moved) return prefillMessage("wrong_page");
   return filledMessage(result);
+}
+
+// The by-hand read and fill (NS-402, ADR-0048): Paul's stored details by label, only on the job's
+// own by-hand site, in the tab's main frame.
+async function runByHand(
+  applicationId: string,
+  grant: string,
+  settings: Settings,
+  ports: PrefillPorts,
+): Promise<string> {
+  const { url, init } = valuesRequest(settings, applicationId, grant);
+  let res: Response;
+  try {
+    res = await ports.fetch(url, init);
+  } catch {
+    return UNREACHABLE_MESSAGE;
+  }
+  const body: unknown = await res.json().catch(() => null);
+  if (!res.ok) {
+    const error =
+      body !== null && typeof body === "object" && "error" in body ? String(body.error) : "";
+    return byHandMessage(error);
+  }
+  if (!looksLikeValues(body)) return byHandMessage("bad_answer");
+  // Read again after the network wait: the tab Paul is on now is the one checked and filled.
+  const tab = await ports.activeTab().catch(() => undefined);
+  if (tab?.id === undefined || tab.url === undefined) return NO_TAB_MESSAGE;
+  const at = byHandTarget(tab.url);
+  if (at === null || byHandSite(tab.url) !== body.site) return byHandMessage("wrong_site");
+  const result = await ports.injectByLabel(tab.id, byHandEntries(body), at).catch(() => null);
+  if (result === null) return NOT_FILLED_MESSAGE;
+  if (result.moved) return byHandMessage("moved");
+  return byHandFilledMessage(result);
 }
