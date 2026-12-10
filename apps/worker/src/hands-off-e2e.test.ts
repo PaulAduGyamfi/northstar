@@ -145,11 +145,15 @@ function fakeGmail(tagged: string) {
     },
   };
   const asked: string[] = [];
-  const real = globalThis.fetch;
-  // Only Gmail's host is answered here; anything else (the stub ATS on 127.0.0.1) goes through.
-  const fake = (async (input: string | URL | Request, init?: RequestInit) => {
+  // Any other host the pass asked for (Google's token endpoint, Claude): refused and kept, so the
+  // test shows the inbox pass reached Gmail alone.
+  const otherHosts: string[] = [];
+  const fake = (async (input: string | URL | Request) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
-    if (url.host !== "gmail.googleapis.com") return real(input, init);
+    if (url.host !== "gmail.googleapis.com") {
+      otherHosts.push(url.host);
+      throw new TypeError("fetch failed: only Gmail answers in this test");
+    }
     asked.push(url.pathname);
     if (url.pathname.endsWith("/profile")) {
       return Response.json({ emailAddress: "test@example.com" });
@@ -163,7 +167,7 @@ function fakeGmail(tagged: string) {
     if (url.pathname.endsWith(`/messages/${message.id}`)) return Response.json(message);
     return new Response("{}", { status: 404 });
   }) as typeof fetch;
-  return { fake, asked };
+  return { fake, asked, otherHosts };
 }
 
 // One inbox pass as the worker's Google reads loop runs it, with the stored grant's token swap
@@ -173,7 +177,7 @@ async function inboxPass(candidateId: CandidateId, gmail: ReturnType<typeof fake
   const reads = createGoogleReadsActivities({
     ...googleReadsPorts(db, { googleReads: null, draftingLlm: null, featureEnv: {} }, () => {}),
     ready: () => true,
-    access: async () => ({ kind: "ok", token: new GoogleReadToken("ya29.test-access-token") }),
+    access: async () => ({ kind: "ok", token: new GoogleReadToken("test-access-token") }),
   });
   try {
     return await reads.readGoogle({ candidateId, what: "inbox" });
@@ -244,6 +248,7 @@ describe("Paul's hands-off flow end to end (NS-418)", () => {
         pushedAfterSend,
         inbox,
         gmailAsked: gmail.asked.length > 0,
+        otherHosts: gmail.otherHosts,
         status: timeline?.application.status,
         confirmedPush,
       }).toEqual({
@@ -261,6 +266,7 @@ describe("Paul's hands-off flow end to end (NS-418)", () => {
         pushedAfterSend: ["applied", "fresh_job"],
         inbox: { ran: true },
         gmailAsked: true,
+        otherHosts: [],
         status: "confirmed",
         confirmedPush: { v: 1, kind: "confirmed", id: applicationId, checked: true },
       });
