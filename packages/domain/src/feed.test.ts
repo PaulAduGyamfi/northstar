@@ -490,6 +490,20 @@ describe("feedLine: applications and approvals", () => {
     ).toBe("You removed a job from your queue");
   });
 
+  it("counts Paul's resume choices for a job, and says when he cleared them (NS-413)", () => {
+    const set = (p: Record<string, unknown>) =>
+      feedLine(ev("resume.choices_set", p, { actor: "user" }));
+    expect([
+      set({ keepCount: 1, leaveOutCount: 1, dropCount: 1 }),
+      set({ keepCount: 1, leaveOutCount: 0, dropCount: 0 }),
+      set({ keepCount: 0, leaveOutCount: 0, dropCount: 0 }),
+    ]).toEqual([
+      "You chose what goes on a job's resume: 2 lines and 1 skill",
+      "You chose what goes on a job's resume: 1 line",
+      "You cleared your choices for a job's resume",
+    ]);
+  });
+
   it("says Paul starred a job in his queue, and took the star off (NS-405)", () => {
     expect([
       feedLine(ev("queue.kept", { applicationId: "x" }, { actor: "user" })),
@@ -689,6 +703,7 @@ describe("feedLine: fallbacks and bad payloads", () => {
       "profile.setting_set",
       "queue.kept",
       "queue.unkept",
+      "resume.choices_set",
       "source.discovered",
       "source.polled",
       "source.quarantined",

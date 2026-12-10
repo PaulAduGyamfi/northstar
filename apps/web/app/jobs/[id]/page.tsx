@@ -13,10 +13,12 @@ import {
   OPEN_POSTING,
   SEE_APPLICATION,
 } from "../../../src/job-page";
+import { SEE_THAT_APPLICATION } from "../../../src/jobs";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import { QueueActions } from "../../queue-actions";
 import { QueueButton } from "../queue-button";
+import { JobResume } from "./job-resume";
 
 // Asked for on every request: a new score or application shows at once, behind Paul's session.
 export const dynamic = "force-dynamic";
@@ -83,6 +85,11 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             ) : job.queueId !== null ? (
               <QueueButton jobId={job.queueId} label={job.title} />
             ) : null}
+            {job.duplicate === null ? null : (
+              <p className="muted">
+                {job.duplicate.words} <a href={job.duplicate.link}>{SEE_THAT_APPLICATION}</a>
+              </p>
+            )}
             {job.sameCompany === null ? null : <p className="muted">{job.sameCompany}</p>}
             {job.notQueued === null ? null : <p className="muted">{job.notQueued}</p>}
             {job.link === null ? null : (
@@ -92,6 +99,11 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                 </a>
               </p>
             )}
+            {/* NS-413: the resume this job sends now, where each line came from, and Paul's choices. */}
+            <section aria-labelledby="resume-for-job">
+              <h2 id="resume-for-job">Your resume for this job</h2>
+              <JobResume jobId={id} />
+            </section>
             <section aria-labelledby="about-the-job">
               <h2 id="about-the-job">{DESCRIPTION_HEADING}</h2>
               {job.description.length === 0 ? (

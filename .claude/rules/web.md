@@ -159,6 +159,15 @@ are CSS variables in `apps/web/app/globals.css`.
   Paul, so the words never claim a calendar or Gmail write happens by itself. Since NS-408
   (ADR-0053) prep plans, follow-ups and replies to recruiters start on (the API's `byDefault`, worded
   by `KIND_BY_DEFAULT`), and their switches turn each off through the same route.
+  Since NS-416 it also has the built-in rule's own card (`ProfileSwitch`, words in `PROFILE_WORDS`):
+  it only flips `agent:profile-send` through `POST /system/kill-switches`, reads its state from
+  Status's parts (`profileSendOn`: no row is on, an unreadable list is unknown and offers no
+  button), and never says a draft goes out by itself.
+- Activity's "Going out by themselves" (NS-416, `app/auto-approved.tsx`, words in
+  `src/auto-approved.ts`) lists what a rule approved still inside its undo window, from
+  `GET /approvals/auto-approved`, polled while the tab is visible. Its countdown reads the API's
+  `effectiveAt`, as the Queue's does. Its Undo is the Queue's own `POST /approvals/undo`, worded
+  by `undoErrorWords`. It never names Paul's own rule, only whether it was the built-in one.
 - Settings → "Gmail and Calendar" (NS-320 slice 2, `/settings/google`, `src/google-connect.ts`)
   connects and disconnects only through the API's `/settings/google/*` session routes. Connect
   sends the browser only to an `https://accounts.google.com/` link the API gave. The result Google
@@ -300,7 +309,15 @@ are CSS variables in `apps/web/app/globals.css`.
   the resume", `app/approvals/resume-preview.tsx`, the API's `GET /approvals/resume`): the PDF in
   a frame from a `blob:` URL of type `application/pdf`, made in that component and revoked on hide
   or unmount, never a `data:` URL, storage or the page URL; a link to open it in a new tab; and
-  `changeLines` and `notClaimedLead` (`src/resume-preview.ts`) in words. Requirements are the API's
+  `changeLines` and `notClaimedLead` (`src/resume-preview.ts`) in words. Since NS-413 it also shows a
+  badge only for each check the API says passed (`checkBadges`; a failed or unknown check gets
+  none) and, behind "Where each line came from", each line with the resume lines it cites as text
+  (`sectionHeading`, `sourceWords`), never an id. The job page (`/jobs/<id>`) shows the same
+  preview for the resume the job sends now, through `GET /jobs/resume`. Since slice 2 the job page's "Change what goes on
+  it" (`app/jobs/[id]/job-resume.tsx`, words in `src/resume-choices.ts`) reads the choices only when
+  opened, sends ids only through `POST /jobs/resume/choices`, words each answer with `resultWords`,
+  and says a package already waiting keeps the resume it was made with and can't have its answers
+  edited after a save; a save makes the preview start over. Requirements are the API's
   `postingText` output, shown as text, never as HTML.
   Since NS-336 an any-career-site application (a general filler package) shows through the same
   "Show the answers": on the package read's 404 it reads `GET /approvals/generic-package` and words
@@ -497,6 +514,9 @@ are CSS variables in `apps/web/app/globals.css`.
   first by `fillProblem` and worded by `fillResultWords`, then reloads to show where it stands.
   A job at a company Paul already applied to (NS-354, the API's `appliedAtCompany`) says
   `APPLIED_AT_COMPANY` and keeps "Prepare an application": his pick is the override.
+  A job that looks like the same role as one he already applied to (NS-409, the API's
+  `duplicateOf`) says so on Jobs and its own page (`duplicateLine`), naming that job as text and
+  linking to its application; the company line steps aside, and "Prepare an application" stays.
   Since NS-405 (slice 1) each job has its own page, `/jobs/<id>` (`src/job-page.ts`), from
   `GET /jobs/detail`. It shows the description as plain text lines only (never HTML: posting text
   is untrusted), the pay only as `payWords` states it (never a guess; `NO_PAY` when the posting
@@ -510,6 +530,12 @@ are CSS variables in `apps/web/app/globals.css`.
   Since slice 3 Applications has a Queue view beside Live and List (`queueRows`): the order is the
   starter's own (starred, then freshest being prepared), then those waiting for an OK; never an
   order the server doesn't follow.
+- "Your results" on Activity (NS-414, `src/results.ts`) comes from the API's
+  `GET /pipeline/results`, read apart so it fails alone: this week's counts (`weekLines`), the time
+  saved only as an estimate with its figure (`savedLine`; never as a measurement), who heard back
+  and was asked to interview by job site and by resume (`resultRows`, `rateText`'s "too few yet"
+  rule; an unknown resume code is left out) and one next step (`resultsNext`, a `PillLink`, never
+  `.primary`: Up next keeps the page's one).
 - Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, in the nav's "More") shows each
   detection in words (`interviewRow`): the format, the job's own title and company, the time and
   an interviewer count, never an invite's title, an address or a name. A waiting one reads "Not

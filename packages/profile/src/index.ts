@@ -273,7 +273,7 @@ export {
   tailorWithModel,
   unbackedWords,
 } from "./tailor/model-tailor.js";
-export { type RenderedPdf, renderResumePdf } from "./tailor/pdf.js";
+export { pdfPageCount, type RenderedPdf, renderResumePdf } from "./tailor/pdf.js";
 export { HEADERS, renderResumeText } from "./tailor/render.js";
 export {
   RESUME_TAILOR_VERSION,
@@ -284,7 +284,9 @@ export {
 } from "./tailor/route.js";
 // Tailoring a stored job end to end (NS-146), for the worker's job pipeline (NS-280).
 export {
+  type ResumeChoices,
   type RewordOutcome,
+  skillSha256,
   type TailorRun,
   type TailorRunDeps,
   tailorForJob,

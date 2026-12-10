@@ -323,3 +323,140 @@ describe("the stored Google grant's boundary (NS-320)", () => {
     expect(names.filter((n) => /GoogleGrant$/.test(n) && /^(open|seal)/.test(n))).toEqual([]);
   });
 });
+
+// The stored Google write grant (NS-415, ADR-0052): sealed and opened only by its own vault module
+// and src/google/writes.ts, its table read only through packages/db's write-grant files, and its
+// raw access token unwrapped only into the two writers' own token types. The read path never
+// names any of it, so a read can never hold a token that writes.
+const OPENS_WRITE_GRANT = /\b(open|seal)GoogleWriteGrant\b/;
+const WRITE_GRANT_ROWS = /\bgoogleWriteGrant\b|\bgoogle_write_grant\b(?![_:])/;
+const RAW_WRITE_TOKEN = /\bgoogleWriteAccess\b|\bGoogleWriteToken\b/;
+const NAMES_WRITE_GRANT =
+  /GoogleWrite|google_write|google_writes|storedComposeAccess|storedCalendarAccess|writes\.js/;
+const WRITE_GRANT_DB = [
+  "google-write-grant-schema.ts",
+  "google-write-grant-write.ts",
+  "google-write-grant.test.ts",
+].map((f) => `packages/db/src/${f}`);
+const GOOGLE_DIR = "packages/gateways/src/google/";
+// The read grant's own files and the worker's read loop: none may reach the write grant.
+const READ_PATH = [
+  `${GOOGLE_DIR}reads.ts`,
+  `${GOOGLE_DIR}connect.ts`,
+  `${VAULT_DIR}google-grant.ts`,
+  "apps/worker/src/activities/google-reads.ts",
+  "apps/worker/src/workflows/google-reads.ts",
+  "apps/worker/src/verification-port.ts",
+];
+
+describe("the stored Google write grant's boundary (NS-415)", () => {
+  it(
+    "only its vault module and src/google/writes.ts seal or open it",
+    async () => {
+      const found = await offenders(OPENS_WRITE_GRANT, (rel) =>
+        [
+          `${VAULT_DIR}google-write-grant.ts`,
+          `${VAULT_DIR}boundary.test.ts`,
+          `${GOOGLE_DIR}writes.ts`,
+          `${GOOGLE_DIR}writes.test.ts`,
+        ].includes(rel),
+      );
+      expect(found).toEqual([]);
+    },
+    REPO_WALK_TIMEOUT_MS,
+  );
+
+  it(
+    "only packages/db's write-grant files read its table",
+    async () => {
+      const found = await offenders(
+        WRITE_GRANT_ROWS,
+        (rel) => WRITE_GRANT_DB.includes(rel) || rel === `${VAULT_DIR}boundary.test.ts`,
+      );
+      expect(found).toEqual([]);
+    },
+    REPO_WALK_TIMEOUT_MS,
+  );
+
+  it(
+    "only the two writers' stored-token modules unwrap its access token",
+    async () => {
+      const found = await offenders(RAW_WRITE_TOKEN, (rel) =>
+        [
+          `${GOOGLE_DIR}writes.ts`,
+          `${GOOGLE_DIR}writes.test.ts`,
+          "packages/gateways/src/mail/stored.ts",
+          "packages/gateways/src/calendar/stored.ts",
+          `${VAULT_DIR}boundary.test.ts`,
+        ].includes(rel),
+      );
+      expect(found).toEqual([]);
+    },
+    REPO_WALK_TIMEOUT_MS,
+  );
+
+  it(
+    "only the grants' own vault modules and the seal name a grant's seal domain",
+    async () => {
+      // Naming the domain is the other way to open a grant (`openSecret` with it), which the
+      // checks on the opening functions' names wouldn't see (NS-415 security review).
+      const found = await offenders(/northstar-google-(write-)?grant/, (rel) =>
+        [
+          `${VAULT_DIR}google-grant.ts`,
+          `${VAULT_DIR}google-write-grant.ts`,
+          `${VAULT_DIR}seal.ts`,
+          `${VAULT_DIR}boundary.test.ts`,
+        ].includes(rel),
+      );
+      expect(found).toEqual([]);
+    },
+    REPO_WALK_TIMEOUT_MS,
+  );
+
+  it(
+    "no file of the API takes a writer's token from the write grant",
+    async () => {
+      // The API connects and disconnects it (slice 2); writing goes only through the worker's loops.
+      const found = await offenders(
+        /\bstored(Compose|Calendar)Access\b|\bGoogleWritePorts\b/,
+        (rel) => !rel.startsWith("apps/api/"),
+      );
+      expect(found).toEqual([]);
+    },
+    REPO_WALK_TIMEOUT_MS,
+  );
+
+  it("the read grant's files and the worker's read loop never name the write grant", async () => {
+    const found: string[] = [];
+    for (const rel of READ_PATH) {
+      if (NAMES_WRITE_GRANT.test(await readFile(join(repoRoot, rel), "utf8"))) found.push(rel);
+    }
+    expect(found).toEqual([]);
+  });
+
+  it("the checks above would catch each way in", () => {
+    expect([
+      OPENS_WRITE_GRANT.test("openGoogleWriteGrant(key, c, sealed)"),
+      OPENS_WRITE_GRANT.test("sealGoogleWriteGrant(key, c, id, s)"),
+      WRITE_GRANT_ROWS.test("db.select().from(googleWriteGrantSchema.googleWriteGrant)"),
+      WRITE_GRANT_ROWS.test("select * from google_write_grant"),
+      WRITE_GRANT_ROWS.test("google_write_grant_event"),
+      RAW_WRITE_TOKEN.test("const t = await googleWriteAccess(p, c)"),
+      RAW_WRITE_TOKEN.test("token: GoogleWriteToken"),
+      NAMES_WRITE_GRANT.test("import { storedComposeAccess } from '@northstar/gateways'"),
+      NAMES_WRITE_GRANT.test("readGoogleGrantStatus(db, c)"),
+    ]).toEqual([true, true, true, true, false, true, true, true, false]);
+  });
+
+  it("@northstar/gateways exports neither its sealing, its opening nor its raw token", () => {
+    const names = Object.keys(gateways);
+    expect(
+      names.filter(
+        (n) =>
+          /^(open|seal)GoogleWriteGrant$/.test(n) ||
+          n === "googleWriteAccess" ||
+          n === "GoogleWriteToken",
+      ),
+    ).toEqual([]);
+  });
+});

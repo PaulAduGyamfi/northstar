@@ -1,4 +1,9 @@
-import { INTERVIEW_FORMATS } from "@northstar/domain";
+import {
+  INTERVIEW_FORMATS,
+  PREP_BLOCK_REASONS,
+  PREP_MISSING_REASONS,
+  WARM_UP_MISSING_REASONS,
+} from "@northstar/domain";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -15,6 +20,11 @@ import { application, candidate } from "./schema.js";
 
 // The fixed format list as SQL literals, for the CHECK: constants only, never input.
 const FORMAT_LIST = sql.raw(INTERVIEW_FORMATS.map((f) => `'${f}'`).join(", "));
+// The planner's reason codes as SQL literals (NS-412): constants from packages/domain, never input.
+const literals = (codes: readonly string[]) => sql.raw(codes.map((c) => `'${c}'`).join(", "));
+const BLOCK_REASON_LIST = literals(PREP_BLOCK_REASONS);
+const MISSING_REASON_LIST = literals(PREP_MISSING_REASONS);
+const WARM_UP_REASON_LIST = literals(WARM_UP_MISSING_REASONS);
 
 // A detected interview (NS-240 slice 2, CAL-002): a calendar event plain code matched to one of
 // Paul's applications. An invite isn't authenticated, so it waits for Paul's decision and never
@@ -102,6 +112,10 @@ export const interviewPrepProposal = pgTable(
     // How many of the default prep blocks couldn't be placed (0–2), and whether the warm-up couldn't.
     missingPrep: integer("missing_prep").notNull(),
     warmUpMissing: boolean("warm_up_missing").notNull(),
+    // Why prep or the warm-up couldn't be placed (NS-412): a code, null when nothing is missing
+    // and on every proposal stored before migration 0156.
+    missingReason: text("missing_reason"),
+    warmUpMissingReason: text("warm_up_missing_reason"),
     proposedAt: timestamp("proposed_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -109,6 +123,14 @@ export const interviewPrepProposal = pgTable(
     // The composite target for the blocks' same-candidate foreign key.
     unique("interview_prep_proposal_id_candidate_unique").on(t.id, t.candidateId),
     check("interview_prep_proposal_missing_range", sql`${t.missingPrep} between 0 and 2`),
+    check(
+      "interview_prep_proposal_missing_reason_listed",
+      sql`${t.missingReason} is null or (${t.missingPrep} > 0 and ${t.missingReason} in (${MISSING_REASON_LIST}))`,
+    ),
+    check(
+      "interview_prep_proposal_warm_up_reason_listed",
+      sql`${t.warmUpMissingReason} is null or (${t.warmUpMissing} and ${t.warmUpMissingReason} in (${WARM_UP_REASON_LIST}))`,
+    ),
   ],
 );
 
@@ -122,6 +144,9 @@ export const interviewPrepBlock = pgTable(
       .references(() => candidate.id),
     proposalId: uuid("proposal_id").notNull(),
     kind: text("kind").notNull(),
+    // Why a prep block landed where it did (NS-412): a code, never on the warm-up, null on blocks
+    // stored before migration 0156.
+    reason: text("reason"),
     startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
     endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
   },
@@ -135,6 +160,10 @@ export const interviewPrepBlock = pgTable(
     // A block starts once per proposal: a replayed insert can't double a block.
     unique("interview_prep_block_once").on(t.proposalId, t.startsAt),
     check("interview_prep_block_kind_listed", sql`${t.kind} in ('prep', 'warm_up')`),
+    check(
+      "interview_prep_block_reason_listed",
+      sql`${t.reason} is null or (${t.kind} = 'prep' and ${t.reason} in (${BLOCK_REASON_LIST}))`,
+    ),
     check("interview_prep_block_ends_after_start", sql`${t.endsAt} > ${t.startsAt}`),
   ],
 );

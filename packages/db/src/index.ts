@@ -94,10 +94,14 @@ export {
 } from "./application-file-write.js";
 export {
   type DecisionPackageError,
+  type HandoffFill,
+  type HandoffLabelFill,
   type HandoffPackage,
   type HandoffPackageError,
+  handoffFillTarget,
   missingPackages,
   readDecisionPackage,
+  readHandoffFill,
   readHandoffPackage,
 } from "./application-package-read.js";
 // Stored application packages (NS-192): the package behind each application_package request.
@@ -192,6 +196,11 @@ export {
   type StoredSuggestion,
   saveResumeAudit,
 } from "./audit-write.js";
+export {
+  readUndoableAutoApprovals,
+  UNDOABLE_LIMIT,
+  type UndoableAutoApproval,
+} from "./auto-approved-read.js";
 // One board poll pass at a time per candidate (NS-356).
 export * as boardPollLeaseSchema from "./board-poll-lease-schema.js";
 export {
@@ -336,6 +345,13 @@ export {
   readExtractableDrafts,
   recordDraftExtract,
 } from "./draft-extract-write.js";
+// Duplicates of a job Paul already applied to (NS-409), held out of the queue.
+export {
+  type AppliedTwin,
+  CLOSED_FOR_DUPLICATES,
+  readDuplicatePairs,
+  readDuplicatesOfApplied,
+} from "./duplicate-hold-read.js";
 export type { StoredEvent } from "./events.js";
 export {
   type OfficialPosition,
@@ -436,6 +452,18 @@ export {
   type SealedGoogleGrant,
   saveGoogleGrant,
 } from "./google-grant-write.js";
+// The stored Google write grant (NS-415, ADR-0052), apart from the read grant.
+export * as googleWriteGrantSchema from "./google-write-grant-schema.js";
+export {
+  deleteGoogleWriteGrant,
+  GOOGLE_WRITE_SCOPES,
+  type GoogleWriteGrantStatus,
+  markGoogleWriteGrantBroken,
+  readGoogleWriteGrantStatus,
+  readSealedGoogleWriteGrant,
+  type SealedGoogleWriteGrant,
+  saveGoogleWriteGrant,
+} from "./google-write-grant-write.js";
 export * as growthSchema from "./growth-schema.js";
 export {
   type CheckInInput,
@@ -696,7 +724,7 @@ export {
 // Paul's edit of a waiting application package (NS-203 slice 4).
 export { editPackage, type PackageAnswer, readPackageAnswers } from "./package-edit.js";
 export { type PackageInputs, readPackageInputs, readPackageRounds } from "./package-read.js";
-export { type PackageResume, readPackageResume } from "./package-resume-read.js";
+export { type PackageResume, readJobResume, readPackageResume } from "./package-resume-read.js";
 // The Gate's settled package outcomes for the worker's signal relay (NS-213 slice 2).
 export {
   type PackageSignal,
@@ -959,6 +987,15 @@ export {
   requeueTurnedDown,
 } from "./requeue-write.js";
 export * as resilienceSchema from "./resilience-schema.js";
+// Paul's choices for one job's resume (NS-413 slice 2): events on the job, ids and hashes only.
+export {
+  EMPTY_CHOICES,
+  MAX_CHOICES,
+  type ResumeChoices,
+  type ResumeChoicesRefusal,
+  readResumeChoices,
+  setResumeChoices,
+} from "./resume-choices-write.js";
 // Which waiting requests To approve gathers into its daily digest (NS-353).
 export { routineRequests } from "./routine-read.js";
 // Waiting packages that send an answer a rule banked (NS-365, ADR-0043 as amended): alone only.

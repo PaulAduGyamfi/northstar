@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
-import type { HandoffPackage, HandoffPackageError } from "@northstar/db";
+import type { HandoffLabelFill, HandoffPackage, HandoffPackageError } from "@northstar/db";
 import type { Result } from "@northstar/domain";
 import { trace } from "@opentelemetry/api";
 import {
@@ -34,7 +34,21 @@ const PACKAGE: HandoffPackage = {
   fields: { question_1: "Yes", question_2: ["Remote"] },
 };
 
+// A general filler handoff's labelled values (NS-411, ADR-0051).
+const LABEL_FILL: HandoffLabelFill = {
+  handoffId: HANDOFF,
+  applicationId: "5c1e2a7d-3b4f-4e8a-9c6d-7f0a1b2c3d4e",
+  fillAt: { host: "careers.example.com", pathPrefix: "" },
+  contact: { firstName: "Jo", lastName: "Example", email: "jo@example.com", phone: null },
+  entries: [
+    { label: "First name", value: "Jo" },
+    { label: "Why this role?", value: "I build tools." },
+  ],
+};
+
 let server: Server;
+// Set to serve a general filler handoff's labelled values instead of the deterministic package.
+let labelFill: HandoffLabelFill | null;
 let cookie: string;
 let clock: number;
 let reads: string[];
@@ -57,6 +71,7 @@ beforeEach(async () => {
   recordWorks = true;
   recordThrows = null;
   outcome = { ok: true, value: PACKAGE };
+  labelFill = null;
   grants = createPrefillGrants(() => clock);
   const sessions = createSessions(() => 0);
   cookie = `ns_session=${sessions.open().token}`;
@@ -66,7 +81,15 @@ beforeEach(async () => {
   const extra = prefillEndpoints({
     readPackage: async (handoffId) => {
       reads.push(handoffId);
-      return handoffId === HANDOFF ? outcome : { ok: false, error: { kind: "NotFound" } };
+      if (handoffId !== HANDOFF) return { ok: false, error: { kind: "NotFound" } };
+      if (!outcome.ok) return outcome;
+      return {
+        ok: true,
+        value:
+          labelFill === null
+            ? { kind: "package", package: outcome.value }
+            : { kind: "by_label", fill: labelFill },
+      };
     },
     recordPrefill: async (input) => {
       if (recordThrows !== null) throw recordThrows;
@@ -126,6 +149,7 @@ describe("POST /handoffs/prefill-grant", () => {
     ["NoPackage", 409, "no_package"],
     ["NotApproved", 409, "not_approved"],
     ["Changed", 409, "changed"],
+    ["AccountStage", 409, "account_step"],
   ] as const)(
     "issues nothing for a handoff the read refuses as %s",
     async (kind, status, error) => {
@@ -299,6 +323,46 @@ describe("POST /handoffs/package records the pre-fill", () => {
   it("records nothing for a refused grant", async () => {
     await readPackage({ handoffId: HANDOFF, grant: "x".repeat(43) });
     expect(prefills).toEqual([]);
+  });
+});
+
+describe("POST /handoffs/package for a general filler handoff (NS-411)", () => {
+  it("serves the labelled values and where to fill them, field by field", async () => {
+    labelFill = LABEL_FILL;
+    const res = await readPackage({ handoffId: HANDOFF, grant: await issued() });
+    expect([res.status, JSON.parse(res.body)]).toEqual([
+      200,
+      {
+        fill: "by_label",
+        handoffId: HANDOFF,
+        applicationId: LABEL_FILL.applicationId,
+        fillAt: { host: "careers.example.com", pathPrefix: "" },
+        contact: LABEL_FILL.contact,
+        entries: LABEL_FILL.entries,
+      },
+    ]);
+  });
+
+  it("records the fill under the ats generic with the entry count before serving", async () => {
+    labelFill = LABEL_FILL;
+    const grant = await issued();
+    await readPackage({ handoffId: HANDOFF, grant });
+    expect(prefills).toEqual([
+      {
+        handoffId: HANDOFF,
+        applicationId: LABEL_FILL.applicationId,
+        ats: "generic",
+        fieldCount: 2,
+        grantKey: createHash("sha256").update(grant).digest("hex").slice(0, 16),
+      },
+    ]);
+  });
+
+  it("serves nothing when the fill can't be recorded", async () => {
+    labelFill = LABEL_FILL;
+    recordWorks = false;
+    const res = await readPackage({ handoffId: HANDOFF, grant: await issued() });
+    expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "prefill_unrecorded" }]);
   });
 });
 

@@ -5,10 +5,8 @@ import {
   listOpenHandoffs,
   schema,
   setFeatureSetting,
-  setKillSwitch,
 } from "@northstar/db";
 import { createTestDb } from "@northstar/db/testing";
-import { PROFILE_SEND_SWITCH } from "@northstar/domain";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { CHROMIUM, IN_CI } from "./test/ats-pages.js";
 import { CAREER_HOST, routedGenericLaunch, stubCareerSite } from "./test/career-pages.js";
@@ -66,17 +64,7 @@ function fileName(body: Buffer | undefined, name: string): string | null {
 // himself unless `profileRule` leaves ADR-0050's built-in rule on, which then approves it at filing.
 async function approvedRound(profileRule = false) {
   if (CHROMIUM === null) throw new Error("no Chromium for the general filler: install it first");
-  const candidateId = await seedCandidate(db, []);
-  if (!profileRule) {
-    const paused = await setKillSwitch(db, {
-      candidateId,
-      subsystem: PROFILE_SEND_SWITCH,
-      enabled: false,
-      actor: "user",
-      reason: "Paul approves this one himself",
-    });
-    if (!paused.ok) throw new Error(paused.error.kind);
-  }
+  const candidateId = await seedCandidate(db, [], { profileRule });
   await addWatch(db, {
     candidateId,
     now: new Date(Date.now() - 60 * 60_000),

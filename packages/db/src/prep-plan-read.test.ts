@@ -179,6 +179,24 @@ describe("readPrepPlanView", () => {
     ]);
   });
 
+  it("gives why each prep block landed where it did, and no reason on the warm-up (NS-412)", async () => {
+    const plan = await filedPlan();
+    const view = await readPrepPlanView(db, candidateId, plan.requestId);
+    expect([
+      view?.blocks.map((b) => [b.kind, b.reason]),
+      view?.missingReason,
+      view?.warmUpMissingReason,
+    ]).toEqual([
+      [
+        ["prep", "start_of_hours"],
+        ["prep", "start_of_hours"],
+        ["warm_up", null],
+      ],
+      null,
+      null,
+    ]);
+  });
+
   it("says rescheduled once a newer version of the interview is stored", async () => {
     const plan = await filedPlan();
     const moved = await recordInterviewDetection(db, {

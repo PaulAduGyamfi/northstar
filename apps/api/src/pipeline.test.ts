@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import type { ApplicationProgressFacts, ApplicationRow } from "@northstar/db";
-import { pipelineMetrics } from "@northstar/domain";
+import { pipelineMetrics, type Results, results } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
 import { type PipelinePorts, pipelineEndpoints } from "./pipeline.js";
@@ -40,6 +40,8 @@ let again: boolean | "throw";
 let requeueAnswer: "queued" | "not_found" | "not_turned_down" | "throw";
 // Paul's queue actions (NS-405 slice 2).
 let removeAnswer: "removed" | "not_found" | "not_in_queue" | "throw";
+// "Your results" (NS-414): what the results port answers, or a throw.
+let resultsAnswer: Results | "throw";
 let keepAnswer: "changed" | "unchanged" | "not_found" | "not_in_queue" | "throw";
 let keptIds: Set<string> | "throw";
 // Live progress (NS-318 slice 2b): the stored facts and the job pipeline's setting, or a failure.
@@ -58,6 +60,7 @@ beforeEach(async () => {
   removeAnswer = "removed";
   keepAnswer = "changed";
   keptIds = new Set();
+  resultsAnswer = results([], new Date("2026-11-11T12:00:00Z"));
   facts = new Map();
   preparing = true;
   progressCalls = [];
@@ -104,6 +107,11 @@ beforeEach(async () => {
         list: (filter) => ports.list(filter),
         timeline: (id) => ports.timeline(id),
         metrics: () => ports.metrics(),
+        results: async () => {
+          calls.push("results");
+          if (resultsAnswer === "throw") throw new Error("connection refused (secret detail)");
+          return resultsAnswer;
+        },
         canPrepareAgain: async () => {
           if (again === "throw") throw new Error("connection refused (secret detail)");
           return again;
@@ -383,6 +391,50 @@ describe("GET /pipeline/metrics (NS-208)", () => {
     };
     const res = await get("/pipeline/metrics");
     expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
+  });
+});
+
+describe("GET /pipeline/results (NS-414)", () => {
+  it("refuses without a session and computes nothing", async () => {
+    expect([(await get("/pipeline/results", false)).status, calls]).toEqual([401, []]);
+  });
+
+  it("returns this week's counts, the time saved and the rates", async () => {
+    resultsAnswer = results(
+      [
+        {
+          createdAt: new Date("2026-11-09T00:00:00Z"),
+          source: "greenhouse",
+          fitBand: "queue",
+          postedAt: null,
+          moves: [{ to: "submitted", at: new Date("2026-11-10T00:00:00Z") }],
+          submittedVia: "auto",
+          variant: "reworded",
+        },
+      ],
+      new Date("2026-11-11T12:00:00Z"),
+    );
+    const res = await get("/pipeline/results");
+    const body = JSON.parse(res.body);
+    expect([
+      res.status,
+      body.week,
+      body.saved.applications,
+      body.bySource.map((g: { key: string }) => g.key),
+      body.byVariant.map((g: { key: string }) => g.key),
+    ]).toEqual([
+      200,
+      { since: "2026-11-09", sent: 1, byNorthstar: 1, auto: 1 },
+      1,
+      ["greenhouse"],
+      ["reworded"],
+    ]);
+  });
+
+  it("answers 503 without the reason when the histories can't be read", async () => {
+    resultsAnswer = "throw";
+    const res = await get("/pipeline/results");
+    expect([res.status, res.body]).toEqual([503, JSON.stringify({ error: "unavailable" })]);
   });
 });
 

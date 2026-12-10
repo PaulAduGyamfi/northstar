@@ -5,6 +5,7 @@ import {
   PREFERENCE_DEFAULTS,
   profileSchema,
   readEventsAfter,
+  recordDuplicateSuggestion,
   saveFitScore,
   savePreferences,
   schema,
@@ -149,6 +150,7 @@ describe("queueReadyJobs (NS-280 slice 1)", () => {
         sameCompany: 0,
         cantPrepare: 0,
         tooOld: 0,
+        duplicate: 0,
       },
       {
         queued: 0,
@@ -159,6 +161,7 @@ describe("queueReadyJobs (NS-280 slice 1)", () => {
         sameCompany: 0,
         cantPrepare: 0,
         tooOld: 0,
+        duplicate: 0,
       },
       [
         [a, "queued", "northstar", queueKey(a)],
@@ -183,6 +186,7 @@ describe("queueReadyJobs (NS-280 slice 1)", () => {
         sameCompany: 0,
         cantPrepare: 0,
         tooOld: 0,
+        duplicate: 0,
       },
       {
         queued: 0,
@@ -193,6 +197,7 @@ describe("queueReadyJobs (NS-280 slice 1)", () => {
         sameCompany: 0,
         cantPrepare: 0,
         tooOld: 0,
+        duplicate: 0,
       },
       [fresh, middle].sort(),
     ]);
@@ -208,6 +213,19 @@ describe("queueReadyJobs (NS-280 slice 1)", () => {
       [again.queued, again.sameCompany],
       (await applications()).map((r) => r.jobId),
     ]).toEqual([[1, 1], [0, 1], [fresh]]);
+  });
+
+  it("never queues a second copy of a role already queued, and counts it (NS-409)", async () => {
+    const first = await queueBandJob(1);
+    const copy = await queueBandJob(2);
+    await recordDuplicateSuggestion(db, { candidateId, jobIds: [first, copy], similarity: 0.95 });
+    const pass = await queueReadyJobs(db, candidateId, { dailyCap: 5 });
+    const again = await queueReadyJobs(db, candidateId, { dailyCap: 5 });
+    expect([
+      [pass.queued, pass.duplicate],
+      [again.queued, again.duplicate],
+      (await applications()).map((r) => r.jobId),
+    ]).toEqual([[1, 1], [0, 1], [first]]);
   });
 
   it("leaves out a job whose posting is older than the age limit, and counts it (#794 item 31)", async () => {

@@ -8,7 +8,10 @@ import {
   kindSaveBody,
   kindSaveWords,
   otherRulesLine,
+  PROFILE_SWITCH,
   previewLine,
+  profileButton,
+  profileSendOn,
   STARTING_RULE,
   saveBody,
   saveWords,
@@ -111,5 +114,38 @@ describe("the other kinds' switches (NS-352 slice 2)", () => {
 
   it("words a refused save as a limit to pick again", () => {
     expect(kindSaveWords(400)).toBe("That did not save. Pick the limit again, then save.");
+  });
+});
+
+describe("the built-in rule's switch (NS-416)", () => {
+  it("reads as on when Status lists no row for its switch", () => {
+    expect(profileSendOn([{ subsystem: "auto_apply", kind: "switch", health: "down" }])).toBe(true);
+  });
+
+  it("reads as off when its switch is paused", () => {
+    expect(profileSendOn([{ subsystem: PROFILE_SWITCH, kind: "switch", health: "down" }])).toBe(
+      false,
+    );
+  });
+
+  it("reads as on when its switch was turned back on", () => {
+    expect(profileSendOn([{ subsystem: PROFILE_SWITCH, kind: "switch", health: "healthy" }])).toBe(
+      true,
+    );
+  });
+
+  it("never reads as on when Status couldn't be read", () => {
+    expect(profileSendOn(null)).toBeNull();
+  });
+
+  it("names the switch Status lists as packages/domain's PROFILE_SEND_SWITCH", () => {
+    expect(PROFILE_SWITCH).toBe("agent:profile-send");
+  });
+
+  it("says what pressing the button does", () => {
+    expect([profileButton(true), profileButton(false)]).toEqual([
+      "Stop sending these by themselves",
+      "Send these by themselves",
+    ]);
   });
 });

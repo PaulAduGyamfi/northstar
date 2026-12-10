@@ -175,7 +175,8 @@ Exists now:
   package's resume too, so Paul approves one himself like any other (every value `new`). Posting
   closure also closes a generic request. The starter reads the newest stored package across both
   tables (since slice 8c it starts a generic round's run too), and "Prepare it again" does as well. The
-  worker names `PolicyNotAllowed`, and "Needs your hands" offers no Pre-fill on a generic handoff.
+  worker names `PolicyNotAllowed`. "Needs your hands" offered no Pre-fill on a generic handoff
+  until NS-411 (ADR-0051), which fills its approved first-page answers by label.
   Since slice 7a the page reader exists (`src/apply/browser/generic-collect.ts`):
   - `collectGenericPage`, self-contained in the page like `collectPage`, lists each form's visible
     answerable controls. For each it gives the locator (name, else id, else `@<index>`), kind,
@@ -1110,6 +1111,32 @@ Exists now:
   the PDF in a frame from a `blob:` URL (revoked on hide or unmount; never a `data:` URL, storage or
   the page URL), an "Open the resume in a new tab" link, what changed and the requirements not
   claimed, before "Show the answers".
+  Since NS-413 (#976, slice 1) it also says where each line came from: `readPackageResume` gives
+  the import's lines by atom id (the newest edit accepted by the version's time, else the imported
+  line, as the tailor read them for that version; `newestLines`' `asOf`), its roles and the stored check's `ok`, and `readJobResume` the same for the resume a
+  job sends now (`readUsableTailoredResume`). The API answers `sections` (each line with the resume
+  lines it cites, word for word, hidden characters removed; a projects line is its own line) and
+  `checks` (`onePage` from `pdfPageCount`, `packages/profile`; `fromYourResume`; `factsUnchanged`;
+  `reworded`, from the version's `rewordedFrom`, which words the badges as built from his lines and
+  "Reworded by Claude and checked"), each only when it holds, never an atom id. "Show the resume" shows a badge per passed check
+  (`checkBadges`) and "Where each line came from" (`sectionHeading`, `sourceWords`), and the job
+  page has "Your resume for this job" through the API's `GET /jobs/resume` (session only).
+  Since slice 2 Paul steers it there ("Change what goes on it", `app/jobs/[id]/job-resume.tsx`,
+  words in `src/resume-choices.ts`): always keep a line, leave a line out, or leave off a skill
+  Northstar added. `setResumeChoices` / `readResumeChoices` (`packages/db`, no migration) store
+  one `resume.choices_set` event by `user` on `job:<id>`, the newest current, holding atom ids and
+  each left-off skill's lowercase-name SHA-256 (`skillSha256`), never text. `tailorResume` takes
+  `keep` (dropped last to fit) and `leaveOut` (never shown); `tailorForJob`'s optional
+  `readChoices` port applies them, ignores ids of an older import and skills the job no longer
+  adds, and never rewords a steered page, so it is always his own lines. The worker's tailor, the
+  `profile tailor` command and the API bind it. The API's `GET`/`POST /jobs/resume/choices`
+  (session only, `apps/api/src/resume-choices.ts`, one save at a time) offers the job's usable
+  resume's lines and skills (even after a refusal, `readJobResume`'s `evenIfRefused`, so choices
+  that made a page fail can always be changed), refuses any id it didn't offer, stores the choices
+  and tailors the job again at once (`tailored`, `invalid` or `refused`). A package already waiting
+  in To approve keeps the resume it was filed with, and its answers can no longer be edited (the
+  Gate wants the job's newest PDF); the page says to turn it down and prepare it again. Re-filing
+  it is a later slice.
   Since slice 3 also follow-up nudges (RPL-004), plain code:
   - `nudgesDue` (`packages/domain`, `follow-up.ts`) picks the applications in `applied`
     (`submitted`, `confirmed`) or `interview` (`in_process`) whose newest linked message the
@@ -1350,6 +1377,18 @@ Exists now:
   `apps/web/src/applications.ts`): every application not yet sent, in the order Northstar works on them (being
   prepared, starred then freshest, then waiting for his OK, oldest first). Each row opens its job's
   page and has the same two buttons.
+  Since NS-414 (#984) Activity also has "Your results" (`src/results.ts`), from the API's
+  `GET /pipeline/results` (session only): `results` (`packages/domain`, `pipeline-metrics.ts`,
+  plain code over `readApplicationHistories`) gives this week's applications (since Monday, UTC),
+  those Northstar sent (`auto` or `approved`) and those a rule sent, the time saved as a fixed
+  estimate (`MINUTES_PER_APPLICATION`, 20 for each application Northstar sent, always said as an
+  estimate), and the reply and interview rates by job site and by resume (`RESUME_VARIANTS`: made
+  for the job, reworded by Claude, or answers Paul edited) with `rate`'s Wilson interval and
+  "too few yet" rule. `readApplicationHistories` now also gives each application's newest
+  `submittedVia` and the resume its newest stored package sends (`edited` when an `approval_edit`
+  names its request, `reworded` when its resume PDF is a tailored version with `rewordedFrom`,
+  else `tailored`). One next step: jobs, the queue, "Send applications for me" when no rule is on,
+  else the metrics page. No new data, no migration.
 
   No Profile Grade handoff or share card yet; the share card waits
   on a Publish gateway ADR and Q-10.
@@ -1705,6 +1744,15 @@ Exists now:
   (`app/approvals/prep-plan-preview.tsx`) words it in the browser's own zone (`prepPlanLines`,
   `src/prep-plan.ts`), with a line telling Paul to reject a rescheduled plan; since its follow-up
   the Queue renders it on every `prep_plan` item (`hasPlanPreview`).
+  Since NS-412 (migration 0156) the plan says why: `planPrepBlocks` gives each prep block a reason
+  code (`PREP_BLOCK_REASONS`: the start of working hours, after something on the calendar with its
+  gap, after another prep block, after now, the first free time) and why prep or the warm-up
+  couldn't be placed (`PREP_MISSING_REASONS`, `WARM_UP_MISSING_REASONS`), stored by
+  `proposeInterviewPrep` (`interview_prep_block.reason`, `interview_prep_proposal.missing_reason`
+  and `warm_up_missing_reason`; CHECKs keep them to those codes, a block reason on prep blocks
+  only; null on proposals stored before it). `readPrepPlanView` reads them beside the plan, never
+  through it, so `prepPlanContentSha256` is unchanged; the API passes the codes on and "Show the
+  plan" words them (`REASON_WORDS`, `src/prep-plan.ts`). Codes only reach the span, never a time.
 
   A write that throws becomes a `calendar.prep_write` dead letter (`write_failed`,
   `claims_exhausted`), and so does a refusal no later run clears (`plan_not_found`,
@@ -1945,7 +1993,14 @@ Exists now:
   whole-field match on a fixed list in `boards/text.ts`); anything else keeps no company and is
   saved as a draft. Since NS-363 an HN
   first line with no `|` is split by spaced dashes (never ` / `), refusing lines that read as a
-  sentence. No model reads it. The text rules HN and
+  sentence. Since NS-410 an HN line with no `|` also splits on a spaced `•` or `·`, under the dash
+  line's rules, and a first field "Role at Company" or "Company is hiring [a|an] Role" (also "is
+  looking for", "seeks") is read when exactly one form fits, the company reads as a name
+  (`nameLike`: no comma, team, determiner or lowercase word but `&`, `and`, `of`) and isn't a role,
+  mode, place or hiring talk, and the title isn't prose (`TITLE_PROSE`), hiring talk or a slash
+  list (`leadForm`, `hn.ts`). A feed title also reads "Role @ Company" with the later forms'
+  company rules and `nameLike`, and "is looking for" and "seeks", whose company must read as a name
+  too ("is hiring" keeps NS-363's rules; `splitAt`, `HIRING`, `text.ts`). No model reads it. The text rules HN and
   feeds share are in `boards/text.ts`. Behind `source:feed`. Since NS-374 item 32 the worker's board poll reads such
   drafts again before scoring (`completeDrafts`, `packages/sources`, `drafts.ts`; only with a
   Claude key, `draftExtractStep` in `wiring.ts`): up to `DRAFTS_PER_PASS` (5) drafts with a
@@ -2227,10 +2282,13 @@ Exists now:
   - a setting by `answerFactual` and NS-277's `knownWording`, all moved to `packages/domain`;
   - a banked answer by `labelReuse`.
 
-  For a Greenhouse package (slice 1), every field must be a verified claim of an answer Paul banked
-  himself, or his own answer for this application. It drops the APPLY-003 floor and "factual
+  For a Greenhouse package, every field must be one of these: a verified claim of an answer Paul
+  banked himself, his own answer for this application, or (NS-416) the value the Gate itself reads
+  from his settings for the stored label. That reading is `answerFactual` with `knownWording`, never
+  a disguised label, and exactly the choice assembly gives. It drops the APPLY-003 floor and "factual
   settings count as new" for this rule only. It is on unless Paul pauses `agent:profile-send`
-  (Status offers it from the start).
+  (Status offers it from the start; since NS-416 so does "Send applications for me",
+  `ProfileSwitch`, which flips the same switch).
   - The decision names no policy set (`approval_decision_policy_fields` allows that for this rule
     name only).
   - The deferred `approval_policy_profile_check` (migration 0155) re-checks the stored facts and
@@ -2243,6 +2301,14 @@ Exists now:
     or Oracle part (`VerifiedApproval.ruleName`). A saved rule can't take this rule's name
     (`parsePolicySet`).
   - Its feed line is "Approved automatically: every answer came from your profile".
+  - Since NS-416 Activity's "Going out by themselves" (`app/auto-approved.tsx`) lists what any rule
+    approved still inside its undo window: `readUndoableAutoApprovals` (`packages/db`,
+    `auto-approved-read.ts`, read-only), served by the API's `GET /approvals/auto-approved` (session
+    only; the job's names through `postingText`, `byProfileRule` instead of a rule's name).
+    Undo is the Queue's own `POST /approvals/undo`.
+  - An Oracle package still waits. To approve's tick list has "Add them and approve"
+    (`TICK_AND_APPROVE_BUTTON`): one press ticks the values and then approves the edited request as
+    Paul, through the Queue's own decide.
   Since NS-408 (ADR-0053, Proposed; the same words of Paul's) prep plans, follow-up nudges and a
   new kind, `recruiter_reply`, are approved by default too: each fixed-text kind has a built-in
   rule with no policy set (`BUILT_IN_KIND_RULES`, `evaluateBuiltInKind`, `packages/domain`):
@@ -2631,7 +2697,8 @@ Exists now:
   application never moved). With no apply URL from the caller (the stale-claim sweep's
   `outcome_unknown`), `openHandoff` reads it from the package the submission's own decision
   approved (`storedApplyUrl`). The card's Pre-fill and "check before you send it again" rules are
-  unchanged: Pre-fill only on a known site where the form can't have gone out.
+  unchanged: Pre-fill only where the form can't have gone out (since NS-411 on a general filler
+  site too, never at an account step).
   Since slice 2 every handoff reason is pushed, not only the challenges: `PUSH_HANDOFF_REASONS`
   (`packages/domain`, the challenges plus `PUSH_ENDINGS`, held equal to `HANDOFF_REASONS` by a
   test) in the feed's own words, ending "check before you send it again" for the three stops where
@@ -2679,6 +2746,29 @@ Exists now:
   file fields) against the gateway's adapters, `fillForm` sets values through the prototype's
   setter (a safety net for a shadowed `value`; the isolated world already reaches the native one), and a thrown `handoff.prefilled` write puts its
   class name on the span (`northstar.prefill.record_error`, `errorClassOf`), never its message.
+  Since NS-411 (ADR-0051, Proposed) a general filler handoff can be pre-filled too:
+  - **The read.** `readHandoffFill` (`packages/db`) makes `readHandoffPackage`'s checks for a
+    `generic_application_package` too, and answers the first-page values Paul approved by their
+    page labels. Only text boxes, text areas, lists and radio groups; never a file, checkbox group,
+    combobox or later-page value.
+  - **Where.** `fillAt`: the apply host, plus the posting's path on Ashby's shared host
+    (`handoffFillTarget`).
+  - **The API.** `POST /handoffs/package` answers that as `fill: "by_label"`, after
+    `handoff.prefilled` with ats `generic`.
+  - **The extension.** It fills only a tab on exactly that host and path (`labelFillTarget`),
+    through ADR-0048's `fillByLabel`.
+  - **The card.** "Finish it yourself" offers Pre-fill on such a card, never at an account step.
+
+  Each card also names its kind of stop with one next step (`kind`, `lead` in
+  `apps/web/src/handoffs.ts`). The kinds are:
+  - questions Northstar has no answer for;
+  - a code or link sent by email;
+  - a sign-in or account;
+  - a check that you're a person;
+  - the page changed or couldn't be read;
+  - it may have been sent.
+
+  An account step's `verify_email` now hands off as `mfa`.
 - Web push (NS-193, ADR-0032, Proposed), slice 1: the sender in `packages/gateways/src/push/`, on
   `node:crypto` with no library. `encryptPayload` (RFC 8291 `aes128gcm`, one record, checked byte
   for byte against the RFC's Appendix A) and `vapidAuthorization` (RFC 8292 ES256, `aud` the
@@ -3327,6 +3417,29 @@ Exists now:
   catcher keeps the code or link, a picked link still passes `checkLink`, and a refusal, held-back
   call or error is the same `ambiguous_content` handoff as before. Nothing about the code is
   stored or logged (only the route and its cost reach `llm_spend`).
+- The stored Google write grant (NS-415, #982, ADR-0052, Proposed; Paul's "Yes" of 2026-12-10),
+  slice 1: storage and the gateway. It is the read grant's twin and never mixed with it:
+  - **Storage.** `google_write_grant` and append-only `google_write_grant_event` (`packages/db`,
+    `google-write-grant-schema.ts`, `google-write-grant-write.ts`, migration 0157: insert and delete
+    only, feed lines `google.write_*`, the row id only).
+  - **Scopes.** Exactly `gmail.compose` and `calendar.app.created` (`GOOGLE_WRITE_SCOPES`).
+  - **Seal and client.** Its own seal domain (`northstar-google-write-grant:v1`) and its own OAuth
+    client (`GOOGLE_WRITES_OAUTH_CLIENT_*`, wired with the connect slice).
+  - **The gateway.** `src/google/writes.ts`: `googleWriteConsentUrl`, `finishGoogleWriteConnect`,
+    `googleWriteAccess` behind the new `google_writes` kill switch and the `google` breaker, and
+    `revokeGoogleWriteGrant`.
+  - **The writers' tokens.** The access token is unwrapped only by `storedComposeAccess`
+    (`src/mail/stored.ts`) and `storedCalendarAccess` (`src/calendar/stored.ts`), straight into
+    `GmailComposeAccess` and `CalendarWriteAccess`, so `writeReplyDraft` and `writePrepPlan` keep
+    every check and no caller holds a raw token.
+  - **Boundaries.** The boundary test keeps the opening, the table and the raw token to those
+    files, and the read path (`src/google/reads.ts`, `connect.ts`, the worker's read loop) from
+    naming any of it.
+  - **The switch pattern.** Migration 0157 also adds `google_writes`, `gmail_drafts` and
+    `calendar_writes` to the kill switches' pattern and CHECK. The last two were named in code but
+    refused, so `funnel drafts` couldn't ask its switch.
+  - **Still to come.** The Settings card (connect and disconnect, slice 2) and the worker's draft
+    and prep-write loops (slice 3).
 - Feature settings in the app (NS-319, ADR-0035, Proposed), slice 1: Paul's non-secret on/off
   settings and their numbers are stored in the database and win over the settings file's values,
   which stay the starting settings; secrets stay in the environment. The catalog is
@@ -3655,6 +3768,16 @@ Exists now:
   nothing is tailored or sent to a model for it; once that application closes, the job can be
   queued again. A pass also queues only the freshest of several new jobs at one company
   (`readQueuePass`), and the pass's `QueueResult.sameCompany` counts every job held back.
+  Since NS-409 (#980) it also leaves out a job a stored duplicate suggestion (NS-129) pairs with a job
+  Paul already applied to (`readDuplicatesOfApplied`, `packages/db`, `duplicate-hold-read.ts`,
+  read-only: pairs he didn't mark "Not the same job", the other job's application not rejected
+  or withdrawn, `CLOSED_FOR_DUPLICATES`, the terminal statuses), and queues only the freshest of a pair in one pass
+  (`readDuplicatePairs`); `QueueResult.duplicate` counts both. The shingle rule needs no copy here:
+  `findDuplicate` merges such postings into one job at ingest. `GET /jobs` and `GET /jobs/detail`
+  answer `duplicateOf` (the applied job's title and company through `postingText`, and its
+  application), and Jobs and the job page say "Looks like the same role as … which you already
+  applied to." with a link to it (`duplicateLine`, `apps/web/src/jobs.ts`). "Prepare an
+  application" still queues it; nothing is merged.
   Since NS-380 it also leaves out a job no application package can be built for, so it never
   uses a day's slot and then stops for good: `preparableKind` (`packages/domain`, `preparable.ts`)
   names `greenhouse` (a Greenhouse source with a posting id) or `generic` (no source has an ATS and
@@ -3962,6 +4085,18 @@ Exists now:
   that application is open and queued once it closes), Paul's `queue_daily_cap` across passes and
   UTC days, and `APPLY_DAILY_CAP` (a second approved application waits `DailyCapReached` with no
   browser opened until a day after the first claim, then goes).
+  Since NS-418 (#995) also `src/hands-off-e2e.test.ts`: Paul's hands-off flow in the real
+  Chromium over the same harness, with no step of his. A board's job whose form asks only for his
+  stored details is found, scored, queued and filed. The built-in "Your profile only" rule
+  approves it at filing, and after the undo window it is sent once. "Application sent" is pushed.
+  The worker's Google reads pass then runs the inbox steps over a confirmation email from the
+  company's saved domain, the application moves to `confirmed` by itself, and that is pushed too.
+  A second case sends a form asking the sponsorship question, which his stored setting answers
+  (NS-416), with no tap either. A third case stops a package at a narrative question, files the drafted answer, and Paul's one
+  approve sends it: the next run banks it and the built-in rule approves the package that reuses
+  it. Only the ATS, Temporal, Gmail's REST answers and the push service are fakes, with a stand-in
+  for the model's drafting call. The harness's form choice is `FormQuestions` (`loop-harness.ts`,
+  also the stub page's `questions`), and `loop` takes an optional answer-draft step.
   Since NS-294 also the board poll: `boardPollWorkflow` (`src/workflows/board-poll.ts`, on
   `pipeline`, a pass a minute like `jobs run`, continuing as new after 100 passes) runs
   `pollBoards` (`src/activities/board-poll.ts`, ports bound by `boardPollPorts` in `wiring.ts`):
