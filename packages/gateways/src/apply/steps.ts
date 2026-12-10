@@ -70,6 +70,23 @@ export async function withdrawChanged(
 }
 
 export class StepTimeout extends Error {}
+
+// The press couldn't be recorded (NS-389): nothing is pressed, and the run hands off as a driver
+// error before the click.
+export class PressNotRecorded extends Error {}
+
+// Records that this claim presses submit, before the click (NS-389), so the press counts toward
+// the daily cap and the gap whatever happens next. A refusal or a throw stops the press.
+export function pressRecorder(
+  ports: Pick<ApplyPorts, "recordSubmitPressed">,
+  candidateId: Parameters<ApplyPorts["recordSubmitPressed"]>[0],
+  submissionId: string,
+): () => Promise<void> {
+  return async () => {
+    const pressed = await ports.recordSubmitPressed(candidateId, submissionId);
+    if (!pressed.ok) throw new PressNotRecorded(pressed.error.kind);
+  };
+}
 export const OK: CallOutcome = { ok: true };
 
 // Rejects when the step takes longer than ms; the timer never outlives the step.

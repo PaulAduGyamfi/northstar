@@ -117,9 +117,10 @@ export async function main(env: Record<string, string | undefined>): Promise<voi
           queues: workers.map((w) => w.options.taskQueue),
           // Whether a Chromium is named; whether the pool runs follows the setting (logged above).
           applyBrowserReady: browserActivities !== null,
-          // The settings file's value only: Paul's setting in the app wins on each pass (NS-319).
-          jobPipelineEnv: config.jobPipeline.on,
-          boardPollEnv: config.featureEnv.board_poll === "on",
+          // The settings file's value only (unset is on since NS-398): Paul's setting in the app
+          // wins on each pass (NS-319).
+          jobPipelineEnv: config.featureEnv.job_pipeline !== "off",
+          boardPollEnv: config.featureEnv.board_poll !== "off",
         }),
       );
       // A bad ALERT_* default no longer stops the worker (NS-351): the poll runs without alerts.

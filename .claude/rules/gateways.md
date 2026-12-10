@@ -256,7 +256,11 @@ For every gateway (the Apply Gateway now, the others when they land):
   `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121), on
   `unmapped_required` (NS-361), passing the missing fields' names only, never a value, and since
   NS-383 on every other stop after the browser was reached (never `status_conflict`).
-- Human pacing: one submission at a time per ATS domain, with daily caps.
+- Human pacing: one submission at a time per ATS domain, with daily caps. Since NS-389 both
+  drive paths call `recordSubmitPressed` (through `pressRecorder`) right before `fillAndSubmit`:
+  only a press uses a daily slot and the gap. `submitGeneric` also records one before the account
+  steps, which press on the employer's site. Never click before it is recorded, and a refused or
+  failed record presses nothing (`driver_error`; before account steps, an `account` handoff).
 - A submission that stops after its browser opened keeps what the browser saw (NS-358):
   `drive` and `driveGeneric` record each step's fixed code (`traceRecorder`) and take the last
   page's screenshot before the browser closes (`lastScreenshot`, 10 s, a PNG within 5 MiB or
@@ -301,11 +305,20 @@ For every gateway (the Apply Gateway now, the others when they land):
   checked by `checkOracleView`: only the views and block kinds its recording shows, anything else
   refused, the honeypot never a field. A combobox row is picked only by `oracleChooseRow`'s exact
   match in the list its `aria-controls` names. Change its shapes only with a new recording.
+  Signing in there (slice 3b) goes only through `runOracleSignIn` and `createOracleSite`: the
+  terms notice kept by `recordConsent` before its box is ticked, never the notice's own "Agree",
+  the verification window opened before Next (which sends the email), only a code typed, never a
+  link opened, and never the email, notice or code in an outcome, span or error.
   On `jobs.ashbyhq.com` the general driver fills that page (slice 2b) only through the reader's
   locators, page-wide with exactly one match, `ashbyChoose` and `ashbyValueOf`
   (`browser/ashby-fill.ts`: inside the application container only). It presses a Yes/No button
-  only when it isn't pressed yet and reads `aria-pressed` back, never types into the location box,
-  and presses only Ashby's one submit button. That host also needs `adapter:ashby` on
+  only when it isn't pressed yet and reads `aria-pressed` back, and presses only Ashby's one
+  submit button. The location box (NS-401) takes only the approved `current_location` text: type
+  it, then press with a real pointer the one suggestion in the list its `aria-controls` names
+  whose shown words equal it (spacing and case aside, `ashbyPickPlace`), require the box to keep
+  it with the list closed (`ashbyPlaceSettled`: typed words alone never pass), and read the box
+  back before submit. Never match
+  by containment, take the highlighted row, press Enter or pick a suggestion by place. That host also needs `adapter:ashby` on
   (`genericExtraSwitches`). Never fill the survey or the autofill uploader.
   Its browser driver (slice 7b) is `createGenericDriver` (`browser/generic-browser.ts`):
   - **Ports:** its `AddressChecks` are required ports, never optional. They check the apply

@@ -74,6 +74,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   still timed out. Never move that start back into a hook. Other packages' tests keep a fresh
   database per call.
 - Application status changes go through `transitionApplication` only, so each one writes its event.
+  Since NS-393 slice 2 its one `queued` → `submitted` move is Paul's "I applied" on a site he
+  applies to himself: by `user`, reason code `applied_by_hand`, `submittedVia: "handoff"`, and
+  only while the application's newest status move or package stop is `apply_by_hand`, checked in
+  the move's own transaction (`stoppedForHand`). Its one caller is `markAppliedByHand`
+  (`by-hand-write.ts`); never let anything else skip the Gate this way.
   A move to `submitted` must pass `submittedVia` (INB-007, NS-188); new applications are created
   only through `createApplication`, which records `startedBy`. Origin lives in those events:
   email matching never writes either.
@@ -367,6 +372,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   row's application within its candidate; `claimSubmission` takes its cap and gap only as `ApplyLimits`
   (`apply-config.ts`). Its events carry ids, the ATS and reason codes, never field values, URLs
   or HTML.
+  Since NS-389 (migration 0143) `apply_submission_press` is one row per submission that pressed
+  submit or may have, append-only (a trigger), the claim the candidate's own (a composite foreign
+  key), written only through `recordSubmitPressed` while the claim is `in_progress`. The
+  migration backfilled one for every earlier submission (doubt counts). The cap and gap count a
+  row only when it is in progress, pressed, submitted or `outcome_unknown` (`countsForPacing`);
+  `AtsBusy`, requisition dedupe and the idempotency key still see every row. Never count a stop
+  that has no press row, and never let a press be cleared.
   Since NS-316 slice 6 (migration 0127) `ats` may also be `generic` (`SUBMISSION_ATS`): a generic
   claim's requisition is `generic:<jobId>:<host><path>`, the job read from the candidate's own
   application inside the claim, so one job's form goes once and jobs sharing an apply page stay

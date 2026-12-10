@@ -139,18 +139,22 @@ export async function gatherFacts(ports: CheckPorts): Promise<CheckFacts> {
           ? false
           : boardPollOn(db?.reach === "ok" ? db.features : {}, config.featureEnv),
       boardPollInApp: db?.reach === "ok" && typeof db.features.board_poll === "string",
+      // Whether the settings file names each switch (NS-398: unnamed, it is on by default).
+      boardPollInFile: config?.featureEnv.board_poll !== undefined,
       // Paul's setting in the app wins over the settings file (NS-319, ADR-0035).
       jobPipeline:
         config === null
           ? false
           : jobPipelineSetting(db?.reach === "ok" ? db.features : {}, config.featureEnv).on,
       jobPipelineInApp: db?.reach === "ok" && typeof db.features.job_pipeline === "string",
+      jobPipelineInFile: config?.featureEnv.job_pipeline !== undefined,
       // The same since NS-319 slice 2 for sending: the app's setting wins.
       applyBrowser:
         config === null
           ? false
           : applyBrowserOn(db?.reach === "ok" ? db.features : {}, config.featureEnv),
       applyBrowserInApp: db?.reach === "ok" && typeof db.features.apply_browser === "string",
+      applyBrowserInFile: config?.featureEnv.apply_browser !== undefined,
       // Whether WORKER_CHROMIUM_PATH names a browser (never the path itself).
       chromiumNamed: config !== null && config.chromiumPath !== null,
       // Whether that file exists and may be run (NS-378); null when no path is named.
@@ -166,6 +170,7 @@ export async function gatherFacts(ports: CheckPorts): Promise<CheckFacts> {
           ? false
           : answerDraftsOn(db?.reach === "ok" ? db.features : {}, config.featureEnv),
       answerDraftsInApp: db?.reach === "ok" && typeof db.features.answer_drafts === "string",
+      answerDraftsInFile: config?.featureEnv.answer_drafts !== undefined,
       // Whether a real Claude key is set (never the key).
       claudeKeyNamed: config !== null && config.draftingLlm !== null,
       googleReadsSetUp: config !== null && config.googleReads !== null,

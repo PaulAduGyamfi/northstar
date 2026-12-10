@@ -32,7 +32,10 @@ export type IllegalTransition = {
 const ALLOWED_MOVES: Readonly<Record<ApplicationStatus, readonly ApplicationStatus[]>> = {
   discovered: ["scored", "withdrawn"],
   scored: ["queued", "withdrawn"],
-  queued: ["package_ready", "withdrawn"],
+  // Straight to submitted only when Paul applied on a site he applies to himself (NS-393: Google
+  // careers, Deloitte), which Northstar never opens: packages/db allows it by `user` with reason
+  // code `applied_by_hand`, while the application's newest stop is `apply_by_hand`.
+  queued: ["package_ready", "withdrawn", "submitted"],
   package_ready: ["awaiting_approval", "withdrawn"],
   // Back to queued: the approval was rejected and the package gets re-tailored.
   awaiting_approval: ["submitting", "queued", "withdrawn"],

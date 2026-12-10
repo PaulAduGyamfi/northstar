@@ -156,6 +156,7 @@ function Question({
       disabled={busy}
     >
       <h3 id={id("question")}>{info.question}</h3>
+      {info.hint ? <p className="muted">{info.hint}</p> : null}
       {info.keyedBy ? (
         stored.length === 0 ? (
           <p className="muted">None saved yet.</p>

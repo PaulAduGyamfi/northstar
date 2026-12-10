@@ -521,11 +521,14 @@ describe("the beta loop end to end (NS-332)", () => {
       const decisionId = (approval?.args[0] as { decisionId: string } | undefined)?.decisionId;
 
       // Sending turned on in the app (NS-319 slice 2): the browser pool main.ts runs follows the
-      // stored `apply_browser`, off until then. Its Worker is a stand-in that only records it ran.
+      // stored `apply_browser`. It is on by default since NS-398, so here the settings file starts
+      // it off (WORKER_APPLY_BROWSER=off), to show the pool starts only once Paul turns it on in
+      // the app. Its Worker is a stand-in that only records it ran.
       const poolStates: string[] = [];
       let checkAgain: () => void = () => {};
       const pool = browserPool({
-        setting: async () => applyBrowserOn(await readFeatureSettings(db, candidateId), {}),
+        setting: async () =>
+          applyBrowserOn(await readFeatureSettings(db, candidateId), { apply_browser: "off" }),
         create: async () => {
           let stop: () => void = () => {};
           const done = new Promise<void>((resolve) => {

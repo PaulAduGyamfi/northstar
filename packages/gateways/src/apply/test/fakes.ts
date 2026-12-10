@@ -54,6 +54,8 @@ export type FakeWorld = {
   // Each needs_human's stage, in order (NS-322 slice 3d-2c).
   stages: string[];
   browserOrder: ("screenshot" | "close")[];
+  // Each press the gateway recorded (NS-389), with how many clicks the drivers had made by then.
+  presses: { submissionId: string; submitsBefore: number }[];
 };
 
 export function fakeWorld(script: {
@@ -80,7 +82,10 @@ export function fakeWorld(script: {
   screenshot?: () => Promise<Uint8Array | null>;
   // How the diagnostic store behaves: keeps it (the default), throws, or isn't bound at all.
   diagnosticStore?: "keep" | "throw" | "refuse" | "unbound";
+  // How the press store behaves (NS-389): records it (the default), throws, or refuses.
+  pressStore?: "keep" | "throw" | "refuse";
 }): FakeWorld {
+  const presses: FakeWorld["presses"] = [];
   const diagnostics: FakeWorld["diagnostics"] = [];
   const stages: string[] = [];
   const browserOrder: FakeWorld["browserOrder"] = [];
@@ -265,6 +270,14 @@ export function fakeWorld(script: {
       // The gateway only reads ok/error from a transition.
       return ok({ replayed: false } as never);
     },
+    recordSubmitPressed: async (_c, submissionId) => {
+      if (script.pressStore === "throw") throw new TypeError("store down");
+      if (script.pressStore === "refuse") {
+        return { ok: false as const, error: { kind: "NotInProgress" as const } };
+      }
+      presses.push({ submissionId, submitsBefore: driverCalls.submit });
+      return { ok: true as const, value: { replayed: false } };
+    },
     isPostingClosed: async () => script.postingClosed ?? false,
     readFile: async (hash) => files.get(hash) ?? null,
     openDriver: () => driver,
@@ -315,6 +328,7 @@ export function fakeWorld(script: {
     diagnostics,
     stages,
     browserOrder,
+    presses,
     approveGeneric: (pkg) => {
       const id = randomUUID();
       approvals.set(id, {
