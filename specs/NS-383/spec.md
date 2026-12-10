@@ -29,10 +29,31 @@ for good, and Paul can't mark it sent.
    stop. Filling a form that may already have been sent invites a second application. That stays
    as it is, and tests pin it.
 
-## Slice 2 (later)
+## Slice 2 (no migration)
 
-Push for the new reasons. `PUSH_CHALLENGES`, the service worker's words and the notifier stay
-challenge-only for now, since widening them touches the push payload's parity test.
+Push for every reason a handoff opens for, not only the challenges (#804 item 4).
+
+1. `packages/domain` (`push-payload.ts`): `PUSH_ENDINGS` (`unmapped_required`, `form_changed`,
+   `no_confirmation`, `driver_error`, `outcome_unknown`) and `PUSH_HANDOFF_REASONS` (the
+   challenges and those). `HandoffPush.reason` takes any of them, still a fixed code, and
+   `status_conflict` is still refused.
+2. Their words are the feed line's (`handoff.opened`, `STOP_WORDS`), so the push and its feed line
+   read the same: "The company's job site stopped at a form Northstar can't fill in safely by
+   itself. Open Northstar to finish it." The three stops where the form may already have gone out
+   (`no_confirmation`, `driver_error`, `outcome_unknown`, `MAY_HAVE_GONE_REASONS` in
+   `packages/db`) end "Open Northstar and check before you send it again." instead. The service
+   worker keeps a copy, held equal by the parity test. A service worker from before this change
+   shows its generic line for a new reason, never the push's text.
+3. `packages/db` (`readHandoffsToNotify`): lists a handoff for any of `HANDOFF_REASONS`, but one
+   for an ending only when it opened in the last 24 hours by the Gate's clock
+   (`ENDING_PUSH_WINDOW_HOURS`). The NS-383 handoffs already open when this ships are never
+   pushed: Paul has seen them on the card, and a backlog would arrive at once. A challenge has no
+   window, as before.
+4. `apps/worker` (`notify.ts`): pushes any `PUSH_HANDOFF_REASONS` reason. Claim, at most once,
+   switch, breaker and stale-claim rules are unchanged (`apply_handoff:<id>:notify`).
+
+Not changed: `status_conflict` opens no handoff and has no push. The approve and see actions stay
+application-package only. Nothing about a stop's form, URL or fields goes in a push.
 
 ## Rules that apply
 
@@ -44,4 +65,5 @@ challenge-only for now, since widening them touches the push payload's parity te
 
 Each of the four endings opens one handoff with the stored apply URL, including a sweep's
 `outcome_unknown`. `status_conflict` opens none. The web card's Pre-fill and check-first rules are
-pinned by tests. `checks` is green.
+pinned by tests. Slice 2: each of the five endings opens a handoff that is pushed once, within
+24 hours of opening, in the feed's words. `checks` is green.
