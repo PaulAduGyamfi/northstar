@@ -1,15 +1,20 @@
 import { randomUUID } from "node:crypto";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   type Db,
   markGoogleGrantBroken,
   saveGoogleGrant,
   schema,
   setKillSwitch,
+  setProfileSetting,
+  subscribePush,
 } from "@northstar/db";
 import { createTestDb } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readDatabaseFacts } from "./run.js";
+import { browserRuns, readDatabaseFacts } from "./run.js";
 
 // The setup check's database reads (NS-295) on PGlite with every migration applied: what it finds
 // on an empty database and a set-up one, and that it writes nothing.
@@ -42,6 +47,8 @@ describe("readDatabaseFacts (NS-295)", () => {
         resume: false,
         contact: false,
         settings: 0,
+        requiredAnswers: false,
+        pushSubscribed: false,
         preferences: false,
         watches: 0,
         google: "not_connected",
@@ -105,5 +112,62 @@ describe("readDatabaseFacts (NS-295)", () => {
       connected.reach === "ok" && connected.profile.google,
       broken.reach === "ok" && broken.profile.google,
     ]).toEqual(["connected", "broken"]);
+  });
+
+  it("counts the two answers every form asks and a browser that gets notifications (NS-378)", async () => {
+    const [c] = await db
+      .insert(schema.candidate)
+      .values({ displayName: "Test Candidate" })
+      .returning();
+    if (!c) throw new Error("no candidate");
+    const candidateId = CandidateId.parse(c.id);
+    await setProfileSetting(db, { candidateId, field: "needs_sponsorship", value: "no" });
+    const one = await readDatabaseFacts(db);
+    await setProfileSetting(db, {
+      candidateId,
+      field: "work_authorization",
+      qualifier: "United States",
+      value: "yes",
+    });
+    await subscribePush(db, candidateId, {
+      endpoint: "https://fcm.googleapis.com/fcm/send/device-1",
+      p256dh: `B${"A".repeat(86)}`,
+      auth: "A".repeat(22),
+    });
+    const both = await readDatabaseFacts(db);
+    const pick = (f: typeof one) =>
+      f.reach === "ok" ? [f.profile.requiredAnswers, f.profile.pushSubscribed] : null;
+    expect([pick(one), pick(both)]).toEqual([
+      [false, false],
+      [true, true],
+    ]);
+  });
+});
+
+describe("browserRuns (NS-378)", () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "northstar-browser-"));
+  });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("says a file this user may run runs", async () => {
+    const file = join(dir, "chrome");
+    await writeFile(file, "");
+    await chmod(file, 0o755);
+    expect(await browserRuns(file)).toBe(true);
+  });
+
+  it("refuses a file that is missing, a folder, and a file that may not be run", async () => {
+    const plain = join(dir, "plain");
+    await writeFile(plain, "");
+    await chmod(plain, 0o644);
+    expect([
+      await browserRuns(join(dir, "missing")),
+      await browserRuns(dir),
+      await browserRuns(plain),
+    ]).toEqual([false, false, false]);
   });
 });

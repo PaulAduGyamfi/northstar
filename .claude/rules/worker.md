@@ -132,6 +132,13 @@ with a real OpenAI key (`config.embedding`) runs job embeddings last (`embedForP
 setting read each pass, nothing sent unless it is on with a threshold, one client per candidate
 behind the switch, breaker and spend cap, and a throw logged by class, never a failed poll. `ensureLoops`
 (`src/client.ts`) starts every long-running workflow by its setting; a new one goes there.
+Since NS-382 the daily discovery loop (`src/workflows/discovery-seed.ts`,
+`src/activities/discovery-seed.ts`) runs `seedBoards`, `jobs discover`'s own function, once a day
+on `pipeline`, always started by `ensureLoops`: each pass reads Paul's `discovery_seed`
+(`discoverySeedOn`: stored, else `DISCOVERY_SEED`, else on, Paul's choice on #794), and the
+`source:discovery` switch, each ATS's switch, the found boards' breakers and the shared daily cap
+stay `seedBoards`' own. Counts and a status code only cross Temporal; a pass failing its 3
+attempts is one `jobs.discover` letter a run. Never fork `seedBoards`' steps here.
 Since NS-355 slice 2 the prep planning loop (`src/workflows/prep-plan.ts`,
 `src/activities/prep-plan.ts`) runs `funnel prep`'s own `planPrep` hourly over stored busy time:
 it proposes and files plans with the Gate, never reads or writes a calendar, and starts only while
@@ -151,7 +158,11 @@ names only), and every problem's line names the one command that fixes it, in pl
 Northstar doesn't have unless it is still paused; change that list there, never here.
 Since NS-344 it warns, without failing, when `WORKER_CHROMIUM_PATH` names Playwright's headless
 shell (`isHeadlessShell`, `facts.ts`): it reads the path's text only, never runs the file, and
-never prints the path.
+never prints the path. Since NS-378 it also asks whether that file is there and may be run
+(`browserRuns`, `run.ts`: `stat` and `access(X_OK)` only, never running it), and the switches that
+keep every application from going out (finding jobs, preparing, sending), both factual answers and
+notifications (the `PUSH_VAPID_*` pair and a subscribed browser) are each a ○ while missing; answer
+drafts stay optional. Never let the check read as clean while nothing can go out.
 Since NS-320 slice 4 it also says whether Gmail and Calendar are connected (`readGoogleGrantStatus`,
 read apart so a database waiting for its update says "unknown"), never failing on it: reading
 them is optional.
@@ -198,6 +209,9 @@ Rules:
 - Workflow inputs and activity arguments are kept in plain text in Temporal's history: pass ids
   and hashes, never personal data (NS-242). The submission's input is `candidateId`,
   `applicationId` and `packageSha256` only, and its activity loads the package from storage.
+- A task on `apply-browser` never waits silently: the submit call has a start limit (NS-384), and
+  a run whose task no pool picked up ends as `not_started` with one letter. Never let it ask again
+  by itself: Paul may act on the letter (apply himself), and a later send would be a second one.
 - A Temporal reset gives the run a new run id, so an ending already recorded files a second dead
   letter (`endingKey`): a visible duplicate, not handled.
 - The worker connects only to a Temporal on this machine (`TEMPORAL_ADDRESS` is loopback only; no

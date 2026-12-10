@@ -42,7 +42,7 @@ Getting past it would mean making the browser look like something it isn't (a ch
 a stealth plugin, a headed browser faked on a server). ADR-0003 and AGENTS.md ("No evasion")
 forbid that. The general filler's and every driver's browser is the same headless Chromium, so
 slices 2–4 would meet the same refusal on every submission, and nothing here can work as planned.
-Northstar stopped here and asked Paul (NS-494, #832, `needs:paul`).
+Northstar stopped here and asked Paul (NS-396, #832, `needs:paul`).
 
 ## Paul's decision (2026-12-10)
 "Prepare, I click", recorded on #832 and #818. Deloitte is handled like Google careers (NS-393,

@@ -275,7 +275,9 @@ Exists now:
       "Will your spouse require visa sponsorship?" gets nothing;
     - a choice takes the one option equal to the value (NFKC, spacing and case aside, and as the
       Gate compares them; never containment; a disguised or negated option other than "No"
-      never);
+      never); since NS-399 (ADR-0047, amending ADR-0034 item 4) a factual Yes or No that equals no
+      option takes the one option `yesNoOption` picks, and the Gate's `resolves` accepts only that
+      pick at that index (a later-page value stays equal-only);
     - a setting whose rendered answer the Gate wouldn't accept ("onsite" as "On-site") is left
       out;
     - a value over `maxLength` stops, never cut.
@@ -722,8 +724,30 @@ Exists now:
     its size and day, `POST /profile/cover-letter/remove` stops using it). `setCoverLetter`
     (`packages/db`, `cover-letter-write.ts`) stores it in `stored_file` and makes it current with a
     `profile.cover_letter_set` event (its SHA-256 and size only; `profile.cover_letter_removed`
-    clears it; the newest of the two wins, `readCoverLetter`). No package uses it yet: slice 2b
-    attaches it to a form that requires a cover letter, once To approve shows it.
+    clears it; the newest of the two wins, `readCoverLetter`).
+  - Since slice 2b-1 the Gate and To approve are ready for it:
+    `readPackageInputs` gives `coverLetterSha256` (Paul's current letter), and
+    `requestPackageApproval` refuses a package whose `coverLetter` isn't exactly it
+    (`package.coverLetter`); a letter is never reuse, so it counts `new`. `packagesWithCoverLetter`
+    and `readPackageCoverLetter` (`packages/db`, `package-cover-letter-read.ts`, read-only) say which
+    waiting packages send one and give its stored PDF. `GET /approvals` marks such an item
+    `coverLetter` (a failed read fails the queue), `GET /approvals/cover-letter` (session only,
+    `apps/api/src/package-cover-letter.ts`) answers the PDF as base64, and `POST /approvals/approve`
+    sends one to To approve (`approve_in_queue`), since the notification's page doesn't show it.
+    The flag is `current`, or `changed` once Paul removed or replaced the letter while it waited:
+    `POST /approvals/decide` never approves that one (`letter_changed`; he turns it down and
+    prepares it again) nor any package with a letter in a batch (`approve_alone_letter`). The Gate
+    checks a package inside its filing transaction and names only a letter whose file is stored.
+    The card says the letter goes exactly as added, with any details saved inside the file, and
+    "Show the cover letter" shows it from a `blob:` URL typed `application/pdf`
+    (`app/approvals/cover-letter-preview.tsx`, words in `src/cover-letter-preview.ts`).
+  - Since slice 2b-2 `preparePackage` (`packages/pipeline`) attaches it (`letterFor`) to a
+    Greenhouse form that requires a cover letter and has its `cover_letter` upload
+    (`coverLetterUpload`, `form.ts`), as `<First>-<Last>-cover-letter.pdf`
+    (`coverLetterFileName`, `packages/domain`); an optional cover letter field stays empty, and
+    with no letter stored, or only a paste-in box, the form still stops for Paul (`cover_letter`).
+    Adding a letter clears that stop on the starter's next run. The general filler's
+    forms don't take it yet. The Settings page says it goes only where a form asks for one.
 - Reply drafts (NS-166, RPL-001) in `packages/profile/src/reply/`:
   - `replyNeed` (`packages/domain`) decides from the mail's kind whether it gets a reply:
     recruiter, assessment and follow-up mail does; interview and scheduling mail gets one with no
@@ -1553,6 +1577,20 @@ Exists now:
   "…in a public web index…"). A board that is gone or answers in an unknown shape is the ATS
   answering (`atsAnswered`, `boards/types.ts`) and never counts against a breaker; boards of a
   paused ATS are skipped and counted. Nothing read during a check is saved; it prints counts only.
+  Since NS-382 (#803, Paul on #794) the worker runs it too, once a day: `discoverySeedWorkflow`
+  (`apps/worker/src/workflows/discovery-seed.ts`, on `pipeline`, continuing as new after 100
+  passes, always started by `ensureLoops`) runs `seedFromIndex` (`src/activities/discovery-seed.ts`,
+  ports `discoverySeedPorts` in `wiring.ts`, the same `seedBoards` binding as `jobs discover`).
+  Each pass reads the new feature setting `discovery_seed` ("Find new companies through a public
+  web index", `discoverySeedOn`): Paul's stored value, else `DISCOVERY_SEED`, else **on**, the one
+  switch on by default; off, the pass reads nothing, and a paused `source:discovery` is an `off`
+  pass on Status. It answers counts and a status code only, heartbeats, runs one pass at a time
+  per candidate, and a pass failing its 3 attempts is a `jobs.discover` dead letter (one per run).
+  `seedBoards` now asks `source:discovery` and its caller's optional `stillOn` (the worker binds
+  Paul's setting) before each board, so a pause stops a run under way (`pausedMidRun`, the rest
+  left for a later run). A `DISCOVERY_SEED` other than `on` or `off` stops the worker at start,
+  since a typo would otherwise read as on.
+  Migration 0142 adds the key to `feature_setting` and the loop to `worker_loop_pass`.
   Since slice 3 `pollDue` reads Paul's due boards first, then at most `FOUND_POLLS_PER_PASS` (5; a pass a
   minute, so at most 300 an hour)
   found ones (`deferred` counts the rest), and a found board saves only postings `matchesPaul`
@@ -2739,7 +2777,15 @@ Exists now:
   code's own match of the label left it new and the pick is one of `confirmCandidates(label)`;
   every other entry is ignored and code matches the label itself. Each bank source carries
   `confirmedBy`, and a model's pick always counts as `new` for the Gate, never `bank_exact` or
-  `bank_high_confidence`. The negation check runs on the normalized label (curly quotes, NFKC):
+  `bank_high_confidence`.
+  Since NS-388 a factual Yes or No that equals no choice fills the one choice starting with that
+  word (`yesNoOption`, `packages/domain`: the whole word, then the end or `,` `.` `:` `–` `—`, or `-`
+  with a space after it;
+  two such choices (a full-width twin counts), a disguised one, or one whose words after the mark
+  are negated or qualify it (`but`, `unless`, `pending`, `sponsorship`, a second Yes or No…)
+  refuse; never a banked answer).
+  It still counts as `new`. Since NS-399 (ADR-0047) the general filler uses the same rule.
+  The negation check runs on the normalized label (curly quotes, NFKC):
   since NS-244 one `isNegatedQuestion` (in `packages/domain` since NS-249, re-exported by `packages/profile`) serves the matcher, `confirmQuestion`
   and assembly.
   `filePackage` files the package with the Gate (`requestApproval`, actor `system`, key
@@ -2895,7 +2941,11 @@ Exists now:
   `activity_failed` from plain `endingLetter`, the Gate's reasons allowlisted; keyed per run,
   `application:<id>:submit:<runId>`), whose
   `dead_letter.recorded` event is its feed line; the failure is still rethrown. Submitted,
-  needs-human and withdrawn endings are already visible and record nothing. Since NS-242 the workflow carries ids only
+  needs-human and withdrawn endings are already visible and record nothing. Since NS-384 (slice 1)
+  the submit call has a one-hour start limit (behind `patched("ns-384-start-limit")`): when no
+  browser pool picks it up (sending off), the run ends as `not_started` with one
+  `not_started_sending_off` letter. It never sends later by itself, so Paul's choice on the letter
+  holds; the approval stays live for a restart (NS-385). Since NS-242 the workflow carries ids only
   (`candidateId`, `applicationId`, `packageSha256`; `inputProblem` refuses any other key, so the
   package never enters Temporal's history), and the activity loads the package with
   `readDecisionPackage` (`packages/db`: the package behind the decision's request, refused as
@@ -3069,7 +3119,16 @@ Exists now:
   copy is held equal by `unbuilt-switches-parity.test.ts`). Since NS-344 it also says, as a line to
   set up and never a failure, when `WORKER_CHROMIUM_PATH` names Playwright's headless shell
   (`isHeadlessShell`: the path's text only, never run), which the general filler can't use
-  (ADR-0042).
+  (ADR-0042). Since NS-378 it no longer reads as clean while nothing can go out:
+  - Checking for new jobs, preparing and sending off, or sending on with no Chromium named, are
+    each to set up (○).
+  - So is a `WORKER_CHROMIUM_PATH` whose file isn't there or can't be run (`browserRuns`:
+    `stat`, then `access(X_OK)`; never run, never printed).
+  - So are the factual answers until both `REQUIRED_FACTUAL_FIELDS` are given.
+  - So is notifications, until the `PUSH_VAPID_*` pair is set and a browser gets them.
+  - With the database unread or a worker setting that won't load, one line says the switches and
+    notifications weren't checked; the browser file is still judged. Subscriptions are counted
+    only (`countLivePushSubscriptions`), never read.
   Since NS-295 slice 2 also `pnpm start` and `pnpm stop` (`bin.ts launch|stop` → `src/launch/`):
   `launch` (`run.ts`, plain code over ports) runs the check's settings stage (`check --settings`,
   no database or Temporal, problems only), `docker compose -f docker-compose.yml up -d --wait`,

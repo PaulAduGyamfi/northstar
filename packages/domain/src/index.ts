@@ -94,3 +94,5 @@ export * from "./tenant-account.js";
 export { normalize } from "./text-normalize.js";
 export * from "./unbuilt-switches.js";
 export * from "./worker-loops.js";
+// One rule for a Yes/No answer against a choice starting with that word (NS-388).
+export { yesNoOption } from "./yes-no-option.js";

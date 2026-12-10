@@ -3,6 +3,7 @@ import {
   APPLY_ATS,
   type ApplicationPackage,
   adapterKindOf,
+  coverLetterFileName,
   DETERMINISTIC_ADAPTER_ATS,
   packageSha256,
   packageSubject,
@@ -95,5 +96,14 @@ describe("adapterKindOf", () => {
     expect(
       ["__proto__", "constructor", "toString", "Greenhouse", " lever"].map(adapterKindOf),
     ).toEqual(["generic", "generic", "generic", "generic", "generic"]);
+  });
+});
+
+describe("coverLetterFileName (NS-390)", () => {
+  it("names Paul's cover letter after him, by the resume's rule", () => {
+    expect([
+      coverLetterFileName({ firstName: "Renée", lastName: "O'Neil" }),
+      coverLetterFileName({ firstName: "", lastName: "Test" }),
+    ]).toEqual(["Renee-O-Neil-cover-letter.pdf", "cover-letter.pdf"]);
   });
 });

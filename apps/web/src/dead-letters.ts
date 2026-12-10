@@ -202,6 +202,16 @@ const KINDS: Record<string, KindWords> = {
       hand_off: `Noted. Northstar still checks again on its next round. If it keeps failing, ${inGuide("turningOn")} shows how to turn off checking job boards.`,
     },
   },
+  // NS-382: a pass of the worker's daily search of a public web index for companies' job lists.
+  // The next day's pass searches again, so resolving only records Paul's choice.
+  "jobs.discover": {
+    what: "Finding new companies through a public web index",
+    next: {
+      retry: "Tomorrow's search looks again on its own.",
+      skip: "Nothing more is done about this search. Tomorrow's still runs.",
+      hand_off: "Noted. To stop it, turn off finding new companies in What Northstar does for you.",
+    },
+  },
   // NS-320 slice 3: a pass of the worker's Gmail or Calendar reads with the stored sign-in. It
   // reads again on every pass, so resolving only records Paul's choice.
   "google.read_pass": {
@@ -330,6 +340,9 @@ const REASONS: Record<string, string> = {
   // A submission that kept waiting behind a pause switch or the AI spending limit (apps/worker
   // decide.ts HeldBack), before the gave_up_ family below.
   gave_up_held_back: "it stayed paused too long (a pause below, or the AI spending limit)",
+  // NS-384: an approved application whose send couldn't start because sending is off. The run
+  // ended: nothing sends it later by itself.
+  not_started_sending_off: "sending applications was off, so it couldn't start",
 };
 
 // Own keys only: a code such as "constructor" must not find Object's built-ins.

@@ -1,6 +1,6 @@
 # NS-390: Cover letters written only from Paul's cited stories and resume lines
 
-Status: slice 1 built
+Status: slices 1, 2a, 2b-1 and 2b-2 built
 Requirements: APPLY-001/002 (application packages), ANS-004 (cited drafting), ANS-007/008 (voice)
 Rules that apply: ADR-0002 (Gate), ADR-0004 (no fabrication), ADR-0006 (model routes), ADR-0013
 (evals), ADR-0016 item 8 (hand-written fixtures), `.claude/rules/llm.md`, `.claude/rules/tests.md`
@@ -46,6 +46,37 @@ and drafted letters wait for a table (in the migration line).
     already re-hashes both before it sends;
   - show the uploaded PDF only from a `blob:` URL typed `application/pdf`, as the resume preview
     does (it may hold scripts), and say it is sent exactly as uploaded, metadata included.
+
+### 2b-1 acceptance (the Gate and To approve; no producer attaches a letter yet)
+
+- [x] `readPackageInputs` gives Paul's current letter's SHA-256, or null (`package.test.ts`).
+- [x] The Gate refuses a package whose letter isn't Paul's current one, or once he removed it
+      (`package-approval.test.ts`); a letter counts `new` for every policy.
+- [x] `packagesWithCoverLetter` / `readPackageCoverLetter` name the waiting packages that send a
+      letter and give its stored PDF, the candidate's own only (`package-cover-letter.test.ts`).
+- [x] `GET /approvals` marks them (a failed read is 503), `GET /approvals/cover-letter` answers the
+      PDF (404 with no letter, 503 on a failed read, session only), and the notification's Approve
+      sends one to To approve (`approvals.test.ts`, `package-cover-letter.test.ts`, apps/api).
+- [x] The card's line and the preview's shapes (`cover-letter-preview.test.ts`, apps/web); the
+      preview uses a `blob:` URL typed `application/pdf`.
+
+- [x] From the reviews: the Gate checks a package inside its filing transaction, and only names a
+      letter whose file is stored as the candidate's own. A package whose letter Paul removed or
+      replaced while it waited is marked `changed` and never approved (`letter_changed`); a package
+      with a letter is never approved in a batch (`approve_alone_letter`). The card says the file
+      goes as added, with any details saved inside it.
+- Approving on the card doesn't require "Show the cover letter" first (unlike a rule-banked answer):
+  it is Paul's own file, uploaded by him, not drafted text.
+
+### 2b-2 acceptance
+
+- [x] `preparePackage` attaches Paul's current letter, named `<First>-<Last>-cover-letter.pdf`,
+      to a form that requires a cover letter; before he adds one it stops for him
+      (`cover_letter`), and once he does the package is filed (`prepare.test.ts`).
+- [x] A form whose cover letter field is optional gets no letter (`prepare.test.ts`).
+- [x] `coverLetterFileName` follows the resume's naming rule (`apply-package.test.ts`).
+- [x] Settings says the letter goes only where a form asks for one, and is shown before approval.
+- Not in this slice: the general filler's forms (their package has its own value keys).
 
 ### 2a acceptance
 
@@ -148,9 +179,7 @@ event in this slice. Slice 2 files the letter with the Gate, whose request is th
 
 ## Out of scope
 
-- Storage, the Gate request and showing the letter in To approve (slice 2).
-- Paul's uploaded letter (slice 3).
-- Filling a form's cover letter field (slice 4).
+- Storing drafted letters and filing them through the Gate (needs a table; after 2b-2).
 - Real recordings and the real baseline (Paul: `eval cover-letter --record --update-baseline`).
 
 ## Open questions

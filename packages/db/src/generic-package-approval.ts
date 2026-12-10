@@ -9,6 +9,7 @@ import {
   type PackageFacts,
   parseGenericPackage,
   type ValueKey,
+  yesNoOption,
 } from "@northstar/domain";
 import {
   type RequestError,
@@ -133,10 +134,14 @@ export async function deriveGenericPackage(
 
   const kinds = new Map(pkg.firstPage.page.fields.map((f) => [f.locator, f.kind]));
   const labels = new Map(pkg.firstPage.page.fields.map((f) => [f.locator, f.label]));
+  const options = new Map(pkg.firstPage.page.fields.map((f) => [f.locator, f.options]));
   const wrong: string[] = [];
   pkg.firstPage.fields.forEach((mapped, i) => {
     if (
-      !resolves(mapped.key, mapped.value, pkg, inputs) ||
+      !resolves(mapped.key, mapped.value, pkg, inputs, {
+        options: options.get(mapped.locator) ?? [],
+        index: mapped.optionIndex,
+      }) ||
       !labelTakes(mapped.key, labels.get(mapped.locator) ?? null)
     )
       wrong.push(`package.firstPage.fields.${i}`);
@@ -189,6 +194,8 @@ function resolves(
   value: string,
   pkg: GenericApplicationPackage,
   inputs: PackageInputs,
+  // The field's own options and the one picked, for a first-page choice; none for a later page.
+  choice?: { options: readonly string[]; index: number | null },
 ): boolean {
   switch (key.source) {
     case "contact": {
@@ -203,7 +210,15 @@ function resolves(
       const setting = inputs.settings.find(
         (s) => s.field === key.field && s.qualifier.toLowerCase() === qualifier,
       );
-      return setting !== undefined && norm(setting.value) === norm(value);
+      if (setting === undefined) return false;
+      if (norm(setting.value) === norm(value)) return true;
+      // A Yes or No setting may fill the one option starting with that word (ADR-0047): only the
+      // option the producer's own rule picks from this field's options, at that very place.
+      if (choice === undefined || choice.index === null) return false;
+      return (
+        yesNoOption(setting.value, choice.options) === choice.index &&
+        choice.options[choice.index] === value
+      );
     }
     case "answer": {
       // The newest approved version only (inputs.bank), long or short, with only {company} filled

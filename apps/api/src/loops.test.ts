@@ -76,6 +76,8 @@ describe("GET /system/loops", () => {
     const loops = await loopsOf();
     expect(loops.filter((l) => l.setting !== null).map((l) => [l.key, l.setting])).toEqual([
       ["board_poll", { key: "board_poll", on: true }],
+      // NS-382: nothing set, so its own default: on.
+      ["discovery_seed", { key: "discovery_seed", on: true }],
       ["job_pipeline", { key: "job_pipeline", on: false }],
     ]);
   });

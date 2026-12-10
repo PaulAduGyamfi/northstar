@@ -13,8 +13,13 @@ const COVER_LETTER_FIELDS = new Set(["cover_letter", "cover_letter_text"]);
 
 export type FormQuestions = {
   questions: FormQuestion[];
-  // The form requires a cover letter; no drafting exists, so assemblePackage makes it NeedsHuman.
+  // The form requires a cover letter: Paul's own goes in its upload (NS-390), else assemblePackage
+  // makes it NeedsHuman.
   coverLetterRequired: boolean;
+  // The form has a cover letter upload (`cover_letter`, a file field), where Paul's own PDF can
+  // go (NS-390). A form with only the paste-in box takes no file: the gateway would find nowhere
+  // to put it and hand the form back after Paul had approved it.
+  coverLetterUpload: boolean;
   // The form requires a phone: the caller stops when Paul has none stored.
   phoneRequired: boolean;
   // Required fields Northstar can't fill (an upload other than the resume or cover letter).
@@ -25,12 +30,14 @@ export function formQuestions(form: readonly JobFormQuestion[]): FormQuestions {
   const result: FormQuestions = {
     questions: [],
     coverLetterRequired: false,
+    coverLetterUpload: false,
     phoneRequired: false,
     unsupported: [],
   };
   for (const q of form) {
     if (COVER_LETTER_FIELDS.has(q.fieldName)) {
       if (q.required) result.coverLetterRequired = true;
+      if (q.fieldName === "cover_letter" && q.kind === "file") result.coverLetterUpload = true;
       continue;
     }
     if (q.fieldName === "phone" && q.required) result.phoneRequired = true;

@@ -118,6 +118,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   event (by `user`, the SHA-256 and size only, a fresh key per save), written only through
   `cover-letter-write.ts` (`setCoverLetter`, `removeCoverLetter`) and read by `readCoverLetter`.
   Removing it never deletes the file: a package already filed with it still reads the same bytes.
+  Since slice 2b-1 `requestPackageApproval` takes a package's `coverLetter` only when its SHA-256 is
+  `readPackageInputs`' `coverLetterSha256` (the Gate derives it; never the producer's word), and the
+  Queue reads a package's letter only through `package-cover-letter-read.ts` (read-only).
   Jobs Paul added himself (NS-338) have no table either: one `job.added_by_you` event per job
   (by `user`, keyed `job.added_by_you:<jobId>`, payload the job id only; its reason is the feed
   line), written only through `job-added-write.ts` (`recordJobAddedByUser`, the candidate's own

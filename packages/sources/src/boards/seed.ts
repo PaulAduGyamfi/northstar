@@ -34,6 +34,10 @@ export type SeedDeps = CrawlDeps & {
   preferences: () => Promise<PreferenceValues | null>;
   // `discoverBoard` with SEED_DAILY_CAP.
   add: (board: BoardTarget) => Promise<DiscoverOutcome>;
+  // The caller's own on/off setting, asked before each board with the `source:discovery` switch
+  // (NS-382: the worker's `discovery_seed`), so turning it off stops a run under way. Absent, only
+  // the switch is asked.
+  stillOn?: () => Promise<boolean>;
 };
 
 export type SeedSummary = {
@@ -51,6 +55,8 @@ export type SeedSummary = {
   // Patterns whose index pages stopped early (paused or failed).
   patternsStopped: number;
   capped: boolean;
+  // Paused while the run was under way (the switch, or the caller's setting): the rest were left.
+  pausedMidRun: boolean;
 };
 
 export type SeedResult =
@@ -101,6 +107,16 @@ async function check(
   }
 }
 
+// Whether discovery may go on: the `source:discovery` switch, then the caller's own setting.
+async function stillOn(deps: SeedDeps): Promise<boolean> {
+  try {
+    if (!(await deps.guard.isOn(DISCOVERY_SOURCE))) return false;
+    return deps.stillOn === undefined ? true : await deps.stillOn();
+  } catch {
+    return false;
+  }
+}
+
 export async function seedBoards(deps: SeedDeps): Promise<SeedResult> {
   return trace
     .getTracer("@northstar/sources")
@@ -147,6 +163,7 @@ export async function seedBoards(deps: SeedDeps): Promise<SeedResult> {
           skipped: 0,
           patternsStopped: run.patterns.filter((p) => p.outcome !== "ok").length,
           capped: false,
+          pausedMidRun: false,
         };
         // When each ATS was last read, for the gap between checks.
         const lastRead = new Map<string, number>();
@@ -154,6 +171,13 @@ export async function seedBoards(deps: SeedDeps): Promise<SeedResult> {
         const paused = new Set<string>();
         for (const [i, board] of fresh.entries()) {
           if (summary.checked >= SEED_CHECKS_PER_RUN) {
+            summary.left = fresh.length - i;
+            break;
+          }
+          // A pause holds the rest of a run (NS-382): asked before each board, as dbDiscover does.
+          // A switch or setting that can't be read counts as paused.
+          if (!(await stillOn(deps))) {
+            summary.pausedMidRun = true;
             summary.left = fresh.length - i;
             break;
           }

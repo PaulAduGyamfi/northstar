@@ -19,6 +19,8 @@ export const FEATURE_KEYS = [
   "follow_up_nudges",
   "job_embeddings",
   "duplicate_threshold",
+  // NS-382: finding new companies' job lists through a public web index, once a day.
+  "discovery_seed",
 ] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
@@ -131,6 +133,13 @@ export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
     never: "It never merges or deletes a job. It only points out pairs for you to check.",
     needs:
       "It also needs access to OpenAI, an AI helper, and the setting below. This page can't set up the access, so ask for help with it. Once it is set up, it runs each time Northstar checks the companies you watch.",
+  },
+  discovery_seed: {
+    title: "Find new companies through a public web index",
+    does: "Once a day, Northstar looks through a free public list of web pages for company job lists. It keeps up to 100 a day that have jobs you want, and checks them for new jobs.",
+    costs: "It costs nothing. It does not use paid AI.",
+    never:
+      "It never applies for a job. You can remove any company it adds under Companies to watch.",
   },
   duplicate_threshold: {
     title: "How alike two jobs must be",

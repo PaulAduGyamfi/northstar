@@ -39,6 +39,7 @@ describe("formQuestions", () => {
     expect(formQuestions(STANDARD)).toEqual({
       questions: [],
       coverLetterRequired: false,
+      coverLetterUpload: true,
       phoneRequired: false,
       unsupported: [],
     });
@@ -49,6 +50,14 @@ describe("formQuestions", () => {
       q.fieldName.startsWith("cover_letter") ? { ...q, required: true } : q,
     );
     expect(formQuestions(form).coverLetterRequired).toBe(true);
+  });
+
+  it("says whether the form has a cover letter upload, not just the paste-in box (NS-390)", () => {
+    const onlyText = STANDARD.filter((q) => q.fieldName !== "cover_letter");
+    expect([
+      formQuestions(STANDARD).coverLetterUpload,
+      formQuestions(onlyText).coverLetterUpload,
+    ]).toEqual([true, false]);
   });
 
   it("flags a required phone", () => {

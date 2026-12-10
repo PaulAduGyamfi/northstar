@@ -6,6 +6,7 @@ import { answerContentSha256, saveApprovedAnswer } from "./answer-write.js";
 import { applySubmission } from "./apply-schema.js";
 import { decideApprovals, requestApproval } from "./approval-write.js";
 import { setContact } from "./contact-write.js";
+import { setCoverLetter } from "./cover-letter-write.js";
 import type { Db } from "./db.js";
 import { searchPreference } from "./fit-schema.js";
 import { PREFERENCE_DEFAULTS, saveFitScore, savePreferences } from "./fit-write.js";
@@ -219,12 +220,23 @@ describe("readPackageInputs", () => {
       sources: [],
       contact: null,
       resume: null,
+      coverLetterSha256: null,
       settings: [],
       bank: [],
       form: null,
       fit: null,
       formSeenBefore: false,
     });
+  });
+
+  it("reads Paul's current cover letter's hash (NS-390)", async () => {
+    const { sha256 } = await setCoverLetter(db, {
+      candidateId,
+      bytes: new TextEncoder().encode("%PDF-1.7 letter"),
+    });
+    expect((await readPackageInputs(db, candidateId, applicationId))?.coverLetterSha256).toBe(
+      sha256,
+    );
   });
 
   it("reads the contact, settings, sources, form, tailored resume and fit score", async () => {

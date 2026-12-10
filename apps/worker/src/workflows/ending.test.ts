@@ -70,6 +70,10 @@ describe("endingReason", () => {
     );
   });
 
+  it("names a run no browser pool picked up, because sending is off (NS-384)", () => {
+    expect(endingReason({ kind: "not_started" })).toBe("not_started_sending_off");
+  });
+
   it("names a run whose activity failed every attempt", () => {
     expect(endingReason({ kind: "activity_failed" })).toBe("activity_failed");
   });

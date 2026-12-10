@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
 import { CantReach, Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
-import { INTRO, LetterView, NOT_USED_YET } from "../../../src/cover-letter";
+import { INTRO, LetterView, WHEN_SENT } from "../../../src/cover-letter";
 import { Icon } from "../../../src/icons";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
@@ -39,7 +39,7 @@ export default async function CoverLetterSettingsPage() {
           ) : (
             <>
               <p className="muted">{INTRO}</p>
-              <p className="muted">{NOT_USED_YET}</p>
+              <p className="muted">{WHEN_SENT}</p>
             </>
           )}
         </div>

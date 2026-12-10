@@ -19,11 +19,22 @@ describe("feature settings (NS-319)", () => {
     for (const key of LIVE_FEATURES) expect(isFeatureKey(key)).toBe(true);
   });
 
-  it("defaults every switch to off, so nothing that acts is ever on by default", () => {
+  // Narrowed for NS-382 by Paul's decision on #803 (2026-12-10): "Must be on we want the system
+  // working fully". Only finding new companies through the public web index starts on.
+  it("defaults every switch but discovery_seed to off", () => {
     for (const key of FEATURE_KEYS) {
       const spec = FEATURE_SPECS[key];
-      if (spec.kind === "switch") expect(spec.default).toBe(false);
+      if (spec.kind === "switch" && key !== "discovery_seed") expect(spec.default).toBe(false);
     }
+  });
+
+  it("defaults discovery_seed to on, as Paul chose on #794 and #803", () => {
+    expect(FEATURE_SPECS.discovery_seed).toEqual({
+      key: "discovery_seed",
+      env: "DISCOVERY_SEED",
+      kind: "switch",
+      default: true,
+    });
   });
 
   it("never lets the daily cap past APPLY-007's 25", () => {

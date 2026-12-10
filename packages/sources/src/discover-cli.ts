@@ -64,6 +64,9 @@ export async function discoverCommand(
           `${s.skipped} skipped because their job site is paused. A later run checks them.`,
         );
       }
+      if (s.pausedMidRun) {
+        deps.print("Finding companies was paused partway. The rest wait for a later run.");
+      }
       if (s.patternsStopped > 0) {
         deps.print(
           `${plural(s.patternsStopped, "job site")} stopped early. The next run tries again.`,

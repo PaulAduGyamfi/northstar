@@ -242,6 +242,10 @@ are CSS variables in `apps/web/app/globals.css`.
   sends it once to `POST /profile/cover-letter`, words the answer (`letterResultWords`), and reads
   the stored day back from the API after a save (never a date made in the browser). It never shows
   the file's name or text.
+  To approve's "Show the cover letter" (slice 2b-1, `app/approvals/cover-letter-preview.tsx`)
+  shows a package's letter only from a `blob:` URL typed `application/pdf`, revoked on hide or
+  unmount, as the resume preview does (an uploaded PDF may hold scripts); never a `data:` URL,
+  storage or the page's URL.
 - Settings → Accounts (NS-198) never shows an account email: rows are built field by field
   (`accountRows`, `noticeRows` in `src/accounts.ts`), and a notice's text is fetched only when
   Paul asks for it. A password shows only when Paul clicks "Reveal password" (NS-246): a fresh

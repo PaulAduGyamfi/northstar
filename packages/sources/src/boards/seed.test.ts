@@ -240,6 +240,34 @@ describe("seedBoards (NS-330)", () => {
     expect([await seedBoards(s.deps), w.asked]).toEqual([{ status: "paused" }, []]);
   });
 
+  it("stops before the next board when discovery is paused partway through a run", async () => {
+    const w = world({ companies: { initech: [backend], globex: [backend] } });
+    const s = setup(w);
+    // On at the start and before the first board, then paused (NS-382).
+    let asks = 0;
+    s.deps.guard = {
+      ...s.deps.guard,
+      isOn: async (name) => (name === DISCOVERY_SOURCE ? ++asks <= 2 : true),
+    };
+    const r = await seedBoards(s.deps);
+    expect([
+      s.added.length,
+      r.status === "done" && [r.summary.checked, r.summary.pausedMidRun, r.summary.left],
+    ]).toEqual([1, [1, true, 1]]);
+  });
+
+  it("stops before the next board when the caller's own setting turns off", async () => {
+    const w = world({ companies: { initech: [backend], globex: [backend] } });
+    const s = setup(w);
+    let asks = 0;
+    s.deps.stillOn = async () => ++asks <= 1;
+    const r = await seedBoards(s.deps);
+    expect([
+      s.added.length,
+      r.status === "done" && [r.summary.checked, r.summary.pausedMidRun, r.summary.left],
+    ]).toEqual([1, [1, true, 1]]);
+  });
+
   it("does nothing while Common Crawl's index is switched off", async () => {
     const w = world({ companies: { initech: [backend] } });
     const s = setup(w, { off: [CRAWL_SOURCE] });

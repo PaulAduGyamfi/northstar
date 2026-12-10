@@ -8,6 +8,7 @@ import {
   type Db,
   dbSpendMeter,
   dbWindowStore,
+  discoverBoard,
   dueWatches,
   fileAnswerDraft,
   isSubsystemOn,
@@ -27,6 +28,7 @@ import {
   readFeatureSettings,
   readIndependentWork,
   readJobAtsSources,
+  readKnownBoards,
   readMissedRounds,
   readPipelineState,
   readPipelineWork,
@@ -122,7 +124,9 @@ import {
   isPublicAddress,
   pollDue,
   readGreenhouseFormResult,
+  SEED_DAILY_CAP,
   scorePending,
+  seedBoards,
   suggestDuplicates,
   termsFor,
 } from "@northstar/sources";
@@ -142,6 +146,11 @@ import {
   createBoardPollActivities,
   type EmbedStep,
 } from "./activities/board-poll.js";
+import {
+  createDiscoverySeedActivities,
+  type DiscoverySeedPorts,
+  discoverySeedLetter,
+} from "./activities/discovery-seed.js";
 import { createEndingActivities } from "./activities/ending.js";
 import { createGenericPrepareActivities } from "./activities/generic-prepare.js";
 import {
@@ -174,7 +183,13 @@ import {
   temporalPort,
 } from "./client.js";
 import type { DraftingLlm, EmbeddingKey, GoogleReads, WorkerConfig } from "./config.js";
-import { answerDraftsOn, applyBrowserOn, boardPollOn, jobPipelineSetting } from "./features.js";
+import {
+  answerDraftsOn,
+  applyBrowserOn,
+  boardPollOn,
+  discoverySeedOn,
+  jobPipelineSetting,
+} from "./features.js";
 import { dbNotifyPorts } from "./notify-ports.js";
 import { isRequestRefusal } from "./permanent.js";
 import { createVerificationPort, type VerificationPortDeps } from "./verification-port.js";
@@ -192,6 +207,7 @@ export type PoolActivities = {
     ReturnType<typeof createPipelineActivities> &
     ReturnType<typeof createStarterActivities> &
     ReturnType<typeof createBoardPollActivities> &
+    ReturnType<typeof createDiscoverySeedActivities> &
     ReturnType<typeof createGoogleReadsActivities> &
     ReturnType<typeof createPrepPlanActivities>;
   // Null while no Chromium is named (WORKER_CHROMIUM_PATH): nothing can be submitted. Bound
@@ -272,6 +288,9 @@ export function workerActivities(
           config.embedding ?? null,
         ),
       ),
+      // Daily discovery through the public web index (NS-382): registered always; a pass does
+      // nothing while Paul's `discovery_seed` is off or `source:discovery` is paused.
+      ...createDiscoverySeedActivities(discoverySeedPorts(db, config.featureEnv ?? {})),
       // Gmail and Calendar reads with the stored grant (NS-320 slice 3): registered always; a pass
       // does nothing until the reads client and vault key are set and Paul connects.
       ...createGoogleReadsActivities(google),
@@ -1013,6 +1032,45 @@ export function boardPollPorts(
       console.error(JSON.stringify({ level: "warn", msg: "alert pass failed", errorClass })),
     beat: () => Context.current().heartbeat(),
     recordLetter: ({ candidateId, key }) => recordDeadLetter(db, boardPollLetter(candidateId, key)),
+  };
+}
+
+// The daily discovery loop's ports (NS-382): the same seedBoards binding `jobs discover` has in
+// the sources CLI, scoped to the pass's candidate. Every switch and breaker is read at call time.
+export function discoverySeedPorts(
+  db: Db,
+  featureEnv: WorkerConfig["featureEnv"],
+  deps: FetchDeps = fetchDeps,
+): DiscoverySeedPorts {
+  return {
+    isOn: async (candidateId) =>
+      discoverySeedOn(await readFeatureSettings(db, candidateId), featureEnv),
+    seed: (candidateId) =>
+      seedBoards({
+        ...deps,
+        guard: dbPollGuard(db, candidateId),
+        now: () => new Date(),
+        sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+        known: () => readKnownBoards(db, candidateId),
+        preferences: () => readPreferences(db, candidateId),
+        // Paul's setting asked again before each board, so turning it off stops a run under way.
+        stillOn: async () =>
+          discoverySeedOn(await readFeatureSettings(db, candidateId), featureEnv),
+        // Crawled boards are ATS boards only (never the HN thread or a feed).
+        add: async (b) =>
+          b.ats === "hn_hiring" || b.ats === "feed"
+            ? "known"
+            : discoverBoard(db, {
+                candidateId,
+                board: { ats: b.ats, board: b.board, url: b.url },
+                dailyCap: SEED_DAILY_CAP,
+                via: "crawl",
+                now: new Date(),
+              }),
+      }),
+    beat: () => Context.current().heartbeat(),
+    recordLetter: ({ candidateId, key }) =>
+      recordDeadLetter(db, discoverySeedLetter(candidateId, key)),
   };
 }
 

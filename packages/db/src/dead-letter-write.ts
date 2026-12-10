@@ -59,6 +59,8 @@ export const DEAD_LETTER_KINDS = [
   // NS-294: a pass of the worker's board poll (poll, score, alerts) that kept failing
   // (apps/worker board-poll.ts).
   "jobs.poll",
+  // NS-382: a pass of the worker's daily discovery through Common Crawl's index.
+  "jobs.discover",
   // NS-320 slice 3: a pass of the worker's Gmail or Calendar reads with the stored grant that kept
   // failing (apps/worker google-reads.ts).
   "google.read_pass",

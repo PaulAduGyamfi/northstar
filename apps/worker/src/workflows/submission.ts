@@ -1,10 +1,12 @@
 import {
   ActivityFailure,
+  type ActivityOptions,
   ApplicationFailure,
   condition,
   defineQuery,
   defineSignal,
   isCancellation,
+  patched,
   proxyActivities,
   setHandler,
   sleep,
@@ -13,7 +15,7 @@ import {
 import type { ApplyActivities } from "../activities/apply.js";
 import type { EndingActivities } from "../activities/ending.js";
 import { APPLY_BROWSER_QUEUE, PIPELINE_QUEUE } from "../queues.js";
-import { decide, notApprovedReason, stillWaiting } from "./decide.js";
+import { decide, isStartTimeout, notApprovedReason, stillWaiting } from "./decide.js";
 import { endingLetter, failedAttempts, inputProblem, type SubmissionEnding } from "./ending.js";
 import { NOT_APPROVED, SUBMIT_ATTEMPTS, type SubmissionResult } from "./types.js";
 
@@ -37,9 +39,12 @@ export const waitingQuery = defineQuery<boolean>("waiting");
 // letter of an ending nobody else shows (NS-226).
 export type SubmissionInput = { candidateId: string; applicationId: string; packageSha256: string };
 
+// How long an approved round's submit task may wait for the browser pool (NS-384).
+const START_LIMIT = "1 hour";
+
 // Kept in step with the gateway: its browser steps take at most OPEN + SUBMIT + CLOSE = 6.5
 // minutes, and a claim older than 15 minutes is treated as dead, so 10 minutes sits between.
-const { submitApplication } = proxyActivities<ApplyActivities>({
+const SUBMIT_OPTIONS: ActivityOptions = {
   taskQueue: APPLY_BROWSER_QUEUE,
   startToCloseTimeout: "10 minutes",
   // The activity heartbeats through each browser step (NS-225 slice 4); the SDK sends one at most
@@ -55,6 +60,18 @@ const { submitApplication } = proxyActivities<ApplyActivities>({
     maximumAttempts: SUBMIT_ATTEMPTS,
     nonRetryableErrorTypes: [NOT_APPROVED],
   },
+};
+
+const { submitApplication: submitOnce } = proxyActivities<ApplyActivities>(SUBMIT_OPTIONS);
+
+// NS-384: the same call with a limit on how long it may wait for the browser pool to pick it up.
+// The pool runs only while sending is on, so with sending off an approved round's task would
+// otherwise sit in the queue for good with nothing on screen. Temporal never retries this
+// timeout; the run ends as `not_started`, one letter (runSubmission). An hour, not less:
+// with one browser at a time, a few rounds queued behind each other must not read as "off".
+const { submitApplication: submitWithStartLimit } = proxyActivities<ApplyActivities>({
+  ...SUBMIT_OPTIONS,
+  scheduleToStartTimeout: START_LIMIT,
 });
 
 // The ending's dead letter must land even through a database outage, or the run would end with
@@ -117,16 +134,27 @@ async function runSubmission(
   await condition(() => decisionId !== null || withdrawn);
   if (decisionId === null) return { result: { kind: "withdrawn" }, calls: 0 };
 
+  // Old runs keep the call without a start limit, as their history recorded it.
+  const startLimit = patched("ns-384-start-limit");
   for (let waits = 0; ; waits++) {
-    let step: Awaited<ReturnType<typeof submitApplication>>;
+    let step: Awaited<ReturnType<typeof submitOnce>>;
     try {
-      step = await submitApplication({
+      const submit = startLimit ? submitWithStartLimit : submitOnce;
+      step = await submit({
         candidateId: input.candidateId,
         applicationId: input.applicationId,
         decisionId,
         packageSha256: input.packageSha256,
       });
     } catch (error) {
+      // No pool picked the task up in time: sending is off (or stopped). The run ends here, with
+      // one letter, rather than waiting on: Paul's choices on a letter (do it yourself, stop
+      // trying) must never be followed by a send he can't see coming (NS-384 review). The
+      // approval stays live, so the round can be started again (NS-385). An attempt that started
+      // earlier and died isn't read as one (isStartTimeout): it fails as activity_failed below.
+      if (error instanceof ActivityFailure && isStartTimeout(error.cause)) {
+        return { result: { kind: "not_started" }, calls: Math.max(waits, 1) };
+      }
       const reason = error instanceof ActivityFailure ? notApprovedReason(error.cause) : null;
       if (reason !== null) return { result: { kind: "not_approved", reason }, calls: waits + 1 };
       // Stopping the workflow is not a failed submission: an explicit stop records nothing.
