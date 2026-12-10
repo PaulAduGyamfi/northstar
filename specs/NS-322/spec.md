@@ -347,6 +347,34 @@ engine into the submission and needs no new table or status, so it comes before 
   account handoff still replays the first claim, and the database refuses a second row otherwise.
 - [x] The spent round's approval never claims again, and a repeated "I'm done" changes no account.
 
+#### The producer's account part (no migration)
+The orchestrator agreed the plan on 2026-12-10 (#568's "Remaining" note):
+- `accountPartFor` (`packages/pipeline`, `generic-account.ts`): for an apply page on a job site
+  behind an account wall (`accountTenantOf`: Workday), before the page is read, the producer
+  assigns the tenant its own tag (`assignTag` for the tenant: one address per site, kept for good,
+  VER-007), registers the tenant under it (`registerTenant`; a tenant registered earlier keeps its
+  own address), and reads its status. `active` gives `sign_in`, any other usable status `create`,
+  and no notice is pinned. The Gate derives the mode again (`deriveAccount`).
+- It stops for Paul, with `account_needs_you` and nothing opened, on Paul's own account, a tenant
+  at `needs_human` or `locked`, or a sign-up while the consent policy is "ask per site" (no notice
+  is checked one by one yet, so the Gate would refuse it). The application page words it ("Northstar
+  can't use its account on this job site, so you apply there yourself") and links to Job site
+  accounts.
+- The guard: the queueing rule never queues a job whose page is on such a site
+  (`queueMayOpen`, `ACCOUNT_WALL_FORMS_READY = false`). Workday's posting page has no form before
+  sign-in, so the read would answer `not_a_form` and the job would use a day's slot for nothing.
+  It lifts once Paul records the pages after sign-in (open question 4) and the filler maps them
+  (ADR-0039 item 2, with the Queue's "can't see this form until it signs in" line). Paul can still
+  prepare such a job himself.
+
+### Producer acceptance
+- [x] A Workday job's package carries `create` under the tenant's own tagged address, and the
+  tenant is registered (`prepare-generic.test.ts`).
+- [x] A second round reuses the same address; another site's package has no account step.
+- [x] Paul's own account and "ask per site" stop for Paul before the page is opened.
+- [x] The queue never queues a Workday page while its forms aren't ready, and still asks the
+  caller's check otherwise (`queue.test.ts`).
+
 ### Slice 2d: Workday's account pages, recorded and recognized (no migration, no caller)
 Paul approved recording one public Workday career site on 2026-12-04
 (`specs/NS-322/recorded-workday.md`: GET only, nothing typed, structure only). It answered
@@ -424,7 +452,7 @@ Agent 3 agreed to the shape (through the orchestrator, 2026-12-03).
 - Consent fails closed until the consent slice checks notices: under `auto` a pinned notice is
   refused (`package.account.noticeSha256`); under `ask_per_tenant` a `create` package is refused
   (`package.account`), while `sign_in` files.
-- No producer sets `account` yet: `preparePackage` registering the tenant and its tag first comes
+- (Since the producer slice above, `prepareGenericPackage` sets it.) No producer sets `account` yet: `preparePackage` registering the tenant and its tag first comes
   with the Workday flow.
 - The host check is exact for now, so a tenant registered on one Workday data-centre host
   (`acme.wd1…`) refuses a package on another (`acme.wd5…`). The Workday slice replaces it with the

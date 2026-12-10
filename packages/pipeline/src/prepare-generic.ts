@@ -12,6 +12,7 @@ import {
   resumeFileName,
 } from "@northstar/domain";
 import { buildGenericPackage, type GenericBuildInput } from "./generic.js";
+import { ACCOUNT_NEEDS_YOU, accountPartFor } from "./generic-account.js";
 import { genericApplyUrl } from "./generic-source.js";
 import {
   bankByCanonical,
@@ -91,6 +92,18 @@ export async function prepareGenericPackage(
   // Nothing is opened until the package could be built from what Paul stored.
   if (applyUrl === null || !contact || !pdf) return needsYou();
 
+  // A job site behind an account wall (ADR-0039 item 1): the tenant is registered with its own
+  // address before the page is read, and a tenant Northstar can't use stops here, unopened.
+  const accountPart = await accountPartFor(db, {
+    candidateId: input.candidateId,
+    applyUrl,
+    contact,
+  });
+  if (accountPart.kind === "needs_you") {
+    add(ACCOUNT_NEEDS_YOU);
+    return needsYou();
+  }
+
   const read = await readPage(applyUrl);
   if (read.kind === "held") return { kind: "held", retryAt: read.retryAt };
   if (read.kind !== "form") {
@@ -117,6 +130,7 @@ export async function prepareGenericPackage(
       settings: inputs.settings,
       bank: bankByCanonical(inputs),
       company: inputs.companyName,
+      account: accountPart.kind === "account" ? accountPart.account : null,
     };
     return buildGenericPackage(buildInput);
   };

@@ -2,6 +2,8 @@ import {
   type Db,
   genericPackageSchema,
   listPendingApprovals,
+  listTenants,
+  markAccountPaulOwned,
   profileSchema,
   readEventsAfter,
   readPackageInputs,
@@ -9,6 +11,7 @@ import {
   saveTailoredResume,
   schema,
   setApprovalPolicies,
+  setConsentPolicy,
   setContact,
   setProfileSetting,
   transitionApplication,
@@ -368,5 +371,83 @@ describe("preparePackage for a job with no job-site source", () => {
     await storeProfile();
     const result = await preparePackage(db, { candidateId, applicationId });
     expect([result, await needsHumanEvents()]).toEqual([{ kind: "generic" }, []]);
+  });
+});
+
+// A job whose only page is on a Workday career site (ADR-0039, NS-322): the package carries the
+// account step, under the tenant's own address. Synthetic tenant and host.
+describe("prepareGenericPackage on a job site with an account wall (NS-322)", () => {
+  const WD_HOST = "acme.wd5.myworkdayjobs.com";
+  const WD_POSTING = `https://${WD_HOST}/careers/job/Remote/Engineer_R1`;
+  const WD_PAGE: GenericFormPage = { ...PAGE, actionHost: WD_HOST };
+
+  // The job's one source moved to another page (prepare.test.ts's raw-SQL way: no drizzle here).
+  const pg = () => (db as unknown as { $client: { exec(q: string): Promise<unknown> } }).$client;
+  const sourceAt = (url: string) => pg().exec(`update job_source set url = '${url}'`);
+
+  beforeEach(() => sourceAt(WD_POSTING));
+
+  const storedAccount = async () =>
+    (await db.select().from(genericPackageSchema.genericApplicationPackage))[0]?.package.account;
+
+  it("registers the site's account under its own tagged address and files a sign-up for Paul's OK", async () => {
+    await storeProfile();
+    const result = await prepare(reader({ kind: "form", page: WD_PAGE }).read);
+    const account = await storedAccount();
+    const tenants = await listTenants(db, candidateId);
+    expect([
+      result.kind,
+      account?.tenantKey,
+      account?.mode,
+      account?.noticeSha256,
+      /^test\+ns-[a-z2-7]{6}@example\.com$/.test(account?.email ?? ""),
+      tenants.map((t) => [t.tenantKey, t.status]),
+    ]).toEqual(["filed", "workday:acme", "create", null, true, [["workday:acme", "none"]]]);
+  });
+
+  it("keeps one address per site: a second round uses the same one", async () => {
+    await storeProfile();
+    await prepare(reader({ kind: "form", page: WD_PAGE }).read);
+    const first = (await storedAccount())?.email;
+    const { accountPartFor } = await import("./generic-account.js");
+    const again = await accountPartFor(db, {
+      candidateId,
+      applyUrl: WD_POSTING,
+      contact: CONTACT,
+    });
+    expect(again.kind === "account" && again.account.email).toBe(first);
+  });
+
+  it("stops for Paul, opening nothing, on a site he marked as his own account", async () => {
+    await storeProfile();
+    const marked = await markAccountPaulOwned(db, {
+      candidateId,
+      tenantKey: "workday:acme",
+      tenantUrl: `https://${WD_HOST}/`,
+      accountEmail: CONTACT.email,
+    });
+    if (!marked.ok) throw new Error(marked.error.kind);
+    const page = reader({ kind: "form", page: WD_PAGE });
+    const result = await prepare(page.read);
+    expect([result.kind, page.urls, (await needsHumanEvents())[0]?.reasons]).toEqual([
+      "needs_human",
+      [],
+      { account_needs_you: 1 },
+    ]);
+  });
+
+  it("stops for Paul when he asks to decide each site's terms, since no notice is checked yet", async () => {
+    await storeProfile();
+    await setConsentPolicy(db, { candidateId, policy: "ask_per_tenant" });
+    const page = reader({ kind: "form", page: WD_PAGE });
+    const result = await prepare(page.read);
+    expect([result.kind, page.urls]).toEqual(["needs_human", []]);
+  });
+
+  it("gives a package on any other site no account step", async () => {
+    await sourceAt(POSTING);
+    await storeProfile();
+    await prepare(reader({ kind: "form", page: PAGE }).read);
+    expect([await storedAccount(), await listTenants(db, candidateId)]).toEqual([undefined, []]);
   });
 });

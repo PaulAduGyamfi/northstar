@@ -120,6 +120,8 @@ const NEED_LINKS: { codes: string[]; href: string; label: string }[] = [
   },
   // NS-393: the answers Paul copies into the job site's form himself.
   { codes: ["apply_by_hand"], href: "/settings/answers", label: "See your saved answers" },
+  // NS-322: the site's account is Paul's own, waiting on him or locked: Job site accounts shows it.
+  { codes: ["account_needs_you"], href: "/settings/accounts", label: "See your job site accounts" },
 ];
 
 export function needsLinks(
@@ -155,6 +157,8 @@ const STOP_SENTENCES: Record<string, string> = {
   inputs_changed: "Your details changed while Northstar worked. It can try again on its next pass.",
   // NS-393: Northstar never opens these sites; it gets the resume ready and Paul applies there.
   apply_by_hand: "This job site needs you to sign in, so you apply there yourself.",
+  account_needs_you:
+    "Northstar can't use its account on this job site, so you apply there yourself.",
 };
 
 // Codes the page has words or a link for. A stop with none of these still gets a way forward: a

@@ -1,0 +1,81 @@
+import {
+  assignTag,
+  type Db,
+  readAccountTenant,
+  readConsentPolicy,
+  registerTenant,
+} from "@northstar/db";
+import {
+  accountTenantOf,
+  type CandidateId,
+  type ContactDetails,
+  generateMailTag,
+  isTaggableAddress,
+  type PackageAccount,
+  taggedAddress,
+} from "@northstar/domain";
+
+// The general filler package's account part (ADR-0039 item 1, NS-322): for an apply page on a job
+// site behind an account wall (Workday today, `accountTenantOf`), the producer registers the
+// tenant and gives it its own tagged address (item 6, VER-007) before it builds the package, so the
+// package's account email is the registry's. The mode comes from the stored status, as the Gate
+// derives it again inside the filing (`deriveAccount`); the Gate's word is final. Plain code over
+// the database; nothing is opened, typed or sent here.
+
+export type AccountPart =
+  // Not a job site with an account wall: the package has no account part.
+  | { kind: "none" }
+  | { kind: "account"; account: PackageAccount }
+  // Northstar won't create an account there and can't sign in: Paul's own account (ADR-0039 item
+  // 3), a tenant waiting on him or locked, or a sign-up the consent policy keeps for him.
+  | { kind: "needs_you" };
+
+// The package step's code for that stop (ADR-0039 item 1's `account_needs_you`).
+export const ACCOUNT_NEEDS_YOU = "account_needs_you";
+
+export async function accountPartFor(
+  db: Db,
+  input: { candidateId: CandidateId; applyUrl: string; contact: ContactDetails },
+): Promise<AccountPart> {
+  const tenant = accountTenantOf(input.applyUrl);
+  if (tenant === null) return { kind: "none" };
+  // One address per tenant, kept for good once assigned, so every application there signs in
+  // with the same one. An address that can't take a tag (it already has its own `+` part) is used
+  // as it is.
+  const email = isTaggableAddress(input.contact.email)
+    ? taggedAddress(
+        input.contact.email,
+        (
+          await assignTag(db, {
+            candidateId: input.candidateId,
+            target: { tenantKey: tenant.tenantKey },
+            newTag: generateMailTag,
+          })
+        ).tag,
+      )
+    : input.contact.email;
+  const registered = await registerTenant(db, {
+    candidateId: input.candidateId,
+    tenantKey: tenant.tenantKey,
+    tenantUrl: tenant.tenantUrl,
+    accountEmail: email,
+    actor: "agent:apply",
+  });
+  if (!registered.ok) return { kind: "needs_you" };
+  // The registry's row decides: a tenant registered earlier keeps its own address.
+  const view = await readAccountTenant(db, input.candidateId, tenant.tenantKey);
+  if (view === null) return { kind: "needs_you" };
+  if (view.paulOwned || view.status === "needs_human" || view.status === "locked") {
+    return { kind: "needs_you" };
+  }
+  const mode = view.status === "active" ? "sign_in" : "create";
+  // Until notices are checked one by one (ADR-0039 item 5), only the `auto` policy lets Northstar
+  // make an account; under "ask per site" a sign-up waits for Paul, as the Gate requires.
+  if (mode === "create" && (await readConsentPolicy(db, input.candidateId)) !== "auto") {
+    return { kind: "needs_you" };
+  }
+  return {
+    kind: "account",
+    account: { tenantKey: tenant.tenantKey, mode, email: view.email, noticeSha256: null },
+  };
+}

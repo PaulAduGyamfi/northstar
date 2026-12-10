@@ -13,7 +13,13 @@ import {
 import { createTestDb } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { MAX_QUEUE_DAILY_CAP, queueKey, queueReadyJobs } from "./queue.js";
+import {
+  ACCOUNT_WALL_FORMS_READY,
+  MAX_QUEUE_DAILY_CAP,
+  queueKey,
+  queueMayOpen,
+  queueReadyJobs,
+} from "./queue.js";
 
 // The queueing rule (NS-280 slice 1) on the real write paths (PGlite). Synthetic jobs only.
 
@@ -187,5 +193,24 @@ describe("only jobs Northstar can prepare (NS-380)", () => {
       1,
       [{ jobId: greenhouse, status: "queued" }],
     ]);
+  });
+});
+
+describe("queueMayOpen (NS-322)", () => {
+  it("never queues a Workday career site's page while its forms behind sign-in aren't ready", () => {
+    const may = queueMayOpen();
+    expect([
+      ACCOUNT_WALL_FORMS_READY,
+      may("https://acme.wd5.myworkdayjobs.com/careers/job/Remote/Engineer_R1"),
+      may("https://careers.example.com/jobs/42"),
+    ]).toEqual([false, false, true]);
+  });
+
+  it("still asks the caller's own check for any other page", () => {
+    const may = queueMayOpen((url) => !url.includes("blocked"));
+    expect([
+      may("https://blocked.example.com/jobs/1"),
+      may("https://ok.example.com/jobs/1"),
+    ]).toEqual([false, true]);
   });
 });
