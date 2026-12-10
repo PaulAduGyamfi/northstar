@@ -48,6 +48,42 @@ Paul's decisions (2026-12-10, recorded on #794):
 Each slice is its own PR. Slices 3 and 4 need the recording first. Any migration is asked for
 first.
 
+## Slice 3, split (agent ns-391-driver, 2026-12-10)
+
+The gateway today fills one page and presses one submit (`submitGeneric`). Oracle's form is an
+email step, a code step and four sections, each saved to the site by its own Next. So slice 3 is
+cut in four, each its own PR:
+
+- **3a. Reader and picker.** Plain code, no caller: `collectOracleView` reads the page in the
+  browser, `checkOracleView` says which recorded view it is (`email`, `code`, or a `section`,
+  `last` when it shows Submit) and refuses anything else, and `oracleChooseRow` clicks the one
+  `role="row"` whose words are exactly the value in a `cx-select-input` combobox's own list.
+  Synthetic fixtures only, built from `recorded-oracle.md`.
+- **3b. The email and code steps** over `VerificationPort` (`sign_in`), with the terms notice
+  decided by `decideConsent` and kept by `recordConsent` before its box is ticked. The honeypot is
+  never touched.
+- **3c. The sections**, filled from the approved package, each read back before its Next, stopping
+  before Submit on anything unapproved.
+- **3d. Wiring** into `submitGeneric` behind `adapter:oracle` and the per-host breaker.
+
+Paul's decisions for 3b–4 (2026-12-10, relayed by the orchestrator and recorded on #817), all the
+recommended options:
+
+1. **Approve known parts.** The package is built from the recorded fixed fields plus answers from
+   his canon and settings only. A required question it can't answer stops before Submit as a
+   handoff; the draft stays on the site.
+2. **Code sender.** The code email comes from the employer's own mail domain (his example's came
+   from a subdomain of the employer's domain, not an Oracle one). The verification window takes
+   the company domains Paul entered (`readCompanyDomains`), their subdomains matching too. With
+   none entered, the code step is a handoff. Fixtures use synthetic domains.
+3. **Employer Yes/No questions.** Only what the canon matches (work authorization, sponsorship,
+   worked here before, and NS-397's eligibility fields) is answered; any other required question
+   stops before Submit.
+4. **E-signature.** To approve shows "Signs the statement with your name: <name>". A policy never
+   approves it.
+5. **Postal address.** Added to his contact details in Settings: a migration, taken in the db lane
+   after the agents ahead of it. Everything else is built first.
+
 ## Slice 2 acceptance
 
 - `oracleTenantOf("https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1001")`

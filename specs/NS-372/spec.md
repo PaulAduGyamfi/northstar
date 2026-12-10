@@ -1,6 +1,6 @@
 # NS-372: Fault-injection test of the whole application loop
 
-Status: slice 1 built
+Status: slices 1 and 2 built
 Requirements: RES-005, RES-006, RES-007 (fail small, safe to repeat, dead letters), APPLY-007
 Rules that apply: ADR-0007 (fault isolation), ADR-0002 (Gate), `.claude/rules/worker.md`,
 `.claude/rules/tests.md`
@@ -65,6 +65,25 @@ never weakened to pass.
       fault that reached a browser would fail the test.
 - [ ] `checks` is green.
 - Found no bug in slice 1.
+
+## Acceptance criteria (slice 2)
+
+- [x] In the real Chromium (`apps/worker/src/loop-faults-browser.test.ts`, the stub ATS's pages in
+      `src/test/ats-pages.ts`; it fails rather than skips in CI without a browser):
+  - A pause (`auto_apply`) carried through: held back with nothing sent, then sent exactly once,
+    and a retry replays it (the stub receives one application).
+  - A form that asks a new required question after approval: `unmapped_required` (NS-361), nothing
+    typed or sent, a handoff, a retry replays it, and Paul's "I submitted it" closes it.
+  - The submit answering 503: `no_confirmation`, a handoff, received once, a retry never resends.
+  - The submit never answering: a step timeout (`driver_error`) counted against `ats:greenhouse`,
+    a handoff, received once and never resent.
+  - A worker that dies mid-submit: a retry meets the live claim (`InProgress`), the stale sweep
+    closes it as `outcome_unknown` with a handoff, and nothing is sent.
+- Found: the issue expected a 5xx on submit to count against the ATS's breaker. By design it
+  doesn't (NS-206: a page the ATS served is the ATS answering; only a timeout counts), and the test
+  pins that design. No bug.
+- Still open for a later slice: a model call held back by the spend cap or the `anthropic`
+  breaker (answer drafting needs a stub gateway without a real key).
 
 ## Failure modes
 
