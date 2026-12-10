@@ -207,8 +207,8 @@ pnpm --filter @northstar/funnel funnel inbox
 It prints how many emails it found and sorted. Then open the **Inbox** tab. The first check reads
 the last 7 days.
 
-Three more steps can run in the same check, each off until you turn it on in **Settings** → **What
-Northstar does for you** (no restart; the next check uses it): "Grade emails from recruiters"
+Three more steps run in the same check, each on from the first start; turn any of them off in
+**Settings** → **What Northstar does for you** (no restart; the next check uses it): "Grade emails from recruiters"
 (paid AI, up to 10 a check), "Draft replies to recruiters" and "Follow up when a company goes
 quiet". Replies and follow-ups only wait under **To approve**; nothing is sent. To put the ones
 you approve in your Gmail drafts, see the next step.

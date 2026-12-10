@@ -72,12 +72,16 @@ One system that **finds jobs, applies to them, runs your inbox, and keeps your p
 
 Phase 1 is being built ticket by ticket from the GitHub issues, mostly by agents working under
 ADR-0016 (the autonomous lane, see [docs/adr/](docs/adr/)). The building blocks exist and are
-tested on synthetic data, but **nothing runs on a schedule unless you turn it on**. The worker process exists
+tested on synthetic data. **Since NS-398 the background work is on from the first start**: checking
+for new jobs, preparing applications, sending the ones you approve, and grading, replying to and
+following up on job mail. Nothing goes out without an approval (yours, or a rule's). To start
+slowly, pick "Observe and draft" in Settings → "What Northstar does for you", or pause
+**Sending applications** on the Status page. The worker process exists
 (`pnpm --filter @northstar/worker start`, NS-225), runs the stale-claim sweep and the relay that passes your approval decisions to waiting
 submissions, and shows each pool
-on the Status page (More → Status; a stopped pool reads "Not running"). With the job pipeline on (off by
-default; NS-280; turned on in Settings → "What Northstar does for you" since NS-319, else
-`WORKER_JOB_PIPELINE=on`) it also runs the job pipeline every 10 minutes: ready jobs whose newest Fit
+on the Status page (More → Status; a stopped pool reads "Not running"). With the job pipeline on (on by
+default since NS-398; NS-280; turned off in Settings → "What Northstar does for you" since NS-319, else
+`WORKER_JOB_PIPELINE=off`) it also runs the job pipeline every 10 minutes: ready jobs whose newest Fit
 Score is in the queue band become queued applications (at most the page's daily limit, else `WORKER_QUEUE_DAILY_CAP`, a day,
 default 25, never over 25), and each one's resume is tailored, its Greenhouse form read, its
 package filed to your Queue (the **To approve** tab) and its submission run started, waiting for your approval (or one by
@@ -110,8 +114,8 @@ does the same once, with `DISCOVERY_SEED=on`. Boards Northstar found are checked
 only the jobs that match you. Once you connect Gmail and Calendar in Settings (NS-320, a
 read-only Google sign-in stored locked, its own OAuth client), the worker reads your inbox every 15
 minutes and your calendar hourly; until then no mail is polled automatically. Its browser pool
-is off unless you turn it on (Settings → "What Northstar does for you" → "Send applications you
-approved", no restart; it also needs `WORKER_CHROMIUM_PATH`); while it is off, a submission waits in
+is on by default too (since NS-398; Settings → "What Northstar does for you" → "Send applications you
+approved" turns it off, no restart; it also needs `WORKER_CHROMIUM_PATH`, which `pnpm start` finds); while it is off, a submission waits in
 Temporal's queue (it isn't dropped) and still needs your approval when the pool comes on. Interviews on your calendar are found when you run `pnpm --filter @northstar/funnel funnel
 interviews` (Google consent each run, no stored token) and wait for you on the Interviews page;
 once Gmail and Calendar are connected, the worker runs the same detection every hour. New job mail is linked to your applications and sorted when
@@ -141,8 +145,8 @@ plan" on its Queue card lists them before you approve. It plans
 around your other interviews and their prep, and with `funnel prep --busy-from-calendar` around
 the other meetings on your calendar too (a second, read-only Google consent that run; an
 all-day event such as a day off counts as busy for that whole day). Each prep block keeps 15
-minutes clear of anything else on your calendar (`PREP_BUFFER_MINUTES`). Once you make a VAPID key pair (the one-line
-command in `.env.example`, no account anywhere) and turn on notifications from Today, the worker
+minutes clear of anything else on your calendar (`PREP_BUFFER_MINUTES`). `pnpm start` makes a VAPID key pair the first
+time (no account anywhere); once you turn on notifications from Today, the worker
 pushes each new "Finish it yourself" item, each request newly waiting in your Queue (filed in the last day; up to five
 alone at a time, then one "N more waiting" notification), and each fresh-job alert from the last
 hour (never one held for quiet hours), to your browsers once, in fixed words with no link, company
@@ -175,6 +179,7 @@ To work on the code:
 nvm use && corepack enable pnpm            # Node 24, pnpm from package.json
 pnpm install --frozen-lockfile
 pnpm turbo run lint typecheck test build   # what CI runs
+pnpm check                                 # the same checks, two at a time (fits a laptop)
 ```
 
 Every command, and who may run it, is in [AGENTS.md](AGENTS.md)'s Commands table.

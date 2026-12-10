@@ -13,8 +13,8 @@ credentials, OAuth tokens or application data. Fixtures are synthetic (`example.
 
 ## Where the project is
 
-Phase 0: requirements, architecture and UI direction are done; **no application code yet**.
-Read before you build anything:
+Phase 1: the apps, packages and worker loops below exist and run end to end on Paul's machine
+(`pnpm start`), built ticket by ticket from the GitHub issues. Read before you build anything:
 
 1. `docs/00-vision.md`: what success means.
 2. The requirement doc for your area (`docs/requirements/NN-*.md`). Cite requirement IDs
@@ -4321,6 +4321,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm install --frozen-lockfile` | install locked dependencies |
 | repo root | `pnpm -r lint` / `pnpm -r typecheck` / `pnpm -r test` | checks in every package |
 | repo root | `pnpm turbo run lint typecheck test build` | all checks with Turborepo caching (what CI runs, with `--force`) |
+| repo root | `pnpm check` | the same checks two tasks at a time, with at most half the CPUs running test files in the packages whose tests start PGlite or a browser (NS-430): what finishes on a 4-CPU, 15 GB laptop |
 | repo root | `pnpm --filter evals eval <route>` | replay a route's eval set from recorded fixtures (free, offline) and fail below `baseline.json` |
 | repo root | `pnpm --filter evals eval <route> --live [--update-baseline]` | run it against the real API (costs money; Paul only, needs `ANTHROPIC_API_KEY` in `.env.app`) |
 | repo root | `pnpm --filter evals eval <route> --record` | call the real API and save fixtures for replay (costs money; Paul only; synthetic inputs only) |

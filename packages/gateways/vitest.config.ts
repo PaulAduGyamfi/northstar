@@ -5,6 +5,10 @@ import { defineConfig } from "vitest/config";
 // ^build dependency).
 export default defineConfig({
   test: {
+    // At most half the CPUs run test files at once: each worker holds a PGlite or a browser, and a full
+    // `pnpm check` on a 4-CPU, 15 GB laptop ran out of memory with one worker per CPU in every
+    // package at once (NS-430). Slower, never different.
+    maxWorkers: "50%",
     globalSetup: ["../db/dist/test/global-setup.js"],
     // Each database test's beforeEach opens a fresh PGlite copy of that snapshot. Under CI's
     // parallel turbo load that has taken over vitest's 10 s hook default in sweep-db, submit-db
