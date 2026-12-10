@@ -94,6 +94,12 @@ recommended options:
    Built (migration 0145): kept as its own `profile_address` beside the contact details rather
    than inside `ContactDetails`, so no stored package or its hash changes (a decision made
    without Paul). Settings → "Your contact details" has a second card for it.
+   Acceptance: the address (country, street, optional second line, city, state, postal code,
+   optional county) is stored append-only, newest current, the same address storing nothing; a
+   bad field is refused by name only, in code and by the database's CHECKs; `profile.address_set`
+   carries the row id only and no span or error holds the address; the API's
+   `GET`/`POST /settings/address` are session only; a failed read of it leaves the contact form
+   usable.
 
 ## Slice 2 acceptance
 

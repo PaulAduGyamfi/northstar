@@ -68,7 +68,7 @@ describe("addressSaveWords", () => {
       addressSaveWords(401, null, undefined),
       addressSaveWords(503, null, "unavailable"),
     ]).toEqual([
-      ["Saved. Forms that ask for it will use this address."],
+      ["Saved."],
       ["Already saved."],
       ["Not saved:", "Your country needs 1 to 100 characters, on one line."],
       ["Not saved: check each box."],

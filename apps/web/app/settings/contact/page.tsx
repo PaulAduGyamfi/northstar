@@ -62,7 +62,8 @@ export default async function ContactSettingsPage() {
             {address.kind === "ok" ? (
               <>
                 <p className="muted">
-                  Some job sites ask for your address. Northstar fills it in only where a form asks.
+                  Some job sites ask for your address. Northstar will fill it in only where a form
+                  asks.
                 </p>
                 <AddressForm address={address.body.address} />
               </>

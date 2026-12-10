@@ -79,7 +79,7 @@ describe("setAddress and readAddress", () => {
     const results = [
       await set({ ...ADDRESS, city: " " }),
       await set({ ...ADDRESS, postalCode: "1".repeat(21) }),
-      await set({ ...ADDRESS, addressLine1: "1 Example Way", county: "Te​st" }),
+      await set({ ...ADDRESS, addressLine1: "1 Example\u2028Way", county: "Te\u200bst" }),
       await set({ ...ADDRESS, region: "N\u0007Y", addressLine2: "" }),
     ];
     expect([

@@ -77,7 +77,7 @@ export function addressFixLines(error: unknown): string[] {
 // What the page says after Save, from the API's status, `saved` flag and refusal.
 export function addressSaveWords(status: number, saved: boolean | null, error: unknown): string[] {
   if (status === 200) {
-    return [saved ? "Saved. Forms that ask for it will use this address." : "Already saved."];
+    return [saved ? "Saved." : "Already saved."];
   }
   if (status === 400) {
     const fixes = addressFixLines(error);
