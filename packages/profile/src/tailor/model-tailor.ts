@@ -64,6 +64,81 @@ function jobNames(job: TailorJob): Set<string> {
   );
 }
 
+// The only words a reworded line may add to its cited atoms' own: articles, prepositions,
+// conjunctions and pronouns, which carry no claim. Never a verb or noun: those must be the atoms'.
+const FUNCTION_WORDS: ReadonlySet<string> = new Set([
+  "a",
+  "an",
+  "the",
+  "and",
+  "or",
+  "but",
+  "nor",
+  "of",
+  "to",
+  "in",
+  "on",
+  "at",
+  "by",
+  "for",
+  "from",
+  "with",
+  "without",
+  "into",
+  "onto",
+  "over",
+  "under",
+  "across",
+  "through",
+  "via",
+  "per",
+  "as",
+  "than",
+  "then",
+  "that",
+  "which",
+  "who",
+  "whom",
+  "whose",
+  "while",
+  "where",
+  "when",
+  "so",
+  "its",
+  "it",
+  "their",
+  "them",
+  "they",
+  "this",
+  "these",
+  "those",
+  "both",
+  "each",
+  "all",
+  "my",
+  "our",
+  "we",
+  "i",
+  "me",
+  "also",
+  "up",
+  "out",
+  "off",
+  "about",
+  "after",
+  "before",
+  "between",
+  "within",
+  "using",
+  "is",
+  "are",
+  "was",
+  "were",
+  "be",
+  "been",
+  "being",
+]);
+
 // A number in words: a number word ("billion", "twenty"), a multiplier ("tenfold"), or a
 // multiplying verb ("quadrupled").
 const isNumberWord = (part: string) =>
@@ -160,6 +235,45 @@ export function checkModelResume(
   return [...(check.ok ? [] : check.failures), ...free, ...sameClaims(output, base)];
 }
 
+// Every word of a model-written line comes from its cited atoms (their line, what and how), their
+// roles or the skills, or is a small connecting word (NS-187). The checks above see digits, names
+// and number words; job text reaches the model, and a lowercase claim ("holds a security
+// clearance", "managed hiring") names none of them. Failures give a word's position, never it.
+export function unbackedWords(output: TailoredResume, master: MasterResume): TailorFailure[] {
+  const lineFailures = (item: string, line: Line): TailorFailure[] => {
+    const cited = master.atoms.filter((a) => line.atomIds.includes(a.id));
+    const roles = master.roles.filter((r) => cited.some((a) => a.roleId === r.id));
+    const known = normalize(
+      [
+        ...cited.flatMap((a) => [a.sourceQuote, a.what, ...a.how]),
+        ...roles.flatMap((r) => [r.title, r.employer]),
+        ...master.skills,
+      ].join(" \n "),
+    ).toLowerCase();
+    const failures: TailorFailure[] = [];
+    normalize(line.text)
+      .split(" ")
+      .forEach((raw, position) => {
+        // Each part of a joined word ("on-call", "end-to-end") on its own, edge punctuation off.
+        for (const part of raw.toLowerCase().split(/[-/'’]/)) {
+          const word = part.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}+#]+$/gu, "");
+          if (!/^\p{L}+$/u.test(word) || FUNCTION_WORDS.has(word)) continue;
+          if (!hasWhole(known, word)) {
+            failures.push({ item, problem: `word ${position} is not in its atoms or their roles` });
+            return;
+          }
+        }
+      });
+    return failures;
+  };
+  return [
+    ...output.summary.flatMap((l, i) => lineFailures(`summary line ${i}`, l)),
+    ...output.sections.flatMap((s, si) =>
+      s.lines.flatMap((l, li) => lineFailures(`section ${si} line ${li}`, l)),
+    ),
+  ];
+}
+
 export async function tailorWithModel(
   // `enabled` is false unless the caller turns the route on from config.
   deps: { gateway: LlmGateway; enabled?: boolean },
@@ -188,7 +302,10 @@ export async function tailorWithModel(
     case "InvalidOutput":
       return fallback("invalid_output", [], outcome.record);
     case "Ok": {
-      const failures = checkModelResume(outcome.output, master, job, base);
+      const failures = [
+        ...checkModelResume(outcome.output, master, job, base),
+        ...unbackedWords(outcome.output, master),
+      ];
       if (failures.length > 0) return fallback("provenance", failures, outcome.record);
       // Any section on the model's output is dropped here, not only by the schema's parse (which
       // could change), and the deterministic one goes back on as it was.

@@ -270,6 +270,7 @@ export {
   type ModelTailorResult,
   resumeTailorInput,
   tailorWithModel,
+  unbackedWords,
 } from "./tailor/model-tailor.js";
 export { type RenderedPdf, renderResumePdf } from "./tailor/pdf.js";
 export { HEADERS, renderResumeText } from "./tailor/render.js";
@@ -281,7 +282,12 @@ export {
   resumeTailorRoute,
 } from "./tailor/route.js";
 // Tailoring a stored job end to end (NS-146), for the worker's job pipeline (NS-280).
-export { type TailorRun, type TailorRunDeps, tailorForJob } from "./tailor/run.js";
+export {
+  type RewordOutcome,
+  type TailorRun,
+  type TailorRunDeps,
+  tailorForJob,
+} from "./tailor/run.js";
 export {
   ATS_MIN_RECOVERED,
   type AtsCheck,
