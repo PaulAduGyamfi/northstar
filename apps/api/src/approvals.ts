@@ -19,7 +19,7 @@ import {
 import { z } from "zod";
 import { postingText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
-import { MAX_ANSWER_CHARS, namesCompany } from "./typed-answers.js";
+import { answerLimit, MAX_ANSWER_CHARS, namesCompany } from "./typed-answers.js";
 
 // The approval queue (NS-139, APR-001…003, ADR-0002): what waits for Paul, and his decisions.
 // Every endpoint needs his session, and these are the only callers of decideApprovals and
@@ -59,9 +59,12 @@ export type ApprovalPorts = {
   // one pinning the edited body.
   editReply: (input: { requestId: string; body: string }) => Promise<Result<EditResult, EditError>>;
   // Paul's edit of a waiting answer (NS-203 slice 6): the waiting request is withdrawn by him and
-  // his wording filed as his own answer, still waiting for his OK. The company is the answer's
-  // application's, for the same names_company check typed answers get.
-  answerCompany: (requestId: string) => Promise<string | null>;
+  // his wording filed as his own answer, still waiting for his OK. The context is the answer's
+  // application's company and its form field's own limit (null: the bank's), for the same checks
+  // typed answers get.
+  answerContext: (
+    requestId: string,
+  ) => Promise<{ company: string | null; maxLength: number | null }>;
   editAnswer: (input: {
     requestId: string;
     text: string;
@@ -288,10 +291,14 @@ const EDIT_ERRORS: Record<EditError["kind"], { status: 400 | 404 | 409; error: s
   InvalidRequest: { status: 400, error: "invalid_body" },
 };
 
-const ANSWER_EDIT_ERRORS: Record<EditAnswerError["kind"], { status: 404 | 409; error: string }> = {
+const ANSWER_EDIT_ERRORS: Record<
+  EditAnswerError["kind"],
+  { status: 400 | 404 | 409; error: string }
+> = {
   NotFound: { status: 404, error: "not_found" },
   NotPending: { status: 409, error: "not_pending" },
   Unchanged: { status: 409, error: "unchanged" },
+  Refused: { status: 400, error: "invalid:refused" },
 };
 
 // One request id in its one written form (lowercase), so the same request is never two strings.
@@ -625,10 +632,11 @@ export function approvalEndpoints(
     handler: async ({ requestId, text }) => {
       const trimmed = text.trim();
       if (trimmed.length === 0) return { ok: false, status: 400, error: "invalid:empty" };
-      if (trimmed.length > MAX_ANSWER_CHARS) {
+      const context = await ports.answerContext(requestId);
+      if (trimmed.length > answerLimit(context.maxLength)) {
         return { ok: false, status: 400, error: "invalid:too_long" };
       }
-      if (namesCompany(trimmed, await ports.answerCompany(requestId))) {
+      if (namesCompany(trimmed, context.company)) {
         return { ok: false, status: 400, error: "invalid:names_company" };
       }
       const r = await ports.editAnswer({ requestId, text: trimmed });

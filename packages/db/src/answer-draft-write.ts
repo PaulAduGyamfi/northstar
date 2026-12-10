@@ -506,7 +506,12 @@ export async function reviewApplicationAnswer(
   }
 }
 
-export type EditAnswerError = { kind: "NotFound" } | { kind: "NotPending" } | { kind: "Unchanged" };
+export type EditAnswerError =
+  | { kind: "NotFound" }
+  | { kind: "NotPending" }
+  | { kind: "Unchanged" }
+  // The Gate refused the edited text's shape: nothing changed, and it isn't a "gone" answer.
+  | { kind: "Refused" };
 
 // Rolls an answer edit back with its refusal: thrown inside the transaction, caught outside it.
 class EditAnswerRollback extends Error {
@@ -559,7 +564,11 @@ export async function editAnswerDraft(
       });
       // Another answer for the question opened meanwhile, or the Gate refused the text: nothing of
       // the edit stays, the withdrawal included.
-      if (!filed.ok) throw new EditAnswerRollback({ kind: "NotPending" });
+      if (!filed.ok) {
+        throw new EditAnswerRollback({
+          kind: filed.error.kind === "InvalidRequest" ? "Refused" : "NotPending",
+        });
+      }
       return { ok: true as const, value: { requestId: filed.value.requestId } };
     });
   } catch (error) {
@@ -568,7 +577,8 @@ export async function editAnswerDraft(
   }
 }
 
-// The candidate's request has no live decision (none, or only undone ones) and no withdrawal.
+// The candidate's request has no live decision (none, or only undone ones) and no withdrawal: the
+// same rule as approval-write.ts's isWithdrawn and liveDecision. Change them together.
 async function stillPending(db: Db, candidateId: CandidateId, requestId: string) {
   const result = (await db.execute(sql`
     select 1 from approval_request r

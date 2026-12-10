@@ -925,6 +925,24 @@ describe("editAnswerDraft (NS-203 slice 6)", () => {
     expect([edited.ok ? null : edited.error, rows.length]).toEqual([{ kind: "NotPending" }, 1]);
   });
 
+  it("keeps the answer waiting when the new one can't be filed: nothing of the edit stays", async () => {
+    // A second open draft for the same question makes fileTypedAnswer refuse (AlreadyWaiting)
+    // after the withdrawal, so the whole edit must roll back.
+    const first = await fileAnswerDraft(db, draft());
+    const second = await fileAnswerDraft(db, draft());
+    if (!first.ok || !second.ok) throw new Error("not filed");
+    const edited = await editAnswerDraft(db, {
+      candidateId,
+      requestId: first.value.requestId,
+      text: EDITED,
+    });
+    const pending = (await listPendingApprovals(db, candidateId)).map((p) => p.requestId);
+    expect([edited.ok ? null : edited.error, pending.includes(first.value.requestId)]).toEqual([
+      { kind: "NotPending" },
+      true,
+    ]);
+  });
+
   it("refuses another candidate's answer as not found", async () => {
     const filed = await fileAnswerDraft(db, draft());
     if (!filed.ok) throw new Error(filed.error.kind);

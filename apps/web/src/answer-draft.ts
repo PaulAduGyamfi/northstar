@@ -79,7 +79,9 @@ export function answerEditResultWords(status: number, code: unknown): string {
     return "Write {company} instead of the company's name. The answer is reused for other jobs.";
   }
   if (code === "invalid:empty") return "The answer can't be empty.";
-  if (code === "invalid:too_long") return "The answer is too long.";
+  if (code === "invalid:too_long") return "The answer is too long for this form.";
+  if (code === "invalid:refused")
+    return "Northstar couldn't accept that text. Check it and try again.";
   if (status >= 500) return "That didn't save. Try again.";
   return "That edit couldn't be saved.";
 }

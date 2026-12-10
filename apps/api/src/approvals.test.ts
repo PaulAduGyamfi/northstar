@@ -93,7 +93,7 @@ beforeEach(async () => {
       return { ok: false, error: { kind: "NotPending" } };
     },
     // NS-203 slice 6: R1's answer is for Globex; an edit of R1 files R2.
-    answerCompany: async () => "Globex",
+    answerContext: async () => ({ company: "Globex", maxLength: 40 }),
     editAnswer: async (input) => {
       calls.push(["editAnswer", input]);
       return input.requestId === R1
@@ -140,7 +140,7 @@ beforeEach(async () => {
         missingAnswers: (ids) => ports.missingAnswers(ids),
         missingPackages: (ids) => ports.missingPackages(ids),
         editReply: (input) => ports.editReply(input),
-        answerCompany: (id) => ports.answerCompany(id),
+        answerContext: (id) => ports.answerContext(id),
         editAnswer: (input) => ports.editAnswer(input),
         readPackage: (id) => ports.readPackage(id),
         readGenericPackage: (id) => ports.readGenericPackage(id),
@@ -555,11 +555,11 @@ describe("POST /approvals/edit-answer (NS-203 slice 6)", () => {
     expect([res.status, JSON.parse(res.body).error]).toEqual([409, "not_pending"]);
   });
 
-  it("refuses an edit without a session with 401, and blank or overlong text with 400", async () => {
+  it("refuses an edit without a session with 401, blank text with 400, and text over the form's own limit with 400", async () => {
     expect([
       (await post("/approvals/edit-answer", { requestId: R1, text: "I built it." }, false)).status,
       (await post("/approvals/edit-answer", { requestId: R1, text: "   " })).status,
-      (await post("/approvals/edit-answer", { requestId: R1, text: "a".repeat(5001) })).status,
+      (await post("/approvals/edit-answer", { requestId: R1, text: "a".repeat(41) })).status,
     ]).toEqual([401, 400, 400]);
     expect(calls).toEqual([]);
   });
