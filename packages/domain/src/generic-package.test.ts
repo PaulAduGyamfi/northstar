@@ -14,6 +14,7 @@ import {
   mapProblems,
   ORACLE_EMAIL_LOCATOR,
   oracleEmailPage,
+  oracleSettingAllowed,
   oracleShapeProblems,
   parseGenericPackage,
 } from "./generic-package.js";
@@ -503,6 +504,46 @@ describe("the Oracle part (NS-391 slice 4)", () => {
       noticeSha256: null,
     };
     expect(oracleShapeProblems({ ...oraclePkg, account })).toEqual(["account_part"]);
+  });
+
+  it("refuses Paul's full name among the values: those are the e-signature's words", () => {
+    const later = [
+      ...oraclePkg.laterPageValues,
+      {
+        key: { source: "contact" as const, field: "fullName" as const },
+        value: "Ada Example",
+        maxUses: 1,
+      },
+    ];
+    expect(oracleShapeProblems({ ...oraclePkg, laterPageValues: later })).toEqual([
+      "full_name_value",
+    ]);
+  });
+
+  it("refuses a setting the recorded sections don't ask, and keeps the ones they do", () => {
+    const setting = (field: "salary_expectation" | "needs_sponsorship") => ({
+      key: { source: "setting" as const, field, qualifier: null },
+      value: "no",
+      maxUses: 1,
+    });
+    const later = [
+      ...oraclePkg.laterPageValues,
+      setting("salary_expectation"),
+      setting("needs_sponsorship"),
+    ];
+    expect(oracleShapeProblems({ ...oraclePkg, laterPageValues: later })).toEqual([
+      "setting:salary_expectation",
+    ]);
+  });
+
+  it("allows 'worked here before' only for the job's own company, spacing and case aside", () => {
+    expect([
+      oracleSettingAllowed("previously_employed", " example  corp ", "Example Corp"),
+      oracleSettingAllowed("previously_employed", "Initech", "Example Corp"),
+      oracleSettingAllowed("previously_employed", "Example Corp", null),
+      oracleSettingAllowed("needs_sponsorship", null, null),
+      oracleSettingAllowed("salary_expectation", null, "Example Corp"),
+    ]).toEqual([true, false, false, true, false]);
   });
 
   it("refuses a tenant key that isn't an Oracle one", () => {

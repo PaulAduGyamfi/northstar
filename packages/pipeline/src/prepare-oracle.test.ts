@@ -145,7 +145,6 @@ describe("prepareOraclePackage", () => {
     expect(stored?.laterPageValues.map((v) => [v.key, v.value])).toEqual([
       [{ source: "contact", field: "firstName" }, "Test"],
       [{ source: "contact", field: "lastName" }, "Person"],
-      [{ source: "contact", field: "fullName" }, "Test Person"],
       [{ source: "contact", field: "phone" }, "+1 555 0100"],
       [{ source: "file", file: "resume" }, "Test-Person-resume.pdf"],
       [{ source: "setting", field: "work_authorization", qualifier: "United States" }, "yes"],

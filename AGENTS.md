@@ -2459,14 +2459,18 @@ Exists now:
     email. It is a `GenericApplicationPackage` with an optional `oracle` part (`tenantKey` and the
     e-signature's name; `packages/domain`, `OraclePart`): the first page is the recorded email step
     (`oracleEmailPage`, `ORACLE_EMAIL_LOCATOR`), and `laterPageValues` hold what the sections may
-    take (`oracleShapeProblems`: first name, last name and the resume at least).
+    take (`oracleShapeProblems`: first name, last name and the resume at least, never Paul's full
+    name, which only the part's signature types, and only `ORACLE_SECTION_SETTINGS`).
     `buildOraclePackage` and `prepareOraclePackage` (`packages/pipeline`, `oracle.ts`,
     `prepare-oracle.ts`) build it from Paul's stored contact, the job's tailored PDF and the settings
     section 3 may take (work authorization, sponsorship, the NS-397 eligibility answers, and "worked
     here before" for this job's company only), and file it through `requestGenericPackageApproval`,
     which makes the tenant (`oracleTenantOf` of the apply URL) and the signature (his stored name)
-    itself. No policy approves it, and until To approve words the signature (4b) `missingPackages`
-    keeps it unapprovable. `submitGeneric` refuses one right after the Gate (`OracleNotBuilt`)
+    itself, re-checks every setting with `oracleSettingAllowed` ("worked here before" for the job's
+    own company only) and refuses an Oracle site's package without the part. No policy approves
+    it, and until To approve words the signature (4b) `missingPackages`
+    keeps it unapprovable. `submitGeneric` refuses one, or any package whose apply URL
+    `oracleTenantOf` reads, right after the Gate (`OracleNotBuilt`, a letter the worker names)
     until slice 3d drives it.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):

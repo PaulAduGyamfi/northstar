@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ContactDetails, PackageFile } from "./apply-package.js";
 import { canonicalJson } from "./canonical-json.js";
 import { PackageAccount } from "./package-account.js";
-import { CANONICAL_QUESTIONS, FACTUAL_FIELDS } from "./question-canon.js";
+import { CANONICAL_QUESTIONS, FACTUAL_FIELDS, KNOWN_WORDING_FIELDS } from "./question-canon.js";
 import { err, ok, type Result } from "./result.js";
 
 // The general form filler's package (ADR-0034, NS-316 slice 4): what Paul approves before Northstar
@@ -256,8 +256,34 @@ export function isApplicationShaped(fields: readonly MappedField[]): boolean {
 // the same (`ORACLE.emailName`, held equal by a test there).
 export const ORACLE_EMAIL_LOCATOR = "primary-email";
 // The e-signature: a name typed into the last page's `fullName`, which signs the employer's
-// statement. Shown apart in To approve and never in the values list, so nothing else can type it.
+// statement. It is only the part's `signature`, shown apart in To approve, and an Oracle package's
+// values never hold Paul's full name (`oracleShapeProblems`): no value in the list can sign.
 const SIGNATURE_MAX = 200;
+
+// The settings an Oracle package's sections may take (Paul's decision 3 on #817): work
+// authorization, sponsorship and the NS-397 eligibility answers, plus "worked here before" for the
+// job's own company only (`oracleSettingAllowed`). Every other setting answers a question the
+// recorded sections don't ask.
+export const ORACLE_SECTION_SETTINGS: ReadonlySet<string> = new Set([
+  "work_authorization",
+  "needs_sponsorship",
+  "previously_employed",
+  ...KNOWN_WORDING_FIELDS,
+]);
+
+// Whether one stored setting may go on an Oracle package for a job at `company` (its stored name,
+// or null when unknown): the producer and the Gate both ask it.
+export function oracleSettingAllowed(
+  field: string,
+  qualifier: string | null,
+  company: string | null,
+): boolean {
+  if (!ORACLE_SECTION_SETTINGS.has(field)) return false;
+  if (field !== "previously_employed") return true;
+  const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+  const name = company === null ? "" : norm(company);
+  return name !== "" && qualifier !== null && norm(qualifier) === name;
+}
 
 export const OraclePart = z
   .object({
@@ -318,6 +344,14 @@ export function oracleShapeProblems(
   const later = new Set(pkg.laterPageValues.map((v) => valueKeyId(v.key)));
   for (const needed of ["contact:firstName", "contact:lastName", "file:resume"]) {
     if (!later.has(needed)) problems.push(`missing:${needed}`);
+  }
+  // Paul's full name would be the same words as the e-signature: only the part signs.
+  if (later.has("contact:fullName")) problems.push("full_name_value");
+  for (const value of pkg.laterPageValues) {
+    const key = value.key;
+    if (key.source === "setting" && !ORACLE_SECTION_SETTINGS.has(key.field)) {
+      problems.push(`setting:${key.field}`);
+    }
   }
   return problems;
 }
