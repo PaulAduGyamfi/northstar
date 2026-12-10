@@ -428,6 +428,10 @@ are CSS variables in `apps/web/app/globals.css`.
   next for that kind (`nextStep`). A new producer's kind gets its words there.
   Status's headline counts them too (`statusView`'s `stuck`, the 2026-12-10 click-through): it
   never says "Everything is working." above a stuck item.
+  Since #794 Status also points to what the "needs your attention" push counts but other pages
+  decide (`elsewhereLines`, `src/status-elsewhere.ts`): applications stopped for Paul (not those
+  in To approve) and emails that may change an application, from `GET /applications` and
+  `GET /inbox/status-proposals`, each linked to its page; an unreadable list adds no line.
 - The Inbox (NS-165, `/inbox`, `src/inbox.ts`) shows Gmail ids, counts, steps and flags only:
   subjects, senders and bodies are never stored, so never fetch or show them. A thread's link is
   shown only when `safeHref` passes and it points at `https://mail.google.com/`.

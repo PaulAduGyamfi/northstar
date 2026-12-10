@@ -22,7 +22,7 @@ sends are pushed already.
   - Words: "Needs your attention" / "N things need you in Northstar. Open it to see them."
   - A tap opens Status (`/health`). One replacing tag, `attention`. Status lists the stuck work
     and the sign-in; an email to decide is in the Inbox and a stopped package on its application,
-    both also on Activity. (Remaining: a line on Status pointing to those two.)
+    both also on Activity; since `specs/NS-374/status-pointers.md` Status points to both.
   - The words are fixed and mirrored in `sw.js`, and the parity test holds them equal.
   - It names no item, company or reason.
 - **What counts.** The candidate's `domain_event`s of these types, from the last 24 hours by the
