@@ -69,8 +69,11 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   `packages/sources/src/research/brief-summary.ts`. Call it only through `summarizeBrief`, with a
   brief `checkInterviewBrief` already accepted, and show only the sentences `summaryProblems`
   passes: each cites lines that exist, and every number and name in it comes from those lines
-  (or is the company's stored name). It is off by default (`enabled: true` turns it on) and has no
-  caller; its fixtures are hand-written until Paul records real ones.
+  (or is the company's stored name). It is off by default (`enabled: true` turns it on); its one
+  caller is the API's `POST /interviews/brief/summary` (slice 6), bound only while
+  `INTERVIEW_BRIEF_SUMMARY=on`, on Paul's press only. Show each kept sentence only with the brief
+  lines it cites beside it: the check proves names and numbers, not meaning. Its fixtures are
+  hand-written until Paul records real ones (#810).
 - The `cover-letter` route (NS-390) lives in `packages/profile/src/cover-letter/`. Call it only
   through `draftCoverLetter`, and use only a body `validateCoverLetter` passed, inside the frame
   `coverLetterParagraphs` builds in plain code. Never give the route the company, the role or

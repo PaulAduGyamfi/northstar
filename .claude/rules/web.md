@@ -451,6 +451,12 @@ are CSS variables in `apps/web/app/globals.css`.
   Settings → "Company web addresses" (`refreshLink`, NS-369). That page (`/settings/domains`) has
   one card per company, with its saved addresses, Remove, and a box to add one. Each answer is
   worded by `domainWords` (`src/company-domains.ts`).
+  Since NS-283 slice 6 an open brief has "Summarize it" (`SUMMARIZE_LABEL`, never `.primary`) only
+  when the API says `canSummarize`. It posts to `POST /interviews/brief/summary` only on Paul's
+  press (`SUMMARY_TIMEOUT_MS`) and shows "In short": each sentence with the brief lines it cites
+  under it, word for word (`summaryView`); a sentence citing no line on screen is never shown,
+  and a new brief (after reading the website) drops the old summary. Answers and refusals are
+  worded by `summaryView` and `summaryProblem`, never a code.
 - A prep plan in the Queue (NS-241 slice 6, rendered on each `prep_plan` item through
   `hasPlanPreview`) shows only when Paul asks ("Show the plan",
   `app/approvals/prep-plan-preview.tsx`, the API's `GET /approvals/prep-plan`), as plain text

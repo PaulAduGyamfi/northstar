@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { loadApiConfig, loadExtensionTokenHash, loadGoogleReadsClient } from "./config.js";
+import {
+  loadApiConfig,
+  loadBriefSummary,
+  loadExtensionTokenHash,
+  loadGoogleReadsClient,
+} from "./config.js";
 
 // A made-up hash (sha256 of "test-key"); never a real key.
 const HASH = "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef";
@@ -107,5 +112,22 @@ describe("loadGoogleReadsClient (NS-320)", () => {
       message.startsWith("GOOGLE_READS_OAUTH_CLIENT_ID must be"),
       message.includes("test-"),
     ]).toEqual([true, false]);
+  });
+});
+
+describe("loadBriefSummary (NS-283 slice 6)", () => {
+  it("is off unless the setting says on", () => {
+    expect([
+      loadBriefSummary({}),
+      loadBriefSummary({ INTERVIEW_BRIEF_SUMMARY: "" }),
+      loadBriefSummary({ INTERVIEW_BRIEF_SUMMARY: "off" }),
+      loadBriefSummary({ INTERVIEW_BRIEF_SUMMARY: "on" }),
+    ]).toEqual([false, false, false, true]);
+  });
+
+  it("refuses any other value by name, never echoing it", () => {
+    expect(() => loadBriefSummary({ INTERVIEW_BRIEF_SUMMARY: "yes-secret" })).toThrow(
+      /^INTERVIEW_BRIEF_SUMMARY must be on or off$/,
+    );
   });
 });

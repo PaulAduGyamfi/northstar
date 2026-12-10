@@ -194,6 +194,7 @@ import {
   loadAlertConfig,
   readCompanySite,
   scorePending,
+  summarizeBrief,
 } from "@northstar/sources";
 import { accountsEndpoints } from "./accounts.js";
 import { addJobEndpoint } from "./add-job.js";
@@ -211,6 +212,7 @@ import { careerDnaWording } from "./career-dna-wording.js";
 import { companyDomainEndpoints } from "./company-domains.js";
 import {
   loadApiConfig,
+  loadBriefSummary,
   loadExtensionTokenHash,
   loadGoogleReadsClient,
   loadPushPublicKey,
@@ -267,6 +269,8 @@ try {
   const googleReadsClient = loadGoogleReadsClient(process.env);
   // The VAPID public key only (NS-193): the API never reads the private key.
   const pushPublicKey = loadPushPublicKey(process.env);
+  // The interview brief's model summary (NS-283 slice 6): off unless INTERVIEW_BRIEF_SUMMARY=on.
+  const briefSummaryOn = loadBriefSummary(process.env);
   const { db } = connectDb(loadDbConfig(process.env));
   // The LLM spend caps, read at startup so a bad value shows at once (NS-176, ADR-0021).
   const llmBudget = loadLlmBudget({
@@ -688,6 +692,12 @@ try {
       save: async (input) =>
         saveCompanySnapshot(db, { candidateId: await candidateId(), ...input }),
     },
+    // "Summarize it" (slice 6): only while the setting is on, through the same gateway as
+    // capture, so the agent:interview-brief-summary switch, the anthropic breaker and the spend
+    // cap hold it. summarizeBrief keeps only sentences its cited lines back.
+    ...(briefSummaryOn
+      ? { summarize: (input) => summarizeBrief({ gateway: lazyGateway, enabled: true }, input) }
+      : {}),
   });
   // Company web and mail addresses on Settings (NS-369): the `jobs domains` write path.
   const companyDomains = companyDomainEndpoints({

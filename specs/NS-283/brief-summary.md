@@ -101,14 +101,14 @@ when it's on. No migration. Paul's real recordings stay on #810.
   worded by `summaryWords` (`src/interview-brief.ts`), never a code.
 
 ### Acceptance criteria (slice 6)
-- [ ] `loadBriefSummary` reads `INTERVIEW_BRIEF_SUMMARY` (default off; a bad value is refused by
+- [x] `loadBriefSummary` reads `INTERVIEW_BRIEF_SUMMARY` (default off; a bad value is refused by
   name), and the settings example file lists it in its Apps part.
-- [ ] `POST /interviews/brief/summary` exists only while on; it answers kept sentences with their
+- [x] `POST /interviews/brief/summary` exists only while on; it answers kept sentences with their
   line numbers, a skipped or failed reason, `503 paused` when held back, `409 busy` on a second
   press, and the brief's own refusals (`not_found`, `not_confirmed`, `no_job`, `brief_unchecked`).
-- [ ] `GET /interviews/brief` answers `canSummarize`.
-- [ ] The brief preview offers "Summarize it" only when `canSummarize`, and shows each sentence
+- [x] `GET /interviews/brief` answers `canSummarize`.
+- [x] The brief preview offers "Summarize it" only when `canSummarize`, and shows each sentence
   with its cited lines.
-- [ ] Tests for each of these; plain words and readability pass.
-- [ ] AGENTS.md, `.claude/rules/llm.md` and `.claude/rules/web.md` say it.
-- [ ] No migration, no dependency.
+- [x] Tests for each of these; plain words and readability pass.
+- [x] AGENTS.md, `.claude/rules/llm.md` and `.claude/rules/web.md` say it.
+- [x] No migration, no dependency.

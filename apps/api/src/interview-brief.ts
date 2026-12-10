@@ -15,8 +15,15 @@ import {
   quotable,
   type SitePage,
 } from "@northstar/domain";
+import { HeldBack } from "@northstar/llm";
 import { selectEvidence, storyEvidence } from "@northstar/profile";
-import { matchRequirements, type SiteRead, type SiteRefusal } from "@northstar/sources";
+import {
+  type BriefSummaryInput,
+  type BriefSummaryResult,
+  matchRequirements,
+  type SiteRead,
+  type SiteRefusal,
+} from "@northstar/sources";
 import { z } from "zod";
 import { postingText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
@@ -49,6 +56,10 @@ export type BriefPorts = {
   stories: () => Promise<StoryView[]>;
   // The site refresh (slice 3c); without it the refresh endpoint isn't served.
   site?: SitePorts;
+  // The model summary (slice 6): summarizeBrief through the API's gateway, bound only while
+  // INTERVIEW_BRIEF_SUMMARY is on. Without it the summary endpoint isn't served. Throws HeldBack
+  // when the route's switch, the anthropic breaker or the spend cap holds the call.
+  summarize?: (input: BriefSummaryInput) => Promise<BriefSummaryResult>;
 };
 
 export type SitePorts = {
@@ -99,6 +110,8 @@ const Source = z.object({
 
 const Brief = z.object({
   company: z.string(),
+  // Whether "Summarize it" works here (slice 6): the summary setting is on.
+  canSummarize: z.boolean(),
   // Requirements left out because they hold hidden characters or run over 300 characters: they
   // can't be quoted safely, and one of them must not keep the rest of the brief from Paul.
   leftOut: z.number(),
@@ -113,6 +126,22 @@ const Refreshed = z.object({
   // Whether a new snapshot version was stored (false when nothing changed or nothing was read).
   saved: z.boolean(),
   brief: Brief,
+});
+
+// The model summary (slice 6): the sentences the check kept, each with the numbers (from 1) of
+// the brief lines it cites, so the page can show those lines under it; or why there is none.
+const Summary = z.object({
+  outcome: z.enum([
+    "summarized",
+    "no_lines",
+    "unchecked_lines",
+    "refused",
+    "truncated",
+    "invalid_output",
+  ]),
+  sentences: z.array(z.object({ text: z.string(), lines: z.array(z.number().int().min(1)) })),
+  // Sentences the check refused: dropped, never shown.
+  dropped: z.number().int().min(0),
 });
 
 type Line = z.infer<typeof Brief>["lines"][number];
@@ -134,6 +163,7 @@ async function briefTarget(ports: BriefPorts, detectionId: string): Promise<Targ
 }
 
 export function interviewBriefEndpoints(ports: BriefPorts): AnyEndpoint[] {
+  const canSummarize = ports.summarize !== undefined;
   const brief = endpoint({
     method: "GET",
     path: "/interviews/brief",
@@ -146,15 +176,19 @@ export function interviewBriefEndpoints(ports: BriefPorts): AnyEndpoint[] {
         if ("ok" in t) return t;
         const built = buildBrief(t.read, t.jobId, await ports.profile(), await ports.stories());
         if (built === null) return { ok: false, status: 503, error: "brief_unchecked" };
-        return { ok: true, body: { company: postingText(t.read.company), ...built } };
+        return {
+          ok: true,
+          body: { company: postingText(t.read.company), canSummarize, ...built },
+        };
       } catch {
         // An unreadable store says so; it never reads as an empty brief.
         return { ok: false, status: 503, error: "unavailable" };
       }
     },
   });
+  const own = [brief, ...summaryEndpoint(ports)];
   const site = ports.site;
-  if (!site) return [brief];
+  if (!site) return own;
   // One refresh at a time in this process: a double press reads the site once.
   let running = false;
   const refresh = endpoint({
@@ -200,7 +234,7 @@ export function interviewBriefEndpoints(ports: BriefPorts): AnyEndpoint[] {
           body: {
             site: result.ok ? "read" : result.reason,
             saved,
-            brief: { company: postingText(t.read.company), ...built },
+            brief: { company: postingText(t.read.company), canSummarize, ...built },
           },
         };
       } catch {
@@ -210,7 +244,59 @@ export function interviewBriefEndpoints(ports: BriefPorts): AnyEndpoint[] {
       }
     },
   });
-  return [brief, refresh];
+  return [...own, refresh];
+}
+
+// "Summarize it" (slice 6): only when Paul presses it, and only while the setting is on. The same
+// checked brief as the GET (stored postings, no site read, nothing saved), summarized through the
+// gateway; summarizeBrief keeps only sentences whose names and numbers its cited lines hold.
+// Nothing is stored and no event is written: the gateway's call record is the trace.
+function summaryEndpoint(ports: BriefPorts): AnyEndpoint[] {
+  const summarize = ports.summarize;
+  if (!summarize) return [];
+  // One summary at a time in this process: a double press makes one model call.
+  let running = false;
+  return [
+    endpoint({
+      method: "POST",
+      path: "/interviews/brief/summary",
+      auth: "session",
+      input: z.object({ detectionId: z.uuid() }),
+      output: Summary,
+      handler: async ({ detectionId }) => {
+        if (running) return { ok: false, status: 409, error: "busy" };
+        running = true;
+        try {
+          const t = await briefTarget(ports, detectionId);
+          if ("ok" in t) return t;
+          const built = buildBrief(t.read, t.jobId, await ports.profile(), await ports.stories());
+          if (built === null) return { ok: false, status: 503, error: "brief_unchecked" };
+          // The company's stored name, never a posting's; the lines exactly as the page shows them.
+          const result = await summarize({
+            company: t.read.company,
+            lines: built.lines.map((l) => ({ section: l.section, text: l.text })),
+          });
+          return { ok: true, body: summaryBody(result) };
+        } catch (error) {
+          // Held back by the route's switch, the breaker or the spend cap: try again later.
+          const paused = error instanceof HeldBack;
+          return { ok: false, status: 503, error: paused ? "paused" : "unavailable" };
+        } finally {
+          running = false;
+        }
+      },
+    }),
+  ];
+}
+
+function summaryBody(result: BriefSummaryResult): z.infer<typeof Summary> {
+  if (result.kind === "summarized") {
+    return { outcome: "summarized", sentences: result.sentences, dropped: result.dropped };
+  }
+  // "off" can't happen: the endpoint exists only while the setting is on, and bin.ts turns the
+  // route on with it. Read as nothing to summarize rather than a code the page doesn't know.
+  const outcome = result.reason === "off" ? "no_lines" : result.reason;
+  return { outcome, sentences: [], dropped: 0 };
 }
 
 // The checked brief's lines in words and how many requirements were left out, or null when
