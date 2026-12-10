@@ -27,7 +27,10 @@ real Chromium, over the fault tests' harness (`src/test/loop-harness.ts`, `src/t
    rules sort it, and the application moves to `confirmed` by itself. The notifier then pushes
    "Application confirmed" (`checked: true`).
 
-A second case: a form with one narrative question the bank can't answer stops the package, the
+A second case: since NS-416 (#990) a form with a factual question Paul's stored setting answers
+(the sponsorship question) is approved by the same built-in rule and sent with his answer, no tap.
+
+A third case: a form with one narrative question the bank can't answer stops the package, the
 worker's drafting step files a drafted answer to To approve, and Paul's one approve of it is all it
 takes. The next run banks it, the package that reuses it is approved by the same built-in rule, and
 it is sent with that answer.
@@ -37,6 +40,7 @@ narrative question) for both the ATS's API and its page, and an optional answer-
 
 ## Acceptance criteria
 - [x] The hands-off case passes with the real Chromium (in CI a missing browser fails it).
+- [x] The factual-question case passes with no tap (NS-416).
 - [x] The drafted-answer case passes.
 - [x] The fault, beta, limits, current-board and general filler tests on the same harness still pass.
 - [x] Both reviewers ran; AGENTS.md and `.claude/rules/worker.md` mention the test.
@@ -48,8 +52,6 @@ Test code only: nothing in the product changes.
 None new.
 
 ## Out of scope
-- A form with a factual question answered by the built-in rule: that waits for NS-416 (#990), and
-  this test's form asks none until it lands.
 - Google's token swap: the reads pass's `access` port is stood in for (its own tests cover it).
 
 ## Decisions made without Paul

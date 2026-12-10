@@ -4022,7 +4022,8 @@ Exists now:
   approves it at filing, and after the undo window it is sent once. "Application sent" is pushed.
   The worker's Google reads pass then runs the inbox steps over a confirmation email from the
   company's saved domain, the application moves to `confirmed` by itself, and that is pushed too.
-  A second case stops a package at a narrative question, files the drafted answer, and Paul's one
+  A second case sends a form asking the sponsorship question, which his stored setting answers
+  (NS-416), with no tap either. A third case stops a package at a narrative question, files the drafted answer, and Paul's one
   approve sends it: the next run banks it and the built-in rule approves the package that reuses
   it. Only the ATS, Temporal, Gmail's REST answers and the push service are fakes, with a stand-in
   for the model's drafting call. The harness's form choice is `FormQuestions` (`loop-harness.ts`,

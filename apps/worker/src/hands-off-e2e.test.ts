@@ -76,7 +76,8 @@ const withBrowser = it.runIf(CHROMIUM !== null || IN_CI);
 async function handsOffLoop(questions: FormQuestions, drafting?: Parameters<typeof loop>[4]) {
   if (CHROMIUM === null) throw new Error("no Chromium for the form driver: install it first");
   stub.fault.questions = questions;
-  const candidateId = await seedCandidate(db);
+  // The built-in rule stays on: no step of Paul's (the harness pauses it for the other tests).
+  const candidateId = await seedCandidate(db, ["globex"], { profileRule: true });
   const l = loop(
     db,
     candidateId,
@@ -275,6 +276,43 @@ describe("Paul's hands-off flow end to end (NS-418)", () => {
         otherHosts: [],
         status: "confirmed",
         confirmedPush: { v: 1, kind: "confirmed", id: applicationId, checked: true },
+      });
+    },
+    120_000,
+  );
+
+  withBrowser(
+    "sends a job whose form asks a factual question Paul's settings answer, with no tap of his (NS-416)",
+    async () => {
+      const { candidateId, l } = await handsOffLoop("sponsorship");
+      await l.poll();
+      await l.startPass();
+      const applicationId = l.applicationOf();
+      const piped = await l.runOnce(applicationId, RUN_1);
+      const pending = await listPendingApprovals(db, candidateId);
+      await setGateClock(db, new Date(Date.now() + 3 * 60_000));
+      const relayed = await l.relay();
+      const sent = await l.submit(applicationId);
+      const body = stub.received[0]?.toString("latin1") ?? "";
+      expect({
+        piped: piped.kind,
+        pending: pending.length,
+        decisions: await packageDecisions(),
+        relayed,
+        sent: sent.kind === "done" && sent.outcome,
+        received: stub.received.length,
+        // His stored "needs sponsorship: no", as the form's "No" (value 0).
+        answered: body.includes('name="question_1"\r\n\r\n0\r\n'),
+      }).toEqual({
+        piped: "submission_started",
+        pending: 0,
+        decisions: [
+          { decidedBy: "policy", ruleName: "Your profile only", kind: "application_package" },
+        ],
+        relayed: { signalled: 1, skipped: 0, failed: 0 },
+        sent: "submitted",
+        received: 1,
+        answered: true,
       });
     },
     120_000,
