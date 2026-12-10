@@ -11,7 +11,7 @@ import {
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
-import { BANK_KINDS } from "./answer-schema.js";
+import { DRAFT_KINDS } from "./answer-schema.js";
 import { approvalRequest } from "./approval-schema.js";
 import { application, candidate } from "./schema.js";
 
@@ -20,7 +20,7 @@ import { application, candidate } from "./schema.js";
 // Append-only (migration trigger), written only through answer-draft-write.ts. The texts are drafted
 // from Paul's stories and atoms: they stay in this table, never in an event, span or log.
 
-const kindList = sql.raw(BANK_KINDS.map((k) => `'${k}'`).join(", "));
+const kindList = sql.raw(DRAFT_KINDS.map((k) => `'${k}'`).join(", "));
 
 export const answerDraft = pgTable(
   "answer_draft",
@@ -41,6 +41,9 @@ export const answerDraft = pgTable(
     fieldName: text("field_name").notNull(),
     canonicalId: text("canonical_id").notNull(),
     kind: text("kind").notNull(),
+    // The employer's question, for a `this_application` answer only (NS-374 item 10): shown to
+    // Paul in To approve. Untrusted text from the form, never in an event, span or log.
+    question: text("question"),
     shortText: text("short_text").notNull(),
     longText: text("long_text"),
     // The matcher's confidence for the form question (NS-118), for the bank's feed line only.
@@ -78,6 +81,16 @@ export const answerDraft = pgTable(
     check("answer_draft_request_kind", sql`${t.requestKind} = 'answer'`),
     check("answer_draft_kind", sql`${t.kind} in (${kindList})`),
     check("answer_draft_canonical_shape", sql`${t.canonicalId} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
+    // An answer for one application only names its form field (`field-` and 16 hex) and carries
+    // the question; every other kind names a catalog question and carries none (NS-374 item 10).
+    check(
+      "answer_draft_this_application_shape",
+      sql`(${t.kind} = 'this_application') = (${t.question} is not null and ${t.canonicalId} ~ '^field-[0-9a-f]{16}$')`,
+    ),
+    check(
+      "answer_draft_question_shape",
+      sql`${t.question} is null or (char_length(${t.question}) between 1 and 1000 and ${t.question} !~ '[[:cntrl:]]')`,
+    ),
     check(
       "answer_draft_field_shape",
       sql`char_length(${t.fieldName}) between 1 and 200 and ${t.fieldName} !~ '[[:cntrl:]]'`,

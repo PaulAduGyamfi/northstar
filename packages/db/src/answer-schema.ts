@@ -23,6 +23,13 @@ import { story } from "./story-schema.js";
 // The kinds the bank stores. Factual questions are answered from settings, never banked.
 export const BANK_KINDS = ["reusable_narrative", "company_specific"] as const;
 export type BankKind = (typeof BANK_KINDS)[number];
+// An answer drafted for one application's form question no catalog question matches (NS-374 item
+// 10 slice 2): kept on its answer_draft row and used only for that application, never banked.
+export const DRAFT_KINDS = [...BANK_KINDS, "this_application"] as const;
+export type DraftKind = (typeof DRAFT_KINDS)[number];
+// Its canonical id stands in for the form field it answers (`field-` and 16 hex), a shape no
+// catalog question has.
+export const FIELD_ANSWER_ID = /^field-[0-9a-f]{16}$/;
 const kindList = sql.raw(BANK_KINDS.map((k) => `'${k}'`).join(", "));
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
