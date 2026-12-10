@@ -1937,10 +1937,11 @@ Exists now:
   location box: a combobox with no options (`isLookupBox`, `packages/domain`) takes only Paul's
   `current_location` setting, as text with no option (`LOOKUP_KEY`, held by `mapProblems` and
   `checkFieldMap`; "Location" and "Current location" are now that question's wordings), and the
-  driver types it, waits for the site's own suggestions in the list the box names, and clicks the
-  one row whose shown words equal it, spacing and case aside (`ashbyPickPlace`): never
-  containment, the highlighted row or Enter. No single match, or a box that doesn't keep the
-  place, presses nothing. Paul's place is his setting in Settings → "Answers for application
+  driver types it, waits for the site's own suggestions in the list the box names, and presses
+  with a real pointer the one row whose shown words equal it, spacing and case aside
+  (`ashbyPickPlace`): never containment, the highlighted row or Enter. The pick counts only once
+  the box keeps the place with its list closed (`ashbyPlaceSettled`). No single match, or a pick
+  that doesn't take, presses nothing. Paul's place is his setting in Settings → "Answers for application
   forms", never in code.
   The read before approval and the submission on that host also ask `adapter:ashby`
   (`genericExtraSwitches`, `guard.ts`). No caller sends an Ashby job there yet (slice 2c). The package schema and its hash
