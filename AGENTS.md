@@ -1935,7 +1935,11 @@ Exists now:
   whole-field match on a fixed list in `boards/text.ts`); anything else keeps no company and is
   saved as a draft. Since NS-363 an HN
   first line with no `|` is split by spaced dashes (never ` / `), refusing lines that read as a
-  sentence. No model reads it. The text rules HN and
+  sentence. Since NS-410 an HN first line also splits on `•` and `·` as on `|`, and a first field
+  "Role at Company" or "Company is hiring [a|an] Role" (also "is looking for", "seeks") is read
+  when the company starts like a name and isn't a role, mode, place or hiring talk, and the title
+  isn't hiring talk or a slash list (`leadForm`, `hn.ts`); a feed title also reads "Role @
+  Company" and those hiring phrasings (`splitAt`, `HIRING`, `text.ts`). No model reads it. The text rules HN and
   feeds share are in `boards/text.ts`. Behind `source:feed`. Since NS-374 item 32 the worker's board poll reads such
   drafts again before scoring (`completeDrafts`, `packages/sources`, `drafts.ts`; only with a
   Claude key, `draftExtractStep` in `wiring.ts`): up to `DRAFTS_PER_PASS` (5) drafts with a

@@ -361,3 +361,27 @@ describe("isKnownPlace (NS-364)", () => {
     ).toEqual([true, true, true, true, false, false]);
   });
 });
+
+describe("readTitle's other forms (NS-410)", () => {
+  it("reads 'Role @ Company' like 'Role at Company'", () => {
+    expect(readTitle("Senior Engineer @ Acme")).toEqual({
+      title: "Senior Engineer",
+      company: "Acme",
+    });
+  });
+
+  it("reads 'is looking for' and 'seeks' like 'is hiring'", () => {
+    expect([
+      readTitle("Globex is looking for a Staff Engineer"),
+      readTitle("Initech seeks an Engineering Manager"),
+    ]).toEqual([
+      { title: "Staff Engineer", company: "Globex" },
+      { title: "Engineering Manager", company: "Initech" },
+    ]);
+  });
+
+  it("reads no company from a title holding both 'at' and '@'", () => {
+    // Cut at the last mark, the title side keeps an '@', which no stored field may hold.
+    expect(readTitle("Engineer @ Acme at Night")).toEqual({ title: null, company: null });
+  });
+});

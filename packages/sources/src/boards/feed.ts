@@ -6,10 +6,12 @@ import {
   cleanHtml,
   cleanLine,
   DASH,
+  HIRING,
   HIRING_TALK,
   isKnownPlace,
   MAX_DESCRIPTION,
   ROLE,
+  splitAt,
   stripInvisible,
   usable,
 } from "./text.js";
@@ -209,8 +211,9 @@ export function readTitle(title: string): { title: string | null; company: strin
   const fit = (into: Fit[], t: string, c: string) => {
     if (role(t.trim()) && company(c.trim())) into.push({ title: t.trim(), company: c.trim() });
   };
-  const at = title.lastIndexOf(" at ");
-  if (at > 0) fit(first, title.slice(0, at), title.slice(at + 4));
+  // "Role at Company", and since NS-410 "Role @ Company"; the last of either.
+  const at = splitAt(title, [" at ", " @ "]);
+  if (at !== null) fit(first, at.title, at.company);
   const colon = title.indexOf(": ");
   if (colon > 0) fit(first, title.slice(colon + 2), title.slice(0, colon));
   if (first.length > 0) return first.length === 1 && first[0] !== undefined ? first[0] : draft;
@@ -232,8 +235,6 @@ export function readTitle(title: string): { title: string | null; company: strin
 }
 
 type Fit = { title: string; company: string };
-// "Company is hiring [a|an] Role"; "Acme is hiring" alone names no role.
-const HIRING = /^(.+?) is hiring (?:an? )?(.+)$/i;
 // What a company field holds when it isn't a company: a work mode, terms, a level, gender marks
 // ("m/f/d"), a number or a list ("Berlin, Germany").
 const NOT_COMPANY =

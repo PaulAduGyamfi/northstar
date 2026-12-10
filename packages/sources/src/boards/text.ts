@@ -61,6 +61,22 @@ export const DASH = / [-\u2013\u2014] /;
 // a company's name (NS-363). A real name holding one ("Looking Glass") stays a draft, the safe side.
 export const HIRING_TALK = /\b(hiring|who|we|now|currently|looking)\b|:/i;
 
+// "Company is hiring [a|an] Role", and since NS-410 "is looking for" and "seeks". "Acme is hiring"
+// alone names no role. The company comes first, so it is cut at the first such phrase.
+export const HIRING = /^(.+?) (?:is hiring|is looking for|seeks) (?:an? )?(.+)$/i;
+
+// "Role at Company" or, in a feed's title, "Role @ Company" (NS-410): cut at the last one, so a
+// role holding the word ("Engineer at large") keeps it. Null when the phrase isn't there.
+export function splitAt(
+  s: string,
+  marks: readonly string[],
+): { title: string; company: string } | null {
+  const cut = Math.max(...marks.map((m) => s.lastIndexOf(m)));
+  if (cut <= 0) return null;
+  const mark = marks.find((m) => s.startsWith(m, cut)) ?? "";
+  return { title: s.slice(0, cut).trim(), company: s.slice(cut + mark.length).trim() };
+}
+
 // Places a job feed puts where a company could stand ("Backend Engineer | London | Remote",
 // "Berlin - Backend Engineer"), NS-364. A fixed, short list: major cities, countries, US states and
 // their codes, and common short forms and regions. A place it lacks reads as before; a company whose
