@@ -112,6 +112,10 @@ export type BoardPollPass =
       scoreFailed?: number;
     };
 
+// A backfill step that found nothing to read: no job looked at, none held, nothing stopped it.
+const idle = (b: BackfillStep | { kind: "failed" }) =>
+  b.kind === "ran" && b.tried === 0 && b.paused === 0 && b.stoppedBy === null;
+
 const invalid = (what: string) => ApplicationFailure.nonRetryable(what, "InvalidInput");
 
 function candidate(id: string): CandidateId {
@@ -279,7 +283,8 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
       scored: scoring.status === "done" ? scoring.counts.jobs : 0,
       ...(embed === undefined ? {} : { embed }),
       ...(drafts === undefined ? {} : { drafts }),
-      ...(backfill === undefined ? {} : { backfill }),
+      // Only when it did something, failed or was held: a pass with no gap to read says nothing.
+      ...(backfill === undefined || idle(backfill) ? {} : { backfill }),
       ...(saveFailed > 0 ? { saveFailed } : {}),
       ...(scoreFailed > 0 ? { scoreFailed } : {}),
     };

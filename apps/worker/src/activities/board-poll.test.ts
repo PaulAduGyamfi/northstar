@@ -602,6 +602,13 @@ describe("descriptions read again before scoring (#794 item 30)", () => {
     ]);
   });
 
+  it("says nothing about the step when it had no job to read", async () => {
+    const { ports } = fakes({});
+    ports.backfill = async () => ({ kind: "ran", tried: 0, filled: 0, paused: 0, stoppedBy: null });
+    const pass = await createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE });
+    expect(pass.on && "backfill" in pass).toBe(false);
+  });
+
   it("keeps the pass when the step throws: its class is logged and one letter a day kept", async () => {
     const { ports } = fakes({});
     const errors: string[] = [];
