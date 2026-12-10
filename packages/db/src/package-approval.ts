@@ -302,8 +302,8 @@ export async function derivePackage(
     answers.push({
       source,
       // A choice (or a list of picked choices) is no free text; any other field, or one the form
-      // doesn't list, counts its words. A factual setting's value counts too: it is `new` anyway,
-      // so it never auto-approves either way.
+      // doesn't list, counts its words. A factual setting's value counts too: it is `new` for Paul's
+      // own rules, so they never auto-approve it either way.
       freeTextWords:
         typeof value !== "string" || CHOICE_KINDS.has(kinds.get(fieldName) ?? "")
           ? 0

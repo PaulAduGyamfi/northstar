@@ -169,6 +169,52 @@ describe("factual settings count as Paul's own details (NS-416)", () => {
     expect(await outcome(fx, "No")).toBeNull();
   });
 
+  it("sends a text box holding exactly Paul's stored answer", async () => {
+    const fx = await setUp(
+      question("Will you now or in the future require visa sponsorship?", null),
+      {
+        field: "needs_sponsorship",
+        value: "no",
+      },
+    );
+    expect(await outcome(fx, "No")).toBe(PROFILE_RULE_NAME);
+  });
+
+  it("takes the choice equal to Paul's answer over one that only starts with it", async () => {
+    const fx = await setUp(
+      question("Are you legally authorized to work in the United States?", [
+        "Yes, I am authorized",
+        "Yes",
+        "No",
+      ]),
+      { field: "work_authorization", qualifier: "United States", value: "yes" },
+    );
+    expect([await outcome(fx, "Yes, I am authorized"), await outcome(fx, "Yes")]).toEqual([
+      null,
+      PROFILE_RULE_NAME,
+    ]);
+  });
+
+  it("waits for Paul on a label with a letter that can hide a not", async () => {
+    // A Cyrillic "о" in "now".
+    const fx = await setUp(
+      question("Will you n\u043ew or in the future require visa sponsorship?", ["Yes", "No"]),
+      { field: "needs_sponsorship", value: "no" },
+    );
+    expect(await outcome(fx, "No")).toBeNull();
+  });
+
+  it("waits for Paul on a list of several picks", async () => {
+    const fx = await setUp(
+      {
+        ...question("Will you now or in the future require visa sponsorship?", ["Yes", "No"]),
+        kind: "multi_select",
+      },
+      { field: "needs_sponsorship", value: "no" },
+    );
+    expect(await outcome(fx, "No")).toBeNull();
+  });
+
   it("waits for Paul when the stored form names the field twice", async () => {
     const fx = await packageFixture(db, candidateId, { now: NOW, profileRule: true });
     const q = question("Will you now or in the future require visa sponsorship?", ["Yes", "No"]);

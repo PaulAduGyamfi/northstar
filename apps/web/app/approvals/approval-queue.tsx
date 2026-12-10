@@ -514,7 +514,9 @@ export function ApprovalQueue({
               // A package whose answers or letter must be read first waits for that on its new card:
               // the server keeps its read marks by request, so the edit has none yet.
               if (approve === true && !current.readAnswersFirst && !current.coverLetter)
-                void decide([newId], "approve");
+                // decide refreshes only when something was decided: refresh anyway, so a refusal
+                // still shows the edited request the tick filed.
+                void decide([newId], "approve").then(() => router.refresh());
               else if (approve === true) setMessage(`${words} ${READ_THEN_APPROVE}`);
             }}
             onAnswersShown={(id) => setAnswersShown((was) => new Set(was).add(id))}
