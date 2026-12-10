@@ -247,6 +247,10 @@ For every gateway (the Apply Gateway now, the others when they land):
 - Timeouts, jittered retries and a circuit breaker per dependency (each ATS domain, Gmail,
   Calendar, GitHub). Breaker state shows up in the health model.
 - Adapters fail into quarantine and assisted apply, never into a silent drop.
+- A package's `extraFiles` (NS-374, #794 item 11) are files Paul added for that application's other
+  upload fields. Re-hash each before the claim (`FileChanged: extraFile`), and upload it only into
+  its own field when the form shows that field as an upload. Never put one in a field the adapter
+  or the field map fills, and never name it from the employer's label.
 - Greenhouse's and SmartRecruiters' confirmation markers need the confirmation page's URL and its
   visible words (NS-387); a new or changed marker must too. Never text alone, which a job
   description or a re-shown form can carry. Since NS-395 a marker reads only `visibleText`, the

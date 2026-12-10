@@ -598,7 +598,18 @@ Exists now:
   `question-confirm` route picks one of up to three close narrative or company-specific catalog
   questions by index, or none, and code checks the index. Never for factual or negated questions.
   Its matches carry `confirmedBy: "model"` and must never count as reuse for the Gate's policy.
-  Off by default (real recordings since NS-266); no caller yet.
+  Real recordings since NS-266. Since NS-374 item 10 (slice 1) its caller is `preparePackage`
+  (`packages/pipeline`, `confirm.ts`): before assembly, `confirmedFor` asks it about each required
+  free-text question code left new (`below_threshold` or `ambiguous`, never negated or disguised)
+  when a question `confirmCandidates` offers has a banked answer (`worthConfirming`), at most
+  `MAX_CONFIRMS_PER_PREPARE` (3) a package, once a run so both builds of the round agree. A call
+  that throws keeps code's match (the package stops for Paul as before). The worker binds it only
+  with a Claude key (`confirmPorts`, `wiring.ts`: a drafting gateway behind `agent:question-confirm`,
+  the `anthropic` breaker and the spend cap, at most `MAX_CONFIRM_CALLS_PER_DAY` (30) a UTC day by
+  `countRouteCallsToday`, one `pipeline.confirm` span a call with its outcome only). A pick still
+  counts `new` for the Gate. It asks only when the picks could let the package go to Paul: no other
+  reason stops it and every unanswered question is `not_matched` and worth confirming (`picksFor`).
+  A crash resume asks again, so a different answer stops that round as `inputs_changed`, visibly.
   Since GH-59 also answer reuse (ANS-003): `adaptAnswer` fills a banked answer's `{company}`
   slot and picks the variant that fits the form's limit (never cuts it), `reuseNote` and
   `narrativeKindOf`.
@@ -897,6 +908,19 @@ Exists now:
       wrote it (`DRAFTED_LETTER`). It is approved only alone, once "Show the cover letter" served
       it: the API's `read_letter_first`, marks shared through `createReadMarks`
       (`apps/api/src/read-marks.ts`), and the page's `mayApprove`.
+  - Since NS-374's item 11 slice A (#794) a file Paul adds for another upload field of one
+    application (a transcript, a work sample) can go too:
+    - `setApplicationFile` and `readApplicationFiles` (`packages/db`, `application-file-write.ts`)
+      store it with no migration: the PDF in `stored_file`, and one `package.file_added` event by
+      `user` on the application with the field, SHA-256 and size.
+    - It is accepted only for an open application and only for an upload field of the job's newest
+      form other than the resume and cover letter (`extraFileFields`).
+    - The package's optional `extraFiles` (at most 5, one per field, absent when none, so older
+      packages hash the same) carries it, named `<First>-<Last>-file-<n>.pdf`.
+    - The Gate takes only Paul's file for that field and counts it as `new`. The gateway re-hashes
+      it (`FileChanged: extraFile`) and uploads it into its field.
+    - Nothing calls `setApplicationFile` yet: the page to add one, and showing it in To approve,
+      come in slice B.
 - Reply drafts (NS-166, RPL-001) in `packages/profile/src/reply/`:
   - `replyNeed` (`packages/domain`) decides from the mail's kind whether it gets a reply:
     recruiter, assessment and follow-up mail does; interview and scheduling mail gets one with no
