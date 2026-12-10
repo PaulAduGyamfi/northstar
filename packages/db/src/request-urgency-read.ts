@@ -107,15 +107,15 @@ export async function readRequestUrgency(
     );
   const jobOf = new Map(jobs.map((j) => [j.applicationId, j]));
   const jobIds = [...new Set(jobs.map((j) => j.jobId))];
-  // The newest score per job, by scored time, as the job's page shows it.
+  // The newest score per job, by scored time, as the job's page shows it: one row per job.
   const scores =
     jobIds.length === 0
       ? []
       : await db
-          .select({ jobId: fitScore.jobId, score: fitScore.score })
+          .selectDistinctOn([fitScore.jobId], { jobId: fitScore.jobId, score: fitScore.score })
           .from(fitScore)
           .where(and(eq(fitScore.candidateId, candidateId), inArray(fitScore.jobId, jobIds)))
-          .orderBy(desc(fitScore.scoredAt));
+          .orderBy(fitScore.jobId, desc(fitScore.scoredAt));
   const fitOf = new Map<string, number>();
   for (const s of scores) if (!fitOf.has(s.jobId)) fitOf.set(s.jobId, s.score);
   for (const row of packageRows) {
