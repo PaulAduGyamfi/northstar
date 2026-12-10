@@ -10,6 +10,10 @@
     "test": {
       "dependsOn": ["^build"]
     },
+    "@northstar/web#test": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/runbooks/**"]
+    },
     "build": {
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
