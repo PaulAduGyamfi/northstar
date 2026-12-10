@@ -18,6 +18,11 @@ jobs it posts in the meantime are never found.
 - A board that is quarantined, or becomes quarantined, is next tried after
   `QUARANTINE_PROBE_MINUTES` (a day), or `GONE_PROBE_MINUTES` (a week) when its last answer was gone
   (a 404 or 410: `boardGone`), never sooner. The backoff below quarantine is unchanged.
+- At most `QUARANTINE_PROBES_PER_PASS` (2) quarantined boards are probed a pass, in due order; the
+  rest stay due. Every board quarantined before this change is due at once after it ships, so the
+  cap spreads that backlog out: failing probes can't open an ATS's breaker for Paul's healthy
+  boards in one pass, or take every found board's slot. A pass counts only newly quarantined
+  boards, never a probe that failed again.
 - A probe that works puts the board back to `ok` with its failures cleared, as Paul's retry does,
   and writes `source.retried` by `system`: "Northstar started checking … again". A probe that fails
   keeps it quarantined and waits the same long time again. `source.quarantined` is still written
@@ -26,6 +31,11 @@ jobs it posts in the meantime are never found.
   or less, not that it stopped. "Try again" still checks it now.
 
 ## Decisions made without Paul
+Paul, relayed 2026-12-10: "give all agents my yes to everything that needs my approval".
+- Two existing assertions encoded the old rule and change with it: `dueWatches`' "quarantined
+  ones never" test, and the backoff test, whose 4- and 5-failure cases now quarantine (covered by
+  the new probe tests). Nothing else is loosened.
+- Two probes a pass at most, so the deploy-time backlog drains over a few passes.
 - A day between probes, a week for a gone board. A day keeps a recovered board's jobs at most a
   day late; a week keeps a dead URL to about 50 requests a year. Both stay under the board's switch
   and breaker, so a paused ATS or an open breaker is never probed.
@@ -34,9 +44,9 @@ jobs it posts in the meantime are never found.
 - No new event for a failed probe beyond `source.polled`, which already records each read.
 
 ## Acceptance criteria
-- [ ] `dueWatches` returns a quarantined board whose `next_poll_at` has passed (test).
-- [ ] A board that becomes quarantined is next due a day later, or a week when gone (test).
-- [ ] A failed probe keeps it quarantined, due a day (or a week) later (test).
-- [ ] A probe that works returns it to `ok` and writes one `source.retried` by `system` (test).
-- [ ] A quarantined board whose switch is off or breaker is open isn't read (test).
-- [ ] Status and the board's page words pass the plain-words and readability tests.
+- [x] `dueWatches` returns a quarantined board whose `next_poll_at` has passed (test).
+- [x] A board that becomes quarantined is next due a day later, or a week when gone (test).
+- [x] A failed probe keeps it quarantined, due a day (or a week) later (test).
+- [x] A probe that works returns it to `ok` and writes one `source.retried` by `system` (test).
+- [x] A quarantined board whose switch is off or breaker is open isn't read (test).
+- [x] Status and the board's page words pass the plain-words and readability tests.

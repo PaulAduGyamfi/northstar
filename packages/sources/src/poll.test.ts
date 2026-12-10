@@ -15,6 +15,7 @@ import {
   type PollDeps,
   pollDue,
   QUARANTINE_PROBE_MINUTES,
+  QUARANTINE_PROBES_PER_PASS,
   TIER_MINUTES,
 } from "./poll.js";
 import { fakeWeb, type Page } from "./test/fake-web.js";
@@ -815,6 +816,22 @@ describe("pollDue for boards Northstar found (NS-330)", () => {
     const w = world({ [GH]: { body: { jobs: [ghJob(2, "Backend Engineer")] } } }, [q]);
     const summary = await pollDue(w.deps, T0);
     expect([summary.added, w.recorded.map((r) => r.next.status)]).toEqual([1, ["ok"]]);
+  });
+
+  it("probes at most QUARANTINE_PROBES_PER_PASS quarantined boards a pass, and counts none as newly quarantined", async () => {
+    const boards = [1, 2, 3].map((n) =>
+      watch({ id: `q${n}`, board: `q${n}`, status: "quarantined", consecutiveFailures: 5 }),
+    );
+    const w = world(
+      Object.fromEntries(boards.map((b) => [boardUrl(b.board), { status: 503, body: "busy" }])),
+      boards,
+    );
+    const summary = await pollDue(w.deps, T0);
+    expect([summary.boards, summary.quarantined, w.recorded.map((r) => r.watchId)]).toEqual([
+      QUARANTINE_PROBES_PER_PASS,
+      0,
+      ["q1", "q2"],
+    ]);
   });
 
   it("never probes a quarantined board while its ATS is switched off", async () => {

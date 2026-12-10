@@ -30,6 +30,11 @@ export const QUARANTINE_AFTER = 5;
 export const QUARANTINE_PROBE_MINUTES = 24 * 60;
 // A board whose last answer was gone (a 404 or 410) waits a week: about 50 reads a year at most.
 export const GONE_PROBE_MINUTES = 7 * 24 * 60;
+// At most this many quarantined boards are probed a pass; the rest stay due for a later pass. A
+// backlog (every board quarantined before probes existed is due at once) never fills a pass with
+// failing reads that could open an ATS's breaker for Paul's healthy boards, or take every found
+// board's slot.
+export const QUARANTINE_PROBES_PER_PASS = 2;
 // A board gone for good (NS-357, `boardGone`) is quarantined once it fails this many times in a
 // row, the last one gone.
 export const GONE_QUARANTINE_AFTER = 2;
@@ -112,7 +117,12 @@ export function pollDue(deps: PollDeps, now: Date): Promise<PassSummary> {
 }
 
 async function pollHeld(deps: PollDeps, now: Date, holder: string): Promise<PassSummary> {
-  const all = await deps.store.due(now);
+  const dueNow = await deps.store.due(now);
+  // The quarantined boards' probes, at most QUARANTINE_PROBES_PER_PASS a pass, in due order.
+  let probes = 0;
+  const all = dueNow.filter(
+    (w) => w.status !== "quarantined" || probes++ < QUARANTINE_PROBES_PER_PASS,
+  );
   // Paul's own boards first, then at most FOUND_POLLS_PER_PASS of the ones Northstar found.
   const found = all.filter((w) => w.origin === "northstar");
   const due = [
@@ -158,7 +168,8 @@ async function pollHeld(deps: PollDeps, now: Date, holder: string): Promise<Pass
     await deps.store.record(watch, now, result, next);
     summary.added += result.added;
     if (result.outcome === "failed") summary.failed++;
-    if (next.status === "quarantined") summary.quarantined++;
+    // Newly quarantined only: a probe that failed again is no news.
+    if (next.status === "quarantined" && watch.status !== "quarantined") summary.quarantined++;
   }
   return summary;
 }
