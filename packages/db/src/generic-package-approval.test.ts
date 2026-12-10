@@ -9,6 +9,7 @@ import {
   oracleEmailPage,
   PACKAGE_TENANT_KEY_PATTERN,
   type PackageFacts,
+  PROFILE_SEND_SWITCH,
   UNDO_WINDOW_MS,
 } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
@@ -37,6 +38,7 @@ import {
 } from "./generic-package-read.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
 import { readGenericTickContext, tickGenericLaterValues } from "./generic-package-tick.js";
+import { setKillSwitch } from "./kill-switch-write.js";
 import { assignTag } from "./mail-link-write.js";
 import { readPackageInputs } from "./package-read.js";
 import { readPackageResume } from "./package-resume-read.js";
@@ -297,6 +299,18 @@ async function scoreJob(score: number): Promise<void> {
   });
 }
 
+// ADR-0050's switch: pausing the built-in "Your profile only" rule, or turning it back on.
+async function pauseProfileRule(on = false): Promise<void> {
+  const set = await setKillSwitch(db, {
+    candidateId,
+    subsystem: PROFILE_SEND_SWITCH,
+    enabled: on,
+    actor: "user",
+    reason: "test",
+  });
+  if (!set.ok) throw new Error(set.error.kind);
+}
+
 describe("requestGenericPackageApproval", () => {
   it("files a package whose every value is Paul's stored one, with generic facts and no form seen before", async () => {
     await scoreJob(91);
@@ -318,10 +332,15 @@ describe("requestGenericPackageApproval", () => {
         { source: "new", freeTextWords: 0 },
         { source: "new", freeTextWords: 1 },
       ],
+      // Every value is Paul's own, but the Gate's own reading of "Why this company?" doesn't reach
+      // the banked question's reuse bar, so nobody would have reviewed it (ADR-0050): not sent unseen.
+      profileOnly: false,
     });
   });
 
   it("waits for Paul under a policy that would approve a known package (ADR-0034 item 9)", async () => {
+    // Paul's own rule alone: the built-in profile rule (ADR-0050) has its own tests below.
+    await pauseProfileRule();
     await scoreJob(95);
     const set = await setApprovalPolicies(db, {
       candidateId,
@@ -1323,6 +1342,9 @@ describe("the account part (ADR-0039 item 1, NS-322 slice 2b)", () => {
 
 describe("a generic round Paul turned down", () => {
   it("keeps a later deterministic round of the same application waiting for him (NS-293)", async () => {
+    // Paused while the generic round is filed, so Paul has a waiting round to turn down; back on
+    // for the next round, which the profile rule (ADR-0050) must not send either.
+    await pauseProfileRule();
     const fx = await packageFixture(db, candidateId, { now: clock });
     const inputs = await readPackageInputs(db, candidateId, fx.applicationId);
     // The same job also has a plain career page, where a generic round can be filed.
@@ -1352,6 +1374,7 @@ describe("a generic round Paul turned down", () => {
       reason: "Not this one",
     });
     if (!rejected.ok) throw new Error(rejected.error.kind);
+    await pauseProfileRule(true);
     await setApprovalPolicies(db, {
       candidateId,
       rules: [
@@ -1765,3 +1788,122 @@ describe("an answer to the field's own question (NS-374 item 10)", () => {
     ).toEqual({ kind: "InvalidRequest", fields: ["package.laterPageValues.0"] });
   });
 });
+
+describe("the built-in 'Your profile only' rule (ADR-0050, NS-407)", () => {
+  // A field whose label asks something else: the Gate's own reading of it isn't the setting.
+  const RELOCATE_PAGE: GenericFormPage = {
+    ...PAGE,
+    fields: PAGE.fields.map((f) =>
+      f.locator === "authorized" ? { ...f, label: "Will you relocate for this role?" } : f,
+    ),
+  };
+
+  it("sends a package built only from Paul's stored details with no tap, under no policy set", async () => {
+    await scoreJob(40);
+    const filed = await request(genericPkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect([
+      filed.value.outcome,
+      filed.value.decision?.decidedBy,
+      filed.value.decision?.ruleName,
+    ]).toEqual([{ auto: true, rule: "Your profile only" }, "policy", "Your profile only"]);
+  });
+
+  it("keeps every package waiting while Paul has paused it", async () => {
+    await scoreJob(40);
+    await pauseProfileRule();
+    const filed = await request(genericPkg());
+    expect(filed.ok ? [filed.value.outcome, filed.value.decision] : filed.error).toEqual([
+      { auto: false, why: "no_policies" },
+      null,
+    ]);
+  });
+
+  it("keeps a package waiting when a setting fills a box whose label the Gate reads as another question", async () => {
+    await scoreJob(40);
+    const filed = await request(
+      genericPkg([NAME, AUTHORIZED, CV], {
+        firstPage: { page: RELOCATE_PAGE, fields: [NAME, AUTHORIZED, CV] },
+      }),
+    );
+    expect(filed.ok ? [filed.value.outcome, filed.value.decision] : filed.error).toEqual([
+      { auto: false, why: "no_policies" },
+      null,
+    ]);
+  });
+
+  it("keeps a package waiting when a setting's question is asked about someone else (NS-277)", async () => {
+    await scoreJob(40);
+    const spousePage: GenericFormPage = {
+      ...PAGE,
+      fields: PAGE.fields.map((f) =>
+        f.locator === "authorized"
+          ? { ...f, label: "Is your spouse authorized to work in the United States?" }
+          : f,
+      ),
+    };
+    const filed = await request(
+      genericPkg([NAME, AUTHORIZED, CV], {
+        firstPage: { page: spousePage, fields: [NAME, AUTHORIZED, CV] },
+      }),
+    );
+    expect(filed.ok ? [filed.value.outcome, filed.value.decision] : filed.error).toEqual([
+      { auto: false, why: "no_policies" },
+      null,
+    ]);
+  });
+
+  it("never counts a package Paul ticked later values on as built only from his details", async () => {
+    await scoreJob(40);
+    const derived = await deriveGenericPackage(db, candidateId, genericPkg(), { ticked: true });
+    expect(derived.ok ? derived.value.facts.profileOnly : derived.error).toBe(false);
+  });
+
+  it("keeps a job outside the queue band waiting", async () => {
+    // No score stored: no band, so nothing is sent unseen.
+    const filed = await request(genericPkg());
+    expect(filed.ok ? filed.value.decision : filed.error).toBeNull();
+  });
+
+  it("lets the database refuse a profile-rule decision on facts the Gate didn't derive as Paul's", async () => {
+    await scoreJob(40);
+    await pauseProfileRule();
+    const filed = await request(
+      genericPkg([NAME, AUTHORIZED, CV], {
+        firstPage: { page: RELOCATE_PAGE, fields: [NAME, AUTHORIZED, CV] },
+      }),
+    );
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await pauseProfileRule(true);
+    await expect(forgeProfileDecision(filed.value.requestId)).rejects.toThrow();
+  });
+
+  it("lets the database refuse a profile-rule decision while Paul has paused it", async () => {
+    await scoreJob(40);
+    await pauseProfileRule();
+    const filed = await request(genericPkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await expect(forgeProfileDecision(filed.value.requestId)).rejects.toThrow();
+  });
+
+  it("lets the database take a forged-free profile-rule decision on facts the Gate derived as Paul's", async () => {
+    await scoreJob(40);
+    await pauseProfileRule();
+    const filed = await request(genericPkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await pauseProfileRule(true);
+    await expect(forgeProfileDecision(filed.value.requestId)).resolves.toBeUndefined();
+  });
+});
+
+// A policy decision under the built-in rule written straight to the table, as a buggy or hostile
+// writer would: only migration 0155's commit-time check stands between it and a send.
+async function forgeProfileDecision(requestId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`
+      insert into approval_decision
+        (candidate_id, request_id, decision, decided_by, rule_name, decided_at, effective_at)
+      values (${candidateId}, ${requestId}, 'approved', 'policy', 'Your profile only', now(), now())
+    `);
+  });
+}

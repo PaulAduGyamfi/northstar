@@ -5,8 +5,10 @@ import {
   listOpenHandoffs,
   schema,
   setFeatureSetting,
+  setKillSwitch,
 } from "@northstar/db";
 import { createTestDb } from "@northstar/db/testing";
+import { PROFILE_SEND_SWITCH } from "@northstar/domain";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { CHROMIUM, IN_CI } from "./test/ats-pages.js";
 import { CAREER_HOST, routedGenericLaunch, stubCareerSite } from "./test/career-pages.js";
@@ -60,10 +62,21 @@ function fileName(body: Buffer | undefined, name: string): string | null {
   return new RegExp(`name="${name}"; filename="([^"]+)"`).exec(text)?.[1] ?? null;
 }
 
-// One job from the watched feed to an approved round whose run was signalled.
-async function approvedRound() {
+// One job from the watched feed to an approved round whose run was signalled. Paul approves it
+// himself unless `profileRule` leaves ADR-0050's built-in rule on, which then approves it at filing.
+async function approvedRound(profileRule = false) {
   if (CHROMIUM === null) throw new Error("no Chromium for the general filler: install it first");
   const candidateId = await seedCandidate(db, []);
+  if (!profileRule) {
+    const paused = await setKillSwitch(db, {
+      candidateId,
+      subsystem: PROFILE_SEND_SWITCH,
+      enabled: false,
+      actor: "user",
+      reason: "Paul approves this one himself",
+    });
+    if (!paused.ok) throw new Error(paused.error.kind);
+  }
   await addWatch(db, {
     candidateId,
     now: new Date(Date.now() - 60 * 60_000),
@@ -123,6 +136,34 @@ withBrowser(
       launches: ["generic", "generic"],
       claims: 1,
       status: "needs_human",
+    });
+  },
+  120_000,
+);
+
+withBrowser(
+  "a career-site application built only from Paul's details goes out with no tap, once (ADR-0050)",
+  async () => {
+    const { candidateId, l, applicationId, run, pending } = await approvedRound(true);
+    const sent = await l.submit(applicationId);
+    const retry = await l.submit(applicationId);
+    expect({
+      run: run.kind,
+      // Nothing waited for Paul: the built-in rule approved it when it was filed.
+      pending: pending.length,
+      sent: sent.kind === "done" && [sent.outcome, sent.reason],
+      retry: retry.kind === "done" && [retry.outcome, retry.replayed],
+      received: site.received.length,
+      claims: (await db.select().from(applySchema.applySubmission)).length,
+      handoffs: (await listOpenHandoffs(db, candidateId)).map((h) => h.reason),
+    }).toEqual({
+      run: "submission_started",
+      pending: 0,
+      sent: ["needs_human", "no_confirmation"],
+      retry: ["needs_human", true],
+      received: 1,
+      claims: 1,
+      handoffs: ["no_confirmation"],
     });
   },
   120_000,

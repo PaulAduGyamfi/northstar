@@ -40,10 +40,19 @@ acceptance. This ticket offers him the domains, so one tap ahead of time is all 
   - No stores one `dismissed` row, with a `company.domain_suggestion_dismissed` event by `user`
     (ids only).
   - Either way, the suggestion is gone for good.
-- **Slice 2 (UI).** The API's `GET /settings/domains` also answers the open suggestions, and
-  `POST /settings/domains/answer` answers one (session only; a refusal is a fixed code). Settings
-  → "Company web addresses" shows them, and Activity shows each as one line: "Is globex.com
-  Globex's?" with Yes and No.
+- **Slice 2 (UI).** The API's `GET /settings/domains` also answers the open suggestions
+  (`suggestions`, read apart: null when it can't be read, so the list still shows; the company's
+  name through `postingText`; only an address of plain `[a-z0-9.-]` characters, so a punycode name
+  stays punycode; a site suggestion's `jobTitle`, cleaned the same way). `POST
+  /settings/domains/answer` (session only) answers one through `answerDomainSuggestion`; a refusal
+  is `409 not_suggested`, `held_by_other` (another company took it meanwhile) or `not_added` (any
+  other refusal of the add), and a failure `503`.
+  Settings → "Company web addresses" lists them first under "Is this the company's address?"
+  (Unreadable when null), and Activity shows up to 3 after "Your applications", each one line
+  ("Is globex.com the web address for Globex?", with why: the email Gmail checked, or the job page)
+  with Yes and No (`SuggestionSection`, never `.primary`, always mounted while the list could be
+  read so its answer stays after the last one), and a link to the rest on Settings. Words in
+  `src/company-domains.ts` (`suggestionQuestion`, `suggestionSource`, `answerWords`). No migration.
 
 ## Acceptance criteria
 - [ ] A tag-linked message whose sender DMARC-passes as `globex.com` files one suggestion of
@@ -86,6 +95,10 @@ acceptance. This ticket offers him the domains, so one tap ahead of time is all 
 
 ## Decisions made without Paul
 (Paul, relayed 2026-12-10: "give all agents my yes to everything that needs my approval".)
+- Slice 2: Activity shows at most 3 suggestions, after "Your applications", not in Up next: they
+  are a convenience, never the next step. An unreadable list shows nothing there (Settings says it).
+- Slice 2: the question reads "Is <address> the web address for <company>?" rather than a
+  possessive, which reads badly for names ending in "s".
 - Mail suggestions only from tag or thread links. Those are evidence about one application; a
   sender-step link already has the domain.
 - The site suggestion needs the company's name as the host's label. A careers page on a vendor
@@ -106,5 +119,7 @@ acceptance. This ticket offers him the domains, so one tap ahead of time is all 
   suggested. Paul adds it himself.
 - A posting anyone can write (a feed item, an HN comment, pasted text) can claim a real
   company's name. So site suggestions come only from a page Northstar read itself and found
-  schema.org data on (a `jsonld` source). Slice 2 shows each suggestion's company and job, so Paul
-  can judge it.
+  schema.org data on (a `jsonld` source). Slice 2 shows each suggestion's company and, for a site
+  suggestion, the job whose page it is (`jobTitle`, through `postingText`), so Paul can judge it. A
+  mail suggestion shows its evidence instead (Gmail checked the sender): its row keeps no
+  application, so it names no job.

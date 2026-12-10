@@ -1,12 +1,14 @@
 import { type CandidateId, parsePackage } from "@northstar/domain";
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { applicationPackage } from "./application-package-schema.js";
 import type { Db } from "./db.js";
 import { readStoredFile } from "./file-write.js";
 import { readGenericPackage } from "./generic-package-read.js";
-import { experienceAtom } from "./profile-schema.js";
+import { experienceAtom, role } from "./profile-schema.js";
 import { application } from "./schema.js";
 import { tailoredResume } from "./tailor-schema.js";
+import { readUsableTailoredResume } from "./tailor-usable.js";
+import { newestLines } from "./tailor-write.js";
 
 // The tailored resume an application request will send (NS-318 slice 1, APR-002, TLR-003), so
 // Paul sees it in the Queue before he approves. Read-only. Everything is scoped by the server's
@@ -23,6 +25,20 @@ export type PackageResume = {
   resume: Record<string, unknown> | null;
   // How many lines the resume import that version came from holds, for "uses N of M lines".
   importLines: number | null;
+  // Where each line came from (NS-413): every line of that import by its atom id, as the tailor
+  // read it (Paul's newest accepted edit, else the imported line), and its roles by id. Empty
+  // when no stored version is found.
+  sourceLines: Record<string, string>;
+  roles: Record<string, { title: string; employer: string }>;
+  // Whether the version passed validateTailoredResume when it was saved (its stored `ok`).
+  validationOk: boolean;
+};
+
+type StoredVersion = {
+  resume: Record<string, unknown>;
+  sourceId: string;
+  validation: Record<string, unknown>;
+  createdAt: Date;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -42,7 +58,12 @@ export async function readPackageResume(
   // The newest version of this job's tailored resume whose PDF is the one the package sends: an
   // unchanged save keeps its first PDF, so one file can sit behind several versions.
   const [version] = await db
-    .select({ resume: tailoredResume.resume, sourceId: tailoredResume.profileSourceId })
+    .select({
+      resume: tailoredResume.resume,
+      sourceId: tailoredResume.profileSourceId,
+      validation: tailoredResume.validation,
+      createdAt: tailoredResume.createdAt,
+    })
     .from(tailoredResume)
     .where(
       and(
@@ -53,10 +74,54 @@ export async function readPackageResume(
     )
     .orderBy(desc(tailoredResume.version))
     .limit(1);
-  if (!version) return { pdf, resume: null, importLines: null };
+  if (!version) return emptyView(pdf);
+  return versionView(db, candidateId, version, pdf);
+}
 
-  const [lines] = await db
-    .select({ n: count() })
+// The resume a job sends now (NS-413, the job's own page): its usable tailored version
+// (readUsableTailoredResume, the rule every sender follows) and that version's PDF. null when
+// the job has none: none tailored yet, or the newest refused.
+export async function readJobResume(
+  db: Db,
+  candidateId: CandidateId,
+  jobId: string,
+): Promise<PackageResume | null> {
+  if (!UUID.test(jobId)) return null;
+  const usable = await readUsableTailoredResume(db, candidateId, jobId);
+  if (usable.kind !== "usable") return null;
+  const [version] = await db
+    .select({
+      resume: tailoredResume.resume,
+      sourceId: tailoredResume.profileSourceId,
+      validation: tailoredResume.validation,
+      createdAt: tailoredResume.createdAt,
+    })
+    .from(tailoredResume)
+    .where(
+      and(
+        eq(tailoredResume.candidateId, candidateId),
+        eq(tailoredResume.jobId, jobId),
+        eq(tailoredResume.version, usable.version),
+      ),
+    );
+  if (!version) return null;
+  const pdf = await readStoredFile(db, candidateId, usable.pdfSha256);
+  return versionView(db, candidateId, version, pdf);
+}
+
+function emptyView(pdf: Uint8Array | null): PackageResume {
+  return { pdf, resume: null, importLines: null, sourceLines: {}, roles: {}, validationOk: false };
+}
+
+// One stored version with what its lines came from, all from the same resume import.
+async function versionView(
+  db: Db,
+  candidateId: CandidateId,
+  version: StoredVersion,
+  pdf: Uint8Array | null,
+): Promise<PackageResume> {
+  const atoms = await db
+    .select({ id: experienceAtom.id, sourceQuote: experienceAtom.sourceQuote })
     .from(experienceAtom)
     .where(
       and(
@@ -64,7 +129,21 @@ export async function readPackageResume(
         eq(experienceAtom.sourceId, version.sourceId),
       ),
     );
-  return { pdf, resume: version.resume, importLines: lines?.n ?? 0 };
+  // The lines as the tailor read them for this version: edits accepted later aren't its source.
+  const edits = await newestLines(db, candidateId, version.sourceId, version.createdAt);
+  const roles = await db
+    .select({ id: role.id, title: role.title, employer: role.employer })
+    .from(role)
+    .where(and(eq(role.candidateId, candidateId), eq(role.sourceId, version.sourceId)));
+  return {
+    pdf,
+    resume: version.resume,
+    importLines: atoms.length,
+    sourceLines: Object.fromEntries(atoms.map((a) => [a.id, edits.get(a.id) ?? a.sourceQuote])),
+    roles: Object.fromEntries(roles.map((r) => [r.id, { title: r.title, employer: r.employer }])),
+    // Only a strict true counts, as readUsableTailoredResume reads it.
+    validationOk: version.validation.ok === true,
+  };
 }
 
 // The resume file a stored package names and its application's job: the deterministic package

@@ -1110,6 +1110,16 @@ Exists now:
   the PDF in a frame from a `blob:` URL (revoked on hide or unmount; never a `data:` URL, storage or
   the page URL), an "Open the resume in a new tab" link, what changed and the requirements not
   claimed, before "Show the answers".
+  Since NS-413 (#976, slice 1) it also says where each line came from: `readPackageResume` gives
+  the import's lines by atom id (the newest edit accepted by the version's time, else the imported
+  line, as the tailor read them for that version; `newestLines`' `asOf`), its roles and the stored check's `ok`, and `readJobResume` the same for the resume a
+  job sends now (`readUsableTailoredResume`). The API answers `sections` (each line with the resume
+  lines it cites, word for word, hidden characters removed; a projects line is its own line) and
+  `checks` (`onePage` from `pdfPageCount`, `packages/profile`; `fromYourResume`; `factsUnchanged`;
+  `reworded`, from the version's `rewordedFrom`, which words the badges as built from his lines and
+  "Reworded by Claude and checked"), each only when it holds, never an atom id. "Show the resume" shows a badge per passed check
+  (`checkBadges`) and "Where each line came from" (`sectionHeading`, `sourceWords`), and the job
+  page has "Your resume for this job" through the API's `GET /jobs/resume` (session only).
   Since slice 3 also follow-up nudges (RPL-004), plain code:
   - `nudgesDue` (`packages/domain`, `follow-up.ts`) picks the applications in `applied`
     (`submitted`, `confirmed`) or `interview` (`in_process`) whose newest linked message the
@@ -1346,6 +1356,10 @@ Exists now:
     them, and `GET /applications` and the timeline give `kept`. The application's page and the
     job's page show "Star it" and "Remove from queue" (`QueueActions`), and Remove asks once
     more first. No migration.
+  Since slice 3 Applications also has a Queue view (`?view=queue`, `queueRows`,
+  `apps/web/src/applications.ts`): every application not yet sent, in the order Northstar works on them (being
+  prepared, starred then freshest, then waiting for his OK, oldest first). Each row opens its job's
+  page and has the same two buttons.
 
   No Profile Grade handoff or share card yet; the share card waits
   on a Publish gateway ADR and Q-10.
@@ -1450,7 +1464,13 @@ Exists now:
   company. `answerDomainSuggestion` takes only an open one: Yes is `setCompanyDomain` as
   Paul's own (source `paul`), and No is a `dismissed` row with
   `company.domain_suggestion_dismissed` by `user`. Mail linked before his Yes keeps its stored
-  `verified_by`; mail after it moves by itself. The API and the app come in slice 2. No tenant
+  `verified_by`; mail after it moves by itself. Since slice 2 he answers them in the app: the API's
+  `GET /settings/domains` adds `suggestions` (null when unreadable; the company through
+  `postingText`, the address only in plain characters) and `POST /settings/domains/answer`
+  (session only, `409 not_suggested`, `held_by_other` or `not_added`); a site suggestion names its
+  job (`jobTitle`), and "Company web addresses" lists them first
+  with Yes and No, as Activity does for up to 3 (`SuggestionSection`,
+  `app/settings/domains/suggestion-list.tsx`, words in `src/company-domains.ts`). No tenant
   keys are stored yet. Since NS-247 (slice 1):
   - The step skips mail labelled `SPAM` or `TRASH` (`spam`) before it reads anything.
   - `pollNewMail` (`src/link/poll.ts`) is its producer. It lists received mail after the caller's
@@ -2205,6 +2225,34 @@ Exists now:
   `parsePolicySet` and keep every other rule; the web app's `KindSwitch`
   (`app/settings/send-for-me/kind-switch.tsx`, words in `src/send-for-me.ts`) says what each does
   and that a follow-up only reaches Gmail drafts.
+  Since NS-407 (ADR-0050, Proposed; Paul, 2026-12-10: "when it's using generic information that's
+  already been provided in my user profile or from my resume, it should just automatically apply")
+  a built-in rule, "Your profile only" (`PROFILE_RULE_NAME`, `evaluateProfileRule`,
+  `packages/domain`), approves a package by itself when none of Paul's own rules did and the Gate
+  derived `profileOnly` from storage. That means a job in the queue band, no account or Oracle part,
+  no drafted or rule-banked words, no value that needed his tick, and his own cover letter only.
+  For a general filler package (`fromPaulsDetails`, `generic-package-approval.ts`), every first-page
+  value must be one the Gate's own reading of its label gives:
+  - a contact box by `contactFieldOf`;
+  - a setting by `answerFactual` and NS-277's `knownWording`, all moved to `packages/domain`;
+  - a banked answer by `labelReuse`.
+
+  For a Greenhouse package (slice 1), every field must be a verified claim of an answer Paul banked
+  himself, or his own answer for this application. It drops the APPLY-003 floor and "factual
+  settings count as new" for this rule only. It is on unless Paul pauses `agent:profile-send`
+  (Status offers it from the start).
+  - The decision names no policy set (`approval_decision_policy_fields` allows that for this rule
+    name only).
+  - The deferred `approval_policy_profile_check` (migration 0155) re-checks the stored facts and
+    the switch at commit.
+  - The trigger also refuses an application once offered the by-hand exit.
+  - `declined_before`, `offered_by_hand`, `reworded_resume`, the undo window and the daily limit
+    (25) still hold. So does a daily limit on Paul's own rule: once his rule reaches it, the
+    built-in rule sends nothing more that day.
+  - `submitGeneric` refuses a policy decision, except one under this rule with no account step
+    or Oracle part (`VerifiedApproval.ruleName`). A saved rule can't take this rule's name
+    (`parsePolicySet`).
+  - Its feed line is "Approved automatically: every answer came from your profile".
 - Resilience (NS-126, ADR-0007): the circuit breaker state machine in `packages/domain`
   (`breaker.ts`: 5 failures open it, 60 s pause doubling to 15 min, one probe), stored per
   dependency in `packages/db` (`dependency_breaker`, `breaker-write.ts`: `acquireCall`,

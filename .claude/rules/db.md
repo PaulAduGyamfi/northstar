@@ -226,6 +226,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (`actor = 'system'`) whose stored grounding passes `answer_grounding_ok`, the one SQL grounding
   rule; the Gate's code calls the same function before it files, so keep any change to the rule in
   that function, never in a second copy.
+  Since NS-407 (ADR-0050, migration 0155) the built-in "Your profile only" rule approves a
+  package whose facts the Gate derived as `profileOnly`, with no policy set (the decision CHECK
+  allows a null set for that rule name only), while `agent:profile-send` isn't paused. The deferred
+  `approval_policy_profile_check` refuses any other such decision at commit. Keep the rule name and
+  the switch name in that SQL equal to `PROFILE_RULE_NAME` and `PROFILE_SEND_SWITCH`
+  (`profile-rule-sql.test.ts`). `profileOnly` comes only from the Gate's own derivation
+  (`derivePackage`, `fromPaulsDetails`), never from a producer.
 - The answer bank (GH-59) is `bank_answer`, `bank_answer_citation` and `bank_answer_use`:
   append-only (a trigger refuses UPDATE, DELETE and TRUNCATE), written only through
   `answer-write.ts`. An answer is stored only with a live Gate approval (kind `answer`, subject
@@ -379,7 +386,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   value and whether it is editable, never the contact, files or apply URL, or (NS-318)
   `readPackageResume` (`package-resume-read.ts`), the Queue's resume reader, which takes only the
   package's resume SHA-256 and gives that stored PDF, the job's tailored version naming it and the
-  import's line count; never copy it into an event, span, log or error.
+  import's line count (since NS-413 also the import's lines by atom id as of the version's time, its roles and the stored
+  check's `ok`; `readJobResume` gives the same for a job's usable version); never copy it into an
+  event, span, log or error.
   An Oracle site's package (NS-391 slice 4) is a generic one with an `oracle` part: the Gate makes
   its tenant (`oracleTenantOf` of the apply URL) and its e-signature (Paul's stored name) itself,
   keeps its settings to `oracleSettingAllowed`, refuses an Oracle apply URL without the part, and

@@ -1086,6 +1086,13 @@
       "when": 1796922168576,
       "tag": "0154_company_domain_suggestion",
       "breakpoints": true
+    },
+    {
+      "idx": 155,
+      "version": "7",
+      "when": 1796924067467,
+      "tag": "0155_profile_rule",
+      "breakpoints": true
     }
   ]
 }

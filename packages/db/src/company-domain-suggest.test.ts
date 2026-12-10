@@ -75,7 +75,13 @@ describe("suggestCompanyDomain", () => {
   it("files one suggestion for the application's company, with an event that names no domain", async () => {
     expect(await suggest("Mail.ExampleCorp.com")).toEqual({ filed: true });
     expect(await open()).toEqual([
-      { companyId, company: "Example Corp", domain: "mail.examplecorp.com", source: "mail" },
+      {
+        companyId,
+        company: "Example Corp",
+        domain: "mail.examplecorp.com",
+        source: "mail",
+        jobTitle: null,
+      },
     ]);
     const events = await db
       .select({ payload: domainEvent.payload })
@@ -182,10 +188,16 @@ describe("suggestCompanyDomain", () => {
 });
 
 describe("readDomainSuggestions", () => {
-  it("offers a page Northstar read itself whose host's label is the company's name", async () => {
+  it("offers a page Northstar read itself whose host's label is the company's name, with its job", async () => {
     await source("https://careers.examplecorp.com/jobs/1", "jsonld");
     expect(await open()).toEqual([
-      { companyId, company: "Example Corp", domain: "examplecorp.com", source: "site" },
+      {
+        companyId,
+        company: "Example Corp",
+        domain: "examplecorp.com",
+        source: "site",
+        jobTitle: "Backend Engineer",
+      },
     ]);
   });
 
