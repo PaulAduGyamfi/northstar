@@ -47,6 +47,10 @@ export type PipelineSteps = {
   // "drafted"), prepare the package once more, so it files the same day. Absent in runs started
   // before it existed (the workflow's `patched`).
   reprepare?: boolean;
+  // #816: when that once-more preparation hands a general filler job over again (its letter is
+  // the package's now), run the general filler's producer on the browser pool, as the first time.
+  // Absent in runs started before it existed (the workflow's `patched`), which stop as they did.
+  genericReprepare?: boolean;
   // The run's one dead letter.
   letter: (reasonCode: string, attempts: number) => Promise<unknown>;
   // How a step's thrown error reads: the workflow was cancelled (no letter), the step's retries ran
@@ -122,6 +126,20 @@ export async function runPipeline(steps: PipelineSteps): Promise<PipelineResult>
     // The cover letter just stored is the package's now: prepare it once more (never a second
     // draft: a package that still stops waits for Paul, its needs-you line updated).
     prepared = await step("prepare", steps.prepare);
+    if (prepared.kind === "generic" && steps.generic && steps.genericReprepare) {
+      prepared = await step("generic", steps.generic);
+      // Only one hand-off, as the first time.
+      if (prepared.kind === "generic") {
+        await steps.letter("generic_loop", 1);
+        return steps.stop("generic_loop");
+      }
+      if (prepared.kind === "generic_filed") {
+        if (!steps.startsGeneric || prepared.packageSha256 === undefined) {
+          return { kind: "generic_filed" };
+        }
+        prepared = { kind: "filed", packageSha256: prepared.packageSha256 };
+      }
+    }
     if (prepared.kind !== "filed" && prepared.kind !== "skipped" && prepared.kind !== "stopped") {
       return { kind: "needs_human" };
     }
