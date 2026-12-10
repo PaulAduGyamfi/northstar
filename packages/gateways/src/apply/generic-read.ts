@@ -1,4 +1,5 @@
 import {
+  byHandHost,
   type CallOutcome,
   type CandidateId,
   type GenericFormPage,
@@ -69,7 +70,8 @@ async function readOnce(
   span: Span,
 ): Promise<GenericRead> {
   const host = genericHost(input.applyUrl);
-  if (host === null) return { kind: "bad_url" };
+  // A site Paul applies to himself (NS-393) is never opened, like a URL it may not open.
+  if (host === null || byHandHost(host)) return { kind: "bad_url" };
   if (ports.openGenericDriver === undefined) return { kind: "off", what: "browser" };
   const dependency = genericDependency(host);
   const admitted = await admit(

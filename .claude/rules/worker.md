@@ -51,7 +51,9 @@ history, tailor and form only while `queued`, the form read behind `source:green
 rerun at `awaiting_approval` starts the stored round instead of filing again
 (`readPipelineState`). Paul being needed is `package.needs_human`; any other stop is a
 `pipeline.job` dead letter. Since NS-316 slice 8b a job with no job-site source goes to the general
-filler: `preparePackage` answers `generic`, and the workflow runs `prepareGenericPackage` on the
+filler: `preparePackage` answers `generic` (never for a site Paul applies to himself, NS-393:
+Google careers and Deloitte stop at `apply_by_hand` and no browser opens them), and the workflow
+runs `prepareGenericPackage` on the
 `apply-browser` queue (`src/activities/generic-prepare.ts`, behind
 `patched("ns-316-generic-producer")`). The page, its map and Paul's values stay in that activity:
 only ids and codes cross Temporal. Hand it over only while a browser can run (`genericReady`);
