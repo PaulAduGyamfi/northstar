@@ -24,7 +24,13 @@ export type PostingCheckPorts = {
   recordLetter: (letter: {
     candidateId: CandidateId;
     key: string;
+    // A pass whose withdraw step failed (#794 audit M2): one try's answer, not an exhausted retry.
+    withdraw?: true;
   }) => ReturnType<typeof recordDeadLetter>;
+  // The clock for the once-a-day letter's UTC day; tests pass a fixed one.
+  now?: () => Date;
+  // A withdraw letter that couldn't be recorded: its error's class only, logged by the wiring.
+  onLetterError?: (errorClass: string) => void;
 };
 
 // Counts only: a pass's result lands in Temporal's history.
@@ -57,6 +63,10 @@ export function createPostingCheckActivities(ports: PostingCheckPorts) {
         .startActiveSpan("posting_check.pass", async (span) => {
           try {
             const result = await runPass(candidateId);
+            // After the span's counts: a letter never changes what the pass answers.
+            if (!result.busy && (result.withdrawn === null || result.withdrawFailed > 0)) {
+              await withdrawLetter(candidateId);
+            }
             span.setAttribute("northstar.posting_check.busy", result.busy);
             if (!result.busy) {
               span.setAttribute("northstar.posting_check.checked", result.checked);
@@ -86,6 +96,23 @@ export function createPostingCheckActivities(ports: PostingCheckPorts) {
     },
   };
 
+  // A pass whose withdraw step failed or left applications unmoved (#794 audit M2): a closed
+  // job's application can't go out (the Apply Gateway refuses a closed posting), but it stays in
+  // the queue and its request in To approve. One letter a UTC day, so a step that fails every hour
+  // shows under "Needs your attention" once a day, not only on the span. Best effort: a letter
+  // that can't be recorded is logged by class and never fails the pass (the postings were read);
+  // the next failing pass tries again.
+  async function withdrawLetter(candidateId: CandidateId): Promise<void> {
+    const day = (ports.now?.() ?? new Date()).toISOString().slice(0, 10);
+    const key = `jobs.check:${candidateId}:withdraw_failed:${day}`;
+    try {
+      const result = await ports.recordLetter({ candidateId, key, withdraw: true });
+      if (!result.ok) ports.onLetterError?.("InvalidDeadLetter");
+    } catch (error) {
+      ports.onLetterError?.(errorName(error));
+    }
+  }
+
   async function runPass(candidateId: CandidateId): Promise<PostingCheckPass> {
     if (running.has(candidateId)) return { busy: true };
     running.add(candidateId);
@@ -113,11 +140,12 @@ export function createPostingCheckActivities(ports: PostingCheckPorts) {
 export type PostingCheckActivities = ReturnType<typeof createPostingCheckActivities>;
 
 // The letter's fields, kept here so the wiring and tests agree.
-export const postingCheckLetter = (candidateId: CandidateId, key: string) => ({
+// A withdraw letter (#794 audit M2) is one try's answer: `withdraw_failed`, 1 attempt.
+export const postingCheckLetter = (candidateId: CandidateId, key: string, withdraw?: true) => ({
   candidateId,
   kind: "jobs.check" as const,
   subject: `candidate:${candidateId}`,
-  reasonCode: "check_pass_failed",
-  attempts: POSTING_CHECK_ATTEMPTS,
+  reasonCode: withdraw === true ? "withdraw_failed" : "check_pass_failed",
+  attempts: withdraw === true ? 1 : POSTING_CHECK_ATTEMPTS,
   idempotencyKey: key,
 });
