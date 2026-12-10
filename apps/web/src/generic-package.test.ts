@@ -128,6 +128,7 @@ describe("the Oracle e-signature (NS-391 slices 4b and 4c)", () => {
       "The site's own address hints may see it, as when you type it yourself.",
       "It picks your phone's country code from your phone number or your country.",
       "Anything you saved on this site before goes with it, unchanged.",
+      "Northstar can't add files on this site. It sends the resume the site kept for you, if any.",
       "After it sends the form, Northstar asks you to check on the site that it went through.",
       "It fills nothing on the form's first page.",
     ]);
@@ -165,6 +166,7 @@ describe("the Oracle e-signature (NS-391 slices 4b and 4c)", () => {
       "The site's own address hints may see it, as when you type it yourself.",
       "It picks your phone's country code from your phone number or your country.",
       "Anything you saved on this site before goes with it, unchanged.",
+      "Northstar can't add files on this site. It sends the resume the site kept for you, if any.",
       "After it sends the form, Northstar asks you to check on the site that it went through.",
     ]);
   });

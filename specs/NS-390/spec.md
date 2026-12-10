@@ -223,6 +223,48 @@ upload path as the resume), and needs no migration.
       claim (`packages/gateways`).
 - [x] The API and page name the field "your cover letter".
 
+## The setting slice: cover letters as a feature setting (from the orchestrator, 2026-12-10)
+
+Paul (relayed by the orchestrator): "make them a feature setting the way the other AI steps are",
+on by default like NS-398's switches.
+
+- `cover_letters` joins `FEATURE_KEYS`, `FEATURE_SPECS` (switch, `WORKER_COVER_LETTERS`, default
+  on) and `LIVE_FEATURES` (`packages/domain`). It is not a preset key: presets keep their values,
+  and a preset still matches whatever this switch says.
+- The worker reads it each time a package stops (`coverLettersOn`, `apps/worker/src/features.ts`):
+  Paul's stored value, else the settings file's, else on. `WORKER_COVER_LETTERS` is only the
+  starting setting (`featureEnv`); a value other than on or off still stops the worker at start.
+  A failed read drafts nothing (the step already answers `none` on any failure).
+- Nothing is drafted without a Claude key, whatever the setting, and the step's `agent:cover-letter`
+  switch, the `anthropic` breaker, the spend cap and the 3-a-day limit are unchanged.
+- Settings → "What Northstar does for you" shows "Write cover letters" with what it does, costs
+  and never does (`apps/web/src/feature-settings.ts`), and the API serves it from `LIVE_FEATURES`.
+- Migration: `feature_setting`'s key CHECK lists the new key (held equal to `FEATURE_KEYS` by
+  `packages/db`'s test). Its number waits for the lane's migration slot.
+
+### Decisions made without Paul
+
+- On by default, though the route's fixtures are still hand-written. Paul, relayed by the
+  orchestrator on 2026-12-10: "Turn them all on by default" (#842) and "No more waiting for me I
+  approve all bash commands and anything that needs approval"; the orchestrator confirmed it is
+  the same case as NS-194's "Yes, on by default". Recording the route's eval with real answers
+  stays on Paul's [P] list. Every drafted letter still waits in To approve, is approved only alone and
+  only once "Show the cover letter" served it, and no rule approves it.
+- Left out of the autonomy presets: choosing a preset never turns letters on or off, so a preset
+  Paul picked doesn't silently change his choice here.
+
+### Setting slice acceptance
+
+- [x] The catalog lists it as a live switch, on by default (`packages/domain`).
+- [x] `coverLettersOn` follows Paul's stored value, then the file's, then on (`apps/worker`).
+- [x] The step drafts nothing while it is off, with no key, or when the setting can't be read, and
+      drafts when nothing names it (`apps/worker`, `wiring.test.ts`).
+- [x] The page has its words and its save line (`apps/web`); the API lists it.
+- [x] Status offers `agent:cover-letter` from the start, so Paul can pause drafting before it
+      ever runs (`apps/web/src/system.ts`).
+- [x] The migration (0151) widens the key CHECK, and Paul's stored value turns it off (`packages/db`,
+      `wiring.test.ts`).
+
 ## Behavior (slice 1)
 
 - **The model's input.** `coverLetterRoute()` reads three untrusted blocks:

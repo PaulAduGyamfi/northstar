@@ -14,6 +14,8 @@ export const FEATURE_KEYS = [
   "queue_daily_cap",
   "apply_browser",
   "answer_drafts",
+  // NS-390: drafting a cover letter for a form that requires one.
+  "cover_letters",
   "recruiter_extract",
   "recruiter_replies",
   "follow_up_nudges",
@@ -100,6 +102,16 @@ export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
     costs:
       "It uses paid AI, for about 10 drafts a day. Your daily AI spending limit applies if you set one.",
     never: "It never sends an answer you did not approve. It never makes up facts about you.",
+    needs:
+      "It also needs access to Claude, the AI helper. This page can't set that up. Ask for help with it.",
+  },
+  cover_letters: {
+    title: "Write cover letters",
+    does: "Some forms need a cover letter, and you have not added your own. Northstar writes one from your own stories and resume, and you check it under To approve.",
+    costs:
+      "It uses paid AI, for up to 3 letters a day. Your daily AI spending limit applies if you set one.",
+    never:
+      "It never sends a letter you did not approve. It never makes up facts about you. It never writes one when you added your own.",
     needs:
       "It also needs access to Claude, the AI helper. This page can't set that up. Ask for help with it.",
   },
@@ -215,6 +227,12 @@ export function featureSaveWords(
     }
     if (after?.key === "answer_drafts" && after.on === false) {
       return "Saved. Northstar will not draft new answers. Drafts already waiting stay under To approve.";
+    }
+    if (after?.key === "cover_letters" && after.on === true) {
+      return "Saved. The next time a form needs a cover letter you don't have, Northstar will write one for you to check.";
+    }
+    if (after?.key === "cover_letters" && after.on === false) {
+      return "Saved. Northstar will not write new cover letters. Letters already waiting stay under To approve.";
     }
     if (after?.key === "recruiter_extract" || after?.key === "recruiter_replies") {
       return after.on === true

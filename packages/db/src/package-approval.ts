@@ -128,6 +128,7 @@ export async function requestPackageApproval(
       },
       // Its own application: an earlier round Paul turned down keeps this one waiting for him.
       pkg.applicationId,
+      pkg.resume.sha256,
     );
     if (!filed.ok) return filed;
     await storePackage(scoped, input.candidateId, filed.value.requestId, pkg);

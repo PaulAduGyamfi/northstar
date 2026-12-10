@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { CandidateId, type PolicyRule } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { approvalEdit } from "./approval-schema.js";
+import { approvalEdit, approvalRequest } from "./approval-schema.js";
 import {
   decideApprovals,
   requestApproval,
@@ -169,7 +169,21 @@ describe("readApprovalsToNotify (NS-204 slice 2)", () => {
   });
 
   it("reads at most MAX_APPROVALS_READ requests a pass", async () => {
-    for (let i = 0; i < MAX_APPROVALS_READ + 1; i++) await waiting();
+    // One more request than a pass reads, stored in one insert with the columns requestApproval
+    // writes: filing them one by one through the Gate took about 6 s on a busy run, and the Gate's
+    // filing has its own tests above. The insert trigger stamps each with the Gate's clock.
+    await db.insert(approvalRequest).values(
+      Array.from({ length: MAX_APPROVALS_READ + 1 }, () => ({
+        candidateId,
+        kind: "email_reply",
+        subject: `application:${randomUUID()}`,
+        contentSha256: "a".repeat(64),
+        facts: null,
+        actor: "agent:inbox",
+        idempotencyKey: randomUUID(),
+        requestedAt: NOW,
+      })),
+    );
     expect((await ids()).length).toBe(MAX_APPROVALS_READ);
   });
 });

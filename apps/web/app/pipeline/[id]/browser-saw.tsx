@@ -69,7 +69,7 @@ export function BrowserSaw({ applicationId }: { applicationId: string }) {
       {message !== null ? <p className="muted">{message}</p> : null}
       {body !== null ? (
         <>
-          <p>{leadLine(body.reason)}</p>
+          <p>{leadLine(body.reason, body.pressed)}</p>
           <ol>
             {stepLines(body.reason, body.steps).map((line, i) => (
               // The same step can repeat, so the position keeps keys unique.

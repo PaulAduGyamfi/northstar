@@ -5,6 +5,7 @@ import {
   decideInterview,
   listOpenDeadLetters,
   listPendingApprovals,
+  readFeatureSettings,
   readLoopPasses,
   recordInterviewDetection,
   registerTenant,
@@ -21,7 +22,7 @@ import {
   GoogleReadToken,
 } from "@northstar/gateways";
 import type { draftableForApplication } from "@northstar/pipeline";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnswerDraftStepPorts } from "./activities/answers.js";
 import type { CoverLetterStepPorts } from "./activities/cover-letter.js";
 import { LOOP_ACTIVITIES } from "./activities/loop-pass.js";
@@ -237,7 +238,7 @@ describe("the answer-draft step's setting (NS-319 slice 3)", () => {
   });
 });
 
-describe("the cover-letter step's switch (NS-390 slice 3)", () => {
+describe("the cover-letter step's switch (NS-390)", () => {
   const temporal = () => {
     throw new Error("no Temporal in this test");
   };
@@ -247,6 +248,18 @@ describe("the cover-letter step's switch (NS-390 slice 3)", () => {
   };
   const APP = "22222222-2222-4222-8222-222222222222";
   const CANDIDATE = CandidateId.parse("11111111-1111-4111-8111-111111111111");
+  // A real database, since the step reads Paul's stored `cover_letters` each time (NS-390). One
+  // for the group: a fresh PGlite per test left its first queries' start-up inside the test body,
+  // past the 5 s limit on a busy CI runner. Each test that stores a setting seeds its own candidate,
+  // so the tests stay apart.
+  let letterDb: Db;
+  let closeLetterDb: () => Promise<void>;
+  beforeAll(async () => {
+    ({ db: letterDb, close: closeLetterDb } = await createTestDb());
+    // Warm it here, under the hook's own limit, so no test body pays for the first query.
+    await readFeatureSettings(letterDb, CANDIDATE);
+  });
+  afterAll(() => closeLetterDb());
   // A step that counts its runs: what a real one would spend a model call on.
   const counting = (outcome: "drafted" | "throws") => {
     let runs = 0;
@@ -264,38 +277,83 @@ describe("the cover-letter step's switch (NS-390 slice 3)", () => {
     };
     return { letterStep, runs: () => runs };
   };
-  const ports = (coverLetters: boolean, key: boolean, letterStep: CoverLetterStepPorts) =>
+  // The starting setting (WORKER_COVER_LETTERS's text); unset means the catalog's default, on.
+  const ports = (
+    starting: "on" | "off" | undefined,
+    key: boolean,
+    letterStep: CoverLetterStepPorts,
+  ) =>
     pipelinePorts(
-      db,
+      letterDb,
       temporal,
       undefined,
       key ? drafting : null,
-      {},
+      starting === undefined ? {} : { cover_letters: starting },
       { letterStep },
       null,
-      coverLetters,
     );
 
   it("drafts nothing while the setting is off or with no Claude key", async () => {
     const off = counting("drafted");
     const noKey = counting("drafted");
     expect([
-      await ports(false, true, off.letterStep).draftLetter(CANDIDATE, APP),
-      await ports(true, false, noKey.letterStep).draftLetter(CANDIDATE, APP),
+      await ports("off", true, off.letterStep).draftLetter(CANDIDATE, APP),
+      await ports("on", false, noKey.letterStep).draftLetter(CANDIDATE, APP),
       off.runs() + noKey.runs(),
     ]).toEqual(["none", "none", 0]);
   });
 
+  it("drafts with a key when nothing names the setting, since it is on by default", async () => {
+    const unset = counting("drafted");
+    expect([
+      await ports(undefined, true, unset.letterStep).draftLetter(CANDIDATE, APP),
+      unset.runs(),
+    ]).toEqual(["drafted", 1]);
+  });
+
   it("drafts while on with a key, and says so", async () => {
     const on = counting("drafted");
-    expect([await ports(true, true, on.letterStep).draftLetter(CANDIDATE, APP), on.runs()]).toEqual(
+    expect([await ports("on", true, on.letterStep).draftLetter(CANDIDATE, APP), on.runs()]).toEqual(
       ["drafted", 1],
     );
   });
 
+  it("drafts nothing once Paul turned it off in the app, whatever the settings file says", async () => {
+    const seeded = await seedApplication(letterDb, "queued");
+    const candidateId = CandidateId.parse(seeded.candidateId);
+    const saved = await setFeatureSetting(letterDb, {
+      candidateId,
+      key: "cover_letters",
+      value: false,
+    });
+    const stopped = counting("drafted");
+    expect([
+      saved.ok,
+      await ports("on", true, stopped.letterStep).draftLetter(candidateId, seeded.applicationId),
+      stopped.runs(),
+    ]).toEqual([true, "none", 0]);
+  });
+
   it("answers none, never throwing, when the step fails", async () => {
     const failing = counting("throws");
-    expect(await ports(true, true, failing.letterStep).draftLetter(CANDIDATE, APP)).toBe("none");
+    expect(await ports("on", true, failing.letterStep).draftLetter(CANDIDATE, APP)).toBe("none");
+  });
+
+  it("drafts nothing, never throwing, when the setting can't be read", async () => {
+    // The stand-in database has no query methods, so the setting's read throws; it never counts
+    // as on.
+    const unread = counting("drafted");
+    const port = pipelinePorts(
+      db,
+      temporal,
+      undefined,
+      drafting,
+      {},
+      {
+        letterStep: unread.letterStep,
+      },
+    );
+    expect([await port.draftLetter(CANDIDATE, APP), unread.runs()]).toEqual(["none", 0]);
   });
 });
 

@@ -810,6 +810,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `package.needs_human` events ever carried `apply_by_hand` or a no-fix question code
   (`BY_HAND_OFFER_CODES`): Paul may have applied on the site himself, so a rule never sends it
   (`offered_by_hand`). Never drop that check: it is what stops a second submission.
+  So does `resumeIsReworded` (`reworded-resume-read.ts`, #794) for a package whose resume PDF is a
+  tailored version of the application's own job carrying `rewordedFrom` (NS-187): Paul approves
+  every reworded resume himself (`reworded_resume`), even one reworded before he saved the rule.
   `readSetupFacts` (`setup-read.ts`, NS-297) is the first-run checklist's read-only reader:
   booleans from the existing readers (resume, contact, `REQUIRED_FACTUAL_FIELDS`, preferences with a
   title, a watch, a push subscription, a fresh `pipeline` heartbeat). Only booleans leave it. Since NS-377 also

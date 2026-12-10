@@ -79,16 +79,19 @@ async function tablesAndGrants() {
   const grants = await rows(sql`
     select table_name, privilege_type from information_schema.role_table_grants
     where grantee = 'northstar_app' and table_schema = 'public'`);
-  // Column grants a table-level grant doesn't already cover.
-  const columns = await rows(sql`
+  // Column grants a table-level grant doesn't already cover. The table-level check runs here, on
+  // the grants read above: the same check as a correlated NOT EXISTS over the two
+  // information_schema views took about 1.8 s on PGlite and passed the 5 s test limit on a busy
+  // run (#794 health pass).
+  const tableUpdates = new Set(
+    grants.filter((g) => g.privilege_type === "UPDATE").map((g) => String(g.table_name)),
+  );
+  const columns = (
+    await rows(sql`
     select cp.table_name, cp.column_name from information_schema.column_privileges cp
     where cp.grantee = 'northstar_app' and cp.table_schema = 'public'
-      and cp.privilege_type = 'UPDATE'
-      and not exists (
-        select 1 from information_schema.role_table_grants g
-        where g.grantee = 'northstar_app' and g.table_schema = 'public'
-          and g.table_name = cp.table_name and g.privilege_type = 'UPDATE'
-      )`);
+      and cp.privilege_type = 'UPDATE'`)
+  ).filter((c) => !tableUpdates.has(String(c.table_name)));
   return tables.map((t) => ({
     ...t,
     privileges: grants

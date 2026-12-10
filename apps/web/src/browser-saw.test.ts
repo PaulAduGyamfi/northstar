@@ -42,15 +42,31 @@ describe("stepLines", () => {
 
 describe("leadLine", () => {
   it("says it may have gone out, and to check first, for every ending that may have sent it", () => {
-    expect(["no_confirmation", "driver_error", "outcome_unknown"].map(leadLine)).toEqual([
+    expect(["no_confirmation", "driver_error", "outcome_unknown"].map((r) => leadLine(r))).toEqual([
       "It may have gone out. Check the site or your email before you send it again.",
       "It may have gone out. Check the site or your email before you send it again.",
       "It may have gone out. Check the site or your email before you send it again.",
     ]);
   });
 
+  it("says send was never pressed when no press was recorded for such an ending", () => {
+    expect(
+      ["no_confirmation", "driver_error", "outcome_unknown"].map((r) => leadLine(r, false)),
+    ).toEqual([
+      "Northstar never pressed send, so this did not go out. Here is how far it got.",
+      "Northstar never pressed send, so this did not go out. Here is how far it got.",
+      "Northstar never pressed send, so this did not go out. Here is how far it got.",
+    ]);
+  });
+
+  it("still says it may have gone out when a press was recorded", () => {
+    expect(leadLine("driver_error", true)).toBe(
+      "It may have gone out. Check the site or your email before you send it again.",
+    );
+  });
+
   it("says it stopped before going out for a check or a form problem", () => {
-    expect(["captcha", "form_changed", "unmapped_required"].map(leadLine)).toEqual([
+    expect(["captcha", "form_changed", "unmapped_required"].map((r) => leadLine(r))).toEqual([
       "Northstar stopped before this went out. Here is how far it got.",
       "Northstar stopped before this went out. Here is how far it got.",
       "Northstar stopped before this went out. Here is how far it got.",

@@ -28,6 +28,7 @@ import {
 } from "./approval-schema.js";
 import { applicationOfferedByHand } from "./by-hand-offered-read.js";
 import type { Db } from "./db.js";
+import { resumeIsReworded } from "./reworded-resume-read.js";
 import { domainEvent } from "./schema.js";
 
 // The Approval Gate (NS-119, ADR-0002, ADR-0017): requests, Paul's policies, decisions, undo and
@@ -449,8 +450,10 @@ export function requestApprovalWithFacts(
   db: Db,
   input: Omit<RequestInputs, "facts"> & { kind: "application_package"; facts: PackageFacts },
   applicationId: string,
+  // The SHA-256 of the resume PDF the package sends: a reworded one (NS-187) never takes a rule.
+  resumeSha256: string,
 ): Promise<Result<RequestResult, RequestError>> {
-  return fileRequest(db, input, true, applicationId);
+  return fileRequest(db, input, true, applicationId, false, null, resumeSha256);
 }
 
 // ADR-0043's way in: a request the calling write path found eligible for one of the new rule
@@ -496,6 +499,8 @@ async function fileRequest(
   byPaul = false,
   // ADR-0043: the rule kind the caller's write path found this request eligible for.
   eligible: AutoKind | null = null,
+  // Only requestApprovalWithFacts: the package's resume PDF, checked for rewording (#794).
+  resumeSha256: string | null = null,
 ): Promise<Result<RequestResult, RequestError>> {
   return inSpan("approval.request", { "northstar.approval.kind": input.kind }, async (span) => {
     const checked = RequestInput.safeParse(input);
@@ -518,7 +523,15 @@ async function fileRequest(
       return err({ kind: "InvalidRequest", fields: ["kind"] });
     }
     try {
-      return await requestOnce(db, span, input.candidateId, parsed.data, applicationId, eligible);
+      return await requestOnce(
+        db,
+        span,
+        input.candidateId,
+        parsed.data,
+        applicationId,
+        eligible,
+        resumeSha256,
+      );
     } catch (error) {
       const code = pgCode(error);
       // A concurrent call committed first. With the same key (23505), or with the same key and
@@ -526,7 +539,15 @@ async function fileRequest(
       // its replay; running again checks the key first and returns the first request, or
       // reports SubjectAlreadyRequested as a value when it was a different request.
       if (code === UNIQUE_VIOLATION || code === EXCLUSION_VIOLATION) {
-        return requestOnce(db, span, input.candidateId, parsed.data, applicationId, eligible);
+        return requestOnce(
+          db,
+          span,
+          input.candidateId,
+          parsed.data,
+          applicationId,
+          eligible,
+          resumeSha256,
+        );
       }
       throw error;
     }
@@ -540,6 +561,7 @@ async function requestOnce(
   req: z.infer<typeof RequestInput>,
   applicationId: string | null,
   eligible: AutoKind | null,
+  resumeSha256: string | null,
 ): Promise<Result<RequestResult, RequestError>> {
   return db.transaction(async (tx) => {
     const [existing] = await tx
@@ -629,7 +651,7 @@ async function requestOnce(
     ) {
       outcome = { auto: false, why: "declined_before" };
     }
-    // Checked after declined_before, so when both hold the feed says that one: either keeps it waiting.
+    // The checks run in order and the first that holds is the reason given; any one keeps it waiting.
     // A round of an application that was once offered "apply on the job site yourself" (#794):
     // Paul may already have applied there, so a rule never sends it again for him.
     if (
@@ -638,6 +660,18 @@ async function requestOnce(
       (await applicationOfferedByHand(tx, candidateId, applicationId))
     ) {
       outcome = { auto: false, why: "offered_by_hand" };
+    }
+    // A package whose resume Claude reworded (NS-187) waits for Paul (#794): the producer stops
+    // rewording while a package rule is saved, but a version reworded before the rule was saved
+    // can still be the newest one a round files (a form read retried for an hour, a crash resume,
+    // a requeued round). The Gate reads it from storage here, never from the producer's word.
+    if (
+      outcome.auto &&
+      applicationId !== null &&
+      resumeSha256 !== null &&
+      (await resumeIsReworded(tx, candidateId, applicationId, resumeSha256))
+    ) {
+      outcome = { auto: false, why: "reworded_resume" };
     }
     if (!outcome.auto || !set) {
       return ok({ requestId: row.id, outcome, decision: null, replayed: false });
@@ -1309,6 +1343,8 @@ async function editOnce(
     // Same subject, which Paul just withdrew, so declinedBefore already keeps it waiting.
     null,
     // Paul's own edit is never eligible for an ADR-0043 rule: it waits for him.
+    null,
+    // No resume check: an edit never takes a rule (any decision rolls it back above).
     null,
   );
   if (!filed.ok || filed.value.decision !== null) throw new EditRollback({ kind: "NotPending" });
