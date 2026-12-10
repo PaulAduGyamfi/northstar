@@ -10,6 +10,8 @@ import type { GenericValue } from "./generic-browser.js";
 type AshbyNode = {
   tagName: string;
   textContent: string | null;
+  // The words a person sees (absent in tests' stand-in DOM, where textContent stands in).
+  innerText?: string;
   value?: string;
   checked?: boolean;
   getAttribute(name: string): string | null;
@@ -31,9 +33,22 @@ export function ashbyValueOf(arg: { locator: string }, d?: AshbyDoc): GenericVal
   );
   const app = apps[0];
   if (apps.length !== 1 || !app) return { count: -1, text: null, chosen: [] };
-  let found = all(doc, "[name]").filter((e) => e.getAttribute("name") === arg.locator);
-  if (found.length === 0)
-    found = all(doc, "[id]").filter((e) => e.getAttribute("id") === arg.locator);
+  let found: AshbyNode[];
+  if (arg.locator.startsWith("path:")) {
+    // The location box (NS-497) has no name or id: its entry's field path names it, and the one
+    // combobox input in that entry is the control.
+    const path = arg.locator.slice("path:".length);
+    const entries = all(doc, "[data-field-path]").filter(
+      (e) => e.getAttribute("data-field-path") === path,
+    );
+    if (entries.length !== 1 || !entries[0])
+      return { count: entries.length, text: null, chosen: [] };
+    found = all(entries[0], "input").filter((e) => e.getAttribute("role") === "combobox");
+  } else {
+    found = all(doc, "[name]").filter((e) => e.getAttribute("name") === arg.locator);
+    if (found.length === 0)
+      found = all(doc, "[id]").filter((e) => e.getAttribute("id") === arg.locator);
+  }
   const first = found[0];
   if (!first) return { count: 0, text: null, chosen: [] };
   if (found.some((e) => !app.contains(e) || e.closest(".ashby-survey-form-container") !== null)) {
@@ -121,4 +136,62 @@ export function ashbyChoose(
     if (m.checked !== want && (want || m.getAttribute("type") === "checkbox")) m.click?.();
   }
   return members.length;
+}
+
+// Spacing and case aside, in NFKC: how a typed place and a suggestion are compared. Exported for
+// `holds`; the in-page helper below keeps its own copy, since it runs from its own source.
+export function sameWords(a: string, b: string): boolean {
+  const norm = (t: string) => t.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+  return norm(a) === norm(b);
+}
+
+// What the location box's suggestions offer for the typed place (NS-497): `wait` while the list
+// it names has no option yet, `picked` once the one option whose words equal `value` (spacing and
+// case aside, never containment) was clicked, else why nothing was: `none` (no option equals it),
+// `several`, or `bad` (the box or its list isn't one plain element where the approved page had it,
+// or the option sits inside something else that could be pressed). Never the first or the
+// highlighted option on its own, and never a key press.
+export function ashbyPickPlace(
+  arg: { path: string; value: string },
+  d?: AshbyDoc,
+): "wait" | "picked" | "none" | "several" | "bad" {
+  const doc = d ?? (globalThis as unknown as { document: AshbyDoc }).document;
+  const all = (from: { querySelectorAll(s: string): ArrayLike<AshbyNode> }, s: string) =>
+    Array.from(from.querySelectorAll(s));
+  const norm = (t: string) => t.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+  const apps = all(doc, ".ashby-application-form-container").filter(
+    (c) => c.closest(".ashby-survey-form-container") === null,
+  );
+  const app = apps[0];
+  if (apps.length !== 1 || !app) return "bad";
+  const entries = all(doc, "[data-field-path]").filter(
+    (e) => e.getAttribute("data-field-path") === arg.path,
+  );
+  const entry = entries[0];
+  if (entries.length !== 1 || !entry || !app.contains(entry)) return "bad";
+  const boxes = all(entry, "input").filter((e) => e.getAttribute("role") === "combobox");
+  const box = boxes[0];
+  if (boxes.length !== 1 || !box) return "bad";
+  const listId = box.getAttribute("aria-controls");
+  if (listId === null || !/^[A-Za-z0-9_:.-]{1,200}$/.test(listId)) return "wait";
+  const lists = all(doc, "[id]").filter((e) => e.getAttribute("id") === listId);
+  const list = lists[0];
+  if (lists.length > 1) return "bad";
+  if (!list) return "wait";
+  if (list.getAttribute("role") !== "listbox") return "bad";
+  const options = all(list, "[role='option']");
+  if (options.length === 0) return "wait";
+  // biome-ignore lint/performance/useDomNodeTextContent: the words a person sees are what must equal the place; textContent keeps hidden text.
+  const words = (o: AshbyNode) => norm(o.innerText ?? o.textContent ?? "");
+  const same = options.filter((o) => words(o) === norm(arg.value));
+  if (same.length === 0) return "none";
+  if (same.length > 1) return "several";
+  const pick = same[0] as AshbyNode;
+  // A plain row: nothing pressable around it between it and the list, and no control inside.
+  const plain = ["div", "li", "span"].includes(pick.tagName.toLowerCase());
+  const wrapped = pick.closest("button, a, label, input, select, textarea, form");
+  const inside = all(pick, "button, a, label, input, select, textarea").length > 0;
+  if (!plain || wrapped !== null || inside) return "bad";
+  pick.click?.();
+  return "picked";
 }

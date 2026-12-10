@@ -19,8 +19,13 @@ import type {
   GenericUpload,
 } from "../generic-driver.js";
 import { ASHBY_APPLY_HOST } from "../guard.js";
-import { ASHBY, checkAshbyCollected, collectAshbyPage } from "./ashby-collect.js";
-import { ashbyChoose, ashbyValueOf } from "./ashby-fill.js";
+import {
+  ASHBY,
+  ASHBY_LOCATION_LOCATOR,
+  checkAshbyCollected,
+  collectAshbyPage,
+} from "./ashby-collect.js";
+import { ashbyChoose, ashbyPickPlace, ashbyValueOf, sameWords } from "./ashby-fill.js";
 import {
   challengeOf,
   checkCollected,
@@ -262,6 +267,9 @@ export function genericChoose(
   return members.length;
 }
 
+// How often the location box's suggestions are read again while the site looks the place up.
+const PLACE_POLL_MS = 250;
+
 export function createGenericDriver(options: GenericDriverOptions): GenericFormDriver {
   const { page, host, checks } = options;
   const ashby = host === ASHBY_APPLY_HOST;
@@ -423,7 +431,41 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
   // Whether a control holds exactly the approved value.
   function holds(fill: GenericFill, now: GenericValue): boolean {
     if (fill.kind === "text" || fill.kind === "textarea") return now.text === fill.value;
+    // The location box holds the place it shows, as Ashby wrote it from the picked suggestion.
+    if (fill.kind === "combobox") return now.text !== null && sameWords(now.text, fill.value);
     return now.chosen.length === 1 && now.chosen[0] === fill.optionIndex;
+  }
+
+  // Ashby's location box (NS-497): type the approved place, wait for the site's own suggestions,
+  // and click the one whose words equal it. Nothing else is clicked or pressed: never Enter, never
+  // the first or highlighted suggestion. A place the list doesn't offer as written is Paul's.
+  async function choosePlace(value: string): Promise<void> {
+    if ((await currentValue(NO_FORM, ASHBY_LOCATION_LOCATOR)).count !== 1) {
+      throw new DriverError(`${shown(ASHBY_LOCATION_LOCATOR)} isn't on the approved page`);
+    }
+    const box = page.locator(`[data-field-path="${ASHBY.locationPath}"] input[role="combobox"]`);
+    guard();
+    if ((await box.count()) !== 1) {
+      throw new DriverError(`${shown(ASHBY_LOCATION_LOCATOR)} isn't one box`);
+    }
+    guard();
+    await box.fill(value);
+    const until = Date.now() + timeout;
+    for (;;) {
+      guard();
+      const answer = await page.evaluate(ashbyPickPlace, { path: ASHBY.locationPath, value });
+      if (answer === "picked") return;
+      if (answer !== "wait") {
+        throw new DriverError(
+          `${shown(ASHBY_LOCATION_LOCATOR)} offered no single match (${answer})`,
+        );
+      }
+      if (Date.now() >= until) {
+        throw new DriverError(`${shown(ASHBY_LOCATION_LOCATOR)} offered no places`);
+      }
+      // The suggestions come from the site's own lookup: ask again shortly.
+      await page.waitForTimeout(PLACE_POLL_MS);
+    }
   }
 
   async function fillOne(index: number, approved: GenericFormPage, fill: GenericFill) {
@@ -439,6 +481,13 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       const target = await targetOf(index, fill.locator);
       guard();
       await target.fill(fill.value);
+      return;
+    }
+    if (fill.kind === "combobox" && index === NO_FORM && fill.locator === ASHBY_LOCATION_LOCATOR) {
+      if (field.options.length !== 0 || fill.optionIndex !== null) {
+        throw new DriverError(`${shown(fill.locator)} has no such option`);
+      }
+      await choosePlace(fill.value);
       return;
     }
     const option = fill.optionIndex === null ? undefined : field.options[fill.optionIndex];
