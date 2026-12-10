@@ -14,16 +14,19 @@ invariant to convention only.
 1. **Oracle jobs wait while the Google reads aren't set up.** An Oracle posting's code sign-in
    needs the stored read grant (`oracleStepsPorts`, unbound when `config.googleReads` is null).
    Without it, the starter's queue no longer takes an Oracle job: it counts as one it can't
-   prepare, like a prohibited site (`starterMayOpen`, `apps/worker/src/wiring.ts`). Once the reads
-   are set up, the next pass queues it. Workday account sites are already held back
-   (`ACCOUNT_WALL_FORMS_READY = false`).
+   prepare, like a prohibited site (`oracleWaitsForReads` in `packages/pipeline`, bound by the
+   worker's `starterMayOpen`). Once the reads are set up, the next pass queues it. Jobs says why
+   (`notQueued: "needs_google"`, the API's `needsGoogle` port, the same rule): "Northstar will
+   prepare this job once Gmail and Calendar are connected." Workday account sites are already held
+   back (`ACCOUNT_WALL_FORMS_READY = false`).
 2. **A rule-sent general-filler application is recorded as sent by a rule.** `submitGeneric`'s
    moves carry `submittedVia: "auto"` for a policy decision (the built-in "Your profile only"
    rule) and `"approved"` for Paul's, as `submitApplication` does.
 3. **The general filler files from what is stored when it files.** `requestGenericPackageApproval`
    derives the package (contact, settings, banked answers, `profileOnly`) inside its filing
-   transaction, as `requestPackageApproval` does, so the facts a rule acts on are read with the
-   request.
+   transaction, as `requestPackageApproval` does, so no earlier, separate read feeds the facts a
+   rule acts on. (Under READ COMMITTED a commit between the reads and the filing can still land;
+   the commit-time `approval_policy_profile_check` is the backstop, as for the deterministic path.)
 4. **One approval, one Gmail draft, even after a stall.** The draft writer has an overall budget
    from its claim (`DRAFT_WRITE_BUDGET_MS`, 2 minutes, well under the 5-minute claim lease). Past
    it, it creates nothing and answers `InProgress` with the lease's end, so a later run takes the

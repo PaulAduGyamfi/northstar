@@ -3168,8 +3168,10 @@ Exists now:
     Since slice 4c the run fills the whole recorded form, and the hold is lifted: the daily queue
     takes Oracle jobs and `missingPackages` treats their packages like any other generic one.
     Since NS-423 the worker's queue takes them only while the stored Google reads are set up
-    (`starterMayOpen`, `wiring.ts`): without them the code sign-in can't run, so the job would use
-    a day's slot and Paul's approval and then never go out.
+    (`oracleWaitsForReads`, `packages/pipeline`, bound by `starterMayOpen`, `wiring.ts`): without
+    them the code sign-in can't run, so the job would use a day's slot and Paul's approval and then
+    never go out. Jobs says so (`GET /jobs`' `notQueued: "needs_google"`, the API's `needsGoogle`
+    port over the same rule; `NEEDS_GOOGLE`, `apps/web/src/jobs.ts`).
     `planOracleSection` gives the address comboboxes (country, ZIP, city, state, county) a
     `choose` action from the approved address parts, which `createOracleSite` types and then
     picks the one row whose whole words equal the value (`oracleChooseRow`, polled while the

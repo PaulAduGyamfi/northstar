@@ -212,6 +212,7 @@ import {
 import {
   draftableForApplication,
   missingSettingsForApplication,
+  oracleWaitsForReads,
   queueMayOpen,
 } from "@northstar/pipeline";
 import {
@@ -328,6 +329,12 @@ try {
   const extensionTokenSha256 = loadExtensionTokenHash(process.env);
   // Gmail and Calendar's stored read-only grant (NS-320): its own OAuth client, or null.
   const googleReadsClient = loadGoogleReadsClient(process.env);
+  // Whether the worker can use the stored Google reads: its client and the vault key's file, as
+  // `loadWorkerConfig` reads them (NS-423).
+  const googleReadsReady =
+    googleReadsClient !== null &&
+    process.env.VAULT_MASTER_KEY_FILE !== undefined &&
+    process.env.VAULT_MASTER_KEY_FILE !== "change-me";
   // The stored write grant's own client (NS-415, ADR-0052), never the reads or per-run one.
   const googleWritesClient = loadGoogleWritesClient(process.env);
   // The VAPID public key only (NS-193): the API never reads the private key.
@@ -1149,6 +1156,16 @@ try {
       readCantPrepare(db, await candidateId(), jobIds, {
         mayOpen: queueMayOpen((url) => termsFor(url).terms !== "prohibited"),
       }),
+    // NS-423: the worker's queue holds an Oracle posting back until the stored Google reads are
+    // set up (the same client and vault key the worker needs); Jobs says so instead of nothing.
+    needsGoogle: async (jobIds) =>
+      googleReadsReady
+        ? new Set<string>()
+        : readCantPrepare(db, await candidateId(), jobIds, {
+            mayOpen: queueMayOpen(
+              oracleWaitsForReads((url) => termsFor(url).terms !== "prohibited", false),
+            ),
+          }),
     // "Apply to this job" (NS-293): only Paul's signed-in path reaches it, so the event is his.
     applications: async () => readJobApplications(db, await candidateId()),
     // One job for its own page (the job queue, slice 1): read-only.

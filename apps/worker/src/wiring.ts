@@ -76,7 +76,7 @@ import {
   takePollLease,
   withdrawClosedApplications,
 } from "@northstar/db";
-import { CandidateId, isPackageRule, oracleTenantOf, type PolicyRule } from "@northstar/domain";
+import { CandidateId, isPackageRule, type PolicyRule } from "@northstar/domain";
 import {
   draftWriterPorts,
   loadInboxSteps,
@@ -143,6 +143,7 @@ import {
   mapStoredLaterPage,
   NO_BROWSER_WHAT,
   oracleQuestionRule,
+  oracleWaitsForReads,
   prepareApplication,
   prepareGenericPackage,
   queueReadyJobs,
@@ -1307,8 +1308,7 @@ export function coverLetterStepPorts(
 // day's slot and Paul's approval and then never go out. Once the reads are set up, the next pass
 // takes it.
 export function starterMayOpen(oracleReady: boolean): (url: string) => boolean {
-  return (url) =>
-    termsFor(url).terms !== "prohibited" && (oracleReady || oracleTenantOf(url) === null);
+  return oracleWaitsForReads((url) => termsFor(url).terms !== "prohibited", oracleReady);
 }
 
 // The starter's ports (NS-280 slice 3): the queueing rule, the work reader, and starts on the

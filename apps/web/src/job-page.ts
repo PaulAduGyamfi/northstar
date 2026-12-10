@@ -69,7 +69,7 @@ export const JobDetailBody = z.object({
   appliedAtCompany: z.boolean().optional(),
   // NS-409. Optional: an API served before it sends none.
   duplicateOf: DuplicateOf.nullable().optional(),
-  notQueued: z.enum(["cant_prepare", "too_old"]).nullable().optional(),
+  notQueued: z.enum(["cant_prepare", "too_old", "needs_google"]).nullable().optional(),
 });
 export type JobDetailView = z.infer<typeof JobDetailBody>;
 
