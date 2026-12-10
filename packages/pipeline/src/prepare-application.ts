@@ -12,8 +12,9 @@ export async function prepareApplication(
   db: Db,
   input: { candidateId: CandidateId; applicationId: string },
   onDraftable?: Parameters<typeof preparePackage>[2],
+  options?: Parameters<typeof preparePackage>[3],
 ): Promise<PrepareResult> {
-  const prepared = await preparePackage(db, input, onDraftable);
+  const prepared = await preparePackage(db, input, onDraftable, options);
   if (prepared.kind !== "oracle") return prepared;
   return prepareOraclePackage(db, input);
 }

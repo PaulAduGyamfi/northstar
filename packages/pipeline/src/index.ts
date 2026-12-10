@@ -25,6 +25,12 @@ export {
   type NeedsHuman,
   type Unanswered,
 } from "./assemble.js";
+export {
+  type ConfirmPort,
+  confirmedFor,
+  MAX_CONFIRMS_PER_PREPARE,
+  worthConfirming,
+} from "./confirm.js";
 // A cover letter drafted when Paul has none of his own (NS-390 slice 3).
 export {
   type CoverLetterDrafterPorts,

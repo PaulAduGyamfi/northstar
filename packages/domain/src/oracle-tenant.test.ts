@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { adapterKindOf } from "./apply-package.js";
-import { oracleTenantOf } from "./oracle-tenant.js";
+import { isOracleHost, oracleTenantOf } from "./oracle-tenant.js";
 
 // The Oracle Recruiting Cloud site a link names (NS-391 slice 2). Synthetic tenants only.
 describe("oracleTenantOf", () => {
@@ -94,5 +94,20 @@ describe("oracleTenantOf", () => {
 
   it("keeps Oracle sites generic for the Gate until a recorded adapter exists", () => {
     expect(adapterKindOf("oracle")).toBe("generic");
+  });
+});
+
+describe("isOracleHost (NS-391 slice 3d)", () => {
+  it("knows an Oracle tenant's own host, by the same rule as oracleTenantOf", () => {
+    expect(
+      [
+        "acme.fa.us2.oraclecloud.com",
+        "acme-corp.fa.em3.oraclecloud.com",
+        "oraclecloud.com",
+        "acme.fa.us2.oraclecloud.com.example.com",
+        "jobs.ashbyhq.com",
+        `${"a".repeat(64)}.fa.us2.oraclecloud.com`,
+      ].map(isOracleHost),
+    ).toEqual([true, true, false, false, false, false]);
   });
 });

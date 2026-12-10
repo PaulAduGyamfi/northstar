@@ -86,6 +86,20 @@ cut in four, each its own PR:
   and asked of him through the orchestrator: whether saved tiles, his own data already on the
   site, may count as approved.
 - **3d. Wiring** into `submitGeneric` behind `adapter:oracle` and the per-host breaker.
+  Split in two. 3d-1 (gateway): `driveOracle` after the claim and the press record, the driver's
+  `oracleSite` (also through `deferredGenericDriver`), `createOracleSite`'s `submit` (once, on the
+  last section, after re-reading it), `adapter:oracle` through `genericExtraSwitches`, and the
+  optional `oracleSteps` port; unbound, `OracleNotBuilt` as before. 3d-2 (worker): binding
+  `oracleSteps` to the registry (`registerTenant` under the package's email, then
+  `readAccountTenant`), the company's own domains (`readCompanyDomains`), the consent policy and
+  `recordConsent`, the verification port, and `keyForQuestion` to the pipeline's factual rule.
+  Decided without Paul: every Oracle ending is a `form`-stage handoff (no account is made, so
+  "My account is ready" has nothing to finish), a sign-in stop reads as `account`, and what the
+  site kept from an earlier application reads as `form_changed`.
+  3d-2 as built: `dbOracleSteps` (gateway) and `oracleStepsPorts` (worker), bound only while the
+  stored Google reads are set up; the code's wait capped to the run's time left. Until slice 4b
+  binds the pipeline's question rule, `keyForQuestion` answers nothing, so a required employer
+  question stops before Submit (decided without Paul: the safe default).
 
 Paul's decisions for 3b–4 (2026-12-10, relayed by the orchestrator and recorded on #817), all the
 recommended options:

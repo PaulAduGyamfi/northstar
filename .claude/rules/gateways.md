@@ -243,6 +243,10 @@ For every gateway (the Apply Gateway now, the others when they land):
 - Timeouts, jittered retries and a circuit breaker per dependency (each ATS domain, Gmail,
   Calendar, GitHub). Breaker state shows up in the health model.
 - Adapters fail into quarantine and assisted apply, never into a silent drop.
+- A package's `extraFiles` (NS-374, #794 item 11) are files Paul added for that application's other
+  upload fields. Re-hash each before the claim (`FileChanged: extraFile`), and upload it only into
+  its own field when the form shows that field as an upload. Never put one in a field the adapter
+  or the field map fills, and never name it from the employer's label.
 - Greenhouse's and SmartRecruiters' confirmation markers need the confirmation page's URL and its
   visible words (NS-387); a new or changed marker must too. Never text alone, which a job
   description or a re-shown form can carry. Since NS-395 a marker reads only `visibleText`, the
@@ -322,8 +326,11 @@ For every gateway (the Apply Gateway now, the others when they land):
   An Oracle package (NS-391 slice 4, the generic package's `oracle` part), or any package whose
   apply URL `oracleTenantOf` reads, is refused by
   `submitGeneric` right after the Gate (`OracleNotBuilt`), before any file is read or claim taken,
-  until slice 3d drives it: never let the general driver open its email step, whose Next sends a
-  real email. Its e-signature is only the part's `signature`, which the Gate makes from Paul's
+  while the `oracleSteps` port is unbound; bound (slice 3d), it is driven only by `driveOracle`,
+  behind `adapter:oracle` too, after the claim and the press record. Never let the general
+  driver open its email step, whose Next sends a real email, and never press its Submit but
+  through `createOracleSite`'s `submit`, once, after the walk's own checks, within the run's
+  budget. Its e-signature is only the part's `signature`, which the Gate makes from Paul's
   stored name; the last page's `fullName` takes only it (the values never hold Paul's full name,
   so never map that locator to a value), and a null signature stops before the
   signature page, never an empty name. To approve words the signature since slice 4b-1, and

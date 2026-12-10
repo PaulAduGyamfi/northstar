@@ -223,6 +223,7 @@ describe("readPackageInputs", () => {
       address: null,
       resume: null,
       coverLetterSha256: null,
+      extraFiles: new Map(),
       settings: [],
       bank: [],
       form: null,
