@@ -28,6 +28,7 @@ import {
 import type { Db } from "./db.js";
 import { readPipelineWork } from "./pipeline-state-read.js";
 import { experienceAtom, profileSource } from "./profile-schema.js";
+import { readApprovalsToNotify } from "./push-approval-write.js";
 import { domainEvent } from "./schema.js";
 import { createTestDb, seedApplication, setGateClock, sqlState } from "./test/pglite.js";
 
@@ -941,6 +942,13 @@ describe("editAnswerDraft (NS-203 slice 6)", () => {
       { kind: "NotPending" },
       true,
     ]);
+  });
+
+  it("never pushes Paul his own edited answer as waiting (his words, not news)", async () => {
+    const filed = await fileAnswerDraft(db, draft());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await editAnswerDraft(db, { candidateId, requestId: filed.value.requestId, text: EDITED });
+    expect(await readApprovalsToNotify(db, candidateId)).toEqual([]);
   });
 
   it("refuses another candidate's answer as not found", async () => {

@@ -622,7 +622,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   slice 2 (migration 0110) a claim may also be a waiting request's
   (`approval_request:<request id>:notify`, `push-approval-write.ts`): `readApprovalsToNotify` uses
   `listPendingApprovals`' rule (no live decision, not withdrawn, never a reveal) and also leaves
-  out the request an `approval_edit` names and any filed over `APPROVAL_PUSH_WINDOW_HOURS` (24)
+  out the request an `approval_edit` names, any Paul filed himself (actor `user`: a typed or edited
+  answer, NS-203 slice 6) and any filed over `APPROVAL_PUSH_WINDOW_HOURS` (24)
   ago by `northstar_gate_now()`, `claimApprovalNotification` re-checks it under the
   request's row lock (`claimApprovalNotifications` takes an overflow push's set all or nothing,
   locking the rows in id order), and `recordApprovalPushResult` checks each claim's key and records one push for every claim it covered
