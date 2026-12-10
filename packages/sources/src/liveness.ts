@@ -118,6 +118,23 @@ export async function checkPosting(
   }
 }
 
+// Which saved jobs a pass looks at (NS-173): those not tried in a day, a closed one weekly so a
+// wrong closure can come back, at most 50 a pass. One rule for `jobs check` and the worker's loop
+// (#794 item 31), so the two never disagree about what is due.
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const CHECK_LIMIT = 50;
+export function checkWindow(now: Date): {
+  checkedBefore: Date;
+  closedCheckedBefore: Date;
+  limit: number;
+} {
+  return {
+    checkedBefore: new Date(now.getTime() - DAY_MS),
+    closedCheckedBefore: new Date(now.getTime() - 7 * DAY_MS),
+    limit: CHECK_LIMIT,
+  };
+}
+
 export type CheckPassDeps = FetchDeps & {
   guard: PollGuard;
   store: {

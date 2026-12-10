@@ -32,6 +32,7 @@ import {
   readFeatureSettings,
   readIndependentWork,
   readJobAtsSources,
+  readJobsToCheck,
   readKnownBoards,
   readMissedRounds,
   readPackageInputs,
@@ -55,6 +56,7 @@ import {
   recordDraftExtract,
   recordFreshAlert,
   recordLoopPass,
+  recordPostingCheck,
   recordRedrive,
   recordRoundStart,
   releasePollLease,
@@ -66,6 +68,7 @@ import {
   savePollResult,
   saveTailoredResume,
   takePollLease,
+  withdrawClosedApplications,
 } from "@northstar/db";
 import { CandidateId, isPackageRule, type PolicyRule } from "@northstar/domain";
 import {
@@ -140,6 +143,8 @@ import {
 import {
   alertPass,
   backfillDescriptions,
+  checkPass,
+  checkWindow,
   completeDrafts,
   DNS_TIMEOUT_MS,
   type DraftStep,
@@ -203,6 +208,11 @@ import { recordingLoopPasses } from "./activities/loop-pass.js";
 import { createNotifyActivities } from "./activities/notify.js";
 import { createPipelineActivities, type PipelinePorts } from "./activities/pipeline.js";
 import {
+  createPostingCheckActivities,
+  type PostingCheckPorts,
+  postingCheckLetter,
+} from "./activities/posting-check.js";
+import {
   createPrepPlanActivities,
   type PrepPlanPorts,
   prepPlanLetter,
@@ -249,6 +259,7 @@ export type PoolActivities = {
     ReturnType<typeof createStarterActivities> &
     ReturnType<typeof createBoardPollActivities> &
     ReturnType<typeof createDiscoverySeedActivities> &
+    ReturnType<typeof createPostingCheckActivities> &
     ReturnType<typeof createGoogleReadsActivities> &
     ReturnType<typeof createPrepPlanActivities>;
   // Null while no Chromium is named (WORKER_CHROMIUM_PATH): nothing can be submitted. Bound
@@ -341,6 +352,9 @@ export function workerActivities(
       // Daily discovery through the public web index (NS-382): registered always; a pass does
       // nothing while Paul's `discovery_seed` is off or `source:discovery` is paused.
       ...createDiscoverySeedActivities(discoverySeedPorts(db, config.featureEnv ?? {})),
+      // Hourly posting liveness (#794 item 31): registered always; each job site's
+      // `source:<ats>` switch and breaker hold its postings back.
+      ...createPostingCheckActivities(postingCheckPorts(db)),
       // Gmail and Calendar reads with the stored grant (NS-320 slice 3): registered always; a pass
       // does nothing until the reads client and vault key are set and Paul connects.
       ...createGoogleReadsActivities(google),
@@ -1523,6 +1537,32 @@ export function discoverySeedPorts(
     beat: () => Context.current().heartbeat(),
     recordLetter: ({ candidateId, key }) =>
       recordDeadLetter(db, discoverySeedLetter(candidateId, key)),
+  };
+}
+
+// The posting liveness loop's ports (#794 item 31): the same checkPass binding `jobs check` has in
+// the sources CLI, with the same due rule (checkWindow), scoped to the pass's candidate.
+export function postingCheckPorts(db: Db, deps: FetchDeps = fetchDeps): PostingCheckPorts {
+  return {
+    check: (candidateId) =>
+      checkPass(
+        {
+          ...deps,
+          // Each ATS's kill switch and breaker, `source:<ats>`, read at call time.
+          guard: dbPollGuard(db, candidateId),
+          store: {
+            due: (now) => readJobsToCheck(db, candidateId, checkWindow(now)),
+            record: (job, outcome) =>
+              recordPostingCheck(db, { candidateId, jobId: job.jobId, ats: job.ats, outcome }),
+            // A closed job's application that hasn't gone out is withdrawn (NS-218, NS-239).
+            withdrawClosed: () => withdrawClosedApplications(db, candidateId),
+          },
+        },
+        new Date(),
+      ),
+    beat: () => Context.current().heartbeat(),
+    recordLetter: ({ candidateId, key }) =>
+      recordDeadLetter(db, postingCheckLetter(candidateId, key)),
   };
 }
 

@@ -44,6 +44,8 @@ export const LOOP_ACTIVITIES: Record<string, Reading> = {
     loop: () => "discovery_seed",
     outcome: (r) => (field(r, "on") === false || field(r, "status") === "paused" ? "off" : "ran"),
   },
+  // #794 item 31: no setting of its own, so every pass ran (a held-back job site is counted).
+  checkPostings: { loop: () => "posting_check", outcome: () => "ran" },
   startPipelines: {
     loop: () => "job_pipeline",
     outcome: (r) => (field(r, "on") === false ? "off" : "ran"),

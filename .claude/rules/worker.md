@@ -184,6 +184,14 @@ on `pipeline`, always started by `ensureLoops`: each pass reads Paul's `discover
 `source:discovery` switch, each ATS's switch, the found boards' breakers and the shared daily cap
 stay `seedBoards`' own. Counts and a status code only cross Temporal; a pass failing its 3
 attempts is one `jobs.discover` letter a run. Never fork `seedBoards`' steps here.
+Since NS-374 (#794 item 31) the posting liveness loop (`src/workflows/posting-check.ts`,
+`src/activities/posting-check.ts`) runs `checkPass`, `jobs check`'s own function, hourly on
+`pipeline`, always started by `ensureLoops`, with the same due rule (`checkWindow`). It has no
+setting: each job site's `source:<ats>` switch and breaker are `checkPass`' own. Counts only cross
+Temporal; a pass failing its 3 attempts is one `jobs.check` letter a pass. Keep it its own loop:
+never fold it into the board poll, where a failing check would hold the poll back or hide.
+It has no lease across processes (the `running` set covers one worker): `jobs check` run beside it
+could count two quick closed answers as two in a row, so the docs say not to run both.
 Since NS-355 slice 2 the prep planning loop (`src/workflows/prep-plan.ts`,
 `src/activities/prep-plan.ts`) runs `funnel prep`'s own `planPrep` hourly over stored busy time:
 it proposes and files plans with the Gate, never reads or writes a calendar, and starts only while

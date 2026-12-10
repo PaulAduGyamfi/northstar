@@ -1978,6 +1978,16 @@ Exists now:
   `posting_closed`; feed "An approval request was closed because the job's posting closed"),
   found from its own package rounds, so it leaves the Queue and `verifyApproval` refuses it; a
   request it couldn't close counts in the pass's `failed`.
+  Since NS-374 (#794 item 31, slice 2) the worker runs it too, hourly: `postingCheckWorkflow`
+  (`apps/worker/src/workflows/posting-check.ts`, on `pipeline`, always started by `ensureLoops`)
+  runs `checkPostings` (`src/activities/posting-check.ts`, ports `postingCheckPorts` in
+  `wiring.ts`), the same `checkPass` binding as `jobs check` with the same due rule (`checkWindow`,
+  now exported by `packages/sources`: not tried in a day, closed ones weekly, at most
+  `CHECK_LIMIT` 50). It has no setting: each job site's `source:<ats>` switch and breaker hold its
+  postings back. Its pass is the `posting_check` loop on Status, and a pass failing its 3 attempts is
+  one `jobs.check` dead letter a pass. Its own loop, never a step of the board poll. Don't run
+  `jobs check` while the worker runs: two passes at once could take two quick closed answers for
+  the two in a row a closure needs (the weekly re-check of closed jobs repairs one; no lease yet).
   Since NS-227 (slice 1) also a job's application form: `readGreenhouseForm`
   (`ats/greenhouse-form.ts`) reads a Greenhouse posting's `questions` (`?questions=true`, through
   `safeFetch`) into fields with their label, required flag, kind (`text`, `textarea`, `select`,
@@ -2171,7 +2181,7 @@ Exists now:
   `apply.signal_relay`, since NS-241 slice 4 `calendar.prep_write`, since NS-193 slice 3
   `push.notify`, since NS-281 `mail.draft_write`, `mail.nudge` and `pipeline.answer_draft`, and
   since NS-280 `pipeline.job` and `pipeline.start`, since NS-294 `jobs.poll`, since NS-355
-  `calendar.prep_plan`, since NS-346 `apply.browser_close`, and since NS-390 `pipeline.cover_letter`); a
+  `calendar.prep_plan`, since NS-346 `apply.browser_close`, since NS-390 `pipeline.cover_letter`, and since NS-374 `jobs.check`); a
   new producer adds its own.
 - Health and feed (NS-125, RES-013, OBS-002): `systemHealth` (`packages/domain`, `health.ts`)
   turns breakers, kill switches and board watches into `healthy / degraded / down` per subsystem
@@ -3898,7 +3908,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/sources jobs domains` / `jobs domains add <company-id> <domain>` / `jobs domains remove <company-id> <domain>` | list each company with its id and mail domains / add or remove one (also in the app since NS-369: Settings → "Company web addresses") (checked as a plain domain; one another company holds is refused; the mail-link step reads it each time; freemail, shared ATS and hosting domains and bare public suffixes are refused). Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs discover` | find company job boards through Common Crawl's public index (NS-330): reads the newest crawl's Greenhouse, Lever, Ashby, Workable, SmartRecruiters and Workday boards, checks each new one with one read of its public job list, and adds up to 100 a day that have a job matching your titles and places (checked hourly after that; remove any in Companies to watch). Off until `DISCOVERY_SEED=on`; prints counts only. Paul only: real network and database |
 | repo root | `pnpm --filter @northstar/sources jobs dupes` | the newest 50 pairs of saved jobs that look like the same role (from job embeddings, NS-129), each with both jobs' titles, companies and ids and how alike they are; nothing is merged. With "Spot the same job posted twice" on and "How alike two jobs must be" chosen (Settings → "What Northstar does for you", NS-319; else `JOB_EMBEDDINGS` and `JOB_DUPLICATE_THRESHOLD`; on by default since NS-398, but nothing is sent before a threshold is chosen), every `jobs` scoring pass embeds up to 64 changed jobs through OpenAI first (costs money, behind the `agent:job-embed` switch, the `openai` breaker and the spend cap). Paul only: needs `DATABASE_URL` |
-| repo root | `pnpm --filter @northstar/sources jobs check` | re-check the postings of saved jobs not tried in a day (closed ones weekly; at most 50 a pass); a job closes after two closed answers in a row and leaves scoring; prints counts only. Paul only: real network and database |
+| repo root | `pnpm --filter @northstar/sources jobs check` | re-check the postings of saved jobs not tried in a day (closed ones weekly; at most 50 a pass); a job closes after two closed answers in a row and leaves scoring; prints counts only. Since NS-374 (#794 item 31) the worker runs the same pass hourly, so this isn't needed while it runs, and running both at once could close a job on one look. Paul only: real network and database |
 | repo root | `cp .env.example .env` | once per clone (Paul): keep the part above the "Apps" line in `.env` (compose and `db:migrate`: the owner's credentials) and move the "Apps" part into `.env.app`, which the API and the `profile`, `jobs`, `funnel` and `eval` commands load (NS-235); then replace every `change-me`. An app refuses to start while `DATABASE_MIGRATION_URL` or `POSTGRES_PASSWORD` is in its environment |
 | repo root | `pnpm keys` | make a new sign-in key and extension token (NS-295): prints each once, for Paul to keep, and the two `…_SHA256=` lines to put in `.env.app`; stores nothing. Paul only: agents never run it (it prints a key) |
 | repo root | `pnpm start` | the whole of Northstar in one terminal (NS-295 slice 2): checks the settings, starts the local stack, applies new database updates, checks the rest, builds, then runs the API, the web app and the worker with short labelled lines and prints the link to open; a problem stops it with one plain sentence and the fix. Ctrl-C stops the three apps and keeps the data. Paul only: real settings, Docker and database; agents never run it |
