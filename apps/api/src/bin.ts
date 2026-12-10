@@ -239,7 +239,7 @@ import { sendForMeEndpoints } from "./send-for-me.js";
 import { sentEndpoints } from "./sent.js";
 import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
-import { setupEndpoints } from "./setup.js";
+import { isRealKey, setupEndpoints } from "./setup.js";
 import { spendEndpoints } from "./spend.js";
 import { storyInterviewEndpoints } from "./story-interview.js";
 import { systemEndpoints } from "./system.js";
@@ -790,7 +790,12 @@ try {
     facts: async () => readEmploymentFacts(db, await candidateId()),
   });
   // What's set up, for the first-run checklist (NS-297): booleans only.
-  const setup = setupEndpoints({ read: async () => readSetupFacts(db, await candidateId()) });
+  // Since NS-377 also what stops an application from going out: the settings in effect (the
+  // settings file's starting values by name) and whether a real Claude key is set, never its value.
+  const setup = setupEndpoints({
+    read: async () => readSetupFacts(db, await candidateId(), featureEnvText(process.env)),
+    claudeKey: isRealKey(process.env.ANTHROPIC_API_KEY),
+  });
   // "Add your resume" in Settings (NS-299): the same reader and import as `profile import-resume`,
   // through the same gateway as capture, so the agent:profile-extract switch, the anthropic breaker
   // and the spend cap hold it the same way.

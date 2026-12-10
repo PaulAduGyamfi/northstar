@@ -692,9 +692,12 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   rejection past its undo window by `northstar_gate_now()` and no withdrawal. The Gate's
   `requestApprovalWithFacts` takes the package's application, and `applicationDeclinedBefore`
   keeps any round of an application Paul rejected, undid or withdrew before waiting for him.
-  `readSetupFacts` (`setup-read.ts`, NS-297) is the first-run checklist's read-only reader: seven
+  `readSetupFacts` (`setup-read.ts`, NS-297) is the first-run checklist's read-only reader:
   booleans from the existing readers (resume, contact, `REQUIRED_FACTUAL_FIELDS`, preferences with a
-  title, a watch, a push subscription, a fresh `pipeline` heartbeat). Only booleans leave it.
+  title, a watch, a push subscription, a fresh `pipeline` heartbeat). Only booleans leave it. Since NS-377 also
+  whether the board poll, the job pipeline and sending are on (the stored value, else the caller's
+  `SetupEnvText`), whether the browser pool beats ready, whether `auto_apply` is on and whether a
+  company has a live web address.
   `readPipelineState` (`pipeline-state-read.ts`, NS-280 slice 2) is the job pipeline's read-only
   reader: an application's status, job and the newest round's stored package hash (the round's
   package id from `readPackageRounds`, the newest `application_package` row for it, else, since

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  mainSetup,
   runningLine,
   SETUP_UNREADABLE,
   SetupBody,
@@ -18,6 +19,14 @@ const nothing: SetupView = {
   running: false,
   // A new person hasn't connected Google, which is no problem.
   googleWorking: true,
+  findingJobs: false,
+  preparing: false,
+  sending: false,
+  browserReady: false,
+  // Nothing is paused for a new person.
+  sendingUnpaused: true,
+  claudeKey: false,
+  companyDomains: false,
 };
 const everything: SetupView = Object.fromEntries(
   Object.keys(nothing).map((k) => [k, true]),
@@ -44,7 +53,13 @@ const BANNED = [
 ];
 
 function allWords(): string[] {
-  const items = setupChecklist({ ...nothing, googleWorking: false });
+  const items = setupChecklist({
+    ...nothing,
+    googleWorking: false,
+    sending: true,
+    running: true,
+    sendingUnpaused: false,
+  });
   const texts = items.flatMap((i) => [
     i.title,
     i.why,
@@ -68,6 +83,11 @@ describe("setupChecklist", () => {
       "preferences",
       "watchedBoard",
       "notifications",
+      "claudeKey",
+      "findingJobs",
+      "preparing",
+      "companyDomains",
+      "sending",
       "running",
     ]);
   });
@@ -79,6 +99,11 @@ describe("setupChecklist", () => {
       "factualAnswers",
       "watchedBoard",
       "notifications",
+      "claudeKey",
+      "findingJobs",
+      "preparing",
+      "companyDomains",
+      "sending",
     ]);
   });
 
@@ -168,6 +193,96 @@ describe("setupChecklist", () => {
   });
 });
 
+describe("setupChecklist: what stops an application from going out (NS-377)", () => {
+  // Everything else done, so only the step under test is left.
+  const only = (changes: Partial<SetupView>) =>
+    setupChecklist({ ...everything, ...changes }).map((i) => i.key);
+
+  it("isn't complete while checking for new jobs is off", () => {
+    expect(only({ findingJobs: false })).toEqual(["findingJobs"]);
+  });
+
+  it("isn't complete while preparing applications is off", () => {
+    expect(only({ preparing: false })).toEqual(["preparing"]);
+  });
+
+  it("isn't complete while sending applications is off", () => {
+    expect(only({ sending: false, browserReady: false })).toEqual(["sending"]);
+  });
+
+  it("asks for a browser once sending is on and Northstar runs but can't open one", () => {
+    expect(only({ browserReady: false })).toEqual(["browserReady"]);
+  });
+
+  it("doesn't ask for a browser while Northstar isn't running, only to start it", () => {
+    expect(only({ browserReady: false, running: false })).toEqual(["running"]);
+  });
+
+  it("isn't complete while sending is paused on Status", () => {
+    expect(only({ sendingUnpaused: false })).toEqual(["sendingUnpaused"]);
+  });
+
+  it("isn't complete without a Claude key", () => {
+    expect(only({ claudeKey: false })).toEqual(["claudeKey"]);
+  });
+
+  it("isn't complete until a company has a web address", () => {
+    expect(only({ companyDomains: false })).toEqual(["companyDomains"]);
+  });
+
+  it("sends each switch to What Northstar does for you", () => {
+    const steps = setupChecklist(nothing)
+      .filter((i) => ["findingJobs", "preparing", "sending"].includes(i.key))
+      .map((i) => (i.step.kind === "page" ? i.step.href : i.step.kind));
+    expect(steps).toEqual(["/settings/features", "/settings/features", "/settings/features"]);
+  });
+
+  it("sends a missing browser to Status, which names its cause and fix", () => {
+    const step = setupChecklist({ ...everything, browserReady: false })[0]?.step;
+    expect(step).toEqual({ kind: "page", href: "/health", label: "See what to fix on Status" });
+  });
+
+  it("asks for a company's web address only after the steps that save jobs", () => {
+    const keys = setupChecklist(nothing).map((i) => i.key);
+    expect(keys.indexOf("companyDomains")).toBe(keys.indexOf("preparing") + 1);
+  });
+
+  it("sends a settings-file step to the setup guide and the read-only check", () => {
+    const step = setupChecklist(nothing).find((i) => i.key === "claudeKey")?.step;
+    expect(
+      step?.kind === "commands" ? [step.label.includes("Turning things on"), step.commands] : step,
+    ).toEqual([true, ["pnpm beta:check"]]);
+  });
+
+  it("sends a pause to Status and a web address to its Settings page", () => {
+    const href = (key: string) => {
+      const step = setupChecklist({ ...nothing, sendingUnpaused: false }).find(
+        (i) => i.key === key,
+      )?.step;
+      return step?.kind === "page" ? step.href : null;
+    };
+    expect([href("sendingUnpaused"), href("companyDomains")]).toEqual([
+      "/health",
+      "/settings/domains",
+    ]);
+  });
+});
+
+describe("mainSetup (NS-377)", () => {
+  it("never lets a pause Paul chose or the browser step take Today's main button", () => {
+    const left = setupChecklist({ ...everything, sendingUnpaused: false, browserReady: false });
+    expect([left.map((i) => i.key), mainSetup(left)]).toEqual([
+      ["browserReady", "sendingUnpaused"],
+      [],
+    ]);
+  });
+
+  it("keeps every other step that's left, in order", () => {
+    const left = setupChecklist({ ...everything, resume: false, sendingUnpaused: false });
+    expect(mainSetup(left).map((i) => i.key)).toEqual(["resume"]);
+  });
+});
+
 describe("runningLine", () => {
   it("says whether Northstar is running and how to start it", () => {
     expect(runningLine({ running: true })).toBe("Northstar is running.");
@@ -190,7 +305,19 @@ describe("todaySetup (NS-296)", () => {
     const view = todaySetup({ kind: "ok", body: { ...nothing, resume: true } });
     expect(view.kind === "read" ? [view.running, view.left.map((i) => i.key)] : view).toEqual([
       "Northstar is paused. The last step below shows how to start it.",
-      ["contact", "factualAnswers", "preferences", "watchedBoard", "notifications", "running"],
+      [
+        "contact",
+        "factualAnswers",
+        "preferences",
+        "watchedBoard",
+        "notifications",
+        "claudeKey",
+        "findingJobs",
+        "preparing",
+        "companyDomains",
+        "sending",
+        "running",
+      ],
     ]);
   });
 
@@ -213,7 +340,7 @@ describe("todaySetup (NS-296)", () => {
 });
 
 describe("SetupBody", () => {
-  it("accepts the seven yes-or-no answers and drops anything else", () => {
+  it("accepts the yes-or-no answers and drops anything else", () => {
     const parsed = SetupBody.parse({ ...nothing, email: "someone@example.com" });
     expect(parsed).toEqual(nothing);
   });
