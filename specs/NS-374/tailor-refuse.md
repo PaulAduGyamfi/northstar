@@ -24,7 +24,7 @@ Only `profile tailor` printed the failure.
 ## Not in this slice
 - A version saved before this change while failing its check is still the job's newest version
   and is still read by the package step. Stored versions keep their `validation`; making the
-  readers skip a failed one is a follow-up.
+  readers skip a failed one is a follow-up: #934 (NS-403), which also makes a refused tailoring visible when an older version is used.
 - A job whose older version passed keeps using that older version when a newer page fails.
 
 ## Tests

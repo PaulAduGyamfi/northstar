@@ -273,4 +273,57 @@ describe("the tailor step's rewording while an auto-approve rule is saved (NS-18
       1,
     ]);
   });
+
+  it("answers refused with only the code invalid_resume and stores nothing when the page fails its check (NS-374 R10)", async () => {
+    await writeProfileImport(testDb, {
+      candidateId: candidate,
+      fileName: "resume.txt",
+      textSha256: "e".repeat(64),
+      promptVersion: 1,
+      model: "claude-opus-5-5",
+      traceId: null,
+      call: {},
+      extract: {
+        roles: [
+          {
+            key: "r1",
+            employer: "Example Corp",
+            title: "Engineer",
+            startMonth: "2020-01",
+            endMonth: null,
+            current: true,
+          },
+        ],
+        education: [],
+        // An Arabic-Indic digit the validator refuses: only 0-9 may stand for a number.
+        atoms: [
+          {
+            roleKey: "r1",
+            what: "Synthetic achievement",
+            how: ["Go"],
+            impact: null,
+            scope: null,
+            startMonth: null,
+            endMonth: null,
+            sourceQuote: "Did a synthetic thing in Go \u0663 times.",
+            evidenceLink: null,
+          },
+        ],
+        skills: ["Go"],
+        certifications: [],
+        links: [],
+      },
+    });
+    const ready = await setJobField(testDb, {
+      candidateId: candidate,
+      jobId,
+      field: "title",
+      value: "Backend Engineer",
+    });
+    if (!ready.ok || ready.value.status !== "ready") throw new Error("job not ready");
+    const ports = pipelinePorts(testDb, temporal, undefined, null, {}, {});
+    const result = await ports.tailor(candidate, jobId);
+    const rows = await readTailoredResumes(testDb, candidate, jobId);
+    expect([result, rows.length]).toEqual([{ kind: "refused", reason: "invalid_resume" }, 0]);
+  });
 });
