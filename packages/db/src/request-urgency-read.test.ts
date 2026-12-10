@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { CandidateId, type ReplyPackage } from "@northstar/domain";
-import { eq } from "drizzle-orm";
+import { CandidateId, type GenericApplicationPackage, type ReplyPackage } from "@northstar/domain";
+import { desc, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { requestApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
+import { fitScore } from "./fit-schema.js";
+import { genericApplicationPackage } from "./generic-package-schema.js";
 import { proposeInterviewPrep } from "./interview-prep-write.js";
 import { decideInterview, recordInterviewDetection } from "./interview-write.js";
 import { recordMailLink } from "./mail-link-write.js";
@@ -25,6 +28,7 @@ let db: Db;
 let close: () => Promise<void>;
 let candidateId: CandidateId;
 let applicationId: string;
+let seededJobId: string;
 
 beforeEach(async () => {
   ({ db, close } = await createTestDb());
@@ -32,6 +36,7 @@ beforeEach(async () => {
   candidateId = CandidateId.parse(seeded.candidateId);
   await pauseBuiltInKindRules(db, candidateId);
   applicationId = seeded.applicationId;
+  seededJobId = seeded.jobId;
   await setGateClock(db, new Date("2026-11-28T06:00:00.000Z"));
 });
 afterEach(() => close());
@@ -143,6 +148,55 @@ describe("readRequestUrgency (NS-421)", () => {
       filed.value.requestId,
     );
     expect(got?.at).toEqual(row?.seen);
+  });
+
+  it("takes the job's newest fit score by when it was scored", async () => {
+    const fixture = await packageFixture(db, candidateId);
+    const filed = await fixture.file({});
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const [first] = await db
+      .select()
+      .from(fitScore)
+      .where(eq(fitScore.jobId, fixture.jobId))
+      .orderBy(desc(fitScore.scoredAt))
+      .limit(1);
+    if (!first) throw new Error("no score");
+    const { id: _id, ...rest } = first;
+    await db.insert(fitScore).values([
+      { ...rest, jobFingerprint: "1".repeat(64), score: 12, scoredAt: new Date("2020-01-01Z") },
+      { ...rest, jobFingerprint: "2".repeat(64), score: 77, scoredAt: new Date("2030-01-01Z") },
+    ]);
+    const got = (await readRequestUrgency(db, candidateId, [filed.value.requestId])).get(
+      filed.value.requestId,
+    );
+    expect(got?.kind === "posting" ? got.fit : "none").toBe(77);
+  });
+
+  it("gives a general filler package its job's posting time too", async () => {
+    const posted = new Date("2026-11-28T02:00:00.000Z");
+    const sha = "c".repeat(64);
+    const filed = await requestApproval(db, {
+      candidateId,
+      kind: "application_package",
+      subject: `application_package:${randomUUID()}`,
+      contentSha256: sha,
+      facts: null,
+      actor: "system",
+      idempotencyKey: randomUUID(),
+    });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await db.insert(genericApplicationPackage).values({
+      candidateId,
+      requestId: filed.value.requestId,
+      applicationId,
+      contentSha256: sha,
+      package: { ats: "generic" } as unknown as GenericApplicationPackage,
+    });
+    await db.update(job).set({ postedAt: posted }).where(eq(job.id, seededJobId));
+    const got = (await readRequestUrgency(db, candidateId, [filed.value.requestId])).get(
+      filed.value.requestId,
+    );
+    expect([got?.kind, got?.at]).toEqual(["posting", posted]);
   });
 
   it("reads nothing for another candidate's or a malformed id", async () => {

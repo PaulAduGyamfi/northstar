@@ -2242,7 +2242,8 @@ Exists now:
   first. `GET /approvals` gives each item `urgency` (`urgencyOf`, `apps/api/src/approval-urgency.ts`,
   by the server's clock; a failed read leaves none urgent), and To approve orders by it
   (`urgencyOrder`) and shows a chip in words (`urgencyChip`, `apps/web/src/approval-needs.ts`).
-  Ordering never changes what may be approved.
+  The one-by-one card starts with the most urgent (`urgentFirst`). Ordering never changes what may
+  be approved.
   Since slice 2 routine requests are never pushed one by one: the worker's approval step
   (`pushApprovals`, `notify-approvals.ts`) asks `routineRequests` which waiting requests are
   routine (a failed read pushes them one by one, as before) and pushes them together once a UTC day

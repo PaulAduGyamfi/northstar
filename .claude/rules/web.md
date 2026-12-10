@@ -266,7 +266,9 @@ are CSS variables in `apps/web/app/globals.css`.
   Since NS-421 each group is ordered by `urgencyOrder` (the API's `urgency`: interview soon, then
   the company wrote today, then a fresh posting, then the rest) and an urgent card shows its reason
   as a badge in words (`urgencyChip`, from the browser's clock). An unknown reason is not urgent,
-  and the order never changes what may be approved or how.
+  and the order never changes what may be approved or how. The one-by-one card starts with the
+  most urgent (`urgentFirst`; Paul's pick and a notification's come first, and with none urgent it
+  is the same card as before).
   A notification's request waits behind "Show it" like any other. Every "Show
   the …" view puts its buttons in one `.preview-actions` row (Show or Hide, then Edit), and none of
   them is a `.primary`: Approve stays the card's one main button.

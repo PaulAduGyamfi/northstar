@@ -141,6 +141,13 @@ export function urgencyOrder(a: QueueItem, b: QueueItem): number {
   return byRequest !== 0 ? byRequest : a.requestId.localeCompare(b.requestId);
 }
 
+// The list the one-by-one card picks from (NS-421): urgent cards first, most urgent first, then
+// the rest in the order they came, so with nothing urgent the card is the same as before.
+export function urgentFirst(items: readonly QueueItem[]): QueueItem[] {
+  const urgent = items.filter((i) => urgencyOf(i) !== null).sort(urgencyOrder);
+  return [...urgent, ...items.filter((i) => urgencyOf(i) === null)];
+}
+
 const HOUR_MS = 60 * 60 * 1000;
 
 function hoursWords(n: number): string {

@@ -13,6 +13,7 @@ import {
   RISK_WORDS,
   riskOf,
   urgencyChip,
+  urgentFirst,
 } from "../../src/approval-needs";
 import {
   APPROVE_MEANS,
@@ -307,7 +308,9 @@ export function ApprovalQueue({
   // Everyday items go on the digest card (NS-353); the rest is one decision at a time (NS-296
   // slice 2): the card, then compact rows.
   const { oneByOne, digest } = splitRoutine(live, chosenId, focusId);
-  const current = currentRequest(oneByOne, chosenId, focusId);
+  // The most urgent card takes the card first (NS-421); with none urgent, the same as before.
+  const current = currentRequest(urgentFirst(oneByOne), chosenId, focusId);
+  const currentChip = current ? urgencyChip(current, now) : null;
   const rest = oneByOne.filter((i) => i !== current);
   const card = current
     ? cardState(current.requestId, seenId, decidedLast, current.requestId === focusId)
@@ -509,9 +512,9 @@ export function ApprovalQueue({
             </p>
           ) : null}
           {/* Why it is urgent (NS-421), in words. */}
-          {urgencyChip(current, now) ? (
+          {currentChip ? (
             <p className="who-for">
-              <span className="badge">{urgencyChip(current, now)}</span>
+              <span className="badge">{currentChip}</span>
             </p>
           ) : null}
           {current.site

@@ -7,6 +7,7 @@ import {
   riskOf,
   urgencyChip,
   urgencyOrder,
+  urgentFirst,
 } from "./approval-needs";
 import type { QueueItem } from "./approvals";
 
@@ -178,5 +179,33 @@ describe("urgencyChip (NS-421)", () => {
 
   it("shows no chip for a card that isn't urgent or a reason it doesn't know", () => {
     expect([urgencyChip(item("a"), NOW), chip("made_up", -1)]).toEqual([null, null]);
+  });
+});
+
+describe("urgentFirst (NS-421)", () => {
+  const NOW = Date.parse("2026-12-10T12:00:00.000Z");
+  const at = (h: number) => new Date(NOW + h * 60 * 60 * 1000).toISOString();
+
+  it("puts the most urgent card first for the card, and keeps the rest in their order", () => {
+    const rows = [
+      item("old"),
+      item("posting", { urgency: { reason: "fresh_posting", at: at(-2), fit: 70 } }),
+      item("newer"),
+      item("interview", {
+        kind: "prep_plan",
+        urgency: { reason: "interview_soon", at: at(4), fit: null },
+      }),
+    ];
+    expect(urgentFirst(rows).map((r) => r.requestId)).toEqual([
+      "interview",
+      "posting",
+      "old",
+      "newer",
+    ]);
+  });
+
+  it("changes nothing when no card is urgent", () => {
+    const rows = [item("b"), item("a")];
+    expect(urgentFirst(rows).map((r) => r.requestId)).toEqual(["b", "a"]);
   });
 });

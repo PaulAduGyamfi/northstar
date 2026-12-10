@@ -14,6 +14,9 @@ stored facts only:
    first, then the better fit score.
 4. Everything else, newest request first, as before.
 
+The one-by-one card also starts with the most urgent card (`urgentFirst`); with none urgent it is
+the same card as before. Paul's pick and a notification's request still come first.
+
 Each urgent card shows a chip in words: "Interview in 5 hours", "Company wrote 2 hours ago",
 "Posted 3 hours ago".
 
