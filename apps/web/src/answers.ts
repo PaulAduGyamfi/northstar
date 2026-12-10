@@ -21,6 +21,13 @@ export const FIELDS = [
   "previously_employed",
   "linkedin_url",
   "portfolio_url",
+  "age_18_or_older",
+  "proof_of_age",
+  "recent_government_employment",
+  "prominent_public_position",
+  "government_contract",
+  "outside_work",
+  "restrictive_covenant",
 ] as const;
 export type AnswerField = (typeof FIELDS)[number];
 
@@ -105,6 +112,40 @@ export const OTHER_QUESTIONS: FieldInfo[] = [
   }),
   info({ field: "linkedin_url", question: "Your LinkedIn page", input: "link" }),
   info({ field: "portfolio_url", question: "Your portfolio or personal site", input: "link" }),
+  // Yes or No questions many forms ask about you (NS-397). Each is about you in general, never
+  // one company, so one answer serves every form.
+  info({ field: "age_18_or_older", question: "Are you 18 or older?", input: "yes_no" }),
+  info({
+    field: "proof_of_age",
+    question: "If hired, can you show proof of your age?",
+    input: "yes_no",
+  }),
+  info({
+    field: "recent_government_employment",
+    question: "Have you worked for a government office in the last 5 years?",
+    input: "yes_no",
+  }),
+  info({
+    field: "prominent_public_position",
+    question:
+      "In the last 5 years, have you, your family or people close to you held a high public office?",
+    input: "yes_no",
+  }),
+  info({
+    field: "government_contract",
+    question: "Do you take part in any government contract?",
+    input: "yes_no",
+  }),
+  info({
+    field: "outside_work",
+    question: "Do you have other paid or unpaid work you plan to keep if hired?",
+    input: "yes_no",
+  }),
+  info({
+    field: "restrictive_covenant",
+    question: "Are you bound by a non-compete or a similar promise to a past employer?",
+    input: "yes_no",
+  }),
 ];
 
 // The choices for the fields answered by picking one.

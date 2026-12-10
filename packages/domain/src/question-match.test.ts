@@ -109,7 +109,34 @@ describe("matchQuestion", () => {
       expect({ question, id: idOf(question) }).toEqual({ question, id });
   });
 
-  it("reports the confidence of a near match", () => {
+  it("maps the eligibility questions forms ask to their own factual question (NS-397)", () => {
+    const cases: [string, string][] = [
+      ["Are you 18 years of age or older?", "age-18"],
+      ["If hired, can you provide proof of age?", "proof-of-age"],
+      ["Have you worked for any government agency in the last 5 years?", "government-employment"],
+      [
+        "Have you, or any of your family members or close associates, held a prominent public position within the last 5 years?",
+        "public-position",
+      ],
+      ["Are you currently involved in any government contract?", "government-contract"],
+      [
+        "Do you have any other paid or unpaid work you intend to continue if hired?",
+        "outside-work",
+      ],
+      [
+        "Are you bound by a non-compete agreement or any other restrictive covenant?",
+        "restrictive-covenant",
+      ],
+    ];
+    for (const [question, id] of cases)
+      expect({ question, id: idOf(question) }).toEqual({ question, id });
+  });
+
+  it("leaves a question about one employer's own people to Paul (NS-397)", () => {
+    expect(matchQuestion("Are you a relative of an employee of Example Corp?").status).toBe("new");
+  });
+
+
     expect(matchQuestion("Why are you interested in working here at Example?")).toEqual({
       status: "matched",
       canonical: CANONICAL_QUESTIONS.find((q) => q.id === "why-this-company"),

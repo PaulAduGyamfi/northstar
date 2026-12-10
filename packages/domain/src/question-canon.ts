@@ -25,6 +25,16 @@ export const FACTUAL_FIELDS = [
   "previously_employed",
   "linkedin_url",
   "portfolio_url",
+  // Eligibility questions many forms ask (NS-397, from the Oracle recording, #817): Yes or No,
+  // no qualifier, never defaulted. Each wording is the broad question, so Paul's answer holds for
+  // any employer; a question about one employer's own people stays his to answer.
+  "age_18_or_older",
+  "proof_of_age",
+  "recent_government_employment",
+  "prominent_public_position",
+  "government_contract",
+  "outside_work",
+  "restrictive_covenant",
 ] as const;
 export type FactualField = (typeof FACTUAL_FIELDS)[number];
 
@@ -136,6 +146,70 @@ export const CANONICAL_QUESTIONS = [
     factualField: "portfolio_url",
     text: "Portfolio or personal website",
     examples: ["Link to your GitHub or portfolio", "Website"],
+  },
+  {
+    id: "age-18",
+    kind: "factual",
+    factualField: "age_18_or_older",
+    text: "Are you at least 18 years of age?",
+    examples: ["Are you 18 years or older?", "Are you over the age of 18?"],
+  },
+  {
+    id: "proof-of-age",
+    kind: "factual",
+    factualField: "proof_of_age",
+    text: "If hired, can you furnish proof of your age?",
+    examples: ["Can you provide proof of age if hired?"],
+  },
+  {
+    id: "government-employment",
+    kind: "factual",
+    factualField: "recent_government_employment",
+    text: "Have you been employed by a government agency in the last 5 years?",
+    examples: [
+      "Have you worked for a government agency within the past five years?",
+      "In the last 5 years, have you been a government employee?",
+    ],
+  },
+  {
+    id: "public-position",
+    kind: "factual",
+    factualField: "prominent_public_position",
+    text: "Have you, a family member or a close associate held a prominent public position in the last 5 years?",
+    examples: [
+      "Are you or a member of your family a politically exposed person?",
+      "Have you or your relatives held a senior government office in the past five years?",
+    ],
+  },
+  {
+    id: "government-contract",
+    kind: "factual",
+    factualField: "government_contract",
+    text: "Are you a party to any government contract?",
+    examples: [
+      "Do you hold contracts with a government body?",
+      "Are you currently involved in a government contract?",
+    ],
+  },
+  {
+    id: "outside-work",
+    kind: "factual",
+    factualField: "outside_work",
+    text: "Do you have other paid or unpaid work that you plan to continue if hired?",
+    examples: [
+      "Do you intend to keep any outside employment if hired?",
+      "Will you continue other paid or unpaid work while employed here?",
+    ],
+  },
+  {
+    id: "restrictive-covenant",
+    kind: "factual",
+    factualField: "restrictive_covenant",
+    text: "Are you bound by a non-compete agreement or other restrictive covenant?",
+    examples: [
+      "Are you subject to a non-compete or non-solicitation agreement?",
+      "Do you have any restrictive covenants with a current or former employer?",
+    ],
   },
 
   // Reusable narrative: answered from the answer bank, citing stories.

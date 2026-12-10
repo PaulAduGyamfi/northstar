@@ -178,3 +178,57 @@ describe("answerFactual", () => {
     expect(a.status === "answered" && a.answer).toBe("2 weeks");
   });
 });
+
+describe("the eligibility questions (NS-397)", () => {
+  const ELIGIBILITY = [
+    "age_18_or_older",
+    "proof_of_age",
+    "recent_government_employment",
+    "prominent_public_position",
+    "government_contract",
+    "outside_work",
+    "restrictive_covenant",
+  ] as const;
+
+  it("take Yes or No and nothing else, with no country, skill or company", () => {
+    expect(
+      ELIGIBILITY.map((f) => [
+        parseSettingValue(f, "Yes"),
+        parseSettingValue(f, "n"),
+        parseSettingValue(f, "sometimes"),
+        QUALIFIED_FIELDS.has(f),
+      ]),
+    ).toEqual(
+      ELIGIBILITY.map(() => [
+        { ok: true, value: "yes" },
+        { ok: true, value: "no" },
+        { ok: false, error: "not_yes_no" },
+        false,
+      ]),
+    );
+  });
+
+  it("answer a form's wording from Paul's stored setting", () => {
+    const settings = [s("age_18_or_older", "yes"), s("restrictive_covenant", "no")];
+    const answers = [
+      answerFactual("Are you 18 years of age or older?", settings),
+      answerFactual(
+        "Are you bound by a non-compete agreement or any other restrictive covenant?",
+        settings,
+      ),
+    ];
+    expect(
+      answers.map((a) =>
+        a.status === "answered" ? [a.answer, a.setting.field, a.needsReview] : a,
+      ),
+    ).toEqual([
+      ["Yes", "age_18_or_older", true],
+      ["No", "restrictive_covenant", true],
+    ]);
+  });
+
+  it("are never defaulted: a question with no stored answer goes to Paul", () => {
+    const a = answerFactual("Are you currently involved in any government contract?", []);
+    expect(a.status === "unanswered" && a.reason).toBe("no_setting");
+  });
+});

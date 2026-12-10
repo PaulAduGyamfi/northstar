@@ -11,6 +11,14 @@ const YES_NO_FIELDS: ReadonlySet<FactualField> = new Set([
   "needs_sponsorship",
   "willing_to_relocate",
   "previously_employed",
+  // The eligibility questions (NS-397).
+  "age_18_or_older",
+  "proof_of_age",
+  "recent_government_employment",
+  "prominent_public_position",
+  "government_contract",
+  "outside_work",
+  "restrictive_covenant",
 ]);
 // Fields keyed by what the question names (a country, a skill, a company): one value for all
 // would be invented for most of them. Matches QUALIFIED_SETTING_FIELDS in packages/db.
