@@ -139,7 +139,13 @@ describe("pollWindow", () => {
   it("times out at the window's end without sleeping past it", async () => {
     const { deps, window, sleeps } = setup(() => []);
     const result = await pollWindow(deps, window, { intervalMs: 25_000 });
-    expect(result).toEqual({ status: "timed_out", windowId: "w-1", lastError: null, offered: 0 });
+    expect(result).toEqual({
+      status: "timed_out",
+      windowId: "w-1",
+      lastError: null,
+      offered: 0,
+      readsOk: 3,
+    });
     // 25 s, 25 s, then only the 10 s left until 12:01:00.
     expect(sleeps).toEqual([25_000, 25_000, 10_000]);
   });
@@ -156,6 +162,8 @@ describe("pollWindow", () => {
       windowId: "w-1",
       lastError: "HeldBack",
       offered: 0,
+      // Two of the three list reads worked (NS-428).
+      readsOk: 2,
     });
   });
 

@@ -619,8 +619,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `readNudgeCandidates` (`nudge-read.ts`, NS-237 slice 3) is the follow-up nudge check's
   read-only reader: applications in a nudge stage, their last move, newest linked message the
   company's own domain vouched for (`verified_by = 'company'`, NS-345) and whether a `reply_draft` is filed for it; ids and times only.
-  Since NS-428 it also gives `heldBy`: newer linked mail from any sender, or an open status
-  proposal other than a confirmation (`readOpenStatusProposals`), holds the nudge.
+  Since NS-428 it also gives `heldBy`: newer linked mail from any sender sorted as anything but
+  `NUDGE_AFTER_KINDS` (or unsorted and received within `PENDING_HOLD_DAYS`), or an open status
+  proposal other than a confirmation (`readApplicationsWithOpenProposals`, no limit), holds it.
 - Mail tags and links (NS-158) are `mail_tag` (one tag per application or tenant, never reused)
   and `mail_link` (one decision per Gmail message: linked by a step, or queued with a reason),
   append-only, written only through `mail-link-write.ts`. They hold Gmail ids, tags, steps and

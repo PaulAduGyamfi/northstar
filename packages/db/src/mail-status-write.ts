@@ -131,7 +131,7 @@ export async function readMailStatusCandidates(
           eq(mailLink.candidateId, candidateId),
           // Received in the window, or sorted in it (NS-428): mail that waited unsorted (no
           // Claude key, a worker outage) still moves its application once sorted, while mail
-          // received over LATE_SORT_MAX_DAYS ago never does (old news isn't a new status).
+          // received over LATE_SORT_EXTRA_DAYS before the window never does (old news isn't a new status).
           or(
             gte(mailLink.receivedAt, input.since),
             and(
@@ -184,6 +184,39 @@ export async function readMailStatusCandidates(
 
 // The reasons a proposal may carry: packages/domain's list (NS-335 added `sender_is_job_site`).
 export type MailStatusProposalReason = MailProposalReason;
+
+// Which of these applications have an email's open status proposal toward anything but
+// `confirmed` (NS-428): a rejection, offer or interview Paul hasn't decided, which holds a
+// follow-up nudge. No limit, unlike the Inbox's list: a proposal past any page must still hold.
+// Read-only; ids only.
+export async function readApplicationsWithOpenProposals(
+  db: Pick<Db, "select" | "execute">,
+  candidateId: CandidateId,
+  applicationIds: readonly string[],
+): Promise<Set<string>> {
+  if (applicationIds.length === 0) return new Set();
+  const keys = Object.values(KEY_SUFFIX);
+  const result = (await db.execute(sql`
+    select distinct p.payload->>'applicationId' as application_id
+    from domain_event p
+    where p.candidate_id = ${candidateId}
+      and p.type = 'mail.status_proposed'
+      and (p.payload->>'to') is distinct from 'confirmed'
+      and p.payload->>'applicationId' in (${sql.join(
+        applicationIds.map((id) => sql`${id}`),
+        sql`, `,
+      )})
+      and not exists (
+        select 1 from domain_event d
+        where d.candidate_id = p.candidate_id
+          and d.idempotency_key in (
+            'mail:' || (p.payload->>'gmailMessageId') || ${keys[0]},
+            'mail:' || (p.payload->>'gmailMessageId') || ${keys[2]}
+          )
+      )
+  `)) as unknown as { rows: { application_id: string }[] };
+  return new Set(result.rows.map((r) => r.application_id));
+}
 
 const PROPOSAL_REASONS: ReadonlySet<string> = new Set(MAIL_PROPOSAL_REASONS);
 const UNIQUE_VIOLATION = "23505";

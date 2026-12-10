@@ -64,6 +64,10 @@ export async function classifyLinkedMail(
       classification: { ...rule, requisition: null, stageSignal: "none" },
     };
   }
+  // A code in the body that nothing else marks as verification (NS-428): job mail such as an
+  // invite's "Passcode: 482913" may be sorted by the rules above, but its body never reaches the
+  // model (INB-012, VER-005: a code may be a sign-in code). What the rules can't sort is skipped.
+  if (hasBodyCode(mail)) return { kind: "skip", reason: "verification" };
   if (deps.gateway === null) throw new NeedsModel();
   const outcome = await deps.gateway.call(deps.route, {
     from: mail.from,
@@ -104,10 +108,15 @@ const SUBJECT_HINTS =
   /\b(codes?|verify|verification|otp|passcode|one[- ]time|sign[- ]?up|sign[- ]?in|log[- ]?in|login|account|password|activate)\b/i;
 
 // A verification subject phrase, or a code beside a code word in the body (VER-003's patterns)
-// when the subject or the sender also reads as verification mail.
+// when the subject or the sender also reads as verification mail. Skipped before anything reads it.
 function isAnyVerificationMail(mail: FullMessage): boolean {
   const subject = mail.subject.toLowerCase().replace(/\s+/g, " ");
   if (VERIFICATION_PHRASES.some((phrase) => subject.includes(phrase))) return true;
   if (!SUBJECT_HINTS.test(subject) && !fromAts(mail.senderDomain)) return false;
+  return hasBodyCode(mail);
+}
+
+// A code beside a code word anywhere in the body (VER-003's patterns).
+function hasBodyCode(mail: FullMessage): boolean {
   return extractVerification(mail.body, null).codes.length > 0;
 }

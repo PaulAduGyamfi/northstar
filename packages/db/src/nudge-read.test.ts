@@ -1,8 +1,9 @@
 import { ApplicationId, CandidateId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
+import { recordMailClassification } from "./mail-classification-write.js";
 import { recordMailLink } from "./mail-link-write.js";
-import { recordMailStatusProposal } from "./mail-status-write.js";
+import { decideMailStatusProposal, recordMailStatusProposal } from "./mail-status-write.js";
 import { readNudgeCandidates } from "./nudge-read.js";
 import { createApplication } from "./origin-write.js";
 import { fileReplyDraft } from "./reply-write.js";
@@ -201,12 +202,35 @@ describe("readNudgeCandidates", () => {
   });
 
   // NS-428: the company may have answered through a job site's mail; a nudge waits.
-  it("holds the nudge when newer linked mail from any sender arrived", async () => {
+  it("holds the nudge when a newer email from any sender is sorted as more than the company's turn", async () => {
     const acme = await newApplication(candidateId, "acme", "submitted");
+    const globex = await newApplication(candidateId, "globex", "submitted");
     await link(candidateId, acme, "18c3f0a2b4d6e801", 2);
     await link(candidateId, acme, "18c3f0a2b4d6e809", 9, "ats");
+    await link(candidateId, globex, "18c3f0a2b4d6e811", 2);
+    await link(candidateId, globex, "18c3f0a2b4d6e819", 9, "ats");
+    const sort = (gmailMessageId: string, kind: string) =>
+      recordMailClassification(db, {
+        candidateId,
+        gmailMessageId,
+        result: { outcome: "classified", kind, stageSignal: "none", decidedBy: "rules" },
+      });
+    // A rejection through the job site's mail holds; its own confirmation never does.
+    await sort("18c3f0a2b4d6e809", "rejection");
+    await sort("18c3f0a2b4d6e819", "confirmation");
+    const byId = new Map(
+      (await readNudgeCandidates(db, candidateId)).map((r) => [r.applicationId, r.heldBy]),
+    );
+    expect([byId.get(acme), byId.get(globex)]).toEqual(["newer_mail", null]);
+  });
+
+  it("lets an old newer email that was never sorted stop holding the nudge", async () => {
+    const acme = await newApplication(candidateId, "acme", "submitted");
+    await link(candidateId, acme, "18c3f0a2b4d6e801", 2);
+    // Received in November 2026, long before the test runs: past PENDING_HOLD_DAYS.
+    await link(candidateId, acme, "18c3f0a2b4d6e809", 9, "ats");
     const [row] = await readNudgeCandidates(db, candidateId);
-    expect(row?.heldBy).toBe("newer_mail");
+    expect(row?.heldBy).toBeNull();
   });
 
   it("holds the nudge while an email's rejection proposal waits for Paul, but not a confirmation's", async () => {
@@ -230,6 +254,27 @@ describe("readNudgeCandidates", () => {
       (await readNudgeCandidates(db, candidateId)).map((r) => [r.applicationId, r.heldBy]),
     );
     expect([byId.get(acme), byId.get(globex)]).toEqual(["open_proposal", null]);
+  });
+
+  it("stops holding the nudge once Paul dismissed the proposal", async () => {
+    const acme = await newApplication(candidateId, "acme", "submitted");
+    await link(candidateId, acme, "18c3f0a2b4d6e801", 2);
+    await recordMailStatusProposal(db, {
+      candidateId,
+      applicationId: acme,
+      gmailMessageId: "18c3f0a2b4d6e801",
+      kind: "rejection",
+      from: "submitted",
+      to: "rejected",
+      reason: "sender_is_job_site",
+    });
+    await decideMailStatusProposal(db, {
+      candidateId,
+      gmailMessageId: "18c3f0a2b4d6e801",
+      decision: "dismiss",
+    });
+    const [row] = await readNudgeCandidates(db, candidateId);
+    expect(row?.heldBy).toBeNull();
   });
 
   it("leaves out a verified link stored before the vouching domain was recorded", async () => {

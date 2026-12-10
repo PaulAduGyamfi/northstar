@@ -199,8 +199,8 @@ export function createVerificationPort(deps: VerificationPortDeps): BoundVerific
           reason: got.ok ? "held_back" : got.access.kind,
         };
       }
-      if (polled.lastError !== null && polled.offered === 0) {
-        // A Gmail read failed (a refused or expired token, Gmail down) and no mail was ever seen
+      if (polled.lastError !== null && polled.readsOk === 0 && polled.offered === 0) {
+        // Every Gmail list read failed (a refused or expired token, Gmail down) and no mail was seen
         // (NS-428): "no email came" isn't known, so never press the site's resend or tell Paul
         // none came. Say Gmail couldn't be read instead, and keep the window as it is.
         tokens.delete(key);

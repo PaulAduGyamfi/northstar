@@ -178,31 +178,25 @@ describe("classifyLinkedMail", () => {
     expect(calls).toEqual([]);
   });
 
-  // NS-428: a code-shaped token in ordinary job mail never makes it verification mail.
-  it("sorts job mail whose body has a code beside a code word when nothing else reads as verification", async () => {
+  // NS-428: a code-shaped token in ordinary job mail may still be sorted by the rules, but its
+  // body never reaches the model (INB-012).
+  it("sorts job mail with a code in its body by the rules alone, never asking the model", async () => {
     const { deps, calls } = gateway(() => ok(REJECTION));
-    const invite = mail({
-      subject: "Interview with Globex on Tuesday",
-      body: "Join on Zoom. Passcode: 482913",
+    const confirmation = mail({
+      subject: "Thank you for applying to Globex",
+      body: "We received your application. Job code: R12345",
+      authenticationResults:
+        "mx.google.com; dkim=pass header.d=globex.example.com; dmarc=pass header.from=globex.example.com",
     });
-    const jobCode = mail({
-      subject: "Your application to Globex",
-      body: "Thank you for applying. Job code: R12345",
+    const neutral = mail({
+      subject: "Next steps for your application at Globex",
+      body: "Enter code 482913 to continue.",
     });
-    const zip = mail({
-      subject: "An update on your application",
-      body: "Globex, 1 Main St, zip code 94103",
-    });
-    const results = [
-      await classifyLinkedMail(deps, invite),
-      await classifyLinkedMail(deps, jobCode),
-      await classifyLinkedMail(deps, zip),
-    ];
-    // Each reaches the sorting step (the fake model's answer is then checked as usual).
-    expect([results.map((r) => r.kind === "skip"), calls.length]).toEqual([
-      [false, false, false],
-      3,
-    ]);
+    expect([
+      (await classifyLinkedMail(deps, confirmation)).kind,
+      await classifyLinkedMail(deps, neutral),
+      calls.length,
+    ]).toEqual(["classified", { kind: "skip", reason: "verification" }, 0]);
   });
 
   it("still skips a code mail whose subject names a sign-in", async () => {

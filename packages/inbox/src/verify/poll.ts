@@ -36,8 +36,15 @@ export type PollResult =
   | Extract<OfferResult, { status: "verified" | "needs_human" }>
   // The window ended with no usable mail: the caller asks catcher.timeout (resend once, then
   // needs_human; VER-006). The last Gmail error's name, never its message, when one happened,
-  // and how many messages were offered (NS-428: a failed read with none offered isn't "no email").
-  | { status: "timed_out"; windowId: string; lastError: string | null; offered: number };
+  // how many messages were offered and how many list reads worked (NS-428: with no list read
+  // working and none offered, "no email came" isn't known).
+  | {
+      status: "timed_out";
+      windowId: string;
+      lastError: string | null;
+      offered: number;
+      readsOk: number;
+    };
 
 // A verification code is wanted within seconds, but Gmail's quota is counted per minute.
 export const POLL_INTERVAL_MS = 5_000;
@@ -71,6 +78,7 @@ export function pollWindow(
       const seen = new Set<string>();
       let ticks = 0;
       let offered = 0;
+      let readsOk = 0;
       let lastError: string | null = null;
       const finish = (result: PollResult): PollResult => {
         span.setAttributes({
@@ -98,6 +106,7 @@ export function pollWindow(
             }
           };
           const ids = await gmailCall(() => deps.gmail.listIds(windowQuery(window)));
+          if (ids !== undefined) readsOk++;
           const fresh = (ids ?? []).filter((m) => !seen.has(m.id)).slice(0, MAX_PER_TICK);
           for (const { id } of fresh) {
             const full = await gmailCall(() => deps.gmail.getFull(id));
@@ -132,7 +141,7 @@ export function pollWindow(
           if (left <= 0) break;
           await deps.sleep(Math.min(interval, left));
         }
-        return finish({ status: "timed_out", windowId: window.id, lastError, offered });
+        return finish({ status: "timed_out", windowId: window.id, lastError, offered, readsOk });
       } catch (error) {
         span.setStatus({
           code: SpanStatusCode.ERROR,

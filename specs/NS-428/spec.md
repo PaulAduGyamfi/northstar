@@ -18,15 +18,19 @@ Slice 1 (items 1, 2, 3 and 6):
 1. **Triage.** A code in the body makes mail verification only when the subject also reads as
    verification (`SUBJECT_HINTS`: code, verify, sign-in, account…) or the sender is a job site's own
    mail domain (`fromAts`). A verification subject phrase still skips on its own.
-   - Sorted as job mail now: an interview invite's "Passcode: 482913", a rejection's "Job code:
-     R12345", a "zip code 94103" footer.
+   - INB-012 never lets a code reach the model, so such mail is kept only when the rules sort it
+     (an authenticated sender's confirmation subject). Anything the model would have to read is
+     still skipped: a rejection or invite with a code-shaped token stays lost until Paul decides
+     whether a model-free review path or an INB-012 amendment should cover it.
 2. **Nudges.** `readNudgeCandidates` gives `heldBy`, and `nudgesDue` files nothing while it is set:
    - `newer_mail`: a linked email from any sender (a job site's mail too) newer than the
-     company-vouched one;
-   - `open_proposal`: an open status proposal of anything but a confirmation (`readOpenStatusProposals`).
-3. **Verification wait.** `pollWindow`'s `timed_out` also says how many messages were offered. When a
-   Gmail read failed and none was offered, the worker's port answers `unavailable` and presses no
-   resend.
+     company-vouched one, sorted as anything but a confirmation or other news, or not sorted yet
+     and received in the last `PENDING_HOLD_DAYS` (14);
+   - `open_proposal`: an open status proposal of anything but a confirmation
+     (`readApplicationsWithOpenProposals`, no limit).
+3. **Verification wait.** `pollWindow`'s `timed_out` also says how many messages were offered and
+   how many list reads worked. When every Gmail read failed and none was offered, the worker's port
+   answers `unavailable` and presses no resend; an early failed read alone still allows the one resend.
 4. **Late-sorted mail.** `readMailStatusCandidates` also takes mail sorted (`classified_at`) in the
    window, if it was received at most `LATE_SORT_EXTRA_DAYS` (46) before the window: 60 days with
    the funnel's 14.
@@ -36,12 +40,13 @@ a fresh budget after Paul's Retry, a SENT message with the marker counting as th
 writes waiting on an unconnected write grant shown in the app.
 
 ## Acceptance criteria
-- [x] Mail whose body has a code beside a code word, but whose subject and sender don't read as
-      verification, reaches sorting (`triage.test.ts`).
+- [x] A confirmation with a job code in its body is sorted by the rules, never asking the model;
+      a neutral subject with a code is still skipped (`triage.test.ts`).
 - [x] A code mail whose subject names a sign-in is still skipped (`triage.test.ts`), as are the
       existing verification cases.
-- [x] Newer mail from any sender, or an open rejection proposal, holds a nudge; a confirmation
-      proposal doesn't (`nudge-read.test.ts`, `follow-up.test.ts`).
+- [x] A newer rejection from any sender, or an open rejection proposal, holds a nudge; a newer
+      confirmation, old unsorted mail, a confirmation proposal or a dismissed one doesn't
+      (`nudge-read.test.ts`, `follow-up.test.ts`).
 - [x] A wait whose every Gmail read failed answers `unavailable` and keeps the window
       (`verification-port.test.ts`).
 - [x] An email sorted in the window but received 20 days ago is read, and one received 70 days ago
@@ -62,4 +67,5 @@ writes waiting on an unconnected write grant shown in the app.
 - Calendar items are NS-429.
 
 ## Open questions
-- None.
+- Should code-bearing job mail the rules can't sort get a model-free review path, or should
+  INB-012 allow the model to read it? (For Paul.)

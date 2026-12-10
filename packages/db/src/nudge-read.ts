@@ -1,14 +1,16 @@
 import {
   type ApplicationStatus,
   type CandidateId,
+  type MailKind,
+  NUDGE_AFTER_KINDS,
   NUDGE_STAGES,
   type NudgeCandidate,
 } from "@northstar/domain";
-import { and, desc, eq, inArray, isNotNull, max } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { readMailClassifications } from "./mail-classification-write.js";
 import { mailLink } from "./mail-link-schema.js";
-import { readOpenStatusProposals } from "./mail-status-write.js";
+import { readApplicationsWithOpenProposals } from "./mail-status-write.js";
 import { replyDraft } from "./reply-schema.js";
 import { inSpan } from "./resilience-event.js";
 import { application } from "./schema.js";
@@ -19,6 +21,10 @@ import { application } from "./schema.js";
 // for that message. Ids and times only, never a subject, sender or body.
 
 const NUDGE_STATUSES: ApplicationStatus[] = Object.values(NUDGE_STAGES).flat();
+
+// How long a newer email that isn't sorted yet holds a nudge (NS-428): it may be the company's
+// answer, but mail that stays unsorted (no Claude key) must not hold follow-ups for good.
+export const PENDING_HOLD_DAYS = 14;
 
 export async function readNudgeCandidates(
   db: Db,
@@ -84,36 +90,59 @@ export async function readNudgeCandidates(
         .filter((c) => c.outcome === "classified")
         .map((c) => [c.gmailMessageId, c.kind]),
     );
-    // What holds a nudge (NS-428): the newest linked email from any sender, and an email's open
-    // proposal of anything but a confirmation (a rejection through a job site's mail, say).
-    const anyNewest = new Map(
+    // What holds a nudge (NS-428): a newer linked email from any sender that may be the company's
+    // answer, and an email's open proposal of anything but a confirmation (a rejection through a
+    // job site's mail, say). Every linked email of these applications, by any sender.
+    const allLinks = await db
+      .select({
+        applicationId: mailLink.applicationId,
+        gmailMessageId: mailLink.gmailMessageId,
+        receivedAt: mailLink.receivedAt,
+      })
+      .from(mailLink)
+      .where(
+        and(
+          eq(mailLink.candidateId, candidateId),
+          inArray(
+            mailLink.applicationId,
+            apps.map((a) => a.id),
+          ),
+        ),
+      );
+    const newer = allLinks.filter((l) => {
+      const own = l.applicationId === null ? null : (newest.get(l.applicationId) ?? null);
+      return own !== null && l.receivedAt > own.receivedAt;
+    });
+    const newerOutcomes = new Map(
       (
-        await db
-          .select({ applicationId: mailLink.applicationId, receivedAt: max(mailLink.receivedAt) })
-          .from(mailLink)
-          .where(
-            and(
-              eq(mailLink.candidateId, candidateId),
-              inArray(
-                mailLink.applicationId,
-                apps.map((a) => a.id),
-              ),
-            ),
-          )
-          .groupBy(mailLink.applicationId)
-      ).map((r) => [r.applicationId, r.receivedAt]),
+        await readMailClassifications(
+          db,
+          candidateId,
+          newer.map((l) => l.gmailMessageId),
+        )
+      ).map((c) => [c.gmailMessageId, c]),
     );
-    const proposing = new Set(
-      (await readOpenStatusProposals(db, candidateId))
-        .filter((p) => p.to !== "confirmed")
-        .map((p) => p.applicationId),
+    const recent = Date.now() - PENDING_HOLD_DAYS * 86_400_000;
+    // A newer email holds when it is sorted as anything but the company's turn (a rejection, a
+    // question), or not sorted yet and recent (it may be one). A newer confirmation or plain note,
+    // a verification email left alone, or one sent to review never holds a nudge for good.
+    const holding = new Set(
+      newer
+        .filter((l) => {
+          const c = newerOutcomes.get(l.gmailMessageId);
+          if (c === undefined) return l.receivedAt.getTime() >= recent;
+          return c.outcome === "classified" && !NUDGE_AFTER_KINDS.includes(c.kind as MailKind);
+        })
+        .map((l) => l.applicationId),
     );
-    const heldBy = (applicationId: string, mail: { receivedAt: Date } | null) => {
+    const proposing = await readApplicationsWithOpenProposals(
+      db,
+      candidateId,
+      apps.map((a) => a.id),
+    );
+    const heldBy = (applicationId: string) => {
       if (proposing.has(applicationId)) return "open_proposal" as const;
-      const newestAny = anyNewest.get(applicationId) ?? null;
-      if (mail !== null && newestAny !== null && newestAny > mail.receivedAt) {
-        return "newer_mail" as const;
-      }
+      if (holding.has(applicationId)) return "newer_mail" as const;
       return null;
     };
     return apps.map((a) => {
@@ -133,7 +162,7 @@ export async function readNudgeCandidates(
                 kind: kinds.get(mail.gmailMessageId) ?? null,
               },
         replyFiled: mail !== null && filedIds.has(mail.gmailMessageId),
-        heldBy: heldBy(a.id, mail),
+        heldBy: heldBy(a.id),
       };
     });
   });

@@ -54,9 +54,9 @@ export type NudgeCandidate = {
   // A reply draft is already filed for lastMail (one live reply per message, the Gate's subject).
   replyFiled: boolean;
   // Why a nudge must wait whatever the silence (NS-428): a linked email newer than lastMail from
-  // any sender (a job site's mail or one Paul linked: the company may have answered), or an
-  // email's open status proposal other than a confirmation (a rejection, offer or interview Paul
-  // hasn't decided yet). Null when nothing holds it.
+  // any sender (a job site's mail too) sorted as more than the company's turn, or not sorted yet
+  // and recent, or an email's open status proposal other than a confirmation (a rejection, offer
+  // or interview Paul hasn't decided yet). Null when nothing holds it.
   heldBy: "newer_mail" | "open_proposal" | null;
 };
 
