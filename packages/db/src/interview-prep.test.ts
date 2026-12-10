@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { CandidateId } from "@northstar/domain";
 import { trace } from "@opentelemetry/api";
 import {
@@ -250,6 +251,49 @@ describe("proposeInterviewPrep", () => {
     await propose(detectionId);
     const stored = await db.select().from(interviewPrepProposal);
     expect(stored.map((p) => [p.missingReason, p.warmUpMissingReason])).toEqual([[null, null]]);
+  });
+
+  it("refuses a prep block reason that isn't one of the planner's codes (NS-412)", async () => {
+    const detectionId = await confirmed();
+    const result = await propose(detectionId);
+    if (!result.ok) throw new Error(result.error.kind);
+    expect(
+      await sqlState(
+        db.insert(interviewPrepBlock).values({
+          candidateId,
+          proposalId: result.value.proposal.proposalId,
+          kind: "prep",
+          reason: "made_up",
+          startsAt: at("2026-12-01T10:00:00Z"),
+          endsAt: at("2026-12-01T10:45:00Z"),
+        }),
+      ),
+    ).toBe("23514");
+  });
+
+  it("refuses a missing reason when nothing is missing, or one that isn't listed (NS-412)", async () => {
+    // No foreign key names the detection (it is checked in the write's transaction), so any id.
+    const [one, two] = [randomUUID(), randomUUID()];
+    expect([
+      await sqlState(
+        db.insert(interviewPrepProposal).values({
+          candidateId,
+          detectionId: one,
+          missingPrep: 0,
+          warmUpMissing: false,
+          missingReason: "no_time_left",
+        }),
+      ),
+      await sqlState(
+        db.insert(interviewPrepProposal).values({
+          candidateId,
+          detectionId: two,
+          missingPrep: 0,
+          warmUpMissing: true,
+          warmUpMissingReason: "made_up",
+        }),
+      ),
+    ]).toEqual(["23514", "23514"]);
   });
 
   it("refuses a block reason on the warm-up in the database (NS-412)", async () => {

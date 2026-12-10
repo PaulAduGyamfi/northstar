@@ -175,13 +175,16 @@ export function planPrepBlocks(input: PrepInput): PrepPlan {
     );
   };
   const byDay = new Map<string, PrepInterval[]>();
-  // Whether any block fits working hours at all, busy or not: tells "no time left" from "busy".
-  let anyInHours = false;
+  // Whether busy time (with its buffer) refused any block inside working hours: tells "busy" from
+  // "no time left". Working hours with nothing busy that still fit too few blocks is no time left.
+  let anyBusyInHours = false;
   for (let t = firstSlot; t <= lastStart; t += grid) {
     if (!inHours(t)) continue;
-    anyInHours = true;
     const block = blockAt(t);
-    if (taken.some((b) => overlaps(block, b))) continue;
+    if (taken.some((b) => overlaps(block, b))) {
+      anyBusyInHours = true;
+      continue;
+    }
     const day = localTime(format, block.start).day;
     const list = byDay.get(day) ?? [];
     list.push(block);
@@ -204,9 +207,10 @@ export function planPrepBlocks(input: PrepInput): PrepPlan {
   // Why each block starts when it does: what stopped the quarter hour just before it (NS-412).
   const reasonFor = (block: PrepInterval): PrepBlockReason => {
     const t = block.start.getTime();
+    // Working hours starting is the more useful reason, even on the first quarter hour from now.
+    if (!inHours(t - grid)) return "start_of_hours";
     if (t === firstSlot) return from === now.getTime() ? "after_now" : "first_free";
     const before = blockAt(t - grid);
-    if (!inHours(t - grid)) return "start_of_hours";
     if (taken.some((b) => overlaps(before, b))) return "after_busy";
     if (blocks.some((b) => b !== block && overlaps(before, b))) return "after_other_block";
     return "first_free";
@@ -227,7 +231,7 @@ export function planPrepBlocks(input: PrepInput): PrepPlan {
     blockReasons: blocks.map(reasonFor),
     warmUp: warmOk ? warm : null,
     missingPrep,
-    missingReason: missingPrep === 0 ? null : anyInHours ? "no_free_time" : "no_time_left",
+    missingReason: missingPrep === 0 ? null : anyBusyInHours ? "no_free_time" : "no_time_left",
     warmUpMissing: !warmOk,
     warmUpMissingReason: warmOk ? null : warmPassed ? "passed" : "busy",
   };

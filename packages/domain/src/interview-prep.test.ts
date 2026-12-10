@@ -255,6 +255,27 @@ describe("why each prep block landed where it did (NS-412)", () => {
     ]);
   });
 
+  it("says no working time was left when one block fits and nothing is busy", () => {
+    // Planned at 13:00 local for a 15:00 interview: one 45-minute block fits before the hour of
+    // margin, and nothing on the calendar stopped the second.
+    const plan = planPrepBlocks({ ...base, now: at("2026-01-15T18:00:00Z") });
+    expect([plan.blocks.length, plan.missingPrep, plan.missingReason]).toEqual([
+      1,
+      1,
+      "no_time_left",
+    ]);
+  });
+
+  it("says working hours start rather than now when both are true of the first block", () => {
+    // Planned at 08:50 local on the interview's day: 09:00 is the first quarter hour from now and
+    // the start of working hours; the second reason is the more useful one.
+    const plan = planPrepBlocks({ ...base, now: at("2026-01-15T13:50:00Z") });
+    expect([plan.blocks[0]?.start.toISOString(), plan.blockReasons[0]]).toEqual([
+      "2026-01-15T14:00:00.000Z",
+      "start_of_hours",
+    ]);
+  });
+
   it("says the time was all busy when working time was left but none of it was free", () => {
     const plan = planPrepBlocks({
       ...base,

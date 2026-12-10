@@ -37,7 +37,7 @@ review of the system, 2026-12-10; issue #978, parent #794).
 - [x] The view and the API pass them on; "Show the plan" words each in plain words.
 
 ## Failure modes
-None new: the planner is plain code. An unknown code read back is shown as no reason.
+None new: the planner is plain code. The CHECKs keep stored codes to the planner's lists; were one ever unknown, the API's answer and the page would refuse the whole plan ("couldn't be read"), never guess. A parity test holds the web's copy of the codes equal to packages/domain's.
 
 ## Observability
 `interview.prep_proposed` keeps ids and counts; the span adds the missing reason code only.
