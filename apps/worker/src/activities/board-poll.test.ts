@@ -416,3 +416,65 @@ describe("step letters for the alert and embedding passes (NS-374 item 25)", () 
     });
   });
 });
+
+// NS-374 item 32: drafts read again with the job-extract route, before scoring.
+describe("drafts read again before scoring (NS-374 item 32)", () => {
+  it("reads drafts after the poll and before scoring, so a completed draft is scored now", async () => {
+    const { ports, calls } = fakes({});
+    ports.drafts = async () => {
+      calls.push("drafts");
+      return { kind: "ran", tried: 2, filled: 1, stoppedBy: null };
+    };
+    const pass = await createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE });
+    expect([calls, pass.on && "drafts" in pass ? pass.drafts : null]).toEqual([
+      ["beat", "poll", "drafts", "score", "alerts:UTC"],
+      { kind: "ran", tried: 2, filled: 1, stoppedBy: null },
+    ]);
+  });
+
+  it("keeps the pass when the drafts step throws: its class is logged and one letter a day kept", async () => {
+    const { ports, calls } = fakes({});
+    const errors: string[] = [];
+    const letters: unknown[] = [];
+    ports.now = () => new Date("2026-12-10T05:00:00.000Z");
+    ports.drafts = async () => {
+      throw new TypeError("connect refused api.example.com");
+    };
+    ports.onDraftsError = (errorClass) => errors.push(errorClass);
+    ports.recordLetter = async (letter) => {
+      letters.push(letter);
+      return ok({ status: "recorded", deadLetterId: "00000000-0000-4000-8000-0000000000d1" });
+    };
+    const pass = await createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE });
+    expect([pass.on && "drafts" in pass ? pass.drafts : null, errors, letters, calls]).toEqual([
+      { kind: "failed" },
+      ["TypeError"],
+      [
+        {
+          candidateId: CANDIDATE,
+          key: `jobs.poll:${CANDIDATE}:drafts_pass_failed:2026-12-10`,
+          step: "drafts",
+        },
+      ],
+      ["beat", "poll", "score", "alerts:UTC"],
+    ]);
+  });
+
+  it("reads no drafts when the poll itself fails", async () => {
+    const { ports } = fakes({ failPoll: true });
+    let read = false;
+    ports.drafts = async () => {
+      read = true;
+      return { kind: "capped" };
+    };
+    await expect(
+      createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE }),
+    ).rejects.toThrow();
+    expect(read).toBe(false);
+  });
+
+  it("says nothing about drafts when the worker has no Claude key", async () => {
+    const { activities } = fakes({});
+    expect(await activities.pollBoards({ candidateId: CANDIDATE })).not.toHaveProperty("drafts");
+  });
+});

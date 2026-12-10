@@ -84,7 +84,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   email matching never writes either.
 - Jobs (NS-114) are written through `job-write.ts` only: `saveIngestedJob` (create, merge as a new
   `job_source`, or unchanged) and `setJobField` (Paul's edits; since NS-338 slice 3 also
-  `fillDraftJob`, a draft's title and company from the app, through it). A job missing a title or
+  `fillDraftJob`, a draft's title and company from the app, through it). The one other writer is
+  `recordDraftExtract` (`draft-extract-write.ts`, NS-374 item 32), which fills only a draft's
+  missing title or company with job-write's own `missingOf` and `companyIdFor`. A job missing a title or
   company is a `draft`; a check refuses a `ready` one without them. Job events carry ids, counts
   and methods, never a title, company or URL.
 - The watchlist (NS-115, ADR-0015) is `company_watch`, written only through `watch-write.ts`. It
@@ -142,6 +144,12 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   of its job's newest form (`extraFileFields`), under the application's row lock. They are read by
   `readApplicationFiles`. `requestPackageApproval` takes a package's `extraFiles` only when each one
   is that field's file there.
+  Drafts read again (NS-374 item 32) have no table either: one event per job by `system`, keyed
+  `job:<id>:draft_extract` (`job.draft_completed` when it filled a field, else
+  `job.draft_extract_tried` with an outcome code), written only through `recordDraftExtract`
+  (`draft-extract-write.ts`) under the job's row lock. It fills only a title or company the draft
+  lacks, never one Paul set; `readExtractableDrafts` lists drafts with a description and no such
+  event. Field names and codes only, never a title, company or text.
   Jobs Paul added himself (NS-338) have no table either: one `job.added_by_you` event per job
   (by `user`, keyed `job.added_by_you:<jobId>`, payload the job id only; its reason is the feed
   line), written only through `job-added-write.ts` (`recordJobAddedByUser`, the candidate's own

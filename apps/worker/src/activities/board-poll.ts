@@ -1,6 +1,6 @@
 import type { recordDeadLetter } from "@northstar/db";
 import { CandidateId } from "@northstar/domain";
-import type { AlertConfig, PassSummary, ScoreRun } from "@northstar/sources";
+import type { AlertConfig, DraftStep, PassSummary, ScoreRun } from "@northstar/sources";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { ApplicationFailure } from "@temporalio/common";
 import { BOARD_POLL_ATTEMPTS } from "../workflows/types.js";
@@ -31,6 +31,11 @@ export type BoardPollPorts = {
   // is logged by class, never a failed poll (embeddings are a suggestion step).
   embed?: (candidateId: CandidateId) => Promise<EmbedStep>;
   onEmbedError?: (errorClass: string) => void;
+  // Drafts read again with the job-extract route (NS-374 item 32), before scoring so a draft it
+  // completes is scored in the same pass: absent when the worker has no Claude key. A throw is
+  // logged by class and a step letter, never a failed poll.
+  drafts?: (candidateId: CandidateId) => Promise<DraftStep>;
+  onDraftsError?: (errorClass: string) => void;
   // Temporal's activity heartbeat (bound by the worker): said at once and every BEAT_MS while a
   // pass runs, so only a worker that died times out, and a timed-out attempt is cancelled rather
   // than left running beside its retry. It carries no detail.
@@ -49,7 +54,7 @@ export type BoardPollPorts = {
 };
 
 // The steps after scoring whose failure is a letter of its own (NS-374 item 25).
-export type StepLetter = "alert" | "embed";
+export type StepLetter = "alert" | "embed" | "drafts";
 
 // What the embedding step did: off (Paul's setting), blocked (on, but no threshold yet), failed
 // (it threw), stopped (the request was held back or failed: nothing stored, the next pass
@@ -81,6 +86,8 @@ export type BoardPollPass =
       scored: number;
       // Only when the worker can embed (NS-355): what the embedding step did.
       embed?: EmbedStep;
+      // Only with a Claude key (NS-374 item 32): what reading drafts again did, or `failed`.
+      drafts?: DraftStep | { kind: "failed" };
     };
 
 const invalid = (what: string) => ApplicationFailure.nonRetryable(what, "InvalidInput");
@@ -114,6 +121,9 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
             const result = await runPass(candidateId);
             span.setAttribute("northstar.board_poll.on", result.on);
             if (result.on && "busy" in result) span.setAttribute("northstar.board_poll.busy", true);
+            if (result.on && "drafts" in result && result.drafts !== undefined) {
+              span.setAttribute("northstar.board_poll.drafts", result.drafts.kind);
+            }
             if (result.on && "embed" in result && result.embed !== undefined) {
               span.setAttribute("northstar.board_poll.embed", result.embed.kind);
             }
@@ -178,7 +188,7 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
     }
   }
 
-  // One pass: poll, score, then alerts.
+  // One pass: poll, drafts read again, score, then alerts.
   async function pass(
     candidateId: CandidateId,
     alerts: AlertConfig | null,
@@ -191,6 +201,12 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
       summary = await ports.poll(candidateId);
       // Another process's pass holds the lease (NS-356): it reads, scores and alerts instead.
       if (summary.busy && summary.boards === 0) return { on: true, busy: true };
+    } catch (error) {
+      throw ApplicationFailure.retryable(errorName(error), "BoardPollFailed");
+    }
+    // Before scoring, so a draft it completes is scored now. Never fails the pass.
+    const drafts = ports.drafts ? await draftsStep(candidateId, ports.drafts) : undefined;
+    try {
       // Every pass, not only after new postings: a preference change made in the app re-scores
       // here too (SRC-017), as `jobs run` does. With nothing pending it does nothing.
       scoring = await ports.score(candidateId);
@@ -220,7 +236,21 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
       scoring: scoring.status,
       scored: scoring.status === "done" ? scoring.counts.jobs : 0,
       ...(embed === undefined ? {} : { embed }),
+      ...(drafts === undefined ? {} : { drafts }),
     };
+  }
+
+  async function draftsStep(
+    candidateId: CandidateId,
+    drafts: NonNullable<BoardPollPorts["drafts"]>,
+  ): Promise<DraftStep | { kind: "failed" }> {
+    try {
+      return await drafts(candidateId);
+    } catch (error) {
+      ports.onDraftsError?.(errorName(error));
+      await stepLetter(candidateId, "drafts");
+      return { kind: "failed" };
+    }
   }
 
   async function embedStep(
