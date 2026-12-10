@@ -609,8 +609,8 @@ describe("POST /interviews/brief/summary while the setting is on", () => {
     ]);
   });
 
-  it("cites the lines it summarized, even when the page holds a brief read with the website", async () => {
-    // The website's line shifts every later line's number on the page; the answer carries text.
+  it("answers each cited line as the text the model saw, once each, never a number", async () => {
+    // A website read adds lines to the page's brief, so a number would point at the wrong one.
     summaryAnswer = async () => ({
       kind: "summarized",
       sentences: [{ text: "Initech builds payroll software for small firms.", lines: [2, 2] }],
@@ -626,4 +626,3 @@ describe("POST /interviews/brief/summary while the setting is on", () => {
     ]);
   });
 });
-

@@ -214,8 +214,10 @@ export const SUMMARIZE_LABEL = "Summarize it";
 // The route's own limit is a minute; the press may wait for one retry.
 export const SUMMARY_TIMEOUT_MS = 130_000;
 // Said once above the sentences: who wrote them, and what the lines under them are.
+// The summary is made from the job postings' lines only, never the website's (the API rebuilds the
+// brief from stored postings; a website read isn't stored), so it says so.
 export const SUMMARY_NOTE =
-  "AI wrote this from the brief. Under each sentence are the brief's lines it rests on.";
+  "AI wrote this from the job postings in the brief. Under each sentence are the lines it rests on.";
 
 export type SummarySentence = { text: string; from: string[] };
 export type SummaryView = { note: string | null; sentences: SummarySentence[] };

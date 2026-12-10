@@ -93,8 +93,11 @@ when it's on. No migration. Paul's real recordings stay on #810.
   `unchecked_lines`, `refused`, `truncated`, `invalid_output`). A held-back call is
   `503 paused`; any other throw `503 unavailable`. Nothing is stored and no event is written: the
   gateway's call record and `llm.call` span are its trace, as for every route.
-- **`GET /interviews/brief`** adds `canSummarize` (the setting), so the page offers the button
-  only when it works.
+- **`GET /interviews/brief`** adds `canSummarize` (the setting is on and a real Claude key is
+  set), so the page offers the button only when it can work.
+- **What it summarizes:** the brief from stored postings only. A website read isn't stored (only
+  its hash is), so a summary pressed after one still covers the postings' lines, and the page
+  says so ("from the job postings in the brief").
 - **The page:** an open brief has "Summarize it" (never `.primary`) when `canSummarize`. Only when
   Paul presses it, the page posts and shows each sentence with, right under it, the brief lines it
   cites, word for word. This closes the known limit above the first way it offered: the check
@@ -108,8 +111,8 @@ when it's on. No migration. Paul's real recordings stay on #810.
 - [ ] Remaining: list it in the settings example file's Apps part. The guard hook refuses any
   shell command naming that file, so agents can't stage it (the orchestrator, 2026-12-10: Paul
   adds it). Until then this spec and AGENTS.md document it.
-- [x] `POST /interviews/brief/summary` exists only while on; it answers kept sentences with their
-  line numbers, a skipped or failed reason, `503 paused` when held back, `409 busy` on a second
+- [x] `POST /interviews/brief/summary` exists only while on; it answers kept sentences with the
+  text of the lines each cites, a skipped or failed reason, `503 paused` when held back, `409 busy` on a second
   press, and the brief's own refusals (`not_found`, `not_confirmed`, `no_job`, `brief_unchecked`).
 - [x] `GET /interviews/brief` answers `canSummarize`.
 - [x] The brief preview offers "Summarize it" only when `canSummarize`, and shows each sentence

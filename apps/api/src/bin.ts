@@ -695,7 +695,8 @@ try {
     // "Summarize it" (slice 6): only while the setting is on, through the same gateway as
     // capture, so the agent:interview-brief-summary switch, the anthropic breaker and the spend
     // cap hold it. summarizeBrief keeps only sentences its cited lines back.
-    ...(briefSummaryOn
+    // Without a real Claude key every press would fail, so the page doesn't offer it then.
+    ...(briefSummaryOn && isRealKey(process.env.ANTHROPIC_API_KEY)
       ? { summarize: (input) => summarizeBrief({ gateway: lazyGateway, enabled: true }, input) }
       : {}),
   });
