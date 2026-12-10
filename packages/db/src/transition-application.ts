@@ -399,11 +399,15 @@ export async function refuseRequeuedRound(
   applicationId: string,
   packageId: string,
 ): Promise<boolean> {
-  await tx.execute(sql`
-    select 1 from application
+  const locked = (await tx.execute(sql`
+    select status from application
     where id = ${applicationId} and candidate_id = ${candidateId}
     for update
-  `);
+  `)) as unknown as { rows: { status: string }[] };
+  // A withdrawn application never files a round (NS-405): Paul removed it from his queue, or its
+  // posting closed, while the round was being prepared. Its open requests were closed then; a
+  // request filed after that would wait in To approve for a job that is gone.
+  if (locked.rows[0]?.status === "withdrawn") return true;
   const requeued = (await tx.execute(sql`
     select 1 as yes from domain_event
     where candidate_id = ${candidateId}

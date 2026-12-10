@@ -135,15 +135,19 @@ export async function removeFromQueue(
       }
       replayed = moved.value.replayed;
     }
-    // Close what it can never use now. A request Paul already decided, or one closed meanwhile,
-    // is refused by the Gate and left as it is; anything else that fails throws, so the caller
-    // says it didn't finish and a second click closes the rest.
+    // Close what it can never use now, approved ones too. A request already rejected or withdrawn
+    // is refused by the Gate and left as it is; a throw reaches the caller, which says it didn't
+    // finish, and a second click closes the rest.
     let requestsClosed = 0;
+    let notClosed = 0;
     for (const requestId of await requestsToClose(db, candidateId, applicationId)) {
       const w = await withdrawApproval(db, { candidateId, requestId, by: "user" });
       if (w.ok) requestsClosed++;
+      // Already rejected or withdrawn: nothing left to close. Anything else is counted.
+      else if (w.error.kind !== "AlreadyClosed") notClosed++;
     }
     span.setAttribute("northstar.queue.requests_closed", requestsClosed);
+    span.setAttribute("northstar.queue.requests_not_closed", notClosed);
     return ok({ replayed, requestsClosed });
   });
 }
@@ -208,8 +212,8 @@ export async function setKept(
         .for("update");
       if (!row) return err({ kind: "NotFound" });
       if (!IN_QUEUE.includes(row.status as ApplicationStatus)) return err({ kind: "NotInQueue" });
-      const now_ = (await readKept(tx, candidateId, [applicationId])).has(applicationId);
-      if (now_ === kept) return ok({ changed: false });
+      const starredNow = (await readKept(tx, candidateId, [applicationId])).has(applicationId);
+      if (starredNow === kept) return ok({ changed: false });
       await appendEvent(tx, span, {
         candidateId,
         aggregate: `application:${applicationId}`,

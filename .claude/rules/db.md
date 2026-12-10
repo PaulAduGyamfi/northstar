@@ -884,5 +884,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   requests and `this_application` answers through `withdrawApproval` by `user`. `setKept` writes
   `queue.kept` / `queue.unkept` by `user` under the application's row lock, the newest current
   (`readKept`, `isKept`); `readPipelineWork` orders starred first. Ids only in their payloads.
+  The Gate's filings refuse a withdrawn application under its row lock (`refuseRequeuedRound` for
+  package rounds, `fileDraft` for answers), so nothing files for a job Paul removed after he did.
   `readApplicationHistories` (NS-208) gives each application's creation time, source, newest fit
   band, posting time and status moves (`application.*` events with a `to`), never names or text.

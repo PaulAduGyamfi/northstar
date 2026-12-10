@@ -55,6 +55,8 @@ They apply to an application that hasn't gone out: `queued`, `package_ready` or
     shared).
   - Answers to known questions stay: they are banked for later applications.
   - A second click replays: one event, and anything left open is closed again.
+  - A package round or answer filed after the removal is refused (the application is withdrawn),
+    checked under the application's row lock in the filing transaction.
   - The queueing rule never takes that job again: a job has one application
     (`application_one_per_job`), and this one stays.
   - A submission already claimed has moved on to `submitting`, so it is refused with
@@ -67,7 +69,8 @@ They apply to an application that hasn't gone out: `queued`, `package_ready` or
 - **The API.** `POST /applications/remove` and `POST /applications/keep` (session only;
   `404 not_found`, `409 not_in_queue`, `503` without the database's message). `GET /applications`
   and the timeline give each application's `kept`, false when that read fails.
-- **The web app.** "Star it" / "Take the star off" and "Remove from queue" (`QueueActions`,
+- **The web app.** "Star it" / "Take the star off" (only while still being prepared, `mayStar`:
+  the star changes nothing once a package waits for Paul's OK) and "Remove from queue" (`QueueActions`,
   `app/queue-actions.tsx`, words in `src/queue-actions.ts`) show on the application's page and on
   the job's page while the application is in the queue. Remove asks once more first ("Yes, remove
   it" or "Not now").
@@ -89,12 +92,17 @@ Queued and preparing applications in the order they'll go, with Remove and Keep.
   the job's address (`apps/web`, `job-page.test.ts`).
 - [x] The plain-words and readability tests pass on the new page's words.
 - [x] Slice 2 (`packages/db`, `queue-actions.test.ts`):
-  - `removeFromQueue` withdraws as Paul's removal, replays a second click, closes the waiting
-    package, and refuses a sent or another candidate's application;
+  - `removeFromQueue` withdraws as Paul's removal from queued and from being prepared;
+  - it replays a second click, which closes what a first call left open;
+  - it closes the waiting package, an approved package, and this job's own answer, while keeping
+    a reusable answer waiting;
+  - it refuses a sent application and another candidate's;
+  - a package round or answer filed after the removal is refused;
   - `setKept` stars once, takes a star off and refuses a sent application;
-  - a starred application is first in the starter's order.
-- [x] Slice 2 API (`pipeline.test.ts`): 401, 400, 404, 409 and 503 for both routes, and `kept`
-  on the list, false when its read fails.
+  - a starred application is first in the starter's order, and goes back to its place once its
+    star is taken off.
+- [x] Slice 2 API (`pipeline.test.ts`, `jobs.test.ts`): 401, 400, 404, 409 and 503 for both
+  routes, and `kept` on the list (false when its read fails), the timeline and the job's page.
 - [x] Slice 2 web (`queue-actions.test.ts`, `job-page.test.ts`): when the buttons show and their
   words.
 
@@ -111,11 +119,11 @@ Queued and preparing applications in the order they'll go, with Remove and Keep.
 - The API's own `api.request` span.
 - No event: the page is read-only.
 
-- **Slice 2: Remove races a package being filed.** The job pipeline may file a package for Paul's
-  OK after Remove closed the application's open requests. That card stays in To approve, but
-  nothing can be sent from it: the application is withdrawn, so every submission's move to sending
-  is refused before a browser opens. Pressing Remove again closes it (the replay closes what is
-  open).
+- **Slice 2: Remove races a package or answer being filed.** A run may finish a package or an
+  answer just after Remove closed the application's open requests. Filing takes the application's
+  row lock (`refuseRequeuedRound` for packages, `fileDraft` for answers) and refuses a withdrawn
+  application, so nothing new waits in To approve for a job Paul removed. The run's refused filing
+  is its own letter, as any Gate refusal is.
 - **Slice 2: the move fails.** Remove answers 503. A second click finishes it, since the move and
   the closing of requests each replay. A request Paul already decided is left as it is.
 

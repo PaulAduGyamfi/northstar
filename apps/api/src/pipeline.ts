@@ -172,9 +172,13 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
   };
 
   // Which of these Paul starred (NS-405); a failed read stars none, and the page still answers.
-  const keptOf = async (ids: string[]): Promise<Set<string>> =>
-    (await (ports.kept?.(ids) ?? Promise.resolve(new Set<string>())).catch(() => null)) ??
-    new Set<string>();
+  const keptOf = async (ids: string[]): Promise<Set<string>> => {
+    try {
+      return (await ports.kept?.(ids)) ?? new Set();
+    } catch {
+      return new Set();
+    }
+  };
 
   const list = endpoint({
     method: "GET",

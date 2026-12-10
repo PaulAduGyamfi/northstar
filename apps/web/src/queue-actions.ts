@@ -12,6 +12,11 @@ export const IN_QUEUE: ReadonlySet<string> = new Set([
 ]);
 export const inQueue = (status: string): boolean => IN_QUEUE.has(status);
 
+// The star only changes the order Northstar prepares applications in, so it shows only before
+// one is ready for Paul's OK.
+export const mayStar = (status: string): boolean =>
+  status === "queued" || status === "package_ready";
+
 export const KEEP_BUTTON = "Star it";
 export const UNKEEP_BUTTON = "Take the star off";
 export const KEPT_LINE = "Starred: Northstar works on it first.";

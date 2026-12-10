@@ -85,7 +85,7 @@ describe("queue actions on the job page (NS-405 slice 2)", () => {
     expect(
       jobPageView(detail({ application: { id: APP, status: "awaiting_approval", kept: true } }))
         .queue,
-    ).toEqual({ applicationId: APP, kept: true });
+    ).toEqual({ applicationId: APP, kept: true, canStar: false });
   });
 
   it("offers none once its application went out", () => {

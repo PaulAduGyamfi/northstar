@@ -33,7 +33,7 @@ import {
   progressLine,
   stoppedOnQuestions,
 } from "../../../src/progress";
-import { inQueue } from "../../../src/queue-actions";
+import { inQueue, mayStar } from "../../../src/queue-actions";
 import { noCopyLine, SentBody } from "../../../src/sent";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
@@ -288,6 +288,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               <QueueActions
                 applicationId={found.body.application.applicationId}
                 kept={found.body.application.kept === true}
+                canStar={mayStar(found.body.application.status)}
               />
             ) : null}
             {/* What the browser saw when Northstar's try stopped (NS-358): read only when Paul

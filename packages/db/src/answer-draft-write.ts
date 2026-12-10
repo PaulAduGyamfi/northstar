@@ -243,14 +243,23 @@ async function fileDraft(
   });
   return db.transaction(async (tx) => {
     const scoped = tx as unknown as Db;
+    // Under the application's row lock, taken before anything is inserted (whose foreign keys
+    // would hold a key-share lock that FOR UPDATE then waits on), so two saves count one after
+    // another. NO KEY UPDATE serializes them without conflicting with those key-share locks.
+    const locked = (await tx.execute(sql`
+      select status from application
+      where id = ${d.applicationId} and candidate_id = ${input.candidateId}
+      for no key update`)) as unknown as { rows: { status: string }[] };
+    // A withdrawn application (Paul removed it from his queue, NS-405, or its posting closed)
+    // never gets a new request: a draft that finished after the removal would wait in To approve
+    // for a job that is gone.
+    if (locked.rows[0]?.status === "withdrawn") {
+      return {
+        ok: false as const,
+        error: { kind: "InvalidRequest" as const, fields: ["applicationId"] },
+      };
+    }
     if (byPaul) {
-      // Under the application's row lock, taken before anything is inserted (whose foreign keys
-      // would hold a key-share lock that FOR UPDATE then waits on), so two saves count one after
-      // another. NO KEY UPDATE serializes them without conflicting with those key-share locks.
-      await tx.execute(sql`
-        select 1 from application
-        where id = ${d.applicationId} and candidate_id = ${input.candidateId}
-        for no key update`);
       if (await openAnswerFor(scoped, input.candidateId, d.applicationId, d.canonicalId)) {
         return { ok: false as const, error: { kind: "AlreadyWaiting" as const } };
       }

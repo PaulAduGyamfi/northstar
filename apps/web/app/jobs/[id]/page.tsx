@@ -75,7 +75,11 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
               </p>
             ) : null}
             {job.queue !== null ? (
-              <QueueActions applicationId={job.queue.applicationId} kept={job.queue.kept} />
+              <QueueActions
+                applicationId={job.queue.applicationId}
+                kept={job.queue.kept}
+                canStar={job.queue.canStar}
+              />
             ) : job.queueId !== null ? (
               <QueueButton jobId={job.queueId} label={job.title} />
             ) : null}

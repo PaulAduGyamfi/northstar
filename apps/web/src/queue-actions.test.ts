@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inQueue, keepWords, removeWords } from "./queue-actions";
+import { inQueue, keepWords, mayStar, removeWords } from "./queue-actions";
 
 // Paul's queue actions (NS-405 slice 2): when they show and what they answer.
 describe("inQueue", () => {
@@ -9,6 +9,16 @@ describe("inQueue", () => {
         inQueue,
       ),
     ).toEqual([true, true, true, false, false, false]);
+  });
+});
+
+describe("mayStar", () => {
+  it("offers the star only while an application is still being prepared", () => {
+    expect(["queued", "package_ready", "awaiting_approval"].map(mayStar)).toEqual([
+      true,
+      true,
+      false,
+    ]);
   });
 });
 

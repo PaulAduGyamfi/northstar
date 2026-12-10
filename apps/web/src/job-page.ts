@@ -9,7 +9,7 @@ import {
   whyLines,
 } from "./jobs";
 import { STATUS_WORDS } from "./pipeline";
-import { inQueue } from "./queue-actions";
+import { inQueue, mayStar } from "./queue-actions";
 
 // One job's own page (the job queue, slice 1; Paul: "inspect those jobs, like job description, see
 // how much they're paying, see more details"). The API's answer and the plain words it is shown
@@ -116,7 +116,7 @@ export type JobPageView = {
   // Its application's status in words and its page, or null with none.
   application: { words: string; href: string } | null;
   // "Star it" and "Remove from queue" (NS-405 slice 2), while its application hasn't gone out.
-  queue: { applicationId: string; kept: boolean } | null;
+  queue: { applicationId: string; kept: boolean; canStar: boolean } | null;
   // The job's id for "Prepare an application", only when it can still get one.
   queueId: string | null;
   // Why Northstar won't prepare it by itself, said beside that button (as on Jobs).
@@ -153,7 +153,11 @@ export function jobPageView(j: JobDetailView): JobPageView {
           },
     queue:
       j.application !== null && inQueue(j.application.status)
-        ? { applicationId: j.application.id, kept: j.application.kept === true }
+        ? {
+            applicationId: j.application.id,
+            kept: j.application.kept === true,
+            canStar: mayStar(j.application.status),
+          }
         : null,
     queueId: j.application === null && j.state === "ready" ? j.id : null,
     sameCompany: j.state === "ready" ? sameCompanyLine(j) : null,

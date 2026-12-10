@@ -1,13 +1,15 @@
 import { ApplicationId, CandidateId } from "@northstar/domain";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { listPendingApprovals, requestApproval } from "./approval-write.js";
+import { type AnswerDraftInput, fileAnswerDraft } from "./answer-draft-write.js";
+import { approvalWithdrawal } from "./approval-schema.js";
+import { decideApprovals, listPendingApprovals, requestApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { readPipelineWork } from "./pipeline-state-read.js";
 import { readKept, removeFromQueue, removeKey, setKept } from "./queue-actions-write.js";
 import { application, domainEvent, job } from "./schema.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
-import { transitionApplication } from "./transition-application.js";
+import { refuseRequeuedRound, transitionApplication } from "./transition-application.js";
 
 // Paul's queue actions (NS-405 slice 2), on PGlite. Synthetic jobs and ids only.
 
@@ -74,6 +76,33 @@ async function fileRound(): Promise<string> {
   return filed.value.requestId;
 }
 
+// An answer draft for this application: one of its own job's questions, or a known one.
+let answers = 0;
+const draft = (own: boolean): AnswerDraftInput => {
+  answers += 1;
+  return {
+    candidateId,
+    answerId: `00000000-0000-4000-8000-${String(answers).padStart(12, "0")}`,
+    applicationId,
+    fieldName: `question_${answers}`,
+    ...(own
+      ? {
+          canonicalId: "field-0123456789abcdef",
+          kind: "this_application" as const,
+          question: "What would you change about our onboarding flow?",
+        }
+      : { canonicalId: "why-this-company", kind: "company_specific" as const }),
+    shortText: "I led a billing migration and want to do that work here.",
+    longText: null,
+    confidence: 0.9,
+    storyIds: [],
+    atomIds: [],
+  };
+};
+
+const withdrawnRequests = async () =>
+  (await db.select({ id: approvalWithdrawal.requestId }).from(approvalWithdrawal)).map((w) => w.id);
+
 // A second queued application, for another job of the same company.
 async function secondApplication(): Promise<string> {
   const [j] = await db
@@ -87,7 +116,13 @@ async function secondApplication(): Promise<string> {
     .returning();
   const [a] = await db
     .insert(application)
-    .values({ candidateId, jobId: j?.id as string, status: "queued" })
+    // Created a minute later, so it is the fresher of the two without a star.
+    .values({
+      candidateId,
+      jobId: j?.id as string,
+      status: "queued",
+      createdAt: new Date(Date.now() + 60_000),
+    })
     .returning();
   return a?.id as string;
 }
@@ -115,6 +150,73 @@ describe("removeFromQueue", () => {
     const r = await removeFromQueue(db, candidateId, applicationId);
     const pending = (await listPendingApprovals(db, candidateId)).map((p) => p.requestId);
     expect([r.ok && r.value.requestsClosed, pending.includes(requestId)]).toEqual([1, false]);
+  });
+
+  it("removes an application being prepared", async () => {
+    await db
+      .update(application)
+      .set({ status: "package_ready" })
+      .where(eq(application.id, applicationId));
+    const r = await removeFromQueue(db, candidateId, applicationId);
+    expect([r.ok, await statusOf()]).toEqual([true, "withdrawn"]);
+  });
+
+  it("closes an approved package, so a waiting run can never send it", async () => {
+    const requestId = await fileRound();
+    await decideApprovals(db, { candidateId, requestIds: [requestId], decision: "approve" });
+    await removeFromQueue(db, candidateId, applicationId);
+    expect(await withdrawnRequests()).toEqual([requestId]);
+  });
+
+  it("closes the answer to this job's own question and keeps a reusable one waiting", async () => {
+    const own = await fileAnswerDraft(db, draft(true));
+    const known = await fileAnswerDraft(db, draft(false));
+    if (!own.ok || !known.ok) throw new Error("not filed");
+    await removeFromQueue(db, candidateId, applicationId);
+    const pending = (await listPendingApprovals(db, candidateId)).map((p) => p.requestId);
+    expect([await withdrawnRequests(), pending.includes(known.value.requestId)]).toEqual([
+      [own.value.requestId],
+      true,
+    ]);
+  });
+
+  it("closes on a second click what a first call left open after its move", async () => {
+    const requestId = await fileRound();
+    // The first call moved the application, then stopped before closing anything.
+    await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from: "awaiting_approval",
+      to: "withdrawn",
+      actor: "user",
+      reason: "",
+      inputsSummary: "",
+      links: [],
+      reasonCode: "removed_by_you",
+      idempotencyKey: removeKey(applicationId),
+    });
+    const second = await removeFromQueue(db, candidateId, applicationId);
+    expect([second.ok && second.value, await withdrawnRequests()]).toEqual([
+      { replayed: true, requestsClosed: 1 },
+      [requestId],
+    ]);
+  });
+
+  it("refuses an answer filed after the removal", async () => {
+    await removeFromQueue(db, candidateId, applicationId);
+    const filed = await fileAnswerDraft(db, draft(true));
+    expect(filed.ok ? null : filed.error).toEqual({
+      kind: "InvalidRequest",
+      fields: ["applicationId"],
+    });
+  });
+
+  it("refuses a package round filed after the removal", async () => {
+    await removeFromQueue(db, candidateId, applicationId);
+    const refused = await db.transaction((tx) =>
+      refuseRequeuedRound(tx, candidateId, applicationId, PACKAGE),
+    );
+    expect(refused).toBe(true);
   });
 
   it("refuses an application that already went out", async () => {
@@ -163,10 +265,18 @@ describe("setKept", () => {
   });
 
   it("puts a starred application first in the starter's order", async () => {
-    // The newer application comes first unstarred; starring the older one moves it ahead.
-    await secondApplication();
+    const newer = await secondApplication();
+    const first = async () => (await readPipelineWork(db, candidateId)).toPrepare[0]?.applicationId;
+    const before = await first();
     await setKept(db, candidateId, applicationId, true);
+    expect([before, await first()]).toEqual([newer, applicationId]);
+  });
+
+  it("puts an application back in its place once its star is taken off", async () => {
+    const newer = await secondApplication();
+    await setKept(db, candidateId, applicationId, true);
+    await setKept(db, candidateId, applicationId, false);
     const work = await readPipelineWork(db, candidateId);
-    expect(work.toPrepare[0]?.applicationId).toBe(applicationId);
+    expect(work.toPrepare[0]?.applicationId).toBe(newer);
   });
 });

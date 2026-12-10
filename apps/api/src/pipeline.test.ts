@@ -467,6 +467,12 @@ describe("POST /applications/remove (NS-405 slice 2)", () => {
     ]);
   });
 
+  it("answers an application that isn't Paul's with 404", async () => {
+    removeAnswer = "not_found";
+    const res = await postTo("/applications/remove", { applicationId: A1 });
+    expect([res.status, JSON.parse(res.body)]).toEqual([404, { error: "not_found" }]);
+  });
+
   it("answers an application that already went out with 409", async () => {
     removeAnswer = "not_in_queue";
     const res = await postTo("/applications/remove", { applicationId: A1 });
@@ -493,6 +499,29 @@ describe("POST /applications/keep (NS-405 slice 2)", () => {
       { kept: true },
       [["keep", A1, true]],
     ]);
+  });
+
+  it("refuses a bad id with 400, starring nothing", async () => {
+    const res = await postTo("/applications/keep", { applicationId: "1 or 1=1", kept: true });
+    expect([res.status, calls]).toEqual([400, []]);
+  });
+
+  it("answers an application that isn't Paul's with 404", async () => {
+    keepAnswer = "not_found";
+    const res = await postTo("/applications/keep", { applicationId: A1, kept: true });
+    expect([res.status, JSON.parse(res.body)]).toEqual([404, { error: "not_found" }]);
+  });
+
+  it("answers 503 without the database's message when the star fails", async () => {
+    keepAnswer = "throw";
+    const res = await postTo("/applications/keep", { applicationId: A1, kept: true });
+    expect([res.status, res.body.includes("secret")]).toEqual([503, false]);
+  });
+
+  it("marks a starred application on its timeline", async () => {
+    keptIds = new Set([A1]);
+    const res = await get(`/applications/timeline?id=${A1}`);
+    expect(JSON.parse(res.body).application.kept).toBe(true);
   });
 
   it("answers an application not in the queue with 409", async () => {

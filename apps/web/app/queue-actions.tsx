@@ -18,7 +18,16 @@ import {
 // "Star it" and "Remove from queue" on an application that hasn't gone out (NS-405 slice 2).
 // Remove asks once more first: it can't be undone. Each answer shows here, then the page
 // reloads to show where the application stands.
-export function QueueActions({ applicationId, kept }: { applicationId: string; kept: boolean }) {
+export function QueueActions({
+  applicationId,
+  kept,
+  canStar,
+}: {
+  applicationId: string;
+  kept: boolean;
+  // Still being prepared, so a star changes what Northstar works on first (`mayStar`).
+  canStar: boolean;
+}) {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -51,7 +60,7 @@ export function QueueActions({ applicationId, kept }: { applicationId: string; k
 
   return (
     <div className="queue-actions">
-      {kept ? <p className="muted">{KEPT_LINE}</p> : null}
+      {kept && canStar ? <p className="muted">{KEPT_LINE}</p> : null}
       {removed ? null : asking ? (
         <div className="queue-actions-row">
           <p className="queue-ask">{REMOVE_ASK}</p>
@@ -68,16 +77,18 @@ export function QueueActions({ applicationId, kept }: { applicationId: string; k
         </div>
       ) : (
         <div className="queue-actions-row">
-          <button
-            type="button"
-            disabled={busy}
-            aria-pressed={kept}
-            onClick={() =>
-              post("/api/applications/keep", { applicationId, kept: !kept }, keepWords)
-            }
-          >
-            {kept ? UNKEEP_BUTTON : KEEP_BUTTON}
-          </button>
+          {canStar ? (
+            <button
+              type="button"
+              disabled={busy}
+              aria-pressed={kept}
+              onClick={() =>
+                post("/api/applications/keep", { applicationId, kept: !kept }, keepWords)
+              }
+            >
+              {kept ? UNKEEP_BUTTON : KEEP_BUTTON}
+            </button>
+          ) : null}
           <button type="button" disabled={busy} onClick={() => setAsking(true)}>
             {REMOVE_BUTTON}
           </button>
