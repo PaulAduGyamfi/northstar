@@ -221,7 +221,17 @@ describe("pollBoards (NS-294)", () => {
     ports.alerts = null;
     const pass = await createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE });
     expect([pass, calls]).toEqual([
-      { on: true, boards: 3, added: 2, failed: 1, quarantined: 0, paused: 1, alerted: false },
+      {
+        on: true,
+        boards: 3,
+        added: 2,
+        failed: 1,
+        quarantined: 0,
+        paused: 1,
+        alerted: false,
+        scoring: "done",
+        scored: 2,
+      },
       ["beat", "poll", "score"],
     ]);
   });
