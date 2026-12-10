@@ -37,11 +37,31 @@ waits for Paul every time.
 - **`apps/web` (`answers.ts`):** "Answers for application forms" asks each one in everyday words,
   among the other questions.
 
-**Each wording is the broad question,** about Paul himself in general, never one employer. So one
-answer serves every form.
-- A form asking about one employer's own people ("a relative of an employee of Example") matches
-  none of them, and stays Paul's to answer.
-- A factual answer still counts as `new`, so a package that uses one waits for Paul in To approve.
+**Each wording is the broad question,** about Paul himself in general, never one employer. Where
+it says "in the last 5 years", that timeframe is part of what his answer means. So one answer
+serves every form that asks the same thing.
+
+**Known wording only (`KNOWN_WORDING_FIELDS`, `packages/domain`).** The matcher scores word
+overlap. That alone would let these questions take Paul's answer to another question. Reviewers
+found real examples:
+- "Are you under 18?"
+- "…at least 21…"
+- "…in the last 10 years?"
+- "…employed by Example Corp…"
+- "Is your spouse bound by…"
+- "…proof of your identity?"
+
+So `answerFactual` answers these seven fields only when `isKnownWording` holds: every word of the
+form's question must be a word of their own wordings, a filler word, or nothing. The rule sits in
+`answerFactual`, so the Greenhouse producer, the general filler and the command all get it. The
+general filler already checked it. Any other wording reads as `not_factual` and waits for Paul. A
+test lists the reviewers' wordings, each left unanswered. The realistic wordings the Oracle form
+uses are among the examples, so those are answered.
+
+**"If hired,"** before a yes/no question is still a yes/no question (`IF_HIRED` in `render`). This
+holds for every yes/no field, so "If hired, can you furnish proof of your age?" can be answered.
+
+A factual answer still counts as `new`, so a package that uses one waits for Paul in To approve.
 
 ## Not changing
 

@@ -38,6 +38,20 @@ export const FACTUAL_FIELDS = [
 ] as const;
 export type FactualField = (typeof FACTUAL_FIELDS)[number];
 
+// The eligibility fields (NS-397) are answered only when every word of the form's question is one
+// of their own wordings' (isKnownWording): the matcher scores word overlap, so "Are you under 18?"
+// or "Is your spouse bound by a non-compete?" would otherwise take Paul's answer to another
+// question. A label in other words waits for him.
+export const KNOWN_WORDING_FIELDS: ReadonlySet<FactualField> = new Set([
+  "age_18_or_older",
+  "proof_of_age",
+  "recent_government_employment",
+  "prominent_public_position",
+  "government_contract",
+  "outside_work",
+  "restrictive_covenant",
+]);
+
 export interface CanonicalQuestion {
   readonly id: string;
   readonly kind: QuestionKind;
@@ -168,6 +182,7 @@ export const CANONICAL_QUESTIONS = [
     text: "Have you been employed by a government agency in the last 5 years?",
     examples: [
       "Have you worked for a government agency within the past five years?",
+      "Have you worked for any government agency in the last 5 years?",
       "In the last 5 years, have you been a government employee?",
     ],
   },
@@ -178,6 +193,7 @@ export const CANONICAL_QUESTIONS = [
     text: "Have you, a family member or a close associate held a prominent public position in the last 5 years?",
     examples: [
       "Are you or a member of your family a politically exposed person?",
+      "Have you, or any of your family members or close associates, held a prominent public position within the last 5 years?",
       "Have you or your relatives held a senior government office in the past five years?",
     ],
   },

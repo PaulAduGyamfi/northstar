@@ -50,6 +50,7 @@ export {
   type CanonicalQuestionId,
   FACTUAL_FIELDS,
   type FactualField,
+  KNOWN_WORDING_FIELDS,
   QUESTION_KINDS,
   type QuestionKind,
 } from "./question-canon.js";

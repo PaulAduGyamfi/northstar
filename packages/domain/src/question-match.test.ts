@@ -136,7 +136,7 @@ describe("matchQuestion", () => {
     expect(matchQuestion("Are you a relative of an employee of Example Corp?").status).toBe("new");
   });
 
-
+  it("reports the confidence of a near match", () => {
     expect(matchQuestion("Why are you interested in working here at Example?")).toEqual({
       status: "matched",
       canonical: CANONICAL_QUESTIONS.find((q) => q.id === "why-this-company"),
