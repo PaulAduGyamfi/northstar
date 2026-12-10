@@ -1,6 +1,6 @@
 # NS-392: Apply on Deloitte's Avature site, making the account under Paul's rules
 
-Status: blocked at slice 1 (see "Slice 1: the recording")
+Status: decided 2026-12-10: no Avature driver; Deloitte joins NS-393 (#819)
 Requirements: APPLY-001, APPLY-003, ACC-001, ACC-006, ACC-008
 Rules that apply: ADR-0003 (no evasion), ADR-0039 (account steps), ADR-0034 (general filler),
 `.claude/rules/gateways.md`, `.claude/rules/tests.md`
@@ -42,11 +42,21 @@ Getting past it would mean making the browser look like something it isn't (a ch
 a stealth plugin, a headed browser faked on a server). ADR-0003 and AGENTS.md ("No evasion")
 forbid that. The general filler's and every driver's browser is the same headless Chromium, so
 slices 2–4 would meet the same refusal on every submission, and nothing here can work as planned.
-Northstar stops here and asks Paul (NS-494, #832, `needs:paul`).
+Northstar stopped here and asked Paul (NS-494, #832, `needs:paul`).
+
+## Paul's decision (2026-12-10)
+"Prepare, I click", recorded on #832 and #818. Deloitte is handled like Google careers (NS-393,
+#819):
+- Northstar tailors the resume and prepares the answers.
+- The "Finish it yourself" card links to the posting.
+- The extension fills the form in Paul's own browser, and he presses Submit.
+
+Nothing tries to get past the site's firewall (ADR-0003). The Deloitte host joins NS-393's
+fill-in-your-browser work, so slices 2–4 above are not built. This ticket ends with this spec.
 
 ## Acceptance criteria
 - [x] The recording tried each page once, GET only, and stored nothing from the site in the repo.
-- [ ] Slices 2–4: blocked until Paul decides (open questions).
+- [x] Paul decided (#832): no Avature driver; Deloitte goes to NS-393 (#819).
 
 ## Failure modes
 None built. Today a Deloitte job saved in Northstar has no ATS Northstar knows; the general filler
@@ -59,12 +69,6 @@ No change.
 ## Out of scope
 Any way past the site's refusal of automated browsers (ADR-0003).
 
-## Open questions (for Paul)
-1. Does Deloitte allow automated applications at all? Its refusal of a headless browser says no,
-   for now. If the site offers an approved path (an API, a partner programme), Northstar could use
-   that instead.
-2. Otherwise Deloitte's applications stay "Needs your hands": Northstar prepares the answers and
-   resume for approval, and Paul applies with the extension's Pre-fill. Is that acceptable for
-   Deloitte?
-3. Other Avature employers may not block a headless browser. Should slice 2 be built against
-   another Avature site Paul names, and Deloitte left as a handoff?
+## Open questions
+None left: Paul answered them on #832. If another Avature employer's site allows a headless
+browser, slices 2–4 could come back as a new ticket.
