@@ -44,4 +44,9 @@ old posting from being queued either: one first seen months ago is very likely f
   refused limits).
 - [x] `queueReadyJobs` passes `MAX_QUEUE_AGE_DAYS` (tests: left out and counted, the posting date
   before first seen, never holding back a fresh job at the same company).
-- [ ] Slice 2: the `posting_check` loop.
+- [x] Slice 2: the `posting_check` loop: `postingCheckWorkflow` hourly on `pipeline`, `checkPostings`
+  over `postingCheckPorts` (the `jobs check` binding, `checkWindow`), recorded on Status, a
+  `jobs.check` letter a failing pass, migration 0150 adding `posting_check` to the loop CHECK
+  (tests: the activity, the workflow's loops and bundle, `ensureLoops`, the loop CHECK, and
+  `posting-check-e2e.test.ts`: a twice-closed posting withdraws its waiting application and
+  closes its request).

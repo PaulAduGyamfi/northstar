@@ -1051,6 +1051,13 @@
       "when": 1796889667775,
       "tag": "0149_this_application_answers",
       "breakpoints": true
+    },
+    {
+      "idx": 150,
+      "version": "7",
+      "when": 1796905704863,
+      "tag": "0150_posting_check_loop",
+      "breakpoints": true
     }
   ]
 }
