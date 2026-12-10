@@ -2175,8 +2175,10 @@ Exists now:
     as `oracle:<tenant>` with the site's root, and `termsFor` names those hosts `oracle`
     (`public-feed`, a careers page read at Paul's request; `companySiteTerms` refuses them as a
     job site). No caller yet. `oracle` is not a deterministic adapter, so it reads as `generic` and
-    no policy approves it. The driver waits on the recording (slice 1), which needs
-    `static.oracle.com` allowed.
+    no policy approves it. Slice 1 recorded the posting and the email page, structure only
+    (`specs/NS-391/recorded-oracle.md`: Knockout `data-bind` markers, a honeypot never to fill, a
+    required terms box whose notice opens in an `oj-dialog`); the code step and the form pages
+    behind Next wait on Paul, since pressing Next sends a real code email.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own

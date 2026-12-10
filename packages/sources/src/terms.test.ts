@@ -7,7 +7,7 @@ describe("termsFor", () => {
   it("names an Oracle Recruiting Cloud candidate site as oracle, read like a careers page (NS-391)", () => {
     expect(
       [
-        "https://egug.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/26014650",
+        "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1001",
         "https://acme-corp.fa.em3.oraclecloud.com./hcmUI/CandidateExperience/en/sites/CX/",
         "https://acme.fa.us2.oraclecloud.com.example.com/jobs",
         "https://www.oracle.com/careers/",

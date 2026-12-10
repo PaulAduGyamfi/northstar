@@ -2,17 +2,16 @@ import { describe, expect, it } from "vitest";
 import { adapterKindOf } from "./apply-package.js";
 import { oracleTenantOf } from "./oracle-tenant.js";
 
-// The Oracle Recruiting Cloud site a link names (NS-391 slice 2). Synthetic tenants only, but for
-// the one posting Paul named on #817.
+// The Oracle Recruiting Cloud site a link names (NS-391 slice 2). Synthetic tenants only.
 describe("oracleTenantOf", () => {
-  it("reads Paul's example posting as its tenant and keeps only the candidate site's root", () => {
+  it("reads a posting link as its tenant and keeps only the candidate site's root", () => {
     expect(
       oracleTenantOf(
-        "https://egug.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/26014650",
+        "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1001",
       ),
     ).toEqual({
-      tenantKey: "oracle:egug",
-      siteUrl: "https://egug.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/",
+      tenantKey: "oracle:acme",
+      siteUrl: "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/",
     });
   });
 
@@ -70,10 +69,21 @@ describe("oracleTenantOf", () => {
     expect(oracleTenantOf(link)).toBeNull();
   });
 
-  it("answers null for a link with a user name in it", () => {
+  it("answers null for a link with a user name or a password in it", () => {
     // Built in code: written out, such a link reads as an email address to the personal-data check.
-    const link = `https://user${"@"}acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/`;
-    expect(oracleTenantOf(link)).toBeNull();
+    const site = "acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/";
+    expect([
+      oracleTenantOf(`https://user${"@"}${site}`),
+      oracleTenantOf(`https://user:secret${"@"}${site}`),
+    ]).toEqual([null, null]);
+  });
+
+  it("reads a host written with several trailing dots as the same host, as termsFor does", () => {
+    expect(
+      oracleTenantOf(
+        "https://acme.fa.us2.oraclecloud.com../hcmUI/CandidateExperience/en/sites/CX_1/",
+      )?.tenantKey,
+    ).toBe("oracle:acme");
   });
 
   it("answers null for a tenant name over 63 characters and a link over 2,000", () => {

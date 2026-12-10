@@ -16,7 +16,7 @@ const SITE_PATH =
   /^\/hcmUI\/CandidateExperience\/([A-Za-z]{2}(?:-[A-Za-z]{2})?)\/sites\/([A-Za-z0-9_]{1,40})(?:\/|$)/;
 
 export type OracleTenant = {
-  // The vault's and the registry's key (`oracle:egug`).
+  // The vault's and the registry's key (`oracle:acme`).
   tenantKey: string;
   // The candidate site's root on the host the link named: never the job id or a query.
   siteUrl: string;
@@ -34,8 +34,8 @@ export function oracleTenantOf(link: string): OracleTenant | null {
   if (url.protocol !== "https:" || url.port !== "" || url.username !== "" || url.password !== "") {
     return null;
   }
-  // URL lowercases the host; a trailing dot names the same host.
-  const host = url.hostname.replace(/\.$/, "");
+  // URL lowercases the host; trailing dots name the same host (termsFor reads them the same way).
+  const host = url.hostname.replace(/\.+$/, "");
   const tenant = ORACLE_HOST.exec(host);
   if (!tenant || (tenant[1]?.length ?? 0) > 63) return null;
   const site = SITE_PATH.exec(url.pathname);

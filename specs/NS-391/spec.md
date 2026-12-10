@@ -7,13 +7,12 @@ ADR-0039, ADR-0040.
 ## Why
 
 Paul wants Northstar to apply on its own to jobs on Oracle Recruiting Cloud ("Candidate
-Experience") sites. His example is an American Express posting on
-`egug.fa.us2.oraclecloud.com`. Today these jobs end as "needs your hands": the page is an Oracle
+Experience") sites. His example posting is on #817. Today these jobs end as "needs your hands": the page is an Oracle
 JET (Redwood) app, and the general filler finds no form in it.
 
 Paul's decisions (2026-12-10, recorded on #794):
 
-- **Recording:** one recording of the Amex posting, structure only, never a submission.
+- **Recording:** one recording of his example posting, structure only, never a submission.
 - **Email code:** read through his connected Gmail, through the `VerificationPort` (NS-322 slice 5b).
 - **Terms:** accept required terms only.
 - **Approval:** the first application on each site still waits for his OK in To approve.
@@ -27,8 +26,8 @@ Paul's decisions (2026-12-10, recorded on #794):
      email is entered into the site, because that would make Oracle send a real code email.
    - The recording goes up to the email page. How the code step and the form pages are recorded
      is Paul's call.
-   - Blocked on a host: the page loads its app code from `static.oracle.com`, which this
-     environment doesn't allow yet (asked 2026-12-10).
+   - Done for the posting and the email page (`recorded-oracle.md`); `static.oracle.com` was
+     allowed for it on 2026-12-10.
 2. **Tenant parser and terms.**
    - `oracleTenantOf` (`packages/domain`, plain code, no request) reads
      `<tenant>.fa.<region>.oraclecloud.com` links on the `/hcmUI/CandidateExperience/` path as
@@ -48,8 +47,8 @@ first.
 
 ## Slice 2 acceptance
 
-- `oracleTenantOf("https://egug.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/26014650")`
-  gives `{ tenantKey: "oracle:egug", siteUrl: "https://egug.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/" }`.
+- `oracleTenantOf("https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1001")`
+  gives `{ tenantKey: "oracle:acme", siteUrl: "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/" }`.
 - It answers `null` for:
   - plain http, another port, a user name or password in the link;
   - a host that isn't exactly `<tenant>.fa.<region>.oraclecloud.com`;
@@ -60,3 +59,9 @@ first.
   prohibited sites still win.
 - `adapterKindOf("oracle")` is `generic`.
 - No migration.
+
+## Open questions
+
+1. How to record the code step and the form pages behind the email page (Paul's call).
+2. Whether other employers use another host shape (such as `….fa.ocs.oraclecloud.com`). Until one
+   is seen, such links read as no Oracle site and fail closed to the general filler.
