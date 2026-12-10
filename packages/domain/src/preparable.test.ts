@@ -70,6 +70,15 @@ describe("preparableKind", () => {
     );
   });
 
+  it("never sends a plain link on Ashby's shared host to the filler, as a feed item stores it", () => {
+    const plain = {
+      ats: null,
+      url: `https://jobs.ashbyhq.com/globex/${ASHBY_ID}`,
+      postingId: null,
+    };
+    expect([genericApplyUrlOf([plain]), preparableKind([plain])]).toEqual([null, null]);
+  });
+
   it("takes an Ashby posting's page over a plain page on the same job", () => {
     expect(genericApplyUrlOf([page, ashby])).toBe(
       `https://jobs.ashbyhq.com/globex/${ASHBY_ID}/application`,

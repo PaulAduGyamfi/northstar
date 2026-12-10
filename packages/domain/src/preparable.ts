@@ -23,7 +23,7 @@ export function greenhouseSourceOf<S extends PreparableSource>(sources: readonly
   return sources.find((s) => s.ats === "greenhouse" && Boolean(s.postingId)) ?? null;
 }
 
-const ASHBY_HOST = "jobs.ashbyhq.com";
+export const ASHBY_HOST = "jobs.ashbyhq.com";
 // An Ashby posting id is a UUID, lowercased as detectAts keeps it.
 const ASHBY_POSTING = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // An Ashby organisation's name in its board's path: plain characters only.
@@ -85,7 +85,12 @@ export function genericApplyUrlOf(sources: readonly PreparableSource[]): string 
   if (ashby !== null) return ashby;
   if (sources.length === 0 || sources.some((s) => s.ats !== null)) return null;
   if (byHandUrlOf(sources) !== null) return null;
-  return sources.find((s) => genericHost(s.url) !== null)?.url ?? null;
+  // A plain link on Ashby's shared host (a feed or HN item stores no ATS) is no page of its own:
+  // only an Ashby source's posting is (above), so To approve's host always names the posting.
+  return (
+    sources.find((s) => genericHost(s.url) !== null && genericHost(s.url) !== ASHBY_HOST)?.url ??
+    null
+  );
 }
 
 // Null for a job no package can be built for: an ATS without a package step (Lever,

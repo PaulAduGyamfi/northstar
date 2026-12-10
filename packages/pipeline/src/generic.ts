@@ -138,14 +138,19 @@ const CONTACT_LABELS: Record<ContactKeyField, readonly string[]> = {
     "cell phone number",
   ],
 };
-function contactFieldOf(label: string): keyof typeof CONTACT_LABELS | null {
-  const text = plain(label);
-  // "Preferred name" is what Paul goes by, which only he can say: never his full legal name.
-  if (text === "name" && marksOff(label).startsWith("preferred ")) return null;
+// The name fields: a preferred one is what Paul goes by, which only he can say, never his legal name.
+const NAME_FIELDS: ReadonlySet<string | null> = new Set(["firstName", "lastName", "fullName"]);
+function fieldOfText(text: string): keyof typeof CONTACT_LABELS | null {
   for (const [field, labels] of Object.entries(CONTACT_LABELS)) {
     if (labels.includes(text)) return field as keyof typeof CONTACT_LABELS;
   }
   return null;
+}
+function contactFieldOf(label: string): keyof typeof CONTACT_LABELS | null {
+  const text = plain(label);
+  // "Preferred name", "Preferred first name": a name Paul goes by (a preferred email is still his).
+  if (marksOff(label).startsWith("preferred ") && NAME_FIELDS.has(fieldOfText(text))) return null;
+  return fieldOfText(text);
 }
 
 const COVER_LETTER = /\bcover\s+letter\b/;

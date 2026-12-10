@@ -765,6 +765,21 @@ describe("an Ashby posting and a full name (NS-401)", () => {
     });
   });
 
+  it("refuses a page on Ashby's host that a plain source names, as a feed item stores it", async () => {
+    await db.insert(jobSource).values({
+      candidateId,
+      jobId,
+      url: `https://${HOST}/globex/${ID}`,
+      method: "jsonld",
+      ats: null,
+      atsPostingId: null,
+    });
+    expect(await refusal(onAshby(`https://${HOST}/globex/${ID}`))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.applyUrl"],
+    });
+  });
+
   it("refuses an Ashby page for a job that also has another ATS's source", async () => {
     await ashbySource();
     await db.insert(jobSource).values({

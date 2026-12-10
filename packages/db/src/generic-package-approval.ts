@@ -1,4 +1,5 @@
 import {
+  ASHBY_HOST,
   adapterKindOf,
   ashbyPageOf,
   type CandidateId,
@@ -252,6 +253,8 @@ function sameHostAsSource(applyUrl: string, sources: PackageInputs["sources"]): 
   // of one of this job's own Ashby sources, and only for a job whose every ATS source is Ashby.
   const ashby = ashbyPageOf(sources);
   if (ashby !== null) return applyUrl === ashby;
+  // Ashby's host is every company's: only an Ashby source's own posting page goes there.
+  if (host === ASHBY_HOST) return false;
   const onHost = sources.filter((s) => genericHost(s.url) === host);
   return onHost.length > 0 && onHost.every((s) => s.ats === null);
 }
