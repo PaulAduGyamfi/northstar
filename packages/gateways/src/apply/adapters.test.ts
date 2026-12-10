@@ -208,6 +208,27 @@ describe("pageText (NS-387)", () => {
     expect(pageText("<p>Shown</p><script>Thank you for applying")).toBe(" shown ");
   });
 
+  it("finds a later script after a letter that grows when lower-cased", () => {
+    expect(pageText("İ<script>x</script><script>Thank you for applying</script>")).not.toContain(
+      "thank you for applying",
+    );
+  });
+
+  it("doesn't take a closing tag that only starts with the element's name as its end", () => {
+    expect([
+      pageText("<script></script-x>Thank you for applying</script>"),
+      pageText("<style></styles>Thank you for applying</style>"),
+    ]).toEqual([" ", " "]);
+  });
+
+  it("drops a template nested inside another template whole", () => {
+    expect(pageText("<template><template>x</template>Thank you for applying</template>")).toBe(" ");
+  });
+
+  it("drops comment text, even after a > inside the comment", () => {
+    expect(pageText("<p>Shown</p><!-- a > Thank you for applying -->")).toBe(" shown ");
+  });
+
   it("keeps a custom element whose name only starts like a hidden one", () => {
     expect(pageText("<template-card>Seen</template-card>")).toBe(" seen ");
   });

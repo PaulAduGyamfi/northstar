@@ -24,30 +24,60 @@ export const capture =
     pattern.exec(path)?.[1]?.toLowerCase() ?? null;
 
 // Elements whose contents a person never reads on the page (NS-387): a script's strings, a
-// style sheet, an unrendered template, and what shows only when scripts are off.
-const UNSEEN_OPEN = /<(script|style|template|noscript)(?![\w-])/gi;
+// style sheet, an unrendered template, and what shows only when scripts are off. Also comments.
+const UNSEEN_OPEN = /<!--|<(script|style|template|noscript)(?![\w-])/gi;
 
-// The page without those elements, in one pass from left to right (a lazy regex rescans to the
-// end for every unclosed opener, which is quadratic on a hostile page). An opener with no close
-// drops the rest of the page: the browser hides it too, and missing a marker is only a handoff.
+// Where the element opened before `from` ends, just past its closing tag's `>`, or -1 when it
+// never closes. Every search runs on the page itself, never a lower-cased copy, whose length can
+// differ ("İ" lower-cases to two code units). A closing tag counts only as the whole name followed
+// by a space, `/` or `>`, as the browser reads it: `</script-x>` doesn't close a script. Only a
+// template can hold another of its kind; inside the others "<script" is just text.
+const endOf = (html: string, name: string, from: number): number => {
+  const tags = new RegExp(`<(/?)${name}(?=[\\s/>])`, "gi");
+  tags.lastIndex = from;
+  let depth = 1;
+  for (let m = tags.exec(html); m !== null; m = tags.exec(html)) {
+    if (m[1] === "") {
+      if (name === "template") depth += 1;
+      continue;
+    }
+    depth -= 1;
+    if (depth === 0) {
+      const gt = html.indexOf(">", m.index);
+      return gt === -1 ? -1 : gt + 1;
+    }
+  }
+  return -1;
+};
+
+// Where a comment opened before `from` ends, just past its `-->`, or -1 when it never closes.
+const commentEnd = (html: string, from: number): number => {
+  const close = html.indexOf("-->", from);
+  return close === -1 ? -1 : close + 3;
+};
+
+// The page without those elements and comments, in one pass from left to right (a lazy regex
+// rescans to the end for every unclosed opener, which is quadratic on a hostile page). One that
+// never closes drops the rest of the page: the browser hides it too, and a missed marker is only
+// a handoff.
 const withoutUnseen = (html: string): string => {
-  const lower = html.toLowerCase();
+  const open = new RegExp(UNSEEN_OPEN.source, "gi");
   let out = "";
   let from = 0;
-  UNSEEN_OPEN.lastIndex = 0;
-  for (let m = UNSEEN_OPEN.exec(html); m !== null; m = UNSEEN_OPEN.exec(html)) {
-    if (m.index < from) continue;
+  for (let m = open.exec(html); m !== null; m = open.exec(html)) {
     out += `${html.slice(from, m.index)} `;
-    const close = lower.indexOf(`</${(m[1] ?? "").toLowerCase()}`, m.index + m[0].length);
-    if (close === -1) return out;
-    const end = lower.indexOf(">", close);
+    const after = m.index + m[0].length;
+    const name = m[1]?.toLowerCase();
+    const end = name === undefined ? commentEnd(html, after) : endOf(html, name, after);
     if (end === -1) return out;
-    from = end + 1;
-    UNSEEN_OPEN.lastIndex = from;
+    from = end;
+    open.lastIndex = end;
   }
   return out + html.slice(from);
 };
 
+// Lower-cased page text without hidden elements, comments or tags, for marker checks. Text that
+// CSS hides (`hidden`, `display:none`) still counts: HTML alone can't tell.
 export const pageText = (html: string): string =>
   withoutUnseen(html)
     .replace(/<[^>]*>/g, " ")
