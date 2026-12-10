@@ -98,7 +98,12 @@ describe("GET /applications/files", () => {
             required: true,
             added: { byteSize: 120, addedAt: ADDED_AT.toISOString() },
           },
-          { fieldName: "question_8", label: "A file", required: false, added: null },
+          {
+            fieldName: "question_8",
+            label: "A file the job asks for",
+            required: false,
+            added: null,
+          },
         ],
       },
     ]);
@@ -132,6 +137,21 @@ describe("POST /applications/files", () => {
       [renamed.status, JSON.parse(renamed.body).error],
       saves.length,
     ]).toEqual([[400, "file_type"], [400, "file_type"], 0]);
+  });
+
+  it("refuses a file over 5 MB and a name with control characters, never echoing the name", async () => {
+    // One byte over 5 MiB: still fits the body's base64 cap, so the file's own limit decides.
+    const big = await upload(
+      "transcript.pdf",
+      Buffer.concat([PDF, Buffer.alloc(5 * 1024 * 1024 + 1 - PDF.length)]),
+    );
+    const badName = await upload("trans\u0007cript.pdf", PDF);
+    expect([
+      [big.status, JSON.parse(big.body).error],
+      [badName.status, JSON.parse(badName.body).error],
+      big.body.includes("transcript") || badName.body.includes("cript"),
+      saves.length,
+    ]).toEqual([[400, "too_large"], [400, "file_name"], false, 0]);
   });
 
   it("refuses an empty file", async () => {

@@ -69,7 +69,7 @@ export function applicationFileEndpoints(ports: ApplicationFilePorts): AnyEndpoi
           fields: view.fields.map((f) => ({
             fieldName: f.fieldName,
             // A label with nothing left to show reads as a plain word.
-            label: postingText(f.label) || "A file",
+            label: postingText(f.label) || "A file the job asks for",
             required: f.required,
             added:
               f.added === null

@@ -631,13 +631,13 @@ try {
       return contact ? resumeFileName(contact) : null;
     },
   });
-  // What was actually sent on an application (NS-327), read-only.
   // Files a job asks for besides the resume and cover letter (#794 item 11): Paul adds them on the
   // application's page, through packages/db's own checks.
   const applicationFiles = applicationFileEndpoints({
     read: async (id) => readApplicationFileView(db, await candidateId(), id),
     save: async (input) => setApplicationFile(db, { candidateId: await candidateId(), ...input }),
   });
+  // What was actually sent on an application (NS-327), read-only.
   const sent = sentEndpoints({
     read: async (id) => readSentApplication(db, await candidateId(), id),
     answers: async (requestId) => readPackageAnswers(db, await candidateId(), requestId),
