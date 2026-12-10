@@ -2939,8 +2939,10 @@ Exists now:
     (`HeldBack`, recruiter reading off) answers `heldBack` and makes no letter.
   - `loadWorkerConfig` reads `googleReads`: the reads client (`loadGoogleReadsClient`, now in
     `packages/domain`, shared with the API) and `VAULT_MASTER_KEY_FILE`.
-  - `ensureLoops` starts interviews while both are set, and the inbox only with a Claude key too
-    (sorting mail needs the model).
+  - `ensureLoops` starts interviews and the inbox while both are set. Since NS-374 item 38 the
+    inbox needs no Claude key: without one it still links, rule-sorts, moves statuses and files
+    nudges. Mail only the model could sort is counted as `needsModel` (`NeedsModel`,
+    `packages/inbox`) and waits unsorted, with no letter, and grading is off.
   - `@northstar/worker` now depends on `@northstar/funnel` and `@northstar/inbox`.
   - `google_reads` is off the not-built lists, so Status shows its switch.
 

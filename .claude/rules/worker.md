@@ -102,7 +102,8 @@ letter makes the run prepare the package once more (`reprepare`, behind
 Since NS-320 slice 3 Gmail and Calendar are read with Paul's stored read-only grant
 (`src/workflows/google-reads.ts`, `src/activities/google-reads.ts`, ADR-0040): the inbox every 15
 minutes and interview detection hourly, on `pipeline` like the board poll, started only while the
-reads client and the vault key are set (the inbox also needs a Claude key). The token is swapped
+reads client and the vault key are set (no Claude key needed since NS-374 item 38: without
+one, mail only the model could sort waits unsorted, with no letter, and grading is off). The token is swapped
 inside `packages/gateways` for each pass and held only in its ports: never in a workflow input,
 result, error or log; a failure leaves its error's class. A pass asks nothing while `google_reads`
 is off, nothing is connected, the grant is broken or the `google` breaker is open, and pausing
