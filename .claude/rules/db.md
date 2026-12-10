@@ -747,7 +747,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (`readJobsAtAppliedCompanies`, same `company_id`, ids only), only the freshest such job per
   company a pass (`readQueuePass` also counts those held back), only jobs whose sources
   `preparableKind` (`packages/domain`, NS-380) can build a package from (`cantPrepare` counts the
-  rest, read before the company rule so they never hold a preparable job back), and today's `application.created` events started by Northstar at
+  rest, read before the company rule so they never hold a preparable job back), not older than the
+  caller's `maxAgeDays` by `coalesce(posted_at, first_seen_at)` and `northstar_gate_now()` (`tooOld`
+  counts them, #794 item 31), and today's `application.created` events started by Northstar at
   `queued` by `system` (a count, by the Gate's clock; Paul's own picks, NS-293, don't count).
   Paul's "Prepare an application" is `queueJobForUser` (`queue-write.ts`): `createApplication`
   with actor `user` under the rule's `queueKey`, so one job never gets two applications
