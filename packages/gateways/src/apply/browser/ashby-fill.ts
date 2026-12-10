@@ -145,16 +145,19 @@ export function sameWords(a: string, b: string): boolean {
   return norm(a) === norm(b);
 }
 
-// What the location box's suggestions offer for the typed place (NS-497): `wait` while the list
-// it names has no option yet, `picked` once the one option whose words equal `value` (spacing and
-// case aside, never containment) was clicked, else why nothing was: `none` (no option equals it),
-// `several`, or `bad` (the box or its list isn't one plain element where the approved page had it,
-// or the option sits inside something else that could be pressed). Never the first or the
-// highlighted option on its own, and never a key press.
+// The location box's one exact suggestion (NS-497): `wait` while the list the box names has no
+// option yet; `match` with the list's id and the row's place among its options when exactly one
+// option's shown words equal `value` (spacing and case aside, never containment); else why not:
+// `none`, `several`, or `bad` (the box or its list isn't one plain element where the approved page
+// had it, or the row sits in or holds something else that could be pressed). It clicks nothing:
+// the driver presses that one row with a real pointer, never the first or highlighted row on its
+// own, and never a key.
 export function ashbyPickPlace(
   arg: { path: string; value: string },
   d?: AshbyDoc,
-): "wait" | "picked" | "none" | "several" | "bad" {
+):
+  | { state: "wait" | "none" | "several" | "bad" }
+  | { state: "match"; listId: string; index: number } {
   const doc = d ?? (globalThis as unknown as { document: AshbyDoc }).document;
   const all = (from: { querySelectorAll(s: string): ArrayLike<AshbyNode> }, s: string) =>
     Array.from(from.querySelectorAll(s));
@@ -163,35 +166,66 @@ export function ashbyPickPlace(
     (c) => c.closest(".ashby-survey-form-container") === null,
   );
   const app = apps[0];
-  if (apps.length !== 1 || !app) return "bad";
+  if (apps.length !== 1 || !app) return { state: "bad" };
   const entries = all(doc, "[data-field-path]").filter(
     (e) => e.getAttribute("data-field-path") === arg.path,
   );
   const entry = entries[0];
-  if (entries.length !== 1 || !entry || !app.contains(entry)) return "bad";
+  if (
+    entries.length !== 1 ||
+    !entry ||
+    !app.contains(entry) ||
+    entry.closest(".ashby-survey-form-container") !== null
+  ) {
+    return { state: "bad" };
+  }
   const boxes = all(entry, "input").filter((e) => e.getAttribute("role") === "combobox");
   const box = boxes[0];
-  if (boxes.length !== 1 || !box) return "bad";
+  if (boxes.length !== 1 || !box) return { state: "bad" };
   const listId = box.getAttribute("aria-controls");
-  if (listId === null || !/^[A-Za-z0-9_:.-]{1,200}$/.test(listId)) return "wait";
+  if (listId === null || !/^[A-Za-z0-9_:.-]{1,200}$/.test(listId)) return { state: "wait" };
   const lists = all(doc, "[id]").filter((e) => e.getAttribute("id") === listId);
   const list = lists[0];
-  if (lists.length > 1) return "bad";
-  if (!list) return "wait";
-  if (list.getAttribute("role") !== "listbox") return "bad";
+  if (lists.length > 1) return { state: "bad" };
+  if (!list) return { state: "wait" };
+  if (list.getAttribute("role") !== "listbox") return { state: "bad" };
   const options = all(list, "[role='option']");
-  if (options.length === 0) return "wait";
+  if (options.length === 0) return { state: "wait" };
   // biome-ignore lint/performance/useDomNodeTextContent: the words a person sees are what must equal the place; textContent keeps hidden text.
   const words = (o: AshbyNode) => norm(o.innerText ?? o.textContent ?? "");
   const same = options.filter((o) => words(o) === norm(arg.value));
-  if (same.length === 0) return "none";
-  if (same.length > 1) return "several";
+  if (same.length === 0) return { state: "none" };
+  if (same.length > 1) return { state: "several" };
   const pick = same[0] as AshbyNode;
   // A plain row: nothing pressable around it between it and the list, and no control inside.
   const plain = ["div", "li", "span"].includes(pick.tagName.toLowerCase());
   const wrapped = pick.closest("button, a, label, input, select, textarea, form");
   const inside = all(pick, "button, a, label, input, select, textarea").length > 0;
-  if (!plain || wrapped !== null || inside) return "bad";
-  pick.click?.();
-  return "picked";
+  if (!plain || wrapped !== null || inside) return { state: "bad" };
+  return { state: "match", listId, index: options.indexOf(pick) };
+}
+
+// Whether the place took (NS-497): the box still holds the place's words and its list has closed,
+// as it does once a suggestion is chosen. The typed words alone leave the list open, so they
+// never pass for a pick.
+export function ashbyPlaceSettled(
+  arg: { path: string; value: string; listId: string },
+  d?: AshbyDoc,
+): boolean {
+  const doc = d ?? (globalThis as unknown as { document: AshbyDoc }).document;
+  const all = (from: { querySelectorAll(s: string): ArrayLike<AshbyNode> }, s: string) =>
+    Array.from(from.querySelectorAll(s));
+  const norm = (t: string) => t.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+  const entries = all(doc, "[data-field-path]").filter(
+    (e) => e.getAttribute("data-field-path") === arg.path,
+  );
+  if (entries.length !== 1 || !entries[0]) return false;
+  const boxes = all(entries[0], "input").filter((e) => e.getAttribute("role") === "combobox");
+  const box = boxes[0];
+  if (boxes.length !== 1 || !box || typeof box.value !== "string") return false;
+  if (norm(box.value) !== norm(arg.value)) return false;
+  // Closed: the list is gone, or holds no row any more. A box saying it is collapsed isn't
+  // enough on its own, since a page can say so while its list still shows.
+  const lists = all(doc, "[id]").filter((e) => e.getAttribute("id") === arg.listId);
+  return lists.every((l) => all(l, "[role='option']").length === 0);
 }

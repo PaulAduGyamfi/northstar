@@ -84,7 +84,7 @@ const MISLEADING = SCRIPT.replace("tick.checked = b === yes;", "");
 // Ashby's place lookup, stood in for (NS-497): typing into the location box shows a list the box
 // names by aria-controls, its first row highlighted as Ashby's is; clicking a row writes its words
 // into the box and closes the list. `rows` are the suggestions; the submit keeps the box's words.
-const lookup = (rows: string[], after = "") => `
+const lookup = (rows: string[], after = "", on = "click") => `
 const box = document.querySelector('[data-field-path="_systemfield_location"] input');
 box.addEventListener("input", () => {
   document.getElementById("loc-list")?.remove();
@@ -98,7 +98,7 @@ box.addEventListener("input", () => {
       row.setAttribute("aria-selected", String(i === 0));
       row.className = "ashby-application-form-input-autocomplete-popup-result";
       row.textContent = words;
-      row.addEventListener("click", () => {
+      row.addEventListener("${on}", () => {
         box.value = words;
         list.remove();
         ${after}
@@ -231,6 +231,31 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
   );
 
   it(
+    "presses a suggestion like a person's pointer, so a site choosing on mousedown takes it",
+    async () => {
+      const driver = await driverOn(lookup([PLACE], "", "mousedown"));
+      await driver.open(URL_);
+      await driver.fillAndSubmit([placeFill], []);
+      expect(await sent()).toEqual({ location: PLACE, entered: false });
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "presses nothing when the press on the suggestion doesn't take, though the typed words match",
+    async () => {
+      const driver = await driverOn(lookup([PLACE], "", "dblclick"));
+      await driver.open(URL_);
+      const error = await driver.fillAndSubmit([placeFill], []).catch((e: Error) => e.message);
+      expect([error, await sent()]).toEqual([
+        `${ASHBY_LOCATION_LOCATOR} didn't take the picked place`,
+        null,
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
     "takes a suggestion that differs from the place only in spacing and case",
     async () => {
       const driver = await driverOn(lookup(["springfield,  OHIO, united states"]));
@@ -275,11 +300,11 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
   it(
     "presses nothing when the box doesn't keep the picked place",
     async () => {
-      const driver = await driverOn(lookup([PLACE], 'setTimeout(() => { box.value = ""; }, 0);'));
+      const driver = await driverOn(lookup([PLACE], 'box.value = "";'));
       await driver.open(URL_);
       const error = await driver.fillAndSubmit([placeFill], []).catch((e: Error) => e.message);
       expect([error, await sent()]).toEqual([
-        `${ASHBY_LOCATION_LOCATOR} doesn't hold its approved value`,
+        `${ASHBY_LOCATION_LOCATOR} didn't take the picked place`,
         null,
       ]);
     },

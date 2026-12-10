@@ -25,7 +25,13 @@ import {
   checkAshbyCollected,
   collectAshbyPage,
 } from "./ashby-collect.js";
-import { ashbyChoose, ashbyPickPlace, ashbyValueOf, sameWords } from "./ashby-fill.js";
+import {
+  ashbyChoose,
+  ashbyPickPlace,
+  ashbyPlaceSettled,
+  ashbyValueOf,
+  sameWords,
+} from "./ashby-fill.js";
 import {
   challengeOf,
   checkCollected,
@@ -451,19 +457,40 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     guard();
     await box.fill(value);
     const until = Date.now() + timeout;
+    const where = shown(ASHBY_LOCATION_LOCATOR);
+    let match: { listId: string; index: number };
     for (;;) {
       guard();
       const answer = await page.evaluate(ashbyPickPlace, { path: ASHBY.locationPath, value });
-      if (answer === "picked") return;
-      if (answer !== "wait") {
-        throw new DriverError(
-          `${shown(ASHBY_LOCATION_LOCATOR)} offered no single match (${answer})`,
-        );
+      if (answer.state === "match") {
+        match = answer;
+        break;
       }
-      if (Date.now() >= until) {
-        throw new DriverError(`${shown(ASHBY_LOCATION_LOCATOR)} offered no places`);
+      if (answer.state !== "wait") {
+        throw new DriverError(`${where} offered no single match (${answer.state})`);
       }
+      if (Date.now() >= until) throw new DriverError(`${where} offered no places`);
       // The suggestions come from the site's own lookup: ask again shortly.
+      await page.waitForTimeout(PLACE_POLL_MS);
+    }
+    // A real pointer press on that one row, as a person's would be (a site may choose on
+    // mousedown), found again by the browser's own count: one list, and the row at that place.
+    const list = page.locator(`[id="${match.listId}"]`);
+    guard();
+    if ((await list.count()) !== 1) throw new DriverError(`${where}'s list isn't one list`);
+    const row = list.locator('[role="option"]').nth(match.index);
+    guard();
+    await row.click();
+    // The pick must take: the box keeps the place and its list closes. Typed words alone don't.
+    for (;;) {
+      guard();
+      const settled = await page.evaluate(ashbyPlaceSettled, {
+        path: ASHBY.locationPath,
+        value,
+        listId: match.listId,
+      });
+      if (settled) return;
+      if (Date.now() >= until) throw new DriverError(`${where} didn't take the picked place`);
       await page.waitForTimeout(PLACE_POLL_MS);
     }
   }
