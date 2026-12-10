@@ -26,7 +26,7 @@ export const capture =
 
 // The words the browser showed on the page (NS-395), lower-cased with whitespace folded, for
 // marker checks. The driver reads them with `innerText`, which already leaves out scripts,
-// styles, templates, comments and text CSS hides: saved HTML can't tell those apart for sure
+// styles, templates, comments and text CSS doesn't render (`display: none`, `hidden`): saved HTML can't tell those apart for sure
 // (a page script can write raw text into the DOM that `page.content()` keeps unescaped).
 export const shownText = (visibleText: string): string =>
   visibleText.replace(/\s+/g, " ").toLowerCase();

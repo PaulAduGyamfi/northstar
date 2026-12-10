@@ -1909,7 +1909,8 @@ Exists now:
   saved HTML: the driver's page after submit carries `visibleText` (`document.body.innerText`, read
   by `readShownWords` and checked by `shownWords`: no string is no words, at most 200,000
   characters), and `isConfirmation` reads it through `shownText`. `innerText` already leaves out
-  scripts, styles, templates, comments and text CSS hides, which no HTML scanner could tell for
+  scripts, styles, templates, comments and text CSS doesn't render (`display: none`, `hidden`;
+  text merely made invisible, such as `opacity: 0`, still counts), which no HTML scanner could tell for
   sure (a page script can write raw text into the DOM), so NS-387's `pageText` is gone; a
   real-Chromium test holds its cases and the script-written ones. The proof still keeps the HTML. Since NS-373 two more read-only recordings of a public Ashby
   page (Paul, 2026-12-10; `specs/NS-373/`) show its fields in `.ashby-application-form-container`,

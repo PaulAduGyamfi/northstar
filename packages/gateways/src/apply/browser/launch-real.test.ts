@@ -222,7 +222,7 @@ const HIDDEN_THANKS: ReadonlyArray<readonly [string, string]> = [
   ],
   ["a noscript element", "<noscript>Thank you for applying</noscript><p>Shown</p>"],
   [
-    "text CSS hides",
+    "text CSS doesn't render",
     `<p>Shown</p><p hidden>Thank you for applying</p><div style="display:none">Thank you for applying</div>`,
   ],
   [
@@ -265,7 +265,11 @@ describe("the words the driver reads as shown (NS-395)", () => {
         const tab = await browser.newPage();
         await tab.setContent(page(body));
         const shown = shownWords(await tab.evaluate(readShownWords, null));
-        expect(shown.toLowerCase().includes(THANKS)).toBe(false);
+        // The thanks is left out, and the page's visible words, where it has some, are still read.
+        expect([shown.toLowerCase().includes(THANKS), shown.includes("Shown")]).toEqual([
+          false,
+          body.includes("<p>Shown</p>"),
+        ]);
       } finally {
         await browser.close();
       }

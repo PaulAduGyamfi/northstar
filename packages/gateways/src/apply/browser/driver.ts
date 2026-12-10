@@ -138,12 +138,17 @@ type ShownDocument = { body?: { innerText?: unknown } | null };
 declare const document: ShownDocument;
 
 // Read in the page (self-contained: it runs in the browser): the words the browser shows, as
-// `innerText` gives them. It leaves out scripts, styles, templates, comments and text CSS hides.
+// `innerText` gives them. It leaves out scripts, styles, templates, comments and text CSS doesn't
+// render (`display: none`, `hidden`, `visibility: hidden`); text merely made invisible (`opacity: 0`,
+// off-screen) still counts, so a marker also needs its page's URL.
 // `doc` is only for tests: in the browser it is undefined and `document` is used.
 export function readShownWords(_arg?: null, doc?: ShownDocument): unknown {
   const d = doc ?? document;
   // biome-ignore lint/performance/useDomNodeTextContent: the rendered words are the point (NS-395); textContent keeps hidden text.
-  return d.body?.innerText ?? "";
+  const text = d.body?.innerText ?? "";
+  // Cut in the page too, so a huge page doesn't cross to Node whole. The literal is
+  // MAX_SHOWN_CHARS: this function runs in the browser and can't see Node's constants.
+  return typeof text === "string" ? text.slice(0, 200_000) : text;
 }
 
 // The page's script runs alongside the reader, so its answer is checked, not trusted: anything

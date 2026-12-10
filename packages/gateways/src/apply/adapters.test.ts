@@ -179,7 +179,7 @@ describe("Greenhouse's confirmation check (NS-387)", () => {
     ).toBe(false);
   });
 
-  it("doesn't take the confirmation path when its shown words have no thanks, whatever its HTML holds", () => {
+  it("doesn't take the confirmation path when its shown words have no thanks", () => {
     expect(gh.isConfirmation({ url: doneUrl, visibleText: "Please fix the errors below." })).toBe(
       false,
     );
