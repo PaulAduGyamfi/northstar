@@ -1890,15 +1890,21 @@ input[type="radio"] {
   max-width: 1200px;
 }
 
-/* The account menu: a round picture that opens Add a passkey and Sign out. */
+/* The sign-in menu: a round picture and its word, opening Add a passkey and Sign out. */
 .account-menu {
   position: relative;
   flex: none;
 }
 details.account-menu:not(.fold) > summary {
   justify-content: center;
+  gap: var(--space-2);
   min-width: var(--tap);
   border-radius: var(--radius-pill);
+}
+/* The menu's word beside its picture (issue 574, item 18). */
+.account-menu-word {
+  font-size: var(--text-sm);
+  white-space: nowrap;
 }
 /* The picture is the whole button: no open or closed arrow. */
 details.account-menu:not(.fold):not([open]) > summary::before,

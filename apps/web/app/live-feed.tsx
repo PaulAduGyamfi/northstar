@@ -114,9 +114,11 @@ export function LiveFeed({
                   <Icon name={kindIcon(card.items[0]?.type ?? "", card.group)} />
                 </span>
                 <div className="tl-body">
-                  {card.group !== undefined ? (
+                  {foldsBehindTap(card) ? (
                     // One job's day or Paul's settings: what it adds up to,
-                    // with each step behind a tap (NS-318 slice 2a).
+                    // with each step behind a tap (NS-318 slice 2a). A card of one line shows
+                    // that line itself: a tap to see the same thing again said little (#574
+                    // item 23).
                     <>
                       <p className="feed-title">{card.title}</p>
                       <p className="muted feed-when">
@@ -160,6 +162,14 @@ export function LiveFeed({
       ))}
     </div>
   );
+}
+
+// Whether a card keeps its lines behind a tap: a gathered card (a job's day, Paul's settings)
+// of two or more lines. A card of one shows that line itself (#574 item 23).
+export function foldsBehindTap<C extends { group?: unknown; items: readonly unknown[] }>(
+  card: C,
+): card is C & { group: NonNullable<C["group"]> } {
+  return card.group !== undefined && card.items.length > 1;
 }
 
 // The tap that opens a gathered card: a job's steps or Paul's changes.

@@ -2833,7 +2833,7 @@ Exists now:
   is listed, and the account buttons and notifications sit in a "Your account" card at the bottom
   (since NS-366, issue #746, Paul's Activity instead: the next step first (NS-328 slice 4l), then
   "New jobs found for you", the newest five
-  matches from `GET /jobs` (`newestMatches`, `src/activity-feed.ts`) with a Live chip, then "Your
+  matches from `GET /jobs` (`newestMatches`, `src/activity-feed.ts`) with a "See progress" chip ("Live" before NS-328 slice 4m), then "Your
   applications": Sent · In queue · Needs you with counts and one row per application
   (`app/activity-feed.tsx`, polled every 5 s); below them setup, "Finish it yourself" ("Needs your
   hands" before slice 4l; `handsIntro`), how Northstar is
