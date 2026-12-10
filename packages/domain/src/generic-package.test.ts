@@ -252,6 +252,50 @@ describe("mapProblems", () => {
   });
 });
 
+// A lookup box (NS-497): a combobox with no fixed options, like Ashby's location box.
+const lookupPage: GenericFormPage = {
+  actionHost: "jobs.ashbyhq.com",
+  method: "post",
+  fields: [
+    {
+      locator: "path:_systemfield_location",
+      kind: "combobox",
+      required: true,
+      label: "Where are you currently located?",
+      options: [],
+      maxLength: null,
+    },
+  ],
+};
+const lookupMap = (over: Partial<MappedField> = {}): MappedField[] => [
+  {
+    locator: "path:_systemfield_location",
+    key: { source: "setting", field: "current_location", qualifier: null },
+    optionIndex: null,
+    value: "Springfield, Ohio, United States",
+    ...over,
+  },
+];
+
+describe("mapProblems on a lookup box", () => {
+  it("takes Paul's stored location as text", () => {
+    expect(mapProblems(lookupPage, lookupMap())).toEqual([]);
+  });
+
+  it("refuses any other answer in a lookup box", () => {
+    const contact = { source: "contact" as const, field: "email" as const };
+    expect(mapProblems(lookupPage, lookupMap({ key: contact }))).toEqual([
+      "lookup_key:path:_systemfield_location",
+    ]);
+  });
+
+  it("refuses an option index in a lookup box, which has no options to pick", () => {
+    expect(mapProblems(lookupPage, lookupMap({ optionIndex: 0 }))).toEqual([
+      "option_on_lookup:path:_systemfield_location",
+    ]);
+  });
+});
+
 describe("fieldListSha256", () => {
   it("is the same for the same page", () => {
     expect(fieldListSha256(structuredClone(page))).toBe(fieldListSha256(page));

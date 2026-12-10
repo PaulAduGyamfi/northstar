@@ -596,3 +596,47 @@ async function bankAnswer(
   });
   if (!saved.ok) throw new Error(saved.error.kind);
 }
+
+describe("a lookup box (NS-497)", () => {
+  const PLACE = "Springfield, Ohio, United States";
+  const settings = [{ field: "current_location", qualifier: "", value: PLACE }];
+  const box = (label: string) =>
+    page(field({ locator: "path:_systemfield_location", kind: "combobox", label }));
+
+  it("takes the stored location as text, with no option to pick", () => {
+    const p = box("Location");
+    const c = ctx({ settings });
+    expect(checkFieldMap(p, codePicks(p, c), c).fields).toEqual([
+      {
+        locator: "path:_systemfield_location",
+        key: { source: "setting", field: "current_location", qualifier: null },
+        optionIndex: null,
+        value: PLACE,
+      },
+    ]);
+  });
+
+  it("takes nothing for a label asking where Paul would like to work", () => {
+    const p = box("Preferred location");
+    const c = ctx({ settings });
+    expect(checkFieldMap(p, codePicks(p, c), c).unmapped).toEqual([
+      { locator: "path:_systemfield_location", required: true, reason: "no_pick" },
+    ]);
+  });
+
+  it("refuses any other key, such as a contact detail", () => {
+    const p = box("Location");
+    const picks = [
+      {
+        locator: "path:_systemfield_location",
+        key: { source: "contact", field: "email" } as const,
+      },
+    ];
+    expect(checkFieldMap(p, picks, ctx({ settings })).unmapped[0]?.reason).toBe("kind_mismatch");
+  });
+
+  it("takes nothing while no location is stored", () => {
+    const p = box("Location");
+    expect(checkFieldMap(p, codePicks(p, ctx()), ctx()).fields).toEqual([]);
+  });
+});
