@@ -1680,7 +1680,9 @@ Exists now:
   stories `selectEvidence` finds by their parts (never their title) as proof, and answers only a brief
   `checkInterviewBrief` accepts (else `503 brief_unchecked`). Each line's sources are words (a
   posting's title, a resume line, a story's title), never an id; labels go through `postingText`,
-  and line text is shown whole since the check held it to `quotable`. Since slice 3b the web
+  and line text is shown whole since the check held it to `quotable`. Since #794's click-through
+  the brief also says `hasResume`; with none imported the page says to add one and links to
+  "Your resume". Since slice 3b the web
   app's `/interviews` has "Show the brief" on each confirmed interview (`app/interviews/brief-preview.tsx`,
   words in `src/interview-brief.ts`), fetched only when Paul asks. Since slice 3c an open brief has
   "Read the company's website": only when Paul presses it, the API's `POST /interviews/brief/refresh`
@@ -2713,7 +2715,9 @@ Exists now:
     under another address is marked all the same; its stored address never changes). Answers:
     `marked`, `already_marked`, `400 not_an_account_site`, `409 no_contact` or `already_started`,
     `503 unavailable`. `GET /accounts` gives each tenant `paulOwned` (`listTenants`), and the page reads
-    it "Your own account. Northstar won't make one here." with no Reveal password.
+    it "Your own account. Northstar won't make one here." with no Reveal password. Since #794's
+    click-through `GET /accounts` also gives `hasPassword` (`hasTenantSecret`, a yes or no; a
+    failed check reads as yes), and Reveal password shows only where it is true.
   - Since NS-391 (#817, slice 2) also Oracle Recruiting Cloud sites: `oracleTenantOf`
     (`packages/domain`, `oracle-tenant.ts`, plain code, never fetched) reads
     `<tenant>.fa.<region>.oraclecloud.com` links on `/hcmUI/CandidateExperience/<locale>/sites/<site>/`

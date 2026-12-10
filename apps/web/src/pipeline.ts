@@ -60,7 +60,7 @@ export function nextStep(
   byHand = false,
 ): string {
   if (byHand && (status === "queued" || status === "package_ready")) {
-    return "You apply on this job site yourself. Northstar got your resume and answers ready below.";
+    return "You apply on this job site yourself. Your resume and saved answers are below.";
   }
   // One case per status and no default, so a new status can't silently borrow another's sentence.
   switch (status) {

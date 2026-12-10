@@ -376,6 +376,7 @@ export function buildBrief(
   return {
     lines,
     leftOut: job.requirements.length - requirements.length,
+    // An import with no lines counts as none: nothing could match it either.
     hasResume: atoms.length > 0,
   };
 }

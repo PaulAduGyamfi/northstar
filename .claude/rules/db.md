@@ -498,6 +498,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Since slice 3d-1 an account step also seals only through `storeAccountSecret`, bound the same way
   (never `storeSealedSecret` under no claim), and reads through `readAccountTenant`,
   `countAccountsStartedToday` and `hasTenantSecret` (read-only; a yes or no, never a row or byte).
+  Since #794 the API's `GET /accounts` also reads `hasTenantSecret`, for that yes or no only.
   `claimLive` (tenant-write.ts) and `liveClaim` (vault-write.ts) are one rule written twice:
   change them together.
 - The positioning thesis (NS-127, stored since NS-155) is `positioning_thesis` and

@@ -175,12 +175,12 @@ export function briefProblem(status: number, error: unknown): string {
   return "The brief couldn't be read right now. Try again in a minute.";
 }
 
-// Where Paul saves a company's web address, offered when a press finds none saved (NS-369).
 // With no resume imported, the brief links to adding one (#794).
 export function resumeLink(brief: BriefBody): { href: string; text: string } | null {
   return brief.hasResume ? null : { href: "/settings/resume", text: "Add your resume" };
 }
 
+// Where Paul saves a company's web address, offered when a press finds none saved (NS-369).
 export function refreshLink(error: unknown): { href: string; text: string } | null {
   return error === "no_domain"
     ? { href: DOMAINS_HREF, text: "Add the company's web address" }
