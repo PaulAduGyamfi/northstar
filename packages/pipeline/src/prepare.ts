@@ -22,6 +22,7 @@ import {
   byHandUrlOf,
   type CandidateId,
   type ContactDetails,
+  classifyQuestion,
   coverLetterFileName,
   extraFileName,
   generateMailTag,
@@ -39,6 +40,7 @@ import {
   type BankEntry,
   type DraftableQuestion,
   draftableQuestions,
+  type Unanswered,
 } from "./assemble.js";
 import { type ConfirmPort, confirmedFor, worthConfirming } from "./confirm.js";
 import { filePackage } from "./file.js";
@@ -391,14 +393,55 @@ export async function draftableForApplication(
   db: Db,
   input: { candidateId: CandidateId; applicationId: string },
 ): Promise<DraftableQuestion[]> {
+  const stopped = await storedStop(db, input);
+  return stopped === null ? [] : draftableQuestions(stopped.assembly, stopped.unanswered);
+}
+
+// Why a required factual question has no answer: no answer for it is stored, none for the
+// country, skill or company it names, or the stored one doesn't fit its form.
+export type MissingSettingReason = "no_setting" | "no_qualifier" | "form_mismatch";
+const SETTING_REASONS = new Set<string>(["no_setting", "no_qualifier", "form_mismatch"]);
+
+// Which "Answers for application forms" answers one queued application's package waits on (#794):
+// each factual setting's catalog key once, with why, read-only like draftableForApplication.
+// Never a label, value or qualifier: the key is Northstar's own word, and the page names it in its
+// own words. Empty when the package would build or can't be built for another reason.
+export async function missingSettingsForApplication(
+  db: Db,
+  input: { candidateId: CandidateId; applicationId: string },
+): Promise<{ field: string; reason: MissingSettingReason }[]> {
+  const stopped = await storedStop(db, input);
+  if (stopped === null) return [];
+  const labels = new Map(stopped.assembly.questions.map((q) => [q.fieldName, q.label]));
+  const out = new Map<string, MissingSettingReason>();
+  for (const u of stopped.unanswered) {
+    if (!SETTING_REASONS.has(u.reason)) continue;
+    const label = labels.get(u.fieldName);
+    if (label === undefined) continue;
+    // The same classifier answerFactual used to give this reason.
+    const field = classifyQuestion(label).factualField;
+    if (field === null || out.has(field)) continue;
+    out.set(field, u.reason as MissingSettingReason);
+  }
+  return [...out].map(([field, reason]) => ({ field, reason }));
+}
+
+// The assembly a queued application's package stops at, from storage: the same inputs and
+// assembly as preparePackage, with no tag assigned, event recorded or status moved. Null when the
+// package would build, or can't be built for another reason (no form, contact, resume file or
+// source). Labels stay in this process.
+async function storedStop(
+  db: Db,
+  input: { candidateId: CandidateId; applicationId: string },
+): Promise<{ assembly: AssemblyInput; unanswered: Unanswered[] } | null> {
   const inputs = await readPackageInputs(db, input.candidateId, input.applicationId);
-  if (inputs?.application.status !== "queued") return [];
+  if (inputs?.application.status !== "queued") return null;
   // The same rule the queue asks (NS-380, `preparableKind`), so they never disagree.
   const source = greenhouseSourceOf(inputs.sources);
   const form = inputs.form?.ats === "greenhouse" ? inputs.form : null;
   const contact = inputs.contact;
   const pdf = inputs.resume?.pdfSha256 ?? null;
-  if (!source?.postingId || !form || !contact || !pdf) return [];
+  if (!source?.postingId || !form || !contact || !pdf) return null;
   const fields = formQuestions(form.questions);
   const assembly: AssemblyInput = {
     packageId: PLACEHOLDER_ID,
@@ -419,8 +462,8 @@ export async function draftableForApplication(
     formSeenBefore: inputs.formSeenBefore,
   };
   const assembled = assemblePackage(assembly);
-  if (assembled.ok || assembled.error.kind !== "NeedsHuman") return [];
-  return draftableQuestions(assembly, assembled.error.unanswered);
+  if (assembled.ok || assembled.error.kind !== "NeedsHuman") return null;
+  return { assembly, unanswered: assembled.error.unanswered };
 }
 
 // Paul's contact details with the application's own tag on his address.

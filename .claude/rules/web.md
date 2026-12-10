@@ -339,6 +339,10 @@ are CSS variables in `apps/web/app/globals.css`.
   employer's label), and an answer is saved only through `POST /applications/answer`, which files
   it for Paul's OK in To approve. The page says so; nothing is saved for later forms until he
   approves it. The application page links to it from "answer N questions" (`needsLinks`).
+  Since #794's choice-exit follow-up the same read's `settings` (setting keys and why, never a
+  label or value) lists "Answers to add in Settings" on the application page through
+  `missingAnswerRows` (`src/answers.ts`): each in the Settings page's own question words, linked to
+  `/settings/answers#answer-<field>-question`; an unknown key or reason is left out.
 - The run inspector (NS-154) fetches a feed line's run (`GET /feed/run`) only when Paul asks, and
   shows it as plain text through `src/run.ts` (`callLine`, `totalsLine`).
 - Pipeline filters (NS-207) live in the URL (`parseFilters`, `filterQuery` in `src/pipeline.ts`)

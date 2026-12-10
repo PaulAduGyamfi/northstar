@@ -45,6 +45,8 @@ export const NEEDS_CODES = [
   "missing_slot",
   "unsafe_company",
   "not_a_choice",
+  // #794: a required list or radio group nothing stored answers.
+  "no_choice_answer",
   // NS-339: the general form filler's stops (NS-316 slices 8a and 8b), so the page can word them.
   "unmapped_required",
   "invalid_package",

@@ -21,6 +21,8 @@ export const NO_FIX_QUESTION_REASONS = [
   "not_a_choice",
   "missing_slot",
   "unsafe_company",
+  // A required list or radio group nothing stored answers (#794): no typed answer fills one.
+  "no_choice_answer",
 ] as const;
 
 // Whether a package stop's reasons let Paul say he applied himself: a by-hand site's stop, or a

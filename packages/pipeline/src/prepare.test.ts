@@ -37,6 +37,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type CoverLetterDrafterPorts, draftLetterForApplication } from "./cover-letter.js";
 import {
   draftableForApplication,
+  missingSettingsForApplication,
   packageIdFor,
   preparePackage,
   resumeFileName,
@@ -722,6 +723,33 @@ describe("preparePackage", () => {
       [["question_2", "why-this-company"]],
       0,
     ]);
+  });
+
+  it("names each missing factual answer once by its key, read-only (#794)", async () => {
+    const relocate = (fieldName: string): JobFormQuestion => ({
+      fieldName,
+      label: "Are you willing to relocate?",
+      required: true,
+      kind: "select",
+      choices: [
+        { label: "Yes", value: "1" },
+        { label: "No", value: "0" },
+      ],
+      group: 3,
+    });
+    await complete([...STANDARD, SPONSORSHIP, relocate("question_2"), relocate("question_3")]);
+    const before = (await readEventsAfter(db, candidateId, 0n, 500)).length;
+    const found = await missingSettingsForApplication(db, { candidateId, applicationId });
+    const after = (await readEventsAfter(db, candidateId, 0n, 500)).length;
+    expect([found, after - before]).toEqual([
+      [{ field: "willing_to_relocate", reason: "no_setting" }],
+      0,
+    ]);
+  });
+
+  it("names no missing answer when the package would build", async () => {
+    await complete();
+    expect(await missingSettingsForApplication(db, { candidateId, applicationId })).toEqual([]);
   });
 
   it("tells the drafter which questions it may draft, keeping the result as it was", async () => {

@@ -37,14 +37,21 @@ let cookie: string;
 let questions: WaitingQuestion[];
 let waiting: Set<string>;
 let filed: unknown[];
+let missing: { field: string; reason: "no_setting" | "no_qualifier" | "form_mismatch" }[];
 
 beforeEach(async () => {
   questions = [WHY, UNKNOWN_KIND];
   waiting = new Set();
   filed = [];
+  missing = [];
   const ports: TypedAnswerPorts = {
     questions: async (id) => (id === APP ? questions : []),
     waiting: async () => waiting,
+    settings: async (id) => {
+      if (id !== APP) return [];
+      if (missing.some((m) => m.field === "boom")) throw new Error("ReadFailed");
+      return missing;
+    },
     company: async () => "Example Corp",
     file: async (input) => {
       filed.push(input);
@@ -99,6 +106,23 @@ describe("typed answers (NS-341)", () => {
         },
       ],
     });
+  });
+
+  it("names the factual answers the form waits on, by key and why (#794)", async () => {
+    missing = [
+      { field: "willing_to_relocate", reason: "no_setting" },
+      { field: "work_authorization", reason: "no_qualifier" },
+    ];
+    expect(JSON.parse((await get()).body).settings).toEqual([
+      { field: "willing_to_relocate", reason: "no_setting" },
+      { field: "work_authorization", reason: "no_qualifier" },
+    ]);
+  });
+
+  it("answers 503 when the missing answers can't be read, never an empty list", async () => {
+    missing = [{ field: "boom", reason: "no_setting" }];
+    const res = await get();
+    expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
   });
 
   it("files Paul's trimmed answer with the question read on the server", async () => {
