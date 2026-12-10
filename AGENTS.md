@@ -2908,7 +2908,8 @@ Exists now:
     such as a wrong key) `LlmRefused`. And the interviews pass keeps detection's report
     (`interviewStops`): its stop is a `detect` step (`interviews_detect_stopped`), detection now
     naming a refused Calendar read (`read_refused`) and an unreadable applications list
-    (`candidates`) apart; Calendar not answering (`read`) is an outage the `calendar` breaker shows.
+    (`candidates`) apart; Calendar not answering (`read`) is an outage the `calendar` breaker shows,
+    and a read held back on purpose (`held_back`) makes no letter, as an inbox step's `HeldBack`.
   - `loadWorkerConfig` reads `googleReads`: the reads client (`loadGoogleReadsClient`, now in
     `packages/domain`, shared with the API) and `VAULT_MASTER_KEY_FILE`.
   - `ensureLoops` starts interviews while both are set, and the inbox only with a Claude key too

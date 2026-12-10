@@ -2,7 +2,7 @@ import type { ClassificationResult, UnclassifiedMail } from "@northstar/db";
 import {
   type FullMessage,
   GmailError,
-  isGoogleRefusal,
+  gmailStopName,
   type MailPollReport,
   OAuthError,
   type TriageResult,
@@ -190,9 +190,8 @@ export const errorName = (e: unknown) => (e instanceof Error ? e.name : "Error")
 // breaker, so naming them like an outage would leave Status with no reason and no letter. They
 // get their own names, which the worker letters; anything else keeps its class name.
 export function stopName(e: unknown): string {
-  if (e instanceof GmailError && e.status === 403 && isGoogleRefusal(e)) return "GmailRefused";
   if (e instanceof LlmTransportError && !e.retryable) return "LlmRefused";
-  return errorName(e);
+  return gmailStopName(e);
 }
 
 export async function runInbox(deps: InboxRunDeps): Promise<InboxRunReport> {

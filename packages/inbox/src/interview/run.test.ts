@@ -1,3 +1,4 @@
+import { HeldBack } from "@northstar/llm";
 import { describe, expect, it } from "vitest";
 import { CalendarAccess } from "../calendar/access.js";
 import { createCalendarClient } from "../calendar/client.js";
@@ -225,6 +226,19 @@ describe("runInterviewDetection", () => {
       stopped.push(report.stoppedBy);
     }
     expect(stopped).toEqual(["read_refused", "read"]);
+  });
+
+  it("says a read held back on purpose was held back, not that Calendar failed", async () => {
+    const run = fakeRun({});
+    const report = await runInterviewDetection({
+      ...run.deps,
+      calendar: {
+        listEvents: async () => {
+          throw new HeldBack("kill_switch", "google_reads");
+        },
+      },
+    });
+    expect([run.stored, report.stoppedBy]).toEqual([[], "held_back"]);
   });
 
   it("stops as candidates when the applications can't be read, storing nothing", async () => {

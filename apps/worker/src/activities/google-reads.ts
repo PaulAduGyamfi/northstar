@@ -55,13 +55,18 @@ export function inboxStops(
   return stops;
 }
 // Where interview detection stopped (`runInterviewsWith`'s report), as a `detect` step: Calendar
-// not answering is an outage; Google refusing the read, the applications or a store failing are
+// not answering is an outage, a read held back on purpose is held back; Google refusing the read, the applications or a store failing are
 // each a letter. Its fixed code only.
 export function interviewStops(report: { stoppedBy: string | null }): InboxStop[] {
   if (report.stoppedBy === null) return [];
-  return [
-    { step: "detect", by: report.stoppedBy === "read" ? "CalendarUnavailable" : report.stoppedBy },
-  ];
+  const by =
+    report.stoppedBy === "read"
+      ? "CalendarUnavailable"
+      : // Held back on purpose, as an inbox step's `HeldBack` is: never a letter or trouble.
+        report.stoppedBy === "held_back"
+        ? "HeldBack"
+        : report.stoppedBy;
+  return [{ step: "detect", by }];
 }
 export const GOOGLE_READS_WHAT: readonly GoogleReadsWhat[] = ["inbox", "interviews"];
 

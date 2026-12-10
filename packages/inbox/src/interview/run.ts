@@ -81,10 +81,11 @@ export type DetectionRunReport = {
   // also gets a dead letter, so none passes silently.
   skipped: number;
   // Where a failure stopped the run, or null when it finished. In the report and span only.
-  // `read`: Calendar didn't answer (the `calendar` breaker shows it); `read_refused`: Google
-  // refused the read itself (the API turned off, a missing permission: no breaker counts it);
+  // `read`: Calendar didn't answer (the `calendar` breaker shows it); `held_back`: the read was
+  // held back on purpose; `read_refused`: Google refused the read itself (a 400, 403 or 404: the
+  // API turned off, a missing permission; no breaker counts it);
   // `candidates`: the open applications couldn't be read (robustness pass 2026-12-10, #794).
-  stoppedBy: null | "read" | "read_refused" | "candidates" | "record" | "dead_letter";
+  stoppedBy: null | "read" | "held_back" | "read_refused" | "candidates" | "record" | "dead_letter";
 };
 
 // A short, stable stand-in for an event id in a dead-letter key: the key pattern is lowercase
@@ -136,9 +137,16 @@ async function detect(deps: DetectionRunDeps, report: DetectionRunReport): Promi
       timeMax: new Date(now.getTime() + DETECTION_WINDOW_DAYS * DAY_MS),
     });
   } catch (e) {
-    // A failed read stores nothing; the next run reads the same window again. Google refusing it
-    // is named apart: it won't pass on its own, and no breaker shows it.
-    report.stoppedBy = isGoogleRefusal(e) ? "read_refused" : "read";
+    // A failed read stores nothing; the next run reads the same window again.
+    // A read held back on purpose (reads paused, the `calendar` breaker open) is `held_back`: no
+    // trouble to report. Google refusing it (a 400, 403 or 404) won't pass on its own, and no
+    // breaker shows it.
+    report.stoppedBy =
+      e instanceof Error && e.name === "HeldBack"
+        ? "held_back"
+        : isGoogleRefusal(e)
+          ? "read_refused"
+          : "read";
     return;
   }
   try {

@@ -1,5 +1,5 @@
 import { SpanStatusCode, trace } from "@opentelemetry/api";
-import type { GmailClient } from "../gmail.js";
+import { type GmailClient, gmailStopName } from "../gmail.js";
 import { isJobMail } from "../prefilter.js";
 import { type LinkStepDeps, linkNewMessage } from "./step.js";
 import { tagFromDeliveredTo } from "./tag.js";
@@ -155,7 +155,8 @@ async function poll(
       const at = new Date(Math.min(headers.receivedAt.getTime(), startedAt.getTime()));
       if (at > report.nextSince) report.nextSince = at;
     } catch (e) {
-      report.stoppedBy = e instanceof Error ? e.name : "Error";
+      // Gmail refusing the account is named apart, so the caller doesn't take it for an outage.
+      report.stoppedBy = gmailStopName(e);
       report.stoppedAt = id;
       break;
     }

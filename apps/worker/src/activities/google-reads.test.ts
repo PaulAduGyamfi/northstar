@@ -378,11 +378,13 @@ describe("refusals and interview detection's stops", () => {
       interviewStops({ stoppedBy: "read" }),
       interviewStops({ stoppedBy: "read_refused" }),
       interviewStops({ stoppedBy: "record" }),
+      interviewStops({ stoppedBy: "held_back" }),
     ]).toEqual([
       [],
       [{ step: "detect", by: "CalendarUnavailable" }],
       [{ step: "detect", by: "read_refused" }],
       [{ step: "detect", by: "record" }],
+      [{ step: "detect", by: "HeldBack" }],
     ]);
   });
 
@@ -419,6 +421,18 @@ describe("refusals and interview detection's stops", () => {
       what: "interviews",
     });
     expect([r, letters]).toEqual([{ ran: true, stopped: ["detect"] }, []]);
+  });
+
+  it("makes no letter for an interview read held back on purpose, and reads it as held back", async () => {
+    const { p, letters } = ports({
+      now: () => NOW,
+      run: async () => interviewStops({ stoppedBy: "held_back" }),
+    });
+    const r = await createGoogleReadsActivities(p).readGoogle({
+      candidateId: CANDIDATE,
+      what: "interviews",
+    });
+    expect([r, letters]).toEqual([{ ran: true, heldBack: ["detect"] }, []]);
   });
 
   it("names an interview stop's letter by the kind and step", () => {
