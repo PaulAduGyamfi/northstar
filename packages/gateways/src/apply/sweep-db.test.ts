@@ -5,6 +5,7 @@ import {
   type Db,
   decideApprovals,
   recordNeedsHuman,
+  recordSubmitted,
   requestApproval,
   schema,
   transitionApplication,
@@ -278,5 +279,112 @@ describe("sweepStaleClaims repairing a half-closed claim (NS-177)", () => {
         applyMoveKey(applicationId, id, "submitting"),
       ].sort(),
     );
+  });
+});
+
+// A run recorded its ending (proof, or a stop after the browser opened), then crashed before
+// moving the application out of submitting (NS-376).
+async function halfEnded(ending: "submitted" | "captcha"): Promise<string> {
+  const id = await deadRunClaim();
+  const moved = await transitionApplication(db, {
+    candidateId,
+    applicationId: ApplicationId.parse(applicationId),
+    from: "awaiting_approval",
+    to: "submitting",
+    actor: "agent:apply",
+    reason: "",
+    inputsSummary: "",
+    links: [],
+    idempotencyKey: applyMoveKey(applicationId, id, "submitting"),
+  });
+  if (!moved.ok) throw new Error(moved.error.kind);
+  const recorded =
+    ending === "submitted"
+      ? await recordSubmitted(db, candidateId, id, {
+          confirmationHtml: "<html><body>Thank you for applying.</body></html>",
+          screenshotPng: new Uint8Array([137, 80, 78, 71]),
+          fieldValues: { first_name: "Ada" },
+          resumeSha256: "a".repeat(64),
+        })
+      : await recordNeedsHuman(db, candidateId, id, "captcha");
+  if (!recorded.ok) throw new Error(recorded.error.kind);
+  return id;
+}
+
+async function moveEvents(): Promise<{ type: string; key: string | null; via: unknown }[]> {
+  const rows = await db
+    .select({
+      type: schema.domainEvent.type,
+      key: schema.domainEvent.idempotencyKey,
+      payload: schema.domainEvent.payload,
+      position: schema.domainEvent.position,
+    })
+    .from(schema.domainEvent);
+  return rows
+    .filter((r) => r.type.startsWith("application."))
+    .sort((a, b) => Number(a.position) - Number(b.position))
+    .map((r) => ({
+      type: r.type,
+      key: r.key,
+      via: (r.payload as { submittedVia?: unknown }).submittedVia ?? null,
+    }));
+}
+
+describe("sweepStaleClaims finishing a run that crashed after its ending (NS-376)", () => {
+  it("moves a submitted claim's application to submitted with Paul's approval as how it went out", async () => {
+    const id = await halfEnded("submitted");
+    const closed = await sweepStaleClaims(dbSweepPorts(db), candidateId);
+    expect([closed, await applicationStatus(), (await moveEvents()).at(-1)]).toEqual([
+      [id],
+      "submitted",
+      {
+        type: "application.submitted",
+        key: applyMoveKey(applicationId, id, "submitted"),
+        via: "approved",
+      },
+    ]);
+  });
+
+  it("moves a stop after the browser opened to needs_human", async () => {
+    const id = await halfEnded("captcha");
+    const closed = await sweepStaleClaims(dbSweepPorts(db), candidateId);
+    expect([closed, await applicationStatus()]).toEqual([[id], "needs_human"]);
+  });
+
+  it("finishing twice writes the move's event once", async () => {
+    await halfEnded("submitted");
+    await sweepStaleClaims(dbSweepPorts(db), candidateId);
+    const once = await eventTypes();
+    const second = await sweepStaleClaims(dbSweepPorts(db), candidateId);
+    expect([
+      second,
+      once.filter((t) => t === "application.submitted").length,
+      await eventTypes(),
+    ]).toEqual([[], 1, once]);
+  });
+
+  it("leaves an application that moved on before the sweep alone", async () => {
+    await halfEnded("captcha");
+    // Something else moved it on meanwhile: the run's move to needs_human never happened.
+    const other = await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from: "submitting",
+      to: "submitted",
+      actor: "user",
+      reason: "",
+      inputsSummary: "",
+      links: [],
+      idempotencyKey: "test:moved-on",
+      submittedVia: "approved",
+    });
+    if (!other.ok) throw new Error(other.error.kind);
+    const before = await eventTypes();
+    const closed = await sweepStaleClaims(dbSweepPorts(db), candidateId);
+    expect([closed, await applicationStatus(), await eventTypes()]).toEqual([
+      [],
+      "submitted",
+      before,
+    ]);
   });
 });

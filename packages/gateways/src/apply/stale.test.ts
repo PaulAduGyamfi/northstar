@@ -27,6 +27,7 @@ describe("sweepStaleClaims", () => {
     const ports: SweepPorts = {
       listStaleClaims: async () => [claim("sub-a", APP_A), claim("sub-b", APP_B)],
       listHalfClosedClaims: async () => [],
+      listHalfFinishedClaims: async () => [],
       recordNeedsHuman: async (_c, id) => {
         recorded.push(id);
         return ok(claim(id, id === "sub-a" ? APP_A : APP_B));
@@ -46,6 +47,7 @@ describe("sweepStaleClaims", () => {
     const ports: SweepPorts = {
       listStaleClaims: async () => [claim("sub-a", APP_A)],
       listHalfClosedClaims: async () => [{ ...claim("sub-a", APP_A), status: "needs_human" }],
+      listHalfFinishedClaims: async () => [],
       recordNeedsHuman: async (_c, id) => ok(claim(id, APP_A)),
       transitionApplication: async () => {
         if (failOnce) {

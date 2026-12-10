@@ -71,7 +71,10 @@ and never hand its `gmail.modify` token to code that reads mail.
   `needs_human` (`outcome_unknown`) and is never retried; `closeStaleClaim` (`stale.ts`) does
   that for both a repeated call and `sweepStaleClaims` (NS-143). The sweep also finishes the
   move of a claim the ledger closed but whose application never followed (NS-177,
-  `listHalfClosedClaims`), with the same keys. Status moves use the
+  `listHalfClosedClaims`), with the same keys, and the move of a run that recorded its ending
+  but crashed at `submitting` (NS-376, `listHalfFinishedClaims`). A proof write that throws falls
+  back through `keepProof` (cleaned of NULs, then without the screenshot); never drop the page
+  or typed values to save a write, and never record a submission it didn't confirm. Status moves use the
   `application:<id>:apply:<submissionId>:<to>` key namespace (`applyMoveKey`). Pacing limits
   are an `ApplyLimits` from `loadApplyLimits`, given to `dbPorts`; never per call.
 

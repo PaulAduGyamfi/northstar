@@ -11,6 +11,7 @@ import {
   DEFAULT_DAILY_CAP,
   DEFAULT_MIN_GAP_MS,
   listHalfClosedClaims,
+  listHalfFinishedClaims,
   listStaleClaims,
   recordNeedsHuman,
   recordSubmitted,
@@ -376,6 +377,66 @@ describe("listStaleClaims", () => {
     await setClock(after(CLAIM_STALE_AFTER_MS));
     const other = CandidateId.parse(randomUUID());
     expect(await listStaleClaims(db, other)).toEqual([]);
+  });
+});
+
+describe("listHalfFinishedClaims (NS-376)", () => {
+  // A claim whose run moved its application to submitting before the browser opened.
+  // A second claim waits past the pacing gap and, while the first is live, uses another ATS.
+  async function submittingClaim(
+    overrides: Partial<ClaimInput> = {},
+  ): Promise<{ id: string; applicationId: string }> {
+    const input = await claimInput(overrides);
+    const id = await claimOk(input);
+    await db
+      .update(application)
+      .set({ status: "submitting" })
+      .where(eq(application.id, input.applicationId));
+    return { id, applicationId: input.applicationId };
+  }
+
+  it("lists a submitted claim whose application is still at submitting, as Paul's approval", async () => {
+    const { id } = await submittingClaim();
+    await recordSubmitted(db, candidateId, id, proof);
+    const half = await listHalfFinishedClaims(db, candidateId);
+    expect(
+      half.map((h) => [h.submission.submissionId, h.submission.status, h.submittedVia]),
+    ).toEqual([[id, "submitted", "approved"]]);
+  });
+
+  it("lists a stop after the browser opened whose application is still at submitting", async () => {
+    const { id } = await submittingClaim();
+    await recordNeedsHuman(db, candidateId, id, "captcha");
+    const half = await listHalfFinishedClaims(db, candidateId);
+    expect(half.map((h) => [h.submission.submissionId, h.submission.reason])).toEqual([
+      [id, "captcha"],
+    ]);
+  });
+
+  it("leaves out outcome_unknown and status_conflict, which other paths own", async () => {
+    const unknown = await submittingClaim();
+    await recordNeedsHuman(db, candidateId, unknown.id, "outcome_unknown");
+    await setClock(after(10 * 60_000));
+    const conflict = await submittingClaim();
+    await recordNeedsHuman(db, candidateId, conflict.id, "status_conflict");
+    expect(await listHalfFinishedClaims(db, candidateId)).toEqual([]);
+  });
+
+  it("leaves out a claim still in progress and one whose application already moved", async () => {
+    await submittingClaim();
+    const moved = await submittingClaim({ ats: "lever" });
+    await recordSubmitted(db, candidateId, moved.id, proof);
+    await db
+      .update(application)
+      .set({ status: "submitted" })
+      .where(eq(application.id, moved.applicationId));
+    expect(await listHalfFinishedClaims(db, candidateId)).toEqual([]);
+  });
+
+  it("lists only the given candidate's claims", async () => {
+    const { id } = await submittingClaim();
+    await recordSubmitted(db, candidateId, id, proof);
+    expect(await listHalfFinishedClaims(db, CandidateId.parse(randomUUID()))).toEqual([]);
   });
 });
 

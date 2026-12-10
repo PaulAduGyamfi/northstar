@@ -7,6 +7,7 @@ import {
   isPostingClosed,
   isSubsystemOn,
   listHalfClosedClaims,
+  listHalfFinishedClaims,
   listStaleClaims,
   openAccountSecret,
   openSealedSecret,
@@ -128,12 +129,13 @@ export function dbPorts(
   };
 }
 
-// The sweep's ports on the real write paths: the ledger's stale and half-closed claim reads, its
-// needs_human write and transitionApplication.
+// The sweep's ports on the real write paths: the ledger's stale, half-closed and half-finished
+// claim reads, its needs_human write and transitionApplication.
 export function dbSweepPorts(db: Db): SweepPorts {
   return {
     listStaleClaims: (candidateId) => listStaleClaims(db, candidateId),
     listHalfClosedClaims: (candidateId) => listHalfClosedClaims(db, candidateId),
+    listHalfFinishedClaims: (candidateId) => listHalfFinishedClaims(db, candidateId),
     recordNeedsHuman: (c, s, r) => recordNeedsHuman(db, c, s, r),
     transitionApplication: (input) => transitionApplication(db, input),
   };

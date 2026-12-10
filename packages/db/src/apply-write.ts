@@ -11,7 +11,7 @@ import {
   SubmissionTrace,
 } from "@northstar/domain";
 import { isSpanContextValid, type Span, SpanStatusCode, trace } from "@opentelemetry/api";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { type ApplyLimits, checkApplyLimits, DEFAULT_APPLY_LIMITS } from "./apply-config.js";
 import {
   applySubmission,
@@ -19,6 +19,7 @@ import {
   submissionDiagnostic,
   submissionProof,
 } from "./apply-schema.js";
+import { approvalDecision } from "./approval-schema.js";
 import type { Db } from "./db.js";
 import { openHandoff } from "./handoff-write.js";
 import { application, candidate, domainEvent } from "./schema.js";
@@ -606,4 +607,54 @@ export async function listHalfClosedClaims(
     )
     .orderBy(applySubmission.startedAt);
   return rows.map((r) => toView(r.submission));
+}
+
+// Claims whose ledger ended but whose application is still at submitting (NS-376): the run
+// records its ending (submitted with proof, or a needs_human stop after the browser opened),
+// then moves the application in its own transaction, so a crash in between leaves it at
+// submitting for good. The sweep finishes those moves. A submitted claim carries how it went out
+// (INB-007), from its decision: a policy's is "auto", Paul's is "approved". Left out: a close as
+// outcome_unknown (listHalfClosedClaims has those) and status_conflict, which never moved the
+// application. Oldest first.
+export type HalfFinishedClaim = { submission: SubmissionView; submittedVia: "auto" | "approved" };
+
+export async function listHalfFinishedClaims(
+  db: Db,
+  candidateId: CandidateId,
+): Promise<HalfFinishedClaim[]> {
+  const rows = await db
+    .select({ submission: applySubmission, decidedBy: approvalDecision.decidedBy })
+    .from(applySubmission)
+    .innerJoin(
+      application,
+      and(
+        eq(application.id, applySubmission.applicationId),
+        eq(application.candidateId, applySubmission.candidateId),
+      ),
+    )
+    .innerJoin(
+      approvalDecision,
+      and(
+        eq(approvalDecision.id, applySubmission.decisionId),
+        eq(approvalDecision.candidateId, applySubmission.candidateId),
+      ),
+    )
+    .where(
+      and(
+        eq(applySubmission.candidateId, candidateId),
+        eq(application.status, "submitting"),
+        or(
+          eq(applySubmission.status, "submitted"),
+          and(
+            eq(applySubmission.status, "needs_human"),
+            notInArray(applySubmission.reason, ["outcome_unknown", "status_conflict"]),
+          ),
+        ),
+      ),
+    )
+    .orderBy(applySubmission.startedAt);
+  return rows.map((r) => ({
+    submission: toView(r.submission),
+    submittedVia: r.decidedBy === "policy" ? ("auto" as const) : ("approved" as const),
+  }));
 }
