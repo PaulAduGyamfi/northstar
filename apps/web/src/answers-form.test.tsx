@@ -36,4 +36,10 @@ describe("the answers page's one form (NS-314)", () => {
     expect(page).toContain('value="Springfield"');
     expect(page).toContain("<li>United States: Yes</li>");
   });
+
+  it("says under the location question to write a place the way job sites list it", () => {
+    expect(html()).toContain(
+      '<h3 id="answer-current_location-question">Where do you live now?</h3><p class="muted">Write it the way job sites list places, such as: Springfield, Ohio, United States.</p>',
+    );
+  });
 });
