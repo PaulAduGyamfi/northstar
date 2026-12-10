@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  discoverySeedFailureKey,
   failureKey,
   googleReadsFailureKey,
   googleReadsRefusedKey,
@@ -89,6 +90,16 @@ describe("prepPlanFailureKey (NS-355 slice 2)", () => {
     expect([key, /^prep_plan:[A-Za-z0-9-]+$/.test(key)]).toEqual([
       "prep_plan:0f1e2d3c-4b5a-4968-8776-655443322110",
       true,
+    ]);
+  });
+});
+
+describe("discoverySeedFailureKey (NS-382)", () => {
+  it("names one letter per daily pass, so a later failure in the same run is never dropped", () => {
+    const run = "0f1e2d3c-4b5a-4968-8776-655443322110";
+    expect([discoverySeedFailureKey(run, 0), discoverySeedFailureKey(run, 1)]).toEqual([
+      `discovery_seed:${run}:0`,
+      `discovery_seed:${run}:1`,
     ]);
   });
 });

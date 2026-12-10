@@ -25,6 +25,8 @@ describe("the workflow bundle", () => {
     expect(code).toContain("googleReadsWorkflow");
     // NS-355 slice 2: interview prep planning (ensureLoops starts it by this name).
     expect(code).toContain("prepPlanWorkflow");
+    // NS-382: the daily discovery (ensureLoops starts it by this name).
+    expect(code).toContain("discoverySeedWorkflow");
   }, 60_000);
 });
 

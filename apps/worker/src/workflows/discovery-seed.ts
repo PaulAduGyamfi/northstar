@@ -64,8 +64,11 @@ export async function discoverySeedWorkflow(input: DiscoverySeedInput): Promise<
       } catch (error) {
         // Stopping the workflow is not a failed pass.
         if (isCancellation(error)) throw error;
-        // Every attempt failed: a dead letter makes it visible, and tomorrow's pass tries again.
-        await recordDiscoverySeedFailure({ candidateId, key: discoverySeedFailureKey(runId) });
+        // Every attempt failed: one letter for this pass, and tomorrow's pass tries again.
+        await recordDiscoverySeedFailure({
+          candidateId,
+          key: discoverySeedFailureKey(runId, pass),
+        });
       }
     }
     await sleep(`${plan.minutes} minutes`);

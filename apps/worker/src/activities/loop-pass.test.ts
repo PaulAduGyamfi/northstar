@@ -34,6 +34,33 @@ describe("recordingLoopPasses (NS-351 slice 3)", () => {
     ]);
   });
 
+  it("records a discovery pass as ran, or off while its setting is off or discovery is paused", async () => {
+    const results: unknown[] = [
+      {
+        on: true,
+        status: "done",
+        found: 1,
+        checked: 1,
+        kept: 0,
+        added: 0,
+        failed: 0,
+        capped: false,
+      },
+      { on: false },
+      { on: true, status: "paused" },
+      { on: true, status: "no_titles" },
+    ];
+    const { wrapped, recorded } = harness({ seedFromIndex: async () => results.shift() });
+    const call = wrapped.seedFromIndex as (a: { candidateId: string }) => Promise<unknown>;
+    for (let i = 0; i < 4; i++) await call({ candidateId: ID });
+    expect(recorded).toEqual([
+      [ID, "discovery_seed", "ran"],
+      [ID, "discovery_seed", "off"],
+      [ID, "discovery_seed", "off"],
+      [ID, "discovery_seed", "ran"],
+    ]);
+  });
+
   it("returns the pass's own result unchanged", async () => {
     const { wrapped } = harness({ startPipelines: async () => ({ on: false }) });
     const call = wrapped.startPipelines as (a: { candidateId: string }) => Promise<unknown>;

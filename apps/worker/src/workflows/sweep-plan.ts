@@ -46,8 +46,10 @@ export const starterFailureKey = (runId: string): string => `pipeline_start:${ru
 // The board poll's dead-letter key for a failing pass (NS-294): one per run.
 export const boardPollFailureKey = (runId: string): string => `board_poll:${runId}`;
 
-// The daily discovery loop's dead-letter key for a failing pass (NS-382): one per run.
-export const discoverySeedFailureKey = (runId: string): string => `discovery_seed:${runId}`;
+// The daily discovery loop's dead-letter key for a failing pass (NS-382): one per pass. A run
+// lasts about 100 days, so a key per run would keep every failure after the first silent.
+export const discoverySeedFailureKey = (runId: string, pass: number): string =>
+  `discovery_seed:${runId}:${pass}`;
 
 // The prep planning loop's dead-letter key for a failing pass (NS-355 slice 2): one per run.
 export const prepPlanFailureKey = (runId: string): string => `prep_plan:${runId}`;

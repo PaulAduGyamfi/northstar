@@ -77,6 +77,30 @@ describe("seedFromIndex (NS-382)", () => {
     ]);
   });
 
+  it("reads nothing while another pass for the same candidate is still running", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((done) => {
+      release = done;
+    });
+    const calls: string[] = [];
+    const activities = createDiscoverySeedActivities({
+      isOn: async () => true,
+      seed: async () => {
+        calls.push("seed");
+        await gate;
+        return DONE;
+      },
+      beat: () => {},
+      recordLetter: async () =>
+        ok({ status: "recorded", deadLetterId: "00000000-0000-4000-8000-0000000000d1" }),
+    });
+    const first = activities.seedFromIndex({ candidateId: CANDIDATE });
+    const second = await activities.seedFromIndex({ candidateId: CANDIDATE });
+    release();
+    await first;
+    expect([second, calls]).toEqual([{ on: true, busy: true }, ["seed"]]);
+  });
+
   it("reads nothing at all while Paul's setting is off", async () => {
     const { activities, calls } = fakes({ on: false });
     expect([await activities.seedFromIndex({ candidateId: CANDIDATE }), calls]).toEqual([
