@@ -35,7 +35,8 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
 - The by-hand fill (NS-402, ADR-0048, amending ADR-0029/0030 for sites Paul applies to himself):
   `by-hand.ts`. The popup routes a pasted code by the active tab: a by-hand site's tab
   (`byHandSite`, a copy of `packages/domain`'s held equal by `by-hand-parity.test.ts` there:
-  change both together) goes to `POST /applications/by-hand-values`, any other to the handoff
+  change both together, and run that test with `--force` after changing the extension's copy,
+  as for the gateways one) goes to `POST /applications/by-hand-values`, any other to the handoff
   read. It fills only by exact label (after `fillByLabel`'s normalizing) on the answer's own site,
   in the main frame, after re-checking the host and (on Google) the careers path inside the page.
   It never fills a box already typed in, a password, a file, a hidden field, a checkbox or a

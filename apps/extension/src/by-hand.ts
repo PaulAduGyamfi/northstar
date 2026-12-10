@@ -46,9 +46,10 @@ export type LabelledValue = { label: string; value: string };
 // The contact fields' own labels, as forms commonly word them. Only an exact match (after the
 // in-page normalizing) fills one.
 const CONTACT_LABELS: Record<"first" | "last" | "full" | "email" | "phone", string[]> = {
-  first: ["First name", "Given name", "Legal first name", "First"],
-  last: ["Last name", "Family name", "Surname", "Legal last name", "Last"],
-  full: ["Full name", "Name", "Legal name"],
+  // Never a bare "Name", "First" or "Last": a referral or emergency contact field may say that.
+  first: ["First name", "Given name", "Legal first name"],
+  last: ["Last name", "Family name", "Surname", "Legal last name"],
+  full: ["Full name", "Legal name", "Your name", "Your full name"],
   email: ["Email", "Email address", "E-mail", "E-mail address"],
   phone: ["Phone", "Phone number", "Mobile", "Mobile number", "Mobile phone", "Telephone"],
 };
@@ -103,9 +104,11 @@ export type ByHandTarget = { host: string; pathPrefix: string };
 export function byHandTarget(tabUrl: string): ByHandTarget | null {
   if (byHandSite(tabUrl) === null) return null;
   const url = new URL(tabUrl);
+  // byHandSite reads a trailing dot away; the page reports the host as Chrome shows it.
   const host = url.hostname;
+  const bare = host.toLowerCase().replace(/\.+$/, "");
   const pathPrefix =
-    host === "careers.google.com" || host === "apply.deloitte.com"
+    bare === "careers.google.com" || bare === "apply.deloitte.com"
       ? ""
       : "/about/careers/applications";
   return { host, pathPrefix };

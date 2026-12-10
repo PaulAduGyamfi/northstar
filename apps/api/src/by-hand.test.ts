@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { ContactDetails } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -7,6 +8,7 @@ import {
   byHandAnswers,
   byHandEndpoints,
   createByHandGrants,
+  oneValuePerLabel,
   type Setting,
 } from "./by-hand.js";
 import type { ApiConfig } from "./config.js";
@@ -156,7 +158,7 @@ describe("POST /applications/by-hand-grant", () => {
 
   it("keeps only a hash of each grant", async () => {
     const grant = await issued();
-    expect(grants.keys().some((k) => k.includes(grant))).toBe(false);
+    expect(grants.keys()).toEqual([createHash("sha256").update(grant).digest("hex")]);
   });
 });
 
@@ -260,8 +262,14 @@ describe("byHandAnswers", () => {
         longText: null,
       },
     ];
-    const values = byHandAnswers("Acme", [], bank).map((l) => l.value);
-    expect(values.length > 0 && values.every((v) => v === "I admire Acme's work.")).toBe(true);
+    expect(byHandAnswers("Acme", [], bank)).toEqual([
+      { label: "Why do you want to work at Acme?", value: "I admire Acme's work." },
+      { label: "Why us?", value: "I admire Acme's work." },
+      { label: "Why Acme?", value: "I admire Acme's work." },
+      { label: "Why do you want to work here?", value: "I admire Acme's work." },
+      { label: "Why do you want to join Acme?", value: "I admire Acme's work." },
+      { label: "What interests you about Acme?", value: "I admire Acme's work." },
+    ]);
   });
 
   it("leaves out a banked answer needing a company when the name isn't a plain short one", () => {
@@ -269,6 +277,17 @@ describe("byHandAnswers", () => {
       { canonicalId: "why-this-company", shortText: "I admire {company}'s work.", longText: null },
     ];
     expect(byHandAnswers("Acme <script>", [], bank)).toEqual([]);
+  });
+
+  it("drops a label given two different values and keeps one given the same value twice", () => {
+    expect(
+      oneValuePerLabel([
+        { label: "Do you need sponsorship?", value: "No" },
+        { label: "do you need sponsorship? ", value: "Yes" },
+        { label: "Where are you based?", value: "Toronto" },
+        { label: "Where are you based?", value: "Toronto" },
+      ]),
+    ).toEqual([{ label: "Where are you based?", value: "Toronto" }]);
   });
 
   it("gives nothing when nothing is stored", () => {

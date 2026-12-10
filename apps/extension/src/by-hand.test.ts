@@ -212,6 +212,15 @@ describe("byHandTarget", () => {
   });
 });
 
+describe("byHandTarget with a trailing dot", () => {
+  it("keeps Deloitte's whole host, never Google's careers path", () => {
+    expect(byHandTarget("https://apply.deloitte.com./careers/1")).toEqual({
+      host: "apply.deloitte.com.",
+      pathPrefix: "",
+    });
+  });
+});
+
 describe("looksLikeValues", () => {
   it("refuses an answer whose site isn't a by-hand one", () => {
     expect(looksLikeValues({ applicationId: "x", site: "lever", contact: null, answers: [] })).toBe(

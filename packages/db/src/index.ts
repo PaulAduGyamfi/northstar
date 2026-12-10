@@ -164,6 +164,7 @@ export {
   type StoredSuggestion,
   saveResumeAudit,
 } from "./audit-write.js";
+// One board poll pass at a time per candidate (NS-356).
 export * as boardPollLeaseSchema from "./board-poll-lease-schema.js";
 export {
   POLL_LEASE_SECONDS,
@@ -183,7 +184,6 @@ export {
   readNewestBankAnswers,
   recordByHandPrefill,
 } from "./by-hand-write.js";
-// One board poll pass at a time per candidate (NS-356).
 export { soleCandidate } from "./candidate.js";
 export * as careerDnaSchema from "./career-dna-schema.js";
 // Career DNA report history (NS-130 slice 4, DNA-008).

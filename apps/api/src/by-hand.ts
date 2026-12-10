@@ -117,13 +117,10 @@ export function byHandAnswers(
   bank: readonly BankedAnswer[],
 ): LabelledValue[] {
   const safeCompany = company !== null && isSafeCompany(company) ? company : null;
-  const found = new Map<string, LabelledValue | null>();
+  const pairs: LabelledValue[] = [];
   const add = (label: string, value: string) => {
     if (label.length > MAX_LABEL || value.length === 0 || value.length > MAX_VALUE) return;
-    const key = label.trim().toLowerCase();
-    const seen = found.get(key);
-    if (seen === undefined) found.set(key, { label, value });
-    else if (seen !== null && seen.value !== value) found.set(key, null);
+    pairs.push({ label, value });
   };
   for (const q of CANONICAL_QUESTIONS) {
     const wordings = [q.text, ...q.examples];
@@ -156,7 +153,20 @@ export function byHandAnswers(
       if (label !== null) add(label, adapted.text);
     }
   }
-  return [...found.values()].filter((v): v is LabelledValue => v !== null).slice(0, MAX_ANSWERS);
+  return oneValuePerLabel(pairs).slice(0, MAX_ANSWERS);
+}
+
+// Each label once (case and outer spaces aside); a label given two different values is dropped,
+// since the extension fills only what is certain (ADR-0048).
+export function oneValuePerLabel(pairs: readonly LabelledValue[]): LabelledValue[] {
+  const found = new Map<string, LabelledValue | null>();
+  for (const { label, value } of pairs) {
+    const key = label.trim().toLowerCase();
+    const seen = found.get(key);
+    if (seen === undefined) found.set(key, { label, value });
+    else if (seen !== null && seen.value !== value) found.set(key, null);
+  }
+  return [...found.values()].filter((v): v is LabelledValue => v !== null);
 }
 
 const Grant = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
