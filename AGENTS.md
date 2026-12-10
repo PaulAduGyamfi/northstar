@@ -651,7 +651,10 @@ Exists now:
   it came from, and a rerun whose page is the same checks the stored rewording again and reuses it
   with no call (`reused`; `readLatest`), so a stuck application's daily rerun stores nothing new.
   Its `resume.tailored` carries `reworded: true` and its feed line ends ", reworded by Claude and
-  checked". So every reworded resume waits for Paul's own OK in To approve.
+  checked". So every reworded resume waits for Paul's own OK in To approve. Since #794's audit the
+  Gate holds that too: a package whose resume PDF is a reworded version of its job
+  (`resumeIsReworded`, `packages/db`: `rewordedFrom` on the stored version) is never rule-approved
+  (`reworded_resume`), even one reworded before Paul saved the rule.
   Since NS-145 also PDF and DOCX resumes from the same lines as the text render
   (`renderResumePdf` with pdf-lib, `renderResumeDocx` with docx; ADR-0020). `tailorToPages`
   keeps the most lines that fit the page budget, measured on the PDF (1 page by default), and
@@ -2857,7 +2860,12 @@ Exists now:
     back by its digits (`shownHolds`: digits equal in order, only `[0-9 +().-]` shown).
     "Preferred Full Name" takes the part's signature by its whole label only, empty when there is
     none. A section is read again after a fill and re-planned while its fields change (the country
-    shows the state box), at most `MAX_SECTION_PASSES` (3). Items Paul saved on the site from an
+    shows the state box), at most `MAX_SECTION_PASSES` (3). Since the first-run pass (2026-12-10)
+    a list that shows no exact row for the shorter text gets the whole value typed once more, a
+    list that shows no row at all is opened once with its own toggle button (`oracleRowsShown`),
+    and the toggle and the Yes/No labels are pressed in the page (`tapInPage`), so the cookie
+    banner can't take the press; the runbook's Oracle section lists what a first real run may
+    still hit (the code email's sender, the resume, Education, kept answers). Items Paul saved on the site from an
     earlier application pass untouched (his "yes" of 2026-12-10), while an optional answer the site
     kept that he never approved still stops the run.
     `apps/worker/src/oracle-e2e.test.ts` drives an approved package that way in a real

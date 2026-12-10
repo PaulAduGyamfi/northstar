@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { type CandidateId, packageSha256, packageSubject, parsePackage } from "@northstar/domain";
+import {
+  type CandidateId,
+  packageSha256,
+  packageSubject,
+  parsePackage,
+  REWORDED_RESUME_KEY,
+} from "@northstar/domain";
 import { applySubmission } from "../apply-schema.js";
 import { decideApprovals, requestApproval } from "../approval-write.js";
 import { setContact } from "../contact-write.js";
@@ -66,7 +72,8 @@ export type PackageFixture = {
 export async function packageFixture(
   db: Db,
   candidateId: CandidateId,
-  options: { fit?: number; now?: Date } = {},
+  // `reworded`: the tailored version is one Claude reworded (NS-187), as tailor/run.ts stamps it.
+  options: { fit?: number; now?: Date; reworded?: boolean } = {},
 ): Promise<PackageFixture> {
   const now = options.now ?? new Date();
   const [co] = await db.insert(company).values({ candidateId, name: "Example Corp" }).returning();
@@ -120,7 +127,7 @@ export async function packageFixture(
     candidateId,
     jobId,
     profileSourceId: sourceId,
-    resume: {},
+    resume: options.reworded === true ? { [REWORDED_RESUME_KEY]: "c".repeat(64) } : {},
     validation: { ok: true },
     score: {},
     droppedSkills: [],

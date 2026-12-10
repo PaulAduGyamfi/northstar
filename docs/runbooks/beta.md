@@ -357,6 +357,38 @@ in Settings.
 - After Submit it shows under **Finish it yourself** for you to check it went through, until a
   real confirmation page is recorded.
 
+**Oracle: what to watch on your first real run.** These are what a live Oracle site may do that
+the recorded pages and tests don't show. Each one stops the run safely and keeps what the
+browser saw (**What the browser saw** on the application's page); none sends anything twice.
+
+- **The code email.** Northstar waits only for mail from the company web addresses you saved, or
+  an address under one, such as mail.<company>.com (your example came from one of those). Save the
+  company's address before you approve. If another company's code comes from somewhere else,
+  Northstar never sees it and the run stops for you: tell an agent who sent it.
+- **Your resume and other files.** Northstar doesn't upload files on Oracle sites yet, and the
+  card in To approve says so. If the site kept a resume from an earlier application, that one
+  goes, not the one tailored for this job. If none is kept and the site asks for one, or for a
+  cover letter, the run stops on the first page.
+- **Education.** If you never applied on this site, it asks you to add your education first.
+  That form isn't recorded, so the run stops on that page.
+- **Answers the site kept, and your title.** Gender, race, veteran status or a title it kept from
+  before, which you never approved here, make the run stop before Submit. Clear them on the site,
+  or apply there yourself. Northstar never picks a title (Mr., Ms. and the like), so a site that
+  requires one stops on the first page.
+- **Address Line 1.** Its suggestions come from Oracle's map service. Northstar types the line
+  and leaves them alone; if the list stays open over the next boxes, the run may stop there.
+- **Your state and phone.** The state list shows the short code, such as "NY". Save your state
+  that way. Check the phone box doesn't show the country code twice ("+1 +1 …"). If the country
+  code box shows only "+1" after the pick, the run stops on the first page.
+- **A list that loads slowly.** Northstar waits about 5 seconds for a list's rows, types the
+  whole value once more for a list that answers only a whole value (such as ZIP codes), and
+  opens a list with its own arrow button when typing doesn't. A slower site stops the run.
+- **A stop part way.** Each section saves on the site when Northstar presses Next, so a stop
+  leaves a draft there that your next visit picks up. Northstar won't send that application again
+  by itself: finish it on the site (it emails you a new code), then choose **I submitted it**.
+- **Another kind of Oracle link.** Only links shaped `<company>.fa.<region>.oraclecloud.com`
+  are read as Oracle. Others go to the general filler, which stops for you.
+
 **Same job twice.** With **Spot the same job posted twice** on, **How alike two jobs must be**
 chosen (both in **What Northstar does for you**) and an OpenAI key in the settings file, Jobs
 shows **These look like the same job** for pairs that read alike. Choose
