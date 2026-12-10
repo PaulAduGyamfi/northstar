@@ -15,7 +15,12 @@ import { readQueueNames } from "./queue-names-read.js";
 import { fileReplyDraft } from "./reply-write.js";
 import { job } from "./schema.js";
 import { packageFixture } from "./test/package-fixture.js";
-import { createTestDb, seedApplication, setGateClock } from "./test/pglite.js";
+import {
+  createTestDb,
+  pauseBuiltInKindRules,
+  seedApplication,
+  setGateClock,
+} from "./test/pglite.js";
 
 // Who each waiting request is for (NS-296 slice 2b) on PGlite: every kind filed through its own
 // write path. Synthetic companies, mail and invented ids only.
@@ -31,6 +36,7 @@ beforeEach(async () => {
   ({ db, close } = await createTestDb());
   const seeded = await seedApplication(db, "submitted");
   candidateId = CandidateId.parse(seeded.candidateId);
+  await pauseBuiltInKindRules(db, candidateId);
   applicationId = seeded.applicationId;
   jobId = seeded.jobId;
   await setGateClock(db, new Date("2026-11-28T06:00:00.000Z"));
@@ -194,6 +200,7 @@ describe("readQueueNames (NS-296 slice 2b)", () => {
     const byStep = await filedReply("step");
     const byPaul = await filedReply("paul");
     const other = CandidateId.parse((await seedApplication(db, "submitted")).candidateId);
+    await pauseBuiltInKindRules(db, other);
     expect((await readQueueNames(db, other, [byStep, byPaul])).size).toBe(0);
   });
 
@@ -230,6 +237,7 @@ describe("readQueueNames (NS-296 slice 2b)", () => {
   it("never names another candidate's request, and never queries a malformed id", async () => {
     const requestId = await filedAnswer();
     const other = CandidateId.parse((await seedApplication(db, "submitted")).candidateId);
+    await pauseBuiltInKindRules(db, other);
     expect([
       (await readQueueNames(db, other, [requestId])).size,
       (await readQueueNames(db, candidateId, ["not-a-uuid", "'; drop table job;--"])).size,

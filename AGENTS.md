@@ -2243,6 +2243,32 @@ Exists now:
     or Oracle part (`VerifiedApproval.ruleName`). A saved rule can't take this rule's name
     (`parsePolicySet`).
   - Its feed line is "Approved automatically: every answer came from your profile".
+  Since NS-408 (ADR-0051, Proposed; the same words of Paul's) prep plans, follow-up nudges and a
+  new kind, `recruiter_reply`, are approved by default too: each fixed-text kind has a built-in
+  rule with no policy set (`BUILT_IN_KIND_RULES`, `evaluateBuiltInKind`, `packages/domain`):
+  "Prep plans by default" (5 a day), "Follow-ups by default" (10) and "Recruiter replies by
+  default" (10).
+  - Paul's own rule of the kind is tried first, with his limit; once his limit is reached, the
+    built-in rule sends nothing more that day.
+  - Each kind pauses with its own switch (`agent:auto-prep-plan`, `agent:auto-follow-up`,
+    `agent:auto-recruiter-reply`; no row is on), which also stops his own rule (`kind_paused`).
+    Status offers the three from the start.
+  - `fileReplyDraft` finds a reply eligible as `recruiter_reply` only from storage: the message's
+    stored grade, Paul's newest regrade first, else the weighted grade, else the grade, A to D; the
+    body exactly that letter's fixed reply (`isRecruiterReplyBody`; `RECRUITER_REPLY_SENTENCES` and
+    `recruiterReplyKind` moved to `packages/domain`, re-exported by `packages/profile`); no cites,
+    follow-ups or Reply-To on another domain. Approving one only lets `funnel drafts` put it in
+    Gmail drafts; nothing is sent.
+  - A nudge and a recruiter reply count their daily limits apart (`policyApprovalsToday`'s rule
+    names).
+  - Migration 0156 lets the decision CHECK take those names with no set. Its deferred
+    `approval_policy_builtin_check` holds a fixed-text kind's policy decision to its request kind
+    and its unpaused switch, and `approval_policy_nudge_check` now takes a policy-approved reply
+    only in its rule's kind's fixed shape: a saved rule's kind from the stored set, a built-in
+    rule's from its name (`approval_policy_rule_kind`).
+  - Settings → "Send applications for me" shows each of the three on from its switch (`byDefault`
+    while Paul saved no rule of his own). Off pauses the switch and drops his rule; on saves his
+    limit as his rule and resumes the switch. "Replies to recruiters" is a new switch there.
 - Resilience (NS-126, ADR-0007): the circuit breaker state machine in `packages/domain`
   (`breaker.ts`: 5 failures open it, 60 s pause doubling to 15 min, one probe), stored per
   dependency in `packages/db` (`dependency_breaker`, `breaker-write.ts`: `acquireCall`,

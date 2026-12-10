@@ -36,8 +36,9 @@ only once Paul saved one:
    rule's limit is reached for the day, the built-in rule doesn't step in either.
 3. **A paused switch turns the kind off,** his own rule included. Settings → "Send applications for
    me" shows each kind on or off from the switch. Off pauses the switch and drops his rule for that
-   kind. On resumes the switch and saves his limit as his rule; an empty limit saves no rule, so
-   the built-in rule and its limit apply. Status lists the three switches too.
+   kind. On saves his limit as his rule (no limit, as before, when he picks none) and resumes the
+   switch. Until he saves one, the page shows the built-in rule's limit and says Northstar starts
+   out this way (`byDefault`). Status lists the three switches too.
 4. **The new kind, `recruiter_reply`.** `fileReplyDraft` finds an `email_reply` eligible as a
    recruiter reply only from storage, in its own transaction. All of these must hold:
    - the body is exactly `Hi,` or `Hi <Name>,`, then "Thank you for reaching out.", then the

@@ -18,7 +18,13 @@ import { decideInterview, recordInterviewDetection } from "./interview-write.js"
 import { recordMailLink } from "./mail-link-write.js";
 import { requestPrepPlanApproval } from "./prep-plan-write.js";
 import { fileReplyDraft } from "./reply-write.js";
-import { createTestDb, seedApplication, setGateClock, sqlState } from "./test/pglite.js";
+import {
+  createTestDb,
+  pauseBuiltInKindRules,
+  seedApplication,
+  setGateClock,
+  sqlState,
+} from "./test/pglite.js";
 
 // Paul's rules for prep plans, drafted answers and follow-up nudges (NS-352, ADR-0043) on PGlite:
 // each kind is approved by its rule only when the Gate found it eligible from storage. Synthetic
@@ -107,8 +113,11 @@ describe("prep plans", () => {
     expect(await byPolicy(await prepPlanRequest())).toBe(true);
   });
 
-  it("wait for Paul with no prep plan rule, even with the other rules set", async () => {
+  // Since NS-408 (ADR-0051) a prep plan with no rule of Paul's takes its built-in rule unless he
+  // paused it (builtin-kind-rules.test.ts); with it paused, his other rules still don't take it.
+  it("wait for Paul with no prep plan rule and its built-in rule paused, even with the other rules set", async () => {
     await rules([NUDGES]);
+    await pauseBuiltInKindRules(db, candidateId);
     expect(await byPolicy(await prepPlanRequest())).toBe(false);
   });
 });
@@ -304,10 +313,11 @@ describe("the decision trigger", () => {
 });
 
 describe("the database's nudge check (ADR-0043 item 4)", () => {
-  // The pattern the commit-time trigger holds a policy-approved reply to, read from the migration.
+  // The pattern the commit-time trigger holds a policy-approved reply to, read from the migration
+  // that last defined it (0156 since NS-408, which kept 0132's nudge pattern).
   function migrationPattern(): string {
     const text = readFileSync(
-      fileURLToPath(new URL("../migrations/0132_policy_kinds.sql", import.meta.url)),
+      fileURLToPath(new URL("../migrations/0156_builtin_kind_rules.sql", import.meta.url)),
       "utf8",
     );
     const found = /rd\.body ~ '((?:[^']|'')*)'/.exec(text);
