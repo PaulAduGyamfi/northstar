@@ -14,6 +14,7 @@ import {
   recordCallOutcome,
   recordDiagnostic,
   recordNeedsHuman,
+  recordSubmitPressed,
   recordSubmitted,
   requestOfDecision,
   storeAccountSecret,
@@ -78,6 +79,13 @@ export type ApplyPorts = {
   transitionApplication: (
     input: Parameters<typeof transitionApplication>[1],
   ) => ReturnType<typeof transitionApplication>;
+  // Records, right before the driver presses submit, that this claim pressed (NS-389): from then on
+  // it counts toward the daily cap and the gap. Required, so no binding can undercount; a failed
+  // write presses nothing.
+  recordSubmitPressed: (
+    candidateId: CandidateId,
+    submissionId: string,
+  ) => ReturnType<typeof recordSubmitPressed>;
   // Whether the application's job posting has closed (NS-218, SRC-010), asked right before the
   // claim so nothing goes to a dead posting.
   isPostingClosed: (candidateId: CandidateId, applicationId: string) => Promise<boolean>;
@@ -150,6 +158,7 @@ export function dbPorts(
       recordNeedsHuman(db, c, s, r, url, missing, stage),
     recordDiagnostic: (c, s, d) => recordDiagnostic(db, c, s, d),
     transitionApplication: (input) => transitionApplication(db, input),
+    recordSubmitPressed: (c, s) => recordSubmitPressed(db, c, s),
     isPostingClosed: (c, applicationId) => isPostingClosed(db, c, applicationId),
     isSubsystemOn: (c, subsystem) => isSubsystemOn(db, c, subsystem),
     acquireCall: (c, dependency) => acquireCall(db, { candidateId: c, dependency }),

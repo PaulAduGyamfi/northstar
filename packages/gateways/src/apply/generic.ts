@@ -32,6 +32,7 @@ import {
   NotApprovedError,
   OK,
   OPEN_TIMEOUT_MS,
+  pressRecorder,
   StepTimeout,
   SUBMIT_TIMEOUT_MS,
   stepReporter,
@@ -268,7 +269,14 @@ export async function submitGeneric(
     }
   }
 
-  const driven = await driveGeneric(driver, host, pkg, resume, stepReporter(ports.onStep));
+  const driven = await driveGeneric(
+    driver,
+    host,
+    pkg,
+    resume,
+    stepReporter(ports.onStep),
+    pressRecorder(ports, input.candidateId, id),
+  );
   if (driven.ats !== "unknown") await report(driven.ats);
   return handOff(driven.reason, "submitting", driven.diagnostic);
 }
@@ -288,6 +296,7 @@ async function driveGeneric(
   pkg: GenericApplicationPackage,
   resume: Uint8Array,
   step: (s: ApplyStep) => void,
+  press: () => Promise<void>,
 ): Promise<DrivenGeneric> {
   // The steps reached and how each ended (NS-358): fixed codes only, never a value or page text.
   const trace = traceRecorder();
@@ -342,6 +351,8 @@ async function driveGeneric(
     trace.end("done");
     step("submit");
     trace.start("submit");
+    // Recorded before the click and never cleared (NS-389): a crash mid-press still counts.
+    await press();
     const after = await within(SUBMIT_TIMEOUT_MS, driver.fillAndSubmit(fills, uploads));
     if (after.kind === "challenge") return await handoff(after.challenge, "challenge");
     // No confirmation recognizer yet: Paul checks what the page says.

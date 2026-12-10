@@ -3,7 +3,7 @@ import { ApplicationId, CandidateId } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadApplyLimits } from "./apply-config.js";
-import { applySubmission, submissionProof } from "./apply-schema.js";
+import { applySubmission, applySubmissionPress, submissionProof } from "./apply-schema.js";
 import {
   CLAIM_STALE_AFTER_MS,
   type ClaimInput,
@@ -14,6 +14,7 @@ import {
   listHalfFinishedClaims,
   listStaleClaims,
   recordNeedsHuman,
+  recordSubmitPressed,
   recordSubmitted,
 } from "./apply-write.js";
 import { approvalDecision } from "./approval-schema.js";
@@ -548,5 +549,114 @@ describe("listHalfClosedClaims (NS-177)", () => {
     const id = await claimOk(await claimInput());
     await recordNeedsHuman(db, candidateId, id, "outcome_unknown");
     expect(await listHalfClosedClaims(db, CandidateId.parse(randomUUID()))).toEqual([]);
+  });
+});
+
+describe("only submissions that pressed count toward pacing (NS-389)", () => {
+  const limits = loadApplyLimits({ APPLY_DAILY_CAP: "2" });
+
+  // One claim that ends as `reason`, pressed first or not; each a minute after NOW plus `minutes`.
+  async function ended(
+    minutes: number,
+    reason: Parameters<typeof recordNeedsHuman>[3],
+    pressed: boolean,
+  ): Promise<string> {
+    await setClock(after(minutes * 60_000));
+    const claimed = await claimSubmission(db, await claimInput(), limits);
+    if (!claimed.ok || !claimed.value.claimed) throw new Error("not claimed");
+    const id = claimed.value.submission.submissionId;
+    if (pressed) {
+      const press = await recordSubmitPressed(db, candidateId, id);
+      if (!press.ok) throw new Error(press.error.kind);
+    }
+    await recordNeedsHuman(db, candidateId, id, reason);
+    return id;
+  }
+
+  it("lets a stop before the press use neither a daily slot nor the gap", async () => {
+    await ended(0, "captcha", false);
+    await ended(1, "form_changed", false);
+    await ended(2, "unmapped_required", false);
+    // Seconds after the last stop, past two of them on a cap of two: neither holds it back.
+    await setClock(after(2 * 60_000 + 5_000));
+    const next = await claimSubmission(db, await claimInput(), limits);
+    expect(next.ok && next.value.claimed).toBe(true);
+  });
+
+  it("counts a submission that pressed toward the gap", async () => {
+    await ended(0, "no_confirmation", true);
+    await setClock(after(30_000));
+    const next = await claimSubmission(db, await claimInput(), limits);
+    expect(next).toEqual({ ok: false, error: { kind: "Paced", retryAt: after(90_000) } });
+  });
+
+  it("counts a crash after the press began, and a stale claim, toward the daily cap", async () => {
+    await ended(0, "driver_error", true);
+    await ended(10, "outcome_unknown", false);
+    await setClock(after(20 * 60_000));
+    const next = await claimSubmission(db, await claimInput(), limits);
+    expect(next).toEqual({
+      ok: false,
+      error: { kind: "DailyCapReached", retryAt: after(24 * 60 * 60_000) },
+    });
+  });
+
+  it("counts a claim still in progress on another ATS toward the daily cap: it may yet press", async () => {
+    await ended(0, "no_confirmation", true);
+    await setClock(after(10 * 60_000));
+    const open = await claimSubmission(db, await claimInput({ ats: "lever" }), limits);
+    expect(open.ok && open.value.claimed).toBe(true);
+    await setClock(after(20 * 60_000));
+    const next = await claimSubmission(db, await claimInput(), limits);
+    expect(next.ok ? next.value : next.error.kind).toBe("DailyCapReached");
+  });
+
+  it("still holds the cap at 25 pressed tries by default", async () => {
+    for (let i = 0; i < 25; i++) {
+      await setClock(after(i * 2 * 60_000));
+      const claimed = await claimSubmission(db, await claimInput());
+      if (!claimed.ok || !claimed.value.claimed) throw new Error(`not claimed at ${i}`);
+      const id = claimed.value.submission.submissionId;
+      await recordSubmitPressed(db, candidateId, id);
+      await recordNeedsHuman(db, candidateId, id, "no_confirmation");
+    }
+    await setClock(after(60 * 60_000));
+    const next = await claimSubmission(db, await claimInput());
+    expect(next.ok ? next.value : next.error.kind).toBe("DailyCapReached");
+  });
+
+  it("still refuses a second submission on an ATS while one is in progress, pressed or not", async () => {
+    await claimOk(await claimInput());
+    const second = await claimSubmission(db, await claimInput());
+    expect(second).toEqual({ ok: false, error: { kind: "AtsBusy" } });
+  });
+
+  it("records a press once, only on the candidate's own claim still in progress", async () => {
+    const id = await claimOk(await claimInput());
+    const first = await recordSubmitPressed(db, candidateId, id);
+    const again = await recordSubmitPressed(db, candidateId, id);
+    const other = await recordSubmitPressed(db, CandidateId.parse(randomUUID()), id);
+    await recordNeedsHuman(db, candidateId, id, "no_confirmation");
+    const ended = await recordSubmitPressed(db, candidateId, id);
+    expect([first, again, other, ended]).toEqual([
+      { ok: true, value: { replayed: false } },
+      { ok: true, value: { replayed: true } },
+      { ok: false, error: { kind: "NotFound" } },
+      { ok: false, error: { kind: "NotInProgress" } },
+    ]);
+  });
+
+  it("never lets a press be changed or removed", async () => {
+    const id = await claimOk(await claimInput());
+    await recordSubmitPressed(db, candidateId, id);
+    const update = db
+      .update(applySubmissionPress)
+      .set({ pressedAt: NOW })
+      .where(eq(applySubmissionPress.submissionId, id));
+    const remove = db.delete(applySubmissionPress).where(eq(applySubmissionPress.submissionId, id));
+    expect([await sqlState(update), await sqlState(remove)]).toEqual([
+      RESTRICT_VIOLATION,
+      RESTRICT_VIOLATION,
+    ]);
   });
 });

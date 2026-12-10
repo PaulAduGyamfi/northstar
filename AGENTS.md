@@ -1933,7 +1933,12 @@ Exists now:
   (ADR-0002). `submitApplication` checks the approval with the Gate at the moment it acts (no
   verified approval throws `NotApprovedError`), re-hashes the package and its files, claims the
   submission once in `packages/db` (`apply-write.ts`: idempotency key, requisition dedupe,
-  one in progress per ATS, 90 s gap, 25 a day), drives the form through a `FormDriver`, and
+  one in progress per ATS, 90 s gap, 25 a day; since NS-389 the gap and the cap count only a
+  claim that may press or did: in progress, a press row in append-only `apply_submission_press`
+  (migration 0143, written by `recordSubmitPressed` through the required `recordSubmitPressed`
+  port right before `fillAndSubmit`, never cleared), submitted or `outcome_unknown`; a stop
+  before the press uses neither, and a press that can't be recorded presses nothing,
+  `driver_error`), drives the form through a `FormDriver`, and
   stores proof (`submission_proof`, append-only). Since NS-358 a submission that stops after the
   browser opened keeps what the browser saw: each step's fixed code and the last page's screenshot,
   taken before the browser closes, stored after the ending in append-only `submission_diagnostic`

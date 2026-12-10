@@ -731,3 +731,39 @@ describe("what the browser saw when a submission stopped (NS-358)", () => {
     expect([world.status(), diagnosticAttrs()]).toEqual(["needs_human", ["skipped", undefined]]);
   });
 });
+
+describe("recording the press before the click (NS-389)", () => {
+  it("records the press once, before the driver clicks submit", async () => {
+    const world = fakeWorld({ open: form, submit: confirmed });
+    await run(world);
+    expect([world.presses, world.driverCalls.submit]).toEqual([
+      [{ submissionId: world.submissions[0]?.submissionId, submitsBefore: 0 }],
+      1,
+    ]);
+  });
+
+  it("records no press when the form shows a challenge at open", async () => {
+    const world = fakeWorld({ open: async () => ({ kind: "challenge", challenge: "captcha" }) });
+    await run(world);
+    expect(world.presses).toEqual([]);
+  });
+
+  it("presses nothing, and hands off as a driver error, when the press can't be recorded", async () => {
+    const world = fakeWorld({ open: form, submit: confirmed, pressStore: "refuse" });
+    const result = await run(world);
+    expect([
+      result.ok && result.value.outcome,
+      result.ok && result.value.outcome === "needs_human" && result.value.reason,
+      world.driverCalls.submit,
+    ]).toEqual(["needs_human", "driver_error", 0]);
+  });
+
+  it("presses nothing when the press store throws", async () => {
+    const world = fakeWorld({ open: form, submit: confirmed, pressStore: "throw" });
+    const result = await run(world);
+    expect([result.ok && result.value.outcome, world.driverCalls.submit]).toEqual([
+      "needs_human",
+      0,
+    ]);
+  });
+});

@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ACCOUNT_STEPS_TIMEOUT_MS } from "./generic.js";
 import { genericDependency } from "./guard.js";
 import { NotApprovedError, submitApplication } from "./submit.js";
-import { fakeWorld } from "./test/fakes.js";
+import { type FakeWorld, fakeWorld } from "./test/fakes.js";
 import { RESUME, sha } from "./test/fixtures.js";
 
 // The Apply Gateway's path for a general filler package (NS-316 slice 6): every check before the
@@ -637,5 +637,43 @@ describe("submitApplication with an account step", () => {
       [],
       ["close"],
     ]);
+  });
+});
+
+describe("recording the press before a general filler's click (NS-389)", () => {
+  const submit = async (world: FakeWorld) => {
+    const p = pkg();
+    return submitApplication(world.ports, {
+      candidateId,
+      decisionId: world.approveGeneric(p),
+      package: p,
+    });
+  };
+
+  it("records the press once, before the driver clicks submit", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    await submit(world);
+    expect([world.presses, world.driverCalls.submit]).toEqual([
+      [{ submissionId: world.submissions[0]?.submissionId, submitsBefore: 0 }],
+      1,
+    ]);
+  });
+
+  it("records no press when the form isn't the approved one", async () => {
+    const world = fakeWorld({
+      genericOpen: async () => ({ ...(await form()), page: { ...PAGE, fields: [] } }),
+      genericSubmit: thanks,
+    });
+    await submit(world);
+    expect([world.presses, world.driverCalls.submit]).toEqual([[], 0]);
+  });
+
+  it("presses nothing, and hands off as a driver error, when the press can't be recorded", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks, pressStore: "refuse" });
+    const result = await submit(world);
+    expect([
+      result.ok && result.value.outcome === "needs_human" && result.value.reason,
+      world.driverCalls.submit,
+    ]).toEqual(["driver_error", 0]);
   });
 });

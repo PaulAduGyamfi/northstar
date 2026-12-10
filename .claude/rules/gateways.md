@@ -256,7 +256,10 @@ For every gateway (the Apply Gateway now, the others when they land):
   `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121), on
   `unmapped_required` (NS-361), passing the missing fields' names only, never a value, and since
   NS-383 on every other stop after the browser was reached (never `status_conflict`).
-- Human pacing: one submission at a time per ATS domain, with daily caps.
+- Human pacing: one submission at a time per ATS domain, with daily caps. Since NS-389 both
+  drive paths call `recordSubmitPressed` (through `pressRecorder`) right before `fillAndSubmit`:
+  only a press uses a daily slot and the gap. Never click before it is recorded, and a refused or
+  failed record presses nothing (`driver_error`).
 - A submission that stops after its browser opened keeps what the browser saw (NS-358):
   `drive` and `driveGeneric` record each step's fixed code (`traceRecorder`) and take the last
   page's screenshot before the browser closes (`lastScreenshot`, 10 s, a PNG within 5 MiB or
