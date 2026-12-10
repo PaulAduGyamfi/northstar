@@ -289,7 +289,9 @@ to tick and where to look when something stops.
   places, such as "Springfield, Ohio, United States". Ashby's location box takes only that answer,
   and only when its own list shows the same words. Answer the Yes or No questions too, such as
   "Are you 18 or older?". A form that asks one you left empty stops for you.
-- **Your cover letter** (optional). It is sent only where a form asks for one.
+- **Your cover letter** (optional). It is sent only where a form asks for one. Without one,
+  Northstar can write a letter where a form requires it, but only with `WORKER_COVER_LETTERS=on`
+  in the settings file and a Claude key (at most 3 a day).
 - **What jobs you want** and **Companies to watch**, so Northstar finds jobs to score.
 - **Gmail and Calendar** (optional). Step 5 of "Turning things on" says how.
 
@@ -308,7 +310,8 @@ to tick and where to look when something stops.
   knows and never presses a button. When you're done, choose **I applied**.
 - **Workday:** not ready yet. Its sign-up pages haven't been recorded, so Northstar doesn't
   prepare these, and preparing one yourself stops before anything opens.
-- **Oracle:** not ready yet. Its steps are built but not joined up to sending, so apply yourself.
+- **Oracle:** not ready yet. **Show the answers** on its card in To approve says Northstar can't
+  send forms on this kind of site yet, so turn it down and apply yourself.
 - **Lever, SmartRecruiters and Workable:** Northstar can't prepare these yet and leaves them out.
 
 **What to tick in To approve.** Open **Show the resume** and **Show the answers** before you approve.
@@ -316,13 +319,54 @@ An application to a company's own career site is approved on its own card. Its a
 saved answers to sensitive questions with a box beside each. Tick only the ones you're happy for a
 later page to get, then choose **Add the ticked answers**. It waits for your OK again.
 
+A cover letter goes exactly as stored. A letter Northstar wrote says so on its card: choose **Show
+the cover letter** and read it before you approve, on its own card. To send yours instead, add it
+in Settings.
+
+**When a form asks something Northstar can't answer:**
+
+- **A question your saved answers don't cover.** With answer drafts on and a Claude key, Northstar
+  drafts an answer. The application's page lists it under **Answers this job needs**: review each
+  draft or write your own, then choose **Approve this answer**. In To approve, **Show the answer**
+  has **Edit**, and the edited one waits for your OK again. A question only this job asks shows as
+  "The job's question: …" and is never used for another job.
+- **A question that needs one of your settings.** The page lists **Answers to add in Settings**,
+  each linked to its question. Save it once and every form uses it.
+- **A question Northstar can't fix.** The page shows **Or apply on the job site yourself** with
+  the posting and your tailored resume. If you send it there, choose **I applied** at once, so
+  Northstar doesn't prepare it again. Northstar never sends one it offered you this way without
+  your own OK.
+- **Another file**, such as a transcript. The page has **Files this job asks for**. Add each as a
+  PDF while the application is still being prepared. The card in To approve says which files go.
+
+**After the Oracle step lands** (skip this until an Oracle card can be approved):
+
+- Oracle's form needs **Your postal address** (see "Fill these in first").
+- The site signs you in with a code it emails you. Northstar reads that email itself, so connect
+  **Gmail and Calendar** and add the company under **Company web addresses**.
+- **Show the answers** on its card says "Approving lets Northstar sign it as: …" with your name. Approve only if that is
+  right.
+- If the site already holds details from an earlier application, Northstar leaves them as they
+  are and stops for you before Submit.
+- After Submit it shows under **Finish it yourself** for you to check it went through, until a
+  real confirmation page is recorded.
+
+**Same job twice.** With **Spot the same job posted twice** on, **How alike two jobs must be**
+chosen (both in **What Northstar does for you**) and an OpenAI key in the settings file, Jobs
+shows **These look like the same job** for pairs that read alike. Choose
+**Not the same job** to hide a pair. Nothing is ever merged.
+
 **Where stops show:**
 
 - **Finish it yourself** on Activity: an application that needs your hands (a CAPTCHA, a sign-in,
   a question nobody answered, or a send to check). Its page shows **What the browser saw**. Where
   the form may have gone out, check before you send it again.
-- **Needs your attention** on the Status page: work that gave up after several tries. "When
-  something gets stuck" below says what to do.
+- **Needs your attention** on the Status page: work that gave up after several tries. A cover
+  letter Northstar couldn't write shows here too. Some come at most once a day, such as new
+  postings or scores that keep failing, or reading job descriptions that keeps failing. "When something gets
+  stuck" below says what to do.
+- **Notifications** in your browser: "Application sent" when Northstar sends one, and "A company
+  wrote back" when a company answers about one of your applications.
 - The rest of the Status page: anything paused, broken or still to set up.
 
 ## When something gets stuck

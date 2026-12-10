@@ -15,6 +15,7 @@ describe("partName", () => {
     expect(partName("source:greenhouse:found")).toBe(
       "New jobs from companies Northstar found on Greenhouse",
     );
+    expect(partName("source:workday:details")).toBe("Reading job descriptions from Workday");
     expect(partName("adapter:lever")).toBe("Applying on Lever");
     expect(partName("ats:ashby")).toBe("Ashby application pages");
     expect(partName("agent:mail-classify")).toBe("Sorting your email");

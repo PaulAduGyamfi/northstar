@@ -586,3 +586,53 @@ describe("letters for saves and scores that keep failing (#794 R8)", () => {
     ]);
   });
 });
+
+// #794 item 30's backfill: descriptions read again before scoring, never a failed poll.
+describe("descriptions read again before scoring (#794 item 30)", () => {
+  it("reads descriptions after drafts and before scoring, and keeps what it did", async () => {
+    const { ports, calls } = fakes({});
+    ports.backfill = async () => {
+      calls.push("backfill");
+      return { kind: "ran", tried: 2, filled: 1, paused: 0, stoppedBy: null };
+    };
+    const pass = await createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE });
+    expect([calls, pass.on && "backfill" in pass ? pass.backfill : null]).toEqual([
+      ["beat", "poll", "backfill", "score", "alerts:UTC"],
+      { kind: "ran", tried: 2, filled: 1, paused: 0, stoppedBy: null },
+    ]);
+  });
+
+  it("says nothing about the step when it had no job to read", async () => {
+    const { ports } = fakes({});
+    ports.backfill = async () => ({ kind: "ran", tried: 0, filled: 0, paused: 0, stoppedBy: null });
+    const pass = await createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE });
+    expect(pass.on && "backfill" in pass).toBe(false);
+  });
+
+  it("keeps the pass when the step throws: its class is logged and one letter a day kept", async () => {
+    const { ports } = fakes({});
+    const errors: string[] = [];
+    const letters: unknown[] = [];
+    ports.now = () => new Date("2026-12-10T05:00:00.000Z");
+    ports.backfill = async () => {
+      throw new TypeError("connect refused db.example.com:5432");
+    };
+    ports.onBackfillError = (errorClass) => errors.push(errorClass);
+    ports.recordLetter = async (letter) => {
+      letters.push(letter);
+      return ok({ status: "recorded", deadLetterId: "00000000-0000-4000-8000-0000000000d1" });
+    };
+    const pass = await createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE });
+    expect([pass.on && "backfill" in pass ? pass.backfill : null, errors, letters]).toEqual([
+      { kind: "failed" },
+      ["TypeError"],
+      [
+        {
+          candidateId: CANDIDATE,
+          key: `jobs.poll:${CANDIDATE}:backfill_pass_failed:2026-12-10`,
+          step: "backfill",
+        },
+      ],
+    ]);
+  });
+});
