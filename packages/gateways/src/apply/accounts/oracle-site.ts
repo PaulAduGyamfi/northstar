@@ -2,9 +2,13 @@ import { type CollectedPage, checkCollected, collectPage } from "../browser/coll
 import {
   checkOracleView,
   collectOracleView,
+  ORACLE_PHONE_LOCATOR,
   ORACLE_PIN_LENGTH,
+  type OracleField,
 } from "../browser/oracle-collect.js";
+import type { OracleAction } from "../browser/oracle-plan.js";
 import type { OracleSignInSite } from "./oracle-run.js";
+import type { OracleSectionSite } from "./oracle-sections.js";
 import type { SiteStep } from "./run.js";
 import type { HeldSecret } from "./verification.js";
 
@@ -66,7 +70,15 @@ const S = {
   next: 'form button[type="submit"].apply-flow-pagination__button[aria-label="Next"]',
   pins: "form.pin-code-verification input.pin-code-input__input",
   verify: 'form.pin-code-verification button[type="submit"]',
+  // A section's own Next (slice 3c); its Submit is never pressed here.
+  sectionNext: 'form.apply-flow__content-form button[data-qa="applyFlowPaginationNextButton"]',
 } as const;
+
+// A section's form, and the one phone box with no name (in the contact block, as `tel`).
+const CONTENT = "form.apply-flow__content-form";
+const PHONE = `${CONTENT} .apply-flow-block--personal-information-basic input[type="tel"]:not([name])`;
+// A name or id goes into a selector only when it is plain: anything else is never acted on.
+const PLAIN = /^[A-Za-z0-9_-]{1,100}$/;
 
 type Failed = Exclude<SiteStep<never>, { ok: true }>;
 const UNKNOWN: Failed = { ok: false, unknown: true };
@@ -78,7 +90,7 @@ type View = Awaited<ReturnType<OracleSignInSite["view"]>>;
 const readView = collectOracleView as unknown as (root: unknown) => unknown;
 const readSignals = collectPage as unknown as (root: unknown) => CollectedPage;
 
-export function createOracleSite(options: OracleSiteOptions): OracleSignInSite {
+export function createOracleSite(options: OracleSiteOptions): OracleSignInSite & OracleSectionSite {
   const { page, host } = options;
   // The notice `readTerms` handed the engine: the box is ticked only after it was read.
   let termsRead = false;
@@ -135,6 +147,100 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite {
     const pots = page.locator(S.honeypot);
     const n = await pots.count();
     for (let i = 0; i < n; i++) if ((await pots.nth(i).inputValue()) !== "") return false;
+    return true;
+  };
+
+  // Which blocks and fields a section has, so a press that left the page on the same one is seen.
+  const shape = (blocks: readonly string[], fields: readonly OracleField[]): string =>
+    `${blocks.join(",")}#${fields.map((f) => `${f.block}/${f.locator}`).join("|")}`;
+
+  type Section =
+    | { ok: true; last: boolean; fields: OracleField[]; savedItems: number; shape: string }
+    | Exclude<View, { ok: true }>;
+  // The section `section()` last handed out: `fill` acts only on that one.
+  let planned: string | null = null;
+
+  // The section the page shows now, as `checkOracleView` checked it; any other view is unknown.
+  const readSection = async (): Promise<Section> => {
+    const now = await view();
+    if (!now.ok) return now;
+    if (now.view !== "section") return UNKNOWN;
+    const check = checkOracleView(await page.locator(":root").evaluate(readView), page.url());
+    if (!check.ok || check.view !== "section") return UNKNOWN;
+    return {
+      ok: true,
+      last: check.last,
+      fields: check.fields,
+      savedItems: check.savedItems,
+      shape: shape(check.blocks, check.fields),
+    };
+  };
+
+  // A text box by its recorded name, or the one nameless phone box.
+  const textBox = async (locator: string): Promise<OracleLocator | null> => {
+    if (locator === ORACLE_PHONE_LOCATOR) return only(PHONE);
+    return PLAIN.test(locator) ? only(`${CONTENT} input[name="${locator}"]`) : null;
+  };
+
+  const type = async (locator: string, value: string): Promise<boolean> => {
+    const box = await textBox(locator);
+    if (!box) return false;
+    await box.fill(value);
+    return (await box.inputValue()) === value;
+  };
+
+  // A Yes/No question's radios, each with the one shown label whose words name it.
+  const radios = async (
+    locator: string,
+  ): Promise<{ radio: OracleLocator; label: OracleLocator; words: string }[] | null> => {
+    if (!PLAIN.test(locator) || !onHost()) return null;
+    const all = page.locator(`${CONTENT} input[type="radio"][name="${locator}"]`);
+    const n = await all.count();
+    if (n !== 2) return null;
+    const found = [];
+    for (let i = 0; i < n; i++) {
+      const radio = all.nth(i);
+      const id = await radio.getAttribute("id");
+      if (id === null || !PLAIN.test(id)) return null;
+      const label = await only(`${CONTENT} label[for="${id}"]`);
+      if (!label || !(await label.isVisible())) return null;
+      // biome-ignore lint/performance/useDomNodeTextContent: the words a person sees pick the answer (NS-395).
+      found.push({ radio, label, words: (await label.innerText()).trim() });
+    }
+    return found;
+  };
+
+  // Clicks the label whose words are exactly the option, then checks only its radio is chosen.
+  const answer = async (action: Extract<OracleAction, { kind: "answer" }>): Promise<boolean> => {
+    const found = await radios(action.locator);
+    const pick = found?.filter((r) => r.words === action.option) ?? [];
+    if (pick.length !== 1 || !pick[0]) return false;
+    if (!(await pick[0].radio.isChecked())) {
+      if (!onHost()) return false;
+      await pick[0].label.click();
+    }
+    return answered(action);
+  };
+
+  const answered = async (action: Extract<OracleAction, { kind: "answer" }>): Promise<boolean> => {
+    const found = await radios(action.locator);
+    if (!found) return false;
+    for (const r of found) {
+      if ((await r.radio.isChecked()) !== (r.words === action.option)) return false;
+    }
+    return true;
+  };
+
+  // Whether every planned value is on the page as planned.
+  const holds = async (actions: readonly OracleAction[]): Promise<boolean> => {
+    for (const action of actions) {
+      if (action.kind === "answer") {
+        if (!(await answered(action))) return false;
+        continue;
+      }
+      const box = await textBox(action.locator);
+      if (!box || (await box.inputValue()) !== action.value) return false;
+    }
     return true;
   };
 
@@ -257,6 +363,50 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite {
       await verify.press("Enter");
       const after = await awaitView("section");
       return after ?? { ok: true, value: "signed_in" };
+    },
+
+    async section() {
+      const now = await readSection();
+      if (!now.ok) return now;
+      planned = now.shape;
+      return {
+        ok: true,
+        value: { last: now.last, fields: now.fields, savedItems: now.savedItems },
+      };
+    },
+
+    async fill(actions) {
+      const now = await readSection();
+      if (!now.ok) return now;
+      // A script swapped the section since it was planned: its boxes may share names, never typed.
+      if (planned === null || now.shape !== planned) return UNKNOWN;
+      for (const action of actions) {
+        const done =
+          action.kind === "type" ? await type(action.locator, action.value) : await answer(action);
+        if (!done) return UNKNOWN;
+      }
+      // Read every value back once all are typed: a later box's script can clear an earlier one.
+      return (await holds(actions)) ? { ok: true, value: "filled" } : UNKNOWN;
+    },
+
+    async next(actions) {
+      // Read again right before the press (NS-256): the same section, every value still there,
+      // the honeypot still empty.
+      const before = await readSection();
+      if (!before.ok) return before;
+      if (before.last || !(await holds(actions)) || !(await honeypotEmpty())) return UNKNOWN;
+      const button = await only(S.sectionNext);
+      if (!button) return UNKNOWN;
+      await button.press("Enter");
+      // The next section is one with other fields; the same one after the wait (a field the site
+      // refused) is unknown.
+      for (let i = 0; i < VIEW_TRIES; i++) {
+        await page.waitForTimeout(VIEW_WAIT_MS);
+        const after = await readSection().catch((): Section => UNKNOWN);
+        if (after.ok && after.shape !== before.shape) return { ok: true, value: "next" };
+        if (!after.ok && "challenge" in after) return after;
+      }
+      return UNKNOWN;
     },
   };
 }

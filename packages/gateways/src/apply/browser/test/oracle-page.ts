@@ -145,3 +145,42 @@ export const sectionTwo = () =>
       next +
       `</form>`,
   );
+
+// Slice 3c's walk: a section with only the contact boxes (no address or phone country code),
+// and a last section with only the e-signature, both built from the recorded blocks.
+export const contactSection = () =>
+  doc(
+    `<form class="apply-flow__content-form">` +
+      block(
+        "personal-information-basic",
+        input("firstName", "First Name", true) +
+          input("lastName", "Last Name", true) +
+          `<input type="tel" aria-label="Phone Number" maxlength="30">`,
+      ) +
+      next +
+      `</form>`,
+  );
+
+export const signatureSection = () =>
+  doc(
+    `<form class="apply-flow__content-form">` +
+      block(
+        "apply-flow-e-signature",
+        `<p>I attest that…</p>${input("fullName", "Full Name", true)}`,
+      ) +
+      submit +
+      `</form>`,
+  );
+
+// Section 2 for a first-time applicant's walk: the tile blocks with only their Add buttons.
+export const emptyTilesSection = () =>
+  doc(
+    `<form class="apply-flow__content-form">` +
+      block(
+        "tile-profile-items",
+        `<h3>Education</h3><button type="button" data-qa="add1">Add Education</button>`,
+      ) +
+      block("skill", `<button type="button" data-qa="add2">Add Skill</button>`) +
+      next +
+      `</form>`,
+  );
