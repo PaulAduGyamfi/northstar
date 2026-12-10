@@ -395,10 +395,11 @@ export function keptMissingFields(fields: readonly string[] | undefined): string
   return [...new Set(kept)].slice(0, MAX_MISSING_FIELDS);
 }
 
-// Marks an in-progress submission as waiting for Paul's hands, with a reason code. For a
-// challenge (CAPTCHA, sign-in, MFA, account) or required fields the package didn't fill, with the
-// page's URL, it also opens a handoff in the same transaction (NS-121, handoff-write.ts), so Paul
-// gets a link to finish it himself. On `unmapped_required` the event keeps the missing fields'
+// Marks an in-progress submission as waiting for Paul's hands, with a reason code. For every
+// reason in HANDOFF_REASONS (a challenge, required fields the package didn't fill, and since
+// NS-383 any other stop after the browser was reached), it also opens a handoff in the same
+// transaction (NS-121, handoff-write.ts), so Paul gets a link to finish it himself. With no URL
+// given, the handoff uses the approved package's. On `unmapped_required` the event keeps the missing fields'
 // names (NS-361), so the handoff can say which.
 export async function recordNeedsHuman(
   db: Db,

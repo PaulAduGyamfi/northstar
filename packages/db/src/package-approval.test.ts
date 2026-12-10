@@ -764,7 +764,7 @@ describe("readHandoffPackage", () => {
   }
 
   // A submission a CAPTCHA stopped, and its handoff, as the Apply Gateway records them.
-  async function handoffFor(decisionId: string): Promise<string> {
+  async function handoffFor(decisionId: string, reason = "captcha"): Promise<string> {
     const [sub] = await db
       .insert(applySubmission)
       .values({
@@ -775,7 +775,7 @@ describe("readHandoffPackage", () => {
         requisitionKey: `greenhouse:${randomUUID()}`,
         idempotencyKey: `application:${applicationId}:submit:${randomUUID()}`,
         status: "needs_human",
-        reason: "captcha",
+        reason,
         startedAt: clock,
         finishedAt: clock,
       })
@@ -812,6 +812,29 @@ describe("readHandoffPackage", () => {
         fields: { question_1: "Synthetic answer.", question_2: "Yes" },
       },
     });
+  });
+
+  // NS-383: where the form may already have gone out, the server never serves the package, so
+  // the pre-fill can't fill it again; a changed form can't have gone, so it is served.
+  it.each(["no_confirmation", "driver_error", "outcome_unknown"])(
+    "refuses the package for a %s stop, where the form may already be sent",
+    async (reason) => {
+      const filed = await request(pkg({ question_1: "Synthetic answer." }));
+      if (!filed.ok) throw new Error(filed.error.kind);
+      const handoffId = await handoffFor(await approve(filed.value.requestId), reason);
+      expect(await readHandoffPackage(db, candidateId, handoffId)).toEqual({
+        ok: false,
+        error: { kind: "MayHaveGone" },
+      });
+    },
+  );
+
+  it("serves the package for a changed form, which can't have gone out", async () => {
+    const filed = await request(pkg({ question_1: "Synthetic answer." }));
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const handoffId = await handoffFor(await approve(filed.value.requestId), "form_changed");
+    const read = await readHandoffPackage(db, candidateId, handoffId);
+    expect(read.ok ? read.value.handoffId : read.error.kind).toBe(handoffId);
   });
 
   it("reads another candidate's handoff, or one that doesn't exist, as not found", async () => {

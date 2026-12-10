@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { claimSubmission, recordNeedsHuman } from "./apply-write.js";
 import { decideApprovals, requestApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
+import { genericApplicationPackage } from "./generic-package-schema.js";
 import { applyHandoff, applyHandoffDone } from "./handoff-schema.js";
 import {
   listOpenHandoffs,
@@ -218,6 +219,107 @@ describe("a stale claim swept closed with no apply URL (NS-383)", () => {
     await recordNeedsHuman(db, candidateId, submissionId, "driver_error", APPLY_URL);
     const [h] = await listOpenHandoffs(db, candidateId);
     expect(h?.applyUrl).toBe(APPLY_URL);
+  });
+
+  it("opens it at a general filler package's apply URL when that is the stored one", async () => {
+    const [j] = await db
+      .insert(job)
+      .values({ candidateId, companyId, title: "Engineer", url: "https://jobs.example.com/g" })
+      .returning();
+    const [a] = await db
+      .insert(application)
+      .values({ candidateId, jobId: j?.id ?? "", status: "awaiting_approval" })
+      .returning();
+    const sha = "a".repeat(64);
+    const requested = await requestApproval(db, {
+      candidateId,
+      kind: "application_package",
+      subject: `application_package:${randomUUID()}`,
+      contentSha256: sha,
+      facts: null,
+      actor: "agent:apply",
+      idempotencyKey: randomUUID(),
+    });
+    if (!requested.ok) throw new Error(requested.error.kind);
+    // Only the columns the lookup reads: the row sits behind the request it pins.
+    const genericUrl = "https://careers.example.com/apply/7";
+    await db.insert(genericApplicationPackage).values({
+      candidateId,
+      requestId: requested.value.requestId,
+      applicationId: a?.id ?? "",
+      contentSha256: sha,
+      package: { ats: "generic", applyUrl: genericUrl } as never,
+    });
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [requested.value.requestId],
+      decision: "approve",
+    });
+    const outcome = decided.ok ? decided.value[0]?.result : undefined;
+    if (!outcome?.ok) throw new Error("not approved");
+    const claimed = await claimSubmission(db, {
+      candidateId,
+      applicationId: a?.id ?? "",
+      decisionId: outcome.value.decisionId,
+      ats: "ashby",
+      postingId: randomUUID(),
+    });
+    if (!claimed.ok || !("claimed" in claimed.value)) throw new Error("not claimed");
+    const submissionId = claimed.value.submission.submissionId;
+    await recordNeedsHuman(db, candidateId, submissionId, "outcome_unknown");
+    const [h] = await listOpenHandoffs(db, candidateId);
+    expect([h?.submissionId, h?.applyUrl]).toEqual([submissionId, genericUrl]);
+  });
+
+  it("opens no handoff when the stored URL is one the table would refuse", async () => {
+    const [j] = await db
+      .insert(job)
+      .values({ candidateId, companyId, title: "Engineer", url: "https://jobs.example.com/h" })
+      .returning();
+    const [a] = await db
+      .insert(application)
+      .values({ candidateId, jobId: j?.id ?? "", status: "awaiting_approval" })
+      .returning();
+    const sha = "b".repeat(64);
+    const requested = await requestApproval(db, {
+      candidateId,
+      kind: "application_package",
+      subject: `application_package:${randomUUID()}`,
+      contentSha256: sha,
+      facts: null,
+      actor: "agent:apply",
+      idempotencyKey: randomUUID(),
+    });
+    if (!requested.ok) throw new Error(requested.error.kind);
+    await db.insert(genericApplicationPackage).values({
+      candidateId,
+      requestId: requested.value.requestId,
+      applicationId: a?.id ?? "",
+      contentSha256: sha,
+      package: { ats: "generic", applyUrl: "http://careers.example.com/apply" } as never,
+    });
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [requested.value.requestId],
+      decision: "approve",
+    });
+    const outcome = decided.ok ? decided.value[0]?.result : undefined;
+    if (!outcome?.ok) throw new Error("not approved");
+    const claimed = await claimSubmission(db, {
+      candidateId,
+      applicationId: a?.id ?? "",
+      decisionId: outcome.value.decisionId,
+      ats: "ashby",
+      postingId: randomUUID(),
+    });
+    if (!claimed.ok || !("claimed" in claimed.value)) throw new Error("not claimed");
+    const r = await recordNeedsHuman(
+      db,
+      candidateId,
+      claimed.value.submission.submissionId,
+      "outcome_unknown",
+    );
+    expect([r.ok, await listOpenHandoffs(db, candidateId)]).toEqual([true, []]);
   });
 
   it("opens no handoff for status_conflict even with a stored package", async () => {

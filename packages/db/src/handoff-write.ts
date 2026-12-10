@@ -64,6 +64,15 @@ export const HANDOFF_REASONS: readonly NeedsHumanReason[] = [
   "outcome_unknown",
 ];
 
+// The stops where the form may already have gone out (NS-383). Their card asks Paul to check
+// the site or his email first, and the pre-fill is refused for them on the server too
+// (readHandoffPackage): filling a form that may already be sent invites a second application.
+export const MAY_HAVE_GONE_REASONS: readonly NeedsHumanReason[] = [
+  "no_confirmation",
+  "driver_error",
+  "outcome_unknown",
+];
+
 // The apply URL of the package a submission's own decision approved (NS-383), for a stop whose
 // caller has no package in hand: the stale-claim sweep closes a crashed claim as outcome_unknown
 // from the ledger alone. The deterministic table first, then the general filler's (a round is
@@ -160,7 +169,10 @@ export async function openHandoff(
 ): Promise<void> {
   if (!HANDOFF_REASONS.includes(input.reason)) return;
   const given = input.applyUrl ?? (await storedApplyUrl(tx, input.candidateId, input.submissionId));
-  if (given === null) return;
+  if (given === null) {
+    span.setAttribute("northstar.apply.handoff_skipped", "no_apply_url");
+    return;
+  }
   // A link the table would refuse opens no handoff rather than failing needs_human itself: the
   // submission must still free its ATS lane and show up as needs_human (fail small, RES-*).
   const applyUrl = holdable(given);

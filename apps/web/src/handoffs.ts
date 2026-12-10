@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 // "Needs your hands" on Today (NS-121, APPLY-006, ACC-007): the applications a CAPTCHA, sign-in
-// or verification step stopped, from the API's GET /handoffs, and the plain decisions about how
-// each shows. Northstar never solves a challenge (ADR-0003); Paul opens the page himself.
+// or verification step stopped, and since NS-383 any other stop only Paul can finish, from the
+// API's GET /handoffs, and the plain decisions about how each shows. Northstar never solves a challenge (ADR-0003); Paul opens the page himself.
 
 const Item = z.object({
   handoffId: z.string(),
@@ -158,6 +158,7 @@ const GRANT_REFUSALS: Record<string, string> = {
   not_approved:
     "The approval behind this application is no longer live, so it can't be pre-filled.",
   changed: "The application changed after you approved it, so it can't be filled in.",
+  may_have_gone: "This one may already be sent. Check the site or your email first.",
 };
 
 export function grantMessage(status: number, error: string | null): string {

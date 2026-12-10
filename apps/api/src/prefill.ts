@@ -85,6 +85,7 @@ const REFUSAL: Record<HandoffPackageError["kind"], { status: 404 | 409; error: s
   NoPackage: { status: 409, error: "no_package" },
   NotApproved: { status: 409, error: "not_approved" },
   Changed: { status: 409, error: "changed" },
+  MayHaveGone: { status: 409, error: "may_have_gone" },
 };
 
 // 32 random bytes, base64url.

@@ -20,6 +20,7 @@ import { verifyApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
 import { applyHandoff, applyHandoffDone } from "./handoff-schema.js";
+import { MAY_HAVE_GONE_REASONS } from "./handoff-write.js";
 
 // The approved package behind one open handoff (NS-192, APPLY-006), for the extension's pre-fill
 // in Paul's own tab. Read-only. Everything is checked here, on the server, at the moment of the
@@ -46,7 +47,9 @@ export type HandoffPackageError =
   // The approval no longer verifies (rejected, undone, withdrawn, …): its reason code only.
   | { kind: "NotApproved"; reason: string }
   // The stored package no longer hashes to the content the Gate pinned.
-  | { kind: "Changed" };
+  | { kind: "Changed" }
+  // The stop was one where the form may already have gone out (NS-383): never filled again.
+  | { kind: "MayHaveGone" };
 
 export async function readHandoffPackage(
   db: Db,
@@ -73,6 +76,7 @@ async function read(
       applyUrl: applyHandoff.applyUrl,
       applicationId: applySubmission.applicationId,
       decisionId: applySubmission.decisionId,
+      reason: applySubmission.reason,
       done: applyHandoffDone.id,
     })
     .from(applyHandoff)
@@ -81,6 +85,7 @@ async function read(
     .where(and(eq(applyHandoff.id, handoffId), eq(applyHandoff.candidateId, candidateId)));
   if (!h) return err({ kind: "NotFound" });
   if (h.done !== null) return err({ kind: "Closed" });
+  if (MAY_HAVE_GONE_REASONS.some((r) => r === h.reason)) return err({ kind: "MayHaveGone" });
 
   // The package stored behind the request this submission's decision approved.
   const [row] = await db

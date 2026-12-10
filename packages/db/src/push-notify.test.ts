@@ -122,6 +122,13 @@ describe("readHandoffsToNotify (NS-193 slice 3)", () => {
     ]);
   });
 
+  // NS-383: the new stops open a card, but push stays challenge-only (slice 2 adds them).
+  it("leaves out a handoff for a stop that isn't a challenge, such as a changed form", async () => {
+    const { submissionId } = await inProgress();
+    await recordNeedsHuman(db, candidateId, submissionId, "form_changed", APPLY_URL);
+    expect(await readHandoffsToNotify(db, candidateId)).toEqual([]);
+  });
+
   it("leaves out a handoff Paul resolved", async () => {
     const handoffId = await openHandoff();
     // "gave_up" needs no status move first ("submitted" waits for needs_human), so the
