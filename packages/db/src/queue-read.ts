@@ -59,7 +59,8 @@ export async function readJobsAtAppliedCompanies(
 
 // The candidate's ready jobs whose newest Fit Score (by scored_at, the alert pass's rule) is in
 // the `queue` band, with no application yet, a posting not known closed and (NS-354) no open
-// application at the same company, freshest first, and only the freshest job of each company.
+// application at the same company, freshest first, and only the freshest job of each company
+// (and, given `maxAgeDays`, none older than that: #794 item 31).
 export async function readQueueCandidates(
   db: Db,
   candidateId: CandidateId,
