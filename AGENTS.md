@@ -1078,6 +1078,15 @@ Exists now:
   backlogged track with a fresh key, through `checkTracks` and the same `setTracks` port as the
   whole list; a name already there stores nothing (`already`), a 51st is `too_many`, and a name
   over 120 characters gets no button. `evidenceGaps` then leaves that suggestion out. No migration.
+  Since slice 15 (DNA-005, detection only) also "Strengths your resume doesn't show yet":
+  `overlookedStrengths` (`career-dna/overlooked.ts`, plain code; `lineKey` now shared in
+  `line-key.ts`) counts, per dimension of the newest report with a band, the cited LinkedIn and
+  site atoms whose line (case and spacing aside) isn't on the current resume; stories never count.
+  The API's `GET /career-dna/overlooked` (session only, read-only, `apps/api/src/career-overlooked.ts`)
+  answers each one's label, band and the two counts, never an atom id or line (503 on a failed
+  read), and the page words it in its own section (`src/career-overlooked.ts`), read apart so it
+  fails alone, linking to "Your resume". No Profile Grade (GRD-001/002, Paul's design) and no
+  LinkedIn headline import yet.
   Since slice 10 also a jobs page: the API's `GET /jobs` (session only, `apps/api/src/jobs.ts`,
   read-only) answers ready jobs whose posting isn't known closed (`readScorableJobs`), in the
   queue's freshness × fit order (`queueScore`, at most 100), each with its title, company and place

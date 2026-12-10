@@ -180,6 +180,7 @@ import {
   draftStoryOnce,
   importResume,
   narrativeKindOf,
+  overlookedStrengths,
   profileExtractRoute,
   REQUIRED,
   refreshCareerDna,
@@ -213,6 +214,7 @@ import { captureListEndpoint } from "./capture-list.js";
 import { careerDirectionsEndpoints, directionJobs } from "./career-directions.js";
 import { careerDnaEndpoints } from "./career-dna.js";
 import { careerDnaWording } from "./career-dna-wording.js";
+import { careerOverlookedEndpoints } from "./career-overlooked.js";
 import { companyDomainEndpoints } from "./company-domains.js";
 import {
   loadApiConfig,
@@ -926,6 +928,29 @@ try {
     tracks: async () => (await readGrowthTracks(db, await candidateId()))?.tracks ?? [],
     now: () => new Date(),
   });
+  // Strengths the resume doesn't mention yet (NS-130 slice 15, DNA-005): the newest report's
+  // cited LinkedIn and site lines that aren't on the current resume, counted. Read-only.
+  const careerOverlooked = careerOverlookedEndpoints({
+    strengths: async () => {
+      const owner = await candidateId();
+      // Four reads, not one snapshot: a reimport in between only undercounts for a moment. The
+      // resume's lines are the imported quotes, as scoring cites them (not audit edits).
+      const [[newest], linkedin, site, resume] = await Promise.all([
+        readCareerDnaHistory(db, owner),
+        readSourceAtoms(db, owner, "linkedin"),
+        readSourceAtoms(db, owner, "site"),
+        readThesisProfile(db, owner),
+      ]);
+      if (newest === undefined) return [];
+      return overlookedStrengths({
+        dimensions: newest.dimensions,
+        linkedin,
+        site,
+        resumeQuotes: (resume?.atoms ?? []).map((a) => a.quote),
+      });
+    },
+    labelOf: wording.labelOf,
+  });
   // The jobs page (NS-130 slice 10): every job with its newest fit score, and the open ones
   // (ready, posting not known closed) with their remote kind. Read-only.
   const jobsPage = jobsEndpoints({
@@ -1078,6 +1103,7 @@ try {
       ...voice,
       ...careerDna,
       ...careerDirections,
+      ...careerOverlooked,
       ...jobsPage,
       ...deadLetters,
       ...interviews,

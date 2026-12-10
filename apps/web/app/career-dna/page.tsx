@@ -25,6 +25,13 @@ import {
   versionLine,
 } from "../../src/career-dna";
 import { rowId } from "../../src/career-dna-chart";
+import {
+  NOTHING_OVERLOOKED,
+  OVERLOOKED_INTRO,
+  OVERLOOKED_LINK,
+  OverlookedBody,
+  overlookedRow,
+} from "../../src/career-overlooked";
 import { webConfig } from "../../src/config";
 import { Icon } from "../../src/icons";
 import { jobsForRole } from "../../src/jobs";
@@ -47,9 +54,11 @@ export const dynamic = "force-dynamic";
 export default async function CareerDnaPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [dna, directions, health] = await Promise.all([
+  const [dna, directions, overlooked, health] = await Promise.all([
     readApi(deps, "/career-dna", CareerDnaBody),
     readApi(deps, "/career-dna/directions", DirectionsBody),
+    // Strengths the resume doesn't show yet (slice 15), read apart so it fails alone.
+    readApi(deps, "/career-dna/overlooked", OverlookedBody),
     readApi(deps, "/system/health", HealthBody),
   ]);
   if (dna.kind === "signed_out") redirect("/sign-in");
@@ -133,6 +142,34 @@ export default async function CareerDnaPage() {
                   ))}
                 </tbody>
               </table>
+            </section>
+            <section className="card" aria-labelledby="overlooked">
+              <div className={styles.heading}>
+                <span className="icon-chip">
+                  <Icon name="sparkle" />
+                </span>
+                <h2 id="overlooked">Strengths your resume doesn't show yet</h2>
+              </div>
+              {overlooked.kind !== "ok" ? (
+                <Unreadable what="This list" unreachable={overlooked.kind === "unreachable"} />
+              ) : overlooked.body.strengths.length === 0 ? (
+                <p className="muted">{NOTHING_OVERLOOKED}</p>
+              ) : (
+                <>
+                  <p className="muted">{OVERLOOKED_INTRO}</p>
+                  <ul className={styles.rows}>
+                    {overlooked.body.strengths.map(overlookedRow).map((r) => (
+                      <li key={r.key} className={styles.row}>
+                        <strong>{r.name}</strong>
+                        <p className="muted">{r.why}</p>
+                      </li>
+                    ))}
+                  </ul>
+                  <a className="link-arrow" href={OVERLOOKED_LINK.href}>
+                    {OVERLOOKED_LINK.text}
+                  </a>
+                </>
+              )}
             </section>
             <section className="card" aria-labelledby="changes">
               <div className={styles.heading}>
