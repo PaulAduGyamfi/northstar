@@ -1,0 +1,27 @@
+{
+  "requestSha256": "db611cb77872050ea9cc008d1983c31b1b7488809f83c0bea0cff6e572cf6c50",
+  "handWritten": "Hand-written by an agent, not recorded from the model (ADR-0016 item 8). Replace with: eval interview-brief-summary --record.",
+  "response": {
+    "id": "msg_handwritten_0",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-opus-5-5",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"sentences\":[{\"text\":\"The role is Senior Backend Engineer at Globex, which builds payment rails for small banks across Europe.\",\"lines\":[1,2]},{\"text\":\"Your 5+ years building backend services in Go match the stack, as does your experience designing PostgreSQL schemas.\",\"lines\":[4,6,7]},{\"text\":\"Prepare to talk about running Kafka in production, which the job asks for.\",\"lines\":[8]}]}",
+        "citations": null
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    }
+  }
+}
