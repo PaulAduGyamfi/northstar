@@ -193,6 +193,23 @@ describe("codePicks with checkFieldMap", () => {
     ]);
   });
 
+  it("never fills a banked answer into a choice, even one that starts with Yes (ADR-0047)", () => {
+    const bank = new Map([["why-this-company", bankEntry("Yes")]]);
+    const c = ctx({ bank });
+    const p = page(
+      field({
+        locator: "why",
+        kind: "radio_group",
+        label: "Why do you want to work at Example Co?",
+        options: ["Yes, very much", "No"],
+      }),
+    );
+    const picks = [
+      { locator: "why", key: { source: "answer", code: "why-this-company" } as const },
+    ];
+    expect(checkFieldMap(p, picks, c).unmapped.map((u) => u.reason)).toEqual(["kind_mismatch"]);
+  });
+
   it("stops when two options equal the answer", () => {
     const p = page(
       field({ locator: "auth", kind: "select", label: AUTH_LABEL, options: ["Yes", "yes "] }),
