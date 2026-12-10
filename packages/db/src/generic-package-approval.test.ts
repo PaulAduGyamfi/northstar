@@ -751,13 +751,11 @@ describe("the account part (ADR-0039 item 1, NS-322 slice 2b)", () => {
     expect((await storedFacts(withAccount(account("create"))))?.newAccount).toBe(true);
   });
 
-  it("keeps a package with an account step out of approval until the Queue words it (ADR-0039)", async () => {
+  it("lets a package with an account step be approved, now that the Queue words it (ADR-0039)", async () => {
     await register();
     const filed = await request(withAccount(account("create")));
     if (!filed.ok) throw new Error(filed.error.kind);
-    expect(await missingPackages(db, candidateId, [filed.value.requestId])).toEqual([
-      filed.value.requestId,
-    ]);
+    expect(await missingPackages(db, candidateId, [filed.value.requestId])).toEqual([]);
     expect(await genericPackageSites(db, candidateId, [filed.value.requestId])).toEqual([
       { requestId: filed.value.requestId, host: "careers.example.com", account: "create" },
     ]);

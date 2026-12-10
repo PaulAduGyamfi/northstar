@@ -155,8 +155,12 @@ Exists now:
   values, never the contact values, files, full apply URL, locators or the account's email. A generic
   request is approved only on its own card, never in a batch (`approve_alone_site`), and the card
   names its site and any account step without a click (`GET /approvals`' `site`, through
-  `genericPackageSites`; the host whole, never cut). A package whose site can't be shown, or (until
-  ADR-0039's wording is built) one with an account step, can only be turned down. The API's `GET /approvals/generic-package` (session only,
+  `genericPackageSites`; the host whole, never cut). A package whose site can't be shown can only be turned down.
+  Since NS-322 the card words an account step in ADR-0039 item 1's words (`siteLines`: "Northstar
+  will also make an account on this site, with an email address just for it", that it accepts
+  the site's terms for job seekers and keeps the password it makes, or that it signs in to the
+  account it made there), and such a package is approved like any other generic one, on its own
+  card. The API's `GET /approvals/generic-package` (session only,
   labels through `postingText`) serves it, and the Queue's "Show the answers" falls back to it
   (`genericLines`, `apps/web/src/generic-package.ts`; no Edit). `readPackageResume` reads a generic
   package's resume too, so Paul approves one himself like any other (every value `new`). Posting
@@ -256,8 +260,8 @@ Exists now:
     datagrams arrive.
 
   Since slices 8b and 8c the job pipeline files generic packages and, once Paul approves one in
-  To approve, sends it here; a package with an account step is never approved
-  (`missingPackages`) and never driven (`submitGeneric` refuses it, `AccountStepNotBuilt`).
+  To approve, sends it here; a package with an account step is driven only
+  while its account steps are bound (`submitGeneric` refuses it otherwise, `AccountStepNotBuilt`).
 
   Since slice 8a the package's map exists as plain code in `packages/pipeline` (`generic.ts`, no
   model or I/O; no caller yet, 8b wires it).
@@ -406,7 +410,7 @@ Exists now:
   `JOB_EMBEDDINGS` stays off. An embedding never merges a job.
 - `evals/` (NS-106): the eval harness and CLI. One folder per route arrives with that route
   (`cases.jsonl`, `baseline.json`, `fixtures/`). Real-mail cases go in `evals/**/private/`
-  (gitignored). The CLI can't run them yet: it only reads the public `cases.jsonl`. CI runs
+  (gitignored). A route's eval only reads the public `cases.jsonl`. CI runs
   `eval --all` (replay only). Since NS-135 also `handwrite-bin` for a new route's hand-written
   fixtures (ADR-0016 item 8), marked `handWritten` until Paul records real ones.
   Since NS-362 (slice 1) the gate also watches cost: `--update-baseline` writes the run's
@@ -418,6 +422,16 @@ Exists now:
   --update-baseline`, so the baseline's cost comes from the same run as the fixtures CI replays (a
   separate live run can differ in cache use alone). A route still on hand-written fixtures (zero
   tokens) always replays under its baseline, so its cost gate waits for real recordings.
+  Since NS-238 item 4 (#266, REC-001) also one private measure: `eval agreement recruiter-grade`
+  (`src/agreement.ts`) reads Paul's own A–F letters on real recruiter mail from
+  `evals/recruiter-extract/private/labels.jsonl` (one `{ id, email, label }` a line) and his
+  preferences from `private/preferences.json` (field → text, each through `applyPreference`). It
+  reads each email's facts with `recruiter-extract` and `extractRecruiterFacts`, grades them with
+  `gradeRecruiterMessage` and no learned weights, and prints ids and letters only, never an email's
+  text. The run passes only at 50 labels or more with 85 % or more within one letter
+  (`letterAgreement`: A=4 … F=0; an email it couldn't grade counts against it). Replay comes from
+  `private/fixtures` by default; `--record` and `--live` cost money and are Paul's only. It is never
+  part of `--all`.
 - `packages/prompts/` (NS-110): versioned prompt files (`prompts/<route>/vN.md`), locked by
   hash in `prompts.lock.json`. A test fails if a committed version changes; write `vN+1`.
 - `packages/profile/` (NS-110): resume (TXT/MD/DOCX/PDF) → profile graph via the
@@ -3037,7 +3051,12 @@ Exists now:
   newest stored package with a live approval past its undo window), starts
   `submission:<applicationId>:<packageSha256>:redrive:<letterId>` with the same three ids and
   signals it the approval (`startRedrive`, `client.ts`), then records `apply.submission_redriven`
-  keyed per letter (`recordRedrive`), so one Try again starts one run. Since NS-242 the workflow carries ids only
+  keyed per letter (`recordRedrive`), so one Try again starts one run. Since NS-384 slice 2 Status and Activity say
+  "Approved, waiting to send: N" while approved applications can't go out
+  (`readWaitingToSend`, `packages/db`, `waiting-to-send-read.ts`, read-only: approved rounds past
+  their undo window still at `awaiting_approval`, counted only while `auto_apply` is paused,
+  sending is off or the browser pool isn't ready; the API's `GET /system/waiting-to-send`, session
+  only, a count and a code; words and links in `apps/web/src/waiting-to-send.ts`). Since NS-242 the workflow carries ids only
   (`candidateId`, `applicationId`, `packageSha256`; `inputProblem` refuses any other key, so the
   package never enters Temporal's history), and the activity loads the package with
   `readDecisionPackage` (`packages/db`: the package behind the decision's request, refused as
@@ -3275,6 +3294,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter evals eval <route> --live [--update-baseline]` | run it against the real API (costs money; Paul only, needs `ANTHROPIC_API_KEY` in `.env.app`) |
 | repo root | `pnpm --filter evals eval <route> --record` | call the real API and save fixtures for replay (costs money; Paul only; synthetic inputs only) |
 | repo root | `pnpm --filter evals eval --all` | replay every registered eval against its baseline (what CI runs) |
+| repo root | `pnpm --filter evals eval agreement recruiter-grade [--record \| --live]` | how often the recruiter grade is within one letter of Paul's own letters (REC-001: 85 % of 50 or more), from his private labels and preferences in `evals/recruiter-extract/private/`. It replays from the private fixtures by default; `--record` and `--live` cost money. It prints ids and letters only. Paul only: real mail; agents never run it |
 | repo root | `pnpm turbo run build --filter=evals... && node evals/dist/handwrite-bin.js <route>` | write a new route's hand-written fixtures from `evals/<route>/handwritten.jsonl` (offline and free; refuses where recorded fixtures exist; ADR-0016 item 8) |
 | repo root | `pnpm --filter @northstar/prompts lock` | add new prompt versions to `prompts.lock.json` (never rewrites an existing hash) |
 | repo root | `pnpm --filter @northstar/profile profile import-resume data/<file> [--reimport]` | import Paul's resume into the profile graph (`--reimport` redoes it even when the file is unchanged) (Paul only: real data, needs `DATABASE_URL` and `ANTHROPIC_API_KEY`; prints counts only) |
