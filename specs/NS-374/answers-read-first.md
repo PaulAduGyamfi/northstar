@@ -33,6 +33,12 @@ claim he never read.
   - The Quick items card is unchanged: it already shows each answer through the same endpoint, so
     the server's mark is set before its Approve.
 - No migration. A restart forgets the marks, so Paul shows an answer again.
+- Not covered, on purpose: the application page's "save and approve" (`POST /applications/answer`
+  with `approve`, `reviewApplicationAnswer`). The server served that draft's text to the page
+  (`GET /applications/questions`), and it approves the drafted request only when the exact text
+  comes back; any other text is filed as Paul's own typed answer. It is Paul's action on text he
+  had in front of him.
+- After a restart or 30 minutes the mark is gone: hide and show the answer again to approve it.
 
 ## Tests
 

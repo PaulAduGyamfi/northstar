@@ -404,6 +404,8 @@ export function approvalEndpoints(
   // /approvals/generic-package), by lowercase request id, with when. A package sending an answer
   // a rule banked is approved only once its answers were served (ADR-0046): the page's own hold
   // on Approve is only a convenience, so the server holds the rule.
+  // Since #794's audit it also holds answer requests whose text GET /approvals/answer served;
+  // the ids are distinct requests, so a mark never unlocks another request.
   const answersRead = new Map<string, number>();
   const markRead = (requestId: string) => {
     const id = requestId.toLowerCase();
