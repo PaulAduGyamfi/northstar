@@ -17,7 +17,8 @@ import {
 import { REACH_FAILED } from "../../src/plain-words";
 
 // Paul's ticks for an any-career-site application's later pages (NS-162 slice 3, ADR-0034 item 6):
-// his saved answers to sensitive questions, offered as checkboxes under "Show the answers". Read
+// his saved answers to sensitive questions and (slice 3c) his approved written answers in full,
+// offered as checkboxes under "Show the answers". Read
 // only while the request waits (the API offers nothing otherwise), and shown only when there is
 // something to tick. Adding them files an edit: the request is replaced by one that waits for his
 // OK, so ticking never sends anything.
@@ -65,7 +66,11 @@ export function LaterTicks({
       const res = await apiFetch("/api/approvals/tick-later", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: tickBody(requestId, [...ticked]),
+        // Each ticked value as the page showed it, so a text changed since is refused.
+        body: tickBody(
+          requestId,
+          (items ?? []).filter((item) => ticked.has(item.id)),
+        ),
       });
       const answer: unknown = await res.json().catch(() => null);
       const code =

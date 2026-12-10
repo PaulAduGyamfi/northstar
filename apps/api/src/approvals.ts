@@ -98,20 +98,25 @@ export type ApprovalPorts = {
   coverLetters: (requestIds: string[]) => Promise<PackageLetter[]>;
   // The later-page values Paul may tick on a waiting general filler package (NS-162 slice 3,
   // ADR-0034 item 6: APPLY-012, keyed and eligibility settings), each with its question in words and
-  // his own stored value; null when no generic package is stored behind the request. Ticking files
-  // an edit, matched again on the server by id. Required, so the wiring can't leave them out.
+  // his own stored value and its SHA-256; null when no generic package is stored behind the
+  // request. Ticking files an edit, matched again on the server by id and that SHA-256. Required, so
+  // the wiring can't leave them out.
   tickableLater: (
     requestId: string,
-  ) => Promise<{ id: string; question: string; value: string }[] | null>;
+  ) => Promise<{ id: string; question: string; value: string; sha: string }[] | null>;
+  // Each tick names a value by its id and the SHA-256 of the text Paul saw (NS-162).
   tickLater: (input: {
     requestId: string;
-    ids: string[];
+    ticks: { id: string; sha: string }[];
   }) => Promise<Result<EditResult, EditError>>;
   // Which of these packages send files Paul added for the job's other uploads (#794 item 11), with
   // each file's form label: the card names them, and such a package is approved only on its own
   // card, never in a batch or from the notification's Approve page. Required, as above.
   extraFiles: (requestIds: string[]) => Promise<{ requestId: string; labels: (string | null)[] }[]>;
 };
+
+// A text's SHA-256 as the API names it: 64 lowercase hex characters.
+const SHA256_HEX = /^[0-9a-f]{64}$/;
 
 const PackageAnswers = z.object({
   answers: z.array(
@@ -788,7 +793,14 @@ export function approvalEndpoints(
     auth: "session",
     input: z.object({ requestId: z.uuid() }),
     output: z.object({
-      tickable: z.array(z.object({ id: z.string(), question: z.string(), value: z.string() })),
+      tickable: z.array(
+        z.object({
+          id: z.string(),
+          question: z.string(),
+          value: z.string(),
+          sha: z.string().regex(SHA256_HEX),
+        }),
+      ),
     }),
     handler: async ({ requestId }) => {
       const found = await ports.tickableLater(requestId);
@@ -796,7 +808,12 @@ export function approvalEndpoints(
       return {
         ok: true,
         body: {
-          tickable: found.map((t) => ({ id: t.id, question: t.question, value: t.value })),
+          tickable: found.map((t) => ({
+            id: t.id,
+            question: t.question,
+            value: t.value,
+            sha: t.sha,
+          })),
         },
       };
     },
@@ -810,11 +827,15 @@ export function approvalEndpoints(
     auth: "session",
     input: z.object({
       requestId: z.uuid(),
-      ids: z.array(z.string().min(1).max(200)).min(1).max(20),
+      // Each tick names the value's id and the SHA-256 of the text the page showed.
+      ticks: z
+        .array(z.object({ id: z.string().min(1).max(200), sha: z.string().regex(SHA256_HEX) }))
+        .min(1)
+        .max(20),
     }),
     output: z.object({ requestId: z.string() }),
-    handler: async ({ requestId, ids }) => {
-      const r = await ports.tickLater({ requestId, ids });
+    handler: async ({ requestId, ticks }) => {
+      const r = await ports.tickLater({ requestId, ticks });
       if (!r.ok) {
         const e = EDIT_ERRORS[r.error.kind];
         return { ok: false, status: e.status, error: e.error };

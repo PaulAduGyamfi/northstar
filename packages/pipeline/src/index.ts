@@ -74,8 +74,10 @@ export {
   mapLaterPage,
   mapStoredLaterPage,
   type TickableValue,
+  tickableLaterAnswers,
   tickableLaterValues,
 } from "./later-page.js";
+export { buildOraclePackage, oracleApplyUrlOf } from "./oracle.js";
 // The caller that assembles and files a package (NS-227).
 export {
   draftableForApplication,
@@ -87,5 +89,6 @@ export {
 // The general filler's producer (NS-316 slice 8b): reads a job's apply page through the caller's
 // port, maps it in code and files the package with the Gate, or says what needs Paul.
 export { type GenericPageRead, prepareGenericPackage } from "./prepare-generic.js";
+export { prepareOraclePackage } from "./prepare-oracle.js";
 // The queueing rule: a ready job in the queue band becomes a queued application (NS-280).
 export { MAX_QUEUE_DAILY_CAP, type QueueResult, queueKey, queueReadyJobs } from "./queue.js";

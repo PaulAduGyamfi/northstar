@@ -323,6 +323,15 @@ For every gateway (the Apply Gateway now, the others when they land):
   before Next. A required field nothing fills, an answer the site kept and saved tiles from an
   earlier application all stop before Submit; never press Submit there, never
   guess a field the recording doesn't name, and never type into one the plan didn't name.
+  An Oracle package (NS-391 slice 4, the generic package's `oracle` part), or any package whose
+  apply URL `oracleTenantOf` reads, is refused by
+  `submitGeneric` right after the Gate (`OracleNotBuilt`), before any file is read or claim taken,
+  until slice 3d drives it: never let the general driver open its email step, whose Next sends a
+  real email. Its e-signature is only the part's `signature`, which the Gate makes from Paul's
+  stored name; the last page's `fullName` takes only it (the values never hold Paul's full name,
+  so never map that locator to a value), and a null signature stops before the
+  signature page, never an empty name. Until To approve words the signature (slice 4b),
+  `missingPackages` keeps an Oracle package unapprovable.
   On `jobs.ashbyhq.com` the general driver fills that page (slice 2b) only through the reader's
   locators, page-wide with exactly one match, `ashbyChoose` and `ashbyValueOf`
   (`browser/ashby-fill.ts`: inside the application container only). It presses a Yes/No button

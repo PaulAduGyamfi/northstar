@@ -1,0 +1,219 @@
+import {
+  type Db,
+  genericPackageSchema,
+  listPendingApprovals,
+  profileSchema,
+  readPackageInputs,
+  readPipelineState,
+  saveTailoredResume,
+  schema,
+  setApprovalPolicies,
+  setContact,
+  setProfileSetting,
+  writeProfileImport,
+} from "@northstar/db";
+import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
+import { CandidateId, type GenericApplicationPackage } from "@northstar/domain";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { prepareOraclePackage } from "./prepare-oracle.js";
+
+// The Oracle Recruiting Cloud producer (NS-391 slice 4) on the real write paths (PGlite). Nothing
+// is opened: the package is built from Paul's stored records alone. Synthetic data only; the seeded
+// company is "Example Corp".
+
+const HOST = "acme.fa.us2.oraclecloud.com";
+const POSTING = `https://${HOST}/hcmUI/CandidateExperience/en/sites/CX_1/job/1001`;
+const CONTACT = {
+  firstName: "Test",
+  lastName: "Person",
+  email: "test@example.com",
+  phone: "+1 555 0100",
+};
+
+let db: Db;
+let close: () => Promise<void>;
+let candidateId: CandidateId;
+let applicationId: string;
+let jobId: string;
+
+beforeEach(async () => {
+  ({ db, close } = await createTestDb());
+  const seeded = await seedApplication(db, "queued");
+  candidateId = CandidateId.parse(seeded.candidateId);
+  applicationId = seeded.applicationId;
+  jobId = seeded.jobId;
+  await setGateClock(db, new Date("2026-12-10T12:00:00Z"));
+  await db.insert(schema.jobSource).values({
+    candidateId,
+    jobId,
+    url: POSTING,
+    method: "jsonld",
+    ats: null,
+    atsPostingId: null,
+  });
+});
+afterEach(() => close());
+
+const setting = (field: string, qualifier: string | null, value: string) =>
+  setProfileSetting(db, { candidateId, field, qualifier: qualifier ?? undefined, value });
+
+// Paul's contact, a tailored PDF and some settings: what the package is built from.
+async function storeProfile(): Promise<void> {
+  await setContact(db, { candidateId, contact: CONTACT });
+  await setting("work_authorization", "United States", "yes");
+  await setting("needs_sponsorship", null, "no");
+  await setting("age_18_or_older", null, "yes");
+  await setting("previously_employed", "Example Corp", "no");
+  await setting("previously_employed", "Initech", "yes");
+  await setting("salary_expectation", null, "150000");
+  await writeProfileImport(db, {
+    candidateId,
+    fileName: "resume.txt",
+    textSha256: "e".repeat(64),
+    promptVersion: 1,
+    model: "claude-opus-5-5",
+    traceId: null,
+    call: {},
+    extract: { roles: [], education: [], atoms: [], skills: [], certifications: [], links: [] },
+  });
+  const [source] = await db
+    .select({ id: profileSchema.profileSource.id })
+    .from(profileSchema.profileSource);
+  await saveTailoredResume(db, {
+    candidateId,
+    jobId,
+    profileSourceId: source?.id ?? "",
+    resume: {},
+    validation: {},
+    score: {},
+    droppedSkills: [],
+    summary: {
+      lines: 0,
+      atoms: 0,
+      addedSkills: 0,
+      droppedSkills: 0,
+      notClaimed: 0,
+      keywordsCovered: 0,
+      keywordsTotal: 0,
+      titleMatch: "none",
+      atsPass: true,
+      valid: true,
+      failures: 0,
+    },
+    pdf: new TextEncoder().encode("%PDF-1.7 synthetic"),
+  });
+}
+
+const prepare = () => prepareOraclePackage(db, { candidateId, applicationId });
+const status = async () =>
+  (await readPackageInputs(db, candidateId, applicationId))?.application.status;
+async function storedPackage(): Promise<GenericApplicationPackage | undefined> {
+  const [row] = await db.select().from(genericPackageSchema.genericApplicationPackage);
+  return row?.package as GenericApplicationPackage | undefined;
+}
+
+describe("prepareOraclePackage", () => {
+  it("files the email step and the sections' values, and waits for Paul", async () => {
+    await storeProfile();
+    const result = await prepare();
+    const stored = await storedPackage();
+    expect([
+      result.kind,
+      result.kind === "filed" && result.autoApproved,
+      await status(),
+      (await listPendingApprovals(db, candidateId)).length,
+      stored?.applyUrl,
+      stored?.firstPage.page.actionHost,
+      stored?.firstPage.fields.map((f) => [f.locator, f.key]),
+      stored?.oracle,
+    ]).toEqual([
+      "filed",
+      false,
+      "awaiting_approval",
+      1,
+      POSTING,
+      HOST,
+      [["primary-email", { source: "contact", field: "email" }]],
+      { tenantKey: "oracle:acme", signature: "Test Person" },
+    ]);
+  });
+
+  it("lists only the contact details and the resume: Paul ticks any setting himself", async () => {
+    await storeProfile();
+    await prepare();
+    const stored = await storedPackage();
+    expect(stored?.laterPageValues.map((v) => [v.key, v.value])).toEqual([
+      [{ source: "contact", field: "firstName" }, "Test"],
+      [{ source: "contact", field: "lastName" }, "Person"],
+      [{ source: "contact", field: "phone" }, "+1 555 0100"],
+      [{ source: "file", file: "resume" }, "Test-Person-resume.pdf"],
+    ]);
+  });
+
+  it("waits for Paul even under a rule that would approve anything (his decision 4 on #817)", async () => {
+    await storeProfile();
+    const set = await setApprovalPolicies(db, {
+      candidateId,
+      rules: [
+        {
+          name: "anything",
+          kind: "application_package",
+          minFit: 0,
+          allowHighConfidenceAnswers: true,
+          maxFreeTextWords: 1000,
+        },
+      ],
+    });
+    if (!set.ok) throw new Error(set.error.kind);
+    const result = await prepare();
+    expect([
+      result.kind === "filed" && [result.autoApproved, result.decision],
+      (await listPendingApprovals(db, candidateId)).length,
+    ]).toEqual([[false, null], 1]);
+  });
+
+  it("names the filed round as a generic one, so the submission run finds it", async () => {
+    await storeProfile();
+    const result = await prepare();
+    const state = await readPipelineState(db, candidateId, applicationId);
+    if (result.kind !== "filed") throw new Error(result.kind);
+    expect([state?.packageSha256, state?.packageKind]).toEqual([result.packageSha256, "generic"]);
+  });
+
+  it("files once when run twice", async () => {
+    await storeProfile();
+    await prepare();
+    const again = await prepare();
+    expect([
+      again,
+      (await listPendingApprovals(db, candidateId)).length,
+      (await db.select().from(genericPackageSchema.genericApplicationPackage)).length,
+    ]).toEqual([{ kind: "refused", reason: "not_queued" }, 1, 1]);
+  });
+
+  it("files nothing and says why while Paul's contact or the job's resume is missing", async () => {
+    const result = await prepare();
+    expect([result, await status()]).toEqual([
+      { kind: "needs_human", reasons: { no_contact: 1, no_resume_file: 1 }, recorded: true },
+      "queued",
+    ]);
+  });
+
+  it("files nothing for a job whose posting isn't on an Oracle candidate site", async () => {
+    await storeProfile();
+    await db.delete(schema.jobSource);
+    await db.insert(schema.jobSource).values({
+      candidateId,
+      jobId,
+      url: "https://careers.example.com/jobs/42",
+      method: "jsonld",
+      ats: null,
+      atsPostingId: null,
+    });
+    const result = await prepare();
+    expect([result.kind === "needs_human" && result.reasons, await status()]).toEqual([
+      { no_apply_page: 1 },
+      "queued",
+    ]);
+  });
+});

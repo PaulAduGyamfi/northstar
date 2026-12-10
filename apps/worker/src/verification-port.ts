@@ -46,8 +46,9 @@ export type VerificationPortDeps = {
   random: () => number;
   now: () => Date;
   sleep: (ms: number) => Promise<void>;
-  // The model's pick for an ambiguous mail (NS-149); without it, ambiguity is a handoff.
-  pick?: CandidatePick;
+  // The model's pick for an ambiguous mail (NS-149), per candidate (NS-194: each candidate's own
+  // gateway, switch, breaker and spend). Without it, ambiguity is a handoff.
+  pick?: (candidateId: CandidateId) => CandidatePick;
   intervalMs?: number;
 };
 
@@ -167,13 +168,14 @@ export function createVerificationPort(deps: VerificationPortDeps): BoundVerific
         // Every read asks `google_reads` first, then the `gmail` breaker.
         guard: pausableReads(deps.guard(candidateId)),
       });
+      const pick = deps.pick?.(candidateId);
       const polled = await pollWindow(
         {
           gmail,
           catcher,
           now: deps.now,
           sleep: deps.sleep,
-          ...(deps.pick ? { pick: deps.pick } : {}),
+          ...(pick ? { pick } : {}),
         },
         window,
         deps.intervalMs === undefined ? {} : { intervalMs: deps.intervalMs },

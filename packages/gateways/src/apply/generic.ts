@@ -16,6 +16,7 @@ import {
   mapProblems,
   type NeedsHumanReason,
   ok,
+  oracleTenantOf,
   parseGenericPackage,
   type Result,
   resumeFileName,
@@ -100,6 +101,14 @@ export async function submitGeneric(
   const accountSteps = account === null ? null : (ports.accountSteps ?? null);
   if (account !== null && accountSteps === null) {
     throw new NotApprovedError("AccountStepNotBuilt");
+  }
+  // An Oracle site's package (NS-391 slice 4) is driven only once its own steps are wired (slice
+  // 3d). The general driver would type Paul's email into the email step and press Next, which
+  // makes the site send a real code email. Refused here, before any file is read or claim taken.
+  // By the site as well as the part: a package for an Oracle site that left the part off is refused
+  // all the same.
+  if (pkg.oracle !== undefined || oracleTenantOf(pkg.applyUrl) !== null) {
+    throw new NotApprovedError("OracleNotBuilt");
   }
 
   // 2. The resume Paul approved, by hash. Its name on the form is made here from his name, never

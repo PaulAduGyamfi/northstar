@@ -1,9 +1,15 @@
 import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { ORACLE_EMAIL_LOCATOR } from "@northstar/domain";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { checkOracleView, collectOracleView, ORACLE_PHONE_LOCATOR } from "./oracle-collect.js";
+import {
+  checkOracleView,
+  collectOracleView,
+  ORACLE,
+  ORACLE_PHONE_LOCATOR,
+} from "./oracle-collect.js";
 import { oracleChooseRow, oracleComboOf } from "./oracle-pick.js";
 import {
   codeView,
@@ -334,5 +340,11 @@ describe.runIf(RUNS)("the Oracle combobox row picker", () => {
       ),
     );
     expect(await pick("city", "Springfield")).toBe(-1);
+  });
+});
+
+describe("the package's email step (NS-391 slice 4)", () => {
+  it("names the email field as the reader does, so the package's first page is the step it reads", () => {
+    expect(ORACLE_EMAIL_LOCATOR).toBe(ORACLE.emailName);
   });
 });

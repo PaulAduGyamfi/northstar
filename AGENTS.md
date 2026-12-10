@@ -392,7 +392,14 @@ Exists now:
     once the request no longer waits (`readGenericTickContext`'s `pending`). Since slice 3b To
     approve's "Show the answers" on a general filler package offers them as checkboxes
     (`app/approvals/later-ticks.tsx`, words in `src/generic-package.ts`), and "Add the ticked
-    answers" files the edit, which waits for his OK again. No banked answers yet.
+    answers" files the edit, which waits for his OK again. Since slice 3c his banked answers can be
+    ticked too (`tickableLaterAnswers`, `packages/pipeline`): the newest approved version per
+    narrative question, shown in full with its question, filled as a later page's mapper fills a
+    field with no length limit (`adaptAnswer`: the long version, `{company}` only with a plain short
+    name), and the Gate takes it only when it is exactly that text (a later field too short for it
+    takes nothing). Since its follow-up a tick names each value by its id and the SHA-256 of the
+    text the page showed (`textSha256`, `apps/api/src/approval-ports.ts`), so a value whose text
+    changed in between (a newer banked version, a changed setting) refuses the tick by its place.
     `apply.submit` carries `northstar.apply.pages`.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
@@ -2466,6 +2473,19 @@ Exists now:
   no browser took and a stale claim are `push.notify` letters on `job:<id>`), through its
   `freshToNotify` and `claimFresh` ports; the stale-claim report reads both key kinds. The
   `push.notify` words under "Needs your attention" now cover a handoff or a fresh job.
+  Since NS-374 item 23 (migration 0147) two more pushes, under the same claim rules
+  (`push-event-write.ts`, `packages/db`): `AppliedPush` (`{ v, kind: "applied", id }`, an
+  application the Apply Gateway moved to `submitted` with `submittedVia` `auto` or `approved`,
+  never Paul's own; "Application sent", opening `/pipeline/<id>`; `readAppliedToNotify`,
+  `claimAppliedNotification`, key `application_submitted:<id>:notify`) and `ReplyPush`
+  (`{ v, kind: "reply", id, about }`, a sorted email on one of his applications, linked by a step
+  or by Paul, whose kind is a company's answer, `PUSH_REPLY_KINDS`: never a confirmation or
+  recruiter mail; `about` is `interview`, `assessment`, `offer` or `other`, so a rejection never
+  reads "rejected"; "A company wrote back", opening `/inbox`; `readRepliesToNotify`,
+  `claimReplyNotification`, key `mail_reply:<classification id>:notify`; an offer the model sorted
+  reads as `other`). Each only within 24 hours by the Gate's clock (a reply received and sorted
+  in it). The worker's pass pushes them after waiting requests and before fresh jobs;
+  their letters are on `application:<id>` and `mail_classification:<id>`, and `sw.js` mirrors both.
 - Verification windows (NS-151, VER-001…006) in `packages/db` (`verification-schema.ts`,
   `verification-write.ts`, append-only): `verification_window`, one `verification_window_restart`
   and one `verification_window_close` per window, and `verification_used_message` (one window per
@@ -2592,6 +2612,24 @@ Exists now:
     picked by its shown label is read back, the section is read again right before Next (pressed
     with Enter), and a Next that leaves the same section is unknown. Submit is never pressed there:
     3d presses it under the gateway's claim.
+    Since slice 4a an Oracle job's package exists, with no caller yet (4b routes the job to it):
+    nothing on the site is read before approval, since pressing the email step's Next sends a real
+    email. It is a `GenericApplicationPackage` with an optional `oracle` part (`tenantKey` and the
+    e-signature's name; `packages/domain`, `OraclePart`): the first page is the recorded email step
+    (`oracleEmailPage`, `ORACLE_EMAIL_LOCATOR`), and `laterPageValues` hold what the sections may
+    take (`oracleShapeProblems`: first name, last name and the resume at least, never Paul's full
+    name, which only the part's signature types, and only `ORACLE_SECTION_SETTINGS`).
+    `buildOraclePackage` and `prepareOraclePackage` (`packages/pipeline`, `oracle.ts`,
+    `prepare-oracle.ts`) build it from Paul's stored contact and the job's tailored PDF only: the
+    settings section 3 asks need his tick in To approve (NS-162 slice 3's `tickGenericLaterValues`).
+    They file it through `requestGenericPackageApproval`,
+    which makes the tenant (`oracleTenantOf` of the apply URL) and the signature (his stored name)
+    itself, re-checks every setting with `oracleSettingAllowed` ("worked here before" for the job's
+    own company only) and refuses an Oracle site's package without the part. No policy approves
+    it, and until To approve words the signature (4b) `missingPackages`
+    keeps it unapprovable. `submitGeneric` refuses one, or any package whose apply URL
+    `oracleTenantOf` reads, right after the Gate (`OracleNotBuilt`, a letter the worker names)
+    until slice 3d drives it.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own
@@ -2855,6 +2893,15 @@ Exists now:
     a wait fails, or its end passes with no wait; at most `MAX_HELD_TOKENS` (8) are held;
     a `verification.wait` span carries the window id, outcome and reason only.
   Since NS-322 slice 3d-2b the account steps bind it (`accountStepsPorts`).
+  Since NS-194 (#164, VER-003) an email with several codes or links is put to the
+  `verification-extract` route before it goes to Paul: the port's optional `pick` gives each
+  candidate its own `modelPick` (`verificationPickPort`, `wiring.ts`), through one Claude gateway
+  per candidate behind `agent:verification-extract`, the `anthropic` breaker and the spend cap
+  (priority `fresh`), bound only with a Claude key (`config.draftingLlm`). On by default with no
+  setting or migration: Status always offers its switch (`FIXED`, `apps/web/src/system.ts`). The model answers an index only; the
+  catcher keeps the code or link, a picked link still passes `checkLink`, and a refusal, held-back
+  call or error is the same `ambiguous_content` handoff as before. Nothing about the code is
+  stored or logged (only the route and its cost reach `llm_spend`).
 - Feature settings in the app (NS-319, ADR-0035, Proposed), slice 1: Paul's non-secret on/off
   settings and their numbers are stored in the database and win over the settings file's values,
   which stay the starting settings; secrets stay in the environment. The catalog is

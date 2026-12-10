@@ -15,6 +15,7 @@ import {
   laterPageValuesFor,
   mapLaterPage,
   mapStoredLaterPage,
+  tickableLaterAnswers,
   tickableLaterValues,
 } from "./later-page.js";
 
@@ -323,5 +324,76 @@ describe("mapStoredLaterPage (the worker's binding)", { timeout: 30_000 }, () =>
       fields: [],
       missing: ["auth"],
     });
+  });
+});
+
+describe("tickableLaterAnswers (NS-162 slice 3c)", () => {
+  const bank = new Map([
+    [
+      "why-this-company",
+      {
+        shortText: "I like {company}.",
+        longText: "I want to build tools at {company} because I use them every day.",
+        answerId: "a-1",
+        version: 1,
+      },
+    ],
+    [
+      "about-yourself",
+      { shortText: "I build backend services.", longText: null, answerId: "a-2", version: 2 },
+    ],
+  ]);
+
+  it("offers each banked answer with its whole long text and its question, company filled", () => {
+    expect(tickableLaterAnswers(bank, "Example Corp", [], [])).toEqual([
+      {
+        value: listed({ source: "answer", code: "about-yourself" }, "I build backend services."),
+        question: "Tell us about yourself.",
+      },
+      {
+        value: listed(
+          { source: "answer", code: "why-this-company" },
+          "I want to build tools at Example Corp because I use them every day.",
+        ),
+        question: "Why do you want to work at Example Corp?",
+      },
+    ]);
+  });
+
+  it("lets a later page fill exactly the ticked long text, and leaves a box too short for it missing", () => {
+    const [why] = tickableLaterAnswers(bank, "Example Corp", [], []).filter(
+      (t) => t.value.key.source === "answer" && t.value.key.code === "why-this-company",
+    );
+    if (why === undefined) throw new Error("no why-this-company answer offered");
+    const label = "Why do you want to work at Example Corp?";
+    const withBank = { ...ctx, bank };
+    const roomy = page(field({ locator: "why", kind: "textarea", label }));
+    const short = page(field({ locator: "why", kind: "textarea", label, maxLength: 40 }));
+    expect([
+      mapLaterPage(roomy, [why.value], NONE, withBank),
+      mapLaterPage(short, [why.value], NONE, withBank),
+    ]).toEqual([
+      {
+        fields: [{ locator: "why", key: why.value.key, optionIndex: null, value: why.value.value }],
+        missing: [],
+      },
+      { fields: [], missing: ["why"] },
+    ]);
+  });
+
+  it("leaves out an answer page 1 used or the list holds, and one it can't fill for the company", () => {
+    const used = {
+      locator: "about",
+      key: { source: "answer" as const, code: "about-yourself" as const },
+      optionIndex: null,
+      value: "I build backend services.",
+    };
+    expect([
+      tickableLaterAnswers(bank, "Example Corp", [used], []).map((t) => t.value.key),
+      tickableLaterAnswers(bank, null, [], []).map((t) => t.value.key),
+    ]).toEqual([
+      [{ source: "answer", code: "why-this-company" }],
+      [{ source: "answer", code: "about-yourself" }],
+    ]);
   });
 });
