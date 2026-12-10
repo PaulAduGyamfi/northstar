@@ -58,8 +58,8 @@ export const CHALLENGE_REASONS: readonly NeedsHumanReason[] = [
 // fill (NS-361), and since NS-383 every other stop after the browser was reached. A changed form,
 // no receipt, a browser failure or a crashed claim also leave the application at needs_human,
 // and without a card Paul could never mark it sent. Not `status_conflict`: nothing was tried
-// and the application never moved to needs_human, so "I submitted it" would be refused. Push
-// stays challenge-only.
+// and the application never moved to needs_human, so "I submitted it" would be refused. Each
+// is pushed (NS-383 slice 2; PUSH_HANDOFF_REASONS in packages/domain must stay equal to this).
 export const HANDOFF_REASONS: readonly NeedsHumanReason[] = [
   ...CHALLENGE_REASONS,
   "unmapped_required",

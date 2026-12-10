@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { CandidateId } from "@northstar/domain";
+import { CandidateId, PUSH_HANDOFF_REASONS, PUSH_MAY_HAVE_GONE } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { recordAlertHeld, recordFreshAlert } from "./alert-write.js";
@@ -7,10 +7,16 @@ import { claimSubmission, recordNeedsHuman } from "./apply-write.js";
 import { decideApprovals, requestApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { recordDeadLetter } from "./dead-letter-write.js";
-import { listOpenHandoffs, resolveHandoff } from "./handoff-write.js";
+import {
+  HANDOFF_REASONS,
+  listOpenHandoffs,
+  MAY_HAVE_GONE_REASONS,
+  resolveHandoff,
+} from "./handoff-write.js";
 import {
   claimFreshJobNotification,
   claimHandoffNotification,
+  ENDING_PUSH_WINDOW_HOURS,
   FRESH_PUSH_WINDOW_MINUTES,
   freshJobNotifyKey,
   handoffNotifyKey,
@@ -110,23 +116,70 @@ describe("readHandoffsToNotify (NS-193 slice 3)", () => {
     ]);
   });
 
-  it("leaves out a handoff for required fields, so it never holds back a challenge (NS-361)", async () => {
+  // NS-383 slice 2: every reason a handoff opens for is pushed, not only the challenges.
+  it("lists a handoff for required fields the package didn't fill", async () => {
     const { submissionId } = await inProgress();
     await recordNeedsHuman(db, candidateId, submissionId, "unmapped_required", APPLY_URL, ["q"]);
-    // Past the gap between two submissions, so the challenge's claim is taken too.
-    const later = new Date(NOW.getTime() + 5 * 60_000).toISOString();
-    await db.execute(sql`select set_config('northstar.gate_test_now', ${later}, false)`);
-    const challenge = await openHandoff();
-    expect((await readHandoffsToNotify(db, candidateId)).map((h) => h.handoffId)).toEqual([
-      challenge,
+    const [h] = await listOpenHandoffs(db, candidateId);
+    expect(await readHandoffsToNotify(db, candidateId)).toEqual([
+      { handoffId: h?.handoffId, ats: "greenhouse", reason: "unmapped_required" },
     ]);
   });
 
-  // NS-383: the new stops open a card, but push stays challenge-only (slice 2 adds them).
-  it("leaves out a handoff for a stop that isn't a challenge, such as a changed form", async () => {
+  it("lists a handoff for a stop after the browser was reached, such as no receipt", async () => {
+    const { submissionId } = await inProgress();
+    await recordNeedsHuman(db, candidateId, submissionId, "no_confirmation", APPLY_URL);
+    expect((await readHandoffsToNotify(db, candidateId)).map((h) => h.reason)).toEqual([
+      "no_confirmation",
+    ]);
+  });
+
+  it("leaves out a stop's handoff opened over a day ago, so no backlog is pushed", async () => {
     const { submissionId } = await inProgress();
     await recordNeedsHuman(db, candidateId, submissionId, "form_changed", APPLY_URL);
+    const later = new Date(
+      NOW.getTime() + (ENDING_PUSH_WINDOW_HOURS * 60 + 1) * 60_000,
+    ).toISOString();
+    await db.execute(sql`select set_config('northstar.gate_test_now', ${later}, false)`);
     expect(await readHandoffsToNotify(db, candidateId)).toEqual([]);
+  });
+
+  it("still lists a challenge's handoff opened over a day ago", async () => {
+    const handoffId = await openHandoff();
+    const later = new Date(
+      NOW.getTime() + (ENDING_PUSH_WINDOW_HOURS * 60 + 1) * 60_000,
+    ).toISOString();
+    await db.execute(sql`select set_config('northstar.gate_test_now', ${later}, false)`);
+    expect((await readHandoffsToNotify(db, candidateId)).map((h) => h.handoffId)).toEqual([
+      handoffId,
+    ]);
+  });
+
+  it("refuses to claim a stop's handoff opened over a day ago, whatever id it is given", async () => {
+    const { submissionId } = await inProgress();
+    await recordNeedsHuman(db, candidateId, submissionId, "form_changed", APPLY_URL);
+    const [h] = await listOpenHandoffs(db, candidateId);
+    if (!h) throw new Error("no handoff");
+    const later = new Date(
+      NOW.getTime() + (ENDING_PUSH_WINDOW_HOURS * 60 + 1) * 60_000,
+    ).toISOString();
+    await db.execute(sql`select set_config('northstar.gate_test_now', ${later}, false)`);
+    expect(await claimHandoffNotification(db, candidateId, h.handoffId)).toEqual({
+      kind: "not_found",
+    });
+  });
+
+  it("claims a stop's handoff inside its day", async () => {
+    const { submissionId } = await inProgress();
+    await recordNeedsHuman(db, candidateId, submissionId, "form_changed", APPLY_URL);
+    const [h] = await listOpenHandoffs(db, candidateId);
+    if (!h) throw new Error("no handoff");
+    expect((await claimHandoffNotification(db, candidateId, h.handoffId)).kind).toBe("claimed");
+  });
+
+  it("pushes exactly the reasons a handoff opens for, and asks to check on the same ones", () => {
+    expect([...HANDOFF_REASONS]).toEqual([...PUSH_HANDOFF_REASONS]);
+    expect([...MAY_HAVE_GONE_REASONS]).toEqual([...PUSH_MAY_HAVE_GONE]);
   });
 
   it("leaves out a handoff Paul resolved", async () => {

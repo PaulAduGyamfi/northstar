@@ -18,7 +18,7 @@ import {
   subscribePush,
 } from "@northstar/db";
 import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
-import { CandidateId, type PushPayload } from "@northstar/domain";
+import { CandidateId, type NeedsHumanReason, type PushPayload } from "@northstar/domain";
 import { PushError, PushHeldBack, type PushResult } from "@northstar/gateways";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { dbNotifyPorts } from "../notify-ports.js";
@@ -48,7 +48,7 @@ beforeEach(async () => {
 afterEach(() => close());
 
 // An open handoff: a CAPTCHA stopped a claimed Greenhouse submission. Its id.
-async function openHandoff(): Promise<string> {
+async function openHandoff(reason: NeedsHumanReason = "captcha"): Promise<string> {
   // Two minutes on per handoff: the Apply ledger keeps 90 s between submissions (Paced).
   clock = new Date(clock.getTime() + 2 * 60_000);
   await setGateClock(db, clock);
@@ -93,7 +93,7 @@ async function openHandoff(): Promise<string> {
   });
   if (!claimed.ok || !("claimed" in claimed.value)) throw new Error("not claimed");
   const submissionId = claimed.value.submission.submissionId;
-  await recordNeedsHuman(db, candidateId, submissionId, "captcha", APPLY_URL);
+  await recordNeedsHuman(db, candidateId, submissionId, reason, APPLY_URL);
   const h = (await listOpenHandoffs(db, candidateId)).find((o) => o.submissionId === submissionId);
   if (!h) throw new Error("no handoff");
   return h.handoffId;
@@ -163,6 +163,18 @@ describe("notifyPass (NS-193 slice 3)", () => {
       reason: "captcha",
     });
     expect(await pushEvents()).toEqual(["push.sent"]);
+  });
+
+  it("sends a stop where the form may have gone out once, with its own reason (NS-383 slice 2)", async () => {
+    const handoffId = await openHandoff("driver_error");
+    await subscribe();
+    const { ports: p, sent } = ports();
+    const first = await notifyPass(p, candidateId);
+    const second = await notifyPass(p, candidateId);
+    expect([first.notified, second.notified]).toEqual([1, 0]);
+    expect(sent.map((s) => s.payload)).toEqual([
+      { v: 1, kind: "handoff", id: handoffId, ats: "greenhouse", reason: "driver_error" },
+    ]);
   });
 
   it("sends nothing for a handoff Paul resolved before the sender ran", async () => {
