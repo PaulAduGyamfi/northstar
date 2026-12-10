@@ -277,6 +277,36 @@ describe("readNudgeCandidates", () => {
     expect(row?.heldBy).toBeNull();
   });
 
+  it("stops holding the nudge once the proposal's move no longer applies, as the Inbox hides it", async () => {
+    const acme = await newApplication(candidateId, "acme", "submitted");
+    await link(candidateId, acme, "18c3f0a2b4d6e801", 2);
+    await recordMailStatusProposal(db, {
+      candidateId,
+      applicationId: acme,
+      gmailMessageId: "18c3f0a2b4d6e801",
+      kind: "interview_request",
+      from: "submitted",
+      to: "in_process",
+      reason: "sender_is_job_site",
+    });
+    // A later email moved the application there by itself: the proposal has nothing left to do.
+    const moved = await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(acme),
+      from: "submitted",
+      to: "in_process",
+      actor: "system",
+      reason: "Interview email",
+      inputsSummary: "",
+      links: [],
+      idempotencyKey: "acme:in_process",
+      now: at(3),
+    });
+    expect(moved.ok).toBe(true);
+    const [row] = await readNudgeCandidates(db, candidateId);
+    expect(row?.heldBy).toBeNull();
+  });
+
   it("leaves out a verified link stored before the vouching domain was recorded", async () => {
     const acme = await newApplication(candidateId, "acme", "submitted");
     await recordMailLink(db, {

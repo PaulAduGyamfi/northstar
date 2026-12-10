@@ -187,35 +187,55 @@ export type MailStatusProposalReason = MailProposalReason;
 
 // Which of these applications have an email's open status proposal toward anything but
 // `confirmed` (NS-428): a rejection, offer or interview Paul hasn't decided, which holds a
-// follow-up nudge. No limit, unlike the Inbox's list: a proposal past any page must still hold.
-// Read-only; ids only.
+// follow-up nudge. Only proposals the Inbox would show (`readOpenStatusProposals`' own rule: a
+// move that still applies from the status now), so a hold always has a card Paul can dismiss. No
+// limit, unlike the Inbox's list: a proposal past any page must still hold. Read-only; ids only.
 export async function readApplicationsWithOpenProposals(
-  db: Pick<Db, "select" | "execute">,
+  db: Pick<Db, "select">,
   candidateId: CandidateId,
   applicationIds: readonly string[],
 ): Promise<Set<string>> {
   if (applicationIds.length === 0) return new Set();
-  const keys = Object.values(KEY_SUFFIX);
-  const result = (await db.execute(sql`
-    select distinct p.payload->>'applicationId' as application_id
-    from domain_event p
-    where p.candidate_id = ${candidateId}
-      and p.type = 'mail.status_proposed'
-      and (p.payload->>'to') is distinct from 'confirmed'
-      and p.payload->>'applicationId' in (${sql.join(
-        applicationIds.map((id) => sql`${id}`),
-        sql`, `,
-      )})
-      and not exists (
-        select 1 from domain_event d
-        where d.candidate_id = p.candidate_id
-          and d.idempotency_key in (
-            'mail:' || (p.payload->>'gmailMessageId') || ${keys[0]},
-            'mail:' || (p.payload->>'gmailMessageId') || ${keys[2]}
-          )
-      )
-  `)) as unknown as { rows: { application_id: string }[] };
-  return new Set(result.rows.map((r) => r.application_id));
+  const gmailId = sql<string>`${domainEvent.payload}->>'gmailMessageId'`;
+  const rows = await db
+    .select({
+      applicationId: application.id,
+      status: application.status,
+      to: sql<string | null>`${domainEvent.payload}->>'to'`,
+    })
+    .from(domainEvent)
+    .innerJoin(
+      application,
+      and(
+        eq(application.candidateId, domainEvent.candidateId),
+        sql`${application.id}::text = ${domainEvent.payload}->>'applicationId'`,
+      ),
+    )
+    .where(
+      and(
+        eq(domainEvent.candidateId, candidateId),
+        eq(domainEvent.type, "mail.status_proposed"),
+        inArray(application.id, [...applicationIds]),
+        // The Inbox's own rule (MAIL_MOVABLE_FROM): the move still applies from the status now.
+        or(
+          ...MAIL_MOVABLE_FROM.filter((m) => m.from.length > 0).map((m) =>
+            and(
+              sql`${domainEvent.payload}->>'kind' = ${m.kind}`,
+              inArray(application.status, [...m.from]),
+            ),
+          ),
+        ),
+        // Decided: a move (by itself or Paul's confirm) or Paul's dismissal is stored.
+        sql`not exists (select 1 from ${domainEvent} decided where decided.candidate_id = ${domainEvent.candidateId} and decided.idempotency_key in ('mail:' || (${gmailId}) || ${KEY_SUFFIX.move}, 'mail:' || (${gmailId}) || ${KEY_SUFFIX.dismissal}))`,
+      ),
+    );
+  const held = new Set<string>();
+  for (const r of rows) {
+    // A confirmation never holds a nudge: it is the company's turn either way.
+    if (r.to === null || r.to === "confirmed" || !isApplicationStatus(r.to)) continue;
+    if (isApplicationStatus(r.status) && stillMoves(r.status, r.to)) held.add(r.applicationId);
+  }
+  return held;
 }
 
 const PROPOSAL_REASONS: ReadonlySet<string> = new Set(MAIL_PROPOSAL_REASONS);
