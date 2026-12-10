@@ -635,9 +635,18 @@ Exists now:
   `tailorWithModel` and the eval's grader run it. `tailorForJob` takes an optional `reword` port
   (the worker's `tailorRewordPort`, behind `agent:resume-tailor`, the breaker and the spend cap).
   It keeps the reworded page only when every check passes again and its PDF takes no more pages,
-  and it falls back after `REWORD_TIMEOUT_MS` (60 s) or a throw (`reword` on the run). The
-  pipeline doesn't bind it yet: a daily rerun would reword a stuck application again, and turning
-  it on is Paul's call (#149).
+  and it falls back after `REWORD_TIMEOUT_MS` (60 s) or a throw (`reword` on the run).
+  Since slice 2 (Paul, 2026-12-10: "Turn them all on by default", relayed on #149) the job
+  pipeline binds it whenever the worker has a Claude key and no application auto-approve rule is
+  saved (a rule could send a reworded resume Paul never saw; with one, the deterministic resume
+  goes out and no stored rewording is reused): on by default, paused by `agent:resume-tailor`
+  (offered on Status from the start; paused, no stored rewording is reused either), at most
+  `MAX_TAILOR_REWORDS_PER_DAY` (20) calls a UTC day (`countRouteCallsToday`; `capped` makes no
+  call). A reworded version is stored with `rewordedFrom`, the SHA-256 of the deterministic page
+  it came from, and a rerun whose page is the same checks the stored rewording again and reuses it
+  with no call (`reused`; `readLatest`), so a stuck application's daily rerun stores nothing new.
+  Its `resume.tailored` carries `reworded: true` and its feed line ends ", reworded by Claude and
+  checked". So every reworded resume waits for Paul's own OK in To approve.
   Since NS-145 also PDF and DOCX resumes from the same lines as the text render
   (`renderResumePdf` with pdf-lib, `renderResumeDocx` with docx; ADR-0020). `tailorToPages`
   keeps the most lines that fit the page budget, measured on the PDF (1 page by default), and
@@ -1736,6 +1745,16 @@ Exists now:
   follows a redirect) reads its first 20 postings in Workday's order, with title, place, remote
   kind and posted date but no description, ids scoped by tenant as `jobs add` reads them, behind
   `source:workday`.
+  Since NS-374 item 30 Workday and SmartRecruiters boards are read page by page (the same request
+  with the next offset while the last page was full: at most 10 pages, 200 and 1,000 postings; a
+  later page that fails ends the paging with what was read; discovery's check reads one page,
+  `firstPageOnly`), and each posting carries a `detail` reference from the list's own checked
+  fields. The poll reads a posting's description (`readPostingDetail`, `boards/details.ts`:
+  Workday's job JSON, SmartRecruiters' public posting API) only for a posting it will save, at
+  most `MAX_DETAIL_READS` (20) a board a pass (the rest wait, unsaved, for the next poll); after
+  one details read fails, the board's other new postings that pass are saved without one. Only the
+  board read reports to the breaker. The board-poll lease is renewed before each details read (a
+  lost one stops the board), and a found board is still read one page a poll.
   Since NS-282 (slice 1, #460) also the monthly Hacker News "Ask HN: Who is hiring?" thread, a
   watch of kind `hn_hiring` (`company_watch.ats` takes `WATCH_KINDS`: the ATSs plus `hn_hiring`,
   migration 0112; a feed's jobs have no ATS). `boards/hn.ts` makes two requests to HN's public
@@ -3289,7 +3308,10 @@ Exists now:
   one source's page passes `genericHost`; since NS-401 also a job whose every ATS source is Ashby),
   else null (Lever, SmartRecruiters, Workable, Workday). `preparePackage` and `genericApplyUrl` decide through the same rule, and the pass
   counts the rest as `cantPrepare`. The worker also passes `termsFor` as `mayOpen`, so a job whose
-  only page is on a prohibited site is never queued either. Paul can still prepare any job himself. `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
+  only page is on a prohibited site is never queued either. Since NS-374 (#794 item 31, slice 1)
+  it also leaves out a job whose posting date, else first-seen date, is over `MAX_QUEUE_AGE_DAYS`
+  (30) old by the Gate's clock (`readQueuePass`'s `maxAgeDays`, counted as `tooOld`, checked
+  before the preparable and company rules), since such a posting is likely filled. Paul can still prepare any job himself. `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
   and Jobs says "You already applied to this company…" beside "Prepare an application", which
   still queues it (Paul's override). Since NS-293 Paul can queue a job himself: `queueJobForUser`
   (`packages/db`, `queue-write.ts`) creates the same `queued` application (`startedBy: northstar`,
@@ -3535,6 +3557,15 @@ Exists now:
   application is sent once and recorded as submitted. When the script doesn't send, nothing goes
   out and the run ends as a `no_confirmation` handoff. The confirmation page stays hand-written
   until Paul records a real one.
+  Since NS-374's item 39 slice (#794) also `src/generic-submit-e2e.test.ts`: the general form
+  filler end to end in the real Chromium. A watched feed lists one posting on a company's own
+  career site (the harness's `FEED_URL`), so the job has no job-site source. The board poll saves
+  and scores it, the starter queues it, the pipeline hands it to `prepareGenericPackage`, and the
+  page is read and filed. Paul approves it, and `submitGeneric` drives the real generic driver
+  with its WebRTC check and guard, and its checking proxy started (it sees no tunnel: the route answers first, and it may resolve and dial nothing). The site is a stub on 127.0.0.1 behind a route on
+  the general filler's own context (`src/test/career-pages.ts`); only its DNS answer is a
+  stand-in. It is sent once and ends as the `no_confirmation` handoff. A form that asks a new
+  question after approval is `form_changed`, with nothing sent.
   Since NS-294 also the board poll: `boardPollWorkflow` (`src/workflows/board-poll.ts`, on
   `pipeline`, a pass a minute like `jobs run`, continuing as new after 100 passes) runs
   `pollBoards` (`src/activities/board-poll.ts`, ports bound by `boardPollPorts` in `wiring.ts`):

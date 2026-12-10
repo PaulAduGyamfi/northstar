@@ -16,6 +16,12 @@ import { accountTenantOf, type CandidateId } from "@northstar/domain";
 // APPLY-007's ceiling: the Apply Gateway sends at most 25 a day, so queueing more is waste.
 export const MAX_QUEUE_DAILY_CAP = 25;
 
+// #794 item 31: the rule queues no job whose posting date (else first-seen date) is more than this
+// many days old. Freshness first (SRC-012): a month-old posting is likely filled, and tailoring
+// and drafting for it spends a day's slot and model calls on an application that won't land. Paul
+// can still prepare an older job himself.
+export const MAX_QUEUE_AGE_DAYS = 30;
+
 export type QueueResult = {
   // Applications this pass created.
   queued: number;
@@ -35,6 +41,9 @@ export type QueueResult = {
   // site with no package step, such as Lever or Workday. Left out so they don't use the day's
   // cap and then stop for good; Jobs still lists them, and Paul can prepare one himself.
   cantPrepare: number;
+  // Queue-band jobs whose posting is older than MAX_QUEUE_AGE_DAYS (#794 item 31): left out, never
+  // tailored; Jobs still lists them, and Paul can prepare one himself.
+  tooOld: number;
 };
 
 const UNIQUE_VIOLATION = "23505";
@@ -70,7 +79,10 @@ export async function queueReadyJobs(
   }
   // Clamped to APPLY-007's 25: a larger cap is quietly lowered, never refused.
   const cap = Math.min(options.dailyCap, MAX_QUEUE_DAILY_CAP);
-  const pass = await readQueuePass(db, candidateId, { mayOpen: queueMayOpen(options.mayOpen) });
+  const pass = await readQueuePass(db, candidateId, {
+    mayOpen: queueMayOpen(options.mayOpen),
+    maxAgeDays: MAX_QUEUE_AGE_DAYS,
+  });
   const candidates = pass.jobIds;
   const result: QueueResult = {
     queued: 0,
@@ -80,6 +92,7 @@ export async function queueReadyJobs(
     taken: 0,
     sameCompany: pass.sameCompany,
     cantPrepare: pass.cantPrepare,
+    tooOld: pass.tooOld,
   };
   let room = Math.max(0, cap - (await countQueuedToday(db, candidateId)));
   for (const jobId of candidates) {

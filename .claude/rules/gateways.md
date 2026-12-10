@@ -181,7 +181,11 @@ and never hand its `gmail.modify` token to code that reads mail.
 
 - Every page fetch goes through `safeFetch` (https only, public addresses on every redirect,
   2 MB, 15 s). Never call `fetch` on a pasted link directly. Whole-board listings (NS-115,
-  `boards/list.ts`) pass `BOARD_MAX_BYTES` (10 MB); nothing else does.
+  `boards/list.ts`) pass `BOARD_MAX_BYTES` (10 MB); nothing else does. A listing that pages
+  (Workday, SmartRecruiters, NS-374 item 30) reads at most its `*_MAX_PAGES`, and a posting's
+  details (`readPostingDetail`) are read only from the `detail` reference the list built from its
+  own checked fields, never from a link in the answer, only for a posting the poll will save, at
+  most `MAX_DETAIL_READS` a board a pass. A failed details read never stops a posting being saved.
 - Board polling (`poll.ts`) never throws for one board: a failure is that board's result, it
   backs off, and after 5 failures it is quarantined until Paul retries it (RES-002/003). A board
   gone for good (`boardGone`, NS-357: a 404 or 410, or a permanent `FetchRefused`; never the HN

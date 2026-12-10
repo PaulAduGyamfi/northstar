@@ -75,3 +75,40 @@ keeps a reworded resume only when every check holds, and otherwise keeps the det
 Tests cover used, invalid (a planted claim included), shape, failed, timed out, a passed-on reason,
 toggles, the thesis, and the paused switch in the worker's own wiring. The pipeline is unchanged,
 and `checks` is green.
+
+## Slice 2: turned on (no migration)
+
+Paul's words of 2026-12-10, relayed by the orchestrator and posted on #149: "No more waiting for
+me I approve all bash commands and anything that needs approval" and "Turn them all on by
+default". The security review found that a saved "Send applications for me" rule could send a
+reworded resume Paul never saw, so the orchestrator chose: never reword while any application
+auto-approve rule is saved.
+
+1. **Reruns reuse the rewording.** A reworded version's stored resume carries `rewordedFrom`, the
+   SHA-256 (sorted keys) of the deterministic page it came from. `tailorForJob` reads the newest
+   stored version (`readLatest`). When it carries today's page's hash, its lines are checked again
+   (the same checks as a fresh rewording: shape, thesis, `validateTailoredResume`, `unbackedWords`,
+   page count). If they pass, it is reused with no model call (`reused`). The save then holds the
+   same content, so it stores nothing new: no new PDF and no new needs-you line. A changed page,
+   a stored version that fails its checks, or no stamp asks the model again.
+2. **A daily count.** `tailorRewordPort` counts the route's calls today (`countRouteCallsToday`)
+   and makes none at `MAX_TAILOR_REWORDS_PER_DAY` (20), answering `capped`. Runs at the same time
+   can go a few over, as with answer drafts.
+3. **The switch on Status.** `agent:resume-tailor` is one of the switches Status always offers, so
+   Paul can pause it before it ever runs. Paused, the tailor step binds neither the model nor a
+   stored rewording, so Claude's wording stops going out, not only new calls (as with no key).
+   Each save's span carries the outcome as `northstar.tailor.reword` (a code), so a capped day or
+   a run of failed checks shows in traces.
+4. **The feed line.** A reworded save carries `reworded: true` in `resume.tailored`, and its line
+   ends ", reworded by Claude and checked".
+5. **On, only without an application rule.** `pipelinePorts` binds the port whenever the worker
+   has a Claude key (`config.draftingLlm`) and no `application_package` auto-approve rule is saved
+   (`readApprovalPolicies`, read at each tailor step). With one, neither the model nor a stored
+   rewording is used: the deterministic resume goes out, so every reworded resume is one Paul
+   approves himself. A rule for another kind (prep plans, follow-ups) doesn't stop it.
+6. **A reused rewording gets every check a fresh one does**, `checkModelResume` included (the
+   security review): the same skills, notes and lines as the fitted page, no number or name the
+   cited atoms lack.
+
+Done when: a rerun of the same page makes no call and stores nothing, and the cap makes no call.
+The Status page offers the switch, the feed line says so, and `checks` is green.
