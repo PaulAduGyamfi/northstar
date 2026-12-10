@@ -15,6 +15,7 @@ import {
   type ApprovalKind,
   CANONICAL_QUESTIONS,
   POSTAL_ADDRESS_FIELDS,
+  PROFILE_RULE_NAME,
   type Result,
 } from "@northstar/domain";
 import { z } from "zod";
@@ -44,6 +45,12 @@ export type ApprovalPorts = {
     reason?: string;
   }) => Promise<Result<BatchOutcome[], ReasonRequired>>;
   undo: (decisionId: string) => Promise<Result<{ requestId: string }, UndoError>>;
+  // Applications a rule approved that Paul can still stop (NS-416, ADR-0050): inside their undo
+  // window, not undone or withdrawn. Ids, the rule and when the window ends only. Required, so
+  // Activity can't quietly lose its undo.
+  autoApproved: () => Promise<
+    { requestId: string; decisionId: string; ruleName: string; effectiveAt: Date }[]
+  >;
   // A reply draft behind an email_reply request (NS-237 slice 2), which of a batch's requests are
   // replies with no draft, and which are replies to another domain than the sender's. Required, so
   // a wiring that leaves one out doesn't compile instead of quietly turning a guard off.
@@ -1047,10 +1054,58 @@ export function approvalEndpoints(
     },
   });
 
+  // What a rule approved that Paul can still stop (NS-416): Activity shows each with its job and
+  // the undo countdown, and undoing it is the Queue's own POST /approvals/undo. Read-only.
+  const autoApproved = endpoint({
+    method: "GET",
+    path: "/approvals/auto-approved",
+    auth: "session",
+    input: z.object({}),
+    output: z.object({
+      items: z.array(
+        z.object({
+          requestId: z.string(),
+          decisionId: z.string(),
+          byProfileRule: z.boolean(),
+          effectiveAt: z.string(),
+          jobTitle: z.string().nullable(),
+          company: z.string().nullable(),
+        }),
+      ),
+    }),
+    handler: async () => {
+      let found: Awaited<ReturnType<ApprovalPorts["autoApproved"]>>;
+      let names: Awaited<ReturnType<ApprovalPorts["names"]>>;
+      try {
+        found = await ports.autoApproved();
+        names = await ports.names(found.map((f) => f.requestId));
+      } catch {
+        // Never "nothing to stop" when it couldn't be read.
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+      const shown = (text: string | null | undefined) => (text ? postingText(text) || null : null);
+      return {
+        ok: true,
+        body: {
+          items: found.map((f) => ({
+            requestId: f.requestId,
+            decisionId: f.decisionId,
+            // Which rule: the built-in one, or one Paul saved (never his rule's name, his words).
+            byProfileRule: f.ruleName === PROFILE_RULE_NAME,
+            effectiveAt: f.effectiveAt.toISOString(),
+            jobTitle: shown(names.get(f.requestId)?.jobTitle),
+            company: shown(names.get(f.requestId)?.company),
+          })),
+        },
+      };
+    },
+  });
+
   return [
     list,
     decide,
     undo,
+    autoApproved,
     reply,
     answer,
     editReply,

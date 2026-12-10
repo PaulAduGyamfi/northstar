@@ -182,6 +182,8 @@ export const TICK_INTRO = [
   "Tick any saved answer Northstar may also give there. Each goes once, and only if a page asks.",
 ];
 export const TICK_BUTTON = "Add the ticked answers";
+// NS-416: the same tick, then Paul's own approval of the edited application in the same press.
+export const TICK_AND_APPROVE_BUTTON = "Add them and approve";
 export const TICK_NONE = "Tick at least one answer first.";
 // The API's own limit on one tick (POST /approvals/tick-later takes 1 to 20 ids).
 export const MAX_TICKS = 20;

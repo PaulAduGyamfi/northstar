@@ -1,10 +1,13 @@
 import {
   type ApplicationPackage,
   adapterKindOf,
+  answerFactual,
   askedAs,
   type CandidateId,
+  isDisguisedLabel,
   isSafeCompany,
   isTaggableAddress,
+  knownWording,
   labelReuse,
   type PackageFacts,
   packageSha256,
@@ -12,6 +15,7 @@ import {
   parsePackage,
   taggedAddress,
   weakerReuse,
+  yesNoOption,
 } from "@northstar/domain";
 import { and, eq, inArray } from "drizzle-orm";
 import { bankAnswer } from "./answer-schema.js";
@@ -259,15 +263,37 @@ export async function derivePackage(
   if (pkg.coverLetter !== null) answers.push({ source: "new", freeTextWords: 0 });
   // So is each extra file Paul added (#794 item 11).
   for (const _ of pkg.extraFiles ?? []) answers.push({ source: "new", freeTextWords: 0 });
-  // ADR-0050: whether every filled field is Paul's own approved words. Slice 1 knows two kinds: a
-  // verified claim of an answer he banked himself (claimSource leaves a rule-banked one `new`), and
-  // his own answer for this application's question. Any other field (a factual setting the
-  // producer doesn't name yet) keeps the package waiting for him.
+  // ADR-0050: whether every filled field is Paul's own details. Three kinds count: a verified
+  // claim of an answer he banked himself (claimSource leaves a rule-banked one `new`), his own
+  // answer for this application's question, and (NS-416) a value the Gate itself reads from his
+  // stored settings for the stored label (settingIsPauls). Anything else keeps it waiting for him.
+  const settingIsPauls = (fieldName: string, value: string | string[]): boolean => {
+    const question = form?.questions.find((q) => q.fieldName === fieldName);
+    if (question === undefined || typeof value !== "string") return false;
+    if (!ANSWERABLE_KINDS.has(question.kind) || question.kind === "multi_select") return false;
+    // A label that can hide a "not" is never answered from settings (the producer's own rule).
+    if (isDisguisedLabel(question.label)) return false;
+    const read = answerFactual(question.label, inputs.settings);
+    if (read.status !== "answered") return false;
+    // Every word of the label must be that question's own wording (NS-277): "Will your spouse
+    // require visa sponsorship?" reads as the sponsorship question but asks about someone else.
+    if (!knownWording(question.label, read.canonical.id, "", read.setting.qualifier)) return false;
+    if (question.choices === null) return value === read.answer;
+    // A choice: the one the form offers equal to the answer (case and spacing aside), else the one
+    // yesNoOption picks for a Yes or No (NS-388), exactly as assemblePackage fills it.
+    const labels = question.choices.map((c) => c.label);
+    const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+    const equal = labels.find((l) => norm(l) === norm(read.answer));
+    if (equal !== undefined) return value === equal;
+    const index = yesNoOption(read.answer, labels);
+    return index !== null && value === labels[index];
+  };
   let everyFieldPauls = true;
   for (const [fieldName, value] of Object.entries(pkg.fields)) {
     const claim = claims.get(fieldName);
     const source = claim ? claimSource(fieldName, value, claim) : "new";
-    if (source === "new" && !ownFields.has(fieldName)) everyFieldPauls = false;
+    if (source === "new" && !ownFields.has(fieldName) && !settingIsPauls(fieldName, value))
+      everyFieldPauls = false;
     answers.push({
       source,
       // A choice (or a list of picked choices) is no free text; any other field, or one the form

@@ -3,8 +3,11 @@ import { CandidateId, PROFILE_RULE_NAME } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setApprovalPolicies } from "./approval-write.js";
 import type { Db } from "./db.js";
+import type { JobFormQuestion } from "./job-form-schema.js";
+import { saveJobForm } from "./job-form-write.js";
 import { recordPackageNeedsHuman } from "./package-write.js";
 import { candidate } from "./schema.js";
+import { setProfileSetting } from "./settings-write.js";
 import { packageFixture } from "./test/package-fixture.js";
 import { createTestDb, setGateClock } from "./test/pglite.js";
 
@@ -93,5 +96,84 @@ describe("the built-in profile rule and the Gate's other guards (NS-407)", () =>
       [{ auto: true, rule: "strong fit" }, "strong fit"],
       [{ auto: false, why: [{ rule: "strong fit", failed: ["daily_limit"] }] }, null],
     ]);
+  });
+});
+
+// NS-416: a factual answer the Gate itself reads from Paul's stored settings, for the stored form's
+// own label, counts as his own details. One required choice question; Paul's setting answers it.
+describe("factual settings count as Paul's own details (NS-416)", () => {
+  const question = (label: string, choices: string[] | null): JobFormQuestion => ({
+    fieldName: "question_9",
+    label,
+    required: true,
+    kind: choices === null ? "text" : "select",
+    choices: choices === null ? null : choices.map((c, i) => ({ label: c, value: String(i) })),
+    group: 1,
+  });
+  const setUp = async (
+    q: JobFormQuestion,
+    setting: { field: string; qualifier?: string; value: string },
+  ) => {
+    const fx = await packageFixture(db, candidateId, { now: NOW, profileRule: true });
+    await saveJobForm(db, { candidateId, jobId: fx.jobId, ats: "greenhouse", questions: [q] });
+    const saved = await setProfileSetting(db, { candidateId, ...setting });
+    if (!saved.ok) throw new Error(saved.error.kind);
+    return fx;
+  };
+  const outcome = async (fx: Awaited<ReturnType<typeof setUp>>, value: string) => {
+    const filed = await fx.file({ fields: { question_9: value } });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    return filed.value.decision?.ruleName ?? null;
+  };
+
+  it("sends a sponsorship answer that is exactly Paul's stored setting", async () => {
+    const fx = await setUp(
+      question("Will you now or in the future require visa sponsorship?", ["Yes", "No"]),
+      { field: "needs_sponsorship", value: "no" },
+    );
+    expect(await outcome(fx, "No")).toBe(PROFILE_RULE_NAME);
+  });
+
+  it("sends a work authorization answer for the country the label names", async () => {
+    const fx = await setUp(
+      question("Are you legally authorized to work in the United States?", ["Yes", "No"]),
+      { field: "work_authorization", qualifier: "United States", value: "yes" },
+    );
+    expect(await outcome(fx, "Yes")).toBe(PROFILE_RULE_NAME);
+  });
+
+  it("sends the one choice that starts with Paul's Yes (NS-388)", async () => {
+    const fx = await setUp(
+      question("Are you legally authorized to work in the United States?", [
+        "Yes, I am authorized",
+        "No, I am not",
+      ]),
+      { field: "work_authorization", qualifier: "United States", value: "yes" },
+    );
+    expect(await outcome(fx, "Yes, I am authorized")).toBe(PROFILE_RULE_NAME);
+  });
+
+  it("waits for Paul when the value isn't the one his setting gives", async () => {
+    const fx = await setUp(
+      question("Will you now or in the future require visa sponsorship?", ["Yes", "No"]),
+      { field: "needs_sponsorship", value: "no" },
+    );
+    expect(await outcome(fx, "Yes")).toBeNull();
+  });
+
+  it("waits for Paul on a question about someone else, worded like his own", async () => {
+    const fx = await setUp(
+      question("Will your spouse now or in the future require visa sponsorship?", ["Yes", "No"]),
+      { field: "needs_sponsorship", value: "no" },
+    );
+    expect(await outcome(fx, "No")).toBeNull();
+  });
+
+  it("waits for Paul when no setting answers the question", async () => {
+    const fx = await setUp(
+      question("Are you legally authorized to work in Canada?", ["Yes", "No"]),
+      { field: "work_authorization", qualifier: "United States", value: "yes" },
+    );
+    expect(await outcome(fx, "Yes")).toBeNull();
   });
 });

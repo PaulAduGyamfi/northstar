@@ -502,9 +502,12 @@ export function ApprovalQueue({
           {current.byHandOffered ? <p className="who-for">{MAY_HAVE_APPLIED}</p> : null}
           <RequestDetails
             item={current}
-            onEdited={(newId, words) => {
+            onEdited={(newId, words, approve) => {
               open_(newId);
               setMessage(words);
+              // "Add them and approve" (NS-416): Paul's own approval of the edited request, through
+              // the same decide as the card's Approve, so the server's checks and the undo hold.
+              if (approve === true) void decide([newId], "approve");
             }}
             onAnswersShown={(id) => setAnswersShown((was) => new Set(was).add(id))}
             onLetterShown={(id) => setLettersShown((was) => new Set(was).add(id))}
@@ -676,7 +679,7 @@ type PreviewProps = {
   requestId: string;
   isEdited: boolean;
   // Paul saved an edit: the new request's id and the words saying so.
-  onEdited: (newId: string, words: string) => void;
+  onEdited: (newId: string, words: string, approve?: boolean) => void;
 };
 
 function RequestDetails({
@@ -686,7 +689,7 @@ function RequestDetails({
   onLetterShown,
 }: {
   item: QueueItem;
-  onEdited: (newId: string, words: string) => void;
+  onEdited: (newId: string, words: string, approve?: boolean) => void;
   // A package's answers came on screen (NS-365).
   onAnswersShown: (requestId: string) => void;
   // A package's cover letter came on screen (NS-390 slice 3).

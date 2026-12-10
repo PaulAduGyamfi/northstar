@@ -45,13 +45,14 @@ export const dayChoices = (value: number | null) =>
 // The page's lines, each short and in everyday words (the plain-words test reads them).
 export const SEND_WORDS = {
   intro:
-    "Northstar can send an application without asking you first. It only does this when every rule below holds.",
+    "Northstar can send some applications without asking you first. Each way below says when it does.",
+  ownTitle: "Your own rule",
   off: "Off. Every application waits for you under To approve.",
   on: "On. Applications that meet these rules go out by themselves.",
   always: "It only sends on job sites it knows, to forms it has sent before.",
   undo: "You get two minutes to stop each one before it goes.",
   waitsForNow:
-    "For now, answers from your settings, like your visa status, still wait for you. So only a few will go out for now.",
+    "This rule still counts answers from your settings, like your visa status, as new. So it sends only a few.",
   turnedDown: "A job you turned down before always waits for you.",
   fitLabel: "Only jobs that match you at least",
   answersLabel: "Which saved answers it may use",
@@ -157,3 +158,48 @@ export function kindSaveWords(status: number): string {
 // The body a switch's save sends.
 export const kindSaveBody = (kind: KindKey, on: boolean, maxPerDay: number | null) =>
   JSON.stringify({ kind, on, maxPerDay });
+
+// The built-in rule (ADR-0050, NS-407): an application made only from Paul's own details goes out
+// by itself. NS-416 gives it a switch here, which flips its pause switch on Status
+// (`agent:profile-send`, PROFILE_SEND_SWITCH in packages/domain) and nothing else.
+export const PROFILE_SWITCH = "agent:profile-send";
+
+export const PROFILE_WORDS = {
+  title: "Applications made only from your details",
+  on: "On. These go out by themselves.",
+  off: "Off. These wait for you under To approve.",
+  what: "Some applications use only what you saved: your contact details, your resume, your answers in Settings and answers you approved.",
+  waits:
+    "Anything Northstar wrote for you, like a drafted answer or cover letter, still waits for your one click.",
+  limits: "It only sends jobs that match you well, and at most 25 a day.",
+  undo: "You get two minutes to stop each one before it goes.",
+  unknown: "Northstar can't tell right now whether this is on.",
+} as const;
+
+// The one button that pauses or resumes the built-in rule.
+export function profileButton(on: boolean): string {
+  return on ? "Stop sending these by themselves" : "Send these by themselves";
+}
+
+// The reason stored with the switch, as Status asks for one.
+export function profileReason(on: boolean): string {
+  return on
+    ? "Stopped sending applications made only from your details"
+    : "Started sending applications made only from your details";
+}
+
+// Whether the built-in rule is on, from Status's parts: no row for its switch means on, and a
+// health list that couldn't be read means unknown (null), never on.
+export function profileSendOn(
+  subsystems: readonly { subsystem: string; kind: string; health: string }[] | null,
+): boolean | null {
+  if (subsystems === null) return null;
+  const row = subsystems.find((s) => s.kind === "switch" && s.subsystem === PROFILE_SWITCH);
+  return row === undefined || row.health === "healthy";
+}
+
+// What a refused or failed change says.
+export function profileWords(status: number): string {
+  if (status === 401) return "You've been signed out. Sign in again.";
+  return "That didn't work. Nothing changed. Try again.";
+}
