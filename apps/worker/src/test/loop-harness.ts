@@ -15,7 +15,7 @@ import {
 } from "@northstar/db";
 import { setGateClock } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
-import type { launchFormDriver } from "@northstar/gateways";
+import type { launchFormDriver, launchGenericDriver } from "@northstar/gateways";
 import type { FetchDeps } from "@northstar/sources";
 import { createBoardPollActivities } from "../activities/board-poll.js";
 import { createPipelineActivities } from "../activities/pipeline.js";
@@ -244,12 +244,21 @@ export function loop(db: Db, candidateId: CandidateId, ats: ReturnType<typeof fa
       "no browser in this test: the submission should have stopped before opening one",
     );
   };
+  // The general form filler's launcher refuses the same way, so no path here opens a browser.
+  const launchGeneric: typeof launchGenericDriver = async () => {
+    launches.push("generic");
+    throw new Error("no browser in this test: the general filler should not have opened one");
+  };
+  // Only `relayPackageDecisions` and `recordSubmissionEnding` may be called on `pipeline`: its
+  // other steps are bound to the real network (wiring's fetchDeps), which this test never reaches.
+  // The pipeline and board poll steps above use the fake ATS instead.
   const activities = workerActivities(
     db,
     { chromiumPath: "/nonexistent/chromium", applyLimits: loadApplyLimits({}), push: null },
     launch,
     () => {},
     () => temporal.port,
+    launchGeneric,
   );
   const applyBrowser =
     activities.applyBrowser ??
