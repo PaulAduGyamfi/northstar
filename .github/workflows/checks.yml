@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the gitleaks step below scans the full history
           # Don't leave the token in .git/config where dependency binaries could read it.
@@ -42,7 +42,7 @@ jobs:
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -77,7 +77,7 @@ jobs:
     # then to 40 on 2026-12-09: builds kept hitting 25 and needed re-runs.
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -94,7 +94,7 @@ jobs:
       # Keep the downloaded Chromium between runs. The key follows the lock file, so a
       # playwright-core upgrade gets a fresh browser.
       - name: Cache Chromium for the form driver
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
@@ -113,7 +113,7 @@ jobs:
       # (the save step below), and every run restores the newest of those. A PR never saves, so
       # it can't plant a result that a later commit of its own, another PR or main restores.
       - name: Restore Turborepo results saved by main
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .turbo/cache
           key: turbo-${{ runner.os }}-${{ github.sha }}
@@ -136,7 +136,7 @@ jobs:
 
       - name: Save Turborepo results (main only)
         if: github.event_name == 'push'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .turbo/cache
           key: turbo-${{ runner.os }}-${{ github.sha }}
