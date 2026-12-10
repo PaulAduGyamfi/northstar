@@ -389,6 +389,10 @@ browser saw (**What the browser saw** on the application's page); none sends any
 - **Your state and phone.** The state list shows the short code, such as "NY". Save your state
   that way. Check the phone box doesn't show the country code twice ("+1 +1 …"). If the country
   code box shows only "+1" after the pick, the run stops on the first page.
+- **County and the last page's questions.** Neither is in the recorded pages. Northstar fills a
+  County box only from the county you saved with your address. The equal-opportunity questions
+  (gender, race, veteran status) on the last page stay empty when they are optional. If either is
+  required, the run stops before Submit: answer them on the site and choose **I submitted it**.
 - **A list that loads slowly.** Northstar waits about 5 seconds for a list's rows, types the
   whole value once more for a list that answers only a whole value (such as ZIP codes), and
   opens a list with its own arrow button when typing doesn't. A slower site stops the run.
