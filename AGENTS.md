@@ -897,6 +897,19 @@ Exists now:
       wrote it (`DRAFTED_LETTER`). It is approved only alone, once "Show the cover letter" served
       it: the API's `read_letter_first`, marks shared through `createReadMarks`
       (`apps/api/src/read-marks.ts`), and the page's `mayApprove`.
+  - Since NS-374's item 11 slice A (#794) a file Paul adds for another upload field of one
+    application (a transcript, a work sample) can go too:
+    - `setApplicationFile` and `readApplicationFiles` (`packages/db`, `application-file-write.ts`)
+      store it with no migration: the PDF in `stored_file`, and one `package.file_added` event by
+      `user` on the application with the field, SHA-256 and size.
+    - It is accepted only for an open application and only for an upload field of the job's newest
+      form other than the resume and cover letter (`extraFileFields`).
+    - The package's optional `extraFiles` (at most 5, one per field, absent when none, so older
+      packages hash the same) carries it, named `<First>-<Last>-file-<n>.pdf`.
+    - The Gate takes only Paul's file for that field and counts it as `new`. The gateway re-hashes
+      it (`FileChanged: extraFile`) and uploads it into its field.
+    - Nothing calls `setApplicationFile` yet: the page to add one, and showing it in To approve,
+      come in slice B.
 - Reply drafts (NS-166, RPL-001) in `packages/profile/src/reply/`:
   - `replyNeed` (`packages/domain`) decides from the mail's kind whether it gets a reply:
     recruiter, assessment and follow-up mail does; interview and scheduling mail gets one with no

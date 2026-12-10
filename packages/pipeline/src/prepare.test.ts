@@ -17,6 +17,7 @@ import {
   saveJobForm,
   saveTailoredResume,
   schema,
+  setApplicationFile,
   setContact,
   setCoverLetter,
   setProfileSetting,
@@ -402,6 +403,76 @@ describe("preparePackage", () => {
     expect([await prepare(), (await listPendingApprovals(db, candidateId)).length]).toEqual([
       { kind: "needs_human", reasons: { file_upload: 1 }, recorded: true },
       0,
+    ]);
+  });
+
+  it("sends the file Paul added for a required upload, named by number, once he adds it (#794 item 11)", async () => {
+    const writing: JobFormQuestion = {
+      fieldName: "question_9",
+      label: "Writing sample",
+      required: true,
+      kind: "file",
+      choices: null,
+      group: 4,
+    };
+    await complete([...STANDARD, SPONSORSHIP, writing]);
+    const before = await prepare();
+    const added = await setApplicationFile(db, {
+      candidateId,
+      applicationId,
+      fieldName: "question_9",
+      bytes: new TextEncoder().encode("%PDF-1.7 synthetic sample"),
+    });
+    const after = await prepare();
+    expect([before, after.kind, (await storedPackages()).map((p) => p.extraFiles)]).toEqual([
+      { kind: "needs_human", reasons: { file_upload: 1 }, recorded: true },
+      "filed",
+      [
+        [
+          {
+            field: "question_9",
+            file: { fileName: "Test-Person-file-1.pdf", sha256: added.ok ? added.sha256 : "" },
+          },
+        ],
+      ],
+    ]);
+  });
+
+  it("puts required uploads first, so the package's limit never leaves one out", async () => {
+    const upload = (n: number, required: boolean): JobFormQuestion => ({
+      fieldName: `question_${100 + n}`,
+      label: `Upload ${n}`,
+      required,
+      kind: "file",
+      choices: null,
+      group: 10 + n,
+    });
+    // Five optional uploads come first on the form, then a required one.
+    const uploads = [1, 2, 3, 4, 5].map((n) => upload(n, false)).concat(upload(6, true));
+    await complete([...STANDARD, SPONSORSHIP, ...uploads]);
+    for (const u of uploads) {
+      await setApplicationFile(db, {
+        candidateId,
+        applicationId,
+        fieldName: u.fieldName,
+        bytes: new TextEncoder().encode(`%PDF-1.7 synthetic ${u.fieldName}`),
+      });
+    }
+    const result = await prepare();
+    const sent = (await storedPackages()).map((p) =>
+      (p as { extraFiles?: { field: string }[] }).extraFiles?.map((f) => f.field),
+    );
+    expect([result.kind, sent]).toEqual([
+      "filed",
+      [["question_106", "question_101", "question_102", "question_103", "question_104"]],
+    ]);
+  });
+
+  it("sends no extra files and keeps the package's shape when Paul added none", async () => {
+    await complete();
+    await prepare();
+    expect((await storedPackages()).map((p) => Object.hasOwn(p as object, "extraFiles"))).toEqual([
+      false,
     ]);
   });
 
