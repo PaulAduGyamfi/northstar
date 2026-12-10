@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { CandidateId } from "@northstar/domain";
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, lte, sql } from "drizzle-orm";
 import { atomLineEdit } from "./audit-schema.js";
 import type { Db } from "./db.js";
 import { storeFileIn } from "./file-write.js";
@@ -155,11 +155,13 @@ export async function readResumeMaster(
   };
 }
 
-// Each atom of the import's newest edited line (NS-190), by atom id.
+// Each atom of the import's newest edited line (NS-190), by atom id. With `asOf` (NS-413), only
+// edits made by then: the lines a stored version was tailored from.
 export async function newestLines(
   db: Db,
   candidateId: CandidateId,
   sourceId: string,
+  asOf?: Date,
 ): Promise<Map<string, string>> {
   const rows = await db
     .selectDistinctOn([atomLineEdit.atomId], {
@@ -168,7 +170,13 @@ export async function newestLines(
     })
     .from(atomLineEdit)
     .innerJoin(experienceAtom, eq(experienceAtom.id, atomLineEdit.atomId))
-    .where(and(eq(atomLineEdit.candidateId, candidateId), eq(experienceAtom.sourceId, sourceId)))
+    .where(
+      and(
+        eq(atomLineEdit.candidateId, candidateId),
+        eq(experienceAtom.sourceId, sourceId),
+        asOf === undefined ? undefined : lte(atomLineEdit.createdAt, asOf),
+      ),
+    )
     // Newest first per atom; the id breaks a same-instant tie so the pick is stable.
     .orderBy(atomLineEdit.atomId, desc(atomLineEdit.createdAt), desc(atomLineEdit.id));
   return new Map(rows.map((r) => [r.atomId, r.line]));

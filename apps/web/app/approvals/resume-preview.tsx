@@ -22,14 +22,15 @@ import {
 // Since NS-413 it also shows a badge for each check the resume passed and, under "Where each line
 // came from", every line with the lines of Paul's resume it came from. With `jobId` (and no
 // `requestId`) it reads the resume a job sends now, for the job's own page.
+// Exactly one of the two: a waiting request's resume, or the one a job sends now.
+type Target = { requestId: string; jobId?: never } | { jobId: string; requestId?: never };
+
 export function ResumePreview({
   requestId,
   jobId,
   missing = "This application's resume wasn't saved. Choose \"Not this one\" to clear it.",
   frameTitle = "The resume this application sends",
-}: {
-  requestId?: string;
-  jobId?: string;
+}: Target & {
   missing?: string;
   frameTitle?: string;
 }) {

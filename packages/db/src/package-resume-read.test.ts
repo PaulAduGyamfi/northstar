@@ -1,6 +1,12 @@
 import { CandidateId } from "@northstar/domain";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  atomLineEdit,
+  resumeAudit,
+  resumeAuditDecision,
+  resumeAuditSuggestion,
+} from "./audit-schema.js";
 import type { Db } from "./db.js";
 import { readJobResume, readPackageResume } from "./package-resume-read.js";
 import { experienceAtom, profileSource, role } from "./profile-schema.js";
@@ -159,6 +165,62 @@ describe("a resume's sources", () => {
       roles: { [roleId]: { title: "Engineer", employer: "Example Co" } },
       validationOk: true,
     });
+  });
+
+  // An accepted line edit for the atom, made at `at` (NS-190's tables, filled directly).
+  async function editLine(sourceId: string, atomId: string, line: string, at: Date): Promise<void> {
+    const key = `missing_metric:${atomId}:${at.getTime()}`;
+    const [a] = await db
+      .insert(resumeAudit)
+      .values({
+        candidateId,
+        profileSourceId: sourceId,
+        targets: [],
+        scores: {},
+        overall: 50,
+        pages: 1,
+      })
+      .returning({ id: resumeAudit.id });
+    if (!a) throw new Error("no audit");
+    await db.insert(resumeAuditSuggestion).values({
+      candidateId,
+      auditId: a.id,
+      key,
+      kind: "missing_metric",
+      dimension: "impact",
+      target: { atomId },
+      message: "Add a number",
+      position: 0,
+    });
+    const [d] = await db
+      .insert(resumeAuditDecision)
+      .values({ candidateId, auditId: a.id, key, decision: "accepted", newLine: line })
+      .returning({ id: resumeAuditDecision.id });
+    if (!d) throw new Error("no decision");
+    await db
+      .insert(atomLineEdit)
+      .values({ candidateId, atomId, decisionId: d.id, line, createdAt: at });
+  }
+
+  it("quotes each line as it stood when the version was made, not as edited later", async () => {
+    const requestId = await filed();
+    const sourceId = await resumeImport();
+    const { atomId } = await withLines(sourceId);
+    const hour = 60 * 60 * 1000;
+    await editLine(
+      sourceId,
+      atomId,
+      "Built a synthetic thing used by 3 teams",
+      new Date(Date.now() - hour),
+    );
+    await editLine(
+      sourceId,
+      atomId,
+      "A later line the version never saw",
+      new Date(Date.now() + hour),
+    );
+    const found = await readPackageResume(db, candidateId, requestId);
+    expect(found?.sourceLines).toEqual({ [atomId]: "Built a synthetic thing used by 3 teams" });
   });
 
   it("reads a job's usable resume for its own page, and nothing once its newest tailoring was refused", async () => {

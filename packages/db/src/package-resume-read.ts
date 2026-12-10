@@ -38,6 +38,7 @@ type StoredVersion = {
   resume: Record<string, unknown>;
   sourceId: string;
   validation: Record<string, unknown>;
+  createdAt: Date;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -61,6 +62,7 @@ export async function readPackageResume(
       resume: tailoredResume.resume,
       sourceId: tailoredResume.profileSourceId,
       validation: tailoredResume.validation,
+      createdAt: tailoredResume.createdAt,
     })
     .from(tailoredResume)
     .where(
@@ -92,6 +94,7 @@ export async function readJobResume(
       resume: tailoredResume.resume,
       sourceId: tailoredResume.profileSourceId,
       validation: tailoredResume.validation,
+      createdAt: tailoredResume.createdAt,
     })
     .from(tailoredResume)
     .where(
@@ -126,7 +129,8 @@ async function versionView(
         eq(experienceAtom.sourceId, version.sourceId),
       ),
     );
-  const edits = await newestLines(db, candidateId, version.sourceId);
+  // The lines as the tailor read them for this version: edits accepted later aren't its source.
+  const edits = await newestLines(db, candidateId, version.sourceId, version.createdAt);
   const roles = await db
     .select({ id: role.id, title: role.title, employer: role.employer })
     .from(role)

@@ -78,7 +78,9 @@ describe("pdfBytes", () => {
 // Where each line came from and the checks it passed (NS-413).
 describe("checkBadges", () => {
   it("gives one badge per check that passed, in a fixed order", () => {
-    expect(checkBadges({ onePage: true, fromYourResume: true, factsUnchanged: true })).toEqual([
+    expect(
+      checkBadges({ onePage: true, fromYourResume: true, factsUnchanged: true, reworded: false }),
+    ).toEqual([
       "Fits on one page",
       "Every line comes from your resume",
       "Employers, titles and dates as on your resume",
@@ -86,9 +88,22 @@ describe("checkBadges", () => {
   });
 
   it("gives no badge for a check that failed or couldn't be made", () => {
-    expect(checkBadges({ onePage: null, fromYourResume: false, factsUnchanged: false })).toEqual(
-      [],
-    );
+    expect(
+      checkBadges({ onePage: null, fromYourResume: false, factsUnchanged: false, reworded: true }),
+    ).toEqual([]);
+  });
+});
+
+describe("checkBadges for a reworded resume", () => {
+  it("says the lines are built from the resume's lines and reworded by Claude, never that they are its own", () => {
+    expect(
+      checkBadges({ onePage: true, fromYourResume: true, factsUnchanged: true, reworded: true }),
+    ).toEqual([
+      "Fits on one page",
+      "Every line is built from your resume's lines",
+      "Employers, titles and dates as on your resume",
+      "Reworded by Claude and checked",
+    ]);
   });
 });
 

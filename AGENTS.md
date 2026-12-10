@@ -1111,12 +1111,13 @@ Exists now:
   the page URL), an "Open the resume in a new tab" link, what changed and the requirements not
   claimed, before "Show the answers".
   Since NS-413 (#976, slice 1) it also says where each line came from: `readPackageResume` gives
-  the import's lines by atom id (the newest accepted edit, else the imported line, as the tailor
-  reads them), its roles and the stored check's `ok`, and `readJobResume` the same for the resume a
+  the import's lines by atom id (the newest edit accepted by the version's time, else the imported
+  line, as the tailor read them for that version; `newestLines`' `asOf`), its roles and the stored check's `ok`, and `readJobResume` the same for the resume a
   job sends now (`readUsableTailoredResume`). The API answers `sections` (each line with the resume
   lines it cites, word for word, hidden characters removed; a projects line is its own line) and
-  `checks` (`onePage` from `pdfPageCount`, `packages/profile`; `fromYourResume`; `factsUnchanged`),
-  each only when it holds, never an atom id. "Show the resume" shows a badge per passed check
+  `checks` (`onePage` from `pdfPageCount`, `packages/profile`; `fromYourResume`; `factsUnchanged`;
+  `reworded`, from the version's `rewordedFrom`, which words the badges as built from his lines and
+  "Reworded by Claude and checked"), each only when it holds, never an atom id. "Show the resume" shows a badge per passed check
   (`checkBadges`) and "Where each line came from" (`sectionHeading`, `sourceWords`), and the job
   page has "Your resume for this job" through the API's `GET /jobs/resume` (session only).
   Since slice 3 also follow-up nudges (RPL-004), plain code:

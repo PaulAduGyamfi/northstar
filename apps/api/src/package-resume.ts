@@ -42,6 +42,9 @@ const Checks = z.object({
   fromYourResume: z.boolean(),
   // Every role it shows is one of his resume's own, so employers, titles and dates are his record's.
   factsUnchanged: z.boolean(),
+  // Claude reworded the lines (NS-187) and every check passed again: the words aren't the resume's
+  // own, so the page says so rather than "every line comes from your resume".
+  reworded: z.boolean(),
 });
 
 const ResumeView = z.object({
@@ -73,6 +76,7 @@ const Stored = z.object({
   ),
   skills: z.array(z.object({ name: z.string(), added: z.boolean() })),
   notClaimed: z.array(z.string()),
+  rewordedFrom: z.string().optional(),
   independentWork: z
     .object({
       entries: z.array(
@@ -171,7 +175,8 @@ export function sectionsOf(found: PackageResume): View["sections"] {
 // The checks the stored version is known to pass. Each is false (or null) when it can't be shown.
 export function checksOf(found: PackageResume, pages: number | null): View["checks"] {
   const parsed = Stored.safeParse(found.resume);
-  if (!parsed.success) return { onePage: null, fromYourResume: false, factsUnchanged: false };
+  if (!parsed.success)
+    return { onePage: null, fromYourResume: false, factsUnchanged: false, reworded: false };
   const r = parsed.data;
   const cited = [...(r.summary ?? []), ...r.sections.flatMap((s) => s.lines)].flatMap(
     (l) => l.atomIds,
@@ -180,8 +185,11 @@ export function checksOf(found: PackageResume, pages: number | null): View["chec
     onePage: pages === null ? null : pages === 1,
     fromYourResume:
       found.validationOk && cited.length > 0 && cited.every((id) => id in found.sourceLines),
+    // Holds by construction too: a render takes each role's employer, title and dates from the
+    // resume by its id, so a role the import has can't show other facts.
     factsUnchanged:
       found.validationOk && r.sections.every((s) => s.roleId == null || s.roleId in found.roles),
+    reworded: typeof r.rewordedFrom === "string",
   };
 }
 

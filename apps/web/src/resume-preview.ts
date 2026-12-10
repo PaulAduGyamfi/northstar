@@ -27,6 +27,8 @@ export const ResumeBody = z.object({
     onePage: z.boolean().nullable(),
     fromYourResume: z.boolean(),
     factsUnchanged: z.boolean(),
+    // Claude reworded the lines and every check passed again (NS-187).
+    reworded: z.boolean(),
   }),
 });
 export type ResumeBody = z.infer<typeof ResumeBody>;
@@ -37,8 +39,16 @@ export type ResumeSection = ResumeBody["sections"][number];
 export function checkBadges(checks: ResumeBody["checks"]): string[] {
   const out: string[] = [];
   if (checks.onePage === true) out.push("Fits on one page");
-  if (checks.fromYourResume) out.push("Every line comes from your resume");
+  // A reworded resume's words are Claude's, checked against his lines: never claim they are his own.
+  if (checks.fromYourResume) {
+    out.push(
+      checks.reworded
+        ? "Every line is built from your resume's lines"
+        : "Every line comes from your resume",
+    );
+  }
   if (checks.factsUnchanged) out.push("Employers, titles and dates as on your resume");
+  if (checks.reworded && checks.fromYourResume) out.push("Reworded by Claude and checked");
   return out;
 }
 

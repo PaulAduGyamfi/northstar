@@ -75,7 +75,7 @@ const STORED_SECTIONS = [
     lines: [{ text: "Wrote a small tool.", from: ["Wrote a small tool."] }],
   },
 ];
-const ALL_CHECKS = { onePage: true, fromYourResume: true, factsUnchanged: true };
+const ALL_CHECKS = { onePage: true, fromYourResume: true, factsUnchanged: true, reworded: false };
 const J1 = "7c1d2e3f-4a5b-4c6d-8e7f-8091a2b3c4d5";
 
 let server: Server;
@@ -157,7 +157,7 @@ describe("GET /approvals/resume", () => {
       changes: null,
       notClaimed: [],
       sections: [],
-      checks: { onePage: null, fromYourResume: false, factsUnchanged: false },
+      checks: { onePage: null, fromYourResume: false, factsUnchanged: false, reworded: false },
     });
   });
 
@@ -199,7 +199,12 @@ describe("a resume's sources and checks", () => {
 
   it("claims no line comes from the resume when the version failed its own check when saved", async () => {
     stored = { ...STORED, validationOk: false };
-    expect(await checks()).toEqual({ onePage: true, fromYourResume: false, factsUnchanged: false });
+    expect(await checks()).toEqual({
+      onePage: true,
+      fromYourResume: false,
+      factsUnchanged: false,
+      reworded: false,
+    });
   });
 
   it("claims no line comes from the resume when a cited line isn't in the import", async () => {
@@ -211,6 +216,11 @@ describe("a resume's sources and checks", () => {
   it("claims nothing about employers and dates when a section names a role not in the import", async () => {
     stored = { ...STORED, roles: {} };
     expect((await checks()).factsUnchanged).toBe(false);
+  });
+
+  it("says Claude reworded the lines when the version was reworded from the plain one", async () => {
+    stored = { ...STORED, resume: { ...STORED.resume, rewordedFrom: "a".repeat(64) } };
+    expect(await checks()).toEqual({ ...ALL_CHECKS, reworded: true });
   });
 });
 
