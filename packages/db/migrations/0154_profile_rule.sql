@@ -25,6 +25,26 @@ BEGIN
       WHERE ks.candidate_id = req.candidate_id AND ks.subsystem = 'agent:profile-send'
       ORDER BY ks.position DESC LIMIT 1
     ), true) = false
+    -- An application once offered "apply on the job site yourself" (#794): Paul may already have
+    -- applied there, so no rule may send it (the Gate's applicationOfferedByHand; these codes are
+    -- BY_HAND_OFFER_CODES, held equal by profile-rule-sql.test.ts). The package row is written in
+    -- the same transaction as the decision, so at commit it is there.
+    OR EXISTS (
+      SELECT 1 FROM domain_event e
+      WHERE e.candidate_id = req.candidate_id
+        AND e.type = 'package.needs_human'
+        AND e.aggregate IN (
+          SELECT 'application:' || ap.application_id FROM application_package ap
+          WHERE ap.request_id = NEW.request_id
+          UNION
+          SELECT 'application:' || gp.application_id FROM generic_application_package gp
+          WHERE gp.request_id = NEW.request_id
+        )
+        AND jsonb_exists_any(e.payload -> 'reasons', ARRAY[
+          'apply_by_hand', 'too_long', 'not_a_choice', 'missing_slot', 'unsafe_company',
+          'no_choice_answer'
+        ])
+    )
   THEN
     RAISE EXCEPTION 'the profile rule approves only a package built from Paul''s own details'
       USING ERRCODE = 'check_violation';

@@ -1,6 +1,7 @@
 // Moved from packages/profile (NS-407, ADR-0050) so the Gate can read a form label against Paul's
 // settings itself before a package goes out with no tap. packages/profile re-exports it.
 import {
+  CANONICAL_QUESTIONS,
   type CanonicalQuestion,
   type FactualField,
   fitsEligibility,
@@ -227,3 +228,24 @@ export function answerFactual(question: string, settings: readonly Setting[]): F
 }
 
 const canonicalOf = (q: CanonicalQuestion) => ({ id: q.id, text: q.text });
+
+// Whether every word of a label is the canonical question's own wording, a filler word, the
+// company's whole name or the setting's own qualifier (NS-277, moved from packages/pipeline in
+// NS-407): "Will your spouse require visa sponsorship?" never takes Paul's sponsorship setting.
+// The producer maps by it, and the Gate holds a label to it before a package goes out unseen
+// (ADR-0050).
+export function knownWording(
+  label: string,
+  canonicalId: string,
+  company: string,
+  qualifier = "",
+): boolean {
+  const canonical = CANONICAL_QUESTIONS.find((q) => q.id === canonicalId);
+  if (canonical === undefined) return false;
+  const escaped = qualifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const rest =
+    qualifier === ""
+      ? label
+      : label.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "giu"), " ");
+  return isKnownWording(rest, canonical, company);
+}

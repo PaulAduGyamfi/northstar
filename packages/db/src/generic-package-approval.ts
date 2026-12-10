@@ -15,6 +15,7 @@ import {
   isDisguisedLabel,
   isNegatedQuestion,
   isResumeLabel,
+  knownWording,
   labelReuse,
   laterValueNeedsTick,
   oracleSettingAllowed,
@@ -219,7 +220,7 @@ export async function deriveGenericPackage(
     // No generic page shape counts as seen: the ledger only knows adapter forms (item 9).
     formSeenBefore: false,
     answers,
-    profileOnly: await fromPaulsDetails(db, candidateId, pkg, inputs, labels, opts),
+    profileOnly: await fromPaulsDetails(db, candidateId, pkg, inputs, labels, kinds, opts),
   };
   return { ok: true, value: { pkg, sha: genericPackageSha256(pkg), facts } };
 }
@@ -238,6 +239,7 @@ async function fromPaulsDetails(
   pkg: GenericApplicationPackage,
   inputs: PackageInputs,
   labels: ReadonlyMap<string, string | null>,
+  kinds: ReadonlyMap<string, string>,
   opts: { ticked?: boolean },
 ): Promise<boolean> {
   if (inputs.fitBand !== "queue") return false;
@@ -251,7 +253,14 @@ async function fromPaulsDetails(
   );
   const company = inputs.companyName?.trim() ?? "";
   return pkg.firstPage.fields.every((mapped) =>
-    labelIsPauls(mapped, labels.get(mapped.locator) ?? null, inputs, ruleBanked, company),
+    labelIsPauls(
+      mapped,
+      labels.get(mapped.locator) ?? null,
+      kinds.get(mapped.locator) ?? null,
+      inputs,
+      ruleBanked,
+      company,
+    ),
   );
 }
 
@@ -259,6 +268,7 @@ async function fromPaulsDetails(
 function labelIsPauls(
   mapped: GenericApplicationPackage["firstPage"]["fields"][number],
   label: string | null,
+  kind: string | null,
   inputs: PackageInputs,
   ruleBanked: ReadonlySet<string>,
   company: string,
@@ -266,14 +276,19 @@ function labelIsPauls(
   if (label === null) return false;
   const key = mapped.key;
   switch (key.source) {
+    // Only into a text box whose whole label names it, as the producer maps it.
     case "contact":
-      return contactFieldOf(label) === key.field;
+      return kind === "text" && contactFieldOf(label) === key.field;
+    // The Gate's own answer from the settings must use exactly this setting, and every word of the
+    // label must be that question's own wording (NS-277): "Will your spouse require visa
+    // sponsorship?" reads as the sponsorship question but asks about someone else.
     case "setting": {
       const read = answerFactual(label, inputs.settings);
       return (
         read.status === "answered" &&
         read.setting.field === key.field &&
-        read.setting.qualifier.toLowerCase() === (key.qualifier ?? "").toLowerCase()
+        read.setting.qualifier.toLowerCase() === (key.qualifier ?? "").toLowerCase() &&
+        knownWording(label, read.canonical.id, "", read.setting.qualifier)
       );
     }
     case "answer": {

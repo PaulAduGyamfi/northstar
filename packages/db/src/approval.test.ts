@@ -690,7 +690,13 @@ describe("verifyApproval", () => {
     await setClock(after(UNDO_WINDOW_MS));
     expect(await verify(decisionId, subj)).toEqual({
       ok: true,
-      value: { decisionId, requestId: id, decidedBy: "user", effectiveAt: after(UNDO_WINDOW_MS) },
+      value: {
+        decisionId,
+        requestId: id,
+        decidedBy: "user",
+        ruleName: null,
+        effectiveAt: after(UNDO_WINDOW_MS),
+      },
     });
   });
 

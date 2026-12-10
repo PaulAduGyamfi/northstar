@@ -2167,7 +2167,7 @@ Exists now:
   For a general filler package (`fromPaulsDetails`, `generic-package-approval.ts`), every first-page
   value must be one the Gate's own reading of its label gives:
   - a contact box by `contactFieldOf`;
-  - a setting by `answerFactual`, both moved to `packages/domain`;
+  - a setting by `answerFactual` and NS-277's `knownWording`, all moved to `packages/domain`;
   - a banked answer by `labelReuse`.
 
   For a Greenhouse package (slice 1), every field must be a verified claim of an answer Paul banked
@@ -2178,8 +2178,13 @@ Exists now:
     name only).
   - The deferred `approval_policy_profile_check` (migration 0154) re-checks the stored facts and
     the switch at commit.
+  - The trigger also refuses an application once offered the by-hand exit.
   - `declined_before`, `offered_by_hand`, `reworded_resume`, the undo window and the daily limit
-    (25) still hold.
+    (25) still hold. So does a daily limit on Paul's own rule: once his rule reaches it, the
+    built-in rule sends nothing more that day.
+  - `submitGeneric` refuses a policy decision, except one under this rule with no account step
+    or Oracle part (`VerifiedApproval.ruleName`). A saved rule can't take this rule's name
+    (`parsePolicySet`).
   - Its feed line is "Approved automatically: every answer came from your profile".
 - Resilience (NS-126, ADR-0007): the circuit breaker state machine in `packages/domain`
   (`breaker.ts`: 5 failures open it, 60 s pause doubling to 15 min, one probe), stored per

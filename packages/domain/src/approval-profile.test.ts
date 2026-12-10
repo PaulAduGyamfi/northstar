@@ -4,6 +4,7 @@ import {
   type PackageFacts,
   PROFILE_RULE_MAX_PER_DAY,
   PROFILE_RULE_NAME,
+  parsePolicySet,
 } from "./approval.js";
 
 // A generic package built only from Paul's details: no known adapter, a first-time form and
@@ -52,5 +53,12 @@ describe("evaluateProfileRule (ADR-0050)", () => {
 
   it("never approves with no facts", () => {
     expect(evaluateProfileRule(null, 0)).toEqual({ auto: false, why: "missing_facts" });
+  });
+});
+
+describe("Paul's saved rules (ADR-0050)", () => {
+  it("never take the built-in rule's name", () => {
+    const parsed = parsePolicySet([{ name: PROFILE_RULE_NAME, kind: "prep_plan" }]);
+    expect(parsed.ok).toBe(false);
   });
 });

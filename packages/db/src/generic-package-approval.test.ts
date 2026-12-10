@@ -1832,6 +1832,27 @@ describe("the built-in 'Your profile only' rule (ADR-0050, NS-407)", () => {
     ]);
   });
 
+  it("keeps a package waiting when a setting's question is asked about someone else (NS-277)", async () => {
+    await scoreJob(40);
+    const spousePage: GenericFormPage = {
+      ...PAGE,
+      fields: PAGE.fields.map((f) =>
+        f.locator === "authorized"
+          ? { ...f, label: "Is your spouse authorized to work in the United States?" }
+          : f,
+      ),
+    };
+    const filed = await request(
+      genericPkg([NAME, AUTHORIZED, CV], {
+        firstPage: { page: spousePage, fields: [NAME, AUTHORIZED, CV] },
+      }),
+    );
+    expect(filed.ok ? [filed.value.outcome, filed.value.decision] : filed.error).toEqual([
+      { auto: false, why: "no_policies" },
+      null,
+    ]);
+  });
+
   it("keeps a job outside the queue band waiting", async () => {
     // No score stored: no band, so nothing is sent unseen.
     const filed = await request(genericPkg());

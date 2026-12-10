@@ -28,8 +28,8 @@ them to application packages.
 ## Decision
 1. **A built-in rule, "Your profile only".** The Gate approves an application package by itself
    when every value it sends is something Paul already stored or approved. It decides this from
-   storage, inside the filing transaction (`requestOnce`, `packages/db`), never from the
-   producer's word. Each value must be one of these:
+   storage (read as the package is filed, then decided in `requestOnce`'s transaction), never
+   from the producer's word. Each value must be one of these:
    - his contact details, or a part of his postal address;
    - a factual setting from "Answers for application forms";
    - an answer he approved himself: a banked answer whose approval decision was his
@@ -38,7 +38,11 @@ them to application packages.
      `reworded_resume` check holds);
    - his own cover letter or a file he added for this application (never a drafted letter).
 
-   The Gate records this as the fact `profileOnly`. It is absent in facts stored before this
+   For a general filler page, each first-page value must also be the one the Gate's own reading of
+   that field's label gives. A contact detail is read with `contactFieldOf`, a setting with
+   `answerFactual` plus NS-277's known wording, and a banked answer with `labelReuse`. A setting
+   asked about someone else ("Is your spouse authorized…") never counts. The Gate records this as
+   the fact `profileOnly`. It is absent in facts stored before this
    decision, and absent counts as false.
 2. **It covers every kind of site the pipeline prepares.** That means Greenhouse and the general
    filler (career sites and Ashby). An Oracle package qualifies by its values too, but its
@@ -66,13 +70,18 @@ them to application packages.
    - no policy set;
    - an `application_package` request whose stored facts say `profileOnly: true` and no new
      account;
-   - the switch not paused.
+   - the switch not paused;
+   - no "apply on the job site yourself" stop ever recorded for its application (the same codes
+     as `applicationOfferedByHand`).
 
    A deferred constraint trigger, `approval_policy_profile_check`, checks this at commit, on the
    pattern of `approval_policy_nudge_check` and `approval_policy_answer_check`. Code and database
    agree. `approval_decision`'s CHECK lets a policy decision have no policy set only under that
    rule name.
-6. **Guards that stay:**
+6. **The Apply Gateway sends only this rule's general filler packages.** `submitGeneric` still
+   refuses a policy decision, except one under this rule's name with no account step and no
+   Oracle part (ADR-0034 item 9 is amended for it alone).
+7. **Guards that stay:**
    - the 2-minute undo window and the "Application sent" push;
    - `auto_apply`, the adapter switches, breakers and posting liveness;
    - APPLY-007's 25 a day and Paul's queue cap;
@@ -80,7 +89,7 @@ them to application packages.
 
    The rule's own daily limit is 25 (`PROFILE_RULE_MAX_PER_DAY`), counted with today's other
    package approvals by a policy.
-7. **Every auto-approval says so.** The approval's feed line, which the application's timeline
+8. **Every auto-approval says so.** The approval's feed line, which the application's timeline
    shows too, says "Approved automatically: every answer came from your profile". The orchestrator
    asked for "Sent", but the line is written when the Gate approves, before anything is sent. The
    "Application sent" push says when it goes.
@@ -95,8 +104,20 @@ them to application packages.
   Ashby page or a first-time form, which is most of what Paul applies to.
 
 ## Consequences
-- An application made only from Paul's details goes out with no tap. He sees it in the feed, gets
-  the "Application sent" push, and can undo it for 2 minutes.
+- An application made only from Paul's details goes out with no tap. He sees it in the feed and
+  gets the "Application sent" push. The 2-minute undo window still holds in the Gate, but no page
+  shows a live auto-approval to undo yet: until one does (NS-407's next slice), his guards are the
+  switch and `auto_apply`. Pausing the switch stops new auto-approvals only; one already made goes
+  out unless `auto_apply` is paused.
+- A daily limit Paul set on his own rule binds this rule too: once his rule reached it, the
+  built-in rule sends nothing more that day.
+- Values on later pages are placed at run time by the worker's own code mapper
+  (`mapStoredLaterPage`: `codePicks` and `checkFieldMap`, the same label rules as the producer,
+  NS-277's wording included). The Gate checks only that each value is one Paul stored. This rule
+  trusts that plain code, never a model or the producer's word.
+- An application Paul made entirely outside Northstar (not through a by-hand stop or a handoff)
+  is unknown to it. Before this rule, a general filler package always waited in To approve. Now
+  one built from his details can go out for a job he already applied to elsewhere.
 - Every new value source must be listed in item 1 or it keeps a package waiting. The default
   stays "wait".
 - The producer can't make a package qualify: the Gate re-derives every value, and the database

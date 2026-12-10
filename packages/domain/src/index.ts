@@ -27,6 +27,7 @@ export * from "./domain-event.js";
 export {
   answerFactual,
   type FactualAnswer,
+  knownWording,
   parseQualifier,
   parseSettingValue,
   QUALIFIED_FIELDS,

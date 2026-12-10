@@ -144,6 +144,11 @@ export const PolicySet = z
   .max(20)
   .refine((rules) => new Set(rules.map((r) => r.name)).size === rules.length, {
     message: "rule names must be unique",
+  })
+  // ADR-0050's built-in rule has this name and no set: a saved rule must never share it, or the
+  // database's own check of the built-in rule would refuse that rule's every approval.
+  .refine((rules) => rules.every((r) => r.name !== PROFILE_RULE_NAME), {
+    message: "this rule name is Northstar's own",
   });
 
 export type InvalidPolicySet = { kind: "InvalidPolicySet"; fields: string[] };

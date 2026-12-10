@@ -649,9 +649,15 @@ async function requestOnce(
     // ADR-0050: when none of Paul's own rules took a package, the built-in "Your profile only"
     // rule may: every value is one he stored or approved, as the Gate derived it (`profileOnly`).
     // It is on unless he paused its switch, read here in the filing transaction.
+    // A daily limit Paul set on his own rule binds it too: the built-in rule never sends past it.
+    const paulsLimitReached =
+      !outcome.auto &&
+      Array.isArray(outcome.why) &&
+      outcome.why.some((miss) => miss.failed.includes("daily_limit"));
     let builtIn = false;
     if (
       !outcome.auto &&
+      !paulsLimitReached &&
       req.kind === "application_package" &&
       req.facts?.profileOnly === true &&
       (await isSubsystemOn(tx as unknown as Db, candidateId, PROFILE_SEND_SWITCH))
@@ -989,6 +995,9 @@ export type VerifiedApproval = {
   decisionId: string;
   requestId: string;
   decidedBy: "user" | "policy";
+  // The rule that decided it (null for Paul's own decision). A gateway that sends only under one
+  // named rule reads it here (ADR-0050); a caller that leaves it out reads as no rule.
+  ruleName?: string | null;
   effectiveAt: Date;
 };
 
@@ -1058,6 +1067,7 @@ export async function verifyApproval(
         decisionId: row.decision.id,
         requestId: row.decision.requestId,
         decidedBy: row.decision.decidedBy as VerifiedApproval["decidedBy"],
+        ruleName: row.decision.ruleName,
         effectiveAt: row.decision.effectiveAt,
       });
     });
