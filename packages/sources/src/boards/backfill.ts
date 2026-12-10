@@ -4,7 +4,7 @@ import { detectAts } from "../ats/detect.js";
 import { type FetchDeps, isPermanentRefusal } from "../fetch.js";
 import type { PollGuard } from "../poll.js";
 import { DetailUnavailable, readPostingDetail } from "./details.js";
-import type { PostingDetail } from "./types.js";
+import { detailsBreaker, type PostingDetail } from "./types.js";
 
 // Descriptions read again (#794, NS-374 item 30's backfill). Workday's and SmartRecruiters' board
 // listings carry no description, and the jobs saved from them before the poll read each posting's
@@ -67,17 +67,19 @@ export function backfillDescriptions(ports: BackfillPorts): Promise<BackfillStep
       try {
         for (const gap of await ports.read(BACKFILL_PER_PASS)) {
           const detail = detailOf(gap.url);
-          if (detail === null) {
-            // A link no posting API reads: final, recorded so it is never listed again.
+          // A link no posting API reads, or one whose API isn't its source's ATS (so it would be
+          // guarded under the wrong name): final, recorded so it is never listed again.
+          if (detail === null || detail.kind !== gap.ats) {
             await ports.record(gap, { kind: "unavailable" });
             step.tried++;
             continue;
           }
-          const name = `source:${gap.ats}`;
-          if (!(await ports.guard.isOn(name))) {
+          // The ATS's own switch, and the backfill's own breaker (never the one Paul's boards use).
+          if (!(await ports.guard.isOn(`source:${gap.ats}`))) {
             step.paused++;
             continue;
           }
+          const name = detailsBreaker(gap.ats);
           const decision = await ports.guard.acquire(name);
           if (!decision.allowed) {
             step.paused++;

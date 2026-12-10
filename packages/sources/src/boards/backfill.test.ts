@@ -78,7 +78,7 @@ describe("backfillDescriptions", () => {
     expect([step, w.recorded, w.reports, w.asked]).toEqual([
       { kind: "ran", tried: 1, filled: 1, paused: 0, stoppedBy: null },
       [["job-1", { kind: "found", description: "Build the platform." }]],
-      [["source:workday", { ok: true }]],
+      [["source:workday:details", { ok: true }]],
       [WD_JSON],
     ]);
   });
@@ -96,7 +96,7 @@ describe("backfillDescriptions", () => {
     expect([step.tried, w.recorded, w.reports]).toEqual([
       1,
       [["job-2", { kind: "unavailable" }]],
-      [["source:smartrecruiters", { ok: true }]],
+      [["source:smartrecruiters:details", { ok: true }]],
     ]);
   });
 
@@ -106,20 +106,39 @@ describe("backfillDescriptions", () => {
     expect([step, w.recorded, w.reports]).toEqual([
       { kind: "ran", tried: 0, filled: 0, paused: 0, stoppedBy: "DetailUnavailable" },
       [],
-      [["source:smartrecruiters", { ok: false, error: "DetailUnavailable" }]],
+      [["source:smartrecruiters:details", { ok: false, error: "DetailUnavailable" }]],
     ]);
   });
 
   it("reads nothing for an ATS switched off or held by its breaker, and leaves it for later", async () => {
     const w = world({ [WD_JSON]: WD_PAGE }, [wd(1), sr(2)]);
     w.off.add("source:workday");
-    w.held.add("source:smartrecruiters");
+    w.held.add("source:smartrecruiters:details");
     const step = await backfillDescriptions(w.ports);
     expect([step, w.recorded, w.asked]).toEqual([
       { kind: "ran", tried: 0, filled: 0, paused: 2, stoppedBy: null },
       [],
       [],
     ]);
+  });
+
+  it("never asks Paul's own boards' breaker, only the backfill's own", async () => {
+    const w = world({ [WD_JSON]: WD_PAGE }, [wd()]);
+    const asked: string[] = [];
+    const acquire = w.ports.guard.acquire;
+    w.ports.guard.acquire = async (name) => {
+      asked.push(name);
+      return acquire(name);
+    };
+    await backfillDescriptions(w.ports);
+    expect(asked).toEqual(["source:workday:details"]);
+  });
+
+  it("records a link whose API isn't its source's ATS as final, asking nothing", async () => {
+    const mixed: DescriptionGap = { jobId: "job-8", ats: "smartrecruiters", url: WD_LINK };
+    const w = world({ [WD_JSON]: WD_PAGE }, [mixed]);
+    await backfillDescriptions(w.ports);
+    expect([w.recorded, w.asked]).toEqual([[["job-8", { kind: "unavailable" }]], []]);
   });
 
   it("records a stored link no posting API reads as final, asking nothing", async () => {

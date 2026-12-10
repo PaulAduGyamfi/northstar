@@ -12,14 +12,15 @@ Workday's and SmartRecruiters' board listings carry no description. Since #907, 
 - **The read.** `backfillDescriptions` (`packages/sources`, `boards/backfill.ts`) reads at most `BACKFILL_PER_PASS` (2) such jobs a pass.
   - It rebuilds each detail reference from the stored link with `detectAts`, the parser `jobs add` uses. That gives a Workday job path or a SmartRecruiters posting id, never a link from a page.
   - It reads through the poll's own `readPostingDetail`.
-  - It asks the `source:<ats>` switch and breaker first. A switched-off ATS or a held breaker leaves the job for a later pass.
+  - It asks the `source:<ats>` switch first, then the backfill's own breaker, `source:<ats>:details` (`detailsBreaker`; Status says "Reading job descriptions from …"), so a run of failed posting reads never pauses Paul's own boards (security review). A switched-off ATS or a held breaker leaves the job for a later pass.
+  - A link whose API isn't its source's ATS is final, unread.
 - **The record.** `recordDescriptionRead` (`packages/db`) records each job once, by `system`, keyed `job:<id>:description_read`, under the job's row lock.
   - It fills the description only while the job still has none, and writes `job.description_read`.
   - When it fills nothing it writes `job.description_read_tried` (outcome `unavailable`).
   - Payloads carry the ATS and a code, never the text.
   - The score's fingerprint includes the description, so the job is scored again in the same pass.
 - **What is final.** A posting that answered is final: a 4xx, no text, a shape we don't know, a link no API reads, or a permanent fetch refusal. It counts as the ATS working.
-  - No answer, a 429 or a 5xx records nothing, counts against the breaker, and stops the step for that pass. `DetailUnavailable` now carries the posting's status where the reader has one (SmartRecruiters); Workday's reader gives none, so a Workday 5xx reads as final.
+  - No answer, a 429 or a 5xx records nothing, counts against the backfill's breaker, and stops the step for that pass. `DetailUnavailable` now carries the posting's status where the reader has one (SmartRecruiters); Workday's reader gives none, so a Workday 5xx reads as final.
 - **The worker.** The board poll runs the step after reading drafts again and before scoring.
   - A throw is logged by class.
   - It is also one `jobs.poll` step letter a UTC day (`backfill_pass_failed`), never a failed poll.

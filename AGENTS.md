@@ -1819,7 +1819,9 @@ Exists now:
   (`packages/sources`, `boards/backfill.ts`): at most `BACKFILL_PER_PASS` (2) ready Workday or
   SmartRecruiters jobs with no description and no attempt (`readDescriptionGaps`, `packages/db`,
   `description-backfill-write.ts`), each detail reference rebuilt from the stored link by `detectAts`
-  (`detailOf`), read through `readPostingDetail` behind `source:<ats>`'s switch and breaker. A
+  (`detailOf`), read through `readPostingDetail` behind the `source:<ats>` switch and its own breaker,
+  `source:<ats>:details` (`detailsBreaker`; Status says "Reading job descriptions from …"), so it
+  can never pause Paul's own boards; a link whose API isn't its source's ATS is final, unread. A
   posting that answered (a 4xx, no text, an unknown shape, a link no API reads, a permanent
   refusal) is final; no answer, 429 or 5xx records nothing, counts against the breaker and stops
   the pass (`DetailUnavailable` now carries SmartRecruiters' status; Workday's reader gives none).
