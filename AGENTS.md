@@ -3527,6 +3527,15 @@ Exists now:
   application is sent once and recorded as submitted. When the script doesn't send, nothing goes
   out and the run ends as a `no_confirmation` handoff. The confirmation page stays hand-written
   until Paul records a real one.
+  Since NS-374's item 39 slice (#794) also `src/generic-submit-e2e.test.ts`: the general form
+  filler end to end in the real Chromium. A watched feed lists one posting on a company's own
+  career site (the harness's `FEED_URL`), so the job has no job-site source. The board poll saves
+  and scores it, the starter queues it, the pipeline hands it to `prepareGenericPackage`, and the
+  page is read and filed. Paul approves it, and `submitGeneric` drives the real generic driver
+  with its WebRTC check and guard, and its checking proxy started (it sees no tunnel: the route answers first, and it may resolve and dial nothing). The site is a stub on 127.0.0.1 behind a route on
+  the general filler's own context (`src/test/career-pages.ts`); only its DNS answer is a
+  stand-in. It is sent once and ends as the `no_confirmation` handoff. A form that asks a new
+  question after approval is `form_changed`, with nothing sent.
   Since NS-294 also the board poll: `boardPollWorkflow` (`src/workflows/board-poll.ts`, on
   `pipeline`, a pass a minute like `jobs run`, continuing as new after 100 passes) runs
   `pollBoards` (`src/activities/board-poll.ts`, ports bound by `boardPollPorts` in `wiring.ts`):

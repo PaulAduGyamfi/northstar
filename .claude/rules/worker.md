@@ -221,6 +221,11 @@ Since NS-374 (#794 item 8) `src/greenhouse-current-board.test.ts` drives the sam
 Greenhouse's current board shape (`board: "current"`: fields with ids only, a react-select
 dropdown, a get form its own script sends). Keep that stub on the 2026-12-02 recording's
 structure. Change it only with a new recording, never to make the driver pass.
+Since NS-374 (#794 item 39) `src/generic-submit-e2e.test.ts` drives the general form filler the
+same way: a feed's career-site posting through the read, the filing, the approval and
+`submitGeneric` in a real Chromium, with the real WebRTC check and guard and its checking proxy started (it carries no traffic: the route answers first; the proxy's own rules are `generic-browser-e2e.test.ts`'s and its own tests'). Its
+launcher (`routedGenericLaunch`, `src/test/career-pages.ts`) changes only the career site's DNS
+answer; never loosen any other check there to make it pass.
 Other domains' workflows arrive with their tickets.
 
 Rules:

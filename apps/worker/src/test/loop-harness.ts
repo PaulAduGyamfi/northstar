@@ -25,6 +25,7 @@ import { boardPollPorts, pipelinePorts, starterPorts, workerActivities } from ".
 import { decide } from "../workflows/decide.js";
 import { endingLetter } from "../workflows/ending.js";
 import { PIPELINE_ATTEMPTS, runPipeline } from "../workflows/pipeline-run.js";
+import { APPLY_URL as CAREER_APPLY_URL } from "./career-pages.js";
 
 // The fault-injection test's harness (NS-372): the beta acceptance test's synthetic profile, board
 // and fakes (`beta-e2e.test.ts`), with a fault switch on each ATS call. Only the ATS and Temporal
@@ -78,6 +79,17 @@ const FORM = {
   ],
 };
 
+// An RSS feed Paul watches (#794 item 39), listing one posting on a company's own career site, so
+// the job has no job-site source and goes to the general form filler.
+export const FEED_URL = "https://jobs.example.com/feed.xml";
+const feed = () => `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>
+<title>Example jobs</title><item>
+<title>Backend Engineer at Globex</title>
+<link>${CAREER_APPLY_URL}</link>
+<pubDate>${new Date(Date.now() - 10 * 60_000).toUTCString()}</pubDate>
+<description>&lt;p&gt;Requirements:&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Experience with TypeScript&lt;/li&gt;&lt;li&gt;Experience with PostgreSQL&lt;/li&gt;&lt;/ul&gt;</description>
+</item></channel></rss>`;
+
 // A fault on one ATS call: an HTTP status, or no answer at all (the fetch rejects, as a timeout or
 // a dropped connection does).
 export type Fault = number | "no_answer";
@@ -95,6 +107,9 @@ export function fakeAts() {
       const fault = faults.get(url);
       if (fault === "no_answer") throw new TypeError("fetch failed");
       if (typeof fault === "number") return new Response("unavailable", { status: fault });
+      if (url === FEED_URL) {
+        return new Response(feed(), { headers: { "content-type": "application/rss+xml" } });
+      }
       const json =
         url.startsWith("https://boards-api.greenhouse.io/v1/boards/") &&
         url.endsWith("/jobs?content=true&pay_transparency=true")
@@ -228,8 +243,12 @@ export function loop(
   candidateId: CandidateId,
   ats: ReturnType<typeof fakeAts>,
   // Slice 2: a real browser for the submit (the stub ATS's pages, `ats-pages.ts`). Without it the
-  // launchers refuse.
-  browser?: { chromiumPath: string; launch: typeof launchFormDriver },
+  // launchers refuse. `launchGeneric` (#794 item 39) is the general filler's (`career-pages.ts`).
+  browser?: {
+    chromiumPath: string;
+    launch: typeof launchFormDriver;
+    launchGeneric?: typeof launchGenericDriver;
+  },
 ) {
   const temporal = fakeTemporal();
   const poll = createBoardPollActivities(
@@ -241,7 +260,10 @@ export function loop(
     ),
   );
   const starter = createStarterActivities(starterPorts(db, {}, () => temporal.port));
-  const steps = createPipelineActivities(pipelinePorts(db, () => temporal.port, ats.deps));
+  // With a browser named the general filler may read a page (`genericReady`), as the worker binds it.
+  const steps = createPipelineActivities(
+    pipelinePorts(db, () => temporal.port, ats.deps, null, {}, {}, browser?.chromiumPath ?? null),
+  );
   // The browser pool's activities, with a Chromium named but a launcher that refuses: every fault
   // here ends before a browser would open, and one that didn't would fail the test loudly.
   const launches: string[] = [];
@@ -252,9 +274,11 @@ export function loop(
       "no browser in this test: the submission should have stopped before opening one",
     );
   };
-  // The general form filler's launcher refuses the same way, so no path here opens a browser.
-  const launchGeneric: typeof launchGenericDriver = async () => {
+  // The general form filler's launcher refuses the same way unless a test gives one, so no other
+  // path here opens a browser.
+  const launchGeneric: typeof launchGenericDriver = async (options) => {
     launches.push("generic");
+    if (browser?.launchGeneric) return browser.launchGeneric(options);
     throw new Error("no browser in this test: the general filler should not have opened one");
   };
   // Only `relayPackageDecisions` and `recordSubmissionEnding` may be called on `pipeline`: its
@@ -304,6 +328,12 @@ export function loop(
       tailor: retried("tailor", PIPELINE_ATTEMPTS.tailor, () => steps.tailorResume(args)),
       form: retried("form", PIPELINE_ATTEMPTS.form, () => steps.readJobForm(args)),
       prepare: retried("prepare", PIPELINE_ATTEMPTS.prepare, () => steps.preparePackage(args)),
+      // The general filler's read and filing on the browser pool, and its round's start (#794
+      // item 39), as the workflow binds them behind its `patched` markers.
+      generic: retried("generic", PIPELINE_ATTEMPTS.generic, () =>
+        applyBrowser.prepareGenericPackage(args),
+      ),
+      startsGeneric: true,
       start: (packageSha256) =>
         retried("start", PIPELINE_ATTEMPTS.start, () =>
           steps.startSubmission({ ...args, packageSha256 }),
