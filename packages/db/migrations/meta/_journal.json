@@ -1065,6 +1065,13 @@
       "when": 1796910345787,
       "tag": "0151_cover_letter_setting",
       "breakpoints": true
+    },
+    {
+      "idx": 152,
+      "version": "7",
+      "when": 1796913173336,
+      "tag": "0152_attention_push",
+      "breakpoints": true
     }
   ]
 }
