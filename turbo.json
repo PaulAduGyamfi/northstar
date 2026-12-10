@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/turbo/schema.json",
   "globalPassThroughEnv": ["TMPDIR"],
+  "globalDependencies": ["tsconfig.base.json", "biome.json", ".nvmrc"],
   "tasks": {
     "lint": {},
     "typecheck": {
@@ -8,6 +9,10 @@
     },
     "test": {
       "dependsOn": ["^build"]
+    },
+    "@northstar/web#test": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/runbooks/**"]
     },
     "build": {
       "dependsOn": ["^build"],
