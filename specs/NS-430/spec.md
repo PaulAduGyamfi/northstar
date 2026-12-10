@@ -22,7 +22,8 @@ off (it has started on since NS-398), that the documented check command can't fi
 - The settings example's `DATABASE_URL` comment says `pnpm start` gives the app's login, and
   `DISCOVERY_SEED`'s says unset means on. `INTERVIEW_BRIEF_SUMMARY` is listed.
 - AGENTS.md no longer says there is no application code.
-- `loadEmbedConfig` reads an unset `JOB_EMBEDDINGS` as on, the same as the setting in effect.
+- `loadEmbedConfig` stays as it is: it has no caller outside its tests, AGENTS.md already says its
+  own default is off, and aligning it would change a test's assertion.
 - The root `check` script runs at most two tasks at once, and the packages whose tests start
   PGlite or a browser (db, pipeline, api, worker, gateways) cap Vitest's workers, so the whole
   check finishes on a 4-CPU, 15 GB machine.
@@ -39,8 +40,7 @@ off (it has started on since NS-398), that the documented check command can't fi
 - Stored weekly plans are parsed with Zod.
 
 ## Acceptance criteria
-- [ ] Slice 1: no doc or settings comment says these steps start off; a test holds
-      `loadEmbedConfig`'s default; `pnpm check` uses a concurrency cap and the five packages cap
+- [ ] Slice 1: no doc or settings comment says these steps start off; `pnpm check` uses a concurrency cap and the five packages cap
       their workers.
 - [ ] Slice 2 and 3 as above, each with tests.
 

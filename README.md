@@ -74,8 +74,10 @@ Phase 1 is being built ticket by ticket from the GitHub issues, mostly by agents
 ADR-0016 (the autonomous lane, see [docs/adr/](docs/adr/)). The building blocks exist and are
 tested on synthetic data. **Since NS-398 the background work is on from the first start**: checking
 for new jobs, preparing applications, sending the ones you approve, and grading, replying to and
-following up on job mail. Nothing goes out without an approval (yours, or a rule's). To start
-slowly, pick "Observe and draft" in Settings → "What Northstar does for you", or pause
+following up on job mail. Nothing goes out without an approval, yours or a rule's, and some
+rules are on from the start: "Your profile only" sends an application whose every answer is already
+in your profile (NS-407), and prep plans, follow-ups and recruiter replies have their own (NS-408);
+pause any of them on Status or in Settings → "Send applications for me". To start slowly, pick "Observe and draft" in Settings → "What Northstar does for you", or pause
 **Sending applications** on the Status page. The worker process exists
 (`pnpm --filter @northstar/worker start`, NS-225), runs the stale-claim sweep and the relay that passes your approval decisions to waiting
 submissions, and shows each pool
