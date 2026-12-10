@@ -3,6 +3,7 @@ import { type ConfirmedMatch, matchQuestion } from "@northstar/profile";
 import { describe, expect, it } from "vitest";
 import {
   type AssemblyInput,
+  askedAs,
   assemblePackage,
   type BankEntry,
   draftableQuestions,
@@ -589,7 +590,7 @@ describe("answers for this application only (NS-374 item 10)", () => {
       [
         {
           fieldName: "question_4",
-          canonicalId: fieldAnswerId("question_4"),
+          canonicalId: fieldAnswerId("question_4", ASKED),
           confidence: 0,
           question: ASKED,
           maxLength: 300,
@@ -614,11 +615,17 @@ describe("answers for this application only (NS-374 item 10)", () => {
     expect(draftableQuestions(input, unanswered, { unmatched: true })).toEqual([]);
   });
 
-  it("gives each form field its own id, never a catalog question's shape", () => {
+  it("gives each form field and question its own id, never a catalog question's shape", () => {
     expect([
-      fieldAnswerId("question_4"),
-      fieldAnswerId("question_4") === fieldAnswerId("q"),
-    ]).toEqual([expect.stringMatching(/^field-[0-9a-f]{16}$/), false]);
+      fieldAnswerId("question_4", ASKED),
+      fieldAnswerId("question_4", ASKED) === fieldAnswerId("q", ASKED),
+      fieldAnswerId("question_4", ASKED) === fieldAnswerId("question_4", `${ASKED} Briefly.`),
+    ]).toEqual([expect.stringMatching(/^field-[0-9a-f]{16}$/), false, false]);
+  });
+
+  it("cuts a long question to 1,000 UTF-16 units without splitting a character", () => {
+    const asked = askedAs("🙂".repeat(600));
+    expect([asked.length, asked === "🙂".repeat(500)]).toEqual([1000, true]);
   });
 });
 

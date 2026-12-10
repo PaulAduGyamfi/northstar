@@ -62,10 +62,11 @@ export type ApprovalPorts = {
   // Paul's edit of a waiting answer (NS-203 slice 6): the waiting request is withdrawn by him and
   // his wording filed as his own answer, still waiting for his OK. The context is the answer's
   // application's company and its form field's own limit (null: the bank's), for the same checks
-  // typed answers get.
+  // typed answers get. `reused` is false for an answer to one application's own question
+  // (NS-374 item 10): it is never banked, so it may name the company, as on the typed page.
   answerContext: (
     requestId: string,
-  ) => Promise<{ company: string | null; maxLength: number | null }>;
+  ) => Promise<{ company: string | null; maxLength: number | null; reused: boolean }>;
   editAnswer: (input: {
     requestId: string;
     text: string;
@@ -724,7 +725,7 @@ export function approvalEndpoints(
       if (trimmed.length > answerLimit(context.maxLength)) {
         return { ok: false, status: 400, error: "invalid:too_long" };
       }
-      if (namesCompany(trimmed, context.company)) {
+      if (context.reused && namesCompany(trimmed, context.company)) {
         return { ok: false, status: 400, error: "invalid:names_company" };
       }
       const r = await ports.editAnswer({ requestId, text: trimmed });

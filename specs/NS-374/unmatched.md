@@ -29,7 +29,8 @@ cover only `no_bank_answer` questions, keyed by a canonical question.
    application and field, ever; another application's field of the same name never counts.
    Picking unmatched questions is opt-in (`{ unmatched: true }`), which both package callers pass.
 3. **File** (`fileAnswerDraft`): the same Gate `answer` request, no facts, never rule-approved
-   (`requestApprovalIfEligible` refuses the kind), stored with the label (`question`, ≤ 1,000
+   (`fileDraft` never asks the Gate whether a rule may approve this kind, and migration 0149's
+   `approval_policy_answer_check` refuses a rule's approval of it at commit), stored with the label (`question`, ≤ 1,000
    characters, no control characters) so To approve can show what was asked.
 4. **Show** (`GET /approvals/answer`, `answerLines`): the employer's question (through
    `postingText`) and a line saying the answer is for this application only and won't be reused.
@@ -52,7 +53,16 @@ cover only `no_bank_answer` questions, keyed by a canonical question.
 ## Review notes
 - Questions for this application only are offered after the bankable ones, so they never use up a
   run's or a day's drafts first.
-- The stored question is cut by whole code points.
+- The stored question is cut by whole code points, to at most 1,000 UTF-16 units.
+- The field id is the form field and its question (`fieldAnswerId(fieldName, question)`): when the
+  employer rewords a question after Paul approved an answer, the old answer no longer fills it, and
+  the new wording gets a new id, so Northstar drafts again and Paul can type one again (second
+  review). A required field whose limit shrank below an approved answer still stops as `too_long`
+  for Paul to handle by hand.
+- An edit from To approve may name the company for this kind, as the typed page may: it is never
+  reused (`answerContext`'s `reused`).
+- A negated narrative label ("Why would you not…") is also drafted for this application only: it
+  is never banked, so the negation can't carry to another form.
 - Paul can type one of these answers himself on the typed-answer page, so a draft he turned down
   is never a dead end: the page lists the job's own question (cleaned) and files his answer for
   this application only (orchestrator, 2026-12-10). Assembly fills `{company}` in it.

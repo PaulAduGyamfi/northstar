@@ -868,7 +868,7 @@ describe("an unmatched question answered for this application only (NS-374 item 
       answerId: "00000000-0000-4000-8000-00000000ab01",
       applicationId,
       fieldName: "question_88",
-      canonicalId: fieldAnswerId("question_88"),
+      canonicalId: fieldAnswerId("question_88", ASKED),
       kind: "this_application",
       question: ASKED,
       shortText: "I would add a checklist for the first week.",

@@ -85,7 +85,7 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
     answerContext: async (requestId) => {
       const id = await candidateId();
       const draft = await readAnswerDraft(db, id, requestId);
-      if (draft === null) return { company: null, maxLength: null };
+      if (draft === null) return { company: null, maxLength: null, reused: true };
       const inputs = await readPackageInputs(db, id, draft.applicationId);
       // The form's own limit, from the pipeline's reader of the questions it waits on (as typed
       // answers read it); a question no longer listed falls back to the bank's bound.
@@ -94,7 +94,11 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
         applicationId: draft.applicationId,
       });
       const question = questions.find((q) => q.fieldName === draft.fieldName);
-      return { company: inputs?.companyName ?? null, maxLength: question?.maxLength ?? null };
+      return {
+        company: inputs?.companyName ?? null,
+        maxLength: question?.maxLength ?? null,
+        reused: draft.kind !== "this_application",
+      };
     },
     editAnswer: async (input) =>
       editAnswerDraft(db, { ...input, candidateId: await candidateId() }),

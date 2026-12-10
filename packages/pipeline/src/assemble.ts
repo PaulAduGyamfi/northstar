@@ -217,7 +217,7 @@ export function draftableQuestions(
       if (question.length === 0 || /\p{Cc}/u.test(question)) continue;
       forThisApplication.push({
         fieldName: q.fieldName,
-        canonicalId: fieldAnswerId(q.fieldName),
+        canonicalId: fieldAnswerId(q.fieldName, question),
         confidence: 0,
         question,
         maxLength: q.maxLength,
@@ -242,15 +242,22 @@ export function draftableQuestions(
 // The form field's stand-in canonical id for an answer to this application only (NS-374 item 10):
 // `field-` and 16 hex of the field name's SHA-256, a shape no catalog question has
 // (FIELD_ANSWER_ID in packages/db).
-export function fieldAnswerId(fieldName: string): string {
-  return `field-${createHash("sha256").update(fieldName).digest("hex").slice(0, 16)}`;
+// The id is the form field and the question it asks: when the employer rewords the question, the
+// answer Paul approved no longer fits it (assembly compares the words), and a new id lets Northstar
+// draft again and Paul type one again, instead of the old answer holding the field for good.
+export function fieldAnswerId(fieldName: string, question: string): string {
+  const id = createHash("sha256").update(`${fieldName}\n${question}`).digest("hex");
+  return `field-${id.slice(0, 16)}`;
 }
 
 // The employer's question as it is stored with such an answer and compared again at assembly: the
 // label trimmed and cut to 1,000 characters (answer_draft.question's bound).
 export function askedAs(label: string): string {
-  // Whole code points, so a cut never leaves half a character (the stored question must equal it).
-  return Array.from(label.trim()).slice(0, 1000).join("").trim();
+  // Whole code points, so a cut never leaves half a character (the stored question must equal it),
+  // and at most 1,000 UTF-16 units, which is what the filing's own check counts.
+  const points = Array.from(label.trim()).slice(0, 1000);
+  while (points.join("").length > 1000) points.pop();
+  return points.join("").trim();
 }
 
 // The answer Paul approved for this application's own question, while the form still asks exactly

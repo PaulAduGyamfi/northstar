@@ -410,7 +410,7 @@ describe("draftMissingAnswers for this application only (NS-374 item 10)", () =>
   const EMPLOYERS = "What would you change about our onboarding flow?";
   const fieldQuestion = (fieldName = "question_77"): DraftableQuestion => ({
     fieldName,
-    canonicalId: fieldAnswerId(fieldName),
+    canonicalId: fieldAnswerId(fieldName, EMPLOYERS),
     confidence: 0,
     question: EMPLOYERS,
     maxLength: 500,
@@ -423,14 +423,17 @@ describe("draftMissingAnswers for this application only (NS-374 item 10)", () =>
     expect([
       f.asked.map((a) => a.question),
       f.filed.map((d) => [d.kind, d.question, d.canonicalId]),
-    ]).toEqual([[EMPLOYERS], [["this_application", EMPLOYERS, fieldAnswerId("question_77")]]]);
+    ]).toEqual([
+      [EMPLOYERS],
+      [["this_application", EMPLOYERS, fieldAnswerId("question_77", EMPLOYERS)]],
+    ]);
   });
 
   it("isn't held back by another application's open draft for a field of the same name", async () => {
     const keys: AnswerDraftKey[] = [
       {
         applicationId: "00000000-0000-4000-8000-0000000000a2",
-        canonicalId: fieldAnswerId("question_77"),
+        canonicalId: fieldAnswerId("question_77", EMPLOYERS),
         open: true,
       },
     ];
@@ -444,7 +447,7 @@ describe("draftMissingAnswers for this application only (NS-374 item 10)", () =>
 
   it("never drafts this application's field twice", async () => {
     const keys: AnswerDraftKey[] = [
-      { applicationId: APP, canonicalId: fieldAnswerId("question_77"), open: false },
+      { applicationId: APP, canonicalId: fieldAnswerId("question_77", EMPLOYERS), open: false },
     ];
     const f = fakes({ keys: async () => keys });
     const report = await draftMissingAnswers(f.ports, {

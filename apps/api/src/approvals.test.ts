@@ -98,7 +98,7 @@ beforeEach(async () => {
       return { ok: false, error: { kind: "NotPending" } };
     },
     // NS-203 slice 6: R1's answer is for Globex; an edit of R1 files R2.
-    answerContext: async () => ({ company: "Globex", maxLength: 40 }),
+    answerContext: async () => ({ company: "Globex", maxLength: 40, reused: true }),
     editAnswer: async (input) => {
       calls.push(["editAnswer", input]);
       return input.requestId === R1
@@ -581,6 +581,15 @@ describe("POST /approvals/edit-answer (NS-203 slice 6)", () => {
       400,
       "invalid:names_company",
       [],
+    ]);
+  });
+
+  it("lets an answer for one application's own question name its company (NS-374 item 10)", async () => {
+    ports.answerContext = async () => ({ company: "Globex", maxLength: 40, reused: false });
+    const res = await post("/approvals/edit-answer", { requestId: R1, text: "I love Globex." });
+    expect([res.status, calls]).toEqual([
+      200,
+      [["editAnswer", { requestId: R1, text: "I love Globex." }]],
     ]);
   });
 
