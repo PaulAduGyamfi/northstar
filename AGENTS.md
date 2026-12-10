@@ -2693,7 +2693,8 @@ Exists now:
   names `greenhouse` (a Greenhouse source with a posting id) or `generic` (no source has an ATS and
   one source's page passes `genericHost`), else null (Lever, Ashby, SmartRecruiters, Workable,
   Workday). `preparePackage` and `genericApplyUrl` decide through the same rule, and the pass
-  counts the rest as `cantPrepare`. Paul can still prepare any job himself. `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
+  counts the rest as `cantPrepare`. The worker also passes `termsFor` as `mayOpen`, so a job whose
+  only page is on a prohibited site is never queued either. Paul can still prepare any job himself. `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
   and Jobs says "You already applied to this company…" beside "Prepare an application", which
   still queues it (Paul's override). Since NS-293 Paul can queue a job himself: `queueJobForUser`
   (`packages/db`, `queue-write.ts`) creates the same `queued` application (`startedBy: northstar`,

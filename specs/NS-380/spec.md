@@ -32,6 +32,9 @@ job that could have gone out waits until the next day instead.
   Jobs still lists each such job with its score.
 - Paul's own "Prepare an application" (`queueJobForUser`) is unchanged. He can still pick any job,
   and the application shows the same stop it does today.
+- The worker also passes `termsFor` as `mayOpen`. A no-ATS job whose only page is on a prohibited
+  site, such as one saved from LinkedIn text, would be refused by the filler after it used a slot,
+  so it is left out too. The package step's own rule is unchanged.
 - A generic job still queues while sending is off. Its stop (`browser_off`) is one Paul clears in
   Settings, unlike an ATS with no package step.
 

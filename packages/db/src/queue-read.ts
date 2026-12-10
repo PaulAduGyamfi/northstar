@@ -60,9 +60,17 @@ export async function readJobsAtAppliedCompanies(
 // The candidate's ready jobs whose newest Fit Score (by scored_at, the alert pass's rule) is in
 // the `queue` band, with no application yet, a posting not known closed and (NS-354) no open
 // application at the same company, freshest first, and only the freshest job of each company.
-export async function readQueueCandidates(db: Db, candidateId: CandidateId): Promise<string[]> {
-  return (await readQueuePass(db, candidateId)).jobIds;
+export async function readQueueCandidates(
+  db: Db,
+  candidateId: CandidateId,
+  options: QueuePassOptions = {},
+): Promise<string[]> {
+  return (await readQueuePass(db, candidateId, options)).jobIds;
 }
+
+// `mayOpen`: whether the general filler may open a page (the caller's `termsFor`, NS-380), so a job
+// whose only page is on a prohibited site is never queued.
+export type QueuePassOptions = { mayOpen?: (url: string) => boolean };
 
 // The given jobs' sources, as `preparableKind` reads them (NS-380). Read-only, the candidate's own.
 async function readSourcesOf(
@@ -99,6 +107,7 @@ async function readSourcesOf(
 export async function readQueuePass(
   db: Db,
   candidateId: CandidateId,
+  options: QueuePassOptions = {},
 ): Promise<{ jobIds: string[]; sameCompany: number; cantPrepare: number }> {
   const scores = await db
     .select({
@@ -135,7 +144,7 @@ export async function readQueuePass(
     inBand.map(([id]) => id),
   );
   const open = inBand
-    .filter(([id]) => preparableKind(sources.get(id) ?? []) !== null)
+    .filter(([id]) => preparableKind(sources.get(id) ?? [], options) !== null)
     .sort(([, a], [, b]) => new Date(b.seen).getTime() - new Date(a.seen).getTime());
   const cantPrepare = inBand.length - open.length;
   // One job per company a pass (NS-354): two new jobs at one company would otherwise both be

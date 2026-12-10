@@ -88,9 +88,7 @@ async function newJob(
     .returning();
   if (!j) throw new Error("no job");
   const src =
-    options.source === undefined
-      ? { ats: "greenhouse", postingId: String(Math.floor(Math.random() * 1e9)) }
-      : options.source;
+    options.source === undefined ? { ats: "greenhouse", postingId: randomUUID() } : options.source;
   if (src !== null) {
     await db.insert(jobSource).values({
       candidateId,
@@ -356,6 +354,19 @@ describe("only jobs Northstar can prepare (NS-380)", () => {
     await score(greenhouse, "queue");
     expect(await readQueuePass(db, candidateId)).toEqual({
       jobIds: [greenhouse],
+      sameCompany: 0,
+      cantPrepare: 1,
+    });
+  });
+
+  it("leaves out a no-ATS job whose only page the caller may not open", async () => {
+    const page = await newJob({
+      source: { ats: null, url: "https://signin.example.org/jobs/7", postingId: null },
+    });
+    await score(page, "queue");
+    const mayOpen = (url: string) => !url.startsWith("https://signin.example.org/");
+    expect(await readQueuePass(db, candidateId, { mayOpen })).toEqual({
+      jobIds: [],
       sameCompany: 0,
       cantPrepare: 1,
     });

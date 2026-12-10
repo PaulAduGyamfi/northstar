@@ -29,8 +29,15 @@ export function genericApplyUrlOf(sources: readonly PreparableSource[]): string 
 // SmartRecruiters, Workable, Workday), a Greenhouse source without its posting id, or a page
 // the filler may not open. Greenhouse wins over another ATS on the same job, as the package step
 // picks its Greenhouse source.
-export function preparableKind(sources: readonly PreparableSource[]): PreparableKind | null {
+// `mayOpen` (the queue's, from `termsFor`, which lives in packages/sources) leaves out a generic page
+// on a site whose terms forbid automated use: the general filler would refuse it, so the job would
+// use a day's slot and then stop. Without it, only `genericHost` decides, as the package step does.
+export function preparableKind(
+  sources: readonly PreparableSource[],
+  options: { mayOpen?: (url: string) => boolean } = {},
+): PreparableKind | null {
   if (greenhouseSourceOf(sources) !== null) return "greenhouse";
-  if (genericApplyUrlOf(sources) !== null) return "generic";
+  const page = genericApplyUrlOf(sources);
+  if (page !== null && (options.mayOpen?.(page) ?? true)) return "generic";
   return null;
 }

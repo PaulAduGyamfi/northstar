@@ -48,14 +48,20 @@ export { queueKey };
 export async function queueReadyJobs(
   db: Db,
   candidateId: CandidateId,
-  options: { dailyCap: number },
+  // `mayOpen`: the caller's `termsFor` check (packages/sources), so a job whose only page is on a
+  // prohibited site is never queued (NS-380).
+  options: { dailyCap: number; mayOpen?: (url: string) => boolean },
 ): Promise<QueueResult> {
   if (!Number.isInteger(options.dailyCap) || options.dailyCap < 1) {
     throw new RangeError("dailyCap must be a whole number of at least 1");
   }
   // Clamped to APPLY-007's 25: a larger cap is quietly lowered, never refused.
   const cap = Math.min(options.dailyCap, MAX_QUEUE_DAILY_CAP);
-  const pass = await readQueuePass(db, candidateId);
+  const pass = await readQueuePass(
+    db,
+    candidateId,
+    options.mayOpen ? { mayOpen: options.mayOpen } : {},
+  );
   const candidates = pass.jobIds;
   const result: QueueResult = {
     queued: 0,

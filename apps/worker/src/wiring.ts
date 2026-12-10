@@ -720,7 +720,13 @@ export function starterPorts(
     // Paul's stored setting over the environment's (NS-319), read on every pass.
     setting: async (candidateId) =>
       jobPipelineSetting(await readFeatureSettings(db, candidateId), featureEnv),
-    queue: (candidateId, dailyCap) => queueReadyJobs(db, candidateId, { dailyCap }),
+    // A page on a site whose terms forbid automated use is never queued (NS-380): the filler
+    // would refuse it after it used a day's slot.
+    queue: (candidateId, dailyCap) =>
+      queueReadyJobs(db, candidateId, {
+        dailyCap,
+        mayOpen: (url) => termsFor(url).terms !== "prohibited",
+      }),
     work: (candidateId) => readPipelineWork(db, candidateId),
     startPipeline: (input, at) => startJobPipeline(temporal(), input, at),
     startSubmission: (input) => startSubmission(temporal(), input),

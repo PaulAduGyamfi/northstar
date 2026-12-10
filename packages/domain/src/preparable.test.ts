@@ -38,6 +38,15 @@ describe("preparableKind", () => {
     expect(genericApplyUrlOf([page, lever])).toBeNull();
   });
 
+  it("names nothing for a page the caller may not open, as on a sign-in site", () => {
+    const signIn = { ...page, url: "https://www.example.org/jobs/7" };
+    const mayOpen = (url: string) => !url.startsWith("https://www.example.org/");
+    expect([preparableKind([signIn], { mayOpen }), preparableKind([page], { mayOpen })]).toEqual([
+      null,
+      "generic",
+    ]);
+  });
+
   it("names nothing for a job with no sources", () => {
     expect(preparableKind([])).toBeNull();
   });
