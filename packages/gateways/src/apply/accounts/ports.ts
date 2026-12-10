@@ -164,7 +164,16 @@ export function dbAccountSteps(
     run: async ({ candidateId, claimId, account, applyUrl, driver }) => {
       // A browser with no account view can't run them: Paul's, before anything is opened.
       if (driver.accountSite === undefined) return { kind: "needs_human", reason: "page_changed" };
-      // The view first: its tenant and host checks (and a deferred browser's missing view) refuse
+      // The registry first (ADR-0039 item 3): a tenant the engine would stop at once is stopped
+      // here, before the site is loaded or the vault key read. The engine reads it again.
+      const tenant = await dbPrecheckReads(db, candidateId, account.tenantKey).readTenant();
+      if (!tenant) return { kind: "needs_human", reason: "not_registered" };
+      if (tenant.paulOwned) return { kind: "needs_human", reason: "pauls_own_account" };
+      if (tenant.email !== account.email) return { kind: "needs_human", reason: "account_changed" };
+      if (tenant.status === "needs_human" || tenant.status === "locked") {
+        return { kind: "needs_human", reason: "account_needs_you" };
+      }
+      // Then the view: its tenant and host checks (and a deferred browser's missing view) refuse
       // before the vault key's file is read.
       const site = await driver.accountSite({ applyUrl, tenantKey: account.tenantKey });
       const masterKey = await deps.masterKey();

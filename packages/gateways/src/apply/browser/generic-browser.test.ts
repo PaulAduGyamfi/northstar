@@ -518,16 +518,26 @@ describe("the account view (NS-322 slice 3d-2b)", () => {
   // nothing, so no recorded view is ever recognized.
   function accountPage(at: () => string) {
     const actions: string[] = [];
+    // Keeps one action, then answers with the given value.
+    const did =
+      <T>(action: string, value: T) =>
+      async (): Promise<T> => {
+        actions.push(action);
+        return value;
+      };
     const locator = (selector: string): WorkdayLocator => ({
-      count: async () => (actions.push(`count ${selector}`), 0),
+      count: did(`count ${selector}`, 0),
       nth: () => locator(selector),
-      fill: async () => void actions.push(`fill ${selector}`),
-      inputValue: async () => (actions.push(`inputValue ${selector}`), ""),
-      click: async () => void actions.push(`click ${selector}`),
-      check: async () => void actions.push(`check ${selector}`),
-      isChecked: async () => (actions.push(`isChecked ${selector}`), false),
-      innerText: async () => (actions.push(`innerText ${selector}`), ""),
-      evaluate: async <R>() => (actions.push(`evaluate ${selector}`), null as R),
+      fill: did(`fill ${selector}`, undefined),
+      inputValue: did(`inputValue ${selector}`, ""),
+      click: did(`click ${selector}`, undefined),
+      check: did(`check ${selector}`, undefined),
+      isChecked: did(`isChecked ${selector}`, false),
+      innerText: did(`innerText ${selector}`, ""),
+      evaluate: async <R>() => {
+        actions.push(`evaluate ${selector}`);
+        return null as R;
+      },
     });
     const stand: WorkdayPage = {
       url: at,

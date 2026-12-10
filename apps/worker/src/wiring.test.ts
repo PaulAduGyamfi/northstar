@@ -5,7 +5,9 @@ import {
   listPendingApprovals,
   readLoopPasses,
   recordInterviewDetection,
+  registerTenant,
   setFeatureSetting,
+  setKillSwitch,
 } from "@northstar/db";
 import { createTestDb, seedApplication } from "@northstar/db/testing";
 import { CandidateId, WORKER_LOOPS } from "@northstar/domain";
@@ -708,9 +710,25 @@ describe("accountStepsPorts (NS-322 slice 3d-2b)", () => {
     expect(accountStepsPorts(testDb, null, noAccess)).toBe(undefined);
   });
 
-  it("prechecks from the stored rows: an unregistered tenant goes on to the claim", async () => {
+  it("prechecks each call's own tenant: a registered one waits while creation is paused, another goes on", async () => {
+    await registerTenant(testDb, {
+      candidateId: candidate,
+      tenantKey: ACCOUNT.tenantKey,
+      tenantUrl: "https://acme.wd1.myworkdayjobs.com/",
+      accountEmail: ACCOUNT.email,
+    });
+    await setKillSwitch(testDb, {
+      candidateId: candidate,
+      subsystem: "account_create",
+      enabled: false,
+      actor: "system",
+      reason: "test",
+    });
     const steps = accountStepsPorts(testDb, READS, noAccess);
-    expect(await steps?.precheck(candidate, ACCOUNT)).toBe("go");
+    expect([
+      await steps?.precheck(candidate, ACCOUNT),
+      await steps?.precheck(candidate, { ...ACCOUNT, tenantKey: "workday:globex" }),
+    ]).toEqual([{ heldBack: "paused" }, "go"]);
   });
 
   it("hands a browser with no account view to Paul before reading the vault key's file", async () => {

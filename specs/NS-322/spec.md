@@ -289,6 +289,8 @@ engine into the submission and needs no new table or status, so it comes before 
 - [x] The worker binds the steps only with the stored reads set up, per call from the given
   tenant and claim.
 - [x] A browser without the account view (a deferred one too) stops before the vault key is read.
+- [x] The registry comes first (ADR-0039 item 3): a tenant the engine would stop at once (missing,
+  Paul's own, another email, needs Paul or locked) stops before the site loads or the key is read.
 - Left for 3d-2c, from the security review: past the 4-minute limit the steps' promise isn't
   cancelled. Browser actions stop (the driver is closed and every account action is guarded), but
   a database write or a verification wait already under way finishes within its own rules. 3d-2c

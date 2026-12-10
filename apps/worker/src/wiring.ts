@@ -392,7 +392,9 @@ export function leftRunningLetter(
 // mail with Paul's stored read-only grant (`createVerificationPort`), and its password is sealed
 // with the vault's key. Unset, the gateway refuses a package with an account step
 // (`AccountStepNotBuilt`), as before. The key is read from its file for each run that runs the
-// steps, and never kept.
+// steps, and never kept. The verification window is 10 minutes, but the gateway gives the steps
+// only ACCOUNT_STEPS_TIMEOUT_MS (4): no email check waits yet (Workday names no sender domain), and
+// the slice that binds one must fit its wait inside that limit.
 export function accountStepsPorts(
   db: Db,
   reads: GoogleReads | null,

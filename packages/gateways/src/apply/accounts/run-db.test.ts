@@ -401,6 +401,31 @@ describe("dbAccountSteps (NS-322 slice 3d-2b)", () => {
     expect([failure, keyReads]).toEqual(["the driver has no account view", 0]);
   });
 
+  it("stops at the registry before loading the site or reading the key: an unregistered tenant", async () => {
+    const claimId = await liveClaim("create");
+    let keyReads = 0;
+    const steps = dbAccountSteps(db, {
+      masterKey: async () => {
+        keyReads += 1;
+        return KEY;
+      },
+      verification: verified,
+    });
+    const { driver, asked } = driverWith(fakeSite([]));
+    const outcome = await steps.run({
+      candidateId,
+      claimId,
+      account: { ...ACCOUNT, tenantKey: "workday:globex" },
+      applyUrl: APPLY_URL,
+      driver,
+    });
+    expect([outcome, asked, keyReads]).toEqual([
+      { kind: "needs_human", reason: "not_registered" },
+      [],
+      0,
+    ]);
+  });
+
   it("hands a browser with no account view to Paul without reading the vault key", async () => {
     const claimId = await liveClaim("create");
     let keyReads = 0;

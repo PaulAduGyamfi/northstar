@@ -98,22 +98,50 @@ export type GenericDriverOptions = {
 // screenshot (NS-358) no new action starts, as for the form's own steps.
 function guardedLocator(locator: WorkdayLocator, guard: () => void): WorkdayLocator {
   return {
-    count: async () => (guard(), locator.count()),
+    count: async () => {
+      guard();
+      return locator.count();
+    },
     nth: (index) => guardedLocator(locator.nth(index), guard),
-    fill: async (value) => (guard(), locator.fill(value)),
-    inputValue: async () => (guard(), locator.inputValue()),
-    click: async () => (guard(), locator.click()),
-    check: async () => (guard(), locator.check()),
-    isChecked: async () => (guard(), locator.isChecked()),
-    innerText: async () => (guard(), locator.innerText()),
-    evaluate: async (fn) => (guard(), locator.evaluate(fn)),
+    fill: async (value) => {
+      guard();
+      return locator.fill(value);
+    },
+    inputValue: async () => {
+      guard();
+      return locator.inputValue();
+    },
+    click: async () => {
+      guard();
+      return locator.click();
+    },
+    check: async () => {
+      guard();
+      return locator.check();
+    },
+    isChecked: async () => {
+      guard();
+      return locator.isChecked();
+    },
+    innerText: async () => {
+      guard();
+      // biome-ignore lint/performance/useDomNodeTextContent: Playwright's innerText, the words a person sees, as workday-site.ts reads them.
+      return locator.innerText();
+    },
+    evaluate: async (fn) => {
+      guard();
+      return locator.evaluate(fn);
+    },
   };
 }
 function guardedPage(page: WorkdayPage, guard: () => void): WorkdayPage {
   return {
     url: () => page.url(),
     locator: (selector) => guardedLocator(page.locator(selector), guard),
-    waitForTimeout: async (ms) => (guard(), page.waitForTimeout(ms)),
+    waitForTimeout: async (ms) => {
+      guard();
+      return page.waitForTimeout(ms);
+    },
   };
 }
 
