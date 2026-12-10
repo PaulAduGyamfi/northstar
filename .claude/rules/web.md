@@ -237,6 +237,11 @@ are CSS variables in `apps/web/app/globals.css`.
   answer with `resumeResultWords`: counts only, never the resume's text or the file's name; since
   NS-306 an added resume whose Career DNA couldn't be rebuilt adds `CAREER_DNA_LATER`. The
   file is held in the page's memory only while it is sent.
+- Settings → "Your cover letter" (NS-390 slice 2a, `/settings/cover-letter`,
+  `src/cover-letter.ts`) checks the file is a PDF under 5 MB in the browser (`letterProblem`),
+  sends it once to `POST /profile/cover-letter`, words the answer (`letterResultWords`), and reads
+  the stored day back from the API after a save (never a date made in the browser). It never shows
+  the file's name or text.
 - Settings → Accounts (NS-198) never shows an account email: rows are built field by field
   (`accountRows`, `noticeRows` in `src/accounts.ts`), and a notice's text is fetched only when
   Paul asks for it. A password shows only when Paul clicks "Reveal password" (NS-246): a fresh
