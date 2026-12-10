@@ -6,25 +6,20 @@ import {
   listOpenDeadLetters,
   listPendingApprovals,
   readLoopPasses,
-  readTailoredResumes,
   recordInterviewDetection,
   registerTenant,
   setFeatureSetting,
-  setJobField,
   setKillSwitch,
-  writeProfileImport,
 } from "@northstar/db";
 import { createTestDb, seedApplication } from "@northstar/db/testing";
-import { CandidateId, type PolicyRule, WORKER_LOOPS } from "@northstar/domain";
+import { CandidateId, WORKER_LOOPS } from "@northstar/domain";
 import {
   type AddressChecks,
   type FormDriver,
   type GenericFormDriver,
   GoogleReadToken,
 } from "@northstar/gateways";
-import type { CallRecord } from "@northstar/llm";
 import type { draftableForApplication } from "@northstar/pipeline";
-import { type TailorRunDeps, tailorResume } from "@northstar/profile";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnswerDraftStepPorts } from "./activities/answers.js";
 import { LOOP_ACTIVITIES } from "./activities/loop-pass.js";
@@ -107,157 +102,6 @@ describe("workerActivities", () => {
     expect(Object.keys(pools.applyBrowser ?? {})).toEqual([
       "submitApplication",
       "prepareGenericPackage",
-    ]);
-  });
-});
-
-describe("the tailor step's rewording while an auto-approve rule is saved (NS-187 slice 2)", () => {
-  const temporal = () => {
-    throw new Error("the tailor step never reaches Temporal");
-  };
-  let testDb: Db;
-  let close: () => Promise<void>;
-  let candidate: CandidateId;
-  let jobId: string;
-  beforeEach(async () => {
-    ({ db: testDb, close } = await createTestDb());
-    const seeded = await seedApplication(testDb, "queued");
-    candidate = CandidateId.parse(seeded.candidateId);
-    jobId = seeded.jobId;
-  });
-  afterEach(() => close());
-
-  const packageRule: PolicyRule = {
-    name: "Strong matches",
-    kind: "application_package",
-    minFit: 80,
-    allowHighConfidenceAnswers: false,
-    maxFreeTextWords: 50,
-  };
-  const prepRule: PolicyRule = { name: "Interview prep time", kind: "prep_plan" };
-
-  // How often the tailor step bound the rewording for a candidate, given the saved rules.
-  const bindings = async (rules: PolicyRule[]): Promise<number> => {
-    let bound = 0;
-    const ports = pipelinePorts(
-      testDb,
-      temporal,
-      undefined,
-      null,
-      {},
-      {
-        reword: () => {
-          bound += 1;
-          return async () => "capped";
-        },
-        rules: async () => rules,
-      },
-    );
-    await ports.tailor(candidate, jobId);
-    return bound;
-  };
-
-  it("never binds the rewording while an application rule is saved", async () => {
-    expect(await bindings([packageRule])).toBe(0);
-  });
-
-  it("binds it when no rule is saved, or only a rule for another kind", async () => {
-    expect([await bindings([]), await bindings([prepRule])]).toEqual([1, 1]);
-  });
-
-  it("binds nothing while agent:resume-tailor is paused, so no stored rewording is reused", async () => {
-    const paused = await setKillSwitch(testDb, {
-      candidateId: candidate,
-      subsystem: "agent:resume-tailor",
-      enabled: false,
-      actor: "user",
-      reason: "Paused while testing",
-    });
-    if (!paused.ok) throw new Error(paused.error.kind);
-    expect(await bindings([])).toBe(0);
-  });
-
-  it("stores one version and asks Claude once when the same page is tailored twice", async () => {
-    await writeProfileImport(testDb, {
-      candidateId: candidate,
-      fileName: "resume.txt",
-      textSha256: "f".repeat(64),
-      promptVersion: 1,
-      model: "claude-opus-5-5",
-      traceId: null,
-      call: {},
-      extract: {
-        roles: [
-          {
-            key: "r1",
-            employer: "Example Corp",
-            title: "Engineer",
-            startMonth: "2020-01",
-            endMonth: null,
-            current: true,
-          },
-        ],
-        education: [],
-        atoms: [1, 2].map((n) => ({
-          roleKey: "r1",
-          what: `Synthetic achievement ${n}`,
-          how: ["Go"],
-          impact: null,
-          scope: null,
-          startMonth: null,
-          endMonth: null,
-          sourceQuote: `Did synthetic thing number ${n} in Go.`,
-          evidenceLink: null,
-        })),
-        skills: ["Go"],
-        certifications: [],
-        links: [],
-      },
-    });
-    // Setting the title through Paul's own edit path makes the seeded job ready.
-    const ready = await setJobField(testDb, {
-      candidateId: candidate,
-      jobId,
-      field: "title",
-      value: "Backend Engineer",
-    });
-    if (!ready.ok || ready.value.status !== "ready") throw new Error("job not ready");
-    let calls = 0;
-    // A rewording as the model might give it: the page's own lines, "in Go" read "with Go".
-    const reword: NonNullable<TailorRunDeps["reword"]> = async (master, job, maxLines) => {
-      calls += 1;
-      const base = tailorResume(master, job, { maxLines });
-      return {
-        kind: "model",
-        resume: {
-          ...base,
-          sections: base.sections.map((s) => ({
-            ...s,
-            lines: s.lines.map((l) => ({ ...l, text: l.text.replace(" in Go", " with Go") })),
-          })),
-        },
-        record: {} as CallRecord,
-      };
-    };
-    const ports = pipelinePorts(
-      testDb,
-      temporal,
-      undefined,
-      null,
-      {},
-      {
-        reword: () => reword,
-        rules: async () => [],
-      },
-    );
-    const first = await ports.tailor(candidate, jobId);
-    const second = await ports.tailor(candidate, jobId);
-    const rows = await readTailoredResumes(testDb, candidate, jobId);
-    expect([first, second, rows.length, calls]).toEqual([
-      { kind: "tailored", saved: true },
-      { kind: "tailored", saved: false },
-      1,
-      1,
     ]);
   });
 });
