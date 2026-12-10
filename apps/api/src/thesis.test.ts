@@ -237,6 +237,27 @@ describe("POST /profile/thesis/draft (NS-195)", () => {
     ]);
   });
 
+  it("drops a draft holding an invisible character, and the same draft twice", async () => {
+    drafted = async () => ({
+      kind: "drafted",
+      theses: [
+        {
+          text: "Backend engineer at Init\u200Bech who cut payment latency by 80%.",
+          atomIds: [LATENCY],
+        },
+        { text: GOOD, atomIds: [LATENCY] },
+        { text: GOOD, atomIds: [LATENCY] },
+      ],
+      dropped: 0,
+      record: RECORD,
+    });
+    expect(JSON.parse((await post("/profile/thesis/draft", {})).body)).toEqual({
+      status: "drafted",
+      theses: [{ text: GOOD, atomIds: [LATENCY] }],
+      dropped: 2,
+    });
+  });
+
   it("saves nothing when it drafts", async () => {
     drafted = async () => ({
       kind: "drafted",

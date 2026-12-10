@@ -85,7 +85,13 @@ export type DraftAnswer = z.infer<typeof DraftBody>;
 export type ThesisDraft = { text: string; atomIds: string[] };
 
 // Said with the drafts, since the check only proves each draft matches the lines it cites.
-export const DRAFT_NOTE = "Read each draft before you use it. It only uses your resume lines.";
+export const DRAFT_NOTE = "Read each draft and check it is true before you save it.";
+
+// A draft can take a minute (the route's own limit is 60 seconds), longer than the usual 15.
+export const THESIS_DRAFT_TIMEOUT_MS = 120_000;
+
+// Nothing is saved by a draft, so a timeout says to try again, never to reload.
+export const DRAFT_TIMED_OUT = "No draft came back in time. Try again in a minute.";
 
 // The drafts to show, and the words for the answer.
 export function draftWords(
@@ -109,7 +115,10 @@ export function draftWords(
   }
   const answer = parsed.data;
   if (answer.status === "none") return { drafts: [], messages: ["Add your resume first."] };
-  if (answer.status === "failed" || answer.theses.length === 0) {
+  if (answer.status === "failed") {
+    return { drafts: [], messages: ["Northstar couldn't draft one this time. Write your own."] };
+  }
+  if (answer.theses.length === 0) {
     return { drafts: [], messages: ["No draft passed the check this time. Write your own."] };
   }
   return { drafts: answer.theses, messages: [DRAFT_NOTE] };

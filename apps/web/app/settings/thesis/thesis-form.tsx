@@ -5,9 +5,11 @@ import { useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetch";
 import { REACH_FAILED } from "../../../src/plain-words";
 import {
+  DRAFT_TIMED_OUT,
   draftWords,
   initialPicks,
   MAX_THESIS,
+  THESIS_DRAFT_TIMEOUT_MS,
   type ThesisDraft,
   type ThesisView,
   thesisProblem,
@@ -37,11 +39,12 @@ export function ThesisForm({ view }: { view: ThesisView }) {
     setDrafts([]);
     setDraftMessages([]);
     try {
-      const res = await apiFetch("/api/profile/thesis/draft", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: "{}",
-      });
+      const res = await apiFetch(
+        "/api/profile/thesis/draft",
+        { method: "POST", headers: { "content-type": "application/json" }, body: "{}" },
+        fetch,
+        THESIS_DRAFT_TIMEOUT_MS,
+      );
       const body: unknown = await res.json().catch(() => null);
       const answer = draftWords(res.status, body);
       // Only drafts whose lines are on this page: a draft citing a line Paul can't see couldn't
@@ -51,7 +54,7 @@ export function ThesisForm({ view }: { view: ThesisView }) {
       );
       setDraftMessages(answer.messages);
     } catch (error) {
-      setDraftMessages([isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED]);
+      setDraftMessages([isTimeout(error) ? DRAFT_TIMED_OUT : REACH_FAILED]);
     } finally {
       setDrafting(false);
     }
@@ -106,8 +109,10 @@ export function ThesisForm({ view }: { view: ThesisView }) {
             <p key={m}>{m}</p>
           ))}
         </div>
-        {drafts.map((d) => (
-          <div key={d.text}>
+        {drafts.map((d, i) => (
+          // The server drops repeats; the place keeps keys apart anyway.
+          // biome-ignore lint/suspicious/noArrayIndexKey: drafts never reorder while shown
+          <div key={`${i}:${d.text}`}>
             <p>{d.text}</p>
             <button type="button" onClick={() => use(d)}>
               Use this one

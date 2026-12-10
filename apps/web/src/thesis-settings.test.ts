@@ -94,13 +94,13 @@ describe("draftWords (NS-195)", () => {
     });
   });
 
-  it("says to write your own when no draft passed the check", () => {
+  it("says to write your own when no draft passed or none came", () => {
     expect([
       draftWords(200, { status: "drafted", theses: [], dropped: 3 }).messages,
       draftWords(200, { status: "failed" }).messages,
     ]).toEqual([
       ["No draft passed the check this time. Write your own."],
-      ["No draft passed the check this time. Write your own."],
+      ["Northstar couldn't draft one this time. Write your own."],
     ]);
   });
 

@@ -1,6 +1,6 @@
 import type { SaveThesisResult, ThesisProfile, ThesisView } from "@northstar/db";
 import { HeldBack } from "@northstar/llm";
-import { type ThesisDraftResult, thesisProblems } from "@northstar/profile";
+import { INVISIBLE_IN_WORK, type ThesisDraftResult, thesisProblems } from "@northstar/profile";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 import { errorClassOf } from "./prefill.js";
@@ -62,6 +62,12 @@ const PROBLEM_ORDER = [
   "unbacked_number",
   "unbacked_name",
 ] as const;
+
+// A draft is model output, and a saved thesis goes into every tailored resume verbatim: one holding
+// a control or invisible character (a zero-width space can also split a name past the name check)
+// is dropped, never shown.
+const CONTROL = /\p{Cc}/u;
+const hidden = (text: string): boolean => CONTROL.test(text) || INVISIBLE_IN_WORK.test(text);
 
 export function problemCodes(kinds: readonly string[]): string[] {
   return PROBLEM_ORDER.filter((k) => kinds.includes(k));
@@ -164,10 +170,24 @@ export function thesisEndpoints(ports: ThesisPorts): AnyEndpoint[] {
         const asOf = ports.month();
         const result = await ports.draft(profile, asOf);
         span.setAttribute("thesis.draft", result.kind);
-        if (result.kind === "skipped") return { ok: true, body: { status: "none" as const } };
+        // `off` can't happen (the port turns drafting on); if it did, it isn't "add your resume".
+        if (result.kind === "skipped") {
+          return {
+            ok: true,
+            body: {
+              status: result.reason === "no_atoms" ? ("none" as const) : ("failed" as const),
+            },
+          };
+        }
         if (result.kind === "failed") return { ok: true, body: { status: "failed" as const } };
-        // Checked again here, so only a draft a save would take ever reaches the page.
-        const theses = result.theses.filter((t) => thesisProblems(t, profile, asOf).length === 0);
+        // Checked again here, so only a draft a save would take ever reaches the page; one with a
+        // hidden character, or the same sentence twice, is dropped.
+        const seen = new Set<string>();
+        const theses = result.theses.filter((t) => {
+          if (hidden(t.text) || seen.has(t.text)) return false;
+          seen.add(t.text);
+          return thesisProblems(t, profile, asOf).length === 0;
+        });
         span.setAttribute("thesis.drafts", theses.length);
         return {
           ok: true,
