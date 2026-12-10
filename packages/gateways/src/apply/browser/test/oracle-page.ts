@@ -18,7 +18,7 @@ export const emailView = (extra = "", honeypotShown = false) =>
         honeypotShown ? "" : ' aria-hidden="true"'
       }>` +
       `<input id="legal-disclaimer-checkbox" type="checkbox" required class="input-row__hidden-control" style="display:none">` +
-      `<label for="legal-disclaimer-checkbox"><span class="apply-flow-input-checkbox__button"></span>` +
+      `<label for="legal-disclaimer-checkbox"><span class="apply-flow-input-checkbox__button" style="display:inline-block;width:16px;height:16px"></span>` +
       `I agree with the <a id="legal-disclaimer-link" href="#">terms and conditions</a></label>` +
       extra +
       `<button type="button" class="apply-flow-pagination__button" data-qa="emailVerificationCancelButton">Cancel</button>` +

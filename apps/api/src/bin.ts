@@ -29,6 +29,7 @@ import {
   listWatches,
   loadDbConfig,
   markAccountPaulOwned,
+  markAppliedByHand,
   nextAtomForInterview,
   previewPolicy,
   queueJobForUser,
@@ -37,6 +38,7 @@ import {
   readApplicationAnswerDrafts,
   readApplicationHistories,
   readApplicationProgress,
+  readApplicationResumePdf,
   readApplicationTimeline,
   readApprovalPolicies,
   readBriefTarget,
@@ -154,6 +156,7 @@ import {
   effectiveFeature,
   featureEnvText,
   pipelineMetrics,
+  resumeFileName,
   usualStepMinutes,
 } from "@northstar/domain";
 import {
@@ -199,7 +202,8 @@ import { alertSettingsEndpoints } from "./alert-settings.js";
 import { answerEndpoints } from "./answers.js";
 import { dbApprovalPorts } from "./approval-ports.js";
 import { approvalEndpoints } from "./approvals.js";
-import { byHandEndpoints, createByHandGrants } from "./by-hand-fill.js";
+import { byHandEndpoints } from "./by-hand.js";
+import { byHandFillEndpoints, createByHandGrants } from "./by-hand-fill.js";
 import { cachedFor } from "./cached.js";
 import { captureEndpoint } from "./capture.js";
 import { captureListEndpoint } from "./capture-list.js";
@@ -427,7 +431,7 @@ try {
   // The by-hand fill (NS-402, ADR-0048): a one-time grant for one application stopped with
   // `apply_by_hand`, then the extension's read of Paul's stored contact, settings and banked
   // answers. Its own grant store: a handoff code never opens it, nor it the package read.
-  const byHand = byHandEndpoints({
+  const byHandFill = byHandFillEndpoints({
     target: async (applicationId) => readByHandTarget(db, await candidateId(), applicationId),
     values: async () => {
       const id = await candidateId();
@@ -601,6 +605,15 @@ try {
   // The tailored resume a waiting application request sends (NS-318 slice 1), read-only.
   const packageResume = packageResumeEndpoints({
     read: async (requestId) => readPackageResume(db, await candidateId(), requestId),
+  });
+  // Jobs Paul applies to himself (NS-393 slice 2): his "I applied" and the resume he uploads.
+  const byHand = byHandEndpoints({
+    applied: async (id) => markAppliedByHand(db, await candidateId(), id),
+    resume: async (id) => readApplicationResumePdf(db, await candidateId(), id),
+    fileName: async () => {
+      const contact = await readContact(db, await candidateId());
+      return contact ? resumeFileName(contact) : null;
+    },
   });
   // What was actually sent on an application (NS-327), read-only.
   const sent = sentEndpoints({
@@ -1011,7 +1024,7 @@ try {
       ...run,
       ...handoffs,
       ...prefill,
-      ...byHand,
+      ...byHandFill,
       ...accounts,
       ...consent,
       ...alertSettings,
@@ -1026,6 +1039,7 @@ try {
       ...answers,
       ...approvals,
       ...packageResume,
+      ...byHand,
       ...packageCoverLetter,
       ...sent,
       ...diagnostic,

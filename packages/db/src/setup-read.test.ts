@@ -42,6 +42,9 @@ const NONE = {
   companyDomains: false,
 };
 
+// The settings file turning the three switches off (NS-398: with nothing named, every switch is on)
+const FILE_OFF = { board_poll: "off", job_pipeline: "off", apply_browser: "off" };
+
 async function newCandidate(): Promise<CandidateId> {
   const [c] = await db.insert(candidate).values({ displayName: "Test Candidate" }).returning();
   if (!c) throw new Error("no candidate");
@@ -122,7 +125,12 @@ async function setUpEverything(id: CandidateId): Promise<void> {
 
 describe("readSetupFacts (NS-297)", () => {
   it("says nothing is set up for a new candidate", async () => {
-    expect(await readSetupFacts(db, candidateId)).toEqual(NONE);
+    expect(await readSetupFacts(db, candidateId, FILE_OFF)).toEqual(NONE);
+  });
+
+  it("reads every switch on when neither the app nor the settings file names it (NS-398)", async () => {
+    const facts = await readSetupFacts(db, candidateId);
+    expect([facts.findingJobs, facts.preparing, facts.sending]).toEqual([true, true, true]);
   });
 
   it("says every step is done once each record exists", async () => {
@@ -297,6 +305,6 @@ describe("readSetupFacts (NS-297)", () => {
 
   it("counts nothing that belongs to another candidate", async () => {
     await setUpEverything(await newCandidate());
-    expect(await readSetupFacts(db, candidateId)).toEqual(NONE);
+    expect(await readSetupFacts(db, candidateId, FILE_OFF)).toEqual(NONE);
   });
 });

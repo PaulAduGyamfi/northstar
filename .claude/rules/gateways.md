@@ -301,6 +301,10 @@ For every gateway (the Apply Gateway now, the others when they land):
   checked by `checkOracleView`: only the views and block kinds its recording shows, anything else
   refused, the honeypot never a field. A combobox row is picked only by `oracleChooseRow`'s exact
   match in the list its `aria-controls` names. Change its shapes only with a new recording.
+  Signing in there (slice 3b) goes only through `runOracleSignIn` and `createOracleSite`: the
+  terms notice kept by `recordConsent` before its box is ticked, never the notice's own "Agree",
+  the verification window opened before Next (which sends the email), only a code typed, never a
+  link opened, and never the email, notice or code in an outcome, span or error.
   On `jobs.ashbyhq.com` the general driver fills that page (slice 2b) only through the reader's
   locators, page-wide with exactly one match, `ashbyChoose` and `ashbyValueOf`
   (`browser/ashby-fill.ts`: inside the application container only). It presses a Yes/No button

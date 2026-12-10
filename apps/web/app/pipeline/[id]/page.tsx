@@ -32,6 +32,7 @@ import { ProgressBar } from "../../progress-bar";
 import { RefreshWhileWorking } from "../../refresh-while-working";
 import { TypedAnswerForm } from "./answers/typed-answer-form";
 import { BrowserSaw } from "./browser-saw";
+import { ByHandActions } from "./by-hand-actions";
 import { PrepareAgain } from "./prepare-again";
 import { WhatWasSent } from "./what-was-sent";
 
@@ -123,6 +124,10 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                   </li>
                 ))}
               </ul>
+            ) : null}
+            {/* A job Paul applies to himself (NS-393 slice 2): its resume, then "I applied". */}
+            {needs && Object.hasOwn(needs, "apply_by_hand") ? (
+              <ByHandActions applicationId={id} />
             ) : null}
             {questions?.kind === "ok" && questions.body.questions.length > 0 ? (
               <section>

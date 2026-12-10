@@ -200,7 +200,7 @@ async function checkTarget(
   return { ok: true, target: { ...target, site: target.site } };
 }
 
-export function byHandEndpoints(ports: ByHandPorts): AnyEndpoint[] {
+export function byHandFillEndpoints(ports: ByHandPorts): AnyEndpoint[] {
   // Paul's click on the application page: a grant for one application stopped for him by hand.
   const grant = endpoint({
     method: "POST",

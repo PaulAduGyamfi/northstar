@@ -6,7 +6,7 @@ import {
   type BankedAnswer,
   type ByHandTarget,
   byHandAnswers,
-  byHandEndpoints,
+  byHandFillEndpoints,
   createByHandGrants,
   oneValuePerLabel,
   type Setting,
@@ -59,7 +59,7 @@ beforeEach(async () => {
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const config: ApiConfig = { signinKeySha256: SIGNIN, port: portOf(server), webOrigin: WEB };
   const extra = [
-    ...byHandEndpoints({
+    ...byHandFillEndpoints({
       target: async (id) => (id === APP ? target : null),
       values: async () => {
         valueReads++;
