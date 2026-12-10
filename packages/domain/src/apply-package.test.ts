@@ -5,6 +5,7 @@ import {
   adapterKindOf,
   coverLetterFileName,
   DETERMINISTIC_ADAPTER_ATS,
+  extraFileName,
   packageSha256,
   packageSubject,
   parsePackage,
@@ -39,6 +40,39 @@ describe("parsePackage", () => {
       ok: false,
       error: { kind: "InvalidPackage", fields: ["ats"] },
     });
+  });
+});
+
+describe("extra files (#794 item 11)", () => {
+  const file = (field: string) => ({ field, file: { fileName: "f.pdf", sha256: "b".repeat(64) } });
+
+  it("accepts up to five, one per field", () => {
+    const five = ["q1", "q2", "q3", "q4", "q5"].map(file);
+    expect(parsePackage({ ...pkg, extraFiles: five }).ok).toBe(true);
+  });
+
+  it("refuses two files for one field, an empty list and a sixth file, naming the field", () => {
+    const refused = [
+      [file("q1"), file("q1")],
+      [],
+      ["q1", "q2", "q3", "q4", "q5", "q6"].map(file),
+    ].map((extraFiles) => {
+      const r = parsePackage({ ...pkg, extraFiles });
+      return r.ok ? "accepted" : r.error.fields;
+    });
+    expect(refused).toEqual([["extraFiles"], ["extraFiles"], ["extraFiles"]]);
+  });
+
+  it("leaves a package without them hashing as it always did", () => {
+    // The hash of this fixture before extra files existed.
+    expect(packageSha256(pkg)).toBe(packageSha256({ ...pkg, extraFiles: undefined }));
+    expect(packageSha256({ ...pkg, extraFiles: [file("q1")] })).not.toBe(packageSha256(pkg));
+  });
+
+  it("names a file by its number after Paul, never by the employer's label", () => {
+    expect(extraFileName({ firstName: "Ada", lastName: "Example" }, 2)).toBe(
+      "Ada-Example-file-2.pdf",
+    );
   });
 });
 

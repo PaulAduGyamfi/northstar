@@ -67,6 +67,15 @@ export {
   type StoryNotApproved,
   saveApprovedAnswer,
 } from "./answer-write.js";
+// Files Paul adds for one application's other upload fields (#794 item 11).
+export {
+  APPLICATION_FILE_ADDED,
+  type ApplicationFile,
+  extraFileFields,
+  readApplicationFiles,
+  type SetApplicationFileRefusal,
+  setApplicationFile,
+} from "./application-file-write.js";
 export {
   type DecisionPackageError,
   type HandoffPackage,

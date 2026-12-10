@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
 import {
+  type ApplicationFile,
   assignTag,
   type Db,
+  extraFileFields,
+  type JobFormQuestion,
   type PackageInputs,
   type RequestError,
   type RequestResult,
@@ -12,12 +15,14 @@ import {
 } from "@northstar/db";
 import {
   ApplicationId,
+  type ApplicationPackage,
   type ApplicationStatus,
   BY_HAND_REASON,
   byHandUrlOf,
   type CandidateId,
   type ContactDetails,
   coverLetterFileName,
+  extraFileName,
   generateMailTag,
   greenhouseSourceOf,
   isTaggableAddress,
@@ -143,7 +148,9 @@ export async function preparePackage(
   const fields = form ? formQuestions(form.questions) : null;
   // assemblePackage doesn't see these two: they must stop the package here (slice 4).
   if (fields?.phoneRequired && contact && contact.phone === null) add("no_phone");
-  if (fields && fields.unsupported.length > 0) add("file_upload", fields.unsupported.length);
+  // A required upload stops the package until Paul adds its file (#794 item 11).
+  const missingFiles = fields?.unsupported.filter((u) => !inputs.extraFiles.has(u.fieldName)) ?? [];
+  if (missingFiles.length > 0) add("file_upload", missingFiles.length);
 
   // The form gets the application's tagged address (VER-007), so its mail links by tag first. The
   // tag is assigned once the package's inputs are complete (even if assembly then stops for
@@ -172,6 +179,7 @@ export async function preparePackage(
           resume: { fileName: resumeFileName(formContact), sha256: pdf },
           coverLetter: letterFor(fields, inputs, formContact),
           coverLetterRequired: fields.coverLetterRequired,
+          ...extraFilesFor(form.questions, inputs, formContact),
           questions: fields.questions,
           settings: inputs.settings,
           bank: bankByCanonical(inputs),
@@ -369,6 +377,10 @@ export function basisOf(inputs: PackageInputs, reasons: Record<string, number>):
       contact: inputs.contact,
       settings: inputs.settings.map((s) => [s.field, s.qualifier, s.value]),
       bank: inputs.bank.map((b) => [b.canonicalId, b.version]),
+      // Only when Paul added any, so a stop recorded before #794 item 11 keeps its basis.
+      ...(inputs.extraFiles.size > 0
+        ? { files: [...inputs.extraFiles].map(([field, f]) => [field, f.sha256]) }
+        : {}),
       reasons: Object.entries(reasons).sort(([a], [b]) => (a < b ? -1 : 1)),
     }),
   );
@@ -388,3 +400,25 @@ export function letterFor(
   if (inputs.coverLetterSha256 === null) return null;
   return { fileName: coverLetterFileName(contact), sha256: inputs.coverLetterSha256 };
 }
+
+// The files Paul added for this application's upload fields (#794 item 11), in the form's order:
+// each goes in the field he added it for, named by number, never by the employer's label. An
+// optional field he added one for gets it too: he chose to. The Gate checks each is his.
+export function extraFilesFor(
+  questions: readonly JobFormQuestion[],
+  inputs: PackageInputs,
+  contact: ContactDetails,
+): { extraFiles?: NonNullable<ApplicationPackage["extraFiles"]> } {
+  const files = extraFileFields(questions)
+    .map((f) => ({ field: f.fieldName, added: inputs.extraFiles.get(f.fieldName) }))
+    .filter((f): f is { field: string; added: ApplicationFile } => f.added !== undefined)
+    .slice(0, MAX_EXTRA_FILES)
+    .map((f, i) => ({
+      field: f.field,
+      file: { fileName: extraFileName(contact, i + 1), sha256: f.added.sha256 },
+    }));
+  return files.length === 0 ? {} : { extraFiles: files };
+}
+
+// The package schema's limit.
+const MAX_EXTRA_FILES = 5;

@@ -126,6 +126,14 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Since slice 2b-1 `requestPackageApproval` takes a package's `coverLetter` only when its SHA-256 is
   `readPackageInputs`' `coverLetterSha256` (the Gate derives it; never the producer's word), and the
   Queue reads a package's letter only through `package-cover-letter-read.ts` (read-only).
+  Files Paul adds for one application's other upload fields (NS-374, #794 item 11) have no table
+  either: each PDF is a `stored_file` row, and each field's file is the newest
+  `package.file_added` event by `user` on `application:<id>` (the field name, SHA-256 and size
+  only, never the file's name or the form's label). They are written only through
+  `setApplicationFile` (`application-file-write.ts`), for an open application and an upload field
+  of its job's newest form (`extraFileFields`), under the application's row lock. They are read by
+  `readApplicationFiles`. `requestPackageApproval` takes a package's `extraFiles` only when each one
+  is that field's file there.
   Jobs Paul added himself (NS-338) have no table either: one `job.added_by_you` event per job
   (by `user`, keyed `job.added_by_you:<jobId>`, payload the job id only; its reason is the feed
   line), written only through `job-added-write.ts` (`recordJobAddedByUser`, the candidate's own

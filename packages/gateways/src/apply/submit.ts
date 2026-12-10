@@ -59,7 +59,7 @@ export type SubmitOutcome =
   | { outcome: "needs_human"; submissionId: string; reason: NeedsHumanReason; replayed: boolean };
 
 export type HostNotAllowed = { kind: "HostNotAllowed" };
-export type FileChanged = { kind: "FileChanged"; file: "resume" | "coverLetter" };
+export type FileChanged = { kind: "FileChanged"; file: "resume" | "coverLetter" | "extraFile" };
 // The package's posting id isn't the one in its apply URL.
 export type PostingMismatch = { kind: "PostingMismatch" };
 // The job's posting has closed (NS-218, SRC-010): nothing is claimed or moved, and a later call
@@ -175,6 +175,15 @@ async function submit(
     if (coverLetter === null || sha256(coverLetter) !== pkg.coverLetter.sha256) {
       return err({ kind: "FileChanged", file: "coverLetter" });
     }
+  }
+  // Each file Paul added for another upload field (#794 item 11), by hash, in the package's order.
+  const extraFiles: Uint8Array[] = [];
+  for (const extra of pkg.extraFiles ?? []) {
+    const bytes = await ports.readFile(extra.file.sha256);
+    if (bytes === null || sha256(bytes) !== extra.file.sha256) {
+      return err({ kind: "FileChanged", file: "extraFile" });
+    }
+    extraFiles.push(bytes);
   }
 
   // 3. The posting, now (NS-218): never submit to a job whose posting closed. Before the switches
@@ -300,6 +309,7 @@ async function submit(
     pkg,
     resume,
     coverLetter,
+    extraFiles,
     stepReporter(ports.onStep),
     pressRecorder(ports, input.candidateId, id),
   );
@@ -361,6 +371,7 @@ async function drive(
   pkg: ApplicationPackage,
   resume: Uint8Array,
   coverLetter: Uint8Array | null,
+  extraFiles: readonly Uint8Array[],
   step: (s: ApplyStep) => void,
   press: () => Promise<void>,
 ): Promise<Driven> {
@@ -403,8 +414,12 @@ async function drive(
     }
     const uploads: Upload[] = [];
     for (const f of plan.value.files) {
-      const file = f.kind === "resume" ? pkg.resume : pkg.coverLetter;
-      const bytes = f.kind === "resume" ? resume : coverLetter;
+      const [file, bytes] =
+        f.kind === "extra"
+          ? [pkg.extraFiles?.[f.index]?.file ?? null, extraFiles[f.index] ?? null]
+          : f.kind === "resume"
+            ? [pkg.resume, resume]
+            : [pkg.coverLetter, coverLetter];
       if (file === null || bytes === null) return await handoff("form_changed", "changed");
       uploads.push({ field: f.field, fileName: file.fileName, bytes });
     }
