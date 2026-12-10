@@ -36,6 +36,7 @@
   },
   "devDependencies": {
     "@northstar/api": "workspace:*",
+    "@opentelemetry/sdk-trace-base": "2.12.1",
     "@temporalio/testing": "1.25.0",
     "playwright-core": "1.63.0"
   }

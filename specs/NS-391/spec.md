@@ -208,20 +208,56 @@ stops before Submit there.
   and WebRTC check), `dbOracleSteps`, `genericAddressChecks` and the stored package, Gate and
   ledger on PGlite.
 - The site is synthetic: `apps/worker/src/test/oracle-site.ts`, built from
-  `recorded-oracle.md`'s structure, with an invented company and `example.com` addresses. It
-  covers the email step, the terms notice, the six-box code step, the sections and Submit. It is
-  served through `context.route`, and every other host is aborted and counted.
+  `recorded-oracle.md`'s structure, with an invented company and `example.com` addresses.
+  - It shows the cookie banner, the email step, the terms notice, the six-box code step, the
+    sections and Submit.
+  - Like the gateway's own slice 3c walk, its sections are a reduced subset of the recording: no
+    title pills, address or phone country boxes. One walk keeps the recorded required "Preferred
+    Full Name".
+  - The phone box reformats what is typed, as recorded. The exact format wasn't recorded, so
+    the stub regroups the digits.
+  - It is served through `context.route`, which aborts every other host. The page asks for one
+    stylesheet from Oracle's static host, as the real page does, and the test checks that this
+    is the only other host asked for.
+  - Submit posts every value typed on the way, so the test checks what would have been sent.
 - The emailed code comes from a fake `VerificationPort`. The worker's own port reads Paul's
   Gmail.
 - `keyForQuestion` answers nothing until 4b binds the pipeline's rule.
+- The gateway's spans are captured (`@opentelemetry/sdk-trace-base`, now a worker dev
+  dependency at the gateway's own version), so a stop is checked by its real reason.
 - Cases:
-  - A plain walk presses Submit once and ends as a `no_confirmation` handoff. The application
-    is at `needs_human` with no proof stored.
-  - The same approval run again presses nothing more.
-  - A required employer question stops before Submit with `unmapped_required`.
-  - A saved tile stops before Submit with `form_changed`.
-  - In every case, no request leaves the made-up Oracle host.
+  - With no phone, a plain walk presses Submit once and ends as a `no_confirmation` handoff
+    (sections `ready_to_submit`). The application is at `needs_human`, with no proof stored.
+  - The values sent are the package's email, the first and last name, the signature "Test
+    Person" and an empty honeypot.
+  - The same approval run again presses nothing more and answers the same handoff, replayed.
+  - A required employer question stops before Submit with `unmapped_required` on that question
+    alone.
+  - The recorded required "Preferred Full Name" stops before Submit with `unmapped_required` on
+    `namInformation15`.
+  - A saved tile stops before Submit with `form_changed` (sections `unapproved_on_site`).
+  - A typed phone stops before Submit with `form_changed` (sections `unknown`). This pins the gap
+    below.
 - Like the beta test, it fails rather than skips in CI without Chromium.
 
-Remaining: once 4b binds `keyForQuestion`, add a walk where the question is answered from Paul's
-ticked setting.
+Decisions made without Paul (Paul, relayed 2026-12-10: "give all agents my yes to everything that
+needs my approval"):
+- `@opentelemetry/sdk-trace-base@2.12.1` is a worker dev dependency, used by tests only. It was
+  already in the lock file through `packages/gateways`. It lets the test tell a saved tile apart
+  from a page the reader doesn't know, which share `form_changed`.
+- The phone gap is pinned, not fixed. The fix needs the real reformatted value, and a fix
+  written against a made-up format would prove nothing.
+
+Remaining:
+- **The phone gap.** `createOracleSite`'s `type()` and `holds()` read the phone box back
+  character for character. The recorded box reformats what is typed, so on the real site a
+  package carrying Paul's phone stops in the first section as `form_changed`, and nothing is
+  sent.
+  - Fixing it needs one recording of what the box shows after a phone is typed, then a read-back
+    of the phone by its digits.
+  - The plain walk carries no phone until then.
+- **The sections the stub leaves out.** The recorded section 1 also has required "Preferred Full
+  Name" and address boxes, which no package fills today. So a real Oracle form stops before
+  Submit (as the `preferred` case shows) until a slice fills them.
+- **After 4b.** Once 4b binds `keyForQuestion`, add a walk where Paul's ticked setting answers
+  the question.

@@ -5,14 +5,23 @@ import { chromium } from "playwright-core";
 // the email step with its terms notice, the six-box code step, then the sections, Submit last.
 // The markup copies the 2026-12-10 recording's structure (`specs/NS-391/recorded-oracle.md`, and
 // the gateway's own fixtures in `packages/gateways/src/apply/browser/test/oracle-page.ts`):
-// Oracle's classes, names and markers, with made-up labels, question ids and values. Test code
-// only (excluded from the build).
+// Oracle's classes, names and markers, with made-up labels, question ids and values. The sections
+// are a reduced subset of the recorded ones (no title pills, address or phone country boxes), as
+// in the gateway's own slice 3c walk; the `preferred` walk keeps the recorded required "Preferred
+// Full Name", which nothing in a package fills. Test code only (excluded from the build).
 
 export const ORACLE_HOST = "examplecorp.fa.us2.oraclecloud.com";
 export const ORACLE_POSTING = `https://${ORACLE_HOST}/hcmUI/CandidateExperience/en/sites/CX_1/job/1001`;
 // The code the fake verification port hands back, and the only one the stub takes.
 export const ORACLE_CODE = "111111";
 const NOTICE = "By applying you agree to the made-up terms of Example Corp.";
+
+// Open on every recorded view: why the site presses Next and Verify with Enter, never a click.
+const COOKIE_BANNER =
+  `<div role="dialog" aria-label="Cookie Consent Message" class="orc-cookie-banner">` +
+  `<button type="button">Accept All</button><button type="button">Reject All</button></div>`;
+// The real page loads Oracle's scripts from another host: the route must abort it.
+export const OFF_HOST_ASSET = "static.oracle.com/cdn/example.css";
 
 const block = (kind: string, inner: string) =>
   `<div class="apply-flow-block apply-flow-block--${kind}">${inner}</div>`;
@@ -58,14 +67,18 @@ const CODE_VIEW = `<form class="pin-code-verification">${Array.from(
 ).join("")}<button type="submit">Verify</button></form>`;
 
 // The sections a walk can show, built from the recorded blocks.
-const CONTACT = form(
-  block(
-    "personal-information-basic",
-    input("firstName", "First Name", 39) +
-      input("lastName", "Last Name", 40) +
-      `<input type="tel" aria-label="Phone Number" maxlength="30">`,
-  ) + next,
-);
+// The recorded phone box is nameless and reformats what is typed (`recorded-oracle.md`).
+const PHONE = `<input type="tel" aria-label="Phone Number" maxlength="30">`;
+const contact = (extra = "") =>
+  form(
+    block(
+      "personal-information-basic",
+      input("firstName", "First Name", 39) + input("lastName", "Last Name", 40) + extra + PHONE,
+    ) + next,
+  );
+const CONTACT = contact();
+// The recorded section 1's required "Preferred Full Name": the package never holds the full name.
+const CONTACT_PREFERRED = contact(input("namInformation15", "Preferred Full Name", 42));
 const EMPTY_TILES = form(
   block(
     "tile-profile-items",
@@ -93,21 +106,37 @@ const SIGNATURE = form(
     submit,
 );
 
-export type OracleWalk = "plain" | "question" | "saved";
+export type OracleWalk = "plain" | "question" | "saved" | "preferred";
 const WALKS: Record<OracleWalk, string[]> = {
   plain: [CONTACT, EMPTY_TILES, SIGNATURE],
   question: [CONTACT, EMPTY_TILES, QUESTION, SIGNATURE],
   saved: [CONTACT, SAVED_TILES, SIGNATURE],
+  preferred: [CONTACT_PREFERRED, EMPTY_TILES, SIGNATURE],
 };
 
 // The whole flow as one page, behaving as Oracle's app does: the link opens the notice, the toggle
 // ticks the hidden box, the email's Next shows the code step, the right code shows the first
-// section, each Next the following one, and Submit posts to the site (which the stub counts).
+// section, each Next the following one, and Submit posts every value typed on the way to the
+// site (which the stub counts and keeps).
 export function oraclePage(walk: OracleWalk): string {
   const js = `
     const CODE = ${JSON.stringify(CODE_VIEW)};
     const SECTIONS = ${JSON.stringify(WALKS[walk])};
     let at = 0;
+    const sent = {};
+    // What each view held when it was left: named boxes by name, the nameless phone as "phone".
+    const keep = (root) => {
+      for (const i of root.querySelectorAll("input[name]")) if (i.type !== "radio") sent[i.name] = i.value;
+      const tel = root.querySelector("input[type=tel]");
+      if (tel) sent.phone = tel.value;
+    };
+    // The exact format wasn't recorded, only that it changes what was typed: digits regrouped.
+    document.addEventListener("input", (e) => {
+      const t = e.target;
+      if (t.type !== "tel") return;
+      const d = t.value.replace(/\\D/g, "");
+      t.value = d.length > 3 ? "(" + d.slice(0, 3) + ") " + d.slice(3) : d;
+    });
     document.addEventListener("click", (e) => {
       const t = e.target;
       if (t.closest("#legal-disclaimer-link")) {
@@ -120,10 +149,12 @@ export function oraclePage(walk: OracleWalk): string {
         const box = document.getElementById("legal-disclaimer-checkbox");
         box.checked = !box.checked;
       } else if (t.closest('[data-qa="applyFlowPaginationNextButton"]')) {
+        keep(document.getElementById("flow"));
         at++;
         document.getElementById("flow").innerHTML = SECTIONS[at];
       } else if (t.closest(".apply-flow-pagination__submit-button")) {
-        fetch("/apply/submit", { method: "POST" }).then(() => {
+        keep(document.getElementById("flow"));
+        fetch("/apply/submit", { method: "POST", body: JSON.stringify(sent) }).then(() => {
           document.getElementById("flow").innerHTML = "<p>Thank you for applying.</p>";
         });
       }
@@ -132,6 +163,7 @@ export function oraclePage(walk: OracleWalk): string {
       e.preventDefault();
       const f = e.target;
       if (f.querySelector("[name=primary-email]")) {
+        keep(f);
         document.getElementById("flow").innerHTML = CODE;
         document.querySelector("oj-dialog").remove();
       } else if (f.classList.contains("pin-code-verification")) {
@@ -140,13 +172,19 @@ export function oraclePage(walk: OracleWalk): string {
       }
     });`;
   return (
-    `<!doctype html><html><head><script>${js}</script></head>` +
-    `<body>${DIALOG}<div id="flow">${EMAIL_VIEW}</div></body></html>`
+    `<!doctype html><html><head><link rel="stylesheet" href="https://${OFF_HOST_ASSET}">` +
+    `<script>${js}</script></head>` +
+    `<body>${COOKIE_BANNER}${DIALOG}<div id="flow">${EMAIL_VIEW}</div></body></html>`
   );
 }
 
-// What the browser asked for, and the stub's count of Submit presses that reached it.
-export type OracleTraffic = { requests: string[]; submits: number };
+// What the browser asked for, the stub's count of Submit presses that reached it, and what each
+// press sent.
+export type OracleTraffic = {
+  requests: string[];
+  submits: number;
+  sent: Record<string, string>[];
+};
 
 // The real Chromium, with one route on each context: the made-up Oracle host is served the walk,
 // its Submit counted, and every other request aborted, so the browser never reaches the network.
@@ -171,6 +209,7 @@ export function routedOracleChromium(
             }
             if (request.method() === "POST" && url.pathname === "/apply/submit") {
               traffic.submits++;
+              traffic.sent.push(JSON.parse(request.postData() ?? "{}"));
               await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
               return;
             }

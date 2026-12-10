@@ -2672,12 +2672,19 @@ Exists now:
     (`verificationPortFor`), whose wait the gateway caps to the run's time left (`capped`). Its
     `keyForQuestion` answers nothing until the pipeline's question rule is bound (slice 4b), so a
     required employer question stops before Submit.
-    `apps/worker/src/oracle-e2e.test.ts` drives an approved package that way in a real Chromium
-    (a synthetic flow built from the recording, `apps/worker/src/test/oracle-site.ts`, served
-    through a browser route that aborts every other host; only the emailed code is a fake). A
-    plain walk presses Submit once and ends as `no_confirmation`. A repeat presses nothing.
-    A required question stops before Submit as `unmapped_required`, and a saved tile as
-    `form_changed`.
+    `apps/worker/src/oracle-e2e.test.ts` drives an approved package that way in a real
+    Chromium. Its site is a synthetic flow with the recording's structure and reduced sections
+    (`apps/worker/src/test/oracle-site.ts`), served through a browser route that aborts every
+    other host. Only the emailed code is a fake. Stops are checked by their span reason.
+    - With no phone, a plain walk presses Submit once and ends as `no_confirmation`.
+    - A repeat presses nothing.
+    - A required question or the recorded "Preferred Full Name" stops before Submit as
+      `unmapped_required`.
+    - A saved tile stops before Submit as `form_changed`.
+    - So does a typed phone: the recorded box reformats it, and the site's read-back is exact.
+      That gap stops every real Oracle package that carries Paul's phone, until a recording of
+      the reformatted value lets the read-back compare digits (`specs/NS-391/spec.md`,
+      Remaining).
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own
