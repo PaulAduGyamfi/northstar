@@ -24,6 +24,8 @@ export type PipelinePorts = {
     application: ApplicationRow;
     items: TimelineItem[];
     postingUrl?: string | null;
+    // NS-393: the posting on a site Paul applies to himself, else null.
+    byHandUrl?: string | null;
   } | null>;
   // The funnel and breakdowns (NS-208), computed from the status histories.
   metrics: () => Promise<PipelineMetrics>;
@@ -189,6 +191,8 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
       application: Application,
       items: z.array(Item),
       postingUrl: z.string().nullable().optional(),
+      // NS-393: where Paul applies himself (Google careers, Deloitte); absent or null otherwise.
+      byHandUrl: z.string().nullable().optional(),
       // Paul turned its package down and can send it back to be prepared (NS-293).
       canPrepareAgain: z.boolean(),
     }),
@@ -217,6 +221,7 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
           })),
           canPrepareAgain: again,
           postingUrl: found.postingUrl,
+          byHandUrl: found.byHandUrl,
         },
       };
     },

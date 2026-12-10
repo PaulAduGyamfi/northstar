@@ -43,13 +43,14 @@ const KINDS: Record<string, KindWords> = {
         "Noted. Northstar still tries this on its own every few minutes, so there is nothing for you to do here. If it keeps happening, tell whoever set Northstar up.",
     },
   },
-  // NS-226: a submission run that ended without being sent (apps/worker ending.ts). Resolving a
-  // letter only records Paul's choice: nothing restarts a submission from here yet.
+  // NS-226: a submission run that ended without being sent (apps/worker ending.ts). Since NS-385
+  // Try again starts a run that gave up, failed or couldn't start again, once, with the approval
+  // Paul gave (the worker's starter, every 10 minutes). A stopped or turned-down one stays stopped.
   "apply.submission": {
     what: "Sending an application",
     next: {
       retry:
-        "Nothing runs now: a submission can't be restarted from here yet. The application stays where it is in My applications.",
+        "Northstar tries to send it again within about 10 minutes, if it still has your OK. If Northstar stopped it on purpose, it stays stopped.",
       skip: "Nothing more is done about this run. The application stays where it is in My applications.",
       hand_off:
         "Nothing runs now. Check the application in My applications and your email first: the run may already have sent it, or the job may have closed. Only if it wasn't sent, apply on the job's own page yourself.",

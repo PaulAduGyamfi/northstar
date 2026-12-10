@@ -2908,6 +2908,18 @@ Exists now:
   `/pipeline/<id>` has "Prepare it again" (`prepare-again.tsx`, `prepareAgainWords`). It submits nothing. Its caller is the worker's job pipeline starter
   (NS-280 slice 3, off by default). Since slice 2 `preparePackage`'s `filed` result also carries the package's
   `packageSha256`, which names its submission round.
+  Since NS-393 (#819, slice 1) `preparableKind` also names `by_hand`: a job none of whose sources has an ATS, with one on a site
+  Paul applies to himself (`byHandSite`, `packages/domain`: Google careers postings on
+  `www.google.com` or `google.com` under `/about/careers/applications/`, `careers.google.com`, and
+  `apply.deloitte.com`; https, whole hosts). Paul chose "Prepare, you click" (2026-12-10): Google
+  needs his own sign-in and Deloitte refuses automated browsers. `genericApplyUrlOf` never names
+  such a page, the general driver refuses every such host (`byHandHost`) before loading
+  (`readGenericPage` answers `bad_url` and `submitGeneric` `HostNotAllowed` before any claim), and
+  `preparePackage` reads no form, opens no browser and files nothing: once his contact and the
+  job's tailored PDF are stored it records `package.needs_human` with `apply_by_hand`
+  (`BY_HAND_REASON`). The application page says to apply there himself and links to the site's own
+  posting (`applyByHandLink` over the timeline's `byHandUrl`, through `safeHref`) and his saved answers. "I applied", the resume to
+  download and the extension filling by label are later slices.
 - `apps/worker/` (NS-157, ADR-0001): Temporal workflows and activities. The domain task queues
   (`pipeline`, `apply-browser`; RES-001) and `submissionWorkflow`, which waits for the Gate's
   decision as an `approval` signal (or `withdrawn`), then runs the `submitApplication` activity
@@ -2939,7 +2951,18 @@ Exists now:
   the submit call has a one-hour start limit (behind `patched("ns-384-start-limit")`): when no
   browser pool picks it up (sending off), the run ends as `not_started` with one
   `not_started_sending_off` letter. It never sends later by itself, so Paul's choice on the letter
-  holds; the approval stays live for a restart (NS-385). Since slice 2 Status and Activity say
+  holds; the approval stays live for a restart (NS-385). Since NS-385 only waits with no known end
+  (`InProgress`, `AtsBusy`; `COUNTED_REFUSALS`) count toward the 20; a pause, pacing, the daily cap
+  and the undo window don't, and any run stops after `MAX_TOTAL_WAITS` (300) waits, about three days behind a pause (behind
+  `patched("ns-385-counted-waits")`). Paul's Try again on an `apply.submission` letter whose run
+  ended without sending (`gave_up_*`, `activity_failed`, `not_started_sending_off`) starts the round
+  once more, only for his own press within 24 hours and after `REDRIVE_FROM`, on the application's
+  newest letter, written after the approval took effect: the starter's pass, on or off, reads `readRedriveRounds` (`packages/db`,
+  `submission-redrive.ts`: retried, not yet redriven, the application still `awaiting_approval`, its
+  newest stored package with a live approval past its undo window), starts
+  `submission:<applicationId>:<packageSha256>:redrive:<letterId>` with the same three ids and
+  signals it the approval (`startRedrive`, `client.ts`), then records `apply.submission_redriven`
+  keyed per letter (`recordRedrive`), so one Try again starts one run. Since NS-384 slice 2 Status and Activity say
   "Approved, waiting to send: N" while approved applications can't go out
   (`readWaitingToSend`, `packages/db`, `waiting-to-send-read.ts`, read-only: approved rounds past
   their undo window still at `awaiting_approval`, counted only while `auto_apply` is paused,
@@ -3061,6 +3084,13 @@ Exists now:
   build, which CI installs) and fails rather than skips in CI without one. For it
   `@northstar/worker` has dev dependencies on `@northstar/api` (which exports those endpoint
   factories) and `playwright-core` (test-only: no `src/` code imports it).
+  Since NS-372 (slice 1) also `src/loop-faults.test.ts`, the fault-injection test over
+  `src/test/loop-harness.ts` (the beta test's synthetic profile, board and fakes, with a fault
+  switch per ATS call): the board read and the form read failing (5xx and no answer), a paused
+  `source:greenhouse`, `auto_apply` or `adapter:greenhouse`, the same approval relayed twice and a
+  posting that closes before submit, each checked to end visibly (a letter, a breaker or switch on
+  Status, the withdrawal), to send nothing twice and to recover once the fault clears. No browser:
+  its launcher refuses; the submit faults in a real browser are slice 2.
   Since NS-294 also the board poll: `boardPollWorkflow` (`src/workflows/board-poll.ts`, on
   `pipeline`, a pass a minute like `jobs run`, continuing as new after 100 passes) runs
   `pollBoards` (`src/activities/board-poll.ts`, ports bound by `boardPollPorts` in `wiring.ts`):

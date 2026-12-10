@@ -51,7 +51,9 @@ history, tailor and form only while `queued`, the form read behind `source:green
 rerun at `awaiting_approval` starts the stored round instead of filing again
 (`readPipelineState`). Paul being needed is `package.needs_human`; any other stop is a
 `pipeline.job` dead letter. Since NS-316 slice 8b a job with no job-site source goes to the general
-filler: `preparePackage` answers `generic`, and the workflow runs `prepareGenericPackage` on the
+filler: `preparePackage` answers `generic` (never for a site Paul applies to himself, NS-393:
+Google careers and Deloitte stop at `apply_by_hand` and no browser opens them), and the workflow
+runs `prepareGenericPackage` on the
 `apply-browser` queue (`src/activities/generic-prepare.ts`, behind
 `patched("ns-316-generic-producer")`). The page, its map and Paul's values stay in that activity:
 only ids and codes cross Temporal. Hand it over only while a browser can run (`genericReady`);
@@ -188,6 +190,9 @@ proxy resolves and dials nothing, so it never touches the network. Since NS-342 
 page's WebTransport sends no UDP datagram to a local listener; that case turns off Chromium's
 `LocalNetworkAccessChecks` so only the proxy stands in the way, and keeps a positive control with no
 proxy. Never turn that feature off in the product's own launch.
+Since NS-372 `src/loop-faults.test.ts` injects one fault at a time into the same loop (its harness
+in `src/test/loop-harness.ts`): each fault must end visibly, send nothing twice and recover. Like
+the beta test, never loosen it to get green; a bug it finds gets its own issue.
 Other domains' workflows arrive with their tickets.
 
 Rules:
@@ -212,6 +217,12 @@ Rules:
 - A task on `apply-browser` never waits silently: the submit call has a start limit (NS-384), and
   a run whose task no pool picked up ends as `not_started` with one letter. Never let it ask again
   by itself: Paul may act on the letter (apply himself), and a later send would be a second one.
+- A run counts only waits with no known end toward `MAX_WAITS` (NS-385, `COUNTED_REFUSALS`), and
+  stops after `MAX_TOTAL_WAITS` of any kind. Paul's Try again on a submission letter starts the
+  round again only through the starter's redrive (`readRedriveRounds`, `startRedrive`,
+  `recordRedrive`): one run per letter, its own workflow id, the same three ids, signalled with the
+  live approval, recorded once, and only for a recent press of Paul's own on the newest letter
+  (`readRedriveRounds`' rules). Never redrive a `refused_*` or `not_approved_*` ending.
 - A Temporal reset gives the run a new run id, so an ending already recorded files a second dead
   letter (`endingKey`): a visible duplicate, not handled.
 - The worker connects only to a Temporal on this machine (`TEMPORAL_ADDRESS` is loopback only; no
