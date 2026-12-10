@@ -6,6 +6,7 @@ import {
   abandonInterview,
   acquireCall,
   addWatch,
+  answerDomainSuggestion,
   canPrepareAgain,
   connectDb,
   countLivePushSubscriptions,
@@ -61,6 +62,7 @@ import {
   readCurrentThesis,
   readDedupeCandidates,
   readDiagnostic,
+  readDomainSuggestions,
   readEmploymentFacts,
   readFeatureSettings,
   readFeed,
@@ -775,6 +777,10 @@ try {
   const companyDomains = companyDomainEndpoints({
     list: async () => readCompanyDomains(db, await candidateId()),
     set: async (input) => setCompanyDomain(db, { candidateId: await candidateId(), ...input }),
+    // Suggestions for Paul to answer (NS-404 slice 2); Yes goes through setCompanyDomain.
+    suggestions: async () => readDomainSuggestions(db, await candidateId()),
+    answer: async (input) =>
+      answerDomainSuggestion(db, { candidateId: await candidateId(), ...input }),
   });
   // The Grow tab (NS-214): check-ins, the dashboard and the weekly review, on packages/db's
   // growth write path.
