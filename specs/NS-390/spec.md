@@ -171,6 +171,46 @@ anything goes out.
       was served, or from the notification's page (`apps/api`).
 - [x] The card's words for a drafted letter (`apps/web`).
 
+## The general filler slice: a cover letter on any career site's form (from the orchestrator, 2026-12-10)
+
+Today a general filler form with a required cover letter upload stops for good (`cover_letter`),
+even when Paul has added his letter. This slice sends it there, the way slice 2b-2 does on
+Greenhouse. It passes Paul's robustness rule ("If any issues regress robustness skip and close
+it"): it lets applications be made, adds no new surface (the same stored PDF, the same Gate and
+upload path as the resume), and needs no migration.
+
+- **Package.** `GenericApplicationPackage.coverLetter` (a `PackageFile`, optional) and the file key
+  `cover_letter`: the letter is named exactly when a first-page field takes it, a field's value is
+  its name, and no later page may take it. Absent, a package hashes as before.
+- **Map.** Only a required upload whose label names a cover letter and not the resume takes it,
+  from `MapContext.coverLetter` (the producer passes `readPackageInputs`' `coverLetterSha256`:
+  Paul's current letter, else the application's drafted one). An optional one stays empty; with no
+  letter the form still stops for Paul. A letter box alone never makes a map an application.
+- **Gate.** `deriveGenericPackage` takes the letter only when it is that SHA-256 now, read from
+  storage, so it counts as `new` like every generic value and no rule approves it.
+- **Gateway.** `submitGeneric` re-hashes it before the claim (`FileChanged: coverLetter`) and
+  uploads it as `coverLetterFileName`, never the package's string.
+- **To approve.** `packagesWithCoverLetter` and `readPackageCoverLetter` read generic packages
+  too, so the card says it sends a letter, "Show the cover letter" serves it, and
+  `letter_changed`, `approve_alone_letter` and `read_letter_first` hold; the answers name the field
+  "your cover letter".
+
+### Remaining (not in this slice)
+
+- Drafting a letter for a generic form: `letterWanted` reads only Greenhouse forms, so a generic
+  form with no letter of Paul's still stops for him.
+- The `form-map` route's menu doesn't offer the letter (its picks only stand where code agrees).
+
+### General filler slice acceptance
+
+- [x] The package schema holds the letter to its field and page 1 (`packages/domain`).
+- [x] The map fills only a required cover letter upload with the stored letter (`packages/pipeline`).
+- [x] The producer sends Paul's letter and stops without one (`prepare-generic.test.ts`).
+- [x] The Gate refuses any letter but the current one; To approve's readers see it (PGlite).
+- [x] The gateway uploads the stored bytes under Paul's name and refuses changed bytes before the
+      claim (`packages/gateways`).
+- [x] The API and page name the field "your cover letter".
+
 ## Behavior (slice 1)
 
 - **The model's input.** `coverLetterRoute()` reads three untrusted blocks:

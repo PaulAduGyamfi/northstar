@@ -869,8 +869,23 @@ Exists now:
     (`coverLetterUpload`, `form.ts`), as `<First>-<Last>-cover-letter.pdf`
     (`coverLetterFileName`, `packages/domain`); an optional cover letter field stays empty, and
     with no letter stored, or only a paste-in box, the form still stops for Paul (`cover_letter`).
-    Adding a letter clears that stop on the starter's next run. The general filler's
-    forms don't take it yet. The Settings page says it goes only where a form asks for one.
+    Adding a letter clears that stop on the starter's next run. The Settings page says it goes
+    only where a form asks for one.
+  - Since its general filler slice a generic package may name it too (`coverLetter`, a
+    `PackageFile`, and the file key `cover_letter`; `packages/domain`): present exactly when a
+    first-page field takes it, never on a later page, and absent otherwise, so older packages hash
+    as before. `codePicks` maps only a required upload whose label names a cover letter and not
+    the resume, from the producer's `MapContext.coverLetter` (`readPackageInputs`'
+    `coverLetterSha256`: Paul's current letter, else the application's drafted one, named
+    `coverLetterFileName`); an optional one stays empty, and with no letter it still stops
+    (`cover_letter`). A cover letter box alone never makes a map application-shaped. The Gate
+    (`deriveGenericPackage`) takes a letter only when it is that SHA-256 now, `submitGeneric`
+    re-hashes it before the claim (`FileChanged: coverLetter`) and uploads it named from Paul's
+    name, and To approve sees it: `packagesWithCoverLetter` and `readPackageCoverLetter` read
+    generic packages too (so the card, "Show the cover letter", `letter_changed` and the
+    read-first rules hold), and `readGenericPackageView` names the field `cover_letter` ("your
+    cover letter"). Nothing drafts a letter for a generic form yet (`letterWanted` reads only
+    Greenhouse forms), and the `form-map` route's menu doesn't offer it.
   - Since slice 3 Northstar can draft one when Paul has none of his own, off unless
     `WORKER_COVER_LETTERS=on` (a starting setting only, like `WORKER_PREP_PLAN`) and a Claude key
     is set.

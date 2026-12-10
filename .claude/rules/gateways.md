@@ -281,7 +281,9 @@ For every gateway (the Apply Gateway now, the others when they land):
 - A general filler package (NS-316 slice 6, ADR-0034) goes only through `submitGeneric`
   (`src/apply/generic.ts`), in the deterministic path's order: the apply host by `genericHost`
   and the form's action host, `verifyApproval` for `genericPackageSha256`, the resume by its hash
-  (uploaded as `resumeFileName`, never the package's name), `isPostingClosed`, the `auto_apply`
+  (uploaded as `resumeFileName`, never the package's name) and, when the package names one
+  (NS-390), the cover letter by its hash (uploaded as `coverLetterFileName`, only into a first-page
+  field its map gives the `cover_letter` key), `isPostingClosed`, the `auto_apply`
   and `adapter:generic` switches and the per-host breaker `ats:generic:<hash>` (the first 16 hex of the host's SHA-256: a punycode host's `--` breaks the name rule, and the site's name stays out of the table), then one claim.
   A package with an account step is refused right after the Gate (`AccountStepNotBuilt`, slice
   8c) unless the `accountSteps` port is bound (NS-322 slice 3d-2a). Bound, its `precheck` runs

@@ -4,6 +4,7 @@ import {
   type ApplicationStatus,
   byHandHost,
   type CallOutcome,
+  coverLetterFileName,
   type DiagnosticOutcome,
   err,
   fieldListSha256,
@@ -116,6 +117,15 @@ export async function submitGeneric(
   const resume = await ports.readFile(pkg.resume.sha256);
   if (resume === null || sha256(resume) !== pkg.resume.sha256) {
     return err({ kind: "FileChanged", file: "resume" });
+  }
+  // The cover letter Paul approved (NS-390), by hash too, when the package names one; uploaded
+  // under a name made from his name, never the package's string.
+  let coverLetter: Uint8Array | null = null;
+  if (pkg.coverLetter !== undefined) {
+    coverLetter = await ports.readFile(pkg.coverLetter.sha256);
+    if (coverLetter === null || sha256(coverLetter) !== pkg.coverLetter.sha256) {
+      return err({ kind: "FileChanged", file: "coverLetter" });
+    }
   }
 
   // 3. The posting, now (NS-218).
@@ -307,7 +317,7 @@ export async function submitGeneric(
     host,
     deadline,
     pkg,
-    resume,
+    { resume, coverLetter },
     stepReporter(ports.onStep),
     pressRecorder(ports, input.candidateId, id),
     mapLaterPage === undefined
@@ -427,12 +437,23 @@ function laterMapProblem(
 // MAX_GENERIC_PAGES pages in all. Every ending is a handoff: a challenge is its own; a later page
 // with a required field the list can't fill is `unmapped_required`; anything else after a press is
 // `no_confirmation`, except Ashby's own confirmation (isAshbyConfirmation, NS-401 slice 3).
+// The name a mapped file field was given, for the proof: made from Paul's name, as uploaded.
+function fileNameOf(
+  key: { file: "resume" | "cover_letter" },
+  pkg: GenericApplicationPackage,
+): string {
+  return key.file === "cover_letter"
+    ? coverLetterFileName(pkg.contact)
+    : resumeFileName(pkg.contact);
+}
+
 async function driveGeneric(
   driver: GenericFormDriver,
   host: string,
   deadline: number,
   pkg: GenericApplicationPackage,
-  resume: Uint8Array,
+  // The approved files' bytes, checked by hash before the claim.
+  files: { resume: Uint8Array; coverLetter: Uint8Array | null },
   step: (s: ApplyStep) => void,
   press: () => Promise<void>,
   mapLater: MapLater | null,
@@ -478,11 +499,21 @@ async function driveGeneric(
       const kind = kinds.get(mapped.locator);
       if (kind === undefined) return null;
       if (mapped.key.source === "file") {
-        uploads.push({
-          locator: mapped.locator,
-          fileName: resumeFileName(pkg.contact),
-          bytes: resume,
-        });
+        // Only page 1 names the cover letter (the package's own rule); a later page never does.
+        if (mapped.key.file === "cover_letter") {
+          if (files.coverLetter === null) return null;
+          uploads.push({
+            locator: mapped.locator,
+            fileName: coverLetterFileName(pkg.contact),
+            bytes: files.coverLetter,
+          });
+        } else {
+          uploads.push({
+            locator: mapped.locator,
+            fileName: resumeFileName(pkg.contact),
+            bytes: files.resume,
+          });
+        }
       } else {
         fills.push({
           locator: mapped.locator,
@@ -535,7 +566,7 @@ async function driveGeneric(
         trace.end("done");
         const fieldValues: Record<string, string> = {};
         for (const f of pkg.firstPage.fields) {
-          fieldValues[f.locator] = f.key.source === "file" ? resumeFileName(pkg.contact) : f.value;
+          fieldValues[f.locator] = f.key.source === "file" ? fileNameOf(f.key, pkg) : f.value;
         }
         return {
           kind: "confirmed",

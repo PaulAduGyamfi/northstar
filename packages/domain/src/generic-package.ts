@@ -138,7 +138,9 @@ export const ValueKey = z.discriminatedUnion("source", [
     })
     .strict(),
   z.object({ source: z.literal("answer"), code: z.enum(CANON_CODES) }).strict(),
-  z.object({ source: z.literal("file"), file: z.literal("resume") }).strict(),
+  // The tailored resume, or (NS-390) the cover letter the package names: each a stored PDF by its
+  // SHA-256, never a value.
+  z.object({ source: z.literal("file"), file: z.enum(["resume", "cover_letter"]) }).strict(),
 ]);
 export type ValueKey = z.infer<typeof ValueKey>;
 
@@ -268,7 +270,8 @@ export function mapProblems(page: GenericFormPage, fields: readonly MappedField[
 // email all have their own fields. Anything else is never filed (NS-316 slice 8b review): a page's
 // one "Email address" box must not take Paul's address under an application's name.
 export function isApplicationShaped(fields: readonly MappedField[]): boolean {
-  if (fields.some((f) => f.key.source === "file")) return true;
+  // The resume only: a cover letter box alone is no application (NS-390).
+  if (fields.some((f) => f.key.source === "file" && f.key.file === "resume")) return true;
   const contact = new Set(fields.flatMap((f) => (f.key.source === "contact" ? [f.key.field] : [])));
   // A full name never counts here (NS-401 review): "Name" and "Email" is a newsletter's or a
   // contact form's whole shape. Ashby's page counts by its resume box.
@@ -391,8 +394,12 @@ export const GenericApplicationPackage = z
     ats: z.literal("generic"),
     applyUrl: z.url({ protocol: /^https$/ }),
     contact: ContactDetails,
-    // The tailored PDF, by its SHA-256: the only file a generic form is ever given (item 4).
+    // The tailored PDF, by its SHA-256 (item 4).
     resume: PackageFile,
+    // Paul's cover letter, or the one Northstar drafted for this application (NS-390), by its
+    // SHA-256: present exactly when a first-page field takes it, so a package without one hashes as
+    // it always did. The only other file a generic form is ever given.
+    coverLetter: PackageFile.optional(),
     // The first page as read before approval, in full, and its map: so the hash covers every label
     // and option Paul sees, and the map is checked against the page itself.
     firstPage: z
@@ -426,6 +433,21 @@ export const GenericApplicationPackage = z
   })
   .strict()
   .superRefine((pkg, ctx) => {
+    // The cover letter is named exactly when a first-page field takes it, and never on a later
+    // page: Paul approves it with the page he sees (NS-390).
+    const letterFields = pkg.firstPage.fields.filter(
+      (f) => f.key.source === "file" && f.key.file === "cover_letter",
+    );
+    if (letterFields.length > 0 !== (pkg.coverLetter !== undefined)) {
+      ctx.addIssue({ code: "custom", message: "cover_letter", path: ["coverLetter"] });
+    }
+    const letter = pkg.coverLetter;
+    if (letter !== undefined && letterFields.some((f) => f.value !== letter.fileName)) {
+      ctx.addIssue({ code: "custom", message: "cover_letter", path: ["firstPage", "fields"] });
+    }
+    if (pkg.laterPageValues.some((v) => v.key.source === "file" && v.key.file === "cover_letter")) {
+      ctx.addIssue({ code: "custom", message: "cover_letter", path: ["laterPageValues"] });
+    }
     // An Oracle package's first page is the recorded email step, never an application form by
     // itself: what makes it one is the list of values its sections may take.
     const shaped =

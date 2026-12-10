@@ -608,3 +608,79 @@ describe("laterValueNeedsTick (NS-162 slice 2, ADR-0034 item 6)", () => {
     ]).toEqual([true, true, false, false]);
   });
 });
+
+describe("the cover letter (NS-390)", () => {
+  const letterPage: GenericFormPage = {
+    ...page,
+    fields: [
+      ...page.fields,
+      {
+        locator: "letter",
+        kind: "file",
+        required: true,
+        label: "Cover letter",
+        options: [],
+        maxLength: null,
+      },
+    ],
+  };
+  const letterField: MappedField = {
+    locator: "letter",
+    key: { source: "file", file: "cover_letter" },
+    optionIndex: null,
+    value: "letter.pdf",
+  };
+  const coverLetter = { fileName: "letter.pdf", sha256: "b".repeat(64) };
+  const withLetter: GenericApplicationPackage = {
+    ...pkg,
+    coverLetter,
+    firstPage: { page: letterPage, fields: [...map, letterField] },
+  };
+
+  it("accepts a package whose letter a first-page field takes", () => {
+    expect(parseGenericPackage(withLetter)).toEqual({ ok: true, value: withLetter });
+  });
+
+  it("refuses a field that takes a letter the package doesn't name", () => {
+    const { coverLetter: _, ...without } = withLetter;
+    refused(without, ["coverLetter"]);
+  });
+
+  it("refuses a letter no field takes", () => {
+    refused({ ...pkg, coverLetter }, ["coverLetter"]);
+  });
+
+  it("refuses a letter field whose value isn't the letter's own name", () => {
+    const fields = [...map, { ...letterField, value: "other.pdf" }];
+    refused({ ...withLetter, firstPage: { page: letterPage, fields } }, ["firstPage.fields"]);
+  });
+
+  it("refuses a letter on a later page, which Paul never saw", () => {
+    refused(
+      {
+        ...withLetter,
+        laterPageValues: [
+          { key: { source: "file", file: "cover_letter" }, value: "letter.pdf", maxUses: 1 },
+        ],
+      },
+      ["laterPageValues"],
+    );
+  });
+
+  it("adds no letter part to a package without one, so its hash is unchanged", () => {
+    const parsed = parseGenericPackage(pkg);
+    expect(parsed.ok && Object.hasOwn(parsed.value, "coverLetter")).toBe(false);
+  });
+
+  it("covers the letter in the hash, so another letter is another approval", () => {
+    const other = { ...withLetter, coverLetter: { ...coverLetter, sha256: "c".repeat(64) } };
+    expect(genericPackageSha256(other)).not.toBe(genericPackageSha256(withLetter));
+  });
+
+  it("never counts a letter box alone as an application", () => {
+    expect([isApplicationShaped([letterField]), isApplicationShaped([mappedCv])]).toEqual([
+      false,
+      true,
+    ]);
+  });
+});

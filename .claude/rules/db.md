@@ -125,7 +125,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Removing it never deletes the file: a package already filed with it still reads the same bytes.
   Since slice 2b-1 `requestPackageApproval` takes a package's `coverLetter` only when its SHA-256 is
   `readPackageInputs`' `coverLetterSha256` (the Gate derives it; never the producer's word), and the
-  Queue reads a package's letter only through `package-cover-letter-read.ts` (read-only).
+  Queue reads a package's letter only through `package-cover-letter-read.ts` (read-only), which
+  since the general filler slice reads `generic_application_package` rows too;
+  `requestGenericPackageApproval` holds a generic package's letter to the same rule.
   Letters Northstar drafted (NS-390 slice 3, migration 0146) are `cover_letter`, one per candidate
   and application, append-only (a trigger), written only through `cover-letter-draft-write.ts`
   (`saveDraftedCoverLetter`, under the application's row lock; a second save stores nothing). The

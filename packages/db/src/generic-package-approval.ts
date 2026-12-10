@@ -136,6 +136,11 @@ export async function deriveGenericPackage(
       : "package.firstPage.page.actionHost",
     sameContact(inputs.contact, pkg.contact, tag) ? null : "package.contact",
     inputs.resume?.pdfSha256 === pkg.resume.sha256 ? null : "package.resume",
+    // A cover letter only when it is the one the inputs give now (NS-390): Paul's current letter,
+    // else the application's drafted one, read from storage; never the producer's word.
+    pkg.coverLetter === undefined || pkg.coverLetter.sha256 === inputs.coverLetterSha256
+      ? null
+      : "package.coverLetter",
     ...oracleMismatches(pkg, inputs.companyName),
   ].filter((f): f is string => f !== null);
   if (mismatched.length > 0) {
@@ -249,8 +254,11 @@ function resolves(
       );
     }
     case "file":
-      // The resume's own name: the file uploaded is the stored PDF its SHA-256 names, never a value.
-      return value === pkg.resume.fileName;
+      // The file's own name: the file uploaded is the stored PDF its SHA-256 names, never a value.
+      // The cover letter is checked against the inputs above (NS-390).
+      return key.file === "cover_letter"
+        ? pkg.coverLetter !== undefined && value === pkg.coverLetter.fileName
+        : value === pkg.resume.fileName;
   }
 }
 
