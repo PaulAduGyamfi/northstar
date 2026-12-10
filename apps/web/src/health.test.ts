@@ -9,6 +9,7 @@ import {
   STATUS_EMPTY,
   shortTime,
   statusView,
+  WAITING_ELSEWHERE,
 } from "./health";
 import type { HealthView } from "./system";
 
@@ -171,6 +172,17 @@ describe("statusView", () => {
       "One item is stuck: see Needs your attention. Everything else keeps working.",
       "3 items are stuck: see Needs your attention. Everything else keeps working.",
     ]);
+  });
+
+  it("says something waits below, never that everything is working, above a Needs you line", () => {
+    const healthy = {
+      overall: "healthy" as const,
+      subsystems: [part("push", "switch", "healthy")],
+    };
+    expect([
+      statusView(healthy, String, { stuck: 0, elsewhere: 0 }).summary,
+      statusView(healthy, String, { stuck: 0, elsewhere: 2 }).summary,
+    ]).toEqual(["Everything is working.", WAITING_ELSEWHERE]);
   });
 
   it("never says everything is working when the stuck list can't be read", () => {

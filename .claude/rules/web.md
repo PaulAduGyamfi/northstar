@@ -431,7 +431,8 @@ are CSS variables in `apps/web/app/globals.css`.
   Since #794 Status also points to what the "needs your attention" push counts but other pages
   decide (`elsewhereLines`, `src/status-elsewhere.ts`): applications stopped for Paul (not those
   in To approve) and emails that may change an application, from `GET /applications` and
-  `GET /inbox/status-proposals`, each linked to its page; an unreadable list adds no line.
+  `GET /inbox/status-proposals`, each linked to its page; an unreadable list adds no line, and
+  the headline then reads `WAITING_ELSEWHERE`, never "Everything is working.".
 - The Inbox (NS-165, `/inbox`, `src/inbox.ts`) shows Gmail ids, counts, steps and flags only:
   subjects, senders and bodies are never stored, so never fetch or show them. A thread's link is
   shown only when `safeHref` passes and it points at `https://mail.google.com/`.

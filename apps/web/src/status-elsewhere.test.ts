@@ -4,7 +4,11 @@ import { elsewhereLines, stoppedForYou } from "./status-elsewhere";
 
 // Status's pointers to what waits on other pages (#794). Synthetic companies and roles only.
 
-function app(id: string, status: ApplicationView["status"]): ApplicationView {
+function app(
+  id: string,
+  status: ApplicationView["status"],
+  progress: ApplicationView["progress"] = null,
+): ApplicationView {
   return {
     applicationId: id,
     status,
@@ -15,12 +19,21 @@ function app(id: string, status: ApplicationView["status"]): ApplicationView {
     fitBand: null,
     createdAt: "2026-12-01T00:00:00Z",
     updatedAt: "2026-12-02T00:00:00Z",
-    progress: null,
+    progress,
   };
 }
 
 describe("applications stopped for Paul", () => {
-  it("counts those needing his hands, never ones waiting in To approve, in the queue or sent", () => {
+  it("counts a package stopped for him and a job-site check for his hands, never only new inputs", () => {
+    const apps = [
+      app("a", "queued", { step: "needs_you", needs: { no_phone: 1 } }),
+      app("b", "queued", { step: "needs_you", needs: { inputs_changed: 1 } }),
+      app("c", "queued", { step: "your_hands", needs: null }),
+    ];
+    expect(stoppedForYou(apps)).toBe(2);
+  });
+
+  it("counts a stop for his hands, never ones waiting in To approve, in the queue or sent", () => {
     const apps = [
       app("a", "needs_human"),
       app("b", "awaiting_approval"),

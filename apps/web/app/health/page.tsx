@@ -56,16 +56,18 @@ export default async function HealthPage() {
   const health = result.body;
   // Stuck items count in the headline, so it never says everything works above one; an unread
   // list is null, so it doesn't say so then either. No loop ever run means Northstar never started.
-  const status = statusView(health, shortTime, {
-    stuck: letters.kind === "ok" ? letters.body.items.length : null,
-    neverStarted: loops.kind === "ok" && neverStarted(loops.body),
-  });
-  // Approved applications that can't go out now (NS-384 slice 2): never green while they wait.
-  const waiting = waitingView(waitingRead, "/health");
+  // What waits on other pages (#794), so the headline never says everything works above it.
   const elsewhere = elsewhereLines(
     apps.kind === "ok" ? apps.body.items : null,
     proposals.kind === "ok" ? proposals.body.items.length : null,
   );
+  const status = statusView(health, shortTime, {
+    stuck: letters.kind === "ok" ? letters.body.items.length : null,
+    neverStarted: loops.kind === "ok" && neverStarted(loops.body),
+    elsewhere: elsewhere.length,
+  });
+  // Approved applications that can't go out now (NS-384 slice 2): never green while they wait.
+  const waiting = waitingView(waitingRead, "/health");
   return (
     <AppShell current="/health" health={dotStatus(result)}>
       <div className="card">
