@@ -110,7 +110,7 @@ export function progressOf(
     case "submitting":
       return { step: "sending", needs: null };
     case "needs_human":
-      // A check only Paul can pass on the job site: "Needs your hands" says what to do.
+      // A stop only Paul can finish on the job site: "Needs your hands" says what to do.
       return { step: "your_hands", needs: null };
     case "submitted":
     case "confirmed":

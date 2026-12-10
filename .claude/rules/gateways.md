@@ -253,8 +253,9 @@ For every gateway (the Apply Gateway now, the others when they land):
   less, since neither site can submit yet (#794 items 5 and 7); tighten them before either can.
 - No CAPTCHA solving, stealth plugins, fingerprint spoofing or credential storage. A challenge
   returns `needs_human` with a deep link. The Apply Gateway passes the package's apply URL to
-  `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121) or on
-  `unmapped_required` (NS-361), passing the missing fields' names only, never a value.
+  `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121), on
+  `unmapped_required` (NS-361), passing the missing fields' names only, never a value, and since
+  NS-383 on every other stop after the browser was reached (never `status_conflict`).
 - Human pacing: one submission at a time per ATS domain, with daily caps.
 - A submission that stops after its browser opened keeps what the browser saw (NS-358):
   `drive` and `driveGeneric` record each step's fixed code (`traceRecorder`) and take the last

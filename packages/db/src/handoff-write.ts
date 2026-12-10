@@ -54,12 +54,55 @@ export const CHALLENGE_REASONS: readonly NeedsHumanReason[] = [
   "account",
 ];
 
-// The reasons a handoff opens for (NS-361): the challenges, and required fields the approved
-// package didn't fill, which Paul answers on the site himself. Push stays challenge-only.
+// The reasons a handoff opens for: the challenges, required fields the approved package didn't
+// fill (NS-361), and since NS-383 every other stop after the browser was reached. A changed form,
+// no receipt, a browser failure or a crashed claim also leave the application at needs_human,
+// and without a card Paul could never mark it sent. Not `status_conflict`: nothing was tried
+// and the application never moved to needs_human, so "I submitted it" would be refused. Push
+// stays challenge-only.
 export const HANDOFF_REASONS: readonly NeedsHumanReason[] = [
   ...CHALLENGE_REASONS,
   "unmapped_required",
+  "form_changed",
+  "no_confirmation",
+  "driver_error",
+  "outcome_unknown",
 ];
+
+// The stops where the form may already have gone out (NS-383). Their card asks Paul to check
+// the site or his email first, and the pre-fill is refused for them on the server too
+// (readHandoffPackage): filling a form that may already be sent invites a second application.
+export const MAY_HAVE_GONE_REASONS: readonly NeedsHumanReason[] = [
+  "no_confirmation",
+  "driver_error",
+  "outcome_unknown",
+];
+
+// The apply URL of the package a submission's own decision approved (NS-383), for a stop whose
+// caller has no package in hand: the stale-claim sweep closes a crashed claim as outcome_unknown
+// from the ledger alone. The deterministic table first, then the general filler's (a round is
+// stored in one, never both), each the candidate's own. Null when neither holds one.
+async function storedApplyUrl(
+  tx: Tx,
+  candidateId: CandidateId,
+  submissionId: string,
+): Promise<string | null> {
+  const rows = (await tx.execute(sql`
+    select coalesce(
+      (select p.package ->> 'applyUrl'
+         from application_package p
+        where p.request_id = d.request_id and p.candidate_id = ${candidateId}),
+      (select g.package ->> 'applyUrl'
+         from generic_application_package g
+        where g.request_id = d.request_id and g.candidate_id = ${candidateId})
+    ) as apply_url
+      from apply_submission s
+      join approval_decision d on d.id = s.decision_id and d.candidate_id = s.candidate_id
+     where s.id = ${submissionId} and s.candidate_id = ${candidateId}`)) as unknown as {
+    rows: { apply_url: string | null }[];
+  };
+  return rows.rows[0]?.apply_url ?? null;
+}
 
 export type HandoffView = {
   handoffId: string;
@@ -115,8 +158,9 @@ async function appendEvent(
     .onConflictDoNothing({ target: [domainEvent.candidateId, domainEvent.idempotencyKey] });
 }
 
-// Opens a handoff for a submission just marked needs_human, in the caller's transaction. Only
-// for a challenge reason with an apply URL; anything else opens nothing.
+// Opens a handoff for a submission just marked needs_human, in the caller's transaction, for a
+// reason in HANDOFF_REASONS. With no apply URL given, it uses the stored package's (NS-383); with
+// none at all, it opens nothing.
 export async function openHandoff(
   tx: Tx,
   span: Span,
@@ -131,10 +175,15 @@ export async function openHandoff(
     now: Date;
   },
 ): Promise<void> {
-  if (input.applyUrl === undefined || !HANDOFF_REASONS.includes(input.reason)) return;
+  if (!HANDOFF_REASONS.includes(input.reason)) return;
+  const given = input.applyUrl ?? (await storedApplyUrl(tx, input.candidateId, input.submissionId));
+  if (given === null) {
+    span.setAttribute("northstar.apply.handoff_skipped", "no_apply_url");
+    return;
+  }
   // A link the table would refuse opens no handoff rather than failing needs_human itself: the
   // submission must still free its ATS lane and show up as needs_human (fail small, RES-*).
-  const applyUrl = holdable(input.applyUrl);
+  const applyUrl = holdable(given);
   if (applyUrl === null) {
     span.setAttribute("northstar.apply.handoff_skipped", "unholdable_url");
     return;

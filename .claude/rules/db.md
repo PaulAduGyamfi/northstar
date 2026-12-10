@@ -617,7 +617,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (an overflow push covers many) with one event. The endpoint must pass `endpointAllowed` (`packages/domain`) before it
   is stored. Never put an endpoint, key or a push's words in an event or span: events carry row
   ids only.
-- Human handoffs (NS-121) are `apply_handoff` (one per submission a challenge stopped, with its
+- Human handoffs (NS-121) are `apply_handoff` (one per submission a challenge or another stop for Paul stopped, with its
   https apply URL) and `apply_handoff_done` (one outcome per handoff, `submitted` or `gave_up`),
   append-only (triggers), written only through `handoff-write.ts`: `openHandoff` inside
   `recordNeedsHuman`'s transaction, `resolveHandoff` for Paul. Their events carry ids, the ATS,
@@ -639,6 +639,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `apply_submission.needs_human` event keeps `missingFields` (the form's field names only, at most
   20, `keptMissingFields`), read back with the job's stored form labels by
   `readHandoffMissingFields`; never a value.
+  Since NS-383 every stop after the browser was reached opens one too (`HANDOFF_REASONS`: also
+  `form_changed`, `no_confirmation`, `driver_error`, `outcome_unknown`; never `status_conflict`).
+  A caller with no apply URL gets the one in the package its submission's decision approved
+  (`storedApplyUrl`, the candidate's own rows only).
 - The tenant registry (NS-124) is `employer_tenant` (one per candidate and tenant key, never
   changed) and `tenant_account_status` (append-only; the newest row is the account's status, none
   means `none`), written only through `tenant-write.ts`. Start an account only with
