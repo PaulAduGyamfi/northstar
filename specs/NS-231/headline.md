@@ -14,10 +14,10 @@ does for `profile work linkedin`.
 
 ## Behavior
 
-- `linkedinHeadline(thesis, profile, asOf)` (`packages/profile`, `thesis-headline.ts`, plain code,
+- `thesisHeadline(thesis, profile, asOf)` (`packages/profile`, `thesis-headline.ts`, plain code,
   no model) gives the headline only when the saved thesis still passes `thesisProblems` against the
   current resume import and month, holds no control or hidden character (`INVISIBLE_IN_WORK`), and
-  fits LinkedIn's headline limit (`LINKEDIN_HEADLINE_MAX`, 220 characters). The text is the
+  fits LinkedIn's headline limit (`HEADLINE_MAX_CHARS`, 220 characters). The text is the
   approved sentence verbatim: never reworded, cut or added to. Otherwise it says why:
   `unbacked` (a cited line left the resume, or a number or name lost its backing), `hidden` or
   `too_long`.

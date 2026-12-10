@@ -336,9 +336,9 @@ export {
   thesisProblems,
 } from "./thesis-draft.js";
 export {
+  HEADLINE_MAX_CHARS,
   type HeadlineResult,
-  LINKEDIN_HEADLINE_MAX,
-  linkedinHeadline,
+  thesisHeadline,
 } from "./thesis-headline.js";
 export { normalize, type ProvenanceFailure, validateProvenance } from "./validate.js";
 export {

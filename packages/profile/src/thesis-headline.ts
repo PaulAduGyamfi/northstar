@@ -9,7 +9,7 @@ import { type DraftedThesis, thesisProblems } from "./thesis-draft.js";
 // LinkedIn's limit on a headline, in characters. A saved thesis is at most 200 today
 // (THESIS_MAX_LENGTH), so this guards a later raise of that limit, not a case Paul can hit now.
 // Until then a sentence of 201 to 220 characters reads `unbacked`: checkThesis refuses it first.
-export const LINKEDIN_HEADLINE_MAX = 220;
+export const HEADLINE_MAX_CHARS = 220;
 
 export type HeadlineResult =
   | { ok: true; text: string }
@@ -21,7 +21,7 @@ export type HeadlineResult =
 // from Paul while LinkedIn shows it.
 const CONTROL = /\p{Cc}/u;
 
-export function linkedinHeadline(
+export function thesisHeadline(
   thesis: DraftedThesis,
   profile: ThesisProfile,
   asOf: string,
@@ -29,7 +29,7 @@ export function linkedinHeadline(
   if (CONTROL.test(thesis.text) || INVISIBLE_IN_WORK.test(thesis.text)) {
     return { ok: false, reason: "hidden" };
   }
-  if (thesis.text.length > LINKEDIN_HEADLINE_MAX) return { ok: false, reason: "too_long" };
+  if (thesis.text.length > HEADLINE_MAX_CHARS) return { ok: false, reason: "too_long" };
   // Checked again now, against the current resume, never trusted from the day it was saved.
   if (thesisProblems(thesis, profile, asOf).length > 0) return { ok: false, reason: "unbacked" };
   return { ok: true, text: thesis.text };

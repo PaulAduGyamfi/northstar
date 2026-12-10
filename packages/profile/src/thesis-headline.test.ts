@@ -1,6 +1,6 @@
 import type { ThesisProfile } from "@northstar/db";
 import { describe, expect, it } from "vitest";
-import { LINKEDIN_HEADLINE_MAX, linkedinHeadline } from "./thesis-headline.js";
+import { HEADLINE_MAX_CHARS, thesisHeadline } from "./thesis-headline.js";
 
 // Synthetic profile (invented employers, public repo).
 const profile: ThesisProfile = {
@@ -33,14 +33,14 @@ const thesis = {
   atomIds: ["atom-1"],
 };
 
-describe("linkedinHeadline", () => {
+describe("thesisHeadline", () => {
   it("gives the approved thesis word for word when the current resume backs it", () => {
-    expect(linkedinHeadline(thesis, profile, asOf)).toEqual({ ok: true, text: thesis.text });
+    expect(thesisHeadline(thesis, profile, asOf)).toEqual({ ok: true, text: thesis.text });
   });
 
   it("gives none once a cited line has left the resume", () => {
     const reimported = { ...profile, atoms: [{ ...ATOM, id: "atom-2" }] };
-    expect(linkedinHeadline(thesis, reimported, asOf)).toEqual({ ok: false, reason: "unbacked" });
+    expect(thesisHeadline(thesis, reimported, asOf)).toEqual({ ok: false, reason: "unbacked" });
   });
 
   it("gives none once a number has lost its backing", () => {
@@ -48,19 +48,19 @@ describe("linkedinHeadline", () => {
       ...profile,
       atoms: [{ ...ATOM, quote: "Built card-authorization services in Java." }],
     };
-    expect(linkedinHeadline(thesis, changed, asOf)).toEqual({ ok: false, reason: "unbacked" });
+    expect(thesisHeadline(thesis, changed, asOf)).toEqual({ ok: false, reason: "unbacked" });
   });
 
   it("gives none for a thesis holding a hidden or control character", () => {
     const zeroWidth = { ...thesis, text: thesis.text.replace("Java", "Ja​va") };
     const control = { ...thesis, text: thesis.text.replace("Java", "Java\u0007") };
-    expect(linkedinHeadline(zeroWidth, profile, asOf)).toEqual({ ok: false, reason: "hidden" });
-    expect(linkedinHeadline(control, profile, asOf)).toEqual({ ok: false, reason: "hidden" });
+    expect(thesisHeadline(zeroWidth, profile, asOf)).toEqual({ ok: false, reason: "hidden" });
+    expect(thesisHeadline(control, profile, asOf)).toEqual({ ok: false, reason: "hidden" });
   });
 
   it("gives none for a sentence over LinkedIn's headline limit, never a cut one", () => {
     const long = { ...thesis, text: `${"Java ".repeat(45)}engineer.` };
-    expect(long.text.length).toBeGreaterThan(LINKEDIN_HEADLINE_MAX);
-    expect(linkedinHeadline(long, profile, asOf)).toEqual({ ok: false, reason: "too_long" });
+    expect(long.text.length).toBeGreaterThan(HEADLINE_MAX_CHARS);
+    expect(thesisHeadline(long, profile, asOf)).toEqual({ ok: false, reason: "too_long" });
   });
 });

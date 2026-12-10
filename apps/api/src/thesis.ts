@@ -2,8 +2,8 @@ import type { SaveThesisResult, ThesisProfile, ThesisView } from "@northstar/db"
 import { HeldBack } from "@northstar/llm";
 import {
   INVISIBLE_IN_WORK,
-  linkedinHeadline,
   type ThesisDraftResult,
+  thesisHeadline,
   thesisProblems,
 } from "@northstar/profile";
 import { z } from "zod";
@@ -91,7 +91,7 @@ export function headlineOf(
 ): { status: "ready"; text: string } | { status: "stale" } | null {
   if (current === null) return null;
   if (profile === null) return { status: "stale" };
-  const headline = linkedinHeadline(current, profile, month);
+  const headline = thesisHeadline(current, profile, month);
   return headline.ok ? { status: "ready", text: headline.text } : { status: "stale" };
 }
 

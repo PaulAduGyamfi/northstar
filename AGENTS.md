@@ -768,10 +768,10 @@ Exists now:
   when its atom citations and wording pass the current master resume's thesis and resume checks.
   The summary counts against the PDF page budget. If it cannot fit, the tailor fits the resume
   without it.
-  Since its headline slice it is also Paul's LinkedIn headline. `linkedinHeadline`
+  Since its headline slice it is also Paul's LinkedIn headline. `thesisHeadline`
   (`packages/profile`, `thesis-headline.ts`) gives the saved thesis word for word only while
   `thesisProblems` passes against the current resume and month, it holds no hidden character, and
-  it fits in `LINKEDIN_HEADLINE_MAX` (220). Otherwise it gives a reason (`unbacked`, `hidden`,
+  it fits in `HEADLINE_MAX_CHARS` (220). Otherwise it gives a reason (`unbacked`, `hidden`,
   `too_long`). `GET /profile/thesis` answers it as `headline` (`ready` with the text, `stale`, or
   null with none saved). "Your one-line summary" shows it with a Copy button
   (`app/settings/thesis/headline-card.tsx`), and `profile thesis linkedin` prints it. Nothing
