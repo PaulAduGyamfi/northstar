@@ -237,12 +237,12 @@ export function featureSaveWords(
     }
     if (after?.key === "recruiter_extract" || after?.key === "recruiter_replies") {
       return after.on === true
-        ? "Saved. It starts the next time you check your inbox with Northstar."
-        : "Saved. It stops the next time you check your inbox with Northstar.";
+        ? "Saved. It starts the next time Northstar reads your email."
+        : "Saved. It stops the next time Northstar reads your email.";
     }
     if (after?.key === "follow_up_nudges") {
       return after.on === true
-        ? "Saved. Follow ups start the next time you check your inbox with Northstar."
+        ? "Saved. Follow ups start the next time Northstar reads your email."
         : "Saved. Northstar will not write new follow ups. Ones already waiting stay under To approve.";
     }
     if (after?.key === "job_embeddings") {

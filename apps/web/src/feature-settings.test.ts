@@ -160,9 +160,9 @@ describe("featureSaveWords", () => {
       featureSaveWords(200, true, { key: "follow_up_nudges", on: true }),
       featureSaveWords(200, true, { key: "follow_up_nudges", on: false }),
     ]).toEqual([
-      "Saved. It starts the next time you check your inbox with Northstar.",
-      "Saved. It stops the next time you check your inbox with Northstar.",
-      "Saved. Follow ups start the next time you check your inbox with Northstar.",
+      "Saved. It starts the next time Northstar reads your email.",
+      "Saved. It stops the next time Northstar reads your email.",
+      "Saved. Follow ups start the next time Northstar reads your email.",
       "Saved. Northstar will not write new follow ups. Ones already waiting stay under To approve.",
     ]);
   });
