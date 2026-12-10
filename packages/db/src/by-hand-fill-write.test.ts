@@ -1,0 +1,195 @@
+import { randomUUID } from "node:crypto";
+import { CandidateId } from "@northstar/domain";
+import { and, eq, sql } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { bankAnswer } from "./answer-schema.js";
+import { approvalDecision, approvalRequest } from "./approval-schema.js";
+import {
+  readByHandTarget,
+  readNewestBankAnswers,
+  recordByHandPrefill,
+} from "./by-hand-fill-write.js";
+import type { Db } from "./db.js";
+import { recordPackageNeedsHuman } from "./package-write.js";
+import { readApplicationProgress } from "./progress-read.js";
+import { domainEvent, jobSource } from "./schema.js";
+import { createTestDb, seedApplication } from "./test/pglite.js";
+
+// The by-hand fill's reads and event (NS-402, ADR-0048) on PGlite. Synthetic data only.
+
+const GOOGLE = "https://www.google.com/about/careers/applications/jobs/results/1-engineer/";
+const BASIS = "a".repeat(64);
+
+let db: Db;
+let close: () => Promise<void>;
+let candidateId: CandidateId;
+let applicationId: string;
+let jobId: string;
+
+beforeEach(async () => {
+  ({ db, close } = await createTestDb());
+  const seeded = await seedApplication(db, "queued");
+  candidateId = CandidateId.parse(seeded.candidateId);
+  applicationId = seeded.applicationId;
+  jobId = seeded.jobId;
+});
+
+afterEach(async () => {
+  await close();
+});
+
+async function addSource(url: string, ats: "greenhouse" | null = null) {
+  await db.insert(jobSource).values({
+    candidateId,
+    jobId,
+    url,
+    method: "jsonld",
+    ats,
+    atsPostingId: ats === null ? null : "123",
+  });
+}
+
+async function stop(reasons: Record<string, number>, basis = BASIS) {
+  const r = await recordPackageNeedsHuman(db, { candidateId, applicationId, reasons, basis });
+  if (!r.ok) throw new Error("seed: stop refused");
+}
+
+const prefill = (grantKey = "0000000000000001") =>
+  recordByHandPrefill(db, { candidateId, applicationId, answerCount: 3, contact: true, grantKey });
+
+describe("readByHandTarget", () => {
+  it("names the site, the company and the stop for an application stopped to apply by hand", async () => {
+    await addSource(GOOGLE);
+    await stop({ apply_by_hand: 1 });
+    expect(await readByHandTarget(db, candidateId, applicationId)).toEqual({
+      stopped: true,
+      site: "google",
+      company: "Example Corp",
+    });
+  });
+
+  it("is not stopped while the newest stop is another reason", async () => {
+    await addSource(GOOGLE);
+    await stop({ no_contact: 1 });
+    expect((await readByHandTarget(db, candidateId, applicationId))?.stopped).toBe(false);
+  });
+
+  it("names no site for a job with an ATS source", async () => {
+    await addSource(GOOGLE);
+    await addSource("https://boards.greenhouse.io/example/jobs/123", "greenhouse");
+    await stop({ apply_by_hand: 1 });
+    expect((await readByHandTarget(db, candidateId, applicationId))?.site).toBeNull();
+  });
+
+  it("finds nothing for another candidate's application", async () => {
+    const other = await seedApplication(db, "queued");
+    expect(
+      await readByHandTarget(db, CandidateId.parse(other.candidateId), applicationId),
+    ).toBeNull();
+  });
+});
+
+describe("recordByHandPrefill", () => {
+  it("writes one by_hand.prefilled event per grant, with ids and counts only", async () => {
+    await prefill();
+    await prefill();
+    const rows = await db
+      .select({ type: domainEvent.type, actor: domainEvent.actor, payload: domainEvent.payload })
+      .from(domainEvent)
+      .where(
+        and(eq(domainEvent.candidateId, candidateId), eq(domainEvent.type, "by_hand.prefilled")),
+      );
+    expect(rows).toEqual([
+      {
+        type: "by_hand.prefilled",
+        actor: "user",
+        payload: { applicationId, answers: 3, contact: true },
+      },
+    ]);
+  });
+
+  it("leaves the apply_by_hand stop in place after a fill", async () => {
+    await stop({ apply_by_hand: 1 });
+    await prefill();
+    const facts = await readApplicationProgress(db, candidateId, [applicationId]);
+    expect(facts.get(applicationId)?.needs).toEqual({ apply_by_hand: 1 });
+  });
+
+  it("refuses another candidate's application", async () => {
+    const other = await seedApplication(db, "queued");
+    expect(
+      await recordByHandPrefill(db, {
+        candidateId: CandidateId.parse(other.candidateId),
+        applicationId,
+        answerCount: 1,
+        contact: false,
+        grantKey: "0000000000000001",
+      }),
+    ).toEqual({ ok: false, error: { kind: "NotFound" } });
+  });
+
+  it("refuses a malformed grant key", async () => {
+    expect(await prefill("not-a-key")).toEqual({ ok: false, error: { kind: "InvalidInput" } });
+  });
+});
+
+describe("readNewestBankAnswers", () => {
+  // Stored rows only: the Gate's own tests cover how an answer is banked, so its triggers are off
+  // while these rows are seeded.
+  async function banked(canonicalId: string, decidedBy: "user" | "policy") {
+    const requestId = randomUUID();
+    const decisionId = randomUUID();
+    const now = new Date();
+    await db.execute(sql`set session_replication_role = replica`);
+    try {
+      await db.insert(approvalRequest).values({
+        id: requestId,
+        candidateId,
+        kind: "answer",
+        subject: `answer:${randomUUID()}`,
+        contentSha256: "b".repeat(64),
+        actor: "system",
+        idempotencyKey: `test:${requestId}`,
+        requestedAt: now,
+      });
+      await db.insert(approvalDecision).values({
+        id: decisionId,
+        candidateId,
+        requestId,
+        decision: "approved",
+        decidedBy,
+        policySetId: decidedBy === "policy" ? randomUUID() : null,
+        ruleName: decidedBy === "policy" ? "Grounded answers" : null,
+        decidedAt: now,
+        effectiveAt: now,
+      });
+      await db.insert(bankAnswer).values({
+        id: randomUUID(),
+        candidateId,
+        canonicalId,
+        kind: "reusable_narrative",
+        version: 1,
+        shortText: `An answer to ${canonicalId}.`,
+        approvalDecisionId: decisionId,
+      });
+    } finally {
+      await db.execute(sql`reset session_replication_role`);
+    }
+  }
+
+  it("leaves out an answer a rule banked when only Paul's own are asked for", async () => {
+    await banked("about-yourself", "user");
+    await banked("conflict", "policy");
+    const ids = (await readNewestBankAnswers(db, candidateId, { approvedByPaulOnly: true })).map(
+      (b) => b.canonicalId,
+    );
+    expect(ids).toEqual(["about-yourself"]);
+  });
+
+  it("gives every newest answer, a rule's too, when not asked to leave any out", async () => {
+    await banked("about-yourself", "user");
+    await banked("conflict", "policy");
+    const ids = (await readNewestBankAnswers(db, candidateId)).map((b) => b.canonicalId);
+    expect(ids).toEqual(["about-yourself", "conflict"]);
+  });
+});

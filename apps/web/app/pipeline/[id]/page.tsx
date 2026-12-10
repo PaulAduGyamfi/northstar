@@ -25,8 +25,9 @@ import {
 import { noCopyLine, SentBody } from "../../../src/sent";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
-import { QuestionsBody } from "../../../src/typed-answer";
+import { QuestionsBody, questionPlace } from "../../../src/typed-answer";
 import { NeedsYourHands } from "../../needs-your-hands";
+import { ByHandCode } from "../../prefill-code";
 import { ProgressBar } from "../../progress-bar";
 import { RefreshWhileWorking } from "../../refresh-while-working";
 import { TypedAnswerForm } from "./answers/typed-answer-form";
@@ -111,6 +112,12 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                     </a>
                   </li>
                 ) : null}
+                {/* NS-402: a one-time code the extension fills the job site's form with. */}
+                {byHand ? (
+                  <li>
+                    <ByHandCode applicationId={id} />
+                  </li>
+                ) : null}
                 {links.map((link) => (
                   <li key={link.href}>
                     <Link href={link.href}>{link.label}</Link>
@@ -130,11 +137,16 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 </p>
                 <p>Where the company name goes, use {"{company}"}.</p>
                 <ul className="typed-answers">
-                  {questions.body.questions.map((question) => (
+                  {questions.body.questions.map((question, i, all) => (
                     <li
                       key={`${question.fieldName}:${question.draft?.requestId ?? ""}:${question.waiting}`}
                     >
-                      <TypedAnswerForm applicationId={id} question={question} inline />
+                      <TypedAnswerForm
+                        applicationId={id}
+                        question={question}
+                        inline
+                        place={questionPlace(i, all.length)}
+                      />
                     </li>
                   ))}
                 </ul>

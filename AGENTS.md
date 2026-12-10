@@ -129,7 +129,9 @@ Exists now:
   Since slice 5 the Gate files one: `requestGenericPackageApproval` (`packages/db`,
   `generic-package-approval.ts`) resolves every value again from storage (the checked contact, the
   stored setting for its field and qualifier, the newest banked answer with only `{company}`
-  filled, the resume's own name), requires an apply URL on one of the job's own source hosts,
+  filled, the resume's own name), requires an apply URL on one of the job's own source hosts
+  (since NS-401, for a job whose every ATS source is Ashby, exactly that posting's own application
+  page, `ashbyPageOf`, since Ashby's host is every company's),
   Paul's contact and the newest tailored PDF, derives `adapter: generic`, `formSeenBefore: false`
   and every value `new` (so no policy approves it), and stores it in its own append-only
   `generic_application_package` (the deterministic readers never see it, but for
@@ -290,7 +292,23 @@ Exists now:
     `file_upload`, `cover_letter` (a file or a text box), `no_phone` or `unmapped_required`. An
     optional one stays blank. A test files a built package through `requestGenericPackageApproval`: every value `new`.
 
-  Since slice 8b the job pipeline uses it for a job none of whose sources has an ATS
+  Since NS-162 item 3 the `form-map` route exists (`packages/pipeline`, `form-map.ts`, prompt v1),
+  off by default with no caller (ADR-0034 item 3):
+  - Its input is the page's labelled fields (at most `MAX_MAPPED_FIELDS`, 100; kind, required,
+    label, up to 10 options), one JSON line each in one `untrustedBlock`, never a locator. It also
+    gets `formMenu`: each contact detail with a value, each stored factual setting, each banked
+    answer and the resume, by plain description only ("Your email address"), never a value.
+  - It answers per field number one menu index or null (integers only, `FormMapOutput`).
+    `picksFromOutput` drops an index or field out of range, and every pick for a field named
+    twice. A refusal, cut-off or invalid answer gives no picks, and `HeldBack` throws.
+  - `modelPicks` runs it only with `enabled: true`. `mapPicks` keeps code's pick wherever it has
+    one, and `checkFieldMap` still decides each pick. Today that check stands only where code's
+    own reading agrees, so the route adds no value code wouldn't.
+  - Its eval set is `evals/form-map/`: 7 synthetic Workday-like, iCIMS-like and custom cases,
+    graded by the expected index per field and by `checkFieldMap` against `FORM_MAP_CONTEXT`. The
+    fixtures are hand-written, one deliberately wrong, so the baseline is a provisional 6/7.
+
+  Since slice 8b the job pipeline uses 8a's map for a job none of whose sources has an ATS
   (`genericApplyUrl`, `packages/pipeline`: the first source URL `genericHost` accepts).
   - **The read.** `readGenericPage` (`packages/gateways`, `src/apply/generic-read.ts`) opens that
     page once and closes it, typing and pressing nothing. It sits behind the same `auto_apply` and
@@ -329,6 +347,36 @@ Exists now:
     `genericPackageSha256` and its application, and the Apply Gateway sends it to `submitGeneric`.
   - No policy approves one: every value is `new` (a test files one under a rule that would approve
     anything).
+
+  Since NS-162 (#113, item 2 slice 1, ADR-0034 item 6) a run goes on to later pages:
+  - **The driver.** After a press the generic driver reads the page again. A form on the apply
+    host comes back as a form and is opened for the next press, under `open`'s reads and NS-256's
+    checks.
+  - **The mapper.** The Apply Gateway's optional `mapLaterPage` port is bound by the worker to
+    `mapStoredLaterPage` (`packages/pipeline`, `later-page.ts`). That is code's own label reading
+    (`codePicks`, `checkFieldMap`) over the stored context with the package's own contact and
+    resume. It keeps only keys on the approved `laterPageValues`, each exactly its approved value
+    (a choice only an equal option, never a Yes/No first-word pick), once a page and within
+    `maxUses` (counted by `valueKeyId`, `packages/domain`).
+  - **The loop.** `driveGeneric` presses a later page only when it isn't a page already pressed
+    (its field-list hash) or page 1 back with any of its controls, every required field mapped and
+    at least one field takes a listed value. It checks the mapper's answer again
+    (`laterMapProblem`: listed keys, exact values, once a page, `maxUses`, `mapProblems`); a
+    breach presses nothing (`driver_error`). Each press is recorded first. The run stops at
+    `MAX_GENERIC_PAGES`, within one `GENERIC_RUN_BUDGET_MS` (8 minutes from the claim, account
+    steps included, below the activity and the claim lease). A slow mapper or a step the budget cut
+    short never counts against the host's breaker. Ashby's page is one page: nothing after its
+    press is read as a later form.
+  - **Endings.** A required field the list can't fill is `unmapped_required` with its name.
+    Anything else after a press is still a handoff (`no_confirmation`): no confirmation is
+    recognized until a real one is recorded.
+  - **The list.** Since slice 2 the producer lists Paul's plain settings page 1 didn't use
+    (`laterPageValuesFor`, `later-page.ts`: `LATER_PAGE_PLAIN_FIELDS` in `packages/domain`, such as
+    location, relocation, notice period, start date and profile links; `maxUses` 1; each value as
+    code's own reading renders it). Never a contact or file key. The Gate refuses any key that needs
+    Paul's tick (`laterValueNeedsTick`: an APPLY-012, keyed or eligibility setting, or a banked
+    answer) until ticking in To approve exists. A run's uses count page 1's map too.
+    `apply.submit` carries `northstar.apply.pages`.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
   `readEventsAfter`. `domain_event` is append-only (ADR-0012). Tests run on in-process PGlite.
@@ -432,6 +480,21 @@ Exists now:
   (`letterAgreement`: A=4 … F=0; an email it couldn't grade counts against it). Replay comes from
   `private/fixtures` by default; `--record` and `--live` cost money and are Paul's only. It is never
   part of `--all`.
+  Since NS-284 (#469, the agent part of NS-129 slice 4) also the duplicate threshold's measurement:
+  `eval dupes` (`src/dupes.ts`) reads a labelled synthetic set of 50 job pairs
+  (`evals/job-embed/pairs.jsonl`: invented companies; reworded copies of the same role, near misses
+  at the same company or with the same title, unrelated roles). It reports how many duplicates
+  `findDuplicate`'s content rule (the shingle rule) catches and how many it wrongly pairs, and, once
+  vectors are recorded, the same for each cosine threshold from 0.50 to 0.99. `--record` (Paul only,
+  a fraction of a cent, `OPENAI_API_KEY`) embeds each pair job's `embeddingText` (now exported by
+  `@northstar/sources`) once through `createEmbedClient` and writes
+  `evals/job-embed/fixtures/vectors.json` once, keyed by each text's SHA-256 and stamped with the
+  model and size. Replay prints two tables: every pair, then only the pairs the shingle rule kept
+  apart, which is what the threshold decides (the rule merges its matches at ingest). Once vectors
+  are committed, an edited pair needs `--record` again: a text with no vector fails `--all` by the
+  pair's id. `--record` runs with no stored switch, breaker or spend cap, like the route evals.
+  Replay is free; with no vectors it says so and passes. `--all` replays it as a report, never a
+  gate, until Paul picks `JOB_DUPLICATE_THRESHOLD` from it.
 - `packages/prompts/` (NS-110): versioned prompt files (`prompts/<route>/vN.md`), locked by
   hash in `prompts.lock.json`. A test fails if a committed version changes; write `vN+1`.
 - `packages/profile/` (NS-110): resume (TXT/MD/DOCX/PDF) → profile graph via the
@@ -638,6 +701,13 @@ Exists now:
   through `requestTypedAnswer` (`approval-write.ts`, exported from that file only: answers only,
   no facts). It waits in To approve, which says "You wrote this answer yourself." (`writtenByYou`
   on `GET /approvals/answer`), and only Paul's approval there banks it. No migration.
+  Since NS-203 slice 6 Paul can also edit a waiting answer from To approve: "Show the answer" has
+  Edit (`app/approvals/answer-preview.tsx`, on the card and the Quick items card), which sends the
+  text to `POST /approvals/edit-answer` (session only; empty, over 5,000 characters or naming the
+  application's company is refused). `editAnswerDraft` (`packages/db`) withdraws the request by
+  `user` and files his words through `fileTypedAnswer` in one transaction, so the edit cites
+  nothing, waits for his OK and no rule approves it. A new subject, so no `approval_edit` row and
+  no migration.
 - The positioning thesis check (NS-127, DX-009): `checkThesis` in `packages/profile`
   (`thesis.ts`, plain code: one sentence, cites atoms, every number and capitalised name backed by
   the cited quotes, roles or skills, a plain "N years" by the roles' locked dates). Since NS-155
@@ -646,14 +716,20 @@ Exists now:
   cites atoms of the current resume import). Since NS-152 also the guided draft and the CLI:
   `readThesisProfile` (`packages/db`) and `thesis-draft.ts` (`packages/profile`): the
   `positioning-thesis` route drafts up to three theses citing atoms, and `draftTheses` keeps only
-  those `thesisProblems` passes (`checkThesis` plus unknown atom ids). Off by default
-  (real recordings since NS-266); nothing is saved until Paul runs `profile thesis set`.
+  those `thesisProblems` passes (`checkThesis` plus unknown atom ids). Real recordings since
+  NS-266, and on since NS-195 (#166, Paul's "Turn them all on by default"); nothing is saved until
+  Paul runs `profile thesis set`.
   Since NS-324 (slice 2c) also in the app: the API's `GET` and `POST /profile/thesis` (session only,
   `apps/api/src/thesis.ts`) give the current resume's lines and the newest thesis with the lines it
   cites, and save one sentence the command's way: `thesisProblems` with the current month, then
   `saveApprovedThesis` (only lines of the current import). A refusal names the kinds only
   (`invalid:unbacked_number,…`), never the word that failed; `resume_changed` when a cited line left
-  the import. No drafting in the app. The web app's "Your one-line summary" (`/settings/thesis`,
+  the import. Since NS-195 also `POST /profile/thesis/draft` (session only, only on Paul's press,
+  one at a time, `409 busy`): `draftTheses` through the API's gateway (`agent:positioning-thesis`,
+  the `anthropic` breaker and the spend cap; held back is `503 paused`), answering only drafts that
+  pass `thesisProblems` again, with their lines (`drafted`, `none` with no resume lines, `failed`);
+  nothing is saved. The page's "Draft it for me" lists them with "Use this one", which fills the
+  sentence and ticks its lines (`draftWords`); Paul still saves it himself. The web app's "Your one-line summary" (`/settings/thesis`,
   `src/thesis-settings.ts`), listed on `/settings`: Paul writes the sentence and ticks the lines.
   Since NS-231, the CLI and worker tailor use an approved thesis verbatim for the resume summary
   when its atom citations and wording pass the current master resume's thesis and resume checks.
@@ -924,6 +1000,15 @@ Exists now:
   stored through `setProfileSetting`; a refusal is `400 invalid:<check>`, never the value. The web
   app's "Answers for application forms" (`/settings/answers`, `src/answers.ts`), listed on
   `/settings`; Today's checklist and `pnpm beta:check` point to it.
+  Since NS-397 (#835, migration 0144) also seven Yes/No eligibility questions, with no qualifier:
+  18 or older, proof of age, a government agency in the last 5 years, a prominent public position
+  (yours, a family member's or a close associate's) in the last 5 years, a government contract,
+  outside work kept if hired, and a non-compete or other restrictive covenant. `answerFactual`
+  answers them only in known wording (`KNOWN_WORDING_FIELDS`, `packages/domain`: every word of the
+  form's question is one of their own wordings' or a filler word, `isKnownWording`), so "Are you
+  under 18?", "…in the last 10 years?" or "Is your spouse bound by…" wait for Paul. A leading "If
+  hired," still reads as a yes/no question (`IF_HIRED`). They count as `new`, as every factual
+  answer does.
 - Paul's contact details (NS-227 slice 3, APPLY-001), for an application package's `contact`:
   append-only `profile_contact` in `packages/db` (`contact-schema.ts`, `contact-write.ts`:
   `setContact`, `readContact`; newest wins, the same details store nothing), checked with the
@@ -935,6 +1020,15 @@ Exists now:
   `profile.contact_set` carries a phone flag only. It is read by
   `preparePackage` (slice 6, through `readPackageInputs`; no caller yet, #230) and by the Gate's
   `requestPackageApproval`, which checks a package's contact against it.
+  Since NS-391 (Paul's decision 5 on #817, migration 0145) also his postal address, which Oracle
+  Recruiting Cloud's form requires: append-only `profile_address` (`address-schema.ts`,
+  `address-write.ts`: `setAddress`, `readAddress`; newest wins, the same address stores nothing),
+  checked with `PostalAddress` (`packages/domain`: country, two street lines, city, state, postal
+  code and an optional county, each trimmed, bounded and free of hidden characters; a refusal
+  names fields only). It is kept apart from `ContactDetails`, so packages and their hashes are
+  unchanged. `profile.address_set` carries the row id only. The API's `GET` and
+  `POST /settings/address` (session only, `apps/api/src/address.ts`) and a second card on
+  `/settings/contact` (`src/address-settings.ts`). No producer reads it yet (NS-391 slice 4).
 - Career DNA (NS-130, DNA-001…003), slice 1, plain code in `packages/profile/src/career-dna/`, no
   model, database or caller yet:
   - `CAREER_DNA_RUBRIC` (version 1, software engineering): six dimensions (engineering,
@@ -1004,6 +1098,15 @@ Exists now:
   backlogged track with a fresh key, through `checkTracks` and the same `setTracks` port as the
   whole list; a name already there stores nothing (`already`), a 51st is `too_many`, and a name
   over 120 characters gets no button. `evidenceGaps` then leaves that suggestion out. No migration.
+  Since slice 15 (DNA-005, detection only) also "Strengths your resume doesn't show yet":
+  `overlookedStrengths` (`career-dna/overlooked.ts`, plain code; `lineKey` now shared in
+  `line-key.ts`) counts, per dimension of the newest report with a band, the cited LinkedIn and
+  site atoms whose line (case and spacing aside) isn't on the current resume; stories never count.
+  The API's `GET /career-dna/overlooked` (session only, read-only, `apps/api/src/career-overlooked.ts`)
+  answers each one's label, band and the two counts, never an atom id or line (503 on a failed
+  read), and the page words it in its own section (`src/career-overlooked.ts`), read apart so it
+  fails alone, linking to "Your resume". No Profile Grade (GRD-001/002, Paul's design) and no
+  LinkedIn headline import yet.
   Since slice 10 also a jobs page: the API's `GET /jobs` (session only, `apps/api/src/jobs.ts`,
   read-only) answers ready jobs whose posting isn't known closed (`readScorableJobs`), in the
   queue's freshness × fit order (`queueScore`, at most 100), each with its title, company and place
@@ -1442,6 +1545,18 @@ Exists now:
   and the spend cap (priority `normal`). Its eval set (`evals/interview-brief-summary/`, 4
   synthetic cases, one with an instruction planted in a posting line) has hand-written fixtures
   and a provisional 4/4 baseline until Paul records real ones (ADR-0016 item 8).
+  Since slice 6 it has a caller, off unless `INTERVIEW_BRIEF_SUMMARY=on` in the apps' settings
+  file (`loadBriefSummary`, `apps/api/src/config.ts`; any other value stops the API by name; a
+  settings-file value, since an app feature setting needs a migration): the API's
+  `POST /interviews/brief/summary` (session only, served only while on and a real Claude key is
+  set, one at a time, `409 busy`) builds the same checked brief as the GET (stored postings only,
+  never a website read) and calls `summarizeBrief` through the API's gateway, answering the kept
+  sentences each with the text of the lines it cites (the lines the model saw, never numbers the
+  page would match to its own brief), the dropped count, or why there is none; held back is
+  `503 paused`. Nothing is stored. `GET /interviews/brief` answers
+  `canSummarize`, and an open brief on `/interviews` has "Summarize it", only on Paul's press,
+  showing each sentence with the brief lines it cites word for word ("From the brief: …",
+  `summaryView`, `src/interview-brief.ts`); a sentence with no cited line isn't shown.
 - Recruiter grading (NS-167, REC-001/002), slice 1:
   - The `recruiter-extract` route (`packages/inbox`, `src/recruiter/`) reads a recruiter email's
     stated facts: title, seniority, company, place, remote kind, pay range, agency or in-house,
@@ -2027,7 +2142,16 @@ Exists now:
   that doesn't take, presses nothing. Paul's place is his setting in Settings → "Answers for application
   forms", never in code.
   The read before approval and the submission on that host also ask `adapter:ashby`
-  (`genericExtraSwitches`, `guard.ts`). No caller sends an Ashby job there yet (slice 2c). The package schema and its hash
+  (`genericExtraSwitches`, `guard.ts`). Since NS-401 slice 2 Ashby jobs go there: a job whose
+  every ATS source is Ashby and names one and the same application page is `generic`
+  (`ashbyApplyUrlOf`, `ashbyPageOf` in `packages/domain`:
+  `https://jobs.ashbyhq.com/<org>/<posting id>/application`, built only from an Ashby source whose
+  own URL names that posting on Ashby's host; two pages, as when dedupe merged another company's
+  copy, or a source it can't read as a posting, give none), the producer reads and maps that page,
+  and the Gate takes exactly that page and no other on Ashby's shared host. Ashby's one "Name" box
+  takes a new contact key, `fullName` (`CONTACT_KEY_FIELDS`, `contactValue`: Paul's stored first
+  and last name joined, never stored itself; labels "Name" and "Full name", never "Preferred
+  name"). A full name never makes a map application-shaped: Ashby's page counts by its resume box. The package schema and its hash
   are in `packages/domain` (`apply-package.ts`). Its tests run on fakes and, through `dbPorts`,
   on the real write paths: `@northstar/db/testing` exports `createTestDb` and friends for that.
   Since NS-142 (slice 1, ADR-0028, Accepted) also the browser driver, `src/apply/browser/`:
@@ -2113,7 +2237,7 @@ Exists now:
   form label and counts the rest. `GET /handoffs` gives such an item `missing` (labels through
   `postingText`, at most 10, then a count; a failed read just leaves it off). The card lists the
   questions and links to "Answers for application forms" (`MISSING_WORDS`,
-  `apps/web/src/handoffs.ts`). Push stays challenge-only.
+  `apps/web/src/handoffs.ts`). It is pushed too since NS-383 slice 2 (below).
   Since NS-383 (slice 1) a handoff also opens for `form_changed`, `no_confirmation`,
   `driver_error` and `outcome_unknown`, so every stop that leaves an application at `needs_human`
   has a card with "I submitted it" (`status_conflict` doesn't: nothing was tried and the
@@ -2121,6 +2245,13 @@ Exists now:
   `outcome_unknown`), `openHandoff` reads it from the package the submission's own decision
   approved (`storedApplyUrl`). The card's Pre-fill and "check before you send it again" rules are
   unchanged: Pre-fill only on a known site where the form can't have gone out.
+  Since slice 2 every handoff reason is pushed, not only the challenges: `PUSH_HANDOFF_REASONS`
+  (`packages/domain`, the challenges plus `PUSH_ENDINGS`, held equal to `HANDOFF_REASONS` by a
+  test) in the feed's own words, ending "check before you send it again" for the three stops where
+  the form may have gone out (`PUSH_MAY_HAVE_GONE`), mirrored in `sw.js`. `readHandoffsToNotify`
+  lists a stop that isn't a challenge only within `ENDING_PUSH_WINDOW_HOURS` (24) of opening, by
+  the Gate's clock, so the cards already open when it shipped were never pushed. The claim, once
+  per handoff, is unchanged.
   Since NS-192 (slice 1) the package itself is stored: `requestPackageApproval` files the Gate
   request and stores the package in append-only `application_package` (`packages/db`,
   `application-package-schema.ts`) in one transaction. Its foreign key pins the request's id,
@@ -2816,7 +2947,7 @@ Exists now:
   is listed, and the account buttons and notifications sit in a "Your account" card at the bottom
   (since NS-366, issue #746, Paul's Activity instead: the next step first (NS-328 slice 4l), then
   "New jobs found for you", the newest five
-  matches from `GET /jobs` (`newestMatches`, `src/activity-feed.ts`) with a Live chip, then "Your
+  matches from `GET /jobs` (`newestMatches`, `src/activity-feed.ts`) with a "See progress" chip ("Live" before NS-328 slice 4m), then "Your
   applications": Sent · In queue · Needs you with counts and one row per application
   (`app/activity-feed.tsx`, polled every 5 s); below them setup, "Finish it yourself" ("Needs your
   hands" before slice 4l; `handsIntro`), how Northstar is
@@ -2964,8 +3095,8 @@ Exists now:
   Since NS-380 it also leaves out a job no application package can be built for, so it never
   uses a day's slot and then stops for good: `preparableKind` (`packages/domain`, `preparable.ts`)
   names `greenhouse` (a Greenhouse source with a posting id) or `generic` (no source has an ATS and
-  one source's page passes `genericHost`), else null (Lever, Ashby, SmartRecruiters, Workable,
-  Workday). `preparePackage` and `genericApplyUrl` decide through the same rule, and the pass
+  one source's page passes `genericHost`; since NS-401 also a job whose every ATS source is Ashby),
+  else null (Lever, SmartRecruiters, Workable, Workday). `preparePackage` and `genericApplyUrl` decide through the same rule, and the pass
   counts the rest as `cantPrepare`. The worker also passes `termsFor` as `mayOpen`, so a job whose
   only page is on a prohibited site is never queued either. Paul can still prepare any job himself. `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
   and Jobs says "You already applied to this company…" beside "Prepare an application", which
@@ -3008,7 +3139,28 @@ Exists now:
   `POST /applications/applied-by-hand` and `GET /applications/by-hand-resume` (session only,
   `apps/api/src/by-hand.ts`; the job's newest tailored PDF, named by `resumeFileName`) serve the
   page's "I applied" and "Download your resume for this job" (`by-hand-actions.tsx`, words in
-  `src/by-hand.ts`). The extension filling by label (ADR-0048) is NS-402.
+  `src/by-hand.ts`).
+  Since NS-402 (#853, slice 3, ADR-0048) the extension fills such a form by label. The
+  application page's "Fill the form with the extension" (`ByHandCode`, `app/prefill-code.tsx`) asks
+  the API's `POST /applications/by-hand-grant` (session only, `apps/api/src/by-hand-fill.ts`) for a
+  grant, only while the newest stop is `apply_by_hand` and the job has a by-hand posting
+  (`readByHandTarget`, `packages/db`, `by-hand-fill-write.ts`). The grant is ADR-0029's kind (random,
+  hashed in memory, one application, single use, 2 minutes, at most 20), in its own store
+  (`createByHandGrants`), so neither kind's code opens the other's read. Paul pastes
+  `<applicationId>.<grant>` into the popup. A tab on a by-hand site sends it to
+  `POST /applications/by-hand-values` (`auth: "extension"`), any other tab to the handoff read
+  (`runPrefill`). That read uses up the grant, checks the target again and writes one
+  `by_hand.prefilled` event (`recordByHandPrefill`: by `user`, ids and counts, keyed per grant,
+  never `application.*`, which would clear the stop). Only then does it answer the site, Paul's
+  stored contact and `byHandAnswers`: each canonical question's wordings with the slots filled
+  (`{company}` only with an `isSafeCompany` name), answered by `answerFactual` or the newest
+  banked answer (`readNewestBankAnswers`, through `adaptAnswer`). A label with two values is
+  dropped, and it never sends a draft, file or password. `fillByLabel`
+  (`apps/extension/src/by-hand.ts`) fills only visible, enabled text boxes, lists and radio
+  groups (by legend) whose label, normalized, equals a sent one or a fixed contact label. It runs
+  in the main frame, on the job's own site (Google held to its careers path), and never touches a
+  box already typed in, a password, a file or a button. It never clicks or submits. The
+  extension's `byHandSite` copy is held equal by `packages/domain`'s `by-hand-parity.test.ts`.
 - `apps/worker/` (NS-157, ADR-0001): Temporal workflows and activities. The domain task queues
   (`pipeline`, `apply-browser`; RES-001) and `submissionWorkflow`, which waits for the Gate's
   decision as an `approval` signal (or `withdrawn`), then runs the `submitApplication` activity
@@ -3294,6 +3446,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter evals eval <route> --live [--update-baseline]` | run it against the real API (costs money; Paul only, needs `ANTHROPIC_API_KEY` in `.env.app`) |
 | repo root | `pnpm --filter evals eval <route> --record` | call the real API and save fixtures for replay (costs money; Paul only; synthetic inputs only) |
 | repo root | `pnpm --filter evals eval --all` | replay every registered eval against its baseline (what CI runs) |
+| repo root | `pnpm --filter evals eval dupes [--record]` | the duplicate threshold's report (NS-284): on 50 labelled synthetic job pairs, what the shingle rule catches and, once recorded, the caught, missed and wrongly paired duplicates at each cosine threshold from 0.50 to 0.99, so Paul can pick `JOB_DUPLICATE_THRESHOLD`. Replay is free and offline; `--record` embeds the set once through OpenAI (Paul only: needs `OPENAI_API_KEY` in `.env.app`, costs a fraction of a cent) |
 | repo root | `pnpm --filter evals eval agreement recruiter-grade [--record \| --live]` | how often the recruiter grade is within one letter of Paul's own letters (REC-001: 85 % of 50 or more), from his private labels and preferences in `evals/recruiter-extract/private/`. It replays from the private fixtures by default; `--record` and `--live` cost money. It prints ids and letters only. Paul only: real mail; agents never run it |
 | repo root | `pnpm turbo run build --filter=evals... && node evals/dist/handwrite-bin.js <route>` | write a new route's hand-written fixtures from `evals/<route>/handwritten.jsonl` (offline and free; refuses where recorded fixtures exist; ADR-0016 item 8) |
 | repo root | `pnpm --filter @northstar/prompts lock` | add new prompt versions to `prompts.lock.json` (never rewrites an existing hash) |

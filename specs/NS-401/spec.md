@@ -1,6 +1,6 @@
 # NS-401: fill a location question from Paul's stored location, then route Ashby jobs
 
-Status: in progress (slice 1: the location answer and the driver's lookup step)
+Status: in progress (slice 1 merged in #855; slice 2: Ashby routing and the full name)
 Requirements: APPLY-002, APPLY-003, ANS-001
 Rules that apply: ADR-0034, ADR-0003, `.claude/rules/gateways.md`
 Parent: #793 (issue #839)
@@ -31,10 +31,26 @@ and used for location questions. He said "Ok" to building this, then the Ashby r
 - **The read before approval** still types and presses nothing.
 - **Paul's real location** goes in no code, test, fixture, issue or commit. Tests use made-up places.
 
-## Slice 2 (later in this ticket)
-Route Ashby-only jobs to the general producer: `genericApplyUrlOf` gives them
-`https://jobs.ashbyhq.com/<org>/<posting id>/application`, and NS-380's test flips its Ashby
-case (Paul OKed the change).
+## Slice 2: route Ashby jobs to the general filler
+- **Which jobs.** A job whose every ATS source is Ashby and names the same one posting
+  (`ashbyPageOf`; dedupe can merge another company's copy, and To approve shows only Ashby's
+  shared host, so two pages give none); a job with Greenhouse
+  stays on Greenhouse, and one with Ashby and another ATS goes nowhere. NS-380's test drops Ashby
+  from its "no package step" list (Paul OKed the change).
+- **Which page.** Only `https://jobs.ashbyhq.com/<org>/<posting id>/application`, built from an
+  Ashby source whose own URL is that posting on Ashby's host (`ashbyApplyUrlOf`: https, no port or
+  credentials, `<org>/<id>[/application]` and nothing more, the id the source's own). Ashby's host
+  is every company's, so the Gate takes exactly that page for such a job and refuses any other
+  page there, as it already refused a shared board host.
+- **Ashby's "Name" box.** It asks one full name. A new contact key, `fullName`, is Paul's stored
+  first and last name joined with a space (`contactValue`), never a value of its own, so nothing is
+  stored and no migration is needed. The producer maps it only for a box labelled "Name" or "Full
+  name" (also "Your name", "Legal name"), never "Preferred name" (what Paul goes by is his to say).
+  The Gate resolves it the same way and To approve says "your full name". A full name and email
+  never make a map application-shaped ("Name" and "Email" is a newsletter's shape); Ashby's page
+  counts by its resume box.
+- **Unchanged.** The read before approval still only reads; the submission still needs
+  `adapter:ashby` and `adapter:generic` on; every value is `new`, so Paul approves each one.
 
 ## Open questions
 - Ashby's suggestions read like "City, State, Country". Paul's answer must use the same words to

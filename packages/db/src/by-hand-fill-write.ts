@@ -1,0 +1,167 @@
+import {
+  BY_HAND_REASON,
+  type ByHandSite,
+  byHandSite,
+  byHandUrlOf,
+  type CandidateId,
+} from "@northstar/domain";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { bankAnswer } from "./answer-schema.js";
+import type { BankAnswerView } from "./answer-write.js";
+import { readBankAnswer } from "./answer-write.js";
+import { approvalDecision } from "./approval-schema.js";
+import type { Db } from "./db.js";
+import { readApplicationProgress } from "./progress-read.js";
+import { appendEvent, inSpan } from "./resilience-event.js";
+import { application, company, domainEvent, job, jobSource } from "./schema.js";
+
+// The by-hand fill (NS-402, ADR-0048): what its grant checks, the newest banked answers it may
+// give, and its one event. No table and no migration: the event is the record.
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// The first 16 hex of the grant's SHA-256 (the API's), as handoff.prefilled keys it.
+const GRANT_KEY = /^[0-9a-f]{16}$/;
+
+export type ByHandTarget = { stopped: boolean; site: ByHandSite | null; company: string | null };
+
+// For the candidate's own application: whether its newest step is the `apply_by_hand` stop (the
+// same rule as live progress, `readApplicationProgress`), the by-hand site its job's sources name
+// (`byHandUrlOf`, oldest first, as the package step reads them) and its company's stored name.
+// Null for an unknown or another candidate's application. Read-only.
+export async function readByHandTarget(
+  db: Db,
+  candidateId: CandidateId,
+  applicationId: string,
+): Promise<ByHandTarget | null> {
+  if (!UUID.test(applicationId)) return null;
+  return inSpan("db.by_hand.target", {}, async (span) => {
+    const [row] = await db
+      .select({ jobId: application.jobId, companyName: company.name })
+      .from(application)
+      .innerJoin(job, eq(job.id, application.jobId))
+      .leftJoin(company, eq(company.id, job.companyId))
+      .where(and(eq(application.id, applicationId), eq(application.candidateId, candidateId)));
+    if (!row) return null;
+    const sources = await db
+      .select({ ats: jobSource.ats, url: jobSource.url, postingId: jobSource.atsPostingId })
+      .from(jobSource)
+      .where(and(eq(jobSource.candidateId, candidateId), eq(jobSource.jobId, row.jobId)))
+      .orderBy(jobSource.fetchedAt, jobSource.id);
+    const url = byHandUrlOf(sources);
+    const needs = (await readApplicationProgress(db, candidateId, [applicationId])).get(
+      applicationId,
+    )?.needs;
+    const stopped = needs != null && Object.hasOwn(needs, BY_HAND_REASON);
+    span.setAttribute("northstar.by_hand.stopped", stopped);
+    return {
+      stopped,
+      site: url === null ? null : byHandSite(url),
+      company: row.companyName ?? null,
+    };
+  });
+}
+
+// The newest banked answer per canonical question, for the candidate. Read-only; the package
+// step reads the bank the same way (readPackageInputs). With `approvedByPaulOnly` (the by-hand
+// fill, NS-402), a question whose newest answer a rule banked (NS-365, ADR-0046: checked for names
+// and numbers, never shown to Paul) is left out: ADR-0048 sends only what Paul approved himself,
+// and the site's page could read a typed answer before he checks the form.
+export async function readNewestBankAnswers(
+  db: Db,
+  candidateId: CandidateId,
+  opts: { approvedByPaulOnly?: boolean } = {},
+): Promise<BankAnswerView[]> {
+  const ids = await db
+    .selectDistinct({ canonicalId: bankAnswer.canonicalId })
+    .from(bankAnswer)
+    .where(eq(bankAnswer.candidateId, candidateId))
+    .orderBy(asc(bankAnswer.canonicalId));
+  const bank: BankAnswerView[] = [];
+  for (const { canonicalId } of ids) {
+    const answer = await readBankAnswer(db, candidateId, canonicalId);
+    if (answer) bank.push(answer);
+  }
+  if (!opts.approvedByPaulOnly || bank.length === 0) return bank;
+  const byRule = new Set(
+    (
+      await db
+        .select({ id: bankAnswer.id })
+        .from(bankAnswer)
+        .innerJoin(approvalDecision, eq(approvalDecision.id, bankAnswer.approvalDecisionId))
+        .where(
+          and(
+            eq(bankAnswer.candidateId, candidateId),
+            eq(approvalDecision.candidateId, candidateId),
+            eq(approvalDecision.decidedBy, "policy"),
+            inArray(
+              bankAnswer.id,
+              bank.map((b) => b.answerId),
+            ),
+          ),
+        )
+    ).map((r) => r.id),
+  );
+  return bank.filter((b) => !byRule.has(b.answerId));
+}
+
+// `by_hand.prefilled`: Paul filled a by-hand site's form from Northstar. By `user`, on the
+// application, keyed per grant so a replay stores nothing. The application id and counts only,
+// never a label or value. Its type is not `application.*`: progress, step timing and the feed read
+// those as status moves, and this moves nothing (so the `apply_by_hand` stop stays). Its feed
+// line is its fixed-word `reason`.
+export async function recordByHandPrefill(
+  db: Db,
+  input: {
+    candidateId: CandidateId;
+    applicationId: string;
+    answerCount: number;
+    contact: boolean;
+    grantKey: string;
+  },
+): Promise<{ ok: true } | { ok: false; error: { kind: "NotFound" | "InvalidInput" } }> {
+  if (
+    !UUID.test(input.applicationId) ||
+    !GRANT_KEY.test(input.grantKey) ||
+    !Number.isInteger(input.answerCount) ||
+    input.answerCount < 0 ||
+    input.answerCount > 1000
+  )
+    return { ok: false, error: { kind: "InvalidInput" } };
+  return inSpan("db.by_hand.prefilled", {}, (span) =>
+    db.transaction(async (tx) => {
+      const [owned] = await tx
+        .select({ id: application.id })
+        .from(application)
+        .where(
+          and(
+            eq(application.id, input.applicationId),
+            eq(application.candidateId, input.candidateId),
+          ),
+        );
+      if (!owned) return { ok: false, error: { kind: "NotFound" } } as const;
+      const key = `application:${input.applicationId}:by_hand_prefilled:${input.grantKey}`;
+      const [seen] = await tx
+        .select({ id: domainEvent.id })
+        .from(domainEvent)
+        .where(
+          and(eq(domainEvent.candidateId, input.candidateId), eq(domainEvent.idempotencyKey, key)),
+        );
+      if (seen) return { ok: true } as const;
+      await appendEvent(tx, span, {
+        candidateId: input.candidateId,
+        aggregate: `application:${input.applicationId}`,
+        type: "by_hand.prefilled",
+        actor: "user",
+        reason: "You filled a job site's form from Northstar",
+        payload: {
+          applicationId: input.applicationId,
+          answers: input.answerCount,
+          contact: input.contact,
+        },
+        idempotencyKey: key,
+        at: new Date(),
+      });
+      return { ok: true } as const;
+    }),
+  );
+}

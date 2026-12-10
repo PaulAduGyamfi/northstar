@@ -58,8 +58,13 @@ describe("the peek drawer's actions", () => {
 });
 
 describe("the match pill", () => {
-  it("shows the API's own score, rounded, and nothing without one", () => {
-    expect([fitWords(91.6), fitWords(null)]).toEqual(["Fit 92", null]);
+  it("says the API's own match band in words, and nothing without one", () => {
+    expect([fitWords("queue"), fitWords("suggest"), fitWords("skip"), fitWords(null)]).toEqual([
+      "Strong match",
+      "Worth a look",
+      "Weak match",
+      null,
+    ]);
   });
 });
 

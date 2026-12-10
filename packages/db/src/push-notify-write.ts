@@ -4,13 +4,13 @@ import {
   type NeedsHumanReason,
   type SubmissionAts,
 } from "@northstar/domain";
-import { and, asc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { FRESH_ALERT } from "./alert-write.js";
 import { applySubmission } from "./apply-schema.js";
 import { gateNow } from "./apply-write.js";
 import type { Db } from "./db.js";
 import { applyHandoff, applyHandoffDone } from "./handoff-schema.js";
-import { CHALLENGE_REASONS } from "./handoff-write.js";
+import { CHALLENGE_REASONS, HANDOFF_REASONS } from "./handoff-write.js";
 import { pushNotification, pushNotificationResult } from "./push-schema.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
 import { deadLetter } from "./resilience-schema.js";
@@ -41,12 +41,17 @@ export const freshJobNotifyKey = (jobId: string): string => `job_fresh_alert:${j
 // pushed, so turning notifications on (or back on) doesn't send a backlog of stale jobs.
 export const FRESH_PUSH_WINDOW_MINUTES = 60;
 
+// How recent a handoff for a stop that isn't a challenge must be to be pushed (NS-383 slice 2), by
+// the Gate's clock. The handoffs those stops opened before their push existed are never pushed:
+// Paul already has their cards, and a backlog would arrive all at once. A challenge has no window.
+export const ENDING_PUSH_WINDOW_HOURS = 24;
+
 export type HandoffToNotify = { handoffId: string; ats: SubmissionAts; reason: NeedsHumanReason };
 
 // Paul's open handoffs with no claim yet, oldest first. A handoff he already resolved is never
-// listed, and one already claimed (sent or not) never again. Only challenges are pushed: a
-// handoff for required fields (NS-361) is never claimed, so it is left out before the limit, or
-// twenty of them would hold back every later challenge's push.
+// listed, and one already claimed (sent or not) never again. Every reason a handoff opens for is
+// pushed (NS-383 slice 2), but one that isn't a challenge only within ENDING_PUSH_WINDOW_HOURS of
+// opening: an older one is left out before the limit, so it never holds back a newer push.
 export async function readHandoffsToNotify(
   db: Db,
   candidateId: CandidateId,
@@ -73,7 +78,11 @@ export async function readHandoffsToNotify(
     .where(
       and(
         eq(applyHandoff.candidateId, candidateId),
-        inArray(applySubmission.reason, [...CHALLENGE_REASONS]),
+        inArray(applySubmission.reason, [...HANDOFF_REASONS]),
+        or(
+          inArray(applySubmission.reason, [...CHALLENGE_REASONS]),
+          sql`${applyHandoff.createdAt} > northstar_gate_now() - make_interval(hours => ${ENDING_PUSH_WINDOW_HOURS})`,
+        ),
         isNull(applyHandoffDone.id),
         isNull(pushNotification.id),
       ),
@@ -169,11 +178,32 @@ export async function claimHandoffNotification(
   return inSpan("db.push.claim", {}, (span) =>
     db.transaction(async (tx) => {
       const [h] = await tx
-        .select({ id: applyHandoff.id })
+        .select({ id: applyHandoff.id, createdAt: applyHandoff.createdAt })
         .from(applyHandoff)
         .where(and(eq(applyHandoff.id, handoffId), eq(applyHandoff.candidateId, candidateId)))
         .for("update");
       if (!h) return { kind: "not_found" as const };
+      // The reader's rule again, under the lock (NS-383 slice 2): a stop that isn't a challenge is
+      // pushed only within its window, so no caller can push an old card whatever id it passes.
+      const [sub] = await tx
+        .select({ reason: applySubmission.reason })
+        .from(applySubmission)
+        .innerJoin(applyHandoff, eq(applyHandoff.submissionId, applySubmission.id))
+        .where(eq(applyHandoff.id, handoffId));
+      const reason = sub?.reason ?? null;
+      const challenge = reason !== null && CHALLENGE_REASONS.includes(reason as NeedsHumanReason);
+      if (!challenge) {
+        const now = await gateNow(tx);
+        const since = now.getTime() - ENDING_PUSH_WINDOW_HOURS * 3_600_000;
+        const inWindow =
+          reason !== null &&
+          HANDOFF_REASONS.includes(reason as NeedsHumanReason) &&
+          h.createdAt.getTime() > since;
+        if (!inWindow) {
+          span.setAttribute("northstar.push.claim", "not_found");
+          return { kind: "not_found" as const };
+        }
+      }
       const [done] = await tx
         .select({ id: applyHandoffDone.id })
         .from(applyHandoffDone)

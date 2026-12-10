@@ -113,3 +113,13 @@ export function workingCount(apps: readonly ApplicationView[]): number {
 export function workingWords(count: number): string {
   return count === 1 ? "application" : "applications";
 }
+
+// Under the centre's count: the marks that wait for Paul, which the count leaves out, so three
+// marks never sit beside a "2" with nothing said (#574 item 13). Nothing when none waits.
+export function waitingLine(apps: readonly ApplicationView[]): string | null {
+  const n = apps.filter((app) => liveTone(app) === "needs").length;
+  return n === 0 ? null : `and ${n} ${n === 1 ? "needs" : "need"} you`;
+}
+
+// Under the marks: what a mark is, since each shows only the company's first letter.
+export const MARKS_LINE = "Each circle is one application. Tap one to see it.";

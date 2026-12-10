@@ -18,10 +18,13 @@ export function TypedAnswerForm({
   applicationId,
   question,
   inline = false,
+  place = null,
 }: {
   applicationId: string;
   question: WaitingQuestion;
   inline?: boolean;
+  // "Question 1 of 2" when more than one waits (`questionPlace`).
+  place?: string | null;
 }) {
   const router = useRouter();
   const [stale, setStale] = useState(false);
@@ -80,6 +83,7 @@ export function TypedAnswerForm({
         void save();
       }}
     >
+      {place ? <p className="eyebrow">{place}</p> : null}
       {saved ? (
         <>
           {/* No box once saved, so the question isn't a label for one. */}

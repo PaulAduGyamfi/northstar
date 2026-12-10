@@ -8,7 +8,7 @@ import { z } from "zod";
 const Fill = z.discriminatedUnion("from", [
   z.object({
     from: z.literal("contact"),
-    field: z.enum(["firstName", "lastName", "email", "phone"]),
+    field: z.enum(["firstName", "lastName", "fullName", "email", "phone"]),
   }),
   z.object({ from: z.literal("resume") }),
   z.object({ from: z.literal("value"), value: z.string() }),
@@ -23,9 +23,10 @@ export const GenericPackageBody = z.object({
 });
 export type GenericPackageBody = z.infer<typeof GenericPackageBody>;
 
-const CONTACT_WORDS: Record<"firstName" | "lastName" | "email" | "phone", string> = {
+const CONTACT_WORDS: Record<"firstName" | "lastName" | "fullName" | "email" | "phone", string> = {
   firstName: "your first name",
   lastName: "your last name",
+  fullName: "your full name",
   email: "your email address",
   phone: "your phone number",
 };

@@ -1,10 +1,15 @@
-import Link from "next/link";
 import { AddPasskey } from "../app/add-passkey";
 import { SignOutButton } from "../app/sign-out-button";
 import { Icon } from "./icons";
 
-// The account menu in the top bar (NS-340): one round picture that opens Add a passkey and Sign
-// out, on every page. A disclosure, so it works without script and with the keyboard.
+// The sign-in menu in the top bar (NS-340): a round picture with its word, "Sign out", that opens Add a
+// passkey and Sign out, on every page. A disclosure, so it works without script and with the
+// keyboard. It says what it holds and no longer links to Account, which the dock's tab already
+// opens (#574 item 18: an unlabelled picture that seemed to repeat Account).
+// "Sign out", not "Sign-in": Paul is signed in already, and a "Sign-in" button read as a call
+// to sign in (review of slice 4m).
+export const SIGN_IN_WORD = "Sign out";
+
 export function AccountMenu() {
   return (
     <details className="account-menu">
@@ -12,14 +17,11 @@ export function AccountMenu() {
         <span className="avatar avatar-me" aria-hidden="true">
           <Icon name="user" />
         </span>
-        <span className="visually-hidden">Your account</span>
+        <span className="account-menu-word">{SIGN_IN_WORD}</span>
       </summary>
       <div className="account-menu-panel card">
-        <p className="eyebrow">Your account</p>
+        <p className="eyebrow">Your sign-in</p>
         <div className="account-actions">
-          <Link href="/settings" className="secondary">
-            Settings
-          </Link>
           <AddPasskey />
           <SignOutButton />
         </div>

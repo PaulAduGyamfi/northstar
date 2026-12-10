@@ -134,6 +134,50 @@ and everyday English throughout.
    - The feed line: new `package.needs_human` events say "Northstar needs 3 things from you to
      finish this application". "Things", not "answers": a stop also counts files, contact details
      and other needs. Old events keep their stored words.
+4m. **The walkthrough's last items (2026-12-10, agent 3, branch `ns-328-polish`).** No migration.
+   What #777 and #786 left from the 4k list: items 1, 5, 12–18 and 23. Each is checked against
+   main first, then fixed or reported as already done.
+   - Item 1: judge a new user's first screens with a fresh-user stand-in (no resume, contact,
+     answers, preferences or rule; `/setup` says nothing is done). The stand-in is a scratch tool
+     for screenshots, never committed.
+   - Item 5: the drawer's open questions are numbered ("Question 1 of 2").
+   - Item 12: "Couldn't check notifications" shows only when a check actually failed.
+   - Item 13: a Live mark shows words, not a bare letter, and the "working on now" count matches
+     the marks.
+   - Item 14: a fit score reads as a match in words ("Good match"), the number optional.
+   - Item 15: the "Live" chip says what it means.
+   - Item 16: the queue's key hint shows only where a keyboard is likely (a fine pointer).
+   - Item 17: the dock's health dot has words for screen readers and on hover, and its color is
+     never the only sign.
+   - Item 18: the top-right person icon is labelled, or removed where it repeats Account.
+   - Item 23: "Show the step" says what it shows, once.
+   Wording that changes something Paul approved goes to him instead of being built.
+   What it found and changed (before and after shots in `specs/NS-328/shots-4m/`, taken on a
+   scratch stand-in API with made-up data, full and fresh-user modes):
+   - Item 1: no change needed. A fresh user's Activity opens on "Finish setting up" and the
+     Get started list ("12 things left to set up"); nothing claims sending is on.
+   - Item 5: `questionPlace` numbers waiting questions ("Question 1 of 2") in the drawer and on
+     the application page; one question gets no number.
+   - Item 12: no change needed. With an API that answers, the line reads "Notifications are off
+     in this browser."; "Couldn't check notifications." shows only when `GET /push/key` fails,
+     which the old stand-in didn't serve.
+   - Item 13: the Live centre adds "and 1 needs you" when marks wait for Paul (`waitingLine`),
+     and a line under the marks says what one is (`MARKS_LINE`). The marks keep the company's
+     first letter: a name under each would overlap its neighbours in the 360px cluster, and the
+     rows right under it name every one. Past `MAX_MARKS` (10) the counts still count every
+     application while only ten marks show.
+   - Item 14: the drawer's pill says the API's band ("Strong match", "Worth a look", "Weak
+     match"), not "Fit 82", green only for a strong match; the job's own page keeps the number.
+   - Item 15: Activity's "Live" chip reads "See progress".
+   - Item 16: no change needed. On a real phone (iPhone emulation: no hover) the key hint is
+     hidden; the old shot was a desktop browser at phone width, which reports hover.
+   - Item 17: on a wide screen the dock's dot has its state beside it in words (`DOT_WORD`:
+     "All working", "Needs a look", "Can't check"); its label for screen readers is unchanged.
+   - Item 18: the top-right picture has its word, "Sign out", and its panel ("Your sign-in")
+     holds Add a passkey and Sign out only; the Settings link that repeated the Account tab is
+     gone.
+   - Item 23: a gathered card of one line shows that line, not "Show the step" over the same
+     line (`foldsBehindTap`).
 
 ## Rules
 - ADR-0038 (Proposed; relayed as Paul's decision of 2026-12-02, to be confirmed by him): the main

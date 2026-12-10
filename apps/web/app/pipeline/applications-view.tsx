@@ -11,6 +11,8 @@ import {
   type LiveMark,
   listRows,
   liveMarks,
+  MARKS_LINE,
+  waitingLine,
   workingCount,
   workingWords,
 } from "../../src/applications";
@@ -221,6 +223,7 @@ function LiveView({
 }) {
   const marks = liveMarks(apps);
   const count = workingCount(apps);
+  const waiting = waitingLine(apps);
   return (
     <section className="flex flex-col gap-6" aria-label="Live">
       <div className="live-stage rounded-(--radius-hero) border border-hairline bg-surface p-4">
@@ -229,11 +232,15 @@ function LiveView({
             <span className="text-meta font-semibold text-sent">Working on now</span>
             <strong className="text-big font-semibold text-ink">{count}</strong>
             <span className="text-meta text-muted">{workingWords(count)}</span>
+            {waiting ? <span className="text-meta text-needs">{waiting}</span> : null}
           </div>
           {marks.map((mark) => (
             <LiveOrb key={mark.application.applicationId} mark={mark} open={open} />
           ))}
         </div>
+        {marks.length > 0 ? (
+          <p className="m-0 mt-4 text-center text-meta text-muted">{MARKS_LINE}</p>
+        ) : null}
         <ul className="m-0 mt-4 flex list-none flex-wrap justify-center gap-4 p-0 text-meta text-muted">
           {LIVE_LEGEND.map((item) => (
             <li key={item.tone} className="flex items-center gap-2">

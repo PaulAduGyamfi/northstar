@@ -34,6 +34,7 @@ import {
   nextAtomForInterview,
   previewPolicy,
   queueJobForUser,
+  readAddress,
   readAlertSettings,
   readAnswerDraftKeys,
   readApplicationAnswerDrafts,
@@ -43,6 +44,7 @@ import {
   readApplicationTimeline,
   readApprovalPolicies,
   readBriefTarget,
+  readByHandTarget,
   readCareerDnaHistory,
   readCheckIns,
   readCompanyDomains,
@@ -75,6 +77,7 @@ import {
   readLinkTargets,
   readLlmSpendByRoute,
   readLoopPasses,
+  readNewestBankAnswers,
   readNewestVoice,
   readOpenInterviewFor,
   readOpenStatusProposals,
@@ -103,6 +106,7 @@ import {
   readWeekPlan,
   readWeekReview,
   recordAnswer,
+  recordByHandPrefill,
   recordCallOutcome,
   recordCheckIn,
   recordDraftOutcome,
@@ -132,6 +136,7 @@ import {
   saveVoiceProfile,
   saveWeekPlan,
   saveWeekReview,
+  setAddress,
   setAlertSettings,
   setApprovalPolicies,
   setCompanyDomain,
@@ -175,8 +180,10 @@ import {
 import { draftableForApplication } from "@northstar/pipeline";
 import {
   draftStoryOnce,
+  draftTheses,
   importResume,
   narrativeKindOf,
+  overlookedStrengths,
   profileExtractRoute,
   REQUIRED,
   refreshCareerDna,
@@ -194,23 +201,28 @@ import {
   loadAlertConfig,
   readCompanySite,
   scorePending,
+  summarizeBrief,
 } from "@northstar/sources";
 import { accountsEndpoints } from "./accounts.js";
 import { addJobEndpoint } from "./add-job.js";
+import { addressEndpoints } from "./address.js";
 import { alertSettingsEndpoints } from "./alert-settings.js";
 import { answerEndpoints } from "./answers.js";
 import { dbApprovalPorts } from "./approval-ports.js";
 import { approvalEndpoints } from "./approvals.js";
 import { byHandEndpoints } from "./by-hand.js";
+import { byHandFillEndpoints, createByHandGrants } from "./by-hand-fill.js";
 import { cachedFor } from "./cached.js";
 import { captureEndpoint } from "./capture.js";
 import { captureListEndpoint } from "./capture-list.js";
 import { careerDirectionsEndpoints, directionJobs } from "./career-directions.js";
 import { careerDnaEndpoints } from "./career-dna.js";
 import { careerDnaWording } from "./career-dna-wording.js";
+import { careerOverlookedEndpoints } from "./career-overlooked.js";
 import { companyDomainEndpoints } from "./company-domains.js";
 import {
   loadApiConfig,
+  loadBriefSummary,
   loadExtensionTokenHash,
   loadGoogleReadsClient,
   loadPushPublicKey,
@@ -267,6 +279,8 @@ try {
   const googleReadsClient = loadGoogleReadsClient(process.env);
   // The VAPID public key only (NS-193): the API never reads the private key.
   const pushPublicKey = loadPushPublicKey(process.env);
+  // The interview brief's model summary (NS-283 slice 6): off unless INTERVIEW_BRIEF_SUMMARY=on.
+  const briefSummaryOn = loadBriefSummary(process.env);
   const { db } = connectDb(loadDbConfig(process.env));
   // The LLM spend caps, read at startup so a bad value shows at once (NS-176, ADR-0021).
   const llmBudget = loadLlmBudget({
@@ -431,6 +445,25 @@ try {
       (await recordHandoffPrefill(db, { candidateId: await candidateId(), ...input })).ok,
     grants: createPrefillGrants(Date.now),
   });
+  // The by-hand fill (NS-402, ADR-0048): a one-time grant for one application stopped with
+  // `apply_by_hand`, then the extension's read of Paul's stored contact, settings and banked
+  // answers. Its own grant store: a handoff code never opens it, nor it the package read.
+  const byHandFill = byHandFillEndpoints({
+    target: async (applicationId) => readByHandTarget(db, await candidateId(), applicationId),
+    values: async () => {
+      const id = await candidateId();
+      return {
+        contact: await readContact(db, id),
+        settings: await readProfileSettings(db, id),
+        // Only answers Paul approved himself: never one a rule banked (ADR-0046, ADR-0048).
+        bank: await readNewestBankAnswers(db, id, { approvedByPaulOnly: true }),
+      };
+    },
+    // by_hand.prefilled before anything is served.
+    recordPrefill: async (input) =>
+      (await recordByHandPrefill(db, { candidateId: await candidateId(), ...input })).ok,
+    grants: createByHandGrants(Date.now),
+  });
   // Employer accounts (NS-124), read from the tenant registry; since NS-322 slice 5 also Paul's
   // "I already have an account here", stored under his own contact address as `user`.
   const accounts = accountsEndpoints({
@@ -532,6 +565,12 @@ try {
   const contact = contactEndpoints({
     read: async () => readContact(db, await candidateId()),
     save: async (details) => setContact(db, { candidateId: await candidateId(), contact: details }),
+  });
+  // "Your postal address" on Settings (NS-391, Paul's decision 5): read and saved through
+  // `setAddress`, behind Paul's session.
+  const address = addressEndpoints({
+    read: async () => readAddress(db, await candidateId()),
+    save: async (value) => setAddress(db, { candidateId: await candidateId(), address: value }),
   });
   // "Your cover letter" on Settings (NS-390 slice 2a): Paul's own PDF, stored through
   // `setCoverLetter`. No package uses it until slice 2b.
@@ -688,6 +727,13 @@ try {
       save: async (input) =>
         saveCompanySnapshot(db, { candidateId: await candidateId(), ...input }),
     },
+    // "Summarize it" (slice 6): only while the setting is on, through the same gateway as
+    // capture, so the agent:interview-brief-summary switch, the anthropic breaker and the spend
+    // cap hold it. summarizeBrief keeps only sentences its cited lines back.
+    // Without a real Claude key every press would fail, so the page doesn't offer it then.
+    ...(briefSummaryOn && isRealKey(process.env.ANTHROPIC_API_KEY)
+      ? { summarize: (input) => summarizeBrief({ gateway: lazyGateway, enabled: true }, input) }
+      : {}),
   });
   // Company web and mail addresses on Settings (NS-369): the `jobs domains` write path.
   const companyDomains = companyDomainEndpoints({
@@ -799,6 +845,9 @@ try {
     current: async () => readCurrentThesis(db, await candidateId()),
     save: async (text, atomIds) =>
       saveApprovedThesis(db, { candidateId: await candidateId(), text, atomIds }),
+    // On since NS-195 (Paul: "Turn them all on by default"), through the same gateway as capture,
+    // so the agent:positioning-thesis switch, the anthropic breaker and the spend cap apply.
+    draft: (profile, asOf) => draftTheses({ gateway: lazyGateway, enabled: true }, profile, asOf),
   });
   // The official employment record in the app (NS-324 slice 2b): the command's own parser, the
   // same write path as `profile facts set`.
@@ -891,6 +940,29 @@ try {
     },
     tracks: async () => (await readGrowthTracks(db, await candidateId()))?.tracks ?? [],
     now: () => new Date(),
+  });
+  // Strengths the resume doesn't mention yet (NS-130 slice 15, DNA-005): the newest report's
+  // cited LinkedIn and site lines that aren't on the current resume, counted. Read-only.
+  const careerOverlooked = careerOverlookedEndpoints({
+    strengths: async () => {
+      const owner = await candidateId();
+      // Four reads, not one snapshot: a reimport in between only undercounts for a moment. The
+      // resume's lines are the imported quotes, as scoring cites them (not audit edits).
+      const [[newest], linkedin, site, resume] = await Promise.all([
+        readCareerDnaHistory(db, owner),
+        readSourceAtoms(db, owner, "linkedin"),
+        readSourceAtoms(db, owner, "site"),
+        readThesisProfile(db, owner),
+      ]);
+      if (newest === undefined) return [];
+      return overlookedStrengths({
+        dimensions: newest.dimensions,
+        linkedin,
+        site,
+        resumeQuotes: (resume?.atoms ?? []).map((a) => a.quote),
+      });
+    },
+    labelOf: wording.labelOf,
   });
   // The jobs page (NS-130 slice 10): every job with its newest fit score, and the open ones
   // (ready, posting not known closed) with their remote kind. Read-only.
@@ -1013,6 +1085,7 @@ try {
       ...run,
       ...handoffs,
       ...prefill,
+      ...byHandFill,
       ...accounts,
       ...consent,
       ...alertSettings,
@@ -1021,6 +1094,7 @@ try {
       ...sendForMe,
       ...typedAnswers,
       ...contact,
+      ...address,
       ...coverLetter,
       ...jobPreferences,
       ...watches,
@@ -1043,6 +1117,7 @@ try {
       ...voice,
       ...careerDna,
       ...careerDirections,
+      ...careerOverlooked,
       ...jobsPage,
       ...deadLetters,
       ...interviews,

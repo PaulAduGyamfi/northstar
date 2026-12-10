@@ -10,6 +10,7 @@ import {
   type ThesisProfile,
 } from "@northstar/db";
 import { careerDnaSnapshot, changeLines, diffCareerDna } from "./history.js";
+import { lineKey } from "./line-key.js";
 import {
   buildCareerDna,
   type CareerDnaFailure,
@@ -56,10 +57,6 @@ const isCompetency = (c: string): c is Competency =>
   (COMPETENCIES as readonly string[]).includes(c);
 
 type ReportAtom = { id: string; what: string; how: string[]; sourceQuote: string };
-
-// The same line, whatever its case or spacing, so a resume bullet copied into LinkedIn or the site
-// counts once.
-const lineKey = (quote: string): string => quote.trim().replace(/\s+/g, " ").toLowerCase();
 
 // The resume's atoms, then each imported source's atoms whose line isn't already in (DNA-001).
 // A repeated line would score its terms twice from one piece of work; the first atom keeps the

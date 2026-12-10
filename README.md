@@ -27,7 +27,7 @@ One system that **finds jobs, applies to them, runs your inbox, and keeps your p
 | [specs/](specs/) | Ticket specs (`NS-NNN`) and templates |
 | [apps/api/](apps/api/) | The local API the web app and extension talk to (127.0.0.1, Paul's sign-in and passkeys) |
 | [apps/web/](apps/web/) | The web app, in an obsidian dark look with a three-tab dock: Activity, Applications and Account, and under More: To approve (the Queue), Jobs, Inbox, Interviews, Grow, Career DNA, Status |
-| [apps/extension/](apps/extension/) | "Save to Northstar" Chrome extension: save a job page or every job on a list page, pre-fill a handed-off form |
+| [apps/extension/](apps/extension/) | "Save to Northstar" Chrome extension: save a job page or every job on a list page, pre-fill a handed-off form or a form on a site you apply to yourself |
 | [apps/worker/](apps/worker/) | The worker process: Temporal workflows (the job pipeline and its starter, the board poll, submission, the stale-claim sweep, the decision relay) and their pools |
 | [packages/domain/](packages/domain/) | Pure rules: application states, approval policy, growth planner, interview prep, metrics |
 | [packages/db/](packages/db/) | Postgres schema, migrations and the append-only write paths |

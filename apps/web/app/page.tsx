@@ -164,7 +164,8 @@ export default async function ActivityPage() {
             data-working={working ? "true" : "false"}
           >
             <span className="live-chip-dot size-2 rounded-full" aria-hidden="true" />
-            Live
+            {/* "Live" alone was unclear (#574 item 15): it opens Applications' Live view. */}
+            See progress
           </Link>
         </div>
         {jobs.kind !== "ok" ? (

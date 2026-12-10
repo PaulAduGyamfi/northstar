@@ -318,7 +318,9 @@ For every gateway (the Apply Gateway now, the others when they land):
   whose shown words equal it (spacing and case aside, `ashbyPickPlace`), require the box to keep
   it with the list closed (`ashbyPlaceSettled`: typed words alone never pass), and read the box
   back before submit. Never match
-  by containment, take the highlighted row, press Enter or pick a suggestion by place. That host also needs `adapter:ashby` on
+  by containment, take the highlighted row, press Enter or pick a suggestion by place. Since NS-401
+  slice 2 an Ashby job's apply page is only `ashbyApplyUrlOf`'s, built from the job's own Ashby
+  source: never another company's page on that shared host. That host also needs `adapter:ashby` on
   (`genericExtraSwitches`). Never fill the survey or the autofill uploader.
   Its browser driver (slice 7b) is `createGenericDriver` (`browser/generic-browser.ts`):
   - **Ports:** its `AddressChecks` are required ports, never optional. They check the apply
@@ -356,6 +358,17 @@ For every gateway (the Apply Gateway now, the others when they land):
     this; a resource another site embeds from those hosts loads cookie-free in the fresh context.
 
   Never relax any of these to fill a form.
+  Later pages (NS-162, ADR-0034 item 6) are filled only through the `mapLaterPage` port, from the
+  package's approved `laterPageValues`. Each value must be exactly the approved one (a choice only
+  an equal option), used once a page and within `maxUses`. A later page is pressed only when every
+  required field mapped and at least one field takes a listed value, never when it is a page already
+  pressed or page 1 back with any of its controls, and each press is recorded first. The gateway
+  checks the mapper's answer again (`laterMapProblem`) and presses nothing on a breach. The run
+  stops at `MAX_GENERIC_PAGES` and within `GENERIC_RUN_BUDGET_MS`, counted from the claim. A key's
+  uses count page 1's map too. Since slice 2 the producer lists only Paul's plain settings
+  (`LATER_PAGE_PLAIN_FIELDS`), and the Gate refuses any key `laterValueNeedsTick` names (APPLY-012,
+  keyed and eligibility settings, banked answers) until Paul can tick it in To approve. Never fill a later page from anything but the list, and never press a
+  page that takes nothing from it (a newsletter box on a thank-you page).
   Its one read before approval (slice 8b) is `readGenericPage` (`src/apply/generic-read.ts`): one
   open and a close, behind the same switches and the host's breaker as `submitGeneric`, typing,
   uploading and pressing nothing. Only a timeout counts against the breaker (ours or Playwright's,

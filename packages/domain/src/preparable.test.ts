@@ -1,9 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { genericApplyUrlOf, greenhouseSourceOf, preparableKind } from "./preparable.js";
+import {
+  ashbyApplyUrlOf,
+  genericApplyUrlOf,
+  greenhouseSourceOf,
+  preparableKind,
+} from "./preparable.js";
 
 const gh = { ats: "greenhouse", url: "https://boards.greenhouse.io/acme/jobs/1", postingId: "1" };
 const lever = { ats: "lever", url: "https://jobs.lever.co/acme/abc", postingId: "abc" };
 const page = { ats: null, url: "https://careers.example.com/jobs/7", postingId: null };
+const ASHBY_ID = "00000000-0000-4000-8000-000000000001";
+const ashby = {
+  ats: "ashby",
+  url: `https://jobs.ashbyhq.com/globex/${ASHBY_ID}`,
+  postingId: ASHBY_ID,
+};
 
 describe("preparableKind", () => {
   it("names a Greenhouse source with a posting id", () => {
@@ -15,9 +26,63 @@ describe("preparableKind", () => {
   });
 
   it("names nothing for an ATS with no package step", () => {
-    for (const ats of ["lever", "ashby", "smartrecruiters", "workable", "workday"]) {
+    // Ashby left this list in NS-401 (Paul agreed on 2026-12-10): it goes to the general filler.
+    for (const ats of ["lever", "smartrecruiters", "workable", "workday"]) {
       expect(preparableKind([{ ...lever, ats }])).toBeNull();
     }
+  });
+
+  it("sends an Ashby posting to the general filler, at its own application page (NS-401)", () => {
+    expect([preparableKind([ashby]), genericApplyUrlOf([ashby])]).toEqual([
+      "generic",
+      `https://jobs.ashbyhq.com/globex/${ASHBY_ID}/application`,
+    ]);
+  });
+
+  it("keeps Greenhouse when a job has both a Greenhouse and an Ashby source", () => {
+    expect([preparableKind([ashby, gh]), genericApplyUrlOf([ashby, gh])]).toEqual([
+      "greenhouse",
+      null,
+    ]);
+  });
+
+  it("sends no job with an Ashby and another ATS source to the filler", () => {
+    expect([preparableKind([ashby, lever]), genericApplyUrlOf([ashby, lever])]).toEqual([
+      null,
+      null,
+    ]);
+  });
+
+  it("sends nothing when the job's Ashby sources name two companies' boards", () => {
+    const copy = { ...ashby, url: `https://jobs.ashbyhq.com/initech/${ASHBY_ID}` };
+    expect([genericApplyUrlOf([ashby, copy]), preparableKind([ashby, copy])]).toEqual([null, null]);
+  });
+
+  it("sends nothing when one of the job's Ashby sources isn't a posting it can read", () => {
+    const board = { ...ashby, url: "https://jobs.ashbyhq.com/globex" };
+    expect(genericApplyUrlOf([ashby, board])).toBeNull();
+  });
+
+  it("takes two Ashby sources naming the same posting as one page", () => {
+    const again = { ...ashby, url: `https://jobs.ashbyhq.com/globex/${ASHBY_ID}/application` };
+    expect(genericApplyUrlOf([ashby, again])).toBe(
+      `https://jobs.ashbyhq.com/globex/${ASHBY_ID}/application`,
+    );
+  });
+
+  it("never sends a plain link on Ashby's shared host to the filler, as a feed item stores it", () => {
+    const plain = {
+      ats: null,
+      url: `https://jobs.ashbyhq.com/globex/${ASHBY_ID}`,
+      postingId: null,
+    };
+    expect([genericApplyUrlOf([plain]), preparableKind([plain])]).toEqual([null, null]);
+  });
+
+  it("takes an Ashby posting's page over a plain page on the same job", () => {
+    expect(genericApplyUrlOf([page, ashby])).toBe(
+      `https://jobs.ashbyhq.com/globex/${ASHBY_ID}/application`,
+    );
   });
 
   it("names a job with no ATS whose page the filler may open", () => {
@@ -90,5 +155,60 @@ describe("jobs Paul applies to himself (NS-393)", () => {
   it("never gives a by-hand site to the general filler", () => {
     expect(genericApplyUrlOf([google])).toBeNull();
     expect(genericApplyUrlOf([page, deloitte])).toBeNull();
+  });
+});
+
+// A URL carrying a user name and password, set through the URL's own fields.
+const withLogin = (url: string): string => {
+  const u = new URL(url);
+  u.username = "a";
+  u.password = "b";
+  return u.href;
+};
+
+describe("ashbyApplyUrlOf (NS-401)", () => {
+  const page = (url: string, postingId: string | null = ASHBY_ID) =>
+    ashbyApplyUrlOf({ ats: "ashby", url, postingId });
+
+  it("builds the posting's application page from its posting URL, with or without /application", () => {
+    const want = `https://jobs.ashbyhq.com/globex/${ASHBY_ID}/application`;
+    expect([
+      page(`https://jobs.ashbyhq.com/globex/${ASHBY_ID}`),
+      page(`https://jobs.ashbyhq.com/globex/${ASHBY_ID}/application`),
+      page(`https://jobs.ashbyhq.com/globex/${ASHBY_ID.toUpperCase()}?src=x`),
+    ]).toEqual([want, want, want]);
+  });
+
+  it("names no page off Ashby's host, on http or another port, or with credentials", () => {
+    expect([
+      page(`https://ashbyhq.com/globex/${ASHBY_ID}`),
+      page(`https://jobs.ashbyhq.com.example.com/globex/${ASHBY_ID}`),
+      page(`http://jobs.ashbyhq.com/globex/${ASHBY_ID}`),
+      page(`https://jobs.ashbyhq.com:8443/globex/${ASHBY_ID}`),
+      page(withLogin(`https://jobs.ashbyhq.com/globex/${ASHBY_ID}`)),
+    ]).toEqual([null, null, null, null, null]);
+  });
+
+  it("names no page when the URL's posting isn't the source's, or the path holds more", () => {
+    const other = "00000000-0000-4000-8000-000000000002";
+    expect([
+      page(`https://jobs.ashbyhq.com/globex/${other}`),
+      page(`https://jobs.ashbyhq.com/globex/${ASHBY_ID}/application/extra`),
+      page(`https://jobs.ashbyhq.com/globex/${ASHBY_ID}/other`),
+      page("https://jobs.ashbyhq.com/globex"),
+      page(`https://jobs.ashbyhq.com/glo%20bex/${ASHBY_ID}`),
+      page(`https://jobs.ashbyhq.com/globex/${ASHBY_ID}`, "not-a-uuid"),
+      page(`https://jobs.ashbyhq.com/globex/${ASHBY_ID}`, null),
+    ]).toEqual([null, null, null, null, null, null, null]);
+  });
+
+  it("names no page for a source of another ATS", () => {
+    expect(
+      ashbyApplyUrlOf({
+        ats: "lever",
+        url: `https://jobs.ashbyhq.com/globex/${ASHBY_ID}`,
+        postingId: ASHBY_ID,
+      }),
+    ).toBeNull();
   });
 });

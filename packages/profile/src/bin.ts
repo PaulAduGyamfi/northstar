@@ -207,11 +207,11 @@ try {
     saveCareerDnaReport: (snapshot) => saveCareerDnaReport(db, { candidateId, snapshot }),
     recordCheck: (claims, mismatches) => recordFactsCheck(db, { candidateId, claims, mismatches }),
     readThesisProfile: () => readThesisProfile(db, candidateId),
-    // Off until Paul records real fixtures and sets the baseline (ADR-0016 item 8); with it off,
-    // no gateway (and no API key) is needed.
+    // On since NS-195: real recordings and a real baseline since NS-266, and Paul's "Turn them all
+    // on by default". The gateway (and the API key) is built only when a draft is asked for.
     draftTheses: (profile, asOf) =>
       draftTheses(
-        { gateway: { call: (route, input) => gateway().call(route, input) }, enabled: false },
+        { gateway: { call: (route, input) => gateway().call(route, input) }, enabled: true },
         profile,
         asOf,
       ),

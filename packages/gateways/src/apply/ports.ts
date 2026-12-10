@@ -27,7 +27,12 @@ import type {
   CallDecision,
   CallOutcome,
   CandidateId,
+  ContactDetails,
+  GenericFormPage,
+  LaterPageValue,
+  MappedField,
   PackageAccount,
+  PackageFile,
   SubmissionTrace,
 } from "@northstar/domain";
 import type { AccountOpenPorts, OpenPorts } from "../vault/open.js";
@@ -115,6 +120,21 @@ export type ApplyPorts = {
       driver: GenericFormDriver;
     }) => Promise<AccountOutcome>;
   };
+  // Maps a general filler form's later page (ADR-0034 item 6, NS-162) from the values Paul approved
+  // for later pages, by code's own reading of each label over the stored context (the worker binds
+  // `mapLaterPage` from packages/pipeline). `used` counts each key's fields filled on earlier pages
+  // (by `valueKeyId`). It answers the fields to fill, each exactly an approved value, and the
+  // required fields it couldn't fill. Optional: unbound, every later page stops for Paul.
+  mapLaterPage?: (input: {
+    candidateId: CandidateId;
+    applicationId: string;
+    page: GenericFormPage;
+    values: readonly LaterPageValue[];
+    used: ReadonlyMap<string, number>;
+    // The approved package's own contact and resume, which the values were resolved against.
+    contact: ContactDetails;
+    resume: PackageFile;
+  }) => Promise<{ fields: MappedField[]; missing: string[] }>;
   // Told which browser step starts (NS-225 slice 4), so the worker can heartbeat while a long
   // step runs. Optional and side-effect free: it may only report, never decide, and a hook that
   // throws is ignored. Never passed a field value, URL or page.
@@ -144,7 +164,7 @@ export function dbPorts(
   db: Db,
   deps: Pick<
     ApplyPorts,
-    "readFile" | "openDriver" | "onStep" | "openGenericDriver" | "accountSteps"
+    "readFile" | "openDriver" | "onStep" | "openGenericDriver" | "accountSteps" | "mapLaterPage"
   >,
   limits: ApplyLimits = DEFAULT_APPLY_LIMITS,
 ): ApplyPorts {

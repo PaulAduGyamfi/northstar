@@ -56,6 +56,8 @@ export type FakeWorld = {
   browserOrder: ("screenshot" | "close")[];
   // Each press the gateway recorded (NS-389), with how many clicks the drivers had made by then.
   presses: { submissionId: string; submitsBefore: number }[];
+  // The missing fields' names each needs_human was given, in order (NS-361, NS-162).
+  missingFields: (readonly string[] | undefined)[];
 };
 
 export function fakeWorld(script: {
@@ -86,6 +88,7 @@ export function fakeWorld(script: {
   pressStore?: "keep" | "throw" | "refuse";
 }): FakeWorld {
   const presses: FakeWorld["presses"] = [];
+  const missingFields: FakeWorld["missingFields"] = [];
   const diagnostics: FakeWorld["diagnostics"] = [];
   const stages: string[] = [];
   const browserOrder: FakeWorld["browserOrder"] = [];
@@ -249,8 +252,9 @@ export function fakeWorld(script: {
       proofs.push(stored);
       return ok({ submission: { ...s }, proof: stored });
     },
-    recordNeedsHuman: async (_c, id, reason, _url, _missing, stage) => {
+    recordNeedsHuman: async (_c, id, reason, _url, missing, stage) => {
       stages.push(stage ?? "form");
+      missingFields.push(missing);
       const s = finish(id, "needs_human", reason);
       return s ? ok({ ...s }) : err({ kind: "NotInProgress" as const });
     },
@@ -329,6 +333,7 @@ export function fakeWorld(script: {
     stages,
     browserOrder,
     presses,
+    missingFields,
     approveGeneric: (pkg) => {
       const id = randomUUID();
       approvals.set(id, {

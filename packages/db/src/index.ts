@@ -6,6 +6,8 @@ export {
   type FinishAccountRefusal,
   finishAccountHandoff,
 } from "./account-handoff-write.js";
+// Paul's postal address, for forms that ask for one (NS-391).
+export { type AddressRefusal, readAddress, setAddress } from "./address-write.js";
 // Paul's fresh-job alert settings, stored over the ALERT_* defaults (NS-199 slice 2).
 export {
   type AlertSettingField,
@@ -36,6 +38,8 @@ export {
   type ApprovedAnswerDraft,
   type BankDraftError,
   bankApprovedAnswer,
+  type EditAnswerError,
+  editAnswerDraft,
   type FiledAnswer,
   fileAnswerDraft,
   fileTypedAnswer,
@@ -178,6 +182,13 @@ export {
   readBreakers,
   recordCallOutcome,
 } from "./breaker-write.js";
+// The by-hand fill's reads and event (NS-402, ADR-0048).
+export {
+  type ByHandTarget,
+  readByHandTarget,
+  readNewestBankAnswers,
+  recordByHandPrefill,
+} from "./by-hand-fill-write.js";
 // Jobs Paul applies to himself (NS-393 slice 2): his "I applied" and the resume he uploads.
 export {
   type AppliedByHandRefusal,

@@ -37,6 +37,7 @@ function ports(over: Partial<PrefillPorts> = {}) {
     fetch: async () => json(200, PKG),
     activeTab: async () => ({ id: 7, url: `${APPLY}/` }),
     inject: async () => ({ filled: 4, skipped: 0 }),
+    injectByLabel: async () => ({ filled: 3, skipped: 0 }),
   };
   const merged = { ...base, ...over };
   // Every port is a spy, so each test can check what was (and wasn't) called.
@@ -45,6 +46,7 @@ function ports(over: Partial<PrefillPorts> = {}) {
     fetch: vi.fn(merged.fetch),
     activeTab: vi.fn(merged.activeTab),
     inject: vi.fn(merged.inject),
+    injectByLabel: vi.fn(merged.injectByLabel),
   };
 }
 
@@ -176,6 +178,72 @@ describe("runPrefill", () => {
     });
     expect(await runPrefill(CODE, p)).toBe(
       "Chrome didn't let the extension fill this page, so nothing was filled.",
+    );
+  });
+});
+
+describe("runPrefill on a site Paul applies to himself (NS-402)", () => {
+  const GOOGLE_TAB = "https://www.google.com/about/careers/applications/apply/1";
+  const VALUES = {
+    applicationId: HANDOFF,
+    site: "google",
+    contact: { firstName: "Jo", lastName: "Example", email: "jo@example.com", phone: null },
+    answers: [{ label: "Do you need sponsorship?", value: "No" }],
+  };
+  const byHandPorts = (over: Partial<PrefillPorts> = {}) =>
+    ports({
+      fetch: async () => json(200, VALUES),
+      activeTab: async () => ({ id: 9, url: GOOGLE_TAB }),
+      ...over,
+    });
+
+  it("sends the code to the by-hand read, never the package read", async () => {
+    const p = byHandPorts();
+    await runPrefill(CODE, p);
+    const [url, init] = p.fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect([url, init.body]).toEqual([
+      "http://127.0.0.1:8787/applications/by-hand-values",
+      JSON.stringify({ applicationId: HANDOFF, grant: GRANT }),
+    ]);
+  });
+
+  it("fills by label in the tab it checked, held to the careers path, and never the handoff fill", async () => {
+    const p = byHandPorts();
+    expect(await runPrefill(CODE, p)).toBe(
+      "Filled 3 fields. Check the form, then submit it yourself.",
+    );
+    const call = p.injectByLabel.mock.calls[0] as unknown as [number, unknown[], unknown];
+    expect([call[0], call[2], p.inject.mock.calls.length]).toEqual([
+      9,
+      { host: "www.google.com", pathPrefix: "/about/careers/applications" },
+      0,
+    ]);
+  });
+
+  it("fills nothing on a by-hand site other than the job's", async () => {
+    const p = byHandPorts({
+      activeTab: async () => ({ id: 9, url: "https://apply.deloitte.com/careers/x" }),
+    });
+    expect(await runPrefill(CODE, p)).toBe(
+      "This tab isn't on that job's site, so nothing was filled.",
+    );
+    expect(p.injectByLabel).not.toHaveBeenCalled();
+  });
+
+  it("shows the read's refusal in plain words and fills nothing", async () => {
+    const p = byHandPorts({ fetch: async () => json(409, { error: "not_by_hand" }) });
+    expect(await runPrefill(CODE, p)).toBe(
+      "That application isn't waiting for you to apply on the job site.",
+    );
+    expect(p.injectByLabel).not.toHaveBeenCalled();
+  });
+
+  it("says nothing was filled when the page moved before the fill ran", async () => {
+    const p = byHandPorts({
+      injectByLabel: async () => ({ filled: 0, skipped: 0, moved: true as const }),
+    });
+    expect(await runPrefill(CODE, p)).toBe(
+      "This tab moved to another site, so nothing was filled.",
     );
   });
 });

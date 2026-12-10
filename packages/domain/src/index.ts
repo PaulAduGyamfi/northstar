@@ -38,6 +38,7 @@ export * from "./origin.js";
 export * from "./package-account.js";
 export * from "./part-names.js";
 export * from "./pipeline-metrics.js";
+export * from "./postal-address.js";
 export * from "./prep-plan.js";
 // Whether a job's sources can become an application package (NS-380).
 export * from "./preparable.js";
@@ -51,8 +52,11 @@ export {
   type CanonicalQuestionId,
   FACTUAL_FIELDS,
   type FactualField,
+  fitsEligibility,
+  KNOWN_WORDING_FIELDS,
   QUESTION_KINDS,
   type QuestionKind,
+  YES_EXACT_FIELDS,
 } from "./question-canon.js";
 export {
   AMBIGUITY_MARGIN,

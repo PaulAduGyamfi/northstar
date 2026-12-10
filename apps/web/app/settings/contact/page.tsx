@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { AddressBody } from "../../../src/address-settings";
 import { AppShell } from "../../../src/app-shell";
 import { CantReach, Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
@@ -8,6 +9,7 @@ import { Icon } from "../../../src/icons";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import styles from "../profile-settings.module.css";
+import { AddressForm } from "./address-form";
 import { ContactForm } from "./contact-form";
 
 // Asked for on every request: it needs Paul's session, and a save must show at once.
@@ -19,8 +21,9 @@ export const dynamic = "force-dynamic";
 export default async function ContactSettingsPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [contact, health] = await Promise.all([
+  const [contact, address, health] = await Promise.all([
     readApi(deps, "/settings/contact", ContactBody),
+    readApi(deps, "/settings/address", AddressBody),
     readApi(deps, "/system/health", HealthBody),
   ]);
   if (contact.kind === "signed_out") redirect("/sign-in");
@@ -49,6 +52,24 @@ export default async function ContactSettingsPage() {
         {contact.kind !== "ok" ? null : (
           <div className={`card ${styles.panel} ${styles.contact}`}>
             <ContactForm contact={contact.body.contact} />
+          </div>
+        )}
+        {contact.kind !== "ok" ? null : (
+          // NS-391: some job sites' forms ask for a postal address. Kept apart from the contact
+          // details, so a failed read here leaves the form above usable.
+          <div className={`card ${styles.panel} ${styles.contact}`}>
+            <h2>Your postal address</h2>
+            {address.kind === "ok" ? (
+              <>
+                <p className="muted">
+                  Some job sites ask for your address. Northstar will fill it in only where a form
+                  asks.
+                </p>
+                <AddressForm address={address.body.address} />
+              </>
+            ) : (
+              <Unreadable what="Your postal address" />
+            )}
           </div>
         )}
       </div>

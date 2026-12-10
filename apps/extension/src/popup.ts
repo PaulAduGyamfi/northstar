@@ -1,3 +1,4 @@
+import { fillByLabel, type LabelFillResult } from "./by-hand.js";
 import { captureRequest, type Page, pageCapture, resultMessage } from "./capture.js";
 import {
   cardsToSend,
@@ -97,6 +98,15 @@ fillButton.addEventListener("click", () => {
         args: [fills, null, at],
       });
       return (injected?.result as FillResult | undefined) ?? null;
+    },
+    // A site Paul applies to himself (NS-402): fields matched by label, main frame only.
+    injectByLabel: async (tabId, entries, at) => {
+      const [injected] = await chrome.scripting.executeScript({
+        target: { tabId, frameIds: [0] },
+        func: fillByLabel,
+        args: [entries, at, null, null],
+      });
+      return (injected?.result as LabelFillResult | undefined) ?? null;
     },
   })
     .then((message) => {

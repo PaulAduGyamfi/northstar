@@ -25,8 +25,94 @@ export const FACTUAL_FIELDS = [
   "previously_employed",
   "linkedin_url",
   "portfolio_url",
+  // Eligibility questions many forms ask (NS-397, from the Oracle recording, #817): Yes or No,
+  // no qualifier, never defaulted. Each wording is the broad question, so Paul's answer holds for
+  // any employer; a question about one employer's own people stays his to answer.
+  "age_18_or_older",
+  "proof_of_age",
+  "recent_government_employment",
+  "prominent_public_position",
+  "government_contract",
+  "outside_work",
+  "restrictive_covenant",
 ] as const;
 export type FactualField = (typeof FACTUAL_FIELDS)[number];
+
+// The eligibility fields (NS-397) are answered only when every word of the form's question is one
+// of their own wordings' (isKnownWording): the matcher scores word overlap, so "Are you under 18?"
+// or "Is your spouse bound by a non-compete?" would otherwise take Paul's answer to another
+// question. A label in other words waits for him.
+export const KNOWN_WORDING_FIELDS: ReadonlySet<FactualField> = new Set([
+  "age_18_or_older",
+  "proof_of_age",
+  "recent_government_employment",
+  "prominent_public_position",
+  "government_contract",
+  "outside_work",
+  "restrictive_covenant",
+]);
+
+// Known words alone aren't enough for these fields (NS-397 security review): "Have you worked for
+// us within the past five years?" is made only of known words but asks about the hiring company.
+// So each field's question must also hold its own key word, and none may point at the employer
+// itself or say "for the last" (all of that time, not at any time in it: another question, Paul
+// 2026-12-10). The public-position answer covers Paul, his family and close associates, so it
+// fills only a question that names them too: "Are you a politically exposed person?" asks about
+// Paul alone, and a Yes true only of a relative would answer it wrongly.
+const ELIGIBILITY_KEYS: Readonly<Record<string, readonly RegExp[]>> = {
+  age_18_or_older: [/\b18\b/],
+  proof_of_age: [/\bage\b/, /\bproof\b/],
+  // Employed by one, in the last 5 years: "worked with" an agency is another question, and so is
+  // another span or none at all (Paul, 2026-12-10).
+  recent_government_employment: [
+    /\bgovernment\b/,
+    /\b(employed|employee|for)\b/,
+    /\b(5|five)\b/,
+    /\byears\b/,
+  ],
+  prominent_public_position: [
+    /\b(prominent|politically)\b/,
+    /\b(family|relatives?|associates?)\b/,
+    /\b(5|five)\b/,
+    /\byears\b/,
+  ],
+  government_contract: [/\bgovernment\b/, /\bcontracts?\b/],
+  // Work kept once hired: without "hired" or "employed" it may mean until then.
+  outside_work: [/\b(paid|unpaid)\b/, /\b(hired|employed)\b/],
+  // A restrictive covenant or a non-compete, never a bare "covenant".
+  restrictive_covenant: [/\b(non-compete|noncompete|restrictive)\b/],
+};
+// The "A or B" questions (NS-397 review): a stored "No" to "a non-compete or other covenant" is
+// true of either part alone, but a "Yes" may be true of only one. So these answer a "Yes" only to
+// one of their own wordings exactly (isExactWording); a "No" still needs only known words.
+export const YES_EXACT_FIELDS: ReadonlySet<FactualField> = new Set([
+  "prominent_public_position",
+  "outside_work",
+  "restrictive_covenant",
+]);
+const ABOUT_THE_EMPLOYER = /\b(us|our|ours|we|this)\b/;
+// "For the last 5 years" or "for 5 years": all of a span, or a duration, never "in the last".
+const FOR_ALL_OF = /\bfor (the )?((last|past) )?(\d+|five)\b|\bfor the (last|past)\b/;
+// "Worked with" or "on" an agency is not working for one.
+const WORKED_WITH = /\bworked (with|on)\b/;
+// A comparison sign flips or changes the question ("Are you <18 years of age?").
+const COMPARISON = /[<>=≤≥≠]/;
+
+// Whether a form's question may take this eligibility field's answer: every key word present,
+// nothing pointing at the employer, no "for the last". Any other field passes.
+export function fitsEligibility(field: FactualField, question: string): boolean {
+  const keys = ELIGIBILITY_KEYS[field];
+  if (keys === undefined) return true;
+  const text = question.normalize("NFKC").toLowerCase();
+  if (
+    ABOUT_THE_EMPLOYER.test(text) ||
+    FOR_ALL_OF.test(text) ||
+    WORKED_WITH.test(text) ||
+    COMPARISON.test(text)
+  )
+    return false;
+  return keys.every((key) => key.test(text));
+}
 
 export interface CanonicalQuestion {
   readonly id: string;
@@ -141,6 +227,70 @@ export const CANONICAL_QUESTIONS = [
     factualField: "portfolio_url",
     text: "Portfolio or personal website",
     examples: ["Link to your GitHub or portfolio", "Website"],
+  },
+  {
+    id: "age-18",
+    kind: "factual",
+    factualField: "age_18_or_older",
+    text: "Are you at least 18 years of age?",
+    examples: ["Are you 18 years or older?", "Are you over the age of 18?"],
+  },
+  {
+    id: "proof-of-age",
+    kind: "factual",
+    factualField: "proof_of_age",
+    text: "If hired, can you furnish proof of your age?",
+    examples: ["Can you provide proof of age if hired?"],
+  },
+  {
+    id: "government-employment",
+    kind: "factual",
+    factualField: "recent_government_employment",
+    text: "Have you been employed by a government agency in the last 5 years?",
+    examples: [
+      "Have you worked for a government agency within the past five years?",
+      "Have you worked for any government agency in the last 5 years?",
+      "In the last 5 years, have you been a government employee?",
+    ],
+  },
+  {
+    id: "public-position",
+    kind: "factual",
+    factualField: "prominent_public_position",
+    text: "Have you, a family member or a close associate held a prominent public position in the last 5 years?",
+    examples: [
+      "Have you, or any of your family members or close associates, held a prominent public position within the last 5 years?",
+    ],
+  },
+  {
+    id: "government-contract",
+    kind: "factual",
+    factualField: "government_contract",
+    text: "Are you a party to any government contract?",
+    examples: [
+      "Do you hold contracts with a government body?",
+      "Are you currently involved in a government contract?",
+    ],
+  },
+  {
+    id: "outside-work",
+    kind: "factual",
+    factualField: "outside_work",
+    text: "Do you have other paid or unpaid work that you plan to continue if hired?",
+    examples: [
+      "Do you have any other paid or unpaid work you intend to continue if hired?",
+      "Will you continue other paid or unpaid work while employed here?",
+    ],
+  },
+  {
+    id: "restrictive-covenant",
+    kind: "factual",
+    factualField: "restrictive_covenant",
+    text: "Are you bound by a non-compete agreement or other restrictive covenant?",
+    examples: [
+      "Are you bound by a non-compete agreement or any other restrictive covenant?",
+      "Do you have any restrictive covenants with a current or former employer?",
+    ],
   },
 
   // Reusable narrative: answered from the answer bank, citing stories.

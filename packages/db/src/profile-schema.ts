@@ -259,6 +259,14 @@ export const PROFILE_SETTING_FIELDS = [
   "previously_employed",
   "linkedin_url",
   "portfolio_url",
+  // The eligibility questions (NS-397): Yes or No, no qualifier.
+  "age_18_or_older",
+  "proof_of_age",
+  "recent_government_employment",
+  "prominent_public_position",
+  "government_contract",
+  "outside_work",
+  "restrictive_covenant",
 ] as const;
 // Fields keyed by the question's slot (a skill, a country, a company): one value for all would be
 // invented for most of them.

@@ -6,6 +6,7 @@ import {
   liveMarks,
   liveTone,
   MAX_MARKS,
+  waitingLine,
   workingCount,
 } from "./applications";
 import type { ApplicationView } from "./pipeline";
@@ -121,5 +122,17 @@ describe("the Live view", () => {
         app("c", "queued", "needs_you"),
       ]),
     ).toBe(2);
+  });
+});
+
+describe("the Live view's other count", () => {
+  it("says how many marks wait for Paul, so the centre's number matches the marks", () => {
+    const working = app("a", "submitting", "sending");
+    const waits = app("c", "queued", "needs_you");
+    expect([
+      waitingLine([working, waits]),
+      waitingLine([working, waits, app("d", "needs_human", "your_hands")]),
+      waitingLine([working]),
+    ]).toEqual(["and 1 needs you", "and 2 need you", null]);
   });
 });

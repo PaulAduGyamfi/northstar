@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { showAllLabel } from "../app/live-feed";
+import { foldsBehindTap, showAllLabel } from "../app/live-feed";
 import { type FeedItem, feedDays } from "./feed-cards";
-import { foldTitle, jobCardTitle, STANDS_ALONE, stageOf, stageOfItem } from "./feed-progress";
+import {
+  foldTitle,
+  jobCardTitle,
+  SETTINGS_TYPES,
+  STANDS_ALONE,
+  stageOf,
+  stageOfItem,
+} from "./feed-progress";
 
 // Today's feed by application (NS-318 slice 2a). Invented jobs and times only.
 
@@ -163,6 +170,13 @@ describe("settings, and lines that always stand alone", () => {
     expect(STANDS_ALONE.has("approval.policies_set")).toBe(true);
   });
 
+  it("counts a postal address save among the day's settings (NS-391)", () => {
+    expect([
+      SETTINGS_TYPES.has("profile.address_set"),
+      SETTINGS_TYPES.has("profile.contact_set"),
+    ]).toEqual([true, true]);
+  });
+
   it("sums only what is true of every line", () => {
     expect([foldTitle([item("profile.setting_set", 1)]), foldTitle(JOURNEY.slice(0, 3))]).toEqual([
       "You changed a setting",
@@ -196,5 +210,16 @@ describe("the tap that opens a gathered card", () => {
       "Show all 14 steps",
       "Show all 4 changes",
     ]);
+  });
+});
+
+describe("a gathered card of one line", () => {
+  it("shows its one line instead of a tap that opens the same line", () => {
+    expect([
+      foldsBehindTap({ group: "job", items: [1] }),
+      foldsBehindTap({ group: "job", items: [1, 2] }),
+      foldsBehindTap({ group: "settings", items: [1, 2, 3] }),
+      foldsBehindTap({ items: [1, 2] }),
+    ]).toEqual([false, true, true, false]);
   });
 });
