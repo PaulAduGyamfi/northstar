@@ -24,6 +24,7 @@ import {
   requestApproval,
   requestTypedAnswer,
   setApprovalPolicies,
+  undoDecision,
   withdrawApproval,
 } from "./approval-write.js";
 import type { Db } from "./db.js";
@@ -1106,6 +1107,57 @@ describe("answers for this application only (NS-374 item 10)", () => {
     await approve(filed.value.requestId);
     await later();
     expect(await readFieldAnswers(db, candidateId, other?.id ?? "")).toEqual([]);
+  });
+
+  it("refuses a rule's approval of one in the database too, even a grounded one", async () => {
+    const input = await groundedInput();
+    const filed = await fileAnswerDraft(db, {
+      ...input,
+      kind: "this_application",
+      canonicalId: FIELD_ID,
+      question: QUESTION,
+    });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect(await directPolicyDecision(filed.value.requestId)).toBe(CHECK_VIOLATION);
+  });
+
+  it("gives nothing for an approval Paul undid", async () => {
+    const filed = await fileAnswerDraft(db, forThisApplication());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const decisionId = await approve(filed.value.requestId);
+    const undone = await undoDecision(db, { candidateId, decisionId });
+    if (!undone.ok) throw new Error(undone.error.kind);
+    await later();
+    expect(await readFieldAnswers(db, candidateId, applicationId)).toEqual([]);
+  });
+
+  it("gives nothing for one Paul withdrew", async () => {
+    const filed = await fileAnswerDraft(db, forThisApplication());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const withdrawn = await withdrawApproval(db, {
+      candidateId,
+      requestId: filed.value.requestId,
+      by: "user",
+    });
+    if (!withdrawn.ok) throw new Error(withdrawn.error.kind);
+    await later();
+    expect(await readFieldAnswers(db, candidateId, applicationId)).toEqual([]);
+  });
+
+  it("keeps the job's question when Paul edits the answer, and gives his words once approved", async () => {
+    const filed = await fileAnswerDraft(db, forThisApplication());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const edited = await editAnswerDraft(db, {
+      candidateId,
+      requestId: filed.value.requestId,
+      text: "I would add a short first-week checklist.",
+    });
+    if (!edited.ok) throw new Error(edited.error.kind);
+    await approve(edited.value.requestId);
+    await later();
+    expect(
+      (await readFieldAnswers(db, candidateId, applicationId)).map((a) => [a.question, a.text]),
+    ).toEqual([[QUESTION, "I would add a short first-week checklist."]]);
   });
 
   it("gives nothing for one Paul turned down", async () => {

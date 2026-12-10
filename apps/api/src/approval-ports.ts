@@ -67,7 +67,8 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
         : {
             canonicalId: draft.canonicalId,
             kind: draft.kind,
-            question: draft.question,
+            // The employer's question, for an answer for this application only (NS-374 item 10).
+            ...(draft.kind === "this_application" ? { question: draft.question } : {}),
             shortText: draft.shortText,
             longText: draft.longText,
             storyCount: draft.storyIds.length,

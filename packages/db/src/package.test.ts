@@ -225,6 +225,7 @@ describe("readPackageInputs", () => {
       extraFiles: new Map(),
       settings: [],
       bank: [],
+      fieldAnswers: [],
       form: null,
       fit: null,
       formSeenBefore: false,

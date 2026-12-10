@@ -84,8 +84,12 @@ export const answerDraft = pgTable(
     // An answer for one application only names its form field (`field-` and 16 hex) and carries
     // the question; every other kind names a catalog question and carries none (NS-374 item 10).
     check(
-      "answer_draft_this_application_shape",
-      sql`(${t.kind} = 'this_application') = (${t.question} is not null and ${t.canonicalId} ~ '^field-[0-9a-f]{16}$')`,
+      "answer_draft_this_application_question",
+      sql`(${t.kind} = 'this_application') = (${t.question} is not null)`,
+    ),
+    check(
+      "answer_draft_this_application_field_id",
+      sql`(${t.kind} = 'this_application') = (${t.canonicalId} ~ '^field-[0-9a-f]{16}$')`,
     ),
     check(
       "answer_draft_question_shape",
