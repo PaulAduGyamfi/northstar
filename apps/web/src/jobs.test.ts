@@ -4,6 +4,7 @@ import {
   addedRow,
   addedStateWords,
   CANT_PREPARE,
+  duplicateLine,
   fillProblem,
   fillResultWords,
   fitWords,
@@ -140,6 +141,7 @@ describe("jobRow", () => {
       queueId: null,
       application: null,
       sameCompany: null,
+      duplicate: null,
       notQueued: null,
     });
   });
@@ -448,6 +450,73 @@ describe("a job at a company Paul already applied to (NS-354)", () => {
       addedRow(mine).sameCompany,
       addedRow({ ...mine, state: "draft", title: null }).sameCompany,
     ]).toEqual([APPLIED_AT_COMPANY, null]);
+  });
+});
+
+describe("the same role as a job Paul already applied to (NS-409)", () => {
+  const twin = {
+    title: "Platform Engineer",
+    company: "Globex",
+    applicationId: "4f1c2b3a-0000-4000-8000-0000000000aa",
+  };
+  const ranked: JobView = {
+    rank: 1,
+    id: "4f1c2b3a-0000-4000-8000-000000000004",
+    application: null,
+    appliedAtCompany: true,
+    duplicateOf: twin,
+    title: "Platform Engineer",
+    company: "Globex Inc",
+    location: null,
+    remote: null,
+    ageHours: 2,
+    fit: { score: 88, band: "queue", reason: "ok", stretch: false },
+    url: null,
+  };
+
+  it("names the job applied to, links to its application and still offers to prepare this one", () => {
+    const row = jobRow(ranked);
+    expect([row.duplicate, row.sameCompany, row.queueId]).toEqual([
+      {
+        words:
+          "Looks like the same role as Platform Engineer at Globex, which you already applied to.",
+        link: "/pipeline/4f1c2b3a-0000-4000-8000-0000000000aa",
+      },
+      // The duplicate line says more, so the company line steps aside.
+      null,
+      ranked.id,
+    ]);
+  });
+
+  it("reads plainly when the other job has no title or company", () => {
+    expect(
+      duplicateLine({ application: null, duplicateOf: { ...twin, title: null, company: null } })
+        ?.words,
+    ).toBe("Looks like the same role as a job, which you already applied to.");
+  });
+
+  it("says nothing for a job with its own application, or from an older answer", () => {
+    expect([
+      jobRow({ ...ranked, application: { id: "a1", open: true } }).duplicate,
+      jobRow({ ...ranked, duplicateOf: undefined }).duplicate,
+    ]).toEqual([null, null]);
+  });
+
+  it("marks a ready job Paul added, never a draft", () => {
+    const mine = {
+      id: "4f1c2b3a-0000-4000-8000-000000000004",
+      state: "ready" as const,
+      application: null,
+      duplicateOf: twin,
+      title: "Platform Engineer",
+      company: "Globex Inc",
+      fit: null,
+      url: null,
+    };
+    expect([
+      addedRow(mine).duplicate?.link,
+      addedRow({ ...mine, state: "draft", title: null }).duplicate,
+    ]).toEqual(["/pipeline/4f1c2b3a-0000-4000-8000-0000000000aa", null]);
   });
 });
 

@@ -63,6 +63,7 @@ import {
   readDedupeCandidates,
   readDiagnostic,
   readDomainSuggestions,
+  readDuplicatesOfApplied,
   readEmploymentFacts,
   readFeatureSettings,
   readFeed,
@@ -1043,6 +1044,7 @@ try {
     added: async () => readJobsAddedByUser(db, await candidateId()),
     // Jobs at a company Paul already applied to (NS-354): the queue skips them; the page says so.
     appliedCompanies: async () => readJobsAtAppliedCompanies(db, await candidateId()),
+    duplicates: async () => readDuplicatesOfApplied(db, await candidateId()),
     // The queue's own `mayOpen`: `queueMayOpen` over the `termsFor` check the worker's starter
     // passes, so an account-wall site (Workday) and a prohibited site read alike here and there.
     cantPrepare: async (jobIds) =>

@@ -499,6 +499,9 @@ are CSS variables in `apps/web/app/globals.css`.
   first by `fillProblem` and worded by `fillResultWords`, then reloads to show where it stands.
   A job at a company Paul already applied to (NS-354, the API's `appliedAtCompany`) says
   `APPLIED_AT_COMPANY` and keeps "Prepare an application": his pick is the override.
+  A job that looks like the same role as one he already applied to (NS-409, the API's
+  `duplicateOf`) says so on Jobs and its own page (`duplicateLine`), naming that job as text and
+  linking to its application; the company line steps aside, and "Prepare an application" stays.
   Since NS-405 (slice 1) each job has its own page, `/jobs/<id>` (`src/job-page.ts`), from
   `GET /jobs/detail`. It shows the description as plain text lines only (never HTML: posting text
   is untrusted), the pay only as `payWords` states it (never a guess; `NO_PAY` when the posting

@@ -3688,6 +3688,16 @@ Exists now:
   nothing is tailored or sent to a model for it; once that application closes, the job can be
   queued again. A pass also queues only the freshest of several new jobs at one company
   (`readQueuePass`), and the pass's `QueueResult.sameCompany` counts every job held back.
+  Since NS-409 (#980) it also leaves out a job a stored duplicate suggestion (NS-129) pairs with a job
+  Paul already applied to (`readDuplicatesOfApplied`, `packages/db`, `duplicate-hold-read.ts`,
+  read-only: pairs he didn't mark "Not the same job", the other job's application not rejected
+  or withdrawn, `CLOSED_FOR_DUPLICATES`, the terminal statuses), and queues only the freshest of a pair in one pass
+  (`readDuplicatePairs`); `QueueResult.duplicate` counts both. The shingle rule needs no copy here:
+  `findDuplicate` merges such postings into one job at ingest. `GET /jobs` and `GET /jobs/detail`
+  answer `duplicateOf` (the applied job's title and company through `postingText`, and its
+  application), and Jobs and the job page say "Looks like the same role as … which you already
+  applied to." with a link to it (`duplicateLine`, `apps/web/src/jobs.ts`). "Prepare an
+  application" still queues it; nothing is merged.
   Since NS-380 it also leaves out a job no application package can be built for, so it never
   uses a day's slot and then stops for good: `preparableKind` (`packages/domain`, `preparable.ts`)
   names `greenhouse` (a Greenhouse source with a posting id) or `generic` (no source has an ATS and

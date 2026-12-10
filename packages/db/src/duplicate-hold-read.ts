@@ -1,0 +1,87 @@
+import type { ApplicationStatus, CandidateId } from "@northstar/domain";
+import { and, desc, eq, inArray, notExists, sql } from "drizzle-orm";
+import type { Db } from "./db.js";
+import { jobDuplicateDismissal, jobDuplicateSuggestion } from "./job-embedding-schema.js";
+import { application } from "./schema.js";
+
+// Duplicates do no repeated work (NS-409, #980, SRC-006): which of the candidate's jobs a stored
+// duplicate suggestion (NS-129) pairs with a job he already applied to. The queueing rule leaves
+// them out, and Jobs names the job applied to. Read-only, ids only, never a title or company.
+
+// An application that ended this way no longer stands for the role: rejected or withdrawn (Paul's
+// or a closed posting's), the state machine's terminal statuses (`isTerminal`), as NS-354's
+// company rule reads them. Anything else, from queued to an offer, does, ghosted included: a late
+// reply revives a ghosted application, so its duplicate would be repeated work.
+export const CLOSED_FOR_DUPLICATES = [
+  "rejected",
+  "withdrawn",
+] as const satisfies readonly ApplicationStatus[];
+
+// The job a duplicate stands for, and that job's application.
+export type AppliedTwin = { jobId: string; applicationId: string };
+
+// The candidate's stored duplicate pairs Paul didn't mark "Not the same job" (NS-284), as job ids.
+export async function readDuplicatePairs(
+  db: Pick<Db, "select">,
+  candidateId: CandidateId,
+): Promise<Array<[string, string]>> {
+  const rows = await db
+    .select({ a: jobDuplicateSuggestion.jobA, b: jobDuplicateSuggestion.jobB })
+    .from(jobDuplicateSuggestion)
+    .where(
+      and(
+        eq(jobDuplicateSuggestion.candidateId, candidateId),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(jobDuplicateDismissal)
+            .where(eq(jobDuplicateDismissal.suggestionId, jobDuplicateSuggestion.id)),
+        ),
+      ),
+    );
+  return rows.map((r) => [r.a, r.b]);
+}
+
+// For each of the candidate's jobs with no application of its own that a suggestion Paul didn't
+// dismiss pairs with a job whose application isn't closed: that job and its application. When a
+// job pairs with several, the newest application wins, so the answer never depends on row order.
+export async function readDuplicatesOfApplied(
+  db: Pick<Db, "select">,
+  candidateId: CandidateId,
+  // The pairs, when the caller read them already (the queue pass reads them once).
+  given?: ReadonlyArray<readonly [string, string]>,
+): Promise<Map<string, AppliedTwin>> {
+  const pairs = (given ?? (await readDuplicatePairs(db, candidateId))).map(([a, b]) => ({ a, b }));
+  const out = new Map<string, AppliedTwin>();
+  if (pairs.length === 0) return out;
+  const ids = [...new Set(pairs.flatMap((p) => [p.a, p.b]))];
+  // Every application on those jobs, newest first: one per job (application_one_per_job).
+  const apps = await db
+    .select({ id: application.id, jobId: application.jobId, status: application.status })
+    .from(application)
+    .where(and(eq(application.candidateId, candidateId), inArray(application.jobId, ids)))
+    .orderBy(desc(application.createdAt), desc(application.id));
+  const appOf = new Map<string, { id: string; status: string }>();
+  for (const a of apps) if (!appOf.has(a.jobId)) appOf.set(a.jobId, a);
+  const closed = new Set<string>(CLOSED_FOR_DUPLICATES);
+  const standing = (jobId: string) => {
+    const a = appOf.get(jobId);
+    return a !== undefined && !closed.has(a.status) ? a : null;
+  };
+  // Newest application first, so the first twin a job gets is the newest one it pairs with.
+  const order = new Map(apps.map((a, i) => [a.jobId, i]));
+  const rank = (jobId: string) => order.get(jobId) ?? Number.MAX_SAFE_INTEGER;
+  const candidates = pairs
+    .flatMap(({ a, b }) => [
+      { job: a, twin: b },
+      { job: b, twin: a },
+    ])
+    .sort((x, y) => rank(x.twin) - rank(y.twin));
+  for (const { job, twin } of candidates) {
+    // A job with its own application is done already; one with a twin stays with the first.
+    if (appOf.has(job) || out.has(job)) continue;
+    const app = standing(twin);
+    if (app !== null) out.set(job, { jobId: twin, applicationId: app.id });
+  }
+  return out;
+}

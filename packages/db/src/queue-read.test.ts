@@ -1,9 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { ApplicationId, CandidateId } from "@northstar/domain";
+import { ApplicationId, type ApplicationStatus, CandidateId } from "@northstar/domain";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
+import { readDuplicatePairs, readDuplicatesOfApplied } from "./duplicate-hold-read.js";
 import { searchPreference } from "./fit-schema.js";
 import { PREFERENCE_DEFAULTS, saveFitScore, savePreferences } from "./fit-write.js";
+import { jobDuplicateSuggestion } from "./job-embedding-schema.js";
+import { dismissDuplicateSuggestion, recordDuplicateSuggestion } from "./job-embedding-write.js";
 import { recordPostingCheck } from "./liveness-write.js";
 import { createApplication } from "./origin-write.js";
 import { profileSource } from "./profile-schema.js";
@@ -323,6 +327,7 @@ describe("only jobs Northstar can prepare (NS-380)", () => {
       sameCompany: 0,
       cantPrepare: 1,
       tooOld: 0,
+      duplicate: 0,
     });
   });
 
@@ -359,6 +364,7 @@ describe("only jobs Northstar can prepare (NS-380)", () => {
       sameCompany: 0,
       cantPrepare: 1,
       tooOld: 0,
+      duplicate: 0,
     });
   });
 
@@ -373,6 +379,7 @@ describe("only jobs Northstar can prepare (NS-380)", () => {
       sameCompany: 0,
       cantPrepare: 1,
       tooOld: 0,
+      duplicate: 0,
     });
   });
 
@@ -390,6 +397,7 @@ describe("only jobs Northstar can prepare (NS-380)", () => {
       sameCompany: 0,
       cantPrepare: 0,
       tooOld: 0,
+      duplicate: 0,
     });
   });
 
@@ -423,6 +431,7 @@ describe("a maximum age for the queue (#794 item 31)", () => {
       sameCompany: 0,
       cantPrepare: 0,
       tooOld: 1,
+      duplicate: 0,
     });
   });
 
@@ -435,5 +444,193 @@ describe("a maximum age for the queue (#794 item 31)", () => {
   it("refuses a limit that isn't a whole number of at least 1", async () => {
     await expect(readQueuePass(db, candidateId, { maxAgeDays: 0 })).rejects.toThrow(RangeError);
     await expect(readQueuePass(db, candidateId, { maxAgeDays: 1.5 })).rejects.toThrow(RangeError);
+  });
+});
+
+describe("duplicates of a job Paul already applied to (NS-409)", () => {
+  // A second company, so the NS-354 company rule never hides what this rule does.
+  async function otherCompany(): Promise<string> {
+    const [co] = await db
+      .insert(company)
+      .values({ candidateId, name: "Example Corp Inc" })
+      .returning();
+    if (!co) throw new Error("no company");
+    return co.id;
+  }
+
+  async function applyTo(jobId: string): Promise<string> {
+    const r = await createApplication(db, {
+      candidateId,
+      jobId,
+      status: "queued",
+      startedBy: "outside",
+      idempotencyKey: randomUUID(),
+    });
+    if (!r.ok) throw new Error("no application");
+    return r.value.applicationId;
+  }
+
+  async function suggest(a: string, b: string): Promise<string> {
+    await recordDuplicateSuggestion(db, { candidateId, jobIds: [a, b], similarity: 0.93 });
+    const [row] = await db
+      .select({ id: jobDuplicateSuggestion.id })
+      .from(jobDuplicateSuggestion)
+      .where(eq(jobDuplicateSuggestion.candidateId, candidateId));
+    if (!row) throw new Error("no suggestion");
+    return row.id;
+  }
+
+  it("leaves out a queue-band job suggested as the same role as one applied to, and counts it", async () => {
+    const appliedTo = await newJob();
+    const copy = await newJob({ companyId: await otherCompany() });
+    await score(copy, "queue");
+    const applicationId = await applyTo(appliedTo);
+    await suggest(appliedTo, copy);
+    const pass = await readQueuePass(db, candidateId);
+    expect([pass.jobIds, pass.duplicate, pass.sameCompany]).toEqual([[], 1, 0]);
+    expect([...(await readDuplicatesOfApplied(db, candidateId))]).toEqual([
+      [copy, { jobId: appliedTo, applicationId }],
+    ]);
+  });
+
+  it("queues it again once Paul says the pair isn't the same job", async () => {
+    const appliedTo = await newJob();
+    const copy = await newJob({ companyId: await otherCompany() });
+    await score(copy, "queue");
+    await applyTo(appliedTo);
+    const suggestionId = await suggest(appliedTo, copy);
+    const dismissed = await dismissDuplicateSuggestion(db, { candidateId, suggestionId });
+    expect([dismissed.ok, (await readQueuePass(db, candidateId)).jobIds]).toEqual([true, [copy]]);
+  });
+
+  it("queues it again once the other application is closed", async () => {
+    const appliedTo = await newJob();
+    const copy = await newJob({ companyId: await otherCompany() });
+    await score(copy, "queue");
+    const applicationId = await applyTo(appliedTo);
+    await suggest(appliedTo, copy);
+    const moved = await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from: "queued",
+      to: "withdrawn",
+      actor: "user",
+      reason: "Withdrawn",
+      inputsSummary: "",
+      links: [],
+      idempotencyKey: randomUUID(),
+    });
+    expect([moved.ok, (await readQueuePass(db, candidateId)).jobIds]).toEqual([true, [copy]]);
+  });
+
+  it("queues only the freshest of a pair when neither was applied to yet", async () => {
+    const older = await newJob({ hoursAgo: 5 });
+    const newer = await newJob({ hoursAgo: 1, companyId: await otherCompany() });
+    await score(older, "queue");
+    await score(newer, "queue");
+    await suggest(older, newer);
+    const pass = await readQueuePass(db, candidateId);
+    expect([
+      pass.jobIds,
+      pass.duplicate,
+      (await readDuplicatesOfApplied(db, candidateId)).size,
+    ]).toEqual([[newer], 1, 0]);
+  });
+
+  it("never reads another candidate's suggestion", async () => {
+    const appliedTo = await newJob();
+    const copy = await newJob({ companyId: await otherCompany() });
+    await score(copy, "queue");
+    await applyTo(appliedTo);
+    await suggest(appliedTo, copy);
+    const other = await newCandidate();
+    expect([
+      await readDuplicatePairs(db, other.candidateId),
+      (await readDuplicatesOfApplied(db, other.candidateId)).size,
+    ]).toEqual([[], 0]);
+  });
+
+  // Moves an application from queued to `to` through the state machine's own steps.
+  async function move(applicationId: string, path: readonly ApplicationStatus[]): Promise<void> {
+    for (let i = 1; i < path.length; i += 1) {
+      const moved = await transitionApplication(db, {
+        candidateId,
+        applicationId: ApplicationId.parse(applicationId),
+        from: path[i - 1] as ApplicationStatus,
+        to: path[i] as ApplicationStatus,
+        actor: "system",
+        reason: "Moved",
+        inputsSummary: "",
+        links: [],
+        idempotencyKey: randomUUID(),
+        ...(path[i] === "submitted" ? { submittedVia: "approved" as const } : {}),
+      });
+      if (!moved.ok) throw new Error(`no move to ${path[i]}`);
+    }
+  }
+
+  it("names the newest application when a job pairs with several, whatever order the pairs were stored in", async () => {
+    const copy = await newJob({ companyId: await otherCompany() });
+    const first = await newJob();
+    const second = await newJob();
+    await applyTo(first);
+    const newer = await applyTo(second);
+    // The older application's pair is stored first, so reading in stored order would name it.
+    await suggest(first, copy);
+    await suggest(second, copy);
+    expect((await readDuplicatesOfApplied(db, candidateId)).get(copy)).toEqual({
+      jobId: second,
+      applicationId: newer,
+    });
+  });
+
+  it("names the older application when the newer one was withdrawn", async () => {
+    const copy = await newJob({ companyId: await otherCompany() });
+    const first = await newJob();
+    const second = await newJob();
+    const older = await applyTo(first);
+    const newer = await applyTo(second);
+    await suggest(first, copy);
+    await suggest(second, copy);
+    await move(newer, ["queued", "withdrawn"]);
+    expect((await readDuplicatesOfApplied(db, candidateId)).get(copy)).toEqual({
+      jobId: first,
+      applicationId: older,
+    });
+  });
+
+  it("still holds a duplicate while the other application is ghosted, since a late reply revives it", async () => {
+    const appliedTo = await newJob();
+    const copy = await newJob({ companyId: await otherCompany() });
+    await score(copy, "queue");
+    const applicationId = await applyTo(appliedTo);
+    await suggest(appliedTo, copy);
+    await move(applicationId, [
+      "queued",
+      "package_ready",
+      "awaiting_approval",
+      "submitting",
+      "submitted",
+      "ghosted",
+    ]);
+    const pass = await readQueuePass(db, candidateId);
+    expect([pass.jobIds, pass.duplicate]).toEqual([[], 1]);
+  });
+
+  it("queues it again once the other application is rejected", async () => {
+    const appliedTo = await newJob();
+    const copy = await newJob({ companyId: await otherCompany() });
+    await score(copy, "queue");
+    const applicationId = await applyTo(appliedTo);
+    await suggest(appliedTo, copy);
+    await move(applicationId, [
+      "queued",
+      "package_ready",
+      "awaiting_approval",
+      "submitting",
+      "submitted",
+      "rejected",
+    ]);
+    expect((await readQueuePass(db, candidateId)).jobIds).toEqual([copy]);
   });
 });
