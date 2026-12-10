@@ -89,7 +89,13 @@ import {
   submitApplication,
   sweepStaleClaims,
 } from "@northstar/gateways";
-import { CalendarAccess, createStoredCatcher, GmailAccess } from "@northstar/inbox";
+import {
+  CalendarAccess,
+  type CandidatePick,
+  createStoredCatcher,
+  GmailAccess,
+  modelPick,
+} from "@northstar/inbox";
 import {
   type CallGuard,
   createAnthropicClient,
@@ -332,7 +338,12 @@ export function workerActivities(
   const chromium = config.chromiumPath;
   if (chromium === null) return { pipeline, applyBrowser: null };
   const leftRunning = leftRunningLetter(db, processRun);
-  const accountSteps = accountStepsPorts(db, config.googleReads ?? null, google.access);
+  const accountSteps = accountStepsPorts(
+    db,
+    config.googleReads ?? null,
+    google.access,
+    verificationPickFor(db, config.draftingLlm),
+  );
 
   // The gateway with its ports, bound per call (browserPorts).
   // The gateway reports its browser steps through onStep, which the activity turns into
@@ -448,6 +459,9 @@ export function accountStepsPorts(
   db: Db,
   reads: GoogleReads | null,
   access: VerificationPortDeps["access"],
+  // The model's pick for an email with several codes or links (NS-194): bound only with a Claude
+  // key; without it such an email is a handoff, as before.
+  pick?: VerificationPortDeps["pick"],
   clock: Pick<VerificationPortDeps, "now" | "sleep"> = {
     now: () => new Date(),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -472,6 +486,7 @@ export function accountStepsPorts(
     }),
     fetch,
     random: Math.random,
+    ...(pick ? { pick } : {}),
     ...clock,
   });
   return dbAccountSteps(db, {
@@ -750,6 +765,49 @@ async function spanned<T>(name: string, body: (span: Span) => Promise<T>): Promi
       span.end();
     }
   });
+}
+
+// The verification wait's pick for an email with several codes or links (NS-194, VER-003): the
+// `verification-extract` route turned on, through one Claude gateway per candidate behind the
+// stored `agent:verification-extract` switch, the `anthropic` breaker and the spend cap. The model
+// answers an index only; the catcher keeps the code or link in its secret, checks a chosen link
+// with `checkLink`, and turns a refusal, a held-back call or a transport error into the same
+// handoff as before. On by default: the switch on Status turns it off.
+// The pick the account steps get (NS-194): only with a Claude key; without one an email with
+// several codes or links goes to Paul, as before.
+export function verificationPickFor(
+  db: Db,
+  drafting: DraftingLlm | null | undefined,
+  client?: MessagesClient,
+): VerificationPortDeps["pick"] {
+  return drafting ? verificationPickPort(db, drafting, client) : undefined;
+}
+
+export function verificationPickPort(
+  db: Db,
+  llm: DraftingLlm,
+  client: MessagesClient = createAnthropicClient(llm.llm),
+): NonNullable<VerificationPortDeps["pick"]> {
+  const picks = new Map<CandidateId, CandidatePick>();
+  return (candidateId) => {
+    const known = picks.get(candidateId);
+    if (known) return known;
+    const gateway = createLlmGateway({
+      client,
+      now: () => performance.now(),
+      guard: {
+        isOn: (subsystem) => isSubsystemOn(db, candidateId, subsystem),
+        acquire: (dependency) => acquireCall(db, { candidateId, dependency }),
+        report: async (dependency, outcome, probeToken) => {
+          await recordCallOutcome(db, { candidateId, dependency, outcome, probeToken });
+        },
+      },
+      budget: { caps: llm.budget, meter: dbSpendMeter(db, () => candidateId) },
+    });
+    const pick = modelPick({ gateway, enabled: true });
+    picks.set(candidateId, pick);
+    return pick;
+  };
 }
 
 // The tailor step's rewording (NS-187, TLR-001): tailorWithModel turned on, through one Claude

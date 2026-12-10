@@ -397,7 +397,9 @@ Exists now:
     narrative question, shown in full with its question, filled as a later page's mapper fills a
     field with no length limit (`adaptAnswer`: the long version, `{company}` only with a plain short
     name), and the Gate takes it only when it is exactly that text (a later field too short for it
-    takes nothing).
+    takes nothing). Since its follow-up a tick names each value by its id and the SHA-256 of the
+    text the page showed (`textSha256`, `apps/api/src/approval-ports.ts`), so a value whose text
+    changed in between (a newer banked version, a changed setting) refuses the tick by its place.
     `apply.submit` carries `northstar.apply.pages`.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
@@ -2842,6 +2844,15 @@ Exists now:
     a wait fails, or its end passes with no wait; at most `MAX_HELD_TOKENS` (8) are held;
     a `verification.wait` span carries the window id, outcome and reason only.
   Since NS-322 slice 3d-2b the account steps bind it (`accountStepsPorts`).
+  Since NS-194 (#164, VER-003) an email with several codes or links is put to the
+  `verification-extract` route before it goes to Paul: the port's optional `pick` gives each
+  candidate its own `modelPick` (`verificationPickPort`, `wiring.ts`), through one Claude gateway
+  per candidate behind `agent:verification-extract`, the `anthropic` breaker and the spend cap
+  (priority `fresh`), bound only with a Claude key (`config.draftingLlm`). On by default with no
+  setting or migration: Status always offers its switch (`FIXED`, `apps/web/src/system.ts`). The model answers an index only; the
+  catcher keeps the code or link, a picked link still passes `checkLink`, and a refusal, held-back
+  call or error is the same `ambiguous_content` handoff as before. Nothing about the code is
+  stored or logged (only the route and its cost reach `llm_spend`).
 - Feature settings in the app (NS-319, ADR-0035, Proposed), slice 1: Paul's non-secret on/off
   settings and their numbers are stored in the database and win over the settings file's values,
   which stay the starting settings; secrets stay in the environment. The catalog is

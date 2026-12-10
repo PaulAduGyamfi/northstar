@@ -295,7 +295,8 @@ are CSS variables in `apps/web/app/globals.css`.
   sensitive questions as checkboxes (`LaterTicks`, `app/approvals/later-ticks.tsx`, from
   `GET /approvals/generic-package/tickable`, shown only when the list isn't empty; since slice 3c
   a banked answer's whole text too, as text only): "Add the
-  ticked answers" sends ids only through `POST /approvals/tick-later`, worded by
+  ticked answers" sends only each value's id and the SHA-256 of the text shown (never the text)
+  through `POST /approvals/tick-later`, worded by
   `tickResultWords`, and the edited request waits for his OK again, as after any edit. It has no Edit, and it is approved only on its own card
   (`approve_alone_site`). The card itself names the site and any account step without a click
   (`siteLines`, from `GET /approvals`' `site`), the host whole, never cut, and wrapped on a phone

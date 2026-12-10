@@ -112,6 +112,7 @@ describe("later-page ticks (NS-162 slice 3)", () => {
     id: "setting:needs_sponsorship:",
     question: "Will you now or in the future require visa sponsorship?",
     value: "No",
+    sha: "1ea442a134b2a184bd5d40104401f2a37fbc09ccf3f4bc9da161c6099be3691d",
   };
 
   it("words a tickable answer as the question, then Paul's own answer", () => {
@@ -120,15 +121,19 @@ describe("later-page ticks (NS-162 slice 3)", () => {
     );
   });
 
-  it("sends the ticked ids only, never a value", () => {
-    expect(JSON.parse(tickBody("r-1", [ITEM.id]))).toEqual({ requestId: "r-1", ids: [ITEM.id] });
+  it("sends each ticked value's id and the SHA-256 of the text shown, never the text", () => {
+    expect(JSON.parse(tickBody("r-1", [ITEM]))).toEqual({
+      requestId: "r-1",
+      ticks: [{ id: ITEM.id, sha: ITEM.sha }],
+    });
   });
 
-  it("reads the API's list and refuses one without ids", () => {
+  it("reads the API's list and refuses one without an id or a proper SHA-256", () => {
     expect([
       TickableBody.safeParse({ tickable: [ITEM] }).success,
       TickableBody.safeParse({ tickable: [{ ...ITEM, id: "" }] }).success,
-    ]).toEqual([true, false]);
+      TickableBody.safeParse({ tickable: [{ ...ITEM, sha: "x" }] }).success,
+    ]).toEqual([true, false, false]);
   });
 
   it("asks for one to twenty ticks before sending", () => {
