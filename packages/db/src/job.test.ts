@@ -1,5 +1,5 @@
 import { CandidateId } from "@northstar/domain";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
 import {
@@ -344,6 +344,21 @@ describe("reads", () => {
     ]);
     expect(read.find((j) => j.jobId === second)?.sources.map((s) => s.url)).toEqual([other.url]);
   });
+
+  it("readDedupeCandidates reads past 65,535 jobs, Postgres's limit on one query's parameters", async () => {
+    // Drafts with one source each, made in the database: no per-job round trip.
+    await db.execute(sql`
+      with made as (
+        insert into job (candidate_id, url, status)
+        select ${candidateId}, 'https://jobs.example.com/' || n, 'draft'
+        from generate_series(1, 65600) as n
+        returning id, url
+      )
+      insert into job_source (candidate_id, job_id, url, method)
+      select ${candidateId}, id, url, 'text' from made`);
+    const read = await readDedupeCandidates(db, candidateId);
+    expect([read.length, read.every((j) => j.sources.length === 1)]).toEqual([65600, true]);
+  }, 60_000);
 
   it("readDedupeCandidates leaves out the description of a job first seen over 90 days ago", async () => {
     const { jobId } = await saveIngestedJob(db, { candidateId, fields, source, mergeInto: null });

@@ -47,8 +47,12 @@ is announced as fresh, and that the list of boards Northstar found itself only g
 ## Failure modes
 A content duplicate of a job first seen over 90 days ago is saved as a new job (its ATS id and
 link still match). That is the intended trade: an old, likely filled posting is not worth reading
-every description for. A candidates read that fails fails the pass before any board is read, as a
-lease failure does; the boards stay due.
+every description for. The same holds for a job pasted in the app or a draft completed by the
+model: neither is content-merged into a job first seen over 90 days ago. A candidates read that
+fails fails the board being read (recorded as failed, counting toward its backoff), and the next
+board tries the read again. A job saved by another process during a pass (a capture, `jobs add`)
+isn't in the pass's copy: its link and ATS id are still caught when the save re-checks
+`job_source` in its transaction, and only a content merge with it is missed.
 
 ## Observability
 No new events. The pass span keeps its counts.

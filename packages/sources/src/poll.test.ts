@@ -194,6 +194,8 @@ describe("pollDue", () => {
       watch({}),
       watch({ id: "w-globex-again" }),
     ]);
+    // A store whose read never shows this pass's saves: only the pass's own memory can dedupe.
+    w.deps.store.candidates = async () => [];
     const summary = await pollDue(w.deps, T0);
     expect(summary.added).toBe(2);
     expect(w.jobs).toHaveLength(2);
