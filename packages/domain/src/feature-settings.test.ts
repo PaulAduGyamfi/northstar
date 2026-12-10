@@ -19,13 +19,13 @@ describe("feature settings (NS-319)", () => {
     for (const key of LIVE_FEATURES) expect(isFeatureKey(key)).toBe(true);
   });
 
-  // Narrowed for NS-382 by Paul's decision on #803 (2026-12-10): "Must be on we want the system
-  // working fully". Only finding new companies through the public web index starts on.
-  it("defaults every switch but discovery_seed to off", () => {
-    for (const key of FEATURE_KEYS) {
-      const spec = FEATURE_SPECS[key];
-      if (spec.kind === "switch" && key !== "discovery_seed") expect(spec.default).toBe(false);
-    }
+  // Replaced for NS-398 by Paul's decision on #842 (2026-12-10): "Turn them all on by default"
+  // (and on #803: "Must be on we want the system working fully"). The Approval Gate, the kill
+  // switches and the spend caps still hold: a setting on never sends anything Paul didn't approve.
+  it("defaults every switch to on", () => {
+    const switches = FEATURE_KEYS.filter((key) => FEATURE_SPECS[key].kind === "switch");
+    expect(switches.filter((key) => FEATURE_SPECS[key].default !== true)).toEqual([]);
+    expect(switches.length).toBe(9);
   });
 
   it("defaults discovery_seed to on, as Paul chose on #794 and #803", () => {
@@ -62,7 +62,13 @@ describe("feature settings (NS-319)", () => {
   it("lets a stored value win over the environment, and the environment over the default", () => {
     expect(effectiveFeature("job_pipeline", "on", "off")).toEqual({ value: true, source: "you" });
     expect(effectiveFeature("job_pipeline", null, "on")).toEqual({ value: true, source: "start" });
+    // Nothing set anywhere: the catalog's default, on since NS-398.
     expect(effectiveFeature("job_pipeline", undefined, "")).toEqual({
+      value: true,
+      source: "start",
+    });
+    // The settings file's "off" still turns a switch off.
+    expect(effectiveFeature("job_pipeline", null, "off")).toEqual({
       value: false,
       source: "start",
     });

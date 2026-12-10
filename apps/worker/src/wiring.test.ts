@@ -526,8 +526,9 @@ describe("whether the general filler's browser can run (NS-316 slice 8b)", () =>
       await ready({ apply_browser: "on" }, "/opt/chromium/chrome"),
       await ready({ apply_browser: "on" }, null),
       await ready({ apply_browser: "off" }, "/opt/chromium/chrome"),
+      // NS-398: sending is on by default, so a named browser is enough.
       await ready({}, "/opt/chromium/chrome"),
-    ]).toEqual([true, false, false, false]);
+    ]).toEqual([true, false, false, true]);
   });
 
   it("follows Paul's setting in the app over the settings file", async () => {
@@ -567,9 +568,15 @@ describe("embedForPass (NS-355)", () => {
   const run = (env: { job_embeddings?: string; duplicate_threshold?: string } = {}) =>
     embedForPass(testDb, candidate, env, KEY, clientFor as never);
 
-  it("is off, and sends nothing, until Paul turns embeddings on", async () => {
+  // NS-398: on by default, but with no threshold chosen it can't run, and sends nothing.
+  it("is blocked, and sends nothing, with nothing set", async () => {
     sent.length = 0;
-    expect([await run(), sent]).toEqual([{ kind: "off" }, []]);
+    expect([await run(), sent]).toEqual([{ kind: "blocked" }, []]);
+  });
+
+  it("is off, and sends nothing, when the settings file turns embeddings off", async () => {
+    sent.length = 0;
+    expect([await run({ job_embeddings: "off" }), sent]).toEqual([{ kind: "off" }, []]);
   });
 
   it("is blocked, and sends nothing, while on with no threshold chosen", async () => {

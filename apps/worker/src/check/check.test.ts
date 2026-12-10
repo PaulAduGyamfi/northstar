@@ -73,6 +73,13 @@ const FINISHED_ENV = {
   ...vapidEnv(),
   WORKER_CHROMIUM_PATH: "/opt/chromium/chrome",
 };
+// The settings file turning the three switches off (each starts on since NS-398).
+const SWITCHES_OFF = {
+  WORKER_BOARD_POLL: "off",
+  WORKER_JOB_PIPELINE: "off",
+  WORKER_APPLY_BROWSER: "off",
+};
+
 const FINISHED_DB: DatabaseFacts = {
   ...READY_DB,
   features: { board_poll: "on", job_pipeline: "on", apply_browser: "on" },
@@ -253,7 +260,8 @@ describe("the setup check's report (NS-295)", () => {
             google: "not_connected",
           },
         }),
-        env: FINISHED_ENV,
+        // NS-398: the switches start on, so the file turns these three off to keep them to do.
+        env: { ...FINISHED_ENV, ...SWITCHES_OFF },
       }),
     );
     expect([
@@ -285,7 +293,9 @@ describe("the setup check's report (NS-295)", () => {
   });
 
   it("shows each worker setting on or off with how to change it", async () => {
-    const r = await report(ports({ env: { ...GOOD_ENV, WORKER_BOARD_POLL: "on" } }));
+    const r = await report(
+      ports({ env: { ...GOOD_ENV, WORKER_BOARD_POLL: "on", WORKER_JOB_PIPELINE: "off" } }),
+    );
     expect([
       r.text.includes(
         "Checking your job boards for new jobs: on (WORKER_BOARD_POLL=on in .env.app).",
@@ -431,7 +441,7 @@ describe("the setup check's report, after review (NS-295)", () => {
   });
 
   it("points to the app to turn on sending, and names where Chromium must be set (NS-319 slice 2)", async () => {
-    const r = await report(ports());
+    const r = await report(ports({ env: { ...GOOD_ENV, WORKER_APPLY_BROWSER: "off" } }));
     expect([
       r.text.includes(
         "Filling in and sending approved applications is off, so nothing you approve goes out.",
@@ -810,5 +820,19 @@ describe("the setup check's strict items (NS-378)", () => {
     const r = await report(finished());
     const keys = [FINISHED_ENV.PUSH_VAPID_PUBLIC_KEY, FINISHED_ENV.PUSH_VAPID_PRIVATE_KEY];
     expect(keys.some((key) => r.text.includes(key))).toBe(false);
+  });
+});
+
+// NS-398: a switch neither the app nor the settings file names is on from the start.
+describe("the setup check's report, with every switch on from the start (NS-398)", () => {
+  it("says each switch is on from the start when nothing names it", async () => {
+    const r = await report(
+      ports({ env: { ...GOOD_ENV, WORKER_CHROMIUM_PATH: "/opt/chromium/chrome" } }),
+    );
+    expect([
+      r.text.includes("Checking your job boards for new jobs: on (on from the start)."),
+      r.text.includes("Preparing applications for your approval: on (on from the start)."),
+      r.text.includes("Drafting answers to new application questions: on (on from the start)."),
+    ]).toEqual([true, true, true]);
   });
 });
