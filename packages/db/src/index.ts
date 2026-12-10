@@ -891,6 +891,13 @@ export {
   saveApprovedStory,
   startInterview,
 } from "./story-write.js";
+export {
+  REDRIVE_LIMIT,
+  type RedriveRound,
+  readRedriveRounds,
+  recordRedrive,
+  SUBMISSION_REDRIVEN,
+} from "./submission-redrive.js";
 export * as submissionRunStartSchema from "./submission-run-start-schema.js";
 // Rounds whose submission run the starter started, and approved ones it never reached (NS-286).
 export {
