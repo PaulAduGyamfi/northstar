@@ -127,6 +127,9 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
   }
 }
 
+// The most tickable values the API offers at once (the web page reads at most this many).
+export const MAX_TICKABLE = 50;
+
 // The tickable list as the API answers it: null with no generic package, nothing once the
 // request no longer waits (a tick is an edit, and only a waiting request can be edited), else each
 // value's id, question and Paul's own value.
@@ -135,11 +138,15 @@ export function tickableAnswer(
 ): { id: string; question: string; value: string }[] | null {
   if (context === null) return null;
   if (!context.pending) return [];
-  return tickableOf(context).map((t) => ({
-    id: valueKeyId(t.value.key),
-    question: t.question,
-    value: t.value.value,
-  }));
+  // At most MAX_TICKABLE, the page's own limit: a longer list would fail the page's check and
+  // show nothing at all. Settings come first, so a long bank never hides one.
+  return tickableOf(context)
+    .slice(0, MAX_TICKABLE)
+    .map((t) => ({
+      id: valueKeyId(t.value.key),
+      question: t.question,
+      value: t.value.value,
+    }));
 }
 
 // What may be ticked on a stored generic package now, from Paul's settings read now.

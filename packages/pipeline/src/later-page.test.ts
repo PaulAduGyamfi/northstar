@@ -360,6 +360,27 @@ describe("tickableLaterAnswers (NS-162 slice 3c)", () => {
     ]);
   });
 
+  it("lets a later page fill exactly the ticked long text, and leaves a box too short for it missing", () => {
+    const [why] = tickableLaterAnswers(bank, "Example Corp", [], []).filter(
+      (t) => t.value.key.source === "answer" && t.value.key.code === "why-this-company",
+    );
+    if (why === undefined) throw new Error("no why-this-company answer offered");
+    const label = "Why do you want to work at Example Corp?";
+    const withBank = { ...ctx, bank };
+    const roomy = page(field({ locator: "why", kind: "textarea", label }));
+    const short = page(field({ locator: "why", kind: "textarea", label, maxLength: 40 }));
+    expect([
+      mapLaterPage(roomy, [why.value], NONE, withBank),
+      mapLaterPage(short, [why.value], NONE, withBank),
+    ]).toEqual([
+      {
+        fields: [{ locator: "why", key: why.value.key, optionIndex: null, value: why.value.value }],
+        missing: [],
+      },
+      { fields: [], missing: ["why"] },
+    ]);
+  });
+
   it("leaves out an answer page 1 used or the list holds, and one it can't fill for the company", () => {
     const used = {
       locator: "about",
