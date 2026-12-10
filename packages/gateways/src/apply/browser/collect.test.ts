@@ -109,6 +109,43 @@ describe("challenge signals from the page", () => {
     ]).toEqual([true, true, true, true]);
   });
 
+  // #794 item 6: SmartRecruiters' one-click flow answered with DataDome's block page
+  // (`specs/NS-142/recorded-3.md`): no form, a full-page frame from captcha-delivery.com.
+  it("reads DataDome's challenge frame as a captcha, so a card opens", () => {
+    const blocked = doc([], {
+      title: "jobs.smartrecruiters.com",
+      others: [
+        el("iframe", {
+          src: "https://geo.captcha-delivery.com/captcha/?initialCid=test&hash=test&cid=test",
+          title: "DataDome CAPTCHA",
+          width: "100%",
+          height: "100%",
+        }),
+      ],
+    });
+    expect(challengeOf(signals(blocked))).toBe("captcha");
+  });
+
+  it("reads a protocol-relative challenge frame on the bare host too", () => {
+    const frame = el("iframe", { src: "//captcha-delivery.com/interstitial/?cid=test" });
+    expect(signals(doc([], { others: [frame] })).visibleCaptcha).toBe(true);
+  });
+
+  it("never reads DataDome's script alone as a challenge: ordinary protected pages load it", () => {
+    const script = el("script", { src: "https://ct.captcha-delivery.com/c.js" });
+    expect(signals(doc([], { others: [script] })).visibleCaptcha).toBe(false);
+  });
+
+  it("never reads a lookalike or unreadable frame address as DataDome's", () => {
+    const frame = (src: string) => doc([], { others: [el("iframe", { src })] });
+    expect([
+      signals(frame("https://captcha-delivery.com.example.com/captcha/")).visibleCaptcha,
+      signals(frame("https://notcaptcha-delivery.com/captcha/")).visibleCaptcha,
+      signals(frame("https://example.com/?next=captcha-delivery.com")).visibleCaptcha,
+      signals(frame("http://[bad")).visibleCaptcha,
+    ]).toEqual([false, false, false, false]);
+  });
+
   it("finds one-time code fields by autocomplete or name, not by a word that only contains otp", () => {
     expect([
       signals(doc([[el("input", { name: "code", autocomplete: "one-time-code" })]])).oneTimeCode,
