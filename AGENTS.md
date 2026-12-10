@@ -275,7 +275,9 @@ Exists now:
       "Will your spouse require visa sponsorship?" gets nothing;
     - a choice takes the one option equal to the value (NFKC, spacing and case aside, and as the
       Gate compares them; never containment; a disguised or negated option other than "No"
-      never);
+      never); since NS-399 (ADR-0047, amending ADR-0034 item 4) a factual Yes or No that equals no
+      option takes the one option `yesNoOption` picks, and the Gate's `resolves` accepts only that
+      pick at that index (a later-page value stays equal-only);
     - a setting whose rendered answer the Gate wouldn't accept ("onsite" as "On-site") is left
       out;
     - a value over `maxLength` stops, never cut.
@@ -2762,7 +2764,7 @@ Exists now:
   two such choices (a full-width twin counts), a disguised one, or one whose words after the mark
   are negated or qualify it (`but`, `unless`, `pending`, `sponsorship`, a second Yes or No…)
   refuse; never a banked answer).
-  It still counts as `new`. The general filler's choices stay equal-only (ADR-0034 item 4).
+  It still counts as `new`. Since NS-399 (ADR-0047) the general filler uses the same rule.
   The negation check runs on the normalized label (curly quotes, NFKC):
   since NS-244 one `isNegatedQuestion` (in `packages/domain` since NS-249, re-exported by `packages/profile`) serves the matcher, `confirmQuestion`
   and assembly.

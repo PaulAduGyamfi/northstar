@@ -145,12 +145,47 @@ describe("codePicks with checkFieldMap", () => {
   });
 
   it("never picks an option that only contains the answer", () => {
+    // Paul's choice on #836 (ADR-0047): "Yes, I am authorized" now starts with the answer, so
+    // this case uses an option that only contains it.
+    const p = page(
+      field({
+        locator: "auth",
+        kind: "radio_group",
+        label: AUTH_LABEL,
+        options: ["I said yes, I am authorized", "No"],
+      }),
+    );
+    expect(checkFieldMap(p, codePicks(p, ctx()), ctx()).unmapped).toEqual([
+      { locator: "auth", required: true, reason: "no_option" },
+    ]);
+  });
+
+  it("picks the one option that starts with a Yes setting's answer, by its index (ADR-0047)", () => {
     const p = page(
       field({
         locator: "auth",
         kind: "radio_group",
         label: AUTH_LABEL,
         options: ["Yes, I am authorized", "No"],
+      }),
+    );
+    expect(checkFieldMap(p, codePicks(p, ctx()), ctx()).fields).toEqual([
+      {
+        locator: "auth",
+        key: { source: "setting", field: "work_authorization", qualifier: "United States" },
+        optionIndex: 0,
+        value: "Yes, I am authorized",
+      },
+    ]);
+  });
+
+  it("never picks an option whose clause after Yes qualifies it (ADR-0047)", () => {
+    const p = page(
+      field({
+        locator: "auth",
+        kind: "radio_group",
+        label: AUTH_LABEL,
+        options: ["Yes, but I will require sponsorship", "No"],
       }),
     );
     expect(checkFieldMap(p, codePicks(p, ctx()), ctx()).unmapped).toEqual([

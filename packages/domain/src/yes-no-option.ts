@@ -2,9 +2,10 @@ import { isNegatedQuestion } from "./question-match.js";
 import { isDisguisedLabel } from "./question-reuse.js";
 
 // A Yes/No answer against a choice whose label starts with that word (NS-388, #794 item 12):
-// "Yes, I am authorized to work in the US" takes a "Yes" setting. Only the deterministic producer
-// (assemblePackage) uses it: the general filler's choices stay equal-only (ADR-0034 item 4; Paul decides
-// on #836). The value still counts as `new`, so Paul reads it before it goes out.
+// "Yes, I am authorized to work in the US" takes a "Yes" setting. The deterministic producer
+// (assemblePackage), the general filler's map (optionFor's caller) and the Gate's check of a
+// general package (resolves) share this one rule (ADR-0047), so a value one picks is never refused
+// by another. The value still counts as `new`, so Paul reads it before it goes out.
 
 // Case and spacing aside. No NFKC here: a full-width "Ｙｅｓ" is never picked (it still counts
 // as a twin, below, so it makes a plain "Yes, …" ambiguous).

@@ -20,12 +20,13 @@ filler kept ADR-0034 item 4's equal-only rule, so the same question stops there 
 - Every value still counts as `new`.
 
 ## Acceptance criteria
-- [ ] A generic form's "Yes, I am authorized…" is filled from a Yes setting.
-- [ ] An option that only contains Yes is never picked.
-- [ ] A banked answer is never matched by a choice's first word.
-- [ ] The Gate files a package with such a pick, and refuses one whose index or value isn't the
+- [x] A generic form's "Yes, I am authorized…" is filled from a Yes setting.
+- [x] An option that only contains Yes is never picked.
+- [x] A banked answer is never matched by a choice's first word: an answer key goes only into a
+      free-text field, and the rule runs only for a setting key.
+- [x] The Gate files a package with such a pick, and refuses one whose index or value isn't the
       rule's pick.
-- [ ] A later-page value stays equal-only.
+- [x] A later-page value stays equal-only.
 
 ## Out of scope
 The deterministic path (done in NS-388), the qualifier list, and No answers. No migration.
