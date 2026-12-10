@@ -753,17 +753,20 @@ describe("each loop's pass is recorded for Status (NS-351 slice 3)", () => {
   describe("on the database", () => {
     let real: Db;
     let close: () => Promise<void>;
+    let candidateId: string;
 
-    // Opened in the hook, under the 30 s hookTimeout: a start inside the test body counted against
-    // the 5 s test limit and timed out on busy runners (NS-400).
+    // Opened and seeded in the hook, under the 30 s hookTimeout: a start inside the test body
+    // counted against the 5 s test limit and timed out on busy runners (NS-400), and so did the
+    // seed, the first writes on a freshly migrated database (about 0.8 s alone, 6 s on a loaded
+    // runner; #907).
     beforeEach(async () => {
       ({ db: real, close } = await createTestDb());
+      ({ candidateId } = await seedApplication(real, "queued"));
     });
     // `close` is unset when the open itself failed; that failure is the one to read.
     afterEach(() => close?.());
 
     it("records a stale-claim sweep pass as ran, on the real write path", async () => {
-      const { candidateId } = await seedApplication(real, "queued");
       const pools = workerActivities(real, loadWorkerConfig({}), launch);
       await pools.pipeline.sweepStaleClaims({ candidateId });
       expect(await readLoopPasses(real, CandidateId.parse(candidateId))).toEqual([
