@@ -75,6 +75,8 @@ export {
   type MatchStep,
   matchMail,
   type QueueReason,
+  // The shared sender domains, for packages/funnel's parity test with the database's list.
+  SHARED_DOMAINS,
   type TagRow,
   type VerifiedBy,
 } from "./link/match.js";

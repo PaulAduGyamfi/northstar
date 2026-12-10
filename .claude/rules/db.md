@@ -195,6 +195,14 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `remove`) is current, the source is `paul` (a CHECK), and its composite foreign key keeps the
   company the candidate's own. Never store a domain learned from mail, a job page or ATS metadata
   without Paul's acceptance, and never put a domain in an event or span.
+  Suggestions for him to accept (NS-404, migration 0154) are `company_domain_suggestion`: a
+  `suggested` row (a domain Gmail vouched for on mail a tag linked) or a `dismissed` row (Paul's
+  No), one of each per company and domain ever, append-only (a trigger), written only through
+  `company-domain-suggest.ts`. His Yes is never a row here: `answerDomainSuggestion` takes only an
+  open suggestion and adds it through `setCompanyDomain` as `paul`. Never let it add a domain that
+  isn't one, and never file one without the step's authenticated-sender evidence. Every suggestion,
+  mail or site, must be named for the company (`isNamedFor`) and pass `isSharedDomain`; a site one
+  comes only from a `jsonld` source. Their events carry ids only.
 - The Approval Gate's records (NS-119, ADR-0017) are `approval_request`, `approval_policy_set`,
   `approval_decision`, `approval_undo` and (NS-140) `approval_withdrawal`: append-only
   (triggers), written only through `approval-write.ts` (`requestOfDecision`, NS-211, is its read-only
