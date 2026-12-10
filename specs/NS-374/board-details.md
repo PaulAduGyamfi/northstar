@@ -45,7 +45,16 @@ board with more postings than one page hid the rest for good.
 - **Visible.** The `source.poll` span adds `source.details_read`, `source.details_failed` and
   `source.deferred` (counts only).
 
+## Decisions made without Paul
+- A new posting past the details limit waits, unsaved, for the next poll; a posting after a
+  failed details read is saved without a description. The first keeps every saved job scored;
+  the second never drops a job when a details answer breaks (fail small, no silent drop). Its
+  cost: a job saved that way keeps no description, since a saved posting is never read again.
+- A board Northstar found is read one page a poll, as before paging.
+
 ## Out of scope
+- Filling in descriptions for jobs already saved without one (before this change, or after a
+  failed details read).
 - `jobs add` for a SmartRecruiters link still reads its page.
 - Workday's and SmartRecruiters' posting liveness (item 31).
 

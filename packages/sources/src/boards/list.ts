@@ -95,11 +95,12 @@ export async function listBoard(
     case "smartrecruiters": {
       // 100 postings a page, newest first; later pages by offset, ended by `totalFound`.
       const list = `https://api.smartrecruiters.com/v1/companies/${enc}/postings?limit=${SR_PAGE}`;
-      const shape = z.object({ content: z.array(z.unknown()), totalFound: z.number().optional() });
+      const shape = z.object({ content: z.array(z.unknown()), totalFound: z.number().nullish() });
       const items = await readPages(
         async () => {
           const body = await read(deps, list, shape);
-          return { items: body.content, total: body.totalFound ?? null };
+          // A count of 0 beside postings is not a count to trust, as for Workday.
+          return { items: body.content, total: body.totalFound || null };
         },
         async (offset) => (await read(deps, `${list}&offset=${offset}`, shape)).content,
         SR_PAGE,
@@ -161,7 +162,7 @@ async function listWorkday(
   // asks for when anyone opens it and pages through it. No sign-in, no apply. Workday gives
   // `total` on the first page only.
   const search = `https://${host}/wday/cxs/${tenant}/${site}/jobs`;
-  const shape = z.object({ jobPostings: z.array(z.unknown()), total: z.number().optional() });
+  const shape = z.object({ jobPostings: z.array(z.unknown()), total: z.number().nullish() });
   const page = (offset: number) =>
     read(deps, search, shape, { appliedFacets: {}, limit: WORKDAY_PAGE, offset, searchText: "" });
   const items = await readPages(

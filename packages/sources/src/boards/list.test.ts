@@ -415,6 +415,21 @@ describe("listBoard pages through SmartRecruiters and Workday", () => {
     expect([list.length, offsets.length]).toEqual([200, 10]);
   });
 
+  it("keeps the pages read when a later Workday page fails", async () => {
+    const { deps, offsets } = workdaySearch({ 0: wdPage(0, 20), 20: { status: 503 } });
+    const list = await listBoard(deps, board, NOW);
+    expect([list.length, offsets]).toEqual([20, [0, 20]]);
+  });
+
+  it("reads a first page whose count is null, and pages past a count of 0 beside postings", async () => {
+    const { deps, asked } = fakeWeb({
+      [SR]: { body: { ...srPage(0, 100).body, totalFound: 0 } },
+      [`${SR}&offset=100`]: { body: { ...srPage(100, 2).body, totalFound: null } },
+    });
+    const list = await listBoard(deps, { ats: "smartrecruiters", board: "Acme" });
+    expect([list.length, asked.length]).toEqual([102, 2]);
+  });
+
   it("still fails the board when Workday's first page fails", async () => {
     const { deps } = workdaySearch({ 0: { status: 503 } });
     await expect(listBoard(deps, board, NOW)).rejects.toThrow(
