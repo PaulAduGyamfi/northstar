@@ -955,9 +955,15 @@ Exists now:
     read-first rules hold), and `readGenericPackageView` names the field `cover_letter` ("your
     cover letter"). Since #816 slice 3's drafting covers it too (below); the
     `form-map` route's menu still doesn't offer it.
-  - Since slice 3 Northstar can draft one when Paul has none of his own, off unless
-    `WORKER_COVER_LETTERS=on` (a starting setting only, like `WORKER_PREP_PLAN`) and a Claude key
-    is set.
+  - Since slice 3 Northstar can draft one when Paul has none of his own, only with a Claude key.
+    Since its setting slice it is a feature setting, `cover_letters` ("Write cover letters" in
+    Settings → "What Northstar does for you", `LIVE_FEATURES`; not in a preset; migration 0151 adds its
+    key to `feature_setting`), on by default
+    like the other AI steps (NS-398; Paul via the orchestrator, 2026-12-10). `coverLettersOn`
+    (`apps/worker/src/features.ts`) reads Paul's stored value each time a package stops, else
+    `WORKER_COVER_LETTERS` (its starting setting; a value other than on or off still stops the
+    worker), else on; a failed read drafts nothing. Status always offers its `agent:cover-letter`
+    switch (`FIXED`, `apps/web/src/system.ts`).
     - **When.** The job pipeline's draft step (`draftAnswers`) runs it after a package stopped,
       for a queued application that wants one (`letterWanted`, `packages/pipeline`,
       `cover-letter.ts`): a required `cover_letter` upload, no letter of Paul's or drafted one,
@@ -3154,10 +3160,10 @@ Exists now:
   since slice 3 `answer_drafts` and since slice 4 `recruiter_extract`, `recruiter_replies` and
   `follow_up_nudges`, and since slice 5 `job_embeddings` and
   `duplicate_threshold`, a `share` shown as a whole number out of 100, and since NS-351
-  `board_poll`, listed first). Since NS-351 slice 2 also autonomy presets (`autonomy-presets.ts`:
+  `board_poll`, listed first, and since NS-390 `cover_letters`). Since NS-351 slice 2 also autonomy presets (`autonomy-presets.ts`:
   `AUTONOMY_PRESETS`, `PRESET_VALUES`, `presetOf`): Observe and draft, I approve each one ("Assisted apply" before NS-328 slice 4l) and High
-  throughput, each a full set of values for `PRESET_KEYS` (every live setting but embeddings and
-  their threshold), stored by `setFeaturePreset` (`packages/db`: each changed key its own row and
+  throughput, each a full set of values for `PRESET_KEYS` (every live setting but embeddings,
+  their threshold and cover letters), stored by `setFeaturePreset` (`packages/db`: each changed key its own row and
   event, plus one `features.preset_chosen`, in one transaction; the same preset again stores
   nothing), chosen through the API's `POST /settings/features/preset` (session only), whose views
   name the preset in effect or `custom`, and picked on the page's "How much Northstar does for you"

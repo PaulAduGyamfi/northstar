@@ -10,7 +10,8 @@ export const AUTONOMY_PRESETS = ["observe", "assisted", "throughput"] as const;
 export type AutonomyPreset = (typeof AUTONOMY_PRESETS)[number];
 
 // The settings a preset sets. Embeddings and their threshold are left out: they need an OpenAI key
-// and a measured threshold, which no preset can choose.
+// and a measured threshold, which no preset can choose. Cover letters (NS-390) are left out too:
+// Paul's own choice there stays his whatever preset he picks.
 export const PRESET_KEYS = [
   "board_poll",
   "job_pipeline",

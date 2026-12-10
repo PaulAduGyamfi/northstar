@@ -66,7 +66,8 @@ export type PipelinePorts = {
   // off. The questions are read from storage here, so nothing about them enters Temporal's history.
   draftAnswers: (candidateId: CandidateId, applicationId: string) => Promise<void>;
   // Drafts and stores a cover letter for a queued application whose form requires its upload when
-  // Paul has none of his own (NS-390 slice 3), or does nothing while WORKER_COVER_LETTERS is off.
+  // Paul has none of his own (NS-390 slice 3), or does nothing while his `cover_letters` setting
+  // (else WORKER_COVER_LETTERS, else on) is off.
   // "drafted" only when a letter was stored now, so the run prepares the package again.
   draftLetter: (candidateId: CandidateId, applicationId: string) => Promise<"drafted" | "none">;
   start: (input: SubmissionInput) => Promise<Result<{ workflowId: string }, StartError>>;

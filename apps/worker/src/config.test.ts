@@ -348,13 +348,13 @@ describe("the prep planning settings (NS-355 slice 2)", () => {
   });
 });
 
-describe("drafted cover letters (NS-390 slice 3)", () => {
-  it("leaves them off unless WORKER_COVER_LETTERS is on", () => {
+describe("drafted cover letters (NS-390)", () => {
+  it("keeps WORKER_COVER_LETTERS only as the starting setting's text", () => {
     expect([
-      loadWorkerConfig({}, "UTC").coverLetters,
-      loadWorkerConfig({ WORKER_COVER_LETTERS: "off" }, "UTC").coverLetters,
-      loadWorkerConfig({ WORKER_COVER_LETTERS: "on" }, "UTC").coverLetters,
-    ]).toEqual([false, false, true]);
+      loadWorkerConfig({}, "UTC").featureEnv.cover_letters,
+      loadWorkerConfig({ WORKER_COVER_LETTERS: "off" }, "UTC").featureEnv.cover_letters,
+      loadWorkerConfig({ WORKER_COVER_LETTERS: "on" }, "UTC").featureEnv.cover_letters,
+    ]).toEqual([undefined, "off", "on"]);
   });
 
   it("stops the worker at start on a WORKER_COVER_LETTERS that is neither on nor off", () => {
