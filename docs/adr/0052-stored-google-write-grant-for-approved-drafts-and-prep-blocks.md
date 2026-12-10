@@ -82,3 +82,5 @@ ADR-0031 item 4). Only where the access token comes from changes.
 - − Paul creates and keeps a third Desktop OAuth client, with both write scopes on its consent
   screen. While his project's OAuth app is in "Testing", Google expires the grant after 7 days.
 - − The worker now holds the vault key for writes too.
+- − Both grants share the `google` breaker on Google's token endpoint, so its failures on either
+  grant hold back reads and writes alike until it closes.

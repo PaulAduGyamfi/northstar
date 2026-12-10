@@ -4,7 +4,7 @@ Status: draft (slice 1 being built)
 Issue: #982 (agent-filed, Parent: #794)
 Requirements: RPL-002, CAL-003, NFR-SEC-001, NFR-SEC-002, OBS-001, RES-006
 Rules that apply: ADR-0002, ADR-0010, ADR-0025, ADR-0031, ADR-0040, ADR-0052 (new),
-`.claude/rules/db.md`, `.claude/rules/web.md`
+`.claude/rules/db.md`, `.claude/rules/gateways.md`, `.claude/rules/web.md`
 
 ## Why
 Paul, 2026-12-10, answering "Can the saved Google connection also write Gmail drafts and add
@@ -59,7 +59,7 @@ through Google's consent each time. ADR-0052 records the decision.
   `calendar.prep_write`).
 
 ## Observability
-- Events `google.write_connected`, `google.write_disconnected`, `google.write_broken`,
+- Events `google.write_connected`, `google.write_disconnected`, `google.write_grant_broken`,
   `google.write_revoke_failed`, fixed-word feed lines, the row id only.
 - Spans: the token swap's outcome only; the loops' passes with counts and codes; never a token.
 

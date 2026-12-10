@@ -346,6 +346,7 @@ const READ_PATH = [
   `${VAULT_DIR}google-grant.ts`,
   "apps/worker/src/activities/google-reads.ts",
   "apps/worker/src/workflows/google-reads.ts",
+  "apps/worker/src/verification-port.ts",
 ];
 
 describe("the stored Google write grant's boundary (NS-415)", () => {
@@ -406,6 +407,19 @@ describe("the stored Google write grant's boundary (NS-415)", () => {
           `${VAULT_DIR}seal.ts`,
           `${VAULT_DIR}boundary.test.ts`,
         ].includes(rel),
+      );
+      expect(found).toEqual([]);
+    },
+    REPO_WALK_TIMEOUT_MS,
+  );
+
+  it(
+    "no file of the API takes a writer's token from the write grant",
+    async () => {
+      // The API connects and disconnects it (slice 2); writing goes only through the worker's loops.
+      const found = await offenders(
+        /\bstored(Compose|Calendar)Access\b|\bGoogleWritePorts\b/,
+        (rel) => !rel.startsWith("apps/api/"),
       );
       expect(found).toEqual([]);
     },

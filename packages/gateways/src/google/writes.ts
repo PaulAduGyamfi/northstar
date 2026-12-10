@@ -14,7 +14,8 @@ import { GOOGLE_TOKEN_DEPENDENCY, type GoogleClient, type TokenBreaker } from ".
 // The refresh token is opened here and only here, sent only to Google's token and revoke
 // endpoints, and never returned. The access token leaves this file only as a `GoogleWriteToken`,
 // which nothing but src/mail/stored.ts and src/calendar/stored.ts unwrap, straight into the
-// writers' own token types (the boundary test). Nothing in the package entry exports this file.
+// writers' own token types (the boundary test). The package entry exports its connect, revoke and
+// consent pieces, never `googleWriteAccess`, `GoogleWriteToken` or the seal and open functions.
 
 // The kill switch that pauses every use of the stored write grant (ADR-0052 item 3).
 export const GOOGLE_WRITES_SUBSYSTEM = "google_writes";
