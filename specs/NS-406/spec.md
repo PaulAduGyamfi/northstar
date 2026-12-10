@@ -1,6 +1,6 @@
-# #794: a push when a company confirms an application
+# NS-406: a push when a company confirms an application
 
-Parent: #794. Paul, relayed by the orchestrator on 2026-12-10: "I get a confirmation email from the
+Issue #966, parent #794. Paul, relayed by the orchestrator on 2026-12-10: "I get a confirmation email from the
 company oh, thank you for applying … without me even doing anything".
 
 ## What changes
