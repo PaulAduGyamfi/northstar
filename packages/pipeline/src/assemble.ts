@@ -112,6 +112,9 @@ export type Unanswered = {
     | "missing_slot"
     | "unsafe_company"
     | "not_a_choice"
+    // A required list or radio group no setting answers (#794): nothing in Northstar fills one
+    // (typed answers and drafts are for text boxes only), so it has its own code.
+    | "no_choice_answer"
     | "cover_letter";
 };
 
@@ -347,6 +350,20 @@ export function bankSource(source: AnswerSource): PackageFacts["answers"][number
     : "new";
 }
 
+// The code for a required question left unanswered. A choice field whose stop isn't about a
+// factual setting gets `no_choice_answer`: a free-text question with the same stop can still get
+// a typed or drafted answer, but nothing fills a choice, so Paul may apply himself (#794). It is
+// "can't fix now", as #921's codes are: a banked answer equal to a choice, a changed form or a
+// newly known question may clear it later, which is why the page asks for "I applied" at once. A
+// disguised label keeps `not_matched`: it may hide a "not", so it never earns a new way out. A
+// plainly negated one may: the way out is Paul's own action, with nothing sent for him.
+// `reason` is always set when called; the fallback only satisfies the type.
+function choiceReason(q: FormQuestion, reason: Unanswered["reason"] | null): Unanswered["reason"] {
+  const own = reason ?? "not_matched";
+  if (q.choices === null || isDisguisedLabel(q.label)) return own;
+  return own === "not_matched" || own === "no_bank_answer" ? "no_choice_answer" : own;
+}
+
 const words = (text: string) => text.split(/\s+/).filter((w) => w.length > 0).length;
 
 export function assemblePackage(
@@ -385,8 +402,7 @@ export function assemblePackage(
     }
     if (!found.ok || value === null) {
       // An optional question stays blank rather than guessed; a required one needs Paul.
-      // `reason` is always set here; the fallback only satisfies the type.
-      if (q.required) unanswered.push({ fieldName: q.fieldName, reason: reason ?? "not_matched" });
+      if (q.required) unanswered.push({ fieldName: q.fieldName, reason: choiceReason(q, reason) });
       continue;
     }
     fields.set(q.fieldName, value);

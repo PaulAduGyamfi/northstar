@@ -36,6 +36,9 @@ export type TypedAnswerPorts = {
   review?: (
     input: Parameters<TypedAnswerPorts["file"]>[0] & { requestId?: string | undefined },
   ) => Promise<boolean>;
+  // Which "Answers for application forms" answers the application's form waits on (#794), each
+  // setting's catalog key once with why (missingSettingsForApplication). Optional: unbound, none.
+  settings?: (applicationId: string) => Promise<{ field: string; reason: MissingSettingReason }[]>;
   // The application's company name as stored, or null.
   company: (applicationId: string) => Promise<string | null>;
   file: (input: {
@@ -59,6 +62,15 @@ const Question = z.object({
   maxLength: z.number().int().nullable(),
   waiting: z.boolean(),
   draft: z.object({ requestId: z.uuid(), text: z.string() }).optional(),
+});
+
+// Why a factual answer is missing (packages/pipeline's MissingSettingReason).
+const MISSING_REASONS = ["no_setting", "no_qualifier", "form_mismatch"] as const;
+export type MissingSettingReason = (typeof MISSING_REASONS)[number];
+const MissingSetting = z.object({
+  // A catalog key only (snake_case), never a label, value or qualifier.
+  field: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
+  reason: z.enum(MISSING_REASONS),
 });
 
 const unavailable = { ok: false, status: 503, error: "unavailable" } as const;
@@ -97,13 +109,17 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
     path: "/applications/questions",
     auth: "session",
     input: z.object({ id: z.uuid() }),
-    output: z.object({ questions: z.array(Question) }),
+    output: z.object({
+      questions: z.array(Question),
+      settings: z.array(MissingSetting).optional(),
+    }),
     handler: async ({ id }) => {
       try {
-        const [qs, waiting, drafts] = await Promise.all([
+        const [qs, waiting, drafts, settings] = await Promise.all([
           ports.questions(id),
           ports.waiting(id),
           ports.drafts?.(id) ?? [],
+          ports.settings?.(id) ?? [],
         ]);
         const byQuestion = new Map(drafts.map((draft) => [draft.canonicalId, draft]));
         return {
@@ -121,6 +137,10 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
                   : {}),
               };
             }),
+            // Only when some answer is missing, so the list reads as before otherwise.
+            ...(settings.length > 0
+              ? { settings: settings.map(({ field, reason }) => ({ field, reason })) }
+              : {}),
           },
         };
       } catch {

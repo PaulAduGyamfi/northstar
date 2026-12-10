@@ -1,6 +1,11 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import {
+  MISSING_ANSWERS_HEADING,
+  MISSING_ANSWERS_INTRO,
+  missingAnswerRows,
+} from "../../../src/answers";
 import { AppShell } from "../../../src/app-shell";
 import { FilesView } from "../../../src/application-files";
 import { Unreadable } from "../../../src/cant-reach";
@@ -45,6 +50,9 @@ import { WhatWasSent } from "./what-was-sent";
 // Asked for on every request: the timeline grows as things happen, and it depends on Paul's session.
 export const dynamic = "force-dynamic";
 
+// The stops the questions read serves: typed answers (NS-341) and answers to add in Settings (#794).
+const QUESTION_READS = ["no_bank_answer", "no_setting", "no_qualifier", "form_mismatch"];
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // One application's timeline (NS-168, DSH-006): every event about it, oldest first, in the feed's
@@ -75,8 +83,9 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
       ? handoffCards(handoffs.body.items.filter((item) => item.applicationId === id))
       : [];
   const needs = application?.progress?.step === "needs_you" ? application.progress.needs : null;
+  // Typed answers (NS-341) and the factual answers to add in Settings (#794) come from one read.
   const questions =
-    needs && Object.hasOwn(needs, "no_bank_answer")
+    needs && QUESTION_READS.some((code) => Object.hasOwn(needs, code))
       ? await readApi(deps, `/applications/questions?id=${id}`, QuestionsBody)
       : null;
   // Uploads the job's form asks for beside the resume and cover letter (#794 item 11), read apart
@@ -186,6 +195,21 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 what="The questions for this job"
                 unreachable={questions.kind === "unreachable"}
               />
+            ) : null}
+            {/* #794: the factual answers the form waits on, each linked to its question. */}
+            {questions?.kind === "ok" && missingAnswerRows(questions.body.settings).length > 0 ? (
+              <section>
+                <h2>{MISSING_ANSWERS_HEADING}</h2>
+                <p>{MISSING_ANSWERS_INTRO}</p>
+                <ul className="need-links">
+                  {missingAnswerRows(questions.body.settings).map((row) => (
+                    <li key={row.href}>
+                      <Link href={row.href}>{row.question}</Link>
+                      {row.why ? <span className="muted"> {row.why}</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              </section>
             ) : null}
             {/* The apply-yourself section already says it for a question stop (#794). */}
             {hasUnsupportedNeeds(needs) && !stoppedOnQuestions(needs) ? (

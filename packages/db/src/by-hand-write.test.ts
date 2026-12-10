@@ -133,6 +133,14 @@ describe("markAppliedByHand (NS-393 slice 2)", () => {
     expect(await status()).toBe("submitted");
   });
 
+  it("moves an application stopped on a choice question nothing stored answers", async () => {
+    await stop({ no_choice_answer: 1 });
+    expect(await markAppliedByHand(db, candidateId, applicationId)).toEqual({
+      ok: true,
+      value: { replayed: false },
+    });
+  });
+
   it("refuses a question stop a saved or typed answer can still clear, so nothing goes twice", async () => {
     await stop({ not_matched: 1, no_bank_answer: 1 });
     expect(await markAppliedByHand(db, candidateId, applicationId)).toEqual({
