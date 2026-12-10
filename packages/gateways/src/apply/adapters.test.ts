@@ -144,6 +144,16 @@ describe("mapPackage", () => {
     ]).toEqual(["7440001234567", "7440001234567", null, null]);
   });
 
+  it("takes Ashby's success words only on the posting's application page, never its overview", () => {
+    const ab = adapterFor("ashby");
+    const page = "https://jobs.ashbyhq.com/examplecorp/0b0b0b0b-0000-4000-8000-000000000003";
+    const words = "Success. Your application was successfully submitted.";
+    expect([
+      ab.isConfirmation({ url: `${page}/application`, visibleText: words }),
+      ab.isConfirmation({ url: page, visibleText: words }),
+    ]).toEqual([true, false]);
+  });
+
   it("doesn't take a SmartRecruiters job page whose description thanks applicants for a confirmation", () => {
     const sr = adapterFor("smartrecruiters");
     expect(

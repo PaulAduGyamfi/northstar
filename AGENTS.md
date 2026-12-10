@@ -145,8 +145,15 @@ Exists now:
   `generic:<jobId>:<host><path>`, read by the claim; migration 0127), then drives a
   `GenericFormDriver` (an optional port; unbound, it is `HeldBack` with nothing claimed). A form
   whose field list doesn't hash to the approved first page is `form_changed` before anything is
-  typed; the resume is uploaded as `resumeFileName` (moved to `packages/domain`). No confirmation is
-  recognized yet: after submit every ending is a handoff (`no_confirmation` unless a challenge). Its
+  typed; the resume is uploaded as `resumeFileName` (moved to `packages/domain`). After submit every
+  ending is a handoff (`no_confirmation` unless a challenge), except Ashby's own confirmation
+  (since NS-401 slice 3, `isAshbyConfirmation`, `src/apply/ashby-confirmation.ts`): the approved
+  application page's exact path on Ashby's host, its form and submit button gone (the survey's
+  own box aside, `ashbyFormsLeft`), and "Your application was successfully submitted" shown now
+  but not before the click (an employer's question quoting it never counts), all of these, from
+  the page Paul sent after applying by hand. Then
+  the run keeps its proof (`keepProof`, moved to `src/apply/proof.ts`: the page's HTML, a
+  screenshot, what was typed by locator) and moves the application to `submitted`. Its
   driver is bound since slice 7c, and the submission activity reaches it since slice 8c.
   Since its safety slice the readers can't miss a generic package. The Queue never approves an
   `application_package` request with no stored package of either kind (`missing_package`,
@@ -2115,8 +2122,9 @@ Exists now:
   not a system field, so neither the adapter nor the extension fills `_systemfield_phone` any more. All confirmation markers stay hand-written
   (recording one needs a submission). Since NS-387 Greenhouse's needs the `/confirmation` path and
   the visible words, as SmartRecruiters' does, so Greenhouse's marker never takes a phrase in a
-  script or a job description for a confirmation (Lever's and Ashby's still match on less: neither
-  site can submit yet). Since NS-395 every marker reads the words the browser showed, never the
+  script or a job description for a confirmation (Lever's still matches on less: it can't submit
+  yet). Since NS-401 slice 3 Ashby's words come from a real confirmation page and count only on a
+  posting's `/application` path. Since NS-395 every marker reads the words the browser showed, never the
   saved HTML: the driver's page after submit carries `visibleText` (`document.body.innerText`, read
   by `readShownWords` and checked by `shownWords`: no string is no words, at most 200,000
   characters), and `isConfirmation` reads it through `shownText`. `innerText` already leaves out
