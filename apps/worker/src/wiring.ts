@@ -430,10 +430,7 @@ export function accountStepsPorts(
   db: Db,
   reads: GoogleReads | null,
   access: VerificationPortDeps["access"],
-  clock: Pick<VerificationPortDeps, "now" | "sleep"> = {
-    now: () => new Date(),
-    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-  },
+  clock?: Pick<VerificationPortDeps, "now" | "sleep">,
 ): ApplyPorts["accountSteps"] {
   if (reads === null) return undefined;
   return dbAccountSteps(db, {
@@ -463,13 +460,39 @@ export function oracleStepsPorts(
 
 // The verification wait on the stored catcher and Paul's stored read-only grant (NS-322 slice 5b),
 // shared by the account steps and an Oracle package's code sign-in.
-function verificationPortFor(
+// One port per database and grant swap, so the account steps and the Oracle sign-in share its
+// held-token map and MAX_HELD_TOKENS stays the worker's cap, not each caller's. A caller with its
+// own clock (a test) gets a port of its own.
+const sharedVerification = new WeakMap<
+  Db,
+  WeakMap<object, ReturnType<typeof createVerificationPort>>
+>();
+
+export function verificationPortFor(
   db: Db,
   access: VerificationPortDeps["access"],
-  clock: Pick<VerificationPortDeps, "now" | "sleep"> = {
+  clock?: Pick<VerificationPortDeps, "now" | "sleep">,
+) {
+  if (clock !== undefined) return buildVerificationPort(db, access, clock);
+  let byAccess = sharedVerification.get(db);
+  if (byAccess === undefined) {
+    byAccess = new WeakMap();
+    sharedVerification.set(db, byAccess);
+  }
+  const known = byAccess.get(access);
+  if (known !== undefined) return known;
+  const port = buildVerificationPort(db, access, {
     now: () => new Date(),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-  },
+  });
+  byAccess.set(access, port);
+  return port;
+}
+
+function buildVerificationPort(
+  db: Db,
+  access: VerificationPortDeps["access"],
+  clock: Pick<VerificationPortDeps, "now" | "sleep">,
 ) {
   return createVerificationPort({
     access,

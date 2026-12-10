@@ -35,6 +35,7 @@ import {
   pausableReads,
   pipelinePorts,
   prepPlanPorts,
+  verificationPortFor,
   workerActivities,
 } from "./wiring.js";
 
@@ -792,6 +793,13 @@ describe("oracleStepsPorts (NS-391 slice 3d-2)", () => {
     seeded = await seedApplication(testDb, "submitting");
   });
   afterEach(() => close());
+
+  it("shares one verification port between the account steps and the Oracle sign-in, so the held-token cap is the worker's", () => {
+    const first = verificationPortFor(testDb, noAccess);
+    expect(verificationPortFor(testDb, noAccess)).toBe(first);
+    const ownClock = { now: () => new Date(), sleep: async () => {} };
+    expect(verificationPortFor(testDb, noAccess, ownClock)).not.toBe(first);
+  });
 
   it("binds nothing while the stored Google reads aren't set up, so the gateway refuses an Oracle package", () => {
     expect(oracleStepsPorts(testDb, null, noAccess)).toBe(undefined);
