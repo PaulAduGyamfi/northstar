@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { acquireCall, recordCallOutcome } from "./breaker-write.js";
 import type { Db } from "./db.js";
 import { readFeed, readFeedAfter } from "./feed-read.js";
+import { PREFERENCE_DEFAULTS, savePreferences } from "./fit-write.js";
 import { readSystemHealth } from "./health-read.js";
 import { setKillSwitch } from "./kill-switch-write.js";
+import { writeProfileImport } from "./profile-write.js";
 import { candidate } from "./schema.js";
 import { createTestDb } from "./test/pglite.js";
 import { addWatch, savePollResult } from "./watch-write.js";
@@ -56,7 +58,23 @@ async function quarantinedBoard(): Promise<string> {
 }
 
 describe("readSystemHealth", () => {
-  it("is healthy with no stored state", async () => {
+  // Scoring's inputs (NS-379), so these tests see only the parts they set up: without them Status
+  // also names the missing resume and job preferences (health-read.test.ts covers that).
+  beforeEach(async () => {
+    await writeProfileImport(db, {
+      candidateId,
+      fileName: "resume.txt",
+      textSha256: "e".repeat(64),
+      promptVersion: 1,
+      model: "claude-opus-5-5",
+      traceId: null,
+      call: {},
+      extract: { roles: [], education: [], atoms: [], skills: [], certifications: [], links: [] },
+    });
+    await savePreferences(db, { candidateId, values: PREFERENCE_DEFAULTS, now: T0 });
+  });
+
+  it("is healthy with scoring set up and nothing else stored", async () => {
     expect(await readSystemHealth(db, candidateId)).toEqual({ overall: "healthy", subsystems: [] });
   });
 

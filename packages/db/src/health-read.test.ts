@@ -2,8 +2,10 @@ import { randomUUID } from "node:crypto";
 import { CandidateId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
+import { PREFERENCE_DEFAULTS, savePreferences } from "./fit-write.js";
 import { markGoogleGrantBroken, saveGoogleGrant } from "./google-grant-write.js";
 import { readSystemHealth } from "./health-read.js";
+import { writeProfileImport } from "./profile-write.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
 
 // The Gmail and Calendar sign-in on Status (NS-360 slice 1), on PGlite with synthetic rows only.
@@ -57,5 +59,49 @@ describe("readSystemHealth with the Gmail and Calendar sign-in", () => {
     const grantId = await connect();
     await markGoogleGrantBroken(db, { candidateId, grantId, now: NOW });
     expect(await googlePart()).toEqual([["connection", "down"]]);
+  });
+});
+
+// Scoring's inputs on Status (NS-379): a part per missing input, none once both are stored.
+const scoringParts = async () =>
+  (await readSystemHealth(db, candidateId)).subsystems
+    .filter((s) => s.subsystem.startsWith("scoring:"))
+    .map((s) => [s.subsystem, s.kind, s.health]);
+
+const importResume = () =>
+  writeProfileImport(db, {
+    candidateId,
+    fileName: "resume.txt",
+    textSha256: "e".repeat(64),
+    promptVersion: 1,
+    model: "claude-opus-5-5",
+    traceId: null,
+    call: {},
+    extract: { roles: [], education: [], atoms: [], skills: [], certifications: [], links: [] },
+  });
+const savePrefs = () => savePreferences(db, { candidateId, values: PREFERENCE_DEFAULTS, now: NOW });
+
+describe("readSystemHealth with scoring's inputs", () => {
+  it("names both inputs while neither a resume nor job preferences are stored", async () => {
+    expect(await scoringParts()).toEqual([
+      ["scoring:preferences", "setup", "degraded"],
+      ["scoring:resume", "setup", "degraded"],
+    ]);
+  });
+
+  it("names only the job preferences once a resume is imported", async () => {
+    await importResume();
+    expect(await scoringParts()).toEqual([["scoring:preferences", "setup", "degraded"]]);
+  });
+
+  it("names only the resume once job preferences are saved", async () => {
+    await savePrefs();
+    expect(await scoringParts()).toEqual([["scoring:resume", "setup", "degraded"]]);
+  });
+
+  it("shows nothing about scoring once both are stored", async () => {
+    await importResume();
+    await savePrefs();
+    expect(await scoringParts()).toEqual([]);
   });
 });
