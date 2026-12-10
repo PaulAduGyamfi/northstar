@@ -12,12 +12,15 @@ import {
   genericPackageSha256,
   type InvalidGenericPackage,
   isApplicationShaped,
+  isCoverLetterLabel,
   isDisguisedLabel,
   isKnownWording,
   isLookupBox,
   isNegatedQuestion,
+  isResumeLabel,
   LOOKUP_KEY,
   type MappedField,
+  namesCoverLetter,
   ok,
   type PackageAccount,
   type PackageFile,
@@ -54,6 +57,9 @@ export type MapContext = {
   contact: ContactDetails;
   // The tailored PDF the package uploads; its name is the file field's value.
   resume: PackageFile;
+  // Paul's current cover letter, else the one drafted for this application (NS-390): the PDF a
+  // required cover letter upload takes. Absent or null when there is none.
+  coverLetter?: PackageFile | null;
   settings: readonly Setting[];
   // The newest banked answer per canonical question.
   bank: ReadonlyMap<string, BankEntry>;
@@ -154,11 +160,8 @@ function contactFieldOf(label: string): keyof typeof CONTACT_LABELS | null {
   return fieldOfText(text);
 }
 
-const COVER_LETTER = /\bcover\s+letter\b/;
-// The resume, by its own words; a label that also names a cover letter is not it.
-const RESUME = /(?<![\p{L}\p{N}])(r[eé]sum[eé]|cv|curriculum vitae)(?![\p{L}\p{N}])/u;
-const isResumeLabel = (label: string) =>
-  RESUME.test(plain(label)) && !COVER_LETTER.test(plain(label));
+// Which file an upload asks for (`isResumeLabel`, `isCoverLetterLabel`) lives in packages/domain
+// (NS-390), so the Gate reads a file box's label by the same rule.
 
 const CHOICE_KINDS: ReadonlySet<string> = new Set([
   "select",
@@ -232,8 +235,18 @@ function resolve(field: GenericField, label: string, key: ValueKey, ctx: MapCont
       return value === null ? { ok: false, reason: "no_value" } : { ok: true, value };
     }
     case "file": {
-      // Only the approved tailored PDF, only into a file field whose label is the resume's.
       if (field.kind !== "file") return { ok: false, reason: "kind_mismatch" };
+      if (key.file === "cover_letter") {
+        // The stored letter, only into a required upload whose label is a cover letter's (NS-390):
+        // an optional one stays empty, as on a Greenhouse form (slice 2b-2).
+        if (!field.required || !isCoverLetterLabel(label))
+          return { ok: false, reason: "not_matched" };
+        const letter = ctx.coverLetter ?? null;
+        return letter === null
+          ? { ok: false, reason: "no_value" }
+          : { ok: true, value: letter.fileName };
+      }
+      // Only the approved tailored PDF, only into a file field whose label is the resume's.
       if (!isResumeLabel(label)) return { ok: false, reason: "not_matched" };
       return { ok: true, value: ctx.resume.fileName };
     }
@@ -365,8 +378,14 @@ export function codePicks(page: GenericFormPage, ctx: MapContext): FieldPick[] {
 function codeKey(field: GenericField, ctx: MapContext): ValueKey | null {
   const label = field.label;
   if (label === null) return null;
-  if (field.kind === "file")
-    return isResumeLabel(label) ? { source: "file", file: "resume" } : null;
+  if (field.kind === "file") {
+    if (isResumeLabel(label)) return { source: "file", file: "resume" };
+    // A required cover letter upload takes the stored letter when there is one (NS-390).
+    const hasLetter = (ctx.coverLetter ?? null) !== null;
+    return field.required && hasLetter && isCoverLetterLabel(label)
+      ? { source: "file", file: "cover_letter" }
+      : null;
+  }
   const contact = contactFieldOf(label);
   if (contact !== null) return { source: "contact", field: contact };
   const factual = answerFactual(label, ctx.settings);
@@ -395,8 +414,9 @@ export function needsCodes(page: GenericFormPage, checked: CheckedMap, ctx: MapC
     if (!miss.required) continue;
     const field = fieldsByLocator.get(miss.locator);
     const label = field?.label ?? "";
-    // A cover letter, as a file or a text box: none is drafted yet, so Paul writes it.
-    if (COVER_LETTER.test(plain(label))) {
+    // A cover letter with nothing to fill it: a text box (no letter is ever pasted), or an upload
+    // with no stored letter. Paul writes or adds one.
+    if (namesCoverLetter(label)) {
       add("cover_letter");
     } else if (field?.kind === "file") {
       add("file_upload");
@@ -445,6 +465,11 @@ export function buildGenericPackage(
     applyUrl: input.applyUrl,
     contact: input.contact,
     resume: input.resume,
+    // Named only when a field takes it, so a package with no letter hashes as before (NS-390).
+    ...(input.coverLetter &&
+    checked.fields.some((f) => f.key.source === "file" && f.key.file === "cover_letter")
+      ? { coverLetter: input.coverLetter }
+      : {}),
     firstPage: { page: input.page, fields: checked.fields },
     laterPageValues: [],
     ...(input.account ? { account: input.account } : {}),

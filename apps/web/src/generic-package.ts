@@ -11,6 +11,8 @@ const Fill = z.discriminatedUnion("from", [
     field: z.enum(["firstName", "lastName", "fullName", "email", "phone"]),
   }),
   z.object({ from: z.literal("resume") }),
+  // NS-390: the cover letter, shown by "Show the cover letter" on the card.
+  z.object({ from: z.literal("cover_letter") }),
   // A part of Paul's address (NS-391 slice 4b), named only. The parts are `POSTAL_ADDRESS_FIELDS`
   // (packages/domain), as the API's own schema lists them; the web app doesn't import domain.
   z.object({
@@ -62,6 +64,7 @@ const ADDRESS_WORDS: Record<Extract<GenericFillView, { from: "address" }>["field
 export function fillWords(fill: GenericFillView): string {
   if (fill.from === "contact") return CONTACT_WORDS[fill.field];
   if (fill.from === "resume") return "your resume";
+  if (fill.from === "cover_letter") return "your cover letter";
   if (fill.from === "address") return ADDRESS_WORDS[fill.field];
   return fill.value;
 }

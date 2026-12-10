@@ -646,6 +646,17 @@ describe("any-career-site packages in the queue (NS-336)", () => {
     ]);
   });
 
+  it("names a generic package's cover letter by name only (NS-390)", async () => {
+    ports.readGenericPackage = async () => ({
+      ...VIEW,
+      fields: [{ label: "Cover letter", required: true, fill: { from: "cover_letter" as const } }],
+    });
+    const found = await get(`/approvals/generic-package?requestId=${R1}`);
+    expect(JSON.parse(found.body).fields).toEqual([
+      { label: "Cover letter", required: true, fill: { from: "cover_letter" } },
+    ]);
+  });
+
   it("marks a package sending a rule-banked answer, to be read before approving (NS-365)", async () => {
     ports.ruleBankedAnswers = async (ids) => ids.filter((id) => id === R1);
     const res = await get("/approvals");

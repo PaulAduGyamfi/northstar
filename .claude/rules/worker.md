@@ -228,6 +228,8 @@ same way: a feed's career-site posting through the read, the filing, the approva
 `submitGeneric` in a real Chromium, with the real WebRTC check and guard and its checking proxy started (it carries no traffic: the route answers first; the proxy's own rules are `generic-browser-e2e.test.ts`'s and its own tests'). Its
 launcher (`routedGenericLaunch`, `src/test/career-pages.ts`) changes only the career site's DNS
 answer; never loosen any other check there to make it pass.
+Its part 2, `src/feeds-scoring-e2e.test.ts`, runs the board poll pass over an HN watch and an RSS
+feed to scored jobs and unscored drafts; it reads the readers' answers, never their parsing rules.
 Other domains' workflows arrive with their tickets.
 
 Rules:

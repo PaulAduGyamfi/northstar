@@ -98,4 +98,10 @@ export { prepareApplication } from "./prepare-application.js";
 export { type GenericPageRead, prepareGenericPackage } from "./prepare-generic.js";
 export { oracleQuestionRule, prepareOraclePackage } from "./prepare-oracle.js";
 // The queueing rule: a ready job in the queue band becomes a queued application (NS-280).
-export { MAX_QUEUE_DAILY_CAP, type QueueResult, queueKey, queueReadyJobs } from "./queue.js";
+export {
+  MAX_QUEUE_AGE_DAYS,
+  MAX_QUEUE_DAILY_CAP,
+  type QueueResult,
+  queueKey,
+  queueReadyJobs,
+} from "./queue.js";

@@ -143,6 +143,8 @@ const GenericFill = z.discriminatedUnion("from", [
     field: z.enum(["firstName", "lastName", "fullName", "email", "phone"]),
   }),
   z.object({ from: z.literal("resume") }),
+  // NS-390: the cover letter by name; "Show the cover letter" serves the file itself.
+  z.object({ from: z.literal("cover_letter") }),
   // A part of Paul's address (NS-391 slice 4b), by name: its value never reaches the page.
   z.object({ from: z.literal("address"), field: z.enum(POSTAL_ADDRESS_FIELDS) }),
   z.object({ from: z.literal("value"), value: z.string() }),
@@ -768,13 +770,15 @@ export function approvalEndpoints(
       const found = await ports.readGenericPackage(requestId);
       if (found === null) return { ok: false, status: 404, error: "not_found" };
       markRead(requestId);
-      // Field by field, by kind: a contact detail or address part by name, never its value.
+      // Field by field, by kind: a contact detail, file or address part by name, never its value.
       const fill = (f: (typeof found.fields)[number]["fill"]) => {
         switch (f.from) {
           case "contact":
             return { from: "contact" as const, field: f.field };
           case "resume":
             return { from: "resume" as const };
+          case "cover_letter":
+            return { from: "cover_letter" as const };
           case "address":
             return { from: "address" as const, field: f.field };
           case "value":

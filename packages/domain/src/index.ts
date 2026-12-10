@@ -22,6 +22,7 @@ export * from "./consent.js";
 export * from "./domain-event.js";
 export * from "./feature-settings.js";
 export * from "./feed.js";
+export * from "./file-labels.js";
 export * from "./follow-up.js";
 export * from "./generic-package.js";
 export * from "./google-reads-client.js";

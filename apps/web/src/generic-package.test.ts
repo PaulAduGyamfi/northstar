@@ -95,6 +95,10 @@ describe("fillWords", () => {
     ]);
     expect(fillWords({ from: "resume" })).toBe("your resume");
   });
+
+  it("names the cover letter, never its file (NS-390)", () => {
+    expect(fillWords({ from: "cover_letter" })).toBe("your cover letter");
+  });
 });
 
 describe("an address part (NS-391 slice 4b)", () => {

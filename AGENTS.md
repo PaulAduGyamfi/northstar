@@ -478,8 +478,13 @@ Exists now:
   pass retries. A suggestion step that throws for one job is counted and printed, not retried: a
   job embedded later still finds it, but its pairs with earlier jobs wait until its text changes. `jobs dupes` (`dupes-cli.ts`, `listDuplicateSuggestions`) lists the newest 50
   pairs with both jobs' titles, companies and ids. The API's capture scoring doesn't embed; since NS-355 the worker's board poll does, after its scoring pass. The
-  threshold's measurement and dismissing a suggestion need Paul's recordings (slice 4); until then
-  `JOB_EMBEDDINGS` stays off. An embedding never merges a job.
+  threshold's measurement needs Paul's recordings (slice 4). Since NS-284 item 3 Paul can say a
+  pair isn't the same job: append-only `job_duplicate_dismissal` (`dismissDuplicateSuggestion`,
+  one per suggestion, an insert trigger keeping it the candidate's own; `job.duplicate_dismissed`
+  by `user`, ids only), left out of `listDuplicateSuggestions`, through `jobs dupes dismiss
+  <job-id> <job-id>`, the API's `GET /jobs/duplicates` and `POST /jobs/duplicates/dismiss`
+  (session only, `apps/api/src/duplicates.ts`) and Jobs' "These look like the same job" with
+  "Not the same job" (`apps/web/src/duplicates.ts`). An embedding never merges a job.
 - `evals/` (NS-106): the eval harness and CLI. One folder per route arrives with that route
   (`cases.jsonl`, `baseline.json`, `fixtures/`). Real-mail cases go in `evals/**/private/`
   (gitignored). A route's eval only reads the public `cases.jsonl`. CI runs
@@ -635,9 +640,18 @@ Exists now:
   `tailorWithModel` and the eval's grader run it. `tailorForJob` takes an optional `reword` port
   (the worker's `tailorRewordPort`, behind `agent:resume-tailor`, the breaker and the spend cap).
   It keeps the reworded page only when every check passes again and its PDF takes no more pages,
-  and it falls back after `REWORD_TIMEOUT_MS` (60 s) or a throw (`reword` on the run). The
-  pipeline doesn't bind it yet: a daily rerun would reword a stuck application again, and turning
-  it on is Paul's call (#149).
+  and it falls back after `REWORD_TIMEOUT_MS` (60 s) or a throw (`reword` on the run).
+  Since slice 2 (Paul, 2026-12-10: "Turn them all on by default", relayed on #149) the job
+  pipeline binds it whenever the worker has a Claude key and no application auto-approve rule is
+  saved (a rule could send a reworded resume Paul never saw; with one, the deterministic resume
+  goes out and no stored rewording is reused): on by default, paused by `agent:resume-tailor`
+  (offered on Status from the start; paused, no stored rewording is reused either), at most
+  `MAX_TAILOR_REWORDS_PER_DAY` (20) calls a UTC day (`countRouteCallsToday`; `capped` makes no
+  call). A reworded version is stored with `rewordedFrom`, the SHA-256 of the deterministic page
+  it came from, and a rerun whose page is the same checks the stored rewording again and reuses it
+  with no call (`reused`; `readLatest`), so a stuck application's daily rerun stores nothing new.
+  Its `resume.tailored` carries `reworded: true` and its feed line ends ", reworded by Claude and
+  checked". So every reworded resume waits for Paul's own OK in To approve.
   Since NS-145 also PDF and DOCX resumes from the same lines as the text render
   (`renderResumePdf` with pdf-lib, `renderResumeDocx` with docx; ADR-0020). `tailorToPages`
   keeps the most lines that fit the page budget, measured on the PDF (1 page by default), and
@@ -888,8 +902,27 @@ Exists now:
     (`coverLetterUpload`, `form.ts`), as `<First>-<Last>-cover-letter.pdf`
     (`coverLetterFileName`, `packages/domain`); an optional cover letter field stays empty, and
     with no letter stored, or only a paste-in box, the form still stops for Paul (`cover_letter`).
-    Adding a letter clears that stop on the starter's next run. The general filler's
-    forms don't take it yet. The Settings page says it goes only where a form asks for one.
+    Adding a letter clears that stop on the starter's next run. The Settings page says it goes
+    only where a form asks for one.
+  - Since its general filler slice (ADR-0049, Proposed, amending ADR-0034 item 4) a generic
+    package may name it too (`coverLetter`, a
+    `PackageFile`, and the file key `cover_letter`; `packages/domain`): present exactly when a
+    first-page field takes it, never on a later page, and absent otherwise, so older packages hash
+    as before. `codePicks` maps only a required upload whose label names a cover letter and not
+    the resume, from the producer's `MapContext.coverLetter` (`readPackageInputs`'
+    `coverLetterSha256`: Paul's current letter, else the application's drafted one, named
+    `coverLetterFileName`); an optional one stays empty, and with no letter it still stops
+    (`cover_letter`). A cover letter box alone never makes a map application-shaped, and at most
+    one box takes it. The Gate (`deriveGenericPackage`) takes a letter only when it is that SHA-256
+    now, named `coverLetterFileName`, and only in a required box whose label names a cover letter;
+    since this slice it also holds the resume to a box labelled as the resume, by the producer's own
+    rule (`isResumeLabel`, `isCoverLetterLabel`, `packages/domain`'s `file-labels.ts`). `submitGeneric`
+    re-hashes it before the claim (`FileChanged: coverLetter`) and uploads it named from Paul's
+    name, and To approve sees it: `packagesWithCoverLetter` and `readPackageCoverLetter` read
+    generic packages too (so the card, "Show the cover letter", `letter_changed` and the
+    read-first rules hold), and `readGenericPackageView` names the field `cover_letter` ("your
+    cover letter"). Nothing drafts a letter for a generic form yet (`letterWanted` reads only
+    Greenhouse forms), and the `form-map` route's menu doesn't offer it.
   - Since slice 3 Northstar can draft one when Paul has none of his own, off unless
     `WORKER_COVER_LETTERS=on` (a starting setting only, like `WORKER_PREP_PLAN`) and a Claude key
     is set.
@@ -1736,6 +1769,16 @@ Exists now:
   follows a redirect) reads its first 20 postings in Workday's order, with title, place, remote
   kind and posted date but no description, ids scoped by tenant as `jobs add` reads them, behind
   `source:workday`.
+  Since NS-374 item 30 Workday and SmartRecruiters boards are read page by page (the same request
+  with the next offset while the last page was full: at most 10 pages, 200 and 1,000 postings; a
+  later page that fails ends the paging with what was read; discovery's check reads one page,
+  `firstPageOnly`), and each posting carries a `detail` reference from the list's own checked
+  fields. The poll reads a posting's description (`readPostingDetail`, `boards/details.ts`:
+  Workday's job JSON, SmartRecruiters' public posting API) only for a posting it will save, at
+  most `MAX_DETAIL_READS` (20) a board a pass (the rest wait, unsaved, for the next poll); after
+  one details read fails, the board's other new postings that pass are saved without one. Only the
+  board read reports to the breaker. The board-poll lease is renewed before each details read (a
+  lost one stops the board), and a found board is still read one page a poll.
   Since NS-282 (slice 1, #460) also the monthly Hacker News "Ask HN: Who is hiring?" thread, a
   watch of kind `hn_hiring` (`company_watch.ats` takes `WATCH_KINDS`: the ATSs plus `hn_hiring`,
   migration 0112; a feed's jobs have no ATS). `boards/hn.ts` makes two requests to HN's public
@@ -3303,7 +3346,10 @@ Exists now:
   one source's page passes `genericHost`; since NS-401 also a job whose every ATS source is Ashby),
   else null (Lever, SmartRecruiters, Workable, Workday). `preparePackage` and `genericApplyUrl` decide through the same rule, and the pass
   counts the rest as `cantPrepare`. The worker also passes `termsFor` as `mayOpen`, so a job whose
-  only page is on a prohibited site is never queued either. Paul can still prepare any job himself. `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
+  only page is on a prohibited site is never queued either. Since NS-374 (#794 item 31, slice 1)
+  it also leaves out a job whose posting date, else first-seen date, is over `MAX_QUEUE_AGE_DAYS`
+  (30) old by the Gate's clock (`readQueuePass`'s `maxAgeDays`, counted as `tooOld`, checked
+  before the preparable and company rules), since such a posting is likely filled. Paul can still prepare any job himself. `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
   and Jobs says "You already applied to this company…" beside "Prepare an application", which
   still queues it (Paul's override). Since NS-293 Paul can queue a job himself: `queueJobForUser`
   (`packages/db`, `queue-write.ts`) creates the same `queued` application (`startedBy: northstar`,
@@ -3558,6 +3604,12 @@ Exists now:
   the general filler's own context (`src/test/career-pages.ts`); only its DNS answer is a
   stand-in. It is sent once and ends as the `no_confirmation` handoff. A form that asks a new
   question after approval is `form_changed`, with nothing sent.
+  Since its part 2 also `src/feeds-scoring-e2e.test.ts`: the worker's board poll pass on PGlite
+  over an HN "Who is hiring?" watch and an RSS feed (a fake web shaped like HN's Algolia API and a
+  feed). A comment on HN's first-line convention and a "Role at Company" item become ready jobs,
+  each scored in the queue band with one fresh-job alert. A comment off the convention and an
+  item naming no company stay unscored drafts. A reply and a prohibited site's link are never
+  saved, and a second pass reads and scores nothing.
   Since NS-294 also the board poll: `boardPollWorkflow` (`src/workflows/board-poll.ts`, on
   `pipeline`, a pass a minute like `jobs run`, continuing as new after 100 passes) runs
   `pollBoards` (`src/activities/board-poll.ts`, ports bound by `boardPollPorts` in `wiring.ts`):
