@@ -51,6 +51,7 @@ export {
   type CanonicalQuestionId,
   FACTUAL_FIELDS,
   type FactualField,
+  fitsEligibility,
   KNOWN_WORDING_FIELDS,
   QUESTION_KINDS,
   type QuestionKind,

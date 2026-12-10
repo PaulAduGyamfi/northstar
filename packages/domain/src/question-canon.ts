@@ -52,6 +52,38 @@ export const KNOWN_WORDING_FIELDS: ReadonlySet<FactualField> = new Set([
   "restrictive_covenant",
 ]);
 
+// Known words alone aren't enough for these fields (NS-397 security review): "Have you worked for
+// us within the past five years?" is made only of known words but asks about the hiring company.
+// So each field's question must also hold its own key word, and none may point at the employer
+// itself or say "for the last" (all of that time, not at any time in it: another question, Paul
+// 2026-12-10). The public-position answer covers Paul, his family and close associates, so it
+// fills only a question that names them too: "Are you a politically exposed person?" asks about
+// Paul alone, and a Yes true only of a relative would answer it wrongly.
+const ELIGIBILITY_KEYS: Readonly<Record<string, readonly RegExp[]>> = {
+  age_18_or_older: [/\b18\b/],
+  proof_of_age: [/\bage\b/, /\bproof\b/],
+  recent_government_employment: [/\bgovernment\b/],
+  prominent_public_position: [
+    /\b(public|politically|government)\b/,
+    /\b(family|relatives?|associates?)\b/,
+  ],
+  government_contract: [/\bgovernment\b/, /\bcontracts?\b/],
+  outside_work: [/\b(paid|unpaid|outside)\b/],
+  restrictive_covenant: [/\b(non-compete|noncompete|covenants?|non-solicitation)\b/],
+};
+const ABOUT_THE_EMPLOYER = /\b(us|our|ours|we|this)\b/;
+const FOR_ALL_OF = /\bfor the (last|past)\b/;
+
+// Whether a form's question may take this eligibility field's answer: every key word present,
+// nothing pointing at the employer, no "for the last". Any other field passes.
+export function fitsEligibility(field: FactualField, question: string): boolean {
+  const keys = ELIGIBILITY_KEYS[field];
+  if (keys === undefined) return true;
+  const text = question.normalize("NFKC").toLowerCase();
+  if (ABOUT_THE_EMPLOYER.test(text) || FOR_ALL_OF.test(text)) return false;
+  return keys.every((key) => key.test(text));
+}
+
 export interface CanonicalQuestion {
   readonly id: string;
   readonly kind: QuestionKind;

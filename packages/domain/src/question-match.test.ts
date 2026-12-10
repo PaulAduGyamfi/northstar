@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CANONICAL_QUESTIONS } from "./question-canon.js";
+import { CANONICAL_QUESTIONS, fitsEligibility, KNOWN_WORDING_FIELDS } from "./question-canon.js";
 import {
   classifyQuestion,
   isNegatedQuestion,
@@ -332,5 +332,28 @@ describe("negationSkeleton", () => {
     expect(negationSkeleton("Why WOULDN`T y\u00f8u n0t j\u00f3in?")).toBe(
       "why wouldn't you not join?",
     );
+  });
+});
+
+describe("fitsEligibility (NS-397)", () => {
+  it("accepts every wording of each eligibility question", () => {
+    const misfits = CANONICAL_QUESTIONS.flatMap((q) =>
+      q.factualField !== null && KNOWN_WORDING_FIELDS.has(q.factualField)
+        ? [q.text, ...q.examples].filter(
+            (w) => q.factualField !== null && !fitsEligibility(q.factualField, w),
+          )
+        : [],
+    );
+    expect(misfits).toEqual([]);
+  });
+
+  it("refuses a question about the employer itself, or for all of a span", () => {
+    expect(
+      [
+        "Have you worked for us within the past five years?",
+        "Have you been employed by this government agency in the last 5 years?",
+        "Have you been employed by a government agency for the last 5 years?",
+      ].map((q) => fitsEligibility("recent_government_employment", q)),
+    ).toEqual([false, false, false]);
   });
 });

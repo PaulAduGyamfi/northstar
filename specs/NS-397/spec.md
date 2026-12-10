@@ -60,6 +60,17 @@ general filler already checked it. Any other wording reads as `not_factual` and 
 test lists the reviewers' wordings, each left unanswered. The realistic wordings the Oracle form
 uses are among the examples, so those are answered.
 
+**Key words, and nothing about the employer (`fitsEligibility`).** Known words alone weren't
+enough. The security re-review found "Have you worked for us within the past five years?":
+every word is known, but it asks about the hiring company. So each of these questions must also:
+- **Hold its own key words**, such as "government", "18", "age", "paid" or "non-compete".
+- **Not point at the employer:** no "us", "our", "we" or "this".
+- **Not say "for the last":** that means all of the span, which is another question.
+
+The public-position answer covers Paul, his family and close associates. It fills only a question
+that names family or associates, because a Yes true only of a relative would wrongly answer "Are
+you a politically exposed person?".
+
 **"If hired,"** before a yes/no question is still a yes/no question (`IF_HIRED` in `render`). This
 holds for every yes/no field, so "If hired, can you furnish proof of your age?" can be answered.
 

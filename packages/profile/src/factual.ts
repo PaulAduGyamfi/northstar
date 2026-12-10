@@ -1,4 +1,4 @@
-import { isKnownWording, KNOWN_WORDING_FIELDS } from "@northstar/domain";
+import { fitsEligibility, isKnownWording, KNOWN_WORDING_FIELDS } from "@northstar/domain";
 import type { CanonicalQuestion, FactualField } from "./question-canon.js";
 import { classifyQuestion } from "./question-match.js";
 
@@ -176,7 +176,10 @@ export function answerFactual(question: string, settings: readonly Setting[]): F
   if (kind !== "factual" || factualField === null || match.status !== "matched")
     return { status: "unanswered", reason: "not_factual", canonical: null };
   // An eligibility question asked in words none of its wordings use is another question (NS-397).
-  if (KNOWN_WORDING_FIELDS.has(factualField) && !isKnownWording(question, match.canonical, ""))
+  if (
+    KNOWN_WORDING_FIELDS.has(factualField) &&
+    (!isKnownWording(question, match.canonical, "") || !fitsEligibility(factualField, question))
+  )
     return { status: "unanswered", reason: "not_factual", canonical: null };
   const canonical = canonicalOf(match.canonical);
   const forField = settings.filter((s) => s.field === factualField);

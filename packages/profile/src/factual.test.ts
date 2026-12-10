@@ -292,6 +292,18 @@ describe("the eligibility questions in other words (NS-397)", () => {
       "If hired, can you furnish proof of your identity?",
       "If hired, can you furnish proof of your vaccination?",
       "Have you, a family member or a close associate held a prominent position at Example Corp?",
+      // The security re-review's: known words alone, but about the employer or another span.
+      "Have you worked for us within the past five years?",
+      "Have you been employed by us in the last 5 years?",
+      "Have you been employed by this agency in the last 5 years?",
+      "Have you been employed by our agency in the last 5 years?",
+      "Have you worked for any agency in the last 5 years?",
+      "Are you currently involved in a contract with us?",
+      "Do you have any restrictive covenants with us?",
+      "Have you been employed by a government agency for the last 5 years?",
+      // About Paul alone: the stored answer also covers his family.
+      "Have you held a prominent public position in the last 5 years?",
+      "Are you a politically exposed person?",
     ];
     expect(others.map((q) => [q, fieldOf(q)])).toEqual(others.map((q) => [q, "not_factual"]));
   });
