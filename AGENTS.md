@@ -397,7 +397,9 @@ Exists now:
     narrative question, shown in full with its question, filled as a later page's mapper fills a
     field with no length limit (`adaptAnswer`: the long version, `{company}` only with a plain short
     name), and the Gate takes it only when it is exactly that text (a later field too short for it
-    takes nothing).
+    takes nothing). Since its follow-up a tick names each value by its id and the SHA-256 of the
+    text the page showed (`textSha256`, `apps/api/src/approval-ports.ts`), so a value whose text
+    changed in between (a newer banked version, a changed setting) refuses the tick by its place.
     `apply.submit` carries `northstar.apply.pages`.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
