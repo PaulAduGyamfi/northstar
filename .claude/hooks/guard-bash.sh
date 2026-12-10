@@ -291,20 +291,20 @@ def runs(text, depth=0):
             out.append(w)
         return out
 
-    def split_string(text):
-        """env -S's string as a command line (its backslash-underscore is a space). Any other
-        escape or a $ left in it fails closed on every guarded word it mentions."""
-        text = text.replace("\\_", " ")
+    def split_string(text, rest):
+        """env -S's string as a command line, with the command's later words after it (env adds
+        them as arguments). env's separator escapes (\\_ \\t \\n \\v \\f \\r) are spaces; any
+        other escape or a $ left in it fails closed on every guarded word it mentions."""
+        for esc in ("\\_", "\\t", "\\n", "\\v", "\\f", "\\r"):
+            text = text.replace(esc, " ")
+        text = " ".join([text] + [shlex.quote(w) for w in command_words(rest)])
         found = runs(text, depth + 1)
         if "\\" in text or "$" in text:
             found |= mentions(text)
         return found
 
-    at_start, after_wrapper, wrapper, skip = True, False, None, 0
+    at_start, after_wrapper, wrapper = True, False, None
     for i, tok in enumerate(toks):
-        if skip:
-            skip -= 1
-            continue
         if tok and set(tok) <= OPERATOR:
             at_start, after_wrapper, wrapper = True, False, None
             continue
@@ -315,15 +315,16 @@ def runs(text, depth=0):
         if tok in WRAPPERS:
             after_wrapper, wrapper = True, tok
             continue
-        # NS-264: env -S runs its string as a command line; scan it as one.
+        # NS-264: env -S runs its string, then the command's later words, as one command line;
+        # scan that too. The walk then goes on as before (the string's word in command position),
+        # so nothing it found before is lost.
         if after_wrapper and wrapper == "env" and ENV_SPLIT.match(tok):
             m = ENV_SPLIT.match(tok)
             inline = m.group(2) if m.group(2) is not None else m.group(4)
             if inline:
-                found |= split_string(inline)
+                found |= split_string(inline, toks[i + 1:])
             elif i + 1 < len(toks):
-                found |= split_string(toks[i + 1])
-                skip = 1
+                found |= split_string(toks[i + 1], toks[i + 2:])
             continue
         if after_wrapper and WRAPPER_ARG.match(tok):
             continue
