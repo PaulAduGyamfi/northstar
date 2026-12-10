@@ -297,26 +297,27 @@ is sent. They need your Claude key in `.env.app`.
    `funnel inbox` and `funnel interviews` yourself. Follow step 5 of "Turning things on": the read
    sign-in in `.env.app`, then **Settings** → **Gmail and Calendar** → **Connect Gmail and
    Calendar**. `pnpm beta:check` then says it is connected. About 20 minutes the first time.
-3. **Re-record each AI helper once, so its cost is watched.** No helper still runs on
+3. **Re-record each AI helper once, so its cost is watched (#724).** No helper still runs on
    hand-written examples. But no saved baseline has its cost yet, so CI can't catch a helper that
-   suddenly costs much more. For each helper, run one command, then commit the files it changes
-   (`evals/<name>/`):
+   suddenly costs much more. For each helper, run one command, then hand the changed files
+   (`evals/<name>/`) to an agent for a pull request (`main` takes changes only through one):
    `pnpm --filter evals eval <name> --record --update-baseline`
    Use one run, not a recording and then a separate live run: a second run can cost a little
    differently, and CI compares against this one. The names are `answer-draft`, `job-extract`,
    `job-match`, `mail-classify`, `positioning-thesis`, `profile-extract`, `question-confirm`,
    `recruiter-extract`, `reply-draft`, `resume-tailor`, `story-draft` and
-   `verification-extract`. Do `profile-extract` after step 4. About 5 minutes and a few cents
-   each.
+   `verification-extract`. Do `profile-extract` after step 4. If a helper passes fewer cases than
+   its old `baseline.json` says, keep its old files and say so on #724. About 5 minutes and a few
+   cents each.
 4. **Fix the two-column resume case (#133).** Paste the text from the issue into the
    `two-column-pdf` case in `evals/profile-extract/cases.jsonl`. Then run
-   `pnpm --filter evals eval profile-extract --record --update-baseline` and commit. The baseline
-   should go from 7 of 8 to 8 of 8. About 10 minutes.
+   `pnpm --filter evals eval profile-extract --record --update-baseline` and hand the files to an
+   agent, as in step 3. The baseline should go from 7 of 8 to 8 of 8. About 10 minutes.
 5. **Check one reply case (#394).** Run
-   `pnpm --filter evals eval reply-draft --live` three times. If the salary question fails,
-   paste the failing reply into the issue. About 10 minutes.
-6. **Try "Pre-fill" once (#161).** The next time an application shows under **Needs your
-   hands**, press **Pre-fill**. Copy the code, open the job's page in Chrome, and paste the code
+   `pnpm --filter evals eval reply-draft --live` three times. On the issue, say how many of the
+   three runs printed `FAIL salary-question`, and paste that line. About 10 minutes.
+6. **Try "Pre-fill" once (#161).** The next time an application from Greenhouse, Lever, Ashby or
+   SmartRecruiters shows under **Needs your hands**, press **Pre-fill**. Copy the code, open the job's page in Chrome, and paste the code
    into the Northstar extension's **Fill this form**. Say on the issue whether it filled the form.
    About 10 minutes.
 7. **Send your first real application (#76).** Pick a real Greenhouse job you want, let
@@ -327,9 +328,7 @@ is sent. They need your Claude key in `.env.app`.
 8. **Let Northstar make one test account on a Workday site (#568).** Northstar can't yet tell
    what Workday shows after each button (signed in, a wrong password, "check your email"). Seeing
    it once means making a real account under your name on a Workday career site you pick. Say yes
-   or no on the issue, and name the site. If yes, also confirm that Northstar may read that
-   site's verification emails through your Gmail connection (ADR-0040 item 6). About 20 minutes
-   with an agent.
+   or no on the issue, and name the site. About 20 minutes with an agent.
 9. **Accept or change two decisions (ADR-0045 and ADR-0008).** Open
    `docs/adr/0045-obsidian-dark-look-and-three-tab-dock.md` (the dark look and the three-tab
    dock, already built) and `docs/adr/0008-observability-stack.md`. Say "accept", or what to
@@ -344,12 +343,16 @@ is sent. They need your Claude key in `.env.app`.
     Northstar can measure how often it agrees with you. An agent makes the empty file in
     `evals/**/private/` (never committed); you paste the emails in yourself. Never paste them into
     a GitHub issue, and never run `--live` or `--record` on that file. About an hour.
-12. **Pick how alike two jobs must be (#469).** Once an agent has built the test set, put an
-    OpenAI key in `.env.app`. Run the one recording command the issue names (less than a cent) and
-    pick the number from its report. Then turn on **Spot the same job posted twice** under
-    **Settings** → **What Northstar does for you**. About 15 minutes.
-13. **Approve or turn down one safety-guard change (#381).** It tightens a check on shell
-    commands, so it needs your yes. About 5 minutes.
+12. **Pick how alike two jobs must be (#469).** This waits on an agent building the test set,
+    who adds its one recording command here. Then put an OpenAI key in `.env.app`, run that
+    command (less than a cent) and pick the number from its report. Then turn on **Spot the same
+    job posted twice** under **Settings** → **What Northstar does for you**. About 15 minutes.
+13. **Let an agent tighten the shell-command guard (#381, really NS-264).** Agents may not change
+    `.claude/hooks/` without you. Say yes or no on the issue; if yes, approve the edit when it
+    asks. About 5 minutes.
+14. **Look at the dependency updates (#769, #558, #345).** Dependabot opened them for the npm
+    packages, the compose images and the GitHub Actions. Agents may not change those, so each
+    needs your review and merge. About 10 minutes each.
 
 Waiting on you, but not needed for the beta:
 
