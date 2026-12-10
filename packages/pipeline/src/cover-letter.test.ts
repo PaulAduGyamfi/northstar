@@ -51,6 +51,7 @@ const inputs = (over: Partial<PackageInputs> = {}): PackageInputs => ({
   coverLetterSha256: null,
   settings: [],
   bank: [],
+  fieldAnswers: [],
   form: { ats: "greenhouse", sha256: "f".repeat(64), questions: REQUIRED_LETTER },
   fit: 80,
   formSeenBefore: false,

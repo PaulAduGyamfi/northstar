@@ -552,7 +552,10 @@ try {
         candidateId: await candidateId(),
         applicationId,
       });
-      return qs.map((q) => ({ ...q, kind: narrativeKindOf(q.canonicalId) }));
+      return qs.map((q) => ({
+        ...q,
+        kind: q.thisApplication === true ? "this_application" : narrativeKindOf(q.canonicalId),
+      }));
     },
     // #794: which "Answers for application forms" answers the form waits on, by key only.
     settings: async (applicationId) =>

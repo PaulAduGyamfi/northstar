@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   type ApplicationPackage,
   type ApplyAts,
@@ -68,6 +69,9 @@ export type AssemblyInput = {
   // The job's fit score (NS-116), or null when it has none.
   fit: number | null;
   formSeenBefore: boolean;
+  // This application's own approved answers to questions no catalog question matches (NS-374
+  // item 10), by field name, each with the question it was approved for. Optional.
+  fieldAnswers?: ReadonlyMap<string, { question: string; text: string; answerId: string }>;
   // Matches the caller confirmed with confirmQuestion before assembly (NS-233), by field name.
   // Optional: without it every question is matched by code alone.
   confirmed?: ReadonlyMap<string, ConfirmedMatch>;
@@ -76,6 +80,8 @@ export type AssemblyInput = {
 // Where an answer came from, so Paul (and the Gate's policy) can trace every value.
 export type AnswerSource =
   | { fieldName: string; from: "setting"; field: string; qualifier: string }
+  // Paul approved this answer for this application's question only (NS-374 item 10).
+  | { fieldName: string; from: "this_application"; answerId: string }
   | {
       fieldName: string;
       from: "bank";
@@ -176,6 +182,9 @@ export type DraftableQuestion = {
   confidence: number;
   question: string;
   maxLength: number | null;
+  // An unmatched question asked in the employer's own words (NS-374 item 10): its answer is for
+  // this application only, never banked, and `question` is untrusted text from the form.
+  thisApplication?: true;
 };
 
 const genericWording = (text: string) => text.replace(/\{([a-z]+)\}/g, "the $1");
@@ -183,17 +192,43 @@ const genericWording = (text: string) => text.replace(/\{([a-z]+)\}/g, "the $1")
 // The unanswered questions a drafter may draft for: required free-text questions left at
 // `no_bank_answer` whose narrative question code itself matched. Never a model's pick (NS-233: it
 // never decides which question Paul's answer is banked under), a choice field, or a disguised label.
+// Since NS-374 item 10 also those left `not_matched`, asked in the employer's own words for this
+// application only (never banked). A label with a control character is never one: the stored
+// question can't hold it.
 export function draftableQuestions(
   input: AssemblyInput,
   unanswered: readonly Unanswered[],
+  // Also offer `not_matched` questions, for this application only (NS-374 item 10).
+  options: { unmatched?: boolean } = {},
 ): DraftableQuestion[] {
   const waiting = new Set(
     unanswered.filter((u) => u.reason === "no_bank_answer").map((u) => u.fieldName),
   );
+  const unmatched = new Set(
+    options.unmatched === true
+      ? unanswered.filter((u) => u.reason === "not_matched").map((u) => u.fieldName)
+      : [],
+  );
   const out: DraftableQuestion[] = [];
+  // Questions for this application only come after the ones whose answer is banked for reuse, so
+  // they never use up a run's or a day's drafts first.
+  const forThisApplication: DraftableQuestion[] = [];
   for (const q of input.questions) {
-    if (!waiting.has(q.fieldName) || !q.required || q.choices !== null) continue;
-    if (isDisguisedLabel(q.label)) continue;
+    if (!q.required || q.choices !== null || isDisguisedLabel(q.label)) continue;
+    if (unmatched.has(q.fieldName)) {
+      const question = askedAs(q.label);
+      if (question.length === 0 || /\p{Cc}/u.test(question)) continue;
+      forThisApplication.push({
+        fieldName: q.fieldName,
+        canonicalId: fieldAnswerId(q.fieldName, question),
+        confidence: 0,
+        question,
+        maxLength: q.maxLength,
+        thisApplication: true,
+      });
+      continue;
+    }
+    if (!waiting.has(q.fieldName)) continue;
     const narrative = narrativeMatch(q, input);
     if (narrative === null || narrative.confirmedBy !== "rules") continue;
     out.push({
@@ -204,7 +239,48 @@ export function draftableQuestions(
       maxLength: q.maxLength,
     });
   }
-  return out;
+  return [...out, ...forThisApplication];
+}
+
+// The form field's stand-in canonical id for an answer to this application only (NS-374 item 10):
+// `field-` and 16 hex of the field name's SHA-256, a shape no catalog question has
+// (FIELD_ANSWER_ID in packages/db).
+// The id is the form field and the question it asks: when the employer rewords the question, the
+// answer Paul approved no longer fits it (assembly compares the words), and a new id lets Northstar
+// draft again and Paul type one again, instead of the old answer holding the field for good.
+export function fieldAnswerId(fieldName: string, question: string): string {
+  const id = createHash("sha256").update(`${fieldName}\n${question}`).digest("hex");
+  return `field-${id.slice(0, 16)}`;
+}
+
+// The employer's question as it is stored with such an answer and compared again at assembly: the
+// label trimmed and cut to 1,000 characters (answer_draft.question's bound).
+export function askedAs(label: string): string {
+  // Whole code points, so a cut never leaves half a character (the stored question must equal it),
+  // and at most 1,000 UTF-16 units, which is what the filing's own check counts.
+  const points = Array.from(label.trim()).slice(0, 1000);
+  while (points.join("").length > 1000) points.pop();
+  return points.join("").trim();
+}
+
+// The answer Paul approved for this application's own question, while the form still asks exactly
+// what he approved it for and it fits the field. Never for a choice question.
+function fieldAnswer(q: FormQuestion, input: AssemblyInput): Answer | null {
+  const found = input.fieldAnswers?.get(q.fieldName);
+  if (found === undefined || q.choices !== null || found.question !== askedAs(q.label)) return null;
+  // The same slot filling as a banked answer: Paul may have written {company} (the typed-answer
+  // page asks him to), which never goes out as it is, and an answer never cut to fit.
+  const adapted = adaptAnswer(
+    { shortText: found.text, longText: null },
+    { company: input.company, maxLength: q.maxLength },
+  );
+  if (adapted.status !== "ok") return { ok: false, reason: adapted.status };
+  return {
+    ok: true,
+    value: adapted.text,
+    source: { fieldName: q.fieldName, from: "this_application", answerId: found.answerId },
+    freeText: true,
+  };
 }
 
 type Answer =
@@ -230,7 +306,7 @@ function answer(q: FormQuestion, input: AssemblyInput): Answer {
   // A factual question whose setting is missing or doesn't fit: never drafted around.
   if (factual.reason !== "not_factual") return { ok: false, reason: factual.reason };
   const narrative = narrativeMatch(q, input);
-  if (narrative === null) return { ok: false, reason: "not_matched" };
+  if (narrative === null) return fieldAnswer(q, input) ?? { ok: false, reason: "not_matched" };
   const { match, confirmedBy } = narrative;
   const company = input.company ?? "";
   const exactWording = isExactWording(q.label, match.canonical, company);
@@ -265,8 +341,9 @@ function pickChoice(choices: readonly string[], value: string): string | null {
 
 // The policy source of one answer (see REUSE_HIGH_CONFIDENCE, packages/domain).
 export function bankSource(source: AnswerSource): PackageFacts["answers"][number]["source"] {
-  // Factual settings are marked for Paul's review (NS-141), so they never count as reuse.
-  if (source.from === "setting") return "new";
+  // Factual settings are marked for Paul's review (NS-141), so they never count as reuse; an
+  // answer for this application only (NS-374 item 10) is never reuse either.
+  if (source.from === "setting" || source.from === "this_application") return "new";
   // The model chose the canonical question (NS-233): a mistaken or injected pick must never skip
   // Paul's review, whatever its confidence or wording.
   if (source.confirmedBy === "model") return "new";

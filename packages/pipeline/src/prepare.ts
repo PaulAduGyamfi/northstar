@@ -212,6 +212,7 @@ export async function preparePackage(
           questions: fields.questions,
           settings: inputs.settings,
           bank,
+          fieldAnswers: fieldAnswersOf(inputs),
           fit: inputs.fit,
           formSeenBefore: inputs.formSeenBefore,
           ...(confirmed === undefined ? {} : { confirmed }),
@@ -229,7 +230,9 @@ export async function preparePackage(
     if (draft.error.kind === "NeedsHuman") {
       for (const u of draft.error.unanswered) add(u.reason);
       if (onDraftable && draftInput) {
-        const draftable = draftableQuestions(draftInput, draft.error.unanswered);
+        const draftable = draftableQuestions(draftInput, draft.error.unanswered, {
+          unmatched: true,
+        });
         if (draftable.length > 0) onDraftable(draftable);
       }
     } else add("invalid_package", Math.max(1, draft.error.fields.length));
@@ -394,7 +397,9 @@ export async function draftableForApplication(
   input: { candidateId: CandidateId; applicationId: string },
 ): Promise<DraftableQuestion[]> {
   const stopped = await storedStop(db, input);
-  return stopped === null ? [] : draftableQuestions(stopped.assembly, stopped.unanswered);
+  return stopped === null
+    ? []
+    : draftableQuestions(stopped.assembly, stopped.unanswered, { unmatched: true });
 }
 
 // Why a required factual question has no answer: no answer for it is stored, none for the
@@ -458,6 +463,7 @@ async function storedStop(
     questions: fields.questions,
     settings: inputs.settings,
     bank: bankByCanonical(inputs),
+    fieldAnswers: fieldAnswersOf(inputs),
     fit: inputs.fit,
     formSeenBefore: inputs.formSeenBefore,
   };
@@ -479,6 +485,19 @@ export async function withTag(
     newTag: generateMailTag,
   });
   return { ...contact, email: taggedAddress(contact.email, tag) };
+}
+
+// This application's approved answers to its unmatched questions (NS-374 item 10), by field
+// name, as assemblePackage takes them.
+function fieldAnswersOf(
+  inputs: PackageInputs,
+): ReadonlyMap<string, { question: string; text: string; answerId: string }> {
+  return new Map(
+    inputs.fieldAnswers.map((a) => [
+      a.fieldName,
+      { question: a.question, text: a.text, answerId: a.answerId },
+    ]),
+  );
 }
 
 // The newest approved answer per canonical question, as assemblePackage takes it.
