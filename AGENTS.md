@@ -759,6 +759,34 @@ Exists now:
   through `requestTypedAnswer` (`approval-write.ts`, exported from that file only: answers only,
   no facts). It waits in To approve, which says "You wrote this answer yourself." (`writtenByYou`
   on `GET /approvals/answer`), and only Paul's approval there banks it. No migration.
+  Since NS-374 item 10 (slice 2, migration 0149) a required free-text question no catalog question
+  matches (`not_matched`, never disguised, a choice or optional) is drafted too, for that
+  application only: `draftableQuestions(…, { unmatched: true })` asks it in the employer's own words
+  (`askedAs`, the label trimmed to 1,000 characters, inside the route's `untrustedBlock`; prompt v3
+  unchanged), and the drafter files it as kind `this_application` under the form field's own id
+  (`fieldAnswerId`: `field-` and 16 hex) with the question stored (`answer_draft.question`, covered
+  by `answerContentSha256` for that kind only). It is never rule-approved, never banked
+  (`readApprovedAnswerDrafts` leaves it out, `bankApprovedAnswer` answers `NotBankable`) and never
+  another application's. `readFieldAnswers` gives the application's approved ones to
+  `readPackageInputs` (`fieldAnswers`), and assembly fills that field while the form still asks
+  exactly the stored question and it fits (source `this_application`, counted `new`). To approve
+  shows "The job's question: …" (hidden characters removed) and that it won't be reused. Since
+  the general filler's slice the general filler (Ashby pages too) uses them: its producer keeps the
+  read page with the job (a `job_form` row with ats `generic`, `pageQuestions` / `storedPage`,
+  `generic-form-store.ts`; each field's reader kind and length limit kept beside it, so an ATS's
+  form hashes as before, and only Greenhouse forms offer extra uploads), a free-text field code
+  finds no other key for takes the new value key `{ source: "this_application" }` while the stored
+  question is exactly its label (`askedAs`, moved to `packages/domain`), and the Gate resolves it
+  again from `readFieldAnswers`, on the first page only, in a text box (`mapProblems`'
+  `own_answer_kind`). `draftableForApplication` maps a generic job's stored page again
+  (`genericDraftable`): a narrative question with no banked answer in the canonical wording first,
+  else the employer's words; never a negated, disguised, optional or choice field. A general filler
+  handoff's missing fields are now named by the stored page's labels too (`readHandoffMissingFields`).
+  Paul can also type one himself on
+  `/pipeline/<id>/answers` (after turning a draft down, say): `GET /applications/questions` lists
+  it in the job's own words (cleaned), and `POST /applications/answer` files it the same way, as
+  his own, with the raw question stored and no company-name rule (it is never reused). Assembly
+  fills `{company}` in it as for a banked answer (`adaptAnswer`).
   Since NS-203 slice 6 Paul can also edit a waiting answer from To approve: "Show the answer" has
   Edit (`app/approvals/answer-preview.tsx`, on the card and the Quick items card), which sends the
   text to `POST /approvals/edit-answer` (session only; empty, over 5,000 characters or naming the
@@ -921,8 +949,8 @@ Exists now:
     name, and To approve sees it: `packagesWithCoverLetter` and `readPackageCoverLetter` read
     generic packages too (so the card, "Show the cover letter", `letter_changed` and the
     read-first rules hold), and `readGenericPackageView` names the field `cover_letter` ("your
-    cover letter"). Nothing drafts a letter for a generic form yet (`letterWanted` reads only
-    Greenhouse forms), and the `form-map` route's menu doesn't offer it.
+    cover letter"). Since #816 slice 3's drafting covers it too (below); the
+    `form-map` route's menu still doesn't offer it.
   - Since slice 3 Northstar can draft one when Paul has none of his own, only with a Claude key.
     Since its setting slice it is a feature setting, `cover_letters` ("Write cover letters" in
     Settings → "What Northstar does for you", `LIVE_FEATURES`; not in a preset), on by default
@@ -935,6 +963,11 @@ Exists now:
       for a queued application that wants one (`letterWanted`, `packages/pipeline`,
       `cover-letter.ts`): a required `cover_letter` upload, no letter of Paul's or drafted one,
       and the rest of the package's inputs there.
+      Since #816 also a general filler job (career site or Ashby): its stored page
+      (`job_form` with ats `generic`, `storedPage`) with exactly one required upload labelled
+      as a cover letter, not negated or disguised (the map's own rule: `checkFieldMap`, `codeKey`), on an apply page `genericApplyUrl` still
+      names. After a letter is stored, the run hands the job to the general filler once more
+      (behind `patched("ns-390-generic-letter-reprepare")`), which files it with the letter.
     - **Drafting.** `draftLetterForApplication` drafts through `draftCoverLetter` with the answer
       drafts' evidence (`draftEvidence`, `apps/worker/src/wiring.ts`). It frames the body with the
       job's stored title and company and Paul's name, and renders it with `renderCoverLetterPdf`
@@ -1762,7 +1795,9 @@ Exists now:
   company boards (`company_watch`, `watch-write.ts`) on Greenhouse, Lever, Ashby,
   SmartRecruiters and Workable, read one request per board (`boards/`), with `pollDue`
   (`poll.ts`) saving new postings through the same path as `jobs add`, per-board backoff and
-  quarantine, and fresh-first order (`queue.ts`). Since NS-298 (slice 3) also in the app: the
+  quarantine, and fresh-first order (`queue.ts`). Since NS-374 item 33 a quarantined board is
+  probed on its own once a day (once a week when its last answer was gone), under its switch and
+  breaker, and a probe that works puts it back (`source.retried` by `system`). Since NS-298 (slice 3) also in the app: the
   API's `GET /settings/companies` and `POST /settings/companies/add|remove|retry` (session only,
   `apps/api/src/watches.ts`, through `watch-write.ts`): a pasted link is checked by `detectBoard`
   (the `jobs watch add` check, exported by `packages/sources`; refused as `400 not_a_board`, never
@@ -1784,6 +1819,24 @@ Exists now:
   one details read fails, the board's other new postings that pass are saved without one. Only the
   board read reports to the breaker. The board-poll lease is renewed before each details read (a
   lost one stops the board), and a found board is still read one page a poll.
+  Since its backfill (#794) the jobs saved before that with no description are read again: the
+  worker's board poll, after reading drafts again and before scoring, runs `backfillDescriptions`
+  (`packages/sources`, `boards/backfill.ts`): at most `BACKFILL_PER_PASS` (2) ready Workday or
+  SmartRecruiters jobs with no description and no attempt (`readDescriptionGaps`, `packages/db`,
+  `description-backfill-write.ts`), each detail reference rebuilt from the stored link by `detectAts`
+  (`detailOf`), read through `readPostingDetail` behind the `source:<ats>` switch and its own breaker,
+  `source:<ats>:details` (`detailsBreaker`; Status says "Reading job descriptions from …"), so it
+  can never pause Paul's own boards; a link whose API isn't its source's ATS is final, unread. A
+  posting that answered (a 4xx, no text, an unknown shape, a link no API reads, a permanent
+  refusal) is final; no answer, 429 or 5xx counts against that breaker and stops the pass, and is
+  final only after failing on `MAX_READ_FAILURES` (3) UTC days (counted in the worker process; a
+  job that failed today waits for tomorrow), so one stuck posting never blocks the rest (`DetailUnavailable` now carries the posting's status, Workday's through
+  `workday()`'s optional `onStatus`). A pass looks at up to `BACKFILL_LOOK_AT` (10) jobs, so a
+  paused ATS never starves the other.
+  `recordDescriptionRead` fills the description only while the job has none, once per job by
+  `system` (`job.description_read` or `job.description_read_tried`, keyed `job:<id>:description_read`;
+  the ATS and a code only), and the job is scored again in the same pass. A step that throws is a
+  `backfill_pass_failed` letter a day, never a failed poll.
   Since NS-282 (slice 1, #460) also the monthly Hacker News "Ask HN: Who is hiring?" thread, a
   watch of kind `hn_hiring` (`company_watch.ats` takes `WATCH_KINDS`: the ATSs plus `hn_hiring`,
   migration 0112; a feed's jobs have no ATS). `boards/hn.ts` makes two requests to HN's public
@@ -1805,7 +1858,16 @@ Exists now:
   saved as a draft. Since NS-363 an HN
   first line with no `|` is split by spaced dashes (never ` / `), refusing lines that read as a
   sentence. No model reads it. The text rules HN and
-  feeds share are in `boards/text.ts`. Behind `source:feed`. Since NS-288 (#477, slice 3 decided
+  feeds share are in `boards/text.ts`. Behind `source:feed`. Since NS-374 item 32 the worker's board poll reads such
+  drafts again before scoring (`completeDrafts`, `packages/sources`, `drafts.ts`; only with a
+  Claude key, `draftExtractStep` in `wiring.ts`): up to `DRAFTS_PER_PASS` (5) drafts with a
+  description that were never tried (`readExtractableDrafts`, `packages/db`) go to the
+  `job-extract` route with their stored text, behind `agent:job-extract`, the breaker and the spend
+  cap, at most `MAX_DRAFT_EXTRACTS_PER_DAY` (30) `job-extract` calls a UTC day. Only a title and
+  company `checkJobProvenance` finds in the text fill a field the draft lacks
+  (`recordDraftExtract`, once per job by `system`: `job.draft_completed` or
+  `job.draft_extract_tried`, keyed `job:<id>:draft_extract`). A held-back or unanswered call
+  records nothing; a step that throws is a `drafts_pass_failed` letter a day. Since NS-288 (#477, slice 3 decided
   as "won't read") every YC host but `news.ycombinator.com` and every Work at a Startup host
   are `prohibited` in `terms.ts` (which also reads a host's trailing dot away): their terms haven't been read and Work at a Startup needs a
   sign-in, so `jobs add`, watches and feed item links refuse them and Paul saves a posting himself
@@ -2673,8 +2735,8 @@ Exists now:
     is never cut. A required field nothing fills stops the run before Submit
     (`unmapped_required`, locators only), the draft left on the site. So does anything the site
     already holds that Paul never approved (`unapproved_on_site`): an optional answer it kept
-    (the reader's `filled`) and tile blocks of items saved from an earlier application
-    (`savedItems`). `fillOracleSections` walks at
+    (the reader's `filled`); since slice 4c tile blocks of items Paul saved from an earlier
+    application (`savedItems`) pass untouched. `fillOracleSections` walks at
     most 8 sections over `createOracleSite`'s `section`, `fill` and `next`: each value typed or
     picked by its shown label is read back, the section is read again right before Next (pressed
     with Enter), and a Next that leaves the same section is unknown. Submit is never pressed there:
@@ -2693,8 +2755,7 @@ Exists now:
     which makes the tenant (`oracleTenantOf` of the apply URL) and the signature (his stored name)
     itself, re-checks every setting with `oracleSettingAllowed` ("worked here before" for the job's
     own company only) and refuses an Oracle site's package without the part. No policy approves
-    it, and until To approve words the signature (4b) `missingPackages`
-    keeps it unapprovable. `submitGeneric` refuses one, or any package whose apply URL
+    it; Paul approves it on its own card. `submitGeneric` refuses one, or any package whose apply URL
     `oracleTenantOf` reads, right after the Gate (`OracleNotBuilt`, a letter the worker names)
     while its steps aren't bound.
     Since slice 3d-1 the Apply Gateway drives one when the optional `oracleSteps` port is bound
@@ -2713,9 +2774,8 @@ Exists now:
     `no_confirmation` (no confirmation is recognized yet). No step starts once the run's budget
     (`GENERIC_RUN_BUDGET_MS` from the claim) is spent; a challenge shown after Submit still counts
     as pressed; the site's breaker hears a served page as working and its own timeout as a
-    failure; and each stop keeps what the browser saw (NS-358). "Preferred Full Name" takes
-    nothing (slice 4a's review: the package never holds Paul's full name), so a form requiring it
-    stops before Submit, and an Oracle site's apply URL with no `oracle` part is refused too.
+    failure; and each stop keeps what the browser saw (NS-358). An Oracle site's apply URL with no
+    `oracle` part is refused too.
     Since slice 3d-2 the worker binds the port (`oracleStepsPorts`, `wiring.ts`), only while the
     stored Google reads are set up, through `dbOracleSteps` (`packages/gateways`,
     `accounts/oracle-ports.ts`): the tenant registered under the package's email
@@ -2725,6 +2785,39 @@ Exists now:
     (`verificationPortFor`), whose wait the gateway caps to the run's time left (`capped`). Its
     `keyForQuestion` answers nothing until the pipeline's question rule is bound (slice 4b), so a
     required employer question stops before Submit.
+    Since slice 4b-1 To approve words the e-signature (`readGenericPackageView`'s `oracle`,
+    `signatureLines` in `apps/web/src/generic-package.ts`: the name Northstar signs with, or that
+    it stops before that page), the tick list for an Oracle package offers only
+    `oracleSettingAllowed` settings and no banked answer, and `keyForOracleQuestion`
+    (`packages/pipeline`) is the `KeyForQuestion` rule 3d binds: the general filler's own reading
+    of a setting's label, a plain Yes or No, and only an `oracleSettingAllowed` setting.
+    Since slice 4b-2 Oracle jobs are routed: a job with
+    no ATS source and an Oracle posting is `preparableKind` `oracle` (`oracleApplyUrlOf`, moved to
+    `packages/domain`; never the general filler's page), `preparePackage` answers `oracle`, and
+    `prepareApplication` (`packages/pipeline`), which the worker binds as its package step, hands
+    it to `prepareOraclePackage` on the `pipeline` pool, opening nothing. A new value key,
+    `{ source: "address", field }` (a `POSTAL_ADDRESS_FIELDS` part), lists Paul's stored address
+    (`readPackageInputs`' `address`, from `profile_address`): the producer lists each part he gave
+    and stops at `no_address` without one, the Gate takes a part only on an Oracle site's package
+    and only exactly the stored value, no tick needed, and To approve names each part ("your
+    street address"), never its value. The worker binds `oracleQuestionRule` (`packages/pipeline`:
+    `keyForOracleQuestion` over Paul's settings and the job's company, read when the run starts)
+    as `oracleStepsPorts`' `keyForQuestion`. To approve also says the run ends with a check of the
+    site, since no Oracle confirmation is recorded yet.
+    Since slice 4c the run fills the whole recorded form, and the hold is lifted: the daily queue
+    takes Oracle jobs and `missingPackages` treats their packages like any other generic one.
+    `planOracleSection` gives the address comboboxes (country, ZIP, city, state, county) a
+    `choose` action from the approved address parts, which `createOracleSite` types and then
+    picks the one row whose whole words equal the value (`oracleChooseRow`, polled while the
+    site's own list loads; never a box that already shows it), read back with `oracleComboOf`.
+    Address Line 1 and 2 are typed. The phone's country code row comes from the phone's leading
+    `+`, else a fixed table (`phoneCodeRow`; the United States is `+1`), and the phone is read
+    back by its digits (`shownHolds`: digits equal in order, only `[0-9 +().-]` shown).
+    "Preferred Full Name" takes the part's signature by its whole label only, empty when there is
+    none. A section is read again after a fill and re-planned while its fields change (the country
+    shows the state box), at most `MAX_SECTION_PASSES` (3). Items Paul saved on the site from an
+    earlier application pass untouched (his "yes" of 2026-12-10), while an optional answer the site
+    kept that he never approved still stops the run.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own
@@ -2931,10 +3024,22 @@ Exists now:
     answers `stopped` and Status reads it as trouble; Gmail or Claude not answering is in
     `stopped` too but makes no letter (their breakers show it); a step held back on purpose
     (`HeldBack`, recruiter reading off) answers `heldBack` and makes no letter.
+  - Since the robustness pass of 2026-12-10 (#794) a refusal no breaker counts is lettered too:
+    `stopName` (`packages/funnel`) names Gmail refusing the account (a 403 Google marked as a
+    refusal) `GmailRefused` and Claude refusing the request (a non-retryable `LlmTransportError`,
+    such as a wrong key) `LlmRefused`. And the interviews pass keeps detection's report
+    (`interviewStops`): its stop is a `detect` step (`interviews_detect_stopped`), detection now
+    naming a refused Calendar read (`read_refused`) and an unreadable applications list
+    (`candidates`) apart; Calendar not answering (`read`) is an outage the `calendar` breaker shows,
+    and a read held back on purpose (`held_back`) makes no letter, as an inbox step's `HeldBack`.
   - `loadWorkerConfig` reads `googleReads`: the reads client (`loadGoogleReadsClient`, now in
     `packages/domain`, shared with the API) and `VAULT_MASTER_KEY_FILE`.
-  - `ensureLoops` starts interviews while both are set, and the inbox only with a Claude key too
-    (sorting mail needs the model).
+  - `ensureLoops` starts interviews and the inbox while both are set. Since NS-374 item 38 the
+    inbox needs no Claude key: without one it still links, rule-sorts, moves statuses and files
+    nudges. Mail only the model could sort is counted as `needsModel` (`NeedsModel`,
+    `packages/inbox`) and waits unsorted, with no letter and no slot in the batch (a run looks at
+    up to `MAX_CLASSIFY_EXAMINE`, 100). The pass's span shows the sorting step held back, and
+    grading is off.
   - `@northstar/worker` now depends on `@northstar/funnel` and `@northstar/inbox`.
   - `google_reads` is off the not-built lists, so Status shows its switch.
 
@@ -3261,8 +3366,11 @@ Exists now:
   (`queued → package_ready`), files the package and moves it to `awaiting_approval`. The id
   (`packageIdFor`) is a v8 UUID from the application, the round (`readPackageRounds` in
   `packages/db`, from its own events) and the package's hash, so a crashed round replays the same
-  Gate request and a round after a rejection gets a new one; a crashed round whose inputs changed
-  files nothing (`inputs_changed`). `autoApproved` only for a policy's approval at filing. The
+  Gate request and a round after a rejection gets a new one. Since NS-374 (finding 4) a crashed
+  round whose inputs changed is never stuck: one whose package was stored moves on to
+  `awaiting_approval` (`resumed`, filing nothing new), and one never filed moves back
+  `package_ready` → `queued` by `system` (reason code `inputs_changed`) and a fresh round is filed
+  in the same call. `autoApproved` only for a policy's approval at filing. The
   resume goes as `<first>-<last>-resume.pdf`. Nothing calls it yet (the worker, #230).
   Since NS-213 (slice 1) `filePackage` files through the Gate's own entry point,
   `requestPackageApproval` (`packages/db`, `package-approval.ts`), which derives the package's
@@ -3374,6 +3482,32 @@ Exists now:
   `apps/api/src/by-hand.ts`; the job's newest tailored PDF, named by `resumeFileName`) serve the
   page's "I applied" and "Download your resume for this job" (`by-hand-actions.tsx`, words in
   `src/by-hand.ts`).
+  Since the robustness pass of 2026-12-10 (#794) the same exit also follows a question Northstar
+  can't fix with what is stored now (`NO_FIX_QUESTION_REASONS`, `packages/domain`: `too_long`, `not_a_choice`,
+  `missing_slot`, `unsafe_company`; `mayApplyByHand` is the move's check). The application page
+  shows "Or apply on the job site yourself" with the job's own posting (the timeline's
+  `postingUrl`, through `safeHref`), the resume and "I applied" (`stoppedOnQuestions`,
+  `applyYourselfLink`, `src/progress.ts`). Other question stops stay Northstar's to finish, since
+  showing the site then could send the application twice. A later change may still clear
+  such a stop and the daily rerun prepare it again, so the page tells Paul to press "I applied" at
+  once (`APPLY_YOURSELF_HINT`); `no-fix-parity.test.ts` holds the web copy of the codes equal.
+  Since its follow-up (`specs/NS-374/choice-exit.md`) a required list or radio group no setting
+  answers (`assemblePackage`'s `not_matched` or `no_bank_answer` on a choice field) stops as
+  `no_choice_answer`, one of those codes: typed answers and drafts fill text boxes only. A
+  disguised label keeps `not_matched`. And a stop on a factual question names which "Answers for
+  application forms" answers to add: `missingSettingsForApplication` (`packages/pipeline`,
+  read-only, the stored assembly `draftableForApplication` shares) gives each setting's key once
+  with why (`no_setting`, `no_qualifier`, `form_mismatch`), `GET /applications/questions` answers it
+  as `settings` (keys only, sent only when some are missing), and the page lists each in the
+  Settings page's own words, linked to its question (`missingAnswerRows`, `src/answers.ts`).
+  Since its guard (`specs/NS-374/by-hand-guard.md`) no rule ever approves a round of an
+  application once offered that exit, since Paul may have applied there: inside the filing
+  transaction `applicationOfferedByHand` (`packages/db`, `by-hand-offered-read.ts`) reads the
+  application's own `package.needs_human` events for `apply_by_hand` or a no-fix code
+  (`BY_HAND_OFFER_CODES`), and the outcome is `offered_by_hand`. `GET /approvals` marks such a
+  package `byHandOffered` (`packagesOfferedByHand`), the card warns he may have applied
+  (`MAY_HAVE_APPLIED`), a batch refuses it (`approve_alone_by_hand`) and the Approve page sends
+  him to To approve (`approve_in_queue`). No migration.
   Since NS-402 (#853, slice 3, ADR-0048) the extension fills such a form by label. The
   application page's "Fill the form with the extension" (`ByHandCode`, `app/prefill-code.tsx`) asks
   the API's `POST /applications/by-hand-grant` (session only, `apps/api/src/by-hand-fill.ts`) for a
@@ -3623,6 +3757,11 @@ Exists now:
   step a UTC day (`alert_pass_failed`, `embed_pass_failed`, 1 try, key
   `jobs.poll:<candidate>:<step>_pass_failed:<day>`), still never failing the poll; a letter that
   can't be stored is logged by class. A held-back embedding request makes none.
+  Since #794 R8 postings a board read but couldn't save (`PassSummary.saveFailed`, `pollDue`) and
+  jobs a scoring pass couldn't save (`counts.failed`) are each one `jobs.poll` letter a UTC day too
+  (`save_pass_failed`, `score_pass_failed`), only once `FAILING_PASSES` (3) passes that day saw
+  them (counted in the worker process; a restart only delays a letter); the pass's result and span
+  carry both counts.
   Since NS-356 running both is safe anyway: `pollDue` takes the candidate's board-poll lease first
   (`board_poll_lease`, `packages/db`, `board-poll-lease-write.ts`: `takePollLease` claims or renews
   it for a random holder on the database's clock, `POLL_LEASE_SECONDS` 300; `releasePollLease`), renews
@@ -3741,7 +3880,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/sources jobs add --text data/<file> --url <url>` | add a job from a description Paul saved himself (sign-in sites such as LinkedIn); nothing is fetched |
 | repo root | `pnpm --filter @northstar/sources jobs list` / `jobs set <job-id> <field> <value>` | list jobs freshest first; fill in or correct a field (a draft becomes ready once it has a title and company). Paul only |
 | repo root | `pnpm --filter @northstar/sources jobs watch add <board-url> [--feed] --tier 1\|2\|3` | watch a company's board (`boards.greenhouse.io/<board>`, `jobs.lever.co/<company>`, `jobs.ashbyhq.com/<org>`, `jobs.smartrecruiters.com/<Company>`, `apply.workable.com/<account>`, since NS-260 a Workday career site `<tenant>.wd<N>.myworkdayjobs.com/[<locale>/]<site>`, and since NS-282 the monthly HN "Who is hiring?" thread `news.ycombinator.com/submitted?id=whoishiring`; with `--feed` before `--tier`, any https RSS, Atom or JSON Feed of postings); tier 1 polls every 10 min, 2 every 20, 3 hourly. Paul only: needs `DATABASE_URL` |
-| repo root | `pnpm --filter @northstar/sources jobs watch list` / `watch remove <id>` / `watch retry <id>` | each board's tier, status and last read; stop watching one; put a quarantined one back. Paul only |
+| repo root | `pnpm --filter @northstar/sources jobs watch list` / `watch remove <id>` / `watch retry <id>` | each board's tier, status and last read; stop watching one; check a quarantined one now (it is also probed on its own once a day, NS-374). Paul only |
 | repo root | `pnpm --filter @northstar/sources jobs prefs` / `jobs prefs set <field> <value>` | show the search preferences / change one (`titles`, `seniority`, `locations`, `remote`, `dealbreakers` as comma lists; `compFloor`, `compTarget` per year; `currency`; `queueAt`, `suggestAt` thresholds; `-` clears). A change stores a new version and re-scores every ready job at once. Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs score` / `jobs why <job-id>` | score every job not scored for the current preferences and resume (also runs after `jobs add`, `jobs set`, each poll pass and each browser capture) / a job's score with each matched requirement, its atom, and the unmatched ones. Paul only: prints his real profile |
 | repo root | `pnpm --filter @northstar/sources jobs poll` / `jobs run` | one pass over the due boards / poll once a minute until Ctrl-C. With the worker running and "Check company job lists for new jobs" on (NS-294; in Settings since NS-351, else `WORKER_BOARD_POLL=on`) the worker polls instead and `jobs run` isn't needed; running both is safe since NS-356 (one pass at a time: the other says another board poll is running). Paul only: real network and database |

@@ -210,8 +210,7 @@ upload path as the resume), and needs no migration.
 
 ### Remaining (not in this slice)
 
-- Drafting a letter for a generic form: `letterWanted` reads only Greenhouse forms, so a generic
-  form with no letter of Paul's still stops for him.
+- Drafting a letter for a generic form: done since #816 (`specs/NS-390/generic-letter.md`).
 - The `form-map` route's menu doesn't offer the letter (its picks only stand where code agrees).
 
 ### General filler slice acceptance

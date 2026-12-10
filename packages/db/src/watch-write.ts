@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { CandidateId } from "@northstar/domain";
-import { and, asc, eq, lte, ne, sql } from "drizzle-orm";
+import { and, asc, eq, lte, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import type { Ats } from "./job-write.js";
 import {
@@ -214,19 +214,14 @@ export async function listWatches(db: Db, candidateId: CandidateId): Promise<Wat
   return rows.map(toWatch);
 }
 
-// The boards to poll now: their next poll has passed, and they aren't quarantined. Tier 1 first,
-// so the tightest SLOs go first in a busy pass.
+// The boards to poll now: their next poll has passed. A quarantined board is among them once its
+// slow probe is due (NS-374 item 33; packages/sources sets how long). Tier 1 first, so the
+// tightest SLOs go first in a busy pass.
 export async function dueWatches(db: Db, candidateId: CandidateId, now: Date): Promise<Watch[]> {
   const rows = await db
     .select()
     .from(companyWatch)
-    .where(
-      and(
-        eq(companyWatch.candidateId, candidateId),
-        lte(companyWatch.nextPollAt, now),
-        ne(companyWatch.status, "quarantined"),
-      ),
-    )
+    .where(and(eq(companyWatch.candidateId, candidateId), lte(companyWatch.nextPollAt, now)))
     .orderBy(asc(companyWatch.tier), asc(companyWatch.nextPollAt));
   return rows.map(toWatch);
 }
@@ -301,6 +296,19 @@ export async function savePollResult(
         empty: next.consecutiveEmpty,
       },
     );
+    // A quarantined board's probe worked (NS-374 item 33): Northstar put it back by itself.
+    if (before.status === "quarantined" && next.status === "ok") {
+      await insertEvent(
+        tx,
+        input.candidateId,
+        input.watchId,
+        input.now,
+        "source.retried",
+        "Northstar put the board back after a check worked",
+        { ats: before.ats },
+        "system",
+      );
+    }
     if (next.status === "quarantined" && before.status !== "quarantined") {
       await insertEvent(
         tx,
@@ -389,6 +397,8 @@ async function insertEvent(
   reason: string,
   // Counts, ATS kinds, tiers and error names only: never a board name, company or URL.
   payload: Record<string, string | number>,
+  // Who acted, when it isn't the type's own: Northstar's probe putting a board back.
+  by?: "system",
 ): Promise<void> {
   await tx.insert(domainEvent).values({
     id: randomUUID(),
@@ -396,9 +406,10 @@ async function insertEvent(
     aggregate: `company_watch:${watchId}`,
     type,
     actor:
-      type === "source.polled" || type === "source.quarantined" || type === "source.discovered"
+      by ??
+      (type === "source.polled" || type === "source.quarantined" || type === "source.discovered"
         ? "system"
-        : "user",
+        : "user"),
     reason,
     inputsSummary: "",
     payload,

@@ -1,6 +1,11 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import {
+  MISSING_ANSWERS_HEADING,
+  MISSING_ANSWERS_INTRO,
+  missingAnswerRows,
+} from "../../../src/answers";
 import { AppShell } from "../../../src/app-shell";
 import { FilesView } from "../../../src/application-files";
 import { Unreadable } from "../../../src/cant-reach";
@@ -15,13 +20,17 @@ import {
   TimelineBody,
 } from "../../../src/pipeline";
 import {
+  APPLY_YOURSELF_HEADING,
+  APPLY_YOURSELF_HINT,
   applyByHandLink,
+  applyYourselfLink,
   fallbackLink,
   hasUnsupportedNeeds,
   isWorking,
   journeySteps,
   needsLinks,
   progressLine,
+  stoppedOnQuestions,
 } from "../../../src/progress";
 import { noCopyLine, SentBody } from "../../../src/sent";
 import { SESSION_COOKIE } from "../../../src/session";
@@ -40,6 +49,9 @@ import { WhatWasSent } from "./what-was-sent";
 
 // Asked for on every request: the timeline grows as things happen, and it depends on Paul's session.
 export const dynamic = "force-dynamic";
+
+// The stops the questions read serves: typed answers (NS-341) and answers to add in Settings (#794).
+const QUESTION_READS = ["no_bank_answer", "no_setting", "no_qualifier", "form_mismatch"];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -71,8 +83,9 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
       ? handoffCards(handoffs.body.items.filter((item) => item.applicationId === id))
       : [];
   const needs = application?.progress?.step === "needs_you" ? application.progress.needs : null;
+  // Typed answers (NS-341) and the factual answers to add in Settings (#794) come from one read.
   const questions =
-    needs && Object.hasOwn(needs, "no_bank_answer")
+    needs && QUESTION_READS.some((code) => Object.hasOwn(needs, code))
       ? await readApi(deps, `/applications/questions?id=${id}`, QuestionsBody)
       : null;
   // Uploads the job's form asks for beside the resume and cover letter (#794 item 11), read apart
@@ -82,6 +95,9 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
   // A job Paul applies to himself (NS-393): the by-hand site's own posting (never the job's own
   // link, which may be a feed's), opened in a new tab.
   const byHand = applyByHandLink(needs, found.kind === "ok" ? found.body.byHandUrl : null);
+  // A stop on questions Northstar couldn't answer (#794): the job's own posting, for Paul to send
+  // it himself.
+  const yourself = applyYourselfLink(needs, found.kind === "ok" ? found.body.postingUrl : null);
   // A stop with no reason the page can name still points somewhere (NS-339): Status.
   const fallback = application?.progress?.step === "needs_you" ? fallbackLink(needs) : null;
   if (fallback !== null) links.push(fallback);
@@ -137,6 +153,21 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             {needs && Object.hasOwn(needs, "apply_by_hand") ? (
               <ByHandActions applicationId={id} />
             ) : null}
+            {/* A stop on form questions (#794): the posting, the resume, then "I applied". */}
+            {stoppedOnQuestions(needs) ? (
+              <section>
+                <h2>{APPLY_YOURSELF_HEADING}</h2>
+                <p>{APPLY_YOURSELF_HINT}</p>
+                {yourself ? (
+                  <p>
+                    <a href={yourself.href} target="_blank" rel="noopener noreferrer">
+                      {yourself.label}
+                    </a>
+                  </p>
+                ) : null}
+                <ByHandActions applicationId={id} />
+              </section>
+            ) : null}
             {questions?.kind === "ok" && questions.body.questions.length > 0 ? (
               <section>
                 <h2>Answers this job needs</h2>
@@ -165,7 +196,23 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 unreachable={questions.kind === "unreachable"}
               />
             ) : null}
-            {hasUnsupportedNeeds(needs) ? (
+            {/* #794: the factual answers the form waits on, each linked to its question. */}
+            {questions?.kind === "ok" && missingAnswerRows(questions.body.settings).length > 0 ? (
+              <section>
+                <h2>{MISSING_ANSWERS_HEADING}</h2>
+                <p>{MISSING_ANSWERS_INTRO}</p>
+                <ul className="need-links">
+                  {missingAnswerRows(questions.body.settings).map((row) => (
+                    <li key={row.href}>
+                      <Link href={row.href}>{row.question}</Link>
+                      {row.why ? <span className="muted"> {row.why}</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+            {/* The apply-yourself section already says it for a question stop (#794). */}
+            {hasUnsupportedNeeds(needs) && !stoppedOnQuestions(needs) ? (
               <p>Some steps on this form are beyond what Northstar can fill.</p>
             ) : null}
             {handoffs && handoffs.kind !== "ok" ? (

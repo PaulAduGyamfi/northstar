@@ -332,12 +332,21 @@ const REASONS: Record<string, string> = {
   inbox_reply_stopped: "drafting replies to recruiters stopped partway",
   inbox_nudge_stopped: "drafting follow-up emails stopped partway",
   interviews_pass_failed: "none of the tries at reading your Calendar worked",
+  // Robustness pass 2026-12-10 (#794): interview detection stopped partway. One a day.
+  interviews_detect_stopped: "finding interviews on your calendar stopped partway",
   // The board poll's and discovery's own pass letters (NS-294, NS-382), which had no words.
   poll_pass_failed: "none of the tries at checking your job boards worked",
   discover_pass_failed: "none of the tries at finding new companies worked",
   // NS-374 item 25: a step after scoring that threw. One a step a day; the next check tries again.
   alert_pass_failed: "sending alerts about fresh jobs failed",
   embed_pass_failed: "spotting the same job posted twice failed",
+  // NS-374 item 32: reading a draft job's title and company from its posting threw.
+  drafts_pass_failed: "reading the title and company of saved drafts failed",
+  // #794 item 30's backfill: reading saved jobs' descriptions from their postings threw.
+  backfill_pass_failed: "reading saved jobs' descriptions from their postings failed",
+  // #794 R8: on several checks in one day, some new postings couldn't be saved or some jobs scored.
+  save_pass_failed: "some new job postings couldn't be saved on several checks in one day",
+  score_pass_failed: "some saved jobs couldn't be scored on several checks in one day",
   plan_pass_failed: "none of the tries at planning prep time worked",
   left_running: "a browser didn't close, so it is still open but cut off from the internet",
   grant_unreadable:

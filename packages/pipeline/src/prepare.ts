@@ -10,6 +10,7 @@ import {
   type RequestResult,
   readPackageInputs,
   readPackageRounds,
+  readPipelineState,
   recordPackageNeedsHuman,
   transitionApplication,
 } from "@northstar/db";
@@ -21,11 +22,13 @@ import {
   byHandUrlOf,
   type CandidateId,
   type ContactDetails,
+  classifyQuestion,
   coverLetterFileName,
   extraFileName,
   generateMailTag,
   greenhouseSourceOf,
   isTaggableAddress,
+  oracleApplyUrlOf,
   type PackageFile,
   type Result,
   resumeFileName,
@@ -38,10 +41,13 @@ import {
   type BankEntry,
   type DraftableQuestion,
   draftableQuestions,
+  type Unanswered,
 } from "./assemble.js";
 import { type ConfirmPort, confirmedFor, worthConfirming } from "./confirm.js";
 import { filePackage } from "./file.js";
 import { type FormQuestions, formQuestions } from "./form.js";
+import { genericDraftable } from "./generic.js";
+import { GENERIC_FORM_ATS, storedPage } from "./generic-form-store.js";
 import { genericApplyUrl } from "./generic-source.js";
 
 // The caller that turns one queued application into a filed package (NS-227 slice 6,
@@ -54,6 +60,9 @@ export type PrepareResult =
   // A job with no job-site source but a page the general filler may open (NS-316 slice 8b): the
   // caller prepares it with prepareGenericPackage instead, in the browser pool. Nothing recorded.
   | { kind: "generic" }
+  // An Oracle Recruiting Cloud posting (NS-391 slice 4b): `prepareApplication` hands it to
+  // prepareOraclePackage, which opens nothing. Nothing recorded.
+  | { kind: "oracle" }
   // The general filler's read was held back by the apply host's breaker: try again later.
   | { kind: "held"; retryAt: Date | null }
   | { kind: "needs_human"; reasons: Record<string, number>; recorded: boolean }
@@ -69,6 +78,16 @@ export type PrepareResult =
       // A rerun after a crash found the request already decided: Paul's own approval or rejection.
       decision: "approved" | "rejected" | null;
       replayed: boolean;
+    }
+  // A crashed round whose inputs changed since had already filed its package (NS-374 finding 4):
+  // the application moved on to awaiting_approval with that round's stored package, and its
+  // waiting request is the one Paul decides. Nothing new was filed.
+  // A crashed round's own stored package, of whichever kind was filed (the round's, not this run's).
+  | {
+      kind: "resumed";
+      packageId: string;
+      packageSha256: string;
+      packageKind: "deterministic" | "generic";
     }
   // The Gate refused the request, or a status move was refused: the error's kind only. The caller
   // (the worker, #230) turns these into a dead letter, so they are never silently dropped.
@@ -131,6 +150,10 @@ export async function preparePackage(
     if (!recorded.ok) throw new Error("package needs-human event refused");
     return { kind: "needs_human", reasons, recorded: recorded.value.recorded };
   }
+
+  // An Oracle posting: its own producer, from Paul's stored data alone (NS-391 slice 4b). The same
+  // rule the queue asks (`preparableKind`).
+  if (oracleApplyUrlOf(inputs.sources) !== null) return { kind: "oracle" };
 
   // No job-site source but a page the general filler may open: its own producer (slice 8b).
   if (genericApplyUrl(inputs.sources) !== null) return { kind: "generic" };
@@ -199,6 +222,7 @@ export async function preparePackage(
           questions: fields.questions,
           settings: inputs.settings,
           bank,
+          fieldAnswers: fieldAnswersOf(inputs),
           fit: inputs.fit,
           formSeenBefore: inputs.formSeenBefore,
           ...(confirmed === undefined ? {} : { confirmed }),
@@ -216,7 +240,9 @@ export async function preparePackage(
     if (draft.error.kind === "NeedsHuman") {
       for (const u of draft.error.unanswered) add(u.reason);
       if (onDraftable && draftInput) {
-        const draftable = draftableQuestions(draftInput, draft.error.unanswered);
+        const draftable = draftableQuestions(draftInput, draft.error.unanswered, {
+          unmatched: true,
+        });
         if (draftable.length > 0) onDraftable(draftable);
       }
     } else add("invalid_package", Math.max(1, draft.error.fields.length));
@@ -302,10 +328,7 @@ export async function fileRound(
     resuming ? rounds.rounds - 1 : rounds.rounds,
     draftSha256,
   );
-  // A crashed round whose inputs changed since: its package id is fixed (package_ready only moves
-  // on), so a second package is never filed beside the first. Paul withdraws or restores inputs.
-  if (resuming && packageId !== rounds.lastPackageId) return needsYou("inputs_changed");
-  const move = (from: ApplicationStatus, to: ApplicationStatus) =>
+  const moveFor = (id: string) => (from: ApplicationStatus, to: ApplicationStatus) =>
     transitionApplication(db, {
       candidateId: input.candidateId,
       applicationId: ApplicationId.parse(inputs.application.id),
@@ -315,8 +338,41 @@ export async function fileRound(
       reason: "",
       inputsSummary: "",
       links: [],
-      idempotencyKey: `application:${inputs.application.id}:package:${packageId}:${to}`,
+      idempotencyKey: `application:${inputs.application.id}:package:${id}:${to}`,
     });
+  const move = moveFor(packageId);
+  // A crashed round whose inputs changed since (NS-374 finding 4): its package id is fixed, so a
+  // second package is never filed beside the first. Filed already, the round moves on as it is;
+  // never filed, the application goes back to queued and a fresh round opens with the new inputs.
+  if (resuming && rounds.lastPackageId !== null && packageId !== rounds.lastPackageId) {
+    const stuck = rounds.lastPackageId;
+    const state = await readPipelineState(db, input.candidateId, inputs.application.id);
+    if (state?.packageSha256) {
+      const onward = await moveFor(stuck)("package_ready", "awaiting_approval");
+      if (!onward.ok) return { kind: "move_refused", reason: onward.error.kind };
+      return {
+        kind: "resumed",
+        packageId: stuck,
+        packageSha256: state.packageSha256,
+        packageKind: state.packageKind === "generic" ? "generic" : "deterministic",
+      };
+    }
+    const requeued = await transitionApplication(db, {
+      candidateId: input.candidateId,
+      applicationId: ApplicationId.parse(inputs.application.id),
+      from: "package_ready",
+      to: "queued",
+      actor: "system",
+      reason: "",
+      inputsSummary: "",
+      links: [],
+      reasonCode: "inputs_changed",
+      idempotencyKey: `application:${inputs.application.id}:package:${stuck}:requeued`,
+    });
+    if (!requeued.ok) return { kind: "move_refused", reason: requeued.error.kind };
+    const queued = { ...inputs, application: { ...inputs.application, status: "queued" as const } };
+    return fileRound(db, input, queued, draftSha256, needsYou, file);
+  }
   if (!resuming) {
     const opened = await move("queued", "package_ready");
     if (!opened.ok) return { kind: "move_refused", reason: opened.error.kind };
@@ -351,13 +407,59 @@ export async function draftableForApplication(
   input: { candidateId: CandidateId; applicationId: string },
 ): Promise<DraftableQuestion[]> {
   const inputs = await readPackageInputs(db, input.candidateId, input.applicationId);
-  if (inputs?.application.status !== "queued") return [];
+  // A general filler job (NS-374 item 10): its stored page, mapped again as the producer maps it.
+  if (inputs?.application.status === "queued" && inputs.form?.ats === GENERIC_FORM_ATS) {
+    return genericDraftableFor(inputs);
+  }
+  const stopped = storedStop(inputs);
+  return stopped === null
+    ? []
+    : draftableQuestions(stopped.assembly, stopped.unanswered, { unmatched: true });
+}
+
+// Why a required factual question has no answer: no answer for it is stored, none for the
+// country, skill or company it names, or the stored one doesn't fit its form.
+export type MissingSettingReason = "no_setting" | "no_qualifier" | "form_mismatch";
+const SETTING_REASONS = new Set<string>(["no_setting", "no_qualifier", "form_mismatch"]);
+
+// Which "Answers for application forms" answers one queued application's package waits on (#794):
+// each factual setting's catalog key once, with why, read-only like draftableForApplication.
+// Never a label, value or qualifier: the key is Northstar's own word, and the page names it in its
+// own words. Empty when the package would build or can't be built for another reason.
+export async function missingSettingsForApplication(
+  db: Db,
+  input: { candidateId: CandidateId; applicationId: string },
+): Promise<{ field: string; reason: MissingSettingReason }[]> {
+  const stopped = storedStop(await readPackageInputs(db, input.candidateId, input.applicationId));
+  if (stopped === null) return [];
+  const labels = new Map(stopped.assembly.questions.map((q) => [q.fieldName, q.label]));
+  const out = new Map<string, MissingSettingReason>();
+  for (const u of stopped.unanswered) {
+    if (!SETTING_REASONS.has(u.reason)) continue;
+    const label = labels.get(u.fieldName);
+    if (label === undefined) continue;
+    // The same classifier answerFactual used to give this reason.
+    const field = classifyQuestion(label).factualField;
+    if (field === null || out.has(field)) continue;
+    out.set(field, u.reason as MissingSettingReason);
+  }
+  return [...out].map(([field, reason]) => ({ field, reason }));
+}
+
+// The assembly a queued application's package stops at, from storage: the same inputs and
+// assembly as preparePackage, with no tag assigned, event recorded or status moved. Null when the
+// package would build, or can't be built for another reason (no form, contact, resume file or
+// source). Labels stay in this process.
+function storedStop(
+  inputs: PackageInputs | null,
+): { assembly: AssemblyInput; unanswered: Unanswered[] } | null {
+  if (inputs?.application.status !== "queued") return null;
   // The same rule the queue asks (NS-380, `preparableKind`), so they never disagree.
   const source = greenhouseSourceOf(inputs.sources);
   const form = inputs.form?.ats === "greenhouse" ? inputs.form : null;
   const contact = inputs.contact;
   const pdf = inputs.resume?.pdfSha256 ?? null;
-  if (!source?.postingId || !form || !contact || !pdf) return [];
+  if (!source?.postingId || !form || !contact || !pdf) return null;
   const fields = formQuestions(form.questions);
   const assembly: AssemblyInput = {
     packageId: PLACEHOLDER_ID,
@@ -374,12 +476,35 @@ export async function draftableForApplication(
     questions: fields.questions,
     settings: inputs.settings,
     bank: bankByCanonical(inputs),
+    fieldAnswers: fieldAnswersOf(inputs),
     fit: inputs.fit,
     formSeenBefore: inputs.formSeenBefore,
   };
   const assembled = assemblePackage(assembly);
-  if (assembled.ok || assembled.error.kind !== "NeedsHuman") return [];
-  return draftableQuestions(assembly, assembled.error.unanswered);
+  if (assembled.ok || assembled.error.kind !== "NeedsHuman") return null;
+  return { assembly, unanswered: assembled.error.unanswered };
+}
+
+// The questions a general filler job's stored page leaves for Paul, when its package could
+// otherwise be built from what he stored (the producer's own checks: an apply page, his contact and
+// the tailored PDF). The resume and letter names don't change which questions are left.
+function genericDraftableFor(inputs: PackageInputs): DraftableQuestion[] {
+  const page = inputs.form === null ? null : storedPage(inputs.form.questions);
+  const contact = inputs.contact;
+  const pdf = inputs.resume?.pdfSha256 ?? null;
+  if (page === null || genericApplyUrl(inputs.sources) === null || !contact || !pdf) return [];
+  return genericDraftable(page, {
+    contact,
+    resume: { fileName: resumeFileName(contact), sha256: pdf },
+    coverLetter:
+      inputs.coverLetterSha256 === null
+        ? null
+        : { fileName: coverLetterFileName(contact), sha256: inputs.coverLetterSha256 },
+    settings: inputs.settings,
+    bank: bankByCanonical(inputs),
+    company: inputs.companyName,
+    fieldAnswers: fieldAnswersOf(inputs),
+  });
 }
 
 // Paul's contact details with the application's own tag on his address.
@@ -395,6 +520,19 @@ export async function withTag(
     newTag: generateMailTag,
   });
   return { ...contact, email: taggedAddress(contact.email, tag) };
+}
+
+// This application's approved answers to its unmatched questions (NS-374 item 10), by field
+// name (a generic page's locator), as assemblePackage and the general filler take them.
+export function fieldAnswersOf(
+  inputs: PackageInputs,
+): ReadonlyMap<string, { question: string; text: string; answerId: string }> {
+  return new Map(
+    inputs.fieldAnswers.map((a) => [
+      a.fieldName,
+      { question: a.question, text: a.text, answerId: a.answerId },
+    ]),
+  );
 }
 
 // The newest approved answer per canonical question, as assemblePackage takes it.

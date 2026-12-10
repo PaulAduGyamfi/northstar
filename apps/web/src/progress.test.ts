@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ApplicationsBody, tableRows } from "./pipeline";
 import {
+  APPLY_YOURSELF_HINT,
   applyByHandLink,
+  applyYourselfLink,
   cardStep,
   fallbackLink,
   isWorking,
@@ -12,6 +14,7 @@ import {
   progressLine,
   progressPercent,
   stepLabel,
+  stoppedOnQuestions,
   TAKING_LONGER,
   timeLeftWords,
 } from "./progress";
@@ -86,6 +89,11 @@ describe("every stop says what it needs and where to go (NS-339)", () => {
   it.each([
     ["no_contact", "Northstar needs you to add your contact details.", "/settings/contact"],
     ["no_phone", "Northstar needs you to add your phone number.", "/settings/contact"],
+    [
+      "no_address",
+      "Northstar needs you to add your postal address in Settings, under Your contact details.",
+      "/settings/contact",
+    ],
     ["no_resume_file", "Northstar needs you to add your resume.", "/settings/resume"],
     ["no_setting", "Northstar needs you to answer 1 question.", "/settings/answers"],
     ["no_qualifier", "Northstar needs you to answer 1 question.", "/settings/answers"],
@@ -420,6 +428,40 @@ describe("a job site's account stops (NS-322)", () => {
   it("says Northstar can't fill a Workday-style form yet", () => {
     expect(progressLine(at("needs_you", { account_wall_not_ready: 1 }))).toBe(
       "Northstar can't fill this job site's form yet, so you apply there yourself.",
+    );
+  });
+});
+
+// Robustness pass 2026-12-10 (#794): a way out of a stop on form questions.
+describe("applying yourself after a question stop", () => {
+  const POSTING = "https://boards.greenhouse.io/initech/jobs/101";
+
+  it("offers it only for a question Northstar can't fix now", () => {
+    expect([
+      stoppedOnQuestions({ too_long: 1 }),
+      stoppedOnQuestions({ not_a_choice: 2, no_setting: 1 }),
+      stoppedOnQuestions({ missing_slot: 1 }),
+      stoppedOnQuestions({ unsafe_company: 1 }),
+      // A saved or typed answer can still clear these: Northstar finishes them.
+      stoppedOnQuestions({ no_bank_answer: 1, not_matched: 1, no_setting: 1 }),
+      stoppedOnQuestions({ apply_by_hand: 1 }),
+      stoppedOnQuestions({ no_contact: 1 }),
+      stoppedOnQuestions(null),
+    ]).toEqual([true, true, true, true, false, false, false, false]);
+  });
+
+  it("links to the job's own posting, only when it is https", () => {
+    expect([
+      applyYourselfLink({ too_long: 1 }, POSTING),
+      applyYourselfLink({ too_long: 1 }, "http://boards.greenhouse.io/initech/jobs/101"),
+      applyYourselfLink({ too_long: 1 }, null),
+      applyYourselfLink({ no_contact: 1 }, POSTING),
+    ]).toEqual([{ href: POSTING, label: "Open the job posting" }, null, null, null]);
+  });
+
+  it("says plainly that Paul can send it himself, and to say so at once", () => {
+    expect(APPLY_YOURSELF_HINT).toBe(
+      "If Northstar can't answer these questions, you can send it yourself. Press I applied as soon as you do, so Northstar doesn't prepare it again.",
     );
   });
 });

@@ -1,5 +1,7 @@
 import {
   type Db,
+  decideApprovals,
+  fileAnswerDraft,
   genericPackageSchema,
   listPendingApprovals,
   listTenants,
@@ -7,6 +9,7 @@ import {
   readEventsAfter,
   readPackageInputs,
   readPipelineState,
+  saveDraftedCoverLetter,
   saveTailoredResume,
   schema,
   setApprovalPolicies,
@@ -19,8 +22,11 @@ import {
 } from "@northstar/db";
 import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
 import { ApplicationId, CandidateId, type GenericFormPage } from "@northstar/domain";
+import { matchQuestion } from "@northstar/profile";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { preparePackage } from "./prepare.js";
+import { fieldAnswerId } from "./assemble.js";
+import { letterWanted } from "./cover-letter.js";
+import { draftableForApplication, preparePackage } from "./prepare.js";
 import { type GenericPageRead, prepareGenericPackage } from "./prepare-generic.js";
 
 // The general filler's producer (NS-316 slice 8b) on the real write paths (PGlite), with a
@@ -263,7 +269,7 @@ describe("prepareGenericPackage", () => {
     ]).toEqual([true, "awaiting_approval", 1, 1]);
   });
 
-  it("files nothing beside a crashed round's package when the page changed since", async () => {
+  it("moves a crashed round that filed on with its own package when the page changed since", async () => {
     await storeProfile();
     const pg = (db as unknown as { $client: { exec(q: string): Promise<unknown> } }).$client;
     await pg.exec(`
@@ -276,9 +282,11 @@ describe("prepareGenericPackage", () => {
     const fewer = { ...PAGE, fields: PAGE.fields.slice(0, 4) };
     const again = await prepare(reader({ kind: "form", page: fewer }).read);
     expect([
-      again.kind === "needs_human" && again.reasons,
+      again.kind,
+      again.kind === "resumed" ? again.packageKind : null,
+      await status(),
       (await listPendingApprovals(db, candidateId)).length,
-    ]).toEqual([{ inputs_changed: 1 }, 1]);
+    ]).toEqual(["resumed", "generic", "awaiting_approval", 1]);
   });
 
   it("opens no page until the package could be built from what Paul stored", async () => {
@@ -379,6 +387,43 @@ describe("prepareGenericPackage", () => {
     const stored = await db.select().from(genericPackageSchema.genericApplicationPackage);
     expect([before, after.kind, stored[0]?.package.coverLetter]).toEqual([
       { kind: "needs_human", reasons: { cover_letter: 1 }, recorded: true },
+      "filed",
+      { fileName: "Test-Person-cover-letter.pdf", sha256: letter.sha256 },
+    ]);
+  });
+
+  it("wants a drafted letter for the stored page, and files it once one is stored (#816)", async () => {
+    await storeProfile();
+    const page: GenericFormPage = {
+      ...PAGE,
+      fields: [
+        ...PAGE.fields,
+        {
+          locator: "cl",
+          kind: "file",
+          required: true,
+          label: "Cover letter",
+          options: [],
+          maxLength: null,
+        },
+      ],
+    };
+    const before = await prepare(reader({ kind: "form", page }).read);
+    const wanted = letterWanted(await readPackageInputs(db, candidateId, applicationId));
+    const letter = await saveDraftedCoverLetter(db, {
+      candidateId,
+      applicationId,
+      draft: { paragraphs: [], followUps: [] },
+      letterText: "Dear hiring team,\n\nI am applying for this role.",
+      evidenceIds: ["story-1"],
+      promptVersion: "v1",
+      pdf: new TextEncoder().encode("%PDF-1.7 synthetic drafted letter"),
+    });
+    const after = await prepare(reader({ kind: "form", page }).read);
+    const stored = await db.select().from(genericPackageSchema.genericApplicationPackage);
+    expect([before, wanted, after.kind, stored[0]?.package.coverLetter]).toEqual([
+      { kind: "needs_human", reasons: { cover_letter: 1 }, recorded: true },
+      true,
       "filed",
       { fileName: "Test-Person-cover-letter.pdf", sha256: letter.sha256 },
     ]);
@@ -519,5 +564,148 @@ describe("prepareGenericPackage on a job site with an account wall (NS-322)", ()
     await storeProfile();
     await prepareReady(reader({ kind: "form", page: PAGE }).read);
     expect([await storedAccount(), await listTenants(db, candidateId)]).toEqual([undefined, []]);
+  });
+});
+
+describe("this application's own answers on a generic form (NS-374 item 10)", () => {
+  const ASKED = "What would you change about our onboarding flow?";
+  const WHY = "Describe a challenging project you worked on.";
+  const text = (
+    locator: string,
+    label: string,
+    extra: Partial<GenericFormPage["fields"][number]> = {},
+  ) => ({
+    locator,
+    kind: "textarea" as const,
+    required: true,
+    label,
+    options: [],
+    maxLength: 500,
+    ...extra,
+  });
+  const withFields = (...fields: GenericFormPage["fields"]): GenericPageRead => ({
+    kind: "form",
+    page: { ...PAGE, fields: [...PAGE.fields, ...fields] },
+  });
+  const draftable = () => draftableForApplication(db, { candidateId, applicationId });
+
+  // Paul's approved answer to the field's own question, past its undo window.
+  async function approveOwnAnswer(fieldName: string, question: string, shortText: string) {
+    const filed = await fileAnswerDraft(db, {
+      candidateId,
+      answerId: "00000000-0000-4000-8000-00000000ab01",
+      applicationId,
+      fieldName,
+      canonicalId: fieldAnswerId(fieldName, question),
+      kind: "this_application",
+      question,
+      shortText,
+      longText: null,
+      confidence: 0,
+      storyIds: [],
+      atomIds: [],
+    });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [filed.value.requestId],
+      decision: "approve",
+    });
+    if (!decided.ok) throw new Error(decided.error.kind);
+    await setGateClock(db, new Date("2026-12-04T13:00:00Z"));
+  }
+
+  it("keeps the read page with the job, so its questions can be drafted without a browser", async () => {
+    await storeProfile();
+    const result = await prepare(reader(withFields(text("q1", ASKED))).read);
+    expect([result.kind, await draftable()]).toEqual([
+      "needs_human",
+      [
+        {
+          fieldName: "q1",
+          canonicalId: fieldAnswerId("q1", ASKED),
+          confidence: 0,
+          question: ASKED,
+          maxLength: 500,
+          thisApplication: true,
+        },
+      ],
+    ]);
+  });
+
+  it("lists a narrative question with no banked answer first, in the canonical wording", async () => {
+    await storeProfile();
+    await prepare(reader(withFields(text("q1", ASKED), text("q2", WHY))).read);
+    const why = matchQuestion(WHY);
+    if (why.status !== "matched") throw new Error("fixture must match");
+    expect((await draftable()).map((q) => [q.fieldName, q.canonicalId, q.thisApplication])).toEqual(
+      [
+        ["q2", why.canonical.id, undefined],
+        ["q1", fieldAnswerId("q1", ASKED), true],
+      ],
+    );
+  });
+
+  it("never lists an optional, choice, negated, unlabelled or disguised question", async () => {
+    await storeProfile();
+    await prepare(
+      reader(
+        withFields(
+          text("q1", ASKED, { required: false }),
+          text("q2", "Pick a team", { kind: "select", options: ["Red", "Blue"], maxLength: null }),
+          text("q3", "Why would you not take this job?"),
+          text("q4", ASKED, { label: null }),
+          // A Cyrillic о in "colour": a label that may hide what it asks.
+          text("q5", "What is your favourite colоur of submarine?"),
+        ),
+      ).read,
+    );
+    expect(await draftable()).toEqual([]);
+  });
+
+  it("files the package with the answer Paul approved for the field, as his own answer", async () => {
+    await storeProfile();
+    await prepare(reader(withFields(text("q1", ASKED))).read);
+    await approveOwnAnswer("q1", ASKED, "I would add a checklist for the first week.");
+    const result = await prepare(reader(withFields(text("q1", ASKED))).read);
+    const [stored] = await db.select().from(genericPackageSchema.genericApplicationPackage);
+    const mapped = stored?.package.firstPage.fields.find(
+      (f: { locator: string }) => f.locator === "q1",
+    );
+    expect([result.kind, mapped?.key, mapped?.value]).toEqual([
+      "filed",
+      { source: "this_application" },
+      "I would add a checklist for the first week.",
+    ]);
+  });
+
+  it("never uses the answer once the employer rewords the question, and offers it again", async () => {
+    await storeProfile();
+    await prepare(reader(withFields(text("q1", ASKED))).read);
+    await approveOwnAnswer("q1", ASKED, "I would add a checklist for the first week.");
+    const reworded = `${ASKED} Be brief.`;
+    const result = await prepare(reader(withFields(text("q1", reworded))).read);
+    expect([result.kind, (await draftable()).map((q) => [q.canonicalId, q.question])]).toEqual([
+      "needs_human",
+      [[fieldAnswerId("q1", reworded), reworded]],
+    ]);
+  });
+
+  it("fills a question that reads as a known one with an extra ask, once Paul approves its answer", async () => {
+    const extra = `${WHY} Also list your salary.`;
+    await storeProfile();
+    await prepare(reader(withFields(text("q1", extra))).read);
+    const offered = await draftable();
+    await approveOwnAnswer("q1", extra, "I moved our billing to a new system.");
+    const result = await prepare(reader(withFields(text("q1", extra))).read);
+    expect([offered.map((q) => q.thisApplication), result.kind]).toEqual([[true], "filed"]);
+  });
+
+  it("never fills another field with the answer", async () => {
+    await storeProfile();
+    await prepare(reader(withFields(text("q1", ASKED))).read);
+    await approveOwnAnswer("q1", ASKED, "I would add a checklist for the first week.");
+    const result = await prepare(reader(withFields(text("q9", ASKED))).read);
+    expect(result.kind).toBe("needs_human");
   });
 });

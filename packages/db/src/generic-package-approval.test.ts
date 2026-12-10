@@ -13,6 +13,8 @@ import {
 } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { setAddress } from "./address-write.js";
+import { fileAnswerDraft } from "./answer-draft-write.js";
 import { answerContentSha256, saveApprovedAnswer } from "./answer-write.js";
 import { missingPackages, readDecisionPackage } from "./application-package-read.js";
 import { approvalRequest } from "./approval-schema.js";
@@ -892,13 +894,37 @@ describe("an Oracle site's package (NS-391 slice 4)", () => {
     expect(await refusal(oraclePkg())).toBe("filed");
   });
 
-  it("can't be approved until To approve shows the e-signature (slice 4b)", async () => {
+  it("gives the card its e-signature without a click (slice 4c)", async () => {
     await oracleSource();
     const filed = await request(oraclePkg());
     if (!filed.ok) throw new Error(filed.error.kind);
-    expect(await missingPackages(db, candidateId, [filed.value.requestId])).toEqual([
-      filed.value.requestId,
-    ]);
+    const [site] = await genericPackageSites(db, candidateId, [filed.value.requestId]);
+    expect(site?.oracle).toEqual({ signature: "Test Person" });
+  });
+
+  it("can be approved once its run fills the address boxes (slice 4c)", async () => {
+    await oracleSource();
+    const filed = await request(oraclePkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect(await missingPackages(db, candidateId, [filed.value.requestId])).toEqual([]);
+  });
+
+  it("shows To approve the name its e-signature takes, and says it is Oracle's to the tick list", async () => {
+    await oracleSource();
+    const filed = await request(oraclePkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const view = await readGenericPackageView(db, candidateId, filed.value.requestId);
+    const tick = await readGenericTickContext(db, candidateId, filed.value.requestId);
+    expect([view?.oracle, tick?.oracle]).toEqual([{ signature: "Test Person" }, true]);
+  });
+
+  it("shows To approve the name its e-signature takes, and says it is Oracle's to the tick list", async () => {
+    await oracleSource();
+    const filed = await request(oraclePkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const view = await readGenericPackageView(db, candidateId, filed.value.requestId);
+    const tick = await readGenericTickContext(db, candidateId, filed.value.requestId);
+    expect([view?.oracle, tick?.oracle]).toEqual([{ signature: "Test Person" }, true]);
   });
 
   it("refuses a tenant the apply URL doesn't name", async () => {
@@ -982,6 +1008,75 @@ describe("an Oracle site's package (NS-391 slice 4)", () => {
     });
   });
 
+  // Paul's address (synthetic), stored once for the address tests (NS-391 slice 4b).
+  const storeAddress = () =>
+    setAddress(db, {
+      candidateId,
+      address: {
+        country: "United States",
+        addressLine1: "1 Example Street",
+        addressLine2: null,
+        city: "Springfield",
+        region: "NY",
+        postalCode: "10001",
+        county: null,
+      },
+    });
+  const withAddress = (field: "city" | "county", value: string) => {
+    const p = oraclePkg();
+    return {
+      ...p,
+      laterPageValues: [
+        ...p.laterPageValues,
+        { key: { source: "address" as const, field }, value, maxUses: 1 },
+      ],
+    };
+  };
+
+  it("takes a part of Paul's stored address, with no tick", async () => {
+    await oracleSource();
+    await storeAddress();
+    expect(await refusal(withAddress("city", "Springfield"))).toBe("filed");
+  });
+
+  it("names an address part in To approve's view, never its value", async () => {
+    await oracleSource();
+    await storeAddress();
+    const filed = await request(withAddress("city", "Springfield"));
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const view = await readGenericPackageView(db, candidateId, filed.value.requestId);
+    expect([view?.laterPages.at(-1), JSON.stringify(view).includes("Springfield")]).toEqual([
+      { fill: { from: "address", field: "city" }, maxUses: 1 },
+      false,
+    ]);
+  });
+
+  it("refuses an address part that isn't Paul's stored one, or one he gave none for", async () => {
+    await oracleSource();
+    await storeAddress();
+    expect([
+      await refusal(withAddress("city", "Shelbyville")),
+      await refusal(withAddress("county", "Kings")),
+    ]).toEqual([
+      { kind: "InvalidRequest", fields: ["package.laterPageValues.3"] },
+      { kind: "InvalidRequest", fields: ["package.laterPageValues.3"] },
+    ]);
+  });
+
+  it("refuses an address part on a package for any other site", async () => {
+    await storeAddress();
+    const p = genericPkg();
+    expect(
+      await refusal({
+        ...p,
+        laterPageValues: [
+          ...p.laterPageValues,
+          { key: { source: "address", field: "city" }, value: "Springfield", maxUses: 1 },
+        ],
+      }),
+    ).toEqual({ kind: "InvalidRequest", fields: ["package.laterPageValues.1"] });
+  });
+
   it("refuses a package for an Oracle site that leaves the Oracle part off", async () => {
     await oracleSource();
     const p = genericPkg(undefined, {
@@ -1059,7 +1154,12 @@ describe("the account part (ADR-0039 item 1, NS-322 slice 2b)", () => {
     if (!filed.ok) throw new Error(filed.error.kind);
     expect(await missingPackages(db, candidateId, [filed.value.requestId])).toEqual([]);
     expect(await genericPackageSites(db, candidateId, [filed.value.requestId])).toEqual([
-      { requestId: filed.value.requestId, host: "careers.example.com", account: "create" },
+      {
+        requestId: filed.value.requestId,
+        host: "careers.example.com",
+        account: "create",
+        oracle: null,
+      },
     ]);
   });
 
@@ -1290,6 +1390,7 @@ describe("readGenericPackageView (NS-336)", () => {
         { label: "Resume", required: true, fill: { from: "resume" } },
       ],
       laterPages: [{ fill: { from: "contact", field: "email" }, maxUses: 1 }],
+      oracle: null,
     });
   });
 
@@ -1337,7 +1438,12 @@ describe("readGenericPackageView (NS-336)", () => {
     const filed = await request(genericPkg());
     if (!filed.ok) throw new Error(filed.error.kind);
     expect(await genericPackageSites(db, candidateId, [filed.value.requestId])).toEqual([
-      { requestId: filed.value.requestId, host: "careers.example.com", account: null },
+      {
+        requestId: filed.value.requestId,
+        host: "careers.example.com",
+        account: null,
+        oracle: null,
+      },
     ]);
   });
 
@@ -1561,5 +1667,101 @@ describe("tickGenericLaterValues (NS-162 slice 3, ADR-0034 item 6)", () => {
       { ok: false, error: { kind: "NotFound" } },
       { ok: false, error: { kind: "NotFound" } },
     ]);
+  });
+});
+
+describe("an answer to the field's own question (NS-374 item 10)", () => {
+  const QUESTION = "Why this company?";
+  const OWN: MappedField = {
+    locator: "why",
+    key: { source: "this_application" },
+    optionIndex: null,
+    value: "I want to build checkouts here.",
+  };
+
+  // Paul's approved answer to the "why" field's question, past its undo window.
+  async function approveOwn(fieldName = "why", question = QUESTION): Promise<void> {
+    const filed = await fileAnswerDraft(db, {
+      candidateId,
+      answerId: randomUUID(),
+      applicationId,
+      fieldName,
+      canonicalId: `field-${"a".repeat(16)}`,
+      kind: "this_application",
+      question,
+      shortText: "I want to build checkouts here.",
+      longText: null,
+      confidence: 0,
+      storyIds: [],
+      atomIds: [],
+    });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [filed.value.requestId],
+      decision: "approve",
+    });
+    if (!decided.ok) throw new Error(decided.error.kind);
+    await setClock(new Date(clock.getTime() + UNDO_WINDOW_MS + 60_000));
+  }
+
+  it("files the field with Paul's approved answer, as new text", async () => {
+    await approveOwn();
+    const facts = await storedFacts(genericPkg([NAME, AUTHORIZED, OWN, CV]));
+    expect(facts?.answers[2]).toEqual({ source: "new", freeTextWords: 6 });
+  });
+
+  it("refuses any other text in the field", async () => {
+    await approveOwn();
+    expect(
+      await refusal(genericPkg([NAME, AUTHORIZED, { ...OWN, value: "Something else." }, CV])),
+    ).toEqual({ kind: "InvalidRequest", fields: ["package.firstPage.fields.2"] });
+  });
+
+  it("refuses an answer approved for another question or another field", async () => {
+    await approveOwn("why", "Why this team?");
+    await approveOwn("other", QUESTION);
+    expect(await refusal(genericPkg([NAME, AUTHORIZED, OWN, CV]))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.firstPage.fields.2"],
+    });
+  });
+
+  it("refuses an answer still in its undo window", async () => {
+    const filed = await fileAnswerDraft(db, {
+      candidateId,
+      answerId: randomUUID(),
+      applicationId,
+      fieldName: "why",
+      canonicalId: `field-${"b".repeat(16)}`,
+      kind: "this_application",
+      question: QUESTION,
+      shortText: "I want to build checkouts here.",
+      longText: null,
+      confidence: 0,
+      storyIds: [],
+      atomIds: [],
+    });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await decideApprovals(db, {
+      candidateId,
+      requestIds: [filed.value.requestId],
+      decision: "approve",
+    });
+    expect(await refusal(genericPkg([NAME, AUTHORIZED, OWN, CV]))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.firstPage.fields.2"],
+    });
+  });
+
+  it("never takes it on a later page", async () => {
+    await approveOwn();
+    expect(
+      await refusal(
+        genericPkg([NAME, AUTHORIZED, CV], {
+          laterPageValues: [{ key: { source: "this_application" }, value: OWN.value, maxUses: 1 }],
+        }),
+      ),
+    ).toEqual({ kind: "InvalidRequest", fields: ["package.laterPageValues.0"] });
   });
 });

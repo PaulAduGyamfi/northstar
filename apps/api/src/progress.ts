@@ -31,6 +31,8 @@ export const NEEDS_CODES = [
   "no_ats_source",
   "no_form",
   "no_contact",
+  // NS-391 slice 4b: an Oracle site's form requires Paul's postal address.
+  "no_address",
   "no_resume_file",
   "no_phone",
   "file_upload",
@@ -45,6 +47,8 @@ export const NEEDS_CODES = [
   "missing_slot",
   "unsafe_company",
   "not_a_choice",
+  // #794: a required list or radio group nothing stored answers.
+  "no_choice_answer",
   // NS-339: the general form filler's stops (NS-316 slices 8a and 8b), so the page can word them.
   "unmapped_required",
   "invalid_package",

@@ -37,14 +37,21 @@ let cookie: string;
 let questions: WaitingQuestion[];
 let waiting: Set<string>;
 let filed: unknown[];
+let missing: { field: string; reason: "no_setting" | "no_qualifier" | "form_mismatch" }[];
 
 beforeEach(async () => {
   questions = [WHY, UNKNOWN_KIND];
   waiting = new Set();
   filed = [];
+  missing = [];
   const ports: TypedAnswerPorts = {
     questions: async (id) => (id === APP ? questions : []),
     waiting: async () => waiting,
+    settings: async (id) => {
+      if (id !== APP) return [];
+      if (missing.some((m) => m.field === "boom")) throw new Error("ReadFailed");
+      return missing;
+    },
     company: async () => "Example Corp",
     file: async (input) => {
       filed.push(input);
@@ -99,6 +106,23 @@ describe("typed answers (NS-341)", () => {
         },
       ],
     });
+  });
+
+  it("names the factual answers the form waits on, by key and why (#794)", async () => {
+    missing = [
+      { field: "willing_to_relocate", reason: "no_setting" },
+      { field: "work_authorization", reason: "no_qualifier" },
+    ];
+    expect(JSON.parse((await get()).body).settings).toEqual([
+      { field: "willing_to_relocate", reason: "no_setting" },
+      { field: "work_authorization", reason: "no_qualifier" },
+    ]);
+  });
+
+  it("answers 503 when the missing answers can't be read, never an empty list", async () => {
+    missing = [{ field: "boom", reason: "no_setting" }];
+    const res = await get();
+    expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
   });
 
   it("files Paul's trimmed answer with the question read on the server", async () => {
@@ -192,6 +216,56 @@ describe("typed answers (NS-341)", () => {
       409,
       { error: "already_waiting" },
       [],
+    ]);
+  });
+});
+
+describe("typed answers for this application only (NS-374 item 10)", () => {
+  // The employer's own question, with a hidden right-to-left mark the page must never show.
+  const ASKED = "What would you change‏ about our onboarding?";
+  const FIELD: WaitingQuestion = {
+    fieldName: "question_88",
+    canonicalId: "field-0123456789abcdef",
+    question: ASKED,
+    maxLength: 300,
+    confidence: 0,
+    kind: "this_application",
+  };
+
+  it("lists the job's own question, hidden characters removed, once its draft was turned down", async () => {
+    questions = [FIELD];
+    expect(JSON.parse((await get()).body)).toEqual({
+      questions: [
+        {
+          fieldName: "question_88",
+          question: "What would you change about our onboarding?",
+          maxLength: 300,
+          waiting: false,
+        },
+      ],
+    });
+  });
+
+  it("files Paul's answer for this application with the job's question as asked, company named or not", async () => {
+    questions = [FIELD];
+    const res = await save({
+      applicationId: APP,
+      fieldName: "question_88",
+      text: "At Example Corp I would add a first-week checklist.",
+    });
+    expect([res.status, filed]).toEqual([
+      200,
+      [
+        {
+          applicationId: APP,
+          fieldName: "question_88",
+          canonicalId: "field-0123456789abcdef",
+          kind: "this_application",
+          question: ASKED,
+          confidence: 0,
+          text: "At Example Corp I would add a first-week checklist.",
+        },
+      ],
     ]);
   });
 });

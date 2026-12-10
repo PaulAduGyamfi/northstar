@@ -1,8 +1,11 @@
 import type { ClassificationResult, UnclassifiedMail } from "@northstar/db";
 import {
+  createGmailClient,
   type FullMessage,
+  GmailAccess,
   GmailError,
   type MailPollReport,
+  NeedsModel,
   OAuthError,
   type TriageResult,
 } from "@northstar/inbox";
@@ -17,7 +20,9 @@ import {
   letterKey,
   letterState,
   MAX_CLASSIFY,
+  MAX_CLASSIFY_EXAMINE,
   runInbox,
+  stopName,
   storedResult,
 } from "./inbox.js";
 import type { NudgeReport } from "./nudge.js";
@@ -368,6 +373,49 @@ describe("runInbox: classifying recorded mail", () => {
     }
   });
 
+  it("leaves mail the rules can't sort for a run with a Claude key and sorts the rest, with no letter (NS-374 item 38)", async () => {
+    const f = fake({
+      unclassified: async () => [row(1), row(2)],
+      classify: async (m) => {
+        if (m.id === id(1)) throw new NeedsModel();
+        return RULES;
+      },
+    });
+    const r = await runInbox(f.deps);
+    expect([
+      r.needsModel,
+      r.byRules,
+      r.classifyStoppedBy,
+      f.classifyLetters,
+      r.moreWaiting,
+    ]).toEqual([1, 1, null, [], true]);
+  });
+
+  it("with no Claude key, reaches older mail the rules can sort past newer mail that waits for the model (NS-374 item 38)", async () => {
+    // 30 newer messages only the model could sort, then one the rules can.
+    const rows = Array.from({ length: 31 }, (_, i) => row(i + 1));
+    let asked = 0;
+    const f = fake({
+      modelAvailable: false,
+      unclassified: async (limit) => {
+        asked = limit;
+        return rows.slice(0, limit);
+      },
+      classify: async (m) => {
+        if (m.id !== id(31)) throw new NeedsModel();
+        return RULES;
+      },
+    });
+    const r = await runInbox(f.deps);
+    expect([asked, r.needsModel, r.byRules, f.saved.map((s) => s.id), f.classifyLetters]).toEqual([
+      MAX_CLASSIFY_EXAMINE + 1,
+      30,
+      1,
+      [id(31)],
+      [],
+    ]);
+  });
+
   it("letters a classification the store refuses", async () => {
     const f = fake({
       unclassified: async () => [row(1)],
@@ -463,6 +511,7 @@ const REPORT: InboxRunReport = {
   review: 0,
   verification: 0,
   classifyLetters: 0,
+  needsModel: 0,
   classifyStoppedBy: null,
   moreWaiting: false,
   recruiterWaiting: 0,
@@ -496,6 +545,15 @@ async function command(run: () => Promise<InboxRunReport>) {
   const code = await inboxCommand({ print: (l) => printed.push(l), runInbox: run });
   return { code, printed };
 }
+
+describe("inboxCommand without a Claude key (NS-374 item 38)", () => {
+  it("says how many emails wait for a key to be sorted", async () => {
+    const { printed } = await command(async () => ({ ...REPORT, needsModel: 3 }));
+    expect(printed).toContain(
+      "Waiting for a Claude key to be sorted: 3. Linking and rule-sorted mail went ahead.",
+    );
+  });
+});
 
 describe("runInbox: grading", () => {
   it("carries the grading step's counts into the report, after sorting", async () => {
@@ -815,5 +873,66 @@ describe("inboxCommand", () => {
       throw new OAuthError("consent was not given");
     });
     expect([code, printed[0]]).toEqual([1, "Inbox run stopped: consent was not given"]);
+  });
+});
+
+// Robustness pass 2026-12-10 (#794): a refusal that names the account, not an outage.
+describe("stopName", () => {
+  // A GmailError as Gmail's own client throws it for one answer, so it is marked as Google's.
+  async function gmailAnswer(status: number, body: unknown = {}): Promise<unknown> {
+    const gmail = createGmailClient({
+      access: new GmailAccess("ya29.test-access-token"),
+      fetch: async () =>
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { "content-type": "application/json" },
+        }),
+      sleep: async () => {},
+      random: () => 0,
+    });
+    return gmail.profileAddress().then(
+      () => null,
+      (e: unknown) => e,
+    );
+  }
+
+  it("names Gmail refusing the account apart from Gmail not answering", async () => {
+    expect([
+      stopName(await gmailAnswer(403)),
+      stopName(await gmailAnswer(503)),
+      stopName(await gmailAnswer(403, { error: { errors: [{ reason: "rateLimitExceeded" }] } })),
+      // Not marked as Google's answer: a status alone is never taken as a refusal.
+      stopName(new GmailError("Gmail answered 403", 403)),
+    ]).toEqual(["GmailRefused", "GmailError", "GmailError", "GmailError"]);
+  });
+
+  it("names Claude refusing the request apart from Claude not answering", () => {
+    expect([
+      stopName(new LlmTransportError({ status: 401, retryable: false })),
+      stopName(new LlmTransportError({ status: 503, retryable: true })),
+      stopName(new HeldBack("kill_switch", "agent:mail-classify")),
+    ]).toEqual(["LlmRefused", "LlmTransportError", "HeldBack"]);
+  });
+
+  it("stops sorting as LlmRefused when Claude refuses the request, with no letter on the message", async () => {
+    const f = fake({
+      unclassified: async () => [row(1), row(2)],
+      classify: async () => {
+        throw new LlmTransportError({ status: 401, retryable: false });
+      },
+    });
+    const r = await runInbox(f.deps);
+    expect([r.classifyStoppedBy, f.classifyLetters]).toEqual(["LlmRefused", []]);
+  });
+
+  it("stops linking as GmailRefused when Gmail refuses the account, blaming no message", async () => {
+    const refused = await gmailAnswer(403);
+    const f = fake({
+      poll: async () => {
+        throw refused;
+      },
+    });
+    const r = await runInbox(f.deps);
+    expect([r.pollStoppedBy, f.pollLetters]).toEqual(["GmailRefused", []]);
   });
 });
