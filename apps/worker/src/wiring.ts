@@ -322,8 +322,7 @@ export function workerActivities(
     db,
     config.googleReads ?? null,
     google.access,
-    // The model's pick for an ambiguous verification email (NS-194): only with a Claude key.
-    config.draftingLlm ? verificationPickPort(db, config.draftingLlm) : undefined,
+    verificationPickFor(db, config.draftingLlm),
   );
 
   // The gateway with its ports, bound per call (browserPorts).
@@ -730,6 +729,16 @@ async function spanned<T>(name: string, body: (span: Span) => Promise<T>): Promi
 // answers an index only; the catcher keeps the code or link in its secret, checks a chosen link
 // with `checkLink`, and turns a refusal, a held-back call or a transport error into the same
 // handoff as before. On by default: the switch on Status turns it off.
+// The pick the account steps get (NS-194): only with a Claude key; without one an email with
+// several codes or links goes to Paul, as before.
+export function verificationPickFor(
+  db: Db,
+  drafting: DraftingLlm | null | undefined,
+  client?: MessagesClient,
+): VerificationPortDeps["pick"] {
+  return drafting ? verificationPickPort(db, drafting, client) : undefined;
+}
+
 export function verificationPickPort(
   db: Db,
   llm: DraftingLlm,

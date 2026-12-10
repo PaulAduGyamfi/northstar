@@ -3,7 +3,7 @@ import { createTestDb, seedApplication } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
 import { HeldBack, type MessagesClient } from "@northstar/llm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { verificationPickPort } from "./wiring.js";
+import { verificationPickFor, verificationPickPort } from "./wiring.js";
 
 // The verification wait's pick (NS-194) through the worker's own wiring, on PGlite: the real
 // gateway, guard and spend meter, with a fake Claude client. Synthetic codes only.
@@ -76,5 +76,18 @@ describe("verificationPickPort", () => {
   it("gives the same pick to the same candidate each time", () => {
     const port = verificationPickPort(db, llm, countingClient().client);
     expect(port(candidateId)).toBe(port(candidateId));
+  });
+});
+
+describe("verificationPickFor", () => {
+  it("binds no pick without a Claude key, so an ambiguous email goes to Paul", () => {
+    expect(verificationPickFor(db, null)).toBe(undefined);
+  });
+
+  it("binds a pick that asks Claude when a key is set", async () => {
+    const { client, calls } = countingClient();
+    const pick = verificationPickFor(db, llm, client)?.(candidateId);
+    await pick?.(INPUT).catch(() => undefined);
+    expect(calls()).toBe(1);
   });
 });

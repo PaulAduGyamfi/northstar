@@ -40,9 +40,9 @@ says which one to use.
   `agent:verification-extract` switch on Status.
 
 ## Acceptance criteria
-- [ ] The wait passes the candidate's own pick to the catcher's assisted offer, and an ambiguous
+- [x] The wait passes the candidate's own pick to the catcher's assisted offer, and an ambiguous
       email the pick settles is `verified` (test).
-- [ ] Without a pick an ambiguous email is still a handoff (test).
-- [ ] `verificationPickPort` gives a pick that calls the `verification-extract` route through a
+- [x] Without a pick an ambiguous email is still a handoff (test).
+- [x] `verificationPickPort` gives a pick that calls the `verification-extract` route through a
       guarded gateway, and the switch off makes it a handoff with no model call (test on a fake
       client).
