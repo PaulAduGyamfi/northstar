@@ -48,6 +48,7 @@ import {
   readApprovalPolicies,
   readBriefTarget,
   readByHandTarget,
+  readCantPrepare,
   readCareerDnaHistory,
   readCheckIns,
   readCompanyDomains,
@@ -206,6 +207,7 @@ import {
   readCompanySite,
   scorePending,
   summarizeBrief,
+  termsFor,
 } from "@northstar/sources";
 import { accountsEndpoints } from "./accounts.js";
 import { addJobEndpoint } from "./add-job.js";
@@ -994,6 +996,11 @@ try {
     added: async () => readJobsAddedByUser(db, await candidateId()),
     // Jobs at a company Paul already applied to (NS-354): the queue skips them; the page says so.
     appliedCompanies: async () => readJobsAtAppliedCompanies(db, await candidateId()),
+    // The queue's own `mayOpen` (the worker's starter passes the same), so Jobs and the queue agree.
+    cantPrepare: async (jobIds) =>
+      readCantPrepare(db, await candidateId(), jobIds, {
+        mayOpen: (url) => termsFor(url).terms !== "prohibited",
+      }),
     // "Apply to this job" (NS-293): only Paul's signed-in path reaches it, so the event is his.
     applications: async () => readJobApplications(db, await candidateId()),
     queue: async (jobId) => {

@@ -1,6 +1,6 @@
 # NS-374 robustness finding 6: Jobs says why a strong match wasn't queued
 
-Status: in progress (autonomous lane, ADR-0016)
+Status: done (autonomous lane, ADR-0016)
 Issue: #794 (NS-374, "Robustness bar before add-ons"), finding 6 of the 2026-12-10 robustness pass
 Requirements: UX-014 (why a job is where it is), RES-007 (never a silent drop), MAT-003
 Rules that apply: ADR-0016, AGENTS.md (plain words on screen, `readability.ts`)
@@ -30,12 +30,12 @@ this company" already covers the third rule.
   Paul can still prepare it or apply himself. "Prepare an application" stays.
 
 ## Acceptance criteria
-- [ ] A queue-band Lever job with no application reads `cant_prepare`, and a Greenhouse one null (test).
-- [ ] A queue-band job over 30 days old reads `too_old` (test).
-- [ ] A job with an application, one at a company Paul applied to, or one outside the queue band
+- [x] A queue-band Lever job with no application reads `cant_prepare`, and a Greenhouse one null (test).
+- [x] A queue-band job over 30 days old reads `too_old` (test).
+- [x] A job with an application, one at a company Paul applied to, or one outside the queue band
       reads null (test).
-- [ ] A failed read leaves `notQueued` null and the list still answers (test).
-- [ ] The web words each code in plain, short sentences that pass the readability test (test).
+- [x] A failed read leaves `notQueued` null and the list still answers (test).
+- [x] The web words each code in plain, short sentences that pass the readability test (test).
 
 ## Decisions made without Paul
 - None so far: no migration, no new dependency.

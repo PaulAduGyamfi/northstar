@@ -43,6 +43,8 @@ const Job = z.object({
   application: z.object({ id: z.string(), open: z.boolean() }).nullable().optional(),
   // An open application at the same company (NS-354). Optional: an older API sends none.
   appliedAtCompany: z.boolean().optional(),
+  // Why the queue leaves out this strong match (NS-374 finding 6). Optional: an older API sends none.
+  notQueued: z.enum(["cant_prepare", "too_old"]).nullable().optional(),
 });
 export type JobView = z.infer<typeof Job>;
 
@@ -52,6 +54,7 @@ const AddedJob = z.object({
   state: z.enum(["ready", "draft", "closed"]),
   application: z.object({ id: z.string(), open: z.boolean() }).nullable(),
   appliedAtCompany: z.boolean().optional(),
+  notQueued: z.enum(["cant_prepare", "too_old"]).nullable().optional(),
   title: z.string().nullable(),
   company: z.string().nullable(),
   fit: z.object({ score: z.number(), band: z.enum(["queue", "suggest", "skip"]) }).nullable(),
@@ -186,6 +189,8 @@ export type JobRow = {
   application: { words: string; link: string } | null;
   // NS-354: Paul already applied to this company, so Northstar won't prepare this job by itself.
   sameCompany: string | null;
+  // NS-374 finding 6: why Northstar won't prepare this strong match by itself.
+  notQueued: string | null;
 };
 
 // "You already applied to this company" (NS-354): Northstar won't prepare the job by itself, and
@@ -199,6 +204,22 @@ const sameCompanyLine = (j: {
   j.appliedAtCompany === true && (j.application === null || j.application === undefined)
     ? APPLIED_AT_COMPANY
     : null;
+
+// Why the queue leaves out a strong match (NS-374 finding 6), in plain words. "Prepare an
+// application" stays, so Paul may still ask; a site Northstar can't fill sends him to the site.
+export const CANT_PREPARE =
+  "Northstar can't fill in forms on this job site yet, so it won't prepare one. You can apply on the site.";
+export const TOO_OLD =
+  "This job was posted over a month ago. Northstar won't prepare it unless you ask.";
+const notQueuedLine = (j: {
+  notQueued?: "cant_prepare" | "too_old" | null;
+  application?: unknown;
+}): string | null => {
+  if (j.application !== null && j.application !== undefined) return null;
+  if (j.notQueued === "cant_prepare") return CANT_PREPARE;
+  if (j.notQueued === "too_old") return TOO_OLD;
+  return null;
+};
 
 // One job in words: what it is, where, how fresh and how well it fits.
 export function jobRow(j: JobView, block: ScoreBlock = null): JobRow {
@@ -222,6 +243,7 @@ export function jobRow(j: JobView, block: ScoreBlock = null): JobRow {
         }
       : null,
     sameCompany: sameCompanyLine(j),
+    notQueued: notQueuedLine(j),
   };
 }
 
@@ -303,6 +325,7 @@ export type AddedRow = {
   queueId: string | null;
   application: { words: string; link: string } | null;
   sameCompany: string | null;
+  notQueued: string | null;
   // A draft: Paul fills in its title and company here (NS-338 slice 3), starting from what it has.
   fill: { jobId: string; title: string; company: string } | null;
 };
@@ -325,6 +348,7 @@ export function addedRow(a: AddedJobView): AddedRow {
         }
       : null,
     sameCompany: a.state === "ready" ? sameCompanyLine(a) : null,
+    notQueued: a.state === "ready" ? notQueuedLine(a) : null,
     fill:
       a.state === "draft" ? { jobId: a.id, title: a.title ?? "", company: a.company ?? "" } : null,
   };

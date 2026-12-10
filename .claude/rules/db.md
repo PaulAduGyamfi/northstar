@@ -772,7 +772,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `preparableKind` (`packages/domain`, NS-380) can build a package from (`cantPrepare` counts the
   rest, read before the company rule so they never hold a preparable job back), not older than the
   caller's `maxAgeDays` by `coalesce(posted_at, first_seen_at)` and `northstar_gate_now()` (`tooOld`
-  counts them, #794 item 31), and today's `application.created` events started by Northstar at
+  counts them, #794 item 31; since NS-374 finding 6 `readCantPrepare` names the jobs `cantPrepare`
+  would count, by the same rule and source order, for Jobs to say why), and today's `application.created` events started by Northstar at
   `queued` by `system` (a count, by the Gate's clock; Paul's own picks, NS-293, don't count).
   Paul's "Prepare an application" is `queueJobForUser` (`queue-write.ts`): `createApplication`
   with actor `user` under the rule's `queueKey`, so one job never gets two applications
