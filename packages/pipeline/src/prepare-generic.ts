@@ -30,6 +30,8 @@ import {
   PLACEHOLDER_ID,
   type PrepareResult,
   READY_TO_PREPARE,
+  resumeFiledRound,
+  resumeStop,
   withTag,
 } from "./prepare.js";
 import { ACCOUNT_WALL_FORMS_READY } from "./queue.js";
@@ -87,6 +89,12 @@ export async function prepareGenericPackage(
   if (!READY_TO_PREPARE.includes(inputs.application.status)) {
     return { kind: "refused", reason: "not_queued" };
   }
+  // A crashed round already filed moves on before any stop (NS-403).
+  // Only when the resume is no longer usable: otherwise the round replays as it always has.
+  if (!inputs.resume?.pdfSha256) {
+    const filedRound = await resumeFiledRound(db, input, inputs);
+    if (filedRound !== null) return filedRound;
+  }
 
   const reasons: Record<string, number> = {};
   const add = (code: string, n = 1) => {
@@ -115,7 +123,7 @@ export async function prepareGenericPackage(
   const pdf = inputs.resume?.pdfSha256 ?? null;
   if (applyUrl === null) add("no_apply_page");
   if (!contact) add("no_contact");
-  if (!pdf) add("no_resume_file");
+  if (!pdf) add(resumeStop(inputs));
   // Nothing is opened until the package could be built from what Paul stored.
   if (applyUrl === null || !contact || !pdf) return needsYou();
 

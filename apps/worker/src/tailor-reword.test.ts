@@ -1,6 +1,7 @@
 import {
   type Db,
   readTailoredResumes,
+  readUsableTailoredResume,
   setJobField,
   setKillSwitch,
   writeProfileImport,
@@ -324,6 +325,12 @@ describe("the tailor step's rewording while an auto-approve rule is saved (NS-18
     const ports = pipelinePorts(testDb, temporal, undefined, null, {}, {});
     const result = await ports.tailor(candidate, jobId);
     const rows = await readTailoredResumes(testDb, candidate, jobId);
-    expect([result, rows.length]).toEqual([{ kind: "refused", reason: "invalid_resume" }, 0]);
+    // The refusal is recorded (NS-403), so the package step stops instead of using an older page.
+    const usable = await readUsableTailoredResume(testDb, candidate, jobId);
+    expect([result, rows.length, usable]).toEqual([
+      { kind: "refused", reason: "invalid_resume" },
+      0,
+      { kind: "refused" },
+    ]);
   });
 });

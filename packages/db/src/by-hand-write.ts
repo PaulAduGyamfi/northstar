@@ -1,9 +1,9 @@
 import { ApplicationId, type CandidateId, err, ok, type Result } from "@northstar/domain";
-import { and, desc, eq, isNotNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { readStoredFile } from "./file-write.js";
 import { application } from "./schema.js";
-import { tailoredResume } from "./tailor-schema.js";
+import { readUsableTailoredResume } from "./tailor-usable.js";
 import { transitionApplication } from "./transition-application.js";
 
 // Jobs Paul applies to himself (NS-393 slice 2): Google careers and Deloitte, which Northstar
@@ -55,7 +55,7 @@ export async function markAppliedByHand(
   return err({ kind: row ? "NotWaiting" : "NotFound" });
 }
 
-// The newest tailored resume's PDF for one of the candidate's applications, for Paul to upload
+// The usable tailored resume's PDF for one of the candidate's applications, for Paul to upload
 // on the job site himself. Read-only; null when there is no such application or no PDF yet.
 export async function readApplicationResumePdf(
   db: Db,
@@ -68,18 +68,8 @@ export async function readApplicationResumePdf(
     .from(application)
     .where(and(eq(application.id, applicationId), eq(application.candidateId, candidateId)));
   if (!app) return null;
-  const [newest] = await db
-    .select({ pdfSha256: tailoredResume.pdfSha256 })
-    .from(tailoredResume)
-    .where(
-      and(
-        eq(tailoredResume.candidateId, candidateId),
-        eq(tailoredResume.jobId, app.jobId),
-        isNotNull(tailoredResume.pdfSha256),
-      ),
-    )
-    .orderBy(desc(tailoredResume.version))
-    .limit(1);
-  if (!newest?.pdfSha256) return null;
-  return readStoredFile(db, candidateId, newest.pdfSha256);
+  // Only a usable version (NS-403): never one that failed its check or came from an old import.
+  const usable = await readUsableTailoredResume(db, candidateId, app.jobId);
+  if (usable.kind !== "usable") return null;
+  return readStoredFile(db, candidateId, usable.pdfSha256);
 }

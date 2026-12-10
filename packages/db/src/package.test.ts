@@ -222,6 +222,7 @@ describe("readPackageInputs", () => {
       contact: null,
       address: null,
       resume: null,
+      resumeRefused: false,
       coverLetterSha256: null,
       extraFiles: new Map(),
       settings: [],
@@ -283,7 +284,7 @@ describe("readPackageInputs", () => {
       jobId,
       profileSourceId: sourceId,
       resume: {},
-      validation: {},
+      validation: { ok: true },
       score: {},
       droppedSkills: [],
       summary: {

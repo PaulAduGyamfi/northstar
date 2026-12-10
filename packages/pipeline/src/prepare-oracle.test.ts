@@ -99,7 +99,7 @@ async function storeProfile({ withAddress = true } = {}): Promise<void> {
     jobId,
     profileSourceId: source?.id ?? "",
     resume: {},
-    validation: {},
+    validation: { ok: true },
     score: {},
     droppedSkills: [],
     summary: {

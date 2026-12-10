@@ -111,6 +111,12 @@ export function packageIdFor(applicationId: string, round: number, contentSha256
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
+// Why a package has no resume to send (NS-403): the job's newest tailoring was refused because
+// the page failed its own check (`invalid_resume`), or there is no usable version yet.
+export function resumeStop(inputs: Pick<PackageInputs, "resumeRefused">): string {
+  return inputs.resumeRefused ? "invalid_resume" : "no_resume_file";
+}
+
 // What the resume is called on the form: in packages/domain since NS-316 slice 6, so the Apply
 // Gateway names a generic upload the same way; re-exported under its old name.
 export { resumeFileName };
@@ -132,6 +138,11 @@ export async function preparePackage(
   if (!inputs) return { kind: "refused", reason: "not_found" };
   if (!READY_TO_PREPARE.includes(inputs.application.status))
     return { kind: "refused", reason: "not_queued" };
+  // Only when the resume is no longer usable: otherwise the round replays as it always has.
+  if (!inputs.resume?.pdfSha256) {
+    const filedRound = await resumeFiledRound(db, input, inputs);
+    if (filedRound !== null) return filedRound;
+  }
 
   // A site Paul applies to himself (NS-393): Northstar never opens it, so no form is read and
   // nothing is filed with the Gate. Once his contact and this job's resume are ready, it stops
@@ -139,7 +150,7 @@ export async function preparePackage(
   if (byHandUrlOf(inputs.sources) !== null) {
     const reasons: Record<string, number> = {};
     if (!inputs.contact) reasons.no_contact = 1;
-    if (!inputs.resume?.pdfSha256) reasons.no_resume_file = 1;
+    if (!inputs.resume?.pdfSha256) reasons[resumeStop(inputs)] = 1;
     if (Object.keys(reasons).length === 0) reasons[BY_HAND_REASON] = 1;
     const recorded = await recordPackageNeedsHuman(db, {
       candidateId: input.candidateId,
@@ -172,7 +183,7 @@ export async function preparePackage(
   if (!source) add("no_ats_source");
   if (!form) add("no_form");
   if (!contact) add("no_contact");
-  if (!pdf) add("no_resume_file");
+  if (!pdf) add(resumeStop(inputs));
   const fields = form ? formQuestions(form.questions) : null;
   // assemblePackage doesn't see these two: they must stop the package here (slice 4).
   if (fields?.phoneRequired && contact && contact.phone === null) add("no_phone");
@@ -302,6 +313,41 @@ async function picksFor(
   });
   if (!placeable) return undefined;
   return (await confirmedFor(plain.questions, bank, confirm)).confirmed;
+}
+
+// A crashed round whose package is already filed moves on to awaiting_approval before any stop
+// (NS-403): its inputs may no longer build a package (a resume refused or from an older import),
+// but the filed request is waiting in To approve, and the pipeline never tailors past queued, so a
+// stop here would leave the application at package_ready for good. Null when there is no such round.
+export async function resumeFiledRound(
+  db: Db,
+  input: { candidateId: CandidateId; applicationId: string },
+  inputs: PackageInputs,
+): Promise<PrepareResult | null> {
+  if (inputs.application.status !== "package_ready") return null;
+  const rounds = await readPackageRounds(db, input.candidateId, inputs.application.id);
+  if (rounds.lastPackageId === null) return null;
+  const state = await readPipelineState(db, input.candidateId, inputs.application.id);
+  if (!state?.packageSha256) return null;
+  const onward = await transitionApplication(db, {
+    candidateId: input.candidateId,
+    applicationId: ApplicationId.parse(inputs.application.id),
+    from: "package_ready",
+    to: "awaiting_approval",
+    actor: "system",
+    reason: "",
+    inputsSummary: "",
+    links: [],
+    // fileRound's own key for that round's move, so either path makes it once.
+    idempotencyKey: `application:${inputs.application.id}:package:${rounds.lastPackageId}:awaiting_approval`,
+  });
+  if (!onward.ok) return { kind: "move_refused", reason: onward.error.kind };
+  return {
+    kind: "resumed",
+    packageId: rounds.lastPackageId,
+    packageSha256: state.packageSha256,
+    packageKind: state.packageKind === "generic" ? "generic" : "deterministic",
+  };
 }
 
 // One package round, the same for every producer (NS-227 slice 6; NS-316 slice 8b reuses it):

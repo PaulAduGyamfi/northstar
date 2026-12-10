@@ -15,6 +15,7 @@ import {
   readEventsAfter,
   readPackageInputs,
   readPipelineState,
+  recordTailorRefused,
   requestApproval,
   requestPackageApproval,
   requeueKey,
@@ -157,7 +158,7 @@ async function tailor(): Promise<void> {
     jobId,
     profileSourceId: source?.id ?? "",
     resume: {},
-    validation: {},
+    validation: { ok: true },
     score: {},
     droppedSkills: [],
     summary: {
@@ -828,6 +829,45 @@ describe("preparePackage", () => {
       { kind: "needs_human", reasons: { no_bank_answer: 1 }, recorded: false },
       1,
     ]);
+  });
+});
+
+describe("a refused tailoring (NS-403)", () => {
+  it("stops with invalid_resume, never an older stored version, after a refused page", async () => {
+    await complete();
+    const [source] = await db
+      .select({ id: profileSchema.profileSource.id })
+      .from(profileSchema.profileSource);
+    await recordTailorRefused(db, {
+      candidateId,
+      jobId,
+      profileSourceId: source?.id ?? "",
+      pageSha256: "c".repeat(64),
+      failures: 1,
+    });
+    expect(await prepare()).toEqual({
+      kind: "needs_human",
+      reasons: { invalid_resume: 1 },
+      recorded: true,
+    });
+    expect(await listPendingApprovals(db, candidateId)).toEqual([]);
+  });
+
+  it("moves a crashed round that was filed on to To approve, even once its resume was refused", async () => {
+    await complete();
+    await crashBeforeAwaitingApproval();
+    const [source] = await db
+      .select({ id: profileSchema.profileSource.id })
+      .from(profileSchema.profileSource);
+    await recordTailorRefused(db, {
+      candidateId,
+      jobId,
+      profileSourceId: source?.id ?? "",
+      pageSha256: "d".repeat(64),
+      failures: 1,
+    });
+    const result = await prepare();
+    expect([result.kind, await status()]).toEqual(["resumed", "awaiting_approval"]);
   });
 });
 
