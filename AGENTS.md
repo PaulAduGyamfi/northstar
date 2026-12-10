@@ -3038,7 +3038,12 @@ Exists now:
   newest stored package with a live approval past its undo window), starts
   `submission:<applicationId>:<packageSha256>:redrive:<letterId>` with the same three ids and
   signals it the approval (`startRedrive`, `client.ts`), then records `apply.submission_redriven`
-  keyed per letter (`recordRedrive`), so one Try again starts one run. Since NS-242 the workflow carries ids only
+  keyed per letter (`recordRedrive`), so one Try again starts one run. Since NS-384 slice 2 Status and Activity say
+  "Approved, waiting to send: N" while approved applications can't go out
+  (`readWaitingToSend`, `packages/db`, `waiting-to-send-read.ts`, read-only: approved rounds past
+  their undo window still at `awaiting_approval`, counted only while `auto_apply` is paused,
+  sending is off or the browser pool isn't ready; the API's `GET /system/waiting-to-send`, session
+  only, a count and a code; words and links in `apps/web/src/waiting-to-send.ts`). Since NS-242 the workflow carries ids only
   (`candidateId`, `applicationId`, `packageSha256`; `inputProblem` refuses any other key, so the
   package never enters Temporal's history), and the activity loads the package with
   `readDecisionPackage` (`packages/db`: the package behind the decision's request, refused as
