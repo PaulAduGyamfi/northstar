@@ -115,6 +115,7 @@ import {
   draftableForApplication,
   draftLetterForApplication,
   mapStoredLaterPage,
+  oracleQuestionRule,
   prepareApplication,
   prepareGenericPackage,
   queueReadyJobs,
@@ -346,7 +347,14 @@ export function workerActivities(
   // steps and an Oracle package's code sign-in.
   const pick = verificationPickFor(db, config.draftingLlm);
   const accountSteps = accountStepsPorts(db, config.googleReads ?? null, google.access, pick);
-  const oracleSteps = oracleStepsPorts(db, config.googleReads ?? null, google.access, pick);
+  // An employer's Yes/No questions are read only by the pipeline's own rule (NS-391 slice 4b).
+  const oracleSteps = oracleStepsPorts(
+    db,
+    config.googleReads ?? null,
+    google.access,
+    pick,
+    oracleQuestionRule(db),
+  );
 
   // The gateway with its ports, bound per call (browserPorts).
   // The gateway reports its browser steps through onStep, which the activity turns into
@@ -479,8 +487,8 @@ export function accountStepsPorts(
 // An Oracle package's steps (NS-391 slice 3d-2), bound, like the account steps, only while the
 // stored Google reads are set up: the emailed code is read with Paul's stored read-only grant.
 // Unset, the gateway refuses an Oracle package (`OracleNotBuilt`). The gateway caps the code's wait
-// to the run's time. Until the pipeline's question rule is bound (slice 4b), every employer
-// question answers nothing, so a required one stops the run before Submit.
+// to the run's time. Its employer questions are read by the pipeline's own rule
+// (`oracleQuestionRule`, slice 4b); left unset, every one answers nothing.
 export function oracleStepsPorts(
   db: Db,
   reads: GoogleReads | null,

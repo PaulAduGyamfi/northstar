@@ -11,7 +11,8 @@ const Fill = z.discriminatedUnion("from", [
     field: z.enum(["firstName", "lastName", "fullName", "email", "phone"]),
   }),
   z.object({ from: z.literal("resume") }),
-  // A part of Paul's address (NS-391 slice 4b), named only.
+  // A part of Paul's address (NS-391 slice 4b), named only. The parts are `POSTAL_ADDRESS_FIELDS`
+  // (packages/domain), as the API's own schema lists them; the web app doesn't import domain.
   z.object({
     from: z.literal("address"),
     field: z.enum([
@@ -122,6 +123,10 @@ export function genericLines(body: GenericPackageBody): string[] {
 // stops before that page and leaves it to him.
 export function signatureLines(oracle: GenericPackageBody["oracle"]): string[] {
   if (oracle === null) return [];
+  // No Oracle confirmation page is recorded yet, so a pressed Submit always ends as a check for
+  // Paul (`no_confirmation`): he hears it before approving, not after.
+  const check =
+    "After it sends the form, Northstar asks you to check the site that it went through.";
   if (oracle.signature === null) {
     return [
       "The last page asks you to sign the company's statement with your name.",
@@ -131,6 +136,7 @@ export function signatureLines(oracle: GenericPackageBody["oracle"]): string[] {
   return [
     "The last page asks you to sign the company's statement with your name.",
     `Approving lets Northstar sign it as: ${oracle.signature}`,
+    check,
   ];
 }
 

@@ -18,7 +18,7 @@ import { CandidateId, type GenericApplicationPackage } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { preparePackage } from "./prepare.js";
 import { prepareApplication } from "./prepare-application.js";
-import { prepareOraclePackage } from "./prepare-oracle.js";
+import { oracleQuestionRule, prepareOraclePackage } from "./prepare-oracle.js";
 
 // The Oracle Recruiting Cloud producer (NS-391 slice 4) on the real write paths (PGlite). Nothing
 // is opened: the package is built from Paul's stored records alone. Synthetic data only; the seeded
@@ -278,5 +278,29 @@ describe("routing an Oracle job (NS-391 slice 4b)", () => {
       no_address: 1,
       no_resume_file: 1,
     });
+  });
+});
+
+describe("oracleQuestionRule (NS-391 slice 4b)", () => {
+  it("reads Paul's settings and the job's company from storage for the run", async () => {
+    await storeProfile();
+    const keyFor = await oracleQuestionRule(db)({ candidateId, applicationId });
+    expect([
+      keyFor("Will you now or in the future require visa sponsorship?"),
+      keyFor("Have you previously been employed by Example Corp?"),
+      keyFor("Have you previously been employed by Initech?"),
+    ]).toEqual([
+      { source: "setting", field: "needs_sponsorship", qualifier: null },
+      { source: "setting", field: "previously_employed", qualifier: "Example Corp" },
+      null,
+    ]);
+  });
+
+  it("answers nothing for an application it can't read", async () => {
+    const keyFor = await oracleQuestionRule(db)({
+      candidateId,
+      applicationId: "00000000-0000-4000-8000-000000000000",
+    });
+    expect(keyFor("Will you now or in the future require visa sponsorship?")).toBeNull();
   });
 });

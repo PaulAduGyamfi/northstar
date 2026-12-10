@@ -4,8 +4,8 @@ import {
   recordPackageNeedsHuman,
   requestGenericPackageApproval,
 } from "@northstar/db";
-import { type CandidateId, oracleApplyUrlOf, resumeFileName } from "@northstar/domain";
-import { buildOraclePackage, type OracleBuildInput } from "./oracle.js";
+import { CandidateId, oracleApplyUrlOf, resumeFileName, type ValueKey } from "@northstar/domain";
+import { buildOraclePackage, keyForOracleQuestion, type OracleBuildInput } from "./oracle.js";
 import {
   basisOf,
   fileRound,
@@ -108,4 +108,22 @@ export async function prepareOraclePackage(
       return { sha256: built.value.sha256, filed };
     },
   );
+}
+
+// The question rule an Oracle run answers its employer's Yes/No questions with (NS-391 slice 4b):
+// `keyForOracleQuestion` over Paul's settings and the job's stored company, read from storage when
+// the run starts, never from the package or the page. The worker binds it as `oracleStepsPorts`'
+// `keyForQuestion`. An application it can't read answers nothing, so a required question stops the
+// run before Submit.
+export function oracleQuestionRule(
+  db: Db,
+): (input: {
+  candidateId: string;
+  applicationId: string;
+}) => Promise<(label: string) => ValueKey | null> {
+  return async ({ candidateId, applicationId }) => {
+    const inputs = await readPackageInputs(db, CandidateId.parse(candidateId), applicationId);
+    if (inputs === null) return () => null;
+    return keyForOracleQuestion(inputs.settings, inputs.companyName);
+  };
 }

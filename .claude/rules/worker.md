@@ -138,7 +138,9 @@ model answers an index only; the catcher keeps the secret and checks a picked li
 failure is the same handoff. Never pass the model's answer anywhere but the catcher.
 Since NS-391 slice 3d-2 an Oracle package's code sign-in uses the same port (`oracleStepsPorts`,
 through `dbOracleSteps`), bound under the same condition; the gateway caps its wait to the run's
-time. Never bind its `keyForQuestion` to anything but the pipeline's own factual rule.
+time. Never bind its `keyForQuestion` to anything but the pipeline's own factual rule:
+`oracleQuestionRule` (NS-391 slice 4b), which reads Paul's settings and the job's company when the
+run starts.
 Since NS-294 the board poll (`src/workflows/board-poll.ts`, `src/activities/board-poll.ts`) runs
 only while the board poll is on (since NS-351 Paul's stored `board_poll`, read each pass by
 `boardPollOn`, else `WORKER_BOARD_POLL`; default on since NS-398; its pass does nothing while off; a failed

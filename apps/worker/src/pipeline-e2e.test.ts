@@ -7,6 +7,7 @@ import {
   listPendingApprovals,
   PREFERENCE_DEFAULTS,
   profileSchema,
+  queueJobForUser,
   readPipelineState,
   readPipelineWork,
   saveFitScore,
@@ -327,7 +328,7 @@ describe("the job pipeline end to end (NS-280)", () => {
 });
 
 describe("an Oracle job through the job pipeline (NS-391 slice 4b)", () => {
-  it("queues it, files its Oracle package without opening the site, and starts one submission run", async () => {
+  it("leaves it out of the daily queue while an Oracle form can't be sent whole, and prepares Paul's own pick without opening the site", async () => {
     // The same job (its one source row), posted on an employer's Oracle site instead of Greenhouse.
     const oracle =
       "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1001";
@@ -368,6 +369,13 @@ describe("an Oracle job through the job pipeline (NS-391 slice 4b)", () => {
     );
     const steps = createPipelineActivities(pipelinePorts(db, () => temporal.port, noFetch));
 
+    // The daily queue leaves it out (`ORACLE_FORMS_READY`): no application, no run.
+    const ruleQueued = await starter.startPipelines({ candidateId });
+    const startedByRule = [...temporal.started];
+    // Paul's own "Prepare an application", then the starter's next pass starts its run.
+    const [jobRow] = await db.select({ id: schema.job.id }).from(schema.job);
+    const picked = await queueJobForUser(db, candidateId, jobRow?.id ?? "");
+    if (!picked.ok) throw new Error(picked.error.kind);
     await starter.startPipelines({ candidateId });
     const applicationId = temporal.started[0]?.split(":")[1] ?? "";
     const args = { candidateId, applicationId };
@@ -388,12 +396,14 @@ describe("an Oracle job through the job pipeline (NS-391 slice 4b)", () => {
     const stored = row?.package as GenericApplicationPackage | undefined;
 
     expect([
+      ruleQueued.on && ruleQueued.queue.queued,
+      startedByRule,
       result.kind,
       stored?.applyUrl,
       stored?.oracle?.tenantKey,
       (await readPipelineState(db, candidateId, applicationId))?.packageKind,
       temporal.started.filter((id) => id.startsWith("submission:")).length,
       requests,
-    ]).toEqual(["submission_started", oracle, "oracle:acme", "generic", 1, []]);
+    ]).toEqual([0, [], "submission_started", oracle, "oracle:acme", "generic", 1, []]);
   });
 });

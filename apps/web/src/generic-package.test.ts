@@ -119,6 +119,7 @@ describe("the Oracle e-signature (NS-391 slice 4b)", () => {
       "It fills nothing on the form's first page.",
       "The last page asks you to sign the company's statement with your name.",
       "Approving lets Northstar sign it as: Test Person",
+      "After it sends the form, Northstar asks you to check the site that it went through.",
     ]);
   });
 

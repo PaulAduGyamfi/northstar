@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   ACCOUNT_WALL_FORMS_READY,
   MAX_QUEUE_DAILY_CAP,
+  ORACLE_FORMS_READY,
   queueKey,
   queueMayOpen,
   queueReadyJobs,
@@ -204,6 +205,14 @@ describe("queueMayOpen (NS-322)", () => {
       may("https://acme.wd5.myworkdayjobs.com/careers/job/Remote/Engineer_R1"),
       may("https://careers.example.com/jobs/42"),
     ]).toEqual([false, false, true]);
+  });
+
+  it("never queues an Oracle posting while its whole form can't be sent (NS-391)", () => {
+    const may = queueMayOpen();
+    expect([
+      ORACLE_FORMS_READY,
+      may("https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1001"),
+    ]).toEqual([false, false]);
   });
 
   it("still asks the caller's own check for any other page", () => {

@@ -211,9 +211,18 @@ Cut in two PRs:
       lists each part Paul gave and stops at `no_address` without one; the Gate resolves a part
       from `profile_address` exactly, only on an Oracle package, no tick; To approve names each
       part, never its value.
-    - Once 3d is on main: bind `keyForOracleQuestion` through `oracleStepsPorts`' fifth argument,
-      map the recorded address boxes to the address keys in the planner, and only then lift the
-      `missingPackages` hold and `OracleNotBuilt`, when the whole path is wired end to end.
+    - Once 3d is on main (#905): `oracleQuestionRule` is bound as `oracleStepsPorts`' fifth
+      argument, and To approve says the run ends with a check of the site (no confirmation page
+      is recorded yet). 3d lifted `OracleNotBuilt` itself once its port is bound.
+    - The address boxes turned out to be comboboxes the run has no action for (country, ZIP,
+      city, state, county; only Address Line 1 and 2 are typed). So the hold stays, and the daily
+      queue leaves Oracle jobs out (`ORACLE_FORMS_READY = false`) so none spends a slot it can't
+      finish; Paul can still prepare one himself. Decided without Paul, under his "yes to
+      everything" (2026-12-10).
+  - **4c (next):** a `choose` action in `planOracleSection` and `createOracleSite` (type, the one
+    exact row through `oracleChooseRow`, read back with `oracleComboOf`), the section read again
+    after the country changes which boxes show, the address keys mapped to the recorded names,
+    then `ORACLE_FORMS_READY` and the `missingPackages` hold lifted together.
 
 Done when: an Oracle job's package waits in To approve with the signature shown, no policy can
 approve it, and an approved one sends nothing (`OracleNotBuilt`) until 3d.

@@ -768,14 +768,19 @@ export function approvalEndpoints(
       const found = await ports.readGenericPackage(requestId);
       if (found === null) return { ok: false, status: 404, error: "not_found" };
       markRead(requestId);
-      const fill = (f: (typeof found.fields)[number]["fill"]) =>
-        f.from === "contact"
-          ? { from: "contact" as const, field: f.field }
-          : f.from === "resume"
-            ? { from: "resume" as const }
-            : f.from === "address"
-              ? { from: "address" as const, field: f.field }
-              : { from: "value" as const, value: f.value };
+      // Field by field, by kind: a contact detail or address part by name, never its value.
+      const fill = (f: (typeof found.fields)[number]["fill"]) => {
+        switch (f.from) {
+          case "contact":
+            return { from: "contact" as const, field: f.field };
+          case "resume":
+            return { from: "resume" as const };
+          case "address":
+            return { from: "address" as const, field: f.field };
+          case "value":
+            return { from: "value" as const, value: f.value };
+        }
+      };
       // Field by field: nothing else from the stored package reaches the page.
       return {
         ok: true,

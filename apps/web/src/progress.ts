@@ -66,7 +66,8 @@ const QUESTION_CODES = new Set([
 const NEED_WORDS: Record<string, string> = {
   no_contact: "add your contact details",
   no_phone: "add your phone number",
-  no_address: "add your home address",
+  // Named as the page shows it: "Your postal address" on Settings → "Your contact details".
+  no_address: "add your postal address in Settings, under Your contact details",
   no_resume_file: "add your resume",
   file_upload: "add a file the form asks for",
   cover_letter: "write a cover letter",
@@ -105,11 +106,12 @@ export function hasUnsupportedNeeds(needs: ProgressView["needs"]): boolean {
 // answers page (NS-341, below), which needs the application's id.
 const NEED_LINKS: { codes: string[]; href: string; label: string }[] = [
   {
-    // NS-391: the home address card is on the same page.
-    codes: ["no_contact", "no_phone", "no_address"],
+    codes: ["no_contact", "no_phone"],
     href: "/settings/contact",
     label: "Add your contact details",
   },
+  // NS-391: an Oracle site's form requires it; the card is on the contact details page.
+  { codes: ["no_address"], href: "/settings/contact", label: "Add your postal address" },
   { codes: ["no_resume_file"], href: "/settings/resume", label: "Add your resume" },
   // NS-339: sending applications is off (mostly Paul's feature setting) or paused, so the general
   // filler can't open the job site. The settings page is where he turns sending on; nothing is
