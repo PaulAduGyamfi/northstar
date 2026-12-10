@@ -22,12 +22,16 @@ const Posting = z.object({
 export async function workday(
   deps: FetchDeps & { now: () => Date },
   t: { host: string; tenant: string; site: string; path: string; postingId: string },
+  // Told the status Workday answered with (#794 item 30's backfill tells a posting that is gone
+  // from a site that is failing); `jobs add` doesn't ask.
+  onStatus?: (status: number) => void,
 ): Promise<Extraction | null> {
   const url = `https://${t.host}/wday/cxs/${encodeURIComponent(t.tenant)}/${encodeURIComponent(t.site)}/${t.path
     .split("/")
     .map((part) => encodeURIComponent(safeDecode(part)))
     .join("/")}`;
   const res = await safeFetch(deps, url);
+  onStatus?.(res.status);
   if (res.status !== 200) return null;
   const parsed = Posting.safeParse(safeJson(res.body));
   if (!parsed.success) return null;

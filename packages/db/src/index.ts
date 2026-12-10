@@ -304,6 +304,17 @@ export {
   recordDeadLetter,
   resolveDeadLetter,
 } from "./dead-letter-write.js";
+// Descriptions read again for Workday and SmartRecruiters jobs saved without one (#794 item 30).
+export {
+  BACKFILL_ATS,
+  type BackfillAts,
+  type DescriptionGap,
+  type DescriptionReadOutcome,
+  type DescriptionReadResult,
+  descriptionReadKey,
+  readDescriptionGaps,
+  recordDescriptionRead,
+} from "./description-backfill-write.js";
 // Drafts Northstar reads again with the job-extract route (NS-374 item 32), once per job.
 export {
   type DraftExtractOutcome,

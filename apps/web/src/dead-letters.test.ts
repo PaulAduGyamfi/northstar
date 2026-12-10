@@ -38,6 +38,13 @@ describe("letterLine", () => {
 
 // NS-374 item 25: the board poll's own letters, and a step after scoring that threw.
 describe("letterLine for a board poll", () => {
+  it("words reading saved jobs' descriptions failing (#794 item 30)", () => {
+    expect(
+      letterLine({ ...ITEM, kind: "jobs.poll", reasonCode: "backfill_pass_failed", attempts: 1 })
+        .why,
+    ).toBe("It stopped after 1 try: reading saved jobs' descriptions from their postings failed.");
+  });
+
   it("words postings that keep failing to save and jobs that keep failing to score (#794 R8)", () => {
     const poll = { ...ITEM, kind: "jobs.poll", attempts: 1 };
     expect([

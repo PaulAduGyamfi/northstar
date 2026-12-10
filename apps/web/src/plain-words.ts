@@ -89,6 +89,10 @@ export function partName(code: string): string {
   if (kind === "source" && rest.endsWith(":found")) {
     return `New jobs from companies Northstar found on ${siteName(rest.slice(0, -":found".length))}`;
   }
+  // Saved jobs' descriptions read again have their own breaker per site (#794), "<site>:details".
+  if (kind === "source" && rest.endsWith(":details")) {
+    return `Reading job descriptions from ${siteName(rest.slice(0, -":details".length))}`;
+  }
   if (kind === "source") return `New jobs from ${siteName(rest)}`;
   if (kind === "adapter") return `Applying on ${siteName(rest)}`;
   if (kind === "ats") return `${capitalize(siteName(rest))} application pages`;
