@@ -16,6 +16,8 @@ export type BriefSource = z.infer<typeof Source>;
 
 export const BriefBody = z.object({
   company: z.string(),
+  // Whether "Summarize it" works (NS-283 slice 6): the summary setting is on.
+  canSummarize: z.boolean(),
   leftOut: z.number(),
   lines: z.array(
     z.object({ section: z.enum(SECTIONS), text: z.string(), sources: z.array(Source) }),
@@ -188,3 +190,73 @@ export function refreshProblem(status: number, error: unknown): string {
 // Only a confirmed interview gets a brief: an invite can come from anyone.
 export const hasBrief = (decision: "confirmed" | "dismissed" | null): boolean =>
   decision === "confirmed";
+
+// The brief's short summary (NS-283 slice 6): POST /interviews/brief/summary, only on Paul's
+// press. The API kept only sentences whose names and numbers their cited lines hold, and answers
+// each with those lines' text exactly as the model saw them, so the page shows what each
+// sentence rests on without matching numbers to the brief on screen (which a website read can
+// have changed).
+export const SummaryBody = z.object({
+  outcome: z.enum([
+    "summarized",
+    "no_lines",
+    "unchecked_lines",
+    "refused",
+    "truncated",
+    "invalid_output",
+  ]),
+  sentences: z.array(z.object({ text: z.string(), from: z.array(z.string()) })),
+  dropped: z.number().int().min(0),
+});
+export type SummaryBody = z.infer<typeof SummaryBody>;
+
+export const SUMMARIZE_LABEL = "Summarize it";
+// The route's own limit is a minute; the press may wait for one retry.
+export const SUMMARY_TIMEOUT_MS = 130_000;
+// Said once above the sentences: who wrote them, and what the lines under them are.
+// The summary is made from the job postings' lines only, never the website's (the API rebuilds the
+// brief from stored postings; a website read isn't stored), so it says so.
+export const SUMMARY_NOTE =
+  "AI wrote this from the job postings in the brief. Under each sentence are the lines it rests on.";
+
+export type SummarySentence = { text: string; from: string[] };
+export type SummaryView = { note: string | null; sentences: SummarySentence[] };
+
+// The summary in words: each sentence with the brief lines it cites, word for word. A sentence
+// with no cited line isn't shown: nothing would back it on screen.
+export function summaryView(summary: SummaryBody): SummaryView {
+  const sentences = summary.sentences
+    .map((s) => ({ text: s.text, from: [...new Set(s.from)] }))
+    .filter((s) => s.from.length > 0);
+  const left = summary.sentences.length - sentences.length + summary.dropped;
+  if (summary.outcome === "summarized" && sentences.length > 0) {
+    const skipped =
+      left === 0
+        ? null
+        : left === 1
+          ? "One sentence was left out because the brief doesn't back it."
+          : `${left} sentences were left out because the brief doesn't back them.`;
+    return { note: skipped ? `${SUMMARY_NOTE} ${skipped}` : SUMMARY_NOTE, sentences };
+  }
+  return { note: noSummaryWords(summary.outcome), sentences: [] };
+}
+
+function noSummaryWords(outcome: SummaryBody["outcome"]): string {
+  if (outcome === "no_lines") return "This brief has nothing to sum up yet.";
+  if (outcome === "unchecked_lines") {
+    return "Northstar couldn't check every line of this brief, so it didn't ask for a summary.";
+  }
+  // Every sentence was left out, or the model gave nothing Northstar could check.
+  return "Northstar couldn't get a summary it can check against the brief. Try again later.";
+}
+
+// Why a "Summarize it" press gave nothing, in words. Never the server's code.
+export function summaryProblem(status: number, error: unknown): string {
+  if (error === "paused") {
+    return "Summaries are paused right now. The Status page says why.";
+  }
+  if (error === "busy") return "Northstar is already writing a summary. Try again in a minute.";
+  if (error === "unavailable")
+    return "The summary couldn't be made right now. Try again in a minute.";
+  return briefProblem(status, error);
+}

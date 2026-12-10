@@ -1516,6 +1516,18 @@ Exists now:
   and the spend cap (priority `normal`). Its eval set (`evals/interview-brief-summary/`, 4
   synthetic cases, one with an instruction planted in a posting line) has hand-written fixtures
   and a provisional 4/4 baseline until Paul records real ones (ADR-0016 item 8).
+  Since slice 6 it has a caller, off unless `INTERVIEW_BRIEF_SUMMARY=on` in the apps' settings
+  file (`loadBriefSummary`, `apps/api/src/config.ts`; any other value stops the API by name; a
+  settings-file value, since an app feature setting needs a migration): the API's
+  `POST /interviews/brief/summary` (session only, served only while on and a real Claude key is
+  set, one at a time, `409 busy`) builds the same checked brief as the GET (stored postings only,
+  never a website read) and calls `summarizeBrief` through the API's gateway, answering the kept
+  sentences each with the text of the lines it cites (the lines the model saw, never numbers the
+  page would match to its own brief), the dropped count, or why there is none; held back is
+  `503 paused`. Nothing is stored. `GET /interviews/brief` answers
+  `canSummarize`, and an open brief on `/interviews` has "Summarize it", only on Paul's press,
+  showing each sentence with the brief lines it cites word for word ("From the brief: …",
+  `summaryView`, `src/interview-brief.ts`); a sentence with no cited line isn't shown.
 - Recruiter grading (NS-167, REC-001/002), slice 1:
   - The `recruiter-extract` route (`packages/inbox`, `src/recruiter/`) reads a recruiter email's
     stated facts: title, seniority, company, place, remote kind, pay range, agency or in-house,
