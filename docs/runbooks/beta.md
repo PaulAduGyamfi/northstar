@@ -293,11 +293,23 @@ is sent. They need your Claude key in `.env.app`.
    "Turning things on" says how. Then run `pnpm beta:check`: it says when the path is missing or
    names the headless shell. Until then the Status page says "Needs setting up". About 15
    minutes, with an agent's help the first time.
-2. **Connect Gmail and Calendar.** Without it, mail and interviews are read only when you run
+2. **Send one real Greenhouse application (#76, #794).** This proves sending works end to end and
+   sets how Northstar recognizes a sent application. What you do:
+   - Pick a real Greenhouse job you want.
+   - Turn on **Send applications you approved** and resume **Sending applications**, as step 4 of
+     "Turning things on" says.
+   - Let Northstar prepare the application, and approve it under **To approve**.
+
+   What an agent records: only the structure of Greenhouse's "application received" page (its
+   tags, marks and where the thank-you words sit), with every word of yours replaced by made-up
+   text. Nothing personal is kept or committed: no name, email, job or company. That page sets
+   the real confirmation check for Greenhouse; the general form filler (#113) and Workday accounts
+   (#169) build on it. About 30 minutes.
+3. **Connect Gmail and Calendar.** Without it, mail and interviews are read only when you run
    `funnel inbox` and `funnel interviews` yourself. Follow step 5 of "Turning things on": the read
    sign-in in `.env.app`, then **Settings** → **Gmail and Calendar** → **Connect Gmail and
    Calendar**. `pnpm beta:check` then says it is connected. About 20 minutes the first time.
-3. **Re-record each AI helper once, so its cost is watched (#724).** No helper still runs on
+4. **Re-record each AI helper once, so its cost is watched (#724).** No helper still runs on
    hand-written examples. But no saved baseline has its cost yet, so CI can't catch a helper that
    suddenly costs much more. For each helper, run one command, then hand the changed files
    (`evals/<name>/`) to an agent for a pull request (`main` takes changes only through one):
@@ -306,25 +318,20 @@ is sent. They need your Claude key in `.env.app`.
    differently, and CI compares against this one. The names are `answer-draft`, `job-extract`,
    `job-match`, `mail-classify`, `positioning-thesis`, `profile-extract`, `question-confirm`,
    `recruiter-extract`, `reply-draft`, `resume-tailor`, `story-draft` and
-   `verification-extract`. Do `profile-extract` after step 4. If a helper passes fewer cases than
+   `verification-extract`. Do `profile-extract` after step 5. If a helper passes fewer cases than
    its old `baseline.json` says, keep its old files and say so on #724. About 5 minutes and a few
    cents each.
-4. **Fix the two-column resume case (#133).** Paste the text from the issue into the
+5. **Fix the two-column resume case (#133).** Paste the text from the issue into the
    `two-column-pdf` case in `evals/profile-extract/cases.jsonl`. Then run
    `pnpm --filter evals eval profile-extract --record --update-baseline` and hand the files to an
-   agent, as in step 3. The baseline should go from 7 of 8 to 8 of 8. About 10 minutes.
-5. **Check one reply case (#394).** Run
+   agent, as in step 4. The baseline should go from 7 of 8 to 8 of 8. About 10 minutes.
+6. **Check one reply case (#394).** Run
    `pnpm --filter evals eval reply-draft --live` three times. On the issue, say how many of the
    three runs printed `FAIL salary-question`, and paste that line. About 10 minutes.
-6. **Try "Pre-fill" once (#161).** The next time an application from Greenhouse, Lever, Ashby or
+7. **Try "Pre-fill" once (#161).** The next time an application from Greenhouse, Lever, Ashby or
    SmartRecruiters shows under **Needs your hands**, press **Pre-fill**. Copy the code, open the job's page in Chrome, and paste the code
    into the Northstar extension's **Fill this form**. Say on the issue whether it filled the form.
    About 10 minutes.
-7. **Send your first real application (#76).** Pick a real Greenhouse job you want, let
-   Northstar prepare it, and approve it under **To approve**. First turn on **Send applications
-   you approved** and resume **Sending applications**, as step 4 of "Turning things on" says.
-   This records the first real confirmation page, which the general form filler (#113) and
-   Workday accounts (#169) build on. About 30 minutes.
 8. **Let Northstar make one test account on a Workday site (#568).** Northstar can't yet tell
    what Workday shows after each button (signed in, a wrong password, "check your email"). Seeing
    it once means making a real account under your name on a Workday career site you pick. Say yes
