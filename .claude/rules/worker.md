@@ -47,7 +47,9 @@ nudge replies) are left out of those pushes and share one `quick_items` push at 
 (`quickItemsPushedToday`); a failed routine read pushes them one by one rather than not at all.
 Since NS-374 item 23 the pass also pushes a company's reply and an application Northstar sent,
 after waiting requests and before fresh jobs, with the same claim-first rules; their stale claims'
-letters are on `mail_classification:<id>` and `application:<id>`. Last of all it sends one
+letters are on `mail_classification:<id>` and `application:<id>`. Since #794 a company
+confirming an application comes next (`confirmedToNotify`, `claimConfirmed`), letters on
+`application:<id>`. Last of all it sends one
 "needs your attention" push counting what waits for Paul (`attentionToNotify`, at most one an
 hour); its letters, and a stale attention claim's, are on `candidate:<id>`, since the claim names
 an event, not something Paul knows.

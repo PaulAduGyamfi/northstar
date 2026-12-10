@@ -559,4 +559,8 @@ are CSS variables in `apps/web/app/globals.css`.
   Since NS-374 item 23 an application sent (`applied`, an id only) opens `/pipeline/<uuid>` and a
   company's reply (`reply`, an id and an `about` code; never "rejected") opens `/inbox`, and
   "needs your attention" (`attention`, a count only) opens `/health`; those three are the only
-  other paths `notificationclick` takes.
+  other paths `notificationclick` takes. Since #794 a company confirming an application
+  (`confirmed`, an id and `checked`) opens `/pipeline/<uuid>` when checked and `/inbox` when only
+  an email may confirm it, whose words say "may": never claim a confirmation Northstar didn't check.
+  Applications' Confirmed chip (`inChip`, `src/applications.ts`) lists the Sent applications a
+  company confirmed; they stay under Sent too, so Sent's number matches Activity's.

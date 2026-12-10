@@ -2679,11 +2679,23 @@ Exists now:
   reads as `other`). Each only within 24 hours by the Gate's clock (a reply received and sorted
   in it). The worker's pass pushes them after waiting requests and before fresh jobs;
   their letters are on `application:<id>` and `mail_classification:<id>`, and `sw.js` mirrors both.
+  Since #794 (Paul: "I get a confirmation email from the company oh, thank you for applying …
+  without me even doing anything"; migration 0153) also `ConfirmedPush` (`{ v, kind: "confirmed",
+  id, checked }`, the application's id only). The inbox run's move to `confirmed` by `system` with
+  `mail_verified` is `checked` ("Application confirmed", opening `/pipeline/<id>`). Its proposal
+  toward `confirmed` is not ("An email may confirm an application", opening `/inbox`). Paul's own
+  confirm (`mail_confirmed`) is never pushed. `readConfirmedToNotify` and
+  `claimConfirmedNotification` (`push-event-write.ts`) claim
+  `application_confirmed:<id>:notify`, once per application, within 24 hours by the Gate's clock.
+  The worker pushes it after an application sent, its letters on `application:<id>`, and `sw.js`
+  mirrors it. Applications has a Confirmed chip (`inChip`, `apps/web/src/applications.ts`): the
+  Sent applications a company confirmed, still counted under Sent as on Activity.
   Since its last part (migration 0152) also "needs your attention": `AttentionPush`
   (`{ v, kind: "attention", count }`, at most `MAX_ATTENTION_PER_PUSH`, 50; "N things need you in
   Northstar", opening Status, `/health`, one replacing tag). It counts the candidate's events from
   the last 24 hours by the Gate's clock that wait for Paul: a dead letter (never `push.notify`, so a
-  failed push never pushes again), `mail.status_proposed`, `package.needs_human` (never
+  failed push never pushes again), `mail.status_proposed` (never one toward `confirmed`, which has
+  its own push), `package.needs_human` (never
   `apply_by_hand`) and `google.grant_broken` (`push-attention-write.ts`, `packages/db`:
   `readAttentionToNotify`, `claimAttentionNotifications`, all or nothing under a per-candidate
   lock, key `attention_event:<event id>:notify`, `recordAttentionPushResult`, one event on
