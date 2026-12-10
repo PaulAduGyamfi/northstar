@@ -12,7 +12,7 @@ both slow down as Northstar runs and the dedupe read breaks outright past Postgr
 bind parameters. It also found that filled jobs close late or never, that a new board's backlog
 is announced as fresh, and that the list of boards Northstar found itself only grows.
 
-## Slices (one PR each)
+## Slices (slices 1 and 2 share the first PR; one PR each after)
 1. **Bounded dedupe reads (P1-1).** `readDedupeCandidates` reads the candidate's sources with
    one query on `job_source.candidate_id` (never `inArray` over every job id) and groups them
    with a Map. Only jobs first seen in the last `CONTENT_DEDUPE_DAYS` (90) carry their
@@ -34,11 +34,13 @@ is announced as fresh, and that the list of boards Northstar found itself only g
    before the DOCTYPE test; a larger draft cap in a new HN thread's first 48 hours; Greenhouse's
    posted date never from `updated_at`.
 
-## Acceptance criteria (slice 1)
+## Acceptance criteria (slices 1 and 2)
 - [ ] A test shows `readDedupeCandidates` returns every job's sources without an `inArray` over
       job ids, and a description only for jobs first seen in the last 90 days.
 - [ ] A test shows one poll pass over several boards reads the candidates once, and a posting on
       a later board is deduped against one an earlier board saved in the same pass.
+- [ ] Tests show a job closed before the closed-since cutoff isn't listed for a check, one that
+      reopened still is, and a job's state comes from its newest answers however many came before.
 - [ ] `@northstar/db` and `@northstar/sources` lint, typecheck and test pass, and the worker's
       board-poll tests too.
 
