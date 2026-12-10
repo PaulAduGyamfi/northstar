@@ -175,7 +175,8 @@ Exists now:
   package's resume too, so Paul approves one himself like any other (every value `new`). Posting
   closure also closes a generic request. The starter reads the newest stored package across both
   tables (since slice 8c it starts a generic round's run too), and "Prepare it again" does as well. The
-  worker names `PolicyNotAllowed`, and "Needs your hands" offers no Pre-fill on a generic handoff.
+  worker names `PolicyNotAllowed`. "Needs your hands" offered no Pre-fill on a generic handoff
+  until NS-411 (ADR-0051), which fills its approved first-page answers by label.
   Since slice 7a the page reader exists (`src/apply/browser/generic-collect.ts`):
   - `collectGenericPage`, self-contained in the page like `collectPage`, lists each form's visible
     answerable controls. For each it gives the locator (name, else id, else `@<index>`), kind,
@@ -2563,7 +2564,8 @@ Exists now:
   application never moved). With no apply URL from the caller (the stale-claim sweep's
   `outcome_unknown`), `openHandoff` reads it from the package the submission's own decision
   approved (`storedApplyUrl`). The card's Pre-fill and "check before you send it again" rules are
-  unchanged: Pre-fill only on a known site where the form can't have gone out.
+  unchanged: Pre-fill only where the form can't have gone out (since NS-411 on a general filler
+  site too, never at an account step).
   Since slice 2 every handoff reason is pushed, not only the challenges: `PUSH_HANDOFF_REASONS`
   (`packages/domain`, the challenges plus `PUSH_ENDINGS`, held equal to `HANDOFF_REASONS` by a
   test) in the feed's own words, ending "check before you send it again" for the three stops where

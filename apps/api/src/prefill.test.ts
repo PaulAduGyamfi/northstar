@@ -149,6 +149,7 @@ describe("POST /handoffs/prefill-grant", () => {
     ["NoPackage", 409, "no_package"],
     ["NotApproved", 409, "not_approved"],
     ["Changed", 409, "changed"],
+    ["AccountStage", 409, "account_step"],
   ] as const)(
     "issues nothing for a handoff the read refuses as %s",
     async (kind, status, error) => {

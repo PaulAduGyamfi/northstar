@@ -195,6 +195,7 @@ async function handoffFor(
     pastUndo?: boolean;
     // The body stored behind the request, when a test needs it to differ from what was approved.
     stored?: GenericApplicationPackage;
+    stage?: "form" | "account";
   } = {},
 ): Promise<string> {
   const sha = genericPackageSha256(p);
@@ -245,7 +246,13 @@ async function handoffFor(
   }
   const [h] = await db
     .insert(applyHandoff)
-    .values({ candidateId, submissionId: sub?.id ?? "", applyUrl: p.applyUrl, createdAt: NOW })
+    .values({
+      candidateId,
+      submissionId: sub?.id ?? "",
+      applyUrl: p.applyUrl,
+      createdAt: NOW,
+      stage: opts.stage ?? "form",
+    })
     .returning({ id: applyHandoff.id });
   return h?.id ?? "";
 }
@@ -325,6 +332,35 @@ describe("readHandoffFill for a general filler handoff", () => {
     });
   });
 
+  // The security review: a general filler run may have sent page 1 before a challenge or a later
+  // page's question, so any recorded press refuses the fill, whatever the reason.
+  it.each(["captcha", "unmapped_required", "form_changed"])(
+    "refuses a %s stop once submit was pressed",
+    async (reason) => {
+      const handoffId = await handoffFor(genericPackage(), { reason, pressed: true });
+      expect(await readHandoffFill(db, candidateId, handoffId)).toEqual({
+        ok: false,
+        error: { kind: "MayHaveGone" },
+      });
+    },
+  );
+
+  it("refuses an account step's stop: nothing is filled before the form opens", async () => {
+    const handoffId = await handoffFor(genericPackage(), { reason: "account", stage: "account" });
+    expect(await readHandoffFill(db, candidateId, handoffId)).toEqual({
+      ok: false,
+      error: { kind: "AccountStage" },
+    });
+  });
+
+  it("refuses a package for another application than the handoff's", async () => {
+    const handoffId = await handoffFor({ ...genericPackage(), applicationId: randomUUID() });
+    expect(await readHandoffFill(db, candidateId, handoffId)).toEqual({
+      ok: false,
+      error: { kind: "Changed" },
+    });
+  });
+
   it("reads another candidate's handoff as not found", async () => {
     const handoffId = await handoffFor(genericPackage());
     const other = await seedApplication(db, "needs_human");
@@ -343,12 +379,16 @@ describe("handoffFillTarget", () => {
         "https://jobs.ashbyhq.com/acme/0b9c1d2e-3f40-4a5b-8c6d-7e8f9a0b1c2d/application",
       ),
       handoffFillTarget("https://jobs.ashbyhq.com/acme"),
+      handoffFillTarget(
+        "https://jobs.ashbyhq.com./acme/0b9c1d2e-3f40-4a5b-8c6d-7e8f9a0b1c2d/application",
+      ),
       handoffFillTarget("http://careers.example.com/jobs/1"),
       handoffFillTarget("https://127.0.0.1/jobs/1"),
     ]).toEqual([
       { host: "careers.example.com", pathPrefix: "" },
       { host: "jobs.ashbyhq.com", pathPrefix: "/acme/0b9c1d2e-3f40-4a5b-8c6d-7e8f9a0b1c2d" },
       null,
+      { host: "jobs.ashbyhq.com", pathPrefix: "/acme/0b9c1d2e-3f40-4a5b-8c6d-7e8f9a0b1c2d" },
       null,
       null,
     ]);

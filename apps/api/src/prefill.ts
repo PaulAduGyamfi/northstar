@@ -93,6 +93,8 @@ const REFUSAL: Record<HandoffPackageError["kind"], { status: 404 | 409; error: s
   NotApproved: { status: 409, error: "not_approved" },
   Changed: { status: 409, error: "changed" },
   MayHaveGone: { status: 409, error: "may_have_gone" },
+  // An account step's stop (NS-411): nothing to fill before the form opens.
+  AccountStage: { status: 409, error: "account_step" },
 };
 
 // 32 random bytes, base64url.

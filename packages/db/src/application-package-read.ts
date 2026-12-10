@@ -51,7 +51,9 @@ export type HandoffPackageError =
   // The stored package no longer hashes to the content the Gate pinned.
   | { kind: "Changed" }
   // The stop was one where the form may already have gone out (NS-383): never filled again.
-  | { kind: "MayHaveGone" };
+  | { kind: "MayHaveGone" }
+  // An account step stopped before the form opened (NS-411): nothing to fill there.
+  | { kind: "AccountStage" };
 
 export async function readHandoffPackage(
   db: Db,
@@ -71,6 +73,9 @@ type OpenHandoff = {
   applyUrl: string;
   applicationId: string;
   decisionId: string;
+  stage: string;
+  // Submit was pressed, or may have been (NS-389's press row).
+  pressed: boolean;
 };
 
 async function openHandoffRow(
@@ -88,6 +93,7 @@ async function openHandoffRow(
       applicationId: applySubmission.applicationId,
       decisionId: applySubmission.decisionId,
       reason: applySubmission.reason,
+      stage: applyHandoff.stage,
       done: applyHandoffDone.id,
       // The wording sweep (2026-12-10): only a stop after the recorded press may have sent it.
       pressed: sql<boolean>`exists (select 1 from ${applySubmissionPress} where ${applySubmissionPress.submissionId} = ${applySubmission.id})`,
@@ -106,6 +112,8 @@ async function openHandoffRow(
     applyUrl: h.applyUrl,
     applicationId: h.applicationId,
     decisionId: h.decisionId,
+    stage: h.stage,
+    pressed: h.pressed,
   });
 }
 
@@ -202,6 +210,14 @@ export async function readHandoffFill(
     if (deterministic.ok) return ok({ kind: "package" as const, package: deterministic.value });
     // A general filler round is stored in its own table, never in both (NS-316 slice 8c).
     if (deterministic.error.kind !== "NoPackage") return deterministic;
+    // An account step stopped before the form opened: nothing on the page is a form field Paul
+    // approved, so the server never serves a fill there (the card offers none either).
+    if (opened.value.stage === "account") return err({ kind: "AccountStage" as const });
+    // A general filler run may have sent page 1 before any of its stops (a challenge after the
+    // press, a later page's question; NS-411 security review), so once a press is recorded its
+    // answers are never filled again, whatever the reason: a second press could send it twice.
+    // A press recorded only for account pages before the form fails safe the same way.
+    if (opened.value.pressed) return err({ kind: "MayHaveGone" as const });
     const generic = await readGenericFor(db, candidateId, opened.value);
     return generic.ok ? ok({ kind: "by_label" as const, fill: generic.value }) : generic;
   });
@@ -218,11 +234,15 @@ const LABEL_FILL_KINDS: ReadonlySet<string> = new Set([
 ]);
 
 // Where a general filler handoff may be filled: the apply URL's host, and on Ashby's host, which
-// serves every company, the posting's own path (`/<org>/<posting id>`). Null for a URL the general
-// filler could never have opened.
+// serves every company, the posting's own path (`/<org>/<posting id>`). The Gate already held an
+// Ashby apply URL to `ashbyApplyUrlOf`'s shape, so its first two parts are the org and posting.
+// Null for a URL the general filler could never have opened.
 export function handoffFillTarget(applyUrl: string): { host: string; pathPrefix: string } | null {
-  const host = genericHost(applyUrl);
-  if (host === null) return null;
+  const named = genericHost(applyUrl);
+  if (named === null) return null;
+  // A trailing dot names the same host: read it away, so Ashby's is always recognized.
+  const host = named.replace(/\.+$/, "");
+  if (!host.includes(".")) return null;
   if (host !== ASHBY_HOST) return { host, pathPrefix: "" };
   const [org, posting] = new URL(applyUrl).pathname.split("/").filter((p) => p !== "");
   if (org === undefined || posting === undefined) return null;

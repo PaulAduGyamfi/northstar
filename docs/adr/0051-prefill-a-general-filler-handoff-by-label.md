@@ -27,7 +27,10 @@ The handoff grant (ADR-0029) also serves a general filler handoff, as labelled v
 - **The checks.** The read (`readHandoffFill`) makes `readHandoffPackage`'s checks, at the moment of
   each read:
   - the handoff is the candidate's own and open;
-  - it isn't a stop where the form may have gone out;
+  - it isn't a stop where the form may have gone out. For a general filler run that means any
+    recorded press: page 1 may have gone before a challenge or a later page's question, so its
+    answers are never filled again;
+  - it isn't an account step's stop, where no form has opened;
   - the stored package hashes to the content the Gate pinned (`genericPackageSha256`) and is the
     handoff's application;
   - `verifyApproval` holds for it now.
@@ -61,3 +64,9 @@ The handoff grant (ADR-0029) also serves a general filler handoff, as labelled v
   Only what he approved for that site is sent, and only to its own host.
 - A site that changed a label since Northstar read it gets that field left blank: safer than a
   near match.
+- Host-only scoping trusts the host to be one company's site. Ashby's shared host is held to the
+  posting's path. Another shared host the general filler accepts (a form builder, say) is held only
+  to the host, so the code Paul pastes there is the remaining guard. A later change may pin every
+  fill to its apply URL's path.
+- A general filler run that pressed anything, even only an account page before the form, offers
+  no fill afterwards. That fails safe: Paul types it himself.

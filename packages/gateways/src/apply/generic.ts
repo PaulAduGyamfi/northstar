@@ -692,9 +692,10 @@ async function driveGeneric(
 export const ACCOUNT_STEPS_TIMEOUT_MS = 4 * 60_000;
 
 // The account steps' answer as the handoff's reason, or null to go on to the form. A challenge
-// keeps its own reason, a verification email is `mfa` (NS-411); every other stop, a wait or hold that came after the claim (a race the
-// precheck lost), and a thrown step are `account`. Only the error's class is kept (a port's
-// error is already scrubbed, but a site's may quote a page).
+// keeps its own reason and a verification email is `mfa` (NS-411). Every other stop, a wait or
+// hold that came after the claim (a race the precheck lost), and a thrown step are `account`.
+// Only the error's class is kept (a port's error is already scrubbed, but a site's may quote a
+// page).
 async function accountStop(
   run: NonNullable<ApplyPorts["accountSteps"]>["run"],
   input: Parameters<NonNullable<ApplyPorts["accountSteps"]>["run"]>[0],

@@ -32,7 +32,8 @@ do. The kinds:
 | `page` | `form_changed`, `driver_error` | The page changed, or Northstar couldn't read it | "See what the browser saw" |
 | `maybe_sent` | `no_confirmation`, `outcome_unknown` | It may have been sent | check the site or your email first |
 
-Pressed or not changes only the `maybe_sent` warning, as before (`driver_error` with a press keeps
+A `maybe_sent` card where submit was never pressed gets neither the check-first line nor a
+lead: nothing went out. Pressed or not changes only the `maybe_sent` warning, as before (`driver_error` with a press keeps
 "check before you send it again"). An unknown reason reads "a step only you can finish".
 
 The gateway now records the account steps' `verify_email` (a verification email it couldn't
@@ -62,8 +63,14 @@ new reason code and no migration: `mfa` is already in `NEEDS_HUMAN_REASONS` and
   (ats `generic`, the entry count) before serving. It answers the deterministic shape as before,
   or for a generic package `{ fill: "by_label", handoffId, applicationId, fillAt, contact,
   entries }`.
-- **The card.** It offers Pre-fill on a generic handoff too. It never does so at the account
-  stage (nothing to fill) or where the form may have gone out (as before).
+- **The card and the server.** Pre-fill is offered on a generic handoff too, but never in these
+  cases:
+  - at the account stage (`AccountStage`, `409 account_step`: nothing to fill yet);
+  - where the form may have gone out (as before);
+  - for a general filler run with any recorded press (`MayHaveGone`). Page 1 may have gone before
+    a challenge or a later page's question (the security review).
+
+  The server refuses each case too, not only the card.
 - **The extension.** `runPrefill` routes a `fill: "by_label"` answer to the label fill. The tab,
   read again after the network wait, must be https on exactly `fillAt.host`, and under
   `fillAt.pathPrefix` when one is given. Then `fillByLabel` (ADR-0048's, unchanged) runs in that

@@ -50,7 +50,9 @@ describe("browserSawHref", () => {
 describe("handoffCards", () => {
   it("calls a form the general filler opened a job site's form, and offers its pre-fill (NS-411)", () => {
     expect(
-      handoffCards([item({ ats: "generic", applyUrl: "https://careers.example.com/a" })]),
+      handoffCards([
+        item({ ats: "generic", applyUrl: "https://careers.example.com/a", pressed: false }),
+      ]),
     ).toEqual([
       {
         handoffId: "0b6f3f8e-6a55-4c7e-9a52-5d6b2f8a1c01",
@@ -67,11 +69,23 @@ describe("handoffCards", () => {
   it("offers pre-fill on a general filler form and a known site's, but never at an account step", () => {
     expect(
       handoffCards([
-        item({ ats: "generic" }),
+        item({ ats: "generic", pressed: false }),
         item({ ats: "lever" }),
-        item({ ats: "generic", reason: "account", stage: "account" }),
+        item({ ats: "generic", reason: "account", stage: "account", pressed: false }),
       ]).map((c) => c.prefill),
     ).toEqual([true, true, false]);
+  });
+
+  // The security review: a general filler run may have sent page 1 before any stop, so once a
+  // press is recorded (or the server doesn't say) its card offers no pre-fill.
+  it("offers no pre-fill on a general filler card once submit was pressed, whatever the reason", () => {
+    expect(
+      handoffCards([
+        item({ ats: "generic", reason: "captcha", pressed: true }),
+        item({ ats: "generic", reason: "unmapped_required", pressed: true }),
+        item({ ats: "generic", reason: "captcha" }),
+      ]).map((c) => c.prefill),
+    ).toEqual([false, false, false]);
   });
 
   // NS-411: each stop reason names its kind, in plain words, with what Paul does next.
@@ -221,12 +235,14 @@ describe("grantMessage", () => {
       grantMessage(409, "closed"),
       grantMessage(409, "changed"),
       grantMessage(409, "not_by_hand"),
+      grantMessage(409, "account_step"),
       grantMessage(500, null),
     ]).toEqual([
       "You've been signed out. Sign in again.",
       "That item is already done.",
       "The application changed after you approved it, so it can't be filled in.",
       "This application isn't waiting for you to apply on the job site.",
+      "Finish the account on the site first. There is nothing to fill yet.",
       "Couldn't get a pre-fill code. Try again.",
     ]);
   });

@@ -166,7 +166,9 @@ export function handoffCards(items: HandoffItem[]): HandoffCard[] {
       sawHref: browserSawHref(h.applicationId),
       // Never at an account step (nothing to fill before the form opens), and never where the
       // form may have gone (filling it again could send it twice).
-      prefill: !account && !checkSubmission,
+      // A general filler run may have sent page 1 before any stop, so a recorded press (or an
+      // older server that doesn't say) offers none: the server refuses it too.
+      prefill: !account && !checkSubmission && !(h.ats === "generic" && h.pressed !== false),
       kind,
       // An account step's card says its own lead (ACCOUNT_WORDS), and a stop that may have gone
       // its check-first line.
@@ -221,6 +223,8 @@ const GRANT_REFUSALS: Record<string, string> = {
     "The approval behind this application is no longer live, so it can't be pre-filled.",
   changed: "The application changed after you approved it, so it can't be filled in.",
   may_have_gone: "This one may already be sent. Check the site or your email first.",
+  // NS-411: an account step's stop has nothing to fill yet.
+  account_step: "Finish the account on the site first. There is nothing to fill yet.",
   // NS-402: the by-hand grant's refusal.
   not_by_hand: "This application isn't waiting for you to apply on the job site.",
 };

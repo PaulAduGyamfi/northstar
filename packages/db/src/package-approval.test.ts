@@ -11,7 +11,11 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { bankApprovedAnswer, fileAnswerDraft } from "./answer-draft-write.js";
 import { answerContentSha256, saveApprovedAnswer } from "./answer-write.js";
-import { readDecisionPackage, readHandoffPackage } from "./application-package-read.js";
+import {
+  readDecisionPackage,
+  readHandoffFill,
+  readHandoffPackage,
+} from "./application-package-read.js";
 import { applicationPackage } from "./application-package-schema.js";
 import { applySubmission, applySubmissionPress } from "./apply-schema.js";
 import { approvalRequest } from "./approval-schema.js";
@@ -881,6 +885,16 @@ describe("readHandoffPackage", () => {
         contact: CONTACT,
         fields: { question_1: "Synthetic answer.", question_2: "Yes" },
       },
+    });
+  });
+
+  it("serves the same package through readHandoffFill, marked as a package (NS-411)", async () => {
+    const { handoffId } = await filedAndApproved();
+    const fill = await readHandoffFill(db, candidateId, handoffId);
+    const pkg = await readHandoffPackage(db, candidateId, handoffId);
+    expect(fill).toEqual({
+      ok: true,
+      value: { kind: "package", package: pkg.ok ? pkg.value : null },
     });
   });
 
