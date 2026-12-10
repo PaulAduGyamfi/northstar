@@ -1,6 +1,6 @@
 # NS-390: Cover letters written only from Paul's cited stories and resume lines
 
-Status: slices 1, 2a and 2b-1 built
+Status: slices 1, 2a, 2b-1 and 2b-2 built
 Requirements: APPLY-001/002 (application packages), ANS-004 (cited drafting), ANS-007/008 (voice)
 Rules that apply: ADR-0002 (Gate), ADR-0004 (no fabrication), ADR-0006 (model routes), ADR-0013
 (evals), ADR-0016 item 8 (hand-written fixtures), `.claude/rules/llm.md`, `.claude/rules/tests.md`
@@ -68,7 +68,15 @@ and drafted letters wait for a table (in the migration line).
 - Approving on the card doesn't require "Show the cover letter" first (unlike a rule-banked answer):
   it is Paul's own file, uploaded by him, not drafted text.
 
-2b-2 then makes `preparePackage` attach the current letter to a form that requires one.
+### 2b-2 acceptance
+
+- [x] `preparePackage` attaches Paul's current letter, named `<First>-<Last>-cover-letter.pdf`,
+      to a form that requires a cover letter; before he adds one it stops for him
+      (`cover_letter`), and once he does the package is filed (`prepare.test.ts`).
+- [x] A form whose cover letter field is optional gets no letter (`prepare.test.ts`).
+- [x] `coverLetterFileName` follows the resume's naming rule (`apply-package.test.ts`).
+- [x] Settings says the letter goes only where a form asks for one, and is shown before approval.
+- Not in this slice: the general filler's forms (their package has its own value keys).
 
 ### 2a acceptance
 
@@ -172,7 +180,6 @@ event in this slice. Slice 2 files the letter with the Gate, whose request is th
 ## Out of scope
 
 - Storing drafted letters and filing them through the Gate (needs a table; after 2b-2).
-- Attaching Paul's letter to a form that requires one (2b-2).
 - Real recordings and the real baseline (Paul: `eval cover-letter --record --update-baseline`).
 
 ## Open questions

@@ -18,8 +18,9 @@ export const LetterSaved = z.object({ outcome: z.enum(["added", "unchanged"]) })
 
 export const INTRO =
   "Some job forms ask for a cover letter. Add yours as a PDF. Northstar never changes it.";
-export const NOT_USED_YET =
-  "Northstar doesn't attach it to applications yet. You will see it before it is sent.";
+// How the letter is used (NS-390 slice 2b): only where a form requires one, never unseen.
+export const WHEN_SENT =
+  "Northstar adds it only when a job form asks for a cover letter. You see it before you approve.";
 export const NO_LETTER = "You haven't added a cover letter.";
 export const SENDING = "Adding your cover letter…";
 const ADDED = "Added. This is now your cover letter.";

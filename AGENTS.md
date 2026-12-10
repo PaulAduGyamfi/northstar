@@ -722,9 +722,8 @@ Exists now:
     its size and day, `POST /profile/cover-letter/remove` stops using it). `setCoverLetter`
     (`packages/db`, `cover-letter-write.ts`) stores it in `stored_file` and makes it current with a
     `profile.cover_letter_set` event (its SHA-256 and size only; `profile.cover_letter_removed`
-    clears it; the newest of the two wins, `readCoverLetter`). No package uses it yet: slice 2b
-    attaches it to a form that requires a cover letter, once To approve shows it.
-  - Since slice 2b-1 the Gate and To approve are ready for it (no producer attaches one yet, 2b-2):
+    clears it; the newest of the two wins, `readCoverLetter`).
+  - Since slice 2b-1 the Gate and To approve are ready for it:
     `readPackageInputs` gives `coverLetterSha256` (Paul's current letter), and
     `requestPackageApproval` refuses a package whose `coverLetter` isn't exactly it
     (`package.coverLetter`); a letter is never reuse, so it counts `new`. `packagesWithCoverLetter`
@@ -740,6 +739,13 @@ Exists now:
     The card says the letter goes exactly as added, with any details saved inside the file, and
     "Show the cover letter" shows it from a `blob:` URL typed `application/pdf`
     (`app/approvals/cover-letter-preview.tsx`, words in `src/cover-letter-preview.ts`).
+  - Since slice 2b-2 `preparePackage` (`packages/pipeline`) attaches it (`letterFor`) to a
+    Greenhouse form that requires a cover letter and has its `cover_letter` upload
+    (`coverLetterUpload`, `form.ts`), as `<First>-<Last>-cover-letter.pdf`
+    (`coverLetterFileName`, `packages/domain`); an optional cover letter field stays empty, and
+    with no letter stored, or only a paste-in box, the form still stops for Paul (`cover_letter`).
+    Adding a letter clears that stop on the starter's next run. The general filler's
+    forms don't take it yet. The Settings page says it goes only where a form asks for one.
 - Reply drafts (NS-166, RPL-001) in `packages/profile/src/reply/`:
   - `replyNeed` (`packages/domain`) decides from the mail's kind whether it gets a reply:
     recruiter, assessment and follow-up mail does; interview and scheduling mail gets one with no
