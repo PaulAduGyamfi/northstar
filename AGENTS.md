@@ -927,8 +927,13 @@ Exists now:
       packages hash the same) carries it, named `<First>-<Last>-file-<n>.pdf`.
     - The Gate takes only Paul's file for that field and counts it as `new`. The gateway re-hashes
       it (`FileChanged: extraFile`) and uploads it into its field.
-    - Nothing calls `setApplicationFile` yet: the page to add one, and showing it in To approve,
-      come in slice B.
+    - Since slice B Paul adds one on the application's page ("Files this job asks for",
+      `app/pipeline/[id]/files-form.tsx`), through the API's `GET`/`POST /applications/files`
+      (session only, `apps/api/src/application-files.ts`, checked like the cover letter). The
+      readers are `readApplicationFileView` and `packagesWithExtraFiles`
+      (`application-file-read.ts`). To approve names the files a package sends (`GET /approvals`'
+      `extraFiles`, `sendsFilesLine`), and such a package is approved only on its own card
+      (`approve_alone_files`, `approve_in_queue`).
 - Reply drafts (NS-166, RPL-001) in `packages/profile/src/reply/`:
   - `replyNeed` (`packages/domain`) decides from the mail's kind whether it gets a reply:
     recruiter, assessment and follow-up mail does; interview and scheduling mail gets one with no
