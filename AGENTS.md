@@ -2413,8 +2413,8 @@ Exists now:
   on the real write paths: `@northstar/db/testing` exports `createTestDb` and friends for that.
   Since NS-142 (slice 1, ADR-0028, Accepted) also the browser driver, `src/apply/browser/`:
   - `launchFormDriver({ hosts, executablePath? })` starts headless Chromium through
-    `playwright-core@1.63.0` (it downloads no browser) in a fresh context: no downloads, no
-    service workers, no stealth.
+    `playwright-core` (ADR-0028 chose 1.63.0; 1.65.1 since Dependabot's #959; it downloads no
+    browser) in a fresh context: no downloads, no service workers, no stealth.
   - `createPlaywrightDriver` implements `FormDriver` and reads the page's largest form with
     `collectPage`, a self-contained in-page function.
   - It reports a visible CAPTCHA, sign-in, one-time code or account wall as a challenge
