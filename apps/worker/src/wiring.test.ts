@@ -31,6 +31,7 @@ import {
   genericAddressChecks,
   googleReadsPorts,
   leftRunningLetter,
+  oracleStepsPorts,
   pausableReads,
   pipelinePorts,
   prepPlanPorts,
@@ -772,6 +773,53 @@ describe("accountStepsPorts (NS-322 slice 3d-2b)", () => {
       driver,
     });
     expect(outcome).toEqual({ kind: "needs_human", reason: "page_changed" });
+  });
+});
+
+describe("oracleStepsPorts (NS-391 slice 3d-2)", () => {
+  const READS = {
+    client: { clientId: "test-client", clientSecret: "test-secret" },
+    vaultKeyFile: "/nonexistent/vault-key",
+  };
+  const noAccess = async (): Promise<never> => {
+    throw new Error("no Google reads in this test");
+  };
+  let testDb: Db;
+  let close: () => Promise<void>;
+  let seeded: { candidateId: string; applicationId: string };
+  beforeEach(async () => {
+    ({ db: testDb, close } = await createTestDb());
+    seeded = await seedApplication(testDb, "submitting");
+  });
+  afterEach(() => close());
+
+  it("binds nothing while the stored Google reads aren't set up, so the gateway refuses an Oracle package", () => {
+    expect(oracleStepsPorts(testDb, null, noAccess)).toBe(undefined);
+  });
+
+  it("answers no employer question until the pipeline's rule is bound, so a required one stops", async () => {
+    const steps = oracleStepsPorts(testDb, READS, noAccess);
+    const keyFor = await steps?.keyForQuestion({
+      candidateId: CandidateId.parse(seeded.candidateId),
+      applicationId: seeded.applicationId,
+    });
+    expect(keyFor?.("Are you legally authorized to work in the country of this job?")).toBe(null);
+  });
+
+  it("registers the site under the package's email when the sign-in's reads are asked for", async () => {
+    const candidateId = CandidateId.parse(seeded.candidateId);
+    const ports = await oracleStepsPorts(testDb, READS, noAccess)?.signIn({
+      candidateId,
+      applicationId: seeded.applicationId,
+      tenantKey: "oracle:acme",
+      siteUrl: "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/",
+      email: "ada@example.com",
+    });
+    expect(await ports?.readTenant()).toEqual({
+      status: "none",
+      email: "ada@example.com",
+      paulOwned: false,
+    });
   });
 });
 

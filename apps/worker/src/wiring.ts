@@ -72,12 +72,14 @@ import {
   type ApplyPorts,
   type ApplyStep,
   dbAccountSteps,
+  dbOracleSteps,
   dbPorts,
   dbSweepPorts,
   deferredFormDriver,
   deferredGenericDriver,
   GOOGLE_READS_SUBSYSTEM,
   googleReadAccess,
+  type KeyForQuestion,
   launchFormDriver,
   launchGenericDriver,
   loadVaultKey,
@@ -311,6 +313,7 @@ export function workerActivities(
   if (chromium === null) return { pipeline, applyBrowser: null };
   const leftRunning = leftRunningLetter(db, processRun);
   const accountSteps = accountStepsPorts(db, config.googleReads ?? null, google.access);
+  const oracleSteps = oracleStepsPorts(db, config.googleReads ?? null, google.access);
 
   // The gateway with its ports, bound per call (browserPorts).
   // The gateway reports its browser steps through onStep, which the activity turns into
@@ -329,6 +332,7 @@ export function workerActivities(
           }),
           onStep,
           ...(accountSteps === undefined ? {} : { accountSteps }),
+          ...(oracleSteps === undefined ? {} : { oracleSteps }),
           // A general filler form's later pages (NS-162), mapped from the approved list by code's
           // own label reading over the stored records.
           mapLaterPage: (later) => mapStoredLaterPage(db, later),
@@ -432,7 +436,42 @@ export function accountStepsPorts(
   },
 ): ApplyPorts["accountSteps"] {
   if (reads === null) return undefined;
-  const verification = createVerificationPort({
+  return dbAccountSteps(db, {
+    masterKey: () =>
+      loadVaultKey({ VAULT_MASTER_KEY_FILE: reads.vaultKeyFile }, (path) => readFile(path, "utf8")),
+    verification: verificationPortFor(db, access, clock),
+  });
+}
+
+// An Oracle package's steps (NS-391 slice 3d-2), bound, like the account steps, only while the
+// stored Google reads are set up: the emailed code is read with Paul's stored read-only grant.
+// Unset, the gateway refuses an Oracle package (`OracleNotBuilt`). The gateway caps the code's wait
+// to the run's time. Until the pipeline's question rule is bound (slice 4b), every employer
+// question answers nothing, so a required one stops the run before Submit.
+export function oracleStepsPorts(
+  db: Db,
+  reads: GoogleReads | null,
+  access: VerificationPortDeps["access"],
+  keyForQuestion: (input: {
+    candidateId: string;
+    applicationId: string;
+  }) => Promise<KeyForQuestion> = async () => () => null,
+): ApplyPorts["oracleSteps"] {
+  if (reads === null) return undefined;
+  return dbOracleSteps(db, { verification: verificationPortFor(db, access), keyForQuestion });
+}
+
+// The verification wait on the stored catcher and Paul's stored read-only grant (NS-322 slice 5b),
+// shared by the account steps and an Oracle package's code sign-in.
+function verificationPortFor(
+  db: Db,
+  access: VerificationPortDeps["access"],
+  clock: Pick<VerificationPortDeps, "now" | "sleep"> = {
+    now: () => new Date(),
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  },
+) {
+  return createVerificationPort({
     access,
     catcher: (candidateId) =>
       createStoredCatcher({ store: dbWindowStore(db, candidateId), now: clock.now }),
@@ -451,11 +490,6 @@ export function accountStepsPorts(
     fetch,
     random: Math.random,
     ...clock,
-  });
-  return dbAccountSteps(db, {
-    masterKey: () =>
-      loadVaultKey({ VAULT_MASTER_KEY_FILE: reads.vaultKeyFile }, (path) => readFile(path, "utf8")),
-    verification,
   });
 }
 

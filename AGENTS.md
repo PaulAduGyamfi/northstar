@@ -2507,6 +2507,15 @@ Exists now:
     failure; and each stop keeps what the browser saw (NS-358). "Preferred Full Name" takes
     nothing (slice 4a's review: the package never holds Paul's full name), so a form requiring it
     stops before Submit, and an Oracle site's apply URL with no `oracle` part is refused too.
+    Since slice 3d-2 the worker binds the port (`oracleStepsPorts`, `wiring.ts`), only while the
+    stored Google reads are set up, through `dbOracleSteps` (`packages/gateways`,
+    `accounts/oracle-ports.ts`): the tenant registered under the package's email
+    (`registerTenant`, a site's first address kept), read back with `readAccountTenant`, the
+    application's own company domains as the code's senders (`readLinkCandidates`), Paul's consent
+    policy and `recordConsent`, and the verification port the account steps share
+    (`verificationPortFor`), whose wait the gateway caps to the run's time left (`capped`). Its
+    `keyForQuestion` answers nothing until the pipeline's question rule is bound (slice 4b), so a
+    required employer question stops before Submit.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own
