@@ -84,6 +84,7 @@ export {
   coverLetterParagraphs,
   coverLetterText,
   GREETING,
+  isPlainFramePart,
   isSafeTitle,
   type LetterFrame,
   openingSentence,

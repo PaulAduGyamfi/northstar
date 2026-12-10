@@ -1,4 +1,5 @@
 import { isSafeCompany } from "@northstar/domain";
+import { claimWordFailures } from "../reply/validate.js";
 import type { CoverLetterDraft } from "./schema.js";
 import { coverLetterBody } from "./validate.js";
 
@@ -29,9 +30,23 @@ const LOOKS_LIKE_LINK = /\b(?:https?|www)\b|\.(?:com|net|org|io|co)\b/i;
 const SENTENCE_BREAK = /[.!?]\s/;
 const ABBREVIATION = /\b(?:Sr|Jr|Snr|Assoc|Asst|Mgr|Dir|Eng|Dev|Prin)\.\s/gi;
 
+// Whether job data may stand in the frame at all (NS-390's security review): the body's word rules
+// with no quotes, so a title or company can't carry a link or address, a symbol, a lookalike
+// letter, a time or a commitment word ("Engineer (I accept 40k, can start Monday)"), and no digit,
+// so no amount or date either. A title or company that fails is left out of the opening, never
+// shortened: "Senior Engineer (Remote)" and "C++ Developer" give "a role at <company>".
+export function isPlainFramePart(text: string): boolean {
+  let plain = !/\p{N}/u.test(text);
+  claimWordFailures({ text, cites: [] }, () => {
+    plain = false;
+  });
+  return plain;
+}
+
 export function isSafeTitle(title: string): boolean {
   return (
     title.length <= MAX_TITLE_LENGTH &&
+    isPlainFramePart(title) &&
     SAFE_TITLE.test(title) &&
     !LOOKS_LIKE_LINK.test(title) &&
     !SENTENCE_BREAK.test(title.replace(ABBREVIATION, ""))
@@ -51,7 +66,7 @@ function plainName(name: string | null): string | null {
 export function openingSentence(frame: Pick<LetterFrame, "title" | "company">): string {
   const company = frame.company?.trim() ?? "";
   const title = frame.title?.trim() ?? "";
-  const companyOk = company !== "" && isSafeCompany(company);
+  const companyOk = company !== "" && isSafeCompany(company) && isPlainFramePart(company);
   const titleOk = title !== "" && isSafeTitle(title);
   if (companyOk && titleOk) return `I am applying for the ${title} role at ${company}.`;
   if (companyOk) return `I am applying for a role at ${company}.`;

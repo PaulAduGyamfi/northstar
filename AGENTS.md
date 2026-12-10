@@ -696,9 +696,11 @@ Exists now:
     its quotes don't hold, no hidden space), within `COVER_LETTER_MAX_CHARS` (2,500) or the
     caller's limit.
   - The frame is plain code (`coverLetterParagraphs`): "Dear hiring team,", a fixed opening naming
-    the role and company only when both are plain short text (`isSafeTitle`, `isSafeCompany`; the
+    the role and company only when both are plain short text (`isSafeTitle`, `isSafeCompany`) that
+    passes the body's word rules with no quotes and holds no digit (`isPlainFramePart`; the
     company alone, else "this role"), the body, "Thank you for your time." and "Sincerely," with
-    Paul's name when it is a plain name.
+    Paul's name when it is a plain name. The model's follow-up questions are never checked, so
+    they are only ever shown to Paul, never put in a letter or a Gate request.
   - `draftCoverLetter` answers `off`, `drafted` or `needs_human` (`no_requirements`,
     `no_evidence`, `refused`, `truncated`, `invalid_output`, `provenance`, `voice`). Its fixtures
     are hand-written (ADR-0016 item 8); Paul records real ones. Storage and the Gate, Paul's own

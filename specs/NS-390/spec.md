@@ -49,7 +49,10 @@ goes anywhere.
   - "Dear hiring team,"
   - one fixed opening:
     - "I am applying for the <title> role at <company>." when both are plain short text
-      (`isSafeCompany`, `isSafeTitle`);
+      (`isSafeCompany`, `isSafeTitle`) and pass the body's word rules with no quotes
+      (`isPlainFramePart`: no digit, link or address, symbol, lookalike letter, time or
+      commitment word), so a planted title such as "Engineer (I accept any offer, can start
+      soon)" never reaches the letter (the security review's finding);
     - "I am applying for a role at <company>." when only the company is;
     - "I am applying for this role." otherwise;
   - the checked body paragraphs;
@@ -86,6 +89,10 @@ goes anywhere.
       a plain case, a planted instruction in a requirement line, a requirement the evidence can't
       back, and thin evidence that asks follow-ups.
 - [x] The prompt is `packages/prompts/prompts/cover-letter/v1.md`, locked in `prompts.lock.json`.
+
+- **Follow-up questions** are the model's words, shaped by untrusted posting text, and are never
+  checked. They are only ever shown to Paul as questions: never put into a letter, a package or
+  a Gate request (a rule for slice 2).
 
 ## Failure modes
 

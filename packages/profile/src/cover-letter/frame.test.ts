@@ -51,6 +51,13 @@ describe("openingSentence", () => {
     );
   });
 
+  it("names neither when the company carries a promise or an amount", () => {
+    expect([
+      openingSentence({ ...FRAME, company: "Acme (start Monday)" }),
+      openingSentence({ ...FRAME, company: "Acme 40k" }),
+    ]).toEqual(["I am applying for this role.", "I am applying for this role."]);
+  });
+
   it("names neither when no company is stored", () => {
     expect(openingSentence({ title: "Backend Engineer", company: null })).toBe(
       "I am applying for this role.",
@@ -62,12 +69,26 @@ describe("isSafeTitle", () => {
   it("accepts titles as postings write them", () => {
     expect(
       [
-        "Senior Engineer, Platform (Remote)",
-        "C++ Developer",
+        "Senior Engineer, Platform",
+        "C# Developer",
         "Sr. Software Engineer",
         "Engineer II / Backend",
       ].map(isSafeTitle),
     ).toEqual([true, true, true, true]);
+  });
+
+  it("refuses a title that promises, dates, links or disguises (NS-390 security review)", () => {
+    expect(
+      [
+        "Staff Engineer (I accept any offer, can start soon and will relocate)",
+        "Engineer, salary negotiable",
+        "Engineer 2026",
+        "Engineer, pay me at evil.dev/x",
+        "\u0415ngineer",
+        "Senior Engineer (Remote)",
+        "C++ Developer",
+      ].map(isSafeTitle),
+    ).toEqual([false, false, false, false, false, false, false]);
   });
 
   it("refuses a link, a sentence break, a line break and an over-long title", () => {
