@@ -79,6 +79,28 @@ describe("setProfileSetting", () => {
     ]);
   });
 
+  it("stores the eligibility answers, with no qualifier (NS-397)", async () => {
+    const fields = [
+      "age_18_or_older",
+      "proof_of_age",
+      "recent_government_employment",
+      "prominent_public_position",
+      "government_contract",
+      "outside_work",
+      "restrictive_covenant",
+    ];
+    const results = await Promise.all(fields.map((f) => set(f, "no")));
+    expect([
+      results.map((r) => (r.ok ? "ok" : r.error.reason)),
+      (await readProfileSettings(db, candidateId)).map((s) => s.field).sort(),
+    ]).toEqual([fields.map(() => "ok"), [...fields].sort()]);
+  });
+
+  it("still refuses an eligibility answer with a qualifier (NS-397)", async () => {
+    const result = await set("restrictive_covenant", "no", "Example Corp");
+    expect(result.ok ? "ok" : result.error.reason).toBe("qualifier_not_allowed");
+  });
+
   it("keeps each candidate's settings to that candidate", async () => {
     const other = await newCandidate();
     await set("notice_period", "2 weeks", undefined, other);
@@ -100,6 +122,15 @@ describe("setProfileSetting", () => {
 });
 
 describe("profile_setting in the database", () => {
+  it("takes an eligibility field and still refuses a field it doesn't list (NS-397)", async () => {
+    const insert = (field: string) =>
+      sqlState(db.insert(profileSetting).values({ candidateId, field, value: "no" }));
+    expect([await insert("outside_work"), await insert("favorite_color")]).toEqual([
+      null,
+      CHECK_VIOLATION,
+    ]);
+  });
+
   it("refuses a keyed field with no qualifier", async () => {
     expect(
       await sqlState(
