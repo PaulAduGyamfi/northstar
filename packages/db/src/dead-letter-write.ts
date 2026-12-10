@@ -209,6 +209,23 @@ export async function listOpenDeadLetters(
     .orderBy(asc(deadLetter.deadAt), asc(deadLetter.id));
 }
 
+// How many letters nobody has resolved yet, counted in the database (the health dot reads it on
+// every page, so it never loads the rows; the 2026-12-10 click-through).
+export async function countOpenDeadLetters(db: Db, candidateId: CandidateId): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(deadLetter)
+    .where(
+      and(
+        eq(deadLetter.candidateId, candidateId),
+        sql`not exists (
+          select 1 from ${deadLetterResolution} r where r.dead_letter_id = ${deadLetter.id}
+        )`,
+      ),
+    );
+  return row?.n ?? 0;
+}
+
 // Every letter of one kind with Paul's resolution (null while open), for a producer that passes
 // over what it gave up on until Paul sends it back with Retry (NS-238 item 1: keys
 // `mail.poll:<gmail id>:<n>`). Keys are lowercase ids and separators by the table's CHECK; never

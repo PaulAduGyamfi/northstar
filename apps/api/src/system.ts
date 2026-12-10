@@ -140,7 +140,8 @@ const ERRORS: Record<"InvalidSubsystem" | "ReasonRequired", string> = {
 };
 
 // The overall level with stuck items folded in: degraded while any wait. A count that can't be read
-// keeps the parts' own level (logged by class), never failing the whole read.
+// is degraded too (logged by class), as Status's headline never claims nothing is stuck then; it
+// never fails the whole read.
 async function withStuck(
   overall: SystemHealth["overall"],
   ports: SystemPorts,
@@ -152,7 +153,7 @@ async function withStuck(
     console.error(
       JSON.stringify({ level: "warn", msg: "stuck count read failed", ...errorFacts(error) }),
     );
-    return overall;
+    return "degraded";
   }
 }
 

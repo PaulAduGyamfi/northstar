@@ -212,13 +212,13 @@ describe("GET /system/health", () => {
     expect([none, some]).toEqual(["healthy", "degraded"]);
   });
 
-  it("keeps the parts' own level when the stuck count can't be read", async () => {
+  it("never claims all is well when the stuck count can't be read", async () => {
     health = async () => ({ overall: "healthy", subsystems: [] });
     stuck = async () => {
       throw new Error("database down");
     };
     const res = await get("/system/health");
-    expect([res.status, JSON.parse(res.body).overall]).toEqual([200, "healthy"]);
+    expect([res.status, JSON.parse(res.body).overall]).toEqual([200, "degraded"]);
   });
 
   it("answers 503 when the state can't be read", async () => {

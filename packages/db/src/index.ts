@@ -293,6 +293,7 @@ export {
 export type { Db } from "./db.js";
 // The dead-letter store (NS-175, RES-007).
 export {
+  countOpenDeadLetters,
   DEAD_LETTER_KINDS,
   type DeadLetterAction,
   type DeadLetterInput,

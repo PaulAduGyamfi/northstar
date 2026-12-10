@@ -426,7 +426,8 @@ are CSS variables in `apps/web/app/globals.css`.
   next for that kind (`nextStep`). A new producer's kind gets its words there.
   Status's headline counts them too (`statusView`'s `stuck`, the 2026-12-10 click-through): it
   never says "Everything is working." above a stuck item. Since then the API's `GET /system/health`
-  folds them into its overall level too (`stuckCount`, degraded while any wait), so the nav's dot
+  folds them into its overall level too (`stuckCount`, `countOpenDeadLetters`: degraded while any
+  wait, or while the count can't be read), so the nav's dot
   on every page never reads "All working" while one waits.
 - The Inbox (NS-165, `/inbox`, `src/inbox.ts`) shows Gmail ids, counts, steps and flags only:
   subjects, senders and bodies are never stored, so never fetch or show them. A thread's link is
