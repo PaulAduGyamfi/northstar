@@ -1366,7 +1366,7 @@ Exists now:
   - **Remove from queue** moves it to `withdrawn` by `user` (reason code `removed_by_you`), then
     closes its open package requests and this job's own answers through `withdrawApproval` by
     `user`. The finder `openPackageRequestIds` is shared with the posting-closed sweep. The job is
-    never queued again (its one application stays).
+    never queued again by itself (its one application stays), and its company is free (NS-417).
   - **Keep** is a `queue.kept` / `queue.unkept` event by `user`, the newest current (`readKept`).
     The starter prepares starred applications first (`readPipelineWork`, `isKept`).
   - The API's `POST /applications/remove` and `POST /applications/keep` (session only) serve
@@ -1377,6 +1377,21 @@ Exists now:
   `apps/web/src/applications.ts`): every application not yet sent, in the order Northstar works on them (being
   prepared, starred then freshest, then waiting for his OK, oldest first). Each row opens its job's
   page and has the same two buttons.
+  Since NS-417 (#992, Paul's choice on #993) Remove has an undo, "Put it back": `putBackInQueue`
+  (`queue-actions-write.ts`) moves the application `withdrawn` → `queued` by `user` (reason code
+  `put_back`), only while its newest status move is Paul's own `removed_by_you` removal
+  (`transitionApplication` checks it in the move's transaction; `NotPutBack`). Its closed requests
+  stay closed, so Northstar prepares it again. Each removal and put-back has its own key per round
+  (`removeKey`, `putBackKey`), so a job can go out and back more than once. `withdrawn` is still an
+  ending for every reader of open applications (`isTerminal` is an explicit list now). The API's
+  `POST /applications/put-back` (session only) serves it; the timeline and `GET /jobs/detail` say
+  `canPutBack` (`readPutBackable`), and the button (`PutBack`, `app/queue-actions.tsx`) shows right
+  after a removal, under the Queue view's removal line, and on the job's and application's pages.
+  Before the move it closes again anything the removal left open (a removal that stopped between
+  its move and its closes), and refuses while one can't be closed (`StillClosing`, a 503) or the
+  posting closed since (`PostingClosed`, `409 posting_closed`; no button). A put-back names a new
+  preparation run (`readPipelineWork`'s `resumeKey`), so it needn't wait for the next day. No rule
+  ever approves its later rounds: the removal's withdrawals count as Paul's (`applicationDeclinedBefore`).
   Since NS-414 (#984) Activity also has "Your results" (`src/results.ts`), from the API's
   `GET /pipeline/results` (session only): `results` (`packages/domain`, `pipeline-metrics.ts`,
   plain code over `readApplicationHistories`) gives this week's applications (since Monday, UTC),

@@ -5,8 +5,17 @@ import { type AnswerDraftInput, editAnswerDraft, fileAnswerDraft } from "./answe
 import { approvalWithdrawal } from "./approval-schema.js";
 import { decideApprovals, listPendingApprovals, requestApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
+import { recordPostingCheck } from "./liveness-write.js";
 import { readPipelineWork } from "./pipeline-state-read.js";
-import { readKept, removeFromQueue, removeKey, setKept } from "./queue-actions-write.js";
+import {
+  putBackInQueue,
+  putBackKey,
+  readKept,
+  readPutBackable,
+  removeFromQueue,
+  removeKey,
+  setKept,
+} from "./queue-actions-write.js";
 import { application, domainEvent, job } from "./schema.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
 import { refuseRequeuedRound, transitionApplication } from "./transition-application.js";
@@ -290,5 +299,202 @@ describe("setKept", () => {
     await setKept(db, candidateId, applicationId, false);
     const work = await readPipelineWork(db, candidateId);
     expect(work.toPrepare[0]?.applicationId).toBe(newer);
+  });
+});
+
+// Paul's "Put it back" (NS-417, #993: he chose "Put it back any time").
+describe("putBackInQueue", () => {
+  it("puts a job Paul removed back in his queue as his own move", async () => {
+    await removeFromQueue(db, candidateId, applicationId);
+    const r = await putBackInQueue(db, candidateId, applicationId);
+    const [event] = await db
+      .select({ actor: domainEvent.actor, payload: domainEvent.payload })
+      .from(domainEvent)
+      .where(eq(domainEvent.idempotencyKey, putBackKey(applicationId, 1)));
+    expect([r.ok && r.value.replayed, await statusOf(), event]).toEqual([
+      false,
+      "queued",
+      { actor: "user", payload: { from: "withdrawn", to: "queued", reasonCode: "put_back" } },
+    ]);
+  });
+
+  it("answers a second click as already done and stores one move", async () => {
+    await removeFromQueue(db, candidateId, applicationId);
+    await putBackInQueue(db, candidateId, applicationId);
+    const again = await putBackInQueue(db, candidateId, applicationId);
+    const moves = await db
+      .select({ id: domainEvent.id })
+      .from(domainEvent)
+      .where(eq(domainEvent.idempotencyKey, putBackKey(applicationId, 1)));
+    expect([again.ok && again.value.replayed, moves.length]).toEqual([true, 1]);
+  });
+
+  it("lets Paul remove the job again after putting it back, and put it back again", async () => {
+    await removeFromQueue(db, candidateId, applicationId);
+    await putBackInQueue(db, candidateId, applicationId);
+    const removedAgain = await removeFromQueue(db, candidateId, applicationId);
+    const statusAfterRemoval = await statusOf();
+    const back = await putBackInQueue(db, candidateId, applicationId);
+    expect([
+      removedAgain.ok && removedAgain.value.replayed,
+      statusAfterRemoval,
+      back.ok && back.value.replayed,
+      await statusOf(),
+    ]).toEqual([false, "withdrawn", false, "queued"]);
+  });
+
+  it("keeps the closed package closed, so Northstar prepares the job again", async () => {
+    const requestId = await fileRound();
+    await removeFromQueue(db, candidateId, applicationId);
+    await putBackInQueue(db, candidateId, applicationId);
+    expect([
+      await withdrawnRequests(),
+      (await listPendingApprovals(db, candidateId)).map((p) => p.requestId),
+      (await readPipelineWork(db, candidateId)).toPrepare.map((w) => w.applicationId),
+    ]).toEqual([[requestId], [], [applicationId]]);
+  });
+
+  it("closes a package a stopped removal left approved before it puts the job back", async () => {
+    const requestId = await fileRound();
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [requestId],
+      decision: "approve",
+    });
+    if (!decided.ok) throw new Error(decided.error.kind);
+    // The removal moved the application, then stopped before closing anything.
+    await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from: "awaiting_approval",
+      to: "withdrawn",
+      actor: "user",
+      reason: "",
+      inputsSummary: "",
+      links: [],
+      reasonCode: "removed_by_you",
+      idempotencyKey: removeKey(applicationId),
+    });
+    const back = await putBackInQueue(db, candidateId, applicationId);
+    expect([back.ok, await withdrawnRequests(), await statusOf()]).toEqual([
+      true,
+      [requestId],
+      "queued",
+    ]);
+  });
+
+  it("names a new preparation run once the job is back, so it needn't wait for tomorrow", async () => {
+    const before = (await readPipelineWork(db, candidateId)).toPrepare[0]?.resumeKey;
+    await removeFromQueue(db, candidateId, applicationId);
+    await putBackInQueue(db, candidateId, applicationId);
+    const after = (await readPipelineWork(db, candidateId)).toPrepare[0]?.resumeKey;
+    expect([before, after?.startsWith("p")]).toEqual([undefined, true]);
+  });
+
+  it("refuses a job whose posting closed after Paul removed it, and offers no button", async () => {
+    await removeFromQueue(db, candidateId, applicationId);
+    const [row] = await db
+      .select({ jobId: application.jobId })
+      .from(application)
+      .where(eq(application.id, applicationId));
+    // Two closed answers in a row close a posting.
+    for (const _ of [1, 2]) {
+      await recordPostingCheck(db, {
+        candidateId,
+        jobId: row?.jobId ?? "",
+        outcome: "closed",
+        ats: "greenhouse",
+      });
+    }
+    const r = await putBackInQueue(db, candidateId, applicationId);
+    expect([
+      r.ok ? null : r.error.kind,
+      await statusOf(),
+      [...(await readPutBackable(db, candidateId, [applicationId]))],
+    ]).toEqual(["PostingClosed", "withdrawn", []]);
+  });
+
+  it("refuses a job withdrawn another way, such as a closed posting", async () => {
+    await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from: "queued",
+      to: "withdrawn",
+      actor: "system",
+      reason: "",
+      inputsSummary: "",
+      links: [],
+      reasonCode: "posting_closed",
+      idempotencyKey: `application:${applicationId}:posting_closed`,
+    });
+    const r = await putBackInQueue(db, candidateId, applicationId);
+    expect([r.ok ? null : r.error.kind, await statusOf()]).toEqual(["NotRemoved", "withdrawn"]);
+  });
+
+  it("refuses an application Paul never removed", async () => {
+    const r = await putBackInQueue(db, candidateId, applicationId);
+    expect(r.ok ? null : r.error.kind).toBe("NotRemoved");
+  });
+
+  it("refuses another candidate's application", async () => {
+    const other = await seedApplication(db, "queued");
+    await removeFromQueue(db, CandidateId.parse(other.candidateId), other.applicationId);
+    const r = await putBackInQueue(db, candidateId, other.applicationId);
+    expect([r.ok ? null : r.error.kind, await statusOf(other.applicationId)]).toEqual([
+      "NotFound",
+      "withdrawn",
+    ]);
+  });
+
+  it("refuses the move to anyone but Paul, and without its reason code", async () => {
+    await removeFromQueue(db, candidateId, applicationId);
+    const move = (actor: "system" | "user", reasonCode?: "put_back") =>
+      transitionApplication(db, {
+        candidateId,
+        applicationId: ApplicationId.parse(applicationId),
+        from: "withdrawn",
+        to: "queued",
+        actor,
+        reason: "",
+        inputsSummary: "",
+        links: [],
+        ...(reasonCode ? { reasonCode } : {}),
+        idempotencyKey: putBackKey(applicationId, 1),
+      });
+    const [bySystem, noCode] = [await move("system", "put_back"), await move("user")];
+    expect([
+      bySystem.ok ? null : bySystem.error.kind,
+      noCode.ok ? null : noCode.error.kind,
+      await statusOf(),
+    ]).toEqual(["NotPutBack", "NotPutBack", "withdrawn"]);
+  });
+
+  it("refuses a key that names another application", async () => {
+    await removeFromQueue(db, candidateId, applicationId);
+    const r = await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from: "withdrawn",
+      to: "queued",
+      actor: "user",
+      reason: "",
+      inputsSummary: "",
+      links: [],
+      reasonCode: "put_back",
+      idempotencyKey: putBackKey("4c1e2d3f-4a5b-4c6d-8e7f-9a0b1c2d3e40", 1),
+    });
+    expect(r.ok ? null : r.error.kind).toBe("NotPutBack");
+  });
+});
+
+describe("readPutBackable", () => {
+  it("lists only applications Paul removed and that are still withdrawn", async () => {
+    const other = await secondApplication();
+    await removeFromQueue(db, candidateId, applicationId);
+    const before = [...(await readPutBackable(db, candidateId, [applicationId, other]))];
+    await putBackInQueue(db, candidateId, applicationId);
+    expect([before, [...(await readPutBackable(db, candidateId, [applicationId, other]))]]).toEqual(
+      [[applicationId], []],
+    );
   });
 });

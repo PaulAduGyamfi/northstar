@@ -80,6 +80,19 @@ describe("jobPageView", () => {
   });
 });
 
+describe("Put it back on the job page (NS-417)", () => {
+  it("offers it for an application Paul removed and may put back", () => {
+    const removed = { id: APP, status: "withdrawn", canPutBack: true };
+    const view = jobPageView(detail({ application: removed }));
+    expect([view.putBack, view.queue]).toEqual([APP, null]);
+  });
+
+  it("offers it for nothing else, such as a job whose posting closed", () => {
+    const closed = { id: APP, status: "withdrawn", canPutBack: false };
+    expect(jobPageView(detail({ application: closed })).putBack).toBe(null);
+  });
+});
+
 describe("queue actions on the job page (NS-405 slice 2)", () => {
   it("offers them while its application hasn't gone out, with its star", () => {
     expect(

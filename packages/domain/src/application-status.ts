@@ -55,8 +55,16 @@ const ALLOWED_MOVES: Readonly<Record<ApplicationStatus, readonly ApplicationStat
   // A late reply revives a ghosted application.
   ghosted: ["in_process", "rejected"],
   rejected: [],
-  withdrawn: [],
+  // Back to queued only when Paul puts back a job he removed from his queue himself (NS-417,
+  // #993: Paul chose "Put it back any time"): packages/db allows it by `user` with reason code
+  // `put_back`, while the application's newest status move is his own `removed_by_you` removal.
+  withdrawn: ["queued"],
 };
+
+// The endings: no move leads on from them, except Paul's own put-back of a job he removed (above),
+// which is his undo, not a new step. Listed by hand, so that undo leaves every reader of open
+// applications (the company hold, mail links) as it was.
+const TERMINAL: ReadonlySet<ApplicationStatus> = new Set(["rejected", "withdrawn"]);
 
 // Returns the new status if the move is allowed, otherwise an IllegalTransition value.
 export function nextStatus(
@@ -69,9 +77,9 @@ export function nextStatus(
   return err({ kind: "IllegalTransition", from, to });
 }
 
-// A terminal status has no allowed move out of it.
+// A terminal status is an ending: rejected or withdrawn (see TERMINAL).
 export function isTerminal(status: ApplicationStatus): boolean {
-  return ALLOWED_MOVES[status].length === 0;
+  return TERMINAL.has(status);
 }
 
 // Type guard for strings read from outside (database rows, API input).

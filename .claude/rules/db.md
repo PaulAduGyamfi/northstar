@@ -930,6 +930,15 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (`readKept`, `isKept`); `readPipelineWork` orders starred first. Ids only in their payloads.
   The Gate's filings refuse a withdrawn application under its row lock (`refuseRequeuedRound` for
   package rounds, `fileDraft` for answers), so nothing files for a job Paul removed after he did.
+  A removal frees its company (NS-417): the same-company hold counts open applications only, and
+  `withdrawn` isn't one, so another job there can be queued; keep it that way.
+  Its undo (NS-417, #993) is `putBackInQueue`, the one `withdrawn` → `queued` move: by `user`,
+  reason code `put_back`, a key `application:<id>:put_back:<n>`, and only while the newest status
+  move is Paul's own `removed_by_you` (checked in the move's transaction). Never let another
+  withdrawal (a closed posting, a company's answer) come back this way. Removal keys go by round
+  (`removeKey(id, n)`, round 0 the original key), so a removal after a put-back is a new move.
+  Before it moves, `putBackInQueue` closes again every request the removal should have closed and
+  refuses while one stays open: a stopped removal must never put a live package back in a run's way.
   `readApplicationHistories` (NS-208) gives each application's creation time, source, newest fit
   band, posting time and status moves (`application.*` events with a `to`), never names or text.
   Since NS-414 also each one's newest `submittedVia` and the resume its newest stored package
