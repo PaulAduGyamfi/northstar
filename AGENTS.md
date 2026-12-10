@@ -596,7 +596,14 @@ Exists now:
   `question-confirm` route picks one of up to three close narrative or company-specific catalog
   questions by index, or none, and code checks the index. Never for factual or negated questions.
   Its matches carry `confirmedBy: "model"` and must never count as reuse for the Gate's policy.
-  Off by default (real recordings since NS-266); no caller yet.
+  Real recordings since NS-266. Since NS-374 item 10 (slice 1) its caller is `preparePackage`
+  (`packages/pipeline`, `confirm.ts`): before assembly, `confirmedFor` asks it about each required
+  free-text question code left new (`below_threshold` or `ambiguous`, never negated or disguised)
+  when a question `confirmCandidates` offers has a banked answer (`worthConfirming`), at most
+  `MAX_CONFIRMS_PER_PREPARE` (3) a package, once a run so both builds of the round agree. A call
+  that throws keeps code's match (the package stops for Paul as before). The worker binds it only
+  with a Claude key (`confirmPorts`, `wiring.ts`: a drafting gateway behind `agent:question-confirm`,
+  the `anthropic` breaker and the spend cap). A pick still counts `new` for the Gate.
   Since GH-59 also answer reuse (ANS-003): `adaptAnswer` fills a banked answer's `{company}`
   slot and picks the variant that fits the form's limit (never cuts it), `reuseNote` and
   `narrativeKindOf`.

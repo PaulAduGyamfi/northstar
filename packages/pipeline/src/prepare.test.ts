@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import {
+  answerContentSha256,
   applicationPackageSchema,
   canPrepareAgain,
   type Db,
@@ -11,8 +13,10 @@ import {
   readEventsAfter,
   readPackageInputs,
   readPipelineState,
+  requestApproval,
   requeueKey,
   requeueTurnedDown,
+  saveApprovedAnswer,
   saveDraftedCoverLetter,
   saveJobForm,
   saveTailoredResume,
@@ -24,7 +28,8 @@ import {
   writeProfileImport,
 } from "@northstar/db";
 import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
-import { ApplicationId, CandidateId, type ContactDetails } from "@northstar/domain";
+import { ApplicationId, CandidateId, type ContactDetails, UNDO_WINDOW_MS } from "@northstar/domain";
+import { type ConfirmedMatch, matchQuestion } from "@northstar/profile";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type CoverLetterDrafterPorts, draftLetterForApplication } from "./cover-letter.js";
 import {
@@ -757,5 +762,111 @@ describe("a job Paul applies to himself (NS-393)", () => {
       recorded: false,
     });
     expect(await needsYou()).toHaveLength(1);
+  });
+});
+
+describe("the question-confirm step (NS-374 item 10)", () => {
+  // Code leaves this label new; why-this-company is one of the confirm step's candidates for it.
+  const CLOSE = "What drew you to us?";
+  const CLOSE_FIELD: JobFormQuestion = {
+    fieldName: "question_77",
+    label: CLOSE,
+    required: true,
+    kind: "textarea",
+    choices: null,
+    group: 4,
+  };
+  const whyCompany = matchQuestion("Why do you want to join Example Co?");
+  if (whyCompany.status !== "matched") throw new Error("fixture must match");
+  const PICK: ConfirmedMatch = { match: { ...whyCompany, confirmedBy: "model" }, by: "model" };
+
+  // Paul's banked answer to why-this-company, approved and past its undo window.
+  async function bankWhyCompany(): Promise<void> {
+    const answerId = randomUUID();
+    const content = {
+      canonicalId: "why-this-company",
+      shortText: "I like what {company} builds.",
+      longText: null,
+    };
+    const requested = await requestApproval(db, {
+      candidateId,
+      kind: "answer",
+      subject: `answer:${answerId}`,
+      contentSha256: answerContentSha256({ ...content, kind: "company_specific", applicationId }),
+      facts: null,
+      actor: "agent:answers",
+      idempotencyKey: randomUUID(),
+    });
+    if (!requested.ok) throw new Error(requested.error.kind);
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [requested.value.requestId],
+      decision: "approve",
+    });
+    const result = decided.ok ? decided.value[0]?.result : undefined;
+    if (!result?.ok) throw new Error("not approved");
+    await setGateClock(db, new Date(Date.now() + UNDO_WINDOW_MS + 60_000));
+    const saved = await saveApprovedAnswer(db, {
+      candidateId,
+      answerId,
+      decisionId: result.value.decisionId,
+      applicationId,
+      kind: "company_specific",
+      edited: false,
+      confidence: 0.9,
+      storyIds: [],
+      atomIds: [],
+      traceId: null,
+      ...content,
+    });
+    if (!saved.ok) throw new Error(saved.error.kind);
+  }
+
+  const askedOf = (answer: () => Promise<ConfirmedMatch>) => {
+    const asked: string[] = [];
+    return {
+      asked,
+      confirm: async (label: string) => {
+        asked.push(label);
+        return answer();
+      },
+    };
+  };
+
+  it("files the banked answer for a question code left new, once the model picks it", async () => {
+    await complete([...STANDARD, SPONSORSHIP, CLOSE_FIELD]);
+    await bankWhyCompany();
+    const port = askedOf(async () => PICK);
+    const result = await preparePackage(db, { candidateId, applicationId }, undefined, {
+      confirm: port.confirm,
+    });
+    const [pkg] = await storedPackages();
+    expect([port.asked, result.kind, pkg?.fields.question_77]).toEqual([
+      [CLOSE],
+      "filed",
+      "I like what Example Corp builds.",
+    ]);
+  });
+
+  it("still stops for Paul when the confirm call throws, and the step doesn't fail", async () => {
+    await complete([...STANDARD, SPONSORSHIP, CLOSE_FIELD]);
+    await bankWhyCompany();
+    const port = askedOf(async () => {
+      throw new Error("held back");
+    });
+    const result = await preparePackage(db, { candidateId, applicationId }, undefined, {
+      confirm: port.confirm,
+    });
+    expect([port.asked, result]).toEqual([
+      [CLOSE],
+      { kind: "needs_human", reasons: { not_matched: 1 }, recorded: true },
+    ]);
+  });
+
+  it("makes no call while the package can't be built", async () => {
+    await bankWhyCompany();
+    const port = askedOf(async () => PICK);
+    await preparePackage(db, { candidateId, applicationId }, undefined, { confirm: port.confirm });
+    expect(port.asked).toEqual([]);
   });
 });

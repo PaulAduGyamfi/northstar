@@ -102,6 +102,7 @@ import {
 import {
   type AnswerDrafterPorts,
   bankApprovedDrafts,
+  type ConfirmPort,
   type CoverLetterDrafterPorts,
   draftableForApplication,
   draftLetterForApplication,
@@ -112,6 +113,7 @@ import {
 } from "@northstar/pipeline";
 import {
   atomEvidence,
+  confirmQuestion,
   draftAnswer,
   draftCoverLetter,
   loadVoice,
@@ -585,6 +587,8 @@ export function pipelinePorts(
     draftable?: typeof draftableForApplication;
     warn?: (line: string) => void;
     letterStep?: CoverLetterStepPorts;
+    // The question-confirm step per candidate (NS-374 item 10), so no test calls the Claude API.
+    confirm?: (candidateId: CandidateId) => ConfirmPort;
   } = {},
   // WORKER_CHROMIUM_PATH: without a browser the general filler can't read a page (NS-316 slice 8b).
   chromiumPath: string | null = null,
@@ -602,6 +606,11 @@ export function pipelinePorts(
     coverLetters && drafting !== null
       ? (seams.letterStep ?? coverLetterStepPorts(db, drafting))
       : null;
+  // The model's pick for a required question code left new (NS-374 item 10), only with a Claude
+  // key: confirmQuestion through a drafting gateway, behind `agent:question-confirm`, the
+  // `anthropic` breaker and the spend cap. A pick still counts as new for the Gate, so Paul
+  // approves it in To approve.
+  const confirmFor = seams.confirm ?? (drafting === null ? null : confirmPorts(db, drafting));
   const draftable = seams.draftable ?? draftableForApplication;
   const warn = seams.warn ?? ((line: string) => console.error(line));
   // Said once per process: drafting is on but there is no Claude key to draft with.
@@ -644,7 +653,13 @@ export function pipelinePorts(
     readForm: (t) => readGreenhouseFormResult(deps, t),
     saveForm: (candidateId, jobId, questions) =>
       saveJobForm(db, { candidateId, jobId, ats: "greenhouse", questions, actor: "system" }),
-    prepare: (candidateId, applicationId) => preparePackage(db, { candidateId, applicationId }),
+    prepare: (candidateId, applicationId) =>
+      preparePackage(
+        db,
+        { candidateId, applicationId },
+        undefined,
+        confirmFor === null ? {} : { confirm: confirmFor(candidateId) },
+      ),
     // The browser pool runs only while sending is on and a browser is named (browser-pool.ts); a
     // failed read of the setting throws, so the step retries and it never counts as on.
     genericReady: async (candidateId) =>
@@ -832,6 +847,14 @@ export function answerDraftPorts(
       };
     },
   };
+}
+
+// The question-confirm step's port per candidate (NS-374 item 10): one gateway per candidate,
+// as for drafting, and the route on only through its stored switch.
+function confirmPorts(db: Db, drafting: DraftingLlm): (candidateId: CandidateId) => ConfirmPort {
+  const gatewayFor = draftingGateways(db, drafting);
+  return (candidateId) => (label) =>
+    confirmQuestion({ gateway: gatewayFor(candidateId), enabled: true }, label);
 }
 
 // One Claude gateway per candidate for the worker's life, for each drafting step (answers and

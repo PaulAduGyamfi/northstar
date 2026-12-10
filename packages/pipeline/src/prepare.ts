@@ -33,6 +33,7 @@ import {
   type DraftableQuestion,
   draftableQuestions,
 } from "./assemble.js";
+import { type ConfirmPort, confirmedFor } from "./confirm.js";
 import { filePackage } from "./file.js";
 import { type FormQuestions, formQuestions } from "./form.js";
 import { genericApplyUrl } from "./generic-source.js";
@@ -98,6 +99,9 @@ export async function preparePackage(
   // Told the questions an answer drafter may draft for when assembly stops for Paul (NS-281 slice
   // 3c). Called in this process only; each carries the canonical wording, never the label.
   onDraftable?: (questions: DraftableQuestion[]) => void,
+  // The question-confirm step (NS-374 item 10): the model's pick for a required question code
+  // left new. Unbound (no Claude key, or a test), every question is matched by code alone.
+  options: { confirm?: ConfirmPort } = {},
 ): Promise<PrepareResult> {
   const inputs = await readPackageInputs(db, input.candidateId, input.applicationId);
   if (!inputs) return { kind: "refused", reason: "not_found" };
@@ -159,6 +163,14 @@ export async function preparePackage(
         )
       : contact;
 
+  // The model's picks, asked once for this run so both builds of the round agree. Only once the
+  // package can be built: a stop for a missing input needs no answer.
+  const bank = bankByCanonical(inputs);
+  const confirmed =
+    buildable && fields && options.confirm
+      ? (await confirmedFor(fields.questions, bank, options.confirm)).confirmed
+      : undefined;
+
   const build = (packageId: string): AssemblyInput | null =>
     source?.postingId && form && formContact && pdf && fields
       ? {
@@ -174,9 +186,10 @@ export async function preparePackage(
           coverLetterRequired: fields.coverLetterRequired,
           questions: fields.questions,
           settings: inputs.settings,
-          bank: bankByCanonical(inputs),
+          bank,
           fit: inputs.fit,
           formSeenBefore: inputs.formSeenBefore,
+          ...(confirmed === undefined ? {} : { confirmed }),
         }
       : null;
 
