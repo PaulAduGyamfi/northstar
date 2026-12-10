@@ -7,6 +7,9 @@ import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
 import { portOf, type Sent, send } from "./test/http.js";
 
+// The SHA-256 of "No", the one tickable value the fake offers (NS-162).
+const NO_SHA = "1ea442a134b2a184bd5d40104401f2a37fbc09ccf3f4bc9da161c6099be3691d";
+
 // The approval queue endpoints (NS-139) over a real http server, with the Gate faked. Synthetic
 // ids only.
 const HASH = "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef"; // sha256("test-key")
@@ -118,6 +121,7 @@ beforeEach(async () => {
               id: "setting:needs_sponsorship:",
               question: "Will you now or in the future require visa sponsorship?",
               value: "No",
+              sha: NO_SHA,
             },
           ]
         : null,
@@ -1113,7 +1117,7 @@ describe("POST /approvals/approve", () => {
 describe("ticking later-page values on a general filler package (NS-162 slice 3)", () => {
   const ID = "setting:needs_sponsorship:";
 
-  it("lists the values Paul may tick, with each question, and 404 for no generic package", async () => {
+  it("lists the values Paul may tick, with each question and its text's SHA-256, and 404 for no generic package", async () => {
     const found = await get(`/approvals/generic-package/tickable?requestId=${R1}`);
     const none = await get(`/approvals/generic-package/tickable?requestId=${R2}`);
     expect([found.status, JSON.parse(found.body), none.status]).toEqual([
@@ -1124,6 +1128,7 @@ describe("ticking later-page values on a general filler package (NS-162 slice 3)
             id: ID,
             question: "Will you now or in the future require visa sponsorship?",
             value: "No",
+            sha: NO_SHA,
           },
         ],
       },
@@ -1131,28 +1136,34 @@ describe("ticking later-page values on a general filler package (NS-162 slice 3)
     ]);
   });
 
-  it("passes Paul's ticked ids to the Gate and answers with the new request", async () => {
-    const res = await post("/approvals/tick-later", { requestId: R1, ids: [ID] });
+  const TICK = { id: ID, sha: NO_SHA };
+
+  it("passes Paul's ticks, each an id and the text's SHA-256, to the Gate and answers with the new request", async () => {
+    const res = await post("/approvals/tick-later", { requestId: R1, ticks: [TICK] });
     expect([res.status, JSON.parse(res.body), calls]).toEqual([
       200,
       { requestId: R2 },
-      [["tickLater", { requestId: R1, ids: [ID] }]],
+      [["tickLater", { requestId: R1, ticks: [TICK] }]],
     ]);
   });
 
   it("answers 409 not_pending for a package that no longer waits", async () => {
-    const res = await post("/approvals/tick-later", { requestId: D1, ids: [ID] });
+    const res = await post("/approvals/tick-later", { requestId: D1, ticks: [TICK] });
     expect([res.status, JSON.parse(res.body).error]).toEqual([409, "not_pending"]);
   });
 
-  it("refuses no ids without reaching the Gate", async () => {
-    const res = await post("/approvals/tick-later", { requestId: R1, ids: [] });
-    expect([res.status, calls]).toEqual([400, []]);
+  it("refuses no ticks, or a tick with no proper SHA-256, without reaching the Gate", async () => {
+    const none = await post("/approvals/tick-later", { requestId: R1, ticks: [] });
+    const noSha = await post("/approvals/tick-later", {
+      requestId: R1,
+      ticks: [{ id: ID, sha: "x" }],
+    });
+    expect([none.status, noSha.status, calls]).toEqual([400, 400, []]);
   });
 
   it("refuses to list or tick without a session", async () => {
     const list = await get(`/approvals/generic-package/tickable?requestId=${R1}`, {});
-    const tick = await post("/approvals/tick-later", { requestId: R1, ids: [ID] }, false);
+    const tick = await post("/approvals/tick-later", { requestId: R1, ticks: [TICK] }, false);
     expect([list.status, tick.status]).toEqual([401, 401]);
   });
 });

@@ -102,12 +102,16 @@ export type ApprovalPorts = {
   // an edit, matched again on the server by id. Required, so the wiring can't leave them out.
   tickableLater: (
     requestId: string,
-  ) => Promise<{ id: string; question: string; value: string }[] | null>;
+  ) => Promise<{ id: string; question: string; value: string; sha: string }[] | null>;
+  // Each tick names a value by its id and the SHA-256 of the text Paul saw (NS-162).
   tickLater: (input: {
     requestId: string;
-    ids: string[];
+    ticks: { id: string; sha: string }[];
   }) => Promise<Result<EditResult, EditError>>;
 };
+
+// A text's SHA-256 as the API names it: 64 lowercase hex characters.
+const SHA256_HEX = /^[0-9a-f]{64}$/;
 
 const PackageAnswers = z.object({
   answers: z.array(
@@ -755,7 +759,14 @@ export function approvalEndpoints(
     auth: "session",
     input: z.object({ requestId: z.uuid() }),
     output: z.object({
-      tickable: z.array(z.object({ id: z.string(), question: z.string(), value: z.string() })),
+      tickable: z.array(
+        z.object({
+          id: z.string(),
+          question: z.string(),
+          value: z.string(),
+          sha: z.string().regex(SHA256_HEX),
+        }),
+      ),
     }),
     handler: async ({ requestId }) => {
       const found = await ports.tickableLater(requestId);
@@ -763,7 +774,12 @@ export function approvalEndpoints(
       return {
         ok: true,
         body: {
-          tickable: found.map((t) => ({ id: t.id, question: t.question, value: t.value })),
+          tickable: found.map((t) => ({
+            id: t.id,
+            question: t.question,
+            value: t.value,
+            sha: t.sha,
+          })),
         },
       };
     },
@@ -777,11 +793,15 @@ export function approvalEndpoints(
     auth: "session",
     input: z.object({
       requestId: z.uuid(),
-      ids: z.array(z.string().min(1).max(200)).min(1).max(20),
+      // Each tick names the value's id and the SHA-256 of the text the page showed.
+      ticks: z
+        .array(z.object({ id: z.string().min(1).max(200), sha: z.string().regex(SHA256_HEX) }))
+        .min(1)
+        .max(20),
     }),
     output: z.object({ requestId: z.string() }),
-    handler: async ({ requestId, ids }) => {
-      const r = await ports.tickLater({ requestId, ids });
+    handler: async ({ requestId, ticks }) => {
+      const r = await ports.tickLater({ requestId, ticks });
       if (!r.ok) {
         const e = EDIT_ERRORS[r.error.kind];
         return { ok: false, status: e.status, error: e.error };
