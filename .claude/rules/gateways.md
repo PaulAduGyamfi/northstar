@@ -297,6 +297,10 @@ For every gateway (the Apply Gateway now, the others when they land):
   unreachable. Only it may pass `extraKinds` (`combobox`, the location box) to
   `checkGenericCollected`; never let the general reader report a combobox. Change its shapes only
   with a new recording.
+  Oracle Recruiting Cloud's apply pages (NS-391 slice 3a) are read only by `collectOracleView`,
+  checked by `checkOracleView`: only the views and block kinds its recording shows, anything else
+  refused, the honeypot never a field. A combobox row is picked only by `oracleChooseRow`'s exact
+  match in the list its `aria-controls` names. Change its shapes only with a new recording.
   On `jobs.ashbyhq.com` the general driver fills that page (slice 2b) only through the reader's
   locators, page-wide with exactly one match, `ashbyChoose` and `ashbyValueOf`
   (`browser/ashby-fill.ts`: inside the application container only). It presses a Yes/No button
