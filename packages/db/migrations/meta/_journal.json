@@ -1016,6 +1016,20 @@
       "when": 1796876914898,
       "tag": "0144_eligibility_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "7",
+      "when": 1796878565934,
+      "tag": "0145_profile_address",
+      "breakpoints": true
+    },
+    {
+      "idx": 146,
+      "version": "7",
+      "when": 1796881223807,
+      "tag": "0146_drafted_cover_letters",
+      "breakpoints": true
     }
   ]
 }

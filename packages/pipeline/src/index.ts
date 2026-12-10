@@ -35,6 +35,21 @@ export {
 export { filePackage } from "./file.js";
 // A stored form as the questions a package answers (NS-227).
 export { type FormQuestions, formQuestions } from "./form.js";
+// The form-map route (NS-162 item 3, ADR-0034 item 3): the model's picks for a generic page, by
+// menu index only, merged under code's own and still checked by checkFieldMap. Off by default.
+export {
+  FORM_MAP_VERSION,
+  FormMapInput,
+  FormMapOutput,
+  formMapInput,
+  formMapRoute,
+  formMenu,
+  MAX_MAPPED_FIELDS,
+  type MenuEntry,
+  mapPicks,
+  modelPicks,
+  picksFromOutput,
+} from "./form-map.js";
 // The general form filler's code-only map and package (NS-316 slice 8a, ADR-0034).
 export {
   buildGenericPackage,
@@ -53,6 +68,12 @@ export {
   type UnmappedReason,
 } from "./generic.js";
 export { genericApplyUrl } from "./generic-source.js";
+export {
+  type LaterPageMap,
+  laterPageValuesFor,
+  mapLaterPage,
+  mapStoredLaterPage,
+} from "./later-page.js";
 // The caller that assembles and files a package (NS-227).
 export {
   draftableForApplication,

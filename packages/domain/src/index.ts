@@ -38,6 +38,7 @@ export * from "./origin.js";
 export * from "./package-account.js";
 export * from "./part-names.js";
 export * from "./pipeline-metrics.js";
+export * from "./postal-address.js";
 export * from "./prep-plan.js";
 // Whether a job's sources can become an application package (NS-380).
 export * from "./preparable.js";

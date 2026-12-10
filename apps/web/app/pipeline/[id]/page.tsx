@@ -27,6 +27,7 @@ import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import { QuestionsBody, questionPlace } from "../../../src/typed-answer";
 import { NeedsYourHands } from "../../needs-your-hands";
+import { ByHandCode } from "../../prefill-code";
 import { ProgressBar } from "../../progress-bar";
 import { RefreshWhileWorking } from "../../refresh-while-working";
 import { TypedAnswerForm } from "./answers/typed-answer-form";
@@ -109,6 +110,12 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                     <a href={byHand.href} target="_blank" rel="noopener noreferrer">
                       {byHand.label}
                     </a>
+                  </li>
+                ) : null}
+                {/* NS-402: a one-time code the extension fills the job site's form with. */}
+                {byHand ? (
+                  <li>
+                    <ByHandCode applicationId={id} />
                   </li>
                 ) : null}
                 {links.map((link) => (

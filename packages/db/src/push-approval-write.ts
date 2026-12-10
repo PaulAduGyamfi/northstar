@@ -57,12 +57,14 @@ const waiting = sql`not exists (
     and not exists (select 1 from ${approvalUndo} u where u.decision_id = d.id)
 )`;
 
-// Paul's own edit files a new request (NS-203): he made it himself, so it isn't news to him.
+// Paul's own edit files a new request (NS-203): he made it himself, so it isn't news to him. The
+// same holds for every request he filed himself (actor `user`): an answer he typed (NS-341) or
+// edited from To approve (NS-203 slice 6, Paul on #875: no push for his own words).
 const notEdited = sql`not exists (
   select 1 from ${approvalEdit} e
   where e.request_id = "approval_request"."id"
     and e.candidate_id = "approval_request"."candidate_id"
-)`;
+) and "approval_request"."actor" <> 'user'`;
 
 // Reveals are filed, approved and used in one transaction (ADR-0024): never in the Queue, and a
 // push may never name one.

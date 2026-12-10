@@ -126,7 +126,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Since slice 2b-1 `requestPackageApproval` takes a package's `coverLetter` only when its SHA-256 is
   `readPackageInputs`' `coverLetterSha256` (the Gate derives it; never the producer's word), and the
   Queue reads a package's letter only through `package-cover-letter-read.ts` (read-only).
-  Letters Northstar drafted (NS-390 slice 3, its migration) are `cover_letter`, one per candidate
+  Letters Northstar drafted (NS-390 slice 3, migration 0146) are `cover_letter`, one per candidate
   and application, append-only (a trigger), written only through `cover-letter-draft-write.ts`
   (`saveDraftedCoverLetter`, under the application's row lock; a second save stores nothing). The
   PDF is a `stored_file` row (a composite foreign key) and the text is drafted from Paul's
@@ -136,6 +136,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (by `user`, keyed `job.added_by_you:<jobId>`, payload the job id only; its reason is the feed
   line), written only through `job-added-write.ts` (`recordJobAddedByUser`, the candidate's own
   job only) and read by `readJobsAddedByUser` (newest first, at most 50, ids and times).
+  The by-hand fill (NS-402, ADR-0048) has no table either: one `by_hand.prefilled` event per grant
+  on `application:<id>` (by `user`, the application id, an answer count and a contact flag, keyed
+  `application:<id>:by_hand_prefilled:<grant key>`; never `application.*`, which progress and
+  the feed read as a status move), written only through `recordByHandPrefill`
+  (`by-hand-fill-write.ts`). `readByHandTarget` and `readNewestBankAnswers` there are read-only.
   Paul's alert settings (NS-199 slice 2) are `alert_setting`, append-only (a trigger), written
   only through `alert-setting-write.ts`; the newest row is current, a null field means the
   `ALERT_*` default, and the same values store nothing. Its CHECKs are NULL-safe (a CHECK that
@@ -199,6 +204,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   a fresh bank id, and its request filed as `user` by `requestTypedAnswer`, the only path besides
   `editRequest` that files a request as `user` (answers only, never facts; `requestApproval` still
   refuses that actor). `readAnswerDraft` reports it as `writtenByPaul`.
+  Paul's edit of a waiting answer (NS-203 slice 6) is `editAnswerDraft`: under the application's
+  row lock it withdraws the pending request by `user` and files his text through `fileTypedAnswer`
+  (a fresh answer id, so a new subject and no `approval_edit` row), all or nothing. It approves
+  nothing, unlike `reviewApplicationAnswer` (#710), which saves and approves together.
 - Resilience state (NS-126, ADR-0007) is `dependency_breaker` (one row per dependency, written
   only through `breaker-write.ts`) and `kill_switch` (append-only, written only through
   `kill-switch-write.ts`; the newest row per subsystem is its state, no row means on). Breaker
@@ -245,6 +254,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `setContact` checks them with `ContactDetails` (`packages/domain`) and the CHECKs' bounds before
   insert, refusing by field name. Names, email and phone are Paul's data: `profile.contact_set`
   carries the row id and a phone flag only.
+  His postal address (NS-391, migration 0145) is `profile_address`, append-only (a trigger),
+  written only through `address-write.ts` (`setAddress`, `readAddress`): the newest row is current,
+  the same address stores nothing, `PostalAddress` (`packages/domain`) and the CHECKs refuse by
+  field name. It is Paul's data: `profile.address_set` carries the row id only, never a place.
 - Tailored resumes (NS-146) are `tailored_resume`, one row per version per job, append-only (a
   trigger), written only through `tailor-write.ts`; `readTailorInput` reads the current resume
   import (`kind = 'resume'`) and a ready job. The stored resume, validation and score hold Paul's
@@ -633,7 +646,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   slice 2 (migration 0110) a claim may also be a waiting request's
   (`approval_request:<request id>:notify`, `push-approval-write.ts`): `readApprovalsToNotify` uses
   `listPendingApprovals`' rule (no live decision, not withdrawn, never a reveal) and also leaves
-  out the request an `approval_edit` names and any filed over `APPROVAL_PUSH_WINDOW_HOURS` (24)
+  out the request an `approval_edit` names, any Paul filed himself (actor `user`: a typed or edited
+  answer, NS-203 slice 6) and any filed over `APPROVAL_PUSH_WINDOW_HOURS` (24)
   ago by `northstar_gate_now()`, `claimApprovalNotification` re-checks it under the
   request's row lock (`claimApprovalNotifications` takes an overflow push's set all or nothing,
   locking the rows in id order), and `recordApprovalPushResult` checks each claim's key and records one push for every claim it covered
@@ -666,6 +680,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `form_changed`, `no_confirmation`, `driver_error`, `outcome_unknown`; never `status_conflict`).
   A caller with no apply URL gets the one in the package its submission's decision approved
   (`storedApplyUrl`, the candidate's own rows only).
+  Since NS-383 slice 2 `readHandoffsToNotify` lists every `HANDOFF_REASONS` handoff for a push, but
+  one that isn't a challenge only within `ENDING_PUSH_WINDOW_HOURS` of opening by
+  `northstar_gate_now()`, so no backlog of old cards is pushed. Keep `HANDOFF_REASONS` equal to
+  `PUSH_HANDOFF_REASONS` (a test).
 - The tenant registry (NS-124) is `employer_tenant` (one per candidate and tenant key, never
   changed) and `tenant_account_status` (append-only; the newest row is the account's status, none
   means `none`), written only through `tenant-write.ts`. Start an account only with

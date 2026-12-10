@@ -105,6 +105,7 @@ import {
   type CoverLetterDrafterPorts,
   draftableForApplication,
   draftLetterForApplication,
+  mapStoredLaterPage,
   prepareGenericPackage,
   preparePackage,
   queueReadyJobs,
@@ -348,6 +349,9 @@ export function workerActivities(
           }),
           onStep,
           ...(accountSteps === undefined ? {} : { accountSteps }),
+          // A general filler form's later pages (NS-162), mapped from the approved list by code's
+          // own label reading over the stored records.
+          mapLaterPage: (later) => mapStoredLaterPage(db, later),
         },
         config.applyLimits,
       ),

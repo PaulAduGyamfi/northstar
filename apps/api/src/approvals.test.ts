@@ -94,6 +94,14 @@ beforeEach(async () => {
       }
       return { ok: false, error: { kind: "NotPending" } };
     },
+    // NS-203 slice 6: R1's answer is for Globex; an edit of R1 files R2.
+    answerContext: async () => ({ company: "Globex", maxLength: 40 }),
+    editAnswer: async (input) => {
+      calls.push(["editAnswer", input]);
+      return input.requestId === R1
+        ? { ok: true, value: { requestId: R2 } }
+        : { ok: false, error: { kind: "NotPending" } };
+    },
     // NS-203 slice 5: no stored packages unless a test sets them; an edit of R1 files R2.
     readPackage: async () => null,
     // NS-336: no stored general filler packages unless a test sets them.
@@ -136,6 +144,8 @@ beforeEach(async () => {
           missingAnswers: (ids) => ports.missingAnswers(ids),
           missingPackages: (ids) => ports.missingPackages(ids),
           editReply: (input) => ports.editReply(input),
+          answerContext: (id) => ports.answerContext(id),
+          editAnswer: (input) => ports.editAnswer(input),
           readPackage: (id) => ports.readPackage(id),
           readGenericPackage: (id) => ports.readGenericPackage(id),
           sites: (ids) => ports.sites(ids),
@@ -525,6 +535,40 @@ describe("POST /approvals/edit-reply (NS-203)", () => {
       (await post("/approvals/edit-reply", { requestId: R1, body: "Hi Jo." }, false)).status,
       (await post("/approvals/edit-reply", { requestId: R1, body: "" })).status,
     ]).toEqual([401, 400]);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("POST /approvals/edit-answer (NS-203 slice 6)", () => {
+  it("passes Paul's trimmed text to the edit and answers with the new request", async () => {
+    const res = await post("/approvals/edit-answer", { requestId: R1, text: " I built it. " });
+    expect([res.status, JSON.parse(res.body), calls]).toEqual([
+      200,
+      { requestId: R2 },
+      [["editAnswer", { requestId: R1, text: "I built it." }]],
+    ]);
+  });
+
+  it("refuses text naming the answer's company, reaching nothing", async () => {
+    const res = await post("/approvals/edit-answer", { requestId: R1, text: "I love Globex." });
+    expect([res.status, JSON.parse(res.body).error, calls]).toEqual([
+      400,
+      "invalid:names_company",
+      [],
+    ]);
+  });
+
+  it("answers 409 not_pending for an answer that no longer waits", async () => {
+    const res = await post("/approvals/edit-answer", { requestId: D1, text: "I built it." });
+    expect([res.status, JSON.parse(res.body).error]).toEqual([409, "not_pending"]);
+  });
+
+  it("refuses an edit without a session with 401, blank text with 400, and text over the form's own limit with 400", async () => {
+    expect([
+      (await post("/approvals/edit-answer", { requestId: R1, text: "I built it." }, false)).status,
+      (await post("/approvals/edit-answer", { requestId: R1, text: "   " })).status,
+      (await post("/approvals/edit-answer", { requestId: R1, text: "a".repeat(41) })).status,
+    ]).toEqual([401, 400, 400]);
     expect(calls).toEqual([]);
   });
 });

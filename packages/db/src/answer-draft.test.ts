@@ -5,6 +5,7 @@ import { answerDraft } from "./answer-draft-schema.js";
 import {
   type AnswerDraftInput,
   bankApprovedAnswer,
+  editAnswerDraft,
   fileAnswerDraft,
   fileTypedAnswer,
   missingAnswerDrafts,
@@ -14,7 +15,7 @@ import {
   reviewApplicationAnswer,
 } from "./answer-draft-write.js";
 import { bankAnswer } from "./answer-schema.js";
-import { readBankAnswer, saveApprovedAnswer } from "./answer-write.js";
+import { answerContentSha256, readBankAnswer, saveApprovedAnswer } from "./answer-write.js";
 import { approvalDecision, approvalRequest } from "./approval-schema.js";
 import {
   decideApprovals,
@@ -27,6 +28,7 @@ import {
 import type { Db } from "./db.js";
 import { readPipelineWork } from "./pipeline-state-read.js";
 import { experienceAtom, profileSource } from "./profile-schema.js";
+import { readApprovalsToNotify } from "./push-approval-write.js";
 import { domainEvent } from "./schema.js";
 import { createTestDb, seedApplication, setGateClock, sqlState } from "./test/pglite.js";
 
@@ -835,5 +837,129 @@ describe("readAnswerDraftKeys", () => {
       ],
       [],
     ]);
+  });
+});
+
+describe("editAnswerDraft (NS-203 slice 6)", () => {
+  const EDITED = "I led a billing migration and want to keep doing that work.";
+
+  it("withdraws the waiting answer and files Paul's wording as his own, still waiting", async () => {
+    const filed = await fileAnswerDraft(db, draft());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const edited = await editAnswerDraft(db, {
+      candidateId,
+      requestId: filed.value.requestId,
+      text: EDITED,
+    });
+    if (!edited.ok) throw new Error(edited.error.kind);
+    const stored = await readAnswerDraft(db, candidateId, edited.value.requestId);
+    expect([
+      (await listPendingApprovals(db, candidateId)).map((p) => p.requestId),
+      stored?.shortText,
+      stored?.writtenByPaul,
+      stored?.storyIds,
+      stored?.contentSha256,
+    ]).toEqual([
+      [edited.value.requestId],
+      EDITED,
+      true,
+      [],
+      answerContentSha256({
+        canonicalId: "why-this-company",
+        kind: "company_specific",
+        shortText: EDITED,
+        longText: null,
+        applicationId,
+      }),
+    ]);
+  });
+
+  it("refuses to approve the old request after the edit", async () => {
+    const filed = await fileAnswerDraft(db, draft());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await editAnswerDraft(db, { candidateId, requestId: filed.value.requestId, text: EDITED });
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [filed.value.requestId],
+      decision: "approve",
+    });
+    const result = decided.ok ? decided.value[0]?.result : null;
+    expect(result?.ok).toBe(false);
+  });
+
+  it("puts the withdrawal and the new request in the feed", async () => {
+    const filed = await fileAnswerDraft(db, draft());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await editAnswerDraft(db, { candidateId, requestId: filed.value.requestId, text: EDITED });
+    const types = (await db.select({ type: domainEvent.type }).from(domainEvent)).map(
+      (e) => e.type,
+    );
+    expect([
+      types.filter((t) => t === "approval.withdrawn").length,
+      types.filter((t) => t === "approval.requested").length,
+    ]).toEqual([1, 2]);
+  });
+
+  it("stores nothing for unchanged text", async () => {
+    const input = draft();
+    const filed = await fileAnswerDraft(db, input);
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const edited = await editAnswerDraft(db, {
+      candidateId,
+      requestId: filed.value.requestId,
+      text: ` ${input.shortText} `,
+    });
+    const rows = await db.select({ id: answerDraft.id }).from(answerDraft);
+    expect([edited.ok ? null : edited.error, rows.length]).toEqual([{ kind: "Unchanged" }, 1]);
+  });
+
+  it("refuses an answer Paul already decided, keeping it as it was", async () => {
+    const filed = await fileAnswerDraft(db, draft());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await approve(filed.value.requestId);
+    const edited = await editAnswerDraft(db, {
+      candidateId,
+      requestId: filed.value.requestId,
+      text: EDITED,
+    });
+    const rows = await db.select({ id: answerDraft.id }).from(answerDraft);
+    expect([edited.ok ? null : edited.error, rows.length]).toEqual([{ kind: "NotPending" }, 1]);
+  });
+
+  it("keeps the answer waiting when the new one can't be filed: nothing of the edit stays", async () => {
+    // A second open draft for the same question makes fileTypedAnswer refuse (AlreadyWaiting)
+    // after the withdrawal, so the whole edit must roll back.
+    const first = await fileAnswerDraft(db, draft());
+    const second = await fileAnswerDraft(db, draft());
+    if (!first.ok || !second.ok) throw new Error("not filed");
+    const edited = await editAnswerDraft(db, {
+      candidateId,
+      requestId: first.value.requestId,
+      text: EDITED,
+    });
+    const pending = (await listPendingApprovals(db, candidateId)).map((p) => p.requestId);
+    expect([edited.ok ? null : edited.error, pending.includes(first.value.requestId)]).toEqual([
+      { kind: "NotPending" },
+      true,
+    ]);
+  });
+
+  it("never pushes Paul his own edited answer as waiting (his words, not news)", async () => {
+    const filed = await fileAnswerDraft(db, draft());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await editAnswerDraft(db, { candidateId, requestId: filed.value.requestId, text: EDITED });
+    expect(await readApprovalsToNotify(db, candidateId)).toEqual([]);
+  });
+
+  it("refuses another candidate's answer as not found", async () => {
+    const filed = await fileAnswerDraft(db, draft());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const other = CandidateId.parse((await seedApplication(db, "queued")).candidateId);
+    const edited = await editAnswerDraft(db, {
+      candidateId: other,
+      requestId: filed.value.requestId,
+      text: EDITED,
+    });
+    expect(edited.ok ? null : edited.error).toEqual({ kind: "NotFound" });
   });
 });

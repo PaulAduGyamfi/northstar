@@ -11,6 +11,30 @@ import { APPROVAL_KINDS, type ApprovalKind } from "./approval.js";
 export const PUSH_CHALLENGES = ["captcha", "login", "mfa", "account"] as const;
 export type PushChallenge = (typeof PUSH_CHALLENGES)[number];
 
+// The other stops a handoff opens for (NS-361, NS-383): required questions the package didn't
+// answer, and every stop after the browser was reached. Pushed since NS-383 slice 2. Never
+// `status_conflict`: nothing was tried, so it opens no handoff.
+export const PUSH_ENDINGS = [
+  "unmapped_required",
+  "form_changed",
+  "no_confirmation",
+  "driver_error",
+  "outcome_unknown",
+] as const;
+export type PushEnding = (typeof PUSH_ENDINGS)[number];
+
+// Every reason a handoff push may carry: HANDOFF_REASONS in packages/db, held equal by a test there.
+export const PUSH_HANDOFF_REASONS = [...PUSH_CHALLENGES, ...PUSH_ENDINGS] as const;
+export type PushHandoffReason = (typeof PUSH_HANDOFF_REASONS)[number];
+
+// The stops where the form may already have gone out (MAY_HAVE_GONE_REASONS in packages/db): their
+// push asks Paul to check before he sends it again, as the card does.
+export const PUSH_MAY_HAVE_GONE: readonly PushEnding[] = [
+  "no_confirmation",
+  "driver_error",
+  "outcome_unknown",
+];
+
 // A push's JSON is small and fixed in shape: anything longer is not one of ours.
 export const MAX_PUSH_PAYLOAD_BYTES = 256;
 
@@ -25,7 +49,7 @@ export const HandoffPush = z
     id: Uuid,
     // A deterministic ATS, or `generic` for a job site the general filler opened (NS-316 slice 6).
     ats: z.enum(SUBMISSION_ATS),
-    reason: z.enum(PUSH_CHALLENGES),
+    reason: z.enum(PUSH_HANDOFF_REASONS),
   })
   .strict();
 export type HandoffPush = z.infer<typeof HandoffPush>;
@@ -121,12 +145,20 @@ const ATS_FORM: Record<SubmissionAts, string> = {
   smartrecruiters: "The company's job site",
   generic: "A form",
 };
-const CHALLENGE: Record<PushChallenge, string> = {
+// Where it stopped, in the feed's own words (feed.ts STOP_WORDS), so a push and its feed line read
+// the same.
+const STOP: Record<PushHandoffReason, string> = {
   captcha: "a CAPTCHA",
   login: "a sign-in",
   mfa: "a verification code",
   account: "an account sign-up",
+  unmapped_required: "a required question it can't answer",
+  form_changed: "a form Northstar can't fill in safely by itself",
+  no_confirmation: "no thank-you page after sending",
+  driver_error: "a browser error, so it may or may not have gone out",
+  outcome_unknown: "an earlier attempt that never finished",
 };
+const MAY_HAVE_GONE: ReadonlySet<string> = new Set(PUSH_MAY_HAVE_GONE);
 
 export type PushWords = { title: string; body: string; tag: string };
 
@@ -178,7 +210,11 @@ export function pushWords(payload: PushPayload): PushWords {
   }
   return {
     title: "Finish it yourself",
-    body: `${ATS_FORM[payload.ats]} stopped at ${CHALLENGE[payload.reason]}. Open Northstar to finish it.`,
+    body: `${ATS_FORM[payload.ats]} stopped at ${STOP[payload.reason]}. ${
+      MAY_HAVE_GONE.has(payload.reason)
+        ? "Open Northstar and check before you send it again."
+        : "Open Northstar to finish it."
+    }`,
     tag: `handoff:${payload.id}`,
   };
 }

@@ -1,7 +1,7 @@
 import type { CandidateId, ContactDetails } from "@northstar/domain";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
-import { bankAnswer } from "./answer-schema.js";
-import { type BankAnswerView, readBankAnswer } from "./answer-write.js";
+import type { BankAnswerView } from "./answer-write.js";
+import { readNewestBankAnswers } from "./by-hand-fill-write.js";
 import { readContact } from "./contact-write.js";
 import { readDraftedCoverLetterSha } from "./cover-letter-draft-write.js";
 import { readCoverLetter } from "./cover-letter-write.js";
@@ -90,16 +90,7 @@ export async function readPackageInputs(
     .orderBy(desc(fitScore.scoredAt), desc(fitScore.id))
     .limit(1);
 
-  const canonicalIds = await db
-    .selectDistinct({ canonicalId: bankAnswer.canonicalId })
-    .from(bankAnswer)
-    .where(eq(bankAnswer.candidateId, candidateId))
-    .orderBy(asc(bankAnswer.canonicalId));
-  const bank: BankAnswerView[] = [];
-  for (const { canonicalId } of canonicalIds) {
-    const answer = await readBankAnswer(db, candidateId, canonicalId);
-    if (answer) bank.push(answer);
-  }
+  const bank = await readNewestBankAnswers(db, candidateId);
 
   return {
     application: { id: app.id, status: app.status, jobId },

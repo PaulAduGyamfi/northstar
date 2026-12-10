@@ -10,6 +10,34 @@ import { REACH_FAILED } from "../src/plain-words";
 // a Copy button and a countdown. The code lives in this component's state only (never storage, a
 // cookie or the URL) and is cleared when the grant expires.
 export function PrefillCode({ handoffId }: { handoffId: string }) {
+  return <OneTimeCode id={handoffId} grantPath="/api/handoffs/prefill-grant" field="handoffId" />;
+}
+
+// The same code for a job Paul applies to himself (NS-402, ADR-0048): a by-hand grant for one
+// application, pasted into the extension on the job site's tab. Its own grant kind: the API never
+// takes it for a handoff's, nor a handoff's for it.
+export function ByHandCode({ applicationId }: { applicationId: string }) {
+  return (
+    <OneTimeCode
+      id={applicationId}
+      grantPath="/api/applications/by-hand-grant"
+      field="applicationId"
+      button="Fill the form with the extension"
+    />
+  );
+}
+
+function OneTimeCode({
+  id,
+  grantPath,
+  field,
+  button = "Pre-fill",
+}: {
+  id: string;
+  grantPath: string;
+  field: "handoffId" | "applicationId";
+  button?: string;
+}) {
   const [code, setCode] = useState<{ value: string; expiresAt: string } | null>(null);
   const [left, setLeft] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -23,22 +51,22 @@ export function PrefillCode({ handoffId }: { handoffId: string }) {
       setLeft(s);
       if (s === 0) {
         setCode(null);
-        setNote("That code expired. Press Pre-fill again for a new one.");
+        setNote(`That code expired. Press ${button} again for a new one.`);
       }
     };
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
-  }, [code]);
+  }, [code, button]);
 
   async function ask() {
     setBusy(true);
     setNote(null);
     try {
-      const res = await apiFetch("/api/handoffs/prefill-grant", {
+      const res = await apiFetch(grantPath, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ handoffId }),
+        body: JSON.stringify({ [field]: id }),
       });
       const body: unknown = await res.json().catch(() => null);
       if (!res.ok) {
@@ -48,7 +76,7 @@ export function PrefillCode({ handoffId }: { handoffId: string }) {
         return;
       }
       const parsed = GrantBody.safeParse(body);
-      const value = parsed.success ? prefillCode(handoffId, parsed.data.grant) : null;
+      const value = parsed.success ? prefillCode(id, parsed.data.grant) : null;
       if (!parsed.success || value === null) {
         setNote(grantMessage(res.status, null));
         return;
@@ -76,13 +104,13 @@ export function PrefillCode({ handoffId }: { handoffId: string }) {
     <span className="prefill">
       {code === null ? (
         <button type="button" className="secondary" disabled={busy} onClick={() => void ask()}>
-          Pre-fill
+          {button}
         </button>
       ) : (
         <>
           <input
             readOnly
-            aria-label="Pre-fill code"
+            aria-label="Fill code"
             value={code.value}
             onFocus={(e) => e.currentTarget.select()}
           />{" "}

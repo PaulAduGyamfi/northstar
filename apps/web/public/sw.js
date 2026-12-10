@@ -13,12 +13,20 @@ const ATS_FORM = {
   smartrecruiters: "The company's job site",
   generic: "A form",
 };
-const CHALLENGE = {
+// Where a handoff stopped (NS-383 slice 2): STOP in push-payload.ts.
+const STOP = {
   captcha: "a CAPTCHA",
   login: "a sign-in",
   mfa: "a verification code",
   account: "an account sign-up",
+  unmapped_required: "a required question it can't answer",
+  form_changed: "a form Northstar can't fill in safely by itself",
+  no_confirmation: "no thank-you page after sending",
+  driver_error: "a browser error, so it may or may not have gone out",
+  outcome_unknown: "an earlier attempt that never finished",
 };
+// The stops where the form may already have gone out: PUSH_MAY_HAVE_GONE in push-payload.ts.
+const MAY_HAVE_GONE = ["no_confirmation", "driver_error", "outcome_unknown"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // A request waiting in the Queue (NS-204): REQUEST_WORDS in push-payload.ts.
 const REQUEST = {
@@ -125,11 +133,14 @@ function words(data) {
     typeof data.ats === "string" &&
     Object.hasOwn(ATS_FORM, data.ats) &&
     typeof data.reason === "string" &&
-    Object.hasOwn(CHALLENGE, data.reason)
+    Object.hasOwn(STOP, data.reason)
   ) {
+    const next = MAY_HAVE_GONE.includes(data.reason)
+      ? "Open Northstar and check before you send it again."
+      : "Open Northstar to finish it.";
     return {
       title: "Finish it yourself",
-      body: `${ATS_FORM[data.ats]} stopped at ${CHALLENGE[data.reason]}. Open Northstar to finish it.`,
+      body: `${ATS_FORM[data.ats]} stopped at ${STOP[data.reason]}. ${next}`,
       tag: `handoff:${data.id}`,
     };
   }

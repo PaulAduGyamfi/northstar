@@ -173,6 +173,37 @@ describe("prepareGenericPackage", () => {
     ]);
   });
 
+  it("lists Paul's plain settings for later pages, leaving out work authorization (NS-162 slice 2)", async () => {
+    await storeProfile();
+    await setProfileSetting(db, {
+      candidateId,
+      field: "willing_to_relocate",
+      value: "yes",
+    });
+    await setProfileSetting(db, {
+      candidateId,
+      field: "notice_period",
+      value: "2 weeks",
+    });
+    const result = await prepare(reader({ kind: "form", page: PAGE }).read);
+    const [stored] = await db.select().from(genericPackageSchema.genericApplicationPackage);
+    expect([result.kind, stored?.package.laterPageValues]).toEqual([
+      "filed",
+      [
+        {
+          key: { source: "setting", field: "willing_to_relocate", qualifier: null },
+          value: "Yes",
+          maxUses: 1,
+        },
+        {
+          key: { source: "setting", field: "notice_period", qualifier: null },
+          value: "2 weeks",
+          maxUses: 1,
+        },
+      ],
+    ]);
+  });
+
   it("waits for Paul even under a rule that would approve anything, so no policy sends it (NS-316 slice 8c)", async () => {
     await storeProfile();
     const set = await setApprovalPolicies(db, {

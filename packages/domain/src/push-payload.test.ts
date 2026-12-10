@@ -7,8 +7,10 @@ import {
   MAX_FRESH_AGE_MINUTES,
   MAX_PUSH_PAYLOAD_BYTES,
   MAX_WAITING_MORE,
-  PUSH_CHALLENGES,
+  PUSH_HANDOFF_REASONS,
+  PUSH_MAY_HAVE_GONE,
   PUSH_REQUEST_KINDS,
+  type PushEnding,
   type PushPayload,
   pushActions,
   pushPath,
@@ -47,13 +49,19 @@ describe("encodePushPayload (NS-193, ADR-0032 item 4)", () => {
     expect(encodePushPayload({ ...handoff, v: 2 })).toBeNull();
   });
 
-  it("refuses a challenge that isn't one a handoff opens for", () => {
-    expect(encodePushPayload({ ...handoff, reason: "driver_error" })).toBeNull();
+  it("refuses a stop that opens no handoff, such as an application that wasn't waiting", () => {
+    expect(encodePushPayload({ ...handoff, reason: "status_conflict" })).toBeNull();
+  });
+
+  it("encodes a stop after the browser was reached as its code (NS-383 slice 2)", () => {
+    expect(encodePushPayload({ ...handoff, reason: "driver_error" })).toBe(
+      `{"v":1,"kind":"handoff","id":"${ID}","ats":"greenhouse","reason":"driver_error"}`,
+    );
   });
 
   it("keeps every possible handoff push under the size cap, with no ':' or '/' beyond the JSON", () => {
     for (const ats of SUBMISSION_ATS) {
-      for (const reason of PUSH_CHALLENGES) {
+      for (const reason of PUSH_HANDOFF_REASONS) {
         const json = encodePushPayload({ ...handoff, ats, reason });
         expect(json).not.toBeNull();
         expect(Buffer.byteLength(json ?? "", "utf8")).toBeLessThanOrEqual(MAX_PUSH_PAYLOAD_BYTES);
@@ -78,7 +86,7 @@ describe("pushWords (NS-193)", () => {
       tag: `handoff:${ID}`,
     });
     for (const ats of SUBMISSION_ATS) {
-      for (const reason of PUSH_CHALLENGES) {
+      for (const reason of PUSH_HANDOFF_REASONS) {
         const p: PushPayload = { ...handoff, ats, reason };
         const feed = feedLine({
           type: "handoff.opened",
@@ -89,9 +97,24 @@ describe("pushWords (NS-193)", () => {
         // "Finish it yourself: the company's job site stopped at a CAPTCHA" ↔ the push's body.
         const rest = feed.replace(/^Finish it yourself: /, "");
         const fromFeed = rest.charAt(0).toUpperCase() + rest.slice(1);
-        expect(pushWords(p).body).toBe(`${fromFeed}. Open Northstar to finish it.`);
+        const next = PUSH_MAY_HAVE_GONE.includes(reason as PushEnding)
+          ? "Open Northstar and check before you send it again."
+          : "Open Northstar to finish it.";
+        expect(pushWords(p).body).toBe(`${fromFeed}. ${next}`);
       }
     }
+  });
+
+  it("asks Paul to check before sending again when the form may have gone out (NS-383)", () => {
+    expect(pushWords({ ...handoff, reason: "no_confirmation" }).body).toBe(
+      "The company's job site stopped at no thank-you page after sending. Open Northstar and check before you send it again.",
+    );
+  });
+
+  it("asks Paul to finish a form Northstar couldn't fill in safely (NS-383)", () => {
+    expect(pushWords({ ...handoff, ats: "generic", reason: "form_changed" }).body).toBe(
+      "A form stopped at a form Northstar can't fill in safely by itself. Open Northstar to finish it.",
+    );
   });
 });
 

@@ -10,8 +10,8 @@ import type {
 } from "@northstar/db";
 import {
   CandidateId,
-  PUSH_CHALLENGES,
-  type PushChallenge,
+  PUSH_HANDOFF_REASONS,
+  type PushHandoffReason,
   type PushPayload,
 } from "@northstar/domain";
 import { PushHeldBack, PushRequestError, type PushResult } from "@northstar/gateways";
@@ -90,7 +90,7 @@ export type NotifyCounts = {
   idle: "off" | "switched_off" | "no_browsers" | null;
 };
 
-const CHALLENGES: ReadonlySet<string> = new Set(PUSH_CHALLENGES);
+const HANDOFF_REASONS: ReadonlySet<string> = new Set(PUSH_HANDOFF_REASONS);
 // A claim's key names what it was for (PUSH_ITEM_KEY_PATTERN in packages/db): the dead letter's
 // subject is that entity, `apply_handoff:<id>`, `job:<id>` or `approval:<id>`.
 const STALE_SUBJECT: ReadonlyArray<readonly [RegExp, string]> = [
@@ -219,8 +219,9 @@ export async function notifyPass(
 
   // Handoffs first: they hold an application until Paul acts.
   for (const handoff of await ports.toNotify(candidateId)) {
-    // Only the challenges a handoff opens for have words; anything else is never pushed.
-    if (!CHALLENGES.has(handoff.reason)) continue;
+    // Only the reasons a handoff opens for have words (NS-383 slice 2: the challenges and every
+    // other stop for Paul); anything else is never pushed.
+    if (!HANDOFF_REASONS.has(handoff.reason)) continue;
     // Asked again before each claim: a switch Paul flips mid-pass stops the claiming at once.
     if (!(await ports.isOn(candidateId))) return { ...counts, idle: "switched_off" };
     const claim = await ports.claim(candidateId, handoff.handoffId);
@@ -232,7 +233,7 @@ export async function notifyPass(
         kind: "handoff",
         id: handoff.handoffId,
         ats: handoff.ats,
-        reason: handoff.reason as PushChallenge,
+        reason: handoff.reason as PushHandoffReason,
       },
       record: recordOne(ports, candidateId, claim.notificationId, {
         handoffId: handoff.handoffId,
