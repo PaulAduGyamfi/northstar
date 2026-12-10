@@ -239,6 +239,23 @@ describe("tickableLaterValues (NS-162 slice 3)", () => {
     expect(tickableLaterValues([SPONSOR, ...ctx.settings], [used], [already])).toEqual([]);
   });
 
+  it("offers a keyed value a later page's own reading fills exactly once ticked", () => {
+    const ticked = tickableLaterValues([GO_YEARS], [], []);
+    const later = page(
+      field({ locator: "go", label: "How many years of experience do you have with Go?" }),
+    );
+    const mapped = mapLaterPage(
+      later,
+      ticked.map((t) => t.value),
+      NONE,
+      { ...ctx, settings: [GO_YEARS] },
+    );
+    expect([mapped.fields.map((f) => [f.locator, f.value]), mapped.missing]).toEqual([
+      [["go", "5"]],
+      [],
+    ]);
+  });
+
   it("offers a value a later page's own reading fills exactly once ticked", () => {
     const [ticked] = tickableLaterValues([SPONSOR], [], []);
     const later = page(

@@ -1240,7 +1240,7 @@ describe("tickGenericLaterValues (NS-162 slice 3, ADR-0034 item 6)", () => {
     expect([
       ticked.value.previousRequestId,
       pending.map((p) => p.requestId),
-      (row?.package as GenericApplicationPackage).laterPageValues.map((v) => v.key),
+      (row?.package as GenericApplicationPackage | undefined)?.laterPageValues.map((v) => v.key),
     ]).toEqual([
       requestId,
       [ticked.value.requestId],
@@ -1296,6 +1296,47 @@ describe("tickGenericLaterValues (NS-162 slice 3, ADR-0034 item 6)", () => {
       { ok: false, error: { kind: "InvalidRequest", fields: ["values.0", "values.1"] } },
       { ok: false, error: { kind: "InvalidRequest", fields: ["values.1"] } },
     ]);
+  });
+
+  it("refuses a key ticked twice in one call, and one the edited request already lists", async () => {
+    const requestId = await filed();
+    const twice = await tickGenericLaterValues(db, {
+      candidateId,
+      requestId,
+      values: [SPONSORSHIP, SPONSORSHIP],
+    });
+    const first = await tickGenericLaterValues(db, {
+      candidateId,
+      requestId,
+      values: [SPONSORSHIP],
+    });
+    if (!first.ok) throw new Error(first.error.kind);
+    const again = await tickGenericLaterValues(db, {
+      candidateId,
+      requestId: first.value.requestId,
+      values: [SPONSORSHIP],
+    });
+    expect([twice, again]).toEqual([
+      { ok: false, error: { kind: "InvalidRequest", fields: ["values.1"] } },
+      { ok: false, error: { kind: "InvalidRequest", fields: ["values.0"] } },
+    ]);
+  });
+
+  it("refuses a banked answer until the slice that shows it to Paul first", async () => {
+    const requestId = await filed();
+    await bankAnswer("I want to build at {company}.");
+    const result = await tickGenericLaterValues(db, {
+      candidateId,
+      requestId,
+      values: [
+        {
+          key: { source: "answer", code: "why-this-company" },
+          value: "I want to build at Example Corp.",
+          maxUses: 1,
+        },
+      ],
+    });
+    expect(result).toEqual({ ok: false, error: { kind: "InvalidRequest", fields: ["values.0"] } });
   });
 
   it("refuses a ticked value Paul's stored setting doesn't give, by its place", async () => {

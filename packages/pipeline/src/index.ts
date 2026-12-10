@@ -64,10 +64,10 @@ export { genericApplyUrl } from "./generic-source.js";
 export {
   type LaterPageMap,
   laterPageValuesFor,
-  type TickableValue,
-  tickableLaterValues,
   mapLaterPage,
   mapStoredLaterPage,
+  type TickableValue,
+  tickableLaterValues,
 } from "./later-page.js";
 // The caller that assembles and files a package (NS-227).
 export {

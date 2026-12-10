@@ -40,8 +40,14 @@ export async function tickGenericLaterValues(
   const refused: string[] = [];
   input.values.forEach((raw, i) => {
     const parsed = LaterPageValue.safeParse(raw);
-    // Only a value that needs a tick comes this way, once: a plain one is the producer's to list.
-    if (!parsed.success || !laterValueNeedsTick(parsed.data.key) || parsed.data.maxUses !== 1) {
+    // Only a setting that needs a tick comes this way, once: a plain one is the producer's to list,
+    // and a banked answer waits for the slice that shows it to Paul first.
+    if (
+      !parsed.success ||
+      parsed.data.key.source !== "setting" ||
+      !laterValueNeedsTick(parsed.data.key) ||
+      parsed.data.maxUses !== 1
+    ) {
       refused.push(`values.${i}`);
     } else values.push(parsed.data);
   });
