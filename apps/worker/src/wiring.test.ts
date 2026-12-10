@@ -5,6 +5,7 @@ import {
   decideInterview,
   listOpenDeadLetters,
   listPendingApprovals,
+  readFeatureSettings,
   readLoopPasses,
   recordInterviewDetection,
   registerTenant,
@@ -21,7 +22,7 @@ import {
   GoogleReadToken,
 } from "@northstar/gateways";
 import type { draftableForApplication } from "@northstar/pipeline";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnswerDraftStepPorts } from "./activities/answers.js";
 import type { CoverLetterStepPorts } from "./activities/cover-letter.js";
 import { LOOP_ACTIVITIES } from "./activities/loop-pass.js";
@@ -247,13 +248,18 @@ describe("the cover-letter step's switch (NS-390)", () => {
   };
   const APP = "22222222-2222-4222-8222-222222222222";
   const CANDIDATE = CandidateId.parse("11111111-1111-4111-8111-111111111111");
-  // A real database, since the step reads Paul's stored `cover_letters` each time (NS-390).
+  // A real database, since the step reads Paul's stored `cover_letters` each time (NS-390). One
+  // for the group: a fresh PGlite per test left its first queries' start-up inside the test body,
+  // past the 5 s limit on a busy CI runner. Each test that stores a setting seeds its own candidate,
+  // so the tests stay apart.
   let letterDb: Db;
   let closeLetterDb: () => Promise<void>;
-  beforeEach(async () => {
+  beforeAll(async () => {
     ({ db: letterDb, close: closeLetterDb } = await createTestDb());
+    // Warm it here, under the hook's own limit, so no test body pays for the first query.
+    await readFeatureSettings(letterDb, CANDIDATE);
   });
-  afterEach(() => closeLetterDb());
+  afterAll(() => closeLetterDb());
   // A step that counts its runs: what a real one would spend a model call on.
   const counting = (outcome: "drafted" | "throws") => {
     let runs = 0;
