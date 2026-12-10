@@ -3299,6 +3299,13 @@ Exists now:
   approval, the submit answering 503 or never answering, and a worker dying mid-submit (the live
   claim, then the stale sweep's `outcome_unknown` handoff); the stub never receives an application
   twice. Like the beta test it fails rather than skips in CI without a browser.
+  Since NS-374's item 8 slice (#794) also `src/greenhouse-current-board.test.ts`: the same loop in
+  the real Chromium against a stub of Greenhouse's current board. The stub has fields with ids
+  only, a react-select dropdown whose list renders after typing, its stand-in input, and a
+  `method="get"` form that the page's own script sends (`ats-pages.ts`, `board: "current"`). The
+  application is sent once and recorded as submitted. When the script doesn't send, nothing goes
+  out and the run ends as a `no_confirmation` handoff. The confirmation page stays hand-written
+  until Paul records a real one.
   Since NS-294 also the board poll: `boardPollWorkflow` (`src/workflows/board-poll.ts`, on
   `pipeline`, a pass a minute like `jobs run`, continuing as new after 100 passes) runs
   `pollBoards` (`src/activities/board-poll.ts`, ports bound by `boardPollPorts` in `wiring.ts`):

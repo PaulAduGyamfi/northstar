@@ -194,6 +194,10 @@ Since NS-372 `src/loop-faults.test.ts` and `src/loop-faults-browser.test.ts` (re
 pages in `src/test/ats-pages.ts`) inject one fault at a time into the same loop (its harness in
 `src/test/loop-harness.ts`): each fault must end visibly, send nothing twice and recover. Like
 the beta test, never loosen it to get green; a bug it finds gets its own issue.
+Since NS-374 (#794 item 8) `src/greenhouse-current-board.test.ts` drives the same loop against
+Greenhouse's current board shape (`board: "current"`: fields with ids only, a react-select
+dropdown, a get form its own script sends). Keep that stub on the 2026-12-02 recording's
+structure. Change it only with a new recording, never to make the driver pass.
 Other domains' workflows arrive with their tickets.
 
 Rules:
