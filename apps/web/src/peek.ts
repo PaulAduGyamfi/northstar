@@ -1,5 +1,6 @@
 import { chipOf } from "./applications";
 import { safeHref } from "./handoffs";
+import { jobPage } from "./jobs";
 import { type ApplicationView, BAND_WORDS, type FitBand } from "./pipeline";
 import { needsLinks } from "./progress";
 
@@ -34,7 +35,7 @@ export function peekActions(app: ApplicationView, postingUrl: string | null): Pe
   if (app.jobId !== undefined) {
     actions.push({
       kind: "page",
-      href: `/jobs/${encodeURIComponent(app.jobId)}`,
+      href: jobPage(app.jobId),
       label: "See the job",
     });
   }

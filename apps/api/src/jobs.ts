@@ -261,6 +261,10 @@ const Detail = z.object({
   url: z.string().nullable(),
   // The job's one application and its status code (the page words it), or null.
   application: z.object({ id: z.string().min(1), status: z.string() }).nullable(),
+  // As on Jobs: an open application at the same company (NS-354), and why the queue leaves out
+  // this strong match (NS-374 finding 6), so "Prepare an application" here is an informed choice.
+  appliedAtCompany: z.boolean(),
+  notQueued: z.enum(["cant_prepare", "too_old"]).nullable(),
 });
 
 export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
@@ -491,6 +495,30 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       }
       const age = ageHours(job.postedAt, job.firstSeenAt, ports.now());
       const status = String(job.application?.status ?? "");
+      // The same reads GET /jobs uses; a failed one leaves the line off, never a wrong one.
+      let appliedAtCompany = false;
+      try {
+        appliedAtCompany = (await ports.appliedCompanies?.())?.has(id) ?? false;
+      } catch {
+        appliedAtCompany = false;
+      }
+      let notQueued: "cant_prepare" | "too_old" | null = null;
+      if (
+        job.status === "ready" &&
+        !job.closed &&
+        job.fit?.band === "queue" &&
+        job.application === null &&
+        !appliedAtCompany
+      ) {
+        if (age > MAX_QUEUE_AGE_DAYS * 24) notQueued = "too_old";
+        else {
+          try {
+            if ((await ports.cantPrepare?.([id]))?.has(id)) notQueued = "cant_prepare";
+          } catch {
+            notQueued = null;
+          }
+        }
+      }
       return {
         ok: true,
         body: {
@@ -517,6 +545,8 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
             job.application === null
               ? null
               : { id: job.application.id, status: /^[a-z_]{1,40}$/.test(status) ? status : "" },
+          appliedAtCompany,
+          notQueued,
         },
       };
     },

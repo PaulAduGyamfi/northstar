@@ -7,7 +7,7 @@ import {
   payWords,
   STATE_WORDS,
 } from "./job-page";
-import { jobRow } from "./jobs";
+import { APPLIED_AT_COMPANY, jobRow, TOO_OLD } from "./jobs";
 import { peekActions } from "./peek";
 
 // One job's own page (the job queue, slice 1). Invented companies and ids only.
@@ -77,6 +77,16 @@ describe("jobPageView", () => {
   it("says a closed posting and drops a link that isn't https", () => {
     const v = jobPageView(detail({ state: "closed", url: "javascript:alert(1)" }));
     expect([v.state, v.link]).toEqual([STATE_WORDS.closed, null]);
+  });
+});
+
+describe("why Northstar won't prepare it by itself", () => {
+  it("says Paul already applied to the company, as Jobs does", () => {
+    expect(jobPageView(detail({ appliedAtCompany: true })).sameCompany).toBe(APPLIED_AT_COMPANY);
+  });
+
+  it("says a strong match is too old for the queue, as Jobs does", () => {
+    expect(jobPageView(detail({ notQueued: "too_old" })).notQueued).toBe(TOO_OLD);
   });
 });
 

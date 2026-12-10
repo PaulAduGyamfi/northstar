@@ -1,5 +1,13 @@
 import { z } from "zod";
-import { fitWords, postedWords, safeLink, whyLines } from "./jobs";
+import {
+  fitWords,
+  jobPage,
+  notQueuedLine,
+  postedWords,
+  safeLink,
+  sameCompanyLine,
+  whyLines,
+} from "./jobs";
 import { STATUS_WORDS } from "./pipeline";
 
 // One job's own page (the job queue, slice 1; Paul: "inspect those jobs, like job description, see
@@ -46,11 +54,13 @@ export const JobDetailBody = z.object({
     .nullable(),
   url: z.string().nullable(),
   application: z.object({ id: z.string(), status: z.string() }).nullable(),
+  // As on Jobs (NS-354, NS-374 finding 6). Optional: an API served before them sends neither.
+  appliedAtCompany: z.boolean().optional(),
+  notQueued: z.enum(["cant_prepare", "too_old"]).nullable().optional(),
 });
 export type JobDetailView = z.infer<typeof JobDetailBody>;
 
-// A job's own page, from its id: the one place every list links to.
-export const jobPage = (id: string): string => `/jobs/${encodeURIComponent(id)}`;
+export { jobPage };
 
 const PERIOD_WORDS = { year: "a year", month: "a month", hour: "an hour" } as const;
 // The currencies written with their sign; any other code is written after the amount.
@@ -104,6 +114,9 @@ export type JobPageView = {
   application: { words: string; href: string } | null;
   // The job's id for "Prepare an application", only when it can still get one.
   queueId: string | null;
+  // Why Northstar won't prepare it by itself, said beside that button (as on Jobs).
+  sameCompany: string | null;
+  notQueued: string | null;
 };
 
 const isStatus = (s: string): s is keyof typeof STATUS_WORDS => Object.hasOwn(STATUS_WORDS, s);
@@ -134,5 +147,7 @@ export function jobPageView(j: JobDetailView): JobPageView {
             href: `/pipeline/${encodeURIComponent(j.application.id)}`,
           },
     queueId: j.application === null && j.state === "ready" ? j.id : null,
+    sameCompany: j.state === "ready" ? sameCompanyLine(j) : null,
+    notQueued: j.state === "ready" ? notQueuedLine(j) : null,
   };
 }

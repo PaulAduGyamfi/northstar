@@ -293,7 +293,6 @@ describe("fit scores", () => {
       remote: "remote",
       salary: { min: 150_000, max: 180_000, currency: "USD", period: "year" },
       description: "Build things.",
-      requirements: ["TypeScript"],
       closed: false,
       fit: { score: 64, band: "suggest", reason: "ok", stretch: false },
       application: { id: app?.id, status: "queued" },

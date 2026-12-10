@@ -25,7 +25,6 @@ export type JobDetail = {
     period: "year" | "month" | "hour" | null;
   };
   description: string | null;
-  requirements: string[];
   url: string;
   postedAt: Date | null;
   firstSeenAt: Date;
@@ -61,7 +60,6 @@ export async function readJobDetail(
         salaryCurrency: job.salaryCurrency,
         salaryPeriod: job.salaryPeriod,
         description: job.description,
-        requirements: job.requirements,
         url: job.url,
         postedAt: job.postedAt,
         firstSeenAt: job.firstSeenAt,
@@ -100,7 +98,6 @@ export async function readJobDetail(
         period: row.salaryPeriod as JobDetail["salary"]["period"],
       },
       description: row.description,
-      requirements: row.requirements,
       url: row.url,
       postedAt: row.postedAt,
       firstSeenAt: row.firstSeenAt,

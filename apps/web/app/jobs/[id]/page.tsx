@@ -75,6 +75,8 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             ) : job.queueId !== null ? (
               <QueueButton jobId={job.queueId} label={job.title} />
             ) : null}
+            {job.sameCompany === null ? null : <p className="muted">{job.sameCompany}</p>}
+            {job.notQueued === null ? null : <p className="muted">{job.notQueued}</p>}
             {job.link === null ? null : (
               <p>
                 <a href={job.link} target="_blank" rel="noopener noreferrer">
