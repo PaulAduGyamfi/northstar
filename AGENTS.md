@@ -3558,6 +3558,12 @@ Exists now:
   the general filler's own context (`src/test/career-pages.ts`); only its DNS answer is a
   stand-in. It is sent once and ends as the `no_confirmation` handoff. A form that asks a new
   question after approval is `form_changed`, with nothing sent.
+  Since its part 2 also `src/feeds-scoring-e2e.test.ts`: the worker's board poll pass on PGlite
+  over an HN "Who is hiring?" watch and an RSS feed (a fake web shaped like HN's Algolia API and a
+  feed). A comment on HN's first-line convention and a "Role at Company" item become ready jobs,
+  each scored in the queue band with one fresh-job alert. A comment off the convention and an
+  item naming no company stay unscored drafts. A reply and a prohibited site's link are never
+  saved, and a second pass reads and scores nothing.
   Since NS-294 also the board poll: `boardPollWorkflow` (`src/workflows/board-poll.ts`, on
   `pipeline`, a pass a minute like `jobs run`, continuing as new after 100 passes) runs
   `pollBoards` (`src/activities/board-poll.ts`, ports bound by `boardPollPorts` in `wiring.ts`):
