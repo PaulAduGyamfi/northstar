@@ -8,7 +8,15 @@ import {
 } from "@opentelemetry/sdk-trace-base";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { PREFS } from "./fit/test/sample.js";
-import { FOUND_POLLS_PER_PASS, nextState, type PollDeps, pollDue, TIER_MINUTES } from "./poll.js";
+import {
+  FOUND_POLLS_PER_PASS,
+  GONE_PROBE_MINUTES,
+  nextState,
+  type PollDeps,
+  pollDue,
+  QUARANTINE_PROBE_MINUTES,
+  TIER_MINUTES,
+} from "./poll.js";
 import { fakeWeb, type Page } from "./test/fake-web.js";
 
 // Synthetic boards and postings only (invented companies and ids).
@@ -80,7 +88,7 @@ function world(pages: Record<string, Page>, watches: Watch[]) {
     ...web.deps,
     guard: g.guard,
     store: {
-      due: async (now) => watches.filter((w) => w.status !== "quarantined" && w.nextPollAt <= now),
+      due: async (now) => watches.filter((w) => w.nextPollAt <= now),
       candidates: async () => structuredClone(jobs),
       save: async ({ fields, source, mergeInto }): Promise<SaveResult> => {
         const existing = jobs.find((j) => j.jobId === mergeInto);
@@ -514,12 +522,42 @@ describe("pollDue for an RSS, Atom or JSON Feed (NS-282 slice 2)", () => {
 });
 
 describe("nextState", () => {
-  it("doubles the interval per consecutive failure, capped at 6 hours", () => {
-    const minutes = [0, 1, 2, 3, 4, 5].map((failures) => {
+  it("doubles the interval per consecutive failure, capped at 6 hours, until it is quarantined", () => {
+    const minutes = [0, 1, 2, 3].map((failures) => {
       const next = nextState(watch({ tier: 3, consecutiveFailures: failures }), false, T0);
       return (next.nextPollAt.getTime() - T0.getTime()) / 60_000;
     });
-    expect(minutes).toEqual([120, 240, 360, 360, 360, 360]);
+    expect(minutes).toEqual([120, 240, 360, 360]);
+  });
+
+  it("probes a board a day after it is quarantined, and a week after when it was gone (NS-374 item 33)", () => {
+    const wait = (next: NextState) => (next.nextPollAt.getTime() - T0.getTime()) / 60_000;
+    expect([
+      wait(nextState(watch({ consecutiveFailures: 4 }), false, T0)),
+      wait(nextState(watch({ consecutiveFailures: 1 }), false, T0, false, true)),
+    ]).toEqual([QUARANTINE_PROBE_MINUTES, GONE_PROBE_MINUTES]);
+  });
+
+  it("keeps a quarantined board quarantined when its probe fails, and waits as long again", () => {
+    const q = watch({ status: "quarantined", consecutiveFailures: 5 });
+    expect([
+      nextState(q, false, T0),
+      nextState({ ...q, consecutiveFailures: 2 }, false, T0, false, true).nextPollAt,
+    ]).toEqual([
+      {
+        nextPollAt: at(QUARANTINE_PROBE_MINUTES),
+        status: "quarantined",
+        consecutiveFailures: 6,
+        consecutiveEmpty: 0,
+      },
+      at(GONE_PROBE_MINUTES),
+    ]);
+  });
+
+  it("puts a quarantined board back to ok when its probe works", () => {
+    expect(
+      nextState(watch({ tier: 2, status: "quarantined", consecutiveFailures: 6 }), true, T0),
+    ).toEqual({ nextPollAt: at(20), status: "ok", consecutiveFailures: 0, consecutiveEmpty: 0 });
   });
 
   it("quarantines a board gone for good on its second failure in a row, not its first (NS-357)", () => {
@@ -770,6 +808,21 @@ describe("pollDue for boards Northstar found (NS-330)", () => {
     const w = world({ [GH]: { body: { jobs: [ghJob(2, "Account Executive")] } } }, [watch({})]);
     await pollDue(w.deps, T0);
     expect(w.jobs.map((j) => j.title)).toEqual(["Account Executive"]);
+  });
+
+  it("probes a quarantined board once it is due and puts it back when it answers (NS-374 item 33)", async () => {
+    const q = watch({ status: "quarantined", consecutiveFailures: 5 });
+    const w = world({ [GH]: { body: { jobs: [ghJob(2, "Backend Engineer")] } } }, [q]);
+    const summary = await pollDue(w.deps, T0);
+    expect([summary.added, w.recorded.map((r) => r.next.status)]).toEqual([1, ["ok"]]);
+  });
+
+  it("never probes a quarantined board while its ATS is switched off", async () => {
+    const q = watch({ status: "quarantined", consecutiveFailures: 5 });
+    const w = world({ [GH]: { body: { jobs: [] } } }, [q]);
+    w.g.off.add("source:greenhouse");
+    await pollDue(w.deps, T0);
+    expect([w.asked, w.recorded]).toEqual([[], []]);
   });
 
   it("never counts a found board that is gone against the breaker Paul's boards share", async () => {

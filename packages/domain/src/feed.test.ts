@@ -247,10 +247,14 @@ describe("feedLine: sourcing and scoring", () => {
       "You started watching a company's job list",
     ]);
     expect(feedLine(ev("source.quarantined", { ats: "workable", failures: 5 }))).toBe(
-      "Stopped checking a company's job list after 5 tries that didn't work",
+      "Now checking a company's job list only once a day or less after 5 tries that didn't work",
     );
     expect(feedLine(ev("source.retried", { ats: "lever" }, { actor: "user" }))).toBe(
       "You started checking a company's job list again",
+    );
+    // A quarantined board's own probe worked (NS-374 item 33).
+    expect(feedLine(ev("source.retried", { ats: "lever" }, { actor: "system" }))).toBe(
+      "Northstar started checking a company's job list again",
     );
     expect(feedLine(ev("source.unwatched", { ats: "lever" }, { actor: "user" }))).toBe(
       "You stopped watching a company's job list",

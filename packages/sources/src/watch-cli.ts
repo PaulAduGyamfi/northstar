@@ -92,7 +92,7 @@ async function list(io: Io): Promise<number> {
     const read = w.lastSuccessAt ? `last read ${since(w.lastSuccessAt, now)}` : "not read yet";
     const status =
       w.status === "quarantined"
-        ? `quarantined after ${w.consecutiveFailures} failures (${w.lastError ?? "unknown"}): jobs watch retry ${w.id}`
+        ? `quarantined after ${w.consecutiveFailures} failures (${w.lastError ?? "unknown"}), probed daily: jobs watch retry ${w.id}`
         : w.status === "backing_off"
           ? `backing off after ${w.consecutiveFailures} failures (${w.lastError ?? "unknown"})`
           : "ok";

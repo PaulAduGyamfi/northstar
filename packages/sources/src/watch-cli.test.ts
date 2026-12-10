@@ -168,7 +168,7 @@ describe("jobs watch", () => {
     });
     await main(d);
     expect(printed[0]).toContain(
-      "quarantined after 5 failures (BoardUnavailable): jobs watch retry w1",
+      "quarantined after 5 failures (BoardUnavailable), probed daily: jobs watch retry w1",
     );
   });
 

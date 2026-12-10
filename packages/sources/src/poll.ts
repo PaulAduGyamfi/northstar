@@ -23,8 +23,13 @@ import { type DiscoverBoards, type IngestDeps, storeExtraction } from "./ingest.
 export const TIER_MINUTES: Record<1 | 2 | 3, number> = { 1: 10, 2: 20, 3: 60 };
 // Backoff (RES-002): a failing board's interval doubles per failure, up to 6 hours.
 export const MAX_BACKOFF_MINUTES = 6 * 60;
-// Quarantine (RES-003): skipped until Paul runs `jobs watch retry`.
+// Quarantine (RES-003): read only now and then, until a probe works or Paul retries it.
 export const QUARANTINE_AFTER = 5;
+// A quarantined board is probed on its own this long after its last try (NS-374 item 33), still
+// under its switch and breaker, so a board down for an afternoon comes back without Paul.
+export const QUARANTINE_PROBE_MINUTES = 24 * 60;
+// A board whose last answer was gone (a 404 or 410) waits a week: about 50 reads a year at most.
+export const GONE_PROBE_MINUTES = 7 * 24 * 60;
 // A board gone for good (NS-357, `boardGone`) is quarantined once it fails this many times in a
 // row, the last one gone.
 export const GONE_QUARANTINE_AFTER = 2;
@@ -219,15 +224,22 @@ export function nextState(
     };
   }
   const failures = watch.consecutiveFailures + 1;
-  const wait = Math.min(base * 2 ** failures, MAX_BACKOFF_MINUTES);
+  // A gone answer quarantines on the second failure in a row, so one stray 404 (a deploy, a CDN
+  // blip) still heals by itself after one backoff, as posting liveness wants two answers. A board
+  // already quarantined stays so until a probe works.
+  const quarantined =
+    watch.status === "quarantined" ||
+    (gone && failures >= GONE_QUARANTINE_AFTER) ||
+    failures >= QUARANTINE_AFTER;
+  // Quarantined, the next try is a slow probe, never the backoff's few hours.
+  const wait = quarantined
+    ? gone
+      ? GONE_PROBE_MINUTES
+      : QUARANTINE_PROBE_MINUTES
+    : Math.min(base * 2 ** failures, MAX_BACKOFF_MINUTES);
   return {
     nextPollAt: addMinutes(now, wait),
-    // A gone answer quarantines on the second failure in a row, so one stray 404 (a deploy, a CDN
-    // blip) still heals by itself after one backoff, as posting liveness wants two answers.
-    status:
-      (gone && failures >= GONE_QUARANTINE_AFTER) || failures >= QUARANTINE_AFTER
-        ? "quarantined"
-        : "backing_off",
+    status: quarantined ? "quarantined" : "backing_off",
     consecutiveFailures: failures,
     consecutiveEmpty: 0,
   };

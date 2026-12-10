@@ -125,7 +125,7 @@ describe("systemHealth: board watches", () => {
         kind: "board",
         health: "degraded",
         reason:
-          "Stopped checking this company's job board after 5 tries that didn't work. Open Companies to watch to try again",
+          "Checking this company's job board only once a day after 5 tries that didn't work. Open Companies to watch to check it now",
         retryAt: null,
       },
     ]);

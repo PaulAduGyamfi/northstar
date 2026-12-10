@@ -63,7 +63,7 @@ describe("statusView", () => {
     });
   });
 
-  it("tells a job board Northstar stopped checking from one it still retries, and never shows the reason", () => {
+  it("tells a job board Northstar checks once a day from one it still retries, and never shows the reason", () => {
     const [stopped, retrying] = statusView(
       {
         overall: "degraded",
@@ -72,7 +72,7 @@ describe("statusView", () => {
             "board:greenhouse:4",
             "board",
             "degraded",
-            "Stopped checking this company's job board after 5 tries that didn't work. Open Companies to watch to try again",
+            "Checking this company's job board only once a day after 5 tries that didn't work. Open Companies to watch to check it now",
           ),
           part(
             "board:lever:7",
@@ -88,9 +88,9 @@ describe("statusView", () => {
       {
         key: "board:board:greenhouse:4",
         health: "degraded",
-        label: "Stopped",
+        label: "Checked once a day",
         meaning:
-          "Northstar stopped checking a job board on Greenhouse because its checks didn't work. Choose Try again for it on Companies to watch.",
+          "Northstar checks a job board on Greenhouse only once a day because its checks didn't work. Choose Try again for it on Companies to watch to check it now.",
         detail: null,
         link: { href: "/settings/companies", text: "Go to Companies to watch" },
       },

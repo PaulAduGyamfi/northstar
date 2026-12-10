@@ -108,7 +108,7 @@ function fromWatch(w: HealthInput["watches"][number]): SubsystemHealth {
     return {
       ...base,
       health: "degraded",
-      reason: `Stopped checking this company's job board after ${tries}. Open Companies to watch to try again`,
+      reason: `Checking this company's job board only once a day after ${tries}. Open Companies to watch to check it now`,
     };
   }
   if (w.status === "backing_off") {

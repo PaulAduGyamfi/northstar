@@ -41,11 +41,12 @@ export type StatusView = {
 };
 
 // A part's status in a word or two, which never contradicts its meaning (NS-312): only a switch
-// Paul paused, a board Northstar gave up on and a background process that isn't running are
-// stopped. Anything else is still being retried, so it reads as such, however bad it is.
+// Paul paused and a background process that isn't running are stopped. A board whose checks kept
+// failing is still checked once a day (NS-374 item 33). Anything else is still being retried, so
+// it reads as such, however bad it is.
 export function labelOf(p: PartState): string {
   if (p.kind === "switch") return "Paused";
-  if (isStoppedBoard(p)) return "Stopped";
+  if (isSlowBoard(p)) return "Checked once a day";
   if (p.kind === "worker") return "Not running";
   // A sign-in Google stopped honouring (NS-360): only Paul connecting again fixes it.
   if (p.kind === "connection") return "Needs reconnecting";
@@ -56,10 +57,11 @@ export function labelOf(p: PartState): string {
 }
 
 // A board's state comes only as the server's reason (packages/domain health.ts `fromWatch`:
-// "Stopped checking …" or "Checking … less often …"). Matching its first words is brittle; a
-// reason it doesn't recognise reads as still retrying, which the Companies page then corrects.
-const isStoppedBoard = (p: PartState) =>
-  p.kind === "board" && p.reason.startsWith("Stopped checking");
+// "Checking … only once a day …" or "Checking … less often …"). Matching its first words is
+// brittle; a reason it doesn't recognise reads as still retrying, which the Companies page then
+// corrects.
+const isSlowBoard = (p: PartState) =>
+  p.kind === "board" && p.reason.startsWith("Checking this company's job board only once a day");
 
 const COMPANIES = { href: "/settings/companies", text: "Go to Companies to watch" };
 const RECONNECT = { href: "/settings/google", text: "Go to Gmail and Calendar" };
@@ -116,8 +118,8 @@ export function meaningOf(part: PartState): string {
   }
   if (part.kind === "board") {
     // Wording as on the Companies page (src/company-watch.ts), where Try again lives.
-    return isStoppedBoard(part)
-      ? `Northstar stopped checking ${lower(name)} because its checks didn't work. Choose Try again for it on Companies to watch.`
+    return isSlowBoard(part)
+      ? `Northstar checks ${lower(name)} only once a day because its checks didn't work. Choose Try again for it on Companies to watch to check it now.`
       : `${name}: the last checks didn't work. Northstar keeps trying, less often for now.`;
   }
   return part.health === "down"
@@ -133,7 +135,7 @@ const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 
 // Where Paul can act on a part, when that is another page.
 function linkOf(s: PartState): { href: string; text: string } | null {
-  if (isStoppedBoard(s)) return COMPANIES;
+  if (isSlowBoard(s)) return COMPANIES;
   const scoring = scoringOf(s.subsystem);
   if (scoring) return scoring.link;
   if (s.kind === "connection") return RECONNECT;

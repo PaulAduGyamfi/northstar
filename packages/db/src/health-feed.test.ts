@@ -104,7 +104,7 @@ describe("readSystemHealth", () => {
       [
         `board:greenhouse:${watchId}`,
         "degraded",
-        "Stopped checking this company's job board after 5 tries that didn't work. Open Companies to watch to try again",
+        "Checking this company's job board only once a day after 5 tries that didn't work. Open Companies to watch to check it now",
       ],
       ["gmail", "healthy", "Working"],
     ]);
@@ -150,7 +150,7 @@ describe("readFeed", () => {
     expect([first, second].map((page) => page.map((f) => f.line))).toEqual([
       ["You switched off sending messages to people", "You switched off sending applications"],
       [
-        "Stopped checking a company's job list after 5 tries that didn't work",
+        "Now checking a company's job list only once a day or less after 5 tries that didn't work",
         "Couldn't check a company's job list",
         "You started watching a company's job list (checked every 10 minutes)",
       ],
