@@ -273,7 +273,7 @@ const TEMPLATES: Record<string, Template> = {
   "source.quarantined": (p) => {
     const n = count(p, "failures");
     const after = n === undefined ? "" : ` after ${plural(n, "try", "tries")} that didn't work`;
-    return `Stopped checking ${board(p)}${after}`;
+    return `Now checking ${board(p)} only once a day or less${after}`;
   },
   "source.retried": (p, e) => `${who(e.actor)} started checking ${board(p)} again`,
   "source.unwatched": (p, e) => `${who(e.actor)} stopped watching ${board(p)}`,

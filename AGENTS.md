@@ -478,8 +478,13 @@ Exists now:
   pass retries. A suggestion step that throws for one job is counted and printed, not retried: a
   job embedded later still finds it, but its pairs with earlier jobs wait until its text changes. `jobs dupes` (`dupes-cli.ts`, `listDuplicateSuggestions`) lists the newest 50
   pairs with both jobs' titles, companies and ids. The API's capture scoring doesn't embed; since NS-355 the worker's board poll does, after its scoring pass. The
-  threshold's measurement and dismissing a suggestion need Paul's recordings (slice 4); until then
-  `JOB_EMBEDDINGS` stays off. An embedding never merges a job.
+  threshold's measurement needs Paul's recordings (slice 4). Since NS-284 item 3 Paul can say a
+  pair isn't the same job: append-only `job_duplicate_dismissal` (`dismissDuplicateSuggestion`,
+  one per suggestion, an insert trigger keeping it the candidate's own; `job.duplicate_dismissed`
+  by `user`, ids only), left out of `listDuplicateSuggestions`, through `jobs dupes dismiss
+  <job-id> <job-id>`, the API's `GET /jobs/duplicates` and `POST /jobs/duplicates/dismiss`
+  (session only, `apps/api/src/duplicates.ts`) and Jobs' "These look like the same job" with
+  "Not the same job" (`apps/web/src/duplicates.ts`). An embedding never merges a job.
 - `evals/` (NS-106): the eval harness and CLI. One folder per route arrives with that route
   (`cases.jsonl`, `baseline.json`, `fixtures/`). Real-mail cases go in `evals/**/private/`
   (gitignored). A route's eval only reads the public `cases.jsonl`. CI runs
@@ -897,8 +902,27 @@ Exists now:
     (`coverLetterUpload`, `form.ts`), as `<First>-<Last>-cover-letter.pdf`
     (`coverLetterFileName`, `packages/domain`); an optional cover letter field stays empty, and
     with no letter stored, or only a paste-in box, the form still stops for Paul (`cover_letter`).
-    Adding a letter clears that stop on the starter's next run. The general filler's
-    forms don't take it yet. The Settings page says it goes only where a form asks for one.
+    Adding a letter clears that stop on the starter's next run. The Settings page says it goes
+    only where a form asks for one.
+  - Since its general filler slice (ADR-0049, Proposed, amending ADR-0034 item 4) a generic
+    package may name it too (`coverLetter`, a
+    `PackageFile`, and the file key `cover_letter`; `packages/domain`): present exactly when a
+    first-page field takes it, never on a later page, and absent otherwise, so older packages hash
+    as before. `codePicks` maps only a required upload whose label names a cover letter and not
+    the resume, from the producer's `MapContext.coverLetter` (`readPackageInputs`'
+    `coverLetterSha256`: Paul's current letter, else the application's drafted one, named
+    `coverLetterFileName`); an optional one stays empty, and with no letter it still stops
+    (`cover_letter`). A cover letter box alone never makes a map application-shaped, and at most
+    one box takes it. The Gate (`deriveGenericPackage`) takes a letter only when it is that SHA-256
+    now, named `coverLetterFileName`, and only in a required box whose label names a cover letter;
+    since this slice it also holds the resume to a box labelled as the resume, by the producer's own
+    rule (`isResumeLabel`, `isCoverLetterLabel`, `packages/domain`'s `file-labels.ts`). `submitGeneric`
+    re-hashes it before the claim (`FileChanged: coverLetter`) and uploads it named from Paul's
+    name, and To approve sees it: `packagesWithCoverLetter` and `readPackageCoverLetter` read
+    generic packages too (so the card, "Show the cover letter", `letter_changed` and the
+    read-first rules hold), and `readGenericPackageView` names the field `cover_letter` ("your
+    cover letter"). Nothing drafts a letter for a generic form yet (`letterWanted` reads only
+    Greenhouse forms), and the `form-map` route's menu doesn't offer it.
   - Since slice 3 Northstar can draft one when Paul has none of his own, off unless
     `WORKER_COVER_LETTERS=on` (a starting setting only, like `WORKER_PREP_PLAN`) and a Claude key
     is set.
@@ -1733,7 +1757,9 @@ Exists now:
   company boards (`company_watch`, `watch-write.ts`) on Greenhouse, Lever, Ashby,
   SmartRecruiters and Workable, read one request per board (`boards/`), with `pollDue`
   (`poll.ts`) saving new postings through the same path as `jobs add`, per-board backoff and
-  quarantine, and fresh-first order (`queue.ts`). Since NS-298 (slice 3) also in the app: the
+  quarantine, and fresh-first order (`queue.ts`). Since NS-374 item 33 a quarantined board is
+  probed on its own once a day (once a week when its last answer was gone), under its switch and
+  breaker, and a probe that works puts it back (`source.retried` by `system`). Since NS-298 (slice 3) also in the app: the
   API's `GET /settings/companies` and `POST /settings/companies/add|remove|retry` (session only,
   `apps/api/src/watches.ts`, through `watch-write.ts`): a pasted link is checked by `detectBoard`
   (the `jobs watch add` check, exported by `packages/sources`; refused as `400 not_a_board`, never
@@ -1776,7 +1802,16 @@ Exists now:
   saved as a draft. Since NS-363 an HN
   first line with no `|` is split by spaced dashes (never ` / `), refusing lines that read as a
   sentence. No model reads it. The text rules HN and
-  feeds share are in `boards/text.ts`. Behind `source:feed`. Since NS-288 (#477, slice 3 decided
+  feeds share are in `boards/text.ts`. Behind `source:feed`. Since NS-374 item 32 the worker's board poll reads such
+  drafts again before scoring (`completeDrafts`, `packages/sources`, `drafts.ts`; only with a
+  Claude key, `draftExtractStep` in `wiring.ts`): up to `DRAFTS_PER_PASS` (5) drafts with a
+  description that were never tried (`readExtractableDrafts`, `packages/db`) go to the
+  `job-extract` route with their stored text, behind `agent:job-extract`, the breaker and the spend
+  cap, at most `MAX_DRAFT_EXTRACTS_PER_DAY` (30) `job-extract` calls a UTC day. Only a title and
+  company `checkJobProvenance` finds in the text fill a field the draft lacks
+  (`recordDraftExtract`, once per job by `system`: `job.draft_completed` or
+  `job.draft_extract_tried`, keyed `job:<id>:draft_extract`). A held-back or unanswered call
+  records nothing; a step that throws is a `drafts_pass_failed` letter a day. Since NS-288 (#477, slice 3 decided
   as "won't read") every YC host but `news.ycombinator.com` and every Work at a Startup host
   are `prohibited` in `terms.ts` (which also reads a host's trailing dot away): their terms haven't been read and Work at a Startup needs a
   sign-in, so `jobs add`, watches and feed item links refuse them and Paul saves a posting himself
@@ -3558,6 +3593,12 @@ Exists now:
   the general filler's own context (`src/test/career-pages.ts`); only its DNS answer is a
   stand-in. It is sent once and ends as the `no_confirmation` handoff. A form that asks a new
   question after approval is `form_changed`, with nothing sent.
+  Since its part 2 also `src/feeds-scoring-e2e.test.ts`: the worker's board poll pass on PGlite
+  over an HN "Who is hiring?" watch and an RSS feed (a fake web shaped like HN's Algolia API and a
+  feed). A comment on HN's first-line convention and a "Role at Company" item become ready jobs,
+  each scored in the queue band with one fresh-job alert. A comment off the convention and an
+  item naming no company stay unscored drafts. A reply and a prohibited site's link are never
+  saved, and a second pass reads and scores nothing.
   Since NS-294 also the board poll: `boardPollWorkflow` (`src/workflows/board-poll.ts`, on
   `pipeline`, a pass a minute like `jobs run`, continuing as new after 100 passes) runs
   `pollBoards` (`src/activities/board-poll.ts`, ports bound by `boardPollPorts` in `wiring.ts`):
@@ -3706,7 +3747,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/sources jobs add --text data/<file> --url <url>` | add a job from a description Paul saved himself (sign-in sites such as LinkedIn); nothing is fetched |
 | repo root | `pnpm --filter @northstar/sources jobs list` / `jobs set <job-id> <field> <value>` | list jobs freshest first; fill in or correct a field (a draft becomes ready once it has a title and company). Paul only |
 | repo root | `pnpm --filter @northstar/sources jobs watch add <board-url> [--feed] --tier 1\|2\|3` | watch a company's board (`boards.greenhouse.io/<board>`, `jobs.lever.co/<company>`, `jobs.ashbyhq.com/<org>`, `jobs.smartrecruiters.com/<Company>`, `apply.workable.com/<account>`, since NS-260 a Workday career site `<tenant>.wd<N>.myworkdayjobs.com/[<locale>/]<site>`, and since NS-282 the monthly HN "Who is hiring?" thread `news.ycombinator.com/submitted?id=whoishiring`; with `--feed` before `--tier`, any https RSS, Atom or JSON Feed of postings); tier 1 polls every 10 min, 2 every 20, 3 hourly. Paul only: needs `DATABASE_URL` |
-| repo root | `pnpm --filter @northstar/sources jobs watch list` / `watch remove <id>` / `watch retry <id>` | each board's tier, status and last read; stop watching one; put a quarantined one back. Paul only |
+| repo root | `pnpm --filter @northstar/sources jobs watch list` / `watch remove <id>` / `watch retry <id>` | each board's tier, status and last read; stop watching one; check a quarantined one now (it is also probed on its own once a day, NS-374). Paul only |
 | repo root | `pnpm --filter @northstar/sources jobs prefs` / `jobs prefs set <field> <value>` | show the search preferences / change one (`titles`, `seniority`, `locations`, `remote`, `dealbreakers` as comma lists; `compFloor`, `compTarget` per year; `currency`; `queueAt`, `suggestAt` thresholds; `-` clears). A change stores a new version and re-scores every ready job at once. Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs score` / `jobs why <job-id>` | score every job not scored for the current preferences and resume (also runs after `jobs add`, `jobs set`, each poll pass and each browser capture) / a job's score with each matched requirement, its atom, and the unmatched ones. Paul only: prints his real profile |
 | repo root | `pnpm --filter @northstar/sources jobs poll` / `jobs run` | one pass over the due boards / poll once a minute until Ctrl-C. With the worker running and "Check company job lists for new jobs" on (NS-294; in Settings since NS-351, else `WORKER_BOARD_POLL=on`) the worker polls instead and `jobs run` isn't needed; running both is safe since NS-356 (one pass at a time: the other says another board poll is running). Paul only: real network and database |

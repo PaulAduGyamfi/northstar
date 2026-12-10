@@ -1,7 +1,8 @@
 import type { CandidateId } from "@northstar/domain";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, notExists, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import {
+  jobDuplicateDismissal,
   jobDuplicateSuggestion,
   jobEmbedding,
   STORED_EMBED_DIMENSIONS,
@@ -252,7 +253,7 @@ export type DuplicateSuggestionItem = {
 };
 export type SuggestedJob = { jobId: string; title: string | null; company: string | null };
 
-// The newest suggestions (at most 50), each with both jobs' titles and companies, for Paul's
+// The newest suggestions Paul hasn't dismissed (at most 50), each with both jobs' titles and companies, for Paul's
 // `jobs dupes`. Read-only; the names are read here at display time, never stored with the pair.
 export async function listDuplicateSuggestions(
   db: Db,
@@ -267,7 +268,18 @@ export async function listDuplicateSuggestions(
       jobB: jobDuplicateSuggestion.jobB,
     })
     .from(jobDuplicateSuggestion)
-    .where(eq(jobDuplicateSuggestion.candidateId, candidateId))
+    .where(
+      and(
+        eq(jobDuplicateSuggestion.candidateId, candidateId),
+        // A pair Paul said isn't the same job never shows again (NS-284).
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(jobDuplicateDismissal)
+            .where(eq(jobDuplicateDismissal.suggestionId, jobDuplicateSuggestion.id)),
+        ),
+      ),
+    )
     .orderBy(desc(jobDuplicateSuggestion.position))
     .limit(50);
   const ids = [...new Set(rows.flatMap((r) => [r.jobA, r.jobB]))];
@@ -290,4 +302,61 @@ export async function listDuplicateSuggestions(
     suggestedAt: r.suggestedAt,
     jobs: [named(r.jobA), named(r.jobB)],
   }));
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export const DUPLICATE_DISMISSED_REASON = "You said two saved jobs aren't the same role";
+
+export type DismissResult =
+  | { ok: true; status: "dismissed" | "already" }
+  // Not one of the candidate's suggestions (or not an id at all).
+  | { ok: false; error: { kind: "NotFound" } };
+
+// Paul's "Not the same job" (NS-284, #469 item 3): stores one dismissal for one of his
+// suggestions, with a `job.duplicate_dismissed` event by `user`. Dismissing it again stores
+// nothing. It never merges, edits or deletes a job, and the suggestion row stays.
+export async function dismissDuplicateSuggestion(
+  db: Db,
+  input: { candidateId: CandidateId; suggestionId: string },
+): Promise<DismissResult> {
+  if (!UUID.test(input.suggestionId)) return { ok: false, error: { kind: "NotFound" } };
+  try {
+    return await inSpan("job.duplicate_dismiss", {}, (span) =>
+      db.transaction(async (tx) => {
+        const [found] = await tx
+          .select({ jobA: jobDuplicateSuggestion.jobA, jobB: jobDuplicateSuggestion.jobB })
+          .from(jobDuplicateSuggestion)
+          .where(
+            and(
+              eq(jobDuplicateSuggestion.id, input.suggestionId),
+              eq(jobDuplicateSuggestion.candidateId, input.candidateId),
+            ),
+          );
+        if (found === undefined) return { ok: false, error: { kind: "NotFound" } } as const;
+        const [row] = await tx
+          .insert(jobDuplicateDismissal)
+          .values({ candidateId: input.candidateId, suggestionId: input.suggestionId })
+          .onConflictDoNothing()
+          .returning({ id: jobDuplicateDismissal.id, createdAt: jobDuplicateDismissal.createdAt });
+        span.setAttribute("northstar.dismiss.stored", row !== undefined);
+        if (row === undefined) return { ok: true, status: "already" } as const;
+        await appendEvent(tx, span, {
+          candidateId: input.candidateId,
+          aggregate: `job:${found.jobA}`,
+          type: "job.duplicate_dismissed",
+          actor: "user",
+          reason: DUPLICATE_DISMISSED_REASON,
+          // Ids only: never a title, company or the similarity's text.
+          payload: { suggestionId: input.suggestionId, jobA: found.jobA, jobB: found.jobB },
+          idempotencyKey: `job_duplicate_dismissal:${row.id}`,
+          at: row.createdAt,
+        });
+        return { ok: true, status: "dismissed" } as const;
+      }),
+    );
+  } catch {
+    // A fresh error with no cause: the driver's message lists the query's parameters.
+    throw new Error("job.duplicate_dismiss failed");
+  }
 }

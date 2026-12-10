@@ -4,14 +4,19 @@ import {
   approvalSchema,
   type Db,
   decideApprovals,
+  packagesWithCoverLetter,
   profileSchema,
+  readGenericPackageView,
+  readPackageCoverLetter,
   readPackageInputs,
+  removeCoverLetter,
   requestApproval,
   requestGenericPackageApproval,
   saveApprovedAnswer,
   saveTailoredResume,
   schema,
   setContact,
+  setCoverLetter,
   setProfileSetting,
   writeProfileImport,
 } from "@northstar/db";
@@ -477,6 +482,69 @@ describe("buildGenericPackage", () => {
   });
 });
 
+describe("a cover letter upload (NS-390)", () => {
+  const LETTER = { fileName: "Test-Person-cover-letter.pdf", sha256: "b".repeat(64) };
+  const formWith = (letter: Partial<GenericField>) =>
+    page(
+      field({ locator: "fn", label: "First name" }),
+      field({ locator: "cv", kind: "file", label: "Resume" }),
+      field({ locator: "cl", kind: "file", label: "Cover letter", ...letter }),
+    );
+
+  it("puts the stored letter into a required cover letter upload, and names it on the package", () => {
+    const built = build(formWith({}), { coverLetter: LETTER });
+    if (!built.ok) throw new Error(JSON.stringify(built.error));
+    const letterField = built.value.package.firstPage.fields.find((f) => f.locator === "cl");
+    expect([letterField?.key, letterField?.value, built.value.package.coverLetter]).toEqual([
+      { source: "file", file: "cover_letter" },
+      LETTER.fileName,
+      LETTER,
+    ]);
+  });
+
+  it("still stops for Paul when there is no letter to send", () => {
+    expect(build(formWith({}), { coverLetter: null })).toEqual({
+      ok: false,
+      error: { kind: "NeedsHuman", reasons: { cover_letter: 1 } },
+    });
+  });
+
+  it("leaves an optional cover letter upload empty and names no letter", () => {
+    const built = build(formWith({ required: false }), { coverLetter: LETTER });
+    if (!built.ok) throw new Error(JSON.stringify(built.error));
+    expect([
+      built.value.package.firstPage.fields.map((f) => f.locator),
+      Object.hasOwn(built.value.package, "coverLetter"),
+    ]).toEqual([["fn", "cv"], false]);
+  });
+
+  it("never sends the letter to a box that also names the resume", () => {
+    const p = page(
+      field({ locator: "fn", label: "First name" }),
+      field({ locator: "ln", label: "Last name" }),
+      field({ locator: "em", label: "Email" }),
+      field({ locator: "both", kind: "file", label: "Resume or cover letter" }),
+    );
+    expect(build(p, { coverLetter: LETTER })).toEqual({
+      ok: false,
+      error: { kind: "NeedsHuman", reasons: { cover_letter: 1 } },
+    });
+  });
+
+  it("refuses a pick of the letter for a file box that isn't a cover letter's", () => {
+    const p = page(field({ locator: "pf", kind: "file", label: "Portfolio" }));
+    const checked = checkFieldMap(
+      p,
+      [{ locator: "pf", key: { source: "file", file: "cover_letter" } }],
+      ctx({ coverLetter: LETTER }),
+    );
+    expect(checked).toEqual({
+      fields: [],
+      unmapped: [{ locator: "pf", required: true, reason: "not_matched" }],
+    });
+  });
+});
+
 describe("a built package at the Gate", () => {
   // The database and its records are set up in the hooks, under the config's 30 s hook limit (a
   // busy CI runner took 12 s to open PGlite and seed it inside the test's own 5 s).
@@ -541,6 +609,101 @@ describe("a built package at the Gate", () => {
         { source: "new", freeTextWords: 6 },
       ],
     });
+  });
+  it("files a cover letter only when it is Paul's current one (NS-390)", async () => {
+    const inputs = await readPackageInputs(db, candidateId, seeded.applicationId);
+    if (!inputs) throw new Error("no inputs");
+    const letter = await setCoverLetter(db, {
+      candidateId,
+      bytes: new TextEncoder().encode("%PDF-1.7 synthetic letter"),
+    });
+    const p = page(
+      field({ locator: "fn", label: "First name" }),
+      field({ locator: "cv", kind: "file", label: "Resume" }),
+      field({ locator: "cl", kind: "file", label: "Cover letter" }),
+    );
+    const fileWith = async (sha256: string) => {
+      const built = buildGenericPackage({
+        packageId: randomUUID(),
+        applicationId: seeded.applicationId,
+        applyUrl: "https://careers.example.com/jobs/42/apply",
+        page: p,
+        contact: { ...CONTACT, phone: null },
+        resume: { fileName: RESUME.fileName, sha256: pdf },
+        coverLetter: { fileName: "Test-Person-cover-letter.pdf", sha256 },
+        settings: inputs.settings,
+        bank: new Map(),
+        company: inputs.companyName,
+      });
+      if (!built.ok) throw new Error(JSON.stringify(built.error));
+      return requestGenericPackageApproval(db, {
+        candidateId,
+        package: built.value.package,
+        actor: "system",
+        idempotencyKey: `package:${built.value.package.packageId}`,
+      });
+    };
+    const other = await fileWith("d".repeat(64));
+    // The Gate reads each file box's label itself: a package that puts the letter, or the resume,
+    // into a "Portfolio" box is refused by its place, whoever built it.
+    const relabelled = async (locator: string) => {
+      const built = buildGenericPackage({
+        packageId: randomUUID(),
+        applicationId: seeded.applicationId,
+        applyUrl: "https://careers.example.com/jobs/42/apply",
+        page: p,
+        contact: { ...CONTACT, phone: null },
+        resume: { fileName: RESUME.fileName, sha256: pdf },
+        coverLetter: { fileName: "Test-Person-cover-letter.pdf", sha256: letter.sha256 },
+        settings: inputs.settings,
+        bank: new Map(),
+        company: inputs.companyName,
+      });
+      if (!built.ok) throw new Error(JSON.stringify(built.error));
+      const pkg = built.value.package;
+      const page = {
+        ...pkg.firstPage.page,
+        fields: pkg.firstPage.page.fields.map((f) =>
+          f.locator === locator ? { ...f, label: "Portfolio" } : f,
+        ),
+      };
+      return requestGenericPackageApproval(db, {
+        candidateId,
+        package: { ...pkg, firstPage: { ...pkg.firstPage, page } },
+        actor: "system",
+        idempotencyKey: `package:${pkg.packageId}`,
+      });
+    };
+    expect([await relabelled("cl"), await relabelled("cv")]).toEqual([
+      { ok: false, error: { kind: "InvalidRequest", fields: ["package.firstPage.fields.2"] } },
+      { ok: false, error: { kind: "InvalidRequest", fields: ["package.firstPage.fields.1"] } },
+    ]);
+    const own = await fileWith(letter.sha256);
+    expect([other, own.ok]).toEqual([
+      { ok: false, error: { kind: "InvalidRequest", fields: ["package.coverLetter"] } },
+      true,
+    ]);
+    if (!own.ok) throw new Error("not filed");
+    // To approve sees it: the card says it sends Paul's current letter, serves the file, and
+    // names the field's fill by name only.
+    const requestId = own.value.requestId;
+    const served = await readPackageCoverLetter(db, candidateId, requestId);
+    const view = await readGenericPackageView(db, candidateId, requestId);
+    expect([
+      await packagesWithCoverLetter(db, candidateId, [requestId]),
+      served?.kind === "letter" && new TextDecoder().decode(served.pdf ?? new Uint8Array()),
+      view?.fields.map((f) => f.fill),
+    ]).toEqual([
+      [{ requestId, current: true, drafted: false }],
+      "%PDF-1.7 synthetic letter",
+      [{ from: "contact", field: "firstName" }, { from: "resume" }, { from: "cover_letter" }],
+    ]);
+    // Paul removes his letter while it waits: the card says the letter is no longer current, so
+    // To approve refuses to send it (`letter_changed`).
+    await removeCoverLetter(db, { candidateId });
+    expect(await packagesWithCoverLetter(db, candidateId, [requestId])).toEqual([
+      { requestId, current: false, drafted: false },
+    ]);
   });
 });
 

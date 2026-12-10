@@ -338,6 +338,8 @@ const REASONS: Record<string, string> = {
   // NS-374 item 25: a step after scoring that threw. One a step a day; the next check tries again.
   alert_pass_failed: "sending alerts about fresh jobs failed",
   embed_pass_failed: "spotting the same job posted twice failed",
+  // NS-374 item 32: reading a draft job's title and company from its posting threw.
+  drafts_pass_failed: "reading the title and company of saved drafts failed",
   plan_pass_failed: "none of the tries at planning prep time worked",
   left_running: "a browser didn't close, so it is still open but cut off from the internet",
   grant_unreadable:

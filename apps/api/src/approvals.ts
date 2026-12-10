@@ -142,6 +142,8 @@ const GenericFill = z.discriminatedUnion("from", [
     field: z.enum(["firstName", "lastName", "fullName", "email", "phone"]),
   }),
   z.object({ from: z.literal("resume") }),
+  // NS-390: the cover letter by name; "Show the cover letter" serves the file itself.
+  z.object({ from: z.literal("cover_letter") }),
   z.object({ from: z.literal("value"), value: z.string() }),
 ]);
 
@@ -767,7 +769,9 @@ export function approvalEndpoints(
           ? { from: "contact" as const, field: f.field }
           : f.from === "resume"
             ? { from: "resume" as const }
-            : { from: "value" as const, value: f.value };
+            : f.from === "cover_letter"
+              ? { from: "cover_letter" as const }
+              : { from: "value" as const, value: f.value };
       // Field by field: nothing else from the stored package reaches the page.
       return {
         ok: true,
