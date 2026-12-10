@@ -35,8 +35,9 @@ import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testi
 import { ApplicationId, CandidateId, type ContactDetails, UNDO_WINDOW_MS } from "@northstar/domain";
 import { type ConfirmedMatch, matchQuestion } from "@northstar/profile";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type DraftableQuestion, fieldAnswerId } from "./assemble.js";
+import { type Assembled, type DraftableQuestion, fieldAnswerId } from "./assemble.js";
 import { type CoverLetterDrafterPorts, draftLetterForApplication } from "./cover-letter.js";
+import { filePackage, ownAnswers } from "./file.js";
 import {
   draftableForApplication,
   missingSettingsForApplication,
@@ -1078,15 +1079,18 @@ describe("an unmatched question answered for this application only (NS-374 item 
   });
 
   // The filed package's shape, under a new round's id, sent to the Gate with the given own answers.
+  // `before` runs after the first filing, so a test can change what storage holds.
   async function fileAgain(
     fields: Record<string, unknown>,
     own: { fieldName: string; answerId: string }[],
+    before: () => Promise<void> = async () => {},
   ) {
     await complete([...STANDARD, SPONSORSHIP, FIELD]);
     await approveOwnAnswer();
     await prepare();
     const [pkg] = await storedPackages();
     if (pkg === undefined) throw new Error("expected a filed package");
+    await before();
     return requestPackageApproval(db, {
       candidateId,
       package: { ...pkg, packageId: randomUUID(), fields: { ...pkg.fields, ...fields } },
@@ -1119,7 +1123,37 @@ describe("an unmatched question answered for this application only (NS-374 item 
     expect(result).toEqual(refused);
   });
 
-  it("files an own answer the Gate finds in storage, counted as new", async () => {
+  it("refuses an own answer once the form asks its field in other words", async () => {
+    const result = await fileAgain({}, [{ fieldName: "question_88", answerId: OWN_ID }], () =>
+      saveJobForm(db, {
+        candidateId,
+        jobId,
+        ats: "greenhouse",
+        questions: [...STANDARD, SPONSORSHIP, { ...FIELD, label: `${ASKED} Be brief.` }],
+      }).then(() => undefined),
+    );
+    expect(result).toEqual(refused);
+  });
+
+  it("names each field it filled from an own answer to the Gate when it files", async () => {
+    await complete([...STANDARD, SPONSORSHIP, FIELD]);
+    await approveOwnAnswer();
+    await prepare();
+    const [pkg] = await storedPackages();
+    if (pkg === undefined) throw new Error("expected a filed package");
+    // A producer that names the own answer on another field: filePackage must pass it on, so
+    // the Gate refuses the package.
+    const assembled = {
+      package: { ...pkg, packageId: randomUUID(), fields: { ...pkg.fields, question_1: OWN_TEXT } },
+      sources: [{ fieldName: "question_1", from: "this_application", answerId: OWN_ID }],
+    } as unknown as Assembled;
+    expect([ownAnswers(assembled), await filePackage(db, candidateId, assembled)]).toEqual([
+      [{ fieldName: "question_1", answerId: OWN_ID }],
+      refused,
+    ]);
+  });
+
+  it("files an own answer the Gate finds in storage", async () => {
     const result = await fileAgain({}, [{ fieldName: "question_88", answerId: OWN_ID }]);
     expect(result.ok).toBe(true);
   });
