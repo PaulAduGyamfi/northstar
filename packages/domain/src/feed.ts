@@ -55,6 +55,28 @@ function tenantAts(p: Payload): string {
 }
 
 const words = (s: string) => s.replaceAll("_", " ");
+
+// Where a job site account stands now, in the words Settings → Job site accounts uses (web's
+// ACCOUNT_WORDS, in sentence-middle case).
+const ACCOUNT_NOW: Record<string, string> = {
+  none: "no account yet",
+  creating: "being set up",
+  verifying: "waiting for the email to confirm it",
+  active: "ready",
+  locked: "locked, so sign in yourself to unlock it",
+  needs_human: "needs you",
+};
+
+// A tenant key (`workday:globex`) as Job site accounts names it: "globex on Workday", or the job
+// site alone when the key names no employer. A missing or odd key is "a job site".
+function accountName(p: Payload): string {
+  const key = name(p, "tenantKey");
+  if (key === undefined) return UNKNOWN_SITE;
+  const at = key.indexOf(":");
+  const site = siteName(at === -1 ? key : key.slice(0, at));
+  const employer = at === -1 ? "" : key.slice(at + 1).replaceAll(/[-_.:]/g, " ");
+  return employer === "" ? site : `${employer} on ${site}`;
+}
 const capitalize = (s: string) => (s === "" ? s : s[0]?.toUpperCase() + s.slice(1));
 const lowerFirst = (s: string) => (s === "" ? s : s[0]?.toLowerCase() + s.slice(1));
 const who = (actor: string) => (actor === "user" ? "You" : "Northstar");
@@ -214,17 +236,15 @@ const TEMPLATES: Record<string, Template> = {
     if (outcome === "gave_up") return `${who(e.actor)} set an application aside after a challenge`;
     return `${who(e.actor)} closed an application that needed you`;
   },
-  // Employer accounts and consent (NS-124): the tenant key, statuses, reason code and notice
-  // kind only, never the account email, a URL or a notice's text.
-  "tenant.registered": (p) =>
-    `Added ${name(p, "tenantKey") ?? "an employer"} to your employer accounts`,
+  // Employer accounts and consent (NS-124): the tenant key, statuses and notice kind only, never
+  // the account email, a URL or a notice's text. Shown as Job site accounts shows them ("globex on
+  // Workday", its status words; #794's click-through found the raw key and codes here).
+  "tenant.registered": (p) => `Added ${accountName(p)} to your job site accounts`,
   "tenant.account_changed": (p) => {
-    const tenant = name(p, "tenantKey") ?? "an employer";
-    const from = name(p, "from");
     const to = name(p, "to");
-    const reason = name(p, "reason");
-    if (!from || !to) return `Account on ${tenant} changed`;
-    return `Account on ${tenant}: ${words(from)} to ${words(to)}${reason ? ` (${words(reason)})` : ""}`;
+    const now = to && Object.hasOwn(ACCOUNT_NOW, to) ? ACCOUNT_NOW[to] : undefined;
+    const account = `Your account for ${accountName(p)}`;
+    return now ? `${account}: ${now}` : `${account} changed`;
   },
   "consent.recorded": (p) => {
     const notice: Record<string, string> = {
@@ -233,7 +253,7 @@ const TEMPLATES: Record<string, Template> = {
     };
     const kind = name(p, "kind");
     const what = (kind && notice[kind]) ?? "a notice";
-    return `Accepted ${what} on ${name(p, "tenantKey") ?? "an employer"}`;
+    return `Accepted ${what} for ${accountName(p)}`;
   },
   "consent.policy_set": (p, e) => {
     const policy = name(p, "policy");
