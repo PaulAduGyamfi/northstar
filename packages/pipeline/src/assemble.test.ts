@@ -621,3 +621,23 @@ describe("answers for this application only (NS-374 item 10)", () => {
     ]).toEqual([expect.stringMatching(/^field-[0-9a-f]{16}$/), false]);
   });
 });
+
+describe("draftableQuestions' order (NS-374 item 10)", () => {
+  it("offers the questions whose answer is banked before the ones for this application only", () => {
+    const input = base({
+      settings: [],
+      bank: new Map(),
+      questions: [
+        q("question_4", SUBMARINE),
+        q("question_2", "Why do you want to work at Example Co?"),
+      ],
+    });
+    const result = assemblePackage(input);
+    if (result.ok || result.error.kind !== "NeedsHuman") throw new Error("expected NeedsHuman");
+    expect(
+      draftableQuestions(input, result.error.unanswered, { unmatched: true }).map(
+        (d) => d.fieldName,
+      ),
+    ).toEqual(["question_2", "question_4"]);
+  });
+});

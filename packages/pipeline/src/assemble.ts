@@ -207,12 +207,15 @@ export function draftableQuestions(
       : [],
   );
   const out: DraftableQuestion[] = [];
+  // Questions for this application only come after the ones whose answer is banked for reuse, so
+  // they never use up a run's or a day's drafts first.
+  const forThisApplication: DraftableQuestion[] = [];
   for (const q of input.questions) {
     if (!q.required || q.choices !== null || isDisguisedLabel(q.label)) continue;
     if (unmatched.has(q.fieldName)) {
       const question = askedAs(q.label);
       if (question.length === 0 || /\p{Cc}/u.test(question)) continue;
-      out.push({
+      forThisApplication.push({
         fieldName: q.fieldName,
         canonicalId: fieldAnswerId(q.fieldName),
         confidence: 0,
@@ -233,7 +236,7 @@ export function draftableQuestions(
       maxLength: q.maxLength,
     });
   }
-  return out;
+  return [...out, ...forThisApplication];
 }
 
 // The form field's stand-in canonical id for an answer to this application only (NS-374 item 10):
@@ -246,7 +249,8 @@ export function fieldAnswerId(fieldName: string): string {
 // The employer's question as it is stored with such an answer and compared again at assembly: the
 // label trimmed and cut to 1,000 characters (answer_draft.question's bound).
 export function askedAs(label: string): string {
-  return label.trim().slice(0, 1000).trim();
+  // Whole code points, so a cut never leaves half a character (the stored question must equal it).
+  return Array.from(label.trim()).slice(0, 1000).join("").trim();
 }
 
 // The answer Paul approved for this application's own question, while the form still asks exactly

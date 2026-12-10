@@ -44,8 +44,17 @@ cover only `no_bank_answer` questions, keyed by a canonical question.
 - `answer_draft.kind` CHECK adds `this_application`.
 - `answer_draft.question` text, null unless `this_application` (≤ 1,000 characters, no control
   characters).
-- `answerContentSha256` covers the field name and question for the new kind only, so stored hashes
-  of the other kinds are unchanged.
+- `answerContentSha256` covers the question for the new kind only (the field through its
+  `field-` id, with the application), so stored hashes of the other kinds are unchanged.
+- `approval_policy_answer_check` (0138) is recreated to refuse a policy approval of a
+  `this_application` draft at commit too, so the database holds the code's rule (security review).
+
+## Review notes
+- Questions for this application only are offered after the bankable ones, so they never use up a
+  run's or a day's drafts first.
+- The stored question is cut by whole code points.
+- Paul can't type one of these answers himself on the typed-answer page yet (it lists catalog
+  questions only); he answers it in To approve's Edit or on the job's site.
 
 ## Tests
 - A required unmatched question is drafted in the employer's words and filed for Paul.
