@@ -155,6 +155,28 @@ describe("readHandoffsToNotify (NS-193 slice 3)", () => {
     ]);
   });
 
+  it("refuses to claim a stop's handoff opened over a day ago, whatever id it is given", async () => {
+    const { submissionId } = await inProgress();
+    await recordNeedsHuman(db, candidateId, submissionId, "form_changed", APPLY_URL);
+    const [h] = await listOpenHandoffs(db, candidateId);
+    if (!h) throw new Error("no handoff");
+    const later = new Date(
+      NOW.getTime() + (ENDING_PUSH_WINDOW_HOURS * 60 + 1) * 60_000,
+    ).toISOString();
+    await db.execute(sql`select set_config('northstar.gate_test_now', ${later}, false)`);
+    expect(await claimHandoffNotification(db, candidateId, h.handoffId)).toEqual({
+      kind: "not_found",
+    });
+  });
+
+  it("claims a stop's handoff inside its day", async () => {
+    const { submissionId } = await inProgress();
+    await recordNeedsHuman(db, candidateId, submissionId, "form_changed", APPLY_URL);
+    const [h] = await listOpenHandoffs(db, candidateId);
+    if (!h) throw new Error("no handoff");
+    expect((await claimHandoffNotification(db, candidateId, h.handoffId)).kind).toBe("claimed");
+  });
+
   it("pushes exactly the reasons a handoff opens for, and asks to check on the same ones", () => {
     expect([...HANDOFF_REASONS]).toEqual([...PUSH_HANDOFF_REASONS]);
     expect([...MAY_HAVE_GONE_REASONS]).toEqual([...PUSH_MAY_HAVE_GONE]);

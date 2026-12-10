@@ -178,11 +178,32 @@ export async function claimHandoffNotification(
   return inSpan("db.push.claim", {}, (span) =>
     db.transaction(async (tx) => {
       const [h] = await tx
-        .select({ id: applyHandoff.id })
+        .select({ id: applyHandoff.id, createdAt: applyHandoff.createdAt })
         .from(applyHandoff)
         .where(and(eq(applyHandoff.id, handoffId), eq(applyHandoff.candidateId, candidateId)))
         .for("update");
       if (!h) return { kind: "not_found" as const };
+      // The reader's rule again, under the lock (NS-383 slice 2): a stop that isn't a challenge is
+      // pushed only within its window, so no caller can push an old card whatever id it passes.
+      const [sub] = await tx
+        .select({ reason: applySubmission.reason })
+        .from(applySubmission)
+        .innerJoin(applyHandoff, eq(applyHandoff.submissionId, applySubmission.id))
+        .where(eq(applyHandoff.id, handoffId));
+      const reason = sub?.reason ?? null;
+      const challenge = reason !== null && CHALLENGE_REASONS.includes(reason as NeedsHumanReason);
+      if (!challenge) {
+        const now = await gateNow(tx);
+        const since = now.getTime() - ENDING_PUSH_WINDOW_HOURS * 3_600_000;
+        const inWindow =
+          reason !== null &&
+          HANDOFF_REASONS.includes(reason as NeedsHumanReason) &&
+          h.createdAt.getTime() > since;
+        if (!inWindow) {
+          span.setAttribute("northstar.push.claim", "not_found");
+          return { kind: "not_found" as const };
+        }
+      }
       const [done] = await tx
         .select({ id: applyHandoffDone.id })
         .from(applyHandoffDone)
