@@ -2182,6 +2182,23 @@ Exists now:
   `apps/web/src/progress.ts`); `browser_off` links to Settings →
   "What Northstar does for you", and a stop with no reason the page
   can name links there too (`fallbackLink`).
+  Since the robustness pass's wording sweep (#794, 2026-12-10, `specs/NS-374/wording-sweep.md`)
+  each cause is named on its own:
+  - **No browser.** `no_browser` (no browser the general filler may use on this machine, linking
+    to Status) is split from `browser_off` (sending off or paused) by `offCode`. A `not_started`
+    submission letter reads `not_started_no_browser` while sending was on; it is redriven like
+    `not_started_sending_off`.
+  - **Status conflict.** A `status_conflict` stop is one `needs_human_status_conflict` letter
+    (behind `patched("ns-374-status-conflict-letter")`).
+  - **Greenhouse close.** The Greenhouse driver's browser closes within `BROWSER_CLOSE_MS`, as the
+    general filler's does. One left running is a `left_running_open` letter: it has no proxy, so
+    it isn't cut off.
+  - **The sweep's warning.** A handoff says "may have gone out" only when its submission has a
+    press row (`listOpenHandoffs`' `pressed`).
+  - **Refused Google client.** Google refusing the reads client is `client_refused`: one letter a
+    day, and the grant is not marked broken.
+  - **Discovery.** A pass with no job titles reads off on Status, and one whose index didn't
+    answer reads failed.
   Since NS-337 (slice 1) it moves: `ProgressBar` (`app/progress-bar.tsx`) shows how far along the
   journey an application is (`progressPercent`: the reached step's place, 0 to 100, never moving
   inside a step) as a bar with an accessible value and the same in words ("About 50% of the way"),

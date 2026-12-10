@@ -60,7 +60,8 @@ runs `prepareGenericPackage` on the
 `apply-browser` queue (`src/activities/generic-prepare.ts`, behind
 `patched("ns-316-generic-producer")`). The page, its map and Paul's values stay in that activity:
 only ids and codes cross Temporal. Hand it over only while a browser can run (`genericReady`);
-otherwise the `pipeline` pool records `browser_off` itself, so no task waits on a stopped pool. A
+otherwise the `pipeline` pool records `browser_off` (sending off) or `no_browser` (sending on, no
+browser named; the wording sweep, 2026-12-10) itself, so no task waits on a stopped pool. A
 filed generic round (`packageKind: "generic"`) starts its submission run since slice 8c (behind
 `patched("ns-316-generic-submit")`), which waits for Paul's decision like any round: no policy can
 approve one.
