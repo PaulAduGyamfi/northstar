@@ -961,9 +961,15 @@ Exists now:
     read-first rules hold), and `readGenericPackageView` names the field `cover_letter` ("your
     cover letter"). Since #816 slice 3's drafting covers it too (below); the
     `form-map` route's menu still doesn't offer it.
-  - Since slice 3 Northstar can draft one when Paul has none of his own, off unless
-    `WORKER_COVER_LETTERS=on` (a starting setting only, like `WORKER_PREP_PLAN`) and a Claude key
-    is set.
+  - Since slice 3 Northstar can draft one when Paul has none of his own, only with a Claude key.
+    Since its setting slice it is a feature setting, `cover_letters` ("Write cover letters" in
+    Settings → "What Northstar does for you", `LIVE_FEATURES`; not in a preset; migration 0151 adds its
+    key to `feature_setting`), on by default
+    like the other AI steps (NS-398; Paul via the orchestrator, 2026-12-10). `coverLettersOn`
+    (`apps/worker/src/features.ts`) reads Paul's stored value each time a package stops, else
+    `WORKER_COVER_LETTERS` (its starting setting; a value other than on or off still stops the
+    worker), else on; a failed read drafts nothing. Status always offers its `agent:cover-letter`
+    switch (`FIXED`, `apps/web/src/system.ts`).
     - **When.** The job pipeline's draft step (`draftAnswers`) runs it after a package stopped,
       for a queued application that wants one (`letterWanted`, `packages/pipeline`,
       `cover-letter.ts`): a required `cover_letter` upload, no letter of Paul's or drafted one,
@@ -2255,6 +2261,24 @@ Exists now:
   `apps/web/src/progress.ts`); `browser_off` links to Settings →
   "What Northstar does for you", and a stop with no reason the page
   can name links there too (`fallbackLink`).
+  Since the robustness pass's wording sweep (#794, 2026-12-10, `specs/NS-374/wording-sweep.md`)
+  each cause is named on its own:
+  - **No browser.** `no_browser` (no browser the general filler may use on this machine, linking
+    to Status) is split from `browser_off` (sending off or paused) by `offCode`. A `not_started`
+    submission letter reads `not_started_no_browser` while sending was on; it is redriven like
+    `not_started_sending_off`.
+  - **Status conflict.** A `status_conflict` stop is one `needs_human_status_conflict` letter
+    (behind `patched("ns-374-status-conflict-letter")`).
+  - **Greenhouse close.** The Greenhouse driver's browser closes within `BROWSER_CLOSE_MS`, as the
+    general filler's does. One left running is a `left_running_open` letter: it has no proxy, so
+    it isn't cut off.
+  - **The sweep's warning.** A handoff says "may have gone out" only when its submission has a
+    press row (`listOpenHandoffs`' `pressed`), and so does "What the browser saw"
+    (`readDiagnostic`'s `pressed`, `GET /applications/diagnostic`, `leadLine`).
+  - **Refused Google client.** Google refusing the reads client is `client_refused`: one letter a
+    day, and the grant is not marked broken.
+  - **Discovery.** A pass with no job titles reads off on Status, and one whose index didn't
+    answer reads failed.
   Since NS-337 (slice 1) it moves: `ProgressBar` (`app/progress-bar.tsx`) shows how far along the
   journey an application is (`progressPercent`: the reached step's place, 0 to 100, never moving
   inside a step) as a bar with an accessible value and the same in words ("About 50% of the way"),
@@ -2836,6 +2860,18 @@ Exists now:
     shows the state box), at most `MAX_SECTION_PASSES` (3). Items Paul saved on the site from an
     earlier application pass untouched (his "yes" of 2026-12-10), while an optional answer the site
     kept that he never approved still stops the run.
+    `apps/worker/src/oracle-e2e.test.ts` drives an approved package that way in a real
+    Chromium. Its site is a synthetic flow with the recording's structure
+    (`apps/worker/src/test/oracle-site.ts`): the cookie banner, the email and code steps, the
+    full recorded section 1 (address boxes, phone code, "Preferred Full Name", a phone box that
+    reformats), tiles, an employer question and the e-signature. It is served through a browser
+    route that aborts every other host, behind the real checking proxy refusing every lookup and
+    dial. Only the emailed code is a fake, and `keyForQuestion` is the worker's own
+    `oracleQuestionRule`. Each walk's sections outcome is read from its span.
+    - A walk presses Submit once and ends as `no_confirmation`, with every value sent as approved.
+    - A repeat presses nothing.
+    - Saved tiles pass untouched, and a question Paul's ticked setting answers goes through.
+    - An unticked one stops before Submit as `unmapped_required`.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own
@@ -3130,10 +3166,10 @@ Exists now:
   since slice 3 `answer_drafts` and since slice 4 `recruiter_extract`, `recruiter_replies` and
   `follow_up_nudges`, and since slice 5 `job_embeddings` and
   `duplicate_threshold`, a `share` shown as a whole number out of 100, and since NS-351
-  `board_poll`, listed first). Since NS-351 slice 2 also autonomy presets (`autonomy-presets.ts`:
+  `board_poll`, listed first, and since NS-390 `cover_letters`). Since NS-351 slice 2 also autonomy presets (`autonomy-presets.ts`:
   `AUTONOMY_PRESETS`, `PRESET_VALUES`, `presetOf`): Observe and draft, I approve each one ("Assisted apply" before NS-328 slice 4l) and High
-  throughput, each a full set of values for `PRESET_KEYS` (every live setting but embeddings and
-  their threshold), stored by `setFeaturePreset` (`packages/db`: each changed key its own row and
+  throughput, each a full set of values for `PRESET_KEYS` (every live setting but embeddings,
+  their threshold and cover letters), stored by `setFeaturePreset` (`packages/db`: each changed key its own row and
   event, plus one `features.preset_chosen`, in one transaction; the same preset again stores
   nothing), chosen through the API's `POST /settings/features/preset` (session only), whose views
   name the preset in effect or `custom`, and picked on the page's "How much Northstar does for you"

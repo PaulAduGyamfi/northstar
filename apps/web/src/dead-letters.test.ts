@@ -311,8 +311,29 @@ describe("nextStep", () => {
     });
     expect(DEAD_LETTER_ACTIONS.map((a) => nextStep("apply.browser_close", a))).toEqual([
       "Nothing to try again. Stop Northstar and start it again to clear the stuck browser.",
-      "The stuck browser stays until Northstar next restarts. It can't reach the internet.",
-      "Noted. Stop Northstar and start it again when you can. The stuck browser can't reach the internet.",
+      "The stuck browser stays until Northstar next restarts.",
+      "Noted. Stop Northstar and start it again when you can.",
+    ]);
+  });
+
+  it("never says a Greenhouse browser left running is cut off, since it has no proxy", () => {
+    const left = {
+      ...ITEM,
+      kind: "apply.browser_close",
+      reasonCode: "left_running_open",
+      attempts: 1,
+    };
+    expect(letterLine(left).why).toBe(
+      "It stopped after 1 try: a browser didn't close, so it is still open until Northstar restarts.",
+    );
+  });
+
+  it("words each new submission ending from the wording sweep on its own", () => {
+    const why = (reasonCode: string) =>
+      letterLine({ ...ITEM, kind: "apply.submission", reasonCode, attempts: 1 }).why;
+    expect([why("not_started_no_browser"), why("needs_human_status_conflict")]).toEqual([
+      "It stopped after 1 try: sending was on, but no browser was ready to open the job site. Status says what to set up.",
+      "It stopped after 1 try: it wasn't waiting for your OK any more when its turn came, so nothing was sent.",
     ]);
   });
 

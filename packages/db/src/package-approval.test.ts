@@ -13,7 +13,7 @@ import { bankApprovedAnswer, fileAnswerDraft } from "./answer-draft-write.js";
 import { answerContentSha256, saveApprovedAnswer } from "./answer-write.js";
 import { readDecisionPackage, readHandoffPackage } from "./application-package-read.js";
 import { applicationPackage } from "./application-package-schema.js";
-import { applySubmission } from "./apply-schema.js";
+import { applySubmission, applySubmissionPress } from "./apply-schema.js";
 import { approvalRequest } from "./approval-schema.js";
 import { decideApprovals, requestApproval, setApprovalPolicies } from "./approval-write.js";
 import { setContact } from "./contact-write.js";
@@ -824,7 +824,11 @@ describe("readHandoffPackage", () => {
   }
 
   // A submission a CAPTCHA stopped, and its handoff, as the Apply Gateway records them.
-  async function handoffFor(decisionId: string, reason = "captcha"): Promise<string> {
+  async function handoffFor(
+    decisionId: string,
+    reason = "captcha",
+    pressed = false,
+  ): Promise<string> {
     const [sub] = await db
       .insert(applySubmission)
       .values({
@@ -840,6 +844,12 @@ describe("readHandoffPackage", () => {
         finishedAt: clock,
       })
       .returning({ id: applySubmission.id });
+    // A press row says submit was pressed, or may have been (NS-389).
+    if (pressed) {
+      await db
+        .insert(applySubmissionPress)
+        .values({ submissionId: sub?.id ?? "", candidateId, pressedAt: clock });
+    }
     const [h] = await db
       .insert(applyHandoff)
       .values({ candidateId, submissionId: sub?.id ?? "", applyUrl: APPLY_URL, createdAt: clock })
@@ -877,15 +887,27 @@ describe("readHandoffPackage", () => {
   // NS-383: where the form may already have gone out, the server never serves the package, so
   // the pre-fill can't fill it again; a changed form can't have gone, so it is served.
   it.each(["no_confirmation", "driver_error", "outcome_unknown"])(
-    "refuses the package for a %s stop, where the form may already be sent",
+    "refuses the package for a %s stop after submit was pressed",
     async (reason) => {
       const filed = await request(pkg({ question_1: "Synthetic answer." }));
       if (!filed.ok) throw new Error(filed.error.kind);
-      const handoffId = await handoffFor(await approve(filed.value.requestId), reason);
+      const handoffId = await handoffFor(await approve(filed.value.requestId), reason, true);
       expect(await readHandoffPackage(db, candidateId, handoffId)).toEqual({
         ok: false,
         error: { kind: "MayHaveGone" },
       });
+    },
+  );
+
+  // The wording sweep (2026-12-10): with no press recorded, the form can't have gone out.
+  it.each(["no_confirmation", "driver_error", "outcome_unknown"])(
+    "serves the package for a %s stop where submit was never pressed",
+    async (reason) => {
+      const filed = await request(pkg({ question_1: "Synthetic answer." }));
+      if (!filed.ok) throw new Error(filed.error.kind);
+      const handoffId = await handoffFor(await approve(filed.value.requestId), reason);
+      const read = await readHandoffPackage(db, candidateId, handoffId);
+      expect(read.ok ? read.value.handoffId : read.error.kind).toBe(handoffId);
     },
   );
 

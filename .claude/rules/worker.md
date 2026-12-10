@@ -60,7 +60,8 @@ runs `prepareGenericPackage` on the
 `apply-browser` queue (`src/activities/generic-prepare.ts`, behind
 `patched("ns-316-generic-producer")`). The page, its map and Paul's values stay in that activity:
 only ids and codes cross Temporal. Hand it over only while a browser can run (`genericReady`);
-otherwise the `pipeline` pool records `browser_off` itself, so no task waits on a stopped pool. A
+otherwise the `pipeline` pool records `browser_off` (sending off) or `no_browser` (sending on, no
+browser named; the wording sweep, 2026-12-10) itself, so no task waits on a stopped pool. A
 filed generic round (`packageKind: "generic"`) starts its submission run since slice 8c (behind
 `patched("ns-316-generic-submit")`), which waits for Paul's decision like any round: no policy can
 approve one.
@@ -93,8 +94,9 @@ Since NS-374 item 10 the package step also binds the question-confirm step (`con
 `wiring.ts`), only with a Claude key: behind `agent:question-confirm`, the breaker and the spend
 cap, at most `MAX_CONFIRM_CALLS_PER_DAY` a UTC day, one `pipeline.confirm` span a call (outcome
 only, never the label). A pick still counts `new` for the Gate; never let it count as reuse.
-Since NS-390 slice 3 the same draft step first drafts a cover letter, only while
-`WORKER_COVER_LETTERS=on` and a Claude key is set (`config.coverLetters`, never default it on): at
+Since NS-390 slice 3 the same draft step first drafts a cover letter, only with a Claude key and
+while Paul's `cover_letters` setting is on (`coverLettersOn`, read each time; else
+`WORKER_COVER_LETTERS`, else on like the other AI steps; a failed read drafts nothing): at
 most `MAX_COVER_LETTER_CALLS_PER_DAY` a UTC day, once per application, a `pipeline.cover_letter`
 letter when it gives up, and its failure only marks its span, never the answer drafts. A stored
 letter makes the run prepare the package once more (`reprepare`, behind
@@ -256,6 +258,12 @@ launcher (`routedGenericLaunch`, `src/test/career-pages.ts`) changes only the ca
 answer; never loosen any other check there to make it pass.
 Its part 2, `src/feeds-scoring-e2e.test.ts`, runs the board poll pass over an HN watch and an RSS
 feed to scored jobs and unscored drafts; it reads the readers' answers, never their parsing rules.
+Since NS-391 `src/oracle-e2e.test.ts` drives an approved Oracle package the same way. It uses the
+synthetic flow in `src/test/oracle-site.ts` (structure from `specs/NS-391/recorded-oracle.md`,
+with the full recorded section 1), and only the emailed code is a fake `VerificationPort`. Keep that
+flow to the recording, including behaviour the code depends on (the phone box's reformatting, rows
+that set a combobox only when clicked; the cookie banner is shown but doesn't cover the buttons),
+and never loosen the test to get green.
 `src/limits-e2e.test.ts` (#794 item 39) holds the same-company hold, the queue's daily cap and
 the apply daily cap end to end on the worker's own activities; its browser is a stand-in
 `FormDriver`, so the claim, the press record and the submitted move stay the gateway's own.

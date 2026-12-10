@@ -126,6 +126,16 @@ describe("featureSaveWords", () => {
     );
   });
 
+  it("says when cover letters start, and where waiting ones stay (NS-390)", () => {
+    expect([
+      featureSaveWords(200, true, { key: "cover_letters", on: true }),
+      featureSaveWords(200, true, { key: "cover_letters", on: false }),
+    ]).toEqual([
+      "Saved. The next time a form needs a cover letter you don't have, Northstar will write one for you to check.",
+      "Saved. Northstar will not write new cover letters. Letters already waiting stay under To approve.",
+    ]);
+  });
+
   it("says when answer drafts start, and where they wait (NS-319 slice 3)", () => {
     expect([
       featureSaveWords(200, true, { key: "answer_drafts", on: true }),

@@ -27,6 +27,7 @@ const FILE_SWITCHES_OFF = {
   job_pipeline: "off",
   apply_browser: "off",
   answer_drafts: "off",
+  cover_letters: "off",
   recruiter_extract: "off",
   recruiter_replies: "off",
   follow_up_nudges: "off",
@@ -118,6 +119,8 @@ const OFF_VIEW = [
   { key: "apply_browser", kind: "switch", on: false, setByYou: false },
   // Slice 3: answer drafts.
   { key: "answer_drafts", kind: "switch", on: false, setByYou: false },
+  // NS-390: drafting cover letters.
+  { key: "cover_letters", kind: "switch", on: false, setByYou: false },
   // Slice 4: the inbox steps.
   { key: "recruiter_extract", kind: "switch", on: false, setByYou: false },
   { key: "recruiter_replies", kind: "switch", on: false, setByYou: false },
@@ -291,7 +294,7 @@ describe("the starting values (NS-398)", () => {
       JSON.parse(res.body).features as { kind: string; key: string; on?: boolean }[]
     ).filter((f) => f.kind === "switch");
     expect([switches.length, switches.filter((f) => f.on !== true).map((f) => f.key)]).toEqual([
-      9,
+      10,
       [],
     ]);
   });

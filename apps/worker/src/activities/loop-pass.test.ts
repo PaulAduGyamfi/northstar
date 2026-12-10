@@ -34,7 +34,7 @@ describe("recordingLoopPasses (NS-351 slice 3)", () => {
     ]);
   });
 
-  it("records a discovery pass as ran, or off while its setting is off or discovery is paused", async () => {
+  it("records a discovery pass as ran only when it read the index, off while off, paused or without titles, and failed when the index didn't answer", async () => {
     const results: unknown[] = [
       {
         on: true,
@@ -49,14 +49,18 @@ describe("recordingLoopPasses (NS-351 slice 3)", () => {
       { on: false },
       { on: true, status: "paused" },
       { on: true, status: "no_titles" },
+      { on: true, status: "index_unavailable" },
+      { on: true, busy: true },
     ];
     const { wrapped, recorded } = harness({ seedFromIndex: async () => results.shift() });
     const call = wrapped.seedFromIndex as (a: { candidateId: string }) => Promise<unknown>;
-    for (let i = 0; i < 4; i++) await call({ candidateId: ID });
+    for (let i = 0; i < 6; i++) await call({ candidateId: ID });
     expect(recorded).toEqual([
       [ID, "discovery_seed", "ran"],
       [ID, "discovery_seed", "off"],
       [ID, "discovery_seed", "off"],
+      [ID, "discovery_seed", "off"],
+      [ID, "discovery_seed", "failed"],
       [ID, "discovery_seed", "ran"],
     ]);
   });

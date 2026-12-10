@@ -124,6 +124,9 @@ const NEED_LINKS: { codes: string[]; href: string; label: string }[] = [
   // filler can't open the job site. The settings page is where he turns sending on; nothing is
   // switched from here.
   { codes: ["browser_off"], href: "/settings/features", label: "Check how sending is set" },
+  // No browser Northstar may use on this computer (none set up, or one that can't be used safely):
+  // Status says what to set up. Turning sending on wouldn't help, so it never links there.
+  { codes: ["no_browser"], href: "/health", label: "See what to set up" },
   {
     codes: ["no_setting", "no_qualifier", "form_mismatch"],
     href: "/settings/answers",
@@ -162,6 +165,7 @@ const STOP_SENTENCES: Record<string, string> = {
   invalid_package: "Northstar could not finish the form for this job.",
   // The general filler's stops (NS-316 slice 8b).
   browser_off: "Sending applications is off or paused, so Northstar can't open the job site.",
+  no_browser: "Northstar has no browser set up on this computer to open the job site.",
   no_apply_page: "Northstar could not find where to apply for this job.",
   page_challenge: "The job site asked for a check only you can pass.",
   not_a_form: "Northstar could not find a form to fill on the job site.",

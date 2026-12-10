@@ -92,19 +92,24 @@ describe("readRedriveRounds (NS-385)", () => {
     ]);
   });
 
-  it("reads each redrivable ending: gave up, every attempt failed, sending couldn't start", async () => {
+  it("reads each redrivable ending: gave up, every attempt failed, sending off or no browser ready", async () => {
     const round = await fileRound();
     await approve(round.requestId);
     await at(1);
     const seen: string[] = [];
-    for (const reason of ["gave_up_ats_busy", "activity_failed", "not_started_sending_off"]) {
+    for (const reason of [
+      "gave_up_ats_busy",
+      "activity_failed",
+      "not_started_sending_off",
+      "not_started_no_browser",
+    ]) {
       await letter(reason, "retry");
       const [next] = await read();
       if (!next) throw new Error(`no round for ${reason}`);
       seen.push(next.deadLetterId);
       await recordRedrive(db, { candidateId, round: next });
     }
-    expect(seen).toHaveLength(3);
+    expect(seen).toHaveLength(4);
   });
 
   it("never acts on an older letter's Try again once a newer letter came: Paul may apply himself", async () => {

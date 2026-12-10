@@ -23,10 +23,11 @@ export const REDRIVE_FROM = new Date("2026-12-10T05:00:00Z");
 
 const keyOf = (deadLetterId: string) => `${SUBMISSION_REDRIVEN}:${deadLetterId}`;
 
-// The letters a restart can help: the run ended without sending and without a refusal. A refused
+// The letters a restart can help: the run ended without sending and without a refusal (a run no
+// browser pool started, whether sending was off or no browser was ready, included). A refused
 // package or a Gate ending would end the same way again.
 const REDRIVABLE = sql`(dl.reason_code like 'gave\\_up\\_%'
-  or dl.reason_code in ('activity_failed', 'not_started_sending_off'))`;
+  or dl.reason_code in ('activity_failed', 'not_started_sending_off', 'not_started_no_browser'))`;
 
 export type RedriveRound = {
   deadLetterId: string;

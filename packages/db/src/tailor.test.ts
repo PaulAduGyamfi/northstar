@@ -387,12 +387,19 @@ describe("the tailored resume's PDF (NS-227)", () => {
         bytes: PDF_A,
         ...over,
       });
-    const big = new Uint8Array(5 * 1024 * 1024 + 1);
+    // One byte over 5 MiB, with its own hash and size, so only the size limit can refuse it. Built
+    // inside the database: sending 5 MiB as a query parameter took over a second, and over 5 s on a
+    // busy run.
+    const overLimit = () =>
+      db.execute(sql`
+      insert into stored_file (candidate_id, sha256, content_type, byte_size, bytes)
+      select ${candidateId}, encode(sha256(b), 'hex'), 'application/pdf', octet_length(b), b
+      from (select convert_to(repeat('a', ${5 * 1024 * 1024 + 1}), 'UTF8') as b) as over_limit`);
     expect([
       await sqlState(row({ sha256: sha(PDF_B) })),
       await sqlState(row({ contentType: "text/html" })),
       await sqlState(row({ byteSize: PDF_A.byteLength + 1 })),
-      await sqlState(row({ sha256: sha(big), byteSize: big.byteLength, bytes: big })),
+      await sqlState(overLimit()),
     ]).toEqual([CHECK_VIOLATION, CHECK_VIOLATION, CHECK_VIOLATION, CHECK_VIOLATION]);
   });
 

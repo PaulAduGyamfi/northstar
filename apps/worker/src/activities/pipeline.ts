@@ -55,7 +55,8 @@ export type PipelinePorts = {
   // (Paul's stored apply_browser, else WORKER_APPLY_BROWSER) and WORKER_CHROMIUM_PATH names one.
   genericReady: (candidateId: CandidateId) => Promise<boolean>;
   // The general filler's producer with a read that answers "off", for when no browser can run:
-  // it records the `browser_off` needs-you line (after the same input checks), opening nothing.
+  // it records the `browser_off` or `no_browser` needs-you line (after the same input checks),
+  // opening nothing.
   genericOff: (candidateId: CandidateId, applicationId: string) => Promise<PrepareResult>;
   // Banks the answer drafts Paul approved (bankApprovedDrafts), before a package is built, so
   // the package reuses them (NS-281 slice 3c-2). Runs whether drafting is on or off.
@@ -65,7 +66,8 @@ export type PipelinePorts = {
   // off. The questions are read from storage here, so nothing about them enters Temporal's history.
   draftAnswers: (candidateId: CandidateId, applicationId: string) => Promise<void>;
   // Drafts and stores a cover letter for a queued application whose form requires its upload when
-  // Paul has none of his own (NS-390 slice 3), or does nothing while WORKER_COVER_LETTERS is off.
+  // Paul has none of his own (NS-390 slice 3), or does nothing while his `cover_letters` setting
+  // (else WORKER_COVER_LETTERS, else on) is off.
   // "drafted" only when a letter was stored now, so the run prepares the package again.
   draftLetter: (candidateId: CandidateId, applicationId: string) => Promise<"drafted" | "none">;
   start: (input: SubmissionInput) => Promise<Result<{ workflowId: string }, StartError>>;

@@ -19,6 +19,17 @@ describe("endingReason", () => {
     expect(endingReason(ending)).toBeNull();
   });
 
+  it("records a status_conflict stop, which opens no handoff, as its own letter", () => {
+    expect(
+      endingReason({
+        kind: "needs_human",
+        submissionId: "s1",
+        reason: "status_conflict",
+        replayed: false,
+      }),
+    ).toBe("needs_human_status_conflict");
+  });
+
   it("names a final refusal by its kind", () => {
     expect(endingReason({ kind: "refused", refusal: "DuplicateRequisition" })).toBe(
       "refused_duplicate_requisition",
