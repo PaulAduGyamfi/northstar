@@ -38,7 +38,12 @@ const ATS_HOSTS: [RegExp, string][] = [
 ];
 
 // Public, but not a documented API: the endpoint behind Workable's embeddable jobs widget.
-const PUBLIC_FEEDS: [RegExp, string][] = [[/^apply\.workable\.com$/, "workable"]];
+const PUBLIC_FEEDS: [RegExp, string][] = [
+  [/^apply\.workable\.com$/, "workable"],
+  // Oracle Recruiting Cloud candidate sites (NS-391): each employer's own careers site, on its own
+  // `<tenant>.fa.<region>.oraclecloud.com` host, read at Paul's request like any careers page.
+  [/^[a-z0-9]+(?:-[a-z0-9]+)*\.fa\.[a-z]{2,4}\d{1,3}\.oraclecloud\.com$/, "oracle"],
+];
 
 export function termsFor(url: string): SourceTerms {
   let host: string;

@@ -2169,6 +2169,14 @@ Exists now:
     `marked`, `already_marked`, `400 not_an_account_site`, `409 no_contact` or `already_started`,
     `503 unavailable`. `GET /accounts` gives each tenant `paulOwned` (`listTenants`), and the page reads
     it "Your own account. Northstar won't make one here." with no Reveal password.
+  - Since NS-391 (#817, slice 2) also Oracle Recruiting Cloud sites: `oracleTenantOf`
+    (`packages/domain`, `oracle-tenant.ts`, plain code, never fetched) reads
+    `<tenant>.fa.<region>.oraclecloud.com` links on `/hcmUI/CandidateExperience/<locale>/sites/<site>/`
+    as `oracle:<tenant>` with the site's root, and `termsFor` names those hosts `oracle`
+    (`public-feed`, a careers page read at Paul's request; `companySiteTerms` refuses them as a
+    job site). No caller yet. `oracle` is not a deterministic adapter, so it reads as `generic` and
+    no policy approves it. The driver waits on the recording (slice 1), which needs
+    `static.oracle.com` allowed.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own
