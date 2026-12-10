@@ -243,6 +243,22 @@ describe.runIf(RUNS)("collectAshbyPage on a page built like the recording", () =
   );
 
   it(
+    "refuses the page when the voluntary survey sits inside the application container",
+    async () => {
+      const survey =
+        `<div class="ashby-survey-form-container">` +
+        `${radios("survey-in", "Voluntary question", ["Option A", "Option B"], true)}</div>`;
+      expect(
+        checkAshbyCollected(
+          await read(pageHtml(QUESTIONS, { extraInContainer: survey })),
+          PAGE_URL,
+        ),
+      ).toEqual({ ok: false, problem: "unreachable_field" });
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
     "refuses a page with two Ashby submit buttons",
     async () => {
       expect(
