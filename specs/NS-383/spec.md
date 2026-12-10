@@ -1,7 +1,8 @@
 # NS-383: Open a "Finish it yourself" card for every ending that needs Paul
 
 Issue: #804 (Parent: #794, item 2). Requirements: APPLY-006, ACC-007, RES-* (fail small, never a
-silent drop). ADRs: ADR-0002, ADR-0003, ADR-0029/0030 (Pre-fill).
+silent drop). ADRs: ADR-0002, ADR-0003, ADR-0029/0030 (Pre-fill), ADR-0032 (web push; slice 2
+widens item 4's handoff reason from the challenges to every handoff reason, still fixed codes).
 
 ## Problem
 
