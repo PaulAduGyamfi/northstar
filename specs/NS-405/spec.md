@@ -80,7 +80,8 @@ They apply to an application that hasn't gone out: `queued`, `package_ready` or
 ### Slice 3: a Queue view in Applications
 
 Applications has a third view, Queue (`?view=queue`), beside Live and List. It lists every
-application not yet sent, in the order it will go (`queueRows`, `src/applications.ts`):
+application not yet sent, in the order Northstar works on them (`queueRows`,
+`src/applications.ts`; a filtered list hides the places, since they aren't the real line):
 - those being prepared, starred first and then the freshest, as the starter takes them;
 - then those waiting for Paul's OK, oldest first.
 
