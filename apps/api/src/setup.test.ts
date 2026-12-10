@@ -109,6 +109,7 @@ describe("isRealKey (NS-377)", () => {
       isRealKey(undefined),
       isRealKey("  "),
       isRealKey("change-me"),
-    ]).toEqual([true, false, false, false]);
+      isRealKey(" sk-change-me "),
+    ]).toEqual([true, false, false, false, false]);
   });
 });

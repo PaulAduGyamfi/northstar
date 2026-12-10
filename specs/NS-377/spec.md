@@ -37,12 +37,26 @@ doesn't check any of these:
    plain words:
    - a company's web address goes to Settings → Company web addresses;
    - the three switches go to Settings → What Northstar does for you;
-   - a pause goes to Status;
-   - the Claude key and the browser are settings-file values. They point to "Turning things on"
-     in the setup guide (`inGuide`), and to `pnpm beta:check`, which names what's missing.
+   - a pause and the browser go to Status;
+   - the Claude key is a settings-file value. It points to "Turning things on" in the setup guide
+     (`inGuide`), and to `pnpm beta:check`, which names what's missing.
 
    The browser step shows only once sending is on and Northstar runs: before that, the steps
    before it come first, and a pool that isn't running can't report its readiness.
+
+   From the review:
+   - **Order.** A company's web address comes after the steps that save jobs. Only a company with
+     a saved job can take one, and the step says so.
+   - **The browser step goes to Status.** Status names the cause (no Chrome named, a headless
+     shell, a failed start, an unreadable setting) and its fix. The settings file covers only the
+     first two.
+4. **Today's main button** (`mainSetup`) never counts the `auto_apply` pause or the browser step.
+   - The runbook tells Paul to keep sending paused until he has watched it work. While it is
+     paused, the button still says what waits for him, not "Finish setting up".
+   - The browser keeps NS-360's own "Set up sending" button.
+   - Both still show in the checklist.
+5. **`isRealKey`** uses `pnpm beta:check`'s rule: the value is trimmed, and any value containing
+   `change-me` counts as not set.
 
 No migration.
 

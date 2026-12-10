@@ -12,9 +12,12 @@ export type SetupPorts = {
   claudeKey: boolean;
 };
 
-// A key that is set and isn't the .env.example placeholder. Only the yes or no leaves here.
-export const isRealKey = (key: string | undefined): boolean =>
-  key !== undefined && key.trim() !== "" && key !== "change-me";
+// A key that is set and isn't the .env.example placeholder, by `pnpm beta:check`'s own rule
+// (trimmed, and no `change-me` in it), so Today and the check agree. Only the yes or no leaves.
+export function isRealKey(key: string | undefined): boolean {
+  const value = key?.trim() ?? "";
+  return value !== "" && !value.includes("change-me");
+}
 
 // Exactly these booleans, in this order; `strict` refuses anything the read adds later.
 const Setup = z

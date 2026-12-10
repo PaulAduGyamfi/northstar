@@ -98,17 +98,6 @@ const ITEMS: readonly SetupItem[] = [
       label: "Add them in Settings, Companies to watch",
     },
   },
-  // Since NS-377: matching email and interviews to applications needs a company's own address.
-  {
-    key: "companyDomains",
-    title: "Add a company's web address",
-    why: "Northstar uses it to match email and interviews to your applications.",
-    step: {
-      kind: "page",
-      href: "/settings/domains",
-      label: "Add one in Settings, Company web addresses",
-    },
-  },
   {
     key: "notifications",
     title: "Turn on notifications",
@@ -139,6 +128,18 @@ const ITEMS: readonly SetupItem[] = [
     why: "Northstar gets an application ready for each strong match only while this is on.",
     step: FEATURES,
   },
+  // Since NS-377: matching email and interviews needs a company's own address. Only a company
+  // with a saved job can take one, so it comes after the steps that find and save jobs.
+  {
+    key: "companyDomains",
+    title: "Add a company's web address",
+    why: "It lets Northstar match email and interviews to your jobs. A company shows there once you save one of its jobs.",
+    step: {
+      kind: "page",
+      href: "/settings/domains",
+      label: "Add one in Settings, Company web addresses",
+    },
+  },
   {
     key: "sending",
     title: "Turn on sending applications",
@@ -148,8 +149,9 @@ const ITEMS: readonly SetupItem[] = [
   {
     key: "browserReady",
     title: "Give Northstar a browser to send with",
-    why: "Sending is on, but Northstar can't open the full Chrome browser it needs.",
-    step: SETTINGS_FILE,
+    why: "Sending is on, but the browser Northstar sends with isn't working.",
+    // Status says which cause it is (no Chrome named, the wrong one, a failed start) and its fix.
+    step: { kind: "page", href: "/health", label: "See what to fix on Status" },
   },
   {
     key: "sendingUnpaused",
@@ -185,6 +187,16 @@ export const SetupBody = z.object({
   companyDomains: z.boolean(),
 });
 export type SetupView = z.infer<typeof SetupBody>;
+
+// Steps that never take Today's main button (NS-377): a pause Paul chose, which the runbook says
+// to keep until he has watched it work, and the browser, which has its own "Set up sending"
+// button (NS-360). Both still show in the checklist.
+const NOT_FOR_MAIN: ReadonlySet<SetupItem["key"]> = new Set(["sendingUnpaused", "browserReady"]);
+
+// What's left that should take Today's main button, in order.
+export function mainSetup(left: readonly SetupItem[]): SetupItem[] {
+  return left.filter((item) => !NOT_FOR_MAIN.has(item.key));
+}
 
 // What's left to do, in order; an empty list means everything is set up. The browser step shows
 // only once sending is on and Northstar runs: before that its own steps come first, and a browser

@@ -353,9 +353,11 @@ Exists now:
   settings file's starting values passed as `SetupEnvText`), whether the browser pool beats ready,
   whether `auto_apply` is paused and whether any company has a web address, and `GET /setup` adds
   `claudeKey` (`isRealKey`, a yes or no only). Each missing one is a step: the switches go to
-  "What Northstar does for you", a pause to Status, an address to Settings, and the key and the
-  browser to "Turning things on" and `pnpm beta:check`; the browser step shows only once sending is
-  on and Northstar runs. `googleWorking` keeps its meaning: connecting Google stays optional.
+  "What Northstar does for you", a pause and the browser to Status, an address to Settings (after
+  the steps that save jobs), and the key to "Turning things on" and `pnpm beta:check`; the browser
+  step shows only once sending is on and Northstar runs. Neither the pause Paul chose nor the
+  browser step takes Today's main button (`mainSetup`): the browser keeps NS-360's "Set up
+  sending". `googleWorking` keeps its meaning: connecting Google stays optional.
   Since NS-188 also application origin (INB-007), stored in events: `createApplication`
   (`origin-write.ts`) writes the row and `application.created` with `startedBy` in one
   transaction; a move to `submitted` must carry `submittedVia` (`auto` or `approved` from the

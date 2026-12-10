@@ -243,6 +243,29 @@ describe("readSetupFacts (NS-297)", () => {
     expect((await readSetupFacts(db, candidateId)).browserReady).toBe(false);
   });
 
+  it("says the browser isn't ready while the worker reports a headless shell (NS-377)", async () => {
+    await recordWorkerHeartbeat(db, candidateId, {
+      queue: "apply-browser",
+      enabled: true,
+      startedAt: new Date(),
+      readiness: "headless_shell",
+    });
+    expect((await readSetupFacts(db, candidateId)).browserReady).toBe(false);
+  });
+
+  it("says the browser isn't ready when its last beat is over three minutes old (NS-377)", async () => {
+    await recordWorkerHeartbeat(db, candidateId, {
+      queue: "apply-browser",
+      enabled: true,
+      startedAt: new Date(),
+    });
+    await db
+      .update(workerHeartbeat)
+      .set({ lastSeenAt: sql`now() - make_interval(secs => 181)` })
+      .where(eq(workerHeartbeat.candidateId, candidateId));
+    expect((await readSetupFacts(db, candidateId)).browserReady).toBe(false);
+  });
+
   it("says the browser isn't ready while its pool is turned off (NS-377)", async () => {
     await recordWorkerHeartbeat(db, candidateId, {
       queue: "apply-browser",

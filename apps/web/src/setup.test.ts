@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  mainSetup,
   runningLine,
   SETUP_UNREADABLE,
   SetupBody,
@@ -81,11 +82,11 @@ describe("setupChecklist", () => {
       "factualAnswers",
       "preferences",
       "watchedBoard",
-      "companyDomains",
       "notifications",
       "claudeKey",
       "findingJobs",
       "preparing",
+      "companyDomains",
       "sending",
       "running",
     ]);
@@ -97,11 +98,11 @@ describe("setupChecklist", () => {
       "contact",
       "factualAnswers",
       "watchedBoard",
-      "companyDomains",
       "notifications",
       "claudeKey",
       "findingJobs",
       "preparing",
+      "companyDomains",
       "sending",
     ]);
   });
@@ -236,6 +237,16 @@ describe("setupChecklist: what stops an application from going out (NS-377)", ()
     expect(steps).toEqual(["/settings/features", "/settings/features", "/settings/features"]);
   });
 
+  it("sends a missing browser to Status, which names its cause and fix", () => {
+    const step = setupChecklist({ ...everything, browserReady: false })[0]?.step;
+    expect(step).toEqual({ kind: "page", href: "/health", label: "See what to fix on Status" });
+  });
+
+  it("asks for a company's web address only after the steps that save jobs", () => {
+    const keys = setupChecklist(nothing).map((i) => i.key);
+    expect(keys.indexOf("companyDomains")).toBe(keys.indexOf("preparing") + 1);
+  });
+
   it("sends a settings-file step to the setup guide and the read-only check", () => {
     const step = setupChecklist(nothing).find((i) => i.key === "claudeKey")?.step;
     expect(
@@ -254,6 +265,21 @@ describe("setupChecklist: what stops an application from going out (NS-377)", ()
       "/health",
       "/settings/domains",
     ]);
+  });
+});
+
+describe("mainSetup (NS-377)", () => {
+  it("never lets a pause Paul chose or the browser step take Today's main button", () => {
+    const left = setupChecklist({ ...everything, sendingUnpaused: false, browserReady: false });
+    expect([left.map((i) => i.key), mainSetup(left)]).toEqual([
+      ["browserReady", "sendingUnpaused"],
+      [],
+    ]);
+  });
+
+  it("keeps every other step that's left, in order", () => {
+    const left = setupChecklist({ ...everything, resume: false, sendingUnpaused: false });
+    expect(mainSetup(left).map((i) => i.key)).toEqual(["resume"]);
   });
 });
 
@@ -284,11 +310,11 @@ describe("todaySetup (NS-296)", () => {
         "factualAnswers",
         "preferences",
         "watchedBoard",
-        "companyDomains",
         "notifications",
         "claudeKey",
         "findingJobs",
         "preparing",
+        "companyDomains",
         "sending",
         "running",
       ],
