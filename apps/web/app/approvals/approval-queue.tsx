@@ -5,6 +5,15 @@ import { useEffect, useRef, useState } from "react";
 import { hasAnswerPreview } from "../../src/answer-draft";
 import { sendsFilesLine } from "../../src/application-files";
 import {
+  ALONE_WORDS,
+  groupApproveLabel,
+  groupBatch,
+  groupRows,
+  needLine,
+  RISK_WORDS,
+  riskOf,
+} from "../../src/approval-needs";
+import {
   APPROVE_MEANS,
   alsoWaiting,
   batchItems,
@@ -484,6 +493,12 @@ export function ApprovalQueue({
             </div>
           </div>
           {whoFor(current) ? <p className="who-for">For {whoFor(current)}</p> : null}
+          {/* Why it needs Paul and how much is at stake (NS-419), in words. */}
+          {needLine(current) ? (
+            <p className="who-for">
+              <span className="badge">{RISK_WORDS[riskOf(current)]}</span> {needLine(current)}
+            </p>
+          ) : null}
           {current.site
             ? siteLines(current.site).map((line) => (
                 <p key={line} className="who-for">
@@ -581,24 +596,55 @@ export function ApprovalQueue({
       {rest.length > 0 ? (
         <>
           <h2 className="queue-rest-title">{alsoWaiting(rest.length)}</h2>
-          <ul className="queue-rest">
-            {rest.map((item) => (
-              <li key={item.requestId} className="queue-row">
-                <span className="icon-chip">
-                  <Icon name={KIND_ICONS[item.kind]} />
-                </span>
-                <span className="queue-rest-text">
-                  <strong>{KIND_WORDS[item.kind]}</strong>
-                  {whoFor(item) ? <> for {whoFor(item)}</> : null}{" "}
-                  <span className="muted">waiting {waitedFor(item.requestedAt, now)}</span>
-                  {item.edited ? <span className="muted"> · {EDITED_MARK}</span> : null}
-                </span>
-                <button type="button" className="quiet" onClick={() => open_(item.requestId)}>
-                  Look at this one
-                </button>
-              </li>
-            ))}
-          </ul>
+          {/* Grouped by why each needs Paul, riskiest first (NS-419). */}
+          {groupRows(rest).map((group) => {
+            const { approvable, alone } = groupBatch(group.items);
+            const aloneIds = new Set(alone.map((i) => i.requestId));
+            return (
+              <section key={group.key} aria-label={group.title}>
+                <h3 className="queue-rest-title">{group.title}</h3>
+                {approvable.length > 0 ? (
+                  <p>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        void decide(
+                          approvable.map((i) => i.requestId),
+                          "approve",
+                        )
+                      }
+                    >
+                      {groupApproveLabel(approvable.length)}
+                    </button>
+                  </p>
+                ) : null}
+                <ul className="queue-rest">
+                  {group.items.map((item) => (
+                    <li key={item.requestId} className="queue-row">
+                      <span className="icon-chip">
+                        <Icon name={KIND_ICONS[item.kind]} />
+                      </span>
+                      <span className="queue-rest-text">
+                        <strong>{KIND_WORDS[item.kind]}</strong>
+                        {whoFor(item) ? <> for {whoFor(item)}</> : null}{" "}
+                        <span className="muted">waiting {waitedFor(item.requestedAt, now)}</span>
+                        {item.edited ? <span className="muted"> · {EDITED_MARK}</span> : null}{" "}
+                        <span className="badge">{RISK_WORDS[riskOf(item)]}</span>
+                        {aloneIds.has(item.requestId) ? (
+                          <span className="muted"> · {ALONE_WORDS}</span>
+                        ) : null}
+                      </span>
+                      <button type="button" className="quiet" onClick={() => open_(item.requestId)}>
+                        Look at this one
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
         </>
       ) : null}
       {/* Several at once stays available, out of the way: the same selection, approve and

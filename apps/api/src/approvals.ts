@@ -19,6 +19,7 @@ import {
   type Result,
 } from "@northstar/domain";
 import { z } from "zod";
+import { approvalNeeds, NEED_CODES } from "./approval-needs.js";
 import { postingText, unhiddenText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 import { createReadMarks, type ReadMarks } from "./read-marks.js";
@@ -29,6 +30,12 @@ import { answerLimit, MAX_ANSWER_CHARS, namesCompany } from "./typed-answers.js"
 // undoDecision, so every decision the Gate records here is his (`decided_by = 'user'`). The body
 // never names a decider: fields are picked by name, never spread. bin.ts wires the Gate
 // (approval-ports.ts), tests fake it.
+
+export type RequestFactsView = {
+  formSeenBefore: boolean;
+  adapter: "known" | "generic";
+  newWrittenAnswers: number;
+};
 
 export type ApprovalPorts = {
   list: (kind: ApprovalKind | undefined) => Promise<PendingApproval[]>;
@@ -45,6 +52,9 @@ export type ApprovalPorts = {
     reason?: string;
   }) => Promise<Result<BatchOutcome[], ReasonRequired>>;
   undo: (decisionId: string) => Promise<Result<{ requestId: string }, UndoError>>;
+  // The stored facts behind these requests (NS-419): whether the form or site went out before
+  // and how many written answers count as new. A failed read only leaves the reasons coarser.
+  requestFacts: (requestIds: string[]) => Promise<Map<string, RequestFactsView>>;
   // Applications a rule approved that Paul can still stop (NS-416, ADR-0050): inside their undo
   // window, not undone or withdrawn. Ids, the rule and when the window ends only. Required, so
   // Activity can't quietly lose its undo.
@@ -301,6 +311,10 @@ const Queue = z.object({
       // Its application was once offered "apply on the job site yourself" (#794): Paul may have
       // applied already. Sent only when true.
       byHandOffered: z.literal(true).optional(),
+      // Why it needs Paul (NS-419): reason codes, riskiest first, and how many written answers
+      // count as new. Worked out by plain code from what this list read; never a value.
+      needs: z.array(z.enum(NEED_CODES)),
+      newAnswers: z.number().int().min(0),
     }),
   ),
 });
@@ -535,6 +549,35 @@ export function approvalEndpoints(
       } catch {
         return { ok: false, status: 503, error: "unavailable" };
       }
+      // The reasons never fail the queue: when the stored facts can't be read, they come from the
+      // flags above alone (NS-419).
+      let facts = new Map<string, RequestFactsView>();
+      try {
+        facts = await ports.requestFacts(
+          pending.filter((p) => p.kind === "application_package").map((p) => p.requestId),
+        );
+      } catch (error) {
+        span.setAttribute(
+          "northstar.approvals.facts_error",
+          error instanceof Error ? error.name : "Error",
+        );
+      }
+      const needsOf = (p: PendingApproval) =>
+        approvalNeeds({
+          kind: p.kind,
+          edited: p.edited,
+          site: sites.get(p.requestId) ?? null,
+          readAnswersFirst: ruleBanked.has(p.requestId),
+          coverLetter: !letters.has(p.requestId)
+            ? null
+            : letters.get(p.requestId)?.current
+              ? "current"
+              : "changed",
+          coverLetterDrafted: letters.get(p.requestId)?.drafted === true,
+          extraFiles: extras.get(p.requestId) ?? null,
+          byHandOffered: byHand.has(p.requestId),
+          facts: facts.get(p.requestId) ?? null,
+        });
       // Posting text: hidden characters removed and cut, as every page that shows it.
       const shown = (text: string | null | undefined) => (text ? postingText(text) || null : null);
       return {
@@ -561,6 +604,8 @@ export function approvalEndpoints(
               extras.get(p.requestId)?.map((label) => shown(label) ?? "A file the job asks for") ??
               null,
             ...(byHand.has(p.requestId) ? { byHandOffered: true as const } : {}),
+            needs: needsOf(p),
+            newAnswers: facts.get(p.requestId)?.newWrittenAnswers ?? 0,
           })),
         },
       };
