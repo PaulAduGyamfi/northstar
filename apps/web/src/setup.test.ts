@@ -53,13 +53,15 @@ const BANNED = [
 ];
 
 function allWords(): string[] {
-  const items = setupChecklist({
+  const facts = {
     ...nothing,
     googleWorking: false,
     sending: true,
     running: true,
     sendingUnpaused: false,
-  });
+  };
+  // With notifications' keys set and missing, so both versions of that step are checked.
+  const items = [...setupChecklist(facts), ...setupChecklist(facts, false)];
   const texts = items.flatMap((i) => [
     i.title,
     i.why,
@@ -118,9 +120,10 @@ describe("setupChecklist", () => {
     expect(setupChecklist(everything)).toEqual([]);
   });
 
-  it("gives each step one next step, a page or what to type", () => {
-    for (const item of setupChecklist(nothing)) {
+  it("gives each step one next step, a page, what to type or a section of the guide", () => {
+    for (const item of [...setupChecklist(nothing), ...setupChecklist(nothing, false)]) {
       if (item.step.kind === "page") expect(item.step.href.startsWith("/")).toBe(true);
+      else if (item.step.kind === "guide") expect(item.step.label).toContain("in the setup guide");
       else expect(item.step.commands.length).toBeGreaterThan(0);
     }
   });
@@ -343,10 +346,9 @@ describe("todaySetup (NS-296)", () => {
       setupChecklist(nothing, keys).find((i) => i.key === "notifications")?.step;
     expect([step(false), step(true)?.kind, step(null)?.kind]).toEqual([
       {
-        kind: "commands",
+        kind: "guide",
         label:
-          'Follow "Turn on notifications" in the setup guide to make its keys, then start Northstar again.',
-        commands: [],
+          'Follow "Turn on notifications" in the setup guide to make the keys it needs, then start Northstar again.',
       },
       "page",
       "page",
@@ -357,7 +359,7 @@ describe("todaySetup (NS-296)", () => {
     const read = todaySetup({ kind: "ok", body: nothing }, false);
     expect(
       read.kind === "read" && read.left.find((i) => i.key === "notifications")?.step.kind,
-    ).toBe("commands");
+    ).toBe("guide");
   });
 });
 

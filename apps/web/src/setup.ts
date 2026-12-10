@@ -11,7 +11,9 @@ import type { ApiResult } from "./system";
 // fill in, always inside quotes, so a pasted line that wasn't filled in can't be read as a file.
 export type SetupStep =
   | { kind: "page"; href: string; label: string }
-  | { kind: "commands"; label: string; commands: string[] };
+  | { kind: "commands"; label: string; commands: string[] }
+  // A section of the setup guide to follow, named through `inGuide` (nothing to type here).
+  | { kind: "guide"; label: string };
 
 export type SetupItem = {
   key: keyof SetupView;
@@ -40,9 +42,8 @@ const SETTINGS_FILE: SetupStep = {
 // Notifications need a pair of keys in the settings file first (the 2026-12-10 click-through):
 // until they are there, Today has no "Turn on notifications" button to point at.
 const NOTIFICATION_KEYS: SetupStep = {
-  kind: "commands",
-  label: `Follow ${inGuide("notifications")} to make its keys, then start Northstar again.`,
-  commands: [],
+  kind: "guide",
+  label: `Follow ${inGuide("notifications")} to make the keys it needs, then start Northstar again.`,
 };
 
 // In the order a new person does them: who you are, what you want, where to look, how to hear

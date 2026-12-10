@@ -230,6 +230,8 @@ export default async function ActivityPage() {
                   <Link href={item.step.href} className="link-arrow">
                     {item.step.label}
                   </Link>
+                ) : item.step.kind === "guide" ? (
+                  <p>{item.step.label}</p>
                 ) : (
                   <>
                     <p>{item.step.label}</p>
@@ -315,7 +317,7 @@ export default async function ActivityPage() {
         )}
       </section>
 
-      {/* Web push (NS-193). The setup checklist's "Turn on notifications" step links here. */}
+      {/* Web push (NS-193). The setup checklist's "Turn on notifications" step links here once its keys are set. */}
       <section className="mt-8" aria-labelledby="notifications-title">
         <SectionHeader id="notifications-title">Notifications</SectionHeader>
         <div id="notifications">
