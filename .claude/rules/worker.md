@@ -200,6 +200,9 @@ Rules:
 - Workflow inputs and activity arguments are kept in plain text in Temporal's history: pass ids
   and hashes, never personal data (NS-242). The submission's input is `candidateId`,
   `applicationId` and `packageSha256` only, and its activity loads the package from storage.
+- A task on `apply-browser` never waits silently: the submit call has a start limit (NS-384), and
+  a run whose task no pool picked up ends as `not_started` with one letter. Never let it ask again
+  by itself: Paul may act on the letter (apply himself), and a later send would be a second one.
 - A Temporal reset gives the run a new run id, so an ending already recorded files a second dead
   letter (`endingKey`): a visible duplicate, not handled.
 - The worker connects only to a Temporal on this machine (`TEMPORAL_ADDRESS` is loopback only; no

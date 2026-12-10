@@ -330,6 +330,9 @@ const REASONS: Record<string, string> = {
   // A submission that kept waiting behind a pause switch or the AI spending limit (apps/worker
   // decide.ts HeldBack), before the gave_up_ family below.
   gave_up_held_back: "it stayed paused too long (a pause below, or the AI spending limit)",
+  // NS-384: an approved application whose send couldn't start because sending is off. The run
+  // ended: nothing sends it later by itself.
+  not_started_sending_off: "sending applications was off, so it couldn't start",
 };
 
 // Own keys only: a code such as "constructor" must not find Object's built-ins.

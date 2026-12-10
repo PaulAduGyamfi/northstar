@@ -93,13 +93,10 @@ function fakeGateway() {
   };
 }
 
-// One worker process: the `pipeline` pool with the workflows and the ending activity, and the
-// `apply-browser` pool with the given submitApplication. Endings are counted, never stored.
-async function startProcess(
-  submitApplication: (args: SubmitArgs) => Promise<SubmitStep>,
-  endings: unknown[],
-) {
-  const pipeline = await Worker.create({
+// The `pipeline` pool alone, as a worker with sending off runs it: the workflows and the ending
+// activity. Endings are counted, never stored.
+function pipelineWorker(endings: unknown[]) {
+  return Worker.create({
     connection: env.nativeConnection,
     taskQueue: PIPELINE_QUEUE,
     workflowBundle: bundle,
@@ -113,6 +110,15 @@ async function startProcess(
       },
     },
   });
+}
+
+// One worker process: the `pipeline` pool with the workflows and the ending activity, and the
+// `apply-browser` pool with the given submitApplication. Endings are counted, never stored.
+async function startProcess(
+  submitApplication: (args: SubmitArgs) => Promise<SubmitStep>,
+  endings: unknown[],
+) {
+  const pipeline = await pipelineWorker(endings);
   const browser = await Worker.create({
     connection: env.nativeConnection,
     taskQueue: APPLY_BROWSER_QUEUE,
@@ -214,6 +220,32 @@ describe("the submission workflow on a real Temporal server", () => {
         { kind: "submitted", submissionId: "submission-1", reason: null, replayed: true },
         1,
         [],
+      ]);
+    },
+    LONG,
+  );
+
+  it(
+    "ends an approved round with one letter while sending is off, never a silent wait (NS-384)",
+    async () => {
+      const endings: unknown[] = [];
+      const handle = await startApproved(3);
+
+      // Sending is off: only the pipeline pool runs, so no browser pool picks the submit task up.
+      // The start limit passes on the test server's clock and the run ends. Waiting on the result
+      // alone doesn't move that clock while a task sits unpicked, so the test moves it past the
+      // limit itself.
+      const off = await pipelineWorker(endings);
+      const result = await off.runUntil(
+        (async () => {
+          await env.sleep("2 hours");
+          return (await handle.result()) as SubmissionResult;
+        })(),
+      );
+
+      expect([result, endings.map((e) => (e as { reasonCode: string }).reasonCode)]).toEqual([
+        { kind: "not_started" },
+        ["not_started_sending_off"],
       ]);
     },
     LONG,

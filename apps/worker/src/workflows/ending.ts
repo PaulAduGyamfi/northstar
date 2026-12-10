@@ -75,6 +75,9 @@ export function endingReason(ending: SubmissionEnding): string | null {
       );
     case "activity_failed":
       return "activity_failed";
+    // No browser pool picked the approved round up: sending is off (NS-384).
+    case "not_started":
+      return "not_started_sending_off";
   }
 }
 
