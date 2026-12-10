@@ -862,6 +862,12 @@ describe("oracleStepsPorts (NS-391 slice 3d-2)", () => {
     expect(verificationPortFor(testDb, noAccess)).toBe(first);
     const ownClock = { now: () => new Date(), sleep: async () => {} };
     expect(verificationPortFor(testDb, noAccess, undefined, ownClock)).not.toBe(first);
+    const pick = () => async () => null;
+    const picked = verificationPortFor(testDb, noAccess, pick);
+    expect([verificationPortFor(testDb, noAccess, pick) === picked, picked === first]).toEqual([
+      true,
+      false,
+    ]);
   });
 
   it("binds nothing while the stored Google reads aren't set up, so the gateway refuses an Oracle package", () => {

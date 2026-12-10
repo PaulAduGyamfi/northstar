@@ -2902,7 +2902,8 @@ Exists now:
   - The token is held in memory per window and dropped when the window ends, asks for a resend or
     a wait fails, or its end passes with no wait; at most `MAX_HELD_TOKENS` (8) are held;
     a `verification.wait` span carries the window id, outcome and reason only.
-  Since NS-322 slice 3d-2b the account steps bind it (`accountStepsPorts`).
+  Since NS-322 slice 3d-2b the account steps bind it (`accountStepsPorts`), and since NS-391 slice
+  3d-2 an Oracle package's code sign-in (`oracleStepsPorts`), with the same port and `pick`.
   Since NS-194 (#164, VER-003) an email with several codes or links is put to the
   `verification-extract` route before it goes to Paul: the port's optional `pick` gives each
   candidate its own `modelPick` (`verificationPickPort`, `wiring.ts`), through one Claude gateway
