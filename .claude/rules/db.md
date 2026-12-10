@@ -96,7 +96,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `job_source`, or unchanged) and `setJobField` (Paul's edits; since NS-338 slice 3 also
   `fillDraftJob`, a draft's title and company from the app, through it). The one other writer is
   `recordDraftExtract` (`draft-extract-write.ts`, NS-374 item 32), which fills only a draft's
-  missing title or company with job-write's own `missingOf` and `companyIdFor`. A job missing a title or
+  missing title or company with job-write's own `missingOf` and `companyIdFor`.
+  Since #794 (item 30's backfill) so is `recordDescriptionRead` (`description-backfill-write.ts`):
+  it fills only a ready job's missing description, under the job's row lock, once per job (one event
+  by `system` keyed `job:<id>:description_read`, the ATS and a code only, never the text), and never
+  writes over a description already stored. A job missing a title or
   company is a `draft`; a check refuses a `ready` one without them. Job events carry ids, counts
   and methods, never a title, company or URL.
 - The watchlist (NS-115, ADR-0015) is `company_watch`, written only through `watch-write.ts`. It

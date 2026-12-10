@@ -186,6 +186,9 @@ and never hand its `gmail.modify` token to code that reads mail.
   details (`readPostingDetail`) are read only from the `detail` reference the list built from its
   own checked fields, never from a link in the answer, only for a posting the poll will save, at
   most `MAX_DETAIL_READS` a board a pass. A failed details read never stops a posting being saved.
+  The description backfill (#794, `boards/backfill.ts`) reads details only from a reference
+  `detectAts` rebuilds from a job's stored ATS link, at most `BACKFILL_PER_PASS` a pass, behind the
+  `source:<ats>` switch and breaker; a posting that answered is recorded once and never read again.
 - Board polling (`poll.ts`) never throws for one board: a failure is that board's result, it
   backs off, and after 5 failures it is quarantined (RES-002/003). Since NS-374 item 33 a
   quarantined board is still probed on its own, once a day (`QUARANTINE_PROBE_MINUTES`) or once a

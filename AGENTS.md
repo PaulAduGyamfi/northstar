@@ -1814,6 +1814,19 @@ Exists now:
   one details read fails, the board's other new postings that pass are saved without one. Only the
   board read reports to the breaker. The board-poll lease is renewed before each details read (a
   lost one stops the board), and a found board is still read one page a poll.
+  Since its backfill (#794) the jobs saved before that with no description are read again: the
+  worker's board poll, after reading drafts again and before scoring, runs `backfillDescriptions`
+  (`packages/sources`, `boards/backfill.ts`): at most `BACKFILL_PER_PASS` (2) ready Workday or
+  SmartRecruiters jobs with no description and no attempt (`readDescriptionGaps`, `packages/db`,
+  `description-backfill-write.ts`), each detail reference rebuilt from the stored link by `detectAts`
+  (`detailOf`), read through `readPostingDetail` behind `source:<ats>`'s switch and breaker. A
+  posting that answered (a 4xx, no text, an unknown shape, a link no API reads, a permanent
+  refusal) is final; no answer, 429 or 5xx records nothing, counts against the breaker and stops
+  the pass (`DetailUnavailable` now carries SmartRecruiters' status; Workday's reader gives none).
+  `recordDescriptionRead` fills the description only while the job has none, once per job by
+  `system` (`job.description_read` or `job.description_read_tried`, keyed `job:<id>:description_read`;
+  the ATS and a code only), and the job is scored again in the same pass. A step that throws is a
+  `backfill_pass_failed` letter a day, never a failed poll.
   Since NS-282 (slice 1, #460) also the monthly Hacker News "Ask HN: Who is hiring?" thread, a
   watch of kind `hn_hiring` (`company_watch.ats` takes `WATCH_KINDS`: the ATSs plus `hn_hiring`,
   migration 0112; a feed's jobs have no ATS). `boards/hn.ts` makes two requests to HN's public

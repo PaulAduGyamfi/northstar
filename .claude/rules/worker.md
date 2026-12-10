@@ -167,7 +167,11 @@ one failure is often a blip the next pass clears. Never letter on the first, and
 Since NS-374 item 32 a pass with a Claude key (`config.draftingLlm`) reads drafts again before
 scoring (`draftExtractStep`, `completeDrafts`): a few a pass within a daily limit, one gateway per
 candidate behind `agent:job-extract`, the breaker and the spend cap; a throw is logged by class and a
-`drafts_pass_failed` letter a day, never a failed poll. Since
+`drafts_pass_failed` letter a day, never a failed poll.
+Since #794 (item 30's backfill) a pass also reads saved Workday and SmartRecruiters jobs'
+descriptions again before scoring (`backfillDescriptions`, bound in `boardPollPorts` with no key):
+2 a pass behind each `source:<ats>` switch and breaker, each job recorded once; a throw is a
+`backfill_pass_failed` letter a day, never a failed poll. Since
 NS-379 the pass keeps scoring's answer (`scoring`, `scored`; codes and a count only): never throw
 it away, since a pass with no resume or preferences scores nothing. `ensureLoops`
 (`src/client.ts`) starts every long-running workflow by its setting; a new one goes there.
