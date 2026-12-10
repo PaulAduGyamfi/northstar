@@ -123,6 +123,12 @@ export function greetingName(senderName: string | null): string | null {
 // plain one (a hair space splits "ac cept" into two words the checks don't know): no reply
 // sentence may hold one.
 const HIDDEN = /\p{Cf}|[^\S ]/u;
+
+// Whether a sentence holds a hidden or unusual space (HIDDEN). The cover letter's check uses it
+// too (NS-390).
+export function hasHiddenSpace(text: string): boolean {
+  return HIDDEN.test(text);
+}
 // A letter that isn't plain ASCII or a common accented letter ("ɑ", "ı", "ʏ", or Cyrillic "а"
 // look like "a", "i", "Y"). Claims may use one only in a word their quotes hold.
 const LOOKALIKE_LETTER = /(?=\p{L})[^A-Za-zÀ-ÖØ-öø-ÿ]/u;
@@ -131,9 +137,9 @@ const LINK = /:\/\/|www\.|@|\p{L}\.\p{L}{2,}|\p{L}\/\p{L}/u;
 
 // Claim words its quotes don't back: a link or address, a symbol (an emoji "✅" can say yes), a
 // lookalike letter, a time or a commitment word, checked on each part of a joined word
-// ("re-locate", "salary-wise").
-function claimWordFailures(
-  sentence: ReplyDraft["sentences"][number],
+// ("re-locate", "salary-wise"). The cover letter's check applies the same rules (NS-390).
+export function claimWordFailures(
+  sentence: { text: string; cites: readonly { quote: string }[] },
   fail: (problem: string) => void,
 ): void {
   const quotes = sentence.cites.map((c) => normalize(c.quote).toLowerCase()).join(" \n ");
@@ -191,7 +197,7 @@ export function validateReplyDraft(
     );
   }
   draft.sentences.forEach((sentence, index) => {
-    if (HIDDEN.test(sentence.text)) {
+    if (hasHiddenSpace(sentence.text)) {
       failures.push({ sentence: index, problem: "the sentence has a hidden or unusual space" });
     }
   });

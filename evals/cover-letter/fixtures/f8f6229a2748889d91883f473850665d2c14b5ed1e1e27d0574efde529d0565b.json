@@ -1,0 +1,27 @@
+{
+  "requestSha256": "f8f6229a2748889d91883f473850665d2c14b5ed1e1e27d0574efde529d0565b",
+  "handWritten": "Hand-written by an agent, not recorded from the model (ADR-0016 item 8). Replace with: eval cover-letter --record.",
+  "response": {
+    "id": "msg_handwritten_1",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-opus-5-5",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"paragraphs\":[{\"sentences\":[{\"text\":\"I built the REST API for the clinic booking app.\",\"cites\":[{\"id\":\"a-api\",\"quote\":\"Built the REST API for the clinic booking app.\"}]},{\"text\":\"I also reviewed pull requests for a team of four engineers.\",\"cites\":[{\"id\":\"a-review\",\"quote\":\"Reviewed pull requests for a team of four engineers.\"}]}]}],\"followUps\":[]}",
+        "citations": null
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # NS-390: Cover letters written only from Paul's cited stories and resume lines
 
-Status: slice 1 in progress
+Status: slice 1 built
 Requirements: APPLY-001/002 (application packages), ANS-004 (cited drafting), ANS-007/008 (voice)
 Rules that apply: ADR-0002 (Gate), ADR-0004 (no fabrication), ADR-0006 (model routes), ADR-0013
 (evals), ADR-0016 item 8 (hand-written fixtures), `.claude/rules/llm.md`, `.claude/rules/tests.md`
@@ -71,21 +71,21 @@ goes anywhere.
 
 ## Acceptance criteria
 
-- [ ] A body sentence with no cite, a quote not in its item, a number not in its own quotes, a
+- [x] A body sentence with no cite, a quote not in its item, a number not in its own quotes, a
       name not in its cited items, a link, or a commitment word not in its quotes is refused, by
       sentence place only (`validate.test.ts`).
-- [ ] A body over the limit is refused.
-- [ ] The opening names the title and company only when both pass `isSafeCompany`/`isSafeTitle`,
+- [x] A body over the limit is refused.
+- [x] The opening names the title and company only when both pass `isSafeCompany`/`isSafeTitle`,
       the company alone when only it does, and neither otherwise; the signature leaves out a name
       that isn't plain (`frame.test.ts`).
-- [ ] `draftCoverLetter` answers `off`, each `needs_human` reason and `drafted` as above, on a
+- [x] `draftCoverLetter` answers `off`, each `needs_human` reason and `drafted` as above, on a
       fake gateway (`draft.test.ts`).
-- [ ] The route never puts the company, title or Paul's name in the request; requirement lines
+- [x] The route never puts the company, title or Paul's name in the request; requirement lines
       with hidden characters are left out (`route.test.ts`).
-- [ ] `pnpm --filter evals eval cover-letter` replays the hand-written fixtures at the baseline:
+- [x] `pnpm --filter evals eval cover-letter` replays the hand-written fixtures at the baseline:
       a plain case, a planted instruction in a requirement line, a requirement the evidence can't
       back, and thin evidence that asks follow-ups.
-- [ ] The prompt is `packages/prompts/prompts/cover-letter/v1.md`, locked in `prompts.lock.json`.
+- [x] The prompt is `packages/prompts/prompts/cover-letter/v1.md`, locked in `prompts.lock.json`.
 
 ## Failure modes
 
