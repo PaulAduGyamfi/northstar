@@ -197,6 +197,32 @@ async function crashBeforeAwaitingApproval(): Promise<void> {
   if (!crashed || (await status()) !== "package_ready") throw new Error("the crash didn't happen");
 }
 
+// A crash while filing: the round opened (package_ready) but the Gate request rolled back.
+async function crashBeforeFiling(): Promise<void> {
+  const pg = (db as unknown as { $client: { exec(q: string): Promise<unknown> } }).$client;
+  await pg.exec(`
+    create function test_crash() returns trigger language plpgsql as $$
+    begin raise exception 'test crash'; end $$;
+    create trigger test_crash before insert on approval_request for each row
+      execute function test_crash();`);
+  const crashed = await prepare().then(
+    () => false,
+    () => true,
+  );
+  await pg.exec("drop trigger test_crash on approval_request; drop function test_crash();");
+  if (!crashed || (await status()) !== "package_ready") throw new Error("the crash didn't happen");
+  if ((await listPendingApprovals(db, candidateId)).length !== 0) throw new Error("it filed");
+}
+
+// The reason codes of the application's package_ready → queued moves, oldest first.
+async function requeueReasons(): Promise<unknown[]> {
+  return (await readEventsAfter(db, candidateId, 0n, 500))
+    .filter((e) => e.event.aggregate === `application:${applicationId}`)
+    .map((e) => e.event.payload as { from?: string; to?: string; reasonCode?: string })
+    .filter((p) => p.from === "package_ready" && p.to === "queued")
+    .map((p) => p.reasonCode);
+}
+
 describe("packageIdFor and resumeFileName", () => {
   it("gives the same version 8 id for the same application, round and content, and another otherwise", () => {
     const a = packageIdFor(applicationId, 0, "a".repeat(64));
@@ -303,18 +329,45 @@ describe("preparePackage", () => {
     ).toEqual([true, false, "rejected"]);
   });
 
-  it("files nothing beside a crashed round's package when the inputs changed since", async () => {
+  it("moves a crashed round that filed on with its own package when the inputs changed since, filing nothing new", async () => {
     await complete();
     await crashBeforeAwaitingApproval();
+    const [filed] = await listPendingApprovals(db, candidateId);
     await setProfileSetting(db, { candidateId, field: "needs_sponsorship", value: "yes" });
+    const result = await prepare();
+    const pending = await listPendingApprovals(db, candidateId);
     expect([
-      await prepare(),
+      result.kind,
       await status(),
-      (await listPendingApprovals(db, candidateId)).length,
-    ]).toEqual([
-      { kind: "needs_human", reasons: { inputs_changed: 1 }, recorded: true },
-      "package_ready",
+      pending.map((p) => p.requestId),
+      result.kind === "resumed" && filed?.subject === `application_package:${result.packageId}`,
+    ]).toEqual(["resumed", "awaiting_approval", [filed?.requestId], true]);
+  });
+
+  it("requeues a crashed round that never filed when the inputs changed since, and files a fresh round", async () => {
+    await complete();
+    await crashBeforeFiling();
+    await setProfileSetting(db, { candidateId, field: "needs_sponsorship", value: "yes" });
+    const result = await prepare();
+    const pending = await listPendingApprovals(db, candidateId);
+    expect([
+      result.kind,
+      await status(),
+      pending.length,
+      result.kind === "filed" && pending[0]?.subject === `application_package:${result.packageId}`,
+      await requeueReasons(),
+    ]).toEqual(["filed", "awaiting_approval", 1, true, ["inputs_changed"]]);
+  });
+
+  it("requeues a never-filed round once when run twice", async () => {
+    await complete();
+    await crashBeforeFiling();
+    await setProfileSetting(db, { candidateId, field: "needs_sponsorship", value: "yes" });
+    await prepare();
+    await prepare();
+    expect([(await listPendingApprovals(db, candidateId)).length, await requeueReasons()]).toEqual([
       1,
+      ["inputs_changed"],
     ]);
   });
 

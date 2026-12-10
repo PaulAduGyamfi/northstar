@@ -249,7 +249,9 @@ export function packageStep(
   filedAs: "filed" | "generic_filed",
 ): PackageStep {
   switch (prepared.kind) {
+    // An earlier run filed this round before a crash (NS-374 finding 4): start it like a new one.
     case "filed":
+    case "resumed":
       return filedAs === "filed"
         ? { kind: "filed", packageSha256: prepared.packageSha256 }
         : { kind: "generic_filed", packageSha256: prepared.packageSha256 };

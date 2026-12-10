@@ -61,7 +61,10 @@ export type TransitionReasonCode =
   | "account_ready"
   // NS-393 slice 2: Paul applied himself on a site Northstar never opens (the only queued →
   // submitted).
-  | "applied_by_hand";
+  | "applied_by_hand"
+  // NS-374 finding 4: a crashed round resumed with changed inputs and was never filed (the only
+  // package_ready → queued).
+  | "inputs_changed";
 
 export type StaleStatus = {
   kind: "StaleStatus";
@@ -79,6 +82,9 @@ export type NotAccountReady = { kind: "NotAccountReady" };
 // queued → submitted other than Paul's "I applied" on a by-hand stop (NS-393): nothing else may
 // skip the Gate and the Apply Gateway to reach submitted.
 export type NotAppliedByHand = { kind: "NotAppliedByHand" };
+// package_ready → queued other than the package step's own requeue of a round it never filed
+// (NS-374 finding 4): a filed round's request would be left waiting with no run behind it.
+export type NotRequeueable = { kind: "NotRequeueable" };
 
 export type TransitionError =
   | IllegalTransition
@@ -88,7 +94,8 @@ export type TransitionError =
   | IdempotencyKeyReused
   | MissingSubmittedVia
   | NotAccountReady
-  | NotAppliedByHand;
+  | NotAppliedByHand
+  | NotRequeueable;
 
 export type TransitionResult = StoredEvent & { replayed: boolean };
 
@@ -160,6 +167,13 @@ async function transition(
     return err({ kind: "NotAppliedByHand" });
   }
 
+  // package_ready → queued is the package step's own requeue of a round whose inputs changed
+  // after a crash (NS-374 finding 4): by `system`, with its reason code. The round is checked below.
+  const unfiled = input.from === "package_ready" && input.to === "queued";
+  if (unfiled && !(input.actor === "system" && input.reasonCode === "inputs_changed")) {
+    return err({ kind: "NotRequeueable" });
+  }
+
   // 2. Build and check the event before the transaction starts, so a bad one writes nothing.
   const spanContext = span.spanContext();
   const aggregate = `application:${input.applicationId}`;
@@ -207,6 +221,13 @@ async function transition(
       //     transaction: a queued application Northstar is still preparing never skips the Gate.
       if (byHand && !(await stoppedForHand(tx, input))) {
         throw new Rollback({ kind: "NotAppliedByHand" });
+      }
+
+      // 3d. package_ready → queued only for the round its key names, the application's newest,
+      //     with no Gate request filed for its package, checked here so a filed request is never
+      //     left waiting with no run behind it.
+      if (unfiled && !(await unfiledNewestRound(tx, input))) {
+        throw new Rollback({ kind: "NotRequeueable" });
       }
 
       // 4. Conditional update: only succeeds if the status is still `from`, so of two racing
@@ -259,6 +280,32 @@ async function accountReadyHandoff(tx: Tx, input: TransitionInput): Promise<bool
       and h.stage = 'account' and d.outcome = 'account_ready'
   `)) as unknown as { rows: unknown[] };
   return result.rows.length > 0;
+}
+
+// The round a requeue's key names (`application:<id>:package:<packageId>:requeued`) is this
+// application's newest (its round-opening move is the newest, readPackageRounds' rule), and the
+// Gate holds no request for its package's subject (packageSubject). A stored package is filed in
+// the request's own transaction, so no request means no package either.
+const UNFILED_KEY = /^application:([0-9a-f-]{36}):package:([0-9a-f-]{36}):requeued$/;
+async function unfiledNewestRound(tx: Tx, input: TransitionInput): Promise<boolean> {
+  const key = UNFILED_KEY.exec(input.idempotencyKey);
+  if (!key || key[1] !== input.applicationId) return false;
+  const prefix = `application:${input.applicationId}:package:`;
+  const newest = (await tx.execute(sql`
+    select idempotency_key as key from domain_event
+    where candidate_id = ${input.candidateId}
+      and aggregate = ${`application:${input.applicationId}`}
+      and idempotency_key ~ ${`^${prefix}[0-9a-f-]{36}:package_ready$`}
+    order by position desc limit 1
+  `)) as unknown as { rows: { key: string }[] };
+  if (newest.rows[0]?.key !== `${prefix}${key[2]}:package_ready`) return false;
+  const filed = (await tx.execute(sql`
+    select 1 as yes from approval_request
+    where candidate_id = ${input.candidateId}
+      and subject = ${`application_package:${key[2]}`}
+    limit 1
+  `)) as unknown as { rows: unknown[] };
+  return filed.rows.length === 0;
 }
 
 // Whether the application's newest status move or package stop is a `package.needs_human` whose

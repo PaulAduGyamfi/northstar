@@ -1,6 +1,6 @@
 # NS-374 robustness finding 4: an application whose details changed mid-round is never stuck
 
-Status: in progress (autonomous lane, ADR-0016)
+Status: done (autonomous lane, ADR-0016)
 Issue: #794 (NS-374, "Robustness bar before add-ons"), finding 4 of the 2026-12-10 robustness pass
 Requirements: RES-006 (safe to repeat), RES-007 (never a silent drop), APPLY-002
 Rules that apply: ADR-0007, ADR-0016, AGENTS.md (status moves through `transitionApplication`)
@@ -29,15 +29,21 @@ daily rerun stops the same way: the application is stuck for good, while its pag
   rerun files again under the same round.
 
 ## Acceptance criteria
-- [ ] A round resumed with changed inputs and no stored package is requeued and a new round is
+- [x] A round resumed with changed inputs and no stored package is requeued and a new round is
       filed in the same call; one Gate request, under the new package id (test).
-- [ ] A round resumed with changed inputs whose package was stored moves to `awaiting_approval`
+- [x] A round resumed with changed inputs whose package was stored moves to `awaiting_approval`
       and files nothing new (test).
-- [ ] `transitionApplication` refuses `package_ready` → `queued` by `user`, without the reason
+- [x] `transitionApplication` refuses `package_ready` → `queued` by `user`, without the reason
       code, or when the round's package is stored (tests).
-- [ ] The state machine allows `package_ready` → `queued` (test).
+- [x] The state machine allows `package_ready` → `queued` (test).
 
 ## Decisions made without Paul
 - Paul (2026-12-10, relayed): "give all agents my yes to everything that needs my approval". The
   filed case moves forward instead of requeueing, so the Queue never holds an orphaned request.
 - No migration: the state machine is enforced in code only.
+- Three existing tests asserted the stuck behavior (`inputs_changed`, still at `package_ready`):
+  `prepare.test.ts` and `prepare-generic.test.ts` now assert the new endings (`resumed` for a
+  filed round; a requeue and a fresh filing for a never-filed one). Changing those assertions is a
+  stop case, taken under Paul's yes above; the change is the fix the finding asks for.
+- The feed reads the requeue as "Your details changed while Northstar worked: it will prepare the
+  application again".
