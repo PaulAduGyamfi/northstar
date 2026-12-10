@@ -26,8 +26,13 @@ NS-388 (#812, ANS-001) gave the Greenhouse path a strict rule for this, `yesNoOp
      (`but`, `unless`, `pending`, `sponsorship`, a second Yes or No, and the rest of its list).
 2. The Gate's own check of a general package (`resolves`, `requestGenericPackageApproval`)
    accepts a stored Yes or No setting with such a value only when `yesNoOption`, run on that
-   field's own options in the stored first page, picks the very index the package names, and the
-   value is that option's text. A later-page value has no options and stays equal-only.
+   field's options in the package's first page, picks the very index the package names, and the
+   value is that option's text. The Yes or No comes from the stored setting, never the package. The
+   options are the producer's copy of the page, not something the Gate reads on its own: what holds
+   them to the real form is the package hash Paul approves (`genericPackageSha256` covers the page)
+   and `submitGeneric`'s check that the live form's field list hashes to the approved one
+   (`fieldListSha256`) before anything is typed. A later-page value has no options and stays
+   equal-only.
 3. A banked answer, a contact detail and every other kind of value stay equal-only.
 4. Every value still counts as `new`, so no rule approves such a package; Paul reads it in To
    approve.
