@@ -37,6 +37,8 @@ const REQUIRED_LETTER = [
 const inputs = (over: Partial<PackageInputs> = {}): PackageInputs => ({
   application: { id: "6f1a2b3c-4d5e-4f60-8a7b-9c0d1e2f3a4b", status: "queued", jobId: "j" },
   companyName: "Globex",
+  // No files Paul added for other uploads (#794 item 11).
+  extraFiles: new Map(),
   sources: [
     {
       ats: "greenhouse",
