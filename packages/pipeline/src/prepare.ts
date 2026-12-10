@@ -15,9 +15,11 @@ import {
   type ApplicationStatus,
   type CandidateId,
   type ContactDetails,
+  coverLetterFileName,
   generateMailTag,
   greenhouseSourceOf,
   isTaggableAddress,
+  type PackageFile,
   type Result,
   resumeFileName,
   taggedAddress,
@@ -148,7 +150,7 @@ export async function preparePackage(
           company: inputs.companyName,
           contact: formContact,
           resume: { fileName: resumeFileName(formContact), sha256: pdf },
-          coverLetter: null,
+          coverLetter: letterFor(fields.coverLetterRequired, inputs, formContact),
           coverLetterRequired: fields.coverLetterRequired,
           questions: fields.questions,
           settings: inputs.settings,
@@ -297,7 +299,7 @@ export async function draftableForApplication(
     // The questions don't depend on the address, so the stored one stands in for the tagged one.
     contact,
     resume: { fileName: resumeFileName(contact), sha256: pdf },
-    coverLetter: null,
+    coverLetter: letterFor(fields.coverLetterRequired, inputs, contact),
     coverLetterRequired: fields.coverLetterRequired,
     questions: fields.questions,
     settings: inputs.settings,
@@ -343,6 +345,8 @@ export function basisOf(inputs: PackageInputs, reasons: Record<string, number>):
       application: inputs.application.id,
       form: inputs.form?.sha256 ?? null,
       resume: inputs.resume?.pdfSha256 ?? null,
+      // Adding or changing his letter can clear a cover-letter stop, so it is recorded again.
+      coverLetter: inputs.coverLetterSha256,
       sources: inputs.sources.map((s) => [s.ats, s.postingId]),
       contact: inputs.contact,
       settings: inputs.settings.map((s) => [s.field, s.qualifier, s.value]),
@@ -350,4 +354,17 @@ export function basisOf(inputs: PackageInputs, reasons: Record<string, number>):
       reasons: Object.entries(reasons).sort(([a], [b]) => (a < b ? -1 : 1)),
     }),
   );
+}
+
+// Paul's own cover letter (NS-390 slice 2b), only for a form that requires one: an optional
+// cover letter field stays empty, so his letter never goes where it wasn't asked for. With no
+// letter stored the form's requirement stops the package for him (`cover_letter`), as before.
+// The Gate checks again that this is his current letter.
+export function letterFor(
+  required: boolean,
+  inputs: PackageInputs,
+  contact: ContactDetails,
+): PackageFile | null {
+  if (!required || inputs.coverLetterSha256 === null) return null;
+  return { fileName: coverLetterFileName(contact), sha256: inputs.coverLetterSha256 };
 }

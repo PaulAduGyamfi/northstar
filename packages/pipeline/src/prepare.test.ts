@@ -16,6 +16,7 @@ import {
   saveTailoredResume,
   schema,
   setContact,
+  setCoverLetter,
   setProfileSetting,
   transitionApplication,
   writeProfileImport,
@@ -84,6 +85,26 @@ const STANDARD: JobFormQuestion[] = [
     group: 1,
   },
 ];
+
+// A form's cover letter field (NS-390): a file, required or not.
+const LETTER_FIELD = (required: boolean): JobFormQuestion => ({
+  fieldName: "cover_letter",
+  label: "Cover Letter",
+  required,
+  kind: "file",
+  choices: null,
+  group: 5,
+});
+const LETTER = new TextEncoder().encode("%PDF-1.7 synthetic letter");
+
+// The packages stored behind Gate requests, oldest first.
+async function storedPackages() {
+  return (
+    await db
+      .select({ pkg: applicationPackageSchema.applicationPackage.package })
+      .from(applicationPackageSchema.applicationPackage)
+  ).map((r) => r.pkg);
+}
 
 // Everything a complete package needs: a Greenhouse source, the form, contact, a setting and a
 // tailored resume with its PDF.
@@ -378,6 +399,27 @@ describe("preparePackage", () => {
     expect([await prepare(), (await listPendingApprovals(db, candidateId)).length]).toEqual([
       { kind: "needs_human", reasons: { file_upload: 1 }, recorded: true },
       0,
+    ]);
+  });
+
+  it("sends Paul's own cover letter, named after him, to a form that requires one (NS-390)", async () => {
+    await complete([...STANDARD, LETTER_FIELD(true), SPONSORSHIP]);
+    const before = await prepare();
+    const { sha256 } = await setCoverLetter(db, { candidateId, bytes: LETTER });
+    const after = await prepare();
+    expect([before, after.kind, (await storedPackages()).map((p) => p.coverLetter)]).toEqual([
+      { kind: "needs_human", reasons: { cover_letter: 1 }, recorded: true },
+      "filed",
+      [{ fileName: "Test-Person-cover-letter.pdf", sha256 }],
+    ]);
+  });
+
+  it("never sends Paul's cover letter to a form that only offers a place for one (NS-390)", async () => {
+    await complete([...STANDARD, LETTER_FIELD(false), SPONSORSHIP]);
+    await setCoverLetter(db, { candidateId, bytes: LETTER });
+    expect([(await prepare()).kind, (await storedPackages()).map((p) => p.coverLetter)]).toEqual([
+      "filed",
+      [null],
     ]);
   });
 
