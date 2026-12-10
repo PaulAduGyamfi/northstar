@@ -1928,7 +1928,14 @@ Exists now:
   `combobox` (the location box, locator `path:_systemfield_location`) only when its caller names
   the kind (`extraKinds`); the general reader never does. Required marks (a generated
   `_required_…` class) count only when the name field's title carries one; otherwise every
-  question is required. No driver or caller yet (slices 2b and 2c). The package schema and its hash
+  question is required. Since slice 2b the general driver (`createGenericDriver`) fills it on
+  `jobs.ashbyhq.com`: it reads with `collectAshbyPage`, finds each field page-wide (one match),
+  answers a Yes/No by pressing its button and a fieldset through `ashbyChoose`, reads every value
+  back with `ashbyValueOf` (`src/apply/browser/ashby-fill.ts`: only inside the application
+  container, never the survey; a Yes/No by which button is `aria-pressed`), never types into the
+  location box, and presses Ashby's one submit button (`ashby-application-form-submit-button`).
+  The read before approval and the submission on that host also ask `adapter:ashby`
+  (`genericExtraSwitches`, `guard.ts`). No caller sends an Ashby job there yet (slice 2c). The package schema and its hash
   are in `packages/domain` (`apply-package.ts`). Its tests run on fakes and, through `dbPorts`,
   on the real write paths: `@northstar/db/testing` exports `createTestDb` and friends for that.
   Since NS-142 (slice 1, ADR-0028, Accepted) also the browser driver, `src/apply/browser/`:

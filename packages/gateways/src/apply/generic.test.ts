@@ -268,6 +268,29 @@ describe("submitApplication with a general filler package", () => {
     expect([world.submissions.length, world.driverCalls.open]).toEqual([0, 0]);
   });
 
+  it("holds an Ashby package back with nothing claimed while Ashby is paused", async () => {
+    const ashbyHost = "jobs.ashbyhq.com";
+    const world = fakeWorld({ genericOpen: form, switchesOff: ["adapter:ashby"] });
+    const p = pkg({
+      applyUrl: `https://${ashbyHost}/globex/00000000-0000-4000-8000-000000000001/application`,
+      firstPage: { ...pkg().firstPage, page: { ...PAGE, actionHost: ashbyHost } },
+    });
+    const result = await submitApplication(world.ports, {
+      candidateId,
+      decisionId: world.approveGeneric(p),
+      package: p,
+    });
+    expect([
+      result.ok ? null : result.error,
+      world.submissions.length,
+      world.driverCalls.open,
+    ]).toEqual([
+      { kind: "HeldBack", by: "kill_switch", what: "adapter:ashby", retryAt: null },
+      0,
+      0,
+    ]);
+  });
+
   it("refuses a package that only says it is generic", async () => {
     const world = fakeWorld({ genericOpen: form });
     const result = await submitApplication(world.ports, {

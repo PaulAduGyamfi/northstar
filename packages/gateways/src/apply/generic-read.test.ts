@@ -173,4 +173,25 @@ describe("readGenericPage", () => {
     const read = await readGenericPage(world.ports, { candidateId, applyUrl: URL });
     expect([read, world.checks]).toEqual([{ kind: "off", what: "browser" }, []]);
   });
+
+  // Ashby's own page (NS-373) is read by the general filler, but pausing Ashby pauses it too.
+  const ASHBY_URL =
+    "https://jobs.ashbyhq.com/globex/00000000-0000-4000-8000-000000000001/application";
+
+  it("asks Ashby's own switch too before reading Ashby's application page", async () => {
+    const world = fakeWorld({ genericOpen: form });
+    await readGenericPage(world.ports, { candidateId, applyUrl: ASHBY_URL });
+    expect(world.checks).toEqual([
+      "auto_apply",
+      "adapter:generic",
+      "adapter:ashby",
+      genericDependency("jobs.ashbyhq.com"),
+    ]);
+  });
+
+  it("opens nothing on Ashby's application page while Ashby is paused", async () => {
+    const world = fakeWorld({ genericOpen: form, switchesOff: ["adapter:ashby"] });
+    const read = await readGenericPage(world.ports, { candidateId, applyUrl: ASHBY_URL });
+    expect([read, world.driverCalls.open]).toEqual([{ kind: "off", what: "adapter:ashby" }, 0]);
+  });
 });
