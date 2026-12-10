@@ -3963,6 +3963,17 @@ Exists now:
   that application is open and queued once it closes), Paul's `queue_daily_cap` across passes and
   UTC days, and `APPLY_DAILY_CAP` (a second approved application waits `DailyCapReached` with no
   browser opened until a day after the first claim, then goes).
+  Since NS-418 (#995) also `src/hands-off-e2e.test.ts`: Paul's hands-off flow in the real
+  Chromium over the same harness, with no step of his. A board's job whose form asks only for his
+  stored details is found, scored, queued and filed. The built-in "Your profile only" rule
+  approves it at filing, and after the undo window it is sent once. "Application sent" is pushed.
+  The worker's Google reads pass then runs the inbox steps over a confirmation email from the
+  company's saved domain, the application moves to `confirmed` by itself, and that is pushed too.
+  A second case stops a package at a narrative question, files the drafted answer, and Paul's one
+  approve sends it: the next run banks it and the built-in rule approves the package that reuses
+  it. Only the ATS, Temporal, Gmail's REST answers and the push service are fakes, with a stand-in
+  for the model's drafting call. The harness's form choice is `FormQuestions` (`loop-harness.ts`,
+  also the stub page's `questions`), and `loop` takes an optional answer-draft step.
   Since NS-294 also the board poll: `boardPollWorkflow` (`src/workflows/board-poll.ts`, on
   `pipeline`, a pass a minute like `jobs run`, continuing as new after 100 passes) runs
   `pollBoards` (`src/activities/board-poll.ts`, ports bound by `boardPollPorts` in `wiring.ts`):

@@ -27,8 +27,8 @@ const field = (name: string, label: string, type = "text") =>
   `<label for="${name}">${label}</label><input id="${name}" name="${name}" type="${type}" required>`;
 
 // The approved form, or (`changed`) the same posting asking one more required question the
-// approved package never saw.
-function formPage(changed: boolean): string {
+// approved package never saw. `questions` matches the harness's form (`FormQuestions`).
+function formPage(changed: boolean, questions: PageFault["questions"]): string {
   return `<!doctype html><html><head><title>Backend Engineer at Globex</title></head><body>
 <h1>Backend Engineer</h1>
 <form id="application_form" method="post" action="${POSTING_PATH}/confirmation" enctype="multipart/form-data">
@@ -36,10 +36,17 @@ function formPage(changed: boolean): string {
   ${field("last_name", "Last Name")}
   ${field("email", "Email", "email")}
   ${field("resume", "Resume/CV", "file")}
-  <label for="question_1">Will you now or in the future require visa sponsorship?</label>
+  ${
+    questions === "sponsorship"
+      ? `<label for="question_1">Will you now or in the future require visa sponsorship?</label>
   <select id="question_1" name="question_1" required>
     <option value="">Select...</option><option value="1">Yes</option><option value="0">No</option>
-  </select>
+  </select>`
+      : questions === "project"
+        ? `<label for="question_2">Describe a challenging project you worked on.</label>
+  <textarea id="question_2" name="question_2" required></textarea>`
+        : ""
+  }
   ${changed ? field("question_2", "What is your notice period?") : ""}
   <button type="submit">Submit application</button>
 </form></body></html>`;
@@ -129,6 +136,9 @@ export type PageFault = {
   // browser's native get submit, which only reloads the posting: its fields have no names.
   scriptSends: boolean;
   form: "approved" | "changed";
+  // The classic form's questions beyond contact and the resume (NS-418): the harness's
+  // `FormQuestions`, so the page asks what the stored form does.
+  questions: "sponsorship" | "none" | "project";
   open: "ok" | "hang";
   submit: "ok" | number | "hang";
 };
@@ -145,6 +155,7 @@ export function stubAtsPages() {
     board: "classic",
     scriptSends: true,
     form: "approved",
+    questions: "sponsorship",
     open: "ok",
     submit: "ok",
   };
@@ -162,7 +173,7 @@ export function stubAtsPages() {
         res.end(
           fault.board === "current"
             ? currentBoardPage(fault.scriptSends)
-            : formPage(fault.form === "changed"),
+            : formPage(fault.form === "changed", fault.questions),
         );
       } else if (
         req.method === "POST" &&
