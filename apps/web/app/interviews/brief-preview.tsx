@@ -12,6 +12,7 @@ import {
   RefreshedBody,
   refreshLink,
   refreshProblem,
+  resumeLink,
   SITE_REFRESH_TIMEOUT_MS,
   type SiteResult,
   SUMMARIZE_LABEL,
@@ -130,6 +131,7 @@ export function BriefPreview({ detectionId, what }: { detectionId: string; what:
   }
 
   if (brief !== null) {
+    const addResume = resumeLink(brief);
     return (
       <div className="brief">
         {briefIntro(brief, site).map((line) => (
@@ -137,6 +139,11 @@ export function BriefPreview({ detectionId, what }: { detectionId: string; what:
             {line}
           </p>
         ))}
+        {addResume ? (
+          <p>
+            <Link href={addResume.href}>{addResume.text}</Link>
+          </p>
+        ) : null}
         {summary ? (
           <section>
             <h3>In short</h3>

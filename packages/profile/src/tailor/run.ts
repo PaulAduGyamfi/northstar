@@ -5,6 +5,7 @@ import type {
   TailorInputError,
   TailorSummary,
 } from "@northstar/db";
+import { REWORDED_RESUME_KEY } from "@northstar/domain";
 import { type DraftedThesis, thesisProblems } from "../thesis-draft.js";
 import { applySkillToggles, diffResume, type ResumeDiff } from "./diff.js";
 import { type FittedResume, preSendScoreFromPdf, tailorToPages } from "./fit.js";
@@ -154,7 +155,7 @@ export async function tailorForJob(
     jobId: input.value.job.id,
     profileSourceId: input.value.profileSourceId,
     // A reworded page is stamped with its deterministic base, so the next run can reuse it.
-    resume: reworded ? { ...resume, rewordedFrom: baseSha256(fitted.resume) } : resume,
+    resume: reworded ? { ...resume, [REWORDED_RESUME_KEY]: baseSha256(fitted.resume) } : resume,
     validation,
     score,
     droppedSkills: [...drop],
@@ -215,7 +216,7 @@ async function rewordOrReuse(
   fitted: FittedResume,
 ): Promise<{ fitted: FittedResume; outcome: RewordOutcome }> {
   const latest = deps.readLatest === undefined ? null : await deps.readLatest(jobId);
-  if (latest !== null && latest.rewordedFrom === baseSha256(fitted.resume)) {
+  if (latest !== null && latest[REWORDED_RESUME_KEY] === baseSha256(fitted.resume)) {
     const parsed = TailoredResume.safeParse(latest);
     if (parsed.success) {
       // The projects section is the master's own, never stored text: the base hash covers it.

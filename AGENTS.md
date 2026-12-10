@@ -651,7 +651,10 @@ Exists now:
   it came from, and a rerun whose page is the same checks the stored rewording again and reuses it
   with no call (`reused`; `readLatest`), so a stuck application's daily rerun stores nothing new.
   Its `resume.tailored` carries `reworded: true` and its feed line ends ", reworded by Claude and
-  checked". So every reworded resume waits for Paul's own OK in To approve.
+  checked". So every reworded resume waits for Paul's own OK in To approve. Since #794's audit the
+  Gate holds that too: a package whose resume PDF is a reworded version of its job
+  (`resumeIsReworded`, `packages/db`: `rewordedFrom` on the stored version) is never rule-approved
+  (`reworded_resume`), even one reworded before Paul saved the rule.
   Since NS-145 also PDF and DOCX resumes from the same lines as the text render
   (`renderResumePdf` with pdf-lib, `renderResumeDocx` with docx; ADR-0020). `tailorToPages`
   keeps the most lines that fit the page budget, measured on the PDF (1 page by default), and
@@ -767,13 +770,13 @@ Exists now:
   matches (`not_matched`, never disguised, a choice or optional) is drafted too, for that
   application only: `draftableQuestions(…, { unmatched: true })` asks it in the employer's own words
   (`askedAs`, the label trimmed to 1,000 characters, inside the route's `untrustedBlock`; prompt v3
-  unchanged), and the drafter files it as kind `this_application` under the form field's own id
+  unchanged; never a negated question, as `genericDraftable`), and the drafter files it as kind `this_application` under the form field's own id
   (`fieldAnswerId`: `field-` and 16 hex) with the question stored (`answer_draft.question`, covered
   by `answerContentSha256` for that kind only). It is never rule-approved, never banked
   (`readApprovedAnswerDrafts` leaves it out, `bankApprovedAnswer` answers `NotBankable`) and never
   another application's. `readFieldAnswers` gives the application's approved ones to
   `readPackageInputs` (`fieldAnswers`), and assembly fills that field while the form still asks
-  exactly the stored question and it fits (source `this_application`, counted `new`). To approve
+  exactly the stored question and it fits (source `this_application`, counted `new`). Since the security pass of 2026-12-10 the producer names those fields to the Gate (`ownAnswers`, `filePackage`), and `requestPackageApproval` reads each again through `readFieldAnswers` (a text box of the stored form, that answer's id, the same question by `askedAs`, the value its text with only `{company}` filled) and refuses a package that names one wrongly; an edit names none. To approve
   shows "The job's question: …" (hidden characters removed) and that it won't be reused. Since
   the general filler's slice the general filler (Ashby pages too) uses them: its producer keeps the
   read page with the job (a `job_form` row with ats `generic`, `pageQuestions` / `storedPage`,
@@ -1686,7 +1689,9 @@ Exists now:
   stories `selectEvidence` finds by their parts (never their title) as proof, and answers only a brief
   `checkInterviewBrief` accepts (else `503 brief_unchecked`). Each line's sources are words (a
   posting's title, a resume line, a story's title), never an id; labels go through `postingText`,
-  and line text is shown whole since the check held it to `quotable`. Since slice 3b the web
+  and line text is shown whole since the check held it to `quotable`. Since #794's click-through
+  the brief also says `hasResume`; with none imported the page says to add one and links to
+  "Your resume". Since slice 3b the web
   app's `/interviews` has "Show the brief" on each confirmed interview (`app/interviews/brief-preview.tsx`,
   words in `src/interview-brief.ts`), fetched only when Paul asks. Since slice 3c an open brief has
   "Read the company's website": only when Paul presses it, the API's `POST /interviews/brief/refresh`
@@ -1995,7 +2000,9 @@ Exists now:
   now exported by `packages/sources`: not tried in a day, closed ones weekly, at most
   `CHECK_LIMIT` 50). It has no setting: each job site's `source:<ats>` switch and breaker hold its
   postings back. Its pass is the `posting_check` loop on Status, and a pass failing its 3 attempts is
-  one `jobs.check` dead letter a pass. Its own loop, never a step of the board poll. Don't run
+  one `jobs.check` dead letter a pass. Since #794's audit a pass whose withdraw step failed or left some unmoved
+  (`withdrawn` null or `withdrawFailed` above 0) is also one `jobs.check` letter a UTC day
+  (`withdraw_failed`, 1 try), never failing the pass. Its own loop, never a step of the board poll. Don't run
   `jobs check` while the worker runs: two passes at once could take two quick closed answers for
   the two in a row a closure needs (the weekly re-check of closed jobs repairs one; no lease yet).
   Since NS-227 (slice 1) also a job's application form: `readGreenhouseForm`
@@ -2651,6 +2658,17 @@ Exists now:
   reads as `other`). Each only within 24 hours by the Gate's clock (a reply received and sorted
   in it). The worker's pass pushes them after waiting requests and before fresh jobs;
   their letters are on `application:<id>` and `mail_classification:<id>`, and `sw.js` mirrors both.
+  Since its last part (migration 0152) also "needs your attention": `AttentionPush`
+  (`{ v, kind: "attention", count }`, at most `MAX_ATTENTION_PER_PUSH`, 50; "N things need you in
+  Northstar", opening Status, `/health`, one replacing tag). It counts the candidate's events from
+  the last 24 hours by the Gate's clock that wait for Paul: a dead letter (never `push.notify`, so a
+  failed push never pushes again), `mail.status_proposed`, `package.needs_human` (never
+  `apply_by_hand`) and `google.grant_broken` (`push-attention-write.ts`, `packages/db`:
+  `readAttentionToNotify`, `claimAttentionNotifications`, all or nothing under a per-candidate
+  lock, key `attention_event:<event id>:notify`, `recordAttentionPushResult`, one event on
+  `candidate:<id>`). One push covers them all, at most one an hour (`ATTENTION_PUSH_GAP_MINUTES`,
+  from the newest such claim by the database clock); events in between wait for the next. The
+  worker's pass sends it last, after fresh jobs; its letters are on `candidate:<id>`.
 - Verification windows (NS-151, VER-001…006) in `packages/db` (`verification-schema.ts`,
   `verification-write.ts`, append-only): `verification_window`, one `verification_window_restart`
   and one `verification_window_close` per window, and `verification_used_message` (one window per
@@ -2719,7 +2737,9 @@ Exists now:
     under another address is marked all the same; its stored address never changes). Answers:
     `marked`, `already_marked`, `400 not_an_account_site`, `409 no_contact` or `already_started`,
     `503 unavailable`. `GET /accounts` gives each tenant `paulOwned` (`listTenants`), and the page reads
-    it "Your own account. Northstar won't make one here." with no Reveal password.
+    it "Your own account. Northstar won't make one here." with no Reveal password. Since #794's
+    click-through `GET /accounts` also gives `hasPassword` (`hasTenantSecret`, a yes or no; a
+    failed check reads as yes), and Reveal password shows only where it is true.
   - Since NS-391 (#817, slice 2) also Oracle Recruiting Cloud sites: `oracleTenantOf`
     (`packages/domain`, `oracle-tenant.ts`, plain code, never fetched) reads
     `<tenant>.fa.<region>.oraclecloud.com` links on `/hcmUI/CandidateExperience/<locale>/sites/<site>/`
@@ -2851,7 +2871,12 @@ Exists now:
     back by its digits (`shownHolds`: digits equal in order, only `[0-9 +().-]` shown).
     "Preferred Full Name" takes the part's signature by its whole label only, empty when there is
     none. A section is read again after a fill and re-planned while its fields change (the country
-    shows the state box), at most `MAX_SECTION_PASSES` (3). Items Paul saved on the site from an
+    shows the state box), at most `MAX_SECTION_PASSES` (3). Since the first-run pass (2026-12-10)
+    a list that shows no exact row for the shorter text gets the whole value typed once more, a
+    list that shows no row at all is opened once with its own toggle button (`oracleRowsShown`),
+    and the toggle and the Yes/No labels are pressed in the page (`tapInPage`), so the cookie
+    banner can't take the press; the runbook's Oracle section lists what a first real run may
+    still hit (the code email's sender, the resume, Education, kept answers). Items Paul saved on the site from an
     earlier application pass untouched (his "yes" of 2026-12-10), while an optional answer the site
     kept that he never approved still stops the run.
     `apps/worker/src/oracle-e2e.test.ts` drives an approved package that way in a real

@@ -44,9 +44,30 @@ describe("accountRows", () => {
         changed: "not changed since",
         added: "Made Nov 25, 2026",
         mine: false,
+        reveal: true,
       },
     ]);
     expect(JSON.stringify(rows)).not.toMatch(/applicant@|not-a-real-password/);
+  });
+
+  it("offers Reveal password only where Northstar saved one (#794)", () => {
+    const row = (hasPassword: boolean, paulOwned = false) =>
+      accountRows(
+        AccountsBody.parse({
+          items: [
+            {
+              tenantKey: "workday:globex",
+              ats: "workday",
+              status: "none",
+              createdAt: "2026-11-25T12:00:00.000Z",
+              changedAt: null,
+              paulOwned,
+              hasPassword,
+            },
+          ],
+        }).items,
+      )[0]?.reveal;
+    expect([row(true), row(false), row(true, true)]).toEqual([true, false, false]);
   });
 
   it("says when an account last changed", () => {

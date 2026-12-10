@@ -117,7 +117,11 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               </span>{" "}
               {handoffs
                 ? null
-                : nextStep(found.body.application.status, found.body.canPrepareAgain)}
+                : nextStep(
+                    found.body.application.status,
+                    found.body.canPrepareAgain,
+                    byHand !== null,
+                  )}
             </p>
             {/* Where it is right now (NS-318 slice 2b): a sentence, then the steps it goes
                 through with this one marked. Nothing when the API couldn't say. */}

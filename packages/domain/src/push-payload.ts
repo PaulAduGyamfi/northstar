@@ -168,6 +168,23 @@ export const ReplyPush = z
   .strict();
 export type ReplyPush = z.infer<typeof ReplyPush>;
 
+// The most items one "needs your attention" push may count (NS-374 item 23): the notifier claims
+// at most this many a push.
+export const MAX_ATTENTION_PER_PUSH = 50;
+
+// Things that need Paul (NS-374 item 23): stuck work, an email that may change an application, a
+// package stopped for him, a Google sign-in that broke. How many, nothing else; a tap opens
+// Status, which lists the stuck work and the sign-in and links on to the rest (an email to decide
+// is in the Inbox, a stopped package on its application). It names nothing and acts on nothing.
+export const AttentionPush = z
+  .object({
+    v: z.literal(1),
+    kind: z.literal("attention"),
+    count: z.number().int().min(1).max(MAX_ATTENTION_PER_PUSH),
+  })
+  .strict();
+export type AttentionPush = z.infer<typeof AttentionPush>;
+
 export const PushPayload = z.discriminatedUnion("kind", [
   HandoffPush,
   ApprovalPush,
@@ -176,6 +193,7 @@ export const PushPayload = z.discriminatedUnion("kind", [
   FreshJobPush,
   AppliedPush,
   ReplyPush,
+  AttentionPush,
 ]);
 export type PushPayload = z.infer<typeof PushPayload>;
 
@@ -252,6 +270,15 @@ export function pushWords(payload: PushPayload): PushWords {
       tag: "quick_items",
     };
   }
+  if (payload.kind === "attention") {
+    const n = payload.count;
+    return {
+      title: "Needs your attention",
+      body: `${n} ${n === 1 ? "thing needs" : "things need"} you in Northstar. Open it to see them.`,
+      // One tag for every such push: a newer one replaces the older instead of stacking.
+      tag: "attention",
+    };
+  }
   if (payload.kind === "applied") {
     return {
       title: "Application sent",
@@ -308,11 +335,12 @@ const REQUEST_WORDS: Record<PushRequestKind, string> = {
 // Where a tap opens (NS-204): the Queue with that request marked, built from the parsed id only,
 // never from text in a push; the overflow push opens the Queue itself. Handoffs and fresh jobs
 // open Today, where "Finish it yourself" and the feed live. An application sent opens its own page
-// (NS-374 item 23), a reply the Inbox.
+// (NS-374 item 23), a reply the Inbox, and "needs your attention" Status.
 export function pushPath(payload: PushPayload): string {
   if (payload.kind === "approval") return `/approvals?request=${payload.id}`;
   if (payload.kind === "applied") return `/pipeline/${payload.id}`;
   if (payload.kind === "reply") return "/inbox";
+  if (payload.kind === "attention") return "/health";
   return payload.kind === "approvals_waiting" || payload.kind === "quick_items"
     ? "/approvals"
     : "/";

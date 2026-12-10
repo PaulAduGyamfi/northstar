@@ -22,11 +22,12 @@ type Outcome = "submitted" | "gave_up";
 export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // A refusal shows on the card it is about (#794 click-through), never above every card.
+  const [error, setErrorFor] = useState<{ handoffId: string; text: string } | null>(null);
 
   async function resolve(handoffId: string, outcome: Outcome) {
     setBusy(handoffId);
-    setError(null);
+    setErrorFor(null);
     try {
       const res = await apiFetch("/api/handoffs/resolve", {
         method: "POST",
@@ -34,22 +35,23 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
         body: JSON.stringify({ handoffId, outcome }),
       });
       if (res.status === 401) {
-        setError("You've been signed out. Sign in again.");
+        setErrorFor({ handoffId, text: "You've been signed out. Sign in again." });
         return;
       }
       if (res.status === 409) {
-        setError(
-          "That application isn't waiting on you any more, so it wasn't marked submitted. Choose I gave up to clear it.",
-        );
+        setErrorFor({
+          handoffId,
+          text: "That application isn't waiting on you any more, so it wasn't marked submitted. Choose I gave up to clear it.",
+        });
         return;
       }
       if (!res.ok) {
-        setError("That didn't save. Try again.");
+        setErrorFor({ handoffId, text: "That didn't save. Try again." });
         return;
       }
       router.refresh();
     } catch (error) {
-      setError(isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED);
+      setErrorFor({ handoffId, text: isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED });
     } finally {
       setBusy(null);
     }
@@ -58,7 +60,7 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
   // "My account is ready" (NS-322 slice 3d-2d): only on an account step's card.
   async function accountDone(handoffId: string) {
     setBusy(handoffId);
-    setError(null);
+    setErrorFor(null);
     try {
       const res = await apiFetch("/api/handoffs/account-done", {
         method: "POST",
@@ -75,12 +77,12 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
         } catch {
           code = null;
         }
-        setError(accountDoneMessage(res.status, code));
+        setErrorFor({ handoffId, text: accountDoneMessage(res.status, code) });
         return;
       }
       router.refresh();
     } catch (error) {
-      setError(isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED);
+      setErrorFor({ handoffId, text: isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED });
     } finally {
       setBusy(null);
     }
@@ -88,11 +90,6 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
 
   return (
     <>
-      {error ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      ) : null}
       <ul className="switch-list">
         {cards.map((card) => (
           <li key={card.handoffId}>
@@ -185,6 +182,11 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
                 I gave up
               </button>
             </span>
+            {error?.handoffId === card.handoffId ? (
+              <p className="error" role="alert">
+                {error.text}
+              </p>
+            ) : null}
           </li>
         ))}
       </ul>

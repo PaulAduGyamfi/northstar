@@ -115,6 +115,8 @@ const Brief = z.object({
   // Requirements left out because they hold hidden characters or run over 300 characters: they
   // can't be quoted safely, and one of them must not keep the rest of the brief from Paul.
   leftOut: z.number(),
+  // Whether a resume is imported (#794): with none, nothing can match, and the page says to add one.
+  hasResume: z.boolean(),
   lines: z.array(
     z.object({ section: z.enum(SECTIONS), text: z.string(), sources: z.array(Source) }),
   ),
@@ -319,7 +321,7 @@ export function buildBrief(
   stories: readonly StoryView[],
   // Pages of the company's own site read for this brief (slice 3c), quoted in its about lines.
   sites: readonly SitePage[] = [],
-): { lines: Line[]; leftOut: number } | null {
+): { lines: Line[]; leftOut: number; hasResume: boolean } | null {
   const job = read.jobs.find((j) => j.id === jobId);
   if (!job) return null;
   // A requirement that can't be quoted (a soft hyphen from the ATS's HTML, a run-on paragraph)
@@ -371,5 +373,10 @@ export function buildBrief(
     text: l.text,
     sources: l.cites.map(label),
   }));
-  return { lines, leftOut: job.requirements.length - requirements.length };
+  return {
+    lines,
+    leftOut: job.requirements.length - requirements.length,
+    // An import with no lines counts as none: nothing could match it either.
+    hasResume: atoms.length > 0,
+  };
 }

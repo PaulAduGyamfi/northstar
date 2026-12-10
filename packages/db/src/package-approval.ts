@@ -1,6 +1,7 @@
 import {
   type ApplicationPackage,
   adapterKindOf,
+  askedAs,
   type CandidateId,
   isSafeCompany,
   isTaggableAddress,
@@ -43,6 +44,12 @@ export type BankClaim = {
   source: "bank_exact" | "bank_high_confidence";
 };
 
+// A producer's word that one filled field is Paul's own approved answer for this application's
+// question (`this_application`, NS-374 item 10). The Gate reads it again from storage
+// (readFieldAnswers), as the general filler's Gate does, and refuses the package when it doesn't
+// match: such an answer still counts `new`, so this only keeps a producer from naming one wrongly.
+export type OwnAnswer = { fieldName: string; answerId: string };
+
 // The same slot syntax as adaptAnswer (packages/profile): only {company} may be filled. If the two
 // ever drift, a claim fails to verify and counts as new, which only sends more to Paul.
 const SLOT = /\{([^{}]*)\}/g;
@@ -54,6 +61,9 @@ const ANSWERABLE_KINDS: ReadonlySet<string> = new Set([
   "select",
   "multi_select",
 ]);
+// The text boxes an own answer may fill: never a choice, upload or hidden field (fieldAnswer in
+// packages/pipeline fills only a question with no choices).
+const OWN_ANSWER_KINDS: ReadonlySet<string> = new Set(["text", "textarea"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const words = (text: string) => text.split(/\s+/).filter((w) => w.length > 0).length;
 
@@ -80,6 +90,8 @@ export async function requestPackageApproval(
     candidateId: CandidateId;
     package: unknown;
     claims: readonly BankClaim[];
+    // The fields filled from Paul's own answer for this application; absent means none.
+    ownAnswers?: readonly OwnAnswer[];
     actor: string;
     idempotencyKey: string;
   },
@@ -90,7 +102,13 @@ export async function requestPackageApproval(
   // an edit's is, so what it is checked against and what is filed are read together.
   return db.transaction(async (tx) => {
     const scoped = tx as unknown as Db;
-    const derived = await derivePackage(scoped, input.candidateId, input.package, input.claims);
+    const derived = await derivePackage(
+      scoped,
+      input.candidateId,
+      input.package,
+      input.claims,
+      input.ownAnswers ?? [],
+    );
     if (!derived.ok) return derived;
     const { pkg, sha, facts } = derived.value;
     // A round sent back to be prepared again never files (NS-374 finding 4).
@@ -110,6 +128,7 @@ export async function requestPackageApproval(
       },
       // Its own application: an earlier round Paul turned down keeps this one waiting for him.
       pkg.applicationId,
+      pkg.resume.sha256,
     );
     if (!filed.ok) return filed;
     await storePackage(scoped, input.candidateId, filed.value.requestId, pkg);
@@ -125,6 +144,8 @@ export async function derivePackage(
   candidateId: CandidateId,
   input: unknown,
   inputClaims: readonly BankClaim[],
+  // An edit passes none: Paul's own words in the edited field are new anyway.
+  ownAnswers: readonly OwnAnswer[] = [],
 ): Promise<{ ok: true; value: DerivedPackage } | { ok: false; error: RequestError }> {
   const parsed = parsePackage(input);
   if (!parsed.ok) {
@@ -177,6 +198,32 @@ export async function derivePackage(
   const kinds = new Map(form?.questions.map((q) => [q.fieldName, q.kind]) ?? []);
   const labels = new Map(form?.questions.map((q) => [q.fieldName, q.label]) ?? []);
   const company = inputs.companyName?.trim() ?? "";
+  // Each own answer the producer names must be exactly what storage holds for that field: a text
+  // box of the stored form, Paul's approved answer with that id for this application (past its undo
+  // window, not undone or withdrawn), asked in the same words the form asks now, its {company}
+  // filled only with a plain short name. Never a field a bank claim also names.
+  const ownFields = new Set<string>();
+  for (const own of ownAnswers) {
+    const value = pkg.fields[own.fieldName];
+    const label = labels.get(own.fieldName);
+    const row = inputs.fieldAnswers.find(
+      (a) => a.fieldName === own.fieldName && a.answerId === own.answerId,
+    );
+    const ok =
+      typeof own.fieldName === "string" &&
+      typeof own.answerId === "string" &&
+      UUID.test(own.answerId) &&
+      !ownFields.has(own.fieldName) &&
+      !claims.has(own.fieldName) &&
+      typeof value === "string" &&
+      OWN_ANSWER_KINDS.has(kinds.get(own.fieldName) ?? "") &&
+      label !== undefined &&
+      row !== undefined &&
+      row.question === askedAs(label) &&
+      fill(row.text, company) === value;
+    if (!ok) return { ok: false, error: { kind: "InvalidRequest", fields: ["ownAnswers"] } };
+    ownFields.add(own.fieldName);
+  }
   // A rule-banked draft is approved for storage, but its words have never been reviewed by Paul.
   // Read the immutable decision behind each bank row; even an exact form label earns no reuse
   // credit for a policy-origin answer (ADR-0043 item 7).

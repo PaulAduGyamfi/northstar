@@ -377,6 +377,10 @@ export async function readStalePushClaims(db: Db, candidateId: CandidateId): Pro
           lt(pushNotification.createdAt, cutoff),
           // Already reported: listed once only, so older reports never crowd out newer ones.
           sql`not exists (select 1 from ${deadLetter} where ${deadLetter.candidateId} = ${pushNotification.candidateId} and ${deadLetter.idempotencyKey} = 'push:' || ${pushNotification.id}::text || ':unknown')`,
+          // An attention push's claims were all taken in one transaction, so they share one
+          // created_at (now() is the transaction's start): one push lost is one report, under its
+          // lowest claim id, never one per event it counted (NS-374 item 23).
+          sql`not (${pushNotification.itemKey} like 'attention_event:%' and exists (select 1 from push_notification q where q.candidate_id = ${pushNotification.candidateId} and q.item_key like 'attention_event:%' and q.created_at = ${pushNotification.createdAt} and q.id < ${pushNotification.id}))`,
         ),
       )
       .orderBy(asc(pushNotification.createdAt))
