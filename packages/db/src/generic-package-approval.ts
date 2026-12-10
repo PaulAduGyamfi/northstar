@@ -96,6 +96,7 @@ export async function requestGenericPackageApproval(
         idempotencyKey: input.idempotencyKey,
       },
       pkg.applicationId,
+      pkg.resume.sha256,
     );
     if (!filed.ok) return filed;
     await storeGenericPackage(scoped, input.candidateId, filed.value.requestId, pkg);

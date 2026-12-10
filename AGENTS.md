@@ -651,7 +651,10 @@ Exists now:
   it came from, and a rerun whose page is the same checks the stored rewording again and reuses it
   with no call (`reused`; `readLatest`), so a stuck application's daily rerun stores nothing new.
   Its `resume.tailored` carries `reworded: true` and its feed line ends ", reworded by Claude and
-  checked". So every reworded resume waits for Paul's own OK in To approve.
+  checked". So every reworded resume waits for Paul's own OK in To approve. Since #794's audit the
+  Gate holds that too: a package whose resume PDF is a reworded version of its job
+  (`resumeIsReworded`, `packages/db`: `rewordedFrom` on the stored version) is never rule-approved
+  (`reworded_resume`), even one reworded before Paul saved the rule.
   Since NS-145 also PDF and DOCX resumes from the same lines as the text render
   (`renderResumePdf` with pdf-lib, `renderResumeDocx` with docx; ADR-0020). `tailorToPages`
   keeps the most lines that fit the page budget, measured on the PDF (1 page by default), and

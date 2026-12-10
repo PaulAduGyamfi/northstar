@@ -66,7 +66,8 @@ export type PackageFixture = {
 export async function packageFixture(
   db: Db,
   candidateId: CandidateId,
-  options: { fit?: number; now?: Date } = {},
+  // `reworded`: the tailored version is one Claude reworded (NS-187), as tailor/run.ts stamps it.
+  options: { fit?: number; now?: Date; reworded?: boolean } = {},
 ): Promise<PackageFixture> {
   const now = options.now ?? new Date();
   const [co] = await db.insert(company).values({ candidateId, name: "Example Corp" }).returning();
@@ -120,7 +121,7 @@ export async function packageFixture(
     candidateId,
     jobId,
     profileSourceId: sourceId,
-    resume: {},
+    resume: options.reworded === true ? { rewordedFrom: "c".repeat(64) } : {},
     validation: {},
     score: {},
     droppedSkills: [],
