@@ -1283,7 +1283,8 @@ export function googleReadsPorts(
     FOLLOW_UP_NUDGES: env.follow_up_nudges,
   };
   return {
-    ready: (what) => reads !== null && (what === "interviews" || client !== null),
+    // The inbox runs without a Claude key too (NS-374 item 38), with no model.
+    ready: () => reads !== null,
     access: async (candidateId) => {
       if (reads === null) throw new Error("GoogleReadsNotSetUp");
       const masterKey = await loadVaultKey({ VAULT_MASTER_KEY_FILE: reads.vaultKeyFile }, (path) =>
@@ -1321,7 +1322,7 @@ export function googleReadsPorts(
         db,
         candidateId,
         guard,
-        gateway: () => gatewayFor(candidateId),
+        gateway: client === null ? null : () => gatewayFor(candidateId),
         access: new GmailAccess(token.value()),
         steps,
       });

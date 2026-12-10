@@ -5,6 +5,7 @@ import {
   GmailAccess,
   GmailError,
   type MailPollReport,
+  NeedsModel,
   OAuthError,
   type TriageResult,
 } from "@northstar/inbox";
@@ -19,6 +20,7 @@ import {
   letterKey,
   letterState,
   MAX_CLASSIFY,
+  MAX_CLASSIFY_EXAMINE,
   runInbox,
   stopName,
   storedResult,
@@ -371,6 +373,49 @@ describe("runInbox: classifying recorded mail", () => {
     }
   });
 
+  it("leaves mail the rules can't sort for a run with a Claude key and sorts the rest, with no letter (NS-374 item 38)", async () => {
+    const f = fake({
+      unclassified: async () => [row(1), row(2)],
+      classify: async (m) => {
+        if (m.id === id(1)) throw new NeedsModel();
+        return RULES;
+      },
+    });
+    const r = await runInbox(f.deps);
+    expect([
+      r.needsModel,
+      r.byRules,
+      r.classifyStoppedBy,
+      f.classifyLetters,
+      r.moreWaiting,
+    ]).toEqual([1, 1, null, [], true]);
+  });
+
+  it("with no Claude key, reaches older mail the rules can sort past newer mail that waits for the model (NS-374 item 38)", async () => {
+    // 30 newer messages only the model could sort, then one the rules can.
+    const rows = Array.from({ length: 31 }, (_, i) => row(i + 1));
+    let asked = 0;
+    const f = fake({
+      modelAvailable: false,
+      unclassified: async (limit) => {
+        asked = limit;
+        return rows.slice(0, limit);
+      },
+      classify: async (m) => {
+        if (m.id !== id(31)) throw new NeedsModel();
+        return RULES;
+      },
+    });
+    const r = await runInbox(f.deps);
+    expect([asked, r.needsModel, r.byRules, f.saved.map((s) => s.id), f.classifyLetters]).toEqual([
+      MAX_CLASSIFY_EXAMINE + 1,
+      30,
+      1,
+      [id(31)],
+      [],
+    ]);
+  });
+
   it("letters a classification the store refuses", async () => {
     const f = fake({
       unclassified: async () => [row(1)],
@@ -466,6 +511,7 @@ const REPORT: InboxRunReport = {
   review: 0,
   verification: 0,
   classifyLetters: 0,
+  needsModel: 0,
   classifyStoppedBy: null,
   moreWaiting: false,
   recruiterWaiting: 0,
@@ -499,6 +545,15 @@ async function command(run: () => Promise<InboxRunReport>) {
   const code = await inboxCommand({ print: (l) => printed.push(l), runInbox: run });
   return { code, printed };
 }
+
+describe("inboxCommand without a Claude key (NS-374 item 38)", () => {
+  it("says how many emails wait for a key to be sorted", async () => {
+    const { printed } = await command(async () => ({ ...REPORT, needsModel: 3 }));
+    expect(printed).toContain(
+      "Waiting for a Claude key to be sorted: 3. Linking and rule-sorted mail went ahead.",
+    );
+  });
+});
 
 describe("runInbox: grading", () => {
   it("carries the grading step's counts into the report, after sorting", async () => {

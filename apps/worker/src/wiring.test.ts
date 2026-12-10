@@ -936,6 +936,31 @@ describe("googleReadsPorts' inbox run (NS-375)", () => {
       { step: "grade", by: "RecruiterExtractOff" },
     ]);
   });
+  it("runs the inbox without a Claude key, with no model, once the reads are set up (NS-374 item 38)", async () => {
+    const reads = {
+      client: { clientId: "1-test.apps.googleusercontent.com", clientSecret: "test-secret" },
+      vaultKeyFile: "/keys/test.key",
+    };
+    let gateway: unknown = "not run";
+    const ports = googleReadsPorts(
+      testDb,
+      { googleReads: reads, draftingLlm: null, featureEnv: {} },
+      () => {},
+      (async (deps: { gateway: unknown }) => {
+        gateway = deps.gateway;
+        return {
+          pollStoppedBy: null,
+          classifyStoppedBy: null,
+          statusStoppedBy: null,
+          gradeStoppedBy: null,
+          replyStoppedBy: null,
+          nudgeStoppedBy: null,
+        };
+      }) as never,
+    );
+    await ports.run("inbox", candidate, new GoogleReadToken("test-access-token"));
+    expect([ports.ready("inbox"), ports.ready("interviews"), gateway]).toEqual([true, true, null]);
+  });
 });
 
 describe("this file's test databases (NS-400)", () => {

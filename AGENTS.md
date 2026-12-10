@@ -2947,8 +2947,12 @@ Exists now:
     and a read held back on purpose (`held_back`) makes no letter, as an inbox step's `HeldBack`.
   - `loadWorkerConfig` reads `googleReads`: the reads client (`loadGoogleReadsClient`, now in
     `packages/domain`, shared with the API) and `VAULT_MASTER_KEY_FILE`.
-  - `ensureLoops` starts interviews while both are set, and the inbox only with a Claude key too
-    (sorting mail needs the model).
+  - `ensureLoops` starts interviews and the inbox while both are set. Since NS-374 item 38 the
+    inbox needs no Claude key: without one it still links, rule-sorts, moves statuses and files
+    nudges. Mail only the model could sort is counted as `needsModel` (`NeedsModel`,
+    `packages/inbox`) and waits unsorted, with no letter and no slot in the batch (a run looks at
+    up to `MAX_CLASSIFY_EXAMINE`, 100). The pass's span shows the sorting step held back, and
+    grading is off.
   - `@northstar/worker` now depends on `@northstar/funnel` and `@northstar/inbox`.
   - `google_reads` is off the not-built lists, so Status shows its switch.
 

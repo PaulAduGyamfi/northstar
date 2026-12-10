@@ -256,6 +256,16 @@ describe("an inbox run whose steps stopped partway (NS-375)", () => {
     ]);
   });
 
+  it("reads mail waiting for a Claude key as the sorting step held back, never a fault (NS-374 item 38)", () => {
+    expect(inboxStops({ classifyStoppedBy: null, needsModel: 3 })).toEqual([
+      { step: "classify", by: "NeedsModel" },
+    ]);
+    expect(inboxStops({ classifyStoppedBy: "DatabaseError", needsModel: 3 })).toEqual([
+      { step: "classify", by: "DatabaseError" },
+    ]);
+    expect(inboxStops({ classifyStoppedBy: null, needsModel: 0 })).toEqual([]);
+  });
+
   it("records one letter per faulty step for the day, and never reads as a clean run", async () => {
     const { p, letters } = ports({
       now: () => NOW,
