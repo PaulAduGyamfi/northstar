@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ANSWERS_HREF,
+  accountDoneMessage,
   browserSawHref,
   countdown,
   grantMessage,
@@ -205,5 +206,51 @@ describe("the fields a handoff still needs (NS-361)", () => {
 
   it("links to the saved answers page", () => {
     expect(ANSWERS_HREF).toBe("/settings/answers");
+  });
+});
+
+describe("an account step's handoff (NS-322 slice 3d-2d)", () => {
+  it("marks only an account step's card for My account is ready", () => {
+    const [account, form, old] = handoffCards([
+      item({ reason: "account", stage: "account", ats: "generic" }),
+      item({ stage: "form" }),
+      item(),
+    ]);
+    expect([account?.account, form?.account, old?.account]).toEqual([true, undefined, undefined]);
+  });
+
+  it("gives every code the API answers its own sentence, never the plain retry", () => {
+    // The API's ACCOUNT_DONE_CODES plus not_found (apps/api/src/handoffs.ts): keep them equal.
+    const codes = [
+      "not_found",
+      "not_account_stage",
+      "already_resolved",
+      "not_needs_human",
+      "no_account",
+      "own_account",
+      "no_password",
+      "account_changed",
+    ];
+    const words = codes.map((code) => accountDoneMessage(409, code));
+    expect([words.includes("That didn't save. Try again."), new Set(words).size]).toEqual([
+      false,
+      codes.length,
+    ]);
+  });
+
+  it("words each refusal, and an unknown one as a plain retry", () => {
+    expect([
+      accountDoneMessage(409, "no_password"),
+      accountDoneMessage(409, "own_account"),
+      accountDoneMessage(401, null),
+      accountDoneMessage(409, "constructor"),
+      accountDoneMessage(500, null),
+    ]).toEqual([
+      "Northstar has no password saved for this account, so it can't sign in.",
+      "You said this account is your own, so Northstar won't sign in there.",
+      "You've been signed out. Sign in again.",
+      "That didn't save. Try again.",
+      "That didn't save. Try again.",
+    ]);
   });
 });

@@ -1,6 +1,6 @@
 # NS-322: Create and sign in to accounts on Workday-style career sites
 
-Status: slices 1, 2a, 2b, 2c, 2d, 5a and 5b merged; slice 3a merged; slice 3b (the Workday site port) in progress
+Status: slices 1, 2a–2d, 3a–3d-2c, 5a and 5b merged; 3d-2d ("My account is ready", #859) and the Queue's account-step wording in review
 Requirements: ACC-001…008, VER-001…007, CRD-002…005, APPLY-002, APPLY-006
 Rules that apply: ADR-0039 (Accepted, Paul, 2026-12-02), ADR-0002, ADR-0003, ADR-0010, ADR-0014,
 ADR-0017, ADR-0024, ADR-0028, ADR-0034, `.claude/rules/gateways.md`
@@ -214,6 +214,7 @@ engine into the submission and needs no new table or status, so it comes before 
   claim, on the submission's own browser session. Unbound, a package with an account step is still
   refused right after the Gate (`AccountStepNotBuilt`). The Queue still can't approve one
   (`missingPackages`) until ADR-0039's wording is built, so nothing reaches this in production yet.
+  (Since the wording slice below, it can.)
 - **Before the claim** (`accountPrecheck`, `accounts/precheck.ts`): a claim spends the approval's
   one run, so what would only wait or hold is answered first, with nothing claimed. Another run's
   live start on the account is `InProgress`. A paused `account_create` is `HeldBack` with no time,
@@ -335,6 +336,24 @@ engine into the submission and needs no new table or status, so it comes before 
 - Not in this slice: the API route and the "I'm done" and "Show the password" buttons (3d-2d, no
   migration), an `account` step in `DIAGNOSTIC_STEPS`, and a reason code for a lost precheck race.
 
+#### Slice 3d-2d: "My account is ready" in the app (no migration)
+- The API's `GET /handoffs` gives each item its `stage` (`form` or `account`), and
+  `POST /handoffs/account-done` (session only, `{ handoffId }`) calls `finishAccountHandoff`:
+  `{ replayed }`, `404 not_found`, or a `409` with a fixed code per refusal (`not_account_stage`,
+  `already_resolved`, `not_needs_human`, `no_account`, `own_account`, `no_password`,
+  `account_changed`).
+- "Finish it yourself" shows, on an account step's card only, that nothing was sent yet, a link to
+  the password Northstar saved (Settings → Job site accounts, behind Paul's passkey: no new
+  "Show the password" button, the existing reveal is the one way in), and an "My account is ready"
+  button in place of "I submitted it" (nothing was sent, so that would record a wrong status);
+  "I gave up" stays. Each refusal is worded (`accountDoneMessage`).
+
+### Slice 3d-2d acceptance
+- [x] `POST /handoffs/account-done` needs Paul's session, finishes once and replays, and answers
+  each refusal as its own code (`apps/api/src/handoffs.test.ts`).
+- [x] Only an account step's card offers "My account is ready", and each refusal reads in plain
+  words (`apps/web/src/handoffs.test.ts`).
+
 ### Slice 3d-2c acceptance
 - [x] An account stop's handoff is stored at the `account` stage, any other at `form`.
 - [x] "I'm done" marks the tenant active, closes the handoff as `account_ready` and sends the
@@ -346,6 +365,32 @@ engine into the submission and needs no new table or status, so it comes before 
 - [x] The next round claims the same posting once Paul finished the account; a form stop or an open
   account handoff still replays the first claim, and the database refuses a second row otherwise.
 - [x] The spent round's approval never claims again, and a repeated "I'm done" changes no account.
+
+#### The Queue's account-step wording (no migration)
+The orchestrator agreed the plan on 2026-12-10, so the Workday flow can be approved at all:
+- To approve's card words an account step without a click (`siteLines`,
+  `apps/web/src/generic-package.ts`):
+  - `create`: "Northstar will also make an account on this site, with an email address just for
+    it. It also accepts the site's terms for job seekers. It makes a password for the account and keeps
+    it safe. You can see it under Job site accounts."
+  - `sign_in`: "Northstar will also sign in to the account it made for you on this site."
+  - The host stays on its own line above ("Job site: <host>"): inside a sentence it fails the
+    reading bar (a Workday host is one long hard word).
+- ADR-0039 item 1's sentence names "your name, email, phone and address"; the card names only what
+  the Workday sign-up types (`createWorkdaySite`: an email address for this site and a password it
+  makes), so it never says more than happens (security review).
+- `missingPackages` no longer keeps a package with an account step out: it is approved like any
+  generic package, only alone on its own card (`approve_alone_site`), never from the
+  notification's page (`approve_in_queue`), never by a policy (`new`, `new_account`, and
+  `submitGeneric`'s own `PolicyNotAllowed`). The Gate's checks (`deriveAccount`) are unchanged.
+- ADR-0039 item 2's "Northstar can't see this form until it signs in" line comes with the
+  producer that files a package with no first page (the next part), before any producer sets
+  `account`.
+
+### Wording acceptance
+- [x] A stored package with an account step isn't missing (`generic-package-approval.test.ts`).
+- [x] The card says what the account step does, naming the site (`generic-package.test.ts`,
+  `approval-queue.test.tsx`).
 
 ### Slice 2d: Workday's account pages, recorded and recognized (no migration, no caller)
 Paul approved recording one public Workday career site on 2026-12-04

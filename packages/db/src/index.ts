@@ -105,6 +105,7 @@ export {
   readDiagnostic,
   recordDiagnostic,
   recordNeedsHuman,
+  recordSubmitPressed,
   recordSubmitted,
   type SubmissionView,
 } from "./apply-write.js";
@@ -1016,6 +1017,13 @@ export {
   saveVoiceProfile,
   type VoiceMeasures,
 } from "./voice-write.js";
+// Approved applications that can't go out now, and why (NS-384 slice 2): a count and a code.
+export {
+  countApprovedWaiting,
+  readWaitingToSend,
+  type WaitingToSend,
+  type WaitingWhy,
+} from "./waiting-to-send-read.js";
 export {
   addWatch,
   type DiscoverOutcome,

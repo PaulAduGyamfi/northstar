@@ -323,8 +323,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   which gives the apply URL's host only (ADR-0034 item 5) and the account's mode only, names a
   contact detail or the resume instead of giving its value, and never gives the full apply URL,
   locators or the account's email; `genericPackageSites` gives each one's host (null when it can't
-  be shown, never a throw) and account mode for the card, `missingPackages` keeps one with an
-  account step unapprovable until ADR-0039's wording exists, and `readPackageResume` finds its
+  be shown, never a throw) and account mode for the card, since NS-322 `missingPackages` treats
+  one with an account step like any other stored generic package (the card words the step), and `readPackageResume` finds its
   resume.
 - Stored files (NS-227, slice 2) are `stored_file`, append-only (a trigger), one row per candidate
   and SHA-256, written only through `file-write.ts` (`storeFileIn`, inside the caller's
@@ -377,6 +377,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   row's application within its candidate; `claimSubmission` takes its cap and gap only as `ApplyLimits`
   (`apply-config.ts`). Its events carry ids, the ATS and reason codes, never field values, URLs
   or HTML.
+  Since NS-389 (migration 0143) `apply_submission_press` is one row per submission that pressed
+  submit or may have, append-only (a trigger), the claim the candidate's own (a composite foreign
+  key), written only through `recordSubmitPressed` while the claim is `in_progress`. The
+  migration backfilled one for every earlier submission (doubt counts). The cap and gap count a
+  row only when it is in progress, pressed, submitted or `outcome_unknown` (`countsForPacing`);
+  `AtsBusy`, requisition dedupe and the idempotency key still see every row. Never count a stop
+  that has no press row, and never let a press be cleared.
   Since NS-316 slice 6 (migration 0127) `ats` may also be `generic` (`SUBMISSION_ATS`): a generic
   claim's requisition is `generic:<jobId>:<host><path>`, the job read from the candidate's own
   application inside the claim, so one job's form goes once and jobs sharing an apply page stay
@@ -742,6 +749,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   effect (an older letter's Try again must never send a later round Paul may apply for himself);
   `recordRedrive` writes one `apply.submission_redriven` event keyed per letter (ids only), so a
   letter is never read again. Never drop one of those conditions.
+  `countApprovedWaiting` and `readWaitingToSend` (`waiting-to-send-read.ts`, NS-384 slice 2,
+  read-only) count applications still at `awaiting_approval` whose newest stored package has a live
+  approval past its undo window by `northstar_gate_now()`, shown only while `auto_apply` is
+  paused, sending is off or the browser pool isn't ready (`readSetupFacts`' own facts). A count and
+  a fixed code only.
   `readApplicationProgress` (`progress-read.ts`, NS-318 slice 2b) is live progress's read-only
   reader: per candidate's own application, whether its job has a tailored resume stored since the
   application began and the

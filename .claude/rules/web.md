@@ -168,6 +168,11 @@ are CSS variables in `apps/web/app/globals.css`.
   `NO_BROWSER_MEANING` (down, linking to "What Northstar does for you") or `HEADLESS_MEANING`
   (degraded), both pointing to the guide through `inGuide`, and Today's main button is "Set up
   sending" (`sendingBlocked`, after setup and before handoffs).
+- "Approved, waiting to send: N" (NS-384 slice 2, `src/waiting-to-send.ts`) shows on Status and
+  Activity from the API's `GET /system/waiting-to-send`, only while approved applications can't go
+  out, with why (`waitingView`): sending off links to "What Northstar does for you", a browser
+  that isn't ready to Status (no link on Status itself), a pause names "Sending applications" and links to Status's Pause or resume
+  (`#pause-or-resume`). A failed read shows nothing, never a count of 0 as a problem.
 - "What runs in the background" on Status (NS-351 slice 3, `src/loops.ts`) lists the API's
   `GET /system/loops`, read apart so it fails alone: each loop by name (`LOOP_NAMES`, a copy of
   `WORKER_LOOPS` held by the parity test; an unknown loop or outcome is left out), how often it
@@ -197,6 +202,10 @@ are CSS variables in `apps/web/app/globals.css`.
 - A handoff for required fields (NS-361) lists the form's questions as plain text from the API's
   `missing` (the employer's words, already cleaned by `postingText`) and links to "Answers for
   application forms"; never a field name or a value.
+- "My account is ready" (NS-322 slice 3d-2d) shows only on an account step's card (the API's
+  `stage: "account"`: nothing was sent), goes only through `POST /handoffs/account-done`, and words
+  each refusal with `accountDoneMessage`. The password is shown only through Settings → Job site
+  accounts' passkey reveal; the card only links there.
 - A link to a page outside Northstar (an apply URL in "Finish it yourself", NS-121) goes through
   `safeHref` (https only) and opens in a new tab with `rel="noopener noreferrer"`.
 - Approvals are decided only through the API's session endpoints (`/approvals/*`, NS-139). An
@@ -285,7 +294,9 @@ are CSS variables in `apps/web/app/globals.css`.
   value, then what later pages may use. It has no Edit, and it is approved only on its own card
   (`approve_alone_site`). The card itself names the site and any account step without a click
   (`siteLines`, from `GET /approvals`' `site`), the host whole, never cut, and wrapped on a phone
-  (`.who-for`). A site that can't be shown, or an account step, says it can't be approved here.
+  (`.who-for`). A site that can't be shown says it can't be approved here. An account step
+  (NS-322) is worded as ADR-0039 item 1 asks (`siteLines`): the site, that the account gets an email address for this site (what the sign-up types),
+  the site's terms accepted, the password kept safe (seen under Job site accounts), or a sign-in.
 - The approve page (NS-325, ADR-0041 as Paul accepted it; `app/approvals/approve/`, words in
   `src/approve-one.ts`) never acts on load: any link can open it. It shows the job, what approving
   does and "Show the resume", then one `.primary` naming the job, which approves only through

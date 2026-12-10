@@ -11,6 +11,7 @@ import { SESSION_COOKIE } from "../../src/session";
 import { inGuide } from "../../src/setup-guide";
 import { SpendBody, spendView } from "../../src/spend";
 import { dotStatus, HealthBody, readApi, switchList } from "../../src/system";
+import { WaitingBody, waitingView } from "../../src/waiting-to-send";
 import { KillSwitches } from "./kill-switches";
 import { StuckWork } from "./stuck-work";
 
@@ -22,11 +23,12 @@ export const dynamic = "force-dynamic";
 export default async function HealthPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [result, letters, spend, loops] = await Promise.all([
+  const [result, letters, spend, loops, waitingRead] = await Promise.all([
     readApi(deps, "/system/health", HealthBody),
     readApi(deps, "/dead-letters", DeadLettersBody),
     readApi(deps, "/system/spend", SpendBody),
     readApi(deps, "/system/loops", LoopsBody),
+    readApi(deps, "/system/waiting-to-send", WaitingBody),
   ]);
   if (result.kind === "signed_out") redirect("/sign-in");
   if (result.kind !== "ok") {
@@ -46,11 +48,23 @@ export default async function HealthPage() {
   }
   const health = result.body;
   const status = statusView(health, shortTime);
+  // Approved applications that can't go out now (NS-384 slice 2): never green while they wait.
+  const waiting = waitingView(waitingRead, "/health");
   return (
     <AppShell current="/health" health={dotStatus(result)}>
       <div className="card">
         <h1>Status</h1>
         <p className="muted">{status.summary}</p>
+        {waiting === null ? null : (
+          <ul className="status-list">
+            <li data-health="degraded">
+              <span className="status-label status-word">Waiting</span>
+              <span>{waiting.line}</span>
+              {waiting.meaning === null ? null : <span>{waiting.meaning}</span>}
+              {waiting.link ? <Link href={waiting.link.href}>{waiting.link.text}</Link> : null}
+            </li>
+          </ul>
+        )}
         {status.problems.length === 0 ? null : (
           <ul className="status-list">
             {status.problems.map((p) => (
@@ -101,7 +115,7 @@ export default async function HealthPage() {
           <Unreadable what="This list" />
         )}
       </div>
-      <div className="card">
+      <div className="card" id="pause-or-resume">
         <h2>Pause or resume</h2>
         <p className="muted">
           Pausing something stops it at its next step. You'll see the change in your activity.
