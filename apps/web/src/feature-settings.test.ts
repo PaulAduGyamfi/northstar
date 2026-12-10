@@ -174,8 +174,8 @@ describe("featureSaveWords", () => {
     ]);
   });
 
-  it("says each inbox step runs only when Paul checks his inbox with Northstar", () => {
-    const where = '"Check your inbox" in the setup guide shows how.';
+  it("says each inbox step reads email once Paul connects Gmail in Settings, never a command", () => {
+    const where = "It reads your email once you connect Gmail in Settings, Gmail and Calendar.";
     expect(
       [
         FEATURE_WORDS.recruiter_extract.needs,
