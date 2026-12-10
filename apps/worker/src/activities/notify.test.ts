@@ -8,17 +8,26 @@ import {
   listOpenHandoffs,
   readEventsAfter,
   readLivePushSubscriptions,
+  readRepliesToNotify,
   recordAlertHeld,
   recordFreshAlert,
+  recordMailClassification,
+  recordMailLink,
   recordNeedsHuman,
   requestApproval,
   resolveHandoff,
   schema,
   setKillSwitch,
   subscribePush,
+  transitionApplication,
 } from "@northstar/db";
 import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
-import { CandidateId, type NeedsHumanReason, type PushPayload } from "@northstar/domain";
+import {
+  type ApplicationId,
+  CandidateId,
+  type NeedsHumanReason,
+  type PushPayload,
+} from "@northstar/domain";
 import { PushError, PushHeldBack, type PushResult } from "@northstar/gateways";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { dbNotifyPorts } from "../notify-ports.js";
@@ -395,5 +404,132 @@ describe("notifyPass for fresh-job alerts (NS-199 item 1 slice 2)", () => {
     await notifyPass(p, candidateId);
     await notifyPass(p, candidateId);
     expect([await letterSubjects(), sent]).toEqual([[["outcome_unknown", `job:${jobId}`]], []]);
+  });
+});
+
+// An application Northstar sent (NS-374 item 23): a submitting application moved to submitted by
+// the gateway, as the given kind of approval sent it. Its id.
+async function sentApplication(via: "approved" | "handoff" = "approved"): Promise<string> {
+  const [j] = await db
+    .insert(schema.job)
+    .values({
+      candidateId,
+      companyId,
+      title: "Engineer",
+      url: `https://jobs.example.com/${randomUUID()}`,
+    })
+    .returning();
+  if (!j) throw new Error("no job");
+  const [a] = await db
+    .insert(schema.application)
+    .values({ candidateId, jobId: j.id, status: "submitting" })
+    .returning();
+  if (!a) throw new Error("no application");
+  const moved = await transitionApplication(db, {
+    candidateId,
+    applicationId: a.id as ApplicationId,
+    from: "submitting",
+    to: "submitted",
+    actor: via === "handoff" ? "user" : "agent:apply",
+    reason: "Submitted",
+    inputsSummary: "test",
+    links: [],
+    idempotencyKey: randomUUID(),
+    submittedVia: via,
+  });
+  if (!moved.ok) throw new Error(moved.error.kind);
+  return a.id;
+}
+
+let nextMessage = 10;
+// A company's email the link step tied to an application, sorted as the given kind. Its
+// classification's id. Invented Gmail ids only.
+async function replyTo(applicationId: string, kind: string): Promise<string> {
+  const id = `18c3f0a2b4d6e8${String(nextMessage++)}`;
+  await recordMailLink(db, {
+    candidateId,
+    message: { id, threadId: "18c3f0a2b4d6e8aa", receivedAt: new Date() },
+    decision: {
+      kind: "linked",
+      applicationId,
+      step: "tag",
+      senderVerified: true,
+      verifiedBy: "company",
+    },
+  });
+  const seenReplies = new Set((await readRepliesToNotify(db, candidateId)).map((r) => r.replyId));
+  const recorded = await recordMailClassification(db, {
+    candidateId,
+    gmailMessageId: id,
+    result: { outcome: "classified", kind, stageSignal: "none", decidedBy: "rules" },
+  });
+  if (!recorded.ok) throw new Error("not recorded");
+  // Its id, read through the push reader itself (empty for a kind that is never pushed).
+  const listed = await readRepliesToNotify(db, candidateId);
+  return listed.find((r) => !seenReplies.has(r.replyId))?.replyId ?? "";
+}
+
+describe("notifyPass: an application sent and a company's reply (NS-374 item 23)", () => {
+  beforeEach(async () => {
+    // The Gate's clock at the real time: these events are stamped by the database's now().
+    await setGateClock(db, new Date());
+  });
+
+  it("pushes each once, the reply first, even when the pass runs twice", async () => {
+    const applicationId = await sentApplication();
+    const replyId = await replyTo(applicationId, "interview_request");
+    await subscribe();
+    const { ports: p, sent } = ports();
+    const first = await notifyPass(p, candidateId);
+    const second = await notifyPass(p, candidateId);
+    expect([first.notified, second.notified, sent.map((s) => s.payload)]).toEqual([
+      2,
+      0,
+      [
+        { v: 1, kind: "reply", id: replyId, about: "interview" },
+        { v: 1, kind: "applied", id: applicationId },
+      ],
+    ]);
+    expect(await pushEvents()).toEqual(["push.sent", "push.sent"]);
+  });
+
+  it("never pushes Paul's own submission, a confirmation or recruiter mail", async () => {
+    const own = await sentApplication("handoff");
+    await replyTo(own, "confirmation");
+    await replyTo(own, "recruiter_inbound");
+    await subscribe();
+    const { ports: p, sent } = ports();
+    await notifyPass(p, candidateId);
+    expect(sent).toEqual([]);
+  });
+
+  it("turns a reply and an application no browser took into letters on their own subjects", async () => {
+    const applicationId = await sentApplication();
+    const replyId = await replyTo(applicationId, "rejection");
+    await subscribe();
+    await notifyPass(ports(new PushError("push service answered 503", 503)).ports, candidateId);
+    expect(await letterSubjects()).toEqual([
+      ["not_delivered", `mail_classification:${replyId}`],
+      ["not_delivered", `application:${applicationId}`],
+    ]);
+  });
+
+  it("reports claims left without a result as outcome_unknown on their subjects, never re-sent", async () => {
+    const applicationId = await sentApplication();
+    const replyId = await replyTo(applicationId, "offer");
+    await subscribe();
+    const { ports: p, sent } = ports();
+    await p.claimReply(candidateId, replyId);
+    await p.claimApplied(candidateId, applicationId);
+    // Twenty minutes later by the Gate's clock: past the 15-minute lease.
+    await setGateClock(db, new Date(Date.now() + 20 * 60_000));
+    await notifyPass(p, candidateId);
+    expect([(await letterSubjects()).sort(), sent]).toEqual([
+      [
+        ["outcome_unknown", `application:${applicationId}`],
+        ["outcome_unknown", `mail_classification:${replyId}`],
+      ],
+      [],
+    ]);
   });
 });

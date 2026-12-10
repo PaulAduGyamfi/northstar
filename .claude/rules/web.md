@@ -503,3 +503,6 @@ are CSS variables in `apps/web/app/globals.css`.
   `/approvals`; `notificationclick` takes only `/`, `/approvals`, `/approvals?request=<uuid>` and,
   from "Approve" only, `/approvals/approve?request=<uuid>`. Since NS-353 the day's quick-items push (`quick_items`,
   a count only, its words a copy of `pushWords` held by the parity test) opens `/approvals` too.
+  Since NS-374 item 23 an application sent (`applied`, an id only) opens `/pipeline/<uuid>` and a
+  company's reply (`reply`, an id and an `about` code; never "rejected") opens `/inbox`; those two
+  are the only other paths `notificationclick` takes.

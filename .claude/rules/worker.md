@@ -45,6 +45,9 @@ most 5 alone a pass, then the rest claimed and covered by one `approvals_waiting
 request is pushed once; a push never approves. Since NS-353 routine requests (`routineRequests`: answers, prep plans,
 nudge replies) are left out of those pushes and share one `quick_items` push at most once a UTC day
 (`quickItemsPushedToday`); a failed routine read pushes them one by one rather than not at all.
+Since NS-374 item 23 the pass also pushes a company's reply and an application Northstar sent,
+after waiting requests and before fresh jobs, with the same claim-first rules; their stale claims'
+letters are on `mail_classification:<id>` and `application:<id>`.
 Since NS-280 slice 2 the job pipeline (`src/workflows/pipeline.ts`, `src/activities/pipeline.ts`)
 takes one application from queued to a filed package and its submission run: ids only in
 history, tailor and form only while `queued`, the form read behind `source:greenhouse`, and a
