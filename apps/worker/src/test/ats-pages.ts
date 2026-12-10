@@ -20,7 +20,7 @@ export const CHROMIUM =
   ) ?? null;
 export const IN_CI = process.env.CI === "true";
 
-const GREENHOUSE_HOSTS = ["boards.greenhouse.io", "job-boards.greenhouse.io"];
+export const GREENHOUSE_HOSTS = ["boards.greenhouse.io", "job-boards.greenhouse.io"];
 const POSTING_PATH = "/globex/jobs/4012345";
 
 const field = (name: string, label: string, type = "text") =>
@@ -58,6 +58,9 @@ export type PageFault = {
 // the ATS, as the issue asks. Held responses are released when the test ends.
 export function stubAtsPages() {
   const received: Buffer[] = [];
+  // Every request the browser made, as `protocol//host`, aborted or not: the test checks it asked
+  // for nothing but the ATS's own pages.
+  const browserRequests: string[] = [];
   const held: ServerResponse[] = [];
   const fault: PageFault = { form: "approved", open: "ok", submit: "ok" };
   const server = createServer((req: IncomingMessage, res) => {
@@ -93,6 +96,7 @@ export function stubAtsPages() {
   let origin = "";
   return {
     received,
+    browserRequests,
     fault,
     origin: () => origin,
     async start() {
@@ -110,7 +114,7 @@ export function stubAtsPages() {
 }
 
 // The real Chromium, with Greenhouse's hosts routed to the stub and every other request aborted.
-function routedChromium(stubOrigin: () => string): BrowserLauncher {
+function routedChromium(stubOrigin: () => string, requests: string[]): BrowserLauncher {
   return {
     async launch(options) {
       const browser = await chromium.launch(options);
@@ -120,6 +124,7 @@ function routedChromium(stubOrigin: () => string): BrowserLauncher {
           await context.route("**/*", async (route) => {
             const request = route.request();
             const url = new URL(request.url());
+            requests.push(`${url.protocol}//${url.host}`);
             if (url.protocol !== "https:" || !GREENHOUSE_HOSTS.includes(url.host)) {
               await route.abort();
               return;
@@ -155,5 +160,6 @@ export function routedLaunch(
   stub: ReturnType<typeof stubAtsPages>,
   stepTimeoutMs = 3_000,
 ): typeof launchFormDriver {
-  return (options) => launchReal({ ...options, stepTimeoutMs }, routedChromium(stub.origin));
+  return (options) =>
+    launchReal({ ...options, stepTimeoutMs }, routedChromium(stub.origin, stub.browserRequests));
 }

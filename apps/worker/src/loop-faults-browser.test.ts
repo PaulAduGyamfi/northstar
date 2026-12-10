@@ -1,3 +1,4 @@
+import { handoffSubmittedKey, markHandoffSubmitted } from "@northstar/api";
 import {
   applySchema,
   type Db,
@@ -6,12 +7,10 @@ import {
   resolveHandoff,
   schema,
   setKillSwitch,
-  transitionApplication,
 } from "@northstar/db";
 import { createTestDb, setGateClock } from "@northstar/db/testing";
-import { ApplicationId } from "@northstar/domain";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { CHROMIUM, IN_CI, routedLaunch, stubAtsPages } from "./test/ats-pages.js";
+import { CHROMIUM, GREENHOUSE_HOSTS, IN_CI, routedLaunch, stubAtsPages } from "./test/ats-pages.js";
 import { fakeAts, loop, seedCandidate } from "./test/loop-harness.js";
 
 let db: Db;
@@ -23,17 +22,28 @@ beforeEach(async () => {
   await stub.start();
 });
 afterEach(async () => {
+  // The browser asked for nothing but the ATS's own pages (every other request is aborted, and
+  // none may even be tried).
+  const asked = new Set(stub.browserRequests);
+  // Every test here opens the form, so an empty list would mean the recording broke.
+  expect(asked.size).toBeGreaterThan(0);
+  expect([...asked].filter((o) => !GREENHOUSE_HOSTS.some((h) => o === `https://${h}`))).toEqual([]);
   await stub.stop();
   await close();
 });
 
 const RUN_1 = "11111111-1111-4111-8111-111111111111";
 
-async function approvedRound() {
+// `stepTimeoutMs` is the driver's limit per browser step: short, so a hang ends quickly, unless a
+// test needs the step to outlast what it does meanwhile.
+async function approvedRound(stepTimeoutMs?: number) {
   if (CHROMIUM === null) throw new Error("no Chromium for the form driver: install it first");
   const candidateId = await seedCandidate(db);
   const ats = fakeAts();
-  const l = loop(db, candidateId, ats, { chromiumPath: CHROMIUM, launch: routedLaunch(stub) });
+  const l = loop(db, candidateId, ats, {
+    chromiumPath: CHROMIUM,
+    launch: routedLaunch(stub, stepTimeoutMs),
+  });
   await l.poll();
   await l.startPass();
   const applicationId = l.applicationOf();
@@ -99,23 +109,17 @@ withBrowser(
     const step = await l.submit(applicationId);
     const handoffs = await listOpenHandoffs(db, candidateId);
     const retry = await l.submit(applicationId);
-    // Paul fills the new question himself and presses "I submitted it": the API records the
-    // handoff's outcome, then moves the application once under the handoff's own key
-    // (`apps/api/src/handoff-ports.ts`, `handoffs.ts`).
+    // Paul fills the new question himself and presses "I submitted it": the API's own two steps
+    // (`apps/api/src/bin.ts` binds them to `POST /handoffs/resolve`): the handoff's outcome, then
+    // the application's move once under the handoff's own key.
     const handoffId = handoffs[0]?.handoffId ?? "";
     const resolved = await resolveHandoff(db, { candidateId, handoffId, outcome: "submitted" });
-    const moved = await transitionApplication(db, {
+    const moved = await markHandoffSubmitted(
+      db,
       candidateId,
-      applicationId: ApplicationId.parse(applicationId),
-      from: "needs_human",
-      to: "submitted",
-      submittedVia: "handoff",
-      actor: "user",
-      reason: "",
-      inputsSummary: "",
-      links: [],
-      idempotencyKey: `application:${applicationId}:handoff:${handoffId}:submitted`,
-    });
+      applicationId,
+      handoffSubmittedKey(applicationId, handoffId),
+    );
     expect({
       step: step.kind === "done" && [step.outcome, step.reason],
       received: stub.received.length,
@@ -200,7 +204,8 @@ withBrowser(
 withBrowser(
   "a worker that dies mid-submit: a retry meets the live claim, the sweep closes the dead one as a handoff, and nothing is sent",
   async () => {
-    const { candidateId, l, applicationId } = await approvedRound();
+    // A step limit longer than the test, so the first call is still under way when the sweep runs.
+    const { candidateId, l, applicationId } = await approvedRound(120_000);
     // The page never answers while the first call is under way: the stand-in for a worker that
     // died with its claim taken.
     stub.fault.open = "hang";
@@ -213,12 +218,17 @@ withBrowser(
     const handoffs = await listOpenHandoffs(db, candidateId);
     // The dead worker's browser goes with it.
     await stub.stop();
-    await first;
+    const firstEnded = await first;
+    const handoffsAfter = await listOpenHandoffs(db, candidateId);
     const after = await l.submit(applicationId);
     expect({
       retry: retry.kind === "refused" && retry.refusal,
       swept,
       handoffs: handoffs.map((h) => h.reason),
+      // The dead call, cut off, finds its claim already closed and changes nothing.
+      firstEnded,
+      handoffsAfter: handoffsAfter.map((h) => h.reason),
+      launches: l.launches.length,
       received: stub.received.length,
       after: after.kind === "done" && [after.outcome, after.replayed],
       claims: await claims(),
@@ -227,6 +237,9 @@ withBrowser(
       retry: "InProgress",
       swept: { closed: 1 },
       handoffs: ["outcome_unknown"],
+      firstEnded: "ApplyInvariantError",
+      handoffsAfter: ["outcome_unknown"],
+      launches: 1,
       received: 0,
       after: ["needs_human", true],
       claims: 1,
