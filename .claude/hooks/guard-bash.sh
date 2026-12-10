@@ -340,7 +340,17 @@ def runs(text, depth=0):
             script = rest[rest.index("-c") + 1] if "-c" in rest[:-1] else " ".join(rest)
             if name == "eval" or "-c" in rest[:-1]:
                 found |= runs(script, depth + 1)
-        at_start, after_wrapper = False, False
+        if name in SHELLS or name == "script":
+            # NS-264: any c-flag group or --command marks a script; scan every later word of this
+            # command as one, wherever it sits (bash -lc '…', script -qc '…' /dev/null).
+            own = command_words(toks[i + 1:])
+            for j, w in enumerate(own):
+                if SCRIPT_FLAG.match(w):
+                    inline = w.split("=", 1)[1] if w.startswith("--command=") else ""
+                    for later in ([inline] if inline else []) + own[j + 1:]:
+                        found |= runs(later, depth + 1)
+                    break
+        at_start, after_wrapper, wrapper = False, False, None
     return found
 
 print(" ".join(sorted(runs(sys.argv[1]))))

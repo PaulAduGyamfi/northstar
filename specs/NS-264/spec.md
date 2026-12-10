@@ -31,7 +31,7 @@ in the seatbelt.
 - Self-tests in `test-hooks.sh` for each spelling, plus passes for harmless uses.
 
 ## Acceptance criteria
-- [ ] Each spelling in the issue blocks `gh pr view`, `git push` and `docker compose` as it does
+- [x] Each spelling in the issue blocks `gh pr view`, `git push` and `docker compose` as it does
       for `bash -c` (self-tests).
-- [ ] `bash -lc 'echo hi'`, `script -qc 'ls' /dev/null` and `env -S 'echo hi'` still pass.
-- [ ] Every existing self-test still passes.
+- [x] `bash -lc 'echo hi'`, `script -qc 'ls' /dev/null` and `env -S 'echo hi'` still pass.
+- [x] Every existing self-test still passes.
