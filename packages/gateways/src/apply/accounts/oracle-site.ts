@@ -6,7 +6,12 @@ import {
   ORACLE_PIN_LENGTH,
   type OracleField,
 } from "../browser/oracle-collect.js";
-import { type OracleCombo, oracleChooseRow, oracleComboOf } from "../browser/oracle-pick.js";
+import {
+  type OracleCombo,
+  oracleChooseRow,
+  oracleComboOf,
+  oracleRowsShown,
+} from "../browser/oracle-pick.js";
 import type { OracleAction } from "../browser/oracle-plan.js";
 import type { OracleSignInSite } from "./oracle-run.js";
 import type { OracleSectionSite } from "./oracle-sections.js";
@@ -99,6 +104,13 @@ const readSignals = collectPage as unknown as (root: unknown) => CollectedPage;
 // alone (the document is the page's own).
 const readCombo = oracleComboOf as (arg: { locator: string }) => OracleCombo;
 const pickRow = oracleChooseRow as (arg: { locator: string; value: string }) => number;
+const countShown = oracleRowsShown as (arg: { locator: string }) => number;
+// Presses an element in the page itself (its own `click()`), so a banner drawn over it can't take
+// the press: Oracle's Knockout bindings answer the click event either way. Used only on targets
+// already found as exactly one match.
+const tapInPage = (el: unknown): void => {
+  (el as { click?: () => void }).click?.();
+};
 
 // How long a combobox's list may take to show its rows after the value is typed, and its value to
 // settle after the row is clicked: PICK_TRIES reads, PICK_WAIT_MS apart (about 5 s).
@@ -231,21 +243,26 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
   // value's last character is typed to filter the list, the one shown row whose words are exactly
   // the value is clicked (`oracleChooseRow`: never containment, never a row holding a control), and
   // the box must then show the whole value. Typing less than the value is what makes that read-back
-  // prove the click took: typed text alone never shows it. No row, two rows or a box that never
-  // shows it is false. Never presses Escape (the recording: it can clear what was typed).
+  // prove the click took: typed text alone never shows it. A list that answers only a whole value
+  // (the recording's ZIP list answered the typed code) shows no exact row for the shorter text, so
+  // the whole value is typed once more; there the site's own check before Next is what refuses a
+  // box nobody picked in. A list that shows no row at all is opened once with the box's own toggle
+  // button (the recording opened each that way). No row, two rows or a box that never shows the
+  // value is false. Never presses Escape (the recording: it can clear what was typed).
   const choose = async (locator: string, value: string): Promise<boolean> => {
     const box = await comboBox(locator);
     if (!box) return false;
     if ((await comboValue(locator)) === value) return true;
-    await box.fill(value.length > 1 ? value.slice(0, -1) : value);
+    const shorter = value.length > 1 ? value.slice(0, -1) : value;
     let picked = false;
-    for (let i = 0; i < PICK_TRIES && !picked; i++) {
-      await page.waitForTimeout(PICK_WAIT_MS);
-      if (!onHost()) return false;
-      const matched = await page.evaluate(pickRow, { locator, value });
-      // Two rows, or one holding a control of its own, is never guessed between.
-      if (matched === -1 || matched > 1) return false;
-      picked = matched === 1;
+    for (const typed of shorter === value ? [value] : [shorter, value]) {
+      await box.fill(typed);
+      const found = await pickAfterTyping(box, locator, value);
+      if (found === "refused") return false;
+      if (found === "picked") {
+        picked = true;
+        break;
+      }
     }
     if (!picked) return false;
     for (let i = 0; i < PICK_TRIES; i++) {
@@ -253,6 +270,44 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
       await page.waitForTimeout(PICK_WAIT_MS);
     }
     return false;
+  };
+
+  // Waits for the list to show the one exact row and clicks it: `picked`, `none` when it never
+  // showed one, `refused` for two rows or one holding a control (never guessed between).
+  const pickAfterTyping = async (
+    box: OracleLocator,
+    locator: string,
+    value: string,
+  ): Promise<"picked" | "none" | "refused"> => {
+    let opened = false;
+    for (let i = 0; i < PICK_TRIES; i++) {
+      await page.waitForTimeout(PICK_WAIT_MS);
+      if (!onHost()) return "refused";
+      const matched = await page.evaluate(pickRow, { locator, value });
+      if (matched === -1 || matched > 1) return "refused";
+      if (matched === 1) return "picked";
+      // Halfway with no row shown at all: open the list with the box's own toggle button, once.
+      if (!opened && i === PICK_TRIES / 2 && !(await rowsShown(locator))) {
+        opened = true;
+        if (!(await openList(box))) return "none";
+      }
+    }
+    return "none";
+  };
+
+  // Whether the box's list shows any row now.
+  const rowsShown = async (locator: string): Promise<boolean> =>
+    onHost() && (await page.evaluate(countShown, { locator })) > 0;
+
+  // Presses the box's own toggle button (`<id>-toggle-button`, one match), in the page: a click
+  // there can't land on the cookie banner. False when the box has no plain id or no one toggle.
+  const openList = async (box: OracleLocator): Promise<boolean> => {
+    const id = await box.getAttribute("id");
+    if (id === null || !PLAIN.test(id)) return false;
+    const toggle = await only(`${CONTENT} button[id="${id}-toggle-button"]`);
+    if (!toggle || !onHost()) return false;
+    await toggle.evaluate(tapInPage);
+    return true;
   };
 
   // A Yes/No question's radios, each with the one shown label whose words name it.
@@ -283,7 +338,9 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
     if (pick.length !== 1 || !pick[0]) return false;
     if (!(await pick[0].radio.isChecked())) {
       if (!onHost()) return false;
-      await pick[0].label.click();
+      // Pressed in the page, not by the pointer: section 3's twenty questions run down past the
+      // cookie banner, which the recording found can cover a pointer's press (Next and Verify too).
+      await pick[0].label.evaluate(tapInPage);
     }
     return answered(action);
   };

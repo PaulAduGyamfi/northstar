@@ -354,4 +354,75 @@ describe.runIf(RUNS)("fillOracleSections on a walk built like the recording", ()
     },
     TIMEOUT_MS,
   );
+  // What a real run may meet that the first stub didn't (the "first real run" pass, 2026-12-10).
+  it(
+    "types the whole ZIP code when its list answers only a whole code, and still picks the one row",
+    async () => {
+      // The ZIP list shows a row only for the code typed in full, as the recording's lookup did.
+      const whole = comboScript("").replace(
+        "row.innerText.startsWith(box.value)",
+        '(box.name === "postalCode" ? row.innerText === box.value : row.innerText.startsWith(box.value))',
+      );
+      const site = await open(walk([addressSection(), signatureSection()], whole));
+      const outcome = await fillOracleSections(site, ADDRESS_VALUES, keyFor);
+      expect([outcome.kind, await read("__pages")]).toEqual([
+        "ready_to_submit",
+        [{ country: "United States", postalCode: "10001" }],
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "opens a list that typing doesn't open with the box's own toggle button",
+    async () => {
+      // Typing filters nothing here: the rows show only once the toggle button is pressed.
+      const toggleOnly = `
+        document.addEventListener("click", (e) => {
+          const t = e.target.closest && e.target.closest('button[id$="-toggle-button"]');
+          if (t) {
+            const box = document.getElementById(t.id.replace(/-toggle-button$/, ""));
+            const list = document.getElementById(box.getAttribute("aria-controls"));
+            for (const row of list.querySelectorAll('[role="row"]')) {
+              if (row.innerText.startsWith(box.value)) row.removeAttribute("hidden");
+            }
+            return;
+          }
+          const row = e.target.closest && e.target.closest('[role="row"]');
+          if (!row) return;
+          const list = row.closest('[role="grid"]');
+          document.querySelector('[aria-controls="' + list.id + '"]').value = row.innerText.trim();
+        });
+        const hideRows = () => {
+          for (const row of document.querySelectorAll('[role="row"]')) row.setAttribute("hidden", "");
+        };
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", hideRows);
+        else hideRows();`;
+      const site = await open(walk([addressSection(), signatureSection()], toggleOnly));
+      const outcome = await fillOracleSections(site, ADDRESS_VALUES, keyFor);
+      expect([outcome.kind, await read("__pages")]).toEqual([
+        "ready_to_submit",
+        [{ country: "United States", postalCode: "10001" }],
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "answers the employer's questions while a cookie banner covers the whole page",
+    async () => {
+      // A banner over everything takes every pointer press; the answers are pressed in the page.
+      const banner = `document.addEventListener("DOMContentLoaded", () => {
+        document.documentElement.insertAdjacentHTML("beforeend",
+          '<div role="dialog" aria-label="Cookie Consent Message" class="orc-cookie-banner" style="position:fixed;inset:0;z-index:99;background:#fff"></div>');
+      });`;
+      const site = await open(walk([sectionThree(), signatureSection()], banner));
+      const outcome = await fillOracleSections(site, APPROVED, keyFor);
+      expect([outcome.kind, await read("__pages")]).toEqual([
+        "ready_to_submit",
+        [{ "300000111-1": "Y", "300000222-2": "N" }],
+      ]);
+    },
+    TIMEOUT_MS,
+  );
 });
