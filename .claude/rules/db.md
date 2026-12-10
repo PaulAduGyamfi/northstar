@@ -84,7 +84,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   email matching never writes either.
 - Jobs (NS-114) are written through `job-write.ts` only: `saveIngestedJob` (create, merge as a new
   `job_source`, or unchanged) and `setJobField` (Paul's edits; since NS-338 slice 3 also
-  `fillDraftJob`, a draft's title and company from the app, through it). A job missing a title or
+  `fillDraftJob`, a draft's title and company from the app, through it). The one other writer is
+  `recordDraftExtract` (`draft-extract-write.ts`, NS-374 item 32), which fills only a draft's
+  missing title or company with job-write's own `missingOf` and `companyIdFor`. A job missing a title or
   company is a `draft`; a check refuses a `ready` one without them. Job events carry ids, counts
   and methods, never a title, company or URL.
 - The watchlist (NS-115, ADR-0015) is `company_watch`, written only through `watch-write.ts`. It

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { CandidateId } from "@northstar/domain";
 import { and, desc, eq, inArray, isNotNull, like, notInArray, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
-import { companyIdFor } from "./job-write.js";
+import { companyIdFor, missingOf } from "./job-write.js";
 import { domainEvent, job, jobSource } from "./schema.js";
 
 // Drafts Northstar reads again with the `job-extract` route (NS-374 item 32): an HN comment or a
@@ -98,13 +98,15 @@ export async function readExtractableDrafts(
 export type DraftExtractOutcome =
   | { kind: "found"; title: string | null; company: string | null }
   | { kind: "not_a_job" }
-  | { kind: "unreadable" };
+  | { kind: "unreadable" }
+  // The filled job would be a second copy of a job already saved (SRC-006): left a draft.
+  | { kind: "duplicate" };
 
 export type DraftExtractResult =
   // Filled at least one missing field; `ready` once it has both.
   | { kind: "filled"; status: "draft" | "ready"; fields: ("title" | "company")[] }
   // Tried, nothing to fill: recorded so it is never read again.
-  | { kind: "tried"; outcome: "not_a_job" | "unreadable" | "not_found" }
+  | { kind: "tried"; outcome: "not_a_job" | "unreadable" | "not_found" | "duplicate" }
   // Already tried, or no longer a draft (Paul filled it meanwhile): nothing written.
   | { kind: "skipped" };
 
@@ -157,10 +159,9 @@ export async function recordDraftExtract(
         ? current.companyId
         : await companyIdFor(tx, input.candidateId, companyName);
     const newTitle = title ?? current.title;
-    const status = newTitle !== null && companyId !== null ? "ready" : "draft";
-    const missing = [newTitle ? null : "title", companyId ? null : "company"].filter(
-      (x): x is string => x !== null,
-    );
+    // job-write's own rule: ready once it has a title and a company.
+    const missing = missingOf({ title: newTitle, company: companyId === null ? null : "set" });
+    const status = missing.length === 0 ? "ready" : "draft";
     await tx
       .update(job)
       .set({ title: newTitle, companyId, status, missingFields: missing })

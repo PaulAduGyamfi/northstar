@@ -1,6 +1,13 @@
-import type { DraftExtractOutcome, DraftExtractResult, ExtractableDraft } from "@northstar/db";
+import type {
+  DedupeCandidate,
+  DraftExtractOutcome,
+  DraftExtractResult,
+  ExtractableDraft,
+} from "@northstar/db";
 import type { LlmOutcome } from "@northstar/llm";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
+import { findDuplicate } from "./dedupe.js";
+import { emptyFields } from "./extraction.js";
 import { checkJobProvenance, type JobExtractInput } from "./job-extract-route.js";
 import type { JobExtract } from "./job-extract-schema.js";
 
@@ -38,7 +45,27 @@ export type DraftPorts = {
   // Claude refusing the request itself (a non-retryable 400, 413 or 422, `isRequestRefusal`):
   // that draft is recorded unreadable instead of being retried every pass, uncounted.
   isRefusal?: (error: unknown) => boolean;
+  // The candidate's saved jobs, for the duplicate check (SRC-006): a draft was never deduped when
+  // it was saved, since the rule needs a title and company. Read once a pass, when needed.
+  candidates: () => Promise<DedupeCandidate[]>;
 };
+
+// Would the filled draft be a second copy of another saved job? The same content rule a posting
+// meets at ingest (`findDuplicate`), the draft itself left out. Only when both its title and
+// company are known now: a company Paul set isn't read here, so that draft is filled as before.
+export function isDuplicateDraft(
+  existing: readonly DedupeCandidate[],
+  d: ExtractableDraft,
+  outcome: DraftExtractOutcome,
+): boolean {
+  if (outcome.kind !== "found" || d.hasCompany) return false;
+  const title = outcome.title ?? d.title;
+  if (title === null || outcome.company === null) return false;
+  const others = existing.filter((j) => j.jobId !== d.jobId);
+  const fields = { ...emptyFields(), title, company: outcome.company, description: d.description };
+  const source = { url: d.url, method: "text" as const, ats: null, atsPostingId: null };
+  return findDuplicate(others, fields, source) !== null;
+}
 
 export type DraftStep =
   | { kind: "capped" }
@@ -73,6 +100,7 @@ export function completeDrafts(ports: DraftPorts): Promise<DraftStep> {
         let tried = 0;
         let filled = 0;
         let stoppedBy: string | null = null;
+        let existing: DedupeCandidate[] | null = null;
         for (const d of await ports.read(room)) {
           let outcome: DraftExtractOutcome;
           try {
@@ -91,6 +119,10 @@ export function completeDrafts(ports: DraftPorts): Promise<DraftStep> {
             }
           }
           tried++;
+          if (outcome.kind === "found") {
+            existing ??= await ports.candidates();
+            if (isDuplicateDraft(existing, d, outcome)) outcome = { kind: "duplicate" };
+          }
           const result = await ports.record(d.jobId, outcome);
           if (result.kind === "filled") filled++;
         }

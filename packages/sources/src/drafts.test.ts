@@ -72,6 +72,7 @@ function ports(over: Partial<DraftPorts> = {}) {
         : { kind: "tried", outcome: outcome.kind };
     },
     callsToday: async () => 0,
+    candidates: async () => [],
     ...over,
   };
   return { p, recorded, asked };
@@ -161,6 +162,40 @@ describe("completeDrafts", () => {
         ["job-1", "unreadable"],
         ["job-2", "found"],
       ],
+    ]);
+  });
+
+  it("leaves a draft that would copy a saved job as a draft, recorded as a duplicate (SRC-006)", async () => {
+    const { p, recorded } = ports({
+      read: async () => [draft(1)],
+      candidates: async () => [
+        {
+          jobId: "job-1",
+          company: null,
+          title: null,
+          location: null,
+          description: TEXT,
+          sources: [],
+        },
+        {
+          jobId: "saved",
+          company: "Initech",
+          title: "Backend Engineer",
+          location: null,
+          description: TEXT,
+          sources: [
+            {
+              url: "https://boards.greenhouse.io/initech/jobs/1",
+              ats: "greenhouse",
+              atsPostingId: "1",
+            },
+          ],
+        },
+      ],
+    });
+    expect([await completeDrafts(p), recorded]).toEqual([
+      { kind: "ran", tried: 1, filled: 0, stoppedBy: null },
+      [["job-1", { kind: "duplicate" }]],
     ]);
   });
 

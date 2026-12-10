@@ -63,7 +63,7 @@ const found = (f: JobFields) =>
   }).length;
 
 // Title and company decide whether a job is ready; without them it's a draft Paul completes.
-const missingOf = (f: { title: string | null; company: string | null }) =>
+export const missingOf = (f: { title: string | null; company: string | null }) =>
   [f.title ? null : "title", f.company ? null : "company"].filter((x): x is string => x !== null);
 
 // Stores one posting. A source already stored (same URL, or the same ATS posting) changes nothing.

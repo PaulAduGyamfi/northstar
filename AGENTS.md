@@ -1776,7 +1776,7 @@ Exists now:
   saved as a draft. Since NS-363 an HN
   first line with no `|` is split by spaced dashes (never ` / `), refusing lines that read as a
   sentence. No model reads it. The text rules HN and
-  feeds share are in `boards/text.ts`. Since NS-374 item 32 the worker's board poll reads such
+  feeds share are in `boards/text.ts`. Behind `source:feed`. Since NS-374 item 32 the worker's board poll reads such
   drafts again before scoring (`completeDrafts`, `packages/sources`, `drafts.ts`; only with a
   Claude key, `draftExtractStep` in `wiring.ts`): up to `DRAFTS_PER_PASS` (5) drafts with a
   description that were never tried (`readExtractableDrafts`, `packages/db`) go to the
@@ -1785,7 +1785,7 @@ Exists now:
   company `checkJobProvenance` finds in the text fill a field the draft lacks
   (`recordDraftExtract`, once per job by `system`: `job.draft_completed` or
   `job.draft_extract_tried`, keyed `job:<id>:draft_extract`). A held-back or unanswered call
-  records nothing; a step that throws is a `drafts_pass_failed` letter a day. Behind `source:feed`. Since NS-288 (#477, slice 3 decided
+  records nothing; a step that throws is a `drafts_pass_failed` letter a day. Since NS-288 (#477, slice 3 decided
   as "won't read") every YC host but `news.ycombinator.com` and every Work at a Startup host
   are `prohibited` in `terms.ts` (which also reads a host's trailing dot away): their terms haven't been read and Work at a Startup needs a
   sign-in, so `jobs add`, watches and feed item links refuse them and Paul saves a posting himself

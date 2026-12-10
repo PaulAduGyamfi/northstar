@@ -958,6 +958,7 @@ export function draftExtractStep(
       callsToday: () => countRouteCallsToday(db, candidateId, route.name, new Date()),
       // Claude refusing one draft's request: recorded unreadable, never retried every pass.
       isRefusal: isRequestRefusal,
+      candidates: () => readDedupeCandidates(db, candidateId),
     });
   };
 }

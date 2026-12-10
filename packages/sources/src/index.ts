@@ -57,7 +57,10 @@ export {
   DRAFTS_PER_PASS,
   type DraftPorts,
   type DraftStep,
+  isDuplicateDraft,
   MAX_DRAFT_EXTRACTS_PER_DAY,
+  NAME_MAX,
+  plainName,
 } from "./drafts.js";
 // Duplicate suggestions from job embeddings (NS-129 slice 2): they never merge a job.
 export { MAX_SUGGESTIONS_PER_JOB, type SuggestResult, suggestDuplicates } from "./dupes.js";

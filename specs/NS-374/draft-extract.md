@@ -33,8 +33,12 @@ lost unless Paul fills each one in by hand. `jobs add` already reads such text w
   `MAX_DRAFT_EXTRACTS_PER_DAY` (30) `job-extract` calls a UTC day (`countRouteCallsToday`, which
   also counts `jobs add`), through one gateway per candidate behind the switch, breaker and spend
   cap. A step that throws is logged by class and never fails the poll.
-- **Visible.** The pass's result and span carry the step's counts (`drafts`: tried, filled,
-  held back or off); the events are the feed lines.
+- **No second copy.** Before a draft is filled, the same content rule a posting meets at ingest
+  (`findDuplicate`, SRC-006) runs over the saved jobs, the draft left out: a match is recorded as
+  `duplicate` and the job stays a draft.
+- **Visible.** The pass's result and span carry the step's answer (`drafts`: `capped`, or `ran`
+  with tried, filled and `stoppedBy`, the class of a held-back or failed call; `failed` when the
+  step threw); the events are the feed lines.
 
 ## Decisions made without Paul
 Under Paul's "give all agents my yes to everything that needs my approval" (2026-12-10):
