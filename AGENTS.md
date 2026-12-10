@@ -2364,7 +2364,10 @@ Exists now:
   - `createPlaywrightDriver` implements `FormDriver` and reads the page's largest form with
     `collectPage`, a self-contained in-page function.
   - It reports a visible CAPTCHA, sign-in, one-time code or account wall as a challenge
-    (`challengeOf`; invisible reCAPTCHA isn't one).
+    (`challengeOf`; invisible reCAPTCHA isn't one). Since #794 item 6 DataDome's bot check (a
+    frame from `captcha-delivery.com` or a subdomain, by its parsed host, as SmartRecruiters'
+    one-click flow showed) is a `captcha` too, for both drivers and the read before approval; its
+    script alone, which ordinary protected pages load, never is.
   - It fills by field name, picks options by label, and refuses unknown, hidden or out-of-option
     values. It presses the form's one submit button or refuses to guess.
   - It refuses an off-host apply URL, aborts main-frame navigation off the adapter's hosts, and

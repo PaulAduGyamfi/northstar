@@ -276,6 +276,9 @@ For every gateway (the Apply Gateway now, the others when they land):
   `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121), on
   `unmapped_required` (NS-361), passing the missing fields' names only, never a value, and since
   NS-383 on every other stop after the browser was reached (never `status_conflict`).
+  A challenge is read only from what the page shows (`collectPage`, `challengeOf`): since #794
+  item 6 also DataDome's frame from `captcha-delivery.com`, matched by its parsed host, never its
+  script or a substring. Recognising one never means retrying, waiting it out or going past it.
 - Human pacing: one submission at a time per ATS domain, with daily caps. Since NS-389 both
   drive paths call `recordSubmitPressed` (through `pressRecorder`) right before `fillAndSubmit`:
   only a press uses a daily slot and the gap. `submitGeneric` also records one before the account
