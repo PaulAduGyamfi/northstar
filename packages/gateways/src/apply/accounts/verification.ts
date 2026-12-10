@@ -34,6 +34,8 @@ export type ReadsUnavailable =
   | "broken"
   | "unreadable"
   | "unavailable"
+  // Google refused the reads client itself (the wording sweep, 2026-12-10): no window opens.
+  | "client_refused"
   | "held_back";
 
 export type OpenResult = { ok: true; windowId: string } | { ok: false; reason: ReadsUnavailable };

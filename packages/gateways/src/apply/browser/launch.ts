@@ -270,9 +270,9 @@ export async function launchSession(
   }
 }
 
-// Closes one session: the browser, then the proxy, whatever happened. A browser that won't close
-// within BROWSER_CLOSE_MS (or whose close fails) is left behind, cut off from the network since its
-// only way out was the proxy. Playwright's `launch()` gives no process handle to kill it, and a
+// Closes one session: the browser, then the proxy, whatever happened. A general-filler browser
+// that won't close within BROWSER_CLOSE_MS (or whose close fails) is left behind, cut off from the
+// network since its only way out was the proxy. Playwright's `launch()` gives no process handle to kill it, and a
 // browser server's endpoint can be found and driven by any local process (NS-343, #667), so it is
 // recorded instead: the `apply.browser_close` span holds the outcome and error classes only, never
 // a URL or page data, and is marked an error so it shows in the dashboards.
