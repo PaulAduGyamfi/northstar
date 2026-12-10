@@ -74,8 +74,8 @@ async function addJob(source: Partial<typeof jobSource.$inferInsert> = {}): Prom
   return j.id;
 }
 
-const due = (checkedBefore = LATER, closedCheckedBefore = PAST, limit = 50) =>
-  readJobsToCheck(db, candidateId, { checkedBefore, closedCheckedBefore, limit });
+const due = (checkedBefore = LATER, closedCheckedBefore = PAST, limit = 50, closedSince = PAST) =>
+  readJobsToCheck(db, candidateId, { checkedBefore, closedCheckedBefore, closedSince, limit });
 const ids = async (p: ReturnType<typeof due>) => (await p).map((j) => j.jobId);
 const record = (outcome: PostingOutcome, id = jobId) =>
   recordPostingCheck(db, { candidateId, jobId: id, ats: "greenhouse", outcome });
@@ -115,6 +115,36 @@ describe("readJobsToCheck", () => {
     await record("closed");
     await record("closed");
     expect([await ids(due(LATER, PAST)), await ids(due(LATER, LATER))]).toEqual([[], [jobId]]);
+  });
+
+  it("stops re-checking a job whose posting closed before the closed-since cutoff", async () => {
+    await record("closed");
+    await record("closed");
+    // Due again by the weekly cutoff, but closed for longer than the caller still re-checks.
+    expect([await ids(due(LATER, LATER)), await ids(due(LATER, LATER, 50, LATER))]).toEqual([
+      [jobId],
+      [],
+    ]);
+  });
+
+  it("keeps re-checking a job closed once and then open, whatever the closed-since cutoff", async () => {
+    await record("closed");
+    await record("closed");
+    await record("open");
+    expect(await ids(due(LATER, PAST, 50, LATER))).toEqual([jobId]);
+  });
+
+  it("reads a job's state from its newest answers however many checks came before", async () => {
+    for (let i = 0; i < 5; i++) await record("open");
+    await record("closed");
+    await record("unavailable");
+    await record("closed");
+    await record("unavailable");
+    // Closed by its two newest answers; its place in line is the newest attempt, an unavailable one.
+    expect([[...(await readClosedJobIds(db, candidateId))], await ids(due(PAST, PAST))]).toEqual([
+      [jobId],
+      [],
+    ]);
   });
 });
 
