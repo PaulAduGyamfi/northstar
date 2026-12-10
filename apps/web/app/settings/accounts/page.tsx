@@ -72,7 +72,7 @@ export default async function AccountsPage() {
                 <span>{accountName(r.key)}</span>
                 <span className="status-label">{r.status}</span>
                 <span className="muted">{r.mine ? r.added : `${r.added}, ${r.changed}`}</span>
-                {r.mine ? null : <RevealButton tenantKey={r.key} />}
+                {r.reveal ? <RevealButton tenantKey={r.key} /> : null}
               </li>
             ))}
           </ul>

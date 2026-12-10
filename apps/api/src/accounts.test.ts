@@ -35,17 +35,23 @@ const TENANTS: TenantView[] = [
 let server: Server;
 let cookie: string;
 let list: () => Promise<TenantView[]>;
+let saved: (tenantKey: string) => Promise<boolean>;
 let mark: AccountsPorts["markPaulOwned"];
 let marked: { tenantKey: string; tenantUrl: string }[];
 
 beforeEach(async () => {
   list = async () => TENANTS;
+  saved = async (tenantKey) => tenantKey === "workday:globex";
   marked = [];
   mark = async (tenant) => {
     marked.push(tenant);
     return { kind: "marked" };
   };
-  const ports: AccountsPorts = { listTenants: () => list(), markPaulOwned: (t) => mark(t) };
+  const ports: AccountsPorts = {
+    listTenants: () => list(),
+    hasPassword: (k) => saved(k),
+    markPaulOwned: (t) => mark(t),
+  };
   const sessions = createSessions(() => 0);
   cookie = `ns_session=${sessions.open().token}`;
   server = createServer();
@@ -79,6 +85,7 @@ describe("GET /accounts", () => {
             createdAt: "2026-11-25T12:00:00.000Z",
             changedAt: "2026-11-25T12:00:00.000Z",
             paulOwned: false,
+            hasPassword: true,
           },
           {
             tenantKey: "workday:initech",
@@ -87,6 +94,7 @@ describe("GET /accounts", () => {
             createdAt: "2026-11-25T12:00:00.000Z",
             changedAt: null,
             paulOwned: true,
+            hasPassword: false,
           },
         ],
       },
@@ -101,6 +109,17 @@ describe("GET /accounts", () => {
         tenantUrl: "https://globex.example.com",
       }));
     expect((await get()).body).not.toMatch(/example\.com/);
+  });
+
+  it("says a password is saved when it can't check, so Reveal stays offered (#794)", async () => {
+    saved = async () => {
+      throw new Error("database down");
+    };
+    const res = await get();
+    expect(JSON.parse(res.body).items.map((i: { hasPassword: boolean }) => i.hasPassword)).toEqual([
+      true,
+      true,
+    ]);
   });
 
   it("answers 503 when the registry can't be read", async () => {
