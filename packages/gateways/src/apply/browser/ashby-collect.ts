@@ -109,6 +109,14 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
   };
   const app = containers[0];
   if (containers.length !== 1 || !app) return { forms: [], ashby: facts };
+  // The survey is never a field: one inside the application container is a shape the recordings
+  // never showed, so the page is refused rather than its questions read.
+  if (app.querySelector(`.${C.survey}`) !== null) {
+    return {
+      forms: [{ action: null, method: "post", unreachable: 1, controls: [] }],
+      ashby: facts,
+    };
+  }
 
   const nameEntry = app.querySelector(`.${C.entry}[data-field-path="_systemfield_name"]`);
   const nameInput = nameEntry?.querySelector("input[name='_systemfield_name']");

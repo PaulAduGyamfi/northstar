@@ -121,6 +121,9 @@ location lookup on focus, before the press; it was refused.
 - **2b, the driver:** fill text by name, the resume by its id, Yes/No by pressing the button and
   reading `aria-pressed` and the hidden checkbox back, the location by typing and clicking the one
   exact option, then read the page again and press the one submit button. Behind `adapter:ashby`.
+  The page reports the reader's counts itself, so the driver never acts on them: it counts the
+  one container and the one submit button with Playwright's own strict locators, reads again right
+  before the click, and finds a field by its entry path (`path:`) only for the location combobox.
 - **2c, the producer:** the general filler's one-time page read takes Ashby's container, so the
   job pipeline files an Ashby package to the Gate.
 
