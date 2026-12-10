@@ -187,7 +187,12 @@ and never hand its `gmail.modify` token to code that reads mail.
   own checked fields, never from a link in the answer, only for a posting the poll will save, at
   most `MAX_DETAIL_READS` a board a pass. A failed details read never stops a posting being saved.
 - Board polling (`poll.ts`) never throws for one board: a failure is that board's result, it
-  backs off, and after 5 failures it is quarantined until Paul retries it (RES-002/003). A board
+  backs off, and after 5 failures it is quarantined (RES-002/003). Since NS-374 item 33 a
+  quarantined board is still probed on its own, once a day (`QUARANTINE_PROBE_MINUTES`) or once a
+  week when its last answer was gone (`GONE_PROBE_MINUTES`), under the same switch, breaker and
+  lease, at most `QUARANTINE_PROBES_PER_PASS` a pass; a probe that works puts it back to `ok`
+  (`source.retried` by `system`), and Paul's retry checks it now. Never probe it sooner, more a
+  pass or outside its guard. A board
   gone for good (`boardGone`, NS-357: a 404 or 410, or a permanent `FetchRefused`; never the HN
   thread) is quarantined on its second failure in a row and, Paul's own too, never counts against
   its breaker (Paul, 2026-12-09); never name a failure that may pass (no answer, 429, 5xx, a

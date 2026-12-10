@@ -1757,7 +1757,9 @@ Exists now:
   company boards (`company_watch`, `watch-write.ts`) on Greenhouse, Lever, Ashby,
   SmartRecruiters and Workable, read one request per board (`boards/`), with `pollDue`
   (`poll.ts`) saving new postings through the same path as `jobs add`, per-board backoff and
-  quarantine, and fresh-first order (`queue.ts`). Since NS-298 (slice 3) also in the app: the
+  quarantine, and fresh-first order (`queue.ts`). Since NS-374 item 33 a quarantined board is
+  probed on its own once a day (once a week when its last answer was gone), under its switch and
+  breaker, and a probe that works puts it back (`source.retried` by `system`). Since NS-298 (slice 3) also in the app: the
   API's `GET /settings/companies` and `POST /settings/companies/add|remove|retry` (session only,
   `apps/api/src/watches.ts`, through `watch-write.ts`): a pasted link is checked by `detectBoard`
   (the `jobs watch add` check, exported by `packages/sources`; refused as `400 not_a_board`, never
@@ -3745,7 +3747,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/sources jobs add --text data/<file> --url <url>` | add a job from a description Paul saved himself (sign-in sites such as LinkedIn); nothing is fetched |
 | repo root | `pnpm --filter @northstar/sources jobs list` / `jobs set <job-id> <field> <value>` | list jobs freshest first; fill in or correct a field (a draft becomes ready once it has a title and company). Paul only |
 | repo root | `pnpm --filter @northstar/sources jobs watch add <board-url> [--feed] --tier 1\|2\|3` | watch a company's board (`boards.greenhouse.io/<board>`, `jobs.lever.co/<company>`, `jobs.ashbyhq.com/<org>`, `jobs.smartrecruiters.com/<Company>`, `apply.workable.com/<account>`, since NS-260 a Workday career site `<tenant>.wd<N>.myworkdayjobs.com/[<locale>/]<site>`, and since NS-282 the monthly HN "Who is hiring?" thread `news.ycombinator.com/submitted?id=whoishiring`; with `--feed` before `--tier`, any https RSS, Atom or JSON Feed of postings); tier 1 polls every 10 min, 2 every 20, 3 hourly. Paul only: needs `DATABASE_URL` |
-| repo root | `pnpm --filter @northstar/sources jobs watch list` / `watch remove <id>` / `watch retry <id>` | each board's tier, status and last read; stop watching one; put a quarantined one back. Paul only |
+| repo root | `pnpm --filter @northstar/sources jobs watch list` / `watch remove <id>` / `watch retry <id>` | each board's tier, status and last read; stop watching one; check a quarantined one now (it is also probed on its own once a day, NS-374). Paul only |
 | repo root | `pnpm --filter @northstar/sources jobs prefs` / `jobs prefs set <field> <value>` | show the search preferences / change one (`titles`, `seniority`, `locations`, `remote`, `dealbreakers` as comma lists; `compFloor`, `compTarget` per year; `currency`; `queueAt`, `suggestAt` thresholds; `-` clears). A change stores a new version and re-scores every ready job at once. Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs score` / `jobs why <job-id>` | score every job not scored for the current preferences and resume (also runs after `jobs add`, `jobs set`, each poll pass and each browser capture) / a job's score with each matched requirement, its atom, and the unmatched ones. Paul only: prints his real profile |
 | repo root | `pnpm --filter @northstar/sources jobs poll` / `jobs run` | one pass over the due boards / poll once a minute until Ctrl-C. With the worker running and "Check company job lists for new jobs" on (NS-294; in Settings since NS-351, else `WORKER_BOARD_POLL=on`) the worker polls instead and `jobs run` isn't needed; running both is safe since NS-356 (one pass at a time: the other says another board poll is running). Paul only: real network and database |
