@@ -113,12 +113,23 @@ describe("resultRows", () => {
 describe("replies without Gmail (NS-425)", () => {
   it("says to connect Gmail instead of a count of 0 when Gmail isn't connected", () => {
     const off = repliesState({ connected: false, working: true }, 0);
-    expect(resultRows(view().bySource, "source", off)).toEqual([
+    const none = { k: 0, n: 3, enough: false, rate: null, low: null, high: null };
+    const groups = [{ key: "greenhouse", replies: none, interviews: none }];
+    expect(resultRows(groups, "source", off)).toEqual([
       {
         label: "Greenhouse",
         replies: "Heard back: connect Gmail to see this",
         interviews: "Asked to interview: connect Gmail to see this",
       },
+    ]);
+  });
+
+  it("keeps a count above 0 without Gmail, since those replies are real", () => {
+    const off = repliesState({ connected: false, working: false }, null);
+    const [row] = resultRows(view().bySource, "source", off);
+    expect([row?.replies, row?.interviews]).toEqual([
+      "Heard back: 40% (8 of 20; 22–61%)",
+      "Asked to interview: 1 of 3, too few yet for a percentage",
     ]);
   });
 

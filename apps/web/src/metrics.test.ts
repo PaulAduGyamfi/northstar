@@ -100,12 +100,14 @@ describe("stageCount (NS-425)", () => {
       stageCount("offer", 0, false),
       stageCount("applied", 4, false),
       stageCount("responded", 2, true),
+      stageCount("responded", 3, false),
     ]).toEqual([
       "connect Gmail to see this",
       "connect Gmail to see this",
       "connect Gmail to see this",
       "4",
       "2",
+      "3",
     ]);
   });
 });

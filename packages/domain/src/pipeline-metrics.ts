@@ -258,6 +258,7 @@ function zonedParts(at: number, timeZone: string) {
 function zoneOffset(at: number, timeZone: string): number {
   const p = zonedParts(at, timeZone);
   const wall = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  // The parts carry whole seconds only, so the instant's milliseconds are dropped to match.
   return wall - Math.floor(at / 1000) * 1000;
 }
 

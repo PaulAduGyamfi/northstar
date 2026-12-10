@@ -566,7 +566,8 @@ try {
   const paulZone = async (): Promise<string> => {
     const stored = await readAlertSettings(db, await candidateId()).catch(() => null);
     const zone = stored?.timeZone ? parseTimeZone(stored.timeZone) : null;
-    return zone ?? (alertDefaults.ok ? alertDefaults.value.timeZone : machineZone);
+    // ALERT_TIME_ZONE on its own: another bad ALERT_* default never moves Paul's week.
+    return zone ?? parseTimeZone((process.env.ALERT_TIME_ZONE ?? "").trim()) ?? machineZone;
   };
   const alertSettings = alertSettingsEndpoints({
     defaults: alertDefaults,

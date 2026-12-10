@@ -1406,11 +1406,12 @@ Exists now:
   else the metrics page. No new data, no migration.
   Since NS-425 (#1011, Paul's audit) they tell the truth from day one:
   - **Rules.** The built-in "Your profile only" rule counts as sending by itself (`operatingMode`'s
-    `profileOn` and `anyRuleOn`, from Status's `agent:profile-send`). The week says "with no click
+    `profileOn` and `anyRuleOn`, from Status's `agent:profile-send`); rules saved outside the
+    screen still read "Custom sending rules" first. The week says "with no click
     from you", never "your own rule".
   - **Replies.** Without Gmail connected and working (`GET /setup`), "Heard back", "Asked to
-    interview" and the metrics page's mail steps read "connect Gmail to see this", never 0
-    (`repliesState`, `stageCount`). Connected, open status proposals add "N emails to check in the
+    interview" and the metrics page's mail steps read "connect Gmail to see this" at 0 (a count
+    above 0 is real and still shows; `repliesState`, `stageCount`). Connected, open status proposals add "N emails to check in the
     Inbox".
   - **Day one.** Activity's jobs section says what Northstar needs first until a resume, the jobs
     wanted and somewhere to look exist (`noMatchesLine`), and "Your results" stays hidden until the

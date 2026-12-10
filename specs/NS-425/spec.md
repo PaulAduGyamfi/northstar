@@ -33,10 +33,11 @@ Activity and "Your results" said things that weren't true on day one:
    "by your own rule" (the API's `auto` counts every rule). `resultsNext` offers "Let Northstar
    send strong matches" only when neither rule is on.
 2. `repliesState` (`src/results.ts`): from `GET /setup`, Gmail not connected or broken makes each
-   row read "Heard back: connect Gmail to see replies" (and the same for interviews); connected,
+   count of 0 read "Heard back: connect Gmail to see this" (and the same for interviews; a count
+   above 0 is real and still shows); connected,
    the open status proposals (`GET /inbox/status-proposals`) add "N emails to check in the Inbox"
    with a link. The metrics page's "Heard back" step says the same when Gmail isn't connected.
-3. `matchesEmpty(setup)`: until a resume, the jobs he wants and a place to look exist, the jobs
+3. `noMatchesLine(setup)`: until a resume, the jobs he wants and a place to look exist, the jobs
    section says what Northstar needs first instead of "No new matches yet". "Your results" is
    hidden until the first application went out (`showResults`).
 4. Counting:

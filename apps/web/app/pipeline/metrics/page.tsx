@@ -13,6 +13,7 @@ import {
   MetricsBody,
   medianText,
   metricsEmpty,
+  NOT_MEASURED,
   rateText,
   STAGE_WORDS,
   stageCount,
@@ -96,7 +97,7 @@ export default async function MetricsPage() {
                 <span>
                   {STAGE_WORDS[f.stage]}: <strong>{stageCount(f.stage, f.count, gmail)}</strong>
                 </span>
-                {f.fromPrevious && (gmail || !fromMail(f.stage)) ? (
+                {f.fromPrevious && (gmail || !fromMail(f.stage) || f.count > 0) ? (
                   <span className="muted">{stepText(f.fromPrevious)}</span>
                 ) : null}
               </li>
@@ -122,7 +123,9 @@ export default async function MetricsPage() {
             <li>
               <span>Applied to first reply</span>
               <span>
-                {gmail ? medianText(m.timeInStage.toResponse) : stageCount("responded", 0, false)}
+                {gmail || m.timeInStage.toResponse.n > 0
+                  ? medianText(m.timeInStage.toResponse)
+                  : NOT_MEASURED}
               </span>
             </li>
           </ul>
@@ -130,27 +133,25 @@ export default async function MetricsPage() {
         <section className={`card ${styles.panel}`} aria-labelledby="metrics-replies">
           <h2 id="metrics-replies">Who replies</h2>
           <p className="muted">Replies (good or bad) out of applications sent.</p>
-          {!gmail ? (
-            <p>{MAIL_NOT_CONNECTED}</p>
-          ) : (
-            breakdowns.map(([title, groups]) => (
-              <div key={title} className={styles.breakdown}>
-                <h3>{title}</h3>
-                {groups.length === 0 ? (
-                  <p className="muted">No applications sent yet.</p>
-                ) : (
-                  <ul className={`switch-list ${styles.rows}`}>
-                    {groups.map((g) => (
-                      <li key={g.key}>
-                        <span>{keyWords(g.key)}</span>
-                        <span>{rateText(g.rate)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            ))
-          )}
+          {gmail ? null : <p>{MAIL_NOT_CONNECTED}</p>}
+          {breakdowns.map(([title, groups]) => (
+            <div key={title} className={styles.breakdown}>
+              <h3>{title}</h3>
+              {groups.length === 0 ? (
+                <p className="muted">No applications sent yet.</p>
+              ) : (
+                <ul className={`switch-list ${styles.rows}`}>
+                  {groups.map((g) => (
+                    <li key={g.key}>
+                      <span>{keyWords(g.key)}</span>
+                      {/* A 0 without Gmail isn't measured; a count above 0 is real (NS-425). */}
+                      <span>{!gmail && g.rate.k === 0 ? NOT_MEASURED : rateText(g.rate)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
         </section>
       </div>
     </AppShell>

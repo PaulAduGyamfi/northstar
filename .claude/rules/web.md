@@ -567,7 +567,8 @@ are CSS variables in `apps/web/app/globals.css`.
   `.primary`: Up next keeps the page's one).
   Since NS-425 it shows only once an application went out (`showResults`), counts the built-in
   rule as a rule (`anyRuleOn`, and `operatingMode`'s `profileOn`), and without Gmail connected and
-  working never shows a reply or interview count of 0: it reads "connect Gmail to see this"
+  working never shows a reply or interview count of 0 (a count above 0 is real and shows): it
+  reads "connect Gmail to see this"
   (`repliesState`; on the metrics page `stageCount`), and the card's one step goes to Gmail or,
   with emails to decide, the Inbox (`repliesNote`). Unknown setup keeps the numbers: never say
   Gmail is off without knowing. Before a resume, the jobs wanted and somewhere to look exist, the

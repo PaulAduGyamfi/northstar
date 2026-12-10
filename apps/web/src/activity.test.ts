@@ -46,6 +46,13 @@ describe("application activity", () => {
       operatingMode(true, false, false, false, false).label,
       operatingMode(true, false, false, false, null).label,
       operatingMode(true, false, true, false, true).label,
-    ]).toEqual(["Automatic sending on", "Review required", "Review required", "Sending paused"]);
+      operatingMode(true, false, false, true, true).label,
+    ]).toEqual([
+      "Automatic sending on",
+      "Review required",
+      "Review required",
+      "Sending paused",
+      "Custom sending rules",
+    ]);
   });
 });

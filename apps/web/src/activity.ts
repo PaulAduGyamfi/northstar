@@ -55,16 +55,18 @@ export function operatingMode(
         label: "Automatic sending on",
         detail: "Applications that meet your saved rule can go out on their own.",
       }
-    : profileOn === true
+    : // Rules saved outside the screen come first: they aren't held to the built-in rule's
+      // promise that drafted words wait for Paul.
+      otherRules
       ? {
-          label: "Automatic sending on",
-          detail:
-            "Applications made only from your details can go out on their own. Anything Northstar wrote waits for you.",
+          label: "Custom sending rules",
+          detail: "Northstar has sending rules saved outside this screen.",
         }
-      : otherRules
+      : profileOn === true
         ? {
-            label: "Custom sending rules",
-            detail: "Northstar has sending rules saved outside this screen.",
+            label: "Automatic sending on",
+            detail:
+              "Applications made only from your details can go out on their own. Anything Northstar wrote waits for you.",
           }
         : {
             label: "Review required",

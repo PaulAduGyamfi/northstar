@@ -101,11 +101,13 @@ export function medianText(m: { days: number | null; n: number }): string {
 // Steps and rates that come only from Gmail (NS-425): a company's reply moves an application only
 // through the inbox. Without Gmail they read as unmeasured, never as 0.
 const FROM_MAIL: ReadonlySet<string> = new Set(["responded", "interviewing", "offer"]);
+export const NOT_MEASURED = "connect Gmail to see this";
 export const MAIL_NOT_CONNECTED =
-  "Replies, interviews and offers show once Gmail is connected. Until then they aren't counted.";
+  "Northstar hears about replies from your email. Some may be missing until Gmail is connected.";
 
-// A funnel step's count in words: the number, or that Gmail isn't connected for a mail step.
+// A funnel step's count in words: the number, or, for a mail step at 0 without Gmail, that Gmail
+// isn't connected. A count above 0 is real (moved before a sign-in broke, or by hand), so it shows.
 export function stageCount(stage: string, count: number, gmailMeasured: boolean): string {
-  return !gmailMeasured && FROM_MAIL.has(stage) ? "connect Gmail to see this" : String(count);
+  return !gmailMeasured && FROM_MAIL.has(stage) && count === 0 ? NOT_MEASURED : String(count);
 }
 export const fromMail = (stage: string): boolean => FROM_MAIL.has(stage);

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { keyWords, rateText } from "./metrics";
+import { keyWords, NOT_MEASURED, rateText } from "./metrics";
 
 // "Your results" on Activity (NS-414): what Northstar did for Paul this week, a plainly labelled
 // estimate of the time it saved, who wrote back by job site and by resume, and one next step.
@@ -99,7 +99,7 @@ export function repliesState(
   return { kind: "measured" };
 }
 
-export const NOT_MEASURED = "connect Gmail to see this";
+export { NOT_MEASURED };
 
 // One line about replies under the results, with where to go, or none while they're measured.
 export function repliesNote(
@@ -107,7 +107,7 @@ export function repliesNote(
 ): { line: string; href: string; label: string } | null {
   if (state.kind === "not_connected") {
     return {
-      line: "Northstar learns who wrote back from your email, so these show once Gmail is connected.",
+      line: "Northstar learns who wrote back from your email. Some replies may be missing until Gmail is connected.",
       href: "/settings/google",
       label: "Connect Gmail and Calendar",
     };
@@ -125,7 +125,8 @@ export function repliesNote(
 // One row per job site or resume: who wrote back and who asked for an interview, each with its
 // count and, from MIN_SAMPLE on, its percentage and range (DX-003). An unknown resume code is left
 // out, never shown raw.
-// Without Gmail (NS-425) both read "connect Gmail to see this", never a count of 0.
+// Without Gmail (NS-425) a count of 0 reads "connect Gmail to see this". A count above 0 is real
+// (moved before a sign-in broke, or by `funnel inbox` run by hand), so it still shows.
 export function resultRows(
   groups: ResultsView["bySource"],
   kind: "source" | "variant",
@@ -138,8 +139,10 @@ export function resultRows(
     return [
       {
         label,
-        replies: `Heard back: ${off ? NOT_MEASURED : rateText(g.replies)}`,
-        interviews: `Asked to interview: ${off ? NOT_MEASURED : rateText(g.interviews)}`,
+        replies: `Heard back: ${off && g.replies.k === 0 ? NOT_MEASURED : rateText(g.replies)}`,
+        interviews: `Asked to interview: ${
+          off && g.interviews.k === 0 ? NOT_MEASURED : rateText(g.interviews)
+        }`,
       },
     ];
   });

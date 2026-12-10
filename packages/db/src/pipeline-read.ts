@@ -197,7 +197,8 @@ const MAX_HISTORIES = 5000;
 const STATUS_SET: ReadonlySet<string> = new Set(APPLICATION_STATUSES);
 
 // Each application's history for the pipeline metrics (NS-208, DSH-002/004): when it was created,
-// its job's ATS, the fit band it had when Paul applied (NS-425) and posting time (null when unknown), and its status moves from the
+// its job's ATS, the fit band it had when Paul applied (NS-425) and posting time (null when
+// unknown), and its status moves from the
 // `application.*` events, oldest first. Ids, times, statuses and bands only: never a title,
 // company or text.
 export async function readApplicationHistories(
@@ -287,11 +288,12 @@ async function readJobBands(
         )
     ) s
     where previous is null or previous <> band
-    order by scored_at, id
+    -- Newest first, so a cut drops the oldest changes; reversed below to oldest first.
+    order by scored_at desc, id desc
     limit ${MAX_BAND_ROWS}
   `)) as unknown as { rows: { jobId: string; band: string; at: Date | string }[] };
   const out = new Map<string, { band: FitBand; at: Date }[]>();
-  for (const r of result.rows) {
+  for (const r of [...result.rows].reverse()) {
     const list = out.get(r.jobId) ?? [];
     list.push({ band: r.band as FitBand, at: new Date(r.at) });
     out.set(r.jobId, list);
