@@ -1,7 +1,11 @@
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setKillSwitch } from "@northstar/db";
 import { createTestDb, seedApplication } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
 import { ApplicationFailure } from "@temporalio/common";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { googleWritesPorts } from "../wiring.js";
 import {
   createGoogleWritesActivities,
@@ -151,6 +155,62 @@ describe("googleWritesPorts (NS-415 slice 3)", () => {
         await p.run("gmail_drafts", candidateId),
         await p.run("prep_writes", candidateId),
       ]).toEqual([CLEAN, CLEAN]);
+    } finally {
+      await close();
+    }
+  });
+
+  // An approved reply that waits (a stand-in: its stored request is never reached in these tests).
+  const waiting = async () => [
+    {
+      requestId: "00000000-0000-4000-8000-0000000000a1",
+      decisionId: "00000000-0000-4000-8000-0000000000a2",
+    },
+  ];
+  const client = { clientId: "2-test.apps.googleusercontent.com", clientSecret: "test-secret" };
+  afterEach(() => vi.restoreAllMocks());
+
+  it("asks Google nothing and never reaches the writer while google_writes is paused", async () => {
+    const { db, close } = await createTestDb();
+    try {
+      const seeded = await seedApplication(db, "queued");
+      const candidateId = CandidateId.parse(seeded.candidateId);
+      await setKillSwitch(db, {
+        candidateId,
+        subsystem: "google_writes",
+        enabled: false,
+        actor: "user",
+        reason: "test pause",
+      });
+      // A made-up key (32 bytes of 7s), only so the pass gets as far as the switch.
+      const dir = await mkdtemp(join(tmpdir(), "ns415-"));
+      const keyFile = join(dir, "test.key");
+      await writeFile(keyFile, Buffer.alloc(32, 7).toString("base64"));
+      const fetched = vi.spyOn(globalThis, "fetch");
+      const p = googleWritesPorts(db, { client, vaultKeyFile: keyFile }, () => undefined, waiting);
+      const run = await p.run("gmail_drafts", candidateId);
+      // Paused before the token swap, so the writer (which takes the claim) is never reached.
+      expect([run, fetched.mock.calls.length]).toEqual([
+        { approved: 0, written: 0, stuck: 0, stoppedBy: null, grant: "paused" },
+        0,
+      ]);
+    } finally {
+      await close();
+    }
+  });
+
+  it("reads a vault key it can't open as a grant it can't open, so the run is lettered", async () => {
+    const { db, close } = await createTestDb();
+    try {
+      const seeded = await seedApplication(db, "queued");
+      const candidateId = CandidateId.parse(seeded.candidateId);
+      const p = googleWritesPorts(
+        db,
+        { client, vaultKeyFile: "/nonexistent/test.key" },
+        () => undefined,
+        waiting,
+      );
+      expect((await p.run("gmail_drafts", candidateId)).grant).toBe("unreadable");
     } finally {
       await close();
     }

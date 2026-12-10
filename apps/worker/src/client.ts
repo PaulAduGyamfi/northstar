@@ -82,7 +82,7 @@ export const googleReadsWorkflowId = (what: GoogleReadsInput["what"]): string =>
   `google-reads-${what}`;
 // The writes with the stored write grant (NS-415 slice 3): one workflow per kind.
 export const googleWritesWorkflowId = (what: GoogleWritesInput["what"]): string =>
-  `google-writes-${what.replace("_", "-")}`;
+  `google-writes-${what.replaceAll("_", "-")}`;
 // The one handoff notifier (NS-193 slice 3).
 export const NOTIFY_WORKFLOW_ID = "handoff-push-notifier";
 

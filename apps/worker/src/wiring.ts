@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { lookup, Resolver } from "node:dns/promises";
 import { readFile } from "node:fs/promises";
 import {
+  type ApprovedReply,
   acquireCall,
   bankApprovedAnswer,
   countRouteCallsToday,
@@ -1452,6 +1453,8 @@ export function googleWritesPorts(
   db: Db,
   writes: WorkerConfig["googleReads"],
   beat: () => void,
+  // The approved replies to write; a test passes a stand-in so it needs no stored approval.
+  approvedReplies?: () => Promise<readonly ApprovedReply[]>,
 ): GoogleWritesPorts {
   const guardFor = (candidateId: CandidateId): CallGuard => ({
     isOn: (subsystem) => isSubsystemOn(db, candidateId, subsystem),
@@ -1482,7 +1485,25 @@ export function googleWritesPorts(
       const guard = guardFor(candidateId);
       // Set when the grant couldn't be used: the steps then stop with no write and no letter.
       // In an object: TypeScript doesn't follow a write from inside the consent closure.
-      const seen: { grant: WriteGrantState | null } = { grant: null };
+      const seen: { grant: WriteGrantState | null; thrown: unknown } = {
+        grant: null,
+        thrown: undefined,
+      };
+      // Asks the stored grant for the writer's token. Anything else that fails on the way (a
+      // database read) is kept and rethrown after the steps return: the steps would keep only its
+      // name as a stop, but a fault must retry and end as a letter, as the reads' does.
+      const tokenFrom = async <T>(ask: (ports: GoogleWritePorts) => Promise<T>): Promise<T> => {
+        const ports = await portsOrUnreadable();
+        try {
+          return await ask(ports);
+        } catch (error) {
+          seen.thrown = error;
+          throw error;
+        }
+      };
+      const rethrow = () => {
+        if (seen.thrown !== undefined) throw seen.thrown;
+      };
       const notReady = (kind: WriteGrantState): never => {
         seen.grant = kind;
         throw new Error("WriteGrantNotReady");
@@ -1499,8 +1520,9 @@ export function googleWritesPorts(
       if (what === "gmail_drafts") {
         const report = await runDrafts({
           ...storedDraftsDeps(db, candidateId),
+          ...(approvedReplies ? { approved: approvedReplies } : {}),
           consent: async () => {
-            const got = await storedComposeAccess(await portsOrUnreadable(), candidateId);
+            const got = await tokenFrom((ports) => storedComposeAccess(ports, candidateId));
             if (got.kind !== "ok") return notReady(got.kind);
             const ports = draftWriterPorts(db, guard);
             return (reply) =>
@@ -1511,6 +1533,7 @@ export function googleWritesPorts(
               });
           },
         });
+        rethrow();
         return {
           approved: report.approved,
           written: report.written + report.alreadyThere,
@@ -1526,7 +1549,7 @@ export function googleWritesPorts(
       const report = await writePrep({
         ...storedPrepWriteDeps(db, candidateId),
         consent: async () => {
-          const got = await storedCalendarAccess(await portsOrUnreadable(), candidateId);
+          const got = await tokenFrom((ports) => storedCalendarAccess(ports, candidateId));
           if (got.kind !== "ok") return notReady(got.kind);
           const ports = prepWriterPorts(db, guard);
           return (plan) =>
@@ -1537,6 +1560,7 @@ export function googleWritesPorts(
             });
         },
       });
+      rethrow();
       return {
         approved: report.approved,
         written: report.written,
