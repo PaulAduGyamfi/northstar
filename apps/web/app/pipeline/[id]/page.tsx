@@ -15,13 +15,17 @@ import {
   TimelineBody,
 } from "../../../src/pipeline";
 import {
+  APPLY_YOURSELF_HEADING,
+  APPLY_YOURSELF_HINT,
   applyByHandLink,
+  applyYourselfLink,
   fallbackLink,
   hasUnsupportedNeeds,
   isWorking,
   journeySteps,
   needsLinks,
   progressLine,
+  stoppedOnQuestions,
 } from "../../../src/progress";
 import { noCopyLine, SentBody } from "../../../src/sent";
 import { SESSION_COOKIE } from "../../../src/session";
@@ -82,6 +86,9 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
   // A job Paul applies to himself (NS-393): the by-hand site's own posting (never the job's own
   // link, which may be a feed's), opened in a new tab.
   const byHand = applyByHandLink(needs, found.kind === "ok" ? found.body.byHandUrl : null);
+  // A stop on questions Northstar couldn't answer (#794): the job's own posting, for Paul to send
+  // it himself.
+  const yourself = applyYourselfLink(needs, found.kind === "ok" ? found.body.postingUrl : null);
   // A stop with no reason the page can name still points somewhere (NS-339): Status.
   const fallback = application?.progress?.step === "needs_you" ? fallbackLink(needs) : null;
   if (fallback !== null) links.push(fallback);
@@ -137,6 +144,21 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             {needs && Object.hasOwn(needs, "apply_by_hand") ? (
               <ByHandActions applicationId={id} />
             ) : null}
+            {/* A stop on form questions (#794): the posting, the resume, then "I applied". */}
+            {stoppedOnQuestions(needs) ? (
+              <section>
+                <h2>{APPLY_YOURSELF_HEADING}</h2>
+                <p>{APPLY_YOURSELF_HINT}</p>
+                {yourself ? (
+                  <p>
+                    <a href={yourself.href} target="_blank" rel="noopener noreferrer">
+                      {yourself.label}
+                    </a>
+                  </p>
+                ) : null}
+                <ByHandActions applicationId={id} />
+              </section>
+            ) : null}
             {questions?.kind === "ok" && questions.body.questions.length > 0 ? (
               <section>
                 <h2>Answers this job needs</h2>
@@ -165,7 +187,8 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 unreachable={questions.kind === "unreachable"}
               />
             ) : null}
-            {hasUnsupportedNeeds(needs) ? (
+            {/* The apply-yourself section already says it for a question stop (#794). */}
+            {hasUnsupportedNeeds(needs) && !stoppedOnQuestions(needs) ? (
               <p>Some steps on this form are beyond what Northstar can fill.</p>
             ) : null}
             {handoffs && handoffs.kind !== "ok" ? (

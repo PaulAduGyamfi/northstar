@@ -123,6 +123,33 @@ describe("markAppliedByHand (NS-393 slice 2)", () => {
     });
   });
 
+  // Robustness pass 2026-12-10 (#794): a form question Northstar couldn't answer is a way out too.
+  it("moves an application stopped on a question Northstar can't fix now", async () => {
+    await stop({ too_long: 1, not_a_choice: 1 });
+    expect(await markAppliedByHand(db, candidateId, applicationId)).toEqual({
+      ok: true,
+      value: { replayed: false },
+    });
+    expect(await status()).toBe("submitted");
+  });
+
+  it("refuses a question stop a saved or typed answer can still clear, so nothing goes twice", async () => {
+    await stop({ not_matched: 1, no_bank_answer: 1 });
+    expect(await markAppliedByHand(db, candidateId, applicationId)).toEqual({
+      ok: false,
+      error: { kind: "NotWaiting" },
+    });
+  });
+
+  it("refuses a question stop that a newer stop for another reason replaced", async () => {
+    await stop({ missing_slot: 1 });
+    await stop({ no_resume_file: 1 });
+    expect(await markAppliedByHand(db, candidateId, applicationId)).toEqual({
+      ok: false,
+      error: { kind: "NotWaiting" },
+    });
+  });
+
   it("never moves another candidate's application", async () => {
     await stop({ apply_by_hand: 1 });
     const other = await seedApplication(db, "queued");
