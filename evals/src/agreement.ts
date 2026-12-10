@@ -25,7 +25,17 @@ const VALUE: Record<Letter, number> = { A: 4, B: 3, C: 2, D: 1, F: 0 };
 
 // One line of Paul's labels: an id he chooses, the email as he saved it, and his own letter.
 export const Label = z
-  .object({ id: z.string().min(1).max(100), email: z.string().min(1), label: z.enum(LETTERS) })
+  .object({
+    // Plain characters only: ids are printed, so one can't carry an email's text or a control
+    // character to the terminal.
+    id: z
+      .string()
+      .min(1)
+      .max(100)
+      .regex(/^[A-Za-z0-9._-]+$/),
+    email: z.string().min(1),
+    label: z.enum(LETTERS),
+  })
   .strict();
 export type Label = z.infer<typeof Label>;
 

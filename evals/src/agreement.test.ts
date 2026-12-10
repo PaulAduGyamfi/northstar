@@ -116,6 +116,11 @@ describe("readLabels", () => {
         line({ id: "a", email: secret, label: "E" }),
         "labels line 1: needs id, email and a letter A-F",
       ],
+      // An id is printed, so it holds plain characters only, never text from an email.
+      [
+        line({ id: "Hi Paul\u0007", email: secret, label: "A" }),
+        "labels line 1: needs id, email and a letter A-F",
+      ],
       [
         `${line({ id: "a", email: secret, label: "A" })}\n${line({ id: "a", email: secret, label: "B" })}`,
         "labels line 2: id repeated",
