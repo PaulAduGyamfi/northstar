@@ -1,6 +1,6 @@
 # NS-322: Create and sign in to accounts on Workday-style career sites
 
-Status: slices 1, 2a–2d, 3a–3d-2c, 5a and 5b merged; 3d-2d ("My account is ready", #859) and the Queue's account-step wording in review
+Status: slices 1, 2a–2d, 3a–3d-2d (#859), 5a and 5b and the Queue's account-step wording (#865) merged; the producer's account part in review (#869)
 Requirements: ACC-001…008, VER-001…007, CRD-002…005, APPLY-002, APPLY-006
 Rules that apply: ADR-0039 (Accepted, Paul, 2026-12-02), ADR-0002, ADR-0003, ADR-0010, ADR-0014,
 ADR-0017, ADR-0024, ADR-0028, ADR-0034, `.claude/rules/gateways.md`
