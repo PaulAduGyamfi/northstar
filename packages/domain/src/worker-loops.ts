@@ -8,6 +8,8 @@ export const WORKER_LOOPS = [
   "board_poll",
   // NS-382: finding new companies' job lists in Common Crawl's index, once a day.
   "discovery_seed",
+  // #794 item 31: re-checking saved jobs' postings, hourly, so a closed one leaves the queue.
+  "posting_check",
   "job_pipeline",
   "decision_relay",
   "notify",
@@ -23,6 +25,7 @@ export type LoopSpec = { everyMinutes: number; setting: FeatureKey | null };
 export const LOOP_SPECS: Record<WorkerLoop, LoopSpec> = {
   board_poll: { everyMinutes: 1, setting: "board_poll" },
   discovery_seed: { everyMinutes: 24 * 60, setting: "discovery_seed" },
+  posting_check: { everyMinutes: 60, setting: null },
   job_pipeline: { everyMinutes: 10, setting: "job_pipeline" },
   decision_relay: { everyMinutes: 1, setting: null },
   notify: { everyMinutes: 1, setting: null },

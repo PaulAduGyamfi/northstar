@@ -121,6 +121,14 @@ export {
 } from "./job-extract-route.js";
 export { JobExtract } from "./job-extract-schema.js";
 export { findJobPosting, fromJsonLd } from "./jsonld.js";
+// Posting liveness (NS-173), for the worker's own loop (#794 item 31) as well as `jobs check`.
+export {
+  CHECK_LIMIT,
+  type CheckPassDeps,
+  type CheckPassSummary,
+  checkPass,
+  checkWindow,
+} from "./liveness.js";
 // Each ATS's stored kill switch and breaker (`source:<ats>`), shared with the pipeline's form step.
 export type { PollGuard } from "./poll.js";
 // One poll pass over the due boards (NS-115), for the worker's board poll (NS-294).

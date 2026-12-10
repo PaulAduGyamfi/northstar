@@ -174,7 +174,7 @@ describe("ensureLoops (NS-294)", () => {
     t.starts.map((s) => (s as { workflowType: string }).workflowType);
   const off = { push: null } as const;
 
-  it("starts the sweep, the relay, the job pipeline's starter, the board poll and the daily discovery while everything optional is off", async () => {
+  it("starts the sweep, the relay, the job pipeline's starter, the board poll, the daily discovery and the posting check while everything optional is off", async () => {
     const t = fakeTemporal();
     await ensureLoops(t.port, off, [CANDIDATE]);
     expect(types(t)).toEqual([
@@ -184,6 +184,8 @@ describe("ensureLoops (NS-294)", () => {
       "boardPollWorkflow",
       // NS-382: always, like the board poll; each pass reads Paul's setting.
       "discoverySeedWorkflow",
+      // #794 item 31: always; each job site's switch and breaker hold its postings back.
+      "postingCheckWorkflow",
     ]);
   });
 });

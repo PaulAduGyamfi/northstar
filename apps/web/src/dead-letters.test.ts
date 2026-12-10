@@ -45,11 +45,13 @@ describe("letterLine for a board poll", () => {
       letterLine({ ...poll, reasonCode: "alert_pass_failed", attempts: 1 }).why,
       letterLine({ ...poll, reasonCode: "embed_pass_failed", attempts: 1 }).why,
       letterLine({ ...ITEM, kind: "jobs.discover", reasonCode: "discover_pass_failed" }).why,
+      letterLine({ ...ITEM, kind: "jobs.check", reasonCode: "check_pass_failed" }).why,
     ]).toEqual([
       "It stopped after 3 tries: none of the tries at checking your job boards worked.",
       "It stopped after 1 try: sending alerts about fresh jobs failed.",
       "It stopped after 1 try: spotting the same job posted twice failed.",
       "It stopped after 3 tries: none of the tries at finding new companies worked.",
+      "It stopped after 3 tries: none of the tries at checking saved job postings worked.",
     ]);
   });
 });

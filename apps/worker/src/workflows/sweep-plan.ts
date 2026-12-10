@@ -51,6 +51,11 @@ export const boardPollFailureKey = (runId: string): string => `board_poll:${runI
 export const discoverySeedFailureKey = (runId: string, pass: number): string =>
   `discovery_seed:${runId}:${pass}`;
 
+// The posting liveness loop's dead-letter key for a failing pass (#794 item 31): one per pass, as
+// the discovery loop's, so a later failure in a long run still shows.
+export const postingCheckFailureKey = (runId: string, pass: number): string =>
+  `posting_check:${runId}:${pass}`;
+
 // The prep planning loop's dead-letter key for a failing pass (NS-355 slice 2): one per run.
 export const prepPlanFailureKey = (runId: string): string => `prep_plan:${runId}`;
 

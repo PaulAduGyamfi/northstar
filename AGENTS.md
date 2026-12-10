@@ -1873,6 +1873,14 @@ Exists now:
   `posting_closed`; feed "An approval request was closed because the job's posting closed"),
   found from its own package rounds, so it leaves the Queue and `verifyApproval` refuses it; a
   request it couldn't close counts in the pass's `failed`.
+  Since NS-374 (#794 item 31, slice 2) the worker runs it too, hourly: `postingCheckWorkflow`
+  (`apps/worker/src/workflows/posting-check.ts`, on `pipeline`, always started by `ensureLoops`)
+  runs `checkPostings` (`src/activities/posting-check.ts`, ports `postingCheckPorts` in
+  `wiring.ts`), the same `checkPass` binding as `jobs check` with the same due rule (`checkWindow`,
+  now exported by `packages/sources`: not tried in a day, closed ones weekly, at most
+  `CHECK_LIMIT` 50). It has no setting: each job site's `source:<ats>` switch and breaker hold its
+  postings back. Its pass is the `posting_check` loop on Status, and a pass failing its 3 attempts is
+  one `jobs.check` dead letter a pass. Its own loop, never a step of the board poll.
   Since NS-227 (slice 1) also a job's application form: `readGreenhouseForm`
   (`ats/greenhouse-form.ts`) reads a Greenhouse posting's `questions` (`?questions=true`, through
   `safeFetch`) into fields with their label, required flag, kind (`text`, `textarea`, `select`,
@@ -2066,7 +2074,7 @@ Exists now:
   `apply.signal_relay`, since NS-241 slice 4 `calendar.prep_write`, since NS-193 slice 3
   `push.notify`, since NS-281 `mail.draft_write`, `mail.nudge` and `pipeline.answer_draft`, and
   since NS-280 `pipeline.job` and `pipeline.start`, since NS-294 `jobs.poll`, since NS-355
-  `calendar.prep_plan`, since NS-346 `apply.browser_close`, and since NS-390 `pipeline.cover_letter`); a
+  `calendar.prep_plan`, since NS-346 `apply.browser_close`, since NS-390 `pipeline.cover_letter`, and since NS-374 `jobs.check`); a
   new producer adds its own.
 - Health and feed (NS-125, RES-013, OBS-002): `systemHealth` (`packages/domain`, `health.ts`)
   turns breakers, kill switches and board watches into `healthy / degraded / down` per subsystem
