@@ -24,17 +24,60 @@ export const ApprovalKind = z.enum(APPROVAL_KINDS);
 export type ApprovalKind = z.infer<typeof ApprovalKind>;
 
 // The kinds a rule may approve besides application packages (ADR-0043, Paul on 2026-12-09): an
-// interview prep plan, grounded answer draft and follow-up nudge. Each is off until Paul saves a
-// rule for it. The Gate checks eligibility from storage; typed and edited answers stay manual.
-export const AUTO_KINDS = ["prep_plan", "answer", "follow_up_nudge"] as const;
+// interview prep plan, grounded answer draft and follow-up nudge, and since NS-408 (ADR-0051) a
+// fixed reply to a graded recruiter email. The Gate checks eligibility from storage; typed and
+// edited answers stay manual. Answers wait until Paul saves a rule; the fixed-text kinds have a
+// built-in rule (BUILT_IN_KIND_RULES).
+export const AUTO_KINDS = ["prep_plan", "answer", "follow_up_nudge", "recruiter_reply"] as const;
 export type AutoKind = (typeof AUTO_KINDS)[number];
 
-// The request kind each of those rules can approve: a nudge is an email reply the Gate recognized.
+// The request kind each of those rules can approve: a nudge and a recruiter reply are email
+// replies the Gate recognized.
 export const REQUEST_KIND_OF_AUTO: Record<AutoKind, ApprovalKind> = {
   prep_plan: "prep_plan",
   answer: "answer",
   follow_up_nudge: "email_reply",
+  recruiter_reply: "email_reply",
 };
+
+// ADR-0051 (Paul, 2026-12-10): the kinds whose content is fixed text Northstar drafts nothing in.
+// Each has a built-in rule with no policy set, on unless Paul pauses its switch (a kill switch with
+// no row is on, as ADR-0050's PROFILE_SEND_SWITCH). Paul's own saved rule for the kind is tried
+// first; a paused switch keeps the kind waiting, his rule included. Migration 0156's checks know
+// each rule by its name and its switch by its subsystem.
+export const DEFAULT_ON_KINDS = ["prep_plan", "follow_up_nudge", "recruiter_reply"] as const;
+export type DefaultOnKind = (typeof DEFAULT_ON_KINDS)[number];
+export const BUILT_IN_KIND_RULES: Record<
+  DefaultOnKind,
+  { name: string; maxPerDay: number; pauseSwitch: string }
+> = {
+  prep_plan: { name: "Prep plans by default", maxPerDay: 5, pauseSwitch: "agent:auto-prep-plan" },
+  follow_up_nudge: {
+    name: "Follow-ups by default",
+    maxPerDay: 10,
+    pauseSwitch: "agent:auto-follow-up",
+  },
+  recruiter_reply: {
+    name: "Recruiter replies by default",
+    maxPerDay: 10,
+    pauseSwitch: "agent:auto-recruiter-reply",
+  },
+};
+
+export function isDefaultOnKind(kind: AutoKind): kind is DefaultOnKind {
+  return (DEFAULT_ON_KINDS as readonly string[]).includes(kind);
+}
+
+// ADR-0051: whether a kind's built-in rule approves a request the Gate found eligible as that kind.
+// The Gate calls it only when Paul saved no rule of the kind and its switch is on; `approvedToday`
+// is how many of that kind's policy approvals it counted today.
+export function evaluateBuiltInKind(kind: DefaultOnKind, approvedToday: number): PolicyOutcome {
+  const rule = BUILT_IN_KIND_RULES[kind];
+  if (approvedToday >= rule.maxPerDay) {
+    return { auto: false, why: [{ rule: rule.name, failed: ["daily_limit"] }] };
+  }
+  return { auto: true, rule: rule.name };
+}
 
 // Every decision takes effect this long after it is made; until then Paul can undo it (UX-016,
 // design research brief: ~2 min "undo send" before submit).
@@ -110,11 +153,19 @@ export function isPackageRule(rule: PolicyRule): rule is PackageRule {
 
 // A whole set of rules, saved and replaced together. Names identify the rule in decisions and in
 // the feed, so they must be unique.
+// The built-in rules' names (ADR-0051), which a saved rule may not take.
+const BUILT_IN_RULE_NAMES = new Set(Object.values(BUILT_IN_KIND_RULES).map((r) => r.name));
+
 export const PolicySet = z
   .array(PolicyRule)
   .max(20)
   .refine((rules) => new Set(rules.map((r) => r.name)).size === rules.length, {
     message: "rule names must be unique",
+  })
+  // ADR-0051's built-in rules have these names and no set: a saved rule must never share one, or
+  // the database's own check of the built-in rules would refuse that rule's every approval.
+  .refine((rules) => rules.every((r) => !BUILT_IN_RULE_NAMES.has(r.name)), {
+    message: "this rule name is Northstar's own",
   });
 
 export type InvalidPolicySet = { kind: "InvalidPolicySet"; fields: string[] };
@@ -155,6 +206,8 @@ export type PolicyOutcome =
         // Set by the Gate: the package sends a resume Claude reworded (NS-187), which Paul
         // approves himself (#794).
         | "reworded_resume"
+        // Set by the Gate: Paul paused this kind's switch (ADR-0051), so no rule approves it.
+        | "kind_paused"
         | { rule: string; failed: PolicyCondition[] }[];
     };
 

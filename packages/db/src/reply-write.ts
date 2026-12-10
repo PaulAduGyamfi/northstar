@@ -1,6 +1,7 @@
 import {
   type CandidateId,
   isNudgeBody,
+  isRecruiterReplyBody,
   parseReplyPackage,
   replyContentSha256,
   replySubject,
@@ -40,12 +41,14 @@ export async function fileReplyDraft(
   // holds a reply request with nothing to show (the Gate's own transaction nests as a savepoint).
   return db.transaction(async (tx) => {
     const scoped = tx as unknown as Db;
-    // A reply carries no policy facts. Only one that is exactly a follow-up nudge may meet Paul's
-    // nudge rule (ADR-0043), decided here from the reply and the stored mail link; every other
-    // reply always waits for him.
-    const nudge = (await isEligibleNudge(scoped, input.candidateId, reply))
+    // A reply carries no policy facts. Only one that is exactly a follow-up nudge (ADR-0043) or,
+    // since NS-408, exactly the fixed reply to a graded recruiter email (ADR-0051) may meet a rule
+    // of that kind, decided here from the reply and storage; every other reply always waits for him.
+    const eligible = (await isEligibleNudge(scoped, input.candidateId, reply))
       ? "follow_up_nudge"
-      : null;
+      : (await isEligibleRecruiterReply(scoped, input.candidateId, reply))
+        ? "recruiter_reply"
+        : null;
     const filed = await requestApprovalIfEligible(
       scoped,
       {
@@ -57,7 +60,7 @@ export async function fileReplyDraft(
         actor: "system",
         idempotencyKey: `reply:${reply.gmailMessageId}:${sha}`,
       },
-      nudge,
+      eligible,
     );
     if (!filed.ok) return filed;
     let stored: boolean;
@@ -131,6 +134,40 @@ async function isEligibleNudge(
       )
     limit 1`)) as unknown as { rows: unknown[] };
   return result.rows.length > 0;
+}
+
+// Whether a reply is the fixed reply to a graded recruiter email that a recruiter-reply rule may
+// approve (ADR-0051 item 2): the message has a stored grade, its current letter (Paul's newest
+// regrade, else the weighted grade, else the grade) is A to D, and the body is exactly the
+// greeting, the thank-you and that letter's sentence (`isRecruiterReplyBody`). It cites nothing,
+// asks nothing and has no Reply-To on another domain. Approving it only puts it in Gmail drafts;
+// Paul still presses Send. Migration 0156's commit-time trigger checks the same from the stored
+// draft.
+async function isEligibleRecruiterReply(
+  db: Db,
+  candidateId: CandidateId,
+  reply: {
+    gmailMessageId: string;
+    body: string;
+    cites: readonly unknown[];
+    followUps: readonly unknown[];
+    replyToOtherDomain: boolean;
+  },
+): Promise<boolean> {
+  if (reply.cites.length > 0 || reply.followUps.length > 0 || reply.replyToOtherDomain)
+    return false;
+  const result = (await db.execute(sql`
+    select coalesce(
+      (select rr.grade from recruiter_regrade rr
+        where rr.candidate_id = rg.candidate_id and rr.gmail_message_id = rg.gmail_message_id
+        order by rr.position desc limit 1),
+      rg.weighted_grade, rg.grade) as letter
+    from recruiter_grade rg
+    where rg.candidate_id = ${candidateId} and rg.gmail_message_id = ${reply.gmailMessageId}
+    limit 1`)) as unknown as { rows: { letter: string }[] };
+  const letter = result.rows[0]?.letter;
+  if (letter !== "A" && letter !== "B" && letter !== "C" && letter !== "D") return false;
+  return isRecruiterReplyBody(reply.body, letter);
 }
 
 // Paul edits a waiting reply's body before approving it (NS-203, APR-002). The recipient, subject,

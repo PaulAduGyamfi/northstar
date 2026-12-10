@@ -5,6 +5,7 @@ import { useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetch";
 import {
   dayChoices,
+  KIND_BY_DEFAULT,
   KIND_UNDO,
   KIND_WORDS,
   type KindKey,
@@ -55,6 +56,7 @@ export function KindSwitch({ kind, state }: { kind: KindKey; state: KindState })
     >
       <h2>{words.title}</h2>
       <p className="feature-text feature-state">{state.on ? words.on : words.off}</p>
+      {state.byDefault ? <p className="feature-text">{KIND_BY_DEFAULT}</p> : null}
       <p className="feature-text">{words.what}</p>
       <p className="feature-text">{words.limits}</p>
       <p className="feature-text">{KIND_UNDO}</p>

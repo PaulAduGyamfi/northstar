@@ -87,6 +87,8 @@ export async function readApi<T>(
 // going to Claude when the email holds several, and it is on by default. `agent:resume-tailor`
 // since NS-187: the model rewords tailored resumes by default, and Paul may pause it first.
 // `agent:cover-letter` since NS-390: it stops Claude drafting cover letters, on by default.
+// `agent:auto-prep-plan`, `agent:auto-follow-up` and `agent:auto-recruiter-reply` since NS-408:
+// each stops Northstar saying yes to that fixed-text item for Paul (ADR-0051), on by default.
 const FIXED = [
   "auto_apply",
   "push",
@@ -94,6 +96,9 @@ const FIXED = [
   "agent:verification-extract",
   "agent:resume-tailor",
   "agent:cover-letter",
+  "agent:auto-prep-plan",
+  "agent:auto-follow-up",
+  "agent:auto-recruiter-reply",
 ];
 
 // A copy of packages/domain's `NOT_BUILT_SWITCHES` (NS-313: this app doesn't depend on that

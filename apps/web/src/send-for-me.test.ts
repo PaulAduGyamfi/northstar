@@ -75,8 +75,8 @@ describe("send applications for me", () => {
 });
 
 describe("the other kinds' switches (NS-352 slice 2)", () => {
-  it("offers a switch for prep plans, follow-ups and grounded answers", () => {
-    expect(KIND_KEYS).toEqual(["prep_plan", "follow_up_nudge", "answer"]);
+  it("offers a switch for prep plans, follow-ups, recruiter replies and grounded answers", () => {
+    expect(KIND_KEYS).toEqual(["prep_plan", "follow_up_nudge", "recruiter_reply", "answer"]);
   });
 
   it("says a rule only says yes to a follow-up and Paul still sends it", () => {
@@ -87,11 +87,18 @@ describe("the other kinds' switches (NS-352 slice 2)", () => {
 
   it("reads the switches' answer as the server sends it", () => {
     const body = {
-      prep_plan: { on: true, maxPerDay: 2 },
-      follow_up_nudge: { on: false, maxPerDay: null },
-      answer: { on: false, maxPerDay: null },
+      prep_plan: { on: true, maxPerDay: 2, byDefault: false },
+      follow_up_nudge: { on: false, maxPerDay: null, byDefault: false },
+      recruiter_reply: { on: true, maxPerDay: 10, byDefault: true },
+      answer: { on: false, maxPerDay: null, byDefault: false },
     };
     expect(KindsBody.parse(body)).toEqual(body);
+  });
+
+  it("says a recruiter reply rule only says yes and Paul still sends each one", () => {
+    expect(KIND_WORDS.recruiter_reply.on).toBe(
+      "On. Northstar says yes to each set reply for you. You still send each one yourself.",
+    );
   });
 
   it("sends the kind, its state and the limit", () => {

@@ -2,6 +2,9 @@ import type { PolicyPreview } from "@northstar/db";
 import {
   AUTO_KINDS,
   type AutoKind,
+  BUILT_IN_KIND_RULES,
+  DEFAULT_ON_KINDS,
+  isDefaultOnKind,
   isPackageRule,
   type PolicyRule,
   parsePolicySet,
@@ -23,12 +26,16 @@ export const KIND_RULE_NAMES: Record<AutoKind, string> = {
   prep_plan: "Prep plans",
   follow_up_nudge: "Follow-up emails",
   answer: "Grounded answers",
+  recruiter_reply: "Recruiter replies",
 };
 
 export type SendForMePorts = {
   read: () => Promise<PolicyRule[]>;
   save: (rules: PolicyRule[]) => Promise<void>;
   preview: (rule: PolicyRule) => Promise<PolicyPreview>;
+  // ADR-0051: a fixed-text kind's pause switch (a kill switch; no row is on), read and set by Paul.
+  switchOn: (subsystem: string) => Promise<boolean>;
+  setSwitch: (subsystem: string, on: boolean) => Promise<void>;
 };
 
 // The parts of the rule Paul sets; the name and kind are fixed here.
@@ -54,24 +61,50 @@ const View = z.object({
   otherRules: z.number().int(),
 });
 
-const KindState = z.object({ on: z.boolean(), maxPerDay: z.number().int().nullable() });
+const KindState = z.object({
+  on: z.boolean(),
+  maxPerDay: z.number().int().nullable(),
+  // ADR-0051: on through Northstar's built-in rule, since Paul saved none of his own for the kind.
+  byDefault: z.boolean(),
+});
 const KindsView = z.object({
   prep_plan: KindState,
   follow_up_nudge: KindState,
   answer: KindState,
+  recruiter_reply: KindState,
 });
 
-// Each other kind's switch: on when a rule of that kind is stored, whatever its name.
-function kindsView(rules: PolicyRule[]): z.infer<typeof KindsView> {
+type Switches = Record<(typeof DEFAULT_ON_KINDS)[number], boolean>;
+
+// Each other kind's switch. An answer is on when a rule of that kind is stored, whatever its name.
+// A fixed-text kind (ADR-0051) is on while its pause switch is on: with a rule of Paul's, under his
+// limit; with none, under the built-in rule and its limit.
+function kindsView(rules: PolicyRule[], switches: Switches): z.infer<typeof KindsView> {
   const stateOf = (kind: AutoKind) => {
     const rule = rules.find((r) => r.kind === kind);
-    return { on: rule !== undefined, maxPerDay: rule?.maxPerDay ?? null };
+    if (!isDefaultOnKind(kind)) {
+      return { on: rule !== undefined, maxPerDay: rule?.maxPerDay ?? null, byDefault: false };
+    }
+    if (!switches[kind]) return { on: false, maxPerDay: rule?.maxPerDay ?? null, byDefault: false };
+    if (rule !== undefined)
+      return { on: true, maxPerDay: rule.maxPerDay ?? null, byDefault: false };
+    return { on: true, maxPerDay: BUILT_IN_KIND_RULES[kind].maxPerDay, byDefault: true };
   };
   return {
     prep_plan: stateOf("prep_plan"),
     follow_up_nudge: stateOf("follow_up_nudge"),
     answer: stateOf("answer"),
+    recruiter_reply: stateOf("recruiter_reply"),
   };
+}
+
+async function readSwitches(ports: SendForMePorts): Promise<Switches> {
+  const entries = await Promise.all(
+    DEFAULT_ON_KINDS.map(
+      async (kind) => [kind, await ports.switchOn(BUILT_IN_KIND_RULES[kind].pauseSwitch)] as const,
+    ),
+  );
+  return Object.fromEntries(entries) as Switches;
 }
 
 const Preview = z.object({
@@ -190,7 +223,7 @@ export function sendForMeEndpoints(ports: SendForMePorts): AnyEndpoint[] {
     output: KindsView,
     handler: async () => {
       try {
-        return { ok: true, body: kindsView(await ports.read()) };
+        return { ok: true, body: kindsView(await ports.read(), await readSwitches(ports)) };
       } catch {
         return unavailable;
       }
@@ -199,7 +232,9 @@ export function sendForMeEndpoints(ports: SendForMePorts): AnyEndpoint[] {
 
   // One kind's switch. The Gate stores rules as a whole set, so this reads the set, replaces only
   // that kind's rule (or drops it for off) and saves the rest as it was: the application rule and
-  // the other kind's rule never change here.
+  // the other kind's rule never change here. A fixed-text kind (ADR-0051) also flips its pause
+  // switch: off pauses it before the rule is dropped, on saves the rule before resuming it, so a
+  // failure part way never leaves the kind on against Paul's choice.
   const saveKind = endpoint({
     method: "POST",
     path: "/settings/send-for-me/kinds",
@@ -236,8 +271,11 @@ export function sendForMeEndpoints(ports: SendForMePorts): AnyEndpoint[] {
         return { ok: false, status: 400, error: `invalid:${fields}` };
       }
       try {
+        const pause = isDefaultOnKind(kind) ? BUILT_IN_KIND_RULES[kind].pauseSwitch : null;
+        if (pause !== null && !on) await ports.setSwitch(pause, false);
         await ports.save(parsed.value);
-        return { ok: true, body: kindsView(parsed.value) };
+        if (pause !== null && on) await ports.setSwitch(pause, true);
+        return { ok: true, body: kindsView(parsed.value, await readSwitches(ports)) };
       } catch {
         return unavailable;
       }

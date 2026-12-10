@@ -2,16 +2,20 @@ import { randomUUID } from "node:crypto";
 import {
   ApprovalKind,
   type AutoKind,
+  BUILT_IN_KIND_RULES,
   type CandidateId,
   err,
+  evaluateBuiltInKind,
   evaluatePolicies,
   type InvalidPolicySet,
+  isDefaultOnKind,
   ok,
   PackageFacts,
   type PolicyOutcome,
   type PolicyRule,
   parseDomainEvent,
   parsePolicySet,
+  REQUEST_KIND_OF_AUTO,
   type Result,
   revealContentSha256,
 } from "@northstar/domain";
@@ -28,6 +32,7 @@ import {
 } from "./approval-schema.js";
 import { applicationOfferedByHand } from "./by-hand-offered-read.js";
 import type { Db } from "./db.js";
+import { isSubsystemOn } from "./kill-switch-write.js";
 import { resumeIsReworded } from "./reworded-resume-read.js";
 import { domainEvent } from "./schema.js";
 
@@ -173,18 +178,39 @@ export async function policyApprovalsToday(
   // ADR-0043: each kind's rules count that kind's approvals only. Packages are the default, the one
   // kind a rule could approve before.
   kind: ApprovalKind = "application_package",
+  // ADR-0051: only decisions under these rule names, for rule kinds that share a request kind (a
+  // nudge and a recruiter reply are both email replies). Omitted, every rule counts.
+  ruleNames?: readonly string[],
 ): Promise<number> {
   await tx.execute(sql`select 1 from candidate where id = ${candidateId} for no key update`);
+  const byName =
+    ruleNames === undefined
+      ? sql`true`
+      : ruleNames.length === 0
+        ? sql`false`
+        : sql`d.rule_name in (${sql.join(
+            ruleNames.map((n) => sql`${n}`),
+            sql`, `,
+          )})`;
   const result = (await tx.execute(sql`
     select count(*)::int as n from ${approvalDecision} d
     join ${approvalRequest} r on r.id = d.request_id
     where d.candidate_id = ${candidateId}
       and r.kind = ${kind}
       and d.decided_by = 'policy'
+      and ${byName}
       and (d.decided_at at time zone 'UTC')::date = (northstar_gate_now() at time zone 'UTC')::date
       and not exists (select 1 from ${approvalUndo} u where u.decision_id = d.id)
   `)) as unknown as { rows: { n: number }[] };
   return result.rows[0]?.n ?? 0;
+}
+
+// The names a rule kind's approvals are counted by (ADR-0051): Paul's rules of that kind, and its
+// built-in rule when it has one.
+function kindRuleNames(rules: readonly PolicyRule[], kind: AutoKind): string[] {
+  const names = rules.filter((r) => r.kind === kind).map((r) => r.name);
+  if (isDefaultOnKind(kind)) names.push(BUILT_IN_KIND_RULES[kind].name);
+  return names;
 }
 
 // The Gate's clock (northstar_gate_now(), migration 0016). Both drivers return { rows }.
@@ -641,8 +667,38 @@ async function requestOnce(
     const limited =
       ruleKind !== null &&
       (set?.rules ?? []).some((r) => r.kind === ruleKind && r.maxPerDay !== undefined);
-    const approvedToday = limited ? await policyApprovalsToday(tx, candidateId, req.kind) : 0;
-    let outcome = evaluatePolicies(req.kind, req.facts, set?.rules ?? [], approvedToday, eligible);
+    // A nudge and a recruiter reply are both email replies (ADR-0051): each kind's limit counts its
+    // own rules' approvals by name. Other kinds count by request kind, as before.
+    const countNames =
+      eligible !== null && REQUEST_KIND_OF_AUTO[eligible] === "email_reply"
+        ? kindRuleNames(set?.rules ?? [], eligible)
+        : undefined;
+    const approvedToday = limited
+      ? await policyApprovalsToday(tx, candidateId, req.kind, countNames)
+      : 0;
+    // ADR-0051: a fixed-text kind is off while Paul has paused its switch, his own rule included.
+    // Read here, in the filing transaction; a switch with no row is on.
+    const defaultOn = eligible !== null && isDefaultOnKind(eligible) ? eligible : null;
+    const kindPaused =
+      defaultOn !== null &&
+      !(await isSubsystemOn(
+        tx as unknown as Db,
+        candidateId,
+        BUILT_IN_KIND_RULES[defaultOn].pauseSwitch,
+      ));
+    let outcome: PolicyOutcome = kindPaused
+      ? { auto: false, why: "kind_paused" }
+      : evaluatePolicies(req.kind, req.facts, set?.rules ?? [], approvedToday, eligible);
+    // ADR-0051: with no rule of Paul's for the kind, its built-in rule may approve it, within its
+    // own daily limit. A rule of his that reached its limit keeps the request waiting.
+    let builtInKind = false;
+    if (defaultOn !== null && !outcome.auto && outcome.why === "no_policies") {
+      outcome = evaluateBuiltInKind(
+        defaultOn,
+        await policyApprovalsToday(tx, candidateId, req.kind, countNames),
+      );
+      builtInKind = outcome.auto;
+    }
     if (
       outcome.auto &&
       ((await declinedBefore(tx, candidateId, req.subject)) ||
@@ -673,7 +729,8 @@ async function requestOnce(
     ) {
       outcome = { auto: false, why: "reworded_resume" };
     }
-    if (!outcome.auto || !set) {
+    // A built-in rule lives in no policy set (migration 0156 allows only those names with none).
+    if (!outcome.auto || (!set && !builtInKind)) {
       return ok({ requestId: row.id, outcome, decision: null, replayed: false });
     }
     const decision = await insertDecision(
@@ -684,7 +741,7 @@ async function requestOnce(
         requestId: row.id,
         decision: "approved",
         decidedBy: "policy",
-        policySetId: set.id,
+        policySetId: builtInKind ? null : (set?.id ?? null),
         ruleName: outcome.rule,
       },
       candidateId,

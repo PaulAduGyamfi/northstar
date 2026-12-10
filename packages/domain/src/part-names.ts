@@ -65,6 +65,11 @@ export const ROUTES: Record<string, string> = {
   "story-draft": "Drafting your stories",
   "verification-extract": "Reading email codes",
   "job-embed": "Spotting duplicate jobs",
+  // Not model routes: the built-in rules that say yes for Paul to fixed-text items (NS-408,
+  // ADR-0051), each paused by its own switch.
+  "auto-prep-plan": "Saying yes to interview prep time for you",
+  "auto-follow-up": "Saying yes to follow-up emails for you",
+  "auto-recruiter-reply": "Saying yes to replies to recruiters for you",
   // Not a model route: the step that moves an application from its email (NS-335).
   "mail-status": "Moving applications from your email",
 };
