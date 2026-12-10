@@ -22,8 +22,9 @@ export const MAX_ORACLE_SECTIONS = 8;
 // The page's side (`createOracleSite`'s section methods).
 export type OracleSectionSite = {
   // The section the page shows now, with its fields as `checkOracleView` checked them.
-  section(): Promise<SiteStep<{ last: boolean; fields: OracleField[] }>>;
-  // Carries out a plan and reads every value back; `unknown` when any didn't take.
+  section(): Promise<SiteStep<{ last: boolean; fields: OracleField[]; savedItems: number }>>;
+  // Carries out a plan on the section `section` last read (another one is unknown) and reads
+  // every value back; `unknown` when any didn't take.
   fill(actions: readonly OracleAction[]): Promise<SiteStep<"filled">>;
   // Reads the section again (the same fields, every value still there, the honeypot empty),
   // presses Next and waits for the next section.
@@ -35,6 +36,9 @@ export type OracleSectionsOutcome =
   | { kind: "ready_to_submit"; sections: number }
   // A required field nothing approved fills: by locator only, never a label or value.
   | { kind: "unmapped_required"; missing: string[] }
+  // What the site already holds that Paul never approved: optional answers it kept (by locator)
+  // and tile blocks of saved items from an earlier application. Paul checks them on the site.
+  | { kind: "unapproved_on_site"; prefilled: string[]; savedItems: number }
   | { kind: "challenge"; challenge: Challenge }
   // A page the recording doesn't show, a value that didn't take, or more sections than it knows.
   | { kind: "unknown" };
@@ -48,8 +52,15 @@ export async function fillOracleSections(
   for (let n = 1; n <= MAX_ORACLE_SECTIONS; n++) {
     const read = await guarded("section", () => site.section());
     if (!read.ok) return failed(read);
+    if (read.value.savedItems > 0) {
+      return { kind: "unapproved_on_site", prefilled: [], savedItems: read.value.savedItems };
+    }
     const plan = planOracleSection(read.value.fields, approved, keyForQuestion, uses);
-    if (plan.kind === "stop") return { kind: "unmapped_required", missing: plan.missing };
+    if (plan.kind === "stop") {
+      return plan.missing.length > 0
+        ? { kind: "unmapped_required", missing: plan.missing }
+        : { kind: "unapproved_on_site", prefilled: plan.prefilled, savedItems: 0 };
+    }
     uses = plan.uses;
     const filled = await guarded("fill", () => site.fill(plan.actions));
     if (!filled.ok) return failed(filled);

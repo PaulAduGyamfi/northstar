@@ -14,7 +14,7 @@ const none = () => null;
 function fake(over: Partial<OracleSectionSite> = {}): OracleSectionSite & { nexts: number } {
   const site = {
     nexts: 0,
-    section: async () => ({ ok: true as const, value: { last: false, fields: [] } }),
+    section: async () => ({ ok: true as const, value: { last: false, fields: [], savedItems: 0 } }),
     fill: async () => ({ ok: true as const, value: "filled" as const }),
     next: async () => {
       site.nexts++;

@@ -7,7 +7,9 @@ import { ORACLE_PHONE_LOCATOR } from "./oracle-collect.js";
 // form can't be read before the emailed code signs him in, so each field takes a value only by a
 // rule written here or by the employer question's canon match, and every value is one the
 // approved package holds (`laterPageValues`), within its `maxUses`. A required field nothing
-// fills stops the run before Submit (Paul's decision 1); an optional one is left as it is.
+// fills stops the run before Submit (Paul's decision 1). An optional one is left empty; one the
+// site already filled (a returning applicant's answers, kept by Oracle) stops the run too, since
+// Paul never approved it.
 
 // The recorded fixed fields (`specs/NS-391/recorded-oracle.md`) and the contact detail each takes.
 // "Preferred Full Name" is Oracle's required box for the name the employer uses: Paul's own full
@@ -21,6 +23,7 @@ const FIXED: Readonly<Record<string, ValueKey>> = {
 
 // The e-signature block's name box takes only the package's signature (Paul's decision 4).
 const SIGNATURE_BLOCK = "apply-flow-e-signature";
+const CONTACT_BLOCK = "personal-information-basic";
 const SIGNATURE_LOCATOR = "fullName";
 // The employer's Yes/No questions (decision 3): answered only through the canon.
 const QUESTION_BLOCK = "disqualification-questions";
@@ -34,7 +37,8 @@ export type OraclePlan =
   | { kind: "fill"; actions: OracleAction[]; uses: ReadonlyMap<number, number> }
   // The required fields nothing approved fills, by locator only (never a value or label), so the
   // handoff can say how many questions wait for Paul.
-  | { kind: "stop"; missing: string[] };
+  // `prefilled`: optional fields the site already answered that the plan doesn't fill.
+  | { kind: "stop"; missing: string[]; prefilled: string[] };
 
 export type OracleApproved = {
   values: readonly LaterPageValue[];
@@ -72,6 +76,7 @@ export function planOracleSection(
   const uses = new Map(used);
   const actions: OracleAction[] = [];
   const missing: string[] = [];
+  const prefilled: string[] = [];
 
   // The approved value for a key with uses left, by its index; nothing is counted until the
   // field is actually filled.
@@ -86,12 +91,15 @@ export function planOracleSection(
     const planned = actionFor(field, approved, keyForQuestion, find);
     if (planned === null) {
       if (field.required) missing.push(field.locator);
+      else if (field.filled) prefilled.push(field.locator);
       continue;
     }
     actions.push(planned.action);
     if (planned.index !== null) uses.set(planned.index, (uses.get(planned.index) ?? 0) + 1);
   }
-  return missing.length > 0 ? { kind: "stop", missing } : { kind: "fill", actions, uses };
+  return missing.length > 0 || prefilled.length > 0
+    ? { kind: "stop", missing, prefilled }
+    : { kind: "fill", actions, uses };
 }
 
 type Found = { index: number; value: string };
@@ -122,7 +130,9 @@ function actionFor(
       index: found.index,
     };
   }
-  const key = FIXED[field.locator];
+  // The contact boxes only where the recording has them: a later block's own `firstName` is
+  // another question.
+  const key = field.block === CONTACT_BLOCK ? FIXED[field.locator] : undefined;
   if (key === undefined || field.kind !== "text") return null;
   const found = find(key);
   const action = typed(field, found?.value ?? null);

@@ -79,6 +79,12 @@ cut in four, each its own PR:
   depend on `packages/profile`). "Preferred Full Name" takes Paul's full name; the title, the phone
   country code, the address boxes and diversity questions take nothing yet, so a form that requires
   them stops before Submit (decided without Paul: no approved value covers them).
+  Oracle keeps a returning applicant's answers and saved items (Education and other tiles, a
+  preselected title). None is in the package Paul approved, so an answer the site kept on a field
+  the plan doesn't fill, or a tile block holding saved items, stops the run before Submit
+  (`unapproved_on_site`) for Paul to check on the site. Decided without Paul as the safe default,
+  and asked of him through the orchestrator: whether saved tiles, his own data already on the
+  site, may count as approved.
 - **3d. Wiring** into `submitGeneric` behind `adapter:oracle` and the per-host breaker.
 
 Paul's decisions for 3b–4 (2026-12-10, relayed by the orchestrator and recorded on #817), all the

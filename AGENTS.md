@@ -2407,7 +2407,10 @@ Exists now:
     Yes/No question only the setting its words ask for (`KeyForQuestion`, a port the worker binds to
     the pipeline's factual-question rule), and only an exact Yes or No. A value longer than its box
     is never cut. A required field nothing fills stops the run before Submit
-    (`unmapped_required`, locators only), the draft left on the site. `fillOracleSections` walks at
+    (`unmapped_required`, locators only), the draft left on the site. So does anything the site
+    already holds that Paul never approved (`unapproved_on_site`): an optional answer it kept
+    (the reader's `filled`) and tile blocks of items saved from an earlier application
+    (`savedItems`). `fillOracleSections` walks at
     most 8 sections over `createOracleSite`'s `section`, `fill` and `next`: each value typed or
     picked by its shown label is read back, the section is read again right before Next (pressed
     with Enter), and a Next that leaves the same section is unknown. Submit is never pressed there:

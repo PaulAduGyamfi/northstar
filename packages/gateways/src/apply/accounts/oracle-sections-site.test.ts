@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { KeyForQuestion } from "../browser/oracle-plan.js";
 import {
   contactSection,
+  emptyTilesSection,
   sectionThree,
   sectionTwo,
   signatureSection,
@@ -117,7 +118,7 @@ describe.runIf(RUNS)("fillOracleSections on a walk built like the recording", ()
     "fills every section from the approved values and stops at Submit without pressing it",
     async () => {
       const site = await open(
-        walk([contactSection(), sectionTwo(), sectionThree(), signatureSection()]),
+        walk([contactSection(), emptyTilesSection(), sectionThree(), signatureSection()]),
       );
       expect(await fillOracleSections(site, APPROVED, keyFor)).toEqual({
         kind: "ready_to_submit",
@@ -147,6 +148,34 @@ describe.runIf(RUNS)("fillOracleSections on a walk built like the recording", ()
       const only = (label: string) => (label.startsWith("Are you legally") ? AUTH : null);
       expect([await fillOracleSections(site, APPROVED, only), await read("__pages")]).toEqual([
         { kind: "unmapped_required", missing: ["300000222-2"] },
+        [],
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "stops on saved items the site kept from an earlier application, pressing nothing",
+    async () => {
+      const site = await open(walk([sectionTwo(), signatureSection()]));
+      expect([await fillOracleSections(site, APPROVED, keyFor), await read("__pages")]).toEqual([
+        { kind: "unapproved_on_site", prefilled: [], savedItems: 1 },
+        [],
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "stops on an optional box the site already answered",
+    async () => {
+      const kept = contactSection().replace(
+        `<input type="tel"`,
+        `<label for="middleNames-39">Middle Name</label><input id="middleNames-39" name="middleNames" type="text" value="Q"><input type="tel"`,
+      );
+      const site = await open(walk([kept, signatureSection()]));
+      expect([await fillOracleSections(site, APPROVED, keyFor), await read("__pages")]).toEqual([
+        { kind: "unapproved_on_site", prefilled: ["middleNames"], savedItems: 0 },
         [],
       ]);
     },

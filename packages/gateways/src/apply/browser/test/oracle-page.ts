@@ -171,3 +171,16 @@ export const signatureSection = () =>
       submit +
       `</form>`,
   );
+
+// Section 2 for a first-time applicant's walk: the tile blocks with only their Add buttons.
+export const emptyTilesSection = () =>
+  doc(
+    `<form class="apply-flow__content-form">` +
+      block(
+        "tile-profile-items",
+        `<h3>Education</h3><button type="button" data-qa="add1">Add Education</button>`,
+      ) +
+      block("skill", `<button type="button" data-qa="add2">Add Skill</button>`) +
+      next +
+      `</form>`,
+  );

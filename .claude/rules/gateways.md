@@ -313,7 +313,8 @@ For every gateway (the Apply Gateway now, the others when they land):
   `planOracleSection`: every value from the approved package's `laterPageValues` (within
   `maxUses`) or its signature, an employer question only through the `KeyForQuestion` port and
   only with an exact Yes or No the page offers, every value read back and the section read again
-  before Next. A required field nothing fills stops before Submit; never press Submit there, never
+  before Next. A required field nothing fills, an answer the site kept and saved tiles from an
+  earlier application all stop before Submit; never press Submit there, never
   guess a field the recording doesn't name, and never type into one the plan didn't name.
   On `jobs.ashbyhq.com` the general driver fills that page (slice 2b) only through the reader's
   locators, page-wide with exactly one match, `ashbyChoose` and `ashbyValueOf`

@@ -150,7 +150,15 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
     return true;
   };
 
-  type Section = { ok: true; last: boolean; fields: OracleField[] } | Exclude<View, { ok: true }>;
+  // Which blocks and fields a section has, so a press that left the page on the same one is seen.
+  const shape = (blocks: readonly string[], fields: readonly OracleField[]): string =>
+    `${blocks.join(",")}#${fields.map((f) => `${f.block}/${f.locator}`).join("|")}`;
+
+  type Section =
+    | { ok: true; last: boolean; fields: OracleField[]; savedItems: number; shape: string }
+    | Exclude<View, { ok: true }>;
+  // The section `section()` last handed out: `fill` acts only on that one.
+  let planned: string | null = null;
 
   // The section the page shows now, as `checkOracleView` checked it; any other view is unknown.
   const readSection = async (): Promise<Section> => {
@@ -159,7 +167,13 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
     if (now.view !== "section") return UNKNOWN;
     const check = checkOracleView(await page.locator(":root").evaluate(readView), page.url());
     if (!check.ok || check.view !== "section") return UNKNOWN;
-    return { ok: true, last: check.last, fields: check.fields };
+    return {
+      ok: true,
+      last: check.last,
+      fields: check.fields,
+      savedItems: check.savedItems,
+      shape: shape(check.blocks, check.fields),
+    };
   };
 
   // A text box by its recorded name, or the one nameless phone box.
@@ -229,10 +243,6 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
     }
     return true;
   };
-
-  // Which fields a section has, so a press that left the page on the same one is seen.
-  const shape = (fields: readonly OracleField[]): string =>
-    fields.map((f) => `${f.block}/${f.locator}`).join("|");
 
   return {
     view,
@@ -358,12 +368,18 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
     async section() {
       const now = await readSection();
       if (!now.ok) return now;
-      return { ok: true, value: { last: now.last, fields: now.fields } };
+      planned = now.shape;
+      return {
+        ok: true,
+        value: { last: now.last, fields: now.fields, savedItems: now.savedItems },
+      };
     },
 
     async fill(actions) {
       const now = await readSection();
       if (!now.ok) return now;
+      // A script swapped the section since it was planned: its boxes may share names, never typed.
+      if (planned === null || now.shape !== planned) return UNKNOWN;
       for (const action of actions) {
         const done =
           action.kind === "type" ? await type(action.locator, action.value) : await answer(action);
@@ -387,8 +403,7 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
       for (let i = 0; i < VIEW_TRIES; i++) {
         await page.waitForTimeout(VIEW_WAIT_MS);
         const after = await readSection().catch((): Section => UNKNOWN);
-        if (after.ok && shape(after.fields) !== shape(before.fields))
-          return { ok: true, value: "next" };
+        if (after.ok && after.shape !== before.shape) return { ok: true, value: "next" };
         if (!after.ok && "challenge" in after) return after;
       }
       return UNKNOWN;
