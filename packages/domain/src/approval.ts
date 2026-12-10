@@ -111,6 +111,9 @@ export const PackageFacts = z
     // The run may create an account on the employer's site (ADR-0039 item 1), decided by the Gate
     // from the stored tenant. Absent in facts stored before NS-322, which never created one.
     newAccount: z.boolean().optional(),
+    // Every value the package sends is something Paul already stored or approved (ADR-0050 item
+    // 1), decided by the Gate from storage. Absent in facts stored before NS-407: reads as false.
+    profileOnly: z.boolean().optional(),
   })
   .strict();
 export type PackageFacts = z.infer<typeof PackageFacts>;
@@ -147,6 +150,32 @@ export type KindRule = z.infer<typeof KindRule>;
 export const PolicyRule = z.discriminatedUnion("kind", [PackageRule, KindRule]);
 export type PolicyRule = z.infer<typeof PolicyRule>;
 
+// The built-in rule of ADR-0050 (Paul, 2026-12-10): a package built only from his own stored or
+// approved details goes out by itself. It lives in no policy set: it is on unless Paul pauses
+// PROFILE_SEND_SWITCH, and the database's own check (migration 0155) knows it by this name.
+export const PROFILE_RULE_NAME = "Your profile only";
+// Its own daily limit, counted with today's other package approvals by a policy (APPLY-007's 25).
+export const PROFILE_RULE_MAX_PER_DAY = 25;
+// Its off switch: a kill switch whose missing row means on, so the Gate and the database read it
+// the same way (ADR-0050 item 4).
+export const PROFILE_SEND_SWITCH = "agent:profile-send";
+
+// ADR-0050: whether the built-in rule approves a package. Only facts the Gate derived from storage
+// say `profileOnly`; a new account (accepting a site's terms) always waits, and so does the day's
+// 26th policy approval. Paul's own rules are tried first (evaluatePolicies).
+export function evaluateProfileRule(
+  facts: PackageFacts | null,
+  approvedToday: number,
+): PolicyOutcome {
+  if (facts === null) return { auto: false, why: "missing_facts" };
+  const failed: PolicyCondition[] = [];
+  if (facts.profileOnly !== true) failed.push("profile_only");
+  if (facts.newAccount === true) failed.push("new_account");
+  if (approvedToday >= PROFILE_RULE_MAX_PER_DAY) failed.push("daily_limit");
+  if (failed.length === 0) return { auto: true, rule: PROFILE_RULE_NAME };
+  return { auto: false, why: [{ rule: PROFILE_RULE_NAME, failed }] };
+}
+
 export function isPackageRule(rule: PolicyRule): rule is PackageRule {
   return rule.kind === "application_package";
 }
@@ -162,11 +191,14 @@ export const PolicySet = z
   .refine((rules) => new Set(rules.map((r) => r.name)).size === rules.length, {
     message: "rule names must be unique",
   })
-  // ADR-0051's built-in rules have these names and no set: a saved rule must never share one, or
-  // the database's own check of the built-in rules would refuse that rule's every approval.
-  .refine((rules) => rules.every((r) => !BUILT_IN_RULE_NAMES.has(r.name)), {
-    message: "this rule name is Northstar's own",
-  });
+  // ADR-0050's and ADR-0051's built-in rules have these names and no set: a saved rule must never
+  // share one, or the database's own check of the built-in rules would refuse its every approval.
+  .refine(
+    (rules) => rules.every((r) => r.name !== PROFILE_RULE_NAME && !BUILT_IN_RULE_NAMES.has(r.name)),
+    {
+      message: "this rule name is Northstar's own",
+    },
+  );
 
 export type InvalidPolicySet = { kind: "InvalidPolicySet"; fields: string[] };
 
@@ -186,7 +218,9 @@ export type PolicyCondition =
   | "free_text_length"
   | "daily_limit"
   // A new account on a third party's site, accepting its terms: Paul taps once per new employer.
-  | "new_account";
+  | "new_account"
+  // ADR-0050: a value the package sends isn't one Paul stored or approved himself.
+  | "profile_only";
 
 export type PolicyOutcome =
   | { auto: true; rule: string }

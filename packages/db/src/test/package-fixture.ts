@@ -73,7 +73,9 @@ export async function packageFixture(
   db: Db,
   candidateId: CandidateId,
   // `reworded`: the tailored version is one Claude reworded (NS-187), as tailor/run.ts stamps it.
-  options: { fit?: number; now?: Date; reworded?: boolean } = {},
+  // `profileRule`: the job is in the queue band, so ADR-0050's built-in "Your profile only" rule can
+  // send the fixture's package. Off by default, so the tests of Paul's own rules see only his.
+  options: { fit?: number; now?: Date; reworded?: boolean; profileRule?: boolean } = {},
 ): Promise<PackageFixture> {
   const now = options.now ?? new Date();
   const [co] = await db.insert(company).values({ candidateId, name: "Example Corp" }).returning();
@@ -160,7 +162,7 @@ export async function packageFixture(
     profileSourceId: sourceId,
     jobFingerprint: "f".repeat(64),
     score: options.fit ?? 92,
-    band: "queue",
+    band: options.profileRule === true ? "queue" : "suggest",
     reason: "ok",
     stretch: false,
     components: {},

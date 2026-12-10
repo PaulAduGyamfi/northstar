@@ -242,7 +242,13 @@ describe("company domain suggestions on the database (NS-404)", () => {
     expect(
       (await readDomainSuggestions(test.db, candidateId)).filter((s) => s.source === "mail"),
     ).toEqual([
-      { companyId, company: "Example Corp", domain: "examplecorp.example", source: "mail" },
+      {
+        companyId,
+        company: "Example Corp",
+        domain: "examplecorp.example",
+        source: "mail",
+        jobTitle: null,
+      },
     ]);
 
     expect(

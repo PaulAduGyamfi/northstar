@@ -505,6 +505,9 @@ are CSS variables in `apps/web/app/globals.css`.
   and "Remove from queue" (`QueueActions`, `app/queue-actions.tsx`) on its own page and its job's
   page. They go only through `POST /applications/keep` and `POST /applications/remove`, and are
   worded by `keepWords` and `removeWords`, never a code. Remove asks once more before it acts.
+  Since slice 3 Applications has a Queue view beside Live and List (`queueRows`): the order is the
+  starter's own (starred, then freshest being prepared), then those waiting for an OK; never an
+  order the server doesn't follow.
 - Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, in the nav's "More") shows each
   detection in words (`interviewRow`): the format, the job's own title and company, the time and
   an interviewer count, never an invite's title, an address or a name. A waiting one reads "Not
@@ -524,6 +527,13 @@ are CSS variables in `apps/web/app/globals.css`.
   Settings → "Company web addresses" (`refreshLink`, NS-369). That page (`/settings/domains`) has
   one card per company, with its saved addresses, Remove, and a box to add one. Each answer is
   worded by `domainWords` (`src/company-domains.ts`).
+  Since NS-404 slice 2 that page first lists the addresses Northstar suggests
+  ("Is this the company's address?", the API's `suggestions`, Unreadable when null), and Activity
+  shows up to `ACTIVITY_SUGGESTIONS` of them after "Your applications" (nothing when unreadable).
+  Each is one line (`suggestionQuestion`, `suggestionSource`) with Yes and No (`SuggestionSection`,
+  never `.primary`), answered only through `POST /settings/domains/answer` and worded by
+  `answerWords`. Nothing is saved before Paul's Yes; never add a domain from the browser another
+  way.
   Since NS-283 slice 6 an open brief has "Summarize it" (`SUMMARIZE_LABEL`, never `.primary`) only
   when the API says `canSummarize`. It posts to `POST /interviews/brief/summary` only on Paul's
   press (`SUMMARY_TIMEOUT_MS`) and shows "In short": each sentence with the brief lines it cites

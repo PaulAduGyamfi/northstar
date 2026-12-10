@@ -2,7 +2,7 @@ import {
   askedAs,
   CANONICAL_QUESTIONS,
   type ContactDetails,
-  type ContactKeyField,
+  contactFieldOf,
   contactValue,
   err,
   FACTUAL_FIELDS,
@@ -19,6 +19,7 @@ import {
   isLookupBox,
   isNegatedQuestion,
   isResumeLabel,
+  knownWording,
   LOOKUP_KEY,
   type MappedField,
   namesCoverLetter,
@@ -108,66 +109,8 @@ export type GenericNeedsHuman = {
   reasons: Partial<Record<GenericNeedsCode, number>>;
 };
 
-// A label as a plain lowercase phrase: NFKC, the required marks and trailing colon dropped,
-// whitespace collapsed. Used only to compare against fixed phrases, never to match questions.
-function plain(label: string): string {
-  return marksOff(label).replace(/^(your|legal|preferred) /, "");
-}
-// A label folded (NFKC, case) with its required marks, stars and colons dropped, before plain()
-// drops a leading "your", "legal" or "preferred".
-function marksOff(label: string): string {
-  return label
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/\(required\)|\(optional\)/g, " ")
-    .replace(/[*:]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-// Contact fields by their whole label, never by a word inside it: "Referrer's email" or "Hiring
-// manager's phone" is not Paul's. A label not listed here is no contact field.
-const CONTACT_LABELS: Record<ContactKeyField, readonly string[]> = {
-  firstName: ["first name", "given name", "forename"],
-  lastName: ["last name", "surname", "family name"],
-  // Paul's first and last name joined (NS-401): Ashby's one "Name" box. "Your name" and "Legal
-  // name" read as "name"; a preferred name is a nickname, so it never takes this (below).
-  fullName: ["name", "full name"],
-  email: [
-    "email",
-    "e-mail",
-    "email address",
-    "e-mail address",
-    "confirm email",
-    "confirm email address",
-  ],
-  phone: [
-    "phone",
-    "phone number",
-    "mobile",
-    "mobile phone",
-    "mobile number",
-    "mobile phone number",
-    "telephone",
-    "telephone number",
-    "cell phone",
-    "cell phone number",
-  ],
-};
-// The name fields: a preferred one is what Paul goes by, which only he can say, never his legal name.
-const NAME_FIELDS: ReadonlySet<string | null> = new Set(["firstName", "lastName", "fullName"]);
-function fieldOfText(text: string): keyof typeof CONTACT_LABELS | null {
-  for (const [field, labels] of Object.entries(CONTACT_LABELS)) {
-    if (labels.includes(text)) return field as keyof typeof CONTACT_LABELS;
-  }
-  return null;
-}
-function contactFieldOf(label: string): keyof typeof CONTACT_LABELS | null {
-  const text = plain(label);
-  // "Preferred name", "Preferred first name": a name Paul goes by (a preferred email is still his).
-  if (marksOff(label).startsWith("preferred ") && NAME_FIELDS.has(fieldOfText(text))) return null;
-  return fieldOfText(text);
-}
+// Which contact detail a label names (`contactFieldOf`) lives in packages/domain (NS-407), so the
+// Gate reads a contact box's label by the same rule.
 
 // Which file an upload asks for (`isResumeLabel`, `isCoverLetterLabel`) lives in packages/domain
 // (NS-390), so the Gate reads a file box's label by the same rule.
@@ -208,25 +151,8 @@ function optionFor(field: GenericField, value: string): number | null {
   return hits.length === 1 ? (hits[0] ?? null) : null;
 }
 
-// Whether every word of the label is the canonical question's own wording (its text or examples),
-// a filler word, the company's whole name or, for a setting, its whole qualifier (NS-277's rule).
-// "Are you authorized to work in a country other than the United States?" or "Will your spouse
-// require visa sponsorship?" matches a factual question but asks something else: never answered.
-export function knownWording(
-  label: string,
-  canonicalId: string,
-  company: string,
-  qualifier = "",
-): boolean {
-  const canonical = CANONICAL_QUESTIONS.find((q) => q.id === canonicalId);
-  if (canonical === undefined) return false;
-  const escaped = qualifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const rest =
-    qualifier === ""
-      ? label
-      : label.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "giu"), " ");
-  return isKnownWording(rest, canonical, company);
-}
+// `knownWording` moved to packages/domain (NS-407), so the Gate holds a label to the same words.
+export { knownWording };
 
 export const isFactualField = (field: string): field is FactualField =>
   (FACTUAL_FIELDS as readonly string[]).includes(field);

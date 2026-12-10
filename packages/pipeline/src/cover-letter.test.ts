@@ -41,6 +41,9 @@ const inputs = (over: Partial<PackageInputs> = {}): PackageInputs => ({
   companyName: "Globex",
   // No files Paul added for other uploads (#794 item 11).
   extraFiles: new Map(),
+  // ADR-0050's inputs: no letter of Paul's own, and no score band yet.
+  coverLetterIsPauls: false,
+  fitBand: null,
   sources: [
     {
       ats: "greenhouse",

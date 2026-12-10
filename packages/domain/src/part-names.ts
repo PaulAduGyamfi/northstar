@@ -72,6 +72,9 @@ export const ROUTES: Record<string, string> = {
   "auto-recruiter-reply": "Saying yes to replies to recruiters for you",
   // Not a model route: the step that moves an application from its email (NS-335).
   "mail-status": "Moving applications from your email",
+  // Not a model route: the built-in rule that sends an application made only from Paul's own
+  // details without asking (NS-407, ADR-0050).
+  "profile-send": "Sending applications made only from your details",
 };
 
 // Own keys only, so "constructor" or "toString" never reach Object's prototype.
