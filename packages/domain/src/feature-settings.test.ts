@@ -57,7 +57,7 @@ describe("feature settings (NS-319)", () => {
     });
     expect(effectiveFeature("queue_daily_cap", "9", "3")).toEqual({ value: 9, source: "you" });
     expect(effectiveFeature("queue_daily_cap", null, undefined)).toEqual({
-      value: 5,
+      value: 25,
       source: "start",
     });
   });
@@ -81,6 +81,6 @@ describe("feature settings (NS-319)", () => {
 
   it("reads a bad environment value as the default, never as on", () => {
     expect(effectiveFeature("job_pipeline", null, "ON")).toEqual({ value: false, source: "start" });
-    expect(effectiveFeature("queue_daily_cap", null, "99")).toEqual({ value: 5, source: "start" });
+    expect(effectiveFeature("queue_daily_cap", null, "99")).toEqual({ value: 25, source: "start" });
   });
 });
