@@ -237,9 +237,16 @@ export function readTitle(title: string): { title: string | null; company: strin
   const dashed = title.split(DASH);
   if (dashed.length === 2 && named(dashed[0] ?? "")) fit(later, dashed[1] ?? "", dashed[0] ?? "");
   const hiring = HIRING.exec(title);
-  // Since NS-410 its company also reads as a name ("Our team seeks a Senior Engineer" is a draft).
-  if (hiring !== null && named(hiring[1] ?? "") && nameLike((hiring[1] ?? "").trim()))
-    fit(later, hiring[2] ?? "", hiring[1] ?? "");
+  // NS-410's phrases ("is looking for", "seeks") also need a company that reads as a name ("Our
+  // team seeks a Senior Engineer" is a draft); "is hiring" keeps NS-363's rules unchanged, so
+  // "The Browser Company is hiring a Senior Engineer" still reads.
+  const newPhrase = (hiring?.[2] ?? "").toLowerCase() !== "is hiring";
+  if (
+    hiring !== null &&
+    named(hiring[1] ?? "") &&
+    (!newPhrase || nameLike((hiring[1] ?? "").trim()))
+  )
+    fit(later, hiring[3] ?? "", hiring[1] ?? "");
   // "Role | Company | Place", three fields only: "Role | Place" is the commoner two-field form, so a
   // second field alone is never taken as the company. The place isn't kept (feeds store none).
   const piped = title.split("|");

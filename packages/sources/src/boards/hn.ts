@@ -191,7 +191,7 @@ function leadForm(field: string): { company: string; title: string } | null {
   const at = splitAt(field, [" at "]);
   if (hiring !== null && at !== null) return null;
   const split = hiring
-    ? { company: (hiring[1] ?? "").trim(), title: (hiring[2] ?? "").trim() }
+    ? { company: (hiring[1] ?? "").trim(), title: (hiring[3] ?? "").trim() }
     : at;
   if (split === null) return null;
   const { company, title } = split;

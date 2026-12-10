@@ -31,8 +31,8 @@ HN first lines (`readHead`):
 Feed titles (`readTitle`):
 - "Role @ Company" joins "Role at Company" in the first group, where exactly one form must fit,
   with the later forms' company rules plus `nameLike` ("Senior Engineer @ Remote" stays a draft).
-- The hiring form also takes "is looking for" and "seeks", and its company must read as a name
-  ("Our team seeks a Senior Engineer" stays a draft).
+- The hiring form also takes "is looking for" and "seeks", whose company must read as a name
+  ("Our team seeks a Senior Engineer" stays a draft). "is hiring" keeps NS-363's rules unchanged.
 
 Anything no pattern reads stays a draft, as before, and still gets NS-374 item 32's model pass.
 

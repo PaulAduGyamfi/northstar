@@ -1941,8 +1941,8 @@ Exists now:
   (`nameLike`: no comma, team, determiner or lowercase word but `&`, `and`, `of`) and isn't a role,
   mode, place or hiring talk, and the title isn't prose (`TITLE_PROSE`), hiring talk or a slash
   list (`leadForm`, `hn.ts`). A feed title also reads "Role @ Company" with the later forms'
-  company rules and `nameLike`, and those hiring phrasings, whose company must read as a name too
-  (`splitAt`, `HIRING`, `text.ts`). No model reads it. The text rules HN and
+  company rules and `nameLike`, and "is looking for" and "seeks", whose company must read as a name
+  too ("is hiring" keeps NS-363's rules; `splitAt`, `HIRING`, `text.ts`). No model reads it. The text rules HN and
   feeds share are in `boards/text.ts`. Behind `source:feed`. Since NS-374 item 32 the worker's board poll reads such
   drafts again before scoring (`completeDrafts`, `packages/sources`, `drafts.ts`; only with a
   Claude key, `draftExtractStep` in `wiring.ts`): up to `DRAFTS_PER_PASS` (5) drafts with a

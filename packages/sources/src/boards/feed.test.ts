@@ -403,3 +403,15 @@ describe("readTitle's NS-410 forms refuse what isn't plain (review)", () => {
     });
   });
 });
+
+describe("readTitle keeps NS-363's 'is hiring' reading (NS-410 review)", () => {
+  it("still reads a company that starts with 'The' or a lowercase word", () => {
+    expect([
+      readTitle("The Browser Company is hiring a Senior Engineer"),
+      readTitle("dbt Labs is hiring a Senior Engineer"),
+    ]).toEqual([
+      { title: "Senior Engineer", company: "The Browser Company" },
+      { title: "Senior Engineer", company: "dbt Labs" },
+    ]);
+  });
+});

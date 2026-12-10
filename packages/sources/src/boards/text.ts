@@ -63,7 +63,8 @@ export const HIRING_TALK = /\b(hiring|who|we|now|currently|looking)\b|:/i;
 
 // "Company is hiring [a|an] Role", and since NS-410 "is looking for" and "seeks". "Acme is hiring"
 // alone names no role. The company comes first, so it is cut at the first such phrase.
-export const HIRING = /^(.+?) (?:is hiring|is looking for|seeks) (?:an? )?(.+)$/i;
+// Groups: 1 the company, 2 the phrase, 3 the role.
+export const HIRING = /^(.+?) (is hiring|is looking for|seeks) (?:an? )?(.+)$/i;
 
 // "Role at Company" or, in a feed's title, "Role @ Company" (NS-410): cut at the last one, so a
 // role holding the word ("Engineer at large") keeps it. Null when the phrase isn't there.
