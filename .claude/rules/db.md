@@ -878,5 +878,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   candidate's own job, its newest fit score (as `listJobs` orders it), `isJobPostingClosed` and its
   one application's id and status. Posting text comes back as stored; the API cleans it.
   `listApplications` and `readApplicationTimeline` give each application's `jobId` for its link.
+  Paul's queue actions (NS-405 slice 2) have no table: `removeFromQueue`
+  (`queue-actions-write.ts`) moves an application not yet sent (`IN_QUEUE`) to `withdrawn` by
+  `user` with reason code `removed_by_you` (one key per application), then closes its open package
+  requests and `this_application` answers through `withdrawApproval` by `user`. `setKept` writes
+  `queue.kept` / `queue.unkept` by `user` under the application's row lock, the newest current
+  (`readKept`, `isKept`); `readPipelineWork` orders starred first. Ids only in their payloads.
   `readApplicationHistories` (NS-208) gives each application's creation time, source, newest fit
   band, posting time and status moves (`application.*` events with a `to`), never names or text.

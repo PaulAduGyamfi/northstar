@@ -9,6 +9,7 @@ import {
   whyLines,
 } from "./jobs";
 import { STATUS_WORDS } from "./pipeline";
+import { inQueue } from "./queue-actions";
 
 // One job's own page (the job queue, slice 1; Paul: "inspect those jobs, like job description, see
 // how much they're paying, see more details"). The API's answer and the plain words it is shown
@@ -53,7 +54,9 @@ export const JobDetailBody = z.object({
     })
     .nullable(),
   url: z.string().nullable(),
-  application: z.object({ id: z.string(), status: z.string() }).nullable(),
+  application: z
+    .object({ id: z.string(), status: z.string(), kept: z.boolean().optional() })
+    .nullable(),
   // As on Jobs (NS-354, NS-374 finding 6). Optional: an API served before them sends neither.
   appliedAtCompany: z.boolean().optional(),
   notQueued: z.enum(["cant_prepare", "too_old"]).nullable().optional(),
@@ -112,6 +115,8 @@ export type JobPageView = {
   link: string | null;
   // Its application's status in words and its page, or null with none.
   application: { words: string; href: string } | null;
+  // "Star it" and "Remove from queue" (NS-405 slice 2), while its application hasn't gone out.
+  queue: { applicationId: string; kept: boolean } | null;
   // The job's id for "Prepare an application", only when it can still get one.
   queueId: string | null;
   // Why Northstar won't prepare it by itself, said beside that button (as on Jobs).
@@ -146,6 +151,10 @@ export function jobPageView(j: JobDetailView): JobPageView {
               : "You have an application for this job.",
             href: `/pipeline/${encodeURIComponent(j.application.id)}`,
           },
+    queue:
+      j.application !== null && inQueue(j.application.status)
+        ? { applicationId: j.application.id, kept: j.application.kept === true }
+        : null,
     queueId: j.application === null && j.state === "ready" ? j.id : null,
     sameCompany: j.state === "ready" ? sameCompanyLine(j) : null,
     notQueued: j.state === "ready" ? notQueuedLine(j) : null,

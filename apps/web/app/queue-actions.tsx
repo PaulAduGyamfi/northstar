@@ -1,0 +1,93 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../src/client-fetch";
+import {
+  KEEP_BUTTON,
+  KEPT_LINE,
+  keepWords,
+  REMOVE_ASK,
+  REMOVE_BUTTON,
+  REMOVE_NO,
+  REMOVE_YES,
+  removeWords,
+  UNKEEP_BUTTON,
+} from "../src/queue-actions";
+
+// "Star it" and "Remove from queue" on an application that hasn't gone out (NS-405 slice 2).
+// Remove asks once more first: it can't be undone. Each answer shows here, then the page
+// reloads to show where the application stands.
+export function QueueActions({ applicationId, kept }: { applicationId: string; kept: boolean }) {
+  const router = useRouter();
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [removed, setRemoved] = useState(false);
+
+  async function post(path: string, body: object, words: (code: unknown) => string) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await apiFetch(path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const reply = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+      const code = res.ok ? (reply?.kept ?? reply?.result) : reply?.error;
+      setMessage(words(code));
+      // Once removed, the words stay up and the buttons go: reloading at once would drop this card
+      // (the page no longer offers it) before Paul reads what it did. Anything else reloads.
+      if (res.ok && code === "removed") setRemoved(true);
+      else router.refresh();
+    } catch (caught) {
+      setMessage(isTimeout(caught) ? TIMED_OUT_MESSAGE : words(null));
+    } finally {
+      setBusy(false);
+      setAsking(false);
+    }
+  }
+
+  return (
+    <div className="queue-actions">
+      {kept ? <p className="muted">{KEPT_LINE}</p> : null}
+      {removed ? null : asking ? (
+        <div className="queue-actions-row">
+          <p className="queue-ask">{REMOVE_ASK}</p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => post("/api/applications/remove", { applicationId }, removeWords)}
+          >
+            {REMOVE_YES}
+          </button>
+          <button type="button" disabled={busy} onClick={() => setAsking(false)}>
+            {REMOVE_NO}
+          </button>
+        </div>
+      ) : (
+        <div className="queue-actions-row">
+          <button
+            type="button"
+            disabled={busy}
+            aria-pressed={kept}
+            onClick={() =>
+              post("/api/applications/keep", { applicationId, kept: !kept }, keepWords)
+            }
+          >
+            {kept ? UNKEEP_BUTTON : KEEP_BUTTON}
+          </button>
+          <button type="button" disabled={busy} onClick={() => setAsking(true)}>
+            {REMOVE_BUTTON}
+          </button>
+        </div>
+      )}
+      {message === null ? null : (
+        <p role="status" className="muted">
+          {message}
+        </p>
+      )}
+    </div>
+  );
+}

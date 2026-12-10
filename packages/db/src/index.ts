@@ -856,6 +856,13 @@ export {
   type SubscribeResult,
   subscribePush,
 } from "./push-write.js";
+export {
+  IN_QUEUE,
+  type QueueActionRefusal,
+  readKept,
+  removeFromQueue,
+  setKept,
+} from "./queue-actions-write.js";
 // Who each waiting Queue request is for (NS-296 slice 2b): job title and company, read-only.
 export { readQueueNames } from "./queue-names-read.js";
 // The queueing rule's reads (NS-280 slice 1).

@@ -342,6 +342,10 @@ const TEMPLATES: Record<string, Template> = {
     return `Re-scored ${what}${v ? ` for preferences version ${v}` : ""}`;
   },
 
+  // Paul's "Keep" on a job in his queue (NS-405): starred ones are prepared first.
+  "queue.kept": () => "You starred a job in your queue, so Northstar works on it first",
+  "queue.unkept": () => "You took the star off a job in your queue",
+
   "application.*": (p, e) => {
     const from = name(p, "from");
     const to = name(p, "to");
@@ -352,6 +356,10 @@ const TEMPLATES: Record<string, Template> = {
     // A fixed reason code (NS-218), never free text from the payload.
     if (to === "withdrawn" && p.reasonCode === "posting_closed") {
       return "Application withdrawn: the job's posting closed";
+    }
+    // Paul's "Remove from queue" (NS-405): he took it out before it went out.
+    if (to === "withdrawn" && p.reasonCode === "removed_by_you") {
+      return "You removed a job from your queue";
     }
     // Paul's "Prepare it again" on a turned-down application (NS-293).
     if (to === "queued" && p.reasonCode === "prepare_again") {

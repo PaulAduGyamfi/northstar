@@ -80,6 +80,21 @@ describe("jobPageView", () => {
   });
 });
 
+describe("queue actions on the job page (NS-405 slice 2)", () => {
+  it("offers them while its application hasn't gone out, with its star", () => {
+    expect(
+      jobPageView(detail({ application: { id: APP, status: "awaiting_approval", kept: true } }))
+        .queue,
+    ).toEqual({ applicationId: APP, kept: true });
+  });
+
+  it("offers none once its application went out", () => {
+    expect(
+      jobPageView(detail({ application: { id: APP, status: "submitted", kept: false } })).queue,
+    ).toBeNull();
+  });
+});
+
 describe("why Northstar won't prepare it by itself", () => {
   it("says Paul already applied to the company, as Jobs does", () => {
     expect(jobPageView(detail({ appliedAtCompany: true })).sameCompany).toBe(APPLIED_AT_COMPANY);

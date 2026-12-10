@@ -42,6 +42,15 @@ export type PipelinePorts = {
   // long each stretch usually takes. Absent or failing: no estimate, everything else as before.
   stepStarts?: (applicationIds: string[]) => Promise<Map<string, Date>>;
   usualMinutes?: () => Promise<Record<StepStretch, { minutes: number; measured: boolean }>>;
+  // Paul's queue actions (NS-405 slice 2): "Remove from queue" (removeFromQueue) and "Keep"
+  // (setKept), and which applications he starred (readKept). Absent: the routes answer 503, and
+  // every application reads as not starred.
+  remove?: (applicationId: string) => Promise<"removed" | "not_found" | "not_in_queue">;
+  keep?: (
+    applicationId: string,
+    kept: boolean,
+  ) => Promise<"changed" | "unchanged" | "not_found" | "not_in_queue">;
+  kept?: (applicationIds: string[]) => Promise<Set<string>>;
 };
 
 const Rate = z.object({
@@ -81,6 +90,8 @@ const Application = z.object({
   updatedAt: z.string(),
   // Where it is right now (NS-318 slice 2b); null when that couldn't be read.
   progress: Progress.nullable(),
+  // Paul starred it to keep it in his queue (NS-405 slice 2); false when that couldn't be read.
+  kept: z.boolean(),
 });
 
 // A calendar day as YYYY-MM-DD that is a real date.
@@ -125,7 +136,7 @@ const Item = z.object({
 });
 
 // Built field by field, so nothing the read adds later leaks out.
-const toApplication = (a: ApplicationRow, progress: ProgressView | null) => ({
+const toApplication = (a: ApplicationRow, progress: ProgressView | null, kept = false) => ({
   applicationId: a.applicationId,
   jobId: a.jobId,
   status: a.status,
@@ -137,6 +148,7 @@ const toApplication = (a: ApplicationRow, progress: ProgressView | null) => ({
   createdAt: a.createdAt.toISOString(),
   updatedAt: a.updatedAt.toISOString(),
   progress,
+  kept,
 });
 
 export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
@@ -158,6 +170,11 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
       return estimate === undefined ? view : { ...view, estimate };
     };
   };
+
+  // Which of these Paul starred (NS-405); a failed read stars none, and the page still answers.
+  const keptOf = async (ids: string[]): Promise<Set<string>> =>
+    (await (ports.kept?.(ids) ?? Promise.resolve(new Set<string>())).catch(() => null)) ??
+    new Set<string>();
 
   const list = endpoint({
     method: "GET",
@@ -181,7 +198,11 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
         return { ok: false, status: 503, error: "unavailable" };
       }
       const progress = await progressFor(rows);
-      return { ok: true, body: { items: rows.map((r) => toApplication(r, progress(r))) } };
+      const kept = await keptOf(rows.map((r) => r.applicationId));
+      return {
+        ok: true,
+        body: { items: rows.map((r) => toApplication(r, progress(r), kept.has(r.applicationId))) },
+      };
     },
   });
 
@@ -212,10 +233,11 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
         () => false,
       );
       const progress = await progressFor([found.application]);
+      const kept = await keptOf([id]);
       return {
         ok: true,
         body: {
-          application: toApplication(found.application, progress(found.application)),
+          application: toApplication(found.application, progress(found.application), kept.has(id)),
           items: found.items.map((i) => ({
             occurredAt: i.occurredAt.toISOString(),
             type: i.type,
@@ -267,5 +289,49 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
     },
   });
 
-  return [list, timeline, metrics, requeue];
+  // "Remove from queue" (NS-405 slice 2): an application that hasn't gone out leaves the queue
+  // for good, and anything of it waiting for Paul's OK is closed. Nothing is sent from here.
+  const remove = endpoint({
+    method: "POST",
+    path: "/applications/remove",
+    auth: "session",
+    input: z.object({ applicationId: z.uuid() }),
+    output: z.object({ result: z.literal("removed") }),
+    handler: async ({ applicationId }) => {
+      if (!ports.remove) return { ok: false, status: 503, error: "unavailable" };
+      let answer: Awaited<ReturnType<NonNullable<PipelinePorts["remove"]>>>;
+      try {
+        answer = await ports.remove(applicationId);
+      } catch {
+        // Never the database's message. The move may have stood: a second click finishes it.
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+      if (answer === "removed") return { ok: true, body: { result: "removed" } };
+      if (answer === "not_found") return { ok: false, status: 404, error: "not_found" };
+      return { ok: false, status: 409, error: "not_in_queue" };
+    },
+  });
+
+  // "Keep" (NS-405 slice 2): a star that puts the application first in Northstar's order.
+  const keep = endpoint({
+    method: "POST",
+    path: "/applications/keep",
+    auth: "session",
+    input: z.object({ applicationId: z.uuid(), kept: z.boolean() }),
+    output: z.object({ kept: z.boolean() }),
+    handler: async ({ applicationId, kept }) => {
+      if (!ports.keep) return { ok: false, status: 503, error: "unavailable" };
+      let answer: Awaited<ReturnType<NonNullable<PipelinePorts["keep"]>>>;
+      try {
+        answer = await ports.keep(applicationId, kept);
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+      if (answer === "not_found") return { ok: false, status: 404, error: "not_found" };
+      if (answer === "not_in_queue") return { ok: false, status: 409, error: "not_in_queue" };
+      return { ok: true, body: { kept } };
+    },
+  });
+
+  return [list, timeline, metrics, requeue, remove, keep];
 }

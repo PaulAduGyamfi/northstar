@@ -38,6 +38,10 @@ let ports: PipelinePorts;
 let calls: unknown[];
 let again: boolean | "throw";
 let requeueAnswer: "queued" | "not_found" | "not_turned_down" | "throw";
+// Paul's queue actions (NS-405 slice 2).
+let removeAnswer: "removed" | "not_found" | "not_in_queue" | "throw";
+let keepAnswer: "changed" | "unchanged" | "not_found" | "not_in_queue" | "throw";
+let keptIds: Set<string> | "throw";
 // Live progress (NS-318 slice 2b): the stored facts and the job pipeline's setting, or a failure.
 let facts: Map<string, ApplicationProgressFacts> | "throw";
 let preparing: boolean | "throw";
@@ -51,6 +55,9 @@ beforeEach(async () => {
   calls = [];
   again = false;
   requeueAnswer = "queued";
+  removeAnswer = "removed";
+  keepAnswer = "changed";
+  keptIds = new Set();
   facts = new Map();
   preparing = true;
   progressCalls = [];
@@ -101,6 +108,20 @@ beforeEach(async () => {
           if (again === "throw") throw new Error("connection refused (secret detail)");
           return again;
         },
+        remove: async (id) => {
+          calls.push(["remove", id]);
+          if (removeAnswer === "throw") throw new Error("connection refused (secret detail)");
+          return removeAnswer;
+        },
+        keep: async (id, kept) => {
+          calls.push(["keep", id, kept]);
+          if (keepAnswer === "throw") throw new Error("connection refused (secret detail)");
+          return keepAnswer;
+        },
+        kept: async () => {
+          if (keptIds === "throw") throw new Error("connection refused (secret detail)");
+          return keptIds;
+        },
         requeue: async (id) => {
           calls.push(["requeue", id]);
           if (requeueAnswer === "throw") throw new Error("connection refused (secret detail)");
@@ -150,6 +171,7 @@ const APP_JSON = {
   createdAt: "2026-11-25T12:00:00.000Z",
   updatedAt: "2026-11-25T12:00:00.000Z",
   progress: { step: "sent", needs: null },
+  kept: false,
 };
 
 describe("who may call them", () => {
@@ -412,6 +434,83 @@ describe("POST /applications/requeue (NS-293)", () => {
     requeueAnswer = "throw";
     const res = await requeue({ applicationId: A1 });
     expect([res.status, res.body.includes("secret")]).toEqual([503, false]);
+  });
+});
+
+const postTo = (path: string, input: unknown, withCookie = true): Promise<Sent> =>
+  send(server, {
+    method: "POST",
+    path,
+    headers: {
+      ...(withCookie ? { cookie } : {}),
+      origin: WEB,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(input),
+  });
+
+describe("POST /applications/remove (NS-405 slice 2)", () => {
+  it("refuses no session with 401 and a bad id with 400, removing nothing", async () => {
+    expect([
+      (await postTo("/applications/remove", { applicationId: A1 }, false)).status,
+      (await postTo("/applications/remove", { applicationId: "1 or 1=1" })).status,
+      calls,
+    ]).toEqual([401, 400, []]);
+  });
+
+  it("removes the application from the queue", async () => {
+    const res = await postTo("/applications/remove", { applicationId: A1 });
+    expect([res.status, JSON.parse(res.body), calls]).toEqual([
+      200,
+      { result: "removed" },
+      [["remove", A1]],
+    ]);
+  });
+
+  it("answers an application that already went out with 409", async () => {
+    removeAnswer = "not_in_queue";
+    const res = await postTo("/applications/remove", { applicationId: A1 });
+    expect([res.status, JSON.parse(res.body)]).toEqual([409, { error: "not_in_queue" }]);
+  });
+
+  it("answers 503 without the database's message when the move fails", async () => {
+    removeAnswer = "throw";
+    const res = await postTo("/applications/remove", { applicationId: A1 });
+    expect([res.status, res.body.includes("secret")]).toEqual([503, false]);
+  });
+});
+
+describe("POST /applications/keep (NS-405 slice 2)", () => {
+  it("refuses no session with 401, starring nothing", async () => {
+    const res = await postTo("/applications/keep", { applicationId: A1, kept: true }, false);
+    expect([res.status, calls]).toEqual([401, []]);
+  });
+
+  it("stars an application and says it is kept", async () => {
+    const res = await postTo("/applications/keep", { applicationId: A1, kept: true });
+    expect([res.status, JSON.parse(res.body), calls]).toEqual([
+      200,
+      { kept: true },
+      [["keep", A1, true]],
+    ]);
+  });
+
+  it("answers an application not in the queue with 409", async () => {
+    keepAnswer = "not_in_queue";
+    const res = await postTo("/applications/keep", { applicationId: A1, kept: false });
+    expect([res.status, JSON.parse(res.body)]).toEqual([409, { error: "not_in_queue" }]);
+  });
+
+  it("marks a starred application on GET /applications", async () => {
+    keptIds = new Set([A1]);
+    const items = JSON.parse((await get("/applications")).body).items;
+    expect(items[0].kept).toBe(true);
+  });
+
+  it("still lists applications, none starred, when the star read fails", async () => {
+    keptIds = "throw";
+    const res = await get("/applications");
+    expect([res.status, JSON.parse(res.body).items[0].kept]).toEqual([200, false]);
   });
 });
 

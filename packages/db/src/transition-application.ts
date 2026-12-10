@@ -65,7 +65,9 @@ export type TransitionReasonCode =
   | "applied_by_hand"
   // NS-374 finding 4: a crashed round resumed with changed inputs and was never filed (the only
   // package_ready → queued).
-  | "inputs_changed";
+  | "inputs_changed"
+  // NS-405: Paul took a job out of his queue before it went out (to withdrawn, by `user`).
+  | "removed_by_you";
 
 export type StaleStatus = {
   kind: "StaleStatus";

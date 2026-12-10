@@ -285,6 +285,32 @@ async function closeRequestsOfWithdrawn(
     );
   const closedApps = movedForClosure.map((e) => e.aggregate);
   if (closedApps.length === 0) return { closed: 0, failed: 0 };
+  const open = (await openPackageRequestIds(db, candidateId, closedApps)).map((id) => ({ id }));
+  let closedCount = 0;
+  let failed = 0;
+  for (const r of open) {
+    try {
+      const w = await withdrawApproval(db, { candidateId, requestId: r.id, by: "system" });
+      if (w.ok) closedCount++;
+      // Closed by someone else in the meantime: nothing left to do.
+      else if (w.error.kind !== "AlreadyClosed") failed++;
+    } catch {
+      failed++;
+    }
+  }
+  return { closed: closedCount, failed };
+}
+
+// The open application_package requests of these applications (`application:<id>` aggregates):
+// each found from the application's own package rounds (its round-opening move keys) or, for a
+// general filler package (NS-316), its own stored row, and neither withdrawn nor closed by a live
+// rejection. Used to close what a withdrawn application can never use (NS-239, NS-405).
+export async function openPackageRequestIds(
+  db: Pick<Db, "select">,
+  candidateId: CandidateId,
+  appAggregates: readonly string[],
+): Promise<string[]> {
+  if (appAggregates.length === 0) return [];
   // Each round-opening move's key names its package: application:<id>:package:<uuid>:package_ready.
   const keys = await db
     .select({ key: domainEvent.idempotencyKey, aggregate: domainEvent.aggregate })
@@ -292,7 +318,7 @@ async function closeRequestsOfWithdrawn(
     .where(
       and(
         eq(domainEvent.candidateId, candidateId),
-        inArray(domainEvent.aggregate, closedApps),
+        inArray(domainEvent.aggregate, appAggregates),
         sql`${domainEvent.idempotencyKey} ~ '^application:[0-9a-f-]{36}:package:[0-9a-f-]{36}:package_ready$'`,
       ),
     );
@@ -311,12 +337,12 @@ async function closeRequestsOfWithdrawn(
         eq(genericApplicationPackage.candidateId, candidateId),
         inArray(
           genericApplicationPackage.applicationId,
-          closedApps.map((aggregate) => aggregate.slice("application:".length)),
+          appAggregates.map((aggregate) => aggregate.slice("application:".length)),
         ),
       ),
     );
   const genericIds = generic.map((g) => g.requestId);
-  if (subjects.length === 0 && genericIds.length === 0) return { closed: 0, failed: 0 };
+  if (subjects.length === 0 && genericIds.length === 0) return [];
   const named = [
     ...(subjects.length > 0 ? [inArray(approvalRequest.subject, subjects)] : []),
     ...(genericIds.length > 0 ? [inArray(approvalRequest.id, genericIds)] : []),
@@ -356,19 +382,7 @@ async function closeRequestsOfWithdrawn(
       ),
     )
     .orderBy(asc(approvalRequest.id));
-  let closedCount = 0;
-  let failed = 0;
-  for (const r of open) {
-    try {
-      const w = await withdrawApproval(db, { candidateId, requestId: r.id, by: "system" });
-      if (w.ok) closedCount++;
-      // Closed by someone else in the meantime: nothing left to do.
-      else if (w.error.kind !== "AlreadyClosed") failed++;
-    } catch {
-      failed++;
-    }
-  }
-  return { closed: closedCount, failed };
+  return open.map((r) => r.id);
 }
 
 // Whether the application's job is closed (its two newest answers both closed). The Apply

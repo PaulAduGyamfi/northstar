@@ -772,7 +772,7 @@ describe("GET /jobs/detail (the job queue, slice 1)", () => {
         fit: { score: 80, band: "queue", reason: "ok", stretch: false },
         why: null,
         url: `https://boards.greenhouse.io/initech/jobs/${JOB}`,
-        application: { id: APP, status: "queued" },
+        application: { id: APP, status: "queued", kept: false },
         appliedAtCompany: false,
         notQueued: null,
       },

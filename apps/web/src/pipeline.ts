@@ -111,6 +111,8 @@ const Application = z.object({
   // Where it is right now (NS-318 slice 2b); null when the API couldn't read it, absent from an
   // API served before it.
   progress: Progress.nullable().optional(),
+  // Paul starred it to keep it in his queue (NS-405 slice 2). Absent from an older API.
+  kept: z.boolean().optional(),
 });
 export type ApplicationView = z.infer<typeof Application>;
 export const ApplicationsBody = z.object({ items: z.array(Application) });

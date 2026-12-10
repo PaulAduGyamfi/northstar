@@ -1,0 +1,172 @@
+import { ApplicationId, CandidateId } from "@northstar/domain";
+import { and, eq } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { listPendingApprovals, requestApproval } from "./approval-write.js";
+import type { Db } from "./db.js";
+import { readPipelineWork } from "./pipeline-state-read.js";
+import { readKept, removeFromQueue, removeKey, setKept } from "./queue-actions-write.js";
+import { application, domainEvent, job } from "./schema.js";
+import { createTestDb, seedApplication } from "./test/pglite.js";
+import { transitionApplication } from "./transition-application.js";
+
+// Paul's queue actions (NS-405 slice 2), on PGlite. Synthetic jobs and ids only.
+
+const SHA = "a".repeat(64);
+const PACKAGE = "4c1e2d3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f";
+
+let db: Db;
+let close: () => Promise<void>;
+let candidateId: CandidateId;
+let applicationId: string;
+let companyId: string;
+
+beforeEach(async () => {
+  ({ db, close } = await createTestDb());
+  const seeded = await seedApplication(db, "queued");
+  candidateId = CandidateId.parse(seeded.candidateId);
+  applicationId = seeded.applicationId;
+  companyId = seeded.companyId;
+});
+afterEach(() => close());
+
+const statusOf = async (id = applicationId) =>
+  (await db.select({ s: application.status }).from(application).where(eq(application.id, id)))[0]
+    ?.s;
+
+const removals = () =>
+  db
+    .select({ actor: domainEvent.actor, payload: domainEvent.payload })
+    .from(domainEvent)
+    .where(
+      and(
+        eq(domainEvent.candidateId, candidateId),
+        eq(domainEvent.idempotencyKey, removeKey(applicationId)),
+      ),
+    );
+
+// The application's package round as preparePackage leaves it: queued → package_ready (the key
+// names the package), filed with the Gate, then awaiting_approval. Returns the request id.
+async function fileRound(): Promise<string> {
+  const move = (from: "queued" | "package_ready", to: "package_ready" | "awaiting_approval") =>
+    transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from,
+      to,
+      actor: "system",
+      reason: "Package round",
+      inputsSummary: "",
+      links: [],
+      idempotencyKey: `application:${applicationId}:package:${PACKAGE}:${to}`,
+    });
+  await move("queued", "package_ready");
+  const filed = await requestApproval(db, {
+    candidateId,
+    kind: "application_package",
+    subject: `application_package:${PACKAGE}`,
+    contentSha256: SHA,
+    facts: null,
+    actor: "system",
+    idempotencyKey: `package:${PACKAGE}`,
+  });
+  if (!filed.ok) throw new Error(filed.error.kind);
+  await move("package_ready", "awaiting_approval");
+  return filed.value.requestId;
+}
+
+// A second queued application, for another job of the same company.
+async function secondApplication(): Promise<string> {
+  const [j] = await db
+    .insert(job)
+    .values({
+      candidateId,
+      companyId,
+      title: "Data Engineer",
+      url: "https://jobs.example.com/data-engineer",
+    })
+    .returning();
+  const [a] = await db
+    .insert(application)
+    .values({ candidateId, jobId: j?.id as string, status: "queued" })
+    .returning();
+  return a?.id as string;
+}
+
+describe("removeFromQueue", () => {
+  it("moves a queued application to withdrawn as Paul's removal", async () => {
+    const r = await removeFromQueue(db, candidateId, applicationId);
+    const [event] = await removals();
+    expect([r.ok, await statusOf(), event?.actor, event?.payload.reasonCode]).toEqual([
+      true,
+      "withdrawn",
+      "user",
+      "removed_by_you",
+    ]);
+  });
+
+  it("stores one removal when Paul clicks twice", async () => {
+    await removeFromQueue(db, candidateId, applicationId);
+    const second = await removeFromQueue(db, candidateId, applicationId);
+    expect([second.ok && second.value.replayed, (await removals()).length]).toEqual([true, 1]);
+  });
+
+  it("closes the package waiting for Paul's OK, so it can never be approved and sent", async () => {
+    const requestId = await fileRound();
+    const r = await removeFromQueue(db, candidateId, applicationId);
+    const pending = (await listPendingApprovals(db, candidateId)).map((p) => p.requestId);
+    expect([r.ok && r.value.requestsClosed, pending.includes(requestId)]).toEqual([1, false]);
+  });
+
+  it("refuses an application that already went out", async () => {
+    await db
+      .update(application)
+      .set({ status: "submitted" })
+      .where(eq(application.id, applicationId));
+    const r = await removeFromQueue(db, candidateId, applicationId);
+    expect([r.ok ? null : r.error.kind, await statusOf()]).toEqual(["NotInQueue", "submitted"]);
+  });
+
+  it("refuses another candidate's application", async () => {
+    const other = await seedApplication(db, "queued");
+    const r = await removeFromQueue(db, candidateId, other.applicationId);
+    expect([r.ok ? null : r.error.kind, await statusOf(other.applicationId)]).toEqual([
+      "NotFound",
+      "queued",
+    ]);
+  });
+});
+
+describe("setKept", () => {
+  it("stars a queued application, and the same star again stores nothing", async () => {
+    const first = await setKept(db, candidateId, applicationId, true);
+    const again = await setKept(db, candidateId, applicationId, true);
+    expect([
+      first.ok && first.value.changed,
+      again.ok && again.value.changed,
+      [...(await readKept(db, candidateId, [applicationId]))],
+    ]).toEqual([true, false, [applicationId]]);
+  });
+
+  it("takes a star off", async () => {
+    await setKept(db, candidateId, applicationId, true);
+    await setKept(db, candidateId, applicationId, false);
+    expect((await readKept(db, candidateId, [applicationId])).size).toBe(0);
+  });
+
+  it("refuses to star an application that already went out", async () => {
+    await db
+      .update(application)
+      .set({ status: "submitted" })
+      .where(eq(application.id, applicationId));
+    const r = await setKept(db, candidateId, applicationId, true);
+    expect(r.ok ? null : r.error.kind).toBe("NotInQueue");
+  });
+
+  it("puts a starred application first in the starter's order", async () => {
+    // The newer application comes first unstarred; starring the older one moves it ahead.
+    await secondApplication();
+    await setKept(db, candidateId, applicationId, true);
+    const work = await readPipelineWork(db, candidateId);
+    expect(work.toPrepare[0]?.applicationId).toBe(applicationId);
+  });
+});
