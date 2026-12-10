@@ -62,14 +62,25 @@ export const KNOWN_WORDING_FIELDS: ReadonlySet<FactualField> = new Set([
 const ELIGIBILITY_KEYS: Readonly<Record<string, readonly RegExp[]>> = {
   age_18_or_older: [/\b18\b/],
   proof_of_age: [/\bage\b/, /\bproof\b/],
-  recent_government_employment: [/\bgovernment\b/],
+  // Employed by one, in the last 5 years: "worked with" an agency is another question, and so is
+  // another span or none at all (Paul, 2026-12-10).
+  recent_government_employment: [
+    /\bgovernment\b/,
+    /\b(employed|employee|for)\b/,
+    /\b(5|five)\b/,
+    /\byears\b/,
+  ],
   prominent_public_position: [
-    /\b(public|politically|government)\b/,
+    /\b(prominent|politically)\b/,
     /\b(family|relatives?|associates?)\b/,
+    /\b(5|five)\b/,
+    /\byears\b/,
   ],
   government_contract: [/\bgovernment\b/, /\bcontracts?\b/],
-  outside_work: [/\b(paid|unpaid)\b/],
-  restrictive_covenant: [/\b(non-compete|noncompete|covenants?)\b/],
+  // Work kept once hired: without "hired" or "employed" it may mean until then.
+  outside_work: [/\b(paid|unpaid)\b/, /\b(hired|employed)\b/],
+  // A restrictive covenant or a non-compete, never a bare "covenant".
+  restrictive_covenant: [/\b(non-compete|noncompete|restrictive)\b/],
 };
 // The "A or B" questions (NS-397 review): a stored "No" to "a non-compete or other covenant" is
 // true of either part alone, but a "Yes" may be true of only one. So these answer a "Yes" only to
@@ -80,7 +91,12 @@ export const YES_EXACT_FIELDS: ReadonlySet<FactualField> = new Set([
   "restrictive_covenant",
 ]);
 const ABOUT_THE_EMPLOYER = /\b(us|our|ours|we|this)\b/;
-const FOR_ALL_OF = /\bfor the (last|past)\b/;
+// "For the last 5 years" or "for 5 years": all of a span, or a duration, never "in the last".
+const FOR_ALL_OF = /\bfor (the )?((last|past) )?(\d+|five)\b|\bfor the (last|past)\b/;
+// "Worked with" or "on" an agency is not working for one.
+const WORKED_WITH = /\bworked (with|on)\b/;
+// A comparison sign flips or changes the question ("Are you <18 years of age?").
+const COMPARISON = /[<>=≤≥≠]/;
 
 // Whether a form's question may take this eligibility field's answer: every key word present,
 // nothing pointing at the employer, no "for the last". Any other field passes.
@@ -88,7 +104,13 @@ export function fitsEligibility(field: FactualField, question: string): boolean 
   const keys = ELIGIBILITY_KEYS[field];
   if (keys === undefined) return true;
   const text = question.normalize("NFKC").toLowerCase();
-  if (ABOUT_THE_EMPLOYER.test(text) || FOR_ALL_OF.test(text)) return false;
+  if (
+    ABOUT_THE_EMPLOYER.test(text) ||
+    FOR_ALL_OF.test(text) ||
+    WORKED_WITH.test(text) ||
+    COMPARISON.test(text)
+  )
+    return false;
   return keys.every((key) => key.test(text));
 }
 

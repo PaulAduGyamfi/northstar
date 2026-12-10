@@ -309,6 +309,12 @@ describe("the eligibility questions in other words (NS-397)", () => {
       "Are you subject to a non-solicitation agreement?",
       "Do you intend to keep any outside employment?",
       "If hired, can you provide proof?",
+      // The final security pass's.
+      "Are you <18 years of age?",
+      "Have you worked with a government agency in the last 5 years?",
+      "Have you worked for a government agency for 5 years?",
+      "Have you, a family member or a close associate held a prominent public position?",
+      "Have you or a family member held a public position in the last 5 years?",
     ];
     expect(others.map((q) => [q, fieldOf(q)])).toEqual(others.map((q) => [q, "not_factual"]));
   });
