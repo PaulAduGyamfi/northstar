@@ -2224,6 +2224,17 @@ Exists now:
   with the same undo; one Paul opened or a notification named goes on the one-by-one card. A
   drafted answer is banked and later counts as reuse, so "Approve" waits until Paul has shown every
   answer on the card (`digestActions`).
+  Since NS-419 (#1002) each card says why it needs Paul: `GET /approvals` gives each item `needs`
+  (reason codes, riskiest first, from `approvalNeeds`, `apps/api/src/approval-needs.ts`: the
+  queue's own flags plus the request's stored facts through `readRequestFacts`, `packages/db`,
+  read-only; a failed facts read only leaves them coarser) and `newAnswers`. To approve words them
+  (`needLine`, `apps/web/src/approval-needs.ts`), shows a risk badge in words (`riskOf`, a fixed
+  table), groups the rows by main reason (`groupRows`) and offers "Approve all in this group" for
+  only what a batch may take (`groupBatch`: `batchItems`, never a career site's application); the
+  rest read "Approve on its own card". The group button and "Decide several at once" send
+  `batch: true` to `POST /approvals/decide`, so every approve-alone check runs even for one card
+  (before, a single id skipped them); group approve takes low-risk cards only, and a package whose
+  facts couldn't be read reads `facts_unknown` (medium). No Gate rule changed.
   Since slice 2 routine requests are never pushed one by one: the worker's approval step
   (`pushApprovals`, `notify-approvals.ts`) asks `routineRequests` which waiting requests are
   routine (a failed read pushes them one by one, as before) and pushes them together once a UTC day
