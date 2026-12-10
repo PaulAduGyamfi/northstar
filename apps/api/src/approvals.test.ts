@@ -265,10 +265,12 @@ describe("GET /approvals", () => {
   it("names an any-career-site application's site and account step on its card (NS-336)", async () => {
     const long = `careers.globex.com.${"a".repeat(220)}.example`;
     ports.sites = async (ids) =>
-      ids.includes(R1) ? [{ requestId: R1, host: long, account: "create" as const }] : [];
+      ids.includes(R1)
+        ? [{ requestId: R1, host: long, account: "create" as const, oracle: null }]
+        : [];
     const item = JSON.parse((await get("/approvals")).body).items[0];
     // Whole, never cut: the end of a host says who owns the site.
-    expect(item.site).toEqual({ host: long, account: "create" });
+    expect(item.site).toEqual({ host: long, account: "create", oracle: null });
   });
 
   it("fails the queue rather than show an any-career-site card without its site", async () => {
@@ -886,7 +888,9 @@ describe("any-career-site packages in the queue (NS-336)", () => {
 
   it("approves an any-career-site application only on its own, never in a batch", async () => {
     ports.sites = async (ids) =>
-      ids.includes(R2) ? [{ requestId: R2, host: "careers.example.com", account: null }] : [];
+      ids.includes(R2)
+        ? [{ requestId: R2, host: "careers.example.com", account: null, oracle: null }]
+        : [];
     const batch = await post("/approvals/decide", { requestIds: [R1, R2], decision: "approve" });
     const outcomes = (
       JSON.parse(batch.body) as { outcomes: { requestId: string; outcome: string }[] }
@@ -909,7 +913,7 @@ describe("any-career-site packages in the queue (NS-336)", () => {
   });
 
   it("never approves one whose site can't be shown, even on its own", async () => {
-    ports.sites = async () => [{ requestId: R1, host: null, account: null }];
+    ports.sites = async () => [{ requestId: R1, host: null, account: null, oracle: null }];
     const res = await post("/approvals/decide", { requestIds: [R1], decision: "approve" });
     expect([JSON.parse(res.body).outcomes, calls]).toEqual([
       [{ requestId: R1, outcome: "missing_package" }],
@@ -1150,7 +1154,9 @@ describe("POST /approvals/approve", () => {
   });
 
   it("sends an application for a site's own form to To approve, which names the site, deciding nothing", async () => {
-    ports.sites = async () => [{ requestId: R1, host: "careers.example.com", account: null }];
+    ports.sites = async () => [
+      { requestId: R1, host: "careers.example.com", account: null, oracle: null },
+    ];
     const res = await post("/approvals/approve", { requestId: R1 });
     expect([res.status, JSON.parse(res.body).error, decides().length]).toEqual([
       409,

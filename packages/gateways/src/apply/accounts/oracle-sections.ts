@@ -18,6 +18,9 @@ import type { Challenge, SiteStep } from "./run.js";
 
 // The most sections a run walks: the recording shows four; more is a form it doesn't know.
 export const MAX_ORACLE_SECTIONS = 8;
+// How many times one section is planned and filled: once, then again after a choice (the country)
+// changed which boxes it shows (the recording), at most this many times in all.
+export const MAX_SECTION_PASSES = 3;
 
 // The page's side (`createOracleSite`'s section methods).
 export type OracleSectionSite = {
@@ -43,6 +46,8 @@ export type OracleSectionsOutcome =
   | { kind: "unmapped_required"; missing: string[] }
   // What the site already holds that Paul never approved: optional answers it kept (by locator)
   // and tile blocks of saved items from an earlier application. Paul checks them on the site.
+  // Since slice 4c Paul's own saved tiles pass untouched (his "yes to everything" on 3d's open
+  // question, 2026-12-10), so `savedItems` is always 0 here; kept for the outcome's shape.
   | { kind: "unapproved_on_site"; prefilled: string[]; savedItems: number }
   | { kind: "challenge"; challenge: Challenge }
   // A page the recording doesn't show, a value that didn't take, or more sections than it knows.
@@ -61,21 +66,35 @@ export async function fillOracleSections(
   let uses: ReadonlyMap<number, number> = new Map();
   for (let n = 1; n <= MAX_ORACLE_SECTIONS; n++) {
     if (!timeLeft()) return { kind: "out_of_time" };
-    const read = await guarded("section", () => site.section());
+    // Paul's own tiles saved on the site from an earlier application (Education and the like)
+    // pass Next as they are: Northstar never edits, adds or deletes one (slice 4c, his yes on 3d's
+    // open question). A required tile block with none, as for a first-time applicant, is refused by
+    // the site itself, which keeps the section: the walk then stops as unknown.
+    const before = uses;
+    let read = await guarded("section", () => site.section());
     if (!read.ok) return failed(read);
-    if (read.value.savedItems > 0) {
-      return { kind: "unapproved_on_site", prefilled: [], savedItems: read.value.savedItems };
-    }
-    const plan = planOracleSection(read.value.fields, approved, keyForQuestion, uses);
-    if (plan.kind === "stop") {
-      return plan.missing.length > 0
-        ? { kind: "unmapped_required", missing: plan.missing }
-        : { kind: "unapproved_on_site", prefilled: plan.prefilled, savedItems: 0 };
+    let plan = planOracleSection(read.value.fields, approved, keyForQuestion, before);
+    for (let pass = 1; ; pass++) {
+      if (plan.kind === "stop") {
+        return plan.missing.length > 0
+          ? { kind: "unmapped_required", missing: plan.missing }
+          : { kind: "unapproved_on_site", prefilled: plan.prefilled, savedItems: 0 };
+      }
+      if (!timeLeft()) return { kind: "out_of_time" };
+      const actions = plan.actions;
+      const filled = await guarded("fill", () => site.fill(actions));
+      if (!filled.ok) return failed(filled);
+      // A choice (the country) can change which boxes the section shows: read it again, and plan
+      // it again from the same uses while its fields changed, never past MAX_SECTION_PASSES.
+      if (!timeLeft()) return { kind: "out_of_time" };
+      const again = await guarded("section", () => site.section());
+      if (!again.ok) return failed(again);
+      if (sameFields(again.value.fields, read.value.fields)) break;
+      if (pass >= MAX_SECTION_PASSES) return { kind: "unknown" };
+      read = again;
+      plan = planOracleSection(read.value.fields, approved, keyForQuestion, before);
     }
     uses = plan.uses;
-    if (!timeLeft()) return { kind: "out_of_time" };
-    const filled = await guarded("fill", () => site.fill(plan.actions));
-    if (!filled.ok) return failed(filled);
     // The last section's plan goes back with it: Submit checks every value again before its press.
     if (read.value.last) return { kind: "ready_to_submit", sections: n, actions: plan.actions };
     if (!timeLeft()) return { kind: "out_of_time" };
@@ -83,6 +102,14 @@ export async function fillOracleSections(
     if (!moved.ok) return failed(moved);
   }
   return { kind: "unknown" };
+}
+
+// Whether a section shows the same fields, by block and locator, in the same order.
+function sameFields(a: readonly OracleField[], b: readonly OracleField[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((f, i) => f.block === b[i]?.block && f.locator === b[i]?.locator)
+  );
 }
 
 function failed(step: Exclude<SiteStep<unknown>, { ok: true }>): OracleSectionsOutcome {

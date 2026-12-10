@@ -2730,8 +2730,8 @@ Exists now:
     is never cut. A required field nothing fills stops the run before Submit
     (`unmapped_required`, locators only), the draft left on the site. So does anything the site
     already holds that Paul never approved (`unapproved_on_site`): an optional answer it kept
-    (the reader's `filled`) and tile blocks of items saved from an earlier application
-    (`savedItems`). `fillOracleSections` walks at
+    (the reader's `filled`); since slice 4c tile blocks of items Paul saved from an earlier
+    application (`savedItems`) pass untouched. `fillOracleSections` walks at
     most 8 sections over `createOracleSite`'s `section`, `fill` and `next`: each value typed or
     picked by its shown label is read back, the section is read again right before Next (pressed
     with Enter), and a Next that leaves the same section is unknown. Submit is never pressed there:
@@ -2750,8 +2750,7 @@ Exists now:
     which makes the tenant (`oracleTenantOf` of the apply URL) and the signature (his stored name)
     itself, re-checks every setting with `oracleSettingAllowed` ("worked here before" for the job's
     own company only) and refuses an Oracle site's package without the part. No policy approves
-    it, and until slice 4c chooses in its address boxes (with `ORACLE_FORMS_READY`)
-    `missingPackages` keeps it unapprovable. `submitGeneric` refuses one, or any package whose apply URL
+    it; Paul approves it on its own card. `submitGeneric` refuses one, or any package whose apply URL
     `oracleTenantOf` reads, right after the Gate (`OracleNotBuilt`, a letter the worker names)
     while its steps aren't bound.
     Since slice 3d-1 the Apply Gateway drives one when the optional `oracleSteps` port is bound
@@ -2770,9 +2769,8 @@ Exists now:
     `no_confirmation` (no confirmation is recognized yet). No step starts once the run's budget
     (`GENERIC_RUN_BUDGET_MS` from the claim) is spent; a challenge shown after Submit still counts
     as pressed; the site's breaker hears a served page as working and its own timeout as a
-    failure; and each stop keeps what the browser saw (NS-358). "Preferred Full Name" takes
-    nothing (slice 4a's review: the package never holds Paul's full name), so a form requiring it
-    stops before Submit, and an Oracle site's apply URL with no `oracle` part is refused too.
+    failure; and each stop keeps what the browser saw (NS-358). An Oracle site's apply URL with no
+    `oracle` part is refused too.
     Since slice 3d-2 the worker binds the port (`oracleStepsPorts`, `wiring.ts`), only while the
     stored Google reads are set up, through `dbOracleSteps` (`packages/gateways`,
     `accounts/oracle-ports.ts`): the tenant registered under the package's email
@@ -2800,10 +2798,21 @@ Exists now:
     street address"), never its value. The worker binds `oracleQuestionRule` (`packages/pipeline`:
     `keyForOracleQuestion` over Paul's settings and the job's company, read when the run starts)
     as `oracleStepsPorts`' `keyForQuestion`. To approve also says the run ends with a check of the
-    site, since no Oracle confirmation is recorded yet. Until slice 4c chooses in Oracle's address
-    comboboxes (country, ZIP, city, state, county), the daily queue leaves Oracle jobs out
-    (`ORACLE_FORMS_READY = false` in `queueMayOpen`) and `missingPackages` keeps their packages
-    unapprovable; Paul can still prepare one himself.
+    site, since no Oracle confirmation is recorded yet.
+    Since slice 4c the run fills the whole recorded form, and the hold is lifted: the daily queue
+    takes Oracle jobs and `missingPackages` treats their packages like any other generic one.
+    `planOracleSection` gives the address comboboxes (country, ZIP, city, state, county) a
+    `choose` action from the approved address parts, which `createOracleSite` types and then
+    picks the one row whose whole words equal the value (`oracleChooseRow`, polled while the
+    site's own list loads; never a box that already shows it), read back with `oracleComboOf`.
+    Address Line 1 and 2 are typed. The phone's country code row comes from the phone's leading
+    `+`, else a fixed table (`phoneCodeRow`; the United States is `+1`), and the phone is read
+    back by its digits (`shownHolds`: digits equal in order, only `[0-9 +().-]` shown).
+    "Preferred Full Name" takes the part's signature by its whole label only, empty when there is
+    none. A section is read again after a fill and re-planned while its fields change (the country
+    shows the state box), at most `MAX_SECTION_PASSES` (3). Items Paul saved on the site from an
+    earlier application pass untouched (his "yes" of 2026-12-10), while an optional answer the site
+    kept that he never approved still stops the run.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own

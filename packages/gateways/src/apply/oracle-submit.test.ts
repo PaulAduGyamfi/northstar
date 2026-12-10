@@ -227,12 +227,12 @@ describe("submitApplication with an Oracle package (NS-391 slice 3d)", () => {
     expect([reason(result), log.some((l) => l.startsWith("fill"))]).toEqual(["account", false]);
   });
 
-  it("stops before Submit on items the site kept from an earlier application", async () => {
+  it("passes Paul's items the site kept from an earlier application and presses Submit (slice 4c)", async () => {
     const { world, ports, log } = oracleWorld({
       sections: [{ last: true, fields: SIGNATURE, savedItems: 2 }],
     });
     const result = await submit(ports, world);
-    expect([reason(result), log.includes("submit")]).toEqual(["form_changed", false]);
+    expect([reason(result), log.includes("submit")]).toEqual(["no_confirmation", true]);
   });
 
   it("hands a challenge on Submit's own check to Paul as that challenge", async () => {

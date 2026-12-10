@@ -113,7 +113,16 @@ export async function genericPackageSites(
   db: Db,
   candidateId: CandidateId,
   requestIds: readonly string[],
-): Promise<{ requestId: string; host: string | null; account: "create" | "sign_in" | null }[]> {
+): Promise<
+  {
+    requestId: string;
+    host: string | null;
+    account: "create" | "sign_in" | null;
+    // An Oracle site's e-signature (NS-391 slice 4c): the card shows it without a click, since
+    // approving lets Northstar sign the company's statement with Paul's name.
+    oracle: { signature: string | null } | null;
+  }[]
+> {
   const ids = requestIds.filter((id) => UUID.test(id));
   if (ids.length === 0) return [];
   const rows = await db
@@ -133,7 +142,11 @@ export async function genericPackageSites(
     const host = parsed.ok ? genericHost(parsed.value.applyUrl) : null;
     const shown = host !== null && SHOWN_HOST.test(host) ? host : null;
     const account = parsed.ok ? (parsed.value.account?.mode ?? null) : null;
-    return { requestId: row.id, host: shown, account };
+    const oracle =
+      parsed.ok && parsed.value.oracle !== undefined
+        ? { signature: parsed.value.oracle.signature }
+        : null;
+    return { requestId: row.id, host: shown, account, oracle };
   });
 }
 

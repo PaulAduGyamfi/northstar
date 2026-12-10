@@ -64,6 +64,9 @@ const Item = z.object({
         .regex(/^[a-z0-9.-]{1,253}$/)
         .nullable(),
       account: z.enum(["create", "sign_in"]).nullable(),
+      // An Oracle site's e-signature (NS-391 slice 4c), shown on the card. Optional, so a page
+      // served before it still reads.
+      oracle: z.object({ signature: z.string().nullable() }).nullable().optional(),
     })
     .nullable()
     .optional(),

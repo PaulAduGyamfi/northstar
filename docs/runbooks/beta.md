@@ -310,8 +310,9 @@ to tick and where to look when something stops.
   knows and never presses a button. When you're done, choose **I applied**.
 - **Workday:** not ready yet. Its sign-up pages haven't been recorded, so Northstar doesn't
   prepare these, and preparing one yourself stops before anything opens.
-- **Oracle:** not ready yet. **Show the answers** on its card in To approve says Northstar can't
-  send forms on this kind of site yet, so turn it down and apply yourself.
+- **Oracle:** Northstar signs in with the code the site emails you, fills every section after
+  your OK and presses Submit once. It can't yet tell whether the site took it, so after sending it
+  shows under **Finish it yourself** for you to check it went through. See "Oracle sites" below.
 - **Lever, SmartRecruiters and Workable:** Northstar can't prepare these yet and leaves them out.
 
 **What to tick in To approve.** Open **Show the resume** and **Show the answers** before you approve.
@@ -339,15 +340,19 @@ in Settings.
 - **Another file**, such as a transcript. The page has **Files this job asks for**. Add each as a
   PDF while the application is still being prepared. The card in To approve says which files go.
 
-**After the Oracle step lands** (skip this until an Oracle card can be approved):
+**Oracle sites:**
 
-- Oracle's form needs **Your postal address** (see "Fill these in first").
+- Oracle's form needs **Your postal address** (see "Fill these in first"). Northstar picks your
+  country, ZIP code, city, state and county from the site's own lists, and your phone's country
+  code from your phone number or your country. Write your country as the site lists it, such as
+  "United States".
 - The site signs you in with a code it emails you. Northstar reads that email itself, so connect
   **Gmail and Calendar** and add the company under **Company web addresses**.
-- **Show the answers** on its card says "Approving lets Northstar sign it as: …" with your name. Approve only if that is
-  right.
-- If the site already holds details from an earlier application, Northstar leaves them as they
-  are and stops for you before Submit.
+- Its card in To approve says "Approving lets Northstar sign it as: …" with your name, without a
+  click. Approve only if that is right. The same name goes in the site's preferred name box.
+- If you saved details on the site from an earlier application (your education, say), Northstar
+  leaves them as they are and sends them with this one. An answer the site kept that you never
+  approved still makes it stop for you before Submit.
 - After Submit it shows under **Finish it yourself** for you to check it went through, until a
   real confirmation page is recorded.
 
