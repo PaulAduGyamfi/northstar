@@ -31,6 +31,10 @@ export type QueueResult = {
   // Held back for an application not yet closed at the same company, or a fresher job there this
   // pass (NS-354): never tailored or sent to a model. Jobs shows them; Paul can still pick one.
   sameCompany: number;
+  // Queue-band jobs no application package can be built for (NS-380, `preparableKind`): a job
+  // site with no package step, such as Lever or Workday. Left out so they don't use the day's
+  // cap and then stop for good; Jobs still lists them, and Paul can prepare one himself.
+  cantPrepare: number;
 };
 
 const UNIQUE_VIOLATION = "23505";
@@ -44,14 +48,20 @@ export { queueKey };
 export async function queueReadyJobs(
   db: Db,
   candidateId: CandidateId,
-  options: { dailyCap: number },
+  // `mayOpen`: the caller's `termsFor` check (packages/sources), so a job whose only page is on a
+  // prohibited site is never queued (NS-380).
+  options: { dailyCap: number; mayOpen?: (url: string) => boolean },
 ): Promise<QueueResult> {
   if (!Number.isInteger(options.dailyCap) || options.dailyCap < 1) {
     throw new RangeError("dailyCap must be a whole number of at least 1");
   }
   // Clamped to APPLY-007's 25: a larger cap is quietly lowered, never refused.
   const cap = Math.min(options.dailyCap, MAX_QUEUE_DAILY_CAP);
-  const pass = await readQueuePass(db, candidateId);
+  const pass = await readQueuePass(
+    db,
+    candidateId,
+    options.mayOpen ? { mayOpen: options.mayOpen } : {},
+  );
   const candidates = pass.jobIds;
   const result: QueueResult = {
     queued: 0,
@@ -60,6 +70,7 @@ export async function queueReadyJobs(
     missing: 0,
     taken: 0,
     sameCompany: pass.sameCompany,
+    cantPrepare: pass.cantPrepare,
   };
   let room = Math.max(0, cap - (await countQueuedToday(db, candidateId)));
   for (const jobId of candidates) {

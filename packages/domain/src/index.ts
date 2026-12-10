@@ -37,6 +37,8 @@ export * from "./package-account.js";
 export * from "./part-names.js";
 export * from "./pipeline-metrics.js";
 export * from "./prep-plan.js";
+// Whether a job's sources can become an application package (NS-380).
+export * from "./preparable.js";
 export * from "./push-endpoint.js";
 export * from "./push-payload.js";
 // The question canon and its matcher (NS-249, moved from packages/profile): plain code the Gate

@@ -5,7 +5,7 @@ import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../src/client-fetch";
 import { countdown, GrantBody, grantMessage, prefillCode, secondsLeft } from "../src/handoffs";
 import { REACH_FAILED } from "../src/plain-words";
 
-// "Pre-fill" on a "Needs your hands" card (NS-192 slice 4, ADR-0030): asks the API for a one-time
+// "Pre-fill" on a "Finish it yourself" card (NS-192 slice 4, ADR-0030): asks the API for a one-time
 // grant and shows it as a code for Paul to paste into the extension on the application's tab, with
 // a Copy button and a countdown. The code lives in this component's state only (never storage, a
 // cookie or the URL) and is cleared when the grant expires.

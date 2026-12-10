@@ -24,7 +24,7 @@ describe("stepLabel", () => {
       "Tailoring your resume",
       "Filling in the form",
       "Waiting for your OK",
-      "Needs your hands",
+      "Finish it yourself",
     ]);
   });
 
@@ -188,7 +188,7 @@ describe("journeySteps", () => {
 
   it("puts a job-site check where sending happens", () => {
     expect(journeySteps(at("your_hands"))?.[5]).toEqual({
-      label: "Needs your hands",
+      label: "Finish it yourself",
       state: "now",
     });
   });

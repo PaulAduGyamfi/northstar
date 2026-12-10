@@ -33,7 +33,7 @@ export const dynamic = "force-dynamic";
 
 // Activity (NS-156 as Today; NS-366, issue 746, in Paul's order): "New jobs found for you", then
 // Sent · In queue · Needs you with one row per application. Below them, what still needs a place
-// on the home page: the next thing to do, setup, "Needs your hands", the event feed, this week's
+// on the home page: the next thing to do (first, #574), setup, "Finish it yourself", the event feed, this week's
 // interviews and notifications. The guard is todayView (src/session.ts): signed out redirects, an
 // unreachable API shows CantReach, and only Paul gets the page.
 export default async function ActivityPage() {
@@ -123,7 +123,24 @@ export default async function ActivityPage() {
     <AppShell current="/" health={dotStatus(health)}>
       <h1 className="visually-hidden">Activity</h1>
 
-      <section className="flex flex-col gap-3" aria-labelledby="new-jobs">
+      {/* The one next thing to do, when it isn't just finding jobs (NS-328), first so Paul sees
+          it before anything else (#574 item 3). */}
+      {main.href !== "/jobs" ? (
+        <section className="flex flex-col gap-3" aria-labelledby="up-next">
+          <SectionHeader id="up-next">Up next</SectionHeader>
+          <Link href={main.href} className="primary w-full">
+            {main.label}
+          </Link>
+          {mainNote(main, firstWaiting) ? (
+            <p className="muted">{mainNote(main, firstWaiting)}</p>
+          ) : null}
+        </section>
+      ) : null}
+
+      <section
+        className={`flex flex-col gap-3${main.href !== "/jobs" ? " mt-8" : ""}`}
+        aria-labelledby="new-jobs"
+      >
         <div className="flex items-center justify-between gap-3">
           <SectionHeader id="new-jobs">New jobs found for you</SectionHeader>
           <Link
@@ -159,24 +176,11 @@ export default async function ActivityPage() {
       </section>
 
       <section className="mt-8 flex flex-col gap-3" aria-labelledby="your-applications">
-        <h2 id="your-applications" className="visually-hidden">
-          Your applications
-        </h2>
+        {/* Visible, so "Needs you 2" reads as applications, apart from To approve's count (#574
+            item 2). */}
+        <SectionHeader id="your-applications">Your applications</SectionHeader>
         <ActivityFeed initial={applications.kind === "ok" ? applications.body.items : null} />
       </section>
-
-      {/* The one next thing to do, when it isn't just finding jobs (NS-328). */}
-      {main.href !== "/jobs" ? (
-        <section className="mt-8" aria-labelledby="up-next">
-          <SectionHeader id="up-next">Up next</SectionHeader>
-          <Link href={main.href} className="primary w-full">
-            {main.label}
-          </Link>
-          {mainNote(main, firstWaiting) ? (
-            <p className="muted">{mainNote(main, firstWaiting)}</p>
-          ) : null}
-        </section>
-      ) : null}
 
       {setup.kind === "unreadable" ? (
         <div className="card mt-8">
@@ -222,9 +226,9 @@ export default async function ActivityPage() {
       {/* A list that can't be read is said out loud, never left out (fail small). */}
       {handoffs.kind === "ok" ? null : (
         <div className="card mt-8">
-          <h2>Needs your hands</h2>
+          <h2>Finish it yourself</h2>
           <Unreadable
-            what="Applications that need your hands"
+            what="Applications to finish yourself"
             unreachable={handoffs.kind === "unreachable"}
           />
         </div>
@@ -232,7 +236,7 @@ export default async function ActivityPage() {
       {/* Shown only when a challenge stopped an application (NS-121). */}
       {cards.length > 0 ? (
         <div className="card mt-8" id="needs-your-hands">
-          <h2>Needs your hands</h2>
+          <h2>Finish it yourself</h2>
           <p className="muted">{handsIntro(cards)}</p>
           <NeedsYourHands cards={cards} />
         </div>

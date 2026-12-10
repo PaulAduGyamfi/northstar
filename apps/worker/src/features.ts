@@ -1,9 +1,9 @@
 import type { StoredFeatures } from "@northstar/db";
-import { effectiveFeature } from "@northstar/domain";
+import { effectiveFeature, FEATURE_SPECS } from "@northstar/domain";
 import type { WorkerConfig } from "./config.js";
 
 // The job pipeline's setting in effect for one pass (NS-319, ADR-0035): Paul's stored values win,
-// else the environment's, else off and a cap of 5. Read on every pass, so a change in the app
+// else the environment's, else off and the catalog's default cap (25). Read on every pass, so a change in the app
 // needs no restart.
 
 export type JobPipelineSetting = { on: false } | { on: true; dailyCap: number };
@@ -19,8 +19,9 @@ export function jobPipelineSetting(
     stored.queue_daily_cap,
     envText.queue_daily_cap,
   ).value;
-  // The catalog bounds the cap to 1–25 (APPLY-007); anything else reads as the default 5.
-  return { on: true, dailyCap: typeof cap === "number" ? cap : 5 };
+  // The catalog bounds the cap to 1–25 (APPLY-007); anything else reads as its own default.
+  const fallback = FEATURE_SPECS.queue_daily_cap.default;
+  return { on: true, dailyCap: typeof cap === "number" ? cap : Number(fallback) };
 }
 
 // Answer drafting in effect now (NS-319 slice 3): Paul's stored `answer_drafts` wins, else

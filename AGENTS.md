@@ -1885,7 +1885,17 @@ Exists now:
   style, template, noscript, title, iframe and text box contents, and comments) in one linear pass
   that fails closed, so Greenhouse's marker never takes a phrase in a
   script or a job description for a confirmation (Lever's and Ashby's still match on less: neither
-  site can submit yet). The package schema and its hash
+  site can submit yet). Since NS-373 two more read-only recordings of a public Ashby
+  page (Paul, 2026-12-10; `specs/NS-373/`) show its fields in `.ashby-application-form-container`,
+  and slice 2a reads them: `collectAshbyPage` (`src/apply/browser/ashby-collect.ts`, self-contained
+  in the page) answers in the general reader's raw shape, leaving out the resume autofill uploader
+  and the voluntary survey, and counts any control it can't place (a hidden field, an unknown shape,
+  a title naming another control) as unreachable. `checkAshbyCollected` checks Ashby's own facts
+  (no `<form>`, one container, one submit) and then `checkGenericCollected`, which takes a
+  `combobox` (the location box, locator `path:_systemfield_location`) only when its caller names
+  the kind (`extraKinds`); the general reader never does. Required marks (a generated
+  `_required_…` class) count only when the name field's title carries one; otherwise every
+  question is required. No driver or caller yet (slices 2b and 2c). The package schema and its hash
   are in `packages/domain` (`apply-package.ts`). Its tests run on fakes and, through `dbPorts`,
   on the real write paths: `@northstar/db/testing` exports `createTestDb` and friends for that.
   Since NS-142 (slice 1, ADR-0028, Accepted) also the browser driver, `src/apply/browser/`:
@@ -2236,8 +2246,14 @@ Exists now:
   (`accounts/ports.ts`; the site and the verification wait stay the caller's; sealing through the
   run-bound `storeAccountSecret`, as the opening is) over
   `readAccountTenant`, `countAccountsStartedToday` and `hasTenantSecret` (`packages/db`, read-only;
-  a yes or no, never a byte). No caller yet: `submitGeneric` still refuses an account step until
-  3d-2 adds the handoff stage and the move back to `queued` (a migration).
+  a yes or no, never a byte). Since slice 3d-2a `submitGeneric` runs them when its optional
+  `accountSteps` port is bound (unbound, it still refuses, `AccountStepNotBuilt`). Before the claim,
+  `accountPrecheck` (`accounts/precheck.ts`) answers another run's live start as `InProgress` and a
+  paused `account_create` or a used-up day as `HeldBack`, with nothing claimed. After the claim the
+  steps run on the same browser session: `ready` goes on to the form; a challenge hands off with its
+  own reason, and any other stop or a thrown step as `account`, before the form is opened. The
+  worker's binding (3d-2b) and the handoff stage with the move back to `queued` (3d-2c, a
+  migration) come next.
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`
   (envelope-encrypted tenant passwords, one row per version) and `vault_access` (every opening,
   under a Gate decision id) in `packages/db` (`vault-schema.ts`, `vault-write.ts`:
@@ -2352,6 +2368,12 @@ Exists now:
     form read takes as an unreadable form, never a thrown failure or a letter). The reads activity throws only Google's as a non-retryable `PermanentFailure`, so it is
     tried once, and the workflow records its own letter, `<what>_refused` (one try, once per run),
     that says retrying won't help (`isPermanentFailure`, `src/workflows/permanent-failure.ts`).
+  - Since NS-375 the inbox pass keeps the run's report: each step that stopped partway by a fault
+    (`inboxStops`: a stopped poll, a future cursor, a database failure in the status step, and the
+    like) is one `google.read_pass` letter a step a UTC day (`inbox_<step>_stopped`), the pass
+    answers `stopped` and Status reads it as trouble; Gmail or Claude not answering is in
+    `stopped` too but makes no letter (their breakers show it); a step held back on purpose
+    (`HeldBack`, recruiter reading off) answers `heldBack` and makes no letter.
   - `loadWorkerConfig` reads `googleReads`: the reads client (`loadGoogleReadsClient`, now in
     `packages/domain`, shared with the API) and `VAULT_MASTER_KEY_FILE`.
   - `ensureLoops` starts interviews while both are set, and the inbox only with a Claude key too
@@ -2419,7 +2441,7 @@ Exists now:
   `follow_up_nudges`, and since slice 5 `job_embeddings` and
   `duplicate_threshold`, a `share` shown as a whole number out of 100, and since NS-351
   `board_poll`, listed first). Since NS-351 slice 2 also autonomy presets (`autonomy-presets.ts`:
-  `AUTONOMY_PRESETS`, `PRESET_VALUES`, `presetOf`): Observe and draft, Assisted apply and High
+  `AUTONOMY_PRESETS`, `PRESET_VALUES`, `presetOf`): Observe and draft, I approve each one ("Assisted apply" before NS-328 slice 4l) and High
   throughput, each a full set of values for `PRESET_KEYS` (every live setting but embeddings and
   their threshold), stored by `setFeaturePreset` (`packages/db`: each changed key its own row and
   event, plus one `features.preset_chosen`, in one transaction; the same preset again stores
@@ -2577,10 +2599,12 @@ Exists now:
   of approvals waiting and needs-your-hands items (`src/today.ts`); since NS-328 slice 4d Today reads as a dashboard (a greeting, an "Up next" card with its
   one button, three number tiles, this week's interviews, then the activity); since NS-296 nothing unbuilt
   is listed, and the account buttons and notifications sit in a "Your account" card at the bottom
-  (since NS-366, issue #746, Paul's Activity instead: "New jobs found for you", the newest five
-  matches from `GET /jobs` (`newestMatches`, `src/activity-feed.ts`) with a Live chip, then Sent ·
-  In queue · Needs you with counts and one row per application (`app/activity-feed.tsx`, polled
-  every 5 s); below them the next step, setup, Needs your hands (`handsIntro`), how Northstar is
+  (since NS-366, issue #746, Paul's Activity instead: the next step first (NS-328 slice 4l), then
+  "New jobs found for you", the newest five
+  matches from `GET /jobs` (`newestMatches`, `src/activity-feed.ts`) with a Live chip, then "Your
+  applications": Sent · In queue · Needs you with counts and one row per application
+  (`app/activity-feed.tsx`, polled every 5 s); below them setup, "Finish it yourself" ("Needs your
+  hands" before slice 4l; `handsIntro`), how Northstar is
   running, What happened, This week and Notifications. Applications has Live and List views
   (`app/pipeline/applications-view.tsx`, `src/applications.ts`: status chips and search; round
   marks round a count of what Northstar is working on now). A row or mark opens the peek drawer
@@ -2713,7 +2737,14 @@ Exists now:
   its own, and an application not yet closed for another job at the same stored company), so
   nothing is tailored or sent to a model for it; once that application closes, the job can be
   queued again. A pass also queues only the freshest of several new jobs at one company
-  (`readQueuePass`), and the pass's `QueueResult.sameCompany` counts every job held back. `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
+  (`readQueuePass`), and the pass's `QueueResult.sameCompany` counts every job held back.
+  Since NS-380 it also leaves out a job no application package can be built for, so it never
+  uses a day's slot and then stops for good: `preparableKind` (`packages/domain`, `preparable.ts`)
+  names `greenhouse` (a Greenhouse source with a posting id) or `generic` (no source has an ATS and
+  one source's page passes `genericHost`), else null (Lever, Ashby, SmartRecruiters, Workable,
+  Workday). `preparePackage` and `genericApplyUrl` decide through the same rule, and the pass
+  counts the rest as `cantPrepare`. The worker also passes `termsFor` as `mayOpen`, so a job whose
+  only page is on a prohibited site is never queued either. Paul can still prepare any job himself. `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
   and Jobs says "You already applied to this company…" beside "Prepare an application", which
   still queues it (Paul's override). Since NS-293 Paul can queue a job himself: `queueJobForUser`
   (`packages/db`, `queue-write.ts`) creates the same `queued` application (`startedBy: northstar`,
@@ -2845,7 +2876,7 @@ Exists now:
   `pipeline`, every 10 minutes, continuing as new after 100 passes) runs `startPipelines`
   (`src/activities/starter.ts`, ports bound by `starterPorts` in `wiring.ts`). While
   `WORKER_JOB_PIPELINE=on` (`loadWorkerConfig`, default off; `WORKER_QUEUE_DAILY_CAP`, 1–25,
-  default 5) a pass runs `queueReadyJobs` at that cap, then reads `readPipelineWork` (`packages/db`,
+  default 25 since NS-381, Paul's decision on #794) a pass runs `queueReadyJobs` at that cap, then reads `readPipelineWork` (`packages/db`,
   `pipeline-state-read.ts`, read-only, at most 50 of each): it starts a pipeline run for each
   `queued` or `package_ready` application, freshest first (`startJobPipeline`, id
   `pipeline:<applicationId>:<round>:<UTC day>`, so one Paul unblocked runs again the next day; the
@@ -3032,7 +3063,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/db db:generate` | new migration from `packages/db/src/schema.ts` (no database needed); prints "No schema changes" when migrations match |
 | repo root | `pnpm --filter @northstar/db db:migrate` | apply pending migrations as the tables' owner, `DATABASE_MIGRATION_URL`, which Node loads from the root `.env` (Paul, outside the sandbox, stack up). Builds `domain` and `db` first. The apps use `DATABASE_URL`, the `northstar_app` role (NS-212) |
 | repo root | `pnpm --filter @northstar/api start` | build and run the API on 127.0.0.1:`NORTHSTAR_API_PORT` (8787), reading the root `.env.app`; refuses to start until `NORTHSTAR_SIGNIN_KEY_SHA256` and `DATABASE_URL` are set (Paul) |
-| repo root | `pnpm --filter @northstar/worker start` | build and run the worker process (NS-225): connects to Temporal on this machine (`TEMPORAL_ADDRESS`, default 127.0.0.1:7233; stack up) and runs the `pipeline` pool, plus the `apply-browser` pool only while sending applications is on (Settings → "What Northstar does for you", else `WORKER_APPLY_BROWSER=on`; checked every 30 s, no restart, NS-319) and `WORKER_CHROMIUM_PATH` names the installed Chromium (checked at start whenever it is set); reads the root `.env.app` like the API and needs `DATABASE_URL`. At start it ensures the stale-claim sweep and the package decision relay run, the handoff notifier (NS-193) while the `PUSH_VAPID_*` settings are set, the board poll (NS-294), which acts only while "Check company job lists for new jobs" is on (Settings → "What Northstar does for you" since NS-351, checked every pass, else `WORKER_BOARD_POLL=on`; off by default: checks your watched boards on their own schedule, scores and alerts, in place of `jobs run`), and the job pipeline's starter (NS-280) while `WORKER_JOB_PIPELINE=on` (off by default; `WORKER_QUEUE_DAILY_CAP`, default 5): it queues ready jobs in the queue band, files their packages to the Queue and starts their submission runs, which wait for Paul's approval or one by a policy he set. With answer drafts on too (Settings → "What Northstar does for you", else `WORKER_ANSWER_DRAFTS=on`; off by default; needs `ANTHROPIC_API_KEY`), a package that stops at a question the bank can't answer gets a drafted answer sent to the Queue (about 10 a day). Turning it off stops new runs; runs already started finish, and `auto_apply` off stops any submission at once. Paul only: real database and Temporal; agents never run it |
+| repo root | `pnpm --filter @northstar/worker start` | build and run the worker process (NS-225): connects to Temporal on this machine (`TEMPORAL_ADDRESS`, default 127.0.0.1:7233; stack up) and runs the `pipeline` pool, plus the `apply-browser` pool only while sending applications is on (Settings → "What Northstar does for you", else `WORKER_APPLY_BROWSER=on`; checked every 30 s, no restart, NS-319) and `WORKER_CHROMIUM_PATH` names the installed Chromium (checked at start whenever it is set); reads the root `.env.app` like the API and needs `DATABASE_URL`. At start it ensures the stale-claim sweep and the package decision relay run, the handoff notifier (NS-193) while the `PUSH_VAPID_*` settings are set, the board poll (NS-294), which acts only while "Check company job lists for new jobs" is on (Settings → "What Northstar does for you" since NS-351, checked every pass, else `WORKER_BOARD_POLL=on`; off by default: checks your watched boards on their own schedule, scores and alerts, in place of `jobs run`), and the job pipeline's starter (NS-280) while `WORKER_JOB_PIPELINE=on` (off by default; `WORKER_QUEUE_DAILY_CAP`, default 25): it queues ready jobs in the queue band, files their packages to the Queue and starts their submission runs, which wait for Paul's approval or one by a policy he set. With answer drafts on too (Settings → "What Northstar does for you", else `WORKER_ANSWER_DRAFTS=on`; off by default; needs `ANTHROPIC_API_KEY`), a package that stops at a question the bank can't answer gets a drafted answer sent to the Queue (about 10 a day). Turning it off stops new runs; runs already started finish, and `auto_apply` off stops any submission at once. Paul only: real database and Temporal; agents never run it |
 | repo root | `pnpm --filter @northstar/web build` / `pnpm --filter @northstar/web start` | build and serve the web app on 127.0.0.1:3100; open it at `http://northstar.localhost:3100` (`NORTHSTAR_WEB_ORIGIN`, ADR-0018). It doesn't read the root `.env` or `.env.app`: export `NORTHSTAR_API_ORIGIN` (default `http://127.0.0.1:8787`) in the shell before build and start if the API's port changed. `pnpm --filter @northstar/web dev` while developing |
 | repo root | `pnpm --filter @northstar/extension build` | build the browser extension into `apps/extension/dist`; load that folder in `chrome://extensions` ("Load unpacked"), then paste the extension token in its options (Paul). The API needs `NORTHSTAR_EXTENSION_TOKEN_SHA256` and `DATABASE_URL` for captures |
 

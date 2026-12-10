@@ -268,7 +268,7 @@ export async function closeVerificationWindow(
           actor: "system",
           reason: verified
             ? "An email check was completed"
-            : "An email check couldn't be completed and needs your hands",
+            : "An email check couldn't be completed: finish it yourself",
           payload: eventPayload(stored.window, input.reason),
           idempotencyKey: `verification_window:${stored.window.id}:closed`,
           at: input.at,

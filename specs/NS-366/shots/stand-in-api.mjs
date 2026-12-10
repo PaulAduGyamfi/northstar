@@ -226,7 +226,21 @@ const bodies = {
       currency: "USD",
     },
   },
-  "/handoffs": { items: [] },
+  // One application stopped at questions only Paul can answer (NS-361), so "Finish it yourself"
+  // shows on Activity (NS-328 slice 4l).
+  "/handoffs": {
+    items: [
+      {
+        handoffId: "h1",
+        applicationId: "a3",
+        ats: "greenhouse",
+        reason: "unmapped_required",
+        applyUrl: "https://example.com/apply/3",
+        createdAt: ago(100),
+        missing: { labels: ["Why do you want to work here?"], others: 1 },
+      },
+    ],
+  },
   "/approvals": {
     items: [
       approval("r1", "application_package", 50, "Data Engineer", "Hooli Example"),

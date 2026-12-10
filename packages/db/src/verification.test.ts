@@ -139,7 +139,7 @@ describe("dbWindowStore", () => {
     ]);
     expect(rows.map((e) => feedLine(e))).toEqual([
       "Sent the email code again for Acme",
-      "Couldn't verify email for Acme: needs your hands",
+      "Couldn't verify email for Acme: finish it yourself",
     ]);
   });
 

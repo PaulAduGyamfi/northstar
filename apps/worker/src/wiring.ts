@@ -146,6 +146,7 @@ import {
   createGoogleReadsActivities,
   type GoogleReadsPorts,
   googleReadsLetter,
+  inboxStops,
 } from "./activities/google-reads.js";
 import { recordingLoopPasses } from "./activities/loop-pass.js";
 import { createNotifyActivities } from "./activities/notify.js";
@@ -720,7 +721,13 @@ export function starterPorts(
     // Paul's stored setting over the environment's (NS-319), read on every pass.
     setting: async (candidateId) =>
       jobPipelineSetting(await readFeatureSettings(db, candidateId), featureEnv),
-    queue: (candidateId, dailyCap) => queueReadyJobs(db, candidateId, { dailyCap }),
+    // A page on a site whose terms forbid automated use is never queued (NS-380): the filler
+    // would refuse it after it used a day's slot.
+    queue: (candidateId, dailyCap) =>
+      queueReadyJobs(db, candidateId, {
+        dailyCap,
+        mayOpen: (url) => termsFor(url).terms !== "prohibited",
+      }),
     work: (candidateId) => readPipelineWork(db, candidateId),
     startPipeline: (input, at) => startJobPipeline(temporal(), input, at),
     startSubmission: (input) => startSubmission(temporal(), input),
@@ -762,6 +769,8 @@ export function googleReadsPorts(
   db: Db,
   config: Pick<WorkerConfig, "googleReads" | "draftingLlm" | "featureEnv">,
   beat: () => void,
+  // `funnel inbox`'s own run; a test passes a stand-in to check the report is kept (NS-375).
+  runInbox: typeof runInboxWith = runInboxWith,
 ): GoogleReadsPorts {
   const reads = config.googleReads;
   const guardFor = (candidateId: CandidateId): CallGuard => ({
@@ -825,10 +834,11 @@ export function googleReadsPorts(
           guard,
           access: new CalendarAccess(token.value()),
         });
-        return;
+        return undefined;
       }
       const steps = await loadInboxSteps(stepsFile, () => readFeatureSettings(db, candidateId));
-      await runInboxWith({
+      // The run's own report says which steps stopped partway (NS-375); kept, never dropped.
+      const report = await runInbox({
         db,
         candidateId,
         guard,
@@ -836,10 +846,11 @@ export function googleReadsPorts(
         access: new GmailAccess(token.value()),
         steps,
       });
+      return inboxStops(report);
     },
     beat,
-    recordLetter: ({ candidateId, what, key, why }) =>
-      recordDeadLetter(db, googleReadsLetter(candidateId, what, key, why)),
+    recordLetter: ({ candidateId, what, key, why, step }) =>
+      recordDeadLetter(db, googleReadsLetter(candidateId, what, key, why, step)),
   };
 }
 

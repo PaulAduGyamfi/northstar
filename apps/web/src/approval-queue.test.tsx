@@ -175,7 +175,7 @@ describe("the daily digest card (NS-353)", () => {
       html.includes('<h2 id="digest-title">Quick items</h2>'),
       html.includes("2 quick items are waiting."),
       html.includes(">Approve all 2</button>"),
-      html.includes(">Turn down all 2…</button>"),
+      html.includes(">Turn down all 2</button>"),
       html.includes('<h2 id="decision-title" tabindex="-1">Application</h2>'),
       // The one-by-one rows hold nothing more: both others are in the digest.
       html.includes("more is waiting") || html.includes("more are waiting"),
@@ -195,10 +195,13 @@ describe("the daily digest card (NS-353)", () => {
     const digest = html.slice(html.indexOf('id="digest-title"'));
     expect([
       digest.includes(">Show the answer</button>"),
-      digest.includes("Read the answer first"),
-      /<button type="button" class="secondary" disabled="">.*?Approve it<\/button>/.test(digest),
+      // One way in per row (#574 item 9c): an answer's row has no "Look at this one".
+      digest.includes("Look at this one"),
+      /<button type="button" class="secondary" disabled="">.*?Show the answer first<\/button>/.test(
+        digest,
+      ),
       digest.includes('class="queue-rest digest-rows"'),
-    ]).toEqual([true, true, true, true]);
+    ]).toEqual([true, false, true, true]);
   });
 
   it("shows no digest card when nothing routine waits", () => {

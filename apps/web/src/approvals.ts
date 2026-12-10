@@ -444,6 +444,9 @@ export function splitRoutine(
 }
 
 export const DIGEST_TITLE = "Quick items";
+
+// Said where Paul gives a reason for turning something down (#574 item 9d): it deletes nothing.
+export const DECLINE_MEANS = "Nothing is deleted. Northstar just won't go ahead with it.";
 export const DIGEST_MEANS =
   "These are answers to save, follow-up emails and prep times. Nothing here is sent by itself.";
 
@@ -455,7 +458,8 @@ export function digestLine(n: number): string {
 // The digest's buttons (NS-353): the ids they decide (exactly the card's), their words, and whether
 // "Approve" is ready. An answer Northstar drafted is banked and reused on later forms, where a
 // banked answer counts as reuse for Paul's own send rule, so it is never approved unread: Approve
-// waits until Paul has shown every answer on the card (`shown`).
+// waits until Paul has shown every answer on the card (`shown`), and says so on the button itself
+// (#574 item 9a): a greyed-out button with a small hint under it read as broken.
 export function digestActions(
   items: readonly QueueItem[],
   shown: ReadonlySet<string>,
@@ -465,22 +469,23 @@ export function digestActions(
   decline: string;
   confirmDecline: string;
   approveReady: boolean;
-  readFirst: string | null;
 } {
   const one = items.length === 1;
   const unread = items.filter((i) => i.kind === "answer" && !shown.has(i.requestId)).length;
   return {
     ids: items.map((i) => i.requestId),
-    approve: one ? "Approve it" : `Approve all ${items.length}`,
-    decline: one ? "Turn it down…" : `Turn down all ${items.length}…`,
+    approve:
+      unread === 1
+        ? "Show the answer first"
+        : unread > 1
+          ? `Show all ${unread} answers first`
+          : one
+            ? "Approve it"
+            : `Approve all ${items.length}`,
+    // No "…" (#574 item 9b): it read as words cut off.
+    decline: one ? "Turn it down" : `Turn down all ${items.length}`,
     confirmDecline: one ? "Turn it down" : `Turn down all ${items.length}`,
     approveReady: unread === 0,
-    readFirst:
-      unread === 0
-        ? null
-        : unread === 1
-          ? "Read the answer first: choose “Show the answer” on it."
-          : `Read each answer first: choose “Show the answer” on all ${unread}.`,
   };
 }
 
