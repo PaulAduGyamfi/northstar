@@ -871,9 +871,13 @@ Exists now:
     with no letter stored, or only a paste-in box, the form still stops for Paul (`cover_letter`).
     Adding a letter clears that stop on the starter's next run. The general filler's
     forms don't take it yet. The Settings page says it goes only where a form asks for one.
-  - Since slice 3 Northstar can draft one when Paul has none of his own, off unless
-    `WORKER_COVER_LETTERS=on` (a starting setting only, like `WORKER_PREP_PLAN`) and a Claude key
-    is set.
+  - Since slice 3 Northstar can draft one when Paul has none of his own, only with a Claude key.
+    Since its setting slice it is a feature setting, `cover_letters` ("Write cover letters" in
+    Settings → "What Northstar does for you", `LIVE_FEATURES`; not in a preset), on by default
+    like the other AI steps (NS-398; Paul via the orchestrator, 2026-12-10). `coverLettersOn`
+    (`apps/worker/src/features.ts`) reads Paul's stored value each time a package stops, else
+    `WORKER_COVER_LETTERS` (its starting setting; a value other than on or off still stops the
+    worker), else on; a failed read drafts nothing.
     - **When.** The job pipeline's draft step (`draftAnswers`) runs it after a package stopped,
       for a queued application that wants one (`letterWanted`, `packages/pipeline`,
       `cover-letter.ts`): a required `cover_letter` upload, no letter of Paul's or drafted one,

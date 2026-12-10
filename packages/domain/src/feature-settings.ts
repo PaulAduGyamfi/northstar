@@ -18,6 +18,8 @@ export const FEATURE_KEYS = [
   "board_poll",
   // Since NS-382: finding new companies' job lists through Common Crawl's index, once a day.
   "discovery_seed",
+  // Since NS-390: drafting a cover letter for a form that requires one, when Paul has none.
+  "cover_letters",
 ] as const;
 
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
@@ -56,6 +58,14 @@ export const FEATURE_SPECS: Readonly<Record<FeatureKey, FeatureSpec>> = {
   answer_drafts: {
     key: "answer_drafts",
     env: "WORKER_ANSWER_DRAFTS",
+    kind: "switch",
+    default: true,
+  },
+  // NS-390: WORKER_COVER_LETTERS was its own off-by-default file switch (slice 3); Paul asked for
+  // it as a setting in the app, on by default like the other AI steps (NS-398).
+  cover_letters: {
+    key: "cover_letters",
+    env: "WORKER_COVER_LETTERS",
     kind: "switch",
     default: true,
   },
@@ -101,6 +111,8 @@ export const LIVE_FEATURES: readonly FeatureKey[] = [
   "apply_browser",
   // Since slice 3: each package that stops reads it before drafting (the worker's wiring.ts).
   "answer_drafts",
+  // Since NS-390: each stopped package that wants a letter reads it before drafting one.
+  "cover_letters",
   // Since slice 4: `funnel inbox` reads all three at the start of each run (inboxSteps).
   "recruiter_extract",
   "recruiter_replies",

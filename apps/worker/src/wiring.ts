@@ -212,6 +212,7 @@ import {
   answerDraftsOn,
   applyBrowserOn,
   boardPollOn,
+  coverLettersOn,
   discoverySeedOn,
   jobPipelineSetting,
 } from "./features.js";
@@ -252,13 +253,7 @@ export function workerActivities(
     Partial<
       Pick<
         WorkerConfig,
-        | "draftingLlm"
-        | "boardPoll"
-        | "featureEnv"
-        | "googleReads"
-        | "embedding"
-        | "prep"
-        | "coverLetters"
+        "draftingLlm" | "boardPoll" | "featureEnv" | "googleReads" | "embedding" | "prep"
       >
     >,
   launch: typeof launchFormDriver = launchFormDriver,
@@ -303,7 +298,6 @@ export function workerActivities(
           config.featureEnv ?? {},
           {},
           config.chromiumPath,
-          config.coverLetters ?? false,
         ),
       ),
       // Its starter (slice 3): registered always, and does nothing while the job pipeline is off
@@ -603,8 +597,6 @@ export function pipelinePorts(
   } = {},
   // WORKER_CHROMIUM_PATH: without a browser the general filler can't read a page (NS-316 slice 8b).
   chromiumPath: string | null = null,
-  // WORKER_COVER_LETTERS (NS-390 slice 3): off, no cover letter is drafted.
-  coverLetters = false,
 ): PipelinePorts {
   // The model's rewording of a tailored resume (NS-187) stays unbound until Paul turns it on: a
   // daily rerun of a stuck application would reword it again (a new PDF and needs-you line each
@@ -612,11 +604,10 @@ export function pipelinePorts(
   const reword = seams.reword ?? null;
   // Without a Claude key nothing is drafted; banking still runs, so approved ones are used.
   const step = seams.step ?? (drafting === null ? null : answerDraftPorts(db, drafting));
-  // Cover letters only while on and with a Claude key: off, no letter is ever paid for.
+  // Cover letters only with a Claude key; whether to draft one is Paul's `cover_letters` setting,
+  // read each time (draftLetter), so off never pays for a letter.
   const letterStep =
-    coverLetters && drafting !== null
-      ? (seams.letterStep ?? coverLetterStepPorts(db, drafting))
-      : null;
+    drafting !== null ? (seams.letterStep ?? coverLetterStepPorts(db, drafting)) : null;
   const draftable = seams.draftable ?? draftableForApplication;
   const warn = seams.warn ?? ((line: string) => console.error(line));
   // Said once per process: drafting is on but there is no Claude key to draft with.
@@ -713,6 +704,9 @@ export function pipelinePorts(
     draftLetter: async (candidateId, applicationId) => {
       if (letterStep === null) return "none";
       try {
+        // The setting in effect each time (NS-390): off, nothing is read or drafted. A failed read
+        // is caught below like any other failure, so it never counts as on.
+        if (!coverLettersOn(await readFeatureSettings(db, candidateId), featureEnv)) return "none";
         return await spanned("pipeline.cover_letter", async (span) => {
           span.setAttribute("northstar.application_id", applicationId);
           const report = await runCoverLetterDraft(letterStep, { candidateId, applicationId });
