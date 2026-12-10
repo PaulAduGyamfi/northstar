@@ -14,6 +14,8 @@ export const QuestionsBody = z.object({
       draft: z.object({ requestId: z.string(), text: z.string() }).optional(),
     }),
   ),
+  // #794: which "Answers for application forms" answers the form waits on, by key and why.
+  settings: z.array(z.object({ field: z.string(), reason: z.string() })).optional(),
 });
 export type WaitingQuestion = z.infer<typeof QuestionsBody>["questions"][number];
 

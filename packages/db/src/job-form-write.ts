@@ -27,6 +27,9 @@ const canonical = (questions: readonly JobFormQuestion[]): JobFormQuestion[] =>
     kind: q.kind,
     choices: q.choices === null ? null : q.choices.map((c) => ({ label: c.label, value: c.value })),
     group: q.group,
+    // Only when given (a generic page's), so an ATS's form hashes as it always has.
+    ...(q.genericKind === undefined ? {} : { genericKind: q.genericKind }),
+    ...(q.maxLength === undefined ? {} : { maxLength: q.maxLength }),
   }));
 
 function refusal(questions: readonly JobFormQuestion[]): SaveJobFormResult | null {

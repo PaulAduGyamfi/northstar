@@ -10,6 +10,7 @@ import {
   registerTenant,
   setFeatureSetting,
   setKillSwitch,
+  setProfileSetting,
 } from "@northstar/db";
 import { createTestDb, seedApplication } from "@northstar/db/testing";
 import { CandidateId, WORKER_LOOPS } from "@northstar/domain";
@@ -27,6 +28,7 @@ import { LOOP_ACTIVITIES } from "./activities/loop-pass.js";
 import { loadWorkerConfig } from "./config.js";
 import {
   accountStepsPorts,
+  boundOracleSteps,
   browserPorts,
   embedForPass,
   genericAddressChecks,
@@ -886,6 +888,20 @@ describe("oracleStepsPorts (NS-391 slice 3d-2)", () => {
     expect(keyFor?.("Are you legally authorized to work in the country of this job?")).toBe(null);
   });
 
+  it("binds the pipeline's question rule in the worker, answering from Paul's stored settings (slice 4b)", async () => {
+    const candidateId = CandidateId.parse(seeded.candidateId);
+    await setProfileSetting(testDb, { candidateId, field: "needs_sponsorship", value: "no" });
+    const keyFor = await boundOracleSteps(testDb, READS, noAccess)?.keyForQuestion({
+      candidateId,
+      applicationId: seeded.applicationId,
+    });
+    expect(keyFor?.("Will you now or in the future require visa sponsorship?")).toEqual({
+      source: "setting",
+      field: "needs_sponsorship",
+      qualifier: null,
+    });
+  });
+
   it("registers the site under the package's email when the sign-in's reads are asked for", async () => {
     const candidateId = CandidateId.parse(seeded.candidateId);
     const ports = await oracleStepsPorts(testDb, READS, noAccess)?.signIn({
@@ -935,6 +951,31 @@ describe("googleReadsPorts' inbox run (NS-375)", () => {
       { step: "poll", by: "FutureCursorError" },
       { step: "grade", by: "RecruiterExtractOff" },
     ]);
+  });
+  it("runs the inbox without a Claude key, with no model, once the reads are set up (NS-374 item 38)", async () => {
+    const reads = {
+      client: { clientId: "1-test.apps.googleusercontent.com", clientSecret: "test-secret" },
+      vaultKeyFile: "/keys/test.key",
+    };
+    let gateway: unknown = "not run";
+    const ports = googleReadsPorts(
+      testDb,
+      { googleReads: reads, draftingLlm: null, featureEnv: {} },
+      () => {},
+      (async (deps: { gateway: unknown }) => {
+        gateway = deps.gateway;
+        return {
+          pollStoppedBy: null,
+          classifyStoppedBy: null,
+          statusStoppedBy: null,
+          gradeStoppedBy: null,
+          replyStoppedBy: null,
+          nudgeStoppedBy: null,
+        };
+      }) as never,
+    );
+    await ports.run("inbox", candidate, new GoogleReadToken("test-access-token"));
+    expect([ports.ready("inbox"), ports.ready("interviews"), gateway]).toEqual([true, true, null]);
   });
 });
 

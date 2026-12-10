@@ -25,6 +25,7 @@ import {
   readDeadLetterKeys,
   readDecisionPackage,
   readDedupeCandidates,
+  readDescriptionGaps,
   readEmbeddableJobs,
   readEmbeddingHashes,
   readExtractableDrafts,
@@ -50,6 +51,7 @@ import {
   recordAlertHeld,
   recordCallOutcome,
   recordDeadLetter,
+  recordDescriptionRead,
   recordDraftExtract,
   recordFreshAlert,
   recordLoopPass,
@@ -119,8 +121,9 @@ import {
   draftableForApplication,
   draftLetterForApplication,
   mapStoredLaterPage,
+  oracleQuestionRule,
+  prepareApplication,
   prepareGenericPackage,
-  preparePackage,
   queueReadyJobs,
 } from "@northstar/pipeline";
 import {
@@ -136,6 +139,7 @@ import {
 } from "@northstar/profile";
 import {
   alertPass,
+  backfillDescriptions,
   completeDrafts,
   DNS_TIMEOUT_MS,
   type DraftStep,
@@ -356,7 +360,7 @@ export function workerActivities(
   // steps and an Oracle package's code sign-in.
   const pick = verificationPickFor(db, config.draftingLlm);
   const accountSteps = accountStepsPorts(db, config.googleReads ?? null, google.access, pick);
-  const oracleSteps = oracleStepsPorts(db, config.googleReads ?? null, google.access, pick);
+  const oracleSteps = boundOracleSteps(db, config.googleReads ?? null, google.access, pick);
 
   // The gateway with its ports, bound per call (browserPorts).
   // The gateway reports its browser steps through onStep, which the activity turns into
@@ -486,11 +490,22 @@ export function accountStepsPorts(
   });
 }
 
+// The Oracle steps the worker binds (NS-391 slice 4b): an employer's Yes/No questions are read
+// only by the pipeline's own rule, `oracleQuestionRule`, never the port's answer-nothing default.
+export function boundOracleSteps(
+  db: Db,
+  reads: GoogleReads | null,
+  access: VerificationPortDeps["access"],
+  pick?: VerificationPortDeps["pick"],
+): ApplyPorts["oracleSteps"] {
+  return oracleStepsPorts(db, reads, access, pick, oracleQuestionRule(db));
+}
+
 // An Oracle package's steps (NS-391 slice 3d-2), bound, like the account steps, only while the
 // stored Google reads are set up: the emailed code is read with Paul's stored read-only grant.
 // Unset, the gateway refuses an Oracle package (`OracleNotBuilt`). The gateway caps the code's wait
-// to the run's time. Until the pipeline's question rule is bound (slice 4b), every employer
-// question answers nothing, so a required one stops the run before Submit.
+// to the run's time. Its employer questions are read by the pipeline's own rule
+// (`oracleQuestionRule`, slice 4b); left unset, every one answers nothing.
 export function oracleStepsPorts(
   db: Db,
   reads: GoogleReads | null,
@@ -768,7 +783,7 @@ export function pipelinePorts(
     saveForm: (candidateId, jobId, questions) =>
       saveJobForm(db, { candidateId, jobId, ats: "greenhouse", questions, actor: "system" }),
     prepare: (candidateId, applicationId) =>
-      preparePackage(
+      prepareApplication(
         db,
         { candidateId, applicationId },
         undefined,
@@ -1283,7 +1298,8 @@ export function googleReadsPorts(
     FOLLOW_UP_NUDGES: env.follow_up_nudges,
   };
   return {
-    ready: (what) => reads !== null && (what === "interviews" || client !== null),
+    // The inbox runs without a Claude key too (NS-374 item 38), with no model.
+    ready: () => reads !== null,
     access: async (candidateId) => {
       if (reads === null) throw new Error("GoogleReadsNotSetUp");
       const masterKey = await loadVaultKey({ VAULT_MASTER_KEY_FILE: reads.vaultKeyFile }, (path) =>
@@ -1321,7 +1337,7 @@ export function googleReadsPorts(
         db,
         candidateId,
         guard,
-        gateway: () => gatewayFor(candidateId),
+        gateway: client === null ? null : () => gatewayFor(candidateId),
         access: new GmailAccess(token.value()),
         steps,
       });
@@ -1350,6 +1366,8 @@ export function boardPollPorts(
   // A setting that blocks embeddings is named once per worker process (its name, never its
   // value), as the `jobs` command names it, instead of a line every minute.
   const warned = new Set<string>();
+  // Failed description reads per job (#794 item 30), across passes, for this process.
+  const backfillFailures = new Map<string, { count: number; day: string }>();
   const warnOnce = (setting: string) => {
     if (warned.has(setting)) return;
     warned.add(setting);
@@ -1369,6 +1387,19 @@ export function boardPollPorts(
     return client;
   };
   return {
+    // Descriptions read again (#794 item 30's backfill): plain reads, no key needed.
+    backfill: (candidateId: CandidateId) =>
+      backfillDescriptions({
+        failures: backfillFailures,
+        ...deps,
+        guard: dbPollGuard(db, candidateId),
+        read: (limit) => readDescriptionGaps(db, candidateId, limit),
+        record: (gap, outcome) =>
+          recordDescriptionRead(db, { candidateId, jobId: gap.jobId, ats: gap.ats, outcome }),
+        now: () => new Date(),
+      }),
+    onBackfillError: (errorClass: string) =>
+      console.error(JSON.stringify({ level: "warn", msg: "backfill pass failed", errorClass })),
     ...(drafts === null
       ? {}
       : {

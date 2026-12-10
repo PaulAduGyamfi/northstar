@@ -1,5 +1,11 @@
 import type { PackageInputs } from "@northstar/db";
-import { greenhouseSourceOf } from "@northstar/domain";
+import {
+  greenhouseSourceOf,
+  isCoverLetterLabel,
+  isDisguisedLabel,
+  isNegatedQuestion,
+  isResumeLabel,
+} from "@northstar/domain";
 import {
   COVER_LETTER_VERSION,
   type CoverLetterDraft,
@@ -12,9 +18,12 @@ import {
   renderCoverLetterPdf,
 } from "@northstar/profile";
 import { formQuestions } from "./form.js";
+import { GENERIC_FORM_ATS, storedPage } from "./generic-form-store.js";
+import { genericApplyUrl } from "./generic-source.js";
 
 // A cover letter Northstar drafts when Paul has none of his own (NS-390 slice 3): for one queued
-// application whose Greenhouse form requires a cover letter upload, once. Code decides when; the
+// application whose Greenhouse form (or, since #816, stored general filler page) requires a cover
+// letter upload, once. Code decides when; the
 // `cover-letter` route drafts only the body from Paul's stories and resume lines; the check
 // decides whether it is kept; the frame and the PDF are plain code. The stored letter is sent only
 // in a package Paul approves in To approve. Its text never leaves the ports: no event, span or
@@ -57,11 +66,37 @@ export type LetterOutcome =
 export function letterWanted(inputs: PackageInputs | null): boolean {
   if (inputs?.application.status !== "queued") return false;
   if (inputs.coverLetterSha256 !== null) return false;
+  // A general filler job (career site or Ashby): the page its producer read and kept.
+  if (inputs.form?.ats === GENERIC_FORM_ATS) return genericLetterWanted(inputs);
   const source = greenhouseSourceOf(inputs.sources);
   const form = inputs.form?.ats === "greenhouse" ? inputs.form : null;
   if (!source?.postingId || !form || !inputs.contact || !inputs.resume?.pdfSha256) return false;
   const fields = formQuestions(form.questions);
   return fields.coverLetterRequired && fields.coverLetterUpload;
+}
+
+// The general filler's own rule (NS-390, #816), the one its map applies (`checkFieldMap`'s label
+// check, then `codeKey`): exactly one required upload whose label names a cover letter (never the
+// resume: `isCoverLetterLabel` already refuses that; the check mirrors `codeKey`'s order), with no
+// negated or disguised label, on a stored page the job's apply URL still names, with Paul's contact
+// and the tailored PDF there. Anything else the map would never fill, or the package schema would
+// refuse (two letter boxes), so a letter there would be paid for and never sent.
+function genericLetterWanted(inputs: PackageInputs): boolean {
+  if (inputs.form === null || !inputs.contact || !inputs.resume?.pdfSha256) return false;
+  if (genericApplyUrl(inputs.sources) === null) return false;
+  const page = storedPage(inputs.form.questions);
+  if (page === null) return false;
+  const boxes = page.fields.filter(
+    (f) =>
+      f.kind === "file" &&
+      f.required &&
+      f.label !== null &&
+      !isNegatedQuestion(f.label) &&
+      !isDisguisedLabel(f.label) &&
+      !isResumeLabel(f.label) &&
+      isCoverLetterLabel(f.label),
+  );
+  return boxes.length === 1;
 }
 
 export async function draftLetterForApplication(

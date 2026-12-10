@@ -116,6 +116,21 @@ export function collectPage(_arg: null, doc?: DomDocument): CollectedPage {
       style.includes("visibility:hidden")
     );
   };
+  // A frame served by DataDome's challenge host or one of its subdomains, over https (a
+  // protocol-relative src resolves against an https base). An address that doesn't parse is none.
+  const isBotCheckFrame = (src: string | null): boolean => {
+    if (!src) return false;
+    try {
+      const url = new URL(src, "https://page.invalid/");
+      const host = url.hostname.toLowerCase().replace(/\.$/, "");
+      return (
+        url.protocol === "https:" &&
+        (host === "captcha-delivery.com" || host.endsWith(".captcha-delivery.com"))
+      );
+    } catch {
+      return false;
+    }
+  };
   // Tied to a CAPTCHA: the word in its id, class or callback, or a site key.
   const isCaptcha = (el: DomElement): boolean =>
     /captcha/i.test(
@@ -248,6 +263,13 @@ export function collectPage(_arg: null, doc?: DomDocument): CollectedPage {
     if (classes.includes(" g-recaptcha ") && !invisible) visibleCaptcha = true;
     if (classes.includes(" h-captcha ")) visibleCaptcha = true;
     if (classes.includes(" cf-turnstile ")) visibleCaptcha = true;
+    // DataDome's bot check (#794 item 6: SmartRecruiters' one-click flow, many career sites): its
+    // challenge and device check show in a frame from captcha-delivery.com. Its script loads on
+    // ordinary protected pages too, so only the frame counts, by its parsed host, never a substring.
+    // A hidden frame counts too, on purpose (as hCaptcha does): a handoff is the safe side.
+    if (el.tagName.toLowerCase() === "iframe" && isBotCheckFrame(el.getAttribute("src"))) {
+      visibleCaptcha = true;
+    }
     const id = el.getAttribute("id") ?? "";
     if (id === "challenge-form" || id === "cf-challenge-running") cloudflareInterstitial = true;
     if (el.tagName.toLowerCase() === "input") {

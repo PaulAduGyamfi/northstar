@@ -40,6 +40,11 @@ export class BoardUnavailable extends Error {
 // kill switch stays `source:<ats>`, so switching an ATS off stops both.
 export const foundBreaker = (ats: string): string => `source:${ats}:found`;
 
+// The breaker for reading saved jobs' descriptions again (#794 item 30's backfill): its own, so a
+// run of failed posting reads can never pause Paul's own boards on that ATS. The kill switch stays
+// `source:<ats>`, so switching an ATS off stops it too.
+export const detailsBreaker = (ats: string): string => `source:${ats}:details`;
+
 // Did the ATS answer, so this failure is the board's and not the ATS's (NS-330)? A board that is
 // gone (404) or answers in a shape we don't know is the ATS working; no answer, 429 and 5xx are
 // not. Only those may count against the ATS's breaker for a board Northstar found itself.

@@ -25,6 +25,7 @@ import {
   MAX_ANSWER,
   MAX_BATCH,
   MAX_REPLY_BODY,
+  MAY_HAVE_APPLIED,
   mayApprove,
   nextRowIndex,
   type Outcome,
@@ -496,6 +497,7 @@ export function ApprovalQueue({
           {(current.extraFiles ?? []).length > 0 ? (
             <p className="who-for">{sendsFilesLine(current.extraFiles ?? [])}</p>
           ) : null}
+          {current.byHandOffered ? <p className="who-for">{MAY_HAVE_APPLIED}</p> : null}
           <RequestDetails
             item={current}
             onEdited={(newId, words) => {

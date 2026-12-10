@@ -76,8 +76,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
 - Application status changes go through `transitionApplication` only, so each one writes its event.
   Since NS-393 slice 2 its one `queued` → `submitted` move is Paul's "I applied" on a site he
   applies to himself: by `user`, reason code `applied_by_hand`, `submittedVia: "handoff"`, and
-  only while the application's newest status move or package stop is `apply_by_hand`, checked in
-  the move's own transaction (`stoppedForHand`). Its one caller is `markAppliedByHand`
+  only while the application's newest status move or package stop is `apply_by_hand` or (2026-12-10
+  pass, #794) a question Northstar can't fix with what is stored now (`mayApplyByHand`), checked in the move's own
+  transaction (`stoppedForHand`). Never widen it to a stop Northstar can still clear: Paul applying
+  then could send the application twice. Its one caller is `markAppliedByHand`
   (`by-hand-write.ts`); never let anything else skip the Gate this way.
   Since NS-374 (finding 4) its one `package_ready` → `queued` move is a crashed round whose
   inputs changed before it filed: by `system`, reason code `inputs_changed`, a key naming the
@@ -94,7 +96,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `job_source`, or unchanged) and `setJobField` (Paul's edits; since NS-338 slice 3 also
   `fillDraftJob`, a draft's title and company from the app, through it). The one other writer is
   `recordDraftExtract` (`draft-extract-write.ts`, NS-374 item 32), which fills only a draft's
-  missing title or company with job-write's own `missingOf` and `companyIdFor`. A job missing a title or
+  missing title or company with job-write's own `missingOf` and `companyIdFor`.
+  Since #794 (item 30's backfill) so is `recordDescriptionRead` (`description-backfill-write.ts`):
+  it fills only a ready job's missing description, under the job's row lock, once per job (one event
+  by `system` keyed `job:<id>:description_read`, the ATS and a code only, never the text), and never
+  writes over a description already stored. A job missing a title or
   company is a `draft`; a check refuses a `ready` one without them. Job events carry ids, counts
   and methods, never a title, company or URL.
 - The watchlist (NS-115, ADR-0015) is `company_watch`, written only through `watch-write.ts`. It
@@ -234,6 +240,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   row lock it withdraws the pending request by `user` and files his text through `fileTypedAnswer`
   (a fresh answer id, so a new subject and no `approval_edit` row), all or nothing. It approves
   nothing, unlike `reviewApplicationAnswer` (#710), which saves and approves together.
+  Since NS-374 item 10 (migration 0149) a row may be kind `this_application` (`DRAFT_KINDS`): an
+  answer to one application's form question no catalog question matches. Its canonical id is the
+  field's own (`FIELD_ANSWER_ID`, `field-` and 16 hex) and it stores the employer's `question`
+  (≤ 1,000 characters, no control characters); a CHECK ties the three together. It is never
+  rule-approved, never banked (`readApprovedAnswerDrafts` leaves it out; `bankApprovedAnswer`
+  refuses it) and read for a package only through `readFieldAnswers`, the application's own
+  approved ones. The question is the employer's text: never in an event, span or log.
 - Resilience state (NS-126, ADR-0007) is `dependency_breaker` (one row per dependency, written
   only through `breaker-write.ts`) and `kill_switch` (append-only, written only through
   `kill-switch-write.ts`; the newest row per subsystem is its state, no row means on). Breaker
@@ -307,6 +320,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   the questions' canonical SHA-256 under a lock on the job row), the newest current. Labels and
   choices are the employer's text, bounded before insert (200 fields, 1,000 characters per text,
   500 choices); `job.form_read` carries the job id, ATS and a count only.
+  Since NS-374 item 10 the general filler also keeps its read page there (ats `generic`, with each
+  field's `genericKind` and `maxLength`, present only on such rows so an ATS's form hashes as
+  before). A reader of a job's form checks its ats: only a Greenhouse form builds a deterministic
+  package or offers extra uploads (`extraFileFields`' callers).
 - A package's inputs (NS-227 slice 5) are read only through `readPackageInputs`
   (`package-read.ts`, read-only, the candidate's own application). `formSeenBefore` counts only an
   Apply Gateway submission (`apply_submission` finished `submitted`) of another job whose form, as
@@ -351,7 +368,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   An Oracle site's package (NS-391 slice 4) is a generic one with an `oracle` part: the Gate makes
   its tenant (`oracleTenantOf` of the apply URL) and its e-signature (Paul's stored name) itself,
   keeps its settings to `oracleSettingAllowed`, refuses an Oracle apply URL without the part, and
-  `missingPackages` keeps it unapprovable until To approve words the signature (slice 4b).
+  since slice 4c `missingPackages` treats it like any other generic package. `readGenericPackageView` gives its signature (slice 4b-1) and `readGenericTickContext`
+  says it is Oracle's, so nothing but `oracleSettingAllowed` settings is offered for a tick.
+  Its address parts (slice 4b-2, `{ source: "address" }` keys) are resolved from
+  `readPackageInputs`' `address` (`readAddress`) exactly, and only on a package with the `oracle`
+  part: never let another package carry one, and the view names a part, never its value.
   General form filler packages (NS-316 slice 5, ADR-0034, migrations 0125–0126) are `generic_application_package`, one
   per `application_package` Gate request whose package is generic, append-only (a trigger), with
   the same foreign key to the request's id, candidate, kind and hash and a CHECK that its `ats` is
@@ -784,6 +805,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   rejection past its undo window by `northstar_gate_now()` and no withdrawal. The Gate's
   `requestApprovalWithFacts` takes the package's application, and `applicationDeclinedBefore`
   keeps any round of an application Paul rejected, undid or withdrew before waiting for him.
+  So does `applicationOfferedByHand` (`by-hand-offered-read.ts`, #794) for an application whose
+  `package.needs_human` events ever carried `apply_by_hand` or a no-fix question code
+  (`BY_HAND_OFFER_CODES`): Paul may have applied on the site himself, so a rule never sends it
+  (`offered_by_hand`). Never drop that check: it is what stops a second submission.
   `readSetupFacts` (`setup-read.ts`, NS-297) is the first-run checklist's read-only reader:
   booleans from the existing readers (resume, contact, `REQUIRED_FACTUAL_FIELDS`, preferences with a
   title, a watch, a push subscription, a fresh `pipeline` heartbeat). Only booleans leave it. Since NS-377 also

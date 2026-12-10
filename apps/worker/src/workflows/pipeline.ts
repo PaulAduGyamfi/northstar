@@ -118,6 +118,8 @@ export async function jobPipelineWorkflow(input: PipelineInput): Promise<Pipelin
     ...(patched("ns-281-answer-drafts") ? { draft: () => draftAnswers(args) } : {}),
     // Runs started before NS-390 slice 3 stop after the draft step, as they did.
     ...(patched("ns-390-letter-reprepare") ? { reprepare: true } : {}),
+    // Runs started before #816 stop after preparing a general filler job once more, as they did.
+    ...(patched("ns-390-generic-letter-reprepare") ? { genericReprepare: true } : {}),
     start: (packageSha256) => startSubmission({ ...args, packageSha256 }),
     letter: (reasonCode, attempts) =>
       recordPipelineEnding({ ...args, runId: workflowInfo().runId, reasonCode, attempts }),

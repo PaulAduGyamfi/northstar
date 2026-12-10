@@ -3,6 +3,7 @@ import {
   ashbyApplyUrlOf,
   genericApplyUrlOf,
   greenhouseSourceOf,
+  oracleApplyUrlOf,
   preparableKind,
 } from "./preparable.js";
 
@@ -210,5 +211,43 @@ describe("ashbyApplyUrlOf (NS-401)", () => {
         postingId: ASHBY_ID,
       }),
     ).toBeNull();
+  });
+});
+
+describe("Oracle postings (NS-391 slice 4b)", () => {
+  const oracle = {
+    ats: null,
+    url: "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1001",
+    postingId: null,
+  };
+
+  it("names an Oracle posting with no ATS source, never the general filler's page", () => {
+    expect([
+      preparableKind([oracle]),
+      oracleApplyUrlOf([oracle]),
+      genericApplyUrlOf([oracle]),
+    ]).toEqual(["oracle", oracle.url, null]);
+  });
+
+  it("keeps the Oracle posting when the job also has a plain careers page", () => {
+    expect([preparableKind([page, oracle]), genericApplyUrlOf([page, oracle])]).toEqual([
+      "oracle",
+      null,
+    ]);
+  });
+
+  it("names no Oracle posting on a job with a job site's source", () => {
+    expect([oracleApplyUrlOf([oracle, lever]), preparableKind([oracle, lever])]).toEqual([
+      null,
+      null,
+    ]);
+  });
+
+  it("keeps Greenhouse when a job also has an Oracle posting", () => {
+    expect(preparableKind([oracle, gh])).toBe("greenhouse");
+  });
+
+  it("names nothing when the Oracle site's terms forbid opening it", () => {
+    expect(preparableKind([oracle], { mayOpen: () => false })).toBeNull();
   });
 });

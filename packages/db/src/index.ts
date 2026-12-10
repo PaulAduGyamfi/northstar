@@ -40,6 +40,7 @@ export {
   bankApprovedAnswer,
   type EditAnswerError,
   editAnswerDraft,
+  type FieldAnswer,
   type FiledAnswer,
   fileAnswerDraft,
   fileTypedAnswer,
@@ -48,13 +49,20 @@ export {
   readAnswerDraftKeys,
   readApplicationAnswerDrafts,
   readApprovedAnswerDrafts,
+  readFieldAnswers,
   reviewApplicationAnswer,
   type StoredAnswerDraft,
   type TypedAnswerError,
   type TypedAnswerInput,
 } from "./answer-draft-write.js";
 export * as answerSchema from "./answer-schema.js";
-export { BANK_KINDS, type BankKind } from "./answer-schema.js";
+export {
+  BANK_KINDS,
+  type BankKind,
+  DRAFT_KINDS,
+  type DraftKind,
+  FIELD_ANSWER_ID,
+} from "./answer-schema.js";
 export {
   type AlreadySaved,
   type AnswerContent,
@@ -203,6 +211,11 @@ export {
   readNewestBankAnswers,
   recordByHandPrefill,
 } from "./by-hand-fill-write.js";
+export {
+  applicationOfferedByHand,
+  BY_HAND_OFFER_CODES,
+  packagesOfferedByHand,
+} from "./by-hand-offered-read.js";
 // Jobs Paul applies to himself (NS-393 slice 2): his "I applied" and the resume he uploads.
 export {
   type AppliedByHandRefusal,
@@ -291,6 +304,17 @@ export {
   recordDeadLetter,
   resolveDeadLetter,
 } from "./dead-letter-write.js";
+// Descriptions read again for Workday and SmartRecruiters jobs saved without one (#794 item 30).
+export {
+  BACKFILL_ATS,
+  type BackfillAts,
+  type DescriptionGap,
+  type DescriptionReadOutcome,
+  type DescriptionReadResult,
+  descriptionReadKey,
+  readDescriptionGaps,
+  recordDescriptionRead,
+} from "./description-backfill-write.js";
 // Drafts Northstar reads again with the job-extract route (NS-374 item 32), once per job.
 export {
   type DraftExtractOutcome,

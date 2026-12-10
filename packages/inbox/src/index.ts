@@ -149,6 +149,7 @@ export {
 export { RED_FLAGS, RecruiterFacts, type RedFlag } from "./recruiter/schema.js";
 export {
   classifyLinkedMail,
+  NeedsModel,
   type ReviewReason as TriageReviewReason,
   type TriageDeps,
   type TriageResult,

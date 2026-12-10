@@ -35,8 +35,10 @@ import {
   checkFieldMap,
   codePicks,
   type GenericBuildInput,
+  genericDraftable,
   type MapContext,
 } from "./generic.js";
+import { pageQuestions, storedPage } from "./generic-form-store.js";
 
 // The general filler's map and package (NS-316 slice 8a): code's own picks, checkFieldMap's rules,
 // and a built package the Gate files. Synthetic data only.
@@ -917,5 +919,89 @@ describe("a name box (NS-401)", () => {
       "no_pick",
       "no_pick",
     ]);
+  });
+});
+
+describe("an answer to the field's own question (NS-374 item 10)", () => {
+  const ASKED = "What would you change about our onboarding flow?";
+  const box = field({ locator: "q1", kind: "textarea", label: ASKED, maxLength: 200 });
+  const answers = (question: string, text: string) => ({
+    fieldAnswers: new Map([["q1", { question, text }]]),
+  });
+
+  it("fills the field with Paul's approved answer, its company slot filled", () => {
+    const own = ctx(answers(ASKED, "I would make {company}'s first week calmer."));
+    const checked = checkFieldMap(page(box), codePicks(page(box), own), own);
+    expect(checked.fields).toEqual([
+      {
+        locator: "q1",
+        key: { source: "this_application" },
+        optionIndex: null,
+        value: "I would make Example Corp's first week calmer.",
+      },
+    ]);
+  });
+
+  it("leaves the field empty once the question is reworded, and never cuts an answer", () => {
+    const reworded = ctx(answers(`${ASKED} Be brief.`, "Calmer first weeks."));
+    const long = ctx(answers(ASKED, "x".repeat(201)));
+    const ownPick = [{ locator: "q1", key: { source: "this_application" } as const }];
+    expect([
+      checkFieldMap(page(box), codePicks(page(box), reworded), reworded).unmapped,
+      checkFieldMap(page(box), ownPick, long).unmapped,
+    ]).toEqual([
+      [{ locator: "q1", required: true, reason: "no_pick" }],
+      [{ locator: "q1", required: true, reason: "too_long" }],
+    ]);
+  });
+
+  it("never puts it in a choice", () => {
+    const choice = field({ locator: "q1", kind: "select", label: ASKED, options: ["A", "B"] });
+    const own = ctx(answers(ASKED, "A"));
+    expect(
+      checkFieldMap(page(choice), [{ locator: "q1", key: { source: "this_application" } }], own)
+        .unmapped,
+    ).toEqual([{ locator: "q1", required: true, reason: "kind_mismatch" }]);
+  });
+});
+
+describe("a generic page kept with the job (NS-374 item 10)", () => {
+  it("reads back exactly the fields it stored", () => {
+    const p = page(
+      field({ locator: "fn", label: "First name" }),
+      field({ locator: "team", kind: "radio_group", label: "Team", options: ["Red", "Blue"] }),
+      field({ locator: "q", kind: "textarea", label: null, maxLength: 300 }),
+    );
+    expect(storedPage(pageQuestions(p))).toEqual({ fields: p.fields });
+  });
+
+  it("reads an ATS's own form as no page", () => {
+    expect(
+      storedPage([
+        {
+          fieldName: "first_name",
+          label: "First Name",
+          required: true,
+          kind: "text",
+          choices: null,
+          group: 0,
+        },
+      ]),
+    ).toBeNull();
+  });
+});
+
+describe("an approved answer to a question code reads as another one (NS-374 item 10)", () => {
+  // Matches a narrative question, but its extra ask keeps a banked answer out of it.
+  const ASKED = "Describe a challenging project you worked on. Also list your salary.";
+  const box = field({ locator: "q1", kind: "textarea", label: ASKED, maxLength: 300 });
+
+  it("is offered for drafting in the employer's words, and then fills the field", () => {
+    const before = genericDraftable(page(box), ctx());
+    const own = ctx({ fieldAnswers: new Map([["q1", { question: ASKED, text: "A migration." }]]) });
+    expect([
+      before.map((q) => [q.question, q.thisApplication]),
+      checkFieldMap(page(box), codePicks(page(box), own), own).fields.map((f) => [f.key, f.value]),
+    ]).toEqual([[[ASKED, true]], [[{ source: "this_application" }, "A migration."]]]);
   });
 });

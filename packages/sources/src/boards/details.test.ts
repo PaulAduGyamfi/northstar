@@ -44,7 +44,7 @@ describe("readPostingDetail (NS-374 item 30)", () => {
   it("refuses a SmartRecruiters answer that isn't 200, or has no text", async () => {
     const gone = fakeWeb({ [SR]: { status: 404, body: "gone" } });
     await expect(readPostingDetail(gone.deps, SR_REF, NOW)).rejects.toThrow(
-      new DetailUnavailable("the posting answered 404"),
+      new DetailUnavailable("the posting answered 404", 404),
     );
     const empty = fakeWeb({ [SR]: { body: { jobAd: { sections: {} } } } });
     await expect(readPostingDetail(empty.deps, SR_REF, NOW)).rejects.toThrow(

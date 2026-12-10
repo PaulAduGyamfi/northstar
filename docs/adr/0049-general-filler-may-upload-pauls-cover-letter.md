@@ -54,5 +54,5 @@ letter resolved from storage only, so it counts as `new` (2026-12-10).
   and serve it; it does through the shared letter readers.
 - The label rule moved into `packages/domain`; the producer and the Gate must keep using that one
   copy.
-- Nothing drafts a letter for a general filler form yet (`letterWanted` reads Greenhouse forms
-  only): without Paul's own letter such a form still stops.
+- Since #816 a drafted letter covers a general filler form too (`letterWanted` reads its stored
+  page by the map's own rule), so such a form stops only when drafting is off or gives up.

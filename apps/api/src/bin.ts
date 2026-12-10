@@ -182,7 +182,11 @@ import {
   loadLlmBudget,
   loadLlmConfig,
 } from "@northstar/llm";
-import { draftableForApplication, queueMayOpen } from "@northstar/pipeline";
+import {
+  draftableForApplication,
+  missingSettingsForApplication,
+  queueMayOpen,
+} from "@northstar/pipeline";
 import {
   draftStoryOnce,
   draftTheses,
@@ -554,8 +558,14 @@ try {
         candidateId: await candidateId(),
         applicationId,
       });
-      return qs.map((q) => ({ ...q, kind: narrativeKindOf(q.canonicalId) }));
+      return qs.map((q) => ({
+        ...q,
+        kind: q.thisApplication === true ? "this_application" : narrativeKindOf(q.canonicalId),
+      }));
     },
+    // #794: which "Answers for application forms" answers the form waits on, by key only.
+    settings: async (applicationId) =>
+      missingSettingsForApplication(db, { candidateId: await candidateId(), applicationId }),
     waiting: async (applicationId) => {
       const keys = await readAnswerDraftKeys(db, await candidateId());
       return new Set(

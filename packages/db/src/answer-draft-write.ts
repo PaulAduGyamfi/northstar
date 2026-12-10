@@ -11,7 +11,7 @@ import {
 import { and, eq, inArray, isNull, notExists, sql } from "drizzle-orm";
 import { z } from "zod";
 import { answerDraft } from "./answer-draft-schema.js";
-import type { BankKind } from "./answer-schema.js";
+import { type BankKind, type DraftKind, FIELD_ANSWER_ID } from "./answer-schema.js";
 import { answerContentSha256, type SaveAnswerError, saveApprovedAnswer } from "./answer-write.js";
 import { approvalRequest } from "./approval-schema.js";
 import {
@@ -39,7 +39,10 @@ export type AnswerDraftInput = {
   applicationId: string;
   fieldName: string;
   canonicalId: string;
-  kind: BankKind;
+  kind: DraftKind;
+  // The employer's question, for a `this_application` answer only (NS-374 item 10): shown to Paul
+  // in To approve, and covered by the Gate's hash. Untrusted text.
+  question?: string | null;
   shortText: string;
   longText: string | null;
   confidence: number;
@@ -52,19 +55,27 @@ export type AnswerDraftInput = {
 
 const Uuid = z.uuid();
 const NO_CONTROL = /^[^\p{Cc}]*$/u;
-const DraftShape = z.object({
-  answerId: Uuid,
-  applicationId: Uuid,
-  fieldName: z.string().min(1).max(200).regex(NO_CONTROL),
-  canonicalId: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
-  kind: z.enum(["reusable_narrative", "company_specific"]),
-  shortText: z.string().trim().min(1).max(5000),
-  longText: z.string().trim().min(1).max(10000).nullable(),
-  confidence: z.number().min(0).max(1),
-  storyIds: z.array(Uuid).max(50),
-  atomIds: z.array(Uuid).max(50),
-  grounding: AnswerDraft.optional(),
-});
+// A `this_application` answer names its form field (FIELD_ANSWER_ID) and carries the question;
+// every other kind names a catalog question and carries none.
+const DraftShape = z
+  .object({
+    answerId: Uuid,
+    applicationId: Uuid,
+    fieldName: z.string().min(1).max(200).regex(NO_CONTROL),
+    canonicalId: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+    kind: z.enum(["reusable_narrative", "company_specific", "this_application"]),
+    question: z.string().trim().min(1).max(1000).regex(NO_CONTROL).nullish(),
+    shortText: z.string().trim().min(1).max(5000),
+    longText: z.string().trim().min(1).max(10000).nullable(),
+    confidence: z.number().min(0).max(1),
+    storyIds: z.array(Uuid).max(50),
+    atomIds: z.array(Uuid).max(50),
+    grounding: AnswerDraft.optional(),
+  })
+  .refine((d) => (d.kind === "this_application") === (d.question != null), { path: ["question"] })
+  .refine((d) => (d.kind === "this_application") === FIELD_ANSWER_ID.test(d.canonicalId), {
+    path: ["canonicalId"],
+  });
 
 export type FiledAnswer = RequestResult & { stored: boolean };
 
@@ -170,7 +181,9 @@ export type TypedAnswerInput = {
   applicationId: string;
   fieldName: string;
   canonicalId: string;
-  kind: BankKind;
+  kind: DraftKind;
+  // The employer's question, for a `this_application` answer only (NS-374 item 10).
+  question?: string | null;
   confidence: number;
   text: string;
 };
@@ -192,6 +205,7 @@ export function fileTypedAnswer(
       fieldName: input.fieldName,
       canonicalId: input.canonicalId,
       kind: input.kind,
+      question: input.question ?? null,
       shortText: input.text,
       longText: null,
       confidence: input.confidence,
@@ -218,12 +232,14 @@ async function fileDraft(
     return { ok: false, error: { kind: "InvalidRequest", fields } };
   }
   const d = parsed.data;
+  const question = d.question ?? null;
   const sha = answerContentSha256({
     canonicalId: d.canonicalId,
     kind: d.kind,
     shortText: d.shortText,
     longText: d.longText,
     applicationId: d.applicationId,
+    question,
   });
   return db.transaction(async (tx) => {
     const scoped = tx as unknown as Db;
@@ -246,7 +262,9 @@ async function fileDraft(
       idempotencyKey: `answer:${d.answerId}:${sha}`,
     };
     let eligible = false;
-    if (!byPaul && d.grounding) {
+    // An answer for this application only is never rule-approved: it answers an employer's own
+    // question no catalog question matches, so Paul reads every one (NS-374 item 10).
+    if (!byPaul && d.grounding && d.kind !== "this_application") {
       try {
         // A failed evidence read rolls back only this savepoint; filing can still wait for Paul.
         eligible = await scoped.transaction((gate) =>
@@ -276,6 +294,7 @@ async function fileDraft(
           fieldName: d.fieldName,
           canonicalId: d.canonicalId,
           kind: d.kind,
+          question,
           shortText: d.shortText,
           longText: d.longText,
           confidence: d.confidence,
@@ -328,7 +347,9 @@ export type StoredAnswerDraft = {
   applicationId: string;
   fieldName: string;
   canonicalId: string;
-  kind: BankKind;
+  kind: DraftKind;
+  // The employer's question, for a `this_application` answer only (NS-374 item 10). Untrusted.
+  question: string | null;
   shortText: string;
   longText: string | null;
   confidence: number;
@@ -360,7 +381,8 @@ export async function readAnswerDraft(
     applicationId: row.applicationId,
     fieldName: row.fieldName,
     canonicalId: row.canonicalId,
-    kind: row.kind as BankKind,
+    kind: row.kind as DraftKind,
+    question: row.question,
     shortText: row.shortText,
     longText: row.longText,
     confidence: row.confidence,
@@ -559,6 +581,7 @@ export async function editAnswerDraft(
         fieldName: draft.fieldName,
         canonicalId: draft.canonicalId,
         kind: draft.kind,
+        question: draft.question,
         confidence: draft.confidence,
         text,
       });
@@ -622,6 +645,8 @@ export async function readApprovedAnswerDrafts(
     ) d on true
     where ad.candidate_id = ${candidateId}
       and d.decision = 'approved'
+      -- An answer for one application only is never banked (NS-374 item 10).
+      and ad.kind <> 'this_application'
       and not exists (
         select 1 from approval_withdrawal w
         where w.request_id = r.id and w.candidate_id = r.candidate_id
@@ -637,7 +662,62 @@ export async function readApprovedAnswerDrafts(
   return result.rows.map((row) => ({ requestId: row.request_id, decisionId: row.decision_id }));
 }
 
-export type BankDraftError = { kind: "NotFound" } | SaveAnswerError;
+// One approved answer for this application only (NS-374 item 10), for assembly to fill its field.
+export type FieldAnswer = {
+  fieldName: string;
+  // The employer's question it was approved for: assembly uses it only while the form still asks
+  // exactly that.
+  question: string;
+  text: string;
+  answerId: string;
+};
+
+// The application's `this_application` answers Paul approved: the newest live decision on each is
+// an approval past its undo window by the Gate's clock, not undone, the request not withdrawn. The
+// newest such answer per field. Read-only; the candidate's own application only.
+export async function readFieldAnswers(
+  db: Db,
+  candidateId: CandidateId,
+  applicationId: string,
+): Promise<FieldAnswer[]> {
+  if (!Uuid.safeParse(applicationId).success) return [];
+  const result = (await db.execute(sql`
+    select distinct on (ad.field_name)
+      ad.field_name, ad.question, ad.short_text, ad.answer_id
+    from answer_draft ad
+    join approval_request r
+      on r.id = ad.request_id and r.candidate_id = ad.candidate_id and r.kind = 'answer'
+    join lateral (
+      select d.decision, d.effective_at
+      from approval_decision d
+      where d.request_id = r.id and d.candidate_id = r.candidate_id
+        and not exists (select 1 from approval_undo u where u.decision_id = d.id)
+      order by d.effective_at desc
+      limit 1
+    ) d on true
+    where ad.candidate_id = ${candidateId}
+      and ad.application_id = ${applicationId}
+      and ad.kind = 'this_application'
+      and d.decision = 'approved'
+      and d.effective_at <= northstar_gate_now()
+      and not exists (
+        select 1 from approval_withdrawal w
+        where w.request_id = r.id and w.candidate_id = r.candidate_id
+      )
+    order by ad.field_name, d.effective_at desc, ad.request_id
+  `)) as unknown as {
+    rows: { field_name: string; question: string; short_text: string; answer_id: string }[];
+  };
+  return result.rows.map((row) => ({
+    fieldName: row.field_name,
+    question: row.question,
+    text: row.short_text,
+    answerId: row.answer_id,
+  }));
+}
+
+// NotBankable: an answer for one application only (NS-374 item 10), which is never banked.
+export type BankDraftError = { kind: "NotFound" } | { kind: "NotBankable" } | SaveAnswerError;
 
 // Banks one approved draft: the stored row is what Paul approved (its hash is the request's, by
 // the foreign key), and saveApprovedAnswer verifies the approval again at the moment it stores.
@@ -648,11 +728,13 @@ export async function bankApprovedAnswer(
 ): Promise<Result<{ answerId: string; version: number; saved: boolean }, BankDraftError>> {
   const draft = await readAnswerDraft(db, input.candidateId, input.requestId);
   if (draft === null) return { ok: false, error: { kind: "NotFound" } };
+  if (draft.kind === "this_application") return { ok: false, error: { kind: "NotBankable" } };
+  const kind: BankKind = draft.kind;
   try {
     return await saveApprovedAnswer(db, {
       candidateId: input.candidateId,
       answerId: draft.answerId,
-      kind: draft.kind,
+      kind,
       canonicalId: draft.canonicalId,
       shortText: draft.shortText,
       longText: draft.longText,

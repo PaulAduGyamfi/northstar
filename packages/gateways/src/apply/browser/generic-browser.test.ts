@@ -668,6 +668,10 @@ describe("the Oracle view of the same session (NS-391 slice 3d)", () => {
       url: at,
       locator,
       waitForTimeout: async () => void actions.push("wait"),
+      evaluate: async <R, A>(_fn: (arg: A) => R, _arg: A) => {
+        actions.push("evaluate page");
+        return null as R;
+      },
     };
     return { stand, actions };
   }

@@ -111,12 +111,12 @@ export async function setApplicationFile(
         if (!app) return { ok: false, reason: "not_found" } as const;
         if (!OPEN.has(app.status)) return { ok: false, reason: "not_open" } as const;
         const [form] = await tx
-          .select({ questions: jobForm.questions })
+          .select({ ats: jobForm.ats, questions: jobForm.questions })
           .from(jobForm)
           .where(and(eq(jobForm.candidateId, input.candidateId), eq(jobForm.jobId, app.jobId)))
           .orderBy(desc(jobForm.position))
           .limit(1);
-        const fields = extraFileFields(form?.questions ?? []);
+        const fields = extraFileFields(form?.ats === "greenhouse" ? form.questions : []);
         if (!fields.some((f) => f.fieldName === input.fieldName)) {
           return { ok: false, reason: "no_such_field" } as const;
         }

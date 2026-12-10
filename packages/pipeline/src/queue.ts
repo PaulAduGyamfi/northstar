@@ -60,8 +60,9 @@ export { queueKey };
 // day's slot. The rule leaves them out until then; Paul can still prepare one himself.
 export const ACCOUNT_WALL_FORMS_READY = false;
 
-// The page the general filler may open for the queue: the caller's own check, and never an
-// account-wall site while its forms aren't ready.
+// The page the general filler or Oracle's producer may open for the queue: the caller's own
+// check, and never an account-wall site while its forms aren't ready. Oracle sites are queued
+// since NS-391 slice 4c, which chooses in their address boxes.
 export function queueMayOpen(mayOpen?: (url: string) => boolean): (url: string) => boolean {
   return (url) =>
     (ACCOUNT_WALL_FORMS_READY || accountTenantOf(url) === null) && (mayOpen?.(url) ?? true);

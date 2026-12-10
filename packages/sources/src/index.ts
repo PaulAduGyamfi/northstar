@@ -39,6 +39,14 @@ export {
   readGreenhouseForm,
   readGreenhouseFormResult,
 } from "./ats/greenhouse-form.js";
+// Descriptions read again for jobs saved without one (#794 item 30's backfill).
+export {
+  BACKFILL_PER_PASS,
+  type BackfillPorts,
+  type BackfillStep,
+  backfillDescriptions,
+  detailOf,
+} from "./boards/backfill.js";
 // `jobs watch add`'s own board check (NS-115), for "Companies to watch" (NS-298 slice 3).
 export { type BoardTarget, detectBoard } from "./boards/detect.js";
 export { boardsIn } from "./boards/discover.js";

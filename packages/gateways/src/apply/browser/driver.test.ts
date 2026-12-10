@@ -65,6 +65,16 @@ describe("open", () => {
     expect(await driver.open(URL_GH)).toEqual({ kind: "challenge", challenge: "login" });
   });
 
+  // #794 item 6: a DataDome block page has no form; it hands off as a captcha, never form_changed.
+  it("returns a captcha for a DataDome bot check, not a missing form", async () => {
+    const blocked = () =>
+      doc([], {
+        others: [el("iframe", { src: "https://geo.captcha-delivery.com/captcha/?cid=test" })],
+      });
+    const { driver } = greenhouseDriver({ pages: { [URL_GH]: blocked } });
+    expect(await driver.open(URL_GH)).toEqual({ kind: "challenge", challenge: "captcha" });
+  });
+
   it("refuses a page a server redirect moved off the hosts", async () => {
     const away = "https://careers.example/jobs/4001";
     const page = fakePage({ pages: { [away]: GREENHOUSE_PAGE }, redirects: { [URL_GH]: away } });

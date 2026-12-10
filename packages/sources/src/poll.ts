@@ -89,6 +89,9 @@ export type PassSummary = {
   deferred?: number;
   // Another pass held the lease (NS-356): this one read nothing, or stopped before the next board.
   busy?: true;
+  // Postings read from a board that couldn't be saved (#794 R8); set only when there was one. They
+  // stay unsaved, so the board's next poll tries them again. A count only.
+  saveFailed?: number;
 };
 
 export function pollDue(deps: PollDeps, now: Date): Promise<PassSummary> {
@@ -176,6 +179,7 @@ async function pollHeld(deps: PollDeps, now: Date, holder: string): Promise<Pass
     const next = nextState(watch, result.outcome === "ok", now, result.seen === 0, gone);
     await deps.store.record(watch, now, result, next);
     summary.added += result.added;
+    if (result.failed > 0) summary.saveFailed = (summary.saveFailed ?? 0) + result.failed;
     if (result.outcome === "failed") summary.failed++;
     // Newly quarantined only: a probe that failed again is no news.
     if (next.status === "quarantined" && watch.status !== "quarantined") summary.quarantined++;

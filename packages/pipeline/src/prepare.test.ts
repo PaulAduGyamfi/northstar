@@ -6,6 +6,7 @@ import {
   canPrepareAgain,
   type Db,
   decideApprovals,
+  fileAnswerDraft,
   type JobFormQuestion,
   listPendingApprovals,
   profileSchema,
@@ -34,9 +35,11 @@ import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testi
 import { ApplicationId, CandidateId, type ContactDetails, UNDO_WINDOW_MS } from "@northstar/domain";
 import { type ConfirmedMatch, matchQuestion } from "@northstar/profile";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { type DraftableQuestion, fieldAnswerId } from "./assemble.js";
 import { type CoverLetterDrafterPorts, draftLetterForApplication } from "./cover-letter.js";
 import {
   draftableForApplication,
+  missingSettingsForApplication,
   packageIdFor,
   preparePackage,
   resumeFileName,
@@ -724,6 +727,63 @@ describe("preparePackage", () => {
     ]);
   });
 
+  it("names each missing factual answer once by its key, read-only (#794)", async () => {
+    const relocate = (fieldName: string): JobFormQuestion => ({
+      fieldName,
+      label: "Are you willing to relocate?",
+      required: true,
+      kind: "select",
+      choices: [
+        { label: "Yes", value: "1" },
+        { label: "No", value: "0" },
+      ],
+      group: 3,
+    });
+    await complete([...STANDARD, SPONSORSHIP, relocate("question_2"), relocate("question_3")]);
+    const before = (await readEventsAfter(db, candidateId, 0n, 500)).length;
+    const found = await missingSettingsForApplication(db, { candidateId, applicationId });
+    const after = (await readEventsAfter(db, candidateId, 0n, 500)).length;
+    expect([found, after - before]).toEqual([
+      [{ field: "willing_to_relocate", reason: "no_setting" }],
+      0,
+    ]);
+  });
+
+  it("names no missing answer once the application isn't queued", async () => {
+    await complete([
+      ...STANDARD,
+      SPONSORSHIP,
+      {
+        fieldName: "question_2",
+        label: "Are you willing to relocate?",
+        required: true,
+        kind: "select",
+        choices: [
+          { label: "Yes", value: "1" },
+          { label: "No", value: "0" },
+        ],
+        group: 3,
+      },
+    ]);
+    await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from: "queued",
+      to: "withdrawn",
+      actor: "user",
+      reason: "",
+      inputsSummary: "",
+      links: [],
+      idempotencyKey: `application:${applicationId}:test:withdrawn`,
+    });
+    expect(await missingSettingsForApplication(db, { candidateId, applicationId })).toEqual([]);
+  });
+
+  it("names no missing answer when the package would build", async () => {
+    await complete();
+    expect(await missingSettingsForApplication(db, { candidateId, applicationId })).toEqual([]);
+  });
+
   it("tells the drafter which questions it may draft, keeping the result as it was", async () => {
     await complete([
       ...STANDARD,
@@ -955,6 +1015,61 @@ describe("a job Paul applies to himself (NS-393)", () => {
       recorded: false,
     });
     expect(await needsYou()).toHaveLength(1);
+  });
+});
+
+describe("an unmatched question answered for this application only (NS-374 item 10)", () => {
+  const ASKED = "What would you change about our onboarding flow?";
+  const FIELD: JobFormQuestion = {
+    fieldName: "question_88",
+    label: ASKED,
+    required: true,
+    kind: "textarea",
+    choices: null,
+    group: 5,
+  };
+
+  it("stops for Paul, offering the question in the employer's words for drafting", async () => {
+    await complete([...STANDARD, SPONSORSHIP, FIELD]);
+    let offered: DraftableQuestion[] = [];
+    const result = await preparePackage(db, { candidateId, applicationId }, (questions) => {
+      offered = questions;
+    });
+    expect([result.kind, offered.map((q) => [q.fieldName, q.question, q.thisApplication])]).toEqual(
+      ["needs_human", [["question_88", ASKED, true]]],
+    );
+  });
+
+  it("files the package with the answer Paul approved for this application", async () => {
+    await complete([...STANDARD, SPONSORSHIP, FIELD]);
+    const filed = await fileAnswerDraft(db, {
+      candidateId,
+      answerId: "00000000-0000-4000-8000-00000000ab01",
+      applicationId,
+      fieldName: "question_88",
+      canonicalId: fieldAnswerId("question_88", ASKED),
+      kind: "this_application",
+      question: ASKED,
+      shortText: "I would add a checklist for the first week.",
+      longText: null,
+      confidence: 0,
+      storyIds: [],
+      atomIds: [],
+    });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [filed.value.requestId],
+      decision: "approve",
+    });
+    if (!decided.ok) throw new Error(decided.error.kind);
+    await setGateClock(db, new Date(Date.now() + 10 * 60_000));
+    const result = await prepare();
+    const [pkg] = await storedPackages();
+    expect([result.kind, pkg?.fields.question_88]).toEqual([
+      "filed",
+      "I would add a checklist for the first week.",
+    ]);
   });
 });
 

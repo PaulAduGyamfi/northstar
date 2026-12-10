@@ -279,6 +279,13 @@ describe("queueMayOpen (NS-322)", () => {
     expect(index.queueMayOpen).toBe(queueMayOpen);
   });
 
+  it("queues an Oracle posting now that its whole form can be sent (NS-391 slice 4c)", () => {
+    const may = queueMayOpen();
+    expect(
+      may("https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1001"),
+    ).toBe(true);
+  });
+
   it("still asks the caller's own check for any other page", () => {
     const may = queueMayOpen((url) => !url.includes("blocked"));
     expect([
