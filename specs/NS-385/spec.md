@@ -19,14 +19,19 @@ round sending couldn't start (`not_started_sending_off`) ends the same way.
   Nobody knows when those end.
 - `HeldBack` (Paul's switch decides), `Paced`, `DailyCapReached` and `UndoWindowOpen` (dated)
   never count.
-- Any run still stops after `MAX_TOTAL_WAITS` (2,000) waits of any kind, so its history stays
-  bounded. That is about three weeks of 15-minute waits behind a pause.
+- Any run still stops after `MAX_TOTAL_WAITS` (300) waits of any kind: about three days of
+  15-minute waits behind a pause. So an approval is never sent weeks later when a pause ends, and
+  the run's history stays well under Temporal's limits (about 10 events a wait).
 - Behind `patched("ns-385-counted-waits")`: a run from before it, replaying, counts every wait as
   before.
 
 ### Try again starts the round once more (redrive)
 - Paul's "Try again" on an `apply.submission` letter whose run ended without sending is redriven:
-  `gave_up_*`, `activity_failed` or `not_started_sending_off`.
+  `gave_up_*`, `activity_failed` or `not_started_sending_off`. Only his own press counts, pressed
+  within the last 24 hours and after this change shipped (`REDRIVE_FROM`: before it, Status said
+  Try again restarted nothing), on the application's newest submission letter, written after the
+  approval took effect. So an older letter's Try again never sends a later round that Paul may
+  have chosen to apply for himself (security review).
 - The starter's pass, on or off, reads such letters (`readRedriveRounds`, `packages/db`, read-only).
   A letter qualifies when:
   - the application is still `awaiting_approval`;
@@ -63,6 +68,9 @@ round sending couldn't start (`not_started_sending_off`) ends the same way.
   being read again.
 - The approval was withdrawn after Try again: the letter is no longer read; Status still says it
   was sent back.
+- The approval is withdrawn in the moment between a redrive run's start and its signal: that run
+  waits with no decision and sends nothing (no decision id, so the gateway can't act). It is a
+  quiet stuck run, not a send risk.
 
 ## Observability
 `apply.submission_redriven` (ids only) is the feed line. The run's own ending, if any, is its own

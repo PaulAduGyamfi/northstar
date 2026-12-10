@@ -132,6 +132,8 @@ async function redriveRounds(ports: StarterPorts, candidateId: CandidateId): Pro
         },
         { deadLetterId: round.deadLetterId, decisionId: round.decisionId },
       );
+      // Ids read from the database are always well formed, so this can't happen in practice; if it
+      // did, the pass would fail every time and its letter would show it.
       if (!started.ok && started.error.kind === "InvalidInput") {
         failures.push("InvalidInput");
         continue;

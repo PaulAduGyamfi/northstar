@@ -14,6 +14,12 @@ import { domainEvent } from "./schema.js";
 export const SUBMISSION_REDRIVEN = "apply.submission_redriven";
 // At most this many a pass; the rest are read on the next pass.
 export const REDRIVE_LIMIT = 10;
+// A Try again counts for this long only: an old press is never acted on later, behind Paul's back.
+export const REDRIVE_WITHIN_HOURS = 24;
+// Before this, Status said Try again restarted nothing ("can't be restarted from here yet"), so a
+// press from then is not Paul asking to send. Only presses after it count: it is set after this
+// change merges, so every press it counts saw the new words.
+export const REDRIVE_FROM = new Date("2026-12-10T05:00:00Z");
 
 const keyOf = (deadLetterId: string) => `${SUBMISSION_REDRIVEN}:${deadLetterId}`;
 
@@ -32,12 +38,21 @@ export type RedriveRound = {
 
 // Retried, redrivable submission letters not yet redriven, with their round, read-only, oldest
 // first, at most REDRIVE_LIMIT:
-// - Paul's resolution of the letter is "retry" (one resolution per letter);
+// - Paul's own resolution of the letter is "retry" (one resolution per letter), pressed after
+//   REDRIVE_FROM and within REDRIVE_WITHIN_HOURS;
+// - it is the application's newest submission letter, written after the approval took effect, so
+//   it came from a run of this round: an older letter's Try again never sends a later round, which
+//   Paul may have chosen to apply for himself;
 // - its application is still awaiting_approval;
 // - the round is the application's newest stored package (across both package tables);
 // - the request isn't withdrawn, has no live rejection, and has a live approval past its undo
 //   window by the Gate's clock (the newest such decision is given).
-export async function readRedriveRounds(db: Db, candidateId: CandidateId): Promise<RedriveRound[]> {
+export async function readRedriveRounds(
+  db: Db,
+  candidateId: CandidateId,
+  // Only presses after this count (tests pass their own; the product always uses REDRIVE_FROM).
+  from: Date = REDRIVE_FROM,
+): Promise<RedriveRound[]> {
   // The same cast as submission-run-start-write.ts: both drivers hand back `{ rows }`.
   const result = (await db.execute(sql`
     with stored as (
@@ -63,7 +78,11 @@ export async function readRedriveRounds(db: Db, candidateId: CandidateId): Promi
     )
     select dl.id as dead_letter_id, n.application_id, n.content_sha256, ok.id as decision_id
     from dead_letter dl
-    join dead_letter_resolution r on r.dead_letter_id = dl.id and r.action = 'retry'
+    join dead_letter_resolution r on r.dead_letter_id = dl.id
+      and r.action = 'retry'
+      and r.actor = 'user'
+      and r.resolved_at >= ${from.toISOString()}::timestamptz
+      and r.resolved_at > now() - make_interval(hours => ${REDRIVE_WITHIN_HOURS})
     join newest n on dl.subject = 'application:' || n.application_id::text
     join lateral (
       select l.id from live l
@@ -76,6 +95,13 @@ export async function readRedriveRounds(db: Db, candidateId: CandidateId): Promi
     where dl.candidate_id = ${candidateId}
       and dl.kind = 'apply.submission'
       and ${REDRIVABLE}
+      and dl.dead_at >= (select l.effective_at from live l where l.id = ok.id)
+      and not exists (
+        select 1 from dead_letter later
+        where later.candidate_id = dl.candidate_id
+          and later.kind = 'apply.submission'
+          and later.subject = dl.subject
+          and (later.dead_at, later.id) > (dl.dead_at, dl.id))
       and not exists (
         select 1 from approval_withdrawal w
         where w.request_id = n.request_id and w.candidate_id = n.candidate_id)

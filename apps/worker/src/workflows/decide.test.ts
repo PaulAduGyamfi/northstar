@@ -1,6 +1,7 @@
 import { ApplicationFailure, TimeoutFailure } from "@temporalio/common";
 import { describe, expect, it } from "vitest";
 import {
+  countAfter,
   decide,
   isStartTimeout,
   MAX_TOTAL_WAITS,
@@ -104,6 +105,14 @@ describe("decide with counted waits (NS-385)", () => {
       kind: "finish",
       result: { kind: "gave_up", refusal: "HeldBack" },
     });
+  });
+
+  it("counts a wait only for a refusal with no known end", () => {
+    expect(
+      (
+        ["InProgress", "AtsBusy", "HeldBack", "Paced", "DailyCapReached", "UndoWindowOpen"] as const
+      ).map((refusal) => countAfter(refused(refusal), 3)),
+    ).toEqual([4, 4, 3, 3, 3, 3]);
   });
 
   it("counts every wait when no count is passed, as a run from before NS-385 replays", () => {

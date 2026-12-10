@@ -2913,10 +2913,11 @@ Exists now:
   `not_started_sending_off` letter. It never sends later by itself, so Paul's choice on the letter
   holds; the approval stays live for a restart (NS-385). Since NS-385 only waits with no known end
   (`InProgress`, `AtsBusy`; `COUNTED_REFUSALS`) count toward the 20; a pause, pacing, the daily cap
-  and the undo window don't, and any run stops after `MAX_TOTAL_WAITS` (2,000) waits (behind
+  and the undo window don't, and any run stops after `MAX_TOTAL_WAITS` (300) waits, about three days behind a pause (behind
   `patched("ns-385-counted-waits")`). Paul's Try again on an `apply.submission` letter whose run
   ended without sending (`gave_up_*`, `activity_failed`, `not_started_sending_off`) starts the round
-  once more: the starter's pass, on or off, reads `readRedriveRounds` (`packages/db`,
+  once more, only for his own press within 24 hours and after `REDRIVE_FROM`, on the application's
+  newest letter, written after the approval took effect: the starter's pass, on or off, reads `readRedriveRounds` (`packages/db`,
   `submission-redrive.ts`: retried, not yet redriven, the application still `awaiting_approval`, its
   newest stored package with a live approval past its undo window), starts
   `submission:<applicationId>:<packageSha256>:redrive:<letterId>` with the same three ids and
