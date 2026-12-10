@@ -124,15 +124,15 @@ const KINDS: Record<string, KindWords> = {
         "Later inbox checks prepare no reply to this email. It is still in your Inbox here; open it in Gmail from there and reply yourself if you want to.",
     },
   },
-  // NS-193 slice 3: a notification about a handoff, or (NS-199) a fresh job, that didn't reach any
-  // browser, or whose outcome is unknown. The handoff or job itself stays where it was (Today, or
-  // the jobs page); nothing is pushed again (at most once).
+  // NS-193 slice 3: a notification about a handoff, or (NS-199) a fresh job, or (NS-374 item 23)
+  // an application sent or a company's reply, that didn't reach any browser, or whose outcome is
+  // unknown. What it was about stays where it was; nothing is pushed again (at most once).
   "push.notify": {
     what: "Sending you a notification",
     next: {
       retry:
-        "Nothing is sent again: each item gets at most one notification. An application you need to finish yourself is still on Activity. A new job is still on the jobs page.",
-      skip: "Nothing more is done about this notification. What it was about is still on Activity or the jobs page.",
+        "Nothing is sent again: each item gets at most one notification. An application you need to finish yourself is still on Activity. A new job is still on the jobs page. A company's reply is still in the Inbox.",
+      skip: "Nothing more is done about this notification. What it was about is still in Northstar: Activity, your applications, the Inbox or the jobs page.",
       hand_off:
         'Nothing is sent again. Check "Finish it yourself" on Activity and the jobs page yourself; check this page if notifications keep failing.',
     },
@@ -258,6 +258,18 @@ const KINDS: Record<string, KindWords> = {
         "Later runs leave this question for you. The application waits in My applications; apply on the job's own page yourself, answering it there.",
     },
   },
+  // NS-390 slice 3: an application whose cover letter Northstar couldn't draft. Later runs pass
+  // over it until Paul retries it.
+  "pipeline.cover_letter": {
+    what: "Writing a cover letter for an application",
+    next: {
+      retry:
+        "The next time Northstar prepares this application, the next day, it writes the letter again.",
+      skip: "Later runs leave the cover letter to you. Add your own in Settings, Your cover letter.",
+      hand_off:
+        "Later runs leave the cover letter to you. Add your own in Settings, Your cover letter, or apply on the job's own page yourself.",
+    },
+  },
   // NS-238 item 1: a recorded email `funnel inbox` couldn't read or sort.
   "mail.classify": {
     what: "Sorting a job email",
@@ -320,6 +332,12 @@ const REASONS: Record<string, string> = {
   inbox_reply_stopped: "drafting replies to recruiters stopped partway",
   inbox_nudge_stopped: "drafting follow-up emails stopped partway",
   interviews_pass_failed: "none of the tries at reading your Calendar worked",
+  // The board poll's and discovery's own pass letters (NS-294, NS-382), which had no words.
+  poll_pass_failed: "none of the tries at checking your job boards worked",
+  discover_pass_failed: "none of the tries at finding new companies worked",
+  // NS-374 item 25: a step after scoring that threw. One a step a day; the next check tries again.
+  alert_pass_failed: "sending alerts about fresh jobs failed",
+  embed_pass_failed: "spotting the same job posted twice failed",
   plan_pass_failed: "none of the tries at planning prep time worked",
   left_running: "a browser didn't close, so it is still open but cut off from the internet",
   grant_unreadable:
@@ -338,6 +356,16 @@ const REASONS: Record<string, string> = {
   answer_refused: "Northstar's approval check refused the answer",
   file_failed: "the drafted answer couldn't be stored",
   answer_draft_failed: "drafting answers failed or ran out of time",
+  // NS-390 slice 3: why a cover letter couldn't be written.
+  letter_no_requirements: "the job's posting lists nothing it asks for",
+  letter_no_evidence: "none of your stories or resume lines fit what the job asks for",
+  letter_refused: "Claude declined to write it",
+  letter_truncated: "Claude's letter was cut off",
+  letter_invalid_output: "Claude's letter couldn't be used",
+  letter_provenance: "the letter said something your stories and resume don't",
+  letter_voice: "the letter used a phrase you keep deleting",
+  letter_save_failed: "the letter was written but couldn't be saved",
+  letter_model_refused: "the AI said no to writing this letter, so trying again won't help",
   // A submission that kept waiting behind a pause switch or the AI spending limit (apps/worker
   // decide.ts HeldBack), before the gave_up_ family below.
   gave_up_held_back: "it stayed paused too long (a pause below, or the AI spending limit)",

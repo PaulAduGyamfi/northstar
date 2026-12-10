@@ -25,6 +25,19 @@ export {
   type NeedsHuman,
   type Unanswered,
 } from "./assemble.js";
+export {
+  type ConfirmPort,
+  confirmedFor,
+  MAX_CONFIRMS_PER_PREPARE,
+  worthConfirming,
+} from "./confirm.js";
+// A cover letter drafted when Paul has none of his own (NS-390 slice 3).
+export {
+  type CoverLetterDrafterPorts,
+  draftLetterForApplication,
+  type LetterOutcome,
+  letterWanted,
+} from "./cover-letter.js";
 export { filePackage } from "./file.js";
 // A stored form as the questions a package answers (NS-227).
 export { type FormQuestions, formQuestions } from "./form.js";
@@ -67,8 +80,10 @@ export {
   mapLaterPage,
   mapStoredLaterPage,
   type TickableValue,
+  tickableLaterAnswers,
   tickableLaterValues,
 } from "./later-page.js";
+export { buildOraclePackage, oracleApplyUrlOf } from "./oracle.js";
 // The caller that assembles and files a package (NS-227).
 export {
   draftableForApplication,
@@ -80,5 +95,6 @@ export {
 // The general filler's producer (NS-316 slice 8b): reads a job's apply page through the caller's
 // port, maps it in code and files the package with the Gate, or says what needs Paul.
 export { type GenericPageRead, prepareGenericPackage } from "./prepare-generic.js";
+export { prepareOraclePackage } from "./prepare-oracle.js";
 // The queueing rule: a ready job in the queue band becomes a queued application (NS-280).
 export { MAX_QUEUE_DAILY_CAP, type QueueResult, queueKey, queueReadyJobs } from "./queue.js";

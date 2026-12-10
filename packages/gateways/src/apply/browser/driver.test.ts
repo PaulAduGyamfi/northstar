@@ -173,6 +173,8 @@ describe("fillAndSubmit", () => {
         action: "click",
         selector: `${FORM} >> button[type="submit"], input[type="submit"], button:not([type])`,
       },
+      // #794 item 8: the page may still be idle when its own script sends the form.
+      { action: "waitForURL" },
       { action: "waitForLoadState", value: "networkidle" },
       { action: "evaluate", value: "collectPage" },
       { action: "content" },

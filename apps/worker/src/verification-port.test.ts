@@ -2,7 +2,7 @@ import { type Db, dbWindowStore, schema } from "@northstar/db";
 import { createTestDb } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
 import { GoogleReadToken, type ReadAccess, type VerificationRequest } from "@northstar/gateways";
-import { createStoredCatcher } from "@northstar/inbox";
+import { type CandidatePick, createStoredCatcher } from "@northstar/inbox";
 import type { CallGuard } from "@northstar/llm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createVerificationPort, MAX_HELD_TOKENS } from "./verification-port.js";
@@ -36,7 +36,8 @@ let tokensSeen: string[];
 // Whether the `google_reads` switch is on.
 let readsOn: boolean;
 // The mail Gmail holds once the clock reaches each one's time.
-type Mail = { id: string; atMs: number };
+// `body` replaces the one-code body (two codes make the mail ambiguous, NS-194).
+type Mail = { id: string; atMs: number; body?: string };
 let mail: Mail[];
 
 // One Gmail message as the REST API answers `format=full`.
@@ -55,7 +56,9 @@ function gmailJson(m: Mail) {
     payload: {
       mimeType: "text/plain",
       headers,
-      body: { data: Buffer.from(`Your verification code is ${CODE}.`).toString("base64url") },
+      body: {
+        data: Buffer.from(m.body ?? `Your verification code is ${CODE}.`).toString("base64url"),
+      },
     },
   };
 }
@@ -84,8 +87,9 @@ const guard: CallGuard = {
   report: async () => {},
 };
 
-function port() {
+function port(pick?: (c: CandidateId) => CandidatePick) {
   return createVerificationPort({
+    ...(pick ? { pick } : {}),
     access: async () => {
       accessCalls++;
       return access();
@@ -257,5 +261,57 @@ describe("the account steps' verification wait (NS-322)", () => {
       await p.open(candidateId, { ...REQUEST, tenant: `Acme ${i}` });
     }
     expect(p.heldTokens()).toBe(MAX_HELD_TOKENS);
+  });
+});
+
+// Two codes in one email: the catcher can't tell which is the sign-up's (VER-003, NS-194).
+const OTHER = "105577";
+const TWO_CODES = `Your old code ${OTHER} has expired. Your verification code is ${CODE}.`;
+
+describe("the verification wait's pick for an ambiguous email (NS-194)", () => {
+  it("uses the candidate's own pick and verifies with the code it chose", async () => {
+    mail = [{ id: "m-1", atMs: 9_000, body: TWO_CODES }];
+    const askedFor: CandidateId[] = [];
+    const seen: string[][] = [];
+    const p = port((c) => {
+      askedFor.push(c);
+      return async (input) => {
+        seen.push(input.candidates);
+        return input.candidates.indexOf(CODE);
+      };
+    });
+    const opened = await p.open(candidateId, REQUEST);
+    if (!opened.ok) throw new Error("not opened");
+    const result = await p.wait(candidateId, opened.windowId);
+    expect([
+      result.status,
+      result.status === "verified" ? result.secret.reveal() : null,
+      [...new Set(askedFor)],
+      seen,
+    ]).toEqual(["verified", CODE, [candidateId], [[OTHER, CODE]]]);
+  });
+
+  it("hands an ambiguous email to Paul when no pick is bound", async () => {
+    mail = [{ id: "m-1", atMs: 9_000, body: TWO_CODES }];
+    const p = port();
+    const opened = await p.open(candidateId, REQUEST);
+    if (!opened.ok) throw new Error("not opened");
+    const result = await p.wait(candidateId, opened.windowId);
+    expect([result.status, result.status === "needs_human" ? result.reason : null]).toEqual([
+      "needs_human",
+      "ambiguous_content",
+    ]);
+  });
+
+  it("hands an ambiguous email to Paul when the pick says it can't tell", async () => {
+    mail = [{ id: "m-1", atMs: 9_000, body: TWO_CODES }];
+    const p = port(() => async () => null);
+    const opened = await p.open(candidateId, REQUEST);
+    if (!opened.ok) throw new Error("not opened");
+    const result = await p.wait(candidateId, opened.windowId);
+    expect([result.status, result.status === "needs_human" ? result.reason : null]).toEqual([
+      "needs_human",
+      "ambiguous_content",
+    ]);
   });
 });

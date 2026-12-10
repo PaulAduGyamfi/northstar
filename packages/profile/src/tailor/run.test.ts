@@ -1,9 +1,12 @@
 import type { SaveTailoredInput } from "@northstar/db";
+import type { CallRecord } from "@northstar/llm";
 import { describe, expect, it, vi } from "vitest";
 import { pdfToText } from "../text.js";
 import { renderResumePdf } from "./pdf.js";
 import { type TailorRunDeps, tailorForJob } from "./run.js";
+import { tailorResume } from "./tailor.js";
 import { sampleJob, sampleMaster } from "./test/master.js";
+import type { TailoredResume } from "./types.js";
 
 // Pass-through spy on the PDF renderer, so a test can see which resume the scored PDF came from.
 vi.mock("./pdf.js", async (importOriginal) => {
@@ -213,5 +216,142 @@ describe("tailorForJob", () => {
       workEntries: "number",
       workLines: "number",
     });
+  });
+});
+
+// The model's rewording (NS-187): a fake reword port standing in for tailorWithModel.
+describe("tailorForJob with the model's rewording", () => {
+  // A call record as the gateway gives it; tailorForJob never reads it.
+  const record = {} as CallRecord;
+  const savedLines = (saved: Omit<SaveTailoredInput, "candidateId">[]): string[] =>
+    (saved[0]?.resume as TailoredResume | undefined)?.sections.flatMap((s) =>
+      s.lines.map((l) => l.text),
+    ) ?? [];
+  // The deterministic tailor at the budget asked for, one line's words changed as a model might.
+  const reworded =
+    (change: (text: string) => string): NonNullable<TailorRunDeps["reword"]> =>
+    async (master, job, maxLines) => {
+      const base = tailorResume(master, job, { maxLines });
+      const [first, ...rest] = base.sections;
+      if (!first) throw new Error("no section");
+      const [line, ...others] = first.lines;
+      if (!line) throw new Error("no line");
+      return {
+        kind: "model",
+        resume: {
+          ...base,
+          sections: [
+            { ...first, lines: [{ ...line, text: change(line.text) }, ...others] },
+            ...rest,
+          ],
+        },
+        record,
+      };
+    };
+
+  it("saves the reworded resume when every check holds", async () => {
+    const { deps, saved } = fake();
+    deps.reword = reworded((t) => t.replace(" in Go and", " with Go and"));
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    const lines = savedLines(saved);
+    expect([run.reword, lines.some((l) => l.includes("with Go and"))]).toEqual(["used", true]);
+  });
+
+  it("keeps the deterministic resume when the reworded one fails the provenance check", async () => {
+    const { deps, saved } = fake();
+    deps.reword = reworded((t) => `${t} Saved 999 hours.`);
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    const lines = savedLines(saved);
+    expect([run.reword, lines.some((l) => l.includes("999"))]).toEqual(["invalid", false]);
+  });
+
+  it("keeps the deterministic resume when the model's lines are another selection", async () => {
+    const { deps } = fake();
+    deps.reword = async (master, job, maxLines) => ({
+      kind: "model",
+      resume: tailorResume(master, job, { maxLines: Math.max(1, maxLines - 1) }),
+      record,
+    });
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect(run.reword).toBe("shape");
+  });
+
+  it("keeps the deterministic resume and still saves when the model call throws", async () => {
+    const { deps, saved } = fake();
+    deps.reword = async () => {
+      throw new Error("held back");
+    };
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([run.reword, saved.length]).toEqual(["failed", 1]);
+  });
+
+  it("passes on why tailorWithModel kept the deterministic resume", async () => {
+    const { deps } = fake();
+    deps.reword = async (master, job, maxLines) => ({
+      kind: "deterministic",
+      resume: tailorResume(master, job, { maxLines }),
+      reason: "refused",
+      failures: [],
+      record,
+    });
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect(run.reword).toBe("refused");
+  });
+
+  it("never asks the model to reword a resume with Paul's own toggles", async () => {
+    const { deps } = fake();
+    let asked = 0;
+    deps.reword = async (...args) => {
+      asked++;
+      return reworded((t) => t)(...args);
+    };
+    const run = await tailorForJob(deps, JOB_ID, ["Terraform"]);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([run.reword, asked]).toEqual(["toggles", 0]);
+  });
+
+  it("keeps an approved thesis as the summary over the model's own", async () => {
+    const { deps, saved } = fake();
+    const thesis = {
+      text: "Engineer who made payment retries idempotent in Go.",
+      atomIds: ["atom-1"],
+    };
+    deps.readThesis = async () => thesis;
+    deps.reword = async (master, job, maxLines) => ({
+      kind: "model",
+      resume: {
+        ...tailorResume(master, job, { maxLines }),
+        summary: [{ text: "Wrote the on-call runbook.", atomIds: ["atom-3"] }],
+      },
+      record,
+    });
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([run.reword, saved[0]?.resume.summary]).toEqual(["used", [thesis]]);
+  });
+
+  it("keeps the deterministic resume when a line adds a claim in words its atoms don't hold", async () => {
+    const { deps, saved } = fake();
+    deps.reword = reworded((t) => `${t} Holds an active security clearance.`);
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([run.reword, savedLines(saved).some((l) => l.includes("clearance"))]).toEqual([
+      "invalid",
+      false,
+    ]);
+  });
+
+  it("keeps the deterministic resume when the model takes too long, and saves it", async () => {
+    const { deps, saved } = fake();
+    deps.reword = () => new Promise<never>(() => {});
+    deps.rewordTimeoutMs = 10;
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([run.reword, saved.length]).toEqual(["timed_out", 1]);
   });
 });

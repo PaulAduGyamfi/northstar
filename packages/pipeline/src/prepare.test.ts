@@ -1,5 +1,8 @@
+import { randomUUID } from "node:crypto";
 import {
+  answerContentSha256,
   applicationPackageSchema,
+  approvalSchema,
   canPrepareAgain,
   type Db,
   decideApprovals,
@@ -7,14 +10,19 @@ import {
   listPendingApprovals,
   profileSchema,
   readApplicationTag,
+  readCoverLetterTarget,
   readEventsAfter,
   readPackageInputs,
   readPipelineState,
+  requestApproval,
   requeueKey,
   requeueTurnedDown,
+  saveApprovedAnswer,
+  saveDraftedCoverLetter,
   saveJobForm,
   saveTailoredResume,
   schema,
+  setApplicationFile,
   setContact,
   setCoverLetter,
   setProfileSetting,
@@ -22,8 +30,10 @@ import {
   writeProfileImport,
 } from "@northstar/db";
 import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
-import { ApplicationId, CandidateId, type ContactDetails } from "@northstar/domain";
+import { ApplicationId, CandidateId, type ContactDetails, UNDO_WINDOW_MS } from "@northstar/domain";
+import { type ConfirmedMatch, matchQuestion } from "@northstar/profile";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { type CoverLetterDrafterPorts, draftLetterForApplication } from "./cover-letter.js";
 import {
   draftableForApplication,
   packageIdFor,
@@ -402,6 +412,76 @@ describe("preparePackage", () => {
     ]);
   });
 
+  it("sends the file Paul added for a required upload, named by number, once he adds it (#794 item 11)", async () => {
+    const writing: JobFormQuestion = {
+      fieldName: "question_9",
+      label: "Writing sample",
+      required: true,
+      kind: "file",
+      choices: null,
+      group: 4,
+    };
+    await complete([...STANDARD, SPONSORSHIP, writing]);
+    const before = await prepare();
+    const added = await setApplicationFile(db, {
+      candidateId,
+      applicationId,
+      fieldName: "question_9",
+      bytes: new TextEncoder().encode("%PDF-1.7 synthetic sample"),
+    });
+    const after = await prepare();
+    expect([before, after.kind, (await storedPackages()).map((p) => p.extraFiles)]).toEqual([
+      { kind: "needs_human", reasons: { file_upload: 1 }, recorded: true },
+      "filed",
+      [
+        [
+          {
+            field: "question_9",
+            file: { fileName: "Test-Person-file-1.pdf", sha256: added.ok ? added.sha256 : "" },
+          },
+        ],
+      ],
+    ]);
+  });
+
+  it("puts required uploads first, so the package's limit never leaves one out", async () => {
+    const upload = (n: number, required: boolean): JobFormQuestion => ({
+      fieldName: `question_${100 + n}`,
+      label: `Upload ${n}`,
+      required,
+      kind: "file",
+      choices: null,
+      group: 10 + n,
+    });
+    // Five optional uploads come first on the form, then a required one.
+    const uploads = [1, 2, 3, 4, 5].map((n) => upload(n, false)).concat(upload(6, true));
+    await complete([...STANDARD, SPONSORSHIP, ...uploads]);
+    for (const u of uploads) {
+      await setApplicationFile(db, {
+        candidateId,
+        applicationId,
+        fieldName: u.fieldName,
+        bytes: new TextEncoder().encode(`%PDF-1.7 synthetic ${u.fieldName}`),
+      });
+    }
+    const result = await prepare();
+    const sent = (await storedPackages()).map((p) =>
+      (p as { extraFiles?: { field: string }[] }).extraFiles?.map((f) => f.field),
+    );
+    expect([result.kind, sent]).toEqual([
+      "filed",
+      [["question_106", "question_101", "question_102", "question_103", "question_104"]],
+    ]);
+  });
+
+  it("sends no extra files and keeps the package's shape when Paul added none", async () => {
+    await complete();
+    await prepare();
+    expect((await storedPackages()).map((p) => Object.hasOwn(p as object, "extraFiles"))).toEqual([
+      false,
+    ]);
+  });
+
   it("sends Paul's own cover letter, named after him, to a form that requires one (NS-390)", async () => {
     await complete([...STANDARD, LETTER_FIELD(true), SPONSORSHIP]);
     const before = await prepare();
@@ -411,6 +491,71 @@ describe("preparePackage", () => {
       { kind: "needs_human", reasons: { cover_letter: 1 }, recorded: true },
       "filed",
       [{ fileName: "Test-Person-cover-letter.pdf", sha256 }],
+    ]);
+  });
+
+  it("sends the letter Northstar drafted for the application when Paul has none (NS-390)", async () => {
+    await complete([...STANDARD, LETTER_FIELD(true), SPONSORSHIP]);
+    const before = await prepare();
+    const { sha256 } = await saveDraftedCoverLetter(db, {
+      candidateId,
+      applicationId,
+      draft: { paragraphs: [], followUps: [] },
+      letterText: "Dear hiring team,",
+      evidenceIds: [],
+      promptVersion: "v1",
+      pdf: new TextEncoder().encode("%PDF-1.7 drafted"),
+    });
+    const after = await prepare();
+    expect([before.kind, after.kind, (await storedPackages()).map((p) => p.coverLetter)]).toEqual([
+      "needs_human",
+      "filed",
+      [{ fileName: "Test-Person-cover-letter.pdf", sha256 }],
+    ]);
+  });
+
+  it("drafts a letter once with the stored readers, and the next package sends it (NS-390)", async () => {
+    await complete([...STANDARD, LETTER_FIELD(true), SPONSORSHIP]);
+    const stopped = await prepare();
+    let asked = 0;
+    const ports: CoverLetterDrafterPorts = {
+      inputs: () => readPackageInputs(db, candidateId, applicationId),
+      target: () => readCoverLetterTarget(db, candidateId, applicationId),
+      evidence: async () => ({ items: [], voiceGuide: "", avoid: [] }),
+      draft: async () => {
+        asked++;
+        return {
+          kind: "drafted" as const,
+          draft: {
+            paragraphs: [
+              { sentences: [{ text: "I ran the release.", cites: [{ id: "a", quote: "Ran" }] }] },
+            ],
+            followUps: [],
+          },
+          evidence: ["a"],
+          record: {} as never,
+        };
+      },
+      save: (letter) => saveDraftedCoverLetter(db, { ...letter, candidateId, applicationId }),
+    };
+    const drafted = await draftLetterForApplication(ports);
+    const again = await draftLetterForApplication(ports);
+    const filed = await prepare();
+    const sha = (await readPackageInputs(db, candidateId, applicationId))?.coverLetterSha256;
+    expect([
+      stopped.kind,
+      drafted,
+      again,
+      asked,
+      filed.kind,
+      (await storedPackages()).map((p) => p.coverLetter),
+    ]).toEqual([
+      "needs_human",
+      { kind: "drafted", saved: true },
+      { kind: "not_needed" },
+      1,
+      "filed",
+      [{ fileName: "Test-Person-cover-letter.pdf", sha256: sha }],
     ]);
   });
 
@@ -689,5 +834,146 @@ describe("a job Paul applies to himself (NS-393)", () => {
       recorded: false,
     });
     expect(await needsYou()).toHaveLength(1);
+  });
+});
+
+describe("the question-confirm step (NS-374 item 10)", () => {
+  // Code leaves this label new; why-this-company is one of the confirm step's candidates for it.
+  const CLOSE = "What drew you to us?";
+  const CLOSE_FIELD: JobFormQuestion = {
+    fieldName: "question_77",
+    label: CLOSE,
+    required: true,
+    kind: "textarea",
+    choices: null,
+    group: 4,
+  };
+  const whyCompany = matchQuestion("Why do you want to join Example Co?");
+  if (whyCompany.status !== "matched") throw new Error("fixture must match");
+  const PICK: ConfirmedMatch = { match: { ...whyCompany, confirmedBy: "model" }, by: "model" };
+
+  // Paul's banked answer to why-this-company, approved and past its undo window.
+  async function bankWhyCompany(): Promise<void> {
+    const answerId = randomUUID();
+    const content = {
+      canonicalId: "why-this-company",
+      shortText: "I like what {company} builds.",
+      longText: null,
+    };
+    const requested = await requestApproval(db, {
+      candidateId,
+      kind: "answer",
+      subject: `answer:${answerId}`,
+      contentSha256: answerContentSha256({ ...content, kind: "company_specific", applicationId }),
+      facts: null,
+      actor: "agent:answers",
+      idempotencyKey: randomUUID(),
+    });
+    if (!requested.ok) throw new Error(requested.error.kind);
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [requested.value.requestId],
+      decision: "approve",
+    });
+    const result = decided.ok ? decided.value[0]?.result : undefined;
+    if (!result?.ok) throw new Error("not approved");
+    await setGateClock(db, new Date(Date.now() + UNDO_WINDOW_MS + 60_000));
+    const saved = await saveApprovedAnswer(db, {
+      candidateId,
+      answerId,
+      decisionId: result.value.decisionId,
+      applicationId,
+      kind: "company_specific",
+      edited: false,
+      confidence: 0.9,
+      storyIds: [],
+      atomIds: [],
+      traceId: null,
+      ...content,
+    });
+    if (!saved.ok) throw new Error(saved.error.kind);
+  }
+
+  const askedOf = (answer: () => Promise<ConfirmedMatch>) => {
+    const asked: string[] = [];
+    return {
+      asked,
+      confirm: async (label: string) => {
+        asked.push(label);
+        return answer();
+      },
+    };
+  };
+
+  it("files the banked answer for a question code left new, once the model picks it", async () => {
+    await complete([...STANDARD, SPONSORSHIP, CLOSE_FIELD]);
+    await bankWhyCompany();
+    const port = askedOf(async () => PICK);
+    const result = await preparePackage(db, { candidateId, applicationId }, undefined, {
+      confirm: port.confirm,
+    });
+    const [pkg] = await storedPackages();
+    expect([port.asked, result.kind, pkg?.fields.question_77]).toEqual([
+      [CLOSE],
+      "filed",
+      "I like what Example Corp builds.",
+    ]);
+  });
+
+  it("files the model's pick as a new answer, so the Gate never counts it as reuse", async () => {
+    await complete([...STANDARD, SPONSORSHIP, CLOSE_FIELD]);
+    await bankWhyCompany();
+    const port = askedOf(async () => PICK);
+    await preparePackage(db, { candidateId, applicationId }, undefined, { confirm: port.confirm });
+    const requests = await db
+      .select({
+        kind: approvalSchema.approvalRequest.kind,
+        facts: approvalSchema.approvalRequest.facts,
+      })
+      .from(approvalSchema.approvalRequest);
+    const pkg = requests.find((r) => r.kind === "application_package");
+    // The sponsorship answer comes from a setting and the confirmed one from the model's pick:
+    // both are new, so no rule can approve this package.
+    expect(pkg?.facts?.answers.map((a) => a.source)).toEqual(["new", "new"]);
+  });
+
+  it("still stops for Paul when the confirm call throws, and the step doesn't fail", async () => {
+    await complete([...STANDARD, SPONSORSHIP, CLOSE_FIELD]);
+    await bankWhyCompany();
+    const port = askedOf(async () => {
+      throw new Error("held back");
+    });
+    const result = await preparePackage(db, { candidateId, applicationId }, undefined, {
+      confirm: port.confirm,
+    });
+    expect([port.asked, result]).toEqual([
+      [CLOSE],
+      { kind: "needs_human", reasons: { not_matched: 1 }, recorded: true },
+    ]);
+  });
+
+  it("makes no call when something else already stops the package", async () => {
+    const phone: JobFormQuestion = {
+      fieldName: "phone",
+      label: "Phone",
+      required: true,
+      kind: "text",
+      choices: null,
+      group: 3,
+    };
+    await complete([...STANDARD, SPONSORSHIP, CLOSE_FIELD, phone]);
+    await bankWhyCompany();
+    const port = askedOf(async () => PICK);
+    const result = await preparePackage(db, { candidateId, applicationId }, undefined, {
+      confirm: port.confirm,
+    });
+    expect([port.asked, result.kind]).toEqual([[], "needs_human"]);
+  });
+
+  it("makes no call while the package can't be built", async () => {
+    await bankWhyCompany();
+    const port = askedOf(async () => PICK);
+    await preparePackage(db, { candidateId, applicationId }, undefined, { confirm: port.confirm });
+    expect(port.asked).toEqual([]);
   });
 });

@@ -4,6 +4,7 @@ import {
   type CandidateId,
   type ContactDetails,
   type GenericFormPage,
+  isSafeCompany,
   LATER_PAGE_PLAIN_FIELDS,
   LaterPageValue,
   laterValueNeedsTick,
@@ -11,7 +12,8 @@ import {
   type PackageFile,
   valueKeyId,
 } from "@northstar/domain";
-import { answerFactual, type Setting } from "@northstar/profile";
+import { adaptAnswer, answerFactual, narrativeKindOf, type Setting } from "@northstar/profile";
+import type { BankEntry } from "./assemble.js";
 import { checkFieldMap, codePicks, type MapContext } from "./generic.js";
 import { bankByCanonical } from "./prepare.js";
 
@@ -140,7 +142,7 @@ export type TickableValue = { value: LaterPageValue; question: string };
 // eligibility settings): each rendered as code's own reading renders it for the field's canonical
 // question (a keyed one with its qualifier in the slot), `maxUses` 1, leaving out keys page 1 used
 // or the list already holds and any rendering the Gate or the package would refuse. Banked answers
-// come with a later slice.
+// are offered by `tickableLaterAnswers`.
 export function tickableLaterValues(
   settings: readonly Setting[],
   firstPage: readonly MappedField[],
@@ -171,6 +173,41 @@ export function tickableLaterValues(
     });
     if (!value.success) continue;
     seen.add(id);
+    out.push({ value: value.data, question });
+  }
+  return out;
+}
+
+// The banked answers Paul may tick for later pages (NS-162 slice 3c, ADR-0034 item 6): the newest
+// approved version per narrative question, filled as a later page's mapper fills a field with no
+// length limit (`adaptAnswer`: the long version when there is one, `{company}` only with a plain
+// short name), `maxUses` 1, leaving out questions page 1 used or the list already holds and any
+// text the package would refuse. The value is the whole text Paul's tick allows, so To approve
+// shows it in full. A later field too short for it takes nothing and, if required, stops the run
+// for Paul (the mapper never cuts or swaps the approved text). The question is the canon's own
+// wording with the company named where the answer itself names it, else "the company".
+export function tickableLaterAnswers(
+  bank: ReadonlyMap<string, BankEntry>,
+  company: string | null,
+  firstPage: readonly MappedField[],
+  listed: readonly LaterPageValue[],
+): TickableValue[] {
+  const taken = new Set([...firstPage, ...listed].map((f) => valueKeyId(f.key)));
+  const out: TickableValue[] = [];
+  for (const canonical of CANONICAL_QUESTIONS) {
+    const entry = bank.get(canonical.id);
+    if (entry === undefined || narrativeKindOf(canonical.id) === null) continue;
+    const key = LaterPageValue.shape.key.safeParse({ source: "answer", code: canonical.id });
+    if (!key.success || taken.has(valueKeyId(key.data))) continue;
+    const adapted = adaptAnswer(entry, { company, maxLength: null });
+    if (adapted.status !== "ok") continue;
+    const value = LaterPageValue.safeParse({ key: key.data, value: adapted.text, maxUses: 1 });
+    if (!value.success) continue;
+    // The slot reads as the company's own name only when it is plain short text (`isSafeCompany`,
+    // the rule a banked answer's own slot is filled by): a posting's name is the employer's text.
+    const named = company?.trim() ?? "";
+    const shown = named !== "" && isSafeCompany(named) ? named : "the company";
+    const question = canonical.text.replace(/\{company\}/g, shown);
     out.push({ value: value.data, question });
   }
   return out;

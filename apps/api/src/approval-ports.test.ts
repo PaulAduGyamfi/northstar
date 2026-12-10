@@ -7,9 +7,15 @@ import {
   requestApproval,
 } from "@northstar/db";
 import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
-import { CandidateId } from "@northstar/domain";
+import { CandidateId, valueKeyId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { dbApprovalPorts, pickTicked } from "./approval-ports.js";
+import {
+  dbApprovalPorts,
+  MAX_TICKABLE,
+  pickTicked,
+  textSha256,
+  tickableAnswer,
+} from "./approval-ports.js";
 
 // The approval queue's ports on the Gate's real write paths (NS-139), PGlite. Synthetic subjects.
 const NOW = new Date("2026-11-25T12:00:00Z");
@@ -213,17 +219,95 @@ describe("ticking later-page values through the real ports (NS-162 slice 3)", ()
     const a = await pending("answer");
     expect([
       await ports.tickableLater(a),
-      await ports.tickLater({ requestId: a, ids: ["setting:needs_sponsorship:"] }),
+      await ports.tickLater({
+        requestId: a,
+        ticks: [{ id: "setting:needs_sponsorship:", sha: textSha256("No") }],
+      }),
     ]).toEqual([null, { ok: false, error: { kind: "NotFound" } }]);
   });
 
+  it("offers a waiting request's tickable settings, and nothing once it no longer waits", () => {
+    const context = {
+      firstPage: [],
+      laterPageValues: [],
+      settings: [{ field: "needs_sponsorship" as const, qualifier: "", value: "no" }],
+      bank: [],
+      companyName: null,
+      pending: true,
+    };
+    expect([tickableAnswer(context), tickableAnswer({ ...context, pending: false })]).toEqual([
+      [
+        {
+          id: "setting:needs_sponsorship:",
+          question: SPONSOR.question,
+          value: "No",
+          sha: textSha256("No"),
+        },
+      ],
+      [],
+    ]);
+  });
+
+  it("offers a banked answer with its whole text after the settings", () => {
+    const context = {
+      firstPage: [],
+      laterPageValues: [],
+      settings: [{ field: "needs_sponsorship" as const, qualifier: "", value: "no" }],
+      bank: [
+        {
+          canonicalId: "about-yourself",
+          shortText: "I build backend services.",
+          longText: null,
+          answerId: "a-1",
+          version: 1,
+          kind: "reusable_narrative" as const,
+          storyIds: [],
+          atomIds: [],
+          useCount: 0,
+        },
+      ],
+      companyName: "Example Corp",
+      pending: true,
+    };
+    expect(tickableAnswer(context)?.map((t) => [t.id, t.value])).toEqual([
+      ["setting:needs_sponsorship:", "No"],
+      [valueKeyId({ source: "answer", code: "about-yourself" }), "I build backend services."],
+    ]);
+  });
+
+  it("offers at most the page's limit, settings first", () => {
+    const years = Array.from({ length: MAX_TICKABLE + 5 }, (_, i) => ({
+      field: "years_of_experience" as const,
+      qualifier: `Skill${i}`,
+      value: "3",
+    }));
+    const context = {
+      firstPage: [],
+      laterPageValues: [],
+      settings: years,
+      bank: [],
+      companyName: null,
+      pending: true,
+    };
+    expect(tickableAnswer(context)?.length).toBe(MAX_TICKABLE);
+  });
+
   it("takes only values still offered, and refuses an id that isn't, by its place", () => {
+    const sponsor = { id: "setting:needs_sponsorship:", sha: textSha256("No") };
     expect([
-      pickTicked([SPONSOR], ["setting:needs_sponsorship:"]),
-      pickTicked([SPONSOR], ["setting:needs_sponsorship:", "setting:salary_expectation:"]),
+      pickTicked([SPONSOR], [sponsor]),
+      pickTicked([SPONSOR], [sponsor, { id: "setting:salary_expectation:", sha: textSha256("1") }]),
     ]).toEqual([
       { ok: true, value: [SPONSOR.value] },
-      { ok: false, error: { kind: "InvalidRequest", fields: ["ids.1"] } },
+      { ok: false, error: { kind: "InvalidRequest", fields: ["ticks.1"] } },
     ]);
+  });
+
+  it("refuses a tick whose text changed since the page showed it, by its place", () => {
+    const shown = { id: "setting:needs_sponsorship:", sha: textSha256("Yes") };
+    expect(pickTicked([SPONSOR], [shown])).toEqual({
+      ok: false,
+      error: { kind: "InvalidRequest", fields: ["ticks.0"] },
+    });
   });
 });

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   type Db,
   decideApprovals,
@@ -27,6 +28,7 @@ import { type CandidateId, type LaterPageValue, valueKeyId } from "@northstar/do
 import {
   draftableForApplication,
   type TickableValue,
+  tickableLaterAnswers,
   tickableLaterValues,
 } from "@northstar/pipeline";
 import type { ApprovalPorts } from "./approvals.js";
@@ -103,22 +105,15 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
       ruleBankedAnswerPackages(db, await candidateId(), requestIds),
     coverLetters: async (requestIds) =>
       packagesWithCoverLetter(db, await candidateId(), requestIds),
-    tickableLater: async (requestId) => {
-      const tickable = await tickableFor(requestId);
-      return (
-        tickable?.map((t) => ({
-          id: valueKeyId(t.value.key),
-          question: t.question,
-          value: t.value.value,
-        })) ?? null
-      );
-    },
-    // The ids Paul ticked are matched again against what may be ticked now: a value is never the
-    // browser's, and an id no longer offered refuses the whole tick.
-    tickLater: async ({ requestId, ids }) => {
+    tickableLater: async (requestId) =>
+      tickableAnswer(await readGenericTickContext(db, await candidateId(), requestId)),
+    // Paul's ticks are matched again against what may be ticked now, each by its id and the
+    // SHA-256 of the text he saw: a value is never the browser's, and an id no longer offered, or a
+    // text that changed since, refuses the whole tick.
+    tickLater: async ({ requestId, ticks }) => {
       const tickable = await tickableFor(requestId);
       if (tickable === null) return { ok: false, error: { kind: "NotFound" } };
-      const picked = pickTicked(tickable, ids);
+      const picked = pickTicked(tickable, ticks);
       if (!picked.ok) return picked;
       return tickGenericLaterValues(db, {
         candidateId: await candidateId(),
@@ -130,22 +125,72 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
 
   async function tickableFor(requestId: string) {
     const context = await readGenericTickContext(db, await candidateId(), requestId);
-    if (context === null) return null;
-    return tickableLaterValues(context.settings, context.firstPage, context.laterPageValues);
+    return context === null ? null : tickableOf(context);
   }
 }
 
-// The values behind the ids Paul ticked, matched against what may be ticked now: a value is never
-// the browser's, and an id no longer offered refuses the whole tick, naming its place only.
+// The most tickable values the API offers at once (the web page reads at most this many).
+export const MAX_TICKABLE = 50;
+
+// The tickable list as the API answers it: null with no generic package, nothing once the
+// request no longer waits (a tick is an edit, and only a waiting request can be edited), else each
+// value's id, question and Paul's own value, with the SHA-256 of that text, which a tick names
+// back so the tick takes only the text Paul saw.
+export function tickableAnswer(
+  context: Awaited<ReturnType<typeof readGenericTickContext>>,
+): { id: string; question: string; value: string; sha: string }[] | null {
+  if (context === null) return null;
+  if (!context.pending) return [];
+  // At most MAX_TICKABLE, the page's own limit: a longer list would fail the page's check and
+  // show nothing at all. Settings come first, so a long bank never hides one.
+  return tickableOf(context)
+    .slice(0, MAX_TICKABLE)
+    .map((t) => ({
+      id: valueKeyId(t.value.key),
+      question: t.question,
+      value: t.value.value,
+      sha: textSha256(t.value.value),
+    }));
+}
+
+// The SHA-256 of a value's text, lowercase hex: what Paul saw, named back by his tick.
+export function textSha256(text: string): string {
+  return createHash("sha256").update(text, "utf8").digest("hex");
+}
+
+// What may be ticked on a stored generic package now, from Paul's settings read now.
+function tickableOf(
+  context: NonNullable<Awaited<ReturnType<typeof readGenericTickContext>>>,
+): TickableValue[] {
+  // Settings first, then banked answers (each with its whole text, slice 3c).
+  const bank = new Map(
+    context.bank.map((b) => [
+      b.canonicalId,
+      { shortText: b.shortText, longText: b.longText, answerId: b.answerId, version: b.version },
+    ]),
+  );
+  return [
+    ...tickableLaterValues(context.settings, context.firstPage, context.laterPageValues),
+    ...tickableLaterAnswers(bank, context.companyName, context.firstPage, context.laterPageValues),
+  ];
+}
+
+// The values behind Paul's ticks, matched against what may be ticked now: a value is never the
+// browser's. A tick names a value by its id and the SHA-256 of the text he saw, so an id no longer
+// offered, or one whose text changed since the page showed it (a newer banked version, a changed
+// setting), refuses the whole tick, naming its place only.
 export function pickTicked(
   tickable: readonly TickableValue[],
-  ids: readonly string[],
+  ticks: readonly { id: string; sha: string }[],
 ):
   | { ok: true; value: LaterPageValue[] }
   | { ok: false; error: { kind: "InvalidRequest"; fields: string[] } } {
   const byId = new Map(tickable.map((t) => [valueKeyId(t.value.key), t.value]));
-  const values = ids.map((id) => byId.get(id));
-  const unknown = values.flatMap((v, i) => (v === undefined ? [`ids.${i}`] : []));
-  if (unknown.length > 0) return { ok: false, error: { kind: "InvalidRequest", fields: unknown } };
+  const values = ticks.map((t) => {
+    const value = byId.get(t.id);
+    return value !== undefined && textSha256(value.value) === t.sha ? value : undefined;
+  });
+  const refused = values.flatMap((v, i) => (v === undefined ? [`ticks.${i}`] : []));
+  if (refused.length > 0) return { ok: false, error: { kind: "InvalidRequest", fields: refused } };
   return { ok: true, value: values.filter((v): v is LaterPageValue => v !== undefined) };
 }

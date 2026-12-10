@@ -10,6 +10,10 @@ export type LetterBody = z.infer<typeof LetterBody>;
 // On the card of a package that sends it, without a click.
 export const SENDS_LETTER =
   "This application also sends your own cover letter. It goes exactly as you added it, with any details saved inside the file.";
+// On the card of a package sending a letter Northstar wrote for him (NS-390 slice 3): it is
+// approved only once he has shown it.
+export const DRAFTED_LETTER =
+  "Northstar wrote a cover letter for this job from your stories and resume. Show it and read it before you approve. To send a different letter, add your own in Settings.";
 // The package names a letter Paul removed or replaced since: approving would send a file he
 // stopped using, so the API refuses it and the card says what to do instead.
 export const LETTER_CHANGED =

@@ -5,6 +5,8 @@ import {
   type GenericFormPage,
   genericPackageSha256,
   type MappedField,
+  ORACLE_EMAIL_LOCATOR,
+  oracleEmailPage,
   PACKAGE_TENANT_KEY_PATTERN,
   type PackageFacts,
   UNDO_WINDOW_MS,
@@ -25,14 +27,14 @@ import { setContact } from "./contact-write.js";
 import type { Db } from "./db.js";
 import { searchPreference } from "./fit-schema.js";
 import { PREFERENCE_DEFAULTS, saveFitScore, savePreferences } from "./fit-write.js";
-import { requestGenericPackageApproval } from "./generic-package-approval.js";
+import { deriveGenericPackage, requestGenericPackageApproval } from "./generic-package-approval.js";
 import {
   genericPackageRequests,
   genericPackageSites,
   readGenericPackageView,
 } from "./generic-package-read.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
-import { tickGenericLaterValues } from "./generic-package-tick.js";
+import { readGenericTickContext, tickGenericLaterValues } from "./generic-package-tick.js";
 import { assignTag } from "./mail-link-write.js";
 import { readPackageInputs } from "./package-read.js";
 import { readPackageResume } from "./package-resume-read.js";
@@ -849,6 +851,169 @@ describe("an Ashby posting and a full name (NS-401)", () => {
   });
 });
 
+describe("an Oracle site's package (NS-391 slice 4)", () => {
+  const HOST = "acme.fa.us2.oraclecloud.com";
+  const POSTING = `https://${HOST}/hcmUI/CandidateExperience/en/sites/CX_1/job/1001`;
+  const oracleSource = () =>
+    db.insert(jobSource).values({
+      candidateId,
+      jobId,
+      url: POSTING,
+      method: "jsonld",
+      ats: null,
+      atsPostingId: null,
+    });
+  const oraclePkg = (
+    oracle = { tenantKey: "oracle:acme", signature: "Test Person" as string | null },
+  ) =>
+    genericPkg(undefined, {
+      applyUrl: POSTING,
+      firstPage: {
+        page: oracleEmailPage(HOST),
+        fields: [
+          {
+            locator: ORACLE_EMAIL_LOCATOR,
+            key: { source: "contact", field: "email" },
+            optionIndex: null,
+            value: CONTACT.email,
+          },
+        ],
+      },
+      laterPageValues: [
+        { key: { source: "contact", field: "firstName" }, value: "Test", maxUses: 1 },
+        { key: { source: "contact", field: "lastName" }, value: "Person", maxUses: 1 },
+        { key: { source: "file", file: "resume" }, value: "Test-Person-resume.pdf", maxUses: 1 },
+      ],
+      oracle,
+    });
+
+  it("files the email step and the sections' values at the job's own Oracle site", async () => {
+    await oracleSource();
+    expect(await refusal(oraclePkg())).toBe("filed");
+  });
+
+  it("can't be approved until To approve shows the e-signature (slice 4b)", async () => {
+    await oracleSource();
+    const filed = await request(oraclePkg());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    expect(await missingPackages(db, candidateId, [filed.value.requestId])).toEqual([
+      filed.value.requestId,
+    ]);
+  });
+
+  it("refuses a tenant the apply URL doesn't name", async () => {
+    await oracleSource();
+    expect(
+      await refusal(oraclePkg({ tenantKey: "oracle:initech", signature: "Test Person" })),
+    ).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.oracle.tenantKey"],
+    });
+  });
+
+  it("refuses an e-signature that isn't Paul's stored name, or none where his name is whole", async () => {
+    await oracleSource();
+    expect([
+      await refusal(oraclePkg({ tenantKey: "oracle:acme", signature: "Someone Else" })),
+      await refusal(oraclePkg({ tenantKey: "oracle:acme", signature: null })),
+    ]).toEqual([
+      { kind: "InvalidRequest", fields: ["package.oracle.signature"] },
+      { kind: "InvalidRequest", fields: ["package.oracle.signature"] },
+    ]);
+  });
+
+  // Settings reach an Oracle package only by Paul's tick (NS-162 slice 3), which derives it again
+  // with `ticked`; the Oracle rule still holds them to what its sections ask.
+  const ticked = (p: unknown) =>
+    deriveGenericPackage(db, candidateId, p, { ticked: true }).then((r) =>
+      r.ok ? "filed" : r.error,
+    );
+  const withSetting = (
+    field: "work_authorization" | "previously_employed" | "salary_expectation",
+    qualifier: string | null,
+    value: string,
+  ) => {
+    const p = oraclePkg();
+    return {
+      ...p,
+      laterPageValues: [
+        ...p.laterPageValues,
+        { key: { source: "setting" as const, field, qualifier }, value, maxUses: 1 },
+      ],
+    };
+  };
+
+  it("takes a ticked setting the sections ask, Paul's stored value", async () => {
+    await oracleSource();
+    expect(await ticked(withSetting("work_authorization", "United States", "yes"))).toBe("filed");
+  });
+
+  it("refuses a ticked setting that isn't Paul's stored value", async () => {
+    await oracleSource();
+    expect(await ticked(withSetting("work_authorization", "United States", "no"))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.laterPageValues.3"],
+    });
+  });
+
+  it("refuses another company's 'worked here before', and a setting the sections don't ask", async () => {
+    await oracleSource();
+    await setProfileSetting(db, {
+      candidateId,
+      field: "previously_employed",
+      qualifier: "Initech",
+      value: "yes",
+    });
+    await setProfileSetting(db, { candidateId, field: "salary_expectation", value: "150000" });
+    expect([
+      await ticked(withSetting("previously_employed", "Initech", "yes")),
+      await ticked(withSetting("salary_expectation", null, "150000")),
+    ]).toEqual([
+      { kind: "InvalidRequest", fields: ["package.laterPageValues.3"] },
+      { kind: "InvalidRequest", fields: ["package.firstPage.fields"] },
+    ]);
+  });
+
+  it("refuses a setting the producer listed without Paul's tick", async () => {
+    await oracleSource();
+    expect(await refusal(withSetting("work_authorization", "United States", "yes"))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.laterPageValues.3"],
+    });
+  });
+
+  it("refuses a package for an Oracle site that leaves the Oracle part off", async () => {
+    await oracleSource();
+    const p = genericPkg(undefined, {
+      applyUrl: POSTING,
+      firstPage: { page: { ...PAGE, actionHost: HOST }, fields: [NAME, AUTHORIZED, CV] },
+    });
+    expect(await refusal(p)).toEqual({ kind: "InvalidRequest", fields: ["package.oracle"] });
+  });
+
+  it("waits for Paul under a policy that would approve anything (Paul's decision 4 on #817)", async () => {
+    await oracleSource();
+    await scoreJob(95);
+    await setApprovalPolicies(db, {
+      candidateId,
+      rules: [
+        {
+          name: "anything",
+          kind: "application_package",
+          minFit: 0,
+          allowHighConfidenceAnswers: true,
+          maxFreeTextWords: 1000,
+        },
+      ],
+    });
+    const filed = await request(oraclePkg());
+    expect(filed.ok ? filed.value.outcome : filed.error).toEqual({
+      auto: false,
+      why: [{ rule: "anything", failed: ["adapter", "form_seen_before", "answers_reused"] }],
+    });
+  });
+});
+
 describe("the account part (ADR-0039 item 1, NS-322 slice 2b)", () => {
   const TENANT = {
     tenantKey: "workday:globex",
@@ -1248,6 +1413,14 @@ describe("tickGenericLaterValues (NS-162 slice 3, ADR-0034 item 6)", () => {
     ]);
   });
 
+  it("says the tick context's request waits until Paul's tick withdraws it", async () => {
+    const requestId = await filed();
+    const before = await readGenericTickContext(db, candidateId, requestId);
+    await tickGenericLaterValues(db, { candidateId, requestId, values: [SPONSORSHIP] });
+    const after = await readGenericTickContext(db, candidateId, requestId);
+    expect([before?.pending, after?.pending]).toEqual([true, false]);
+  });
+
   it("answers a repeat with the same edited request", async () => {
     const requestId = await filed();
     const first = await tickGenericLaterValues(db, {
@@ -1322,7 +1495,26 @@ describe("tickGenericLaterValues (NS-162 slice 3, ADR-0034 item 6)", () => {
     ]);
   });
 
-  it("refuses a banked answer until the slice that shows it to Paul first", async () => {
+  it("files a ticked banked answer, exactly its newest text with the company filled", async () => {
+    const requestId = await filed();
+    await bankAnswer("I want to build at {company}.");
+    const why = {
+      key: { source: "answer" as const, code: "why-this-company" as const },
+      value: "I want to build at Example Corp.",
+      maxUses: 1,
+    };
+    const ticked = await tickGenericLaterValues(db, { candidateId, requestId, values: [why] });
+    if (!ticked.ok) throw new Error(ticked.error.kind);
+    const [row] = await db
+      .select({ package: genericApplicationPackage.package })
+      .from(genericApplicationPackage)
+      .where(eq(genericApplicationPackage.requestId, ticked.value.requestId));
+    expect((row?.package as GenericApplicationPackage | undefined)?.laterPageValues.at(-1)).toEqual(
+      why,
+    );
+  });
+
+  it("refuses a ticked banked answer that isn't its banked text, by its place", async () => {
     const requestId = await filed();
     await bankAnswer("I want to build at {company}.");
     const result = await tickGenericLaterValues(db, {
@@ -1331,12 +1523,15 @@ describe("tickGenericLaterValues (NS-162 slice 3, ADR-0034 item 6)", () => {
       values: [
         {
           key: { source: "answer", code: "why-this-company" },
-          value: "I want to build at Example Corp.",
+          value: "I want to build at Example Corp, and more.",
           maxUses: 1,
         },
       ],
     });
-    expect(result).toEqual({ ok: false, error: { kind: "InvalidRequest", fields: ["values.0"] } });
+    expect(result).toEqual({
+      ok: false,
+      error: { kind: "InvalidRequest", fields: ["package.laterPageValues.1"] },
+    });
   });
 
   it("refuses a ticked value Paul's stored setting doesn't give, by its place", async () => {

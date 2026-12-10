@@ -67,6 +67,17 @@ export const ApplicationPackage = z
     contact: ContactDetails,
     resume: PackageFile,
     coverLetter: PackageFile.nullable(),
+    // Files Paul added for this application's other upload fields (#794 item 11: a transcript, a
+    // work sample), keyed by the form's own field name. Absent when there are none, so a package
+    // without them hashes as it always did.
+    extraFiles: z
+      .array(z.object({ field: z.string().min(1).max(200), file: PackageFile }).strict())
+      .min(1)
+      .max(5)
+      .refine((files) => new Set(files.map((f) => f.field)).size === files.length, {
+        message: "one file per field",
+      })
+      .optional(),
     // The field map: one value per form field the package fills beyond the standard ones, keyed
     // by the form's own field name (`question_123`, `cards[…]`, an Ashby field id).
     fields: z
@@ -129,6 +140,12 @@ export function resumeFileName(contact: { firstName: string; lastName: string })
 // What Paul's own cover letter is called on the form (NS-390 slice 2b), by the same rule.
 export function coverLetterFileName(contact: { firstName: string; lastName: string }): string {
   return namedFile(contact, "cover-letter");
+}
+
+// What a file Paul added for another upload field is called on the form (#794 item 11): numbered
+// in the package's order, since the form's label is the employer's text.
+export function extraFileName(contact: { firstName: string; lastName: string }, n: number): string {
+  return namedFile(contact, `file-${n}`);
 }
 
 function namedFile(contact: { firstName: string; lastName: string }, what: string): string {

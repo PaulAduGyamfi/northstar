@@ -153,6 +153,8 @@ export function fakePage(script: {
     mainFrame: () => MAIN_FRAME,
     locator,
     waitForLoadState: async (state) => step("waitForLoadState", undefined, state),
+    // No real navigation happens: the page is already wherever the script put it.
+    waitForURL: async () => step("waitForURL"),
     // No real time passes: the in-page reads that follow see the stand-in DOM as it is now.
     waitForTimeout: async (ms) => step("waitForTimeout", undefined, ms),
     on: (_event, listener) => {

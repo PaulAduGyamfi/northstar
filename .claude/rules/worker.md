@@ -45,6 +45,9 @@ most 5 alone a pass, then the rest claimed and covered by one `approvals_waiting
 request is pushed once; a push never approves. Since NS-353 routine requests (`routineRequests`: answers, prep plans,
 nudge replies) are left out of those pushes and share one `quick_items` push at most once a UTC day
 (`quickItemsPushedToday`); a failed routine read pushes them one by one rather than not at all.
+Since NS-374 item 23 the pass also pushes a company's reply and an application Northstar sent,
+after waiting requests and before fresh jobs, with the same claim-first rules; their stale claims'
+letters are on `mail_classification:<id>` and `application:<id>`.
 Since NS-280 slice 2 the job pipeline (`src/workflows/pipeline.ts`, `src/activities/pipeline.ts`)
 takes one application from queued to a filed package and its submission run: ids only in
 history, tailor and form only while `queued`, the form read behind `source:greenhouse`, and a
@@ -86,6 +89,16 @@ for Paul (never auto-approved). A question it gave up on is a `pipeline.answer_d
 over until Paul retries it. Banking and drafting each record a span (`pipeline.answers_bank`,
 `pipeline.answers_draft`; counts and codes only). Labels and drafts stay in the activity: never in
 a workflow input, result or error.
+Since NS-374 item 10 the package step also binds the question-confirm step (`confirmPorts`,
+`wiring.ts`), only with a Claude key: behind `agent:question-confirm`, the breaker and the spend
+cap, at most `MAX_CONFIRM_CALLS_PER_DAY` a UTC day, one `pipeline.confirm` span a call (outcome
+only, never the label). A pick still counts `new` for the Gate; never let it count as reuse.
+Since NS-390 slice 3 the same draft step first drafts a cover letter, only while
+`WORKER_COVER_LETTERS=on` and a Claude key is set (`config.coverLetters`, never default it on): at
+most `MAX_COVER_LETTER_CALLS_PER_DAY` a UTC day, once per application, a `pipeline.cover_letter`
+letter when it gives up, and its failure only marks its span, never the answer drafts. A stored
+letter makes the run prepare the package once more (`reprepare`, behind
+`patched("ns-390-letter-reprepare")`); never a second draft in the same run.
 Since NS-320 slice 3 Gmail and Calendar are read with Paul's stored read-only grant
 (`src/workflows/google-reads.ts`, `src/activities/google-reads.ts`, ADR-0040): the inbox every 15
 minutes and interview detection hourly, on `pipeline` like the board poll, started only while the
@@ -118,6 +131,11 @@ resend or a failed wait, never in Temporal's history, a span or an error. It bui
 reader through `pausableReads`: never take a reader from a caller. It opens no window when reads can't happen. Since
 NS-322 slice 3d-2b its caller is the account steps (`accountStepsPorts`, `wiring.ts`), bound into
 submissions only while the stored reads are set up; the vault key is read from its file per run.
+Since NS-194 its optional `pick` puts an email with several codes or links to the
+`verification-extract` route (`verificationPickPort`: one gateway per candidate behind
+`agent:verification-extract`, the breaker and the spend cap, bound only with a Claude key). The
+model answers an index only; the catcher keeps the secret and checks a picked link, and any
+failure is the same handoff. Never pass the model's answer anywhere but the catcher.
 Since NS-294 the board poll (`src/workflows/board-poll.ts`, `src/activities/board-poll.ts`) runs
 only while the board poll is on (since NS-351 Paul's stored `board_poll`, read each pass by
 `boardPollOn`, else `WORKER_BOARD_POLL`; default on since NS-398; its pass does nothing while off; a failed
@@ -130,7 +148,9 @@ another process (`jobs run`) holds the database board-poll lease (`pollDue`'s `b
 for its own ticket. A pass failing its 3 attempts is a `jobs.poll` letter. Since NS-355 a pass
 with a real OpenAI key (`config.embedding`) runs job embeddings last (`embedForPass`): Paul's
 setting read each pass, nothing sent unless it is on with a threshold, one client per candidate
-behind the switch, breaker and spend cap, and a throw logged by class, never a failed poll. Since
+behind the switch, breaker and spend cap, and a throw logged by class, never a failed poll.
+Since NS-374 item 25 an alert or embedding pass that throws is also one `jobs.poll` letter a step a
+UTC day (`stepLetter`, best effort): never only a log line, and never a failed poll. Since
 NS-379 the pass keeps scoring's answer (`scoring`, `scored`; codes and a count only): never throw
 it away, since a pass with no resume or preferences scores nothing. `ensureLoops`
 (`src/client.ts`) starts every long-running workflow by its setting; a new one goes there.
@@ -194,6 +214,10 @@ Since NS-372 `src/loop-faults.test.ts` and `src/loop-faults-browser.test.ts` (re
 pages in `src/test/ats-pages.ts`) inject one fault at a time into the same loop (its harness in
 `src/test/loop-harness.ts`): each fault must end visibly, send nothing twice and recover. Like
 the beta test, never loosen it to get green; a bug it finds gets its own issue.
+Since NS-374 (#794 item 8) `src/greenhouse-current-board.test.ts` drives the same loop against
+Greenhouse's current board shape (`board: "current"`: fields with ids only, a react-select
+dropdown, a get form its own script sends). Keep that stub on the 2026-12-02 recording's
+structure. Change it only with a new recording, never to make the driver pass.
 Other domains' workflows arrive with their tickets.
 
 Rules:

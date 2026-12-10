@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { fillWords, GenericPackageBody, genericLines, siteLines } from "./generic-package";
+import {
+  fillWords,
+  GenericPackageBody,
+  genericLines,
+  siteLines,
+  TickableBody,
+  tickBody,
+  tickLabel,
+  tickProblem,
+  tickResultWords,
+} from "./generic-package";
 
 // A synthetic any-career-site application as the API answers it.
 const body: GenericPackageBody = {
@@ -94,5 +104,62 @@ describe("GenericPackageBody", () => {
       laterPages: [],
     };
     expect(GenericPackageBody.safeParse(withValue).success).toBe(false);
+  });
+});
+
+describe("later-page ticks (NS-162 slice 3)", () => {
+  const ITEM = {
+    id: "setting:needs_sponsorship:",
+    question: "Will you now or in the future require visa sponsorship?",
+    value: "No",
+    sha: "1ea442a134b2a184bd5d40104401f2a37fbc09ccf3f4bc9da161c6099be3691d",
+  };
+
+  it("words a tickable answer as the question, then Paul's own answer", () => {
+    expect(tickLabel(ITEM)).toBe(
+      "Will you now or in the future require visa sponsorship? Your answer: No",
+    );
+  });
+
+  it("sends each ticked value's id and the SHA-256 of the text shown, never the text", () => {
+    expect(JSON.parse(tickBody("r-1", [ITEM]))).toEqual({
+      requestId: "r-1",
+      ticks: [{ id: ITEM.id, sha: ITEM.sha }],
+    });
+  });
+
+  it("reads the API's list and refuses one without an id or a proper SHA-256", () => {
+    expect([
+      TickableBody.safeParse({ tickable: [ITEM] }).success,
+      TickableBody.safeParse({ tickable: [{ ...ITEM, id: "" }] }).success,
+      TickableBody.safeParse({ tickable: [{ ...ITEM, sha: "x" }] }).success,
+    ]).toEqual([true, false, false]);
+  });
+
+  it("asks for one to twenty ticks before sending", () => {
+    expect([tickProblem(0), tickProblem(1), tickProblem(20), tickProblem(21)]).toEqual([
+      "Tick at least one answer first.",
+      null,
+      null,
+      "Tick 20 answers or fewer at a time.",
+    ]);
+  });
+
+  it("words each answer to a tick", () => {
+    expect([
+      tickResultWords(200, undefined),
+      tickResultWords(409, "not_pending"),
+      tickResultWords(404, "not_found"),
+      tickResultWords(400, "invalid_body"),
+      tickResultWords(401, undefined),
+      tickResultWords(503, undefined),
+    ]).toEqual([
+      "Added. The application is waiting for your OK again.",
+      "That application isn't waiting any more, so nothing changed.",
+      "That application is gone. Reload the page.",
+      "Your saved answers changed. Show the answers again and tick them again.",
+      "You've been signed out. Sign in again to add answers.",
+      "That didn't save. Try again.",
+    ]);
   });
 });

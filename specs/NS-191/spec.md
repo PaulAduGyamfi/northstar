@@ -27,7 +27,7 @@ on, paused by the switch that already exists.
   - the `anthropic` breaker;
   - the spend cap.
 
-  A held-back or failed ask keeps the rules score. In the worker, `claudeGateways` (the helper
+  A held-back or failed ask keeps the rules score. In the worker, `draftingGateways` (the helper
   answer drafts use too) gives one gateway per candidate.
 - `readPackageInputs` gives `fit: null` when the newest score is `rules_model`. So no send rule's
   fit floor counts a model-helped score, and Paul approves that package himself.

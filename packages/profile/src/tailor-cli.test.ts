@@ -26,6 +26,7 @@ const atom = master.atoms[0];
 
 const tailored = (over: Partial<Extract<TailorRun, { kind: "tailored" }>> = {}): TailorRun => ({
   kind: "tailored",
+  reword: "not_asked",
   master,
   resume: { summary: [], sections: [], skills: [], notClaimed: ["Kubernetes (no evidence)"] },
   validation: { ok: true },

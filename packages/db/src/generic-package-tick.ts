@@ -9,7 +9,12 @@ import {
 } from "@northstar/domain";
 import { and, eq } from "drizzle-orm";
 import { approvalEdit, approvalRequest } from "./approval-schema.js";
-import { type EditError, type EditResult, editRequest } from "./approval-write.js";
+import {
+  type EditError,
+  type EditResult,
+  editRequest,
+  listPendingApprovals,
+} from "./approval-write.js";
 import type { Db } from "./db.js";
 import { deriveGenericPackage, storeGenericPackage } from "./generic-package-approval.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
@@ -40,11 +45,12 @@ export async function tickGenericLaterValues(
   const refused: string[] = [];
   input.values.forEach((raw, i) => {
     const parsed = LaterPageValue.safeParse(raw);
-    // Only a setting that needs a tick comes this way, once: a plain one is the producer's to list,
-    // and a banked answer waits for the slice that shows it to Paul first.
+    // Only a setting or banked answer that needs a tick comes this way, once (a plain setting is
+    // the producer's to list; a contact detail or file never is). Since slice 3c To approve shows
+    // a banked answer's whole text before Paul ticks it.
     if (
       !parsed.success ||
-      parsed.data.key.source !== "setting" ||
+      (parsed.data.key.source !== "setting" && parsed.data.key.source !== "answer") ||
       !laterValueNeedsTick(parsed.data.key) ||
       parsed.data.maxUses !== 1
     ) {
@@ -132,6 +138,8 @@ export async function tickGenericLaterValues(
 // What To approve needs to offer Paul later-page values to tick (NS-162 slice 3): the waiting
 // generic package's page-1 map and list, and his settings read now. Server-side only: the API
 // answers the browser in words. Null when no generic package is stored behind the request.
+// `pending` says whether the request still waits for Paul (no live decision, not withdrawn): only
+// then is there anything to tick, since a tick is an edit and the Gate edits only a waiting one.
 export async function readGenericTickContext(
   db: Db,
   candidateId: CandidateId,
@@ -140,6 +148,10 @@ export async function readGenericTickContext(
   firstPage: GenericApplicationPackage["firstPage"]["fields"];
   laterPageValues: LaterPageValue[];
   settings: PackageInputs["settings"];
+  // The newest banked answer per question and the job's company, for banked answers to tick.
+  bank: PackageInputs["bank"];
+  companyName: string | null;
+  pending: boolean;
 } | null> {
   if (!UUID.test(requestId)) return null;
   const [row] = await db
@@ -155,9 +167,14 @@ export async function readGenericTickContext(
   const stored = parseGenericPackage(row.package);
   if (!stored.ok) throw new Error("stored generic package does not parse");
   const inputs = await readPackageInputs(db, candidateId, stored.value.applicationId);
+  // The Gate's own queue rule, so "waiting" means the same thing here as in To approve.
+  const waiting = await listPendingApprovals(db, candidateId, "application_package");
   return {
     firstPage: stored.value.firstPage.fields,
     laterPageValues: stored.value.laterPageValues,
     settings: inputs?.settings ?? [],
+    bank: inputs?.bank ?? [],
+    companyName: inputs?.companyName ?? null,
+    pending: waiting.some((p) => p.requestId === requestId),
   };
 }

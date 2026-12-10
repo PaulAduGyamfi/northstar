@@ -19,6 +19,7 @@ import {
   readAnswerDraftKeys,
   readApprovedAnswerDrafts,
   readContact,
+  readCoverLetterTarget,
   readCurrentThesis,
   readDeadLetterKeys,
   readDecisionPackage,
@@ -30,6 +31,7 @@ import {
   readJobAtsSources,
   readKnownBoards,
   readMissedRounds,
+  readPackageInputs,
   readPipelineState,
   readPipelineWork,
   readPreferences,
@@ -50,6 +52,7 @@ import {
   recordRedrive,
   recordRoundStart,
   releasePollLease,
+  saveDraftedCoverLetter,
   saveFitScore,
   saveIngestedJob,
   saveJobEmbedding,
@@ -86,7 +89,13 @@ import {
   submitApplication,
   sweepStaleClaims,
 } from "@northstar/gateways";
-import { CalendarAccess, createStoredCatcher, GmailAccess } from "@northstar/inbox";
+import {
+  CalendarAccess,
+  type CandidatePick,
+  createStoredCatcher,
+  GmailAccess,
+  modelPick,
+} from "@northstar/inbox";
 import {
   type CallGuard,
   createAnthropicClient,
@@ -99,7 +108,10 @@ import {
 import {
   type AnswerDrafterPorts,
   bankApprovedDrafts,
+  type ConfirmPort,
+  type CoverLetterDrafterPorts,
   draftableForApplication,
+  draftLetterForApplication,
   mapStoredLaterPage,
   prepareGenericPackage,
   preparePackage,
@@ -107,10 +119,14 @@ import {
 } from "@northstar/pipeline";
 import {
   atomEvidence,
+  confirmQuestion,
   draftAnswer,
+  draftCoverLetter,
   loadVoice,
   storyEvidence,
+  type TailorRunDeps,
   tailorForJob,
+  tailorWithModel,
 } from "@northstar/profile";
 import {
   alertPass,
@@ -150,6 +166,13 @@ import {
   createBoardPollActivities,
   type EmbedStep,
 } from "./activities/board-poll.js";
+import {
+  COVER_LETTER_LETTER_KIND,
+  COVER_LETTER_ROUTE,
+  type CoverLetterStepPorts,
+  coverLetterSpanAttributes,
+  runCoverLetterDraft,
+} from "./activities/cover-letter.js";
 import {
   createDiscoverySeedActivities,
   type DiscoverySeedPorts,
@@ -232,7 +255,13 @@ export function workerActivities(
     Partial<
       Pick<
         WorkerConfig,
-        "draftingLlm" | "boardPoll" | "featureEnv" | "googleReads" | "embedding" | "prep"
+        | "draftingLlm"
+        | "boardPoll"
+        | "featureEnv"
+        | "googleReads"
+        | "embedding"
+        | "prep"
+        | "coverLetters"
       >
     >,
   launch: typeof launchFormDriver = launchFormDriver,
@@ -277,6 +306,7 @@ export function workerActivities(
           config.featureEnv ?? {},
           {},
           config.chromiumPath,
+          config.coverLetters ?? false,
         ),
       ),
       // Its starter (slice 3): registered always, and does nothing while the job pipeline is off
@@ -312,7 +342,12 @@ export function workerActivities(
   const chromium = config.chromiumPath;
   if (chromium === null) return { pipeline, applyBrowser: null };
   const leftRunning = leftRunningLetter(db, processRun);
-  const accountSteps = accountStepsPorts(db, config.googleReads ?? null, google.access);
+  const accountSteps = accountStepsPorts(
+    db,
+    config.googleReads ?? null,
+    google.access,
+    verificationPickFor(db, config.draftingLlm),
+  );
 
   // The gateway with its ports, bound per call (browserPorts).
   // The gateway reports its browser steps through onStep, which the activity turns into
@@ -428,6 +463,9 @@ export function accountStepsPorts(
   db: Db,
   reads: GoogleReads | null,
   access: VerificationPortDeps["access"],
+  // The model's pick for an email with several codes or links (NS-194): bound only with a Claude
+  // key; without it such an email is a handoff, as before.
+  pick?: VerificationPortDeps["pick"],
   clock: Pick<VerificationPortDeps, "now" | "sleep"> = {
     now: () => new Date(),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -452,6 +490,7 @@ export function accountStepsPorts(
     }),
     fetch,
     random: Math.random,
+    ...(pick ? { pick } : {}),
     ...clock,
   });
   return dbAccountSteps(db, {
@@ -560,14 +599,35 @@ export function pipelinePorts(
   // Test seams: the step and the question read, so a test sees what drafting touched.
   seams: {
     step?: AnswerDraftStepPorts;
+    // The tailor's rewording, per candidate (tailorRewordPort), until Paul turns it on.
+    reword?: (candidateId: CandidateId) => TailorRunDeps["reword"];
     draftable?: typeof draftableForApplication;
     warn?: (line: string) => void;
+    letterStep?: CoverLetterStepPorts;
+    // The question-confirm step per candidate (NS-374 item 10), so no test calls the Claude API.
+    confirm?: (candidateId: CandidateId) => ConfirmPort;
   } = {},
   // WORKER_CHROMIUM_PATH: without a browser the general filler can't read a page (NS-316 slice 8b).
   chromiumPath: string | null = null,
+  // WORKER_COVER_LETTERS (NS-390 slice 3): off, no cover letter is drafted.
+  coverLetters = false,
 ): PipelinePorts {
+  // The model's rewording of a tailored resume (NS-187) stays unbound until Paul turns it on: a
+  // daily rerun of a stuck application would reword it again (a new PDF and needs-you line each
+  // day), and it changes what goes out under his name. Only a test binds it, through the seam.
+  const reword = seams.reword ?? null;
   // Without a Claude key nothing is drafted; banking still runs, so approved ones are used.
   const step = seams.step ?? (drafting === null ? null : answerDraftPorts(db, drafting));
+  // Cover letters only while on and with a Claude key: off, no letter is ever paid for.
+  const letterStep =
+    coverLetters && drafting !== null
+      ? (seams.letterStep ?? coverLetterStepPorts(db, drafting))
+      : null;
+  // The model's pick for a required question code left new (NS-374 item 10), only with a Claude
+  // key: confirmQuestion through a drafting gateway, behind `agent:question-confirm`, the
+  // `anthropic` breaker and the spend cap. A pick still counts as new for the Gate, so Paul
+  // approves it in To approve.
+  const confirmFor = seams.confirm ?? (drafting === null ? null : confirmPorts(db, drafting));
   const draftable = seams.draftable ?? draftableForApplication;
   const warn = seams.warn ?? ((line: string) => console.error(line));
   // Said once per process: drafting is on but there is no Claude key to draft with.
@@ -587,6 +647,7 @@ export function pipelinePorts(
           // Paul's stored contact heads the resume (NS-333), so an employer knows whose it is.
           readContact: () => readContact(db, candidateId),
           readThesis: () => readCurrentThesis(db, candidateId),
+          ...(reword === null ? {} : { reword: reword(candidateId) }),
         },
         jobId,
         [],
@@ -609,7 +670,13 @@ export function pipelinePorts(
     readForm: (t) => readGreenhouseFormResult(deps, t),
     saveForm: (candidateId, jobId, questions) =>
       saveJobForm(db, { candidateId, jobId, ats: "greenhouse", questions, actor: "system" }),
-    prepare: (candidateId, applicationId) => preparePackage(db, { candidateId, applicationId }),
+    prepare: (candidateId, applicationId) =>
+      preparePackage(
+        db,
+        { candidateId, applicationId },
+        undefined,
+        confirmFor === null ? {} : { confirm: confirmFor(candidateId) },
+      ),
     // The browser pool runs only while sending is on and a browser is named (browser-pool.ts); a
     // failed read of the setting throws, so the step retries and it never counts as on.
     genericReady: async (candidateId) =>
@@ -657,6 +724,22 @@ export function pipelinePorts(
         span.setAttributes(draftSpanAttributes(result));
       });
     },
+    // A cover letter for a package that stopped at a required upload Paul has no letter for
+    // (NS-390 slice 3). A failure is marked on its span and leaves the package's needs-you line:
+    // it never stops the answer drafts, and a later run tries again.
+    draftLetter: async (candidateId, applicationId) => {
+      if (letterStep === null) return "none";
+      try {
+        return await spanned("pipeline.cover_letter", async (span) => {
+          span.setAttribute("northstar.application_id", applicationId);
+          const report = await runCoverLetterDraft(letterStep, { candidateId, applicationId });
+          span.setAttributes(coverLetterSpanAttributes(report));
+          return report.kind === "drafted" ? "drafted" : "none";
+        });
+      } catch {
+        return "none";
+      }
+    },
     // Started now or before, the round has a run: recorded like the starter's starts (NS-286), so
     // a round the pipeline started is never taken for one that never started. A record that
     // throws fails the step, whose retry finds AlreadyStarted and records it then.
@@ -701,35 +784,80 @@ async function spanned<T>(name: string, body: (span: Span) => Promise<T>): Promi
   });
 }
 
-// One Claude gateway per candidate for the worker's life, behind the stored `agent:<route>`
-// switches, the `anthropic` breaker and the spend cap. Spend a reply couldn't record waits in the
-// gateway's own queue for the next call, so it is never lost with a short-lived gateway.
-export function claudeGateways(
+// The verification wait's pick for an email with several codes or links (NS-194, VER-003): the
+// `verification-extract` route turned on, through one Claude gateway per candidate behind the
+// stored `agent:verification-extract` switch, the `anthropic` breaker and the spend cap. The model
+// answers an index only; the catcher keeps the code or link in its secret, checks a chosen link
+// with `checkLink`, and turns a refusal, a held-back call or a transport error into the same
+// handoff as before. On by default: the switch on Status turns it off.
+// The pick the account steps get (NS-194): only with a Claude key; without one an email with
+// several codes or links goes to Paul, as before.
+export function verificationPickFor(
+  db: Db,
+  drafting: DraftingLlm | null | undefined,
+  client?: MessagesClient,
+): VerificationPortDeps["pick"] {
+  return drafting ? verificationPickPort(db, drafting, client) : undefined;
+}
+
+export function verificationPickPort(
   db: Db,
   llm: DraftingLlm,
-  // Test seam: a fake Anthropic client, so no test calls the Claude API.
-  fakeClient?: MessagesClient,
-): (candidateId: CandidateId) => LlmGateway {
-  const client = fakeClient ?? createAnthropicClient(llm.llm);
-  const gateways = new Map<CandidateId, LlmGateway>();
+  client: MessagesClient = createAnthropicClient(llm.llm),
+): NonNullable<VerificationPortDeps["pick"]> {
+  const picks = new Map<CandidateId, CandidatePick>();
   return (candidateId) => {
-    const known = gateways.get(candidateId);
+    const known = picks.get(candidateId);
     if (known) return known;
-    const guard: CallGuard = {
-      isOn: (subsystem) => isSubsystemOn(db, candidateId, subsystem),
-      acquire: (dependency) => acquireCall(db, { candidateId, dependency }),
-      report: async (dependency, outcome, probeToken) => {
-        await recordCallOutcome(db, { candidateId, dependency, outcome, probeToken });
-      },
-    };
     const gateway = createLlmGateway({
       client,
       now: () => performance.now(),
-      guard,
+      guard: {
+        isOn: (subsystem) => isSubsystemOn(db, candidateId, subsystem),
+        acquire: (dependency) => acquireCall(db, { candidateId, dependency }),
+        report: async (dependency, outcome, probeToken) => {
+          await recordCallOutcome(db, { candidateId, dependency, outcome, probeToken });
+        },
+      },
       budget: { caps: llm.budget, meter: dbSpendMeter(db, () => candidateId) },
     });
-    gateways.set(candidateId, gateway);
-    return gateway;
+    const pick = modelPick({ gateway, enabled: true });
+    picks.set(candidateId, pick);
+    return pick;
+  };
+}
+
+// The tailor step's rewording (NS-187, TLR-001): tailorWithModel turned on, through one Claude
+// gateway per candidate behind the stored `agent:resume-tailor` switch, the `anthropic` breaker
+// and the spend cap. tailorForJob keeps the deterministic resume unless every check holds. Not
+// bound into the pipeline yet (see pipelinePorts).
+export function tailorRewordPort(
+  db: Db,
+  llm: DraftingLlm,
+  client: MessagesClient = createAnthropicClient(llm.llm),
+): (candidateId: CandidateId) => NonNullable<TailorRunDeps["reword"]> {
+  const gateways = new Map<CandidateId, LlmGateway>();
+  return (candidateId) => {
+    let gateway = gateways.get(candidateId);
+    if (gateway === undefined) {
+      const guard: CallGuard = {
+        isOn: (subsystem) => isSubsystemOn(db, candidateId, subsystem),
+        acquire: (dependency) => acquireCall(db, { candidateId, dependency }),
+        report: async (dependency, outcome, probeToken) => {
+          await recordCallOutcome(db, { candidateId, dependency, outcome, probeToken });
+        },
+      };
+      gateway = createLlmGateway({
+        client,
+        now: () => performance.now(),
+        guard,
+        budget: { caps: llm.budget, meter: dbSpendMeter(db, () => candidateId) },
+      });
+      gateways.set(candidateId, gateway);
+    }
+    const bound = gateway;
+    return (master, job, maxLines) =>
+      tailorWithModel({ gateway: bound, enabled: true }, master, job, { maxLines });
   };
 }
 
@@ -750,7 +878,7 @@ export function answerDraftPorts(
     ((gateway: LlmGateway): AnswerDrafterPorts["draft"] =>
       (request) =>
         draftAnswer({ gateway, enabled: true }, request));
-  const gatewayFor = claudeGateways(db, answers, seams.client);
+  const gatewayFor = draftingGateways(db, answers, seams.client);
   return {
     callsToday: (candidateId) =>
       countRouteCallsToday(db, candidateId, ANSWER_DRAFT_ROUTE, new Date()),
@@ -771,30 +899,147 @@ export function answerDraftPorts(
       const gateway = gatewayFor(candidateId);
       return {
         keys: () => readAnswerDraftKeys(db, candidateId),
-        evidence: async () => {
-          const [stories, profile, voice] = await Promise.all([
-            readStories(db, candidateId),
-            readThesisProfile(db, candidateId),
-            loadVoice(db, candidateId),
-          ]);
-          return {
-            // Stories cite Paul's own answers; atoms the resume's imported quote, never an edit.
-            items: [
-              ...stories.map(storyEvidence),
-              ...(profile?.atoms ?? []).map((a) =>
-                atomEvidence({ id: a.id, sourceQuote: a.quote }),
-              ),
-            ],
-            voiceGuide: voice.guide ?? "",
-            avoid: voice.avoid,
-          };
-        },
+        evidence: () => draftEvidence(db, candidateId),
         draft: draftWith(gateway),
         file: (input) => fileAnswerDraft(db, { ...input, candidateId }),
         // Claude refusing the request itself gives up on that question with a letter (NS-357).
         isRefusal: isRequestRefusal,
       };
     },
+  };
+}
+
+// The question-confirm step's port per candidate (NS-374 item 10): one gateway per candidate,
+// as for drafting, and the route on only through its stored switch.
+export function confirmPorts(
+  db: Db,
+  drafting: DraftingLlm,
+  // A fake Anthropic client in tests, so no test calls the Claude API.
+  fakeClient?: MessagesClient,
+): (candidateId: CandidateId) => ConfirmPort {
+  const gatewayFor = draftingGateways(db, drafting, fakeClient);
+  return (candidateId) => (label) =>
+    // One span a call, with its outcome only (never the label): a held-back or failed call ends
+    // as a plain needs-you stop, so this is where it shows (OBS-001). A throw marks the span with
+    // the error's class.
+    spanned("pipeline.confirm", async (span) => {
+      // A stopped package is prepared again each day, so the calls a UTC day are capped, as
+      // answer drafting's are. Read before the call, so runs at the same time can go a few over.
+      // Over the cap nothing is asked, which keeps code's own match: the package stops for Paul.
+      const today = await countRouteCallsToday(db, candidateId, QUESTION_CONFIRM_ROUTE, new Date());
+      if (today >= MAX_CONFIRM_CALLS_PER_DAY) {
+        span.setAttribute("northstar.confirm.outcome", "daily_limit");
+        throw new ConfirmDailyLimit();
+      }
+      const result = await confirmQuestion(
+        { gateway: gatewayFor(candidateId), enabled: true },
+        label,
+      );
+      span.setAttribute("northstar.confirm.outcome", result.by === "model" ? "picked" : "none");
+      return result;
+    });
+}
+
+// The question-confirm route's name in `llm_spend` (questionConfirmRoute().name) and its daily
+// call cap (NS-374 item 10): small, cheap calls, at most 3 a package.
+export const QUESTION_CONFIRM_ROUTE = "question-confirm";
+export const MAX_CONFIRM_CALLS_PER_DAY = 30;
+// Thrown when the day's confirm calls are used up: the question stays new.
+export class ConfirmDailyLimit extends Error {}
+
+// One Claude gateway per candidate for the worker's life, for each drafting step (answers and
+// cover letters each make their own), behind the stored `agent:<route>`
+// switch, the `anthropic` breaker and the spend cap: spend a reply couldn't record waits in the
+// gateway's own queue for the next call, so it is never lost with a short-lived gateway.
+function draftingGateways(
+  db: Db,
+  drafting: DraftingLlm,
+  // A fake Anthropic client in tests, so no test calls the Claude API.
+  fakeClient?: MessagesClient,
+): (candidateId: CandidateId) => LlmGateway {
+  const client = fakeClient ?? createAnthropicClient(drafting.llm);
+  const gateways = new Map<CandidateId, LlmGateway>();
+  return (candidateId) => {
+    const known = gateways.get(candidateId);
+    if (known) return known;
+    const guard: CallGuard = {
+      isOn: (subsystem) => isSubsystemOn(db, candidateId, subsystem),
+      acquire: (dependency) => acquireCall(db, { candidateId, dependency }),
+      report: async (dependency, outcome, probeToken) => {
+        await recordCallOutcome(db, { candidateId, dependency, outcome, probeToken });
+      },
+    };
+    const gateway = createLlmGateway({
+      client,
+      now: () => performance.now(),
+      guard,
+      budget: { caps: drafting.budget, meter: dbSpendMeter(db, () => candidateId) },
+    });
+    gateways.set(candidateId, gateway);
+    return gateway;
+  };
+}
+
+// What answers and cover letters are drafted from: Paul's approved stories (their four parts,
+// his own answers), his resume's imported atom quotes (never an edit) and his reviewed voice.
+async function draftEvidence(db: Db, candidateId: CandidateId) {
+  const [stories, profile, voice] = await Promise.all([
+    readStories(db, candidateId),
+    readThesisProfile(db, candidateId),
+    loadVoice(db, candidateId),
+  ]);
+  return {
+    items: [
+      ...stories.map(storyEvidence),
+      ...(profile?.atoms ?? []).map((a) => atomEvidence({ id: a.id, sourceQuote: a.quote })),
+    ],
+    voiceGuide: voice.guide ?? "",
+    avoid: voice.avoid,
+  };
+}
+
+// The cover-letter step's ports (NS-390 slice 3): the same gateway rules and evidence as answer
+// drafts, the job's stored title and requirements, and the letter stored once per application.
+export function coverLetterStepPorts(
+  db: Db,
+  drafting: DraftingLlm,
+  // Test seams: a fake Anthropic client, or a fake model call, so no test calls the Claude API.
+  seams: {
+    client?: MessagesClient;
+    draftWith?: (gateway: LlmGateway) => CoverLetterDrafterPorts["draft"];
+  } = {},
+): CoverLetterStepPorts {
+  const draftWith =
+    seams.draftWith ??
+    ((gateway: LlmGateway): CoverLetterDrafterPorts["draft"] =>
+      (request) =>
+        draftCoverLetter({ gateway, enabled: true }, request));
+  const gatewayFor = draftingGateways(db, drafting, seams.client);
+  return {
+    callsToday: (candidateId) =>
+      countRouteCallsToday(db, candidateId, COVER_LETTER_ROUTE, new Date()),
+    letters: (candidateId) => readDeadLetterKeys(db, candidateId, COVER_LETTER_LETTER_KIND),
+    recordLetter: async (letter) => {
+      const recorded = await recordDeadLetter(db, {
+        candidateId: letter.candidateId,
+        kind: COVER_LETTER_LETTER_KIND,
+        subject: `application:${letter.applicationId}`,
+        reasonCode: letter.reasonCode,
+        attempts: 1,
+        idempotencyKey: letter.idempotencyKey,
+      });
+      if (!recorded.ok) throw new Error(`invalid dead letter: ${recorded.error.field}`);
+    },
+    drafter: (candidateId, applicationId): CoverLetterDrafterPorts => ({
+      inputs: () => readPackageInputs(db, candidateId, applicationId),
+      target: () => readCoverLetterTarget(db, candidateId, applicationId),
+      evidence: () => draftEvidence(db, candidateId),
+      draft: draftWith(gatewayFor(candidateId)),
+      save: (letter) => saveDraftedCoverLetter(db, { ...letter, candidateId, applicationId }),
+    }),
+    // Claude refusing the request itself (NS-357): a letter, not a model call every day.
+    isRefusal: isRequestRefusal,
+    run: draftLetterForApplication,
   };
 }
 
@@ -960,7 +1205,8 @@ export function boardPollPorts(
   // Test seam: a fake Anthropic client.
   matching: { llm: DraftingLlm; client?: MessagesClient } | null = null,
 ): BoardPollPorts {
-  const matchGateway = matching === null ? null : claudeGateways(db, matching.llm, matching.client);
+  const matchGateway =
+    matching === null ? null : draftingGateways(db, matching.llm, matching.client);
   // One embedding client per candidate for the worker's life, so a cost the spend meter couldn't
   // take yet stays queued in it (the client keeps it until the meter does).
   const embedClients = new Map<CandidateId, EmbedClient>();
@@ -1062,7 +1308,11 @@ export function boardPollPorts(
     onAlertError: (errorClass) =>
       console.error(JSON.stringify({ level: "warn", msg: "alert pass failed", errorClass })),
     beat: () => Context.current().heartbeat(),
-    recordLetter: ({ candidateId, key }) => recordDeadLetter(db, boardPollLetter(candidateId, key)),
+    recordLetter: ({ candidateId, key, step }) =>
+      recordDeadLetter(db, boardPollLetter(candidateId, key, step)),
+    // A failed alert or embedding pass whose letter couldn't be stored (NS-374 item 25).
+    onLetterError: (errorClass) =>
+      console.error(JSON.stringify({ level: "warn", msg: "step letter not recorded", errorClass })),
   };
 }
 

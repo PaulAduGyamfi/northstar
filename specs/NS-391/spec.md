@@ -135,3 +135,50 @@ recommended options:
    unseen: Education's add form, the confirmation page and the code email's sender domain.
 2. Whether other employers use another host shape (such as `….fa.ocs.oraclecloud.com`). Until one
    is seen, such links read as no Oracle site and fail closed to the general filler.
+
+## Slice 4, split (agent ns-391-producer, 2026-12-10)
+
+The package Paul approves for an Oracle job. Nothing on the site is read before approval: a
+section is behind the emailed code, and pressing the email step's Next sends a real email. So the
+package is built from the recording's fixed steps and Paul's stored data alone (decision 1).
+
+The shape, proposed to agent 8 through the orchestrator (no migration):
+
+- An Oracle package is a `GenericApplicationPackage` (`ats: "generic"`), stored in
+  `generic_application_package` and filed by `requestGenericPackageApproval`, so To approve,
+  `readDecisionPackage` and `submitGeneric` reach it by their own paths.
+- It carries one optional part, `oracle: { tenantKey, signature }`. Like `account`, a package
+  without it hashes as before. `signature` is the name the last page's `fullName` takes (the
+  e-signature); it is never in `laterPageValues`, so nothing else can type it.
+- `firstPage` is the recorded email step: `primary-email` takes `contact:email`. With the
+  `oracle` part, a package is application-shaped only when `laterPageValues` give Paul's first
+  name, last name and the resume.
+- `laterPageValues` hold what sections 1–4 may take. The producer lists Paul's first and last
+  name, phone and the resume (never his full name: that is the signature's alone). The settings
+  section 3 asks (work authorization, sponsorship, the NS-397 eligibility answers, worked here
+  before for this company) need his tick in To approve (NS-162 slice 3, ADR-0034 item 6), and the
+  Gate keeps them to `oracleSettingAllowed`. The postal address joins with agent 8's migration.
+  Section 3's questions map to a key only through the canon at fill time; a required question
+  that takes nothing stops before Submit.
+
+Cut in two PRs:
+
+- **4a. Shape, Gate, refusal and producer.**
+  - `packages/domain`: the `oracle` part and its shape rule.
+  - The Gate re-derives it: the tenant from `oracleTenantOf(applyUrl)` (the apply URL on one of
+    the job's own sources), the signature from Paul's stored first and last name. Every value is
+    resolved again from storage and counts `new`, so no policy approves it.
+  - `submitGeneric` refuses a package with an `oracle` part right after the Gate, before any
+    claim (`OracleNotBuilt`), until slice 3d drives it: the general driver would otherwise type
+    the email and press Next.
+  - `prepareOraclePackage` (`packages/pipeline`, plain code over ports): with Paul's contact and
+    the job's tailored PDF stored, it builds the package and files it in the producer's round
+    (`fileRound`); otherwise `package.needs_human` with `no_contact` or `no_resume_file`.
+- **4b. Routing and wording.**
+  - `preparableKind` answers `oracle` for a job with no ATS source whose source
+    `oracleTenantOf` reads (never `generic`), and the job pipeline builds it on the `pipeline`
+    pool (no browser: nothing is read).
+  - To approve names the site and says "Signs the statement with your name: <name>".
+
+Done when: an Oracle job's package waits in To approve with the signature shown, no policy can
+approve it, and an approved one sends nothing (`OracleNotBuilt`) until 3d.

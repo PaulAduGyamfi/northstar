@@ -347,3 +347,19 @@ describe("the prep planning settings (NS-355 slice 2)", () => {
     );
   });
 });
+
+describe("drafted cover letters (NS-390 slice 3)", () => {
+  it("leaves them off unless WORKER_COVER_LETTERS is on", () => {
+    expect([
+      loadWorkerConfig({}, "UTC").coverLetters,
+      loadWorkerConfig({ WORKER_COVER_LETTERS: "off" }, "UTC").coverLetters,
+      loadWorkerConfig({ WORKER_COVER_LETTERS: "on" }, "UTC").coverLetters,
+    ]).toEqual([false, false, true]);
+  });
+
+  it("stops the worker at start on a WORKER_COVER_LETTERS that is neither on nor off", () => {
+    expect(() => loadWorkerConfig({ WORKER_COVER_LETTERS: "yes" }, "UTC")).toThrow(
+      "WORKER_COVER_LETTERS: on or off",
+    );
+  });
+});

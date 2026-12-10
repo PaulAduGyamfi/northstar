@@ -210,7 +210,7 @@ import { addressEndpoints } from "./address.js";
 import { alertSettingsEndpoints } from "./alert-settings.js";
 import { answerEndpoints } from "./answers.js";
 import { dbApprovalPorts } from "./approval-ports.js";
-import { approvalEndpoints } from "./approvals.js";
+import { ANSWERS_READ_MS, approvalEndpoints } from "./approvals.js";
 import { byHandEndpoints } from "./by-hand.js";
 import { byHandFillEndpoints, createByHandGrants } from "./by-hand-fill.js";
 import { cachedFor } from "./cached.js";
@@ -254,6 +254,7 @@ import { pipelineEndpoints } from "./pipeline.js";
 import { createPrefillGrants, prefillEndpoints } from "./prefill.js";
 import { prepPlanEndpoints } from "./prep-plan-view.js";
 import { pushEndpoints } from "./push.js";
+import { createReadMarks } from "./read-marks.js";
 import { resumeUploadEndpoint } from "./resume-upload.js";
 import { runEndpoints } from "./run.js";
 import { sendForMeEndpoints } from "./send-for-me.js";
@@ -624,11 +625,17 @@ try {
   });
   // The approval queue (NS-139): the only path to decideApprovals and undoDecision, behind
   // Paul's session, so every decision is his (ADR-0002).
-  const approvals = approvalEndpoints(dbApprovalPorts(db, candidateId));
-  // Paul's cover letter a waiting package sends, for the Queue's preview (NS-390 slice 2b).
-  const packageCoverLetter = packageCoverLetterEndpoints({
-    read: async (requestId) => readPackageCoverLetter(db, await candidateId(), requestId),
-  });
+  // Drafted cover letters the preview served to Paul (NS-390 slice 3): one set, shared, so the
+  // Queue approves such a package only once he was shown its letter.
+  const lettersRead = createReadMarks(Date.now, ANSWERS_READ_MS);
+  const approvals = approvalEndpoints(dbApprovalPorts(db, candidateId), Date.now, lettersRead);
+  // The cover letter a waiting package sends, for the Queue's preview (NS-390 slice 2b).
+  const packageCoverLetter = packageCoverLetterEndpoints(
+    {
+      read: async (requestId) => readPackageCoverLetter(db, await candidateId(), requestId),
+    },
+    lettersRead,
+  );
   // The tailored resume a waiting application request sends (NS-318 slice 1), read-only.
   const packageResume = packageResumeEndpoints({
     read: async (requestId) => readPackageResume(db, await candidateId(), requestId),

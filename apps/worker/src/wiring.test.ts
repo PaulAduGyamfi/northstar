@@ -22,6 +22,7 @@ import {
 import type { draftableForApplication } from "@northstar/pipeline";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnswerDraftStepPorts } from "./activities/answers.js";
+import type { CoverLetterStepPorts } from "./activities/cover-letter.js";
 import { LOOP_ACTIVITIES } from "./activities/loop-pass.js";
 import { loadWorkerConfig } from "./config.js";
 import {
@@ -226,6 +227,68 @@ describe("the answer-draft step's setting (NS-319 slice 3)", () => {
     );
     await expect(ports.draftAnswers(candidate, "a1")).rejects.toBeInstanceOf(TypeError);
     expect(asked).toEqual([]);
+  });
+});
+
+describe("the cover-letter step's switch (NS-390 slice 3)", () => {
+  const temporal = () => {
+    throw new Error("no Temporal in this test");
+  };
+  const drafting = {
+    llm: { apiKey: "test-key" },
+    budget: { dailyUsd: null, monthlyUsd: null },
+  };
+  const APP = "22222222-2222-4222-8222-222222222222";
+  const CANDIDATE = CandidateId.parse("11111111-1111-4111-8111-111111111111");
+  // A step that counts its runs: what a real one would spend a model call on.
+  const counting = (outcome: "drafted" | "throws") => {
+    let runs = 0;
+    const letterStep: CoverLetterStepPorts = {
+      callsToday: async () => 0,
+      letters: async () => [],
+      recordLetter: async () => {},
+      drafter: () => ({}) as never,
+      isRefusal: () => false,
+      run: async () => {
+        runs++;
+        if (outcome === "throws") throw new Error("storage down");
+        return { kind: "drafted", saved: true };
+      },
+    };
+    return { letterStep, runs: () => runs };
+  };
+  const ports = (coverLetters: boolean, key: boolean, letterStep: CoverLetterStepPorts) =>
+    pipelinePorts(
+      db,
+      temporal,
+      undefined,
+      key ? drafting : null,
+      {},
+      { letterStep },
+      null,
+      coverLetters,
+    );
+
+  it("drafts nothing while the setting is off or with no Claude key", async () => {
+    const off = counting("drafted");
+    const noKey = counting("drafted");
+    expect([
+      await ports(false, true, off.letterStep).draftLetter(CANDIDATE, APP),
+      await ports(true, false, noKey.letterStep).draftLetter(CANDIDATE, APP),
+      off.runs() + noKey.runs(),
+    ]).toEqual(["none", "none", 0]);
+  });
+
+  it("drafts while on with a key, and says so", async () => {
+    const on = counting("drafted");
+    expect([await ports(true, true, on.letterStep).draftLetter(CANDIDATE, APP), on.runs()]).toEqual(
+      ["drafted", 1],
+    );
+  });
+
+  it("answers none, never throwing, when the step fails", async () => {
+    const failing = counting("throws");
+    expect(await ports(true, true, failing.letterStep).draftLetter(CANDIDATE, APP)).toBe("none");
   });
 });
 
@@ -829,5 +892,43 @@ describe("this file's test databases (NS-400)", () => {
       .filter((c) => c.inTest)
       .map((c) => c.line);
     expect(inBodies).toEqual([]);
+  });
+});
+
+describe("the question-confirm step's binding (NS-374 item 10)", () => {
+  const temporal = () => {
+    throw new Error("no Temporal in this test");
+  };
+  let testDb: Db;
+  let close: () => Promise<void>;
+  let candidate: CandidateId;
+  let application: string;
+  beforeEach(async () => {
+    ({ db: testDb, close } = await createTestDb());
+    const seeded = await seedApplication(testDb, "queued");
+    candidate = CandidateId.parse(seeded.candidateId);
+    application = seeded.applicationId;
+  });
+  afterEach(() => close());
+
+  it("hands the package step the run's own candidate's confirm port", async () => {
+    const forCandidates: CandidateId[] = [];
+    const ports = pipelinePorts(
+      testDb,
+      temporal,
+      undefined,
+      null,
+      {},
+      {
+        confirm: (candidateId) => {
+          forCandidates.push(candidateId);
+          return async () => {
+            throw new Error("never called: this application has no form");
+          };
+        },
+      },
+    );
+    const result = await ports.prepare(candidate, application);
+    expect([forCandidates, result.kind]).toEqual([[candidate], "needs_human"]);
   });
 });
