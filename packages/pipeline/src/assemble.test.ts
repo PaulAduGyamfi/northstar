@@ -641,3 +641,25 @@ describe("draftableQuestions' order (NS-374 item 10)", () => {
     ).toEqual(["question_2", "question_4"]);
   });
 });
+
+describe("slots in an answer for this application only (NS-374 item 10)", () => {
+  it("fills {company} in Paul's answer as it does a banked one, never sending the slot", () => {
+    const result = assemblePackage(
+      base({
+        questions: [q("question_4", SUBMARINE)],
+        fieldAnswers: new Map([
+          [
+            "question_4",
+            {
+              question: SUBMARINE,
+              text: "Yellow, as {company} would say.",
+              answerId: "00000000-0000-4000-8000-0000000000f1",
+            },
+          ],
+        ]),
+      }),
+    );
+    if (!result.ok) throw new Error(JSON.stringify(result.error));
+    expect(result.value.package.fields.question_4).toBe("Yellow, as Example Co would say.");
+  });
+});

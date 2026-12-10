@@ -53,8 +53,9 @@ cover only `no_bank_answer` questions, keyed by a canonical question.
 - Questions for this application only are offered after the bankable ones, so they never use up a
   run's or a day's drafts first.
 - The stored question is cut by whole code points.
-- Paul can't type one of these answers himself on the typed-answer page yet (it lists catalog
-  questions only); he answers it in To approve's Edit or on the job's site.
+- Paul can type one of these answers himself on the typed-answer page, so a draft he turned down
+  is never a dead end: the page lists the job's own question (cleaned) and files his answer for
+  this application only (orchestrator, 2026-12-10). Assembly fills `{company}` in it.
 
 ## Tests
 - A required unmatched question is drafted in the employer's words and filed for Paul.

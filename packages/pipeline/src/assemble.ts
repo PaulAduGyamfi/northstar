@@ -258,12 +258,16 @@ export function askedAs(label: string): string {
 function fieldAnswer(q: FormQuestion, input: AssemblyInput): Answer | null {
   const found = input.fieldAnswers?.get(q.fieldName);
   if (found === undefined || q.choices !== null || found.question !== askedAs(q.label)) return null;
-  if (q.maxLength !== null && found.text.length > q.maxLength) {
-    return { ok: false, reason: "too_long" };
-  }
+  // The same slot filling as a banked answer: Paul may have written {company} (the typed-answer
+  // page asks him to), which never goes out as it is, and an answer never cut to fit.
+  const adapted = adaptAnswer(
+    { shortText: found.text, longText: null },
+    { company: input.company, maxLength: q.maxLength },
+  );
+  if (adapted.status !== "ok") return { ok: false, reason: adapted.status };
   return {
     ok: true,
-    value: found.text,
+    value: adapted.text,
     source: { fieldName: q.fieldName, from: "this_application", answerId: found.answerId },
     freeText: true,
   };

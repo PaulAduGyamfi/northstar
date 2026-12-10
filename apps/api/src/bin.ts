@@ -546,7 +546,10 @@ try {
         candidateId: await candidateId(),
         applicationId,
       });
-      return qs.map((q) => ({ ...q, kind: narrativeKindOf(q.canonicalId) }));
+      return qs.map((q) => ({
+        ...q,
+        kind: q.thisApplication === true ? "this_application" : narrativeKindOf(q.canonicalId),
+      }));
     },
     waiting: async (applicationId) => {
       const keys = await readAnswerDraftKeys(db, await candidateId());

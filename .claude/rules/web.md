@@ -332,8 +332,10 @@ are CSS variables in `apps/web/app/globals.css`.
   (the API removes hidden characters) and says it won't be reused.
 - Typing an answer (NS-341, `/pipeline/<id>/answers`, `src/typed-answer.ts`): the questions come
   only from `GET /applications/questions`, in the known question's own wording (never the
-  employer's label), and an answer is saved only through `POST /applications/answer`, which files
-  it for Paul's OK in To approve. The page says so; nothing is saved for later forms until he
+  employer's label, except for a question no known question matches, NS-374 item 10: the job's
+  own words, hidden characters removed by the API, shown as text only; its answer is for that
+  application only and never reused), and an answer is saved only through
+  `POST /applications/answer`, which files it for Paul's OK in To approve. The page says so; nothing is saved for later forms until he
   approves it. The application page links to it from "answer N questions" (`needsLinks`).
 - The run inspector (NS-154) fetches a feed line's run (`GET /feed/run`) only when Paul asks, and
   shows it as plain text through `src/run.ts` (`callLine`, `totalsLine`).

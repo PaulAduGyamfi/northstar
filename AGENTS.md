@@ -757,7 +757,11 @@ Exists now:
   `readPackageInputs` (`fieldAnswers`), and assembly fills that field while the form still asks
   exactly the stored question and it fits (source `this_application`, counted `new`). To approve
   shows "The job's question: …" (hidden characters removed) and that it won't be reused. The
-  general filler's producer doesn't use them yet.
+  general filler's producer doesn't use them yet. Paul can also type one himself on
+  `/pipeline/<id>/answers` (after turning a draft down, say): `GET /applications/questions` lists
+  it in the job's own words (cleaned), and `POST /applications/answer` files it the same way, as
+  his own, with the raw question stored and no company-name rule (it is never reused). Assembly
+  fills `{company}` in it as for a banked answer (`adaptAnswer`).
   Since NS-203 slice 6 Paul can also edit a waiting answer from To approve: "Show the answer" has
   Edit (`app/approvals/answer-preview.tsx`, on the card and the Quick items card), which sends the
   text to `POST /approvals/edit-answer` (session only; empty, over 5,000 characters or naming the

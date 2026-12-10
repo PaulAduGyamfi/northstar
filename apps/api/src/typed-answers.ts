@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { unhiddenText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
 // Answers Paul types himself for the questions an application stopped at (NS-341, ANS-005). The
@@ -16,8 +17,10 @@ export type WaitingQuestion = {
   question: string;
   maxLength: number | null;
   confidence: number;
-  // reusable_narrative or company_specific (narrativeKindOf); null leaves it out.
-  kind: "reusable_narrative" | "company_specific" | null;
+  // reusable_narrative or company_specific (narrativeKindOf); null leaves it out. Since NS-374
+  // item 10 also this_application: a question no known question matches, answered for this
+  // application only and never banked; `question` is then the employer's own words (untrusted).
+  kind: "reusable_narrative" | "company_specific" | "this_application" | null;
 };
 
 export type TypedAnswerPorts = {
@@ -39,7 +42,9 @@ export type TypedAnswerPorts = {
     applicationId: string;
     fieldName: string;
     canonicalId: string;
-    kind: "reusable_narrative" | "company_specific";
+    kind: "reusable_narrative" | "company_specific" | "this_application";
+    // The employer's question, stored with an answer for this application only.
+    question?: string | null;
     confidence: number;
     text: string;
   }) => Promise<{ ok: true } | { ok: false; code: string }>;
@@ -60,6 +65,13 @@ const unavailable = { ok: false, status: 503, error: "unavailable" } as const;
 
 // Only the questions with a known kind: the bank stores no other.
 const answerable = (qs: WaitingQuestion[]) => qs.filter((q) => q.kind !== null);
+
+// What the page shows as the question: the known question's wording, or for an answer for this
+// application only (NS-374 item 10) the employer's own words with hidden characters removed.
+const shownQuestion = (q: WaitingQuestion) =>
+  q.kind === "this_application"
+    ? Array.from(unhiddenText(q.question)).slice(0, 1000).join("").trim()
+    : q.question;
 
 // Whether the answer names the company itself (any case, as a whole word or phrase). An approved
 // answer is banked for its question and reused on later applications to other companies (the
@@ -101,7 +113,7 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
               const draft = byQuestion.get(q.canonicalId);
               return {
                 fieldName: q.fieldName,
-                question: q.question,
+                question: shownQuestion(q),
                 maxLength: q.maxLength,
                 waiting: draft?.approved ?? waiting.has(q.canonicalId),
                 ...(draft && !draft.approved
@@ -150,7 +162,13 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
                 (d) => d.requestId === requestId && d.canonicalId === question.canonicalId,
               )
             : undefined;
-        if (draft?.text !== trimmed && namesCompany(trimmed, await ports.company(applicationId))) {
+        // The company's name matters only for an answer reused on other applications; an answer for
+        // this application only is never banked, so it may name the company (NS-374 item 10).
+        if (
+          question.kind !== "this_application" &&
+          draft?.text !== trimmed &&
+          namesCompany(trimmed, await ports.company(applicationId))
+        ) {
           return { ok: false, status: 400, error: "invalid:names_company" };
         }
         const input = {
@@ -158,6 +176,8 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
           fieldName,
           canonicalId: question.canonicalId,
           kind: question.kind,
+          // The employer's question as assembly will compare it (never the cleaned one shown).
+          ...(question.kind === "this_application" ? { question: question.question } : {}),
           confidence: question.confidence,
           text: trimmed,
         };
