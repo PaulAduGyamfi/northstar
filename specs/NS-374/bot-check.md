@@ -25,8 +25,13 @@ meets the same page.
 
 ## Tests
 
-- A synthetic page shaped like the recorded block page (no form, a full-page iframe from
-  `geo.captcha-delivery.com`) gives `visibleCaptcha` and `challengeOf` → `captcha`.
+- A synthetic block page (no form, an iframe from `geo.captcha-delivery.com`) gives
+  `visibleCaptcha` and `challengeOf` → `captcha`, and the driver's `open` answers a `captcha`
+  challenge, not a missing form. The recording keeps only the bot check's host, so the frame's
+  shape is hand-written from DataDome's known block page until a page is recorded.
+- The host matches whatever its case, a trailing dot or a port; plain http and a userinfo trick
+  (`captcha-delivery.com@example.com`) don't.
+- A hidden frame counts too, on purpose, as hCaptcha does: a handoff is the safe side.
 - A page that loads only DataDome's script gives no captcha.
 - An iframe on a lookalike host (`captcha-delivery.com.example.com`, `notcaptcha-delivery.com`)
   or with an unparseable `src` gives no captcha.

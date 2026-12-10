@@ -266,6 +266,7 @@ export function collectPage(_arg: null, doc?: DomDocument): CollectedPage {
     // DataDome's bot check (#794 item 6: SmartRecruiters' one-click flow, many career sites): its
     // challenge and device check show in a frame from captcha-delivery.com. Its script loads on
     // ordinary protected pages too, so only the frame counts, by its parsed host, never a substring.
+    // A hidden frame counts too, on purpose (as hCaptcha does): a handoff is the safe side.
     if (el.tagName.toLowerCase() === "iframe" && isBotCheckFrame(el.getAttribute("src"))) {
       visibleCaptcha = true;
     }
