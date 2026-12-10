@@ -140,6 +140,12 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   of its job's newest form (`extraFileFields`), under the application's row lock. They are read by
   `readApplicationFiles`. `requestPackageApproval` takes a package's `extraFiles` only when each one
   is that field's file there.
+  Drafts read again (NS-374 item 32) have no table either: one event per job by `system`, keyed
+  `job:<id>:draft_extract` (`job.draft_completed` when it filled a field, else
+  `job.draft_extract_tried` with an outcome code), written only through `recordDraftExtract`
+  (`draft-extract-write.ts`) under the job's row lock. It fills only a title or company the draft
+  lacks, never one Paul set; `readExtractableDrafts` lists drafts with a description and no such
+  event. Field names and codes only, never a title, company or text.
   Jobs Paul added himself (NS-338) have no table either: one `job.added_by_you` event per job
   (by `user`, keyed `job.added_by_you:<jobId>`, payload the job id only; its reason is the feed
   line), written only through `job-added-write.ts` (`recordJobAddedByUser`, the candidate's own

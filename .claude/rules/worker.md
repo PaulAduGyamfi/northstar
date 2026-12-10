@@ -153,7 +153,11 @@ with a real OpenAI key (`config.embedding`) runs job embeddings last (`embedForP
 setting read each pass, nothing sent unless it is on with a threshold, one client per candidate
 behind the switch, breaker and spend cap, and a throw logged by class, never a failed poll.
 Since NS-374 item 25 an alert or embedding pass that throws is also one `jobs.poll` letter a step a
-UTC day (`stepLetter`, best effort): never only a log line, and never a failed poll. Since
+UTC day (`stepLetter`, best effort): never only a log line, and never a failed poll.
+Since NS-374 item 32 a pass with a Claude key (`config.draftingLlm`) reads drafts again before
+scoring (`draftExtractStep`, `completeDrafts`): a few a pass within a daily limit, one gateway per
+candidate behind `agent:job-extract`, the breaker and the spend cap; a throw is logged by class and a
+`drafts_pass_failed` letter a day, never a failed poll. Since
 NS-379 the pass keeps scoring's answer (`scoring`, `scored`; codes and a count only): never throw
 it away, since a pass with no resume or preferences scores nothing. `ensureLoops`
 (`src/client.ts`) starts every long-running workflow by its setting; a new one goes there.

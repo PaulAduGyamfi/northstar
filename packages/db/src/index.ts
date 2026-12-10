@@ -291,6 +291,15 @@ export {
   recordDeadLetter,
   resolveDeadLetter,
 } from "./dead-letter-write.js";
+// Drafts Northstar reads again with the job-extract route (NS-374 item 32), once per job.
+export {
+  type DraftExtractOutcome,
+  type DraftExtractResult,
+  draftExtractKey,
+  type ExtractableDraft,
+  readExtractableDrafts,
+  recordDraftExtract,
+} from "./draft-extract-write.js";
 export type { StoredEvent } from "./events.js";
 export {
   type OfficialPosition,

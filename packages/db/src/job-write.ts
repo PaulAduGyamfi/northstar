@@ -136,7 +136,7 @@ export async function saveIngestedJob(
 }
 
 // The company with this name (case and surrounding space ignored), created if new.
-async function companyIdFor(
+export async function companyIdFor(
   tx: Pick<Db, "select" | "insert">,
   candidateId: CandidateId,
   name: string,

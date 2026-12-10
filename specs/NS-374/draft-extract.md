@@ -36,11 +36,20 @@ lost unless Paul fills each one in by hand. `jobs add` already reads such text w
 - **Visible.** The pass's result and span carry the step's counts (`drafts`: tried, filled,
   held back or off); the events are the feed lines.
 
+## Decisions made without Paul
+Under Paul's "give all agents my yes to everything that needs my approval" (2026-12-10):
+- Drafts are read again after saving, from storage, not before saving: a posting is never held
+  back unsaved, and a draft the model can't read is recorded once and never costs a second call.
+- Only the title and company are filled, and only where the draft lacks them; Paul's own value is
+  never overwritten.
+- The daily limit counts every `job-extract` call, `jobs add`'s too, so this step never adds more
+  than 30 a day.
+
 ## Out of scope
 - `jobs poll` / `jobs run` don't run it (the worker's poll does).
 
 ## Tasks
-- [ ] `packages/db`: `readExtractableDrafts`, `recordDraftExtract`, with tests.
-- [ ] `packages/sources`: `completeDrafts`, with tests.
-- [ ] `apps/worker`: the board poll runs it before scoring, with tests.
-- [ ] Feed line for `job.draft_extract_tried`; docs.
+- [x] `packages/db`: `readExtractableDrafts`, `recordDraftExtract`, with tests.
+- [x] `packages/sources`: `completeDrafts`, with tests.
+- [x] `apps/worker`: the board poll runs it before scoring, with tests.
+- [x] Feed line for `job.draft_extract_tried`; docs.
