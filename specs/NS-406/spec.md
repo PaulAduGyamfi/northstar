@@ -17,6 +17,9 @@ company oh, thank you for applying … without me even doing anything".
   own events within 24 hours by the Gate's clock: the inbox run's move to `confirmed` by `system`
   with `mail_verified` (checked), or its `mail.status_proposed` toward `confirmed` (unchecked).
   Paul's own confirm from the Inbox (`mail_confirmed` by `user`) is never pushed.
+  A proposal Paul already decided (dismissed, or followed by any status move) is skipped, and
+  the "needs your attention" push no longer counts a proposal toward `confirmed`, so one email
+  gives one push.
 - **Worker** (`notifyPass`): pushed after an application sent and before fresh jobs, with the same
   claim-first rules. Letters go on `application:<id>`.
 - **Applications**: a Confirmed chip (`inChip`), the Sent applications a company confirmed. They

@@ -2682,7 +2682,8 @@ Exists now:
   (`{ v, kind: "attention", count }`, at most `MAX_ATTENTION_PER_PUSH`, 50; "N things need you in
   Northstar", opening Status, `/health`, one replacing tag). It counts the candidate's events from
   the last 24 hours by the Gate's clock that wait for Paul: a dead letter (never `push.notify`, so a
-  failed push never pushes again), `mail.status_proposed`, `package.needs_human` (never
+  failed push never pushes again), `mail.status_proposed` (never one toward `confirmed`, which has
+  its own push), `package.needs_human` (never
   `apply_by_hand`) and `google.grant_broken` (`push-attention-write.ts`, `packages/db`:
   `readAttentionToNotify`, `claimAttentionNotifications`, all or nothing under a per-candidate
   lock, key `attention_event:<event id>:notify`, `recordAttentionPushResult`, one event on

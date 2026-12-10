@@ -591,17 +591,15 @@ describe("notifyPass: a company confirming an application (#794)", () => {
     ]);
   });
 
-  it("pushes a proposal that an email may confirm an application as unchecked", async () => {
+  it("pushes a proposal that an email may confirm an application as unchecked, and only that", async () => {
     const applicationId = await confirmedApplication(false);
     await subscribe();
     const { ports: p, sent } = ports();
     await notifyPass(p, candidateId);
-    expect(sent.map((s) => s.payload)).toContainEqual({
-      v: 1,
-      kind: "confirmed",
-      id: applicationId,
-      checked: false,
-    });
+    // Not also counted in the "needs your attention" push: one email, one notification.
+    expect(sent.map((s) => s.payload)).toEqual([
+      { v: 1, kind: "confirmed", id: applicationId, checked: false },
+    ]);
   });
 
   it("turns a confirmation no browser took into a letter on its application", async () => {

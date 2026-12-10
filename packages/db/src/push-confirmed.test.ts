@@ -2,7 +2,11 @@ import { CandidateId } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
-import { moveByMail, recordMailStatusProposal } from "./mail-status-write.js";
+import {
+  decideMailStatusProposal,
+  moveByMail,
+  recordMailStatusProposal,
+} from "./mail-status-write.js";
 import {
   claimConfirmedNotification,
   confirmedNotifyKey,
@@ -103,6 +107,32 @@ describe("the confirmed push (#794)", () => {
       await readConfirmedToNotify(db, candidateId),
       (await claimConfirmedNotification(db, candidateId, applicationId)).kind,
     ]).toEqual([[], "not_found"]);
+  });
+
+  it("never lists or claims a proposal Paul dismissed", async () => {
+    await propose("confirmed");
+    const decided = await decideMailStatusProposal(db, {
+      candidateId,
+      gmailMessageId: "b1",
+      decision: "dismiss",
+    });
+    if (!decided.ok) throw new Error(decided.error.kind);
+    expect([
+      await readConfirmedToNotify(db, candidateId),
+      (await claimConfirmedNotification(db, candidateId, applicationId)).kind,
+    ]).toEqual([[], "not_found"]);
+  });
+
+  it("never lists a proposal Paul already confirmed himself", async () => {
+    await propose("confirmed");
+    const decided = await decideMailStatusProposal(db, {
+      candidateId,
+      gmailMessageId: "b1",
+      decision: "confirm",
+      seenStatus: "submitted",
+    });
+    if (!decided.ok) throw new Error(decided.error.kind);
+    expect(await readConfirmedToNotify(db, candidateId)).toEqual([]);
   });
 
   it("never lists a proposal toward another status", async () => {

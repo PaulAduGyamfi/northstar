@@ -228,12 +228,27 @@ const confirmedRule = sql`e.aggregate ~ ${APPLICATION_AGGREGATE}
   and (
     (e.type = 'application.confirmed' and e.actor = 'system'
       and (e.payload ->> 'reasonCode') = 'mail_verified')
-    or (e.type = 'mail.status_proposed' and (e.payload ->> 'to') = 'confirmed')
+    or (e.type = 'mail.status_proposed' and (e.payload ->> 'to') = 'confirmed'
+      -- Still open: Paul hasn't dismissed it, and the application hasn't moved since (his own
+      -- Confirm in the Inbox is such a move), so a decided proposal is never pushed.
+      and not exists (
+        select 1 from domain_event d
+        where d.candidate_id = e.candidate_id and d.aggregate = e.aggregate
+          and d.type = 'mail.status_proposal_dismissed'
+          and (d.payload ->> 'gmailMessageId') = (e.payload ->> 'gmailMessageId')
+      )
+      and not exists (
+        select 1 from domain_event m
+        where m.candidate_id = e.candidate_id and m.aggregate = e.aggregate
+          and m.type like 'application.%' and m.occurred_at > e.occurred_at
+      ))
   )
   and e.occurred_at > northstar_gate_now() - make_interval(hours => ${CONFIRMED_PUSH_WINDOW_HOURS})`;
 
 // The candidate's applications a company confirmed (or may have) within the window, with no
-// claim yet, oldest first. Checked when any of its events is the verified move.
+// claim yet, oldest first. Checked when any of its events is the verified move: `confirmedRule`
+// lets `application.confirmed` in only by `system` with `mail_verified`. One push per application,
+// so a proposal pushed first is never followed by a second, "checked" one.
 export async function readConfirmedToNotify(
   db: Db,
   candidateId: CandidateId,
