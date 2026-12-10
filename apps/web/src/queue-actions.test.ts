@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inQueue, keepWords, mayStar, removeWords } from "./queue-actions";
+import { inQueue, keepWords, mayStar, putBackWords, removeWords } from "./queue-actions";
 
 // Paul's queue actions (NS-405 slice 2): when they show and what they answer.
 describe("inQueue", () => {
@@ -42,6 +42,20 @@ describe("keepWords", () => {
     expect([keepWords(true), keepWords(false)]).toEqual([
       "Starred. Northstar will work on it first.",
       "Star taken off.",
+    ]);
+  });
+});
+
+describe("putBackWords (NS-417)", () => {
+  it("says what putting a job back did, and why it couldn't", () => {
+    expect(
+      ["put_back", "not_removed", "posting_closed", "not_found", "made_up"].map(putBackWords),
+    ).toEqual([
+      "Back in your queue. Northstar will prepare it again.",
+      "It can't be put back. Something else happened to it since.",
+      "Its job posting has closed, so it can't go back in your queue.",
+      "This application doesn't exist any more.",
+      "Couldn't put it back right now. Try again in a minute.",
     ]);
   });
 });

@@ -12,6 +12,7 @@ import { recordPostingCheck } from "./liveness-write.js";
 import { createApplication } from "./origin-write.js";
 import { profileSource } from "./profile-schema.js";
 import { writeProfileImport } from "./profile-write.js";
+import { removeFromQueue } from "./queue-actions-write.js";
 import {
   countQueuedToday,
   MAX_QUEUE_READ,
@@ -293,6 +294,21 @@ describe("jobs at a company Paul already applied to (NS-354)", () => {
       idempotencyKey: randomUUID(),
     });
     expect([moved.ok, await readQueueCandidates(db, candidateId)]).toEqual([true, [sameCompany]]);
+  });
+
+  it("frees the company once Paul removes that job from his queue (NS-417)", async () => {
+    const removed = await newJob();
+    const sameCompany = await newJob();
+    await score(sameCompany, "queue");
+    const applicationId = await applyTo(removed);
+    const before = [...(await readJobsAtAppliedCompanies(db, candidateId))];
+    const result = await removeFromQueue(db, candidateId, applicationId);
+    expect([
+      before,
+      result.ok,
+      [...(await readJobsAtAppliedCompanies(db, candidateId))],
+      await readQueueCandidates(db, candidateId),
+    ]).toEqual([[sameCompany], true, [], [sameCompany]]);
   });
 
   it("lists only the freshest of two new jobs at one company", async () => {

@@ -68,6 +68,8 @@ let cantAsked: string[][];
 let detailRow: JobDetail | null | "throw";
 let detailAsked: string[];
 let keptApps: Set<string>;
+// Removed applications Paul may put back (NS-417).
+let putBackApps: Set<string>;
 
 beforeEach(async () => {
   jobs = [];
@@ -89,6 +91,7 @@ beforeEach(async () => {
   detailRow = null;
   detailAsked = [];
   keptApps = new Set();
+  putBackApps = new Set();
   fillAnswer = { kind: "ready" };
   filled = [];
   scored = 0;
@@ -142,6 +145,7 @@ beforeEach(async () => {
     },
     now: () => NOW,
     kept: async () => keptApps,
+    putBackable: async () => putBackApps,
     detail: async (jobId) => {
       detailAsked.push(jobId);
       if (detailRow === "throw") throw new Error("connection refused (secret detail)");
@@ -832,12 +836,18 @@ describe("GET /jobs/detail (the job queue, slice 1)", () => {
         fit: { score: 80, band: "queue", reason: "ok", stretch: false },
         why: null,
         url: `https://boards.greenhouse.io/initech/jobs/${JOB}`,
-        application: { id: APP, status: "queued", kept: false },
+        application: { id: APP, status: "queued", kept: false, canPutBack: false },
         appliedAtCompany: false,
         duplicateOf: null,
         notQueued: null,
       },
     ]);
+  });
+
+  it("says Paul may put back the job's application he removed (NS-417)", async () => {
+    detailRow = detailOf();
+    putBackApps = new Set([APP]);
+    expect(JSON.parse((await detail()).body).application.canPutBack).toBe(true);
   });
 
   it("says Paul starred the job's application", async () => {

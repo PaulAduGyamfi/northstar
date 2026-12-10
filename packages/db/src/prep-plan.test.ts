@@ -28,7 +28,13 @@ import {
 } from "./prep-plan-schema.js";
 import { readPrepPlan, requestPrepPlanApproval } from "./prep-plan-write.js";
 import { domainEvent } from "./schema.js";
-import { createTestDb, seedApplication, setGateClock, sqlState } from "./test/pglite.js";
+import {
+  createTestDb,
+  pauseBuiltInKindRules,
+  seedApplication,
+  setGateClock,
+  sqlState,
+} from "./test/pglite.js";
 
 // Prep plans through the Gate and the Calendar writer's ledger (NS-241 slice 4, ADR-0031) on
 // PGlite. Invented ids only; calendar ids are built from Google's group-calendar domain.
@@ -53,6 +59,7 @@ beforeEach(async () => {
   ({ db, close } = await createTestDb());
   const seeded = await seedApplication(db, "submitted");
   candidateId = CandidateId.parse(seeded.candidateId);
+  await pauseBuiltInKindRules(db, candidateId);
   applicationId = seeded.applicationId;
 });
 afterEach(() => close());
@@ -203,6 +210,7 @@ describe("readPrepPlan", () => {
     const filed = await file(proposalId);
     if (!filed.ok) throw new Error(filed.error.kind);
     const other = CandidateId.parse((await seedApplication(db, "submitted")).candidateId);
+    await pauseBuiltInKindRules(db, other);
     expect([
       await readPrepPlan(db, other, filed.value.requestId),
       await readPrepPlan(db, candidateId, "nope"),

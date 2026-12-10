@@ -47,6 +47,8 @@ const EXPECTED_MOVES: ReadonlyArray<readonly [ApplicationStatus, ApplicationStat
   ["offer", "withdrawn"],
   ["ghosted", "in_process"],
   ["ghosted", "rejected"],
+  // NS-417 (#993, Paul): his own put-back of a job he removed. packages/db guards it.
+  ["withdrawn", "queued"],
 ];
 
 const isExpected = (from: ApplicationStatus, to: ApplicationStatus): boolean =>
@@ -90,10 +92,10 @@ describe("application status machine", () => {
     expect(terminal).toEqual(["rejected", "withdrawn"]);
   });
 
-  it("gives a terminal status no way out", () => {
+  it("gives a terminal status no way out but Paul's put-back of a removed job (NS-417)", () => {
     for (const to of APPLICATION_STATUSES) {
       expect(nextStatus("rejected", to).ok).toBe(false);
-      expect(nextStatus("withdrawn", to).ok).toBe(false);
+      expect(nextStatus("withdrawn", to).ok).toBe(to === "queued");
     }
   });
 });

@@ -65,6 +65,8 @@ export type JobsPorts = {
   duplicates?: () => Promise<Map<string, { jobId: string; applicationId: string }>>;
   // Which applications Paul starred (NS-405 slice 2, readKept). Absent or failing: none.
   kept?: (applicationIds: string[]) => Promise<Set<string>>;
+  // Which removed applications Paul may put back (NS-417, readPutBackable).
+  putBackable?: (applicationIds: string[]) => Promise<Set<string>>;
 };
 
 // What filling a draft came to (bin.ts maps setJobField onto it). Only a draft is filled here.
@@ -277,7 +279,13 @@ const Detail = z.object({
   // The job's one application, its status code (the page words it) and whether Paul starred it
   // (NS-405 slice 2), or null.
   application: z
-    .object({ id: z.string().min(1), status: z.string(), kept: z.boolean() })
+    .object({
+      id: z.string().min(1),
+      status: z.string(),
+      kept: z.boolean(),
+      // Paul removed it and may put it back (NS-417).
+      canPutBack: z.boolean(),
+    })
     .nullable(),
   // As on Jobs: an open application at the same company (NS-354), and why the queue leaves out
   // this strong match (NS-374 finding 6), so "Prepare an application" here is an informed choice.
@@ -552,6 +560,16 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
           kept = false;
         }
       }
+      // A failed read only hides "Put it back" (NS-417).
+      let canPutBack = false;
+      if (job.application !== null) {
+        try {
+          canPutBack =
+            (await ports.putBackable?.([job.application.id]))?.has(job.application.id) ?? false;
+        } catch {
+          canPutBack = false;
+        }
+      }
       // The same reads GET /jobs uses; a failed one leaves the line off, never a wrong one.
       let appliedAtCompany = false;
       try {
@@ -618,6 +636,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
                   id: job.application.id,
                   status: /^[a-z_]{1,40}$/.test(status) ? status : "",
                   kept,
+                  canPutBack,
                 },
           appliedAtCompany,
           duplicateOf: duplicate,

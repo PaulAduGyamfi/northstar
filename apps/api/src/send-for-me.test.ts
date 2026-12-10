@@ -16,6 +16,10 @@ let cookie: string;
 let stored: PolicyRule[];
 let saves: PolicyRule[][];
 let previewed: PolicyRule[];
+// The kill switches the fixed-text kinds pause (ADR-0053): no entry is on, as in the database.
+let switches: Map<string, boolean>;
+let flips: [string, boolean][];
+let failSave: boolean;
 
 const RULE = { minFit: 85, allowHighConfidenceAnswers: false, maxFreeTextWords: 100, maxPerDay: 3 };
 
@@ -23,15 +27,24 @@ beforeEach(async () => {
   stored = [];
   saves = [];
   previewed = [];
+  switches = new Map();
+  flips = [];
+  failSave = false;
   const ports: SendForMePorts = {
     read: async () => stored,
     save: async (rules) => {
+      if (failSave) throw new Error("store down");
       saves.push(rules);
       stored = rules;
     },
     preview: async (rule) => {
       previewed.push(rule);
       return { looked: 7, wouldSend: 4, days: 30 };
+    },
+    switchOn: async (subsystem) => switches.get(subsystem) ?? true,
+    setSwitch: async (subsystem, on) => {
+      flips.push([subsystem, on]);
+      switches.set(subsystem, on);
     },
   };
   const sessions = createSessions(() => 0);
@@ -203,11 +216,12 @@ describe("each other kind's switch (NS-352 slice 2)", () => {
     expect([results, saves]).toEqual([[401, 401], []]);
   });
 
-  it("shows every kind off before Paul turns one on", async () => {
+  it("shows the fixed-text kinds on by default with their built-in limits, and answers off", async () => {
     expect(JSON.parse((await getKinds()).body)).toEqual({
-      prep_plan: { on: false, maxPerDay: null },
-      follow_up_nudge: { on: false, maxPerDay: null },
-      answer: { on: false, maxPerDay: null },
+      prep_plan: { on: true, maxPerDay: 5, byDefault: true },
+      follow_up_nudge: { on: true, maxPerDay: 10, byDefault: true },
+      answer: { on: false, maxPerDay: null, byDefault: false },
+      recruiter_reply: { on: true, maxPerDay: 10, byDefault: true },
     });
   });
 
@@ -223,10 +237,56 @@ describe("each other kind's switch (NS-352 slice 2)", () => {
   it("answers the switches as saved", async () => {
     const res = await saveKind({ kind: "prep_plan", on: true, maxPerDay: null });
     expect(JSON.parse(res.body)).toEqual({
-      prep_plan: { on: true, maxPerDay: null },
-      follow_up_nudge: { on: false, maxPerDay: null },
-      answer: { on: false, maxPerDay: null },
+      prep_plan: { on: true, maxPerDay: null, byDefault: false },
+      follow_up_nudge: { on: true, maxPerDay: 10, byDefault: true },
+      answer: { on: false, maxPerDay: null, byDefault: false },
+      recruiter_reply: { on: true, maxPerDay: 10, byDefault: true },
     });
+  });
+
+  it("pauses a fixed-text kind's switch when Paul turns it off, and shows it off", async () => {
+    const res = await saveKind({ kind: "recruiter_reply", on: false, maxPerDay: null });
+    expect([res.status, flips, JSON.parse(res.body).recruiter_reply]).toEqual([
+      200,
+      [["agent:auto-recruiter-reply", false]],
+      { on: false, maxPerDay: null, byDefault: false },
+    ]);
+  });
+
+  it("resumes a paused kind's switch and saves Paul's limit as his rule", async () => {
+    switches.set("agent:auto-follow-up", false);
+    const res = await saveKind({ kind: "follow_up_nudge", on: true, maxPerDay: 4 });
+    expect([flips, saves.at(-1), JSON.parse(res.body).follow_up_nudge]).toEqual([
+      [["agent:auto-follow-up", true]],
+      [{ name: "Follow-up emails", kind: "follow_up_nudge", maxPerDay: 4 }],
+      { on: true, maxPerDay: 4, byDefault: false },
+    ]);
+  });
+
+  it("shows a kind off while its switch is paused, even with Paul's rule stored", async () => {
+    stored = [{ name: "Prep plans", kind: "prep_plan", maxPerDay: 2 }];
+    switches.set("agent:auto-prep-plan", false);
+    expect(JSON.parse((await getKinds()).body).prep_plan).toEqual({
+      on: false,
+      maxPerDay: 2,
+      byDefault: false,
+    });
+  });
+
+  it("never touches a switch for answers, which have no built-in rule", async () => {
+    await saveKind({ kind: "answer", on: false, maxPerDay: null });
+    expect(flips).toEqual([]);
+  });
+
+  it("pauses the switch before dropping the rule, so a failed save leaves the kind off", async () => {
+    stored = [{ name: "Prep plans", kind: "prep_plan" }];
+    failSave = true;
+    const res = await saveKind({ kind: "prep_plan", on: false, maxPerDay: null });
+    expect([res.status, flips, switches.get("agent:auto-prep-plan")]).toEqual([
+      503,
+      [["agent:auto-prep-plan", false]],
+      false,
+    ]);
   });
 
   it("turns one kind off without touching the other kind or the application rule", async () => {

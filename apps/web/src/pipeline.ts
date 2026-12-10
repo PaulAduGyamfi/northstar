@@ -142,6 +142,8 @@ export const TimelineBody = z.object({
   // Paul turned its package down and can send it back to be prepared (NS-293). Optional so a
   // page served before the API's NS-293 still reads (no button then).
   canPrepareAgain: z.boolean().optional(),
+  // Paul removed it from his queue and may put it back (NS-417). Optional: an older API sends none.
+  canPutBack: z.boolean().optional(),
 });
 
 // "Prepare it again" (NS-293): the button, the line above it, and what the page says after a

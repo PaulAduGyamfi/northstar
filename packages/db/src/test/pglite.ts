@@ -1,11 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
-import type { ApplicationStatus } from "@northstar/domain";
+import { type ApplicationStatus, BUILT_IN_KIND_RULES, type CandidateId } from "@northstar/domain";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { inject } from "vitest";
 import type { Db } from "../db.js";
+import { setKillSwitch } from "../kill-switch-write.js";
 import * as schema from "../schema.js";
 
 // Test helpers, also built into dist and exported as `@northstar/db/testing` so other packages'
@@ -247,4 +248,23 @@ export async function sqlState(query: PromiseLike<unknown>): Promise<string | nu
 // Test databases only: global-setup.ts makes the function read this setting.
 export async function setGateClock(db: Db, at: Date): Promise<void> {
   await db.execute(sql`select set_config('northstar.gate_test_now', ${at.toISOString()}, false)`);
+}
+
+// Pauses the built-in rules for fixed-text kinds (ADR-0053, NS-408) for one candidate, so a test
+// of Paul's own flow (a prep plan or nudge waiting in To approve) sees the request wait as it did
+// before those rules were on by default.
+export async function pauseBuiltInKindRules(
+  db: Db,
+  candidateId: CandidateId | string,
+): Promise<void> {
+  for (const rule of Object.values(BUILT_IN_KIND_RULES)) {
+    const set = await setKillSwitch(db, {
+      candidateId: candidateId as CandidateId,
+      subsystem: rule.pauseSwitch,
+      enabled: false,
+      actor: "user",
+      reason: "Paused in a test of Paul's own flow",
+    });
+    if (!set.ok) throw new Error("pauseBuiltInKindRules: switch refused");
+  }
 }

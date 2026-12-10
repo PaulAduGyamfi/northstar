@@ -30,7 +30,7 @@ import { mayStar } from "../../src/queue-actions";
 import { ListRow, Monogram, StatusPill } from "../../src/ui";
 import { applicationsPoller } from "../../src/working-now-poll";
 import { PeekDrawer } from "../peek-drawer";
-import { QueueActions } from "../queue-actions";
+import { PutBack, QueueActions } from "../queue-actions";
 
 // Applications (NS-366, issue 746): a Live view of what Northstar is working on now and a List of
 // every application, with a switch between them. The list is asked for again every 5 seconds, so
@@ -323,15 +323,19 @@ function agoWords(at: string, now: number): string {
 // "Star it" and "Remove from queue" under it.
 function QueueView({ apps, filtered }: { apps: ApplicationView[]; filtered: boolean }) {
   const rows = queueRows(apps);
-  // A removal's words, kept here: the removed row leaves the list on the next poll.
-  const [removed, setRemoved] = useState<string | null>(null);
+  // A removal's words and application, kept here: the removed row leaves the list on the next
+  // poll, so its "Put it back" (NS-417) shows with the words.
+  const [removed, setRemoved] = useState<{ words: string; applicationId: string } | null>(null);
   return (
     <section className="flex flex-col gap-4" aria-label="Your queue">
       <p className="muted m-0">{filtered ? QUEUE_FILTERED : QUEUE_INTRO}</p>
       {removed === null ? null : (
-        <p role="status" className="muted m-0">
-          {removed}
-        </p>
+        <div key={removed.applicationId}>
+          <p role="status" className="muted m-0">
+            {removed.words}
+          </p>
+          <PutBack applicationId={removed.applicationId} />
+        </div>
       )}
       {rows.length === 0 ? (
         <p className="muted m-0">{QUEUE_EMPTY}</p>
@@ -370,7 +374,7 @@ function QueueView({ apps, filtered }: { apps: ApplicationView[]; filtered: bool
                   canStar={mayStar(app.status)}
                   // The row's pill already says it is starred.
                   showKept={false}
-                  onRemoved={setRemoved}
+                  onRemoved={(words, applicationId) => setRemoved({ words, applicationId })}
                 />
               </li>
             );

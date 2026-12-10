@@ -7,7 +7,12 @@ import { decideInterview, recordInterviewDetection } from "./interview-write.js"
 import { recordPrepWrite } from "./prep-ledger-write.js";
 import { readApprovedPrepPlans, readPrepPlanView } from "./prep-plan-read.js";
 import { requestPrepPlanApproval } from "./prep-plan-write.js";
-import { createTestDb, seedApplication, setGateClock } from "./test/pglite.js";
+import {
+  createTestDb,
+  pauseBuiltInKindRules,
+  seedApplication,
+  setGateClock,
+} from "./test/pglite.js";
 
 // The approved prep plans `funnel prep` writes (NS-241 slice 5) on PGlite. Invented ids only.
 
@@ -25,6 +30,7 @@ beforeEach(async () => {
   ({ db, close } = await createTestDb());
   const seeded = await seedApplication(db, "submitted");
   candidateId = CandidateId.parse(seeded.candidateId);
+  await pauseBuiltInKindRules(db, candidateId);
   applicationId = seeded.applicationId;
   await setGateClock(db, T0);
 });
@@ -143,6 +149,7 @@ describe("readApprovedPrepPlans", () => {
   it("leaves out another candidate's approved plan", async () => {
     const other = await seedApplication(db, "submitted");
     const otherId = CandidateId.parse(other.candidateId);
+    await pauseBuiltInKindRules(db, otherId);
     const plan = await filedPlan(otherId, other.applicationId);
     await approve(plan.requestId, otherId);
     await later();
@@ -214,6 +221,7 @@ describe("readPrepPlanView", () => {
   it("answers null for another candidate's plan and for an id that names no plan", async () => {
     const other = await seedApplication(db, "submitted");
     const otherId = CandidateId.parse(other.candidateId);
+    await pauseBuiltInKindRules(db, otherId);
     const plan = await filedPlan(otherId, other.applicationId);
     expect([
       await readPrepPlanView(db, candidateId, plan.requestId),

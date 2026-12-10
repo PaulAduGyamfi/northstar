@@ -133,6 +133,15 @@ export async function readPipelineWork(db: Db, candidateId: CandidateId): Promis
               and s.aggregate = 'application:' || ${application}."id"::text
           )
       )`,
+      // Paul's newest "Put it back" (NS-417): a run started today for the round before his
+      // removal must not keep this one waiting for tomorrow, so the put-back names a new run.
+      putBack: sql<string | null>`(
+        select 'p' || max(e.position)::text from domain_event e
+        where e.candidate_id = ${candidateId}
+          and e.aggregate = 'application:' || ${application}."id"::text
+          and e.type = 'application.queued'
+          and e.payload ->> 'reasonCode' = 'put_back'
+      )`,
     })
     .from(application)
     .where(
@@ -152,7 +161,7 @@ export async function readPipelineWork(db: Db, candidateId: CandidateId): Promis
   const toPrepare: PipelineWork["toPrepare"] = [];
   for (const row of prepareRows) {
     const { rounds } = await readPackageRounds(db, candidateId, row.id);
-    const resumeKey = [row.answer, row.profile].filter(Boolean).join(":");
+    const resumeKey = [row.answer, row.profile, row.putBack].filter(Boolean).join(":");
     toPrepare.push({ applicationId: row.id, rounds, ...(resumeKey ? { resumeKey } : {}) });
   }
   // The same cast as package-signal-read.ts: both drivers hand back `{ rows }`.

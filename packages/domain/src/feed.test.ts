@@ -490,6 +490,18 @@ describe("feedLine: applications and approvals", () => {
     ).toBe("You removed a job from your queue");
   });
 
+  it("says Paul put a job back in his queue (NS-417)", () => {
+    expect(
+      feedLine(
+        ev(
+          "application.queued",
+          { from: "withdrawn", to: "queued", reasonCode: "put_back" },
+          { actor: "user" },
+        ),
+      ),
+    ).toBe("You put a job back in your queue");
+  });
+
   it("counts Paul's resume choices for a job, and says when he cleared them (NS-413)", () => {
     const set = (p: Record<string, unknown>) =>
       feedLine(ev("resume.choices_set", p, { actor: "user" }));
@@ -536,6 +548,22 @@ describe("feedLine: applications and approvals", () => {
         ev("approval.requested", { kind: "vault_reveal", subject: "vault_reveal:workday-acme" }),
       ),
     ).toBe("You asked to see a saved password");
+  });
+
+  it("says a built-in kind rule approved fixed text, never that Paul's own rule did (ADR-0053)", () => {
+    const line = (ruleName: string) =>
+      feedLine(ev("approval.decided", { decision: "approved", decidedBy: "policy", ruleName }));
+    expect([
+      line("Prep plans by default"),
+      line("Follow-ups by default"),
+      line("Recruiter replies by default"),
+      line("Prep plans"),
+    ]).toEqual([
+      "Approved automatically: interview prep time on your Northstar calendar",
+      "Approved automatically: a short follow-up for your Gmail drafts",
+      "Approved automatically: a set reply to a recruiter for your Gmail drafts",
+      "Auto-approved by one of your rules",
+    ]);
   });
 
   it("says an application built only from Paul's details went out with no tap (ADR-0050)", () => {

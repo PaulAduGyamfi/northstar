@@ -2,8 +2,13 @@ import {
   type InboundHeaders,
   type InvalidReply,
   parseReplyPackage,
+  RECRUITER_REPLY_SENTENCES,
+  RECRUITER_REPLY_THANKS,
+  type RecruiterGradeLetter,
+  type RecruiterReplyKind,
   type ReplyPackage,
   type Result,
+  recruiterReplyKind,
   replyEnvelope,
   replyToOtherDomain,
 } from "@northstar/domain";
@@ -16,26 +21,14 @@ import { greetingName } from "./validate.js";
 // commitment, so there's nothing to cite and nothing to invent (ADR-0004). fileReplyDraft files it
 // as an `email_reply` for Paul's approval; nothing is sent (ADR-0002).
 
-// The grade letters gradeRecruiterMessage gives (packages/sources) and recruiter_grade stores.
-export type RecruiterGradeLetter = "A" | "B" | "C" | "D" | "F";
-export type RecruiterReplyKind = "interested" | "more_info" | "decline" | "archive";
-
-// REC-002: A or B is worth a conversation, C needs more facts first, D is a polite no. An F has a
-// dealbreaker, an upfront fee or a request for sensitive data: replying confirms the address to a
-// possible scammer, so the suggestion is to archive it and no reply is drafted.
-export function recruiterReplyKind(grade: RecruiterGradeLetter): RecruiterReplyKind {
-  if (grade === "A" || grade === "B") return "interested";
-  if (grade === "C") return "more_info";
-  return grade === "D" ? "decline" : "archive";
-}
-
-// One sentence per kind that gets a reply. None uses a commitment word (isCommitmentWord: so no
-// "decline", "pay", "start" or "available"), a number or a link (a test checks).
-export const RECRUITER_REPLY_SENTENCES: Record<Exclude<RecruiterReplyKind, "archive">, string> = {
-  interested: "I'm interested in this role and would be glad to learn more about it.",
-  more_info: "Could you share more about the role, the team and the company?",
-  decline: "This role isn't the right fit for me right now, but I appreciate you thinking of me.",
-};
+// The letters, kinds and sentences live in packages/domain since NS-408 (ADR-0053), so the Gate
+// can check a stored reply against them; re-exported here under the same names.
+export {
+  RECRUITER_REPLY_SENTENCES,
+  type RecruiterGradeLetter,
+  type RecruiterReplyKind,
+  recruiterReplyKind,
+} from "@northstar/domain";
 
 export type ArchiveSuggested = { kind: "ArchiveSuggested" };
 
@@ -47,7 +40,7 @@ export function recruiterReplyBody(
 ): string {
   const name = greetingName(senderName);
   const greeting = name === null ? "Hi," : `Hi ${name},`;
-  return `${greeting} Thank you for reaching out. ${RECRUITER_REPLY_SENTENCES[kind]}`;
+  return `${greeting} ${RECRUITER_REPLY_THANKS} ${RECRUITER_REPLY_SENTENCES[kind]}`;
 }
 
 export function recruiterReplyPackage(input: {

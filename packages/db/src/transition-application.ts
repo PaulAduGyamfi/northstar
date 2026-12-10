@@ -67,7 +67,9 @@ export type TransitionReasonCode =
   // package_ready → queued).
   | "inputs_changed"
   // NS-405: Paul took a job out of his queue before it went out (to withdrawn, by `user`).
-  | "removed_by_you";
+  | "removed_by_you"
+  // NS-417: Paul put back a job he removed (the only withdrawn → queued, by `user`).
+  | "put_back";
 
 export type StaleStatus = {
   kind: "StaleStatus";
@@ -88,6 +90,9 @@ export type NotAppliedByHand = { kind: "NotAppliedByHand" };
 // package_ready → queued other than the package step's own requeue of a round it never filed
 // (NS-374 finding 4): a filed round's request would be left waiting with no run behind it.
 export type NotRequeueable = { kind: "NotRequeueable" };
+// withdrawn → queued other than Paul's put-back of his own removal (NS-417): a job closed any other
+// way (its posting closed, a company's answer) stays closed.
+export type NotPutBack = { kind: "NotPutBack" };
 
 export type TransitionError =
   | IllegalTransition
@@ -98,7 +103,8 @@ export type TransitionError =
   | MissingSubmittedVia
   | NotAccountReady
   | NotAppliedByHand
-  | NotRequeueable;
+  | NotRequeueable
+  | NotPutBack;
 
 export type TransitionResult = StoredEvent & { replayed: boolean };
 
@@ -177,6 +183,13 @@ async function transition(
     return err({ kind: "NotRequeueable" });
   }
 
+  // withdrawn → queued is Paul's "Put it back" (NS-417): by `user`, with its reason code. That
+  // the removal it undoes is his own and the newest move is checked below.
+  const putBack = input.from === "withdrawn" && input.to === "queued";
+  if (putBack && !(input.actor === "user" && input.reasonCode === "put_back")) {
+    return err({ kind: "NotPutBack" });
+  }
+
   // 2. Build and check the event before the transaction starts, so a bad one writes nothing.
   const spanContext = span.spanContext();
   const aggregate = `application:${input.applicationId}`;
@@ -231,6 +244,13 @@ async function transition(
       //     left waiting with no run behind it.
       if (unfiled && !(await unfiledNewestRound(tx, input))) {
         throw new Rollback({ kind: "NotRequeueable" });
+      }
+
+      // 3e. withdrawn → queued only while the application's newest status move is Paul's own
+      //     `removed_by_you` removal, and only under its key's round (NS-417): never a job
+      //     closed another way.
+      if (putBack && !(await removedByPaulLast(tx, input))) {
+        throw new Rollback({ kind: "NotPutBack" });
       }
 
       // 4. Conditional update: only succeeds if the status is still `from`, so of two racing
@@ -316,6 +336,26 @@ async function unfiledNewestRound(tx: Tx, input: TransitionInput): Promise<boole
     limit 1
   `)) as unknown as { rows: unknown[] };
   return filed.rows.length === 0;
+}
+
+// Whether the application's newest status move (an `application.*` event with a `to`) is Paul's
+// own removal from his queue (`removed_by_you`, by `user`), and the put-back's key
+// (`application:<id>:put_back:<n>`) names this application. It takes no row lock: a move that lands
+// meanwhile changes the status, and step 4's conditional update then refuses as StaleStatus.
+const PUT_BACK_KEY = /^application:([0-9a-f-]{36}):put_back:[1-9][0-9]*$/;
+async function removedByPaulLast(tx: Tx, input: TransitionInput): Promise<boolean> {
+  const key = PUT_BACK_KEY.exec(input.idempotencyKey);
+  if (!key || key[1] !== input.applicationId) return false;
+  const result = (await tx.execute(sql`
+    select actor, payload ->> 'reasonCode' as code from domain_event
+    where candidate_id = ${input.candidateId}
+      and aggregate = ${`application:${input.applicationId}`}
+      and type like 'application.%'
+      and payload ? 'to'
+    order by position desc limit 1
+  `)) as unknown as { rows: { actor: string; code: string | null }[] };
+  const newest = result.rows[0];
+  return newest?.actor === "user" && newest.code === "removed_by_you";
 }
 
 // Whether the application's newest status move or package stop is a `package.needs_human` whose

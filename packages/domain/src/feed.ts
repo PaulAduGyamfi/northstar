@@ -5,7 +5,7 @@
 // person as `reason` (the funnel, mail sorting) need no template; any type without one shows
 // its reason (NS-311).
 
-import { PROFILE_RULE_NAME } from "./approval.js";
+import { BUILT_IN_KIND_RULES, PROFILE_RULE_NAME } from "./approval.js";
 import {
   inSentence,
   isPluralPart,
@@ -165,6 +165,13 @@ const MOVE_WORDS: Record<string, string> = {
 };
 
 type Template = (p: Payload, e: FeedEvent) => string;
+
+// The feed's words for each built-in kind rule's approval (ADR-0053): fixed, never from a payload.
+const BUILT_IN_FEED: Record<string, string> = {
+  [BUILT_IN_KIND_RULES.prep_plan.name]: "interview prep time on your Northstar calendar",
+  [BUILT_IN_KIND_RULES.follow_up_nudge.name]: "a short follow-up for your Gmail drafts",
+  [BUILT_IN_KIND_RULES.recruiter_reply.name]: "a set reply to a recruiter for your Gmail drafts",
+};
 
 const TEMPLATES: Record<string, Template> = {
   "breaker.opened": (p) => {
@@ -374,6 +381,10 @@ const TEMPLATES: Record<string, Template> = {
     if (to === "withdrawn" && p.reasonCode === "removed_by_you") {
       return "You removed a job from your queue";
     }
+    // Paul's "Put it back" on a job he removed (NS-417).
+    if (to === "queued" && p.reasonCode === "put_back") {
+      return "You put a job back in your queue";
+    }
     // Paul's "Prepare it again" on a turned-down application (NS-293).
     if (to === "queued" && p.reasonCode === "prepare_again") {
       return "You asked Northstar to prepare an application again";
@@ -414,6 +425,9 @@ const TEMPLATES: Record<string, Template> = {
       if (p.ruleName === PROFILE_RULE_NAME) {
         return "Approved automatically: every answer came from your profile";
       }
+      // ADR-0053: a fixed-text kind's built-in rule, which Paul never saved.
+      const kind = BUILT_IN_FEED[String(p.ruleName)];
+      if (kind !== undefined) return `Approved automatically: ${kind}`;
       return "Auto-approved by one of your rules";
     }
     return decision ? `You ${decision} a request` : "A request was decided";

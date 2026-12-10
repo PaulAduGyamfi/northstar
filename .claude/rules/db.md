@@ -238,6 +238,21 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   the switch name in that SQL equal to `PROFILE_RULE_NAME` and `PROFILE_SEND_SWITCH`
   (`profile-rule-sql.test.ts`). `profileOnly` comes only from the Gate's own derivation
   (`derivePackage`, `fromPaulsDetails`), never from a producer.
+  Since NS-408 (ADR-0053, migration 0158) the CHECK also allows a null set for the built-in
+  fixed-text kind rules (`BUILT_IN_KIND_RULES`: prep plans, follow-ups, recruiter replies), and
+  the deferred `approval_policy_builtin_check` refuses at commit any policy decision of those kinds,
+  Paul's own rule's included, on another request kind or while the kind's `agent:auto-*` switch is
+  paused. `approval_policy_nudge_check` now takes a policy-approved email reply only in the fixed
+  shape of its rule's kind (`approval_policy_rule_kind`: a saved rule's kind from its stored set, a
+  built-in one's from its name): a nudge, or a recruiter reply whose sentence is the one for the
+  message's current letter (newest `recruiter_regrade`, else `weighted_grade`, else `grade`). Keep
+  the names, switches and both bodies equal to the domain's (`builtin-kind-rules.test.ts` reads
+  them from the migration), and the code's eligibility (`isEligibleRecruiterReply`,
+  `reply-write.ts`) reading the same letter: both, and `readApprovedReplies`, go through the SQL
+  functions `recruiter_current_letter` and `recruiter_reply_fits`, so a reply a recruiter rule
+  approved is never put in Gmail drafts once Paul's regrade no longer fits it. A built-in prep plan
+  decision also needs its `prep_plan_request` row. Tests of Paul's own flow for those kinds pause
+  the built-in rules first (`pauseBuiltInKindRules`, `src/test/pglite.ts`).
 - The answer bank (GH-59) is `bank_answer`, `bank_answer_citation` and `bank_answer_use`:
   append-only (a trigger refuses UPDATE, DELETE and TRUNCATE), written only through
   `answer-write.ts`. An answer is stored only with a live Gate approval (kind `answer`, subject
@@ -930,6 +945,15 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (`readKept`, `isKept`); `readPipelineWork` orders starred first. Ids only in their payloads.
   The Gate's filings refuse a withdrawn application under its row lock (`refuseRequeuedRound` for
   package rounds, `fileDraft` for answers), so nothing files for a job Paul removed after he did.
+  A removal frees its company (NS-417): the same-company hold counts open applications only, and
+  `withdrawn` isn't one, so another job there can be queued; keep it that way.
+  Its undo (NS-417, #993) is `putBackInQueue`, the one `withdrawn` → `queued` move: by `user`,
+  reason code `put_back`, a key `application:<id>:put_back:<n>`, and only while the newest status
+  move is Paul's own `removed_by_you` (checked in the move's transaction). Never let another
+  withdrawal (a closed posting, a company's answer) come back this way. Removal keys go by round
+  (`removeKey(id, n)`, round 0 the original key), so a removal after a put-back is a new move.
+  Before it moves, `putBackInQueue` closes again every request the removal should have closed and
+  refuses while one stays open: a stopped removal must never put a live package back in a run's way.
   `readApplicationHistories` (NS-208) gives each application's creation time, source, newest fit
   band, posting time and status moves (`application.*` events with a `to`), never names or text.
   Since NS-414 also each one's newest `submittedVia` and the resume its newest stored package

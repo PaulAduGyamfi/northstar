@@ -1366,7 +1366,7 @@ Exists now:
   - **Remove from queue** moves it to `withdrawn` by `user` (reason code `removed_by_you`), then
     closes its open package requests and this job's own answers through `withdrawApproval` by
     `user`. The finder `openPackageRequestIds` is shared with the posting-closed sweep. The job is
-    never queued again (its one application stays).
+    never queued again by itself (its one application stays), and its company is free (NS-417).
   - **Keep** is a `queue.kept` / `queue.unkept` event by `user`, the newest current (`readKept`).
     The starter prepares starred applications first (`readPipelineWork`, `isKept`).
   - The API's `POST /applications/remove` and `POST /applications/keep` (session only) serve
@@ -1377,6 +1377,21 @@ Exists now:
   `apps/web/src/applications.ts`): every application not yet sent, in the order Northstar works on them (being
   prepared, starred then freshest, then waiting for his OK, oldest first). Each row opens its job's
   page and has the same two buttons.
+  Since NS-417 (#992, Paul's choice on #993) Remove has an undo, "Put it back": `putBackInQueue`
+  (`queue-actions-write.ts`) moves the application `withdrawn` → `queued` by `user` (reason code
+  `put_back`), only while its newest status move is Paul's own `removed_by_you` removal
+  (`transitionApplication` checks it in the move's transaction; `NotPutBack`). Its closed requests
+  stay closed, so Northstar prepares it again. Each removal and put-back has its own key per round
+  (`removeKey`, `putBackKey`), so a job can go out and back more than once. `withdrawn` is still an
+  ending for every reader of open applications (`isTerminal` is an explicit list now). The API's
+  `POST /applications/put-back` (session only) serves it; the timeline and `GET /jobs/detail` say
+  `canPutBack` (`readPutBackable`), and the button (`PutBack`, `app/queue-actions.tsx`) shows right
+  after a removal, under the Queue view's removal line, and on the job's and application's pages.
+  Before the move it closes again anything the removal left open (a removal that stopped between
+  its move and its closes), and refuses while one can't be closed (`StillClosing`, a 503) or the
+  posting closed since (`PostingClosed`, `409 posting_closed`; no button). A put-back names a new
+  preparation run (`readPipelineWork`'s `resumeKey`), so it needn't wait for the next day. No rule
+  ever approves its later rounds: the removal's withdrawals count as Paul's (`applicationDeclinedBefore`).
   Since NS-414 (#984) Activity also has "Your results" (`src/results.ts`), from the API's
   `GET /pipeline/results` (session only): `results` (`packages/domain`, `pipeline-metrics.ts`,
   plain code over `readApplicationHistories`) gives this week's applications (since Monday, UTC),
@@ -2309,6 +2324,36 @@ Exists now:
   - An Oracle package still waits. To approve's tick list has "Add them and approve"
     (`TICK_AND_APPROVE_BUTTON`): one press ticks the values and then approves the edited request as
     Paul, through the Queue's own decide.
+  Since NS-408 (ADR-0053, Proposed; the same words of Paul's) prep plans, follow-up nudges and a
+  new kind, `recruiter_reply`, are approved by default too: each fixed-text kind has a built-in
+  rule with no policy set (`BUILT_IN_KIND_RULES`, `evaluateBuiltInKind`, `packages/domain`):
+  "Prep plans by default" (5 a day), "Follow-ups by default" (10) and "Recruiter replies by
+  default" (10).
+  - Paul's own rule of the kind is tried first, with his limit; once his limit is reached, the
+    built-in rule sends nothing more that day.
+  - Each kind pauses with its own switch (`agent:auto-prep-plan`, `agent:auto-follow-up`,
+    `agent:auto-recruiter-reply`; no row is on), which also stops his own rule (`kind_paused`).
+    Status offers the three from the start.
+  - `fileReplyDraft` finds a reply eligible as `recruiter_reply` only from storage: the message's
+    stored grade, Paul's newest regrade first, else the weighted grade, else the grade, A to D; the
+    body exactly that letter's fixed reply (`isRecruiterReplyBody`; `RECRUITER_REPLY_SENTENCES` and
+    `recruiterReplyKind` moved to `packages/domain`, re-exported by `packages/profile`); no cites,
+    follow-ups or Reply-To on another domain. Approving one only lets `funnel drafts` put it in
+    Gmail drafts; nothing is sent. `readApprovedReplies` leaves out one a recruiter rule approved
+    once Paul's regrade no longer fits its sentence (an F gets none), by the same SQL rule, and
+    the regrade itself withdraws such a reply for him (`withdrawUnfitReplies`,
+    `recruiter-regrade-write.ts`), so the feed says so. Each built-in rule's approval has its own
+    feed line ("Approved automatically: …", `BUILT_IN_FEED`).
+  - A nudge and a recruiter reply count their daily limits apart (`policyApprovalsToday`'s rule
+    names).
+  - Migration 0158 lets the decision CHECK take those names with no set. Its deferred
+    `approval_policy_builtin_check` holds a fixed-text kind's policy decision to its request kind
+    and its unpaused switch, and `approval_policy_nudge_check` now takes a policy-approved reply
+    only in its rule's kind's fixed shape: a saved rule's kind from the stored set, a built-in
+    rule's from its name (`approval_policy_rule_kind`).
+  - Settings → "Send applications for me" shows each of the three on from its switch (`byDefault`
+    while Paul saved no rule of his own). Off pauses the switch and drops his rule; on saves his
+    limit as his rule and resumes the switch. "Replies to recruiters" is a new switch there.
 - Resilience (NS-126, ADR-0007): the circuit breaker state machine in `packages/domain`
   (`breaker.ts`: 5 failures open it, 60 s pause doubling to 15 min, one probe), stored per
   dependency in `packages/db` (`dependency_breaker`, `breaker-write.ts`: `acquireCall`,
@@ -3428,8 +3473,8 @@ Exists now:
     that is paused, not connected or held back reads off with no letter. Google stopping it or
     refusing its client is one `google.write_pass` letter a kind a UTC day, one the worker can't
     open is one a run, and so is a pass failing its 3 attempts. Status lists both loops (migration
-    0159 widens `worker_loop_pass`'s CHECK) and always offers the `google_writes` switch. Nothing is
-    ever sent.
+    0159 widens `worker_loop_pass`'s CHECK) and always offers the `google_writes`, `gmail_drafts` and
+    `calendar_writes` switches. Nothing is ever sent.
 - Feature settings in the app (NS-319, ADR-0035, Proposed), slice 1: Paul's non-secret on/off
   settings and their numbers are stored in the database and win over the settings file's values,
   which stay the starting settings; secrets stay in the environment. The catalog is

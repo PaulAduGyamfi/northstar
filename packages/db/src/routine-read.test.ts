@@ -12,7 +12,12 @@ import { pushNotification } from "./push-schema.js";
 import { fileReplyDraft } from "./reply-write.js";
 import { routineRequests } from "./routine-read.js";
 import { packageFixture } from "./test/package-fixture.js";
-import { createTestDb, seedApplication, setGateClock } from "./test/pglite.js";
+import {
+  createTestDb,
+  pauseBuiltInKindRules,
+  seedApplication,
+  setGateClock,
+} from "./test/pglite.js";
 
 // Which waiting requests are routine (NS-353) on PGlite: every kind filed through its own write
 // path. Synthetic companies, mail and invented ids only.
@@ -27,6 +32,7 @@ beforeEach(async () => {
   ({ db, close } = await createTestDb());
   const seeded = await seedApplication(db, "submitted");
   candidateId = CandidateId.parse(seeded.candidateId);
+  await pauseBuiltInKindRules(db, candidateId);
   applicationId = seeded.applicationId;
   await setGateClock(db, new Date("2026-11-28T06:00:00.000Z"));
 });
@@ -186,6 +192,7 @@ describe("routineRequests (NS-353)", () => {
     const answer = await filedAnswer();
     const nudge = await filedReply("step", { body: NUDGE });
     const other = CandidateId.parse((await seedApplication(db, "submitted")).candidateId);
+    await pauseBuiltInKindRules(db, other);
     expect(await routineRequests(db, other, [answer, nudge])).toEqual([]);
   });
 

@@ -14,9 +14,10 @@ import {
   SEE_APPLICATION,
 } from "../../../src/job-page";
 import { SEE_THAT_APPLICATION } from "../../../src/jobs";
+import { REMOVED_LINE } from "../../../src/queue-actions";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
-import { QueueActions } from "../../queue-actions";
+import { PutBack, QueueActions } from "../../queue-actions";
 import { QueueButton } from "../queue-button";
 import { JobResume } from "./job-resume";
 
@@ -82,6 +83,8 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                 kept={job.queue.kept}
                 canStar={job.queue.canStar}
               />
+            ) : job.putBack !== null ? (
+              <PutBack applicationId={job.putBack} line={REMOVED_LINE} />
             ) : job.queueId !== null ? (
               <QueueButton jobId={job.queueId} label={job.title} />
             ) : null}

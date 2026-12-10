@@ -34,7 +34,9 @@ The goal is **answers that don't read as AI-written** (meaning 1 below). "AI det
 Two moves sit off this line, each by Paul only (`packages/domain`'s `nextStatus` holds the full
 table): `needs_human → queued` after he finished a job site's account step (NS-322), and
 `queued → submitted` when he applied himself on a site Northstar never opens (NS-393: Google
-careers, Deloitte).
+careers, Deloitte). A third (NS-417, Paul's choice on #993) undoes his own "Remove from queue":
+`withdrawn → queued`, only while the application's newest move is that removal of his. Withdrawn
+stays an ending for everything else.
 
 Every transition emits an event (OBS-001).
 

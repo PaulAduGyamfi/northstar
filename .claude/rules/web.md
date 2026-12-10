@@ -156,7 +156,9 @@ are CSS variables in `apps/web/app/globals.css`.
   form sent before, the two-minute stop) and that settings answers still wait; it never offers to
   loosen those. "Check what it would have sent" saves nothing. Since NS-352 slice 2 it also has one
   switch per other kind (`KindSwitch`, `/settings/send-for-me/kinds`): a rule only says yes for
-  Paul, so the words never claim a calendar or Gmail write happens by itself.
+  Paul, so the words never claim a calendar or Gmail write happens by itself. Since NS-408
+  (ADR-0053) prep plans, follow-ups and replies to recruiters start on (the API's `byDefault`, worded
+  by `KIND_BY_DEFAULT`), and their switches turn each off through the same route.
   Since NS-416 it also has the built-in rule's own card (`ProfileSwitch`, words in `PROFILE_WORDS`):
   it only flips `agent:profile-send` through `POST /system/kill-switches`, reads its state from
   Status's parts (`profileSendOn`: no row is on, an unreadable list is unknown and offers no
@@ -173,7 +175,7 @@ are CSS variables in `apps/web/app/globals.css`.
   Since NS-415 slice 2 a second card, "Drafts and prep time", connects and disconnects the write
   grant only through `/settings/google/writes/*`, words Google's return from the `writes` query
   key (`writeResultLine`), and always says Northstar never sends an email.
-  Since slice 3 Status always offers its `google_writes` switch (`FIXED`) and lists the two loops
+  Since slice 3 Status always offers its `google_writes`, `gmail_drafts` and `calendar_writes` switches (`FIXED`) and lists the two loops
   (`gmail_drafts`, `prep_writes`) with `writesOff` words while they can't run.
   Since slice 4 Today's checklist puts "Reconnect Gmail and Calendar" first only when
   `GET /setup`'s `googleWorking` is false (a connected sign-in broke); never before Paul connects.
@@ -530,6 +532,10 @@ are CSS variables in `apps/web/app/globals.css`.
   and "Remove from queue" (`QueueActions`, `app/queue-actions.tsx`) on its own page and its job's
   page. They go only through `POST /applications/keep` and `POST /applications/remove`, and are
   worded by `keepWords` and `removeWords`, never a code. Remove asks once more before it acts.
+  Since NS-417 its undo, "Put it back" (`PutBack`), goes only through
+  `POST /applications/put-back` and is worded by `putBackWords`. It shows right after a removal
+  (in the Queue view, under the list's removal line, since the row leaves on the next read) and on
+  a page only while the API's `canPutBack` says so; never for a job withdrawn another way.
   Since slice 3 Applications has a Queue view beside Live and List (`queueRows`): the order is the
   starter's own (starred, then freshest being prepared), then those waiting for an OK; never an
   order the server doesn't follow.

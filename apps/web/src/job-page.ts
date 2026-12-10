@@ -57,7 +57,13 @@ export const JobDetailBody = z.object({
     .nullable(),
   url: z.string().nullable(),
   application: z
-    .object({ id: z.string(), status: z.string(), kept: z.boolean().optional() })
+    .object({
+      id: z.string(),
+      status: z.string(),
+      kept: z.boolean().optional(),
+      // Paul removed it and may put it back (NS-417). Optional: an older API sends none.
+      canPutBack: z.boolean().optional(),
+    })
     .nullable(),
   // As on Jobs (NS-354, NS-374 finding 6). Optional: an API served before them sends neither.
   appliedAtCompany: z.boolean().optional(),
@@ -121,6 +127,8 @@ export type JobPageView = {
   application: { words: string; href: string } | null;
   // "Star it" and "Remove from queue" (NS-405 slice 2), while its application hasn't gone out.
   queue: { applicationId: string; kept: boolean; canStar: boolean } | null;
+  // "Put it back" (NS-417): the application Paul removed, while he may still put it back.
+  putBack: string | null;
   // The job's id for "Prepare an application", only when it can still get one.
   queueId: string | null;
   // Why Northstar won't prepare it by itself, said beside that button (as on Jobs).
@@ -165,6 +173,7 @@ export function jobPageView(j: JobDetailView): JobPageView {
             canStar: mayStar(j.application.status),
           }
         : null,
+    putBack: j.application?.canPutBack === true ? j.application.id : null,
     queueId: j.application === null && j.state === "ready" ? j.id : null,
     sameCompany: j.state === "ready" ? sameCompanyLine(j) : null,
     duplicate: j.state === "ready" ? duplicateLine(j) : null,
