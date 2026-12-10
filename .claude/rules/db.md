@@ -827,7 +827,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (`apply_handoff_done_mail_guard`) refuses it on anything but a pressed form stop of
   `MAY_HAVE_GONE_REASONS`, and `transitionApplication` takes `needs_human` → `submitted` by
   `system` only with reason code `mail_confirmed_handoff` and a key naming an email linked to the
-  application whose handoff closed so (`NotMailConfirmed`). It releases nothing: the form went out.
+  application by its tag or thread, after the stop, whose newest submission's handoff closed so
+  (`NotMailConfirmed`). It releases nothing: the form went out.
   Since NS-361 a handoff also opens for `unmapped_required` (`HANDOFF_REASONS`), and that stop's
   `apply_submission.needs_human` event keeps `missingFields` (the form's field names only, at most
   20, `keptMissingFields`), read back with the job's stored form labels by

@@ -124,7 +124,9 @@ Exists now:
   linked by `matchMail` and vouched for by the company's own domain (`mailClearsHandoff`,
   `MAIL_HANDOFF_FROM`, read by the same step; never the model's reading, a job site's domain or a
   link Paul made), goes to `clearHandoffByMail` (`packages/db`, `handoff-mail-write.ts`). That
-  checks again from storage that the application's newest submission pressed submit and stopped
+  checks again from storage that the email is linked by the application's own tag or thread (never
+  by sender alone, which can't tell two jobs at one company apart), that the application's newest
+  submission pressed submit and stopped
   as `no_confirmation`, `driver_error` or `outcome_unknown` (`MAY_HAVE_GONE_REASONS`), that its
   form handoff is still open and opened before the email came. Then it closes the handoff as
   `mail_confirmed` by `system` and moves `needs_human` → `submitted` (reason code

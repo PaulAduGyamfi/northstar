@@ -107,6 +107,7 @@ async function email(
     by?: "company" | "ats";
     decidedBy?: "rules" | "model";
     receivedAt?: Date;
+    step?: "tag" | "thread" | "sender";
   } = {},
 ) {
   const id = over.id ?? MAIL;
@@ -116,7 +117,7 @@ async function email(
     decision: {
       kind: "linked",
       applicationId,
-      step: "tag",
+      step: over.step ?? "tag",
       senderVerified: true,
       verifiedBy: over.by ?? "company",
     },
@@ -266,6 +267,22 @@ describe("clearHandoffByMail", () => {
       undefined,
       "needs_human",
     ]);
+  });
+
+  it("does nothing for a confirmation linked only by its sender, which may be another job at the company", async () => {
+    const handoffId = await stopped();
+    await email({ step: "sender" });
+    expect([await clear(), await outcomeOf(handoffId), await statusNow()]).toEqual([
+      { ok: false, error: { kind: "NotEligible" } },
+      undefined,
+      "needs_human",
+    ]);
+  });
+
+  it("clears on a confirmation in a thread already linked to the application", async () => {
+    await stopped();
+    await email({ step: "thread" });
+    expect([(await clear()).ok, await statusNow()]).toEqual([true, "confirmed"]);
   });
 
   it("does nothing for an email received before the stop opened", async () => {

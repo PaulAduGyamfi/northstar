@@ -360,8 +360,9 @@ async function retriedHandoff(tx: Tx, input: TransitionInput): Promise<boolean> 
 }
 
 // The move's key names a confirmation email (`mail:<gmail id>:status_submitted`, NS-427); that
-// email is linked to this application, and the application's form handoff is closed as
-// `mail_confirmed` (its trigger already held it to a pressed `no_confirmation` stop).
+// email is linked to this application by its tag or thread and came after the stop, and the
+// application's newest submission's form handoff is closed as `mail_confirmed` (its trigger already
+// held it to a pressed may-have-gone stop).
 const MAIL_CLEAR_KEY = /^mail:([0-9a-f]{1,32}):status_submitted$/;
 async function mailClearedHandoff(tx: Tx, input: TransitionInput): Promise<boolean> {
   const key = MAIL_CLEAR_KEY.exec(input.idempotencyKey);
@@ -373,7 +374,15 @@ async function mailClearedHandoff(tx: Tx, input: TransitionInput): Promise<boole
     join mail_link l on l.candidate_id = h.candidate_id and l.gmail_message_id = ${key[1]}
     where h.candidate_id = ${input.candidateId}
       and s.application_id = ${input.applicationId}
+      and s.id = (
+        select s2.id from apply_submission s2
+        where s2.candidate_id = ${input.candidateId} and s2.application_id = ${input.applicationId}
+        order by s2.started_at desc, s2.id desc
+        limit 1
+      )
       and l.application_id = ${input.applicationId}
+      and l.step in ('tag', 'thread')
+      and l.received_at > h.created_at
       and h.stage = 'form' and d.outcome = 'mail_confirmed'
   `)) as unknown as { rows: unknown[] };
   return result.rows.length > 0;

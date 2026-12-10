@@ -58,7 +58,8 @@ type Facts = {
 };
 
 // The application's newest submission, if it is a pressed may-have-gone form stop whose handoff
-// the email may clear: a rules-sorted confirmation that matchMail linked to this application from a
+// the email may clear: a rules-sorted confirmation that matchMail linked to this application by its
+// own tag or thread (never by sender alone, which can't tell two jobs at one company apart), from a
 // sender the company's own domain vouched for, received after the handoff opened. The handoff's row
 // is locked first, then the application's (the order resolving a handoff takes).
 async function readFacts(
@@ -101,7 +102,9 @@ async function readFacts(
         join mail_classification c
           on c.candidate_id = l.candidate_id and c.gmail_message_id = l.gmail_message_id
         where l.candidate_id = h.candidate_id and l.gmail_message_id = ${gmailMessageId}
-          and l.application_id = s.application_id and l.step is not null
+          -- Only the application's own tag or thread proves this form's confirmation: a sender-only
+          -- link would take a confirmation of another job at the same company (security review).
+          and l.application_id = s.application_id and l.step in ('tag', 'thread')
           and l.sender_verified and l.verified_by = 'company'
           and l.received_at > h.created_at
           and c.outcome = 'classified' and c.kind = 'confirmation' and c.decided_by = 'rules'
