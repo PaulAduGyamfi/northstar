@@ -287,9 +287,17 @@ describe("application package answers (NS-203 slice 5)", () => {
 
   it("shows one line per answer and says a choice can't be edited here", () => {
     expect(packageLines(ANSWERS)).toEqual([
-      "Why us?: I like what you build.",
-      "Relocate?: Yes (a choice: not editable here)",
+      "Why us? I like what you build.",
+      "Relocate? Yes (picked from a list, so it can't be changed here)",
     ]);
+  });
+
+  it("puts a colon only after a label with no mark of its own", () => {
+    expect(
+      packageLines([
+        { fieldName: "q", label: "Current city", value: "Springfield", editable: true },
+      ]),
+    ).toEqual(["Current city: Springfield"]);
   });
 
   it("says when Paul edited the answers, and when a package fills none", () => {
