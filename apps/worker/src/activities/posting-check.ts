@@ -62,6 +62,7 @@ export function createPostingCheckActivities(ports: PostingCheckPorts) {
               span.setAttribute("northstar.posting_check.checked", result.checked);
               span.setAttribute("northstar.posting_check.closed", result.closed);
               span.setAttribute("northstar.posting_check.held_back", result.heldBack);
+              // -1: the withdraw step failed this pass (checkPass gives null); the next pass tries again.
               span.setAttribute("northstar.posting_check.withdrawn", result.withdrawn ?? -1);
             }
             return result;

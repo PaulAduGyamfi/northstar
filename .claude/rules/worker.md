@@ -190,6 +190,8 @@ Since NS-374 (#794 item 31) the posting liveness loop (`src/workflows/posting-ch
 setting: each job site's `source:<ats>` switch and breaker are `checkPass`' own. Counts only cross
 Temporal; a pass failing its 3 attempts is one `jobs.check` letter a pass. Keep it its own loop:
 never fold it into the board poll, where a failing check would hold the poll back or hide.
+It has no lease across processes (the `running` set covers one worker): `jobs check` run beside it
+could count two quick closed answers as two in a row, so the docs say not to run both.
 Since NS-355 slice 2 the prep planning loop (`src/workflows/prep-plan.ts`,
 `src/activities/prep-plan.ts`) runs `funnel prep`'s own `planPrep` hourly over stored busy time:
 it proposes and files plans with the Gate, never reads or writes a calendar, and starts only while
