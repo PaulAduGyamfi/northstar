@@ -3441,6 +3441,14 @@ Exists now:
   with why (`no_setting`, `no_qualifier`, `form_mismatch`), `GET /applications/questions` answers it
   as `settings` (keys only, sent only when some are missing), and the page lists each in the
   Settings page's own words, linked to its question (`missingAnswerRows`, `src/answers.ts`).
+  Since its guard (`specs/NS-374/by-hand-guard.md`) no rule ever approves a round of an
+  application once offered that exit, since Paul may have applied there: inside the filing
+  transaction `applicationOfferedByHand` (`packages/db`, `by-hand-offered-read.ts`) reads the
+  application's own `package.needs_human` events for `apply_by_hand` or a no-fix code
+  (`BY_HAND_OFFER_CODES`), and the outcome is `offered_by_hand`. `GET /approvals` marks such a
+  package `byHandOffered` (`packagesOfferedByHand`), the card warns he may have applied
+  (`MAY_HAVE_APPLIED`), a batch refuses it (`approve_alone_by_hand`) and the Approve page sends
+  him to To approve (`approve_in_queue`). No migration.
   Since NS-402 (#853, slice 3, ADR-0048) the extension fills such a form by label. The
   application page's "Fill the form with the extension" (`ByHandCode`, `app/prefill-code.tsx`) asks
   the API's `POST /applications/by-hand-grant` (session only, `apps/api/src/by-hand-fill.ts`) for a

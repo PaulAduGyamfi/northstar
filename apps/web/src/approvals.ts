@@ -83,12 +83,20 @@ const Item = z.object({
   // The files Paul added that a package sends, by their form labels (#794 item 11). Optional, so a
   // page served before the API has it still reads the queue.
   extraFiles: z.array(z.string()).nullable().optional(),
+  // Its application was once offered "apply on the job site yourself" (#794): the card warns that
+  // Paul may have applied already. Optional, so a page served before the API has it still reads.
+  byHandOffered: z.literal(true).optional(),
 });
 export type QueueItem = z.infer<typeof Item>;
 
 // Said on the card of a package sending an answer a rule banked (NS-365, ADR-0043 as amended).
 export const READ_ANSWERS_FIRST =
   "Northstar saved one of these answers by itself, and no one has read it yet. Show the answers and read them before you approve.";
+
+// Said on the card of a package whose application was once offered "apply on the job site
+// yourself" (#794): sending it again could send the application twice.
+export const MAY_HAVE_APPLIED =
+  "You may have applied to this job yourself. Check before you approve it, so it isn't sent twice.";
 
 // Whether the card's Approve may be used: always, except for a package sending an answer a rule
 // banked, until Paul has shown its answers on this card.
@@ -97,8 +105,13 @@ export const READ_ANSWERS_FIRST =
 // Nor one sending Paul's cover letter, approved only on its own card where the letter is (NS-390).
 export function batchItems<T extends QueueItem>(items: readonly T[]): T[] {
   // Nor one sending files Paul added, named only on its own card (#794 item 11).
+  // Nor one Paul may have applied to himself, warned of only on its own card (#794).
   return items.filter(
-    (i) => i.readAnswersFirst !== true && !i.coverLetter && (i.extraFiles ?? []).length === 0,
+    (i) =>
+      i.readAnswersFirst !== true &&
+      !i.coverLetter &&
+      (i.extraFiles ?? []).length === 0 &&
+      i.byHandOffered !== true,
   );
 }
 
@@ -151,6 +164,8 @@ export const Outcome = z.union([
       "read_letter_first",
       // approve_alone_files: a package sending files Paul added is approved only on its own card.
       "approve_alone_files",
+      // approve_alone_by_hand: one Paul may have applied to himself, only on its own card (#794).
+      "approve_alone_by_hand",
     ]),
   }),
 ]);
@@ -223,6 +238,7 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   const oldLetter = outcomes.filter((o) => o.outcome === "letter_changed").length;
   const unreadLetter = outcomes.filter((o) => o.outcome === "read_letter_first").length;
   const aloneFiles = outcomes.filter((o) => o.outcome === "approve_alone_files").length;
+  const byHand = outcomes.filter((o) => o.outcome === "approve_alone_by_hand").length;
   const parts: string[] = [];
   if (approved > 0) parts.push(`Approved ${approved}.`);
   if (rejected > 0) parts.push(`Turned down ${rejected}.`);
@@ -251,6 +267,11 @@ export function summarizeOutcomes(outcomes: Outcome[]): string {
   if (aloneFiles > 0) {
     parts.push(
       `${aloneFiles} ${aloneFiles === 1 ? "application sends" : "applications send"} files you added: open ${aloneFiles === 1 ? "it" : "each"} and approve ${aloneFiles === 1 ? "it" : "each"} on its own.`,
+    );
+  }
+  if (byHand > 0) {
+    parts.push(
+      `You may have applied to ${byHand === 1 ? "1 job" : `${byHand} jobs`} yourself: open ${byHand === 1 ? "it" : "each"}, check, and approve ${byHand === 1 ? "it" : "each"} on its own.`,
     );
   }
   if (aloneLetter > 0) {

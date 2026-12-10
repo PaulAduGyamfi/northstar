@@ -796,6 +796,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   rejection past its undo window by `northstar_gate_now()` and no withdrawal. The Gate's
   `requestApprovalWithFacts` takes the package's application, and `applicationDeclinedBefore`
   keeps any round of an application Paul rejected, undid or withdrew before waiting for him.
+  So does `applicationOfferedByHand` (`by-hand-offered-read.ts`, #794) for an application whose
+  `package.needs_human` events ever carried `apply_by_hand` or a no-fix question code
+  (`BY_HAND_OFFER_CODES`): Paul may have applied on the site himself, so a rule never sends it
+  (`offered_by_hand`). Never drop that check: it is what stops a second submission.
   `readSetupFacts` (`setup-read.ts`, NS-297) is the first-run checklist's read-only reader:
   booleans from the existing readers (resume, contact, `REQUIRED_FACTUAL_FIELDS`, preferences with a
   title, a watch, a push subscription, a fresh `pipeline` heartbeat). Only booleans leave it. Since NS-377 also

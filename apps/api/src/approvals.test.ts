@@ -132,6 +132,7 @@ beforeEach(async () => {
         : { ok: false, error: { kind: "NotPending" } };
     },
     extraFiles: async () => [],
+    offeredByHand: async () => [],
     editPackage: async (input) => {
       calls.push(["editPackage", input]);
       if (input.requestId === R1) {
@@ -177,6 +178,7 @@ beforeEach(async () => {
           tickableLater: (id) => ports.tickableLater(id),
           tickLater: (input) => ports.tickLater(input),
           extraFiles: (ids) => ports.extraFiles(ids),
+          offeredByHand: (ids) => ports.offeredByHand(ids),
         },
         Date.now,
         lettersRead,
@@ -796,6 +798,36 @@ describe("any-career-site packages in the queue (NS-336)", () => {
     expect(JSON.parse(res.body).outcomes[0].outcome).toBe("approved");
   });
 
+  it("marks a package whose application was offered the by-hand exit, and no other (#794)", async () => {
+    ports.offeredByHand = async (ids) => ids.filter((id) => id === R1);
+    const items = JSON.parse((await get("/approvals")).body).items as Record<string, unknown>[];
+    expect(
+      items.filter((i) => "byHandOffered" in i).map((i) => [i.requestId, i.byHandOffered]),
+    ).toEqual([[R1, true]]);
+  });
+
+  it("never approves a package whose application was offered the by-hand exit in a batch (#794)", async () => {
+    ports.offeredByHand = async (ids) => ids.filter((id) => id === R2);
+    const res = await post("/approvals/decide", { requestIds: [R1, R2], decision: "approve" });
+    expect(JSON.parse(res.body).outcomes[0]).toEqual({
+      requestId: R2,
+      outcome: "approve_alone_by_hand",
+    });
+  });
+
+  it("approves a package whose application was offered the by-hand exit on its own card (#794)", async () => {
+    ports.offeredByHand = async () => [R1];
+    const res = await post("/approvals/decide", { requestIds: [R1], decision: "approve" });
+    expect(JSON.parse(res.body).outcomes[0].outcome).toBe("approved");
+  });
+
+  it("fails the queue when it can't tell which applications were offered the by-hand exit (#794)", async () => {
+    ports.offeredByHand = async () => {
+      throw new Error("db down");
+    };
+    expect((await get("/approvals")).status).toBe(503);
+  });
+
   it("fails the queue when it can't tell which packages send files Paul added (#794 item 11)", async () => {
     ports.extraFiles = async () => {
       throw new Error("db down");
@@ -1147,6 +1179,16 @@ describe("POST /approvals/approve", () => {
 
   it("sends a package with files Paul added to To approve, which names them, deciding nothing (#794 item 11)", async () => {
     ports.extraFiles = async () => [{ requestId: R1, labels: ["Transcript"] }];
+    const res = await post("/approvals/approve", { requestId: R1 });
+    expect([res.status, JSON.parse(res.body).error, decides().length]).toEqual([
+      409,
+      "approve_in_queue",
+      0,
+    ]);
+  });
+
+  it("sends a package whose application was offered the by-hand exit to To approve, deciding nothing (#794)", async () => {
+    ports.offeredByHand = async () => [R1];
     const res = await post("/approvals/approve", { requestId: R1 });
     expect([res.status, JSON.parse(res.body).error, decides().length]).toEqual([
       409,

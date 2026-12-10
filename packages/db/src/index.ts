@@ -211,6 +211,11 @@ export {
   readNewestBankAnswers,
   recordByHandPrefill,
 } from "./by-hand-fill-write.js";
+export {
+  applicationOfferedByHand,
+  BY_HAND_OFFER_CODES,
+  packagesOfferedByHand,
+} from "./by-hand-offered-read.js";
 // Jobs Paul applies to himself (NS-393 slice 2): his "I applied" and the resume he uploads.
 export {
   type AppliedByHandRefusal,
