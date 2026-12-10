@@ -109,7 +109,7 @@ export type PolicyRule = z.infer<typeof PolicyRule>;
 
 // The built-in rule of ADR-0050 (Paul, 2026-12-10): a package built only from his own stored or
 // approved details goes out by itself. It lives in no policy set: it is on unless Paul pauses
-// PROFILE_SEND_SWITCH, and the database's own check (migration 0154) knows it by this name.
+// PROFILE_SEND_SWITCH, and the database's own check (migration 0155) knows it by this name.
 export const PROFILE_RULE_NAME = "Your profile only";
 // Its own daily limit, counted with today's other package approvals by a policy (APPLY-007's 25).
 export const PROFILE_RULE_MAX_PER_DAY = 25;

@@ -1891,7 +1891,7 @@ describe("the built-in 'Your profile only' rule (ADR-0050, NS-407)", () => {
 });
 
 // A policy decision under the built-in rule written straight to the table, as a buggy or hostile
-// writer would: only migration 0154's commit-time check stands between it and a send.
+// writer would: only migration 0155's commit-time check stands between it and a send.
 async function forgeProfileDecision(requestId: string): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.execute(sql`

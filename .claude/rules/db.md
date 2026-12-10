@@ -226,7 +226,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (`actor = 'system'`) whose stored grounding passes `answer_grounding_ok`, the one SQL grounding
   rule; the Gate's code calls the same function before it files, so keep any change to the rule in
   that function, never in a second copy.
-  Since NS-407 (ADR-0050, migration 0154) the built-in "Your profile only" rule approves a
+  Since NS-407 (ADR-0050, migration 0155) the built-in "Your profile only" rule approves a
   package whose facts the Gate derived as `profileOnly`, with no policy set (the decision CHECK
   allows a null set for that rule name only), while `agent:profile-send` isn't paused. The deferred
   `approval_policy_profile_check` refuses any other such decision at commit. Keep the rule name and

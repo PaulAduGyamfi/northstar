@@ -2210,7 +2210,7 @@ Exists now:
   (Status offers it from the start).
   - The decision names no policy set (`approval_decision_policy_fields` allows that for this rule
     name only).
-  - The deferred `approval_policy_profile_check` (migration 0154) re-checks the stored facts and
+  - The deferred `approval_policy_profile_check` (migration 0155) re-checks the stored facts and
     the switch at commit.
   - The trigger also refuses an application once offered the by-hand exit.
   - `declined_before`, `offered_by_hand`, `reworded_resume`, the undo window and the daily limit
