@@ -9,6 +9,7 @@ import {
 import type { WorkerConfig } from "./config.js";
 import { PIPELINE_QUEUE } from "./queues.js";
 import type { BoardPollInput } from "./workflows/board-poll.js";
+import type { DiscoverySeedInput } from "./workflows/discovery-seed.js";
 import { inputProblem } from "./workflows/ending.js";
 import type { GoogleReadsInput } from "./workflows/google-reads.js";
 import type { NotifyInput } from "./workflows/notify.js";
@@ -68,6 +69,8 @@ export const RELAY_WORKFLOW_ID = "package-signal-relay";
 export const STARTER_WORKFLOW_ID = "job-pipeline-starter";
 // The one board poll (NS-294).
 export const BOARD_POLL_WORKFLOW_ID = "board-poll";
+// The one daily discovery through the public web index (NS-382).
+export const DISCOVERY_SEED_WORKFLOW_ID = "discovery-seed";
 // The one interview prep planning loop (NS-355 slice 2).
 export const PREP_PLAN_WORKFLOW_ID = "prep-plan";
 // The Gmail and Calendar reads with the stored grant (NS-320 slice 3): one workflow per kind.
@@ -258,6 +261,21 @@ export async function ensureBoardPoll(port: TemporalPort, input: BoardPollInput)
   });
 }
 
+// Starts the one daily discovery loop (NS-382), or keeps the one already running.
+export async function ensureDiscoverySeed(
+  port: TemporalPort,
+  input: DiscoverySeedInput,
+): Promise<void> {
+  for (const id of input.candidateIds) {
+    if (!UUID.test(id)) throw new Error("candidateIds: every id must be a uuid");
+  }
+  await port.start("discoverySeedWorkflow", {
+    workflowId: DISCOVERY_SEED_WORKFLOW_ID,
+    args: [input],
+    reuse: "existing",
+  });
+}
+
 // Starts the one interview prep planning loop (NS-355 slice 2), or keeps the one already running.
 export async function ensurePrepPlan(port: TemporalPort, input: PrepPlanInput): Promise<void> {
   for (const id of input.candidateIds) {
@@ -303,6 +321,9 @@ export async function ensureLoops(
   // Always (NS-351): its pass reads Paul's `board_poll` each time and does nothing while it is off,
   // so `jobs run` in a terminal can still poll the boards.
   await ensureBoardPoll(port, { candidateIds });
+  // Always (NS-382): its daily pass reads Paul's `discovery_seed` each time (on unless he turned
+  // it off) and does nothing while it is off or `source:discovery` is paused.
+  await ensureDiscoverySeed(port, { candidateIds });
   // Gmail and Calendar reads with the stored grant (NS-320 slice 3): only while their client and
   // the vault key are set; the inbox also needs a Claude key to sort mail. Each pass does nothing
   // until Paul connects them in Settings.

@@ -39,6 +39,11 @@ export const LOOP_ACTIVITIES: Record<string, Reading> = {
     loop: () => "board_poll",
     outcome: (r) => (field(r, "on") === false ? "off" : "ran"),
   },
+  // NS-382: off by Paul's setting, or paused by the `source:discovery` switch, reads as off.
+  seedFromIndex: {
+    loop: () => "discovery_seed",
+    outcome: (r) => (field(r, "on") === false || field(r, "status") === "paused" ? "off" : "ran"),
+  },
   startPipelines: {
     loop: () => "job_pipeline",
     outcome: (r) => (field(r, "on") === false ? "off" : "ran"),

@@ -202,6 +202,16 @@ const KINDS: Record<string, KindWords> = {
       hand_off: `Noted. Northstar still checks again on its next round. If it keeps failing, ${inGuide("turningOn")} shows how to turn off checking job boards.`,
     },
   },
+  // NS-382: a pass of the worker's daily search of a public web index for companies' job lists.
+  // The next day's pass searches again, so resolving only records Paul's choice.
+  "jobs.discover": {
+    what: "Finding new companies through a public web index",
+    next: {
+      retry: "Tomorrow's search looks again on its own.",
+      skip: "Nothing more is done about this search. Tomorrow's still runs.",
+      hand_off: "Noted. To stop it, turn off finding new companies in What Northstar does for you.",
+    },
+  },
   // NS-320 slice 3: a pass of the worker's Gmail or Calendar reads with the stored sign-in. It
   // reads again on every pass, so resolving only records Paul's choice.
   "google.read_pass": {

@@ -46,6 +46,17 @@ export function applyBrowserOn(
   );
 }
 
+// Finding new companies through the public web index in effect now (NS-382): Paul's stored
+// `discovery_seed` wins, else DISCOVERY_SEED, else on (his choice on #794). Read every pass.
+export function discoverySeedOn(
+  stored: StoredFeatures,
+  envText: WorkerConfig["featureEnv"],
+): boolean {
+  return (
+    effectiveFeature("discovery_seed", stored.discovery_seed, envText.discovery_seed).value === true
+  );
+}
+
 // Checking the companies Paul watches in effect now (NS-351): his stored `board_poll` wins, else
 // WORKER_BOARD_POLL, else off. Read at the start of every board-poll pass, so no restart.
 export function boardPollOn(stored: StoredFeatures, envText: WorkerConfig["featureEnv"]): boolean {

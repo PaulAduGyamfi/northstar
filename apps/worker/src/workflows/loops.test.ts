@@ -1,6 +1,7 @@
 import { LOOP_SPECS } from "@northstar/domain";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_BOARD_POLL_INTERVAL_MINUTES } from "./board-poll.js";
+import { DEFAULT_DISCOVERY_SEED_INTERVAL_MINUTES } from "./discovery-seed.js";
 import { GOOGLE_READS_INTERVAL_MINUTES } from "./google-reads.js";
 import { DEFAULT_NOTIFY_INTERVAL_MINUTES } from "./notify.js";
 import { DEFAULT_PREP_PLAN_INTERVAL_MINUTES } from "./prep-plan.js";
@@ -14,6 +15,7 @@ describe("the loop catalog's minutes", () => {
   it("match each workflow's own interval", () => {
     expect({
       board_poll: LOOP_SPECS.board_poll.everyMinutes,
+      discovery_seed: LOOP_SPECS.discovery_seed.everyMinutes,
       job_pipeline: LOOP_SPECS.job_pipeline.everyMinutes,
       decision_relay: LOOP_SPECS.decision_relay.everyMinutes,
       notify: LOOP_SPECS.notify.everyMinutes,
@@ -23,6 +25,7 @@ describe("the loop catalog's minutes", () => {
       stale_sweep: LOOP_SPECS.stale_sweep.everyMinutes,
     }).toEqual({
       board_poll: DEFAULT_BOARD_POLL_INTERVAL_MINUTES,
+      discovery_seed: DEFAULT_DISCOVERY_SEED_INTERVAL_MINUTES,
       job_pipeline: DEFAULT_STARTER_INTERVAL_MINUTES,
       decision_relay: DEFAULT_RELAY_INTERVAL_MINUTES,
       notify: DEFAULT_NOTIFY_INTERVAL_MINUTES,

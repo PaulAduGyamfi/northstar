@@ -49,7 +49,7 @@ const launch = async () => {
 };
 
 describe("workerActivities", () => {
-  it("gives the pipeline pool the ending, sweep, relay, notifier, job pipeline, starter, board poll and Google reads activities, and no browser pool while it is off", () => {
+  it("gives the pipeline pool the ending, sweep, relay, notifier, job pipeline, starter, board poll, daily discovery and Google reads activities, and no browser pool while it is off", () => {
     const pools = workerActivities(db, loadWorkerConfig({}), launch);
     expect([Object.keys(pools.pipeline).sort(), pools.applyBrowser]).toEqual([
       [
@@ -66,6 +66,8 @@ describe("workerActivities", () => {
         "readGoogle",
         "readJobForm",
         "recordBoardPollFailure",
+        // NS-382: the daily discovery's letter, registered always.
+        "recordDiscoverySeedFailure",
         "recordGoogleReadsFailure",
         "recordNotifyFailure",
         "recordPipelineEnding",
@@ -75,6 +77,8 @@ describe("workerActivities", () => {
         "recordSubmissionEnding",
         "recordSweepFailure",
         "relayPackageDecisions",
+        // NS-382: the daily discovery, registered always (it does nothing while off).
+        "seedFromIndex",
         "startPipelines",
         "startSubmission",
         "sweepStaleClaims",

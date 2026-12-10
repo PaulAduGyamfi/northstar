@@ -1553,6 +1553,16 @@ Exists now:
   "…in a public web index…"). A board that is gone or answers in an unknown shape is the ATS
   answering (`atsAnswered`, `boards/types.ts`) and never counts against a breaker; boards of a
   paused ATS are skipped and counted. Nothing read during a check is saved; it prints counts only.
+  Since NS-382 (#803, Paul on #794) the worker runs it too, once a day: `discoverySeedWorkflow`
+  (`apps/worker/src/workflows/discovery-seed.ts`, on `pipeline`, continuing as new after 100
+  passes, always started by `ensureLoops`) runs `seedFromIndex` (`src/activities/discovery-seed.ts`,
+  ports `discoverySeedPorts` in `wiring.ts`, the same `seedBoards` binding as `jobs discover`).
+  Each pass reads the new feature setting `discovery_seed` ("Find new companies through a public
+  web index", `discoverySeedOn`): Paul's stored value, else `DISCOVERY_SEED`, else **on**, the one
+  switch on by default; off, the pass reads nothing, and a paused `source:discovery` is an `off`
+  pass on Status. It answers counts and a status code only, heartbeats, runs one pass at a time
+  per candidate, and a pass failing its 3 attempts is a `jobs.discover` dead letter (one per run).
+  Migration 0142 adds the key to `feature_setting` and the loop to `worker_loop_pass`.
   Since slice 3 `pollDue` reads Paul's due boards first, then at most `FOUND_POLLS_PER_PASS` (5; a pass a
   minute, so at most 300 an hour)
   found ones (`deferred` counts the rest), and a found board saves only postings `matchesPaul`
