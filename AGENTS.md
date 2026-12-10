@@ -2911,10 +2911,10 @@ Exists now:
   since slice 3 `answer_drafts` and since slice 4 `recruiter_extract`, `recruiter_replies` and
   `follow_up_nudges`, and since slice 5 `job_embeddings` and
   `duplicate_threshold`, a `share` shown as a whole number out of 100, and since NS-351
-  `board_poll`, listed first). Since NS-351 slice 2 also autonomy presets (`autonomy-presets.ts`:
+  `board_poll`, listed first, and since NS-390 `cover_letters`). Since NS-351 slice 2 also autonomy presets (`autonomy-presets.ts`:
   `AUTONOMY_PRESETS`, `PRESET_VALUES`, `presetOf`): Observe and draft, I approve each one ("Assisted apply" before NS-328 slice 4l) and High
-  throughput, each a full set of values for `PRESET_KEYS` (every live setting but embeddings and
-  their threshold), stored by `setFeaturePreset` (`packages/db`: each changed key its own row and
+  throughput, each a full set of values for `PRESET_KEYS` (every live setting but embeddings,
+  their threshold and cover letters), stored by `setFeaturePreset` (`packages/db`: each changed key its own row and
   event, plus one `features.preset_chosen`, in one transaction; the same preset again stores
   nothing), chosen through the API's `POST /settings/features/preset` (session only), whose views
   name the preset in effect or `custom`, and picked on the page's "How much Northstar does for you"

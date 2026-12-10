@@ -704,11 +704,14 @@ export function pipelinePorts(
     draftLetter: async (candidateId, applicationId) => {
       if (letterStep === null) return "none";
       try {
-        // The setting in effect each time (NS-390): off, nothing is read or drafted. A failed read
-        // is caught below like any other failure, so it never counts as on.
-        if (!coverLettersOn(await readFeatureSettings(db, candidateId), featureEnv)) return "none";
         return await spanned("pipeline.cover_letter", async (span) => {
           span.setAttribute("northstar.application_id", applicationId);
+          // The setting in effect each time (NS-390): off, nothing is read or drafted. Read inside
+          // the span, so a failed read marks it like any other failure and never counts as on.
+          if (!coverLettersOn(await readFeatureSettings(db, candidateId), featureEnv)) {
+            span.setAttribute("northstar.cover_letter.outcome", "off");
+            return "none";
+          }
           const report = await runCoverLetterDraft(letterStep, { candidateId, applicationId });
           span.setAttributes(coverLetterSpanAttributes(report));
           return report.kind === "drafted" ? "drafted" : "none";
