@@ -13,7 +13,8 @@ import {
 // The question-confirm route (NS-137, ANS-002): a model confirm step for questions the lexical
 // matcher left as new because they scored low or tied. Decided on #62: no embedding provider.
 // The model only picks among catalog questions code already found close, by index, or says none;
-// code checks the index. Off by default until Paul records real fixtures (ADR-0016 item 8).
+// code checks the index. Off unless a caller passes `enabled: true`; since NS-374 item 10 the
+// worker's package step does, behind the `agent:question-confirm` switch.
 
 export const QUESTION_CONFIRM_VERSION = 1;
 

@@ -894,3 +894,41 @@ describe("this file's test databases (NS-400)", () => {
     expect(inBodies).toEqual([]);
   });
 });
+
+describe("the question-confirm step's binding (NS-374 item 10)", () => {
+  const temporal = () => {
+    throw new Error("no Temporal in this test");
+  };
+  let testDb: Db;
+  let close: () => Promise<void>;
+  let candidate: CandidateId;
+  let application: string;
+  beforeEach(async () => {
+    ({ db: testDb, close } = await createTestDb());
+    const seeded = await seedApplication(testDb, "queued");
+    candidate = CandidateId.parse(seeded.candidateId);
+    application = seeded.applicationId;
+  });
+  afterEach(() => close());
+
+  it("hands the package step the run's own candidate's confirm port", async () => {
+    const forCandidates: CandidateId[] = [];
+    const ports = pipelinePorts(
+      testDb,
+      temporal,
+      undefined,
+      null,
+      {},
+      {
+        confirm: (candidateId) => {
+          forCandidates.push(candidateId);
+          return async () => {
+            throw new Error("never called: this application has no form");
+          };
+        },
+      },
+    );
+    const result = await ports.prepare(candidate, application);
+    expect([forCandidates, result.kind]).toEqual([[candidate], "needs_human"]);
+  });
+});

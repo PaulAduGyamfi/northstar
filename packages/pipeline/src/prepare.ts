@@ -31,6 +31,7 @@ import {
   resumeFileName,
   taggedAddress,
 } from "@northstar/domain";
+import type { ConfirmedMatch } from "@northstar/profile";
 import {
   type AssemblyInput,
   assemblePackage,
@@ -38,6 +39,7 @@ import {
   type DraftableQuestion,
   draftableQuestions,
 } from "./assemble.js";
+import { type ConfirmPort, confirmedFor, worthConfirming } from "./confirm.js";
 import { filePackage } from "./file.js";
 import { type FormQuestions, formQuestions } from "./form.js";
 import { genericApplyUrl } from "./generic-source.js";
@@ -103,6 +105,9 @@ export async function preparePackage(
   // Told the questions an answer drafter may draft for when assembly stops for Paul (NS-281 slice
   // 3c). Called in this process only; each carries the canonical wording, never the label.
   onDraftable?: (questions: DraftableQuestion[]) => void,
+  // The question-confirm step (NS-374 item 10): the model's pick for a required question code
+  // left new. Unbound (no Claude key, or a test), every question is matched by code alone.
+  options: { confirm?: ConfirmPort } = {},
 ): Promise<PrepareResult> {
   const inputs = await readPackageInputs(db, input.candidateId, input.applicationId);
   if (!inputs) return { kind: "refused", reason: "not_found" };
@@ -173,7 +178,11 @@ export async function preparePackage(
         )
       : contact;
 
-  const build = (packageId: string): AssemblyInput | null =>
+  const bank = bankByCanonical(inputs);
+  const build = (
+    packageId: string,
+    confirmed?: ReadonlyMap<string, ConfirmedMatch>,
+  ): AssemblyInput | null =>
     source?.postingId && form && formContact && pdf && fields
       ? {
           packageId,
@@ -189,13 +198,19 @@ export async function preparePackage(
           ...extraFilesFor(form.questions, inputs, formContact),
           questions: fields.questions,
           settings: inputs.settings,
-          bank: bankByCanonical(inputs),
+          bank,
           fit: inputs.fit,
           formSeenBefore: inputs.formSeenBefore,
+          ...(confirmed === undefined ? {} : { confirmed }),
         }
       : null;
 
-  const draftInput = build(PLACEHOLDER_ID);
+  // The model's picks (NS-374 item 10), asked once for this run so both builds of the round agree,
+  // and only when they could let the package go to Paul: nothing else stops it, and every question
+  // code left unanswered is one the confirm step may place. Otherwise no call is paid for.
+  const confirmed = await picksFor(build(PLACEHOLDER_ID), reasons, bank, options.confirm);
+
+  const draftInput = build(PLACEHOLDER_ID, confirmed);
   const draft = draftInput ? assemblePackage(draftInput) : null;
   if (draft && !draft.ok) {
     if (draft.error.kind === "NeedsHuman") {
@@ -234,13 +249,33 @@ export async function preparePackage(
     },
     async (packageId) => {
       // The same package under its own id: the content is unchanged, so this can't fail.
-      const finalInput = build(packageId);
+      const finalInput = build(packageId, confirmed);
       const assembled = finalInput ? assemblePackage(finalInput) : null;
       if (!assembled?.ok) throw new Error("package changed between its two builds");
       const filed = await filePackage(db, input.candidateId, assembled.value);
       return { sha256: assembled.value.sha256, filed };
     },
   );
+}
+
+// The confirm step's picks, or nothing: called only when every question assembly left unanswered
+// is `not_matched` and worth confirming, and no other reason already stops the package.
+async function picksFor(
+  plain: AssemblyInput | null,
+  reasons: Record<string, number>,
+  bank: ReadonlyMap<string, BankEntry>,
+  confirm: ConfirmPort | undefined,
+): Promise<ReadonlyMap<string, ConfirmedMatch> | undefined> {
+  if (!confirm || plain === null || Object.keys(reasons).length > 0) return undefined;
+  const assembled = assemblePackage(plain);
+  if (assembled.ok || assembled.error.kind !== "NeedsHuman") return undefined;
+  const byField = new Map(plain.questions.map((q) => [q.fieldName, q]));
+  const placeable = assembled.error.unanswered.every((u) => {
+    const q = byField.get(u.fieldName);
+    return u.reason === "not_matched" && q !== undefined && worthConfirming(q, bank);
+  });
+  if (!placeable) return undefined;
+  return (await confirmedFor(plain.questions, bank, confirm)).confirmed;
 }
 
 // One package round, the same for every producer (NS-227 slice 6; NS-316 slice 8b reuses it):
