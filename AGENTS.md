@@ -1130,9 +1130,12 @@ Exists now:
   adds, and never rewords a steered page, so it is always his own lines. The worker's tailor, the
   `profile tailor` command and the API bind it. The API's `GET`/`POST /jobs/resume/choices`
   (session only, `apps/api/src/resume-choices.ts`, one save at a time) offers the job's usable
-  resume's lines and skills, refuses any id it didn't offer, stores the choices and tailors the job
-  again at once (`tailored`, `invalid` or `refused`). A package already waiting in To approve keeps
-  the resume it was filed with; re-filing it is a later slice.
+  resume's lines and skills (even after a refusal, `readJobResume`'s `evenIfRefused`, so choices
+  that made a page fail can always be changed), refuses any id it didn't offer, stores the choices
+  and tailors the job again at once (`tailored`, `invalid` or `refused`). A package already waiting
+  in To approve keeps the resume it was filed with, and its answers can no longer be edited (the
+  Gate wants the job's newest PDF); the page says to turn it down and prepare it again. Re-filing
+  it is a later slice.
   Since slice 3 also follow-up nudges (RPL-004), plain code:
   - `nudgesDue` (`packages/domain`, `follow-up.ts`) picks the applications in `applied`
     (`submitted`, `confirmed`) or `interview` (`in_process`) whose newest linked message the

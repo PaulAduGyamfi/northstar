@@ -681,7 +681,9 @@ try {
   // Paul's choices for one job's resume (NS-413 slice 2): stored as ids and hashes, then the job
   // is tailored again at once, his own lines only (no rewording: no `reword` port here).
   const resumeChoices = resumeChoicesEndpoints({
-    readForJob: async (jobId) => readJobResume(db, await candidateId(), jobId),
+    // Even after choices made a page fail its check, so Paul can always see and change them.
+    readForJob: async (jobId) =>
+      readJobResume(db, await candidateId(), jobId, { evenIfRefused: true }),
     read: async (jobId) => readResumeChoices(db, await candidateId(), jobId),
     save: async (jobId, choices) => {
       const r = await setResumeChoices(db, { candidateId: await candidateId(), jobId, ...choices });

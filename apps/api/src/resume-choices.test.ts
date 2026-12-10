@@ -43,6 +43,8 @@ let saved: ResumeChoices[];
 let retailored: string[];
 let failing: boolean;
 let tailorResult: "tailored" | "invalid" | "refused";
+// Holds the tailoring until a test lets it go, to see a second save meanwhile.
+let hold: Promise<void> | null;
 
 beforeEach(async () => {
   choices = { keep: [A1], leaveOut: [], dropSkillSha256: [sha("kafka")] };
@@ -50,6 +52,7 @@ beforeEach(async () => {
   retailored = [];
   failing = false;
   tailorResult = "tailored";
+  hold = null;
   const ports: ResumeChoicesPorts = {
     readForJob: async (jobId) => {
       if (failing) throw new Error("database down");
@@ -62,6 +65,7 @@ beforeEach(async () => {
     },
     retailor: async (jobId) => {
       retailored.push(jobId);
+      if (hold !== null) await hold;
       return tailorResult;
     },
     skillId: sha,
@@ -159,6 +163,25 @@ describe("POST /jobs/resume/choices", () => {
       [both.status, JSON.parse(both.body).error],
       saved.length,
     ]).toEqual([[400, "unknown_line"], [400, "unknown_skill"], [400, "keep_and_leave_out"], 0]);
+  });
+
+  it("takes one save at a time: a second while one tailors answers busy and stores nothing", async () => {
+    let release = () => {};
+    hold = new Promise<void>((done) => {
+      release = done;
+    });
+    const first = post(choice({ keep: [A1] }));
+    // Wait until the first save is tailoring.
+    while (retailored.length === 0) await new Promise((r) => setTimeout(r, 5));
+    const second = await post(choice({ leaveOut: [A1] }));
+    release();
+    const done = await first;
+    expect([second.status, JSON.parse(second.body).error, done.status, saved.length]).toEqual([
+      409,
+      "busy",
+      200,
+      1,
+    ]);
   });
 
   it("stores nothing for a job with no resume, and nothing signed out", async () => {

@@ -53,14 +53,18 @@ name hashes match. Choices that name lines of an older resume import, or a skill
 are ignored. A resume shaped by choices is never reworded by Claude (as with `profile tailor --drop`):
 it is built from his own lines, so NS-407's `reworded_resume` rule never applies to it.
 
-The worker's tailor and the API bind `readChoices`. Saving through `POST /jobs/resume/choices` (session only)
-checks every id against the job's usable resume, stores the choices, and tailors the job again at once,
-answering `tailored`, `invalid` (the page failed its own check; nothing saved) or `refused`.
-`GET /jobs/resume` also answers `steer`: each line of the import with its id (as a form value only,
-never shown) and state, and each added or left-off skill with its hash.
+The worker's tailor, `profile tailor` and the API bind `readChoices`. The API's `GET /jobs/resume/choices`
+(session only) offers each line of the import with its id (a form value only, never shown on the page)
+and its state, and each added or left-off skill with its hash. It reads the job's newest checked version
+even after a refusal (`readJobResume`'s `evenIfRefused`), so choices that made a page fail can always be
+seen and changed. `POST /jobs/resume/choices` (one save at a time) checks every id against what it
+offered, stores the choices, and tailors the job again at once, answering `tailored`, `invalid` (the
+choices are stored, but the new page failed its own check, so nothing new is saved and the job's
+packages stop until Paul changes them) or `refused`.
 
-A package already waiting in To approve keeps the resume it was filed with (the Gate pinned its PDF);
-the page says so. Re-filing it as an edit is a later slice.
+A package already waiting in To approve keeps the resume it was filed with (the Gate pinned its PDF).
+Its answers can't be edited after a steer (the Gate requires the job's newest PDF on an edit); the page
+says so and points to turning it down and preparing it again. Re-filing it as an edit is a later slice.
 
 Acceptance:
 - [x] A kept line stays on a page that would otherwise drop it; a left-out line never shows.
@@ -72,6 +76,9 @@ Acceptance:
 ## Decisions made without Paul
 
 - Slice 2: choices stored as events (no migration); the waiting package is not re-filed yet.
+- Slice 2: atom ids now reach the browser as form values on the choices form (never shown), as
+  the thesis page's ticks do: the form must name the lines Paul chose. Slice 1's views still send none.
+- Slice 2: diff over ~300 lines (one feature end to end across profile, db, api, worker and web).
 
 - Diff over ~300 lines across db, api, profile and web (one read-only feature end to end).
 - The one-page check counts the stored PDF's pages at read time (pdf-lib, already a dependency)

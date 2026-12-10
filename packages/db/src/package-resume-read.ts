@@ -90,9 +90,10 @@ export async function readJobResume(
   db: Db,
   candidateId: CandidateId,
   jobId: string,
+  options: { evenIfRefused?: boolean } = {},
 ): Promise<PackageResume | null> {
   if (!UUID.test(jobId)) return null;
-  const usable = await readUsableTailoredResume(db, candidateId, jobId);
+  const usable = await readUsableTailoredResume(db, candidateId, jobId, options);
   if (usable.kind !== "usable") return null;
   const [version] = await db
     .select({

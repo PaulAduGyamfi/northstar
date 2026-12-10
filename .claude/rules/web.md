@@ -305,8 +305,8 @@ are CSS variables in `apps/web/app/globals.css`.
   preview for the resume the job sends now, through `GET /jobs/resume`. Since slice 2 the job page's "Change what goes on
   it" (`app/jobs/[id]/job-resume.tsx`, words in `src/resume-choices.ts`) reads the choices only when
   opened, sends ids only through `POST /jobs/resume/choices`, words each answer with `resultWords`,
-  and says a package already waiting keeps the resume it was made with; a save makes the preview
-  start over. Requirements are the API's
+  and says a package already waiting keeps the resume it was made with and can't have its answers
+  edited after a save; a save makes the preview start over. Requirements are the API's
   `postingText` output, shown as text, never as HTML.
   Since NS-336 an any-career-site application (a general filler package) shows through the same
   "Show the answers": on the package read's 404 it reads `GET /approvals/generic-package` and words

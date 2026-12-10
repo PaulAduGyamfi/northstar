@@ -15,8 +15,10 @@ export type LineState = ChoicesBody["lines"][number]["state"];
 export const CHOICES_SUMMARY = "Change what goes on it";
 export const CHOICES_INTRO =
   "Pick lines to always keep or leave out, and added skills to leave off. Northstar then makes this resume again.";
+// A package already waiting keeps its pinned resume, and the Gate then refuses edits to it (its
+// resume is no longer the job's newest): say both, and the way to use the new resume.
 export const WAITING_NOTE =
-  "An application already waiting for your OK keeps the resume it was made with.";
+  "If an application waits for your OK, it keeps its old resume. You can't edit its answers after this. To use the new resume, turn it down and prepare it again.";
 export const LINES_HEADING = "Lines from your resume";
 export const SKILLS_HEADING = "Skills Northstar added for this job";
 export const SAVE_BUTTON = "Save my choices";

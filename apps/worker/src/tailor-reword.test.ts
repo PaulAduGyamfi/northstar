@@ -4,6 +4,7 @@ import {
   readUsableTailoredResume,
   setJobField,
   setKillSwitch,
+  setResumeChoices,
   writeProfileImport,
 } from "@northstar/db";
 import { createTestDb, seedApplication } from "@northstar/db/testing";
@@ -332,5 +333,90 @@ describe("the tailor step's rewording while an auto-approve rule is saved (NS-18
       0,
       { kind: "refused" },
     ]);
+  });
+
+  it("applies Paul's stored choices when the pipeline tailors the job, and asks Claude nothing (NS-413)", async () => {
+    await writeProfileImport(testDb, {
+      candidateId: candidate,
+      fileName: "resume.txt",
+      textSha256: "d".repeat(64),
+      promptVersion: 1,
+      model: "claude-opus-5-5",
+      traceId: null,
+      call: {},
+      extract: {
+        roles: [
+          {
+            key: "r1",
+            employer: "Example Corp",
+            title: "Engineer",
+            startMonth: "2020-01",
+            endMonth: null,
+            current: true,
+          },
+        ],
+        education: [],
+        atoms: [1, 2].map((n) => ({
+          roleKey: "r1",
+          what: `Synthetic achievement ${n}`,
+          how: ["Go"],
+          impact: null,
+          scope: null,
+          startMonth: null,
+          endMonth: null,
+          sourceQuote: `Did synthetic thing number ${n} in Go.`,
+          evidenceLink: null,
+        })),
+        skills: ["Go"],
+        certifications: [],
+        links: [],
+      },
+    });
+    const ready = await setJobField(testDb, {
+      candidateId: candidate,
+      jobId,
+      field: "title",
+      value: "Backend Engineer",
+    });
+    if (!ready.ok || ready.value.status !== "ready") throw new Error("job not ready");
+    let calls = 0;
+    const ports = pipelinePorts(
+      testDb,
+      temporal,
+      undefined,
+      null,
+      {},
+      {
+        reword: () => async () => {
+          calls += 1;
+          return "capped";
+        },
+        rules: async () => [],
+      },
+    );
+    await ports.tailor(candidate, jobId);
+    const atomsOf = (resume: Record<string, unknown> | undefined): string[] =>
+      ((resume?.sections ?? []) as { lines: { atomIds: string[] }[] }[]).flatMap((sec) =>
+        sec.lines.flatMap((l) => l.atomIds),
+      );
+    const [first] = await readTailoredResumes(testDb, candidate, jobId);
+    const [leftOut] = atomsOf(first?.resume);
+    if (leftOut === undefined) throw new Error("no line");
+    const chosen = await setResumeChoices(testDb, {
+      candidateId: candidate,
+      jobId,
+      keep: [],
+      leaveOut: [leftOut],
+      dropSkillSha256: [],
+    });
+    if (!chosen.ok) throw new Error(chosen.error.kind);
+    const before = calls;
+    await ports.tailor(candidate, jobId);
+    const [newest] = await readTailoredResumes(testDb, candidate, jobId);
+    expect([
+      atomsOf(newest?.resume).includes(leftOut),
+      atomsOf(newest?.resume).length,
+      calls,
+    ]).toEqual([false, 1, before]);
   });
 });
