@@ -11,6 +11,8 @@ import { domainEvent, job, jobSource } from "./schema.js";
 // `job:<id>:draft_extract`, so a draft the model can't read never costs a second call.
 
 export const draftExtractKey = (jobId: string) => `job:${jobId}:draft_extract`;
+// The longest title or company it stores, as Paul's own fill (the API's `FieldText`).
+export const DRAFT_NAME_MAX = 200;
 
 export type ExtractableDraft = {
   jobId: string;
@@ -132,9 +134,15 @@ export async function recordDraftExtract(
     if (seen) return { kind: "skipped" } as const;
 
     const o = input.outcome;
-    const title = o.kind === "found" && current.title === null ? o.title?.trim() || null : null;
+    // The caller checks names (packages/sources' plainName); this holds the length bound too, so
+    // no caller can store a name longer than Paul's own fill takes.
+    const bounded = (v: string | null | undefined) => {
+      const t = v?.trim() ?? "";
+      return t.length >= 1 && t.length <= DRAFT_NAME_MAX ? t : null;
+    };
+    const title = o.kind === "found" && current.title === null ? bounded(o.title) : null;
     const companyName =
-      o.kind === "found" && current.companyId === null ? o.company?.trim() || null : null;
+      o.kind === "found" && current.companyId === null ? bounded(o.company) : null;
     const fields = [
       ...(title === null ? [] : ["title" as const]),
       ...(companyName === null ? [] : ["company" as const]),

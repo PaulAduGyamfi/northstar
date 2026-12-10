@@ -15,6 +15,18 @@ import type { JobExtract } from "./job-extract-schema.js";
 export const DRAFTS_PER_PASS = 5;
 export const MAX_DRAFT_EXTRACTS_PER_DAY = 30;
 
+// A title or company kept only as Paul's own fill is (the API's `FieldText`): trimmed, 1–200
+// characters, with no control, formatting or blank-looking character (the same set as
+// `INVISIBLE_IN_WORK` in packages/profile, which this package doesn't depend on). A value the
+// model took from anyone's posting must never pad or disguise a name the feed and queue show.
+export const NAME_MAX = 200;
+const HIDDEN =
+  /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u115f\u1160\u3164\uffa0\u2800]|\u034f|\p{Variation_Selector}/u;
+export function plainName(value: string | null): string | null {
+  const t = value?.trim() ?? "";
+  return t.length >= 1 && t.length <= NAME_MAX && !HIDDEN.test(t) ? t : null;
+}
+
 export type DraftPorts = {
   read: (limit: number) => Promise<ExtractableDraft[]>;
   // One `job-extract` call through the gateway (its switch, breaker and spend cap): a held-back
@@ -23,6 +35,9 @@ export type DraftPorts = {
   record: (jobId: string, outcome: DraftExtractOutcome) => Promise<DraftExtractResult>;
   // `job-extract` calls today, for the day's limit.
   callsToday: () => Promise<number>;
+  // Claude refusing the request itself (a non-retryable 400, 413 or 422, `isRequestRefusal`):
+  // that draft is recorded unreadable instead of being retried every pass, uncounted.
+  isRefusal?: (error: unknown) => boolean;
 };
 
 export type DraftStep =
@@ -41,7 +56,7 @@ export function outcomeOf(answer: LlmOutcome<JobExtract>, text: string): DraftEx
   if (answer.kind !== "Ok") return { kind: "unreadable" };
   if (!answer.output.isJobPosting) return { kind: "not_a_job" };
   const { fields } = checkJobProvenance(answer.output, text);
-  return { kind: "found", title: fields.title, company: fields.company };
+  return { kind: "found", title: plainName(fields.title), company: plainName(fields.company) };
 }
 
 export function completeDrafts(ports: DraftPorts): Promise<DraftStep> {
@@ -59,16 +74,24 @@ export function completeDrafts(ports: DraftPorts): Promise<DraftStep> {
         let filled = 0;
         let stoppedBy: string | null = null;
         for (const d of await ports.read(room)) {
-          let answer: LlmOutcome<JobExtract>;
+          let outcome: DraftExtractOutcome;
           try {
-            answer = await ports.extract({ url: d.url, text: d.description });
+            outcome = outcomeOf(
+              await ports.extract({ url: d.url, text: d.description }),
+              d.description,
+            );
           } catch (error) {
-            // Held back (switch, breaker, spend cap) or no answer: stop, record nothing.
-            stoppedBy = error instanceof Error ? error.name : "Error";
-            break;
+            // A refusal of this draft's request won't change on a retry: record it, go on.
+            if (ports.isRefusal?.(error)) {
+              outcome = { kind: "unreadable" };
+            } else {
+              // Held back (switch, breaker, spend cap) or no answer: stop, record nothing.
+              stoppedBy = error instanceof Error ? error.name : "Error";
+              break;
+            }
           }
           tried++;
-          const result = await ports.record(d.jobId, outcomeOf(answer, d.description));
+          const result = await ports.record(d.jobId, outcome);
           if (result.kind === "filled") filled++;
         }
         span.setAttributes({

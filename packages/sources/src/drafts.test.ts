@@ -6,6 +6,7 @@ import {
   DRAFTS_PER_PASS,
   type DraftPorts,
   MAX_DRAFT_EXTRACTS_PER_DAY,
+  NAME_MAX,
   outcomeOf,
 } from "./drafts.js";
 import type { JobExtract } from "./job-extract-schema.js";
@@ -85,6 +86,16 @@ describe("outcomeOf", () => {
     });
   });
 
+  it("keeps no title or company that is too long or holds a hidden character", () => {
+    const long = "A".repeat(NAME_MAX + 1);
+    const text = `${long} | Back\u200Bend Engineer | Remote`;
+    expect(outcomeOf(extract({ title: "Back\u200Bend Engineer", company: long }), text)).toEqual({
+      kind: "found",
+      title: null,
+      company: null,
+    });
+  });
+
   it("reads a refused, cut-off or invalid answer as unreadable, and a non-posting as not a job", () => {
     expect([
       outcomeOf({ kind: "Refused", category: null, record: RECORD }, TEXT),
@@ -129,6 +140,27 @@ describe("completeDrafts", () => {
     expect([await completeDrafts(p), recorded.map(([id]) => id)]).toEqual([
       { kind: "ran", tried: 1, filled: 1, stoppedBy: "HeldBack" },
       ["job-1"],
+    ]);
+  });
+
+  it("records a draft Claude refuses to read as unreadable and goes on, never retrying it", async () => {
+    const refusal = new Error("request refused");
+    let n = 0;
+    const { p, recorded } = ports({
+      read: async () => [draft(1), draft(2)],
+      extract: async () => {
+        n++;
+        if (n === 1) throw refusal;
+        return extract({});
+      },
+      isRefusal: (error) => error === refusal,
+    });
+    expect([await completeDrafts(p), recorded.map(([id, o]) => [id, o.kind])]).toEqual([
+      { kind: "ran", tried: 2, filled: 1, stoppedBy: null },
+      [
+        ["job-1", "unreadable"],
+        ["job-2", "found"],
+      ],
     ]);
   });
 

@@ -44,6 +44,13 @@ Under Paul's "give all agents my yes to everything that needs my approval" (2026
   never overwritten.
 - The daily limit counts every `job-extract` call, `jobs add`'s too, so this step never adds more
   than 30 a day.
+- A kept title or company must also pass the checks Paul's own fill gets: 1–200 characters and no
+  hidden character (`plainName`; the database's write path holds the length too). A value that
+  fails is not found.
+- Claude refusing one draft's request (a non-retryable 400, 413 or 422) records that draft as
+  unreadable and goes on; only a held-back or unanswered call stops the pass unrecorded.
+- The route keeps its `fresh` priority for the spend cap: this step is bounded at 30 calls a day
+  instead, and a separate route would need a new eval set.
 
 ## Out of scope
 - `jobs poll` / `jobs run` don't run it (the worker's poll does).

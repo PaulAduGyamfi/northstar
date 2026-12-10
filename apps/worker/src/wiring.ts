@@ -956,6 +956,8 @@ export function draftExtractStep(
       extract: (input) => bound.call(route, input),
       record: (jobId, outcome) => recordDraftExtract(db, { candidateId, jobId, outcome }),
       callsToday: () => countRouteCallsToday(db, candidateId, route.name, new Date()),
+      // Claude refusing one draft's request: recorded unreadable, never retried every pass.
+      isRefusal: isRequestRefusal,
     });
   };
 }

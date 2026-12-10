@@ -129,3 +129,16 @@ describe("recordDraftExtract", () => {
     ).toEqual({ kind: "skipped" });
   });
 });
+
+describe("recordDraftExtract's bound", () => {
+  it("stores no name longer than Paul's own fill takes, and records it as not found", async () => {
+    const jobId = await draft(1);
+    expect(
+      await recordDraftExtract(db, {
+        candidateId,
+        jobId,
+        outcome: { kind: "found", title: "A".repeat(201), company: null },
+      }),
+    ).toEqual({ kind: "tried", outcome: "not_found" });
+  });
+});
