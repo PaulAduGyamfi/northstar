@@ -2611,6 +2611,29 @@ Exists now:
   file fields) against the gateway's adapters, `fillForm` sets values through the prototype's
   setter (a safety net for a shadowed `value`; the isolated world already reaches the native one), and a thrown `handoff.prefilled` write puts its
   class name on the span (`northstar.prefill.record_error`, `errorClassOf`), never its message.
+  Since NS-411 (ADR-0051, Proposed) a general filler handoff can be pre-filled too:
+  - **The read.** `readHandoffFill` (`packages/db`) makes `readHandoffPackage`'s checks for a
+    `generic_application_package` too, and answers the first-page values Paul approved by their
+    page labels. Only text boxes, text areas, lists and radio groups; never a file, checkbox group,
+    combobox or later-page value.
+  - **Where.** `fillAt`: the apply host, plus the posting's path on Ashby's shared host
+    (`handoffFillTarget`).
+  - **The API.** `POST /handoffs/package` answers that as `fill: "by_label"`, after
+    `handoff.prefilled` with ats `generic`.
+  - **The extension.** It fills only a tab on exactly that host and path (`labelFillTarget`),
+    through ADR-0048's `fillByLabel`.
+  - **The card.** "Finish it yourself" offers Pre-fill on such a card, never at an account step.
+
+  Each card also names its kind of stop with one next step (`kind`, `lead` in
+  `apps/web/src/handoffs.ts`). The kinds are:
+  - questions Northstar has no answer for;
+  - a code or link sent by email;
+  - a sign-in or account;
+  - a check that you're a person;
+  - the page changed or couldn't be read;
+  - it may have been sent.
+
+  An account step's `verify_email` now hands off as `mfa`.
 - Web push (NS-193, ADR-0032, Proposed), slice 1: the sender in `packages/gateways/src/push/`, on
   `node:crypto` with no library. `encryptPayload` (RFC 8291 `aes128gcm`, one record, checked byte
   for byte against the RFC's Appendix A) and `vapidAuthorization` (RFC 8292 ES256, `aud` the

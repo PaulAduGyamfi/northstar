@@ -4,7 +4,7 @@ Status: draft
 Issue: #977 (agent-filed, Parent: #794)
 Requirements: APPLY-006 (needs your hands), ACC-007, VER-006, UX-020 (plain words)
 Rules that apply: ADR-0002, ADR-0003, ADR-0029, ADR-0030, ADR-0034, ADR-0039, ADR-0048 and the
-new ADR-0050 (Proposed); `.claude/rules/extension.md`, `gateways.md`, `db.md`, `web.md`, `tests.md`
+new ADR-0051 (Proposed); `.claude/rules/extension.md`, `gateways.md`, `db.md`, `web.md`, `tests.md`
 
 ## Why
 Paul's goal is to be more robust than ApplyASAP. When Northstar stops and hands an application to
@@ -35,15 +35,14 @@ do. The kinds:
 Pressed or not changes only the `maybe_sent` warning, as before (`driver_error` with a press keeps
 "check before you send it again"). An unknown reason reads "a step only you can finish".
 
-The gateway now records a verification email it couldn't finish as `mfa`, not `account`:
-- the account steps' `verify_email` (`accountStop`, `src/apply/generic.ts`);
-- Oracle's code sign-in `verify_email` (`signInReason`, `src/apply/oracle-drive.ts`).
-
+The gateway now records the account steps' `verify_email` (a verification email it couldn't
+finish) as `mfa`, not `account` (`accountStop`, `src/apply/generic.ts`). Oracle's sign-in keeps
+`account`: there the emailed code is the sign-in itself, which "sign in" already says.
 A stop at the account stage stays at that stage, so "My account is ready" is still offered. No
 new reason code and no migration: `mfa` is already in `NEEDS_HUMAN_REASONS` and
 `HANDOFF_REASONS`.
 
-### 2. Pre-fill for a general filler handoff (ADR-0050)
+### 2. Pre-fill for a general filler handoff (ADR-0051)
 - **The reader.** `readHandoffPackage` (`packages/db`) reads a generic handoff too, with the same
   checks: the handoff is the candidate's own and open, not one that may have gone out, the
   package hashes to the pinned content (`genericPackageSha256`), it is the handoff's application,
@@ -76,8 +75,8 @@ new reason code and no migration: `mfa` is already in `NEEDS_HUMAN_REASONS` and
 - [ ] Each reason maps to its kind, title and lead; an unknown reason reads as a step only Paul
       can finish (web tests).
 - [ ] Every card sentence passes the plain-words and readability tests.
-- [ ] An account step's `verify_email` and Oracle's `verify_email` hand off as `mfa` (gateway
-      tests); other account stops are still `account`.
+- [ ] An account step's `verify_email` hands off as `mfa` at the account stage (gateway test);
+      other account stops are still `account`.
 - [ ] `readHandoffPackage` serves a generic handoff's labelled first-page values and `fillAt`. A
       file, checkbox or combobox field, or one with no label, is left out. A closed, may-have-gone,
       changed or unapproved generic handoff is refused with the same codes (db tests).
@@ -111,8 +110,11 @@ new reason code and no migration: `mfa` is already in `NEEDS_HUMAN_REASONS` and
 
 ## Decisions made without Paul
 - **The kinds are the card's own grouping**, not a new stored code. Reasons stay as recorded.
-- **`verify_email` becomes `mfa`.** It is a code or link sent by email, which is what the card
-  for `mfa` now says.
+- **An account step's `verify_email` becomes `mfa`.** It is a code or link sent by email, which is
+  what the card for `mfa` now says. Oracle's stays `account`, so no Oracle test changes.
+- **One existing gateway test's input changed.** "hands every other account stop … off as
+  account" used `verify_email` as its example. It now uses `sign_in_failed`, with the same
+  assertion, and a new test pins `verify_email` → `mfa`.
 - **Only first-page values, by the labels Paul approved.** Later pages' values have no label
   Northstar has seen, so they are never sent.
 - **Ashby is held to the posting's path.** Its host serves every company.

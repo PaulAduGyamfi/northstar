@@ -18,7 +18,8 @@ type Outcome = "submitted" | "gave_up";
 // "Finish it yourself" (NS-121): each application a challenge stopped, a link to open its page in a
 // new tab, and Paul's word on what he did. "I submitted it" moves the application to submitted;
 // "I gave up" only closes the handoff. A second click is safe: the API stores the first answer.
-// "Pre-fill" (NS-192 slice 4) gives a one-time code for the extension to fill the form with.
+// "Pre-fill" (NS-192 slice 4) gives a one-time code for the extension to fill the form with; since
+// NS-411 on a job site the general filler opened too, filled by the approved answers' labels.
 export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
@@ -103,6 +104,8 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
               <span className="status-label" data-on={false}>
                 Finish it yourself
               </span>
+              {/* What kind of stop it is, and what to do next (NS-411). */}
+              {card.lead ? <span className="muted"> {card.lead}</span> : null}
               {card.account ? (
                 <span className="muted">
                   {ACCOUNT_WORDS.lead} {ACCOUNT_WORDS.after}{" "}

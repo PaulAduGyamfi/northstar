@@ -1,6 +1,11 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { HandoffPackage, HandoffPackageError } from "@northstar/db";
-import { ApplicationPackage, type Result } from "@northstar/domain";
+import type { HandoffFill, HandoffPackageError } from "@northstar/db";
+import {
+  ApplicationPackage,
+  ContactDetails,
+  type Result,
+  type SubmissionAts,
+} from "@northstar/domain";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
@@ -65,13 +70,15 @@ export function createPrefillGrants(now: () => number) {
 export type PrefillGrants = ReturnType<typeof createPrefillGrants>;
 
 export type PrefillPorts = {
-  // readHandoffPackage for the candidate (bin.ts wires packages/db; tests fake it).
-  readPackage: (handoffId: string) => Promise<Result<HandoffPackage, HandoffPackageError>>;
+  // readHandoffFill for the candidate (bin.ts wires packages/db; tests fake it): a deterministic
+  // package, or since NS-411 (ADR-0051) a general filler package's labelled first-page values.
+  readPackage: (handoffId: string) => Promise<Result<HandoffFill, HandoffPackageError>>;
   // Writes handoff.prefilled (recordHandoffPrefill, NS-192 slice 3): true once it is stored.
   recordPrefill: (input: {
     handoffId: string;
     applicationId: string;
-    ats: HandoffPackage["ats"];
+    // `generic` for a general filler handoff's labelled fill (NS-411).
+    ats: SubmissionAts;
     fieldCount: number;
     grantKey: string;
   }) => Promise<boolean>;
@@ -98,6 +105,21 @@ const PrefillPackage = z.object({
   applyUrl: ApplicationPackage.shape.applyUrl,
   contact: ApplicationPackage.shape.contact,
   fields: ApplicationPackage.shape.fields,
+});
+
+// A general filler handoff's fill (NS-411, ADR-0051): the first-page values Paul approved, by the
+// labels the page showed him, and where the extension may fill them. Never a file, password,
+// later-page value or the apply URL's path beyond Ashby's posting.
+const LabelFill = z.object({
+  fill: z.literal("by_label"),
+  handoffId: z.uuid(),
+  applicationId: z.uuid(),
+  fillAt: z.object({
+    host: z.string().min(1).max(253),
+    pathPrefix: z.string().max(300),
+  }),
+  contact: ContactDetails,
+  entries: z.array(z.object({ label: z.string().min(1), value: z.string() })).max(200),
 });
 
 export function prefillEndpoints(ports: PrefillPorts): AnyEndpoint[] {
@@ -131,7 +153,7 @@ export function prefillEndpoints(ports: PrefillPorts): AnyEndpoint[] {
     maxBodyBytes: PACKAGE_MAX_BODY,
     // A missing grant reaches the check below (as ""), so it is grant_invalid like any wrong one.
     input: z.object({ handoffId: z.uuid(), grant: z.string().max(100).optional() }),
-    output: PrefillPackage,
+    output: z.union([PrefillPackage, LabelFill]),
     handler: async ({ handoffId, grant: given }, { span }) => {
       // The grant first: without it nothing is read, so a leaked token alone learns nothing.
       if (!ports.grants.consume(given ?? "", handoffId)) {
@@ -143,16 +165,20 @@ export function prefillEndpoints(ports: PrefillPorts): AnyEndpoint[] {
         span.setAttribute(OUTCOME, REFUSAL[pkg.error.kind].error);
         return { ok: false, ...REFUSAL[pkg.error.kind] };
       }
-      const p = pkg.value;
+      const read = pkg.value;
       // The pre-fill is in the feed before the package leaves (ADR-0029, OBS-001), keyed by this
       // grant so a retry stores one event. If it can't be written, nothing is served; the grant
       // is already used, so Paul clicks again.
       const recorded = await ports
         .recordPrefill({
-          handoffId: p.handoffId,
-          applicationId: p.applicationId,
-          ats: p.ats,
-          fieldCount: Object.keys(p.fields).length,
+          handoffId: read.kind === "package" ? read.package.handoffId : read.fill.handoffId,
+          applicationId:
+            read.kind === "package" ? read.package.applicationId : read.fill.applicationId,
+          ats: read.kind === "package" ? read.package.ats : "generic",
+          fieldCount:
+            read.kind === "package"
+              ? Object.keys(read.package.fields).length
+              : read.fill.entries.length,
           grantKey: sha256(given ?? "").slice(0, 16),
         })
         .catch((error: unknown) => {
@@ -165,6 +191,21 @@ export function prefillEndpoints(ports: PrefillPorts): AnyEndpoint[] {
       }
       span.setAttribute(OUTCOME, "served");
       // Field by field: never spread a row into a response.
+      if (read.kind === "by_label") {
+        const f = read.fill;
+        return {
+          ok: true,
+          body: {
+            fill: "by_label" as const,
+            handoffId: f.handoffId,
+            applicationId: f.applicationId,
+            fillAt: { host: f.fillAt.host, pathPrefix: f.fillAt.pathPrefix },
+            contact: f.contact,
+            entries: f.entries.map((e) => ({ label: e.label, value: e.value })),
+          },
+        };
+      }
+      const p = read.package;
       return {
         ok: true,
         body: {

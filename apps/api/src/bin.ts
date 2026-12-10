@@ -71,8 +71,8 @@ import {
   readGrowthKeysEverUsed,
   readGrowthSettings,
   readGrowthTracks,
+  readHandoffFill,
   readHandoffMissingFields,
-  readHandoffPackage,
   readInboxThreads,
   readIndependentWork,
   readInterview,
@@ -457,9 +457,10 @@ try {
       finishAccountHandoff(db, { candidateId: await candidateId(), handoffId }),
   });
   // The handoff pre-fill's read (NS-192, ADR-0029 option 2): a one-time grant from Paul's session,
-  // then the extension's read of that one handoff's package, re-checked by readHandoffPackage.
+  // then the extension's read of that one handoff's package, re-checked by readHandoffFill.
   const prefill = prefillEndpoints({
-    readPackage: async (handoffId) => readHandoffPackage(db, await candidateId(), handoffId),
+    // A general filler handoff too (NS-411, ADR-0051): its labelled first-page values.
+    readPackage: async (handoffId) => readHandoffFill(db, await candidateId(), handoffId),
     // handoff.prefilled before the package is served (NS-192 slice 3).
     recordPrefill: async (input) =>
       (await recordHandoffPrefill(db, { candidateId: await candidateId(), ...input })).ok,

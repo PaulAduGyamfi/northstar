@@ -1,8 +1,10 @@
 import {
   type ApplicationPackage,
+  ASHBY_HOST,
   type CandidateId,
   err,
   type GenericApplicationPackage,
+  genericHost,
   genericPackageSha256,
   ok,
   packageSha256,
@@ -62,11 +64,20 @@ export async function readHandoffPackage(
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function read(
+// The open handoff behind a read, with the decision its submission ran under: the checks every
+// pre-fill read makes first, deterministic or general filler.
+type OpenHandoff = {
+  handoffId: string;
+  applyUrl: string;
+  applicationId: string;
+  decisionId: string;
+};
+
+async function openHandoffRow(
   db: Db,
   candidateId: CandidateId,
   handoffId: string,
-): Promise<Result<HandoffPackage, HandoffPackageError>> {
+): Promise<Result<OpenHandoff, HandoffPackageError>> {
   if (!UUID.test(handoffId)) return err({ kind: "NotFound" });
   // Separate statements, not one transaction: every row read here is append-only, so the worst
   // race is a handoff Paul closes just after this read, which the next read reports as Closed.
@@ -90,7 +101,29 @@ async function read(
   if (h.pressed && MAY_HAVE_GONE_REASONS.some((r) => r === h.reason)) {
     return err({ kind: "MayHaveGone" });
   }
+  return ok({
+    handoffId: h.handoffId,
+    applyUrl: h.applyUrl,
+    applicationId: h.applicationId,
+    decisionId: h.decisionId,
+  });
+}
 
+async function read(
+  db: Db,
+  candidateId: CandidateId,
+  handoffId: string,
+): Promise<Result<HandoffPackage, HandoffPackageError>> {
+  const opened = await openHandoffRow(db, candidateId, handoffId);
+  if (!opened.ok) return opened;
+  return readDeterministicFor(db, candidateId, opened.value);
+}
+
+async function readDeterministicFor(
+  db: Db,
+  candidateId: CandidateId,
+  h: OpenHandoff,
+): Promise<Result<HandoffPackage, HandoffPackageError>> {
   // The package stored behind the request this submission's decision approved.
   const [row] = await db
     .select({
@@ -135,6 +168,123 @@ async function read(
     applyUrl: h.applyUrl,
     contact: pkg.contact,
     fields: pkg.fields,
+  });
+}
+
+// What the extension may fill for one open handoff (NS-411, ADR-0051): a deterministic package
+// as before, or a general filler package's labelled first-page values. Everything is checked as
+// readHandoffPackage checks it, at the moment of the read. Values go back to the caller only.
+export type HandoffLabelFill = {
+  handoffId: string;
+  applicationId: string;
+  // Where the fill may act: the approved apply URL's host and, on Ashby's shared host, the
+  // posting's own path. Worked out here so the extension copies no rule.
+  fillAt: { host: string; pathPrefix: string };
+  contact: GenericApplicationPackage["contact"];
+  // Each labelled first-page value Paul approved, by the label the page showed him.
+  entries: { label: string; value: string }[];
+};
+
+export type HandoffFill =
+  | { kind: "package"; package: HandoffPackage }
+  | { kind: "by_label"; fill: HandoffLabelFill };
+
+export async function readHandoffFill(
+  db: Db,
+  candidateId: CandidateId,
+  handoffId: string,
+): Promise<Result<HandoffFill, HandoffPackageError>> {
+  // inSpan records the outcome (the kind only), never a value.
+  return inSpan("db.apply.handoff_fill", {}, async () => {
+    const opened = await openHandoffRow(db, candidateId, handoffId);
+    if (!opened.ok) return opened;
+    const deterministic = await readDeterministicFor(db, candidateId, opened.value);
+    if (deterministic.ok) return ok({ kind: "package" as const, package: deterministic.value });
+    // A general filler round is stored in its own table, never in both (NS-316 slice 8c).
+    if (deterministic.error.kind !== "NoPackage") return deterministic;
+    const generic = await readGenericFor(db, candidateId, opened.value);
+    return generic.ok ? ok({ kind: "by_label" as const, fill: generic.value }) : generic;
+  });
+}
+
+// The page field kinds fillByLabel can fill by their label: a text box, a text area, a list and a
+// radio group. Never a file, a checkbox group or a combobox (a site's own widget, or a lookup box
+// whose suggestion only the driver picks).
+const LABEL_FILL_KINDS: ReadonlySet<string> = new Set([
+  "text",
+  "textarea",
+  "select",
+  "radio_group",
+]);
+
+// Where a general filler handoff may be filled: the apply URL's host, and on Ashby's host, which
+// serves every company, the posting's own path (`/<org>/<posting id>`). Null for a URL the general
+// filler could never have opened.
+export function handoffFillTarget(applyUrl: string): { host: string; pathPrefix: string } | null {
+  const host = genericHost(applyUrl);
+  if (host === null) return null;
+  if (host !== ASHBY_HOST) return { host, pathPrefix: "" };
+  const [org, posting] = new URL(applyUrl).pathname.split("/").filter((p) => p !== "");
+  if (org === undefined || posting === undefined) return null;
+  return { host, pathPrefix: `/${org}/${posting}` };
+}
+
+async function readGenericFor(
+  db: Db,
+  candidateId: CandidateId,
+  h: OpenHandoff,
+): Promise<Result<HandoffLabelFill, HandoffPackageError>> {
+  const [row] = await db
+    .select({
+      contentSha256: genericApplicationPackage.contentSha256,
+      package: genericApplicationPackage.package,
+    })
+    .from(approvalDecision)
+    .innerJoin(
+      genericApplicationPackage,
+      eq(genericApplicationPackage.requestId, approvalDecision.requestId),
+    )
+    .where(
+      and(
+        eq(approvalDecision.id, h.decisionId),
+        eq(approvalDecision.candidateId, candidateId),
+        eq(genericApplicationPackage.candidateId, candidateId),
+      ),
+    );
+  if (!row) return err({ kind: "NoPackage" });
+  const parsed = parseGenericPackage(row.package);
+  if (!parsed.ok || genericPackageSha256(parsed.value) !== row.contentSha256) {
+    return err({ kind: "Changed" });
+  }
+  const pkg = parsed.value;
+  if (pkg.applicationId !== h.applicationId) return err({ kind: "Changed" });
+  const fillAt = handoffFillTarget(pkg.applyUrl);
+  if (fillAt === null) return err({ kind: "Changed" });
+  // The approval still stands now, for exactly this content (ADR-0002), under the subject the
+  // Gate filed it with (requestGenericPackageApproval: the deterministic shape).
+  const verified = await verifyApproval(db, {
+    candidateId,
+    decisionId: h.decisionId,
+    kind: "application_package",
+    subject: `application_package:${pkg.packageId}`,
+    contentSha256: row.contentSha256,
+  });
+  if (!verified.ok) return err({ kind: "NotApproved", reason: verified.error.kind });
+
+  const byLocator = new Map(pkg.firstPage.page.fields.map((f) => [f.locator, f]));
+  const entries: { label: string; value: string }[] = [];
+  for (const mapped of pkg.firstPage.fields) {
+    const field = byLocator.get(mapped.locator);
+    if (field === undefined || field.label === null) continue;
+    if (!LABEL_FILL_KINDS.has(field.kind) || mapped.key.source === "file") continue;
+    entries.push({ label: field.label, value: mapped.value });
+  }
+  return ok({
+    handoffId: h.handoffId,
+    applicationId: h.applicationId,
+    fillAt,
+    contact: pkg.contact,
+    entries,
   });
 }
 

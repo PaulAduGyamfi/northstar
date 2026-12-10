@@ -23,9 +23,8 @@ const Item = z.object({
 export type HandoffItem = z.infer<typeof Item>;
 export const HandoffsBody = z.object({ items: z.array(Item) });
 
-// `prefill`: whether the card offers a pre-fill code. A job site the general filler opened has
-// none (NS-316): the extension fills only the job sites it knows, and its package isn't one the
-// pre-fill reader serves.
+// `prefill`: whether the card offers a pre-fill code. Since NS-411 (ADR-0051) a job site the
+// general filler opened has one too: the extension fills its approved answers by their labels.
 export type HandoffCard = {
   handoffId: string;
   title: string;
@@ -33,6 +32,10 @@ export type HandoffCard = {
   // The application's own page, at what the browser saw when it stopped (NS-358).
   sawHref: string;
   prefill: boolean;
+  // Which kind of stop it is (NS-411), and the one sentence saying what Paul does next (null
+  // where the card's own lines say it: the questions list, the account step, the check-first line).
+  kind: HandoffKind;
+  lead: string | null;
   // An account step stopped it before the form opened (NS-322 slice 3d-2d): nothing was sent,
   // and "My account is ready" sends it back to be prepared once Paul has made the account.
   account?: boolean;
@@ -68,18 +71,55 @@ export const MAY_HAVE_GONE: readonly string[] = [
   "outcome_unknown",
 ];
 
-// The challenge codes (NEEDS_HUMAN_REASONS) in plain words.
+// The kinds of stop a card names (NS-411): an answer Paul hasn't given, a code or link sent by
+// email, a sign-in or account, a check that he's a person, a page that changed or couldn't be
+// read, and a send that may have gone. Each stop reason belongs to one.
+export type HandoffKind =
+  | "answers"
+  | "code"
+  | "account"
+  | "person_check"
+  | "page"
+  | "maybe_sent"
+  | "other";
+
+const KIND_OF: Record<string, HandoffKind> = {
+  unmapped_required: "answers",
+  mfa: "code",
+  login: "account",
+  account: "account",
+  captcha: "person_check",
+  form_changed: "page",
+  driver_error: "page",
+  no_confirmation: "maybe_sent",
+  outcome_unknown: "maybe_sent",
+};
+
+// The stop reasons (NEEDS_HUMAN_REASONS) in plain words, grouped by their kind.
 const REASONS: Record<string, string> = {
-  captcha: "a check that you're a person",
+  unmapped_required: "questions Northstar has no answer for",
+  mfa: "a code or link sent to your email",
   login: "a sign-in",
-  mfa: "a verification code",
-  account: "an account sign-up",
-  unmapped_required: "required fields still need answers",
-  form_changed: "the form changed",
+  account: "a sign-in or a new account",
+  captcha: "a check that you're a person",
+  form_changed: "the page changed",
+  driver_error: "Northstar couldn't read the page",
   no_confirmation: "the site gave no clear receipt",
-  driver_error: "the browser stopped",
   outcome_unknown: "Northstar could not tell if it was sent",
   status_conflict: "the status changed before sending",
+};
+
+// What Paul does next, one sentence per kind. The kinds with their own lines on the card (the
+// questions, the account step, the check-first line) have none here.
+export const KIND_LEADS: Record<HandoffKind, string | null> = {
+  answers: null,
+  code: "Find the email from the site, then enter its code or open its link there.",
+  account: "Sign in on the site yourself, then finish the form.",
+  person_check:
+    "Northstar never answers these. Pass it on the site yourself, then finish the form.",
+  page: "See what the browser saw, then finish the form on the site.",
+  maybe_sent: null,
+  other: null,
 };
 
 // Only an https link is ever put in an href: the API and the database refuse anything else, and
@@ -111,17 +151,27 @@ export function handoffCards(items: HandoffItem[]): HandoffCard[] {
         : ATS_NAME.test(h.ats)
           ? `${h.ats[0]?.toUpperCase()}${h.ats.slice(1)}`
           : "Application";
-    const why = Object.hasOwn(REASONS, h.reason) ? REASONS[h.reason] : "a check only you can pass";
+    const why = Object.hasOwn(REASONS, h.reason) ? REASONS[h.reason] : "a step only you can finish";
+    const kind: HandoffKind = Object.hasOwn(KIND_OF, h.reason)
+      ? (KIND_OF[h.reason] ?? "other")
+      : "other";
     // Only when submit was pressed, or may have been: a claim the sweep closed before any press
     // can't have sent the form, so it gets Pre-fill like any stop before the press.
     const checkSubmission = MAY_HAVE_GONE.includes(h.reason) && h.pressed !== false;
+    const account = h.stage === "account";
     return {
       handoffId: h.handoffId,
       title: `${form} form: ${why}`,
       href: safeHref(h.applyUrl),
       sawHref: browserSawHref(h.applicationId),
-      prefill: h.ats !== "generic" && !checkSubmission,
-      ...(h.stage === "account" ? { account: true } : {}),
+      // Never at an account step (nothing to fill before the form opens), and never where the
+      // form may have gone (filling it again could send it twice).
+      prefill: !account && !checkSubmission,
+      kind,
+      // An account step's card says its own lead (ACCOUNT_WORDS), and a stop that may have gone
+      // its check-first line.
+      lead: account || checkSubmission ? null : KIND_LEADS[kind],
+      ...(account ? { account: true } : {}),
       ...(checkSubmission ? { checkSubmission } : {}),
       ...(h.reason === "unmapped_required" && h.missing
         ? {
