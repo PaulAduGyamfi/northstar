@@ -313,3 +313,104 @@ describe("toLinkCandidate", () => {
     });
   });
 });
+
+describe("linkNewMessage's domain suggestions (NS-404)", () => {
+  const suggesting = (over: Partial<LinkStepDeps> = {}) => {
+    const asked: { applicationId: string; domain: string }[] = [];
+    const { deps } = fakeDeps({
+      suggest: async (input) => {
+        asked.push(input);
+      },
+      ...over,
+    });
+    return { deps, asked };
+  };
+
+  it("offers the authenticated sender's domain for a message its tag linked", async () => {
+    const { deps, asked } = suggesting();
+    await linkNewMessage(deps, mail());
+    expect(asked).toEqual([{ applicationId: APP, domain: "globex.example.com" }]);
+  });
+
+  it("offers the shortest domain Gmail vouched for", async () => {
+    const { deps, asked } = suggesting();
+    await linkNewMessage(
+      deps,
+      mail({
+        senderDomain: "mail.globex.example.com",
+        authenticationResults:
+          "mx.google.com; dkim=pass header.d=globex.example.com; dmarc=pass header.from=mail.globex.example.com",
+      }),
+    );
+    expect(asked).toEqual([{ applicationId: APP, domain: "globex.example.com" }]);
+  });
+
+  it("offers nothing for a sender Gmail didn't vouch for", async () => {
+    const { deps, asked } = suggesting();
+    await linkNewMessage(deps, mail({ authenticationResults: "mx.google.com; dmarc=fail" }));
+    expect(asked).toEqual([]);
+  });
+
+  it("offers nothing for a DKIM pass that isn't the sender's own domain", async () => {
+    const { deps, asked } = suggesting();
+    await linkNewMessage(
+      deps,
+      mail({ authenticationResults: "mx.google.com; dkim=pass header.d=mailer.example.net" }),
+    );
+    expect(asked).toEqual([]);
+  });
+
+  it("offers nothing for a shared ATS sender", async () => {
+    const { deps, asked } = suggesting();
+    await linkNewMessage(
+      deps,
+      mail({
+        senderDomain: "greenhouse-mail.io",
+        authenticationResults: "mx.google.com; dmarc=pass header.from=greenhouse-mail.io",
+      }),
+    );
+    expect(asked).toEqual([]);
+  });
+
+  it("offers nothing for a queued message", async () => {
+    const { deps, asked } = suggesting();
+    await linkNewMessage(deps, mail({ deliveredTo: MAILBOX }));
+    expect(asked).toEqual([]);
+  });
+
+  it("offers nothing for a message linked by its sender's saved domain", async () => {
+    const { deps, asked } = suggesting({
+      readTags: async () => [],
+      readCandidates: async () => [
+        {
+          applicationId: APP,
+          createdAt: new Date("2026-11-01T00:00:00Z"),
+          ats: [],
+          companyDomains: ["globex.example.com"],
+        },
+      ],
+    });
+    const r = await linkNewMessage(deps, mail({ deliveredTo: MAILBOX }));
+    expect(r).toMatchObject({ kind: "linked", step: "sender" });
+    expect(asked).toEqual([]);
+  });
+
+  it("offers nothing again for a message already recorded", async () => {
+    const { deps, asked } = suggesting();
+    await linkNewMessage(deps, mail());
+    await linkNewMessage(deps, mail());
+    expect(asked).toHaveLength(1);
+  });
+
+  it("still records the link when the offer fails, putting only the error's class on the span", async () => {
+    const { deps } = suggesting({
+      suggest: async () => {
+        throw new TypeError("the database said globex.example.com");
+      },
+    });
+    const r = await linkNewMessage(deps, mail());
+    expect(r).toMatchObject({ kind: "linked", recorded: true });
+    const span = exporter.getFinishedSpans().find((s) => s.name === "mail.link");
+    expect(span?.attributes["northstar.mail_link.suggest"]).toBe("failed:TypeError");
+  });
+});

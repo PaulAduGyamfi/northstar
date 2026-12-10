@@ -1,7 +1,9 @@
 import {
+  answerDomainSuggestion,
   assignTag,
   dbWindowStore,
   listConfirmQueue,
+  readDomainSuggestions,
   readLinkCandidates,
   readLinkedThreads,
   readMailStatusCandidates,
@@ -10,6 +12,7 @@ import {
   recordMailLink,
   schema,
   setCompanyDomain,
+  suggestCompanyDomain,
 } from "@northstar/db";
 import { createTestDb, seedApplication } from "@northstar/db/testing";
 import { CandidateId, MAIL_MOVABLE_FROM } from "@northstar/domain";
@@ -95,6 +98,7 @@ const stepDeps = async (mailbox: string): Promise<LinkStepDeps> => {
         ...input,
         decision: input.decision,
       }),
+    suggest: (input) => suggestCompanyDomain(test.db, { candidateId, ...input }),
   };
 };
 
@@ -197,5 +201,85 @@ describe("the mail-link step on the database", () => {
       reason: "unknown_tag",
       recorded: true,
     });
+  });
+});
+
+describe("company domain suggestions on the database (NS-404)", () => {
+  it("offers a tagged sender's domain, and after Paul's Yes the company's next email moves by itself", async () => {
+    const { tag } = await assignTag(test.db, {
+      candidateId,
+      target: { applicationId },
+      newTag: () => "k3q2m5",
+    });
+    const tagged = gmailMessage(
+      "18c2a1f0e3b4d5b1",
+      `candidate+ns-${tag}@example.com`,
+      ["INBOX"],
+      "Globex <talent@globex-careers.example>",
+      "globex-careers.example",
+    );
+    // A later email from the same company on a thread of its own, sent to Paul's plain address.
+    const later = {
+      ...gmailMessage(
+        "18c2a1f0e3b4d5b2",
+        "candidate@example.com",
+        ["INBOX"],
+        "Globex <talent@globex-careers.example>",
+        "globex-careers.example",
+      ),
+      threadId: "18c2a1f0e3b4d600",
+      // Received after the application was created, inside its active window (the sender step).
+      internalDate: String(Date.now()),
+    };
+    const gmail = createGmailClient({
+      access: new GmailAccess("ya29.test-access-token"),
+      fetch: fakeFetch([tagged, later]),
+      sleep: async () => {},
+      random: () => 0,
+    });
+    const deps = await stepDeps(await gmail.profileAddress());
+    await linkNewMessage(deps, await gmail.getHeaders("18c2a1f0e3b4d5b1"));
+    expect(
+      (await readDomainSuggestions(test.db, candidateId)).filter((s) => s.source === "mail"),
+    ).toEqual([
+      { companyId, company: "Example Corp", domain: "globex-careers.example", source: "mail" },
+    ]);
+
+    expect(
+      await answerDomainSuggestion(test.db, {
+        candidateId,
+        companyId,
+        domain: "globex-careers.example",
+        answer: "yes",
+      }),
+    ).toEqual({ ok: true });
+    expect(await linkNewMessage(deps, await gmail.getHeaders("18c2a1f0e3b4d5b2"))).toEqual({
+      kind: "linked",
+      applicationId,
+      step: "sender",
+      recorded: true,
+    });
+    for (const id of ["18c2a1f0e3b4d5b1", "18c2a1f0e3b4d5b2"]) {
+      await recordMailClassification(test.db, {
+        candidateId,
+        gmailMessageId: id,
+        result: {
+          outcome: "classified",
+          kind: "confirmation",
+          stageSignal: "none",
+          decidedBy: "rules",
+        },
+      });
+    }
+    const read = await readMailStatusCandidates(test.db, candidateId, {
+      since: new Date("2026-11-01T00:00:00Z"),
+      movable: MAIL_MOVABLE_FROM,
+      limit: 5,
+    });
+    // The email before Paul's Yes stays unverified (a proposal); the one after moves by itself.
+    expect(read.map((c) => [c.gmailMessageId, c.verifiedBy])).toEqual([
+      ["18c2a1f0e3b4d5b1", null],
+      ["18c2a1f0e3b4d5b2", "company"],
+    ]);
   });
 });

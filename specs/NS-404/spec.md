@@ -2,8 +2,8 @@
 
 Status: draft
 Requirements: INB-004, INB-009, INB-011 (the sender check that lets mail move a status)
-Rules that apply: #313 (NS-252) decision, ADR-0002, ADR-0007, `.claude/rules/db.md`,
-`.claude/rules/inbox.md`, `.claude/rules/api.md`, `.claude/rules/web.md`
+Rules that apply: #313 (NS-252) decision, ADR-0002, ADR-0007, ADR-0012, `.claude/rules/db.md`,
+`.claude/rules/web.md`
 
 ## Why
 Paul (relayed 2026-12-10): "I get a confirmation email from the company … without me even doing
@@ -19,8 +19,9 @@ acceptance. This ticket offers him the domains, so one tap ahead of time is all 
   Gmail's own Authentication-Results vouch for the sender (`authenticatedSenderDomains`, the same
   DMARC or aligned-DKIM reading `matchMail` uses), the shortest vouched domain is offered to the
   job's company:
-  - `suggestCompanyDomain` (`packages/db`) stores one `company.domain_suggested` event per company
-    and domain, ever, by `system`, with ids, the domain and the source only.
+  - `suggestCompanyDomain` (`packages/db`) stores one append-only `company_domain_suggestion`
+    row (`suggested`) per company and domain, ever, with a `company.domain_suggested` event by
+    `system` that carries ids only (db rules: a domain never goes in an event or span).
   - It never offers a shared ATS, freemail or hosting domain, or a bare public suffix
     (`isSharedDomain`).
   - It never offers a domain any company holds (or one above or below it), one this company ever
@@ -36,7 +37,8 @@ acceptance. This ticket offers him the domains, so one tap ahead of time is all 
 - **Answers.** `answerDomainSuggestion` takes only an open suggestion.
   - Yes goes through `setCompanyDomain` as Paul's own entry (source `paul`, which re-checks
     shared and claimed domains under the lock).
-  - No stores one `company.domain_suggestion_dismissed` event by `user`.
+  - No stores one `dismissed` row, with a `company.domain_suggestion_dismissed` event by `user`
+    (ids only).
   - Either way, the suggestion is gone for good.
 - **Slice 2 (UI).** The API's `GET /settings/domains` also answers the open suggestions, and
   `POST /settings/domains/answer` answers one (session only; a refusal is a fixed code). Settings
@@ -61,7 +63,8 @@ acceptance. This ticket offers him the domains, so one tap ahead of time is all 
 - [ ] Yes adds the domain as `paul`, and the next confirmation from it links with
   `verified_by = company`. No hides it for good. Neither answers a domain that isn't an open
   suggestion.
-- [ ] No migration (`db:generate` prints "No schema changes").
+- [ ] One migration (0153): the table, its append-only trigger and the app role's grants
+  (`app-role.test.ts`). `db:generate` prints "No schema changes" afterwards.
 
 ## Failure modes
 - The suggestion write fails: the link still records, and the class goes on the span. The next
@@ -90,3 +93,6 @@ acceptance. This ticket offers him the domains, so one tap ahead of time is all 
   page on a vanity host proves nothing about mail").
 - Site suggestions are derived at read time, not filed when an application is created, so jobs
   saved before this get them too. They need no hook.
+- A schema change (migration 0153), against the orchestrator's "no migration if you can". The db
+  rules forbid a company domain in an event or span, so suggestions and Paul's No can't be
+  stored as events. One small append-only table holds both.

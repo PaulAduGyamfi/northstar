@@ -1392,7 +1392,23 @@ Exists now:
   `company.domain_added` / `company.domain_removed` carry ids only). `matchMail` still drops shared
   ATS and freemail domains and links by sender only for an authenticated domain. Never the apply
   URL's host or ATS metadata; suggestions from confirmed links come later, only with Paul's
-  acceptance. No tenant keys are stored yet. Since NS-247 (slice 1):
+  acceptance. Since NS-404 (#964, slice 1, migration 0153) Northstar offers domains for him
+  to accept. When the link step links a message to one application by its tag or a tag's thread,
+  and Gmail vouched for its sender (`authenticatedSenderDomains`, matchMail's own reading), the
+  shortest vouched domain that isn't shared goes to `suggestCompanyDomain` (`packages/db`,
+  `company-domain-suggest.ts`; the step's optional `suggest` port, bound in `runInboxWith`, so the
+  worker's reads and `funnel inbox` both file them). That stores one append-only
+  `company_domain_suggestion` row per company and domain, ever, with `company.domain_suggested` by
+  `system` (ids only). It never offers a shared, hosting or public-suffix domain, one any company
+  holds (or above or below it), one the company ever held, or one Paul declined. A failed offer
+  never fails the link; its class goes on the `mail.link` span. `readDomainSuggestions` also
+  offers, read at the time, an open application's job's own site when its registrable domain's
+  first label is the company's name (`siteNameKeys`, `siteDomainOf`), so a vendor careers host
+  never passes. `answerDomainSuggestion` takes only an open one: Yes is `setCompanyDomain` as
+  Paul's own (source `paul`), and No is a `dismissed` row with
+  `company.domain_suggestion_dismissed` by `user`. Mail linked before his Yes keeps its stored
+  `verified_by`; mail after it moves by itself. The API and the app come in slice 2. No tenant
+  keys are stored yet. Since NS-247 (slice 1):
   - The step skips mail labelled `SPAM` or `TRASH` (`spam`) before it reads anything.
   - `pollNewMail` (`src/link/poll.ts`) is its producer. It lists received mail after the caller's
     `since`, less an hour of overlap; the query leaves out sent mail, drafts, spam, trash and
