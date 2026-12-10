@@ -198,6 +198,20 @@ describe("Greenhouse's confirmation check (NS-387)", () => {
 });
 
 describe("pageText (NS-387)", () => {
+  it("reads a page of 100,000 unclosed script openers in well under a second", () => {
+    const started = performance.now();
+    pageText(`<p>Shown</p>${"<script>".repeat(100_000)}`);
+    expect(performance.now() - started < 1000).toBe(true);
+  });
+
+  it("drops everything after a script opener that is never closed", () => {
+    expect(pageText("<p>Shown</p><script>Thank you for applying")).toBe(" shown ");
+  });
+
+  it("keeps a custom element whose name only starts like a hidden one", () => {
+    expect(pageText("<template-card>Seen</template-card>")).toBe(" seen ");
+  });
+
   it("leaves out the words inside script, style, template and noscript elements", () => {
     expect(
       pageText(

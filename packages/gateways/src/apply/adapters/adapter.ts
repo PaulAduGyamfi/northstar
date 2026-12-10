@@ -25,16 +25,31 @@ export const capture =
 
 // Elements whose contents a person never reads on the page (NS-387): a script's strings, a
 // style sheet, an unrendered template, and what shows only when scripts are off.
-const UNSEEN = /<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
-// One left unclosed hides the rest of the page from the browser too.
-const UNSEEN_TO_END = /<(script|style|template|noscript)\b[\s\S]*$/i;
+const UNSEEN_OPEN = /<(script|style|template|noscript)(?![\w-])/gi;
 
-// Lower-cased visible page text, for marker checks: words inside the elements above never count,
-// so a confirmation phrase in a script can't pass for a confirmation page.
+// The page without those elements, in one pass from left to right (a lazy regex rescans to the
+// end for every unclosed opener, which is quadratic on a hostile page). An opener with no close
+// drops the rest of the page: the browser hides it too, and missing a marker is only a handoff.
+const withoutUnseen = (html: string): string => {
+  const lower = html.toLowerCase();
+  let out = "";
+  let from = 0;
+  UNSEEN_OPEN.lastIndex = 0;
+  for (let m = UNSEEN_OPEN.exec(html); m !== null; m = UNSEEN_OPEN.exec(html)) {
+    if (m.index < from) continue;
+    out += `${html.slice(from, m.index)} `;
+    const close = lower.indexOf(`</${(m[1] ?? "").toLowerCase()}`, m.index + m[0].length);
+    if (close === -1) return out;
+    const end = lower.indexOf(">", close);
+    if (end === -1) return out;
+    from = end + 1;
+    UNSEEN_OPEN.lastIndex = from;
+  }
+  return out + html.slice(from);
+};
+
 export const pageText = (html: string): string =>
-  html
-    .replace(UNSEEN, " ")
-    .replace(UNSEEN_TO_END, " ")
+  withoutUnseen(html)
     .replace(/<[^>]*>/g, " ")
     .replace(/\s+/g, " ")
     .toLowerCase();

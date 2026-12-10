@@ -26,12 +26,12 @@ match records `submitted`, so Paul never gets a card for that application.
 
 ## Acceptance criteria
 
-- [ ] A Greenhouse form page whose text says "Thank you for applying" is not a confirmation.
-- [ ] A `/confirmation` page whose only "thank you for applying" is inside a script is not a
+- [x] A Greenhouse form page whose text says "Thank you for applying" is not a confirmation.
+- [x] A `/confirmation` page whose only "thank you for applying" is inside a script is not a
       confirmation.
-- [ ] A `/confirmation` page with the visible words is a confirmation.
-- [ ] `pageText` leaves out the contents of script, style, template and noscript.
-- [ ] The existing driver, submit and beta tests still pass.
+- [x] A `/confirmation` page with the visible words is a confirmation.
+- [x] `pageText` leaves out the contents of script, style, template and noscript.
+- [x] The existing driver, submit and beta tests still pass.
 
 ## Out of scope
 
