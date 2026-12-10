@@ -407,3 +407,19 @@ describe("a job Paul applies to himself (NS-393)", () => {
     expect(applyByHandLink({ no_form: 1 }, POSTING)).toBeNull();
   });
 });
+
+describe("a job site's account stops (NS-322)", () => {
+  it("says Northstar won't use an account there and links to Job site accounts", () => {
+    const needs = { account_needs_you: 1 };
+    expect([progressLine(at("needs_you", needs)), needsLinks(needs)]).toEqual([
+      "Northstar won't use an account on this job site for you, so you apply there yourself.",
+      [{ href: "/settings/accounts", label: "See your job site accounts" }],
+    ]);
+  });
+
+  it("says Northstar can't fill a Workday-style form yet", () => {
+    expect(progressLine(at("needs_you", { account_wall_not_ready: 1 }))).toBe(
+      "Northstar can't fill this job site's form yet, so you apply there yourself.",
+    );
+  });
+});

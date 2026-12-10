@@ -36,6 +36,24 @@ describe("letterLine", () => {
   });
 });
 
+// NS-374 item 25: the board poll's own letters, and a step after scoring that threw.
+describe("letterLine for a board poll", () => {
+  it("words a failed pass, alert step and embedding step, never as codes", () => {
+    const poll = { ...ITEM, kind: "jobs.poll" };
+    expect([
+      letterLine({ ...poll, reasonCode: "poll_pass_failed" }).why,
+      letterLine({ ...poll, reasonCode: "alert_pass_failed", attempts: 1 }).why,
+      letterLine({ ...poll, reasonCode: "embed_pass_failed", attempts: 1 }).why,
+      letterLine({ ...ITEM, kind: "jobs.discover", reasonCode: "discover_pass_failed" }).why,
+    ]).toEqual([
+      "It stopped after 3 tries: none of the tries at checking your job boards worked.",
+      "It stopped after 1 try: sending alerts about fresh jobs failed.",
+      "It stopped after 1 try: spotting the same job posted twice failed.",
+      "It stopped after 3 tries: none of the tries at finding new companies worked.",
+    ]);
+  });
+});
+
 describe("letterLine for a submission", () => {
   it("names a submission that gave up, and an activity that failed every attempt", () => {
     expect(
@@ -218,6 +236,22 @@ describe("nextStep", () => {
       "It stopped after 1 try: Northstar's approval check refused the answer.",
       "It stopped after 1 try: the drafted answer couldn't be stored.",
       "Later runs leave this question for you to answer.",
+    ]);
+  });
+
+  it("names an application whose cover letter couldn't be written, with each reason (NS-390)", () => {
+    const letter = { ...ITEM, kind: "pipeline.cover_letter", attempts: 1 };
+    const why = (reasonCode: string) => letterLine({ ...letter, reasonCode }).why;
+    expect([
+      letterLine(letter).what,
+      why("letter_provenance"),
+      why("letter_model_refused"),
+      nextStep("pipeline.cover_letter", "retry"),
+    ]).toEqual([
+      "Writing a cover letter for an application",
+      "It stopped after 1 try: the letter said something your stories and resume don't.",
+      "It stopped after 1 try: the AI said no to writing this letter, so trying again won't help.",
+      "The next time Northstar prepares this application, the next day, it writes the letter again.",
     ]);
   });
 

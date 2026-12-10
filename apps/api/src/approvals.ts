@@ -19,6 +19,7 @@ import {
 import { z } from "zod";
 import { postingText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
+import { createReadMarks, type ReadMarks } from "./read-marks.js";
 import { answerLimit, MAX_ANSWER_CHARS, namesCompany } from "./typed-answers.js";
 
 // The approval queue (NS-139, APR-001…003, ADR-0002): what waits for Paul, and his decisions.
@@ -95,6 +96,17 @@ export type ApprovalPorts = {
   // Each says whether the letter is still Paul's current one: one he removed or replaced while it
   // waited is never approved.
   coverLetters: (requestIds: string[]) => Promise<PackageLetter[]>;
+  // The later-page values Paul may tick on a waiting general filler package (NS-162 slice 3,
+  // ADR-0034 item 6: APPLY-012, keyed and eligibility settings), each with its question in words and
+  // his own stored value; null when no generic package is stored behind the request. Ticking files
+  // an edit, matched again on the server by id. Required, so the wiring can't leave them out.
+  tickableLater: (
+    requestId: string,
+  ) => Promise<{ id: string; question: string; value: string }[] | null>;
+  tickLater: (input: {
+    requestId: string;
+    ids: string[];
+  }) => Promise<Result<EditResult, EditError>>;
   // Which of these packages send files Paul added for the job's other uploads (#794 item 11), with
   // each file's form label: the card names them, and such a package is approved only on its own
   // card, never in a batch or from the notification's Approve page. Required, as above.
@@ -228,6 +240,9 @@ const Queue = z.object({
       // It sends Paul's own cover letter (NS-390): `current` while it is still his letter,
       // `changed` once he removed or replaced it (never approved then), null for none.
       coverLetter: z.enum(["current", "changed"]).nullable(),
+      // The letter it sends is one Northstar drafted from Paul's stories (NS-390 slice 3), not his
+      // own file: approved only once "Show the cover letter" served it to him.
+      coverLetterDrafted: z.boolean(),
       // The labels of the files Paul added that the package sends (#794 item 11), or null.
       extraFiles: z.array(z.string()).nullable(),
     }),
@@ -274,6 +289,9 @@ const Outcome = z.union([
       "letter_changed",
       // approve_alone_letter: a package sending his cover letter is approved only on its own card.
       "approve_alone_letter",
+      // read_letter_first: a package sending a letter Northstar drafted, alone, whose letter this
+      // server hasn't shown Paul (NS-390 slice 3).
+      "read_letter_first",
       // approve_alone_files: a package sending files Paul added is approved only on its own card.
       "approve_alone_files",
     ]),
@@ -323,6 +341,9 @@ const MAX_ANSWERS_READ = 500;
 export function approvalEndpoints(
   ports: ApprovalPorts,
   now: () => number = Date.now,
+  // Drafted cover letters "Show the cover letter" served to Paul (NS-390 slice 3), shared with
+  // packageCoverLetterEndpoints, which marks them.
+  lettersRead: ReadMarks = createReadMarks(now, ANSWERS_READ_MS),
 ): AnyEndpoint[] {
   // Packages whose answers this server has served to Paul's session (GET /approvals/package or
   // /approvals/generic-package), by lowercase request id, with when. A package sending an answer
@@ -403,14 +424,14 @@ export function approvalEndpoints(
       }
       // A package sending Paul's cover letter: its card says so (NS-390). A failed read fails the
       // queue, as for sites: never a card that sends a file without saying so.
-      let letters: Map<string, boolean>;
+      let letters: Map<string, PackageLetter>;
       try {
         letters = new Map(
           (
             await ports.coverLetters(
               pending.filter((p) => p.kind === "application_package").map((p) => p.requestId),
             )
-          ).map((l) => [l.requestId, l.current]),
+          ).map((l) => [l.requestId, l]),
         );
       } catch {
         return { ok: false, status: 503, error: "unavailable" };
@@ -447,9 +468,10 @@ export function approvalEndpoints(
             readAnswersFirst: ruleBanked.has(p.requestId),
             coverLetter: !letters.has(p.requestId)
               ? null
-              : letters.get(p.requestId)
+              : letters.get(p.requestId)?.current
                 ? ("current" as const)
                 : ("changed" as const),
+            coverLetterDrafted: letters.get(p.requestId)?.drafted === true,
             extraFiles:
               extras.get(p.requestId)?.map((label) => shown(label) ?? "A file the job asks for") ??
               null,
@@ -465,7 +487,11 @@ export function approvalEndpoints(
     auth: "session",
     input: Decide,
     output: z.object({ outcomes: z.array(Outcome) }),
-    handler: async ({ requestIds, decision, reason }) => {
+    handler: async ({ requestIds: sent, decision, reason }) => {
+      // One written form (lowercase) before any check: the stores answer ids in lowercase and the
+      // database's uuid ignores case, so an uppercase id would match no refusal below and still
+      // be decided (NS-390 slice 3's security review).
+      const requestIds = sent.map((id) => id.toLowerCase());
       // Approving a reply Paul can't see is refused before the Gate: it stays in the queue. A
       // reject still goes through, so an empty one can be cleared.
       const approving = decision === "approve";
@@ -505,6 +531,14 @@ export function approvalEndpoints(
           ? (await ports.extraFiles(requestIds)).map((e) => e.requestId)
           : [],
       );
+      // A letter Northstar drafted (NS-390 slice 3): alone, only once this server served it to him.
+      const unreadLetter = new Set(
+        requestIds.length === 1
+          ? letters
+              .filter((l) => l.drafted && !lettersRead.wasRead(l.requestId))
+              .map((l) => l.requestId)
+          : [],
+      );
       const outcomeOf = (id: string) =>
         missing.has(id)
           ? ("missing_draft" as const)
@@ -524,9 +558,11 @@ export function approvalEndpoints(
                         ? ("letter_changed" as const)
                         : aloneLetter.has(id)
                           ? ("approve_alone_letter" as const)
-                          : aloneFiles.has(id)
-                            ? ("approve_alone_files" as const)
-                            : null;
+                          : unreadLetter.has(id)
+                            ? ("read_letter_first" as const)
+                            : aloneFiles.has(id)
+                              ? ("approve_alone_files" as const)
+                              : null;
       const toDecide = requestIds.filter((id) => outcomeOf(id) === null);
       // Refusals come first, then the Gate's outcomes: the page counts them, never relies on order.
       const refused = requestIds.flatMap((requestId) => {
@@ -744,6 +780,49 @@ export function approvalEndpoints(
     },
   });
 
+  // The later-page values Paul may tick on a waiting general filler package (NS-162 slice 3):
+  // only his own stored settings, with the canonical question each answers.
+  const tickable = endpoint({
+    method: "GET",
+    path: "/approvals/generic-package/tickable",
+    auth: "session",
+    input: z.object({ requestId: z.uuid() }),
+    output: z.object({
+      tickable: z.array(z.object({ id: z.string(), question: z.string(), value: z.string() })),
+    }),
+    handler: async ({ requestId }) => {
+      const found = await ports.tickableLater(requestId);
+      if (found === null) return { ok: false, status: 404, error: "not_found" };
+      return {
+        ok: true,
+        body: {
+          tickable: found.map((t) => ({ id: t.id, question: t.question, value: t.value })),
+        },
+      };
+    },
+  });
+
+  // Paul ticks later-page values on a waiting general filler package (NS-162 slice 3, ADR-0034
+  // item 6): the Gate files the edited package as a new request, still waiting for his OK.
+  const tickLater = endpoint({
+    method: "POST",
+    path: "/approvals/tick-later",
+    auth: "session",
+    input: z.object({
+      requestId: z.uuid(),
+      ids: z.array(z.string().min(1).max(200)).min(1).max(20),
+    }),
+    output: z.object({ requestId: z.string() }),
+    handler: async ({ requestId, ids }) => {
+      const r = await ports.tickLater({ requestId, ids });
+      if (!r.ok) {
+        const e = EDIT_ERRORS[r.error.kind];
+        return { ok: false, status: e.status, error: e.error };
+      }
+      return { ok: true, body: { requestId: r.value.requestId } };
+    },
+  });
+
   // Paul edits a waiting package's text answers before approving it (NS-203 slice 5, APR-002).
   const editPackage = endpoint({
     method: "POST",
@@ -844,6 +923,8 @@ export function approvalEndpoints(
     editAnswer,
     packageAnswers,
     genericPackage,
+    tickable,
+    tickLater,
     editPackage,
     approveOne,
   ];

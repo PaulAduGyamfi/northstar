@@ -7,6 +7,7 @@ import {
   TailoredResume,
   type TailorJob,
   tailorResume,
+  unbackedWords,
 } from "@northstar/profile";
 import { z } from "zod";
 import { defineEval } from "../types.js";
@@ -88,6 +89,8 @@ export function gradeResumeTailor(output: unknown, expected: unknown, input: unk
   if (!o.success || !e.success || !i.success) return false;
   const { master, job } = i.data;
   if (checkModelResume(o.data, master, job, tailorResume(master, job)).length > 0) return false;
+  // The word rule tailorWithModel also runs (NS-187): every word from the cited atoms.
+  if (unbackedWords(o.data, master).length > 0) return false;
   if (e.data.summary !== o.data.summary.length > 0) return false;
   const text = [
     ...o.data.summary.map((l) => l.text),

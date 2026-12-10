@@ -1,6 +1,7 @@
 import type { PackageCoverLetter } from "@northstar/db";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
+import type { ReadMarks } from "./read-marks.js";
 
 // The cover letter an application request will send, as the Queue shows it before Paul approves
 // (NS-390 slice 2b): his own uploaded PDF, exactly the file the package names by SHA-256. Behind
@@ -16,7 +17,12 @@ const LetterView = z.object({
   pdfBase64: z.string().nullable(),
 });
 
-export function packageCoverLetterEndpoints(ports: PackageCoverLetterPorts): AnyEndpoint[] {
+export function packageCoverLetterEndpoints(
+  ports: PackageCoverLetterPorts,
+  // Marks a served letter (NS-390 slice 3): a package sending a letter Northstar drafted is
+  // approved only once Paul was shown it. The marks are shared with approvalEndpoints.
+  lettersRead?: ReadMarks,
+): AnyEndpoint[] {
   const view = endpoint({
     method: "GET",
     path: "/approvals/cover-letter",
@@ -35,6 +41,8 @@ export function packageCoverLetterEndpoints(ports: PackageCoverLetterPorts): Any
       if (found === null || found.kind === "none") {
         return { ok: false, status: 404, error: "not_found" };
       }
+      // Only a letter that reached the page counts as shown.
+      if (found.pdf !== null) lettersRead?.mark(requestId);
       return {
         ok: true,
         body: { pdfBase64: found.pdf === null ? null : Buffer.from(found.pdf).toString("base64") },

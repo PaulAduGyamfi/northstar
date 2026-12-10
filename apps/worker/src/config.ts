@@ -70,6 +70,12 @@ export type WorkerConfig = {
   // `problem` names the setting, never a value.
   // Optional so a config built by hand (tests) needs none.
   prep?: { config: PrepConfig | null; problem: string | null };
+  // Drafted cover letters (NS-390 slice 3): off unless WORKER_COVER_LETTERS=on, a starting setting
+  // only (the route's fixtures are still hand-written, ADR-0016 item 8). On, a package that stopped
+  // for a required cover letter upload gets one drafted from Paul's stories and resume lines when
+  // he has none of his own, with `draftingLlm`'s key and caps; without a key nothing is drafted.
+  // Optional so a config built by hand (tests) leaves it off.
+  coverLetters?: boolean;
 };
 
 export type EmbeddingKey = { apiKey: string; budget: LlmBudget };
@@ -277,6 +283,14 @@ function prep(settings: Record<string, string | undefined>): NonNullable<WorkerC
   }
 }
 
+// Drafted cover letters (NS-390 slice 3): off unless WORKER_COVER_LETTERS=on; a bad value stops
+// the worker at start, as for the other WORKER_* switches, so a typo never reads as on.
+function coverLetters(settings: Record<string, string | undefined>): boolean {
+  const value = raw(settings, "WORKER_COVER_LETTERS") ?? "off";
+  if (value !== "on" && value !== "off") throw new Error("WORKER_COVER_LETTERS: on or off");
+  return value === "on";
+}
+
 export function loadWorkerConfig(
   env: Record<string, string | undefined>,
   machineZone: string = Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -298,5 +312,6 @@ export function loadWorkerConfig(
     googleReads: googleReads(env),
     embedding: embeddingKey(env),
     prep: prep(env),
+    coverLetters: coverLetters(env),
   };
 }

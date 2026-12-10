@@ -7,11 +7,13 @@ import {
   listPendingApprovals,
   profileSchema,
   readApplicationTag,
+  readCoverLetterTarget,
   readEventsAfter,
   readPackageInputs,
   readPipelineState,
   requeueKey,
   requeueTurnedDown,
+  saveDraftedCoverLetter,
   saveJobForm,
   saveTailoredResume,
   schema,
@@ -25,6 +27,7 @@ import {
 import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
 import { ApplicationId, CandidateId, type ContactDetails } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { type CoverLetterDrafterPorts, draftLetterForApplication } from "./cover-letter.js";
 import {
   draftableForApplication,
   packageIdFor,
@@ -482,6 +485,71 @@ describe("preparePackage", () => {
       { kind: "needs_human", reasons: { cover_letter: 1 }, recorded: true },
       "filed",
       [{ fileName: "Test-Person-cover-letter.pdf", sha256 }],
+    ]);
+  });
+
+  it("sends the letter Northstar drafted for the application when Paul has none (NS-390)", async () => {
+    await complete([...STANDARD, LETTER_FIELD(true), SPONSORSHIP]);
+    const before = await prepare();
+    const { sha256 } = await saveDraftedCoverLetter(db, {
+      candidateId,
+      applicationId,
+      draft: { paragraphs: [], followUps: [] },
+      letterText: "Dear hiring team,",
+      evidenceIds: [],
+      promptVersion: "v1",
+      pdf: new TextEncoder().encode("%PDF-1.7 drafted"),
+    });
+    const after = await prepare();
+    expect([before.kind, after.kind, (await storedPackages()).map((p) => p.coverLetter)]).toEqual([
+      "needs_human",
+      "filed",
+      [{ fileName: "Test-Person-cover-letter.pdf", sha256 }],
+    ]);
+  });
+
+  it("drafts a letter once with the stored readers, and the next package sends it (NS-390)", async () => {
+    await complete([...STANDARD, LETTER_FIELD(true), SPONSORSHIP]);
+    const stopped = await prepare();
+    let asked = 0;
+    const ports: CoverLetterDrafterPorts = {
+      inputs: () => readPackageInputs(db, candidateId, applicationId),
+      target: () => readCoverLetterTarget(db, candidateId, applicationId),
+      evidence: async () => ({ items: [], voiceGuide: "", avoid: [] }),
+      draft: async () => {
+        asked++;
+        return {
+          kind: "drafted" as const,
+          draft: {
+            paragraphs: [
+              { sentences: [{ text: "I ran the release.", cites: [{ id: "a", quote: "Ran" }] }] },
+            ],
+            followUps: [],
+          },
+          evidence: ["a"],
+          record: {} as never,
+        };
+      },
+      save: (letter) => saveDraftedCoverLetter(db, { ...letter, candidateId, applicationId }),
+    };
+    const drafted = await draftLetterForApplication(ports);
+    const again = await draftLetterForApplication(ports);
+    const filed = await prepare();
+    const sha = (await readPackageInputs(db, candidateId, applicationId))?.coverLetterSha256;
+    expect([
+      stopped.kind,
+      drafted,
+      again,
+      asked,
+      filed.kind,
+      (await storedPackages()).map((p) => p.coverLetter),
+    ]).toEqual([
+      "needs_human",
+      { kind: "drafted", saved: true },
+      { kind: "not_needed" },
+      1,
+      "filed",
+      [{ fileName: "Test-Person-cover-letter.pdf", sha256: sha }],
     ]);
   });
 

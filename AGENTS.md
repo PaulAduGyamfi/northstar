@@ -145,8 +145,15 @@ Exists now:
   `generic:<jobId>:<host><path>`, read by the claim; migration 0127), then drives a
   `GenericFormDriver` (an optional port; unbound, it is `HeldBack` with nothing claimed). A form
   whose field list doesn't hash to the approved first page is `form_changed` before anything is
-  typed; the resume is uploaded as `resumeFileName` (moved to `packages/domain`). No confirmation is
-  recognized yet: after submit every ending is a handoff (`no_confirmation` unless a challenge). Its
+  typed; the resume is uploaded as `resumeFileName` (moved to `packages/domain`). After submit every
+  ending is a handoff (`no_confirmation` unless a challenge), except Ashby's own confirmation
+  (since NS-401 slice 3, `isAshbyConfirmation`, `src/apply/ashby-confirmation.ts`): the approved
+  application page's exact path on Ashby's host, its form and submit button gone (the survey's
+  own box aside, `ashbyFormsLeft`), and "Your application was successfully submitted" shown now
+  but not before the click (an employer's question quoting it never counts), all of these, from
+  the page Paul sent after applying by hand. Then
+  the run keeps its proof (`keepProof`, moved to `src/apply/proof.ts`: the page's HTML, a
+  screenshot, what was typed by locator) and moves the application to `submitted`. Its
   driver is bound since slice 7c, and the submission activity reaches it since slice 8c.
   Since its safety slice the readers can't miss a generic package. The Queue never approves an
   `application_package` request with no stored package of either kind (`missing_package`,
@@ -375,7 +382,17 @@ Exists now:
     location, relocation, notice period, start date and profile links; `maxUses` 1; each value as
     code's own reading renders it). Never a contact or file key. The Gate refuses any key that needs
     Paul's tick (`laterValueNeedsTick`: an APPLY-012, keyed or eligibility setting, or a banked
-    answer) until ticking in To approve exists. A run's uses count page 1's map too.
+    answer) unless Paul ticked it. A run's uses count page 1's map too. Since slice 3a Paul's tick
+    is an edit of the waiting request (`tickGenericLaterValues`, `packages/db`): the ticked values
+    are added once each, the Gate derives the package again with `{ ticked: true }` (only this path
+    sets it) and files it through `editRequest`, still waiting for his OK. `tickableLaterValues`
+    (`packages/pipeline`) offers his stored settings that need a tick, each with its question. The
+    API's `GET /approvals/generic-package/tickable` and `POST /approvals/tick-later` serve it; the
+    server matches each ticked id against what may be ticked now (`pickTicked`); the list is empty
+    once the request no longer waits (`readGenericTickContext`'s `pending`). Since slice 3b To
+    approve's "Show the answers" on a general filler package offers them as checkboxes
+    (`app/approvals/later-ticks.tsx`, words in `src/generic-package.ts`), and "Add the ticked
+    answers" files the edit, which waits for his OK again. No banked answers yet.
     `apply.submit` carries `northstar.apply.pages`.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
@@ -593,7 +610,16 @@ Exists now:
   - in the model's text, every capitalised word and number word comes from the cited atoms,
     their roles or the skills, never from the job.
 
-  Otherwise it falls back to the deterministic resume. Off by default (prompt v2 from real recordings since NS-268).
+  Otherwise it falls back to the deterministic resume. Prompt v2 from real recordings since NS-268.
+  Since NS-187 (#149, slice 1) also `unbackedWords`: every letters-only word of a model-written
+  line comes from its cited atoms, their roles or the skills, or a fixed list of connecting words,
+  so a lowercase claim a posting plants ("holds a security clearance") falls back too;
+  `tailorWithModel` and the eval's grader run it. `tailorForJob` takes an optional `reword` port
+  (the worker's `tailorRewordPort`, behind `agent:resume-tailor`, the breaker and the spend cap).
+  It keeps the reworded page only when every check passes again and its PDF takes no more pages,
+  and it falls back after `REWORD_TIMEOUT_MS` (60 s) or a throw (`reword` on the run). The
+  pipeline doesn't bind it yet: a daily rerun would reword a stuck application again, and turning
+  it on is Paul's call (#149).
   Since NS-145 also PDF and DOCX resumes from the same lines as the text render
   (`renderResumePdf` with pdf-lib, `renderResumeDocx` with docx; ADR-0020). `tailorToPages`
   keeps the most lines that fit the page budget, measured on the PDF (1 page by default), and
@@ -716,14 +742,20 @@ Exists now:
   cites atoms of the current resume import). Since NS-152 also the guided draft and the CLI:
   `readThesisProfile` (`packages/db`) and `thesis-draft.ts` (`packages/profile`): the
   `positioning-thesis` route drafts up to three theses citing atoms, and `draftTheses` keeps only
-  those `thesisProblems` passes (`checkThesis` plus unknown atom ids). Off by default
-  (real recordings since NS-266); nothing is saved until Paul runs `profile thesis set`.
+  those `thesisProblems` passes (`checkThesis` plus unknown atom ids). Real recordings since
+  NS-266, and on since NS-195 (#166, Paul's "Turn them all on by default"); nothing is saved until
+  Paul runs `profile thesis set`.
   Since NS-324 (slice 2c) also in the app: the API's `GET` and `POST /profile/thesis` (session only,
   `apps/api/src/thesis.ts`) give the current resume's lines and the newest thesis with the lines it
   cites, and save one sentence the command's way: `thesisProblems` with the current month, then
   `saveApprovedThesis` (only lines of the current import). A refusal names the kinds only
   (`invalid:unbacked_number,…`), never the word that failed; `resume_changed` when a cited line left
-  the import. No drafting in the app. The web app's "Your one-line summary" (`/settings/thesis`,
+  the import. Since NS-195 also `POST /profile/thesis/draft` (session only, only on Paul's press,
+  one at a time, `409 busy`): `draftTheses` through the API's gateway (`agent:positioning-thesis`,
+  the `anthropic` breaker and the spend cap; held back is `503 paused`), answering only drafts that
+  pass `thesisProblems` again, with their lines (`drafted`, `none` with no resume lines, `failed`);
+  nothing is saved. The page's "Draft it for me" lists them with "Use this one", which fills the
+  sentence and ticks its lines (`draftWords`); Paul still saves it himself. The web app's "Your one-line summary" (`/settings/thesis`,
   `src/thesis-settings.ts`), listed on `/settings`: Paul writes the sentence and ticks the lines.
   Since NS-231, the CLI and worker tailor use an approved thesis verbatim for the resume summary
   when its atom citations and wording pass the current master resume's thesis and resume checks.
@@ -832,6 +864,32 @@ Exists now:
     with no letter stored, or only a paste-in box, the form still stops for Paul (`cover_letter`).
     Adding a letter clears that stop on the starter's next run. The general filler's
     forms don't take it yet. The Settings page says it goes only where a form asks for one.
+  - Since slice 3 Northstar can draft one when Paul has none of his own, off unless
+    `WORKER_COVER_LETTERS=on` (a starting setting only, like `WORKER_PREP_PLAN`) and a Claude key
+    is set.
+    - **When.** The job pipeline's draft step (`draftAnswers`) runs it after a package stopped,
+      for a queued application that wants one (`letterWanted`, `packages/pipeline`,
+      `cover-letter.ts`): a required `cover_letter` upload, no letter of Paul's or drafted one,
+      and the rest of the package's inputs there.
+    - **Drafting.** `draftLetterForApplication` drafts through `draftCoverLetter` with the answer
+      drafts' evidence (`draftEvidence`, `apps/worker/src/wiring.ts`). It frames the body with the
+      job's stored title and company and Paul's name, and renders it with `renderCoverLetterPdf`
+      (`packages/profile`, titled "<First> <Last> cover letter").
+    - **Storage.** One append-only `cover_letter` row per application (migration 0146, `packages/db`,
+      `cover-letter-draft-write.ts`: `saveDraftedCoverLetter` stores the PDF in `stored_file`, the
+      checked draft and text, and `cover_letter.drafted` with ids only).
+    - **Limits.** At most `MAX_COVER_LETTER_CALLS_PER_DAY` (3) calls a UTC day
+      (`apps/worker/src/activities/cover-letter.ts`). A draft that needs Paul, or Claude refusing
+      the request, is a `pipeline.cover_letter` dead letter (`letter_<reason>`), passed over until
+      Paul retries it.
+    - **Using it.** `readPackageInputs.coverLetterSha256` is Paul's own letter, else the
+      application's drafted one. After a letter is stored, the run prepares the package once more
+      (behind `patched("ns-390-letter-reprepare")`).
+    - **Approving.** A letter counts `new`, so no rule approves it. `packagesWithCoverLetter` says
+      `drafted`, and `GET /approvals` passes it as `coverLetterDrafted`. The card says Northstar
+      wrote it (`DRAFTED_LETTER`). It is approved only alone, once "Show the cover letter" served
+      it: the API's `read_letter_first`, marks shared through `createReadMarks`
+      (`apps/api/src/read-marks.ts`), and the page's `mayApprove`.
   - Since NS-374's item 11 slice A (#794) a file Paul adds for another upload field of one
     application (a transcript, a work sample) can go too:
     - `setApplicationFile` and `readApplicationFiles` (`packages/db`, `application-file-write.ts`)
@@ -1032,6 +1090,15 @@ Exists now:
   `profile.contact_set` carries a phone flag only. It is read by
   `preparePackage` (slice 6, through `readPackageInputs`; no caller yet, #230) and by the Gate's
   `requestPackageApproval`, which checks a package's contact against it.
+  Since NS-391 (Paul's decision 5 on #817, migration 0145) also his postal address, which Oracle
+  Recruiting Cloud's form requires: append-only `profile_address` (`address-schema.ts`,
+  `address-write.ts`: `setAddress`, `readAddress`; newest wins, the same address stores nothing),
+  checked with `PostalAddress` (`packages/domain`: country, two street lines, city, state, postal
+  code and an optional county, each trimmed, bounded and free of hidden characters; a refusal
+  names fields only). It is kept apart from `ContactDetails`, so packages and their hashes are
+  unchanged. `profile.address_set` carries the row id only. The API's `GET` and
+  `POST /settings/address` (session only, `apps/api/src/address.ts`) and a second card on
+  `/settings/contact` (`src/address-settings.ts`). No producer reads it yet (NS-391 slice 4).
 - Career DNA (NS-130, DNA-001…003), slice 1, plain code in `packages/profile/src/career-dna/`, no
   model, database or caller yet:
   - `CAREER_DNA_RUBRIC` (version 1, software engineering): six dimensions (engineering,
@@ -1973,7 +2040,8 @@ Exists now:
   `apply.signal_relay`, since NS-241 slice 4 `calendar.prep_write`, since NS-193 slice 3
   `push.notify`, since NS-281 `mail.draft_write`, `mail.nudge` and `pipeline.answer_draft`, and
   since NS-280 `pipeline.job` and `pipeline.start`, since NS-294 `jobs.poll`, since NS-355
-  `calendar.prep_plan`, and since NS-346 `apply.browser_close`); a new producer adds its own.
+  `calendar.prep_plan`, since NS-346 `apply.browser_close`, and since NS-390 `pipeline.cover_letter`); a
+  new producer adds its own.
 - Health and feed (NS-125, RES-013, OBS-002): `systemHealth` (`packages/domain`, `health.ts`)
   turns breakers, kill switches and board watches into `healthy / degraded / down` per subsystem
   with a plain reason, and `feedLine` (`feed.ts`) turns an event into one plain sentence from
@@ -2111,8 +2179,9 @@ Exists now:
   not a system field, so neither the adapter nor the extension fills `_systemfield_phone` any more. All confirmation markers stay hand-written
   (recording one needs a submission). Since NS-387 Greenhouse's needs the `/confirmation` path and
   the visible words, as SmartRecruiters' does, so Greenhouse's marker never takes a phrase in a
-  script or a job description for a confirmation (Lever's and Ashby's still match on less: neither
-  site can submit yet). Since NS-395 every marker reads the words the browser showed, never the
+  script or a job description for a confirmation (Lever's still matches on less: it can't submit
+  yet). Since NS-401 slice 3 Ashby's words come from a real confirmation page and count only on a
+  posting's `/application` path. Since NS-395 every marker reads the words the browser showed, never the
   saved HTML: the driver's page after submit carries `visibleText` (`document.body.innerText`, read
   by `readShownWords` and checked by `shownWords`: no string is no words, at most 200,000
   characters), and `isConfirmation` reads it through `shownText`. `innerText` already leaves out
@@ -2427,7 +2496,16 @@ Exists now:
     It also refuses a tenant on another host than the apply URL, any tenant Paul ever marked his
     own, and, until notices are checked, a pinned notice under `auto` or on a sign-in and any
     `create` under `ask_per_tenant`. The facts gain `newAccount`, which fails every policy
-    (`new_account`). No producer sets it yet.
+    (`new_account`). Since NS-322's producer slice the general filler's producer sets it
+    (`accountPartFor`, `packages/pipeline`, `generic-account.ts`): for an apply page on a job site
+    `accountTenantOf` names (Workday), it registers the tenant under its own tagged address
+    (`assignTag` for the tenant) before the page is read, gives the mode its stored status implies,
+    and stops with `account_needs_you` (unopened) on Paul's own account, a tenant at `needs_human`
+    or `locked`, or a sign-up under "ask per site". The queue leaves such jobs out
+    (`queueMayOpen`, `ACCOUNT_WALL_FORMS_READY = false`) until Workday's pages after sign-in are
+    recorded, and Paul's own prepare of one stops with `account_wall_not_ready` before anything is
+    registered or opened. A tenant registered on another Workday host stops with
+    `account_needs_you` (`readAccountTenant` gives `tenantUrl`).
   - Since NS-322 slice 2c (migration 0128) `tenant_account_status.claim_id` records the
     submission claim on `none` → `creating` (the candidate's own claim by a composite foreign key; a
     CHECK keeps it to that move; `beginAccountCreation`'s optional `claimId`), the `account_create`
@@ -2498,6 +2576,22 @@ Exists now:
     rethrown as `OracleStepFailed` with its class only (Playwright quotes typed values). The notice
     is read only while its dialog shows it, the same on two reads, and the terms link only when it
     is `href="#"` with no target and the box stays unticked.
+    Since slice 3c the sections after the sign-in can be filled, with no caller yet
+    (`apply/browser/oracle-plan.ts`, `apply/accounts/oracle-sections.ts`): `planOracleSection`
+    gives each recorded field a value only from the approved package's `laterPageValues`, within
+    each value's `maxUses` across the run. The name boxes and the nameless phone box take Paul's
+    contact details, the e-signature's name box only the package's signature, and an employer
+    Yes/No question only the setting its words ask for (`KeyForQuestion`, a port the worker binds to
+    the pipeline's factual-question rule), and only an exact Yes or No. A value longer than its box
+    is never cut. A required field nothing fills stops the run before Submit
+    (`unmapped_required`, locators only), the draft left on the site. So does anything the site
+    already holds that Paul never approved (`unapproved_on_site`): an optional answer it kept
+    (the reader's `filled`) and tile blocks of items saved from an earlier application
+    (`savedItems`). `fillOracleSections` walks at
+    most 8 sections over `createOracleSite`'s `section`, `fill` and `next`: each value typed or
+    picked by its shown label is read back, the section is read again right before Next (pressed
+    with Enter), and a Next that leaves the same section is unknown. Submit is never pressed there:
+    3d presses it under the gateway's claim.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own
@@ -3331,6 +3425,13 @@ Exists now:
   approval, the submit answering 503 or never answering, and a worker dying mid-submit (the live
   claim, then the stale sweep's `outcome_unknown` handoff); the stub never receives an application
   twice. Like the beta test it fails rather than skips in CI without a browser.
+  Since NS-374's item 8 slice (#794) also `src/greenhouse-current-board.test.ts`: the same loop in
+  the real Chromium against a stub of Greenhouse's current board. The stub has fields with ids
+  only, a react-select dropdown whose list renders after typing, its stand-in input, and a
+  `method="get"` form that the page's own script sends (`ats-pages.ts`, `board: "current"`). The
+  application is sent once and recorded as submitted. When the script doesn't send, nothing goes
+  out and the run ends as a `no_confirmation` handoff. The confirmation page stays hand-written
+  until Paul records a real one.
   Since NS-294 also the board poll: `boardPollWorkflow` (`src/workflows/board-poll.ts`, on
   `pipeline`, a pass a minute like `jobs run`, continuing as new after 100 passes) runs
   `pollBoards` (`src/activities/board-poll.ts`, ports bound by `boardPollPorts` in `wiring.ts`):
@@ -3357,6 +3458,10 @@ Exists now:
   worker's poll or `jobs run`, not both at once.
   Since NS-379 the pass keeps scoring's answer: `scoring` (`done`, `no_profile` or
   `no_preferences`) and `scored` (jobs scored) in its result and on the `board_poll.pass` span.
+  Since NS-374 item 25 an alert or embedding pass that throws is also one `jobs.poll` letter a
+  step a UTC day (`alert_pass_failed`, `embed_pass_failed`, 1 try, key
+  `jobs.poll:<candidate>:<step>_pass_failed:<day>`), still never failing the poll; a letter that
+  can't be stored is logged by class. A held-back embedding request makes none.
   Since NS-356 running both is safe anyway: `pollDue` takes the candidate's board-poll lease first
   (`board_poll_lease`, `packages/db`, `board-poll-lease-write.ts`: `takePollLease` claims or renews
   it for a random holder on the database's clock, `POLL_LEASE_SECONDS` 300; `releasePollLease`), renews
