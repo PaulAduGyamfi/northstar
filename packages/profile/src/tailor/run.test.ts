@@ -241,6 +241,77 @@ describe("tailorForJob", () => {
     ]);
   });
 
+  it('refuses a page whose PDF would print a name its font can\'t show as "?" (NS-424)', async () => {
+    const { deps, saved } = fake();
+    const refusals: number[] = [];
+    deps.refused = async (r) => {
+      refusals.push(r.failures);
+    };
+    deps.readContact = async () => ({
+      firstName: "Łukasz",
+      lastName: "Nowak",
+      email: "lukasz@example.com",
+      phone: null,
+    });
+    const run = await tailorForJob(deps, JOB_ID, []);
+    expect([run.kind === "invalid" ? run.failures : run.kind, saved.length, refusals]).toEqual([
+      [{ item: "pdf", problem: "1 character the PDF's font can't show would print as \"?\"" }],
+      0,
+      [1],
+    ]);
+  });
+
+  it("refuses a page that still takes more pages than its budget (NS-424)", async () => {
+    const { deps, saved } = fake();
+    const actual = await vi.importActual<typeof import("./pdf.js")>("./pdf.js");
+    vi.mocked(renderResumePdf).mockImplementation(async (resume, master) => ({
+      ...(await actual.renderResumePdf(resume, master)),
+      pages: 2,
+    }));
+    try {
+      const run = await tailorForJob(deps, JOB_ID, []);
+      expect([run.kind === "invalid" ? run.failures : run.kind, saved.length]).toEqual([
+        [{ item: "pdf", problem: "it takes 2 pages, over the 1-page budget" }],
+        0,
+      ]);
+    } finally {
+      vi.mocked(renderResumePdf).mockImplementation(actual.renderResumePdf);
+    }
+  });
+
+  it("refuses a page whose PDF a reader can't read back (NS-424)", async () => {
+    const { deps, saved } = fake();
+    const actual = await vi.importActual<typeof import("./pdf.js")>("./pdf.js");
+    // A PDF with nothing on its page: the re-parse check gets none of the resume's words back.
+    const blank = await actual.renderResumePdf(
+      { ...tailorResume(sampleMaster(), sampleJob()), sections: [], skills: [], summary: [] },
+      { ...sampleMaster(), roles: [], contact: null },
+    );
+    vi.mocked(renderResumePdf).mockImplementation(async () => blank);
+    try {
+      const run = await tailorForJob(deps, JOB_ID, []);
+      const problems = run.kind === "invalid" ? run.failures.map((f) => f.problem) : [run.kind];
+      expect([
+        problems.length,
+        problems[0]?.startsWith("a reader gets back only "),
+        saved.length,
+      ]).toEqual([1, true, 0]);
+    } finally {
+      vi.mocked(renderResumePdf).mockImplementation(actual.renderResumePdf);
+    }
+  });
+
+  it("keeps the resume without the thesis when the thesis has a character the font can't show (NS-424)", async () => {
+    const { deps, saved } = fake();
+    deps.readThesis = async () => ({
+      text: "Engineer who made payment retries idempotent in Go \u2192 fast.",
+      atomIds: ["atom-1"],
+    });
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([run.resume.summary, saved.length]).toEqual([[], 1]);
+  });
+
   it("records a refused page with its import and failure count only (NS-403)", async () => {
     const master = sampleMaster();
     const atoms = master.atoms.map((a, i) =>
@@ -366,6 +437,15 @@ describe("tailorForJob with the model's rewording", () => {
     if (run.kind !== "tailored") throw new Error(run.kind);
     const lines = savedLines(saved);
     expect([run.reword, lines.some((l) => l.includes("999"))]).toEqual(["invalid", false]);
+  });
+
+  it("keeps the deterministic resume when the reworded one has a character the font can't show (NS-424)", async () => {
+    const { deps, saved } = fake();
+    deps.reword = reworded((t) => t.replace(" in Go and", " in Go \u2192 and"));
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    const lines = savedLines(saved);
+    expect([run.reword, lines.some((l) => l.includes("\u2192"))]).toEqual(["invalid", false]);
   });
 
   it("keeps the deterministic resume when the model's lines are another selection", async () => {

@@ -16,7 +16,9 @@ const NAME_SIZE = 14;
 // Line height as a multiple of the font size.
 const LEADING = 1.35;
 
-export type RenderedPdf = { bytes: Uint8Array; pages: number };
+// `lost`: characters the font can't show, printed as "?" (NS-424). A resume with any is never
+// saved, so no employer reads "?ukasz" for "Łukasz".
+export type RenderedPdf = { bytes: Uint8Array; pages: number; lost: number };
 
 const HEADER_SET = new Set<string>(HEADERS);
 
@@ -33,6 +35,19 @@ export function encodable(font: PDFFont, text: string): string {
     }
   }
   return out;
+}
+
+// How many characters of `text` the font can't show: each one `encodable` prints as "?".
+export function unencodable(font: PDFFont, text: string): number {
+  let lost = 0;
+  for (const ch of text) {
+    try {
+      font.encodeText(ch);
+    } catch {
+      lost += 1;
+    }
+  }
+  return lost;
 }
 
 // A word wider than a whole line, cut into pieces that each fit, so nothing runs past the margin
@@ -78,6 +93,7 @@ export async function renderResumePdf(
   const width = PAGE.width - 2 * MARGIN;
   let page = doc.addPage([PAGE.width, PAGE.height]);
   let y = PAGE.height - MARGIN;
+  let lost = 0;
 
   const draw = (text: string, font: PDFFont, size: number) => {
     const step = size * LEADING;
@@ -93,6 +109,7 @@ export async function renderResumePdf(
   const hasName = contactLines(master).length > 0;
   for (const [index, line] of renderResumeText(resume, master).trimEnd().split("\n").entries()) {
     if (hasName && index === 0) {
+      lost += unencodable(bold, line);
       for (const part of wrap(encodable(bold, line), bold, NAME_SIZE, width)) {
         draw(part, bold, NAME_SIZE);
       }
@@ -107,11 +124,12 @@ export async function renderResumePdf(
       draw(line, bold, HEADER_SIZE);
       continue;
     }
+    lost += unencodable(regular, line);
     for (const part of wrap(encodable(regular, line), regular, BODY_SIZE, width)) {
       draw(part, regular, BODY_SIZE);
     }
   }
-  return { bytes: await doc.save(), pages: doc.getPageCount() };
+  return { bytes: await doc.save(), pages: doc.getPageCount(), lost };
 }
 
 // How many pages a stored resume PDF has (NS-413), so the app can say it fits on one page. The

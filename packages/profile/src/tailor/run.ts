@@ -8,9 +8,9 @@ import type {
 import { REWORDED_RESUME_KEY } from "@northstar/domain";
 import { type DraftedThesis, thesisProblems } from "../thesis-draft.js";
 import { applySkillToggles, diffResume, type ResumeDiff } from "./diff.js";
-import { type FittedResume, preSendScoreFromPdf, tailorToPages } from "./fit.js";
+import { type FittedResume, preSendScoreFromPdf, RESUME_MAX_PAGES, tailorToPages } from "./fit.js";
 import { checkModelResume, type ModelTailorResult, unbackedWords } from "./model-tailor.js";
-import { renderResumePdf } from "./pdf.js";
+import { type RenderedPdf, renderResumePdf } from "./pdf.js";
 import { contactLines } from "./render.js";
 import type { PreSendScore } from "./score.js";
 import {
@@ -194,6 +194,17 @@ export async function tailorForJob(
     return { kind: "invalid", failures: validation.failures };
   }
   const score = await preSendScoreFromPdf({ master, job, resume, pdf: pdf.bytes });
+  // A page that would reach an employer broken (NS-424): never stored either, so no package, by
+  // Paul or a rule, can send it. He can change its lines in "Change what goes on it" (NS-413).
+  const broken = renderFailures(pdf, score);
+  if (broken.length > 0) {
+    await deps.refused?.({
+      profileSourceId: input.value.profileSourceId,
+      page: resume,
+      failures: broken.length,
+    });
+    return { kind: "invalid", failures: broken };
+  }
   const diff = diffResume(master, resume);
   const reworded = worded.outcome === "used" || worded.outcome === "reused";
   const { version, saved } = await deps.save({
@@ -233,6 +244,32 @@ export async function tailorForJob(
     saved,
     reword: worded.outcome,
   };
+}
+
+// What would reach an employer broken in the rendered PDF (NS-424): a character its font can't
+// show (printed as "?"), more pages than the budget, or text our own reader can't get back. Counts
+// and fixed words only: never a resume line.
+export function renderFailures(pdf: RenderedPdf, score: PreSendScore): TailorFailure[] {
+  const out: TailorFailure[] = [];
+  if (pdf.lost > 0) {
+    out.push({
+      item: "pdf",
+      problem: `${pdf.lost} character${pdf.lost === 1 ? "" : "s"} the PDF's font can't show would print as "?"`,
+    });
+  }
+  if (pdf.pages > RESUME_MAX_PAGES) {
+    out.push({
+      item: "pdf",
+      problem: `it takes ${pdf.pages} pages, over the ${RESUME_MAX_PAGES}-page budget`,
+    });
+  }
+  if (!score.ats.pass) {
+    out.push({
+      item: "pdf",
+      problem: `a reader gets back only ${Math.round(score.ats.recovered * 100)}% of its words${score.ats.missingHeaders.length > 0 ? " or misses a heading" : ""}`,
+    });
+  }
+  return out;
 }
 
 // The SHA-256 of a deterministic page (sorted keys), which a reworded version is stamped with.
@@ -344,6 +381,9 @@ async function acceptReworded(
   const pdf = await renderResumePdf(resume, master);
   // Reworded lines can be longer: one that no longer fits the page keeps the fitted resume.
   if (pdf.pages > fitted.pdf.pages) return keep("too_long");
+  // A reworded line with a character the font can't show (NS-424): the plain page goes out
+  // instead, so the model's wording never turns a good page into a refusal.
+  if (pdf.lost > fitted.pdf.lost) return keep("invalid");
   return { fitted: { resume, pdf }, outcome: "used" };
 }
 
@@ -366,7 +406,13 @@ async function fitWithThesis(
   }
   const { text, atomIds } = thesis;
   const fitted = await tailorToPages(master, job, { summary: [{ text, atomIds }], ...choices });
-  if (fitted.pdf.pages > 1 || !validateTailoredResume(fitted.resume, master, job).ok) {
+  if (
+    fitted.pdf.pages > RESUME_MAX_PAGES ||
+    // A summary with a character the font can't show (NS-424) would refuse every page: the page
+    // goes without it instead.
+    fitted.pdf.lost > 0 ||
+    !validateTailoredResume(fitted.resume, master, job).ok
+  ) {
     return tailorToPages(master, job, choices);
   }
   return fitted;
