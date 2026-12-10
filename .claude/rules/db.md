@@ -911,3 +911,5 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   package rounds, `fileDraft` for answers), so nothing files for a job Paul removed after he did.
   `readApplicationHistories` (NS-208) gives each application's creation time, source, newest fit
   band, posting time and status moves (`application.*` events with a `to`), never names or text.
+  Since NS-414 also each one's newest `submittedVia` and the resume its newest stored package
+  (either table) sends: `edited`, `reworded` or `tailored`, codes only, never the package.

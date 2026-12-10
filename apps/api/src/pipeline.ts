@@ -8,6 +8,8 @@ import {
   APPLICATION_STATUSES,
   FUNNEL_STAGES,
   type PipelineMetrics,
+  RESUME_VARIANTS,
+  type Results,
   type StepStretch,
 } from "@northstar/domain";
 import { z } from "zod";
@@ -29,6 +31,9 @@ export type PipelinePorts = {
   } | null>;
   // The funnel and breakdowns (NS-208), computed from the status histories.
   metrics: () => Promise<PipelineMetrics>;
+  // "Your results" (NS-414): this week's applications, the time saved and the rates by job site
+  // and resume, from the same histories. Absent: the route answers 503.
+  results?: () => Promise<Results>;
   // Whether a turned-down application can be prepared again now (NS-293, canPrepareAgain).
   // Absent: the timeline never offers it.
   canPrepareAgain?: (applicationId: string) => Promise<boolean>;
@@ -74,6 +79,20 @@ const Metrics = z.object({
     band: z.array(Group),
     timeToApply: z.array(Group),
   }),
+});
+
+// "Your results" (NS-414): counts, a fixed estimate, rates and codes only.
+const ResultGroup = z.object({ key: z.string(), replies: Rate, interviews: Rate });
+const ResultsBody = z.object({
+  week: z.object({
+    since: z.string(),
+    sent: z.number(),
+    byNorthstar: z.number(),
+    auto: z.number(),
+  }),
+  saved: z.object({ applications: z.number(), minutes: z.number(), perApplication: z.number() }),
+  bySource: z.array(ResultGroup),
+  byVariant: z.array(ResultGroup.extend({ key: z.enum(RESUME_VARIANTS) })),
 });
 
 const Application = z.object({
@@ -271,6 +290,22 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
     },
   });
 
+  const resultsRoute = endpoint({
+    method: "GET",
+    path: "/pipeline/results",
+    auth: "session",
+    input: z.object({}),
+    output: ResultsBody,
+    handler: async () => {
+      if (!ports.results) return { ok: false, status: 503, error: "unavailable" };
+      try {
+        return { ok: true, body: await ports.results() };
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+    },
+  });
+
   // "Prepare it again" (NS-293): a turned-down application goes back to be prepared, as a new
   // package for Paul's approval. Nothing is sent from here.
   const requeue = endpoint({
@@ -337,5 +372,5 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
     },
   });
 
-  return [list, timeline, metrics, requeue, remove, keep];
+  return [list, timeline, metrics, resultsRoute, requeue, remove, keep];
 }

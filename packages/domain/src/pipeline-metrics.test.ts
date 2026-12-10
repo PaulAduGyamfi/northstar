@@ -3,8 +3,10 @@ import type { ApplicationStatus } from "./application-status.js";
 import {
   type ApplicationHistory,
   MIN_SAMPLE,
+  MINUTES_PER_APPLICATION,
   pipelineMetrics,
   rate,
+  results,
   timeToApplyBucket,
 } from "./pipeline-metrics.js";
 
@@ -141,5 +143,96 @@ describe("timeToApplyBucket", () => {
       timeToApplyBucket(day(0), day(3.1)),
       timeToApplyBucket(null, day(1)),
     ]).toEqual(["under_1d", "1_3d", "over_3d", "unknown"]);
+  });
+});
+
+// "Your results" (NS-414). T0 is a Sunday, so day(1) is a Monday: the week runs from day(8).
+describe("results", () => {
+  const now = day(10);
+
+  it("counts this week's applications, those Northstar sent and those a rule sent", () => {
+    const r = results(
+      [
+        history([["submitted", 9]], { submittedVia: "auto" }),
+        history([["submitted", 8]], { submittedVia: "approved" }),
+        history([["submitted", 9]], { submittedVia: "handoff" }),
+        // Sent before Monday: not this week.
+        history([["submitted", 7]], { submittedVia: "auto" }),
+        // Never sent.
+        history([["queued", 9]]),
+      ],
+      now,
+    );
+    expect(r.week).toEqual({ since: "2026-11-09", sent: 3, byNorthstar: 2, auto: 1 });
+  });
+
+  it("estimates time saved only for applications Northstar sent, at the fixed figure", () => {
+    const r = results(
+      [
+        history([["submitted", 2]], { submittedVia: "auto" }),
+        history([["submitted", 9]], { submittedVia: "approved" }),
+        history([["submitted", 9]], { submittedVia: "by_hand" }),
+        history([["submitted", 9]]),
+      ],
+      now,
+    );
+    expect(r.saved).toEqual({
+      applications: 2,
+      minutes: 2 * MINUTES_PER_APPLICATION,
+      perApplication: MINUTES_PER_APPLICATION,
+    });
+  });
+
+  it("gives reply and interview rates by job site, with too few yet below the sample size", () => {
+    const sent = [
+      ...Array.from({ length: 10 }, () => repliedIn(1, 3, "in_process")),
+      ...Array.from({ length: 10 }, () => applied(1)),
+      repliedIn(1, 2, "rejected"),
+    ].map((h) => ({ ...h, source: "lever" }));
+    const r = results([...sent, history([["submitted", 1]], { source: null })], now);
+    const lever = r.bySource.find((g) => g.key === "lever");
+    expect(lever?.replies).toMatchObject({ k: 11, n: 21, enough: true });
+    expect(lever?.interviews).toMatchObject({ k: 10, n: 21, enough: true });
+    expect(r.bySource.find((g) => g.key === "other")?.replies).toMatchObject({
+      k: 0,
+      n: 1,
+      enough: false,
+      rate: null,
+    });
+  });
+
+  it("gives rates by resume in a fixed order and leaves out applications with no package", () => {
+    const r = results(
+      [
+        repliedIn(1, 3, "offer"),
+        { ...applied(1), variant: "edited" as const },
+        { ...repliedIn(1, 2), variant: "reworded" as const },
+        { ...applied(1), variant: "tailored" as const },
+      ],
+      now,
+    );
+    expect(r.byVariant.map((g) => [g.key, g.replies.k, g.replies.n, g.interviews.k])).toEqual([
+      ["tailored", 0, 1, 0],
+      ["reworded", 1, 1, 0],
+      ["edited", 0, 1, 0],
+    ]);
+  });
+
+  it("counts an offer as an interview, and a reply before the application went out not at all", () => {
+    const r = results(
+      [
+        history([
+          ["submitted", 1],
+          ["offer", 4],
+        ]),
+        history([
+          ["in_process", 0],
+          ["submitted", 1],
+        ]),
+      ],
+      now,
+    );
+    expect(r.bySource[0]?.interviews).toMatchObject({ k: 1, n: 2 });
+    expect(r.bySource[0]?.replies).toMatchObject({ k: 1, n: 2 });
   });
 });
