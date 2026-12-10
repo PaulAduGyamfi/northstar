@@ -622,7 +622,7 @@ Exists now:
   pipeline binds it whenever the worker has a Claude key and no application auto-approve rule is
   saved (a rule could send a reworded resume Paul never saw; with one, the deterministic resume
   goes out and no stored rewording is reused): on by default, paused by `agent:resume-tailor`
-  (offered on Status from the start), at most
+  (offered on Status from the start; paused, no stored rewording is reused either), at most
   `MAX_TAILOR_REWORDS_PER_DAY` (20) calls a UTC day (`countRouteCallsToday`; `capped` makes no
   call). A reworded version is stored with `rewordedFrom`, the SHA-256 of the deterministic page
   it came from, and a rerun whose page is the same checks the stored rewording again and reuses it

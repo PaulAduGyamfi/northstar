@@ -152,6 +152,8 @@ export async function tailorForJob(
     validation,
     score,
     droppedSkills: [...drop],
+    // The rewording's outcome as a code, for the save's span (never stored).
+    reword: worded.outcome,
     // The flag only when the model's lines went in, so the feed line says so (NS-187).
     summary: {
       ...summarize(resume, validation, score, drop.length),

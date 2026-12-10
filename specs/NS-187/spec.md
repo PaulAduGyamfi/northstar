@@ -95,7 +95,10 @@ auto-approve rule is saved.
    and makes none at `MAX_TAILOR_REWORDS_PER_DAY` (20), answering `capped`. Runs at the same time
    can go a few over, as with answer drafts.
 3. **The switch on Status.** `agent:resume-tailor` is one of the switches Status always offers, so
-   Paul can pause it before it ever runs.
+   Paul can pause it before it ever runs. Paused, the tailor step binds neither the model nor a
+   stored rewording, so Claude's wording stops going out, not only new calls (as with no key).
+   Each save's span carries the outcome as `northstar.tailor.reword` (a code), so a capped day or
+   a run of failed checks shows in traces.
 4. **The feed line.** A reworded save carries `reworded: true` in `resume.tailored`, and its line
    ends ", reworded by Claude and checked".
 5. **On, only without an application rule.** `pipelinePorts` binds the port whenever the worker

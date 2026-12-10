@@ -590,8 +590,14 @@ export function pipelinePorts(
       // Never while an application auto-approve rule is saved (NS-187 slice 2): a rule could send
       // a reworded resume Paul never saw, so every reworded one is one he approves himself. The
       // deterministic resume (his own lines) goes out then; a stored rewording isn't reused either.
+      // Paused on Status, the stored rewording isn't reused either: the switch stops Claude's
+      // wording going out, not only new calls (as with no Claude key).
       const rewording =
-        reword !== null && !(await rulesOf(candidateId)).some(isPackageRule) ? reword : null;
+        reword !== null &&
+        !(await rulesOf(candidateId)).some(isPackageRule) &&
+        (await isSubsystemOn(db, candidateId, REWORD_SWITCH))
+          ? reword
+          : null;
       const run = await tailorForJob(
         {
           readInput: (id) => readTailorInput(db, candidateId, id),
@@ -732,6 +738,7 @@ async function spanned<T>(name: string, body: (span: Span) => Promise<T>): Promi
 // deterministic resume unless every check holds.
 export const MAX_TAILOR_REWORDS_PER_DAY = 20;
 const RESUME_TAILOR_ROUTE = "resume-tailor";
+const REWORD_SWITCH = "agent:resume-tailor";
 
 export function tailorRewordPort(
   db: Db,
