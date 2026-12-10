@@ -196,6 +196,8 @@ import {
   jobExtractRoute,
   loadAlertConfig,
   readCompanySite,
+  assistFor,
+  jobMatchAssistOn,
   scorePending,
 } from "@northstar/sources";
 import { accountsEndpoints } from "./accounts.js";
@@ -348,6 +350,16 @@ try {
       keys: (preferenceId, profileSourceId) =>
         readScoreKeys(db, { candidateId: owner, preferenceId, profileSourceId }),
       save: (input) => saveFitScore(db, { ...input, candidateId: owner, now: new Date() }),
+      // The job-match model's help (NS-191), as in the worker and `jobs`: Paul's setting read
+      // each pass, only with a Claude key, through this API's gateway (its switch, breaker and cap).
+      assist: assistFor(
+        jobMatchAssistOn(
+          await readFeatureSettings(db, owner),
+          featureEnvText(process.env).job_match_assist,
+        ),
+        isRealKey(process.env.ANTHROPIC_API_KEY),
+        lazyGateway,
+      ),
     });
   };
   const capture = captureEndpoint({

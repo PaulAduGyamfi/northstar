@@ -21,6 +21,8 @@ export const FEATURE_KEYS = [
   "duplicate_threshold",
   // NS-382: finding new companies' job lists through a public web index, once a day.
   "discovery_seed",
+  // NS-191: the AI's help matching Paul's resume to what a job asks for.
+  "job_match_assist",
 ] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
@@ -140,6 +142,16 @@ export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
     costs: "It costs nothing. It does not use paid AI.",
     never:
       "It never applies for a job. You can remove any company it adds under Companies to watch.",
+  },
+  job_match_assist: {
+    title: "Match your resume to jobs with AI help",
+    does: "Northstar checks each new job against your resume. When it can't find proof for something the job asks for, AI looks for a line that shows it.",
+    costs:
+      "It uses paid AI for new jobs with something left to match. Your daily AI spending limit applies if you set one.",
+    never:
+      "A line counts only when its words are really in your resume. A score it helped with never lets a rule send for you.",
+    needs:
+      "It also needs access to Claude, the AI helper. This page can't set that up. Ask for help with it.",
   },
   duplicate_threshold: {
     title: "How alike two jobs must be",

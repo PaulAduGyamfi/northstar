@@ -18,6 +18,8 @@ export const FEATURE_KEYS = [
   "board_poll",
   // Since NS-382: finding new companies' job lists through Common Crawl's index, once a day.
   "discovery_seed",
+  // Since NS-191: the job-match model's help with requirements the scoring rules left unmatched.
+  "job_match_assist",
 ] as const;
 
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
@@ -78,6 +80,13 @@ export const FEATURE_SPECS: Readonly<Record<FeatureKey, FeatureSpec>> = {
     default: true,
   },
   job_embeddings: { key: "job_embeddings", env: "JOB_EMBEDDINGS", kind: "switch", default: true },
+  // NS-191: on like every switch (NS-398); a score it helped never counts toward a send rule.
+  job_match_assist: {
+    key: "job_match_assist",
+    env: "JOB_MATCH_ASSIST",
+    kind: "switch",
+    default: true,
+  },
   // No default: the threshold must be measured (NS-129 slice 4); while unset embeddings can't run.
   duplicate_threshold: {
     key: "duplicate_threshold",
@@ -110,6 +119,8 @@ export const LIVE_FEATURES: readonly FeatureKey[] = [
   "duplicate_threshold",
   // Since NS-382: the worker's daily discovery loop reads it on every pass (discovery-seed.ts).
   "discovery_seed",
+  // Since NS-191: every scoring pass reads it (the worker's board poll, `jobs`, the API).
+  "job_match_assist",
 ];
 
 export const isFeatureKey = (k: unknown): k is FeatureKey =>

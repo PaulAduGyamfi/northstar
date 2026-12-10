@@ -75,6 +75,9 @@ export {
   roleFamily,
 } from "./fit/directions.js";
 // The Fit Score's requirement matcher (NS-116), for the interview brief (NS-283 slice 3a).
+// The job-match model's help in every scoring pass (NS-191): Paul's setting, a key check and the
+// assist scorePending takes. On by default (NS-398); a score it helped never feeds a send rule.
+export { assistFor, hasClaudeKey, jobMatchAssist, jobMatchAssistOn } from "./fit/assist.js";
 export { matchRequirements } from "./fit/match.js";
 // Model-assisted requirement matching (NS-138): the job-match route, its provenance check and the
 // assist step scorePending can take. Off by default.
