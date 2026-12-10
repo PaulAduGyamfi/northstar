@@ -231,6 +231,15 @@ Cut in two PRs:
     since this slice `GET /approvals`' `site` carries it and the card says it without a click,
     with what else the run fills (preferred name, phone code, what he saved on the site).
 
+- **First real run (2026-12-10):** a re-read of the path against `recorded-oracle.md` found three
+  things a live site may do that the stub didn't: a ZIP list that answers only a whole code (the
+  shorter text shows no row, so the whole value is typed once more), a list that typing doesn't
+  open (opened once with its `<id>-toggle-button`), and the cookie banner over section 3's lower
+  questions (the toggle and Yes/No labels are pressed in the page). The rest, which needs a
+  recording or Paul, is the runbook's "Oracle: what to watch on your first real run": the code
+  email's sender, no file upload on Oracle (the site's kept resume goes, not the tailored one),
+  Education's add form, answers the site kept, the state's short code and the phone's code.
+
 Done when (4b): an Oracle job Paul prepares himself files a package that waits in To approve
 with the signature shown and a line saying it can't be sent yet; no policy can approve it, the
 daily queue leaves Oracle jobs out, and the hold stays until 4c. Done when (4c): an Oracle job is

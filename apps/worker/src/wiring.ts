@@ -1593,8 +1593,13 @@ export function postingCheckPorts(db: Db, deps: FetchDeps = fetchDeps): PostingC
         new Date(),
       ),
     beat: () => Context.current().heartbeat(),
-    recordLetter: ({ candidateId, key }) =>
-      recordDeadLetter(db, postingCheckLetter(candidateId, key)),
+    recordLetter: ({ candidateId, key, withdraw }) =>
+      recordDeadLetter(db, postingCheckLetter(candidateId, key, withdraw)),
+    // A withdraw letter that couldn't be stored: its class only (a database error quotes values).
+    onLetterError: (errorClass) =>
+      console.error(
+        JSON.stringify({ level: "warn", msg: "posting check letter not recorded", errorClass }),
+      ),
   };
 }
 
