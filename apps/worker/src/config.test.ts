@@ -122,7 +122,7 @@ describe("loadWorkerConfig", () => {
     expect([c.pools.pipeline, c.applyLimits.dailyCap]).toEqual([2, 10]);
   });
 
-  it("keeps the job pipeline off by default, and on takes a daily cap of 5 unless set (NS-280)", () => {
+  it("keeps the job pipeline off by default, and on takes a daily cap of 25 unless set (NS-280)", () => {
     expect([
       loadWorkerConfig({}).jobPipeline,
       loadWorkerConfig({ WORKER_JOB_PIPELINE: "on" }).jobPipeline,
@@ -130,7 +130,7 @@ describe("loadWorkerConfig", () => {
       loadWorkerConfig({ WORKER_JOB_PIPELINE: "off", WORKER_QUEUE_DAILY_CAP: "99" }).jobPipeline,
     ]).toEqual([
       { on: false },
-      { on: true, dailyCap: 5 },
+      { on: true, dailyCap: 25 },
       { on: true, dailyCap: 25 },
       { on: false },
     ]);

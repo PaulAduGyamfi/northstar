@@ -32,14 +32,15 @@ export const FEATURE_SPECS: Readonly<Record<FeatureKey, FeatureSpec>> = {
   job_pipeline: { key: "job_pipeline", env: "WORKER_JOB_PIPELINE", kind: "switch", default: false },
   // NS-351: the worker's board poll (NS-294), read on every pass like the job pipeline.
   board_poll: { key: "board_poll", env: "WORKER_BOARD_POLL", kind: "switch", default: false },
-  // APPLY-007: never more than 25 a day; 5 while Paul watches it (the worker's own default).
+  // APPLY-007: never more than 25 a day, which is also the default (Paul, 2026-12-10, #794):
+  // every application still waits for his OK or a rule he set.
   queue_daily_cap: {
     key: "queue_daily_cap",
     env: "WORKER_QUEUE_DAILY_CAP",
     kind: "count",
     min: 1,
     max: 25,
-    default: 5,
+    default: 25,
   },
   apply_browser: {
     key: "apply_browser",
