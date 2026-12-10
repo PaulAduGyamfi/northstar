@@ -258,7 +258,7 @@ describe("profile cli", () => {
     const { d, printed } = deps([], { kind: "unchanged" });
     expect(await main(d)).toBe(1);
     expect(printed).toEqual([
-      'usage: profile import-resume <path> [--reimport] | profile show | profile interview [--atom <id>] | profile stories | profile facts set <file> | profile facts check | profile thesis draft | profile thesis set "<text>" --atoms <id,id> | profile thesis show | profile import-linkedin <folder>',
+      'usage: profile import-resume <path> [--reimport] | profile show | profile interview [--atom <id>] | profile stories | profile facts set <file> | profile facts check | profile thesis draft | profile thesis set "<text>" --atoms <id,id> | profile thesis show | profile thesis linkedin | profile import-linkedin <folder>',
     ]);
   });
 
@@ -591,6 +591,44 @@ describe("profile thesis cli", () => {
 
   it("thesis show with none yet says how to draft one", async () => {
     const { d, printed } = deps(["thesis", "show"], new Error("unused"));
+    expect(await main(d)).toBe(0);
+    expect(printed).toEqual(["No thesis yet. Run: profile thesis draft"]);
+  });
+
+  it("thesis linkedin prints the approved thesis word for word while the resume backs it", async () => {
+    const { d, printed } = deps(["thesis", "linkedin"], new Error("unused"));
+    d.readThesisProfile = async () => thesisProfile;
+    d.readThesis = async () => ({
+      version: 2,
+      text: goodThesis,
+      atomIds: ["atom-1"],
+      approvedAt: new Date("2026-11-01T00:00:00Z"),
+    });
+    expect(await main(d)).toBe(0);
+    expect(printed).toEqual([
+      "Your LinkedIn headline (paste it into LinkedIn yourself; Northstar never changes it):",
+      goodThesis,
+    ]);
+  });
+
+  it("thesis linkedin prints no headline once a cited line has left the resume", async () => {
+    const { d, printed } = deps(["thesis", "linkedin"], new Error("unused"));
+    d.readThesisProfile = async () => thesisProfile;
+    d.readThesis = async () => ({
+      version: 2,
+      text: goodThesis,
+      atomIds: ["atom-9"],
+      approvedAt: new Date("2026-11-01T00:00:00Z"),
+    });
+    expect(await main(d)).toBe(1);
+    expect(printed).toEqual([
+      "No headline: your resume no longer backs your thesis. Save a new one with: profile thesis set",
+    ]);
+    expect(printed.join("\n")).not.toContain(goodThesis);
+  });
+
+  it("thesis linkedin with none yet says how to draft one", async () => {
+    const { d, printed } = deps(["thesis", "linkedin"], new Error("unused"));
     expect(await main(d)).toBe(0);
     expect(printed).toEqual(["No thesis yet. Run: profile thesis draft"]);
   });

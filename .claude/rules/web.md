@@ -387,6 +387,9 @@ are CSS variables in `apps/web/app/globals.css`.
   Since slice 2c "Your one-line summary" (`/settings/thesis`, `src/thesis-settings.ts`) shows the
   resume's lines as ticks (their ids only as form values, never on screen) and words each problem
   kind the API names (`thesisSaveWords`), never the word that failed.
+  Since NS-231 it also shows "Your LinkedIn headline" (`HeadlineCard`): the API's `headline`, word
+  for word, with a Copy button only when `ready`, saying Northstar never changes LinkedIn; a
+  `stale` one says why and offers no Copy.
   Since slice 3 "How you write" (`/settings/voice`, `src/voice-settings.ts`) holds Paul's pasted
   writing in the form only while it is sent (never storage), clears it after a measure, shows the
   guide as sentences from the numbers (`guideLines`) and the phrases as ticks, and names a refused
