@@ -2,7 +2,11 @@ import { type ApplicationPackage, err, ok, type Result } from "@northstar/domain
 import type { AtsAdapter } from "./adapters/adapter.js";
 import type { Fill, FormField } from "./driver.js";
 
-export type FilePlan = { field: string; kind: "resume" | "coverLetter" };
+// `extra` is a file Paul added for another upload field (#794 item 11), by its place in the
+// package's `extraFiles`.
+export type FilePlan =
+  | { field: string; kind: "resume" | "coverLetter" }
+  | { field: string; kind: "extra"; index: number };
 export type FieldPlan = { fills: Fill[]; files: FilePlan[] };
 export type MapError = { kind: "unmapped_required" | "form_changed"; fields: string[] };
 
@@ -40,6 +44,16 @@ export function mapPackage(
     if (adapter.coverLetterField === null) changed.push("coverLetter");
     else files.push({ field: adapter.coverLetterField, kind: "coverLetter" });
   }
+  (pkg.extraFiles ?? []).forEach((extra, index) => {
+    // Never a field the adapter or the field map fills: an extra file only adds an upload.
+    const taken =
+      extra.field in standard ||
+      extra.field === adapter.resumeField ||
+      extra.field === adapter.coverLetterField ||
+      Object.hasOwn(pkg.fields, extra.field);
+    if (taken) changed.push(extra.field);
+    else files.push({ field: extra.field, kind: "extra", index });
+  });
   for (const file of files) {
     if (byName.get(file.field)?.type !== "file") changed.push(file.field);
   }
