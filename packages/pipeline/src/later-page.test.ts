@@ -139,7 +139,9 @@ describe("mapLaterPage", () => {
   });
 });
 
-describe("mapStoredLaterPage (the worker's binding)", () => {
+// The first PGlite reads in a file warm the database up, which took over 6 s on a busy CI runner
+// (as run-read.test.ts found): these tests get 30 s, like those.
+describe("mapStoredLaterPage (the worker's binding)", { timeout: 30_000 }, () => {
   let db: Db;
   let close: () => Promise<void>;
   beforeEach(async () => {
