@@ -123,6 +123,7 @@ describe.runIf(RUNS)("fillOracleSections on a walk built like the recording", ()
       expect(await fillOracleSections(site, APPROVED, keyFor)).toEqual({
         kind: "ready_to_submit",
         sections: 4,
+        actions: [{ kind: "type", locator: "fullName", value: "Ada Example" }],
       });
       expect([
         await read("__pages"),
@@ -177,6 +178,46 @@ describe.runIf(RUNS)("fillOracleSections on a walk built like the recording", ()
       expect([await fillOracleSections(site, APPROVED, keyFor), await read("__pages")]).toEqual([
         { kind: "unapproved_on_site", prefilled: ["middleNames"], savedItems: 0 },
         [],
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "presses Submit once on the last section, and nothing when a value changed since the fill",
+    async () => {
+      const site = await open(walk([signatureSection()]));
+      const ready = await fillOracleSections(site, APPROVED, keyFor);
+      if (ready.kind !== "ready_to_submit") throw new Error("not ready");
+      expect([await site.submit(ready.actions), await read("__submitted")]).toEqual([
+        { ok: true, value: "stayed" },
+        true,
+      ]);
+      const again = await open(walk([signatureSection()]));
+      const readyAgain = await fillOracleSections(again, APPROVED, keyFor);
+      if (readyAgain.kind !== "ready_to_submit") throw new Error("not ready");
+      await tab.fill('input[name="fullName"]', "Someone Else");
+      expect([await again.submit(readyAgain.actions), await read("__submitted")]).toEqual([
+        { ok: false, unknown: true },
+        null,
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "reads a challenge shown after Submit as a press that left the page, never as nothing pressed",
+    async () => {
+      const captcha = `document.addEventListener("click", (e) => {
+        if (e.target.closest(".apply-flow-pagination__submit-button"))
+          document.body.innerHTML = '<div class="h-captcha"></div>';
+      });`;
+      const site = await open(walk([signatureSection()], captcha));
+      const ready = await fillOracleSections(site, APPROVED, keyFor);
+      if (ready.kind !== "ready_to_submit") throw new Error("not ready");
+      expect([await site.submit(ready.actions), await read("__submitted")]).toEqual([
+        { ok: true, value: "left" },
+        true,
       ]);
     },
     TIMEOUT_MS,

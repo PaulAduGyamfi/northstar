@@ -1,5 +1,6 @@
 import { isIP } from "node:net";
 import { describe, expect, it } from "vitest";
+import type { OracleLocator, OraclePage } from "../accounts/oracle-site.js";
 import type { WorkdayLocator, WorkdayPage } from "../accounts/workday-site.js";
 import { DriverError, type DriverRoute } from "./driver.js";
 import {
@@ -633,6 +634,91 @@ describe("the account view (NS-322 slice 3d-2b)", () => {
     await driver.close();
     await site?.openSignUp().catch(() => null);
     expect(account.actions).toEqual([]);
+  });
+});
+
+describe("the Oracle view of the same session (NS-391 slice 3d)", () => {
+  const ORACLE_HOST = "acme.fa.us2.oraclecloud.com";
+  const ORACLE_APPLY = `https://${ORACLE_HOST}/hcmUI/CandidateExperience/en/sites/CX_1/job/1001`;
+  function oracleStand(at: () => string) {
+    const actions: string[] = [];
+    const did =
+      <T>(action: string, value: T) =>
+      async (): Promise<T> => {
+        actions.push(action);
+        return value;
+      };
+    const locator = (selector: string): OracleLocator => ({
+      count: did(`count ${selector}`, 0),
+      nth: () => locator(selector),
+      fill: did(`fill ${selector}`, undefined),
+      inputValue: did(`inputValue ${selector}`, ""),
+      click: did(`click ${selector}`, undefined),
+      press: did(`press ${selector}`, undefined),
+      isChecked: did(`isChecked ${selector}`, false),
+      isVisible: did(`isVisible ${selector}`, false),
+      getAttribute: did(`getAttribute ${selector}`, null),
+      innerText: did(`innerText ${selector}`, ""),
+      evaluate: async <R>() => {
+        actions.push(`evaluate ${selector}`);
+        return null as R;
+      },
+    });
+    const stand: OraclePage = {
+      url: at,
+      locator,
+      waitForTimeout: async () => void actions.push("wait"),
+    };
+    return { stand, actions };
+  }
+  const oracleDriver = (withPage = true) => {
+    const p = fakePage({ pages: { [ORACLE_APPLY]: () => doc([[]]) } });
+    const oracle = oracleStand(() => p.url());
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: ORACLE_HOST,
+      checks: checks(),
+      ...(withPage ? { oraclePage: oracle.stand } : {}),
+    });
+    return { driver, page: p, oracle };
+  };
+  const gotos = (p: ReturnType<typeof fakePage>) => p.actions.filter((a) => a.action === "goto");
+
+  it("answers the Oracle site for the apply URL's own tenant, after loading that URL once", async () => {
+    const { driver, page: p } = oracleDriver();
+    const site = await driver.oracleSite?.({ applyUrl: ORACLE_APPLY, tenantKey: "oracle:acme" });
+    expect([typeof site?.section, gotos(p).map((a) => a.value)]).toEqual([
+      "function",
+      [ORACLE_APPLY],
+    ]);
+  });
+
+  it("refuses another tenant's site or a site that isn't Oracle's, loading nothing", async () => {
+    for (const input of [
+      { applyUrl: ORACLE_APPLY, tenantKey: "oracle:globex" },
+      { applyUrl: APPLY, tenantKey: "oracle:acme" },
+    ]) {
+      const { driver, page: p } = oracleDriver();
+      await expect(driver.oracleSite?.(input)).rejects.toThrow(DriverError);
+      expect(gotos(p)).toEqual([]);
+    }
+  });
+
+  it("has no Oracle view without the Oracle page, and loads nothing", async () => {
+    const { driver, page: p } = oracleDriver(false);
+    await expect(
+      driver.oracleSite?.({ applyUrl: ORACLE_APPLY, tenantKey: "oracle:acme" }),
+    ).rejects.toThrow("the driver has no Oracle view");
+    expect(gotos(p)).toEqual([]);
+  });
+
+  it("starts no action on the Oracle page once the driver is closed", async () => {
+    const { driver, oracle } = oracleDriver();
+    const site = await driver.oracleSite?.({ applyUrl: ORACLE_APPLY, tenantKey: "oracle:acme" });
+    await driver.close();
+    await site?.section().catch(() => null);
+    expect(oracle.actions).toEqual([]);
   });
 });
 

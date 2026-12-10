@@ -213,6 +213,35 @@ describe("the deferred driver's screenshot (NS-358)", () => {
   });
 });
 
+describe("deferredGenericDriver's Oracle view (NS-391 slice 3d)", () => {
+  const INPUT = {
+    applyUrl:
+      "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1001",
+    tenantKey: "oracle:acme",
+  };
+
+  it("starts the browser for the Oracle view and passes the request through", async () => {
+    const f = fakeGenericLauncher();
+    const asked: unknown[] = [];
+    const site = { section: async () => ({ ok: false as const, unknown: true as const }) };
+    const launch = async () => ({
+      ...(await f.launch()),
+      oracleSite: async (input: typeof INPUT) => {
+        asked.push(input);
+        return site as never;
+      },
+    });
+    const d = deferredGenericDriver(launch);
+    expect([await d.oracleSite?.(INPUT), asked, f.log]).toEqual([site, [INPUT], ["launch"]]);
+  });
+
+  it("refuses when the browser has no Oracle view", async () => {
+    const f = fakeGenericLauncher();
+    const d = deferredGenericDriver(f.launch);
+    await expect(d.oracleSite?.(INPUT)).rejects.toThrow("the driver has no Oracle view");
+  });
+});
+
 describe("deferredGenericDriver's account view (NS-322 slice 3d-2b)", () => {
   const INPUT = {
     applyUrl: "https://acme.wd5.myworkdayjobs.com/External/job/Remote/Engineer_R1",

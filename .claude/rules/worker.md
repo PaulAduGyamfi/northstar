@@ -136,6 +136,9 @@ Since NS-194 its optional `pick` puts an email with several codes or links to th
 `agent:verification-extract`, the breaker and the spend cap, bound only with a Claude key). The
 model answers an index only; the catcher keeps the secret and checks a picked link, and any
 failure is the same handoff. Never pass the model's answer anywhere but the catcher.
+Since NS-391 slice 3d-2 an Oracle package's code sign-in uses the same port (`oracleStepsPorts`,
+through `dbOracleSteps`), bound under the same condition; the gateway caps its wait to the run's
+time. Never bind its `keyForQuestion` to anything but the pipeline's own factual rule.
 Since NS-294 the board poll (`src/workflows/board-poll.ts`, `src/activities/board-poll.ts`) runs
 only while the board poll is on (since NS-351 Paul's stored `board_poll`, read each pass by
 `boardPollOn`, else `WORKER_BOARD_POLL`; default on since NS-398; its pass does nothing while off; a failed
