@@ -1042,7 +1042,11 @@ export function boardPollPorts(
     onAlertError: (errorClass) =>
       console.error(JSON.stringify({ level: "warn", msg: "alert pass failed", errorClass })),
     beat: () => Context.current().heartbeat(),
-    recordLetter: ({ candidateId, key }) => recordDeadLetter(db, boardPollLetter(candidateId, key)),
+    recordLetter: ({ candidateId, key, step }) =>
+      recordDeadLetter(db, boardPollLetter(candidateId, key, step)),
+    // A failed alert or embedding pass whose letter couldn't be stored (NS-374 item 25).
+    onLetterError: (errorClass) =>
+      console.error(JSON.stringify({ level: "warn", msg: "step letter not recorded", errorClass })),
   };
 }
 

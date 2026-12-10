@@ -130,7 +130,9 @@ another process (`jobs run`) holds the database board-poll lease (`pollDue`'s `b
 for its own ticket. A pass failing its 3 attempts is a `jobs.poll` letter. Since NS-355 a pass
 with a real OpenAI key (`config.embedding`) runs job embeddings last (`embedForPass`): Paul's
 setting read each pass, nothing sent unless it is on with a threshold, one client per candidate
-behind the switch, breaker and spend cap, and a throw logged by class, never a failed poll. Since
+behind the switch, breaker and spend cap, and a throw logged by class, never a failed poll.
+Since NS-374 item 25 an alert or embedding pass that throws is also one `jobs.poll` letter a step a
+UTC day (`stepLetter`, best effort): never only a log line, and never a failed poll. Since
 NS-379 the pass keeps scoring's answer (`scoring`, `scored`; codes and a count only): never throw
 it away, since a pass with no resume or preferences scores nothing. `ensureLoops`
 (`src/client.ts`) starts every long-running workflow by its setting; a new one goes there.

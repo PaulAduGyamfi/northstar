@@ -3370,6 +3370,10 @@ Exists now:
   worker's poll or `jobs run`, not both at once.
   Since NS-379 the pass keeps scoring's answer: `scoring` (`done`, `no_profile` or
   `no_preferences`) and `scored` (jobs scored) in its result and on the `board_poll.pass` span.
+  Since NS-374 item 25 an alert or embedding pass that throws is also one `jobs.poll` letter a
+  step a UTC day (`alert_pass_failed`, `embed_pass_failed`, 1 try, key
+  `jobs.poll:<candidate>:<step>_pass_failed:<day>`), still never failing the poll; a letter that
+  can't be stored is logged by class. A held-back embedding request makes none.
   Since NS-356 running both is safe anyway: `pollDue` takes the candidate's board-poll lease first
   (`board_poll_lease`, `packages/db`, `board-poll-lease-write.ts`: `takePollLease` claims or renews
   it for a random holder on the database's clock, `POLL_LEASE_SECONDS` 300; `releasePollLease`), renews

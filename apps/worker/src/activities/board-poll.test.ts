@@ -327,3 +327,92 @@ describe("job embeddings after scoring (NS-355)", () => {
     expect(pass).not.toHaveProperty("embed");
   });
 });
+
+// NS-374 item 25: a step after scoring that throws is a letter too, never only a log line.
+describe("step letters for the alert and embedding passes (NS-374 item 25)", () => {
+  const NOW = new Date("2026-12-10T05:00:00.000Z");
+  const TODAY = "2026-12-10";
+
+  function withLetters(options: { failAlerts?: boolean }) {
+    const { ports } = fakes(options);
+    const letters: unknown[] = [];
+    const letterErrors: string[] = [];
+    ports.now = () => NOW;
+    ports.recordLetter = async (letter) => {
+      letters.push(letter);
+      return ok({ status: "recorded", deadLetterId: "00000000-0000-4000-8000-0000000000d1" });
+    };
+    ports.onLetterError = (errorClass) => letterErrors.push(errorClass);
+    return { ports, letters, letterErrors };
+  }
+
+  it("records one alert letter keyed by the UTC day when the alert pass throws", async () => {
+    const { ports, letters } = withLetters({ failAlerts: true });
+    const pass = await createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE });
+    expect([pass.on && "alerted" in pass ? pass.alerted : null, letters]).toEqual([
+      false,
+      [
+        {
+          candidateId: CANDIDATE,
+          key: `jobs.poll:${CANDIDATE}:alert_pass_failed:${TODAY}`,
+          step: "alert",
+        },
+      ],
+    ]);
+  });
+
+  it("records one embedding letter when the embedding pass throws", async () => {
+    const { ports, letters } = withLetters({});
+    ports.embed = async () => {
+      throw new TypeError("connect refused api.example.com");
+    };
+    const pass = await createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE });
+    expect([pass.on && "embed" in pass ? pass.embed : null, letters]).toEqual([
+      { kind: "failed" },
+      [
+        {
+          candidateId: CANDIDATE,
+          key: `jobs.poll:${CANDIDATE}:embed_pass_failed:${TODAY}`,
+          step: "embed",
+        },
+      ],
+    ]);
+  });
+
+  it("records no letter when every step works or embeddings were only held back", async () => {
+    const { ports, letters } = withLetters({});
+    ports.embed = async () => ({ kind: "stopped" });
+    await createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE });
+    expect(letters).toEqual([]);
+  });
+
+  it("keeps the pass when the letter write throws, logging only its class", async () => {
+    const { ports, letterErrors } = withLetters({ failAlerts: true });
+    ports.recordLetter = async () => {
+      throw new TypeError("connect refused db.example.com:5432");
+    };
+    const pass = await createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE });
+    expect([pass.on && "alerted" in pass ? pass.alerted : null, letterErrors]).toEqual([
+      false,
+      ["TypeError"],
+    ]);
+  });
+
+  it("keeps the pass when the letter is refused, logging that it was invalid", async () => {
+    const { ports, letterErrors } = withLetters({ failAlerts: true });
+    ports.recordLetter = async () => err({ kind: "InvalidDeadLetter", field: "kind" });
+    const pass = await createBoardPollActivities(ports).pollBoards({ candidateId: CANDIDATE });
+    expect([pass.on, letterErrors]).toEqual([true, ["InvalidDeadLetter"]]);
+  });
+
+  it("names a step letter's code and counts it as one try", () => {
+    expect(boardPollLetter(CandidateId.parse(CANDIDATE), "k", "embed")).toEqual({
+      candidateId: CANDIDATE,
+      kind: "jobs.poll",
+      subject: `candidate:${CANDIDATE}`,
+      reasonCode: "embed_pass_failed",
+      attempts: 1,
+      idempotencyKey: "k",
+    });
+  });
+});

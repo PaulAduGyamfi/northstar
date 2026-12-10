@@ -25,8 +25,8 @@ a step that keeps failing is invisible on Status: alerts stop arriving and nobod
   which until now read as "something went wrong that Northstar can't name yet".
 
 ## Acceptance criteria
-- [ ] An alert pass that throws gives the pass `alerted: false`, logs the class and records one
+- [x] An alert pass that throws gives the pass `alerted: false`, logs the class and records one
       `alert_pass_failed` letter with the day's key (test).
-- [ ] An embedding pass that throws gives `embed: failed` and one `embed_pass_failed` letter (test).
-- [ ] A letter write that throws or is refused leaves the pass's result unchanged (test).
-- [ ] The four reason codes have plain words that pass the plain-words and readability tests.
+- [x] An embedding pass that throws gives `embed: failed` and one `embed_pass_failed` letter (test).
+- [x] A letter write that throws or is refused leaves the pass's result unchanged (test).
+- [x] The four reason codes have plain words that pass the plain-words and readability tests.
