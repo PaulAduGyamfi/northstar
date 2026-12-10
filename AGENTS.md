@@ -1985,7 +1985,9 @@ Exists now:
   now exported by `packages/sources`: not tried in a day, closed ones weekly, at most
   `CHECK_LIMIT` 50). It has no setting: each job site's `source:<ats>` switch and breaker hold its
   postings back. Its pass is the `posting_check` loop on Status, and a pass failing its 3 attempts is
-  one `jobs.check` dead letter a pass. Its own loop, never a step of the board poll.
+  one `jobs.check` dead letter a pass. Its own loop, never a step of the board poll. Running
+  `jobs check` at the same time is safe: checks are appended, and a withdrawal is keyed per
+  application, so the only cost is a few extra reads.
   Since NS-227 (slice 1) also a job's application form: `readGreenhouseForm`
   (`ats/greenhouse-form.ts`) reads a Greenhouse posting's `questions` (`?questions=true`, through
   `safeFetch`) into fields with their label, required flag, kind (`text`, `textarea`, `select`,
