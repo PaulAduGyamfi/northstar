@@ -13,7 +13,7 @@ import {
   setKillSwitch,
   setProfileSetting,
 } from "@northstar/db";
-import { createTestDb, seedApplication } from "@northstar/db/testing";
+import { createTestDb, pauseBuiltInKindRules, seedApplication } from "@northstar/db/testing";
 import { CandidateId, WORKER_LOOPS } from "@northstar/domain";
 import {
   type AddressChecks,
@@ -775,6 +775,8 @@ describe("prepPlanPorts (NS-355 slice 2)", () => {
     const seeded = await seedApplication(real, "submitted");
     candidateId = CandidateId.parse(seeded.candidateId);
     applicationId = seeded.applicationId;
+    // The plan should wait for Paul here, as with no rule of his (ADR-0051's built-in rule paused).
+    await pauseBuiltInKindRules(real, candidateId);
   });
   afterEach(() => close());
 
