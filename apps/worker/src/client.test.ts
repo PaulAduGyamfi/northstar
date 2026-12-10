@@ -12,6 +12,7 @@ import {
   ensureSignalRelay,
   ensureStaleSweep,
   isNotFound,
+  loopsNotStarted,
   NOTIFY_WORKFLOW_ID,
   RELAY_WORKFLOW_ID,
   roundWaiting,
@@ -189,6 +190,20 @@ describe("ensureLoops (NS-294)", () => {
     ]);
   });
 });
+describe("loopsNotStarted (the 2026-12-10 click-through)", () => {
+  it("names each loop ensureLoops leaves unstarted, so Status reads it as off", () => {
+    const reads = { client: { clientId: "id", clientSecret: "secret" }, vaultKeyFile: "/k" };
+    expect([
+      loopsNotStarted({ push: null }),
+      loopsNotStarted({
+        push: {} as never,
+        googleReads: reads as never,
+        prep: { config: {} as never, problem: null },
+      }),
+    ]).toEqual([["notify", "google_inbox", "google_interviews", "prep_plan"], []]);
+  });
+});
+
 describe("ensureLoops' Google reads (NS-320 slice 3)", () => {
   const types = (t: ReturnType<typeof fakeTemporal>) =>
     t.starts.map((s) => (s as { workflowType: string }).workflowType);

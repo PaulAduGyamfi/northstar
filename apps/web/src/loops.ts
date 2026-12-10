@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { inGuide } from "./setup-guide";
 
 // "What runs in the background" on Status (NS-351 slice 3): each of Northstar's loops from the
 // API's GET /system/loops, in words. A loop the page doesn't know, or an outcome it can't name,
@@ -31,6 +32,15 @@ export const LOOP_NAMES: Record<string, string> = {
   google_interviews: "Finding interviews on your calendar",
   prep_plan: "Planning time to get ready for interviews",
   stale_sweep: "Clearing sends that got stuck",
+};
+
+// What turns on a loop the worker doesn't start until its settings are there (the 2026-12-10
+// click-through): the worker records an "off" pass for each at start, and its row says this.
+export const LOOP_TURNS_ON: Record<string, string> = {
+  notify: `It starts once notifications are set up. ${inGuide("notifications")} shows how.`,
+  google_inbox: "It starts once you connect Gmail in Settings, Gmail and Calendar.",
+  google_interviews: "It starts once you connect your calendar in Settings, Gmail and Calendar.",
+  prep_plan: "It stays off until you turn on interview prep planning in Northstar's settings file.",
 };
 
 export type LoopRow = {
@@ -106,7 +116,11 @@ export function loopRows(body: Loops): LoopRow[] {
         name,
         label: "Off",
         health: "off",
-        lines: [every, `Off or not set up yet. It last checked ${ago}.`],
+        lines: [
+          every,
+          (outcome.data === "off" && !settingOff ? LOOP_TURNS_ON[loop.key] : undefined) ??
+            `Off or not set up yet. It last checked ${ago}.`,
+        ],
       });
     } else {
       rows.push({

@@ -202,7 +202,9 @@ stops the worker). Never default it on. Never fork `planPrep`'s steps here; writ
 Since NS-351 slice 3 each loop's pass records its last outcome for Status (`recordingLoopPasses`,
 `src/activities/loop-pass.ts`, wrapping the `pipeline` pool's loop activities in `wiring.ts`;
 `LOOP_ACTIVITIES` reads each result as `ran` or `off`, a throw as `failed`): no workflow change, and
-a record that fails is logged by class, never failing the pass. A new loop goes in `WORKER_LOOPS`
+a record that fails is logged by class, never failing the pass. At start the worker records an
+`off` pass for each loop its settings leave unstarted (`loopsNotStarted`, `src/client.ts`; keep it
+in step with `ensureLoops`). A new loop goes in `WORKER_LOOPS`
 (`packages/domain`), `LOOP_ACTIVITIES`, the table's CHECK and the web's `LOOP_NAMES`.
 Since NS-295 `bin.ts check` runs the setup check (`src/check/`, `pnpm beta:check`): read-only,
 it connects as the app and never creates the candidate; it handles names, yes/no answers and counts

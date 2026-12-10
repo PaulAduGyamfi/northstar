@@ -150,10 +150,12 @@ function linkOf(s: PartState): { href: string; text: string } | null {
 // `stuck` is how many items wait under "Needs your attention" (the page's own dead-letter read),
 // so the headline never says everything works above a stuck item (the 2026-12-10 click-through);
 // null when that list couldn't be read, so the headline doesn't claim nothing is stuck either.
+// `neverStarted` is true when no background loop has ever run: Northstar was never started, so the
+// headline says that first and never "Everything is working."
 export function statusView(
   health: HealthView,
   timeText: (iso: string) => string,
-  stuck: number | null = 0,
+  extra: { stuck?: number | null; neverStarted?: boolean } = {},
 ): StatusView {
   // A switch for a feature Northstar doesn't have stays off the page (NS-312) unless it is still
   // paused from before, so the nav's health dot never turns amber with nothing here to explain it.
@@ -178,7 +180,13 @@ export function statusView(
   const paused = problems.filter((p) => p.label === "Paused").length;
   const needs = problems.length - paused;
   return {
-    summary: summaryOf(parts.length, needs, paused, stuck),
+    summary: summaryOf(
+      parts.length,
+      needs,
+      paused,
+      extra.stuck === undefined ? 0 : extra.stuck,
+      extra.neverStarted === true,
+    ),
     // How many need a look, less what Paul paused himself: Today's count too (NS-328).
     needs,
     problems,
@@ -187,7 +195,16 @@ export function statusView(
 }
 
 // "2 things need a look. One thing is paused. Everything else keeps working."
-function summaryOf(parts: number, needs: number, paused: number, stuck: number | null): string {
+// Said first when Northstar has never run (the 2026-12-10 click-through).
+export const NEVER_STARTED = "Northstar hasn't started yet, so it isn't looking for jobs.";
+
+function summaryOf(
+  parts: number,
+  needs: number,
+  paused: number,
+  stuck: number | null,
+  neverStarted: boolean,
+): string {
   const stuckLine =
     stuck === null
       ? "The list of stuck items can't be read right now."
@@ -196,6 +213,7 @@ function summaryOf(parts: number, needs: number, paused: number, stuck: number |
         : stuck === 1
           ? "One item is stuck: see Needs your attention."
           : `${stuck} items are stuck: see Needs your attention.`;
+  if (neverStarted) return stuckLine === null ? NEVER_STARTED : `${NEVER_STARTED} ${stuckLine}`;
   if (parts === 0) return stuckLine ?? STATUS_EMPTY;
   if (needs === 0 && paused === 0 && stuck === 0) return "Everything is working.";
   const lines = [

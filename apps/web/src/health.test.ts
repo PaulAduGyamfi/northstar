@@ -163,9 +163,9 @@ describe("statusView", () => {
       subsystems: [part("push", "switch", "healthy")],
     };
     expect([
-      statusView(healthy, String, 0).summary,
-      statusView(healthy, String, 1).summary,
-      statusView(healthy, String, 3).summary,
+      statusView(healthy, String, { stuck: 0 }).summary,
+      statusView(healthy, String, { stuck: 1 }).summary,
+      statusView(healthy, String, { stuck: 3 }).summary,
     ]).toEqual([
       "Everything is working.",
       "One item is stuck: see Needs your attention. Everything else keeps working.",
@@ -178,13 +178,27 @@ describe("statusView", () => {
       overall: "healthy" as const,
       subsystems: [part("push", "switch", "healthy")],
     };
-    expect(statusView(healthy, String, null).summary).toBe(
+    expect(statusView(healthy, String, { stuck: null }).summary).toBe(
       "The list of stuck items can't be read right now. Everything else keeps working.",
     );
   });
 
+  it("says Northstar hasn't started, never that everything works, when no loop has ever run", () => {
+    const healthy = {
+      overall: "healthy" as const,
+      subsystems: [part("push", "switch", "healthy")],
+    };
+    expect([
+      statusView(healthy, String, { neverStarted: true }).summary,
+      statusView(healthy, String, { neverStarted: true, stuck: 1 }).summary,
+    ]).toEqual([
+      "Northstar hasn't started yet, so it isn't looking for jobs.",
+      "Northstar hasn't started yet, so it isn't looking for jobs. One item is stuck: see Needs your attention.",
+    ]);
+  });
+
   it("names stuck items even before any part has run", () => {
-    expect(statusView({ overall: "healthy", subsystems: [] }, String, 2).summary).toBe(
+    expect(statusView({ overall: "healthy", subsystems: [] }, String, { stuck: 2 }).summary).toBe(
       "2 items are stuck: see Needs your attention.",
     );
   });

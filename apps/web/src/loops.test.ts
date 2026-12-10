@@ -60,6 +60,27 @@ describe("loopRows", () => {
     ]);
   });
 
+  it("says what turns on a loop the worker left unstarted, not when it last checked", () => {
+    const rows = loopRows({
+      loops: [
+        loop("prep_plan", { outcome: "off", minutesAgo: 9 }, null),
+        loop("google_inbox", { outcome: "off", minutesAgo: 9 }, null),
+        loop("notify", { outcome: "off", minutesAgo: 9 }, null),
+      ],
+    });
+    expect(rows.map((r) => [r.label, r.lines[1]])).toEqual([
+      [
+        "Off",
+        "It stays off until you turn on interview prep planning in Northstar's settings file.",
+      ],
+      ["Off", "It starts once you connect Gmail in Settings, Gmail and Calendar."],
+      [
+        "Off",
+        'It starts once notifications are set up. "Turn on notifications" in the setup guide shows how.',
+      ],
+    ]);
+  });
+
   it("reads a loop as off when Paul turned its setting off since its last pass", () => {
     const [row] = loopRows({
       loops: [
