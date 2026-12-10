@@ -3281,7 +3281,10 @@ Exists now:
   one source's page passes `genericHost`; since NS-401 also a job whose every ATS source is Ashby),
   else null (Lever, SmartRecruiters, Workable, Workday). `preparePackage` and `genericApplyUrl` decide through the same rule, and the pass
   counts the rest as `cantPrepare`. The worker also passes `termsFor` as `mayOpen`, so a job whose
-  only page is on a prohibited site is never queued either. Paul can still prepare any job himself. `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
+  only page is on a prohibited site is never queued either. Since NS-374 (#794 item 31, slice 1)
+  it also leaves out a job whose posting date, else first-seen date, is over `MAX_QUEUE_AGE_DAYS`
+  (30) old by the Gate's clock (`readQueuePass`'s `maxAgeDays`, counted as `tooOld`, checked
+  before the company rule), since such a posting is likely filled. Paul can still prepare any job himself. `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
   and Jobs says "You already applied to this company…" beside "Prepare an application", which
   still queues it (Paul's override). Since NS-293 Paul can queue a job himself: `queueJobForUser`
   (`packages/db`, `queue-write.ts`) creates the same `queued` application (`startedBy: northstar`,

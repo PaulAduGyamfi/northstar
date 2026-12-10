@@ -70,7 +70,10 @@ export async function readQueueCandidates(
 
 // `mayOpen`: whether the general filler may open a page (the caller's `termsFor`, NS-380), so a job
 // whose only page is on a prohibited site is never queued.
-export type QueuePassOptions = { mayOpen?: (url: string) => boolean };
+// `maxAgeDays` (#794 item 31): a job whose posting date, else first-seen date, is older than this
+// many days by the Gate's clock is left out and counted as `tooOld`. An old posting is likely
+// filled or closed even before the liveness check says so. Unset, no job is too old.
+export type QueuePassOptions = { mayOpen?: (url: string) => boolean; maxAgeDays?: number };
 
 // The given jobs' sources, as `preparableKind` reads them (NS-380). Read-only, the candidate's own.
 async function readSourcesOf(
@@ -108,7 +111,16 @@ export async function readQueuePass(
   db: Db,
   candidateId: CandidateId,
   options: QueuePassOptions = {},
-): Promise<{ jobIds: string[]; sameCompany: number; cantPrepare: number }> {
+): Promise<{ jobIds: string[]; sameCompany: number; cantPrepare: number; tooOld: number }> {
+  const { maxAgeDays } = options;
+  if (maxAgeDays !== undefined && (!Number.isInteger(maxAgeDays) || maxAgeDays < 1)) {
+    throw new RangeError("maxAgeDays must be a whole number of at least 1");
+  }
+  // On the Gate's clock in the same statement, so tests and the database agree on "now".
+  const tooOldSql =
+    maxAgeDays === undefined
+      ? sql<boolean>`false`
+      : sql<boolean>`coalesce(${job.postedAt}, ${job.firstSeenAt}) < northstar_gate_now() - make_interval(days => ${maxAgeDays})`;
   const scores = await db
     .select({
       jobId: fitScore.jobId,
@@ -116,6 +128,7 @@ export async function readQueuePass(
       companyId: job.companyId,
       // The age rule the queue and alerts use: the posting date, else when it was first seen.
       seen: sql<Date>`coalesce(${job.postedAt}, ${job.firstSeenAt})`,
+      old: tooOldSql,
     })
     .from(fitScore)
     .innerJoin(job, and(eq(job.id, fitScore.jobId), eq(job.candidateId, fitScore.candidateId)))
@@ -129,13 +142,21 @@ export async function readQueuePass(
     )
     .orderBy(desc(fitScore.scoredAt), desc(fitScore.id));
   // The first row per job is its newest score; a newer score out of the band takes the job out.
-  const newest = new Map<string, { band: string; seen: Date; companyId: string | null }>();
+  const newest = new Map<
+    string,
+    { band: string; seen: Date; companyId: string | null; old: boolean }
+  >();
   for (const s of scores) if (!newest.has(s.jobId)) newest.set(s.jobId, s);
   const [closed, appliedAt] = await Promise.all([
     readClosedJobIds(db, candidateId),
     readJobsAtAppliedCompanies(db, candidateId),
   ]);
-  const inBand = [...newest.entries()].filter(([id, s]) => s.band === "queue" && !closed.has(id));
+  const queueBand = [...newest.entries()].filter(
+    ([id, s]) => s.band === "queue" && !closed.has(id),
+  );
+  // Before the other rules, so a stale posting never holds back a fresh one at its company.
+  const inBand = queueBand.filter(([, s]) => !s.old);
+  const tooOld = queueBand.length - inBand.length;
   // Before the company rule, so a job no package can be built for never holds back a
   // preparable one at the same company.
   const sources = await readSourcesOf(
@@ -161,7 +182,7 @@ export async function readQueuePass(
     if (s.companyId !== null) seen.add(s.companyId);
     kept.push(id);
   }
-  return { jobIds: kept.slice(0, MAX_QUEUE_READ), sameCompany, cantPrepare };
+  return { jobIds: kept.slice(0, MAX_QUEUE_READ), sameCompany, cantPrepare, tooOld };
 }
 
 // How many applications the queueing rule created today (UTC day, by the Gate's clock): the
