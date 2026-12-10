@@ -1,6 +1,6 @@
 # NS-373: Fill Ashby applications on the page Ashby builds without a form
 
-Status: slice 1 (recording) merged (#808); slice 2a (the reader) built; 2b (driver) and 2c (producer) next
+Status: slice 1 merged (#808), 2a merged (#820); 2b (the driver) built; 2c (the producer) next
 Requirements: APPLY-002, APPLY-006, APPLY-007
 Rules that apply: ADR-0002, ADR-0003, ADR-0028, `.claude/rules/gateways.md`, NS-142 slice 3's
 recording limits (`specs/NS-142/recorded-3.md`)
@@ -127,6 +127,16 @@ location lookup on focus, before the press; it was refused.
 - [x] A locator names exactly its own control in the whole page (else the field's own id), never
       a place (`@`) or `path:`; only the location box is `path:_systemfield_location`.
 - [x] The general reader still never reports a combobox.
+
+## Acceptance criteria (slice 2b)
+
+- [x] On `jobs.ashbyhq.com` the general driver reads with `collectAshbyPage`, fills the approved
+      text answers, presses the approved Yes/No button, picks the approved radio, uploads the
+      resume and presses Ashby's one submit button (real Chromium, synthetic page).
+- [x] A Yes/No answer that doesn't stay pressed presses nothing (`ashbyValueOf` reads
+      `aria-pressed` back before the click).
+- [x] The location box is never typed into, and the survey is never answered.
+- [x] The read before approval and the submission on Ashby's host also need `adapter:ashby`.
 
 ## Slice plan for the driver (each its own PR on #793)
 

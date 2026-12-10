@@ -6,7 +6,7 @@ import {
 } from "@northstar/domain";
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { DriverError } from "./browser/driver.js";
-import { admit, genericDependency } from "./guard.js";
+import { admit, genericDependency, genericExtraSwitches } from "./guard.js";
 import type { ApplyPorts } from "./ports.js";
 import { closeQuietly, OK, OPEN_TIMEOUT_MS, StepTimeout, within } from "./steps.js";
 
@@ -72,7 +72,14 @@ async function readOnce(
   if (host === null) return { kind: "bad_url" };
   if (ports.openGenericDriver === undefined) return { kind: "off", what: "browser" };
   const dependency = genericDependency(host);
-  const admitted = await admit(ports, input.candidateId, "generic", span, dependency);
+  const admitted = await admit(
+    ports,
+    input.candidateId,
+    "generic",
+    span,
+    dependency,
+    genericExtraSwitches(host),
+  );
   if (!admitted.ok) {
     const held = admitted.error;
     return held.by === "kill_switch"

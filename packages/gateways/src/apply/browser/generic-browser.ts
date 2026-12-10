@@ -7,6 +7,8 @@ import type {
   GenericPageState,
   GenericUpload,
 } from "../generic-driver.js";
+import { ASHBY, checkAshbyCollected, collectAshbyPage } from "./ashby-collect.js";
+import { ashbyChoose, ashbyValueOf } from "./ashby-fill.js";
 import {
   challengeOf,
   checkCollected,
@@ -35,6 +37,11 @@ import { checkGenericCollected, collectGenericPage } from "./generic-collect.js"
 // slice. Every value is read back before the click, and the form is read again right before it.
 
 const FORM_PROBLEM = "northstar.apply.form_problem";
+// Ashby's application page has no <form> (NS-373): on its host the page is read with
+// `collectAshbyPage`, fields are found page-wide (the reader checked each locator names exactly its
+// own control in the application container), and the one submit button is Ashby's own class.
+const ASHBY_HOST = "jobs.ashbyhq.com";
+const NO_FORM = -1;
 const FORMS = "xpath=//form";
 const SUBMIT_SELECTOR = 'button[type="submit"], input[type="submit"], button:not([type])';
 const DEFAULT_STEP_TIMEOUT_MS = 60_000;
@@ -192,6 +199,7 @@ export function genericChoose(
 
 export function createGenericDriver(options: GenericDriverOptions): GenericFormDriver {
   const { page, host, checks } = options;
+  const ashby = host === ASHBY_HOST;
   const timeout = options.stepTimeoutMs ?? DEFAULT_STEP_TIMEOUT_MS;
   page.setDefaultTimeout(timeout);
   let closed = false;
@@ -279,6 +287,14 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     const challenge = challengeOf(collected.signals);
     if (challenge !== null) return { kind: "challenge", state: { kind: "challenge", challenge } };
     guard();
+    if (ashby) {
+      const read = checkAshbyCollected(await page.evaluate(collectAshbyPage, null), page.url());
+      if (!read.ok) {
+        trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, read.problem);
+        return { kind: "other" };
+      }
+      return { kind: "form", index: NO_FORM, count: 0, page: read.page, getMethod: false };
+    }
     const generic = checkGenericCollected(
       await page.evaluate(collectGenericPage, null),
       page.url(),
@@ -318,7 +334,9 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
 
   // The one element a single control's locator finds in its form: by name, else by id.
   async function targetOf(index: number, locator: string) {
-    const scope = page.locator(FORMS).nth(index);
+    // On Ashby's page there is no form: the page is the scope, and the one match must be the only
+    // one in the whole page (the value read back also checks it sits in the application container).
+    const scope = index === NO_FORM ? page.locator(":root") : page.locator(FORMS).nth(index);
     if (/[\p{Cc}"\\]/u.test(locator))
       throw new DriverError("a locator has a character it can't use");
     for (const attr of ["name", "id"]) {
@@ -333,6 +351,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
 
   async function currentValue(index: number, locator: string): Promise<GenericValue> {
     guard();
+    if (index === NO_FORM) return page.evaluate(ashbyValueOf, { locator });
     return page.evaluate(genericValueOf, { formIndex: index, locator });
   }
 
@@ -358,6 +377,16 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       const target = await targetOf(index, fill.locator);
       guard();
       await target.selectOption([{ label: option }]);
+      return;
+    }
+    if ((fill.kind === "radio_group" || fill.kind === "checkbox_group") && index === NO_FORM) {
+      guard();
+      const size = await page.evaluate(ashbyChoose, {
+        locator: fill.locator,
+        index: fill.optionIndex as number,
+        expected: field.options.length,
+      });
+      if (size !== field.options.length) throw new DriverError(`${shown(fill.locator)} changed`);
       return;
     }
     if (fill.kind === "radio_group" || fill.kind === "checkbox_group") {
@@ -448,7 +477,10 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
           throw new DriverError(`${shown(fill.locator)} doesn't hold its approved value`);
         }
       }
-      const submit = page.locator(FORMS).nth(opened.index).locator(SUBMIT_SELECTOR);
+      const submit =
+        opened.index === NO_FORM
+          ? page.locator(`button.${ASHBY.submit}`)
+          : page.locator(FORMS).nth(opened.index).locator(SUBMIT_SELECTOR);
       guard();
       const buttons = await submit.count();
       if (buttons !== 1) throw new DriverError(`the form has ${buttons} submit buttons, not one`);

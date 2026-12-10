@@ -280,6 +280,12 @@ For every gateway (the Apply Gateway now, the others when they land):
   unreachable. Only it may pass `extraKinds` (`combobox`, the location box) to
   `checkGenericCollected`; never let the general reader report a combobox. Change its shapes only
   with a new recording.
+  On `jobs.ashbyhq.com` the general driver fills that page (slice 2b) only through the reader's
+  locators, page-wide with exactly one match, `ashbyChoose` and `ashbyValueOf`
+  (`browser/ashby-fill.ts`: inside the application container only). It presses a Yes/No button
+  only when it isn't pressed yet and reads `aria-pressed` back, never types into the location box,
+  and presses only Ashby's one submit button. That host also needs `adapter:ashby` on
+  (`genericExtraSwitches`). Never fill the survey or the autofill uploader.
   Its browser driver (slice 7b) is `createGenericDriver` (`browser/generic-browser.ts`):
   - **Ports:** its `AddressChecks` are required ports, never optional. They check the apply
     host's address before `goto`, and every request's host name once per name per session (at

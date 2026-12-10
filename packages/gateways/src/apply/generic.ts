@@ -23,7 +23,7 @@ import { ACCOUNT_CREATE_SUBSYSTEM } from "./accounts/ports.js";
 import { nextUtcDay } from "./accounts/precheck.js";
 import { type Diagnostic, keepDiagnostic, lastScreenshot } from "./diagnostic.js";
 import type { GenericFill, GenericFormDriver, GenericUpload } from "./generic-driver.js";
-import { admit, genericDependency } from "./guard.js";
+import { admit, genericDependency, genericExtraSwitches } from "./guard.js";
 import type { ApplyPorts, ApplyStep } from "./ports.js";
 import { ApplyInvariantError, applyMoveKey, closeStaleClaim } from "./stale.js";
 import {
@@ -135,7 +135,14 @@ export async function submitGeneric(
 
   // 5. The switches (auto_apply, adapter:generic) and this apply host's breaker.
   const dependency = genericDependency(host);
-  const admitted = await admit(ports, input.candidateId, "generic", span, dependency);
+  const admitted = await admit(
+    ports,
+    input.candidateId,
+    "generic",
+    span,
+    dependency,
+    genericExtraSwitches(host),
+  );
   if (!admitted.ok) return admitted;
   const probeToken = admitted.value;
   const report = async (outcome: CallOutcome) => {
