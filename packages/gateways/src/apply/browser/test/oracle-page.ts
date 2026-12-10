@@ -92,6 +92,8 @@ export const sectionOne = (extra = "") =>
         "personal-information-address-v2",
         combo("country", "Country", ["United States", "United States Minor Outlying Islands"]) +
           combo("postalCode", "ZIP Code") +
+          `<label class="input-row__label input-row__label--required" for="addressLine1-8">Address Line 1</label>` +
+          `<input id="addressLine1-8" name="addressLine1" role="combobox" class="cx-select-input cx-select-input--auto-suggest" aria-controls="addressLine1-8-listbox" aria-required="true">` +
           input("addressLine2", "Address Line 2", false),
       ) +
       extra +
@@ -126,5 +128,20 @@ export const lastSection = () =>
           input("fullName", "Full Name", true),
       ) +
       submit +
+      `</form>`,
+  );
+
+// Section 2: saved profile tiles with their Edit, Delete and Add buttons, no field of its own.
+export const sectionTwo = () =>
+  doc(
+    `<form class="apply-flow__content-form">` +
+      block(
+        "tile-profile-items",
+        `<h3>Education</h3><div class="tile">Example University</div>` +
+          `<button type="button" aria-label="Edit">e</button><button type="button" aria-label="Delete">d</button>` +
+          `<button type="button" data-qa="add1">Add Education</button>`,
+      ) +
+      block("skill", `<button type="button" data-qa="add2">Add Skill</button>`) +
+      next +
       `</form>`,
   );

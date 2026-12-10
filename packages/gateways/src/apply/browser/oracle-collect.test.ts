@@ -13,6 +13,7 @@ import {
   question,
   sectionOne,
   sectionThree,
+  sectionTwo,
 } from "./test/oracle-page.js";
 
 // Oracle's view reader and row picker (NS-391 slice 3a), run in real Chromium on synthetic views
@@ -95,6 +96,7 @@ describe.runIf(RUNS)("checkOracleView on views built like the recording", () => 
       ["personal-information-basic", ORACLE_PHONE_LOCATOR, "text", false],
       ["personal-information-address-v2", "country", "combobox", true],
       ["personal-information-address-v2", "postalCode", "combobox", true],
+      ["personal-information-address-v2", "addressLine1", "suggest", true],
       ["personal-information-address-v2", "addressLine2", "text", false],
     ]);
     expect(answer.fields.find((f) => f.kind === "pills")?.options).toEqual(["Mr.", "Ms."]);
@@ -109,6 +111,97 @@ describe.runIf(RUNS)("checkOracleView on views built like the recording", () => 
   it("refuses a section with a nameless text box outside the phone's place", async () => {
     const extra = `<div class="apply-flow-block--file-upload"><input type="text" aria-label="Other"></div>`;
     expect(await view(sectionOne(extra))).toEqual({ ok: false, problem: "unknown_control" });
+  });
+
+  it("refuses an email step with a second required box hidden behind its label", async () => {
+    const extra =
+      `<input id="marketing-ok" type="checkbox" required style="display:none">` +
+      `<label for="marketing-ok">Send me news</label>`;
+    expect(await view(emailView(extra))).toEqual({ ok: false, problem: "unknown_control" });
+  });
+
+  it("refuses a section with a required text box the page hides", async () => {
+    const extra = `<div class="apply-flow-block--file-upload"><input name="secret" type="text" required style="display:none"></div>`;
+    expect(await view(sectionOne(extra))).toEqual({ ok: false, problem: "unknown_control" });
+  });
+
+  it("refuses a section with a text box drawn on screen but marked hidden", async () => {
+    const extra = `<div class="apply-flow-block--file-upload"><input name="ghost" type="text" aria-hidden="true"></div>`;
+    expect(await view(sectionOne(extra))).toEqual({ ok: false, problem: "unknown_control" });
+  });
+
+  it("leaves out a box inside a see-through parent: never a field to fill", async () => {
+    const extra = `<div class="apply-flow-block--file-upload" style="opacity:0"><input name="clear" type="text"></div>`;
+    const answer = await view(sectionOne(extra));
+    if (!answer.ok || answer.view !== "section") throw new Error("not a section");
+    expect(answer.fields.some((f) => f.locator === "clear")).toBe(false);
+  });
+
+  it("refuses a section whose required box sits inside a see-through parent", async () => {
+    const extra = `<div class="apply-flow-block--file-upload" style="opacity:0"><input name="clear" type="text" required></div>`;
+    expect(await view(sectionOne(extra))).toEqual({ ok: false, problem: "unknown_control" });
+  });
+
+  it("refuses a section with a shown honeypot, never reading it as a field", async () => {
+    const extra = `<div class="apply-flow-block--file-upload"><input name="honey-pot" type="text"></div>`;
+    expect(await view(sectionOne(extra))).toEqual({ ok: false, problem: "honeypot_shown" });
+  });
+
+  it("refuses a field with two labels, since a page could hide the first", async () => {
+    const extra = `<label for="firstName-39" style="display:none">Social Security Number</label>`;
+    expect(await view(sectionOne(extra))).toEqual({ ok: false, problem: "unknown_control" });
+  });
+
+  it("refuses a section with a button of no type, which the browser reads as a submit", async () => {
+    const extra = `<div class="apply-flow-block--file-upload"><button>Send</button></div>`;
+    expect(await view(sectionOne(extra))).toEqual({ ok: false, problem: "unknown_control" });
+  });
+
+  it("refuses a title whose pills the page partly hides", async () => {
+    const hidden = sectionOne().replace(
+      `class="cx-select-pill-section">Ms.`,
+      `class="cx-select-pill-section" style="display:none">Ms.`,
+    );
+    expect(await view(hidden)).toEqual({ ok: false, problem: "unknown_control" });
+  });
+
+  it("reads a named file input hidden behind its button as a file field", async () => {
+    const hidden = sectionOne().replace(
+      `name="attachment-upload">`,
+      `name="attachment-upload" style="display:none">`,
+    );
+    const answer = await view(hidden);
+    if (!answer.ok || answer.view !== "section") throw new Error("not a section");
+    expect(answer.fields[0]).toMatchObject({ locator: "attachment-upload", kind: "file" });
+  });
+
+  it("knows section 2's saved tiles as a section with no fields", async () => {
+    expect(await view(sectionTwo())).toEqual({
+      ok: true,
+      view: "section",
+      last: false,
+      blocks: ["tile-profile-items", "skill"],
+      fields: [],
+    });
+  });
+
+  it("refuses a page with more blocks than the reader takes", async () => {
+    const many = Array.from(
+      { length: 60 },
+      () => `<div class="apply-flow-block--skill"></div>`,
+    ).join("");
+    expect(await view(sectionTwo().replace("</form>", `${many}</form>`))).toEqual({
+      ok: false,
+      problem: "too_large",
+    });
+  });
+
+  it("refuses a question labelled by words the page hides", async () => {
+    const hidden = sectionThree().replace(
+      `<span id="300000111-1-label">`,
+      `<span id="300000111-1-label" style="display:none">`,
+    );
+    expect(await view(hidden)).toEqual({ ok: false, problem: "unknown_control" });
   });
 
   it("reads each employer question as Yes/No under its own words", async () => {
@@ -197,6 +290,31 @@ describe.runIf(RUNS)("the Oracle combobox row picker", () => {
     expect(await pick("region2", "NY")).toBe(2);
   });
 
+  it("never clicks a hidden row, even one with the exact words", async () => {
+    await tab.setContent(
+      sectionOne(
+        `<div class="apply-flow-block--file-upload">${combo("city", "City", [
+          "Springfield",
+        ]).replace(`<div role="row">`, `<div role="row" style="display:none">`)}</div>`,
+      ),
+    );
+    expect(await pick("city", "Springfield")).toBe(0);
+  });
+
+  it("never matches one cell of a row that says more", async () => {
+    await tab.setContent(
+      sectionOne(
+        `<div class="apply-flow-block--file-upload">${combo("city", "City", [
+          "Springfield",
+        ]).replace(
+          `<span role="gridcell">Springfield</span>`,
+          `<span role="gridcell">Springfield</span> <span role="gridcell">Ohio</span>`,
+        )}</div>`,
+      ),
+    );
+    expect(await pick("city", "Springfield")).toBe(0);
+  });
+
   it("refuses a list whose id another element shares", async () => {
     await tab.setContent(sectionOne(`<div id="country-7-listbox"></div>`));
     expect(await pick("country", "United States")).toBe(0);
@@ -207,7 +325,10 @@ describe.runIf(RUNS)("the Oracle combobox row picker", () => {
       sectionOne(
         `<div class="apply-flow-block--file-upload">${combo("city", "City", [
           "Springfield",
-        ]).replace("</span></div>", `</span><button type="button">More</button></div>`)}</div>`,
+        ]).replace(
+          "</span></div>",
+          `</span><button type="button" aria-label="More"></button></div>`,
+        )}</div>`,
       ),
     );
     expect(await pick("city", "Springfield")).toBe(-1);

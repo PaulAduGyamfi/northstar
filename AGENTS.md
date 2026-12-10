@@ -2308,13 +2308,16 @@ Exists now:
     (`packages/gateways`, `src/apply/browser/oracle-collect.ts`, `oracle-pick.ts`):
     `collectOracleView` (self-contained in the page) and `checkOracleView` say which view the page
     is (`email`, `code`, or a `section`, `last` when it shows Submit) and refuse anything the
-    recording doesn't show (a shown honeypot, a block or control it can't place, the code step
-    without exactly 6 boxes and one Verify). A section's fields are found by `name` (the phone
-    input by `phone`), the title pills and the employer's Yes/No questions as choices, never the
-    profile import or the disabled email. `oracleChooseRow` clicks the one `role="row"` of a
-    `cx-select-input`'s own list whose words are exactly the value, never by containment and
+    recording doesn't show: a shown honeypot in any form, a block or control it can't place, a
+    required control the page hides, a control drawn but marked hidden, a field with two labels or
+    a hidden one, the code step without exactly 6 boxes and one Verify. Words are read with
+    `innerText` within a size budget. A section's fields are found by `name` (the phone input by
+    `phone`), the title pills and the employer's Yes/No questions as choices, Address Line 1 as
+    `suggest` (typed, its off-site suggestions left alone), never the profile import or the
+    disabled email. `oracleChooseRow` clicks the one shown `role="row"` of a `cx-select-input`'s
+    own list whose whole words are exactly the value, never one cell, never by containment and
     never a row holding a control. Slices 3b–3d (the email and code steps, the sections, the
-    wiring) wait on Paul's decisions listed in `specs/NS-391/spec.md`.
+    wiring) and Paul's decisions for them are in `specs/NS-391/spec.md`.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own

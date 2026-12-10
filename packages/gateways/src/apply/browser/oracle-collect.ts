@@ -1,4 +1,4 @@
-import { oracleTenantOf } from "@northstar/domain";
+import { isDisguisedLabel, oracleTenantOf } from "@northstar/domain";
 
 // Oracle Recruiting Cloud's apply pages (NS-391 slice 3a): an in-page reader and a check in Node
 // that the page shows exactly one of the views the 2026-12-10 recording shows
@@ -59,6 +59,9 @@ export const ORACLE_FIELD_KINDS = [
   "text",
   "file",
   "combobox",
+  // Address Line 1: a combobox whose suggestions come from another host, so it is typed and its
+  // suggestions left alone (the recording).
+  "suggest",
   // The title's pill buttons (`button[role=radio]`), not native radios.
   "pills",
   // An employer's Yes/No question: hidden radios, each clicked on its visible label.
@@ -106,10 +109,14 @@ export type OracleCollected = {
   }[];
   // Shown answerable controls the reader couldn't place.
   unknown: number;
+  // The answer passed the reader's own size budget: the view is refused.
+  truncated: boolean;
 };
 
 type OracleElement = {
   tagName: string;
+  // The words the browser shows; absent only in a stand-in DOM.
+  innerText?: string;
   classList: ArrayLike<string>;
   textContent: string | null;
   parentElement: OracleElement | null;
@@ -119,6 +126,7 @@ type OracleElement = {
   querySelectorAll(selector: string): ArrayLike<OracleElement>;
   closest(selector: string): OracleElement | null;
   getClientRects(): ArrayLike<unknown>;
+  getBoundingClientRect?(): { left: number; top: number; right: number; bottom: number };
 };
 type OracleDocument = {
   querySelectorAll(selector: string): ArrayLike<OracleElement>;
@@ -131,34 +139,75 @@ export function collectOracleView(_arg: null, d?: OracleDocument): OracleCollect
   const root = d ?? (globalThis as unknown as { document: OracleDocument }).document;
   const LIMIT = 1000;
   const MAX_FIELDS = 300;
+  // One more than the check allows, so a page past a limit is refused, never read on.
+  const MAX_BLOCKS = 51;
+  const MAX_OPTIONS = 51;
+  // All the words the answer may carry: a hostile page can't make the worker take megabytes.
+  const BUDGET = 500_000;
+  let spent = 0;
   const all = (from: { querySelectorAll(s: string): ArrayLike<OracleElement> }, s: string) =>
     Array.from(from.querySelectorAll(s));
-  const words = (e: OracleElement | null | undefined): string =>
-    (e?.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, LIMIT);
+  // The words the browser shows (`innerText`), never `textContent`, which keeps hidden text a
+  // page could use to mislabel a field (NS-395's rule). A stand-in DOM has only `textContent`.
+  const words = (e: OracleElement | null | undefined): string => {
+    // biome-ignore lint/performance/useDomNodeTextContent: the words a person sees, never hidden text (NS-395).
+    const text = (e?.innerText ?? e?.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, LIMIT);
+    spent += text.length;
+    return text;
+  };
   const has = (e: OracleElement | null | undefined, c: string): boolean =>
     !!e && Array.from(e.classList).includes(c);
   const tag = (e: OracleElement): string => e.tagName.toLowerCase();
-  const type = (e: OracleElement): string => (e.getAttribute("type") ?? "text").toLowerCase();
-  // Shown by layout and by the browser's own computed style: a field hidden from sight (the
-  // honeypot) is never one to fill.
-  const shown = (e: OracleElement): boolean => {
-    if (e.getClientRects().length === 0) return false;
-    if (e.hasAttribute("hidden") || e.getAttribute("aria-hidden") === "true") return false;
-    const view = globalThis as unknown as {
-      getComputedStyle?: (el: unknown) => { visibility: string; opacity: string; display: string };
-    };
-    const computed = view.getComputedStyle?.(e);
-    return (
-      !computed ||
-      (computed.visibility === "visible" && computed.opacity !== "0" && computed.display !== "none")
-    );
+  // A button with no type is a submit button, as the browser reads it.
+  const type = (e: OracleElement): string =>
+    (e.getAttribute("type") ?? (tag(e) === "button" ? "submit" : "text")).toLowerCase();
+  const view = globalThis as unknown as {
+    getComputedStyle?: (el: unknown) => { visibility: string; opacity: string; display: string };
   };
+  // Drawn where a person can see it: laid out with a size, not pushed off the page's top or
+  // left, visible, and neither it nor any element above it see-through (opacity isn't inherited,
+  // so each ancestor is asked).
+  const drawn = (e: OracleElement): boolean => {
+    if (e.getClientRects().length === 0) return false;
+    const box = e.getBoundingClientRect?.();
+    if (
+      box &&
+      (box.right <= 0 || box.bottom <= 0 || box.right - box.left < 1 || box.bottom - box.top < 1)
+    ) {
+      return false;
+    }
+    const own = view.getComputedStyle?.(e);
+    if (own && own.visibility !== "visible") return false;
+    for (let at: OracleElement | null = e; at !== null; at = at.parentElement) {
+      const computed = view.getComputedStyle?.(at);
+      if (computed && (computed.opacity === "0" || computed.display === "none")) return false;
+    }
+    return true;
+  };
+  const marked = (e: OracleElement): boolean =>
+    e.hasAttribute("hidden") || e.getAttribute("aria-hidden") === "true";
+  // Shown: drawn and not marked hidden. Drawn but marked hidden (`aria-hidden`, or a `hidden`
+  // attribute CSS overrides) is neither: the reader can't tell what a person sees.
+  const shown = (e: OracleElement): boolean => drawn(e) && !marked(e);
   const byId = (id: string | null): OracleElement | null =>
     id === null || id === "" ? null : root.getElementById(id);
-  const labelFor = (e: OracleElement): OracleElement | null => {
+  // Every `label[for]` by its target, gathered once. A control with several labels has none the
+  // reader can trust (a page could put a hidden one first): "several".
+  const labelsByFor = new Map<string, OracleElement[]>();
+  for (const l of all(root, "label[for]")) {
+    const f = l.getAttribute("for") ?? "";
+    labelsByFor.set(f, [...(labelsByFor.get(f) ?? []), l]);
+  }
+  const labelFor = (e: OracleElement): OracleElement | null | "several" => {
     const id = e.getAttribute("id");
     if (id === null || id === "") return null;
-    return all(root, "label[for]").find((l) => l.getAttribute("for") === id) ?? null;
+    const found = labelsByFor.get(id) ?? [];
+    return found.length > 1 ? "several" : (found[0] ?? null);
+  };
+  // The one shown label a hidden native box or radio is clicked on, or null.
+  const shownLabel = (e: OracleElement): OracleElement | null => {
+    const l = labelFor(e);
+    return l !== null && l !== "several" && shown(l) ? l : null;
   };
   const requiredMark = (l: OracleElement | null): boolean =>
     !!l && Array.from(l.classList).some((c) => c.endsWith("--required"));
@@ -180,13 +229,11 @@ export function collectOracleView(_arg: null, d?: OracleDocument): OracleCollect
   const emailForms = forms.filter((f) =>
     all(f, "[name]").some((e) => e.getAttribute("name") === "primary-email"),
   );
-  const pinForms = all(root, "form.pin-code-verification");
-  const contentForms = all(root, "form.apply-flow__content-form");
   const answer: OracleCollected = {
     forms: forms.length,
     emailForms: emailForms.length,
-    pinForms: pinForms.length,
-    contentForms: contentForms.length,
+    pinForms: all(root, "form.pin-code-verification").length,
+    contentForms: all(root, "form.apply-flow__content-form").length,
     next: 0,
     submit: 0,
     verify: 0,
@@ -197,112 +244,135 @@ export function collectOracleView(_arg: null, d?: OracleDocument): OracleCollect
     blocks: [],
     fields: [],
     unknown: 0,
+    truncated: false,
   };
-  // Every answerable control in every form; an action button (`type=button`, no role) is no answer.
   const ANSWERABLE =
     "input, select, textarea, button, [role='combobox'], [role='radio'], [role='checkbox'], [role='textbox'], [contenteditable]";
+  // An action button (`type=button`, no role) takes no answer: Edit, Remove, Add, the combobox's
+  // reset and toggle, Show More.
   const isAction = (e: OracleElement): boolean =>
-    tag(e) === "button" && type(e) === "button" && (e.getAttribute("role") ?? "") === "";
+    tag(e) === "button" &&
+    type(e) === "button" &&
+    (e.getAttribute("role") ?? "") === "" &&
+    // A section's Next and Submit are `type=button` too: they are counted, never passed over.
+    e.getAttribute("data-qa") !== "applyFlowPaginationNextButton" &&
+    !has(e, "apply-flow-pagination__submit-button");
+  // A control the reader can't place. One that isn't drawn and isn't required can't take or
+  // need an answer, so it is passed over; anything else refuses the view.
+  const cannotPlace = (e: OracleElement): void => {
+    if (drawn(e) || isRequired(e, null)) answer.unknown++;
+  };
+  const add = (field: OracleCollected["fields"][number]): void => {
+    if (answer.fields.length < MAX_FIELDS) answer.fields.push(field);
+    else answer.unknown++;
+  };
 
   for (const form of forms) {
     const emailForm = emailForms.includes(form);
     const pinForm = has(form, "pin-code-verification");
     const contentForm = has(form, "apply-flow__content-form");
-    // A pill group or Yes/No question already reported, by its group element's place.
+    // A pill group or Yes/No question already reported.
     const groups = new Set<OracleElement>();
     for (const e of all(form, ANSWERABLE)) {
       const t = tag(e);
       const ty = type(e);
       const name = e.getAttribute("name") ?? "";
-      const isShown = shown(e);
       if (t === "input" && ty === "hidden") continue;
+      // The robots-only field, in any form: never a field, and any view showing it is refused.
+      if (t === "input" && name === "honey-pot") {
+        answer.honeypots.count++;
+        if (drawn(e) && !marked(e)) answer.honeypots.shown++;
+        continue;
+      }
+      if (isAction(e)) {
+        if (drawn(e) && marked(e)) answer.unknown++;
+        continue;
+      }
+      // Drawn but marked hidden: what a person sees is unclear. Hidden native boxes and radios
+      // are the exception: they are clicked on their shown labels.
+      if (drawn(e) && marked(e) && !(t === "input" && (ty === "checkbox" || ty === "radio"))) {
+        answer.unknown++;
+        continue;
+      }
+      const isShown = shown(e);
       if (emailForm && !pinForm && !contentForm) {
         if (t === "input" && name === "primary-email" && ty === "email" && isShown) {
           answer.emails++;
-          continue;
-        }
-        if (t === "input" && name === "honey-pot") {
-          answer.honeypots.count++;
-          if (isShown) answer.honeypots.shown++;
-          continue;
-        }
-        if (
+        } else if (
           t === "input" &&
           ty === "checkbox" &&
           e.getAttribute("id") === "legal-disclaimer-checkbox"
         ) {
           answer.terms.count++;
-          if (e.hasAttribute("required")) answer.terms.required++;
-          continue;
-        }
-        if (
+          if (e.hasAttribute("required") && shownLabel(e) !== null) answer.terms.required++;
+        } else if (
           t === "button" &&
           ty === "submit" &&
           has(e, "apply-flow-pagination__button") &&
           isShown
         ) {
           answer.next++;
-          continue;
+        } else {
+          cannotPlace(e);
         }
-        if (isAction(e) || !isShown) continue;
-        answer.unknown++;
         continue;
       }
       if (pinForm) {
-        if (t === "input" && has(e, "pin-code-input__input") && isShown) {
-          answer.pins++;
-          continue;
-        }
-        if (t === "button" && ty === "submit" && isShown) {
-          answer.verify++;
-          continue;
-        }
-        if (isAction(e) || !isShown) continue;
-        answer.unknown++;
+        if (t === "input" && has(e, "pin-code-input__input") && isShown) answer.pins++;
+        else if (t === "button" && ty === "submit" && isShown) answer.verify++;
+        else cannotPlace(e);
         continue;
       }
       if (!contentForm) {
-        if (isShown && !isAction(e)) answer.unknown++;
+        cannotPlace(e);
         continue;
       }
       const block = blockOf(e);
-      if (block === "profile-import") continue;
+      // The profile import fills the form from a parse Northstar can't check: never used. Only
+      // its own file input, hidden behind its button, is passed over; anything else refuses.
+      if (block === "profile-import") {
+        if (!(t === "input" && ty === "file" && !isRequired(e, null))) cannotPlace(e);
+        continue;
+      }
       if (t === "button" && e.getAttribute("data-qa") === "applyFlowPaginationNextButton") {
         if (isShown) answer.next++;
+        else cannotPlace(e);
         continue;
       }
       if (t === "button" && has(e, "apply-flow-pagination__submit-button")) {
         if (isShown) answer.submit++;
+        else cannotPlace(e);
         continue;
       }
-      if (isAction(e)) continue;
-      const add = (field: OracleCollected["fields"][number]): void => {
-        if (answer.fields.length < MAX_FIELDS) answer.fields.push(field);
-        else answer.unknown++;
-      };
       // A pill group: every `button[role=radio]` of one `ul[role=radiogroup]`, named by its label.
       if (t === "button" && e.getAttribute("role") === "radio") {
         const group = e.closest("[role='radiogroup']");
         if (group === null || !has(e, "cx-select-pill-section")) {
-          if (isShown) answer.unknown++;
+          cannotPlace(e);
           continue;
         }
         if (groups.has(group)) continue;
         groups.add(group);
-        const label = group.getAttribute("aria-label") ?? "";
+        const label = (group.getAttribute("aria-label") ?? "").slice(0, LIMIT);
+        const pills = all(group, "button[role='radio']");
+        // Every pill shown: Paul is never offered a choice the page doesn't show.
+        if (pills.length > MAX_OPTIONS || pills.some((b) => !shown(b))) {
+          answer.unknown++;
+          continue;
+        }
         add({
           block,
           locator: `pills:${label}`,
           kind: "pills",
           required: isRequired(group, null),
           label,
-          options: all(group, "button[role='radio']").map((b) => words(b)),
+          options: pills.map((b) => words(b)),
           maxLength: null,
         });
         continue;
       }
-      // A Yes/No question: hidden radios of one name in a `div[role=radiogroup]`, each with a
-      // shown label right after it, and the group labelled by its question.
+      // A Yes/No question: hidden radios of one name in a `div[role=radiogroup]`, each with its
+      // one shown label, and the group labelled by its question, shown and in this form.
       if (t === "input" && ty === "radio") {
         const group = e.closest(".input-row--radiogroup[role='radiogroup']");
         if (group === null || name === "") {
@@ -312,9 +382,16 @@ export function collectOracleView(_arg: null, d?: OracleDocument): OracleCollect
         if (groups.has(group)) continue;
         groups.add(group);
         const radios = all(group, "input[type='radio']");
-        const labels = radios.map((r) => labelFor(r));
-        const sameName = radios.every((r) => r.getAttribute("name") === name);
-        if (!sameName || labels.some((l) => l === null || !shown(l))) {
+        const labels = radios.map((r) => shownLabel(r));
+        const question = byId(group.getAttribute("aria-labelledby"));
+        if (
+          radios.length > MAX_OPTIONS ||
+          !radios.every((r) => r.getAttribute("name") === name) ||
+          labels.some((l) => l === null) ||
+          question === null ||
+          !shown(question) ||
+          question.closest("form") !== form
+        ) {
           answer.unknown++;
           continue;
         }
@@ -323,63 +400,55 @@ export function collectOracleView(_arg: null, d?: OracleDocument): OracleCollect
           locator: name,
           kind: "yes_no",
           required: isRequired(group, null) || radios.some((r) => r.hasAttribute("required")),
-          label: words(byId(group.getAttribute("aria-labelledby"))),
+          label: words(question),
           options: labels.map((l) => words(l)),
           maxLength: null,
         });
         continue;
       }
-      if (!isShown && !(t === "input" && ty === "checkbox")) continue;
-      const label = labelFor(e);
-      const labelText = words(label) || (e.getAttribute("aria-label") ?? "").slice(0, LIMIT);
+      const found = labelFor(e);
+      // Several labels, or one the page hides: the field's words can't be trusted.
+      if (found === "several" || (found !== null && !shown(found))) {
+        answer.unknown++;
+        continue;
+      }
+      const labelText = words(found) || (e.getAttribute("aria-label") ?? "").slice(0, LIMIT);
+      const field = (locator: string, kind: string, max: number | null = null): void =>
+        add({
+          block,
+          locator,
+          kind,
+          required: isRequired(e, found),
+          label: labelText,
+          options: [],
+          maxLength: max,
+        });
+      // A hidden native box, clicked on its one shown label.
+      if (t === "input" && ty === "checkbox") {
+        const by = name || (e.getAttribute("id") ?? "");
+        if (by === "" || (!isShown && shownLabel(e) === null)) cannotPlace(e);
+        else field(by, "checkbox");
+        continue;
+      }
+      // A file input is often hidden behind its button: named, it is a field either way.
+      if (t === "input" && ty === "file") {
+        if (name === "") cannotPlace(e);
+        else field(name, "file");
+        continue;
+      }
+      if (!isShown) {
+        cannotPlace(e);
+        continue;
+      }
       if (t === "input" && e.getAttribute("role") === "combobox") {
         if (!has(e, "cx-select-input") || name === "" || !e.getAttribute("aria-controls")) {
           answer.unknown++;
-          continue;
+        } else if (has(e, "cx-select-input--auto-suggest")) {
+          // Address Line 1: its suggestions come from another host, so it is typed, never picked.
+          field(name, "suggest", maxLength(e));
+        } else {
+          field(name, "combobox");
         }
-        add({
-          block,
-          locator: name,
-          kind: "combobox",
-          required: isRequired(e, label),
-          label: labelText,
-          options: [],
-          maxLength: null,
-        });
-        continue;
-      }
-      if (t === "input" && ty === "checkbox") {
-        // Hidden native boxes are clicked on their shown label, as Yes/No answers are.
-        const by = name || (e.getAttribute("id") ?? "");
-        if (by === "" || label === null || !shown(label)) {
-          if (isShown) answer.unknown++;
-          continue;
-        }
-        add({
-          block,
-          locator: by,
-          kind: "checkbox",
-          required: isRequired(e, label),
-          label: labelText,
-          options: [],
-          maxLength: null,
-        });
-        continue;
-      }
-      if (t === "input" && ty === "file") {
-        if (name === "") {
-          answer.unknown++;
-          continue;
-        }
-        add({
-          block,
-          locator: name,
-          kind: "file",
-          required: isRequired(e, label),
-          label: labelText,
-          options: [],
-          maxLength: null,
-        });
         continue;
       }
       if (
@@ -396,31 +465,22 @@ export function collectOracleView(_arg: null, d?: OracleDocument): OracleCollect
             : ty === "tel" && block === "personal-information-basic"
               ? "phone"
               : "";
-        if (locator === "") {
-          answer.unknown++;
-          continue;
-        }
-        add({
-          block,
-          locator,
-          kind: "text",
-          required: isRequired(e, label),
-          label: labelText,
-          options: [],
-          maxLength: maxLength(e),
-        });
+        if (locator === "") answer.unknown++;
+        else field(locator, "text", maxLength(e));
         continue;
       }
       answer.unknown++;
     }
     if (contentForm) {
       for (const b of all(form, "[class*='apply-flow-block--']")) {
+        if (answer.blocks.length >= MAX_BLOCKS) break;
         const kind = Array.from(b.classList).find((c) => c.startsWith("apply-flow-block--"));
         if (kind !== undefined)
           answer.blocks.push(kind.slice("apply-flow-block--".length).slice(0, 100));
       }
     }
   }
+  answer.truncated = spent > BUDGET;
   return answer;
 }
 
@@ -501,6 +561,7 @@ export function checkOracleView(value: unknown, pageUrl: string): OracleViewChec
     return fail("bad_answer");
   }
   if (!Array.isArray(a.blocks) || !Array.isArray(a.fields)) return fail("bad_answer");
+  if (a.truncated !== false) return fail("too_large");
   if (a.blocks.length > ORACLE_VIEW_LIMITS.blocks || a.fields.length > ORACLE_VIEW_LIMITS.fields) {
     return fail("too_large");
   }
@@ -508,9 +569,10 @@ export function checkOracleView(value: unknown, pageUrl: string): OracleViewChec
   if (views === 0) return fail("no_view");
   if (views > 1 || (a.forms as number) !== 1) return fail("several_views");
   if ((a.unknown as number) > 0) return fail("unknown_control");
+  // The robots-only field shown in any view: never one to fill, and never a page to act on.
+  if (h.shown > 0) return fail("honeypot_shown");
 
   if ((a.emailForms as number) === 1) {
-    if (h.shown > 0) return fail("honeypot_shown");
     if (t.count !== 1 || t.required !== 1) return fail("terms");
     if (a.emails !== 1 || a.next !== 1 || a.submit !== 0 || a.verify !== 0 || a.fields.length > 0) {
       return fail("buttons");
@@ -544,7 +606,15 @@ export function checkOracleView(value: unknown, pageUrl: string): OracleViewChec
     const choice = f.kind === "pills" || f.kind === "yes_no";
     if (f.options.length > ORACLE_VIEW_LIMITS.options) return fail("too_large");
     const options = f.options as unknown[];
-    if (!options.every((o) => isText(o, ORACLE_VIEW_LIMITS.chars) && o !== "" && !HIDDEN.test(o))) {
+    if (
+      !options.every(
+        (o) =>
+          isText(o, ORACLE_VIEW_LIMITS.chars) &&
+          o !== "" &&
+          !HIDDEN.test(o) &&
+          !isDisguisedLabel(o),
+      )
+    ) {
       return fail("options");
     }
     // A choice must show its options, each once; a Yes/No question is exactly "Yes" then "No".
@@ -564,7 +634,10 @@ export function checkOracleView(value: unknown, pageUrl: string): OracleViewChec
       kind: f.kind as OracleFieldKind,
       required: f.required,
       label:
-        label === "" || label.length > ORACLE_VIEW_LIMITS.chars || HIDDEN.test(label)
+        label === "" ||
+        label.length > ORACLE_VIEW_LIMITS.chars ||
+        HIDDEN.test(label) ||
+        isDisguisedLabel(label)
           ? null
           : label,
       options: options as string[],

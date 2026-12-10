@@ -5,11 +5,14 @@
 // the list and typing to filter it are the driver's (slice 3c); these only read and click.
 //
 // Only an exact match is safe: the recorded country list, filtered by "United States", still held
-// a longer name containing it. A row matches when its own words, or one of its cells' words, equal
-// the value (spacing aside, case kept). Never containment.
+// a longer name containing it. A row matches only when its whole shown words (`innerText`, spacing
+// aside, case kept) equal the value: never one cell of several, never containment, and never a
+// row the page doesn't show.
 
 type PickNode = {
   tagName: string;
+  innerText?: string;
+  getClientRects?(): ArrayLike<unknown>;
   textContent: string | null;
   value?: string;
   classList: ArrayLike<string>;
@@ -35,7 +38,9 @@ export function oracleComboOf(arg: { locator: string }, d?: PickDoc): OracleComb
   const doc = d ?? (globalThis as unknown as { document: PickDoc }).document;
   const all = (from: { querySelectorAll(s: string): ArrayLike<PickNode> }, s: string) =>
     Array.from(from.querySelectorAll(s));
-  const words = (e: PickNode): string => (e.textContent ?? "").replace(/\s+/g, " ").trim();
+  const words = (e: PickNode): string =>
+    // biome-ignore lint/performance/useDomNodeTextContent: the words a person sees, never hidden text (NS-395).
+    (e.innerText ?? e.textContent ?? "").replace(/\s+/g, " ").trim();
   const forms = all(doc, "form.apply-flow__content-form");
   const form = forms[0];
   if (forms.length !== 1 || !form) return { inputs: 0, lists: 0, rows: [], value: null };
@@ -64,14 +69,18 @@ export function oracleComboOf(arg: { locator: string }, d?: PickDoc): OracleComb
   };
 }
 
-// Clicks the one row of the combobox's own open list whose words, or one of whose cells' words,
-// are exactly `value`. Answers how many rows matched; it clicks only when exactly one did, and
-// only a row inside the list whose id is that one element's alone in the page.
+// Clicks the one shown row of the combobox's own open list whose words are exactly `value`.
+// Answers how many rows matched, clicking only when exactly one did, and only a row inside the
+// list whose id is that one element's alone in the page; -1 when the one match holds a control of
+// its own (a button, a link, an input), which is never clicked. The driver reads the input's value
+// back (`oracleComboOf`) before it presses anything else.
 export function oracleChooseRow(arg: { locator: string; value: string }, d?: PickDoc): number {
   const doc = d ?? (globalThis as unknown as { document: PickDoc }).document;
   const all = (from: { querySelectorAll(s: string): ArrayLike<PickNode> }, s: string) =>
     Array.from(from.querySelectorAll(s));
-  const words = (e: PickNode): string => (e.textContent ?? "").replace(/\s+/g, " ").trim();
+  const words = (e: PickNode): string =>
+    // biome-ignore lint/performance/useDomNodeTextContent: the words a person sees, never hidden text (NS-395).
+    (e.innerText ?? e.textContent ?? "").replace(/\s+/g, " ").trim();
   const want = arg.value.replace(/\s+/g, " ").trim();
   if (want === "") return 0;
   const forms = all(doc, "form.apply-flow__content-form");
@@ -88,11 +97,12 @@ export function oracleChooseRow(arg: { locator: string; value: string }, d?: Pic
   const lists = all(doc, "[id]").filter((e) => e.getAttribute("id") === listId);
   const list = lists[0];
   if (lists.length !== 1 || !list) return 0;
-  const matches = all(list, "[role='row']").filter(
-    (row) =>
-      words(row) === want ||
-      all(row, "[role='gridcell'], [role='cell'], td").some((cell) => words(cell) === want),
-  );
+  // Shown: laid out, and not marked hidden by the page.
+  const shown = (e: PickNode): boolean =>
+    (e.getClientRects?.().length ?? 1) > 0 &&
+    e.getAttribute("hidden") === null &&
+    e.getAttribute("aria-hidden") !== "true";
+  const matches = all(list, "[role='row']").filter((row) => shown(row) && words(row) === want);
   const row = matches[0];
   // A row that holds another control (a button, a link, an input) is never clicked: the click
   // could land on that instead.
