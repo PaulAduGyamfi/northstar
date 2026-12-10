@@ -113,7 +113,7 @@ describe("prep plans", () => {
     expect(await byPolicy(await prepPlanRequest())).toBe(true);
   });
 
-  // Since NS-408 (ADR-0051) a prep plan with no rule of Paul's takes its built-in rule unless he
+  // Since NS-408 (ADR-0053) a prep plan with no rule of Paul's takes its built-in rule unless he
   // paused it (builtin-kind-rules.test.ts); with it paused, his other rules still don't take it.
   it("wait for Paul with no prep plan rule and its built-in rule paused, even with the other rules set", async () => {
     await rules([NUDGES]);

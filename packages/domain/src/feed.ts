@@ -166,7 +166,7 @@ const MOVE_WORDS: Record<string, string> = {
 
 type Template = (p: Payload, e: FeedEvent) => string;
 
-// The feed's words for each built-in kind rule's approval (ADR-0051): fixed, never from a payload.
+// The feed's words for each built-in kind rule's approval (ADR-0053): fixed, never from a payload.
 const BUILT_IN_FEED: Record<string, string> = {
   [BUILT_IN_KIND_RULES.prep_plan.name]: "interview prep time on your Northstar calendar",
   [BUILT_IN_KIND_RULES.follow_up_nudge.name]: "a short follow-up for your Gmail drafts",
@@ -409,7 +409,7 @@ const TEMPLATES: Record<string, Template> = {
       if (p.ruleName === PROFILE_RULE_NAME) {
         return "Approved automatically: every answer came from your profile";
       }
-      // ADR-0051: a fixed-text kind's built-in rule, which Paul never saved.
+      // ADR-0053: a fixed-text kind's built-in rule, which Paul never saved.
       const kind = BUILT_IN_FEED[String(p.ruleName)];
       if (kind !== undefined) return `Approved automatically: ${kind}`;
       return "Auto-approved by one of your rules";

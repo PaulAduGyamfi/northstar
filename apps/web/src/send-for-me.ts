@@ -103,7 +103,7 @@ export function saveWords(status: number, on: boolean): string {
 export const saveBody = (on: boolean, rule: Rule) => JSON.stringify({ on, rule: on ? rule : null });
 
 // The other kinds Northstar may approve for Paul (ADR-0043, NS-352 slice 2): one switch each.
-// Since NS-408 (ADR-0051) prep plans, follow-ups and recruiter replies start on.
+// Since NS-408 (ADR-0053) prep plans, follow-ups and recruiter replies start on.
 export const KIND_KEYS = ["prep_plan", "follow_up_nudge", "recruiter_reply", "answer"] as const;
 export type KindKey = (typeof KIND_KEYS)[number];
 

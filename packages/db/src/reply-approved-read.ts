@@ -45,7 +45,7 @@ export async function readApprovedReplies(
         select 1 from approval_withdrawal w
         where w.request_id = r.id and w.candidate_id = r.candidate_id
       )
-      -- A reply a recruiter reply rule approved (ADR-0051) is written only while it is still the
+      -- A reply a recruiter reply rule approved (ADR-0053) is written only while it is still the
       -- fixed reply for the email's current letter: Paul may have regraded it since (to F, which
       -- gets no reply), and no one is asked again. The same SQL rule as the commit check.
       and not (

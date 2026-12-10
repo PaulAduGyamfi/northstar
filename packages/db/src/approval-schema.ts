@@ -124,7 +124,7 @@ export const approvalDecision = pgTable(
     // A policy only ever approves, and always names its set and rule; Paul's decisions name none.
     // The rules with no set are the built-in ones: ADR-0050's "Your profile only"
     // (PROFILE_RULE_NAME; approval_policy_profile_check, migration 0155, checks its decisions) and
-    // ADR-0051's fixed-text kind rules (BUILT_IN_KIND_RULES; approval_policy_builtin_check and
+    // ADR-0053's fixed-text kind rules (BUILT_IN_KIND_RULES; approval_policy_builtin_check and
     // approval_policy_nudge_check, migration 0156). Tests hold the names equal.
     check(
       "approval_decision_policy_fields",

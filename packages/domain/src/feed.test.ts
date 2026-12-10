@@ -524,7 +524,7 @@ describe("feedLine: applications and approvals", () => {
     ).toBe("You asked to see a saved password");
   });
 
-  it("says a built-in kind rule approved fixed text, never that Paul's own rule did (ADR-0051)", () => {
+  it("says a built-in kind rule approved fixed text, never that Paul's own rule did (ADR-0053)", () => {
     const line = (ruleName: string) =>
       feedLine(ev("approval.decided", { decision: "approved", decidedBy: "policy", ruleName }));
     expect([

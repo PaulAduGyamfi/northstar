@@ -1,4 +1,4 @@
-# ADR-0051 — Fixed-text prep plans, follow-ups and recruiter replies are approved by default
+# ADR-0053 — Fixed-text prep plans, follow-ups and recruiter replies are approved by default
 
 **Status:** Proposed (decided by Paul, 2026-12-10, relayed by the orchestrator) · **Date:** 2026-12-10
 

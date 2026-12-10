@@ -16,7 +16,7 @@ let cookie: string;
 let stored: PolicyRule[];
 let saves: PolicyRule[][];
 let previewed: PolicyRule[];
-// The kill switches the fixed-text kinds pause (ADR-0051): no entry is on, as in the database.
+// The kill switches the fixed-text kinds pause (ADR-0053): no entry is on, as in the database.
 let switches: Map<string, boolean>;
 let flips: [string, boolean][];
 let failSave: boolean;

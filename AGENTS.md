@@ -2243,7 +2243,7 @@ Exists now:
     or Oracle part (`VerifiedApproval.ruleName`). A saved rule can't take this rule's name
     (`parsePolicySet`).
   - Its feed line is "Approved automatically: every answer came from your profile".
-  Since NS-408 (ADR-0051, Proposed; the same words of Paul's) prep plans, follow-up nudges and a
+  Since NS-408 (ADR-0053, Proposed; the same words of Paul's) prep plans, follow-up nudges and a
   new kind, `recruiter_reply`, are approved by default too: each fixed-text kind has a built-in
   rule with no policy set (`BUILT_IN_KIND_RULES`, `evaluateBuiltInKind`, `packages/domain`):
   "Prep plans by default" (5 a day), "Follow-ups by default" (10) and "Recruiter replies by

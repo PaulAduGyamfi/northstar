@@ -233,7 +233,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   the switch name in that SQL equal to `PROFILE_RULE_NAME` and `PROFILE_SEND_SWITCH`
   (`profile-rule-sql.test.ts`). `profileOnly` comes only from the Gate's own derivation
   (`derivePackage`, `fromPaulsDetails`), never from a producer.
-  Since NS-408 (ADR-0051, migration 0156) the CHECK also allows a null set for the built-in
+  Since NS-408 (ADR-0053, migration 0156) the CHECK also allows a null set for the built-in
   fixed-text kind rules (`BUILT_IN_KIND_RULES`: prep plans, follow-ups, recruiter replies), and
   the deferred `approval_policy_builtin_check` refuses at commit any policy decision of those kinds,
   Paul's own rule's included, on another request kind or while the kind's `agent:auto-*` switch is

@@ -21,7 +21,7 @@ import { greetingName } from "./validate.js";
 // commitment, so there's nothing to cite and nothing to invent (ADR-0004). fileReplyDraft files it
 // as an `email_reply` for Paul's approval; nothing is sent (ADR-0002).
 
-// The letters, kinds and sentences live in packages/domain since NS-408 (ADR-0051), so the Gate
+// The letters, kinds and sentences live in packages/domain since NS-408 (ADR-0053), so the Gate
 // can check a stored reply against them; re-exported here under the same names.
 export {
   RECRUITER_REPLY_SENTENCES,

@@ -90,7 +90,7 @@ export async function readApi<T>(
 // `agent:profile-send` since NS-407: it stops applications made only from Paul's own details going
 // out without his tap (ADR-0050), on by default.
 // `agent:auto-prep-plan`, `agent:auto-follow-up` and `agent:auto-recruiter-reply` since NS-408:
-// each stops Northstar saying yes to that fixed-text item for Paul (ADR-0051), on by default.
+// each stops Northstar saying yes to that fixed-text item for Paul (ADR-0053), on by default.
 const FIXED = [
   "auto_apply",
   "push",

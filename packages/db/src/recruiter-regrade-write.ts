@@ -11,7 +11,7 @@ import { appendEvent, inSpan } from "./resilience-event.js";
 
 // Paul's own letter for a graded recruiter message (NS-238 item 3, REC-003). It records what he
 // thinks the grade should be: no draft, filing, send or archive follows from it. Since NS-408
-// (ADR-0051) it also withdraws, for him, a reply a recruiter reply rule approved and Gmail drafts
+// (ADR-0053) it also withdraws, for him, a reply a recruiter reply rule approved and Gmail drafts
 // don't hold yet, once the new letter no longer fits its sentence, so it never goes out and the
 // feed says so.
 // Each stored regrade relearns bounded weight adjustments (recruiter-weight-write.ts, slice 2).
@@ -93,7 +93,7 @@ export async function regradeRecruiterMessage(
   );
 }
 
-// ADR-0051: the replies to this message a recruiter reply rule approved (its newest live decision,
+// ADR-0053: the replies to this message a recruiter reply rule approved (its newest live decision,
 // not withdrawn, not yet in Gmail drafts) whose sentence the message's current letter no longer
 // takes, by the database's own rule (recruiter_reply_fits, migration 0156). Each is withdrawn as
 // Paul's, since his regrade is why: readApprovedReplies would leave it out anyway, and this puts

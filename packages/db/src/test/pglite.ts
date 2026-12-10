@@ -250,7 +250,7 @@ export async function setGateClock(db: Db, at: Date): Promise<void> {
   await db.execute(sql`select set_config('northstar.gate_test_now', ${at.toISOString()}, false)`);
 }
 
-// Pauses the built-in rules for fixed-text kinds (ADR-0051, NS-408) for one candidate, so a test
+// Pauses the built-in rules for fixed-text kinds (ADR-0053, NS-408) for one candidate, so a test
 // of Paul's own flow (a prep plan or nudge waiting in To approve) sees the request wait as it did
 // before those rules were on by default.
 export async function pauseBuiltInKindRules(

@@ -2,7 +2,7 @@ ALTER TABLE "approval_decision" DROP CONSTRAINT "approval_decision_policy_fields
 ALTER TABLE "approval_decision" ADD CONSTRAINT "approval_decision_policy_fields" CHECK (("approval_decision"."decided_by" = 'policy' and "approval_decision"."decision" = 'approved' and "approval_decision"."rule_name" is not null
           and ("approval_decision"."policy_set_id" is not null or "approval_decision"."rule_name" in ('Your profile only', 'Prep plans by default', 'Follow-ups by default', 'Recruiter replies by default')))
         or ("approval_decision"."decided_by" = 'user' and "approval_decision"."policy_set_id" is null and "approval_decision"."rule_name" is null));--> statement-breakpoint
--- NS-408 (ADR-0051): the database's own checks of the built-in kind rules, on the pattern of
+-- NS-408 (ADR-0053): the database's own checks of the built-in kind rules, on the pattern of
 -- approval_policy_profile_check (0155). The kind of rule a policy decision used: a saved rule's
 -- kind from its stored set, a built-in rule's from its name (BUILT_IN_KIND_RULES, held equal by
 -- builtin-kind-rules.test.ts). Null for a rule this function doesn't know.
@@ -23,7 +23,7 @@ LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
 $$;
 --> statement-breakpoint
 -- A graded recruiter email's current letter: Paul's newest regrade, else the weighted grade, else
--- the grader's own (ADR-0051 item 2). One rule for the Gate's code (isEligibleRecruiterReply), the
+-- the grader's own (ADR-0053 item 2). One rule for the Gate's code (isEligibleRecruiterReply), the
 -- commit check below and the Gmail draft list (readApprovedReplies). Null for an ungraded email.
 CREATE FUNCTION recruiter_current_letter(cand uuid, message text) RETURNS text
 LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
@@ -51,7 +51,7 @@ $$;
 --> statement-breakpoint
 -- A fixed-text kind's decision by a policy (a built-in rule, or Paul's own rule of that kind)
 -- stands at commit only for its own request kind and while Paul hasn't paused the kind's switch
--- (no row means on): off means off, his own rule included (ADR-0051 item 1).
+-- (no row means on): off means off, his own rule included (ADR-0053 item 1).
 CREATE FUNCTION approval_policy_builtin_check() RETURNS trigger
 LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 DECLARE
@@ -97,7 +97,7 @@ CREATE CONSTRAINT TRIGGER approval_policy_builtin_check
   DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW EXECUTE FUNCTION approval_policy_builtin_check();
 --> statement-breakpoint
--- Migration 0132's check, now by the rule's kind (ADR-0051 item 3): a policy-approved email reply
+-- Migration 0132's check, now by the rule's kind (ADR-0053 item 3): a policy-approved email reply
 -- stands at commit only in the fixed shape of its rule's kind. A nudge rule's reply is exactly a
 -- nudge, unchanged from 0132. A recruiter reply rule's reply is exactly the greeting, the thank-you
 -- and the sentence for its message's current letter: Paul's newest regrade, else the weighted

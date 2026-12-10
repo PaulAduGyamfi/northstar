@@ -1,7 +1,7 @@
 # NS-408: approve fixed-text prep plans, follow-ups and recruiter replies by default
 
 Status: draft
-Issue: #981 (agent-filed). Parent: #794. Decision record: ADR-0051 (Proposed).
+Issue: #981 (agent-filed). Parent: #794. Decision record: ADR-0053 (Proposed).
 Requirements: APR-001, APR-003, RPL-002, RPL-004, REC-002, CAL-003
 Rules that apply: ADR-0002, ADR-0017, ADR-0025, ADR-0031, ADR-0043, ADR-0050; `.claude/rules/db.md`
 

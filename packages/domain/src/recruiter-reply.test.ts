@@ -14,7 +14,7 @@ import {
 const body = (greeting: string, sentence: string) =>
   `${greeting} ${RECRUITER_REPLY_THANKS} ${sentence}`;
 
-describe("isRecruiterReplyBody (ADR-0051)", () => {
+describe("isRecruiterReplyBody (ADR-0053)", () => {
   it("accepts each letter's own sentence, with or without a plain first name", () => {
     expect([
       isRecruiterReplyBody(body("Hi,", RECRUITER_REPLY_SENTENCES.interested), "A"),
@@ -44,7 +44,7 @@ describe("isRecruiterReplyBody (ADR-0051)", () => {
   });
 });
 
-describe("built-in kind rules (ADR-0051)", () => {
+describe("built-in kind rules (ADR-0053)", () => {
   it("has a built-in rule for prep plans, follow-ups and recruiter replies, never answers", () => {
     expect([
       isDefaultOnKind("prep_plan"),

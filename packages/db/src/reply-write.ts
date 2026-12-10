@@ -42,7 +42,7 @@ export async function fileReplyDraft(
   return db.transaction(async (tx) => {
     const scoped = tx as unknown as Db;
     // A reply carries no policy facts. Only one that is exactly a follow-up nudge (ADR-0043) or,
-    // since NS-408, exactly the fixed reply to a graded recruiter email (ADR-0051) may meet a rule
+    // since NS-408, exactly the fixed reply to a graded recruiter email (ADR-0053) may meet a rule
     // of that kind, decided here from the reply and storage; every other reply always waits for him.
     const eligible = (await isEligibleNudge(scoped, input.candidateId, reply))
       ? "follow_up_nudge"
@@ -137,7 +137,7 @@ async function isEligibleNudge(
 }
 
 // Whether a reply is the fixed reply to a graded recruiter email that a recruiter-reply rule may
-// approve (ADR-0051 item 2): the message has a stored grade, its current letter (Paul's newest
+// approve (ADR-0053 item 2): the message has a stored grade, its current letter (Paul's newest
 // regrade, else the weighted grade, else the grade) is A to D, and the body is exactly the
 // greeting, the thank-you and that letter's sentence (`isRecruiterReplyBody`). It cites nothing,
 // asks nothing and has no Reply-To on another domain. Approving it only puts it in Gmail drafts;

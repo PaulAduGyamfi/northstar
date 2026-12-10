@@ -157,7 +157,7 @@ are CSS variables in `apps/web/app/globals.css`.
   loosen those. "Check what it would have sent" saves nothing. Since NS-352 slice 2 it also has one
   switch per other kind (`KindSwitch`, `/settings/send-for-me/kinds`): a rule only says yes for
   Paul, so the words never claim a calendar or Gmail write happens by itself. Since NS-408
-  (ADR-0051) prep plans, follow-ups and replies to recruiters start on (the API's `byDefault`, worded
+  (ADR-0053) prep plans, follow-ups and replies to recruiters start on (the API's `byDefault`, worded
   by `KIND_BY_DEFAULT`), and their switches turn each off through the same route.
 - Settings → "Gmail and Calendar" (NS-320 slice 2, `/settings/google`, `src/google-connect.ts`)
   connects and disconnects only through the API's `/settings/google/*` session routes. Connect

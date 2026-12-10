@@ -1,5 +1,5 @@
 // A reply to a graded recruiter email (REC-002, NS-238 slice 2) is fixed text chosen by code from
-// the email's grade. It lives here since NS-408 (ADR-0051) so the Gate can check a stored reply's
+// the email's grade. It lives here since NS-408 (ADR-0053) so the Gate can check a stored reply's
 // body against it; packages/profile builds the package and re-exports these names.
 
 // The grade letters gradeRecruiterMessage gives (packages/sources) and recruiter_grade stores.
@@ -31,7 +31,7 @@ export const RECRUITER_REPLY_THANKS = "Thank you for reaching out.";
 // the same shape `isNudgeBody` accepts (the builder's own name check is stricter).
 const GREETINGS = [/^Hi, /, /^Hi [A-Z][a-z]{1,39}, /];
 
-// Whether a body is exactly the fixed reply for a letter (ADR-0051 item 2): a greeting, the
+// Whether a body is exactly the fixed reply for a letter (ADR-0053 item 2): a greeting, the
 // thank-you and that letter's sentence, nothing else. An F has no reply, so nothing matches it.
 export function isRecruiterReplyBody(body: string, grade: RecruiterGradeLetter): boolean {
   const kind = recruiterReplyKind(grade);

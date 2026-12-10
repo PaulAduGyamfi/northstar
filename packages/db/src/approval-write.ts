@@ -180,7 +180,7 @@ export async function policyApprovalsToday(
   // ADR-0043: each kind's rules count that kind's approvals only. Packages are the default, the one
   // kind a rule could approve before.
   kind: ApprovalKind = "application_package",
-  // ADR-0051: only decisions under these rule names, for rule kinds that share a request kind (a
+  // ADR-0053: only decisions under these rule names, for rule kinds that share a request kind (a
   // nudge and a recruiter reply are both email replies). Omitted, every rule counts.
   ruleNames?: readonly string[],
 ): Promise<number> {
@@ -207,7 +207,7 @@ export async function policyApprovalsToday(
   return result.rows[0]?.n ?? 0;
 }
 
-// The names a rule kind's approvals are counted by (ADR-0051): Paul's rules of that kind, and its
+// The names a rule kind's approvals are counted by (ADR-0053): Paul's rules of that kind, and its
 // built-in rule when it has one. A rule of the kind he renamed earlier today isn't counted; the
 // app saves each kind's rule under one fixed name (KIND_RULE_NAMES), so that needs a hand-made set.
 function kindRuleNames(rules: readonly PolicyRule[], kind: AutoKind): string[] {
@@ -670,7 +670,7 @@ async function requestOnce(
     const limited =
       ruleKind !== null &&
       (set?.rules ?? []).some((r) => r.kind === ruleKind && r.maxPerDay !== undefined);
-    // A nudge and a recruiter reply are both email replies (ADR-0051): each kind's limit counts its
+    // A nudge and a recruiter reply are both email replies (ADR-0053): each kind's limit counts its
     // own rules' approvals by name. Other kinds count by request kind, as before.
     const countNames =
       eligible !== null && REQUEST_KIND_OF_AUTO[eligible] === "email_reply"
@@ -679,7 +679,7 @@ async function requestOnce(
     const approvedToday = limited
       ? await policyApprovalsToday(tx, candidateId, req.kind, countNames)
       : 0;
-    // ADR-0051: a fixed-text kind is off while Paul has paused its switch, his own rule included.
+    // ADR-0053: a fixed-text kind is off while Paul has paused its switch, his own rule included.
     // Read here, in the filing transaction; a switch with no row is on.
     const defaultOn = eligible !== null && isDefaultOnKind(eligible) ? eligible : null;
     const kindPaused =
@@ -692,7 +692,7 @@ async function requestOnce(
     let outcome: PolicyOutcome = kindPaused
       ? { auto: false, why: "kind_paused" }
       : evaluatePolicies(req.kind, req.facts, set?.rules ?? [], approvedToday, eligible);
-    // ADR-0051: with no rule of Paul's for the kind, its built-in rule may approve it, within its
+    // ADR-0053: with no rule of Paul's for the kind, its built-in rule may approve it, within its
     // own daily limit. A rule of his that reached its limit keeps the request waiting.
     let builtIn = false;
     if (defaultOn !== null && !outcome.auto && outcome.why === "no_policies") {

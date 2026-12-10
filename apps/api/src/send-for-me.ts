@@ -33,7 +33,7 @@ export type SendForMePorts = {
   read: () => Promise<PolicyRule[]>;
   save: (rules: PolicyRule[]) => Promise<void>;
   preview: (rule: PolicyRule) => Promise<PolicyPreview>;
-  // ADR-0051: a fixed-text kind's pause switch (a kill switch; no row is on), read and set by Paul.
+  // ADR-0053: a fixed-text kind's pause switch (a kill switch; no row is on), read and set by Paul.
   switchOn: (subsystem: string) => Promise<boolean>;
   setSwitch: (subsystem: string, on: boolean) => Promise<void>;
 };
@@ -64,7 +64,7 @@ const View = z.object({
 const KindState = z.object({
   on: z.boolean(),
   maxPerDay: z.number().int().nullable(),
-  // ADR-0051: on through Northstar's built-in rule, since Paul saved none of his own for the kind.
+  // ADR-0053: on through Northstar's built-in rule, since Paul saved none of his own for the kind.
   byDefault: z.boolean(),
 });
 const KindsView = z.object({
@@ -77,7 +77,7 @@ const KindsView = z.object({
 type Switches = Record<(typeof DEFAULT_ON_KINDS)[number], boolean>;
 
 // Each other kind's switch. An answer is on when a rule of that kind is stored, whatever its name.
-// A fixed-text kind (ADR-0051) is on while its pause switch is on: with a rule of Paul's, under his
+// A fixed-text kind (ADR-0053) is on while its pause switch is on: with a rule of Paul's, under his
 // limit; with none, under the built-in rule and its limit.
 function kindsView(rules: PolicyRule[], switches: Switches): z.infer<typeof KindsView> {
   const stateOf = (kind: AutoKind) => {
@@ -232,7 +232,7 @@ export function sendForMeEndpoints(ports: SendForMePorts): AnyEndpoint[] {
 
   // One kind's switch. The Gate stores rules as a whole set, so this reads the set, replaces only
   // that kind's rule (or drops it for off) and saves the rest as it was: the application rule and
-  // the other kind's rule never change here. A fixed-text kind (ADR-0051) also flips its pause
+  // the other kind's rule never change here. A fixed-text kind (ADR-0053) also flips its pause
   // switch: off pauses it before the rule is dropped, on saves the rule before resuming it, so a
   // failure part way never leaves the kind on against Paul's choice.
   const saveKind = endpoint({

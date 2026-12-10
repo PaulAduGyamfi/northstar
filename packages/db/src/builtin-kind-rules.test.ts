@@ -28,7 +28,7 @@ import { readApprovedReplies } from "./reply-approved-read.js";
 import { fileReplyDraft } from "./reply-write.js";
 import { createTestDb, seedApplication, setGateClock, sqlState } from "./test/pglite.js";
 
-// The built-in rules for fixed-text kinds (NS-408, ADR-0051) on PGlite: prep plans, follow-up
+// The built-in rules for fixed-text kinds (NS-408, ADR-0053) on PGlite: prep plans, follow-up
 // nudges and recruiter replies are approved by default, each paused by its own switch, with
 // Paul's own rule first and the database's checks matching. Synthetic data only.
 
@@ -116,7 +116,7 @@ async function prepPlanRequest(n = 0): Promise<string> {
   return filed.value.requestId;
 }
 
-describe("prep plans (ADR-0051)", () => {
+describe("prep plans (ADR-0053)", () => {
   it("are approved by the built-in rule when Paul saved none, with no policy set", async () => {
     expect(await decisionOf(await prepPlanRequest())).toEqual({
       rule: "Prep plans by default",
@@ -229,7 +229,7 @@ async function fileReply(r: ReplyPackage): Promise<string> {
   return filed.value.requestId;
 }
 
-describe("follow-up nudges (ADR-0051)", () => {
+describe("follow-up nudges (ADR-0053)", () => {
   it("are approved by the built-in rule when Paul saved none", async () => {
     await nudgeLink();
     expect(await decisionOf(await fileReply(nudge()))).toEqual({
@@ -245,7 +245,7 @@ describe("follow-up nudges (ADR-0051)", () => {
   });
 });
 
-describe("recruiter replies (ADR-0051)", () => {
+describe("recruiter replies (ADR-0053)", () => {
   it("are approved by the built-in rule when the body is the stored letter's sentence", async () => {
     await gradedRecruiterMail("B");
     expect(await decisionOf(await fileReply(reply()))).toEqual({
@@ -329,7 +329,7 @@ describe("recruiter replies (ADR-0051)", () => {
   });
 });
 
-describe("a regrade after a recruiter reply was approved (ADR-0051)", () => {
+describe("a regrade after a recruiter reply was approved (ADR-0053)", () => {
   // Past the approval's 2-minute undo window, so the Gmail draft list would take it.
   const later = () => setGateClock(db, new Date(T0.getTime() + 5 * 60 * 1000));
 
@@ -400,7 +400,7 @@ describe("a regrade after a recruiter reply was approved (ADR-0051)", () => {
   });
 });
 
-describe("daily limits of the two reply kinds (ADR-0051)", () => {
+describe("daily limits of the two reply kinds (ADR-0053)", () => {
   // Graded recruiter emails, one reply each, filed in turn.
   async function recruiterReplies(count: number): Promise<(string | null)[]> {
     const rules: (string | null)[] = [];
@@ -454,7 +454,7 @@ async function fileReplyFor(r: ReplyPackage, message: string): Promise<string> {
 const MIGRATION = "../migrations/0156_builtin_kind_rules.sql";
 const migration = () => readFileSync(fileURLToPath(new URL(MIGRATION, import.meta.url)), "utf8");
 
-describe("the database's checks of the built-in rules (ADR-0051 item 3)", () => {
+describe("the database's checks of the built-in rules (ADR-0053 item 3)", () => {
   async function forcedDecision(
     kind: string,
     rule: string,
