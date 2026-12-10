@@ -21,6 +21,8 @@ export type MarkResult =
 
 export type AccountsPorts = {
   listTenants: () => Promise<TenantView[]>;
+  // Whether a password is sealed for the tenant (#794): a yes or no only, never a byte.
+  hasPassword: (tenantKey: string) => Promise<boolean>;
   markPaulOwned: (tenant: { tenantKey: string; tenantUrl: string }) => Promise<MarkResult>;
 };
 
@@ -33,6 +35,8 @@ const Accounts = z.object({
       createdAt: z.string(),
       changedAt: z.string().nullable(),
       paulOwned: z.boolean(),
+      // Whether Northstar saved a password here: "Reveal password" shows only then (#794).
+      hasPassword: z.boolean(),
     }),
   ),
 });
@@ -56,16 +60,21 @@ export function accountsEndpoints(ports: AccountsPorts): AnyEndpoint[] {
         // The registry can't be read (Postgres down): the page says so.
         return { ok: false, status: 503, error: "unavailable" };
       }
+      // A check that fails says "saved": Reveal then says plainly if nothing is (never hides one).
+      const saved = await Promise.all(
+        tenants.map((t) => ports.hasPassword(t.tenantKey).catch(() => true)),
+      );
       return {
         ok: true,
         body: {
-          items: tenants.map((t) => ({
+          items: tenants.map((t, i) => ({
             tenantKey: t.tenantKey,
             ats: t.ats,
             status: t.status,
             createdAt: t.createdAt.toISOString(),
             changedAt: t.changedAt?.toISOString() ?? null,
             paulOwned: t.paulOwned,
+            hasPassword: saved[i] ?? true,
           })),
         },
       };

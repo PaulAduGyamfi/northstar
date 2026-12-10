@@ -276,6 +276,8 @@ are CSS variables in `apps/web/app/globals.css`.
   Since NS-322 slice 5 "Accounts you already have" (`app/settings/accounts/mark-mine-form.tsx`)
   sends a pasted link only to `POST /accounts/mine` (never opened by the browser) and words the
   answer with `markWords`; Paul's own account reads `YOUR_OWN_WORDS` and has no Reveal password.
+  Since #794 Reveal password shows only where `GET /accounts`' `hasPassword` is true
+  (`accountRows`' `reveal`); a check the API couldn't make reads as true, never hiding a password.
 - An "Email reply" in the Queue (NS-237) shows its stored draft only when Paul asks ("Show the
   reply", the API's `GET /approvals/reply`), as plain text through `replyLines`: the recipient
   first, with the other-domain warning under it. An approve of a reply with no draft comes back
