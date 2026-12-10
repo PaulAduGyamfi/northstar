@@ -1,6 +1,7 @@
 import { type CandidateId, parsePackage } from "@northstar/domain";
 import { and, eq, inArray } from "drizzle-orm";
 import { applicationPackage } from "./application-package-schema.js";
+import { readDraftedCoverLetterShas } from "./cover-letter-draft-write.js";
 import { readCoverLetter } from "./cover-letter-write.js";
 import type { Db } from "./db.js";
 import { readStoredFile } from "./file-write.js";
@@ -15,7 +16,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // A request whose package sends a cover letter, and whether that letter is still Paul's current
 // one: he may have removed or replaced it while the package waited, and stored_file keeps the old
 // bytes, so approving would still send them. The Queue refuses to approve one that isn't current.
-export type PackageLetter = { requestId: string; current: boolean };
+// `drafted` (NS-390 slice 3): the letter is the one Northstar drafted for the application, not
+// Paul's own file, so the Queue serves it to him before he may approve.
+export type PackageLetter = { requestId: string; current: boolean; drafted: boolean };
 
 // Which of these requests' stored packages send a cover letter. A stored package that doesn't
 // parse throws, so the Queue fails rather than show a card without saying it sends one.
@@ -27,7 +30,11 @@ export async function packagesWithCoverLetter(
   const ids = requestIds.filter((id) => UUID.test(id));
   if (ids.length === 0) return [];
   const rows = await db
-    .select({ requestId: applicationPackage.requestId, pkg: applicationPackage.package })
+    .select({
+      requestId: applicationPackage.requestId,
+      applicationId: applicationPackage.applicationId,
+      pkg: applicationPackage.package,
+    })
     .from(applicationPackage)
     .where(
       and(
@@ -37,12 +44,28 @@ export async function packagesWithCoverLetter(
     );
   // Paul's current letter, read after the packages: a removal landing between the two reads
   // only makes a letter look not current, never the other way round.
-  const current = (await readCoverLetter(db, candidateId))?.sha256 ?? null;
+  const own = (await readCoverLetter(db, candidateId))?.sha256 ?? null;
+  // The letters Northstar drafted for these packages' applications: the current one where Paul
+  // has none of his own, as the package's inputs read it.
+  const drafted = await readDraftedCoverLetterShas(
+    db,
+    candidateId,
+    rows.map((r) => r.applicationId),
+  );
   return rows.flatMap((r) => {
     const parsed = parsePackage(r.pkg);
     if (!parsed.ok) throw new Error("stored application package does not parse");
     const letter = parsed.value.coverLetter;
-    return letter === null ? [] : [{ requestId: r.requestId, current: letter.sha256 === current }];
+    if (letter === null) return [];
+    const draftedSha = drafted.get(r.applicationId) ?? null;
+    const current = own ?? draftedSha;
+    return [
+      {
+        requestId: r.requestId,
+        current: letter.sha256 === current,
+        drafted: draftedSha !== null && letter.sha256 === draftedSha,
+      },
+    ];
   });
 }
 

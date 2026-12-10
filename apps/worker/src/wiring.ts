@@ -19,6 +19,7 @@ import {
   readAnswerDraftKeys,
   readApprovedAnswerDrafts,
   readContact,
+  readCoverLetterTarget,
   readCurrentThesis,
   readDeadLetterKeys,
   readDecisionPackage,
@@ -30,6 +31,7 @@ import {
   readJobAtsSources,
   readKnownBoards,
   readMissedRounds,
+  readPackageInputs,
   readPipelineState,
   readPipelineWork,
   readPreferences,
@@ -50,6 +52,7 @@ import {
   recordRedrive,
   recordRoundStart,
   releasePollLease,
+  saveDraftedCoverLetter,
   saveFitScore,
   saveIngestedJob,
   saveJobEmbedding,
@@ -99,7 +102,9 @@ import {
 import {
   type AnswerDrafterPorts,
   bankApprovedDrafts,
+  type CoverLetterDrafterPorts,
   draftableForApplication,
+  draftLetterForApplication,
   prepareGenericPackage,
   preparePackage,
   queueReadyJobs,
@@ -107,6 +112,7 @@ import {
 import {
   atomEvidence,
   draftAnswer,
+  draftCoverLetter,
   loadVoice,
   storyEvidence,
   tailorForJob,
@@ -148,6 +154,13 @@ import {
   createBoardPollActivities,
   type EmbedStep,
 } from "./activities/board-poll.js";
+import {
+  COVER_LETTER_LETTER_KIND,
+  COVER_LETTER_ROUTE,
+  type CoverLetterStepPorts,
+  coverLetterSpanAttributes,
+  runCoverLetterDraft,
+} from "./activities/cover-letter.js";
 import {
   createDiscoverySeedActivities,
   type DiscoverySeedPorts,
@@ -230,7 +243,13 @@ export function workerActivities(
     Partial<
       Pick<
         WorkerConfig,
-        "draftingLlm" | "boardPoll" | "featureEnv" | "googleReads" | "embedding" | "prep"
+        | "draftingLlm"
+        | "boardPoll"
+        | "featureEnv"
+        | "googleReads"
+        | "embedding"
+        | "prep"
+        | "coverLetters"
       >
     >,
   launch: typeof launchFormDriver = launchFormDriver,
@@ -275,6 +294,7 @@ export function workerActivities(
           config.featureEnv ?? {},
           {},
           config.chromiumPath,
+          config.coverLetters ?? false,
         ),
       ),
       // Its starter (slice 3): registered always, and does nothing while the job pipeline is off
@@ -556,12 +576,20 @@ export function pipelinePorts(
     step?: AnswerDraftStepPorts;
     draftable?: typeof draftableForApplication;
     warn?: (line: string) => void;
+    letterStep?: CoverLetterStepPorts;
   } = {},
   // WORKER_CHROMIUM_PATH: without a browser the general filler can't read a page (NS-316 slice 8b).
   chromiumPath: string | null = null,
+  // WORKER_COVER_LETTERS (NS-390 slice 3): off, no cover letter is drafted.
+  coverLetters = false,
 ): PipelinePorts {
   // Without a Claude key nothing is drafted; banking still runs, so approved ones are used.
   const step = seams.step ?? (drafting === null ? null : answerDraftPorts(db, drafting));
+  // Cover letters only while on and with a Claude key: off, no letter is ever paid for.
+  const letterStep =
+    coverLetters && drafting !== null
+      ? (seams.letterStep ?? coverLetterStepPorts(db, drafting))
+      : null;
   const draftable = seams.draftable ?? draftableForApplication;
   const warn = seams.warn ?? ((line: string) => console.error(line));
   // Said once per process: drafting is on but there is no Claude key to draft with.
@@ -651,6 +679,22 @@ export function pipelinePorts(
         span.setAttributes(draftSpanAttributes(result));
       });
     },
+    // A cover letter for a package that stopped at a required upload Paul has no letter for
+    // (NS-390 slice 3). A failure is marked on its span and leaves the package's needs-you line:
+    // it never stops the answer drafts, and a later run tries again.
+    draftLetter: async (candidateId, applicationId) => {
+      if (letterStep === null) return "none";
+      try {
+        return await spanned("pipeline.cover_letter", async (span) => {
+          span.setAttribute("northstar.application_id", applicationId);
+          const report = await runCoverLetterDraft(letterStep, { candidateId, applicationId });
+          span.setAttributes(coverLetterSpanAttributes(report));
+          return report.kind === "drafted" ? "drafted" : "none";
+        });
+      } catch {
+        return "none";
+      }
+    },
     // Started now or before, the round has a run: recorded like the starter's starts (NS-286), so
     // a round the pipeline started is never taken for one that never started. A record that
     // throws fails the step, whose retry finds AlreadyStarted and records it then.
@@ -707,34 +751,12 @@ export function answerDraftPorts(
     draftWith?: (gateway: LlmGateway) => AnswerDrafterPorts["draft"];
   } = {},
 ): AnswerDraftStepPorts {
-  const client = seams.client ?? createAnthropicClient(answers.llm);
   const draftWith =
     seams.draftWith ??
     ((gateway: LlmGateway): AnswerDrafterPorts["draft"] =>
       (request) =>
         draftAnswer({ gateway, enabled: true }, request));
-  // One gateway per candidate for the worker's life: spend a reply couldn't record waits in the
-  // gateway's own queue for the next call, so it is never lost with a short-lived gateway.
-  const gateways = new Map<CandidateId, LlmGateway>();
-  const gatewayFor = (candidateId: CandidateId): LlmGateway => {
-    const known = gateways.get(candidateId);
-    if (known) return known;
-    const guard: CallGuard = {
-      isOn: (subsystem) => isSubsystemOn(db, candidateId, subsystem),
-      acquire: (dependency) => acquireCall(db, { candidateId, dependency }),
-      report: async (dependency, outcome, probeToken) => {
-        await recordCallOutcome(db, { candidateId, dependency, outcome, probeToken });
-      },
-    };
-    const gateway = createLlmGateway({
-      client,
-      now: () => performance.now(),
-      guard,
-      budget: { caps: answers.budget, meter: dbSpendMeter(db, () => candidateId) },
-    });
-    gateways.set(candidateId, gateway);
-    return gateway;
-  };
+  const gatewayFor = draftingGateways(db, answers, seams.client);
   return {
     callsToday: (candidateId) =>
       countRouteCallsToday(db, candidateId, ANSWER_DRAFT_ROUTE, new Date()),
@@ -755,30 +777,109 @@ export function answerDraftPorts(
       const gateway = gatewayFor(candidateId);
       return {
         keys: () => readAnswerDraftKeys(db, candidateId),
-        evidence: async () => {
-          const [stories, profile, voice] = await Promise.all([
-            readStories(db, candidateId),
-            readThesisProfile(db, candidateId),
-            loadVoice(db, candidateId),
-          ]);
-          return {
-            // Stories cite Paul's own answers; atoms the resume's imported quote, never an edit.
-            items: [
-              ...stories.map(storyEvidence),
-              ...(profile?.atoms ?? []).map((a) =>
-                atomEvidence({ id: a.id, sourceQuote: a.quote }),
-              ),
-            ],
-            voiceGuide: voice.guide ?? "",
-            avoid: voice.avoid,
-          };
-        },
+        evidence: () => draftEvidence(db, candidateId),
         draft: draftWith(gateway),
         file: (input) => fileAnswerDraft(db, { ...input, candidateId }),
         // Claude refusing the request itself gives up on that question with a letter (NS-357).
         isRefusal: isRequestRefusal,
       };
     },
+  };
+}
+
+// One Claude gateway per candidate for the worker's life, for each drafting step (answers and
+// cover letters each make their own), behind the stored `agent:<route>`
+// switch, the `anthropic` breaker and the spend cap: spend a reply couldn't record waits in the
+// gateway's own queue for the next call, so it is never lost with a short-lived gateway.
+function draftingGateways(
+  db: Db,
+  drafting: DraftingLlm,
+  // A fake Anthropic client in tests, so no test calls the Claude API.
+  fakeClient?: MessagesClient,
+): (candidateId: CandidateId) => LlmGateway {
+  const client = fakeClient ?? createAnthropicClient(drafting.llm);
+  const gateways = new Map<CandidateId, LlmGateway>();
+  return (candidateId) => {
+    const known = gateways.get(candidateId);
+    if (known) return known;
+    const guard: CallGuard = {
+      isOn: (subsystem) => isSubsystemOn(db, candidateId, subsystem),
+      acquire: (dependency) => acquireCall(db, { candidateId, dependency }),
+      report: async (dependency, outcome, probeToken) => {
+        await recordCallOutcome(db, { candidateId, dependency, outcome, probeToken });
+      },
+    };
+    const gateway = createLlmGateway({
+      client,
+      now: () => performance.now(),
+      guard,
+      budget: { caps: drafting.budget, meter: dbSpendMeter(db, () => candidateId) },
+    });
+    gateways.set(candidateId, gateway);
+    return gateway;
+  };
+}
+
+// What answers and cover letters are drafted from: Paul's approved stories (their four parts,
+// his own answers), his resume's imported atom quotes (never an edit) and his reviewed voice.
+async function draftEvidence(db: Db, candidateId: CandidateId) {
+  const [stories, profile, voice] = await Promise.all([
+    readStories(db, candidateId),
+    readThesisProfile(db, candidateId),
+    loadVoice(db, candidateId),
+  ]);
+  return {
+    items: [
+      ...stories.map(storyEvidence),
+      ...(profile?.atoms ?? []).map((a) => atomEvidence({ id: a.id, sourceQuote: a.quote })),
+    ],
+    voiceGuide: voice.guide ?? "",
+    avoid: voice.avoid,
+  };
+}
+
+// The cover-letter step's ports (NS-390 slice 3): the same gateway rules and evidence as answer
+// drafts, the job's stored title and requirements, and the letter stored once per application.
+export function coverLetterStepPorts(
+  db: Db,
+  drafting: DraftingLlm,
+  // Test seams: a fake Anthropic client, or a fake model call, so no test calls the Claude API.
+  seams: {
+    client?: MessagesClient;
+    draftWith?: (gateway: LlmGateway) => CoverLetterDrafterPorts["draft"];
+  } = {},
+): CoverLetterStepPorts {
+  const draftWith =
+    seams.draftWith ??
+    ((gateway: LlmGateway): CoverLetterDrafterPorts["draft"] =>
+      (request) =>
+        draftCoverLetter({ gateway, enabled: true }, request));
+  const gatewayFor = draftingGateways(db, drafting, seams.client);
+  return {
+    callsToday: (candidateId) =>
+      countRouteCallsToday(db, candidateId, COVER_LETTER_ROUTE, new Date()),
+    letters: (candidateId) => readDeadLetterKeys(db, candidateId, COVER_LETTER_LETTER_KIND),
+    recordLetter: async (letter) => {
+      const recorded = await recordDeadLetter(db, {
+        candidateId: letter.candidateId,
+        kind: COVER_LETTER_LETTER_KIND,
+        subject: `application:${letter.applicationId}`,
+        reasonCode: letter.reasonCode,
+        attempts: 1,
+        idempotencyKey: letter.idempotencyKey,
+      });
+      if (!recorded.ok) throw new Error(`invalid dead letter: ${recorded.error.field}`);
+    },
+    drafter: (candidateId, applicationId): CoverLetterDrafterPorts => ({
+      inputs: () => readPackageInputs(db, candidateId, applicationId),
+      target: () => readCoverLetterTarget(db, candidateId, applicationId),
+      evidence: () => draftEvidence(db, candidateId),
+      draft: draftWith(gatewayFor(candidateId)),
+      save: (letter) => saveDraftedCoverLetter(db, { ...letter, candidateId, applicationId }),
+    }),
+    // Claude refusing the request itself (NS-357): a letter, not a model call every day.
+    isRefusal: isRequestRefusal,
+    run: draftLetterForApplication,
   };
 }
 

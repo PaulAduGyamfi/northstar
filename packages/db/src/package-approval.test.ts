@@ -17,6 +17,7 @@ import { applySubmission } from "./apply-schema.js";
 import { approvalRequest } from "./approval-schema.js";
 import { decideApprovals, requestApproval, setApprovalPolicies } from "./approval-write.js";
 import { setContact } from "./contact-write.js";
+import { saveDraftedCoverLetter } from "./cover-letter-draft-write.js";
 import { removeCoverLetter, setCoverLetter } from "./cover-letter-write.js";
 import type { Db } from "./db.js";
 import { searchPreference } from "./fit-schema.js";
@@ -589,6 +590,43 @@ describe("requestPackageApproval", () => {
       { auto: false, why: [{ rule: "reuse", failed: ["form_seen_before"] }] },
       { auto: true, rule: "reuse" },
     ]);
+  });
+
+  it("never auto-approves a package sending the letter Northstar drafted (NS-390)", async () => {
+    await setApprovalPolicies(db, {
+      candidateId,
+      rules: [
+        {
+          name: "reuse",
+          kind: "application_package",
+          minFit: 70,
+          allowHighConfidenceAnswers: true,
+          maxFreeTextWords: 500,
+        },
+      ],
+    });
+    await saveJobForm(db, { candidateId, jobId, ats: "greenhouse", questions: FORM });
+    await scoreJob(82);
+    await formSentBefore();
+    await removeCoverLetter(db, { candidateId });
+    const drafted = await saveDraftedCoverLetter(db, {
+      candidateId,
+      applicationId,
+      draft: { paragraphs: [], followUps: [] },
+      letterText: "Dear hiring team,",
+      evidenceIds: [],
+      promptVersion: "v1",
+      pdf: new TextEncoder().encode("%PDF-1.7 drafted"),
+    });
+    const withDrafted = {
+      ...pkg({}),
+      coverLetter: { fileName: "Test-Person-cover-letter.pdf", sha256: drafted.sha256 },
+    };
+    const filed = await request(withDrafted);
+    expect(filed.ok ? filed.value.outcome : filed.error.kind).toEqual({
+      auto: false,
+      why: [{ rule: "reuse", failed: ["answers_reused"] }],
+    });
   });
 
   it("refuses a package for another job's posting, other contact details or another resume file", async () => {

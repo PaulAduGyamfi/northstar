@@ -6,6 +6,7 @@ import { answerContentSha256, saveApprovedAnswer } from "./answer-write.js";
 import { applySubmission } from "./apply-schema.js";
 import { decideApprovals, requestApproval } from "./approval-write.js";
 import { setContact } from "./contact-write.js";
+import { saveDraftedCoverLetter } from "./cover-letter-draft-write.js";
 import { setCoverLetter } from "./cover-letter-write.js";
 import type { Db } from "./db.js";
 import { searchPreference } from "./fit-schema.js";
@@ -236,6 +237,24 @@ describe("readPackageInputs", () => {
     });
     expect((await readPackageInputs(db, candidateId, applicationId))?.coverLetterSha256).toBe(
       sha256,
+    );
+  });
+
+  it("reads the letter Northstar drafted for the application when Paul has none (NS-390)", async () => {
+    const drafted = await draftLetter();
+    expect((await readPackageInputs(db, candidateId, applicationId))?.coverLetterSha256).toBe(
+      drafted.sha256,
+    );
+  });
+
+  it("reads Paul's own letter over a drafted one (NS-390)", async () => {
+    await draftLetter();
+    const own = await setCoverLetter(db, {
+      candidateId,
+      bytes: new TextEncoder().encode("%PDF-1.7 his own"),
+    });
+    expect((await readPackageInputs(db, candidateId, applicationId))?.coverLetterSha256).toBe(
+      own.sha256,
     );
   });
 
@@ -498,3 +517,16 @@ describe("recordPackageNeedsHuman", () => {
     ]).toEqual([refused, refused, refused, refused, 0]);
   });
 });
+
+// A letter Northstar drafted for the application (NS-390 slice 3). Synthetic bytes and text.
+function draftLetter() {
+  return saveDraftedCoverLetter(db, {
+    candidateId,
+    applicationId,
+    draft: { paragraphs: [], followUps: [] },
+    letterText: "Dear hiring team,",
+    evidenceIds: [],
+    promptVersion: "v1",
+    pdf: new TextEncoder().encode("%PDF-1.7 drafted"),
+  });
+}

@@ -142,23 +142,34 @@ anything goes out.
     (`read_letter_first`, like ADR-0046's rule-banked answers).
   - It is never approved from the notification's page; every letter already goes to To approve.
 
+- **Known limits.**
+  - The daily cap is read before drafting, so runs at the same time can go a few over 3, as for
+    answer drafts.
+  - A letter is drafted once per application, ever. After Paul turns a package down, "Prepare it
+    again" sends the same drafted letter, which he must read and approve again. To use another
+    letter, he uploads his own.
+  - The stored `draft` keeps the route's follow-up questions, which nothing checks. Nothing
+    shows them; a later reader must treat them as unchecked model text.
+  - A letter drafted but not stored is a `letter_save_failed` letter, so a store that keeps
+    failing is visible.
+
 ### Slice 3 acceptance
 
-- [ ] `renderCoverLetterPdf` renders the framed letter, and `pdfToText` reads back every
+- [x] `renderCoverLetterPdf` renders the framed letter, and `pdfToText` reads back every
       paragraph (`packages/profile`).
-- [ ] `saveDraftedCoverLetter` stores once per application, refuses another candidate's
+- [x] `saveDraftedCoverLetter` stores once per application, refuses another candidate's
       application, and the table refuses updates (`packages/db`).
-- [ ] `readPackageInputs` gives the drafted letter only when Paul has none, and only while its file
+- [x] `readPackageInputs` gives the drafted letter only when Paul has none, and only while its file
       is stored. `packagesWithCoverLetter` marks it `drafted`, and `current` per application.
-- [ ] `draftLetterForApplication` (`packages/pipeline`) drafts only in the cases above, stores a
+- [x] `draftLetterForApplication` (`packages/pipeline`) drafts only in the cases above, stores a
       checked letter, and answers `needs_human` with the route's reason otherwise.
-- [ ] The worker's step:
+- [x] The worker's step:
   - drafts nothing while off, without a key, at the daily cap, or for an application passed over;
   - files a letter for a refusal or a failed check;
   - prepares again after a letter is stored.
-- [ ] A package with a drafted letter is never approved by a rule, in a batch, before its letter
+- [x] A package with a drafted letter is never approved by a rule, in a batch, before its letter
       was served, or from the notification's page (`apps/api`).
-- [ ] The card's words for a drafted letter (`apps/web`).
+- [x] The card's words for a drafted letter (`apps/web`).
 
 ## Behavior (slice 1)
 

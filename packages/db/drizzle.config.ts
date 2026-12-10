@@ -56,6 +56,7 @@ export default defineConfig({
     "./src/company-snapshot-schema.ts",
     "./src/generic-package-schema.ts",
     "./src/submission-run-start-schema.ts",
+    "./src/cover-letter-schema.ts",
   ],
   out: "./migrations",
 });

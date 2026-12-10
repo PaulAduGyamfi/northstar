@@ -91,6 +91,7 @@ export {
   SIGN_OFF,
   signatureName,
 } from "./cover-letter/frame.js";
+export { coverLetterTitle, renderCoverLetterPdf } from "./cover-letter/pdf.js";
 export {
   COVER_LETTER_VERSION,
   type CoverLetterInput,
