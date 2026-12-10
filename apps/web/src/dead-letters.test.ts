@@ -44,8 +44,8 @@ describe("letterLine for a board poll", () => {
       letterLine({ ...poll, reasonCode: "save_pass_failed" }).why,
       letterLine({ ...poll, reasonCode: "score_pass_failed" }).why,
     ]).toEqual([
-      "It stopped after 1 try: some new job postings couldn't be saved on 3 checks in one day.",
-      "It stopped after 1 try: some saved jobs couldn't be scored on 3 checks in one day.",
+      "It stopped after 1 try: some new job postings couldn't be saved on several checks in one day.",
+      "It stopped after 1 try: some saved jobs couldn't be scored on several checks in one day.",
     ]);
   });
 

@@ -342,9 +342,9 @@ const REASONS: Record<string, string> = {
   embed_pass_failed: "spotting the same job posted twice failed",
   // NS-374 item 32: reading a draft job's title and company from its posting threw.
   drafts_pass_failed: "reading the title and company of saved drafts failed",
-  // #794 R8: on 3 checks in one day, some new postings couldn't be saved or some jobs scored.
-  save_pass_failed: "some new job postings couldn't be saved on 3 checks in one day",
-  score_pass_failed: "some saved jobs couldn't be scored on 3 checks in one day",
+  // #794 R8: on several checks in one day, some new postings couldn't be saved or some jobs scored.
+  save_pass_failed: "some new job postings couldn't be saved on several checks in one day",
+  score_pass_failed: "some saved jobs couldn't be scored on several checks in one day",
   plan_pass_failed: "none of the tries at planning prep time worked",
   left_running: "a browser didn't close, so it is still open but cut off from the internet",
   grant_unreadable:

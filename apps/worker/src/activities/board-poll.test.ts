@@ -555,6 +555,25 @@ describe("letters for saves and scores that keep failing (#794 R8)", () => {
     ]);
   });
 
+  it("keeps the pass and its counts when the save letter can't be written", async () => {
+    const { ports } = fakes({});
+    const errors: string[] = [];
+    ports.poll = async () => ({ ...SUMMARY, saveFailed: 1 });
+    ports.recordLetter = async () => {
+      throw new TypeError("connect refused db.example.com:5432");
+    };
+    ports.onLetterError = (errorClass) => errors.push(errorClass);
+    const activities = createBoardPollActivities(ports);
+    let pass = await activities.pollBoards({ candidateId: CANDIDATE });
+    for (let i = 1; i < FAILING_PASSES; i++) {
+      pass = await activities.pollBoards({ candidateId: CANDIDATE });
+    }
+    expect([pass.on && "alerted" in pass ? pass.saveFailed : null, errors]).toEqual([
+      1,
+      ["TypeError"],
+    ]);
+  });
+
   it("names the save and score letters' codes, each one try", () => {
     expect(
       (["save", "score"] as const).map((s) => [

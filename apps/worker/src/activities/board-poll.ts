@@ -137,14 +137,6 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
             if (result.on && "drafts" in result && result.drafts !== undefined) {
               span.setAttribute("northstar.board_poll.drafts", result.drafts.kind);
             }
-            if (result.on && "alerted" in result) {
-              if (result.saveFailed !== undefined) {
-                span.setAttribute("northstar.board_poll.save_failed", result.saveFailed);
-              }
-              if (result.scoreFailed !== undefined) {
-                span.setAttribute("northstar.board_poll.score_failed", result.scoreFailed);
-              }
-            }
             if (result.on && "embed" in result && result.embed !== undefined) {
               span.setAttribute("northstar.board_poll.embed", result.embed.kind);
             }
@@ -153,6 +145,12 @@ export function createBoardPollActivities(ports: BoardPollPorts) {
               // Why scoring did nothing, when it couldn't run (NS-379): a code only.
               span.setAttribute("northstar.board_poll.scoring", result.scoring);
               span.setAttribute("northstar.board_poll.scored", result.scored);
+              if (result.saveFailed !== undefined) {
+                span.setAttribute("northstar.board_poll.save_failed", result.saveFailed);
+              }
+              if (result.scoreFailed !== undefined) {
+                span.setAttribute("northstar.board_poll.score_failed", result.scoreFailed);
+              }
               if (!result.alerted) {
                 span.setAttribute(
                   "northstar.board_poll.alerts_skipped",

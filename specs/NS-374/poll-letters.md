@@ -18,7 +18,7 @@ Each is retried on a later pass. If one keeps failing (a CHECK the row breaks, a
 - From the `FAILING_PASSES`th (3) such pass of the day, it records item 25's step letter. The letter's step is `save` or `score`, and its reason code is `save_pass_failed` or `score_pass_failed`. It counts as 1 try, and its key `jobs.poll:<candidate>:<step>_pass_failed:<day>` stores one letter a day.
 - A letter is best effort, as item 25's are. It never fails the poll, and a write that throws is logged by class.
 - The pass's result and span carry `saveFailed` and `scoreFailed` when they are non-zero. They are counts only.
-- Status words both letters ("some new job postings couldn't be saved on 3 checks in one day", "some saved jobs couldn't be scored on 3 checks in one day").
+- Status words both letters ("some new job postings couldn't be saved on several checks in one day", "some saved jobs couldn't be scored on several checks in one day").
 
 ## Decisions
 
