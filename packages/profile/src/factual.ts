@@ -1,4 +1,10 @@
-import { fitsEligibility, isKnownWording, KNOWN_WORDING_FIELDS } from "@northstar/domain";
+import {
+  fitsEligibility,
+  isExactWording,
+  isKnownWording,
+  KNOWN_WORDING_FIELDS,
+  YES_EXACT_FIELDS,
+} from "@northstar/domain";
 import type { CanonicalQuestion, FactualField } from "./question-canon.js";
 import { classifyQuestion } from "./question-match.js";
 
@@ -199,6 +205,13 @@ export function answerFactual(question: string, settings: readonly Setting[]): F
     setting = forField[forField.length - 1];
   }
   if (!setting) return { status: "unanswered", reason: "no_setting", canonical };
+  // An "A or B" eligibility question answers a "Yes" only in its own exact wording (NS-397).
+  if (
+    YES_EXACT_FIELDS.has(factualField) &&
+    setting.value === "yes" &&
+    !isExactWording(question, match.canonical, "")
+  )
+    return { status: "unanswered", reason: "not_factual", canonical: null };
   const answer = render(factualField, question, setting.value);
   if (answer === null) return { status: "unanswered", reason: "form_mismatch", canonical };
   return {

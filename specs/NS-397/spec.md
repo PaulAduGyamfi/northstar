@@ -71,6 +71,12 @@ The public-position answer covers Paul, his family and close associates. It fill
 that names family or associates, because a Yes true only of a relative would wrongly answer "Are
 you a politically exposed person?".
 
+**"A or B" questions answer a Yes only in their own exact wording (`YES_EXACT_FIELDS`).** Public
+position (you, family or associates), paid or unpaid outside work, and a non-compete or other
+covenant each join two things. A stored "No" is true of either part alone, so it answers any known
+wording. A "Yes" may be true of only one part, so it answers only one of the question's own
+wordings, exactly (`isExactWording`). Their narrower example wordings were dropped.
+
 **"If hired,"** before a yes/no question is still a yes/no question (`IF_HIRED` in `render`). This
 holds for every yes/no field, so "If hired, can you furnish proof of your age?" can be answered.
 

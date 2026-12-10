@@ -304,6 +304,11 @@ describe("the eligibility questions in other words (NS-397)", () => {
       // About Paul alone: the stored answer also covers his family.
       "Have you held a prominent public position in the last 5 years?",
       "Are you a politically exposed person?",
+      // The re-review's: narrower than an "A or B" question, so a Yes may not hold for it.
+      "Are you a family member of a politically exposed person?",
+      "Are you subject to a non-solicitation agreement?",
+      "Do you intend to keep any outside employment?",
+      "If hired, can you provide proof?",
     ];
     expect(others.map((q) => [q, fieldOf(q)])).toEqual(others.map((q) => [q, "not_factual"]));
   });
@@ -313,5 +318,30 @@ describe("the eligibility questions in other words (NS-397)", () => {
       s("proof_of_age", "no"),
     ]);
     expect(a.status === "answered" && a.answer).toBe("No");
+  });
+});
+
+describe("the 'A or B' eligibility questions (NS-397)", () => {
+  it("answer No to a narrower wording, since No to both parts is No to each", () => {
+    const a = answerFactual("Are you bound by a non-compete or any other restrictive covenant?", [
+      s("restrictive_covenant", "no"),
+    ]);
+    expect(a.status === "answered" && a.answer).toBe("No");
+  });
+
+  it("answer Yes only to their own exact wording", () => {
+    const yes = [s("restrictive_covenant", "yes")];
+    const exact = answerFactual(
+      "Are you bound by a non-compete agreement or any other restrictive covenant?",
+      yes,
+    );
+    const other = answerFactual(
+      "Are you bound by a non-compete or any other restrictive covenant?",
+      yes,
+    );
+    expect([exact.status === "answered" && exact.answer, other.status]).toEqual([
+      "Yes",
+      "unanswered",
+    ]);
   });
 });

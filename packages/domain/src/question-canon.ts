@@ -68,9 +68,17 @@ const ELIGIBILITY_KEYS: Readonly<Record<string, readonly RegExp[]>> = {
     /\b(family|relatives?|associates?)\b/,
   ],
   government_contract: [/\bgovernment\b/, /\bcontracts?\b/],
-  outside_work: [/\b(paid|unpaid|outside)\b/],
-  restrictive_covenant: [/\b(non-compete|noncompete|covenants?|non-solicitation)\b/],
+  outside_work: [/\b(paid|unpaid)\b/],
+  restrictive_covenant: [/\b(non-compete|noncompete|covenants?)\b/],
 };
+// The "A or B" questions (NS-397 review): a stored "No" to "a non-compete or other covenant" is
+// true of either part alone, but a "Yes" may be true of only one. So these answer a "Yes" only to
+// one of their own wordings exactly (isExactWording); a "No" still needs only known words.
+export const YES_EXACT_FIELDS: ReadonlySet<FactualField> = new Set([
+  "prominent_public_position",
+  "outside_work",
+  "restrictive_covenant",
+]);
 const ABOUT_THE_EMPLOYER = /\b(us|our|ours|we|this)\b/;
 const FOR_ALL_OF = /\bfor the (last|past)\b/;
 
@@ -229,9 +237,7 @@ export const CANONICAL_QUESTIONS = [
     factualField: "prominent_public_position",
     text: "Have you, a family member or a close associate held a prominent public position in the last 5 years?",
     examples: [
-      "Are you or a member of your family a politically exposed person?",
       "Have you, or any of your family members or close associates, held a prominent public position within the last 5 years?",
-      "Have you or your relatives held a senior government office in the past five years?",
     ],
   },
   {
@@ -250,7 +256,7 @@ export const CANONICAL_QUESTIONS = [
     factualField: "outside_work",
     text: "Do you have other paid or unpaid work that you plan to continue if hired?",
     examples: [
-      "Do you intend to keep any outside employment if hired?",
+      "Do you have any other paid or unpaid work you intend to continue if hired?",
       "Will you continue other paid or unpaid work while employed here?",
     ],
   },
@@ -260,7 +266,7 @@ export const CANONICAL_QUESTIONS = [
     factualField: "restrictive_covenant",
     text: "Are you bound by a non-compete agreement or other restrictive covenant?",
     examples: [
-      "Are you subject to a non-compete or non-solicitation agreement?",
+      "Are you bound by a non-compete agreement or any other restrictive covenant?",
       "Do you have any restrictive covenants with a current or former employer?",
     ],
   },

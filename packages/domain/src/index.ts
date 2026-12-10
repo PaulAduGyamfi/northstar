@@ -55,6 +55,7 @@ export {
   KNOWN_WORDING_FIELDS,
   QUESTION_KINDS,
   type QuestionKind,
+  YES_EXACT_FIELDS,
 } from "./question-canon.js";
 export {
   AMBIGUITY_MARGIN,
