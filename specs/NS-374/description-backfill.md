@@ -20,7 +20,8 @@ Workday's and SmartRecruiters' board listings carry no description. Since #907, 
   - Payloads carry the ATS and a code, never the text.
   - The score's fingerprint includes the description, so the job is scored again in the same pass.
 - **What is final.** A posting that answered is final: a 4xx, no text, a shape we don't know, a link no API reads, or a permanent fetch refusal. It counts as the ATS working.
-  - No answer, a 429 or a 5xx records nothing, counts against the backfill's breaker, and stops the step for that pass. `DetailUnavailable` now carries the posting's status where the reader has one (SmartRecruiters); Workday's reader gives none, so a Workday 5xx reads as final.
+  - No answer, a 429 or a 5xx counts against the backfill's breaker and stops the step for that pass. It becomes final only after `MAX_READ_FAILURES` (3) such failures, counted in the worker process (review: one stuck posting must never block the rest). `DetailUnavailable` now carries the posting's status for both ATSs. Workday's comes through `workday()`'s optional `onStatus`; `jobs add` doesn't pass it.
+  - A pass looks at up to `BACKFILL_LOOK_AT` (10) jobs and reads at most 2, so a paused ATS never starves the other (review).
 - **The worker.** The board poll runs the step after reading drafts again and before scoring.
   - A throw is logged by class.
   - It is also one `jobs.poll` step letter a UTC day (`backfill_pass_failed`), never a failed poll.
@@ -30,4 +31,4 @@ Workday's and SmartRecruiters' board listings carry no description. Since #907, 
 
 - No migration: an event per job, as for drafts read again.
 - Two reads a pass (about 120 an hour across both ATSs), so the backlog drains slowly.
-- A Workday posting that answered 5xx once reads as final. Its reader gives no status, and the poll itself already saves such a posting without a description.
+- A job's failures are counted in the process, not stored. No feed noise and no migration; a restart only delays a final record.

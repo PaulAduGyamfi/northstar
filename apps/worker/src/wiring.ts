@@ -1354,6 +1354,8 @@ export function boardPollPorts(
   // A setting that blocks embeddings is named once per worker process (its name, never its
   // value), as the `jobs` command names it, instead of a line every minute.
   const warned = new Set<string>();
+  // Failed description reads per job (#794 item 30), across passes, for this process.
+  const backfillFailures = new Map<string, number>();
   const warnOnce = (setting: string) => {
     if (warned.has(setting)) return;
     warned.add(setting);
@@ -1376,6 +1378,7 @@ export function boardPollPorts(
     // Descriptions read again (#794 item 30's backfill): plain reads, no key needed.
     backfill: (candidateId: CandidateId) =>
       backfillDescriptions({
+        failures: backfillFailures,
         ...deps,
         guard: dbPollGuard(db, candidateId),
         read: (limit) => readDescriptionGaps(db, candidateId, limit),

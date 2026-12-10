@@ -1823,8 +1823,11 @@ Exists now:
   `source:<ats>:details` (`detailsBreaker`; Status says "Reading job descriptions from …"), so it
   can never pause Paul's own boards; a link whose API isn't its source's ATS is final, unread. A
   posting that answered (a 4xx, no text, an unknown shape, a link no API reads, a permanent
-  refusal) is final; no answer, 429 or 5xx records nothing, counts against the breaker and stops
-  the pass (`DetailUnavailable` now carries SmartRecruiters' status; Workday's reader gives none).
+  refusal) is final; no answer, 429 or 5xx counts against that breaker and stops the pass, and is
+  final only after `MAX_READ_FAILURES` (3, counted in the worker process), so one stuck posting
+  never blocks the rest (`DetailUnavailable` now carries the posting's status, Workday's through
+  `workday()`'s optional `onStatus`). A pass looks at up to `BACKFILL_LOOK_AT` (10) jobs, so a
+  paused ATS never starves the other.
   `recordDescriptionRead` fills the description only while the job has none, once per job by
   `system` (`job.description_read` or `job.description_read_tried`, keyed `job:<id>:description_read`;
   the ATS and a code only), and the job is scored again in the same pass. A step that throws is a

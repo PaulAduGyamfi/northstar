@@ -2,7 +2,12 @@ import type { DescriptionGap, DescriptionReadOutcome } from "@northstar/db";
 import type { CallDecision, CallOutcome } from "@northstar/domain";
 import { describe, expect, it } from "vitest";
 import { fakeWeb, type Page } from "../test/fake-web.js";
-import { BACKFILL_PER_PASS, backfillDescriptions, detailOf } from "./backfill.js";
+import {
+  BACKFILL_PER_PASS,
+  backfillDescriptions,
+  detailOf,
+  MAX_READ_FAILURES,
+} from "./backfill.js";
 
 // Descriptions read again (#794 item 30's backfill) on a fake web and an in-memory store.
 // Synthetic postings on invented tenants.
@@ -44,6 +49,7 @@ function world(pages: Record<string, Page>, gaps: DescriptionGap[]) {
       return { kind: outcome.kind === "found" ? ("filled" as const) : ("tried" as const) };
     },
     now: () => NOW,
+    failures: new Map<string, number>(),
   };
   return { ports, recorded, reports, off, held, asked: web.asked };
 }
@@ -107,6 +113,45 @@ describe("backfillDescriptions", () => {
       { kind: "ran", tried: 0, filled: 0, paused: 0, stoppedBy: "DetailUnavailable" },
       [],
       [["source:smartrecruiters:details", { ok: false, error: "DetailUnavailable" }]],
+    ]);
+  });
+
+  it("records a job as final once its read has failed MAX_READ_FAILURES times, so it never blocks the rest", async () => {
+    const w = world({ [SR_JSON]: { status: 503, body: "busy" } }, [sr(2), wd(3)]);
+    for (let i = 0; i < MAX_READ_FAILURES - 1; i++) await backfillDescriptions(w.ports);
+    const before = [...w.recorded];
+    await backfillDescriptions(w.ports);
+    expect([before, w.recorded, w.ports.failures.size]).toEqual([
+      [],
+      [["job-2", { kind: "unavailable" }]],
+      0,
+    ]);
+  });
+
+  it("counts a Workday posting answering 503 against the breaker, never as final", async () => {
+    const w = world({ [WD_JSON]: { status: 503, body: "busy" } }, [wd(1)]);
+    const step = await backfillDescriptions(w.ports);
+    expect([step.stoppedBy, w.recorded, w.reports]).toEqual([
+      "DetailUnavailable",
+      [],
+      [["source:workday:details", { ok: false, error: "DetailUnavailable" }]],
+    ]);
+  });
+
+  it("looks past jobs on a paused ATS, so the other ATS's jobs are still read", async () => {
+    const w = world(
+      {
+        [SR_JSON]: {
+          body: { jobAd: { sections: { jobDescription: { text: "<p>Run it.</p>" } } } },
+        },
+      },
+      [wd(1), wd(3), sr(2)],
+    );
+    w.off.add("source:workday");
+    const step = await backfillDescriptions(w.ports);
+    expect([step.paused, w.recorded]).toEqual([
+      2,
+      [["job-2", { kind: "found", description: "Run it." }]],
     ]);
   });
 

@@ -43,9 +43,17 @@ export async function readPostingDetail(
   switch (ref.kind) {
     case "workday": {
       // The reader `jobs add` uses for a Workday link, on the job path the listing gave.
-      const x = await workday({ ...deps, now: () => now }, { ...ref, postingId: "" });
+      let status: number | null = null;
+      const x = await workday({ ...deps, now: () => now }, { ...ref, postingId: "" }, (s) => {
+        status = s;
+      });
       const text = x?.fields.description?.trim();
-      if (!text) throw new DetailUnavailable("the Workday posting had no description");
+      if (!text) {
+        // A non-200 carries its status, so a caller can tell a failing site from a gone posting.
+        throw status === null || status === 200
+          ? new DetailUnavailable("the Workday posting had no description")
+          : new DetailUnavailable(`the Workday posting answered ${status}`, status);
+      }
       return text;
     }
     case "smartrecruiters": {

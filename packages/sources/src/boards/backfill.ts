@@ -13,8 +13,14 @@ import { detailsBreaker, type PostingDetail } from "./types.js";
 // each ATS's `source:<ats>` switch and breaker, and records each job once, so nothing is read
 // twice and the backlog drains slowly.
 
-// Jobs read a pass. A pass runs every minute, so this is at most two posting reads a minute.
+// Posting reads a pass. A pass runs every minute, so this is at most two reads a minute.
 export const BACKFILL_PER_PASS = 2;
+// Jobs looked at a pass: more than the reads, so jobs on an ATS switched off or held by its
+// breaker never starve the other ATS's.
+export const BACKFILL_LOOK_AT = 10;
+// Failed reads (no answer, 429, 5xx) before a job's read is recorded as final: one posting that
+// always fails never holds the rest back, and never costs a read a pass for good.
+export const MAX_READ_FAILURES = 3;
 
 export type BackfillPorts = FetchDeps & {
   // The ATS's switch and breaker, the same `source:<ats>` the poll reads its boards behind.
@@ -22,6 +28,9 @@ export type BackfillPorts = FetchDeps & {
   read: (limit: number) => Promise<DescriptionGap[]>;
   record: (gap: DescriptionGap, outcome: DescriptionReadOutcome) => Promise<DescriptionReadResult>;
   now: () => Date;
+  // Failed reads per job, kept by the caller across passes (the worker keeps one per process, so
+  // a restart only starts counting again).
+  failures: Map<string, number>;
 };
 
 export type BackfillStep = {
@@ -65,7 +74,9 @@ export function backfillDescriptions(ports: BackfillPorts): Promise<BackfillStep
     .startActiveSpan("job.description_backfill", async (span): Promise<BackfillStep> => {
       const step: BackfillStep = { kind: "ran", tried: 0, filled: 0, paused: 0, stoppedBy: null };
       try {
-        for (const gap of await ports.read(BACKFILL_PER_PASS)) {
+        let reads = 0;
+        for (const gap of await ports.read(BACKFILL_LOOK_AT)) {
+          if (reads >= BACKFILL_PER_PASS) break;
           const detail = detailOf(gap.url);
           // A link no posting API reads, or one whose API isn't its source's ATS (so it would be
           // guarded under the wrong name): final, recorded so it is never listed again.
@@ -86,6 +97,7 @@ export function backfillDescriptions(ports: BackfillPorts): Promise<BackfillStep
             continue;
           }
           const probe = decision.probe ? decision.probeToken : null;
+          reads++;
           let outcome: DescriptionReadOutcome;
           try {
             const description = await readPostingDetail(ports, detail, ports.now());
@@ -96,13 +108,23 @@ export function backfillDescriptions(ports: BackfillPorts): Promise<BackfillStep
               await ports.guard.report(name, { ok: true }, probe);
               outcome = { kind: "unavailable" };
             } else {
-              // The ATS may be failing: counted against its breaker, nothing recorded, and the
-              // rest wait for a later pass.
+              // The ATS may be failing: counted against the backfill's breaker, and the rest wait
+              // for a later pass. Nothing is recorded until this job has failed MAX_READ_FAILURES
+              // times; then it is final, so it never blocks the jobs behind it.
               await ports.guard.report(name, { ok: false, error: errorName(error) }, probe);
               step.stoppedBy = errorName(error);
+              const failed = (ports.failures.get(gap.jobId) ?? 0) + 1;
+              if (failed < MAX_READ_FAILURES) {
+                ports.failures.set(gap.jobId, failed);
+                break;
+              }
+              ports.failures.delete(gap.jobId);
+              await ports.record(gap, { kind: "unavailable" });
+              step.tried++;
               break;
             }
           }
+          ports.failures.delete(gap.jobId);
           const result = await ports.record(gap, outcome);
           step.tried++;
           if (result.kind === "filled") step.filled++;
