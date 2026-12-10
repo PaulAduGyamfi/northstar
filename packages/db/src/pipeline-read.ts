@@ -266,25 +266,41 @@ export async function readApplicationHistories(
   });
 }
 
-// Each job's scores, oldest first: when each was scored and its band. Bands and times only.
+// Each job's band changes, oldest first: when its band became what it is, for jobs Paul has an
+// application for. Only a score whose band differs from the one before it is kept: bandAtApplying
+// gives the same answer from these, and a job rescored many times stays a few rows. Bands and times
+// only.
 async function readJobBands(
   db: Db,
   candidateId: CandidateId,
 ): Promise<Map<string, { band: FitBand; at: Date }[]>> {
-  const rows = await db
-    .select({ jobId: fitScore.jobId, band: fitScore.band, at: fitScore.scoredAt })
-    .from(fitScore)
-    .innerJoin(application, eq(application.jobId, fitScore.jobId))
-    .where(and(eq(fitScore.candidateId, candidateId), eq(application.candidateId, candidateId)))
-    .orderBy(asc(fitScore.scoredAt), asc(fitScore.id));
+  const result = (await db.execute(sql`
+    select job_id as "jobId", band, scored_at as "at"
+    from (
+      select f.job_id, f.band, f.scored_at, f.id,
+        lag(f.band) over (partition by f.job_id order by f.scored_at, f.id) as previous
+      from fit_score f
+      where f.candidate_id = ${candidateId}
+        and exists (
+          select 1 from application a
+          where a.job_id = f.job_id and a.candidate_id = ${candidateId}
+        )
+    ) s
+    where previous is null or previous <> band
+    order by scored_at, id
+    limit ${MAX_BAND_ROWS}
+  `)) as unknown as { rows: { jobId: string; band: string; at: Date | string }[] };
   const out = new Map<string, { band: FitBand; at: Date }[]>();
-  for (const r of rows) {
+  for (const r of result.rows) {
     const list = out.get(r.jobId) ?? [];
-    list.push({ band: r.band as FitBand, at: r.at });
+    list.push({ band: r.band as FitBand, at: new Date(r.at) });
     out.set(r.jobId, list);
   }
   return out;
 }
+
+// A ceiling on band changes read at once, far above what MAX_HISTORIES applications make.
+const MAX_BAND_ROWS = 50_000;
 
 // The band the job had when Paul applied (NS-425): its newest score at or before the first move
 // to `submitted`, else its first score after it (one sent before any score), else none. Not
@@ -318,13 +334,14 @@ async function readResumeVariants(
       -- site package's later-page values: Paul ticking saved answers (NS-162 slice 3) adds his own
       -- stored values and edits no answer (NS-425).
       exists (
-        with recursive chain(request_id, previous_request_id) as (
-          select e.request_id, e.previous_request_id from approval_edit e
+        with recursive chain(request_id, previous_request_id, depth) as (
+          select e.request_id, e.previous_request_id, 1 from approval_edit e
           where e.request_id = p.request_id and e.candidate_id = p.candidate_id
           union all
-          select e.request_id, e.previous_request_id from approval_edit e
+          select e.request_id, e.previous_request_id, c.depth + 1 from approval_edit e
           join chain c on e.request_id = c.previous_request_id
-          where e.candidate_id = p.candidate_id
+          -- The unique keys keep a chain a line; the cap only guards bad data.
+          where e.candidate_id = p.candidate_id and c.depth < 100
         )
         select 1 from chain c
         where not exists (
