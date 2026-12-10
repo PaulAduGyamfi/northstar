@@ -62,7 +62,7 @@ export function loadExtensionTokenHash(env: Record<string, string | undefined>):
 
 // The stored read-only Google grant's own OAuth client (NS-320): one loader, shared with the
 // worker, lives in packages/domain.
-export { loadGoogleReadsClient } from "@northstar/domain";
+export { loadGoogleReadsClient, loadGoogleWritesClient } from "@northstar/domain";
 
 // A P-256 public point as base64url: 65 bytes starting 0x04, so "B" then 86 characters.
 const PushPublicKey = z.string().regex(/^B[A-Za-z0-9_-]{86}$/);

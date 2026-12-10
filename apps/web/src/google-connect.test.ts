@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { connectWords, disconnectWords, googleView, resultLine } from "./google-connect";
+import {
+  connectWords,
+  disconnectWords,
+  googleView,
+  resultLine,
+  WRITE_CONNECT_BUTTON,
+  writeDisconnectWords,
+  writeResultLine,
+  writeView,
+} from "./google-connect";
 
 // Settings → "Gmail and Calendar" (NS-320 slice 2): the page's words.
 
@@ -82,5 +91,72 @@ describe("disconnectWords and connectWords (NS-320)", () => {
     expect(connectWords(409)).toBe(
       "Your old sign-in is gone here, but Google didn't confirm. Remove Northstar in your Google account, then connect again.",
     );
+  });
+});
+
+describe("writeView (NS-415)", () => {
+  it("offers one button to allow drafts and prep time, and says it never sends", () => {
+    const v = writeView({ canConnect: true, status: "not_connected", connectedAt: null }, NOW);
+    expect([v.button, v.canDisconnect, v.lines[2]]).toEqual([
+      WRITE_CONNECT_BUTTON,
+      false,
+      "It never sends an email. You send each draft yourself.",
+    ]);
+  });
+
+  it("says when it was allowed and that Paul sends each draft himself", () => {
+    const v = writeView(
+      { canConnect: true, status: "connected", connectedAt: "2026-12-03T09:00:00Z" },
+      NOW,
+    );
+    expect([v.lines, v.button, v.canDisconnect]).toEqual([
+      [
+        "Allowed today.",
+        "Replies you approve will go to your Gmail drafts. You send each one yourself.",
+        "Prep time you approve will go on Northstar's own calendar.",
+      ],
+      null,
+      true,
+    ]);
+  });
+
+  it("asks Paul to allow it again when Google stopped it", () => {
+    const v = writeView(
+      { canConnect: true, status: "broken", connectedAt: "2026-11-20T09:00:00Z" },
+      NOW,
+    );
+    expect([v.lines[0], v.button, v.canDisconnect]).toEqual([
+      "Google stopped letting Northstar add drafts and prep time.",
+      "Allow it again",
+      true,
+    ]);
+  });
+
+  it("offers no button while it isn't set up", () => {
+    const v = writeView({ canConnect: false, status: "not_connected", connectedAt: null }, NOW);
+    expect(v.button).toBe(null);
+  });
+});
+
+describe("writeResultLine and writeDisconnectWords (NS-415)", () => {
+  it("words success in the second card's own words and the rest like the first", () => {
+    expect([
+      writeResultLine("connected"),
+      writeResultLine("expired"),
+      writeResultLine("declined"),
+      writeResultLine("x"),
+    ]).toEqual([
+      { line: "Allowed. Northstar can now add approved drafts and prep time.", ok: true },
+      { line: "That sign-in ran out. Press the button to start again.", ok: false },
+      resultLine("declined"),
+      null,
+    ]);
+  });
+
+  it("says nothing was allowed when nothing was connected", () => {
+    expect([
+      writeDisconnectWords(200, "not_connected"),
+      writeDisconnectWords(200, "disconnected"),
+    ]).toEqual(["Nothing was allowed.", disconnectWords(200, "disconnected")]);
   });
 });

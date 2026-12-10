@@ -166,10 +166,11 @@ describe("prepareSettings on a first run (#794)", () => {
       [
         "GOOGLE_OAUTH_CLIENT_ID",
         "GOOGLE_READS_OAUTH_CLIENT_ID",
+        "GOOGLE_WRITES_OAUTH_CLIENT_ID",
         "NORTHSTAR_EXTENSION_TOKEN_SHA256",
         "OPENAI_API_KEY",
       ].map((n) => activeValue(apps, n)),
-    ).toEqual(["change-me", "change-me", "change-me", "change-me"]);
+    ).toEqual(["change-me", "change-me", "change-me", "change-me", "change-me"]);
   });
 });
 

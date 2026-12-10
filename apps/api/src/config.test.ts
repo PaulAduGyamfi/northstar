@@ -4,6 +4,7 @@ import {
   loadBriefSummary,
   loadExtensionTokenHash,
   loadGoogleReadsClient,
+  loadGoogleWritesClient,
 } from "./config.js";
 
 // A made-up hash (sha256 of "test-key"); never a real key.
@@ -112,6 +113,51 @@ describe("loadGoogleReadsClient (NS-320)", () => {
       message.startsWith("GOOGLE_READS_OAUTH_CLIENT_ID must be"),
       message.includes("test-"),
     ]).toEqual([true, false]);
+  });
+});
+
+describe("loadGoogleWritesClient (NS-415)", () => {
+  const ID = "456-test.apps.googleusercontent.com";
+  const write = {
+    GOOGLE_WRITES_OAUTH_CLIENT_ID: ID,
+    GOOGLE_WRITES_OAUTH_CLIENT_SECRET: "test-secret",
+  };
+
+  it("is off while both are unset or placeholders", () => {
+    expect([
+      loadGoogleWritesClient({}),
+      loadGoogleWritesClient({
+        GOOGLE_WRITES_OAUTH_CLIENT_ID: "change-me",
+        GOOGLE_WRITES_OAUTH_CLIENT_SECRET: "change-me",
+      }),
+    ]).toEqual([null, null]);
+  });
+
+  it("reads the client when both are set and it is its own", () => {
+    expect(
+      loadGoogleWritesClient({
+        ...write,
+        GOOGLE_READS_OAUTH_CLIENT_ID: "123-test.apps.googleusercontent.com",
+      }),
+    ).toEqual({ clientId: ID, clientSecret: "test-secret" });
+  });
+
+  it("refuses the reads client's id, naming the settings only", () => {
+    expect(() => loadGoogleWritesClient({ ...write, GOOGLE_READS_OAUTH_CLIENT_ID: ID })).toThrow(
+      /^GOOGLE_WRITES_OAUTH_CLIENT_ID must be its own client, not GOOGLE_READS_OAUTH_CLIENT_ID or GOOGLE_OAUTH_CLIENT_ID$/,
+    );
+  });
+
+  it("refuses the per-run consents' client id", () => {
+    expect(() => loadGoogleWritesClient({ ...write, GOOGLE_OAUTH_CLIENT_ID: ` ${ID} ` })).toThrow(
+      /must be its own client/,
+    );
+  });
+
+  it("refuses one without the other, naming its own settings", () => {
+    expect(() => loadGoogleWritesClient({ GOOGLE_WRITES_OAUTH_CLIENT_ID: ID })).toThrow(
+      "GOOGLE_WRITES_OAUTH_CLIENT_ID and GOOGLE_WRITES_OAUTH_CLIENT_SECRET must both be set, or both left as change-me",
+    );
   });
 });
 

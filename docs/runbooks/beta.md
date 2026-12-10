@@ -159,6 +159,14 @@ add the key. Other settings are lines in `.env.app` (remove the `#` at the start
    on the same page, or pause **Reading your Gmail and Calendar on its own** on the Status page. If Google stops
    accepting the sign-in (for example after you change your Google password), Activity and
    `pnpm beta:check` say "Reconnect Gmail and Calendar": open the same page and connect again.
+   The same page has a second card, **Drafts and prep time** (NS-415), for letting Northstar put
+   replies you approved in your Gmail drafts and prep time you approved on its own calendar, so you
+   don't run `funnel drafts` or `funnel prep` for them. It needs a third Google sign-in app of type
+   "Desktop app", never one of the two above: `GOOGLE_WRITES_OAUTH_CLIENT_ID` and
+   `GOOGLE_WRITES_OAUTH_CLIENT_SECRET` in the same settings file, then restart. It asks only to
+   write drafts and to add events to a calendar Northstar makes; it never sends an email, and you
+   send each draft from Gmail yourself. Until the background steps that use it arrive, keep running
+   those two commands.
 6. Planning interview prep on its own: once you confirm an interview, Northstar can plan prep time
    for it every hour and put each plan in **To approve**. It plans only from what it already knows
    and never writes your calendar (approved plans still go to your calendar through the prep step

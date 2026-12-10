@@ -426,6 +426,23 @@ describe("the stored Google write grant's boundary (NS-415)", () => {
     REPO_WALK_TIMEOUT_MS,
   );
 
+  it(
+    "only the gateway and the API's wiring name the write grant's connect and revoke steps",
+    async () => {
+      // Slice 2: bin.ts binds them to the connect endpoints; nothing else anywhere calls them.
+      const found = await offenders(
+        /\b(finishGoogleWriteConnect|revokeGoogleWriteGrant|googleWriteConsentUrl)\b/,
+        (rel) =>
+          rel.startsWith("packages/gateways/src/google/") ||
+          rel === "packages/gateways/src/index.ts" ||
+          rel === "packages/gateways/src/vault/boundary.test.ts" ||
+          rel === "apps/api/src/bin.ts",
+      );
+      expect(found).toEqual([]);
+    },
+    REPO_WALK_TIMEOUT_MS,
+  );
+
   it("the read grant's files and the worker's read loop never name the write grant", async () => {
     const found: string[] = [];
     for (const rel of READ_PATH) {

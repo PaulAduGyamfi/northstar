@@ -82,7 +82,7 @@ async function record(
 }
 
 // Stores a newly sealed grant. Refused while the candidate still has one: a reconnect must first
-// revoke and delete it (`revokeGoogleWriteGrant` in packages/gateways), so a live refresh token
+// revoke and delete it (the write grant's revoke step in packages/gateways), so a live refresh token
 // is never dropped here without being revoked at Google (ADR-0052 item 6).
 // `grantId` is the id the grant was sealed for (packages/gateways binds the seal to it), made by
 // the caller; the row is stored under it.

@@ -170,6 +170,9 @@ are CSS variables in `apps/web/app/globals.css`.
   connects and disconnects only through the API's `/settings/google/*` session routes. Connect
   sends the browser only to an `https://accounts.google.com/` link the API gave. The result Google
   returns with is a fixed code worded by `resultLine`; an unknown one shows nothing.
+  Since NS-415 slice 2 a second card, "Drafts and prep time", connects and disconnects the write
+  grant only through `/settings/google/writes/*`, words Google's return from the `writes` query
+  key (`writeResultLine`), and always says Northstar never sends an email.
   Since slice 4 Today's checklist puts "Reconnect Gmail and Calendar" first only when
   `GET /setup`'s `googleWorking` is false (a connected sign-in broke); never before Paul connects.
   Since NS-360 Status lists the sign-in as "Gmail and Calendar" (kind `connection`): broken reads
