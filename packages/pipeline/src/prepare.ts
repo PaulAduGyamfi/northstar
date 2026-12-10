@@ -422,9 +422,7 @@ export async function missingSettingsForApplication(
   db: Db,
   input: { candidateId: CandidateId; applicationId: string },
 ): Promise<{ field: string; reason: MissingSettingReason }[]> {
-  const stopped = storedStop(
-    await readPackageInputs(db, input.candidateId, input.applicationId),
-  );
+  const stopped = storedStop(await readPackageInputs(db, input.candidateId, input.applicationId));
   if (stopped === null) return [];
   const labels = new Map(stopped.assembly.questions.map((q) => [q.fieldName, q.label]));
   const out = new Map<string, MissingSettingReason>();
