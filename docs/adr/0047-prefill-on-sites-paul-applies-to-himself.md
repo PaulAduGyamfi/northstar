@@ -1,6 +1,7 @@
 # ADR-0047 — Pre-fill on sites Paul applies to himself, without an approved package
 
-**Status:** Proposed · **Date:** 2026-12-10 · **Amends:** ADR-0029 (the grant reads an open
+**Status:** Accepted (Paul, 2026-12-10: shown its two-line summary in the orchestrator's session,
+he chose "Accept (Recommended)") · **Date:** 2026-12-10 · **Amends:** ADR-0029 (the grant reads an open
 handoff's approved package) and ADR-0030 (the pasted code names a handoff)
 
 ## Context

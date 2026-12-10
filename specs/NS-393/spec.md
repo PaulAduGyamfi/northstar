@@ -3,7 +3,7 @@
 Status: slice 1 built (plan sent to the orchestrator before building)
 Requirements: APPLY-006 (human handoff), SRC-001, TLR-001
 Rules that apply: ADR-0003 (no evasion, no sign-in on Paul's behalf), ADR-0002 (the Gate),
-ADR-0047 (Proposed: pre-fill on these sites, slice 3),
+ADR-0047 (Accepted: pre-fill on these sites, slice 3),
 ADR-0029/ADR-0030 (pre-fill grant), ADR-0034 (the general form filler), `.claude/rules/gateways.md`,
 `.claude/rules/worker.md`, `.claude/rules/web.md`, `.claude/rules/db.md`
 Issue: #819 (agent-filed, `Parent: #794`)
@@ -109,10 +109,10 @@ Workday, Oracle and other account sites keep their own tickets (NS-322, NS-391).
    `applied_by_hand`, through a new session route. This is a code-only state-machine change, like
    NS-322's `account_ready` move, with no migration. It is recorded under "Decisions made without
    Paul".
-2. **Slice 3's extension fill** (the orchestrator, 2026-12-10): ADR-0047 (Proposed) amends ADR-0029
+2. **Slice 3's extension fill** (the orchestrator, 2026-12-10): ADR-0047 (Accepted by Paul on 2026-12-10) amends ADR-0029
    and ADR-0030. A by-hand grant gives only contact details, settings answers and banked answers,
    never a draft, with the same single-use 2-minute grant, and Paul always presses Submit. Slice 3
-   waits until Paul accepts it.
+   is unblocked.
 
 ## Open questions
 
