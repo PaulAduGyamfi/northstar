@@ -10,6 +10,7 @@ import { oracleTenantOf, traceRecorder } from "@northstar/domain";
 import type { Span } from "@opentelemetry/api";
 import { OracleStepFailed, type OracleStopReason, runOracleSignIn } from "./accounts/oracle-run.js";
 import { fillOracleSections } from "./accounts/oracle-sections.js";
+import type { VerificationPort, WaitResult } from "./accounts/verification.js";
 import { type Diagnostic, lastScreenshot } from "./diagnostic.js";
 import type { GenericFormDriver } from "./generic-driver.js";
 import type { ApplyPorts } from "./ports.js";
@@ -45,6 +46,31 @@ function signInReason(reason: OracleStopReason): NeedsHumanReason {
 
 // Thrown when the run's budget is spent before a step: ours, never the site's.
 class OracleBudgetSpent extends Error {}
+
+// The verification wait kept to the run's time: one that would outlast it answers as reads
+// unavailable, which the sign-in hands to Paul (`verify_email`), so no code is typed after the
+// stale sweep could close the claim. The wait left behind ends with its own window.
+export function capped(port: VerificationPort, deadline: number): VerificationPort {
+  return {
+    open: (candidateId, request) => port.open(candidateId, request),
+    wait: async (candidateId, windowId) => {
+      const left = deadline - Date.now();
+      const late: WaitResult = { status: "unavailable", windowId, reason: "held_back" };
+      if (left <= 0) return late;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        return await Promise.race([
+          port.wait(candidateId, windowId),
+          new Promise<WaitResult>((resolve) => {
+            timer = setTimeout(() => resolve(late), left);
+          }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  };
+}
 
 export async function driveOracle(input: {
   ports: NonNullable<ApplyPorts["oracleSteps"]>;
@@ -108,7 +134,7 @@ export async function driveOracle(input: {
     });
     ensureTime();
     const signedIn = await runOracleSignIn(
-      { ...signInPorts, site },
+      { ...signInPorts, site, verification: capped(signInPorts.verification, deadline) },
       {
         candidateId,
         email: pkg.contact.email,
