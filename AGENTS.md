@@ -740,10 +740,11 @@ Exists now:
     "Show the cover letter" shows it from a `blob:` URL typed `application/pdf`
     (`app/approvals/cover-letter-preview.tsx`, words in `src/cover-letter-preview.ts`).
   - Since slice 2b-2 `preparePackage` (`packages/pipeline`) attaches it (`letterFor`) to a
-    Greenhouse form that requires a cover letter, as `<First>-<Last>-cover-letter.pdf`
+    Greenhouse form that requires a cover letter and has its `cover_letter` upload
+    (`coverLetterUpload`, `form.ts`), as `<First>-<Last>-cover-letter.pdf`
     (`coverLetterFileName`, `packages/domain`); an optional cover letter field stays empty, and
-    with no letter stored the form still stops for Paul (`cover_letter`). The needs-you basis
-    includes the letter's hash, so adding one prepares the package again. The general filler's
+    with no letter stored, or only a paste-in box, the form still stops for Paul (`cover_letter`).
+    Adding a letter clears that stop on the starter's next run. The general filler's
     forms don't take it yet. The Settings page says it goes only where a form asks for one.
 - Reply drafts (NS-166, RPL-001) in `packages/profile/src/reply/`:
   - `replyNeed` (`packages/domain`) decides from the mail's kind whether it gets a reply:

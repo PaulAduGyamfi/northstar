@@ -32,7 +32,7 @@ import {
   draftableQuestions,
 } from "./assemble.js";
 import { filePackage } from "./file.js";
-import { formQuestions } from "./form.js";
+import { type FormQuestions, formQuestions } from "./form.js";
 import { genericApplyUrl } from "./generic-source.js";
 
 // The caller that turns one queued application into a filed package (NS-227 slice 6,
@@ -150,7 +150,7 @@ export async function preparePackage(
           company: inputs.companyName,
           contact: formContact,
           resume: { fileName: resumeFileName(formContact), sha256: pdf },
-          coverLetter: letterFor(fields.coverLetterRequired, inputs, formContact),
+          coverLetter: letterFor(fields, inputs, formContact),
           coverLetterRequired: fields.coverLetterRequired,
           questions: fields.questions,
           settings: inputs.settings,
@@ -299,7 +299,7 @@ export async function draftableForApplication(
     // The questions don't depend on the address, so the stored one stands in for the tagged one.
     contact,
     resume: { fileName: resumeFileName(contact), sha256: pdf },
-    coverLetter: letterFor(fields.coverLetterRequired, inputs, contact),
+    coverLetter: letterFor(fields, inputs, contact),
     coverLetterRequired: fields.coverLetterRequired,
     questions: fields.questions,
     settings: inputs.settings,
@@ -345,8 +345,6 @@ export function basisOf(inputs: PackageInputs, reasons: Record<string, number>):
       application: inputs.application.id,
       form: inputs.form?.sha256 ?? null,
       resume: inputs.resume?.pdfSha256 ?? null,
-      // Adding or changing his letter can clear a cover-letter stop, so it is recorded again.
-      coverLetter: inputs.coverLetterSha256,
       sources: inputs.sources.map((s) => [s.ats, s.postingId]),
       contact: inputs.contact,
       settings: inputs.settings.map((s) => [s.field, s.qualifier, s.value]),
@@ -356,15 +354,17 @@ export function basisOf(inputs: PackageInputs, reasons: Record<string, number>):
   );
 }
 
-// Paul's own cover letter (NS-390 slice 2b), only for a form that requires one: an optional
-// cover letter field stays empty, so his letter never goes where it wasn't asked for. With no
-// letter stored the form's requirement stops the package for him (`cover_letter`), as before.
-// The Gate checks again that this is his current letter.
+// Paul's own cover letter (NS-390 slice 2b), only for a form that requires one and has an upload
+// for it: an optional cover letter field stays empty, so his letter never goes where it wasn't
+// asked for. With no letter stored, or only a paste-in box, the form's requirement stops the
+// package for him (`cover_letter`), as before. The Gate checks again that this is his current
+// letter.
 export function letterFor(
-  required: boolean,
+  fields: Pick<FormQuestions, "coverLetterRequired" | "coverLetterUpload">,
   inputs: PackageInputs,
   contact: ContactDetails,
 ): PackageFile | null {
-  if (!required || inputs.coverLetterSha256 === null) return null;
+  if (!fields.coverLetterRequired || !fields.coverLetterUpload) return null;
+  if (inputs.coverLetterSha256 === null) return null;
   return { fileName: coverLetterFileName(contact), sha256: inputs.coverLetterSha256 };
 }

@@ -414,6 +414,19 @@ describe("preparePackage", () => {
     ]);
   });
 
+  it("stops for Paul when the form asks only for a pasted cover letter, sending no file (NS-390)", async () => {
+    await complete([
+      ...STANDARD,
+      { ...LETTER_FIELD(true), fieldName: "cover_letter_text", kind: "textarea" },
+      SPONSORSHIP,
+    ]);
+    await setCoverLetter(db, { candidateId, bytes: LETTER });
+    expect([await prepare(), (await storedPackages()).length]).toEqual([
+      { kind: "needs_human", reasons: { cover_letter: 1 }, recorded: true },
+      0,
+    ]);
+  });
+
   it("never sends Paul's cover letter to a form that only offers a place for one (NS-390)", async () => {
     await complete([...STANDARD, LETTER_FIELD(false), SPONSORSHIP]);
     await setCoverLetter(db, { candidateId, bytes: LETTER });
