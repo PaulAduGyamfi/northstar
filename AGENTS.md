@@ -953,7 +953,8 @@ Exists now:
     `form-map` route's menu still doesn't offer it.
   - Since slice 3 Northstar can draft one when Paul has none of his own, only with a Claude key.
     Since its setting slice it is a feature setting, `cover_letters` ("Write cover letters" in
-    Settings → "What Northstar does for you", `LIVE_FEATURES`; not in a preset), on by default
+    Settings → "What Northstar does for you", `LIVE_FEATURES`; not in a preset; migration 0151 adds its
+    key to `feature_setting`), on by default
     like the other AI steps (NS-398; Paul via the orchestrator, 2026-12-10). `coverLettersOn`
     (`apps/worker/src/features.ts`) reads Paul's stored value each time a package stops, else
     `WORKER_COVER_LETTERS` (its starting setting; a value other than on or off still stops the

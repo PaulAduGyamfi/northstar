@@ -262,7 +262,7 @@ on by default like NS-398's switches.
 - [x] The page has its words and its save line (`apps/web`); the API lists it.
 - [x] Status offers `agent:cover-letter` from the start, so Paul can pause drafting before it
       ever runs (`apps/web/src/system.ts`).
-- [ ] The migration widens the key CHECK, and Paul's stored value turns it off (`packages/db`,
+- [x] The migration (0151) widens the key CHECK, and Paul's stored value turns it off (`packages/db`,
       `wiring.test.ts`).
 
 ## Behavior (slice 1)

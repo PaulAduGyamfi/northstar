@@ -1058,6 +1058,13 @@
       "when": 1796905704863,
       "tag": "0150_posting_check_loop",
       "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "7",
+      "when": 1796910345787,
+      "tag": "0151_cover_letter_setting",
+      "breakpoints": true
     }
   ]
 }

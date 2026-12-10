@@ -312,6 +312,22 @@ describe("the cover-letter step's switch (NS-390)", () => {
     );
   });
 
+  it("drafts nothing once Paul turned it off in the app, whatever the settings file says", async () => {
+    const seeded = await seedApplication(letterDb, "queued");
+    const candidateId = CandidateId.parse(seeded.candidateId);
+    const saved = await setFeatureSetting(letterDb, {
+      candidateId,
+      key: "cover_letters",
+      value: false,
+    });
+    const stopped = counting("drafted");
+    expect([
+      saved.ok,
+      await ports("on", true, stopped.letterStep).draftLetter(candidateId, seeded.applicationId),
+      stopped.runs(),
+    ]).toEqual([true, "none", 0]);
+  });
+
   it("answers none, never throwing, when the step fails", async () => {
     const failing = counting("throws");
     expect(await ports("on", true, failing.letterStep).draftLetter(CANDIDATE, APP)).toBe("none");
