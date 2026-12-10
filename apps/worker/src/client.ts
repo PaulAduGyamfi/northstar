@@ -1,4 +1,4 @@
-import { err, ok, type Result } from "@northstar/domain";
+import { err, ok, type Result, type WorkerLoop } from "@northstar/domain";
 import {
   type Client,
   WorkflowExecutionAlreadyStartedError,
@@ -397,6 +397,20 @@ export async function ensureLoops(
   // Interview prep planning (NS-355 slice 2): while the prep settings read. It only plans and
   // files plans with the Gate, from what is stored; it never writes a calendar.
   if (config.prep?.config) await ensurePrepPlan(port, { candidateIds });
+}
+
+// The loops `ensureLoops` leaves unstarted with these settings (the 2026-12-10 click-through):
+// the worker records an `off` pass for each at start, so Status says "Off" instead of "Never yet"
+// for a loop that can't run until its settings-file values are there. Keep in step with the
+// conditions above.
+export function loopsNotStarted(
+  config: Pick<WorkerConfig, "push"> & Partial<Pick<WorkerConfig, "googleReads" | "prep">>,
+): WorkerLoop[] {
+  return [
+    ...(config.push === null ? (["notify"] as const) : []),
+    ...(config.googleReads ? [] : (["google_inbox", "google_interviews"] as const)),
+    ...(config.prep?.config ? [] : (["prep_plan"] as const)),
+  ];
 }
 
 // Whether a package round's submission workflow still waits for its decision.

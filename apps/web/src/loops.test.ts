@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agoWords, everyWords, type Loops, loopRows } from "./loops";
+import { agoWords, everyWords, type Loops, loopRows, neverStarted } from "./loops";
 
 const loop = (
   key: string,
@@ -58,6 +58,40 @@ describe("loopRows", () => {
       ["Off", "Off or not set up yet. It last checked 4 minutes ago."],
       ["Having trouble", "Its last try didn't work, a minute ago. It will try again."],
     ]);
+  });
+
+  it("says every reason a set-up loop may be off, and when it last checked", () => {
+    const rows = loopRows({
+      loops: [
+        loop("prep_plan", { outcome: "off", minutesAgo: 9 }, null),
+        loop("google_inbox", { outcome: "off", minutesAgo: 9 }, null),
+        loop("notify", { outcome: "off", minutesAgo: 9 }, null),
+      ],
+    });
+    expect(rows.map((r) => [r.label, r.lines[1]])).toEqual([
+      [
+        "Off",
+        'Off. It stays off until you turn it on, as "Turning things on" in the setup guide says. It last checked 9 minutes ago.',
+      ],
+      [
+        "Off",
+        'Off. Gmail and Calendar must be set up, as "Turning things on" in the setup guide says, and connected in Settings. Or it is paused. It last checked 9 minutes ago.',
+      ],
+      [
+        "Off",
+        'Off. It needs notifications set up, as "Turn on notifications" in the setup guide says, or it is paused. It last checked 9 minutes ago.',
+      ],
+    ]);
+  });
+
+  it("says Northstar never started only when it read loops and none has run", () => {
+    expect([
+      neverStarted({ loops: [] }),
+      neverStarted({ loops: [loop("board_poll", null), loop("notify", null)] }),
+      neverStarted({
+        loops: [loop("board_poll", null), loop("notify", { outcome: "off", minutesAgo: 1 })],
+      }),
+    ]).toEqual([false, true, false]);
   });
 
   it("reads a loop as off when Paul turned its setting off since its last pass", () => {

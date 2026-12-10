@@ -179,7 +179,11 @@ are CSS variables in `apps/web/app/globals.css`.
   `GET /system/loops`, read apart so it fails alone: each loop by name (`LOOP_NAMES`, a copy of
   `WORKER_LOOPS` held by the parity test; an unknown loop or outcome is left out), how often it
   runs (`everyWords`) and its last pass in words (`agoWords`); "Never yet" before its first pass,
-  and an unreadable list never says a loop is off.
+  and an unreadable list never says a loop is off. A loop the worker leaves unstarted until its settings are
+  there (notifications, Gmail and Calendar reads, interview prep) gets an `off` pass at start and
+  reads "Off" with every reason it may be off and when it last checked (`LOOP_OFF_WORDS`); when no loop has ever run, Status's
+  headline says Northstar hasn't started (`NEVER_STARTED`, `neverStarted`), never "Everything is working." (the
+  2026-12-10 click-through).
 - Companies to watch (NS-330 slice 4) says how many companies Northstar found (`foundCountLine`)
   and has one "Stop/Start finding new companies" button (`DiscoveryToggle`), which only flips the
   `source:discovery` switch through `POST /system/kill-switches`, as the Status page does.
@@ -420,6 +424,8 @@ are CSS variables in `apps/web/app/globals.css`.
 - "Needs your attention" (NS-215 as Stuck work, renamed in NS-292; on `/health`, `src/dead-letters.ts`) shows a dead letter's kind and reason
   in words (`letterLine`), never its subject, and after Try again, Stop trying or I'll do it myself (NS-328) says what happens
   next for that kind (`nextStep`). A new producer's kind gets its words there.
+  Status's headline counts them too (`statusView`'s `stuck`, the 2026-12-10 click-through): it
+  never says "Everything is working." above a stuck item.
 - The Inbox (NS-165, `/inbox`, `src/inbox.ts`) shows Gmail ids, counts, steps and flags only:
   subjects, senders and bodies are never stored, so never fetch or show them. A thread's link is
   shown only when `safeHref` passes and it points at `https://mail.google.com/`.
