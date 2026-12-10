@@ -1,6 +1,6 @@
 # NS-374: hardening from the 2026-12-10 security pass
 
-Status: in progress (autonomous lane, ADR-0016)
+Status: done (autonomous lane, ADR-0016)
 Issue: #794 (NS-374, "Robustness bar before add-ons"), a follow-up to the security pass over the
 day's merges (#905, #915, #916, #917, #923, #925, #927, #928, #933)
 Requirements: ADR-0002 (the Gate decides from storage), ADR-0004 (no fabrication), NFR-SEC-004
@@ -36,21 +36,21 @@ The pass found nothing critical. It noted four things the orchestrator asked to 
 2. **Negated questions skipped.** `draftableQuestions` leaves out a negated question in the
    employer's own words, as `genericDraftable` does. The typed-answer page lists the same
    questions, so it doesn't offer one either.
-3. **The street.** When an Oracle package lists an address part, its card adds: "Northstar types
-   your street into the site's address box. The site's own address suggestions see it, as when
-   you type it yourself."
-4. **The statement.** An Oracle card with a signature adds that approving signs the site's
-   e-signature statement with that name. The recordings don't hold the statement's words, so it
-   says they are the site's own and can be read on the site before approving.
+3. **The street.** Every Oracle card (an Oracle package always lists Paul's address) adds:
+   "Northstar types your street into the site's address box." and "The site's own address hints
+   may see it, as when you type it yourself."
+4. **The statement.** An Oracle card with a signature adds: "The statement's words are the
+   company's own. You can read them on its site first." The recordings don't hold the statement's
+   words, so they can't be shown.
 5. **The runbook.** Its Oracle section says the same two things.
 
 ## Acceptance criteria
-- [ ] A Greenhouse package with a stored, matching own answer is filed and counts `new` (test).
-- [ ] A claimed own answer whose text, question, id or field doesn't match storage is refused (test).
-- [ ] An own-words negated question isn't offered for drafting (test).
-- [ ] The Oracle card says the street line with an address part and the statement line with a
-      signature, and neither otherwise (test); the words pass the readability test.
-- [ ] The runbook's Oracle section says both.
+- [x] A Greenhouse package with a stored, matching own answer is filed and counts `new` (test).
+- [x] A claimed own answer whose text, question, id or field doesn't match storage is refused (test).
+- [x] An own-words negated question isn't offered for drafting (test).
+- [x] The Oracle card says the street lines, and the statement line with a signature; no other
+      package says either (test); the words pass the readability test.
+- [x] The runbook's Oracle section says both.
 
 ## Decisions made without Paul
 - None yet: no migration, no dependency. The orchestrator relayed Paul's "give all agents my yes to

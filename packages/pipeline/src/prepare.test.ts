@@ -1040,17 +1040,20 @@ describe("an unmatched question answered for this application only (NS-374 item 
     );
   });
 
-  it("files the package with the answer Paul approved for this application", async () => {
-    await complete([...STANDARD, SPONSORSHIP, FIELD]);
+  const OWN_ID = "00000000-0000-4000-8000-00000000ab01";
+  const OWN_TEXT = "I would add a checklist for the first week.";
+
+  // Paul's answer to the field's own question, approved and past its undo window.
+  async function approveOwnAnswer(): Promise<void> {
     const filed = await fileAnswerDraft(db, {
       candidateId,
-      answerId: "00000000-0000-4000-8000-00000000ab01",
+      answerId: OWN_ID,
       applicationId,
       fieldName: "question_88",
       canonicalId: fieldAnswerId("question_88", ASKED),
       kind: "this_application",
       question: ASKED,
-      shortText: "I would add a checklist for the first week.",
+      shortText: OWN_TEXT,
       longText: null,
       confidence: 0,
       storyIds: [],
@@ -1064,12 +1067,61 @@ describe("an unmatched question answered for this application only (NS-374 item 
     });
     if (!decided.ok) throw new Error(decided.error.kind);
     await setGateClock(db, new Date(Date.now() + 10 * 60_000));
+  }
+
+  it("files the package with the answer Paul approved for this application", async () => {
+    await complete([...STANDARD, SPONSORSHIP, FIELD]);
+    await approveOwnAnswer();
     const result = await prepare();
     const [pkg] = await storedPackages();
-    expect([result.kind, pkg?.fields.question_88]).toEqual([
-      "filed",
-      "I would add a checklist for the first week.",
+    expect([result.kind, pkg?.fields.question_88]).toEqual(["filed", OWN_TEXT]);
+  });
+
+  // The filed package's shape, under a new round's id, sent to the Gate with the given own answers.
+  async function fileAgain(
+    fields: Record<string, unknown>,
+    own: { fieldName: string; answerId: string }[],
+  ) {
+    await complete([...STANDARD, SPONSORSHIP, FIELD]);
+    await approveOwnAnswer();
+    await prepare();
+    const [pkg] = await storedPackages();
+    if (pkg === undefined) throw new Error("expected a filed package");
+    return requestPackageApproval(db, {
+      candidateId,
+      package: { ...pkg, packageId: randomUUID(), fields: { ...pkg.fields, ...fields } },
+      claims: [],
+      ownAnswers: own,
+      actor: "system",
+      idempotencyKey: randomUUID(),
+    });
+  }
+  const refused = { ok: false, error: { kind: "InvalidRequest", fields: ["ownAnswers"] } };
+
+  it("refuses a package naming an own answer whose text isn't the one Paul approved", async () => {
+    const result = await fileAgain({ question_88: "I would rebuild it." }, [
+      { fieldName: "question_88", answerId: OWN_ID },
     ]);
+    expect(result).toEqual(refused);
+  });
+
+  it("refuses an own answer named with another answer's id", async () => {
+    const result = await fileAgain({}, [
+      { fieldName: "question_88", answerId: "00000000-0000-4000-8000-00000000ab02" },
+    ]);
+    expect(result).toEqual(refused);
+  });
+
+  it("refuses an own answer named on another field than its own", async () => {
+    const result = await fileAgain({ question_1: OWN_TEXT }, [
+      { fieldName: "question_1", answerId: OWN_ID },
+    ]);
+    expect(result).toEqual(refused);
+  });
+
+  it("files an own answer the Gate finds in storage, counted as new", async () => {
+    const result = await fileAgain({}, [{ fieldName: "question_88", answerId: OWN_ID }]);
+    expect(result.ok).toBe(true);
   });
 });
 

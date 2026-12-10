@@ -767,13 +767,13 @@ Exists now:
   matches (`not_matched`, never disguised, a choice or optional) is drafted too, for that
   application only: `draftableQuestions(…, { unmatched: true })` asks it in the employer's own words
   (`askedAs`, the label trimmed to 1,000 characters, inside the route's `untrustedBlock`; prompt v3
-  unchanged), and the drafter files it as kind `this_application` under the form field's own id
+  unchanged; never a negated question, as `genericDraftable`), and the drafter files it as kind `this_application` under the form field's own id
   (`fieldAnswerId`: `field-` and 16 hex) with the question stored (`answer_draft.question`, covered
   by `answerContentSha256` for that kind only). It is never rule-approved, never banked
   (`readApprovedAnswerDrafts` leaves it out, `bankApprovedAnswer` answers `NotBankable`) and never
   another application's. `readFieldAnswers` gives the application's approved ones to
   `readPackageInputs` (`fieldAnswers`), and assembly fills that field while the form still asks
-  exactly the stored question and it fits (source `this_application`, counted `new`). To approve
+  exactly the stored question and it fits (source `this_application`, counted `new`). Since the security pass of 2026-12-10 the producer names those fields to the Gate (`ownAnswers`, `filePackage`), and `requestPackageApproval` reads each again through `readFieldAnswers` (a text box of the stored form, that answer's id, the same question by `askedAs`, the value its text with only `{company}` filled) and refuses a package that names one wrongly; an edit names none. To approve
   shows "The job's question: …" (hidden characters removed) and that it won't be reused. Since
   the general filler's slice the general filler (Ashby pages too) uses them: its producer keeps the
   read page with the job (a `job_form` row with ats `generic`, `pageQuestions` / `storedPage`,

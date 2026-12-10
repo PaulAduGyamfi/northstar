@@ -122,7 +122,10 @@ describe("the Oracle e-signature (NS-391 slices 4b and 4c)", () => {
     ).toEqual([
       "The last page asks you to sign the company's statement with your name.",
       "Approving lets Northstar sign it as: Test Person",
+      "The statement's words are the company's own. You can read them on its site first.",
       "It also gives that name as your preferred name.",
+      "Northstar types your street into the site's address box.",
+      "The site's own address hints may see it, as when you type it yourself.",
       "It picks your phone's country code from your phone number or your country.",
       "Anything you saved on this site before goes with it, unchanged.",
       "After it sends the form, Northstar asks you to check on the site that it went through.",
@@ -140,10 +143,26 @@ describe("the Oracle e-signature (NS-391 slices 4b and 4c)", () => {
     ).toContain("Approving lets Northstar sign it as: Test Person");
   });
 
+  it("says on the card itself that the street reaches the site's hints and where to read the statement", () => {
+    const lines = siteLines({
+      host: "acme.fa.us2.oraclecloud.com",
+      account: null,
+      oracle: { signature: "Test Person" },
+    });
+    expect([
+      lines.includes("The site's own address hints may see it, as when you type it yourself."),
+      lines.includes(
+        "The statement's words are the company's own. You can read them on its site first.",
+      ),
+    ]).toEqual([true, true]);
+  });
+
   it("says Northstar stops before the signature when it has no name to give", () => {
     expect(signatureLines({ signature: null })).toEqual([
       "The last page asks you to sign the company's statement with your name.",
       "Northstar stops before that page, so you sign it yourself.",
+      "Northstar types your street into the site's address box.",
+      "The site's own address hints may see it, as when you type it yourself.",
       "It picks your phone's country code from your phone number or your country.",
       "Anything you saved on this site before goes with it, unchanged.",
       "After it sends the form, Northstar asks you to check on the site that it went through.",

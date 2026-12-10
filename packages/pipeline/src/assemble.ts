@@ -217,6 +217,9 @@ export function draftableQuestions(
   for (const q of input.questions) {
     if (!q.required || q.choices !== null || isDisguisedLabel(q.label)) continue;
     if (unmatched.has(q.fieldName)) {
+      // A negated question ("Why would you not…") is never drafted in its own words either: the
+      // general filler's own rule (genericDraftable), so the two paths offer the same questions.
+      if (isNegatedQuestion(q.label)) continue;
       const question = askedAs(q.label);
       if (question.length === 0 || /\p{Cc}/u.test(question)) continue;
       forThisApplication.push({

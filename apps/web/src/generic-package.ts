@@ -134,12 +134,21 @@ export function signatureLines(oracle: GenericPackageBody["oracle"]): string[] {
       ? "Northstar stops before that page, so you sign it yourself."
       : `Approving lets Northstar sign it as: ${oracle.signature}`,
   );
+  // What the signature attests (#794's security pass): the statement is the company's, and no
+  // recording holds its words, so Paul is told where to read them before he approves.
+  if (oracle.signature !== null) {
+    lines.push("The statement's words are the company's own. You can read them on its site first.");
+  }
   // What else the run fills from what he approved (NS-391 slice 4c): his preferred name from the
   // signature, the phone's country code, and the details he saved on this site before, which pass
   // unchanged. No Oracle confirmation page is recorded yet, so a pressed Submit always ends as a
   // check for Paul: he is told before he approves.
   if (oracle.signature !== null) lines.push("It also gives that name as your preferred name.");
   lines.push(
+    // The street goes into the site's own address box, whose suggestions run on the site's
+    // script (#794's security pass): as when Paul types it himself, and nothing is picked from them.
+    "Northstar types your street into the site's address box.",
+    "The site's own address hints may see it, as when you type it yourself.",
     "It picks your phone's country code from your phone number or your country.",
     "Anything you saved on this site before goes with it, unchanged.",
     "After it sends the form, Northstar asks you to check on the site that it went through.",
