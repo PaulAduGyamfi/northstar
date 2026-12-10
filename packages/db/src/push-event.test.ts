@@ -58,7 +58,7 @@ async function submit(via: SubmittedVia): Promise<void> {
     links: [],
     idempotencyKey: randomUUID(),
     submittedVia: via,
-    at: SENT_AT,
+    now: SENT_AT,
   });
   if (!moved.ok) throw new Error(`transition: ${moved.error.kind}`);
 }
@@ -92,8 +92,8 @@ describe("pushes for an application sent", () => {
 
   it("never lists or claims a submission older than the window", async () => {
     await submit("approved");
-    // A day and more after the move, by the Gate's clock (the event keeps the time it was written).
-    await gateNow(new Date(Math.max(Date.now(), SENT_AT.getTime()) + 25 * 3_600_000));
+    // A day and a minute after the move, by the Gate's clock.
+    await gateNow(new Date(SENT_AT.getTime() + 24 * 3_600_000 + 60_000));
     expect([
       await readAppliedToNotify(db, candidateId),
       (await claimAppliedNotification(db, candidateId, applicationId)).kind,
@@ -140,11 +140,15 @@ const messageId = () => `18c3f0a2b4d6e8${String(nextMessage++).padStart(2, "0")}
 
 // A message the link step tied to the application, sorted as the given kind. Answers its
 // classification's id.
-async function sorted(kind: string, decision: "linked" | "queued" = "linked"): Promise<string> {
+async function sorted(
+  kind: string,
+  decision: "linked" | "queued" = "linked",
+  opts: { receivedAt?: Date; decidedBy?: "rules" | "model" } = {},
+): Promise<string> {
   const id = messageId();
   await recordMailLink(db, {
     candidateId,
-    message: { id, threadId: THREAD, receivedAt: SENT_AT },
+    message: { id, threadId: THREAD, receivedAt: opts.receivedAt ?? SENT_AT },
     decision:
       decision === "linked"
         ? {
@@ -159,7 +163,10 @@ async function sorted(kind: string, decision: "linked" | "queued" = "linked"): P
   const recorded = await recordMailClassification(db, {
     candidateId,
     gmailMessageId: id,
-    result: { outcome: "classified", kind, stageSignal: "none", decidedBy: "rules" },
+    result:
+      opts.decidedBy === "model"
+        ? { outcome: "classified", kind, stageSignal: "none", decidedBy: "model", promptVersion: 2 }
+        : { outcome: "classified", kind, stageSignal: "none", decidedBy: "rules" },
   });
   if (!recorded.ok) throw new Error("not recorded");
   const [row] = await db
@@ -221,8 +228,27 @@ describe("pushes for a company's reply", () => {
     ]).toEqual([[], "not_found"]);
   });
 
+  it("never lists or claims an old email sorted only now", async () => {
+    // Received three days before the Gate's clock: the first read after Gmail was connected.
+    const old = await sorted("interview_request", "linked", {
+      receivedAt: new Date(NOW.getTime() - 3 * 24 * 3_600_000),
+    });
+    expect([
+      await readRepliesToNotify(db, candidateId),
+      (await claimReplyNotification(db, candidateId, old)).kind,
+    ]).toEqual([[], "not_found"]);
+  });
+
+  it("words an offer the model sorted as any answer, and only the rules' offer as an offer", async () => {
+    const byRules = await sorted("offer");
+    const byModel = await sorted("offer", "linked", { decidedBy: "model" });
+    expect(await readRepliesToNotify(db, candidateId)).toEqual([
+      { replyId: byRules, about: "offer" },
+      { replyId: byModel, about: "other" },
+    ]);
+  });
+
   it("records its push with its own feed line on the sorted email", async () => {
-    await gateNow(new Date());
     const reply = await sorted("scheduling");
     const claim = await claimReplyNotification(db, candidateId, reply);
     if (claim.kind !== "claimed") throw new Error("not claimed");

@@ -37,7 +37,8 @@ const REPLY_KINDS = Object.keys(PUSH_REPLY_KINDS);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // The aggregate's uuid, as transitionApplication writes it (`application:<uuid>`).
-const APPLICATION_AGGREGATE = "^application:[0-9a-f-]{36}$";
+const APPLICATION_AGGREGATE =
+  "^application:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
 
 export type AppliedToNotify = { applicationId: string };
 export type ReplyToNotify = { replyId: string; about: PushReplyAbout };
@@ -127,7 +128,7 @@ export async function readRepliesToNotify(
 ): Promise<ReplyToNotify[]> {
   return inSpan("db.push.read_replies", {}, async (span) => {
     const { rows } = (await db.execute(sql`
-      select c.id as "replyId", c.kind as kind
+      select c.id as "replyId", c.kind as kind, c.decided_by as "decidedBy"
       from mail_classification c
       ${replyJoins}
       where c.candidate_id = ${candidateId}
@@ -139,12 +140,18 @@ export async function readRepliesToNotify(
         )
       order by c.classified_at asc, c.id asc
       limit ${MAX_NOTIFY_PER_PASS}
-    `)) as unknown as Rows<{ replyId: string; kind: string }>;
+    `)) as unknown as Rows<{ replyId: string; kind: string; decidedBy: string }>;
     const replies: ReplyToNotify[] = [];
     for (const r of rows) {
       const about = replyAboutOf(r.kind);
       // The SQL already keeps to the answer kinds: a row that isn't one is never guessed into a push.
-      if (about !== null) replies.push({ replyId: r.replyId, about });
+      if (about === null) continue;
+      // Only the rules' reading of an email may say "offer" on the lock screen: the model's reading
+      // of an untrusted body is worded as any answer, as mailStatusDecision treats it as a proposal.
+      replies.push({
+        replyId: r.replyId,
+        about: about === "offer" && r.decidedBy !== "rules" ? "other" : about,
+      });
     }
     span.setAttribute("northstar.push.replies", replies.length);
     return replies;
@@ -191,13 +198,16 @@ const replyJoins = sql`
     on a.candidate_id = c.candidate_id and a.id = coalesce(l.application_id, d.application_id)
 `;
 
-// One rule for the reader and the claim: a classified answer kind, sorted inside the window.
+// One rule for the reader and the claim: a classified answer kind, received and sorted inside the
+// window. Both: an old email sorted late (the first read after Gmail is connected, a retried letter,
+// a backlog the spend cap held) is old news, never a burst on the lock screen.
 const replyRule = sql`c.outcome = 'classified'
   and c.kind in (${sql.join(
     REPLY_KINDS.map((k) => sql`${k}`),
     sql`, `,
   )})
-  and c.classified_at > northstar_gate_now() - make_interval(hours => ${REPLY_PUSH_WINDOW_HOURS})`;
+  and c.classified_at > northstar_gate_now() - make_interval(hours => ${REPLY_PUSH_WINDOW_HOURS})
+  and l.received_at > northstar_gate_now() - make_interval(hours => ${REPLY_PUSH_WINDOW_HOURS})`;
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Span = { setAttribute: (key: string, value: string) => unknown };

@@ -2457,8 +2457,9 @@ Exists now:
   or by Paul, whose kind is a company's answer, `PUSH_REPLY_KINDS`: never a confirmation or
   recruiter mail; `about` is `interview`, `assessment`, `offer` or `other`, so a rejection never
   reads "rejected"; "A company wrote back", opening `/inbox`; `readRepliesToNotify`,
-  `claimReplyNotification`, key `mail_reply:<classification id>:notify`). Each only within 24 hours
-  by the Gate's clock. The worker's pass pushes them after waiting requests and before fresh jobs;
+  `claimReplyNotification`, key `mail_reply:<classification id>:notify`; an offer the model sorted
+  reads as `other`). Each only within 24 hours by the Gate's clock (a reply received and sorted
+  in it). The worker's pass pushes them after waiting requests and before fresh jobs;
   their letters are on `application:<id>` and `mail_classification:<id>`, and `sw.js` mirrors both.
 - Verification windows (NS-151, VER-001…006) in `packages/db` (`verification-schema.ts`,
   `verification-write.ts`, append-only): `verification_window`, one `verification_window_restart`

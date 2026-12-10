@@ -21,11 +21,13 @@ push on both. Until now he had to open Northstar to find out.
   `{ v: 1, kind: "reply", id, about }` once (the `mail_classification` row's id). `about` is a code:
   `interview` (an interview request or scheduling), `assessment`, `offer`, or `other` (a rejection,
   a follow-up the company asks for, anything else). A rejection reads as `other`, so the lock screen
-  never says "rejected" (UX-045). Confirmations and recruiter mail are never pushed. A tap opens the
+  never says "rejected" (UX-045). Only the rules' reading may say `offer`: an offer the model sorted
+  reads as `other`, as `mailStatusDecision` treats it as a proposal. Confirmations and recruiter mail are never pushed. A tap opens the
   Inbox.
 - **Window.** Each is pushed only within 24 hours of the event by the Gate's clock
   (`APPLIED_PUSH_WINDOW_HOURS`, `REPLY_PUSH_WINDOW_HOURS`), so turning notifications on sends no
-  backlog.
+  backlog. A reply needs both: received and sorted within the window, so an old email sorted late
+  (the first read after Gmail is connected, a retried letter) is never pushed.
 - **At most once.** The same claim rules as every push: one claim per item key
   (`application_submitted:<application id>:notify`, `mail_reply:<classification id>:notify`,
   migration 0147 widens the key's CHECK), taken in a transaction that checks the item again, before
@@ -38,15 +40,15 @@ push on both. Until now he had to open Northstar to find out.
   takes.
 
 ## Acceptance criteria
-- [ ] `AppliedPush` and `ReplyPush` parse strictly; `pushWords` and `pushPath` give their words and
+- [x] `AppliedPush` and `ReplyPush` parse strictly; `pushWords` and `pushPath` give their words and
       paths; the service worker agrees (parity test).
-- [ ] Migration 0147 lets the two new keys in and still refuses any other.
-- [ ] `readAppliedToNotify` lists only Northstar's own submissions in the window with no claim;
+- [x] Migration 0147 lets the two new keys in and still refuses any other.
+- [x] `readAppliedToNotify` lists only Northstar's own submissions in the window with no claim;
       `claimAppliedNotification` re-checks it and claims once.
-- [ ] `readRepliesToNotify` lists only answer kinds on an application, in the window, with no
+- [x] `readRepliesToNotify` lists only answer kinds on an application, in the window, with no
       claim; `claimReplyNotification` re-checks it and claims once.
-- [ ] `recordPushResult` records each with its own fixed-word feed line.
-- [ ] The worker pass pushes both once, and a stale claim of either kind is a letter on its subject.
+- [x] `recordPushResult` records each with its own fixed-word feed line.
+- [x] The worker pass pushes both once, and a stale claim of either kind is a letter on its subject.
 
 ## Out of scope (Remaining on #794 item 23)
 - A push for "needs your attention" (dead letters, mail proposals, `package.needs_human`, a broken
