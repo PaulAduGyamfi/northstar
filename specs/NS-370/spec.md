@@ -37,6 +37,16 @@ merges. The failing test is the first in its file.
   Only three tests do that, and those restarts are measured below.
 - No timeout is raised, no test is skipped, no assertion is loosened, and there is no migration.
 
+## Trade-offs and what remains
+- The setup file runs for every test file. So the 5 files that never use a database still pay a
+  start, and the 4 that make their own (`approval`, `generic-package-approval`,
+  `package-approval` and `thesis`) hold two at once. That is 9 of 113 files, which costs a little
+  CPU and memory on CI. Moving those files to `createTestDb` is a later clean-up.
+- Two tests change the structure on purpose (`migration-state` drops a function,
+  `transition-application` adds a trigger). The `beforeEach` that follows each one still starts a
+  fresh PGlite inside the hook. Those two hooks are the remaining risk. They measured at most
+  855 ms here, with two other packages' tests running at the same time.
+
 ## Result (same machine, the db tests with the gateways and worker tests running alongside)
 Every `createTestDb()` call: median 139 ms, p95 338 ms, p99 453 ms, max 855 ms (1,306 calls).
 The max is a first-query warm-up or a restart after a structural test. Before the change, with db
