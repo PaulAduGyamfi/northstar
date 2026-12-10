@@ -13,6 +13,7 @@ import {
   planPrep,
   prepCommand,
   runPrep,
+  writePrep,
 } from "./prep.js";
 
 // `funnel prep` (NS-241 slice 5) with every port faked: no Google, database or browser.
@@ -200,6 +201,30 @@ describe("planPrep: planning and filing only (NS-355 slice 2)", () => {
       0,
       0,
       [],
+    ]);
+  });
+});
+
+describe("writePrep: writing approved plans only (NS-415 slice 3)", () => {
+  it("writes each approved plan and never plans or files one", async () => {
+    const f = fake({
+      interviews: async () => [interview(1, "confirmed")],
+      approved: async () => [plan(1)],
+    });
+    const r = await writePrep(f.deps);
+    expect([f.proposed, f.filed, f.written, r]).toEqual([
+      [],
+      [],
+      [uuid(201)],
+      {
+        approved: 1,
+        written: 1,
+        skipped: 0,
+        passedOver: 0,
+        stuck: 0,
+        scopeMissing: false,
+        writeStoppedBy: null,
+      },
     ]);
   });
 });

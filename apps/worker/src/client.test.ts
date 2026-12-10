@@ -198,9 +198,13 @@ describe("loopsNotStarted (the 2026-12-10 click-through)", () => {
       loopsNotStarted({
         push: {} as never,
         googleReads: reads as never,
+        googleWrites: reads as never,
         prep: { config: {} as never, problem: null },
       }),
-    ]).toEqual([["notify", "google_inbox", "google_interviews", "prep_plan"], []]);
+    ]).toEqual([
+      ["notify", "google_inbox", "google_interviews", "prep_plan", "gmail_drafts", "prep_writes"],
+      [],
+    ]);
   });
 });
 
@@ -232,6 +236,28 @@ describe("ensureLoops' Google reads (NS-320 slice 3)", () => {
     expect([ids(without), ids(withKey)]).toEqual([
       ["google-reads-interviews", "google-reads-inbox"],
       ["google-reads-interviews", "google-reads-inbox"],
+    ]);
+  });
+});
+
+describe("ensureLoops' Google writes (NS-415 slice 3)", () => {
+  const writes = {
+    client: { clientId: "2-test.apps.googleusercontent.com", clientSecret: "test-secret" },
+    vaultKeyFile: "/keys/test.key",
+  };
+  const ids = (t: ReturnType<typeof fakeTemporal>) =>
+    t.starts
+      .filter((s) => (s as { workflowType: string }).workflowType === "googleWritesWorkflow")
+      .map((s) => (s as { workflowId: string }).workflowId);
+
+  it("starts the drafts and prep-time writes only while the writes client and vault key are set", async () => {
+    const none = fakeTemporal();
+    await ensureLoops(none.port, { push: null, googleWrites: null }, [CANDIDATE]);
+    const set = fakeTemporal();
+    await ensureLoops(set.port, { push: null, googleWrites: writes }, [CANDIDATE]);
+    expect([ids(none), ids(set)]).toEqual([
+      [],
+      ["google-writes-gmail-drafts", "google-writes-prep-writes"],
     ]);
   });
 });

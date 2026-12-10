@@ -12,6 +12,7 @@ import type { BoardPollInput } from "./workflows/board-poll.js";
 import type { DiscoverySeedInput } from "./workflows/discovery-seed.js";
 import { inputProblem } from "./workflows/ending.js";
 import type { GoogleReadsInput } from "./workflows/google-reads.js";
+import type { GoogleWritesInput } from "./workflows/google-writes.js";
 import type { NotifyInput } from "./workflows/notify.js";
 import { type PipelineInput, pipelineInputProblem } from "./workflows/pipeline-plan.js";
 import type { PostingCheckInput } from "./workflows/posting-check.js";
@@ -79,6 +80,9 @@ export const PREP_PLAN_WORKFLOW_ID = "prep-plan";
 // The Gmail and Calendar reads with the stored grant (NS-320 slice 3): one workflow per kind.
 export const googleReadsWorkflowId = (what: GoogleReadsInput["what"]): string =>
   `google-reads-${what}`;
+// The writes with the stored write grant (NS-415 slice 3): one workflow per kind.
+export const googleWritesWorkflowId = (what: GoogleWritesInput["what"]): string =>
+  `google-writes-${what.replace("_", "-")}`;
 // The one handoff notifier (NS-193 slice 3).
 export const NOTIFY_WORKFLOW_ID = "handoff-push-notifier";
 
@@ -362,6 +366,21 @@ export async function ensureGoogleReads(
   });
 }
 
+// Starts one kind of writes with the stored write grant (NS-415 slice 3), or keeps it running.
+export async function ensureGoogleWrites(
+  port: TemporalPort,
+  input: GoogleWritesInput,
+): Promise<void> {
+  for (const id of input.candidateIds) {
+    if (!UUID.test(id)) throw new Error("candidateIds: every id must be a uuid");
+  }
+  await port.start("googleWritesWorkflow", {
+    workflowId: googleWritesWorkflowId(input.what),
+    args: [input],
+    reuse: "existing",
+  });
+}
+
 // The long-running workflows a worker start ensures (NS-294 gathered them from main.ts): the
 // stale-claim sweep, the package decision relay, (NS-319) the job pipeline's starter and (NS-351)
 // the board poll always, and the handoff notifier only while push is set up.
@@ -369,7 +388,7 @@ export async function ensureGoogleReads(
 export async function ensureLoops(
   port: TemporalPort,
   config: Pick<WorkerConfig, "push"> &
-    Partial<Pick<WorkerConfig, "googleReads" | "draftingLlm" | "prep">>,
+    Partial<Pick<WorkerConfig, "googleReads" | "googleWrites" | "draftingLlm" | "prep">>,
   candidateIds: string[],
 ): Promise<void> {
   await ensureStaleSweep(port, { candidateIds });
@@ -397,6 +416,13 @@ export async function ensureLoops(
   // Interview prep planning (NS-355 slice 2): while the prep settings read. It only plans and
   // files plans with the Gate, from what is stored; it never writes a calendar.
   if (config.prep?.config) await ensurePrepPlan(port, { candidateIds });
+  // Approved replies into Gmail drafts and approved prep plans onto Northstar's calendar (NS-415
+  // slice 3): only while the writes client and the vault key are set. Each pass does nothing
+  // until Paul allows it in Settings, and asks Google nothing while nothing approved waits.
+  if (config.googleWrites) {
+    await ensureGoogleWrites(port, { candidateIds, what: "gmail_drafts" });
+    await ensureGoogleWrites(port, { candidateIds, what: "prep_writes" });
+  }
 }
 
 // The loops `ensureLoops` leaves unstarted with these settings (the 2026-12-10 click-through):
@@ -404,12 +430,14 @@ export async function ensureLoops(
 // for a loop that can't run until its settings-file values are there. Keep in step with the
 // conditions above.
 export function loopsNotStarted(
-  config: Pick<WorkerConfig, "push"> & Partial<Pick<WorkerConfig, "googleReads" | "prep">>,
+  config: Pick<WorkerConfig, "push"> &
+    Partial<Pick<WorkerConfig, "googleReads" | "googleWrites" | "prep">>,
 ): WorkerLoop[] {
   return [
     ...(config.push === null ? (["notify"] as const) : []),
     ...(config.googleReads ? [] : (["google_inbox", "google_interviews"] as const)),
     ...(config.prep?.config ? [] : (["prep_plan"] as const)),
+    ...(config.googleWrites ? [] : (["gmail_drafts", "prep_writes"] as const)),
   ];
 }
 

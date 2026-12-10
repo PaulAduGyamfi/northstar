@@ -137,9 +137,21 @@ export type PrepPlanReport = Pick<
   | "calendarBusy"
 >;
 
+// The write part of a run (NS-415 slice 3): what the worker runs every few minutes with the stored
+// write grant in place of consent. It writes only plans the Gate approved, each once.
+export type PrepWriteDeps = Pick<PrepRunDeps, "approved" | "letters" | "recordLetter" | "consent">;
+export type PrepWriteReport = Pick<
+  PrepRunReport,
+  "approved" | "written" | "skipped" | "passedOver" | "stuck" | "scopeMissing" | "writeStoppedBy"
+>;
+
 export async function runPrep(deps: PrepRunDeps): Promise<PrepRunReport> {
-  const r: PrepRunReport = {
-    ...(await planPrep(deps)),
+  const planned = await planPrep(deps);
+  return { ...planned, ...(await writePrep(deps)) };
+}
+
+export async function writePrep(deps: PrepWriteDeps): Promise<PrepWriteReport> {
+  const r: PrepWriteReport = {
     approved: 0,
     written: 0,
     skipped: 0,
@@ -307,7 +319,7 @@ function lasting(refusal: PrepRefusal): PrepLetterReason | null {
   }
 }
 
-async function writeApproved(deps: PrepRunDeps, r: PrepRunReport): Promise<void> {
+async function writeApproved(deps: PrepWriteDeps, r: PrepWriteReport): Promise<void> {
   const letters = letterState(await deps.letters(), "calendar.prep_write");
   const all = await deps.approved();
   const plans = all.filter((p) => !letters.passOver.has(p.decisionId));

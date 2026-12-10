@@ -70,6 +70,9 @@ export const DEAD_LETTER_KINDS = [
   // NS-320 slice 3: a pass of the worker's Gmail or Calendar reads with the stored grant that kept
   // failing (apps/worker google-reads.ts).
   "google.read_pass",
+  // NS-415 slice 3: a pass of the worker's writes with the stored write grant (approved replies
+  // into Gmail drafts, approved prep plans onto Northstar's calendar) failing, or the grant unusable.
+  "google.write_pass",
   // NS-355 slice 2: a pass of the worker's interview prep planning that kept failing
   // (apps/worker prep-plan.ts).
   "calendar.prep_plan",
