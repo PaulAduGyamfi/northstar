@@ -21,6 +21,11 @@ real slots and pushed the next real try back, though nothing went to the employe
   `fillAndSubmit`, in `submitApplication` and in `submitGeneric`. It is never cleared, so a crash
   mid-press still counts. If the write fails, nothing is pressed: the run ends `driver_error`
   before the click.
+- A general filler run with an account step records it before the account pages too, since
+  signing up or in presses on the employer's site (Paul: "a stop before anything was pressed").
+  If that write fails, no account step runs and the run hands off at the `account` stage.
+- The press is recorded right before `fillAndSubmit`, so a challenge that appears on the driver's
+  re-read just before the click (NS-256) counts even though nothing was clicked: doubt counts.
 - The daily cap and the gap count a submission only when it:
   - is still `in_progress` (it may yet press);
   - has a press row;
@@ -34,14 +39,14 @@ real slots and pushed the next real try back, though nothing went to the employe
   still see every row.
 
 ## Acceptance criteria
-- [ ] A stop at open (no press) uses neither the cap nor the gap.
-- [ ] A pressed submission counts toward both.
-- [ ] A submission that pressed and then crashed (`driver_error`, or a stale claim) counts.
-- [ ] The cap still holds at 25 counted tries.
-- [ ] `AtsBusy`, `DuplicateRequisition` and the idempotency replay are unchanged.
-- [ ] The gateway writes the press before `fillAndSubmit` (both paths), and a failed write presses nothing.
-- [ ] The press table is append-only (update and delete are refused); a press on another candidate's or a finished claim is refused.
-- [ ] `turbo run lint typecheck test` passes for db, gateways and their dependents.
+- [x] A stop at open (no press) uses neither the cap nor the gap.
+- [x] A pressed submission counts toward both.
+- [x] A submission that pressed and then crashed (`driver_error`, or a stale claim) counts.
+- [x] The cap still holds at 25 counted tries.
+- [x] `AtsBusy`, `DuplicateRequisition` and the idempotency replay are unchanged.
+- [x] The gateway writes the press before `fillAndSubmit` (both paths), and a failed write presses nothing.
+- [x] The press table is append-only (update and delete are refused); a press on another candidate's or a finished claim is refused.
+- [x] `turbo run lint typecheck test` passes for db, gateways and their dependents.
 
 ## Failure modes
 - The press write fails: nothing is pressed; the run hands off as `driver_error`. Paul retries from "Needs your hands".

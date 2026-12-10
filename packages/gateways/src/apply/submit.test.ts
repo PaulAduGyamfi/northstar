@@ -761,9 +761,9 @@ describe("recording the press before the click (NS-389)", () => {
   it("presses nothing when the press store throws", async () => {
     const world = fakeWorld({ open: form, submit: confirmed, pressStore: "throw" });
     const result = await run(world);
-    expect([result.ok && result.value.outcome, world.driverCalls.submit]).toEqual([
-      "needs_human",
-      0,
-    ]);
+    expect([
+      result.ok && result.value.outcome === "needs_human" && result.value.reason,
+      world.driverCalls.submit,
+    ]).toEqual(["driver_error", 0]);
   });
 });

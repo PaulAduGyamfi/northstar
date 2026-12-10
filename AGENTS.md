@@ -1937,7 +1937,8 @@ Exists now:
   claim that may press or did: in progress, a press row in append-only `apply_submission_press`
   (migration 0143, written by `recordSubmitPressed` through the required `recordSubmitPressed`
   port right before `fillAndSubmit`, never cleared), submitted or `outcome_unknown`; a stop
-  before the press uses neither, and a press that can't be recorded presses nothing,
+  before the press uses neither, a general filler run records one before its account pages too,
+  and a press that can't be recorded presses nothing,
   `driver_error`), drives the form through a `FormDriver`, and
   stores proof (`submission_proof`, append-only). Since NS-358 a submission that stops after the
   browser opened keeps what the browser saw: each step's fixed code and the last page's screenshot,

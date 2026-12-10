@@ -252,6 +252,19 @@ export async function submitGeneric(
   // the form is reached signed in. Anything but `ready` hands off before the form is opened, so
   // nothing was sent.
   if (account !== null && accountSteps !== null) {
+    // The account pages press on the employer's site too (sign up, sign in), so the run counts
+    // toward the daily cap and the gap from here (NS-389): recorded before the first press, and a
+    // record that fails presses nothing.
+    try {
+      await pressRecorder(ports, input.candidateId, id)();
+    } catch (error) {
+      span.setAttribute(
+        "northstar.apply.press_error",
+        error instanceof Error ? error.name : "UnknownError",
+      );
+      await closeQuietly(driver);
+      return handOff("account", "submitting", null, "account");
+    }
     const stopped = await accountStop(
       accountSteps.run,
       {

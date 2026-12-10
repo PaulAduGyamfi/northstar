@@ -258,8 +258,9 @@ For every gateway (the Apply Gateway now, the others when they land):
   NS-383 on every other stop after the browser was reached (never `status_conflict`).
 - Human pacing: one submission at a time per ATS domain, with daily caps. Since NS-389 both
   drive paths call `recordSubmitPressed` (through `pressRecorder`) right before `fillAndSubmit`:
-  only a press uses a daily slot and the gap. Never click before it is recorded, and a refused or
-  failed record presses nothing (`driver_error`).
+  only a press uses a daily slot and the gap. `submitGeneric` also records one before the account
+  steps, which press on the employer's site. Never click before it is recorded, and a refused or
+  failed record presses nothing (`driver_error`; before account steps, an `account` handoff).
 - A submission that stops after its browser opened keeps what the browser saw (NS-358):
   `drive` and `driveGeneric` record each step's fixed code (`traceRecorder`) and take the last
   page's screenshot before the browser closes (`lastScreenshot`, 10 s, a PNG within 5 MiB or

@@ -583,6 +583,17 @@ describe("only submissions that pressed count toward pacing (NS-389)", () => {
     expect(next.ok && next.value.claimed).toBe(true);
   });
 
+  it("counts each submission by its own press: older pressed, newer unpressed stops", async () => {
+    // One press, then two stops after it with none: the cap of two counts one, and the gap runs
+    // from the press, not the newer stops. A press row read for the wrong submission would fail it.
+    await ended(0, "no_confirmation", true);
+    await ended(2, "captcha", false);
+    await ended(3, "form_changed", false);
+    await setClock(after(3 * 60_000 + 10_000));
+    const next = await claimSubmission(db, await claimInput(), limits);
+    expect(next.ok && next.value.claimed).toBe(true);
+  });
+
   it("counts a submission that pressed toward the gap", async () => {
     await ended(0, "no_confirmation", true);
     await setClock(after(30_000));

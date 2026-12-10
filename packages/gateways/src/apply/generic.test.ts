@@ -584,6 +584,29 @@ describe("submitApplication with an account step", () => {
     ]);
   });
 
+  it("records the press before the account pages, which press on the employer's site (NS-389)", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    let pressesAtRun = -1;
+    await submitWith(world, {
+      run: async () => {
+        pressesAtRun = world.presses.length;
+        return { kind: "needs_human", reason: "captcha" };
+      },
+    });
+    expect([pressesAtRun, world.presses.length]).toEqual([1, 1]);
+  });
+
+  it("runs no account step, and hands off as account, when the press can't be recorded (NS-389)", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks, pressStore: "throw" });
+    const { result, seen } = await submitWith(world, {});
+    expect([reason(result), seen, world.stages, world.driverCalls.submit]).toEqual([
+      "account",
+      [],
+      ["account"],
+      0,
+    ]);
+  });
+
   it("never asks the account steps anything when the Gate refuses the package", async () => {
     const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
     const p = { ...pkg(), account: ACCOUNT };
@@ -666,6 +689,15 @@ describe("recording the press before a general filler's click (NS-389)", () => {
     });
     await submit(world);
     expect([world.presses, world.driverCalls.submit]).toEqual([[], 0]);
+  });
+
+  it("presses nothing, and hands off as a driver error, when the press store throws", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks, pressStore: "throw" });
+    const result = await submit(world);
+    expect([
+      result.ok && result.value.outcome === "needs_human" && result.value.reason,
+      world.driverCalls.submit,
+    ]).toEqual(["driver_error", 0]);
   });
 
   it("presses nothing, and hands off as a driver error, when the press can't be recorded", async () => {
