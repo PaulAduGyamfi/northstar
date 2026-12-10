@@ -348,6 +348,30 @@ engine into the submission and needs no new table or status, so it comes before 
   account handoff still replays the first claim, and the database refuses a second row otherwise.
 - [x] The spent round's approval never claims again, and a repeated "I'm done" changes no account.
 
+#### The Queue's account-step wording (no migration)
+The orchestrator agreed the plan on 2026-12-10, so the Workday flow can be approved at all:
+- To approve's card words an account step without a click (`siteLines`,
+  `apps/web/src/generic-package.ts`):
+  - `create`: "Northstar will also make an account on <host> with an email address for this site.
+    It also accepts the site's terms for job seekers. It makes a password for the account and keeps
+    it safe. You can see it under Job site accounts."
+  - `sign_in`: "Northstar will also sign in to the account it made for you on <host>."
+- ADR-0039 item 1's sentence names "your name, email, phone and address"; the card names only what
+  the Workday sign-up types (`createWorkdaySite`: an email address for this site and a password it
+  makes), so it never says more than happens (security review).
+- `missingPackages` no longer keeps a package with an account step out: it is approved like any
+  generic package, only alone on its own card (`approve_alone_site`), never from the
+  notification's page (`approve_in_queue`), never by a policy (`new`, `new_account`, and
+  `submitGeneric`'s own `PolicyNotAllowed`). The Gate's checks (`deriveAccount`) are unchanged.
+- ADR-0039 item 2's "Northstar can't see this form until it signs in" line comes with the
+  producer that files a package with no first page (the next part), before any producer sets
+  `account`.
+
+### Wording acceptance
+- [x] A stored package with an account step isn't missing (`generic-package-approval.test.ts`).
+- [x] The card says what the account step does, naming the site (`generic-package.test.ts`,
+  `approval-queue.test.tsx`).
+
 ### Slice 2d: Workday's account pages, recorded and recognized (no migration, no caller)
 Paul approved recording one public Workday career site on 2026-12-04
 (`specs/NS-322/recorded-workday.md`: GET only, nothing typed, structure only). It answered
