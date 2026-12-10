@@ -219,10 +219,14 @@ Cut in two PRs:
       queue leaves Oracle jobs out (`ORACLE_FORMS_READY = false`) so none spends a slot it can't
       finish; Paul can still prepare one himself. Decided without Paul, under his "yes to
       everything" (2026-12-10).
-  - **4c (next):** a `choose` action in `planOracleSection` and `createOracleSite` (type, the one
+  - **4c (done):** a `choose` action in `planOracleSection` and `createOracleSite` (type, the one
     exact row through `oracleChooseRow`, read back with `oracleComboOf`), the section read again
-    after the country changes which boxes show, the address keys mapped to the recorded names,
-    then `ORACLE_FORMS_READY` and the `missingPackages` hold lifted together.
+    after the country changes which boxes show (at most 3 passes), the address keys mapped to the
+    recorded names, the phone code row (`phoneCodeRow`) and the phone read back by its digits,
+    "Preferred Full Name" from the signature, Paul's saved tiles passed untouched, then
+    `ORACLE_FORMS_READY` and the `missingPackages` hold lifted together. Decided without Paul,
+    under his "yes to everything" (2026-12-10): saved tiles pass; the phone is typed as stored,
+    so whether a `+1` typed into the phone box duplicates the chosen code is for his first run.
 
 Done when (4b): an Oracle job Paul prepares himself files a package that waits in To approve
 with the signature shown and a line saying it can't be sent yet; no policy can approve it, the

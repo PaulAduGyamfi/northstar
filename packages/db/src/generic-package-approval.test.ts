@@ -894,13 +894,11 @@ describe("an Oracle site's package (NS-391 slice 4)", () => {
     expect(await refusal(oraclePkg())).toBe("filed");
   });
 
-  it("can't be approved until To approve shows the e-signature (slice 4b)", async () => {
+  it("can be approved once its run fills the address boxes (slice 4c)", async () => {
     await oracleSource();
     const filed = await request(oraclePkg());
     if (!filed.ok) throw new Error(filed.error.kind);
-    expect(await missingPackages(db, candidateId, [filed.value.requestId])).toEqual([
-      filed.value.requestId,
-    ]);
+    expect(await missingPackages(db, candidateId, [filed.value.requestId])).toEqual([]);
   });
 
   it("shows To approve the name its e-signature takes, and says it is Oracle's to the tick list", async () => {

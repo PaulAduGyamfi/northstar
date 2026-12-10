@@ -132,12 +132,10 @@ export function signatureLines(oracle: GenericPackageBody["oracle"]): string[] {
       ? "Northstar stops before that page, so you sign it yourself."
       : `Approving lets Northstar sign it as: ${oracle.signature}`,
   );
-  // Until Northstar can fill this kind of site's address boxes (NS-391 slice 4c), the package
-  // can't be approved (`missingPackages`): Paul is told so, never shown an Approve that can't work.
-  // Slice 4c replaces this with the run's ending: no Oracle confirmation page is recorded yet, so
-  // a pressed Submit always ends as a check for Paul.
+  // No Oracle confirmation page is recorded yet (NS-391 slice 4c), so a pressed Submit always
+  // ends as a check for Paul: he is told before he approves.
   lines.push(
-    "Northstar can't send forms on this kind of site yet. Turn this one down, or apply on the site yourself.",
+    "After it sends the form, Northstar asks you to check on the site that it went through.",
   );
   return lines;
 }

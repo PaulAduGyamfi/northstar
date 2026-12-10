@@ -17,7 +17,6 @@ import {
   ACCOUNT_WALL_FORMS_READY,
   MAX_QUEUE_AGE_DAYS,
   MAX_QUEUE_DAILY_CAP,
-  ORACLE_FORMS_READY,
   queueKey,
   queueMayOpen,
   queueReadyJobs,
@@ -275,12 +274,11 @@ describe("queueMayOpen (NS-322)", () => {
     ]).toEqual([false, false, true]);
   });
 
-  it("never queues an Oracle posting while its whole form can't be sent (NS-391)", () => {
+  it("queues an Oracle posting now that its whole form can be sent (NS-391 slice 4c)", () => {
     const may = queueMayOpen();
-    expect([
-      ORACLE_FORMS_READY,
+    expect(
       may("https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1001"),
-    ]).toEqual([false, false]);
+    ).toBe(true);
   });
 
   it("still asks the caller's own check for any other page", () => {

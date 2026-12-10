@@ -123,7 +123,7 @@ describe("the Oracle e-signature (NS-391 slice 4b)", () => {
       "It fills nothing on the form's first page.",
       "The last page asks you to sign the company's statement with your name.",
       "Approving lets Northstar sign it as: Test Person",
-      "Northstar can't send forms on this kind of site yet. Turn this one down, or apply on the site yourself.",
+      "After it sends the form, Northstar asks you to check on the site that it went through.",
     ]);
   });
 
@@ -131,7 +131,7 @@ describe("the Oracle e-signature (NS-391 slice 4b)", () => {
     expect(signatureLines({ signature: null })).toEqual([
       "The last page asks you to sign the company's statement with your name.",
       "Northstar stops before that page, so you sign it yourself.",
-      "Northstar can't send forms on this kind of site yet. Turn this one down, or apply on the site yourself.",
+      "After it sends the form, Northstar asks you to check on the site that it went through.",
     ]);
   });
 
