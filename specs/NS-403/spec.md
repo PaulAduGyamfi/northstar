@@ -33,7 +33,7 @@ Since R10 the tailor never saves a page that fails `validateTailoredResume`. Two
 
   It is keyed by the job, `afterVersion` and the SHA-256 of the refused page, so a daily rerun of
   the same page records it once. The failures and the page are never stored: they quote resume
-  lines. The worker and `profile tailor` bind the port.
+  lines. The worker binds the port. `profile tailor` doesn't: Paul's own run (with `--drop` toggles, say) is a trial, and its refusal is printed to him.
 - **Refusal wins over older versions.** When the job's newest refusal has `afterVersion` at least
   the usable version's number, no version is usable and `readPackageInputs` says `resumeRefused`.
   The package step (Greenhouse, generic and Oracle producers) then stops with `invalid_resume`

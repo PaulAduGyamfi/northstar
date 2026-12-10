@@ -111,6 +111,12 @@ export function packageIdFor(applicationId: string, round: number, contentSha256
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
+// Why a package has no resume to send (NS-403): the job's newest tailoring was refused because
+// the page failed its own check (`invalid_resume`), or there is no usable version yet.
+export function resumeStop(inputs: Pick<PackageInputs, "resumeRefused">): string {
+  return inputs.resumeRefused ? "invalid_resume" : "no_resume_file";
+}
+
 // What the resume is called on the form: in packages/domain since NS-316 slice 6, so the Apply
 // Gateway names a generic upload the same way; re-exported under its old name.
 export { resumeFileName };
@@ -139,7 +145,7 @@ export async function preparePackage(
   if (byHandUrlOf(inputs.sources) !== null) {
     const reasons: Record<string, number> = {};
     if (!inputs.contact) reasons.no_contact = 1;
-    if (!inputs.resume?.pdfSha256) reasons.no_resume_file = 1;
+    if (!inputs.resume?.pdfSha256) reasons[resumeStop(inputs)] = 1;
     if (Object.keys(reasons).length === 0) reasons[BY_HAND_REASON] = 1;
     const recorded = await recordPackageNeedsHuman(db, {
       candidateId: input.candidateId,
@@ -172,7 +178,7 @@ export async function preparePackage(
   if (!source) add("no_ats_source");
   if (!form) add("no_form");
   if (!contact) add("no_contact");
-  if (!pdf) add("no_resume_file");
+  if (!pdf) add(resumeStop(inputs));
   const fields = form ? formQuestions(form.questions) : null;
   // assemblePackage doesn't see these two: they must stop the package here (slice 4).
   if (fields?.phoneRequired && contact && contact.phone === null) add("no_phone");

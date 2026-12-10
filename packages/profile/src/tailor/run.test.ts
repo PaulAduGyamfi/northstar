@@ -211,6 +211,54 @@ describe("tailorForJob", () => {
     ]);
   });
 
+  it("records a refused page with its import and failure count only (NS-403)", async () => {
+    const master = sampleMaster();
+    const atoms = master.atoms.map((a, i) =>
+      i === 0 ? { ...a, sourceQuote: `${a.sourceQuote} \u0663` } : a,
+    );
+    const { deps } = fake({
+      ok: true,
+      value: {
+        profileSourceId: "source-1",
+        master: { ...master, atoms },
+        job: { id: JOB_ID, ...sampleJob() },
+      },
+    });
+    const refusals: { profileSourceId: string; failures: number; hasPage: boolean }[] = [];
+    const run = await tailorForJob(
+      {
+        ...deps,
+        refused: async (r) => {
+          refusals.push({
+            profileSourceId: r.profileSourceId,
+            failures: r.failures,
+            hasPage: typeof r.page === "object" && r.page !== null,
+          });
+        },
+      },
+      JOB_ID,
+      [],
+    );
+    const count = run.kind === "invalid" ? run.failures.length : -1;
+    expect(refusals).toEqual([{ profileSourceId: "source-1", failures: count, hasPage: true }]);
+  });
+
+  it("records nothing when the page passes its check (NS-403)", async () => {
+    const { deps } = fake();
+    let calls = 0;
+    await tailorForJob(
+      {
+        ...deps,
+        refused: async () => {
+          calls += 1;
+        },
+      },
+      JOB_ID,
+      [],
+    );
+    expect(calls).toBe(0);
+  });
+
   it("passes on the reader's refusal and saves nothing", async () => {
     const { deps, saved } = fake({ ok: false, error: { kind: "JobNotReady" } });
     expect([await tailorForJob(deps, JOB_ID, []), saved]).toEqual([

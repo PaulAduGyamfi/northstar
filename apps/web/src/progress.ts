@@ -70,6 +70,8 @@ const NEED_WORDS: Record<string, string> = {
   // Named as the page shows it: "Your postal address" on Settings → "Your contact details".
   no_address: "add your postal address in Settings, under Your contact details",
   no_resume_file: "add your resume",
+  // NS-403: the copy made for this job failed its check, so nothing goes out until it passes.
+  invalid_resume: "check your resume, since the copy for this job failed its check",
   file_upload: "add a file the form asks for",
   cover_letter: "write a cover letter",
   unmapped_required: "review a field Northstar cannot fill",
@@ -113,7 +115,11 @@ const NEED_LINKS: { codes: string[]; href: string; label: string }[] = [
   },
   // NS-391: an Oracle site's form requires it; the card is on the contact details page.
   { codes: ["no_address"], href: "/settings/contact", label: "Add your postal address" },
-  { codes: ["no_resume_file"], href: "/settings/resume", label: "Add your resume" },
+  {
+    codes: ["no_resume_file", "invalid_resume"],
+    href: "/settings/resume",
+    label: "Add your resume",
+  },
   // NS-339: sending applications is off (mostly Paul's feature setting) or paused, so the general
   // filler can't open the job site. The settings page is where he turns sending on; nothing is
   // switched from here.

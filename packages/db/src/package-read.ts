@@ -14,7 +14,7 @@ import { fitScore } from "./fit-schema.js";
 import { type JobFormQuestion, jobForm } from "./job-form-schema.js";
 import { application, company, domainEvent, job, jobSource } from "./schema.js";
 import { type ProfileSettingView, readProfileSettings } from "./settings-write.js";
-import { tailoredResume } from "./tailor-schema.js";
+import { readUsableTailoredResume } from "./tailor-usable.js";
 
 // Everything one application package is assembled from (NS-227 slice 5, APPLY-001), read in one
 // place for the caller in packages/pipeline. Read-only. Every row is the candidate's own.
@@ -30,8 +30,12 @@ export type PackageInputs = {
   contact: ContactDetails | null;
   // Paul's postal address (NS-391), for an Oracle site's form; null when he stored none.
   address: PostalAddress | null;
-  // The newest tailored version; its PDF is null on versions made before NS-227 slice 2.
+  // The job's usable tailored version (NS-403, readUsableTailoredResume): the newest from the
+  // current resume import that passed its own check and has a PDF; null when there is none.
   resume: { version: number; pdfSha256: string | null } | null;
+  // The job's newest tailoring was refused after every usable version (NS-403): resume is null,
+  // and the package stops with invalid_resume rather than no_resume_file.
+  resumeRefused: boolean;
   // The cover letter a package may send (NS-390): Paul's own current letter's stored PDF SHA-256
   // (slice 2a), else the letter Northstar drafted for this application (slice 3), or null when
   // there is neither. His own always wins.
@@ -79,12 +83,9 @@ export async function readPackageInputs(
     .where(and(eq(jobSource.candidateId, candidateId), eq(jobSource.jobId, jobId)))
     .orderBy(asc(jobSource.fetchedAt), asc(jobSource.id));
 
-  const [resume] = await db
-    .select({ version: tailoredResume.version, pdfSha256: tailoredResume.pdfSha256 })
-    .from(tailoredResume)
-    .where(and(eq(tailoredResume.candidateId, candidateId), eq(tailoredResume.jobId, jobId)))
-    .orderBy(desc(tailoredResume.version))
-    .limit(1);
+  const usable = await readUsableTailoredResume(db, candidateId, jobId);
+  const resume =
+    usable.kind === "usable" ? { version: usable.version, pdfSha256: usable.pdfSha256 } : null;
 
   const [form] = await db
     .select({ ats: jobForm.ats, sha256: jobForm.sha256, questions: jobForm.questions })
@@ -109,7 +110,8 @@ export async function readPackageInputs(
     sources,
     contact: await readContact(db, candidateId),
     address: await readAddress(db, candidateId),
-    resume: resume ?? null,
+    resume,
+    resumeRefused: usable.kind === "refused",
     coverLetterSha256:
       (await currentLetterSha(db, candidateId)) ??
       (await readDraftedCoverLetterSha(db, candidateId, app.id)),

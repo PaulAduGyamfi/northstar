@@ -15,6 +15,7 @@ import {
   readEventsAfter,
   readPackageInputs,
   readPipelineState,
+  recordTailorRefused,
   requestApproval,
   requestPackageApproval,
   requeueKey,
@@ -156,7 +157,7 @@ async function tailor(): Promise<void> {
     jobId,
     profileSourceId: source?.id ?? "",
     resume: {},
-    validation: {},
+    validation: { ok: true },
     score: {},
     droppedSkills: [],
     summary: {
@@ -833,6 +834,28 @@ describe("preparePackage", () => {
 // "Prepare it again" (NS-293, supersedes #474): Paul sends a turned-down application back to be
 // prepared, by hand only. A turned-down package is never filed again as it was: its Gate request
 // stays rejected, and a new round is a new package under a new id.
+describe("a refused tailoring (NS-403)", () => {
+  it("stops with invalid_resume, never an older stored version, after a refused page", async () => {
+    await complete();
+    const [source] = await db
+      .select({ id: profileSchema.profileSource.id })
+      .from(profileSchema.profileSource);
+    await recordTailorRefused(db, {
+      candidateId,
+      jobId,
+      profileSourceId: source?.id ?? "",
+      pageSha256: "c".repeat(64),
+      failures: 1,
+    });
+    expect(await prepare()).toEqual({
+      kind: "needs_human",
+      reasons: { invalid_resume: 1 },
+      recorded: true,
+    });
+    expect(await listPendingApprovals(db, candidateId)).toEqual([]);
+  });
+});
+
 describe("requeueTurnedDown (NS-293)", () => {
   const PAST_UNDO = () => new Date(Date.now() + 10 * 60_000);
   const reject = async () => {

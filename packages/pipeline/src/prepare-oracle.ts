@@ -12,6 +12,7 @@ import {
   PLACEHOLDER_ID,
   type PrepareResult,
   READY_TO_PREPARE,
+  resumeStop,
   withTag,
 } from "./prepare.js";
 
@@ -55,7 +56,7 @@ export async function prepareOraclePackage(
   if (applyUrl === null) add("no_apply_page");
   if (!contact) add("no_contact");
   if (!address) add("no_address");
-  if (!pdf) add("no_resume_file");
+  if (!pdf) add(resumeStop(inputs));
   if (applyUrl === null || !contact || !address || !pdf) return needsYou();
 
   // The application's tagged address, kept for good once assigned, so a rerun builds the same

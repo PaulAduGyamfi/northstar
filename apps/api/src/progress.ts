@@ -34,6 +34,8 @@ export const NEEDS_CODES = [
   // NS-391 slice 4b: an Oracle site's form requires Paul's postal address.
   "no_address",
   "no_resume_file",
+  // NS-403: the job's tailored resume failed its own check, so nothing older is sent.
+  "invalid_resume",
   "no_phone",
   "file_upload",
   "inputs_changed",

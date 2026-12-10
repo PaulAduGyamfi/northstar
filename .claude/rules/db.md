@@ -301,6 +301,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   trigger), written only through `tailor-write.ts`; `readTailorInput` reads the current resume
   import (`kind = 'resume'`) and a ready job. The stored resume, validation and score hold Paul's
   lines and the job's requirements: `resume.tailored` carries ids, counts and flags only.
+  Since NS-403 a reader that sends a job's resume asks `readUsableTailoredResume`
+  (`tailor-usable.ts`): the current import's newest version whose stored `validation.ok` is true,
+  unless a later `resume.tailor_refused` event (`recordTailorRefused`, keyed per newest version and
+  page) stands, then nothing. Never read "the newest version" for sending.
 - Resume audits (NS-190) are `resume_audit`, `resume_audit_suggestion`, `resume_audit_decision`
   (one per suggestion of a run; accepted with a line or rejected) and `atom_line_edit` (Paul's
   line for an atom, from an accepted decision; the newest is the atom's current line),

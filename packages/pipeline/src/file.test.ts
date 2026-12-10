@@ -77,7 +77,7 @@ async function storeJobInputs(jobId: string, applicationId: string): Promise<str
     jobId,
     profileSourceId: source?.id ?? "",
     resume: {},
-    validation: {},
+    validation: { ok: true },
     score: {},
     droppedSkills: [],
     summary: {

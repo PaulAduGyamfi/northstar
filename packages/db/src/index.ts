@@ -1002,6 +1002,15 @@ export {
   recordRoundStart,
 } from "./submission-run-start-write.js";
 export * as tailorSchema from "./tailor-schema.js";
+// Which tailored resume a job may send, and a refused tailoring (NS-403).
+export {
+  pageSha256,
+  readUsableTailoredResume,
+  recordTailorRefused,
+  TAILOR_REFUSED,
+  type TailorRefusal,
+  type UsableResume,
+} from "./tailor-usable.js";
 // Tailored resumes (NS-146, TLR-001/003/005).
 export {
   readResumeMaster,

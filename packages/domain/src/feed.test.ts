@@ -769,3 +769,11 @@ describe("feedLine: lines speak to you (NS-311)", () => {
     ).toEqual([]);
   });
 });
+
+describe("a refused tailoring in the feed (NS-403)", () => {
+  it("names the resume when the package stopped on invalid_resume", () => {
+    expect(feedLine(ev("package.needs_human", { reasons: { invalid_resume: 1 } }))).toBe(
+      "Check this application for resume",
+    );
+  });
+});

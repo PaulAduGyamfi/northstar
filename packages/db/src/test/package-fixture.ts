@@ -121,7 +121,7 @@ export async function packageFixture(
     jobId,
     profileSourceId: sourceId,
     resume: {},
-    validation: {},
+    validation: { ok: true },
     score: {},
     droppedSkills: [],
     summary: {

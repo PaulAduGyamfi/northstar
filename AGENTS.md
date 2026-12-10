@@ -676,7 +676,13 @@ Exists now:
   Since NS-374 R10 a page that fails `validateTailoredResume` is never scored or saved (`invalid`
   with its failures): `profile tailor` prints them and exits 1, and the worker's tailor answers
   `refused` (`invalid_resume`), so the package step stops with `no_resume_file` when the job has no
-  stored version. A version saved before that while failing its check is still read.
+  stored version. Since NS-403 (#934) a job's resume is only its usable version
+(`readUsableTailoredResume`, `packages/db`, `tailor-usable.ts`): the newest from the current resume
+import that passed its stored check and has a PDF, read by `readPackageInputs` (so the package step
+and the Gate) and the by-hand download. The worker's tailor records a refused page once
+(`recordTailorRefused`: `resume.tailor_refused` on the job by `system`, ids and counts only, keyed
+by the newest version and the page's SHA-256), and while that refusal is newer than every usable
+version the package stops with `invalid_resume` (`resumeRefused`, `resumeStop`), never an older page.
   Since NS-159 also the resume audit (`audit/`, AUD-001/002), plain code with no model or
   database yet:
   - `auditResume(master, targets)` scores impact, verbs, ATS re-parse, length, keyword coverage

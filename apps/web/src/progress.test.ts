@@ -95,6 +95,11 @@ describe("every stop says what it needs and where to go (NS-339)", () => {
       "/settings/contact",
     ],
     ["no_resume_file", "Northstar needs you to add your resume.", "/settings/resume"],
+    [
+      "invalid_resume",
+      "Northstar needs you to check your resume, since the copy for this job failed its check.",
+      "/settings/resume",
+    ],
     ["no_setting", "Northstar needs you to answer 1 question.", "/settings/answers"],
     ["no_qualifier", "Northstar needs you to answer 1 question.", "/settings/answers"],
     ["form_mismatch", "Northstar needs you to answer 1 question.", "/settings/answers"],

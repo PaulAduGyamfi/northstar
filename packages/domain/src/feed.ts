@@ -431,7 +431,7 @@ const TEMPLATES: Record<string, Template> = {
     const details = [
       codes.includes("no_contact") && "contact details",
       codes.includes("no_phone") && "phone number",
-      codes.includes("no_resume_file") && "resume",
+      (codes.includes("no_resume_file") || codes.includes("invalid_resume")) && "resume",
       codes.includes("no_bank_answer") && "answers for this job",
       codes.some((code) => ["no_setting", "no_qualifier", "form_mismatch"].includes(code)) &&
         "saved answers for job forms",
