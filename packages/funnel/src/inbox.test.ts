@@ -18,6 +18,7 @@ import {
   letterKey,
   letterState,
   MAX_CLASSIFY,
+  MAX_CLASSIFY_EXAMINE,
   runInbox,
   storedResult,
 } from "./inbox.js";
@@ -385,6 +386,31 @@ describe("runInbox: classifying recorded mail", () => {
       f.classifyLetters,
       r.moreWaiting,
     ]).toEqual([1, 1, null, [], true]);
+  });
+
+  it("with no Claude key, reaches older mail the rules can sort past newer mail that waits for the model (NS-374 item 38)", async () => {
+    // 30 newer messages only the model could sort, then one the rules can.
+    const rows = Array.from({ length: 31 }, (_, i) => row(i + 1));
+    let asked = 0;
+    const f = fake({
+      modelAvailable: false,
+      unclassified: async (limit) => {
+        asked = limit;
+        return rows.slice(0, limit);
+      },
+      classify: async (m) => {
+        if (m.id !== id(31)) throw new NeedsModel();
+        return RULES;
+      },
+    });
+    const r = await runInbox(f.deps);
+    expect([asked, r.needsModel, r.byRules, f.saved.map((s) => s.id), f.classifyLetters]).toEqual([
+      MAX_CLASSIFY_EXAMINE + 1,
+      30,
+      1,
+      [id(31)],
+      [],
+    ]);
   });
 
   it("letters a classification the store refuses", async () => {

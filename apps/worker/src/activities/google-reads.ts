@@ -28,27 +28,37 @@ export type InboxStop = { step: InboxStep; by: string };
 // a breaker or the spend cap, and recruiter reading turned off (`heldBack`, read as a clean run).
 // `HeldBack` also covers a guard that couldn't read its switch or breaker; the report carries only
 // the class name, so that rare fault reads the same.
-const CHOSEN_STOPS: ReadonlySet<string> = new Set(["HeldBack", "RecruiterExtractOff"]);
+// `NeedsModel`: mail waiting unsorted for a Claude key (NS-374 item 38), a setup choice, not a fault.
+const CHOSEN_STOPS: ReadonlySet<string> = new Set([
+  "HeldBack",
+  "RecruiterExtractOff",
+  "NeedsModel",
+]);
 // Gmail or the Claude API not answering: the `gmail` or `anthropic` breaker already shows it on
 // Status, so no letter blames the work, but the pass still reads as trouble (`stopped`).
 const OUTAGE_STOPS: ReadonlySet<string> = new Set(["GmailError", "LlmTransportError"]);
 
 // The steps an inbox run's report says stopped, from its `<step>StoppedBy` fields (NS-375).
 export function inboxStops(
-  report: Partial<Record<`${InboxStep}StoppedBy`, string | null>>,
+  report: Partial<Record<`${InboxStep}StoppedBy`, string | null>> & { needsModel?: number },
 ): InboxStop[] {
   const stops: InboxStop[] = [];
   for (const step of INBOX_STEPS) {
     const by = report[`${step}StoppedBy`];
     if (typeof by === "string") stops.push({ step, by });
   }
+  // Mail left unsorted for want of a Claude key reads as held back on the pass's span, never a
+  // letter (NS-374 item 38).
+  if ((report.needsModel ?? 0) > 0 && typeof report.classifyStoppedBy !== "string") {
+    stops.push({ step: "classify", by: "NeedsModel" });
+  }
   return stops;
 }
 export const GOOGLE_READS_WHAT: readonly GoogleReadsWhat[] = ["inbox", "interviews"];
 
 export type GoogleReadsPorts = {
-  // Whether this pass can run at all: the reads client and the vault key are set, and for the
-  // inbox a Claude key too (sorting mail needs the model). Not set up, a pass does nothing.
+  // Whether this pass can run at all: the reads client and the vault key are set (the inbox needs
+  // no Claude key since NS-374 item 38). Not set up, a pass does nothing.
   ready: (what: GoogleReadsWhat) => boolean;
   // googleReadAccess with the stored grant, the `google_reads` switch and the `google` breaker.
   access: (candidateId: CandidateId) => Promise<ReadAccess>;

@@ -21,17 +21,20 @@ from verified senders without a model. Only the model's sorting needs the key.
   - follow-up nudges.
 - An email only the model could sort throws `NeedsModel` (`packages/inbox`, `triage.ts`).
   - The run counts it in `needsModel` and leaves it unsorted, with no dead letter.
-  - The next pass after a key is added sorts it, as long as it is still among the 25 newest
-    unsorted emails.
+  - It takes no slot in the batch of 25. With no key a run looks at up to
+    `MAX_CLASSIFY_EXAMINE` (100) unsorted emails, newest first, so older mail the rules can sort
+    isn't held behind newer mail waiting for the model.
+  - The pass's `google.read_pass` span marks the sorting step held back (`held_back=classify`),
+    never a letter or a fault.
+  - The next pass after a key is added sorts it, 25 a run.
   - `funnel inbox` prints "Waiting for a Claude key to be sorted: N…".
 - Recruiter grading is off for a pass with no key (`recruiterExtract` false), so it makes no
   letters.
   - Replies by grade find nothing new to file, since nothing new is graded.
 - Nothing about an email is logged or stored for a skipped sort.
-- Known cost (security review): with no key, up to 25 emails waiting on the model are read
+- Known cost (security review): with no key, up to 100 emails waiting on the model are read
   again on every pass, in memory only and under the `gmail` breaker. That costs Gmail quota but
-  leaks and drops nothing. Older mail that rules could sort may wait behind newer emails that
-  need the model, and `moreWaiting` shows it.
+  leaks and drops nothing. More than 100 waiting can still hold older rule-sortable mail back.
 
 ## Not in scope
 - `funnel inbox` itself still asks for `ANTHROPIC_API_KEY` as before (the command is Paul's;
@@ -40,8 +43,9 @@ from verified senders without a model. Only the model's sorting needs the key.
 ## Tests
 - `triage.test.ts`: with no gateway, rule-sorted mail still sorts, and other mail throws
   `NeedsModel`, with no model call.
-- `inbox.test.ts`: a `NeedsModel` email is counted and skipped with no letter; the command prints
-  the waiting line.
+- `inbox.test.ts`: a `NeedsModel` email is counted and skipped with no letter; with no key, 30
+  newer waiting emails don't stop an older rule-sortable one; the command prints the waiting line.
+- `google-reads.test.ts`: `needsModel` reads as the sorting step held back.
 - `client.test.ts`: interviews and the inbox start with or without a Claude key.
 - `wiring.test.ts`: the inbox runs with no key and no gateway.
 

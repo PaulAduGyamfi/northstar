@@ -170,6 +170,7 @@ export async function runInboxWith(deps: InboxRunDeps) {
     unclassified: (limit) => readUnclassifiedMail(db, candidateId, limit),
     readFull: (gmailMessageId) => gmail.getFull(gmailMessageId),
     classify: (mail) => classifyLinkedMail({ gateway: llm, route }, mail),
+    modelAvailable: llm !== null,
     recordClassification: (gmailMessageId, result) =>
       recordMailClassification(db, { candidateId, gmailMessageId, result }),
     // Verification mail left alone (NS-271): the fixed outcome only, never the code.

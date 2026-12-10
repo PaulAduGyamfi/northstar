@@ -23,6 +23,10 @@ import type { StatusReport } from "./status.js";
 export const MAX_POLLS = 3;
 // Classifications a run makes at most, so one run's model spend stays small.
 export const MAX_CLASSIFY = 25;
+// With no Claude key, mail only the model could sort waits unsorted and takes no slot in the
+// batch, so older mail the rules can sort isn't held behind it (NS-374 item 38). A run still looks
+// at no more than this many rows, which bounds the full reads Gmail serves for nothing.
+export const MAX_CLASSIFY_EXAMINE = 100;
 
 export type LetterRow = { idempotencyKey: string; action: "retry" | "skip" | "hand_off" | null };
 // `calendar.prep_write` (NS-241 slice 5, `funnel prep`) keys its letters by the approval's
@@ -90,6 +94,8 @@ export type InboxRunDeps = {
   unclassified: (limit: number) => Promise<readonly UnclassifiedMail[]>;
   readFull: (gmailMessageId: string) => Promise<FullMessage>;
   classify: (mail: FullMessage) => Promise<TriageResult>;
+  // False when no Claude key is set: the batch then looks further down the list (NS-374 item 38).
+  modelAvailable?: boolean;
   recordClassification: (
     gmailMessageId: string,
     result: ClassificationResult,
@@ -343,13 +349,16 @@ async function classifyRecorded(deps: InboxRunDeps, r: InboxRunReport): Promise<
       reason,
       letterKey("mail.classify", m.gmailMessageId, letters.count),
     );
-  // Enough rows that lettered ones can't crowd out the batch; one more to know if any wait.
-  const rows = (await deps.unclassified(MAX_CLASSIFY + lettered.size + 1)).filter(
+  // Enough rows that lettered ones can't crowd out the batch; one more to know if any wait. With
+  // no model, enough that waiting mail can't crowd out mail the rules can sort.
+  const examine = deps.modelAvailable === false ? MAX_CLASSIFY_EXAMINE : MAX_CLASSIFY;
+  const rows = (await deps.unclassified(examine + lettered.size + 1)).filter(
     (m) => !lettered.has(m.gmailMessageId),
   );
-  const batch = rows.slice(0, MAX_CLASSIFY);
+  const batch = rows.slice(0, examine);
   let done = 0;
   for (const m of batch) {
+    if (done >= MAX_CLASSIFY) break;
     let mail: FullMessage;
     try {
       mail = await deps.readFull(m.gmailMessageId);
