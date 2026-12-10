@@ -1,6 +1,6 @@
 # NS-283 slice 5: the interview brief's model summary, off by default
 
-Status: in progress
+Status: slice 5 merged (#785); slice 6, the caller, in progress
 Requirements: CAL-005, NFR-SEC-004
 Rules that apply: ADR-0004, ADR-0006, ADR-0016 item 8, ADR-0021, `.claude/rules/llm.md`
 
@@ -68,3 +68,47 @@ verbatim quotes as answer drafting does.
 
 ## Out of scope
 A caller, the page, and storing a summary. Real recordings (Paul's `--record` and `--live`).
+
+## Slice 6: the caller (2026-12-10, agent 3, branch `ns-283-summary-caller`)
+
+The orchestrator assigned it on 2026-12-10: a caller for `summarizeBrief`, behind its own
+off-by-default setting and its switch, breaker and spend cap, shown on the interview brief page
+when it's on. No migration. Paul's real recordings stay on #810.
+
+### Behavior
+- **The setting:** `INTERVIEW_BRIEF_SUMMARY` in the apps' settings file, `on` or `off` (default
+  off), read once by `loadBriefSummary` in `apps/api/src/config.ts`; any other value stops the API
+  naming it, never its value. It is a settings-file value, not one of the app's feature settings:
+  those are listed in a database CHECK (`FEATURE_KEYS`), and adding one needs a migration this
+  slice doesn't take. Its switch in Settings can come later with one.
+- **The endpoint:** `POST /interviews/brief/summary` (session only, `{ detectionId }`), served only
+  while the setting is on. It builds the same checked brief as `GET /interviews/brief` (the
+  stored postings, no site read, nothing saved), then calls `summarizeBrief` with the company's
+  stored name and the lines in order, through the API's gateway, so behind the
+  `agent:interview-brief-summary` switch, the `anthropic` breaker and the spend cap. One at a
+  time in the process (`409 busy`). It answers each kept sentence's text and the numbers of the
+  lines it cites, how many sentences were dropped, or why there is none (`no_lines`,
+  `unchecked_lines`, `refused`, `truncated`, `invalid_output`). A held-back call is
+  `503 paused`; any other throw `503 unavailable`. Nothing is stored and no event is written: the
+  gateway's call record and `llm.call` span are its trace, as for every route.
+- **`GET /interviews/brief`** adds `canSummarize` (the setting), so the page offers the button
+  only when it works.
+- **The page:** an open brief has "Summarize it" (never `.primary`) when `canSummarize`. Only when
+  Paul presses it, the page posts and shows each sentence with, right under it, the brief lines it
+  cites, word for word. This closes the known limit above the first way it offered: the check
+  proves names and numbers come from the cited lines, and the cited lines beside each sentence let
+  Paul see the rest. A sentence that cites no line the page has isn't shown. Every answer is
+  worded by `summaryWords` (`src/interview-brief.ts`), never a code.
+
+### Acceptance criteria (slice 6)
+- [ ] `loadBriefSummary` reads `INTERVIEW_BRIEF_SUMMARY` (default off; a bad value is refused by
+  name), and the settings example file lists it in its Apps part.
+- [ ] `POST /interviews/brief/summary` exists only while on; it answers kept sentences with their
+  line numbers, a skipped or failed reason, `503 paused` when held back, `409 busy` on a second
+  press, and the brief's own refusals (`not_found`, `not_confirmed`, `no_job`, `brief_unchecked`).
+- [ ] `GET /interviews/brief` answers `canSummarize`.
+- [ ] The brief preview offers "Summarize it" only when `canSummarize`, and shows each sentence
+  with its cited lines.
+- [ ] Tests for each of these; plain words and readability pass.
+- [ ] AGENTS.md, `.claude/rules/llm.md` and `.claude/rules/web.md` say it.
+- [ ] No migration, no dependency.
