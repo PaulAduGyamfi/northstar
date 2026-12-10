@@ -12,6 +12,10 @@ import { errorClassOf } from "./prefill.js";
 
 export type SystemPorts = {
   health: () => Promise<SystemHealth>;
+  // How many items wait under "Needs your attention" (the 2026-12-10 click-through): while any
+  // wait, the overall level is never "healthy", so the nav's dot on every page agrees with Status.
+  // Optional: a binding without it reads the parts alone, as before.
+  stuckCount?: () => Promise<number>;
   // Newest first, before a position (or from the newest).
   feedBefore: (before: bigint | undefined, limit: number) => Promise<FeedItem[]>;
   // Oldest first, after a position: what a live feed adds.
@@ -135,6 +139,24 @@ const ERRORS: Record<"InvalidSubsystem" | "ReasonRequired", string> = {
   ReasonRequired: "reason_required",
 };
 
+// The overall level with stuck items folded in: degraded while any wait. A count that can't be read
+// is degraded too (logged by class), as Status's headline never claims nothing is stuck then; it
+// never fails the whole read.
+async function withStuck(
+  overall: SystemHealth["overall"],
+  ports: SystemPorts,
+): Promise<SystemHealth["overall"]> {
+  if (overall !== "healthy" || ports.stuckCount === undefined) return overall;
+  try {
+    return (await ports.stuckCount()) > 0 ? "degraded" : overall;
+  } catch (error) {
+    console.error(
+      JSON.stringify({ level: "warn", msg: "stuck count read failed", ...errorFacts(error) }),
+    );
+    return "degraded";
+  }
+}
+
 export function systemEndpoints(ports: SystemPorts): AnyEndpoint[] {
   const health = endpoint({
     method: "GET",
@@ -159,7 +181,7 @@ export function systemEndpoints(ports: SystemPorts): AnyEndpoint[] {
         ...s,
         retryAt: s.retryAt?.toISOString() ?? null,
       }));
-      return { ok: true, body: { overall: h.overall, subsystems } };
+      return { ok: true, body: { overall: await withStuck(h.overall, ports), subsystems } };
     },
   });
 

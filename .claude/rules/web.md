@@ -433,7 +433,10 @@ are CSS variables in `apps/web/app/globals.css`.
   in words (`letterLine`), never its subject, and after Try again, Stop trying or I'll do it myself (NS-328) says what happens
   next for that kind (`nextStep`). A new producer's kind gets its words there.
   Status's headline counts them too (`statusView`'s `stuck`, the 2026-12-10 click-through): it
-  never says "Everything is working." above a stuck item.
+  never says "Everything is working." above a stuck item. Since then the API's `GET /system/health`
+  folds them into its overall level too (`stuckCount`, `countOpenDeadLetters`: degraded while any
+  wait, or while the count can't be read), so the nav's dot
+  on every page never reads "All working" while one waits.
   Since #794 Status also points to what the "needs your attention" push counts but other pages
   decide (`elsewhereLines`, `src/status-elsewhere.ts`): applications stopped for Paul (not those
   in To approve) and emails that may change an application, from `GET /applications` and

@@ -4,6 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
 import {
+  countOpenDeadLetters,
   DEAD_LETTER_KINDS,
   type DeadLetterInput,
   listOpenDeadLetters,
@@ -141,6 +142,20 @@ describe("listOpenDeadLetters", () => {
   it("never lists another candidate's letters", async () => {
     await record();
     expect(await listOpenDeadLetters(db, await newCandidate())).toEqual([]);
+  });
+});
+
+describe("countOpenDeadLetters", () => {
+  it("counts the candidate's letters with no resolution, as the list does", async () => {
+    await record();
+    await record({ kind: "apply.stale_sweep" });
+    const c = await record();
+    await resolveDeadLetter(db, { candidateId, deadLetterId: c, action: "skip", actor: "user" });
+    expect([
+      await countOpenDeadLetters(db, candidateId),
+      (await listOpenDeadLetters(db, candidateId)).length,
+      await countOpenDeadLetters(db, await newCandidate()),
+    ]).toEqual([2, 2, 0]);
   });
 });
 

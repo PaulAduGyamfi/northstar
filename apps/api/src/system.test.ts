@@ -45,6 +45,7 @@ let server: Server;
 let cookie: string;
 let calls: unknown[];
 let health: () => Promise<SystemHealth>;
+let stuck: () => Promise<number>;
 let switchResult: SetKillSwitchResult;
 let page: FeedItem[];
 let feedNames: SystemPorts["feedNames"];
@@ -52,11 +53,13 @@ let feedNames: SystemPorts["feedNames"];
 beforeEach(async () => {
   calls = [];
   health = async () => HEALTH;
+  stuck = async () => 0;
   switchResult = { ok: true, changed: true };
   page = [item(9n, "You switched off auto_apply"), item(8n, "Paused anthropic")];
   feedNames = async () => new Map();
   const ports: SystemPorts = {
     health: () => health(),
+    stuckCount: () => stuck(),
     feedBefore: async (before, limit) => {
       calls.push(["before", before, limit]);
       return page;
@@ -185,6 +188,37 @@ describe("GET /system/health", () => {
     });
     const res = await get("/system/health");
     expect([res.status, JSON.parse(res.body).subsystems[0].kind]).toEqual([200, "connection"]);
+  });
+
+  it("is never healthy overall while an item waits under Needs your attention", async () => {
+    const working: SystemHealth = {
+      overall: "healthy",
+      subsystems: [
+        {
+          subsystem: "gmail",
+          kind: "dependency",
+          health: "healthy",
+          reason: "Working",
+          retryAt: null,
+        },
+      ],
+    };
+    health = async () => working;
+    const overall = async () => JSON.parse((await get("/system/health")).body).overall;
+    stuck = async () => 0;
+    const none = await overall();
+    stuck = async () => 2;
+    const some = await overall();
+    expect([none, some]).toEqual(["healthy", "degraded"]);
+  });
+
+  it("never claims all is well when the stuck count can't be read", async () => {
+    health = async () => ({ overall: "healthy", subsystems: [] });
+    stuck = async () => {
+      throw new Error("database down");
+    };
+    const res = await get("/system/health");
+    expect([res.status, JSON.parse(res.body).overall]).toEqual([200, "degraded"]);
   });
 
   it("answers 503 when the state can't be read", async () => {
