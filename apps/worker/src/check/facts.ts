@@ -41,6 +41,9 @@ export type CheckPorts = {
   database: () => Promise<DatabaseFacts>;
   // Whether Temporal answers at the worker's address.
   temporal: (address: string) => Promise<Reachable>;
+  // Whether the file at WORKER_CHROMIUM_PATH exists and may be run (NS-378). It is never run,
+  // and the path goes no further than this call.
+  browserRuns: (path: string) => Promise<boolean>;
 };
 
 export type DatabaseFacts =
@@ -115,6 +118,11 @@ export async function gatherFacts(ports: CheckPorts): Promise<CheckFacts> {
   const db: DatabaseFacts | null = canConnect ? await ports.database() : null;
   const temporal: CheckFacts["temporal"] =
     config === null ? "skipped" : await ports.temporal(config.temporalAddress);
+  // A path checked as text only read as fine until every submission failed (NS-378).
+  const chromiumRuns =
+    config === null || config.chromiumPath === null
+      ? null
+      : await ports.browserRuns(config.chromiumPath);
   return {
     settings,
     badWorkerSetting,
@@ -145,6 +153,10 @@ export async function gatherFacts(ports: CheckPorts): Promise<CheckFacts> {
       applyBrowserInApp: db?.reach === "ok" && typeof db.features.apply_browser === "string",
       // Whether WORKER_CHROMIUM_PATH names a browser (never the path itself).
       chromiumNamed: config !== null && config.chromiumPath !== null,
+      // Whether that file exists and may be run (NS-378); null when no path is named.
+      chromiumRuns,
+      // Whether the PUSH_VAPID_* key pair is set, so the worker can send notifications (NS-378).
+      pushSetUp: config !== null && config.push !== null,
       // Whether that path names Playwright's headless shell (NS-344): its text only, never run.
       chromiumHeadlessShell:
         config !== null && config.chromiumPath !== null && isHeadlessShell(config.chromiumPath),

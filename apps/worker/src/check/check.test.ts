@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   type CheckPorts,
@@ -34,6 +35,8 @@ const READY_DB: DatabaseFacts = {
     resume: true,
     contact: true,
     settings: 3,
+    requiredAnswers: true,
+    pushSubscribed: true,
     preferences: true,
     watches: 2,
     google: "connected",
@@ -43,6 +46,38 @@ const READY_DB: DatabaseFacts = {
   features: {},
 };
 
+// A synthetic VAPID key pair, made for this run only (NS-378).
+function vapidEnv(): {
+  PUSH_VAPID_PUBLIC_KEY: string;
+  PUSH_VAPID_PRIVATE_KEY: string;
+  PUSH_VAPID_SUBJECT: string;
+} {
+  const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const jwk = privateKey.export({ format: "jwk" });
+  const pub = Buffer.concat([
+    Buffer.from([4]),
+    Buffer.from(jwk.x ?? "", "base64url"),
+    Buffer.from(jwk.y ?? "", "base64url"),
+  ]);
+  return {
+    PUSH_VAPID_PUBLIC_KEY: pub.toString("base64url"),
+    PUSH_VAPID_PRIVATE_KEY: jwk.d ?? "",
+    PUSH_VAPID_SUBJECT: "mailto:push@example.com",
+  };
+}
+
+// Everything that lets an application go out (NS-378): a browser named, notifications set up, and
+// in the app the board poll, preparing and sending turned on.
+const FINISHED_ENV = {
+  ...GOOD_ENV,
+  ...vapidEnv(),
+  WORKER_CHROMIUM_PATH: "/opt/chromium/chrome",
+};
+const FINISHED_DB: DatabaseFacts = {
+  ...READY_DB,
+  features: { board_poll: "on", job_pipeline: "on", apply_browser: "on" },
+};
+
 function ports(over: Partial<CheckPorts> = {}): CheckPorts {
   return {
     env: GOOD_ENV,
@@ -50,9 +85,13 @@ function ports(over: Partial<CheckPorts> = {}): CheckPorts {
     ownerFileNames: async () => ["POSTGRES_PASSWORD", "DATABASE_MIGRATION_URL", "POSTGRES_USER"],
     database: async () => READY_DB,
     temporal: async () => "ok",
+    browserRuns: async () => true,
     ...over,
   };
 }
+
+const finished = (over: Partial<CheckPorts> = {}) =>
+  ports({ env: FINISHED_ENV, database: async () => FINISHED_DB, ...over });
 
 const report = async (p: CheckPorts) => renderReport(checkItems(await gatherFacts(p)));
 
@@ -101,7 +140,7 @@ describe("settingsFacts (NS-295)", () => {
 
 describe("the setup check's report (NS-295)", () => {
   it("passes a finished setup and prints no setting's value", async () => {
-    const r = await report(ports());
+    const r = await report(finished());
     expect([r.failed, r.text.includes(SECRET), r.text.includes(HASH)]).toEqual([
       false,
       false,
@@ -207,11 +246,14 @@ describe("the setup check's report (NS-295)", () => {
             resume: false,
             contact: false,
             settings: 0,
+            requiredAnswers: false,
+            pushSubscribed: false,
             preferences: false,
             watches: 0,
             google: "not_connected",
           },
         }),
+        env: FINISHED_ENV,
       }),
     );
     expect([
@@ -229,7 +271,7 @@ describe("the setup check's report (NS-295)", () => {
       r.text.includes(
         "Settings, Answers for application forms (http://northstar.localhost:3100/settings/answers)",
       ),
-      r.text.includes("5 things marked ○ still need setting up."),
+      r.text.includes("9 things marked ○ still need setting up."),
     ]).toEqual([false, true, true, true, true, true, true]);
   });
 
@@ -248,9 +290,7 @@ describe("the setup check's report (NS-295)", () => {
       r.text.includes(
         "Checking your job boards for new jobs: on (WORKER_BOARD_POLL=on in .env.app).",
       ),
-      r.text.includes(
-        'Preparing applications for your approval: off. To turn it on, open Settings in Northstar, then "What Northstar does for you".',
-      ),
+      r.text.includes("Preparing applications is off, so nothing reaches you to approve."),
     ]).toEqual([true, true]);
   });
 
@@ -278,7 +318,7 @@ describe("the setup check's report (NS-295)", () => {
     expect([
       on.text.includes("Checking your job boards for new jobs: on (turned on in the app)."),
       off.text.includes(
-        'Checking your job boards for new jobs: off. To turn it on, open Settings in Northstar, then "What Northstar does for you".',
+        "Checking your job boards for new jobs is off, so Northstar finds no new jobs.",
       ),
     ]).toEqual([true, true]);
   });
@@ -333,14 +373,17 @@ describe("the setup check's report (NS-295)", () => {
       ports({ database: async () => ({ ...READY_DB, features: { apply_browser: "on" } }) }),
     );
     expect(r.text).toContain(
-      "Filling in and sending approved applications: turned on, but it can't run until WORKER_CHROMIUM_PATH",
+      "Filling in and sending approved applications is on, but WORKER_CHROMIUM_PATH in .env.app doesn't say where Chromium is installed",
     );
   });
 
   it("lists every safety switch in words, sending applications first", async () => {
     const r = await report(
-      ports({
-        database: async () => ({ ...READY_DB, switched: [{ subsystem: "auto_apply", on: false }] }),
+      finished({
+        database: async () => ({
+          ...FINISHED_DB,
+          switched: [{ subsystem: "auto_apply", on: false }],
+        }),
       }),
     );
     const lines = r.text.split("\n").filter((l) => l.startsWith("    "));
@@ -378,8 +421,8 @@ describe("the setup check's report, after review (NS-295)", () => {
   });
 
   it("asks for the two Google settings once, as one thing to set up", async () => {
-    const env = { ...GOOD_ENV, GOOGLE_OAUTH_CLIENT_ID: "", GOOGLE_OAUTH_CLIENT_SECRET: "" };
-    const r = await report(ports({ env }));
+    const env = { ...FINISHED_ENV, GOOGLE_OAUTH_CLIENT_ID: "", GOOGLE_OAUTH_CLIENT_SECRET: "" };
+    const r = await report(finished({ env }));
     expect([
       r.text.split("isn't set up to sign in to Google yet").length - 1,
       r.text.includes("Set GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET in .env.app"),
@@ -389,9 +432,13 @@ describe("the setup check's report, after review (NS-295)", () => {
 
   it("points to the app to turn on sending, and names where Chromium must be set (NS-319 slice 2)", async () => {
     const r = await report(ports());
-    expect(r.text).toContain(
-      'Filling in and sending approved applications: off. To turn it on, open Settings in Northstar, then "What Northstar does for you"; also, WORKER_CHROMIUM_PATH in .env.app must say where Chromium is installed.',
-    );
+    expect([
+      r.text.includes(
+        "Filling in and sending approved applications is off, so nothing you approve goes out.",
+      ),
+      r.text.includes("Also set WORKER_CHROMIUM_PATH in .env.app to where Chromium is installed."),
+      r.text.includes("/settings/features"),
+    ]).toEqual([true, true, true]);
   });
 
   it("points at the README, not a runbook or command that doesn't exist yet", async () => {
@@ -637,5 +684,131 @@ describe("the setup check's headless-shell warning (NS-344)", () => {
       isHeadlessShell("/ms-playwright/chromium_headless_shell-1100/chrome-linux/headless_shell"),
       isHeadlessShell("/opt/chrome"),
     ]).toEqual([true, true, true, false]);
+  });
+});
+
+describe("the setup check's strict items (NS-378)", () => {
+  // How many items the summary says are still to set up.
+  const todoCount = (text: string) => {
+    const m = /(One thing|(\d+) things) marked ○/.exec(text);
+    return m === null ? 0 : m[2] === undefined ? 1 : Number(m[2]);
+  };
+
+  it("is clean once everything that lets an application go out is set", async () => {
+    const r = await report(finished());
+    expect([r.failed, todoCount(r.text)]).toEqual([false, 0]);
+  });
+
+  it("counts checking for new jobs as to set up while it's off", async () => {
+    const db = { ...FINISHED_DB, features: { ...FINISHED_DB.features, board_poll: "off" } };
+    const r = await report(finished({ database: async () => db }));
+    expect([todoCount(r.text), r.text.includes("finds no new jobs")]).toEqual([1, true]);
+  });
+
+  it("counts preparing applications as to set up while it's off", async () => {
+    const db = { ...FINISHED_DB, features: { ...FINISHED_DB.features, job_pipeline: "off" } };
+    const r = await report(finished({ database: async () => db }));
+    expect([todoCount(r.text), r.text.includes("nothing reaches you to approve")]).toEqual([
+      1,
+      true,
+    ]);
+  });
+
+  it("counts sending as to set up while it's off", async () => {
+    const db = { ...FINISHED_DB, features: { ...FINISHED_DB.features, apply_browser: "off" } };
+    const r = await report(finished({ database: async () => db }));
+    expect([todoCount(r.text), r.text.includes("nothing you approve goes out")]).toEqual([1, true]);
+  });
+
+  it("counts sending with no Chromium named as to set up", async () => {
+    const r = await report(finished({ env: { ...FINISHED_ENV, WORKER_CHROMIUM_PATH: "" } }));
+    expect(todoCount(r.text)).toBe(1);
+  });
+
+  it("counts a Chromium path whose file isn't there or can't be run, never printing the path", async () => {
+    const asked: string[] = [];
+    const r = await report(
+      finished({
+        browserRuns: async (path) => {
+          asked.push(path);
+          return false;
+        },
+      }),
+    );
+    expect([
+      todoCount(r.text),
+      r.text.includes("names a file that isn't there or can't be run"),
+      r.text.includes("/opt/chromium/chrome"),
+      asked,
+    ]).toEqual([1, true, false, ["/opt/chromium/chrome"]]);
+  });
+
+  it("counts the factual answers as to set up until both questions every form asks are answered", async () => {
+    const db = { ...FINISHED_DB, profile: { ...FINISHED_DB.profile, requiredAnswers: false } };
+    const r = await report(finished({ database: async () => db }));
+    expect([todoCount(r.text), r.text.includes("whether you need a visa sponsor")]).toEqual([
+      1,
+      true,
+    ]);
+  });
+
+  it("counts notifications as to set up while the PUSH_VAPID_* pair isn't set", async () => {
+    const env = {
+      ...FINISHED_ENV,
+      PUSH_VAPID_PUBLIC_KEY: "",
+      PUSH_VAPID_PRIVATE_KEY: "",
+      PUSH_VAPID_SUBJECT: "",
+    };
+    const r = await report(finished({ env }));
+    expect([todoCount(r.text), r.text.includes("Notifications aren't set up")]).toEqual([1, true]);
+  });
+
+  it("counts notifications as to set up while no browser gets them", async () => {
+    const db = { ...FINISHED_DB, profile: { ...FINISHED_DB.profile, pushSubscribed: false } };
+    const r = await report(finished({ database: async () => db }));
+    expect([todoCount(r.text), r.text.includes("Turn on notifications in a browser")]).toEqual([
+      1,
+      true,
+    ]);
+  });
+
+  it("leaves the switches unjudged while the database can't be read, but still judges the browser file", async () => {
+    const r = await report(
+      finished({
+        database: async () => ({ reach: "unreachable" }),
+        browserRuns: async () => false,
+      }),
+    );
+    expect([
+      r.text.includes(
+        "Whether finding jobs, preparing, sending and notifications are on wasn't checked",
+      ),
+      r.text.includes("names a file that isn't there or can't be run"),
+      r.text.includes("finds no new jobs"),
+      r.text.includes("Notifications aren't set up"),
+    ]).toEqual([true, true, false, false]);
+  });
+
+  it("leaves the switches and notifications unjudged while a worker setting won't load", async () => {
+    const r = await report(finished({ env: { ...FINISHED_ENV, WORKER_BOARD_POLL: "maybe" } }));
+    expect([
+      r.text.includes(
+        "Whether finding jobs, preparing, sending and notifications are on wasn't checked",
+      ),
+      r.text.includes("finds no new jobs"),
+      r.text.includes("Notifications aren't set up"),
+    ]).toEqual([true, false, false]);
+  });
+
+  it("says nothing about a browser getting notifications while that table isn't there yet", async () => {
+    const db = { ...FINISHED_DB, profile: { ...FINISHED_DB.profile, pushSubscribed: null } };
+    const r = await report(finished({ database: async () => db }));
+    expect([todoCount(r.text), r.text.includes("Notifications are on")]).toEqual([0, false]);
+  });
+
+  it("never prints the VAPID keys", async () => {
+    const r = await report(finished());
+    const keys = [FINISHED_ENV.PUSH_VAPID_PUBLIC_KEY, FINISHED_ENV.PUSH_VAPID_PRIVATE_KEY];
+    expect(keys.some((key) => r.text.includes(key))).toBe(false);
   });
 });
