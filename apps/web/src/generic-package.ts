@@ -98,7 +98,10 @@ export function genericLines(body: GenericPackageBody): string[] {
 export function signatureLines(oracle: GenericPackageBody["oracle"]): string[] {
   if (oracle === null) return [];
   if (oracle.signature === null) {
-    return ["The last page asks you to sign with your name. Northstar stops before it."];
+    return [
+      "The last page asks you to sign the company's statement with your name.",
+      "Northstar stops before that page, so you sign it yourself.",
+    ];
   }
   return [
     "The last page asks you to sign the company's statement with your name.",

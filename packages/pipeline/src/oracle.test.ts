@@ -37,13 +37,26 @@ describe("keyForOracleQuestion (NS-391 slice 4b)", () => {
     });
   });
 
-  it("names worked-here-before only for the job's own company", () => {
+  it("names worked-here-before for the job's own company", () => {
     expect(keyFor("Have you previously been employed by Example Corp?")).toEqual({
       source: "setting",
       field: "previously_employed",
       qualifier: "Example Corp",
     });
+  });
+
+  it("names nothing for worked-here-before at another company", () => {
     expect(keyFor("Have you previously been employed by Other Corp?")).toBeNull();
+  });
+
+  it("names nothing for a question naming the company and another one", () => {
+    expect(keyFor("Have you previously been employed by Example Corp or Other Corp?")).toBeNull();
+  });
+
+  it("names nothing for a question asking about the company's parent", () => {
+    expect(
+      keyFor("Have you previously been employed by Example Corp's parent company?"),
+    ).toBeNull();
   });
 
   it("names nothing for a Yes/No setting an Oracle package never carries", () => {
@@ -58,8 +71,14 @@ describe("keyForOracleQuestion (NS-391 slice 4b)", () => {
     expect(keyFor("Will your spouse now or in the future require visa sponsorship?")).toBeNull();
   });
 
-  it("names nothing for a question with lookalike letters", () => {
-    expect(keyFor("Will you now or in the future require visа sponsorship?")).toBeNull();
+  // `answerFactual` still answers both. The wording check already refuses the lookalike letter;
+  // only the disguise check refuses the hidden character.
+  it("names nothing for a question with a lookalike letter", () => {
+    expect(keyFor("Will you now or in the future requ\u0456re visa sponsorship?")).toBeNull();
+  });
+
+  it("names nothing for a question with a hidden character", () => {
+    expect(keyFor("Will you now or in the future require visa\u200b sponsorship?")).toBeNull();
   });
 
   it("names nothing for a question no stored setting answers", () => {

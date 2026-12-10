@@ -115,7 +115,8 @@ describe("the Oracle e-signature (NS-391 slice 4b)", () => {
 
   it("says Northstar stops before the signature when it has no name to give", () => {
     expect(signatureLines({ signature: null })).toEqual([
-      "The last page asks you to sign with your name. Northstar stops before it.",
+      "The last page asks you to sign the company's statement with your name.",
+      "Northstar stops before that page, so you sign it yourself.",
     ]);
   });
 

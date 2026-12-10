@@ -1,8 +1,6 @@
 import {
   type ContactDetails,
   contactValue,
-  FACTUAL_FIELDS,
-  type FactualField,
   type GenericApplicationPackage,
   genericPackageSha256,
   isDisguisedLabel,
@@ -18,7 +16,7 @@ import {
   type ValueKey,
 } from "@northstar/domain";
 import { answerFactual, QUALIFIED_FIELDS, type Setting } from "@northstar/profile";
-import { knownWording } from "./generic.js";
+import { isFactualField, knownWording } from "./generic.js";
 
 // An Oracle Recruiting Cloud package (NS-391 slice 4), plain code with no I/O. Nothing on the site
 // is read before Paul approves: its sections are behind an emailed code, and the email step's Next
@@ -118,14 +116,13 @@ export function keyForOracleQuestion(
     if (found.status !== "answered") return null;
     const field = found.setting.field;
     if (!isFactualField(field)) return null;
+    // Belt and braces: every setting `oracleSettingAllowed` names is a Yes/No one today, and the
+    // gateway types only an exact Yes or No. This keeps it so if that list grows.
     if (found.answer !== "Yes" && found.answer !== "No") return null;
     if (!knownWording(label, found.canonical.id, "", found.setting.qualifier)) return null;
-    // An unkeyed field's stored qualifier is empty; the key says null.
+    // An unkeyed field's stored qualifier is empty; the key says null (`codeKey`'s form).
     const qualifier = QUALIFIED_FIELDS.has(field) ? found.setting.qualifier : null;
     if (!oracleSettingAllowed(field, qualifier, company)) return null;
     return { source: "setting", field, qualifier };
   };
 }
-
-const isFactualField = (field: string): field is FactualField =>
-  (FACTUAL_FIELDS as readonly string[]).includes(field);

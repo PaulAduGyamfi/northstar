@@ -283,7 +283,6 @@ describe("ticking later-page values through the real ports (NS-162 slice 3)", ()
       laterPageValues: [],
       settings: [
         { field: "needs_sponsorship" as const, qualifier: "", value: "no" },
-        { field: "salary_expectation" as const, qualifier: "", value: "100000" },
         { field: "previously_employed" as const, qualifier: "Example Corp", value: "no" },
         { field: "previously_employed" as const, qualifier: "Other Corp", value: "yes" },
       ],

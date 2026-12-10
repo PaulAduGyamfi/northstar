@@ -216,7 +216,7 @@ export function knownWording(
   return isKnownWording(rest, canonical, company);
 }
 
-const isFactualField = (field: string): field is FactualField =>
+export const isFactualField = (field: string): field is FactualField =>
   (FACTUAL_FIELDS as readonly string[]).includes(field);
 
 type Resolved = { ok: true; value: string } | { ok: false; reason: UnmappedReason };
