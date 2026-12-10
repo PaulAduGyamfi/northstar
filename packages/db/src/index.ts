@@ -94,10 +94,14 @@ export {
 } from "./application-file-write.js";
 export {
   type DecisionPackageError,
+  type HandoffFill,
+  type HandoffLabelFill,
   type HandoffPackage,
   type HandoffPackageError,
+  handoffFillTarget,
   missingPackages,
   readDecisionPackage,
+  readHandoffFill,
   readHandoffPackage,
 } from "./application-package-read.js";
 // Stored application packages (NS-192): the package behind each application_package request.

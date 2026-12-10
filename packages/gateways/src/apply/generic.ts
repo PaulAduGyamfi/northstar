@@ -702,9 +702,10 @@ async function driveGeneric(
 export const ACCOUNT_STEPS_TIMEOUT_MS = 4 * 60_000;
 
 // The account steps' answer as the handoff's reason, or null to go on to the form. A challenge
-// keeps its own reason; every other stop, a wait or hold that came after the claim (a race the
-// precheck lost), and a thrown step are `account`. Only the error's class is kept (a port's
-// error is already scrubbed, but a site's may quote a page).
+// keeps its own reason and a verification email is `mfa` (NS-411). Every other stop, a wait or
+// hold that came after the claim (a race the precheck lost), and a thrown step are `account`.
+// Only the error's class is kept (a port's error is already scrubbed, but a site's may quote a
+// page).
 async function accountStop(
   run: NonNullable<ApplyPorts["accountSteps"]>["run"],
   input: Parameters<NonNullable<ApplyPorts["accountSteps"]>["run"]>[0],
@@ -720,6 +721,9 @@ async function accountStop(
       span.setAttribute("northstar.apply.account_reason", outcome.reason);
       const r = outcome.reason;
       if (r === "captcha" || r === "mfa" || r === "login") return r;
+      // The site's verification email (a code or a link) that never came or couldn't be read
+      // (NS-411): Paul's next step is in his inbox, so it reads as the code step, not a sign-up.
+      if (r === "verify_email") return "mfa";
     }
     return "account";
   } catch (error) {

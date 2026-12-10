@@ -175,7 +175,8 @@ Exists now:
   package's resume too, so Paul approves one himself like any other (every value `new`). Posting
   closure also closes a generic request. The starter reads the newest stored package across both
   tables (since slice 8c it starts a generic round's run too), and "Prepare it again" does as well. The
-  worker names `PolicyNotAllowed`, and "Needs your hands" offers no Pre-fill on a generic handoff.
+  worker names `PolicyNotAllowed`. "Needs your hands" offered no Pre-fill on a generic handoff
+  until NS-411 (ADR-0051), which fills its approved first-page answers by label.
   Since slice 7a the page reader exists (`src/apply/browser/generic-collect.ts`):
   - `collectGenericPage`, self-contained in the page like `collectPage`, lists each form's visible
     answerable controls. For each it gives the locator (name, else id, else `@<index>`), kind,
@@ -2632,7 +2633,8 @@ Exists now:
   application never moved). With no apply URL from the caller (the stale-claim sweep's
   `outcome_unknown`), `openHandoff` reads it from the package the submission's own decision
   approved (`storedApplyUrl`). The card's Pre-fill and "check before you send it again" rules are
-  unchanged: Pre-fill only on a known site where the form can't have gone out.
+  unchanged: Pre-fill only where the form can't have gone out (since NS-411 on a general filler
+  site too, never at an account step).
   Since slice 2 every handoff reason is pushed, not only the challenges: `PUSH_HANDOFF_REASONS`
   (`packages/domain`, the challenges plus `PUSH_ENDINGS`, held equal to `HANDOFF_REASONS` by a
   test) in the feed's own words, ending "check before you send it again" for the three stops where
@@ -2680,6 +2682,29 @@ Exists now:
   file fields) against the gateway's adapters, `fillForm` sets values through the prototype's
   setter (a safety net for a shadowed `value`; the isolated world already reaches the native one), and a thrown `handoff.prefilled` write puts its
   class name on the span (`northstar.prefill.record_error`, `errorClassOf`), never its message.
+  Since NS-411 (ADR-0051, Proposed) a general filler handoff can be pre-filled too:
+  - **The read.** `readHandoffFill` (`packages/db`) makes `readHandoffPackage`'s checks for a
+    `generic_application_package` too, and answers the first-page values Paul approved by their
+    page labels. Only text boxes, text areas, lists and radio groups; never a file, checkbox group,
+    combobox or later-page value.
+  - **Where.** `fillAt`: the apply host, plus the posting's path on Ashby's shared host
+    (`handoffFillTarget`).
+  - **The API.** `POST /handoffs/package` answers that as `fill: "by_label"`, after
+    `handoff.prefilled` with ats `generic`.
+  - **The extension.** It fills only a tab on exactly that host and path (`labelFillTarget`),
+    through ADR-0048's `fillByLabel`.
+  - **The card.** "Finish it yourself" offers Pre-fill on such a card, never at an account step.
+
+  Each card also names its kind of stop with one next step (`kind`, `lead` in
+  `apps/web/src/handoffs.ts`). The kinds are:
+  - questions Northstar has no answer for;
+  - a code or link sent by email;
+  - a sign-in or account;
+  - a check that you're a person;
+  - the page changed or couldn't be read;
+  - it may have been sent.
+
+  An account step's `verify_email` now hands off as `mfa`.
 - Web push (NS-193, ADR-0032, Proposed), slice 1: the sender in `packages/gateways/src/push/`, on
   `node:crypto` with no library. `encryptPayload` (RFC 8291 `aes128gcm`, one record, checked byte
   for byte against the RFC's Appendix A) and `vapidAuthorization` (RFC 8292 ES256, `aud` the

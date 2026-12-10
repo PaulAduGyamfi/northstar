@@ -379,7 +379,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   nothing). Its foreign key names the request's id,
   candidate, kind and content hash, as `reply_draft`'s does. The package holds Paul's contact
   details and answers: read it only through `readHandoffPackage`, which re-verifies the approval
-  and the hash, or (NS-242) `readDecisionPackage`, the submission activity's reader, which checks
+  and the hash (since NS-411 `readHandoffFill` too, which also reads a generic row behind an open
+  handoff the same way and gives only its labelled first-page text, list and radio values), or (NS-242) `readDecisionPackage`, the submission activity's reader, which checks
   the hash and application it is given and leaves the approval to the Apply Gateway (since NS-316
   slice 8c it reads a `generic_application_package` row the same way, by `genericPackageSha256`), or (NS-203
   slice 5) `readPackageAnswers`, the Queue's reader, which gives each filled field's form label,
