@@ -1,6 +1,7 @@
 // Public entry of @northstar/gateways (NS-120): the Apply Gateway, its ATS adapters and the
 // browser driver contract. The only package that may act under Paul's name (ADR-0002).
 
+// An Oracle package's sign-in and section ports (NS-391 slice 3d-2): the worker binds them.
 export { dbOracleSteps } from "./apply/accounts/oracle-ports.js";
 // The account steps (NS-322 slice 3d-2b): the worker binds them to the Apply Gateway.
 export { type AccountStepsDeps, dbAccountSteps } from "./apply/accounts/ports.js";

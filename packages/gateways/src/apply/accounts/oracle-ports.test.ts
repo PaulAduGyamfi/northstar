@@ -12,7 +12,7 @@ import type { VerificationPort, WaitResult } from "./verification.js";
 
 const TENANT = "oracle:acme";
 const SITE = "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/";
-const EMAIL = "ada+ns-abc123@example.com";
+const EMAIL = "ada@example.com";
 const NEVER: VerificationPort = {
   open: async () => ({ ok: true, windowId: "w1" }),
   wait: () => new Promise<WaitResult>(() => {}),

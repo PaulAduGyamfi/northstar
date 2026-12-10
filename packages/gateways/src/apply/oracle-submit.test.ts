@@ -76,6 +76,10 @@ type Script = {
   // Called when the fake fills a section, to move the clock or fail the step.
   onFill?: () => void;
   onSubmit?: () => void;
+  // Called when the fake sends the email, to move the clock.
+  onEmail?: () => void;
+  // The code's wait, when not the default verified answer.
+  wait?: OracleSignInPorts["verification"]["wait"];
 };
 
 // A fake Oracle site and the sign-in's stored reads; `log` keeps the order of what it did, and
@@ -93,6 +97,7 @@ function oracleWorld(script: Script) {
     view: async () => ({ ok: true, view: "email" }),
     readTerms: async () => ({ ok: true, value: { text: "Made-up terms.", url: APPLY_URL } }),
     submitEmail: async () => {
+      script.onEmail?.();
       log.push(`email:${world.presses.length}`);
       return { ok: true, value: "sent" };
     },
@@ -125,12 +130,14 @@ function oracleWorld(script: Script) {
     readTenant: async () => ({ status: "none", email: EMAIL, paulOwned: false }),
     verification: {
       open: async () => ({ ok: true, windowId: "w1" }),
-      wait: async () => ({
-        status: "verified",
-        windowId: "w1",
-        kind: "code",
-        secret: { reveal: () => "123456" },
-      }),
+      wait:
+        script.wait ??
+        (async () => ({
+          status: "verified",
+          windowId: "w1",
+          kind: "code",
+          secret: { reveal: () => "123456" },
+        })),
     },
     senderDomains: async () => ["acme.example.com"],
     consentPolicy: async () => "auto",
@@ -320,6 +327,20 @@ describe("submitApplication with an Oracle package (NS-391 slice 3d)", () => {
         "driver_error",
         ["email:1", "code", "fill:firstName,lastName"],
       ]);
+    });
+
+    it("gives up on a code that would come after the run's time, typing none, as the site's account step", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      const start = Date.now();
+      const { world, ports, log } = oracleWorld({
+        sections: [{ last: true, fields: SIGNATURE }],
+        // A few real milliseconds of the run's time are left when the email goes out.
+        onEmail: () => vi.setSystemTime(start + GENERIC_RUN_BUDGET_MS - 5),
+        // The code never comes.
+        wait: () => new Promise(() => {}),
+      });
+      const result = await submit(ports, world);
+      expect([reason(result), log]).toEqual(["account", ["email:1"]]);
     });
 
     it("hands off as driver_error when Submit's step throws", async () => {

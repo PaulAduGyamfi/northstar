@@ -49,7 +49,8 @@ class OracleBudgetSpent extends Error {}
 
 // The verification wait kept to the run's time: one that would outlast it answers as reads
 // unavailable, which the sign-in hands to Paul (`verify_email`), so no code is typed after the
-// stale sweep could close the claim. The wait left behind ends with its own window.
+// stale sweep could close the claim. The wait left behind ends with its own window: a code that
+// comes late still closes it as verified (the feed may say so) but is never typed.
 export function capped(port: VerificationPort, deadline: number): VerificationPort {
   return {
     open: (candidateId, request) => port.open(candidateId, request),
