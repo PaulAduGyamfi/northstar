@@ -3,6 +3,7 @@ import {
   type FullMessage,
   GmailError,
   type MailPollReport,
+  NeedsModel,
   OAuthError,
   type TriageResult,
 } from "@northstar/inbox";
@@ -127,6 +128,8 @@ export type InboxRunReport = {
   review: number;
   verification: number;
   classifyLetters: number;
+  // Mail the rules couldn't sort, left for a run with a Claude key (NS-374 item 38).
+  needsModel: number;
   // Why classification stopped early (a held-back call, the API or Gmail not answering); null when
   // it got through its batch.
   classifyStoppedBy: string | null;
@@ -195,6 +198,7 @@ export async function runInbox(deps: InboxRunDeps): Promise<InboxRunReport> {
     review: 0,
     verification: 0,
     classifyLetters: 0,
+    needsModel: 0,
     classifyStoppedBy: null,
     moreWaiting: false,
     recruiterWaiting: 0,
@@ -363,6 +367,12 @@ async function classifyRecorded(deps: InboxRunDeps, r: InboxRunReport): Promise<
     try {
       t = await deps.classify(mail);
     } catch (e) {
+      // No Claude key and the rules couldn't sort it: it waits unsorted, with no letter, and the
+      // batch goes on to mail the rules can sort.
+      if (e instanceof NeedsModel) {
+        r.needsModel++;
+        continue;
+      }
       if (dependencyDown(e)) {
         r.classifyStoppedBy = errorName(e);
         break;
@@ -454,6 +464,11 @@ export async function inboxCommand(deps: InboxDeps): Promise<number> {
   );
   if (r.classifyLetters > 0) {
     deps.print(`Couldn't sort: ${r.classifyLetters}. Each is in Stuck work on /health.`);
+  }
+  if (r.needsModel > 0) {
+    deps.print(
+      `Waiting for a Claude key to be sorted: ${r.needsModel}. Linking and rule-sorted mail went ahead.`,
+    );
   }
   if (r.moreWaiting) deps.print("More mail is waiting to be sorted; run it again later.");
   if (r.statusPaused) {
