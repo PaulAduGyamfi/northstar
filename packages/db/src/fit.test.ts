@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { CandidateId } from "@northstar/domain";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
 import { fitScore, searchPreference } from "./fit-schema.js";
@@ -23,7 +23,7 @@ import { listJobs } from "./job-write.js";
 import { recordPostingCheck } from "./liveness-write.js";
 import { experienceAtom, profileSource, skill } from "./profile-schema.js";
 import { application, candidate, company, domainEvent, job } from "./schema.js";
-import { createTestDb, sqlState } from "./test/pglite.js";
+import { createTestDb, sqlState, withTriggersOff } from "./test/pglite.js";
 
 const CHECK_VIOLATION = "23514";
 const NOW = new Date("2026-11-25T12:00:00Z");
@@ -356,13 +356,10 @@ describe("fit scores", () => {
   it("refuses a method other than rules and rules_model", async () => {
     await saveFitScore(db, { ...scoreInput(jobId, preferenceId, sourceId), candidateId, now: NOW });
     // Rows are append-only (NS-423), so the update runs with triggers off: the CHECK still holds.
-    await db.execute(sql`set session_replication_role = replica`);
-    try {
-      const state = await sqlState(db.update(fitScore).set({ method: "model" }));
-      expect(state).toBe("23514");
-    } finally {
-      await db.execute(sql`reset session_replication_role`);
-    }
+    const state = await withTriggersOff(db, () =>
+      sqlState(db.update(fitScore).set({ method: "model" })),
+    );
+    expect(state).toBe("23514");
   });
 
   it("refuses to change or delete a stored score or preference version (NS-423)", async () => {

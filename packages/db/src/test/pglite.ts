@@ -268,3 +268,15 @@ export async function pauseBuiltInKindRules(
     if (!set.ok) throw new Error("pauseBuiltInKindRules: switch refused");
   }
 }
+
+// Runs a test's setup with triggers off (NS-423): for a setup that edits a row of a history table
+// (`job_source`, `fit_score`, `search_preference`), which the database refuses otherwise. CHECKs,
+// foreign keys and uniques still hold. Triggers come back on whatever the setup does.
+export async function withTriggersOff<T>(db: Db, setup: () => Promise<T>): Promise<T> {
+  await db.execute(sql`set session_replication_role = replica`);
+  try {
+    return await setup();
+  } finally {
+    await db.execute(sql`reset session_replication_role`);
+  }
+}
