@@ -3387,6 +3387,29 @@ Exists now:
   catcher keeps the code or link, a picked link still passes `checkLink`, and a refusal, held-back
   call or error is the same `ambiguous_content` handoff as before. Nothing about the code is
   stored or logged (only the route and its cost reach `llm_spend`).
+- The stored Google write grant (NS-415, #982, ADR-0052, Proposed; Paul's "Yes" of 2026-12-10),
+  slice 1: storage and the gateway. It is the read grant's twin and never mixed with it:
+  - **Storage.** `google_write_grant` and append-only `google_write_grant_event` (`packages/db`,
+    `google-write-grant-schema.ts`, `google-write-grant-write.ts`, migration 0157: insert and delete
+    only, feed lines `google.write_*`, the row id only).
+  - **Scopes.** Exactly `gmail.compose` and `calendar.app.created` (`GOOGLE_WRITE_SCOPES`).
+  - **Seal and client.** Its own seal domain (`northstar-google-write-grant:v1`) and its own OAuth
+    client (`GOOGLE_WRITES_OAUTH_CLIENT_*`, wired with the connect slice).
+  - **The gateway.** `src/google/writes.ts`: `googleWriteConsentUrl`, `finishGoogleWriteConnect`,
+    `googleWriteAccess` behind the new `google_writes` kill switch and the `google` breaker, and
+    `revokeGoogleWriteGrant`.
+  - **The writers' tokens.** The access token is unwrapped only by `storedComposeAccess`
+    (`src/mail/stored.ts`) and `storedCalendarAccess` (`src/calendar/stored.ts`), straight into
+    `GmailComposeAccess` and `CalendarWriteAccess`, so `writeReplyDraft` and `writePrepPlan` keep
+    every check and no caller holds a raw token.
+  - **Boundaries.** The boundary test keeps the opening, the table and the raw token to those
+    files, and the read path (`src/google/reads.ts`, `connect.ts`, the worker's read loop) from
+    naming any of it.
+  - **The switch pattern.** Migration 0157 also adds `google_writes`, `gmail_drafts` and
+    `calendar_writes` to the kill switches' pattern and CHECK. The last two were named in code but
+    refused, so `funnel drafts` couldn't ask its switch.
+  - **Still to come.** The Settings card (connect and disconnect, slice 2) and the worker's draft
+    and prep-write loops (slice 3).
 - Feature settings in the app (NS-319, ADR-0035, Proposed), slice 1: Paul's non-secret on/off
   settings and their numbers are stored in the database and win over the settings file's values,
   which stay the starting settings; secrets stay in the environment. The catalog is

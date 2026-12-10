@@ -303,6 +303,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   bytes in an event, span, log or error: events carry the grant's row id only. A broken grant is
   never read again (`readSealedGoogleGrant` leaves it out unless Disconnect asks), and only
   packages/gateways' `src/google/` opens one (the boundary test).
+  The stored Google write grant (NS-415, ADR-0052, migration 0157) is its twin, never mixed with
+  it: `google_write_grant` (insert and delete only, a trigger) and append-only
+  `google_write_grant_event`, written only through `google-write-grant-write.ts`, its events the row
+  id only, a broken one never read again, opened only by packages/gateways' `src/google/writes.ts`.
+  The same migration adds `google_writes`, `gmail_drafts` and `calendar_writes` to the kill
+  switches' pattern and CHECK (the last two were named in code but refused, so neither writer's
+  switch could be asked).
 - Profile settings (NS-141, ANS-001) are `profile_setting`, append-only (a trigger), written only
   through `settings-write.ts`; the newest row per field and qualifier (case-insensitive) is the
   value. Its field list and keyed fields duplicate `FACTUAL_FIELDS` in `packages/profile` (a test
