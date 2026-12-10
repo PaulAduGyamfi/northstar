@@ -36,6 +36,8 @@ export {
   type ApprovedAnswerDraft,
   type BankDraftError,
   bankApprovedAnswer,
+  type EditAnswerError,
+  editAnswerDraft,
   type FiledAnswer,
   fileAnswerDraft,
   fileTypedAnswer,

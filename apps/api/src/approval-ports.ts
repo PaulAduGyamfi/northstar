@@ -1,6 +1,7 @@
 import {
   type Db,
   decideApprovals,
+  editAnswerDraft,
   editPackage,
   editReplyDraft,
   genericPackageSites,
@@ -13,6 +14,7 @@ import {
   readAnswerDraft,
   readGenericPackageView,
   readPackageAnswers,
+  readPackageInputs,
   readQueueNames,
   readReplyDraft,
   routineRequests,
@@ -20,6 +22,7 @@ import {
   undoDecision,
 } from "@northstar/db";
 import type { CandidateId } from "@northstar/domain";
+import { draftableForApplication } from "@northstar/pipeline";
 import type { ApprovalPorts } from "./approvals.js";
 
 // The approval queue's ports on the Gate's real write paths (NS-139). The candidate is always the
@@ -68,6 +71,22 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
     missingPackages: async (requestIds) => missingPackages(db, await candidateId(), requestIds),
     // The server's candidate comes last here too.
     editReply: async (input) => editReplyDraft(db, { ...input, candidateId: await candidateId() }),
+    answerContext: async (requestId) => {
+      const id = await candidateId();
+      const draft = await readAnswerDraft(db, id, requestId);
+      if (draft === null) return { company: null, maxLength: null };
+      const inputs = await readPackageInputs(db, id, draft.applicationId);
+      // The form's own limit, from the pipeline's reader of the questions it waits on (as typed
+      // answers read it); a question no longer listed falls back to the bank's bound.
+      const questions = await draftableForApplication(db, {
+        candidateId: id,
+        applicationId: draft.applicationId,
+      });
+      const question = questions.find((q) => q.fieldName === draft.fieldName);
+      return { company: inputs?.companyName ?? null, maxLength: question?.maxLength ?? null };
+    },
+    editAnswer: async (input) =>
+      editAnswerDraft(db, { ...input, candidateId: await candidateId() }),
     readPackage: async (requestId) => readPackageAnswers(db, await candidateId(), requestId),
     readGenericPackage: async (requestId) =>
       readGenericPackageView(db, await candidateId(), requestId),

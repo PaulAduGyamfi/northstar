@@ -198,6 +198,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   a fresh bank id, and its request filed as `user` by `requestTypedAnswer`, the only path besides
   `editRequest` that files a request as `user` (answers only, never facts; `requestApproval` still
   refuses that actor). `readAnswerDraft` reports it as `writtenByPaul`.
+  Paul's edit of a waiting answer (NS-203 slice 6) is `editAnswerDraft`: under the application's
+  row lock it withdraws the pending request by `user` and files his text through `fileTypedAnswer`
+  (a fresh answer id, so a new subject and no `approval_edit` row), all or nothing. It approves
+  nothing, unlike `reviewApplicationAnswer` (#710), which saves and approves together.
 - Resilience state (NS-126, ADR-0007) is `dependency_breaker` (one row per dependency, written
   only through `breaker-write.ts`) and `kill_switch` (append-only, written only through
   `kill-switch-write.ts`; the newest row per subsystem is its state, no row means on). Breaker
@@ -632,7 +636,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   slice 2 (migration 0110) a claim may also be a waiting request's
   (`approval_request:<request id>:notify`, `push-approval-write.ts`): `readApprovalsToNotify` uses
   `listPendingApprovals`' rule (no live decision, not withdrawn, never a reveal) and also leaves
-  out the request an `approval_edit` names and any filed over `APPROVAL_PUSH_WINDOW_HOURS` (24)
+  out the request an `approval_edit` names, any Paul filed himself (actor `user`: a typed or edited
+  answer, NS-203 slice 6) and any filed over `APPROVAL_PUSH_WINDOW_HOURS` (24)
   ago by `northstar_gate_now()`, `claimApprovalNotification` re-checks it under the
   request's row lock (`claimApprovalNotifications` takes an overflow push's set all or nothing,
   locking the rows in id order), and `recordApprovalPushResult` checks each claim's key and records one push for every claim it covered

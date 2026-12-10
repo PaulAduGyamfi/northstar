@@ -696,6 +696,13 @@ Exists now:
   through `requestTypedAnswer` (`approval-write.ts`, exported from that file only: answers only,
   no facts). It waits in To approve, which says "You wrote this answer yourself." (`writtenByYou`
   on `GET /approvals/answer`), and only Paul's approval there banks it. No migration.
+  Since NS-203 slice 6 Paul can also edit a waiting answer from To approve: "Show the answer" has
+  Edit (`app/approvals/answer-preview.tsx`, on the card and the Quick items card), which sends the
+  text to `POST /approvals/edit-answer` (session only; empty, over 5,000 characters or naming the
+  application's company is refused). `editAnswerDraft` (`packages/db`) withdraws the request by
+  `user` and files his words through `fileTypedAnswer` in one transaction, so the edit cites
+  nothing, waits for his OK and no rule approves it. A new subject, so no `approval_edit` row and
+  no migration.
 - The positioning thesis check (NS-127, DX-009): `checkThesis` in `packages/profile`
   (`thesis.ts`, plain code: one sentence, cites atoms, every number and capitalised name backed by
   the cited quotes, roles or skills, a plain "N years" by the roles' locked dates). Since NS-155
