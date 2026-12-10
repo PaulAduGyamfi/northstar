@@ -232,6 +232,8 @@ export {
 } from "./consent-write.js";
 // Paul's contact details for application packages (NS-227).
 export { type ContactRefusal, readContact, setContact } from "./contact-write.js";
+// Paul's postal address, for forms that ask for one (NS-391).
+export { type AddressRefusal, readAddress, setAddress } from "./address-write.js";
 // Paul's own cover letter (NS-390 slice 2a): the PDF in stored_file, the current one by event.
 export {
   COVER_LETTER_REMOVED,

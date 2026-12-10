@@ -11,6 +11,7 @@ export * from "./answer-names.js";
 export * from "./answer-quote.js";
 export * from "./application-status.js";
 export * from "./apply-package.js";
+export * from "./postal-address.js";
 export * from "./approval.js";
 export * from "./autonomy-presets.js";
 export * from "./breaker.js";

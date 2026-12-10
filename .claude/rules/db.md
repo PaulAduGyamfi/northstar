@@ -239,6 +239,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `setContact` checks them with `ContactDetails` (`packages/domain`) and the CHECKs' bounds before
   insert, refusing by field name. Names, email and phone are Paul's data: `profile.contact_set`
   carries the row id and a phone flag only.
+  His postal address (NS-391, migration 0145) is `profile_address`, append-only (a trigger),
+  written only through `address-write.ts` (`setAddress`, `readAddress`): the newest row is current,
+  the same address stores nothing, `PostalAddress` (`packages/domain`) and the CHECKs refuse by
+  field name. It is Paul's data: `profile.address_set` carries the row id only, never a place.
 - Tailored resumes (NS-146) are `tailored_resume`, one row per version per job, append-only (a
   trigger), written only through `tailor-write.ts`; `readTailorInput` reads the current resume
   import (`kind = 'resume'`) and a ready job. The stored resume, validation and score hold Paul's

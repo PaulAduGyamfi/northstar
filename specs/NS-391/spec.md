@@ -91,6 +91,9 @@ recommended options:
    approves it.
 5. **Postal address.** Added to his contact details in Settings: a migration, taken in the db lane
    after the agents ahead of it. Everything else is built first.
+   Built (migration 0145): kept as its own `profile_address` beside the contact details rather
+   than inside `ContactDetails`, so no stored package or its hash changes (a decision made
+   without Paul). Settings → "Your contact details" has a second card for it.
 
 ## Slice 2 acceptance
 
