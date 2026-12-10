@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RecruiterExtractResult } from "@northstar/inbox";
@@ -238,7 +238,8 @@ describe("eval agreement recruiter-grade", () => {
   };
 
   const prefs = readPreferences({ titles: "Backend Engineer" });
-  const letter = prefs.ok ? gradeRecruiterMessage(FACTS, prefs.prefs, EMAIL).grade : "?";
+  if (!prefs.ok) throw new Error(`the test's own preferences were refused: ${prefs.problem}`);
+  const letter = gradeRecruiterMessage(FACTS, prefs.prefs, EMAIL).grade;
 
   it("records once, then replays for free, printing ids and letters only, and meets the target", async () => {
     const root = folder(50, letter);
@@ -280,10 +281,21 @@ describe("eval agreement recruiter-grade", () => {
       "recruiter grade agreement (replay)",
       "no labels: evals/recruiter-extract/private/labels.jsonl",
     ]);
+    // With labels but no preferences, then preferences that aren't JSON.
+    const root = folder(1, letter);
+    const prefsPath = join(root, "recruiter-extract", "private", "preferences.json");
+    rmSync(prefsPath);
+    expect((await run(root, ["agreement", "recruiter-grade"])).printed.at(-1)).toBe(
+      "no preferences: evals/recruiter-extract/private/preferences.json",
+    );
+    writeFileSync(prefsPath, "titles: Backend Engineer");
+    const notJson = await run(root, ["agreement", "recruiter-grade"]);
+    expect([notJson.code, notJson.printed.at(-1)]).toEqual([1, "preferences.json is not JSON"]);
     for (const argv of [
       ["agreement"],
       ["agreement", "mail"],
       ["agreement", "recruiter-grade", "--all"],
+      ["agreement", "recruiter-grade", "--live", "--record"],
     ]) {
       const r = await run(empty, argv);
       expect([r.code, r.printed]).toEqual([

@@ -38,7 +38,12 @@ export async function main(deps: CliDeps): Promise<number> {
 // never part of `--all` (CI has none).
 async function agreement(deps: CliDeps): Promise<number> {
   const [, what, ...flags] = deps.argv;
-  if (what !== "recruiter-grade" || flags.some((f) => f !== "--live" && f !== "--record")) {
+  // At most one mode flag: --live and --record together would leave which one ran unclear.
+  if (
+    what !== "recruiter-grade" ||
+    flags.length > 1 ||
+    flags.some((f) => f !== "--live" && f !== "--record")
+  ) {
     deps.print("usage: eval agreement recruiter-grade [--live | --record]");
     return 1;
   }

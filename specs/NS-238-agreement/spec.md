@@ -1,6 +1,6 @@
 # NS-238 item 4: How often the recruiter grade agrees with Paul's own letters
 
-Status: in progress
+Status: done
 Requirements: REC-001 · Issue #266 item 4 (parent #118)
 Rules that apply: ADR-0004, ADR-0013 (recorded fixtures, replay by default), `.claude/rules/llm.md`,
 AGENTS.md "Tests and evals" (real-mail cases only in `evals/**/private/`)
@@ -39,16 +39,16 @@ him well enough to trust it.
   next to F counts as within one, as in the learning code.
 
 ## Acceptance criteria
-- [ ] `letterAgreement` counts exact matches and within-one matches. It meets the target only at
+- [x] `letterAgreement` counts exact matches and within-one matches. It meets the target only at
   ≥ 50 labels and ≥ 85%, and a label with no grader letter counts against it (unit tests).
-- [ ] Preferences pass `applyPreference` field by field, and an unknown field or bad value is
+- [x] Preferences pass `applyPreference` field by field, and an unknown field or bad value is
   refused by name (unit tests).
-- [ ] Labels are checked line by line; a bad line stops the run naming its line number only (unit
+- [x] Labels are checked line by line; a bad line stops the run naming its line number only (unit
   tests).
-- [ ] The CLI runs end to end on a temp folder with a fake live client, prints ids and letters
+- [x] The CLI runs end to end on a temp folder with a fake live client, prints ids and letters
   only, and its exit code follows the target (cli tests).
-- [ ] No email text appears in anything printed (a test asserts it).
-- [ ] CI's `eval --all` is unchanged: the agreement run is never part of it.
+- [x] No email text appears in anything printed (a test asserts it).
+- [x] CI's `eval --all` is unchanged: the agreement run is never part of it.
 
 ## Failure modes
 - A missing labels or preferences file is one line naming the file, exit 1.
