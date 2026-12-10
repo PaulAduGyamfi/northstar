@@ -43,6 +43,9 @@ let removeAnswer: "removed" | "not_found" | "not_in_queue" | "throw";
 // "Your results" (NS-414): what the results port answers, or a throw.
 let resultsAnswer: Results | "throw";
 let keepAnswer: "changed" | "unchanged" | "not_found" | "not_in_queue" | "throw";
+// "Put it back" (NS-417): what the port answers, and which applications may be put back.
+let putBackAnswer: "put_back" | "not_found" | "not_removed" | "throw";
+let putBackableIds: Set<string> | "throw";
 let keptIds: Set<string> | "throw";
 // Live progress (NS-318 slice 2b): the stored facts and the job pipeline's setting, or a failure.
 let facts: Map<string, ApplicationProgressFacts> | "throw";
@@ -59,6 +62,8 @@ beforeEach(async () => {
   requeueAnswer = "queued";
   removeAnswer = "removed";
   keepAnswer = "changed";
+  putBackAnswer = "put_back";
+  putBackableIds = new Set();
   keptIds = new Set();
   resultsAnswer = results([], new Date("2026-11-11T12:00:00Z"));
   facts = new Map();
@@ -125,6 +130,15 @@ beforeEach(async () => {
           calls.push(["keep", id, kept]);
           if (keepAnswer === "throw") throw new Error("connection refused (secret detail)");
           return keepAnswer;
+        },
+        putBack: async (id) => {
+          calls.push(["putBack", id]);
+          if (putBackAnswer === "throw") throw new Error("connection refused (secret detail)");
+          return putBackAnswer;
+        },
+        putBackable: async () => {
+          if (putBackableIds === "throw") throw new Error("connection refused (secret detail)");
+          return putBackableIds;
         },
         kept: async () => {
           if (keptIds === "throw") throw new Error("connection refused (secret detail)");
@@ -281,8 +295,21 @@ describe("GET /applications/timeline", () => {
           },
         ],
         canPrepareAgain: false,
+        canPutBack: false,
       },
     ]);
+  });
+
+  it("says when Paul may put a removed application back (NS-417)", async () => {
+    putBackableIds = new Set([A1]);
+    const res = await get(`/applications/timeline?id=${A1}`);
+    expect(JSON.parse(res.body).canPutBack).toBe(true);
+  });
+
+  it("still answers the timeline, without Put it back, when that can't be read", async () => {
+    putBackableIds = "throw";
+    const res = await get(`/applications/timeline?id=${A1}`);
+    expect([res.status, JSON.parse(res.body).canPutBack]).toEqual([200, false]);
   });
 
   it("says when a turned-down application can be prepared again (NS-293)", async () => {
@@ -534,6 +561,43 @@ describe("POST /applications/remove (NS-405 slice 2)", () => {
   it("answers 503 without the database's message when the move fails", async () => {
     removeAnswer = "throw";
     const res = await postTo("/applications/remove", { applicationId: A1 });
+    expect([res.status, res.body.includes("secret")]).toEqual([503, false]);
+  });
+});
+
+describe("POST /applications/put-back (NS-417)", () => {
+  it("refuses no session with 401 and a bad id with 400, moving nothing", async () => {
+    expect([
+      (await postTo("/applications/put-back", { applicationId: A1 }, false)).status,
+      (await postTo("/applications/put-back", { applicationId: "1 or 1=1" })).status,
+      calls,
+    ]).toEqual([401, 400, []]);
+  });
+
+  it("puts the application back in the queue", async () => {
+    const res = await postTo("/applications/put-back", { applicationId: A1 });
+    expect([res.status, JSON.parse(res.body), calls]).toEqual([
+      200,
+      { result: "put_back" },
+      [["putBack", A1]],
+    ]);
+  });
+
+  it("answers an application that isn't Paul's with 404", async () => {
+    putBackAnswer = "not_found";
+    const res = await postTo("/applications/put-back", { applicationId: A1 });
+    expect([res.status, JSON.parse(res.body)]).toEqual([404, { error: "not_found" }]);
+  });
+
+  it("answers one Paul didn't remove, or that moved since, with 409", async () => {
+    putBackAnswer = "not_removed";
+    const res = await postTo("/applications/put-back", { applicationId: A1 });
+    expect([res.status, JSON.parse(res.body)]).toEqual([409, { error: "not_removed" }]);
+  });
+
+  it("answers 503 without the database's message when the move fails", async () => {
+    putBackAnswer = "throw";
+    const res = await postTo("/applications/put-back", { applicationId: A1 });
     expect([res.status, res.body.includes("secret")]).toEqual([503, false]);
   });
 });

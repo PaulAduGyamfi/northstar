@@ -56,6 +56,10 @@ export type PipelinePorts = {
     kept: boolean,
   ) => Promise<"changed" | "unchanged" | "not_found" | "not_in_queue">;
   kept?: (applicationIds: string[]) => Promise<Set<string>>;
+  // "Put it back" (NS-417, putBackInQueue) and which removed applications may be put back
+  // (readPutBackable). Absent: the route answers 503, and nothing offers it.
+  putBack?: (applicationId: string) => Promise<"put_back" | "not_found" | "not_removed">;
+  putBackable?: (applicationIds: string[]) => Promise<Set<string>>;
 };
 
 const Rate = z.object({
@@ -242,6 +246,8 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
       byHandUrl: z.string().nullable().optional(),
       // Paul turned its package down and can send it back to be prepared (NS-293).
       canPrepareAgain: z.boolean(),
+      // Paul removed it from his queue and may put it back (NS-417).
+      canPutBack: z.boolean(),
     }),
     handler: async ({ id }) => {
       let found: Awaited<ReturnType<PipelinePorts["timeline"]>>;
@@ -268,6 +274,10 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
             line: i.line,
           })),
           canPrepareAgain: again,
+          // Paul removed it and may put it back (NS-417); a failed read only hides the button.
+          canPutBack: await (ports.putBackable?.([id]) ?? Promise.resolve(new Set<string>()))
+            .then((ids) => ids.has(id))
+            .catch(() => false),
           postingUrl: found.postingUrl,
           byHandUrl: found.byHandUrl,
         },
@@ -372,5 +382,27 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
     },
   });
 
-  return [list, timeline, metrics, resultsRoute, requeue, remove, keep];
+  // "Put it back" (NS-417): a job Paul removed goes back in his queue, to be prepared again.
+  // Nothing is sent from here.
+  const putBack = endpoint({
+    method: "POST",
+    path: "/applications/put-back",
+    auth: "session",
+    input: z.object({ applicationId: z.uuid() }),
+    output: z.object({ result: z.literal("put_back") }),
+    handler: async ({ applicationId }) => {
+      if (!ports.putBack) return { ok: false, status: 503, error: "unavailable" };
+      let answer: Awaited<ReturnType<NonNullable<PipelinePorts["putBack"]>>>;
+      try {
+        answer = await ports.putBack(applicationId);
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+      if (answer === "put_back") return { ok: true, body: { result: "put_back" } };
+      if (answer === "not_found") return { ok: false, status: 404, error: "not_found" };
+      return { ok: false, status: 409, error: "not_removed" };
+    },
+  });
+
+  return [list, timeline, metrics, resultsRoute, requeue, remove, keep, putBack];
 }

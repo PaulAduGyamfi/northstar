@@ -13,10 +13,11 @@ import {
   OPEN_POSTING,
   SEE_APPLICATION,
 } from "../../../src/job-page";
+import { REMOVED_LINE } from "../../../src/queue-actions";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import { ResumePreview } from "../../approvals/resume-preview";
-import { QueueActions } from "../../queue-actions";
+import { PutBack, QueueActions } from "../../queue-actions";
 import { QueueButton } from "../queue-button";
 
 // Asked for on every request: a new score or application shows at once, behind Paul's session.
@@ -81,6 +82,8 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                 kept={job.queue.kept}
                 canStar={job.queue.canStar}
               />
+            ) : job.putBack !== null ? (
+              <PutBack applicationId={job.putBack} line={REMOVED_LINE} />
             ) : job.queueId !== null ? (
               <QueueButton jobId={job.queueId} label={job.title} />
             ) : null}

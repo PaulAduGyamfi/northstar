@@ -40,6 +40,25 @@ export function removeWords(code: unknown): string {
   }
 }
 
+// "Put it back" (NS-417, #993: Paul chose "Put it back any time"): a job he removed goes back in
+// his queue, through the API's `POST /applications/put-back`, and Northstar prepares it again.
+export const PUT_BACK_BUTTON = "Put it back";
+export const REMOVED_LINE = "You removed this job from your queue.";
+
+// The answer to "Put it back", from the API's result or error code.
+export function putBackWords(code: unknown): string {
+  switch (code) {
+    case "put_back":
+      return "Back in your queue. Northstar will prepare it again.";
+    case "not_removed":
+      return "It can't be put back. Something else happened to it since.";
+    case "not_found":
+      return "This application doesn't exist any more.";
+    default:
+      return "Couldn't put it back right now. Try again in a minute.";
+  }
+}
+
 // The answer to a star, from the API's answer: true or false for the new state, else a code.
 export function keepWords(code: unknown): string {
   switch (code) {

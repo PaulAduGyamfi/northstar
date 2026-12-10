@@ -509,6 +509,10 @@ are CSS variables in `apps/web/app/globals.css`.
   and "Remove from queue" (`QueueActions`, `app/queue-actions.tsx`) on its own page and its job's
   page. They go only through `POST /applications/keep` and `POST /applications/remove`, and are
   worded by `keepWords` and `removeWords`, never a code. Remove asks once more before it acts.
+  Since NS-417 its undo, "Put it back" (`PutBack`), goes only through
+  `POST /applications/put-back` and is worded by `putBackWords`. It shows right after a removal
+  (in the Queue view, under the list's removal line, since the row leaves on the next read) and on
+  a page only while the API's `canPutBack` says so; never for a job withdrawn another way.
   Since slice 3 Applications has a Queue view beside Live and List (`queueRows`): the order is the
   starter's own (starred, then freshest being prepared), then those waiting for an OK; never an
   order the server doesn't follow.

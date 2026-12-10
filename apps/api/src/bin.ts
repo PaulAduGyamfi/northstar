@@ -38,6 +38,7 @@ import {
   markAppliedByHand,
   nextAtomForInterview,
   previewPolicy,
+  putBackInQueue,
   queueJobForUser,
   readAddress,
   readAlertSettings,
@@ -100,6 +101,7 @@ import {
   readPreferences,
   readPrepPlanView,
   readProfileSettings,
+  readPutBackable,
   readRun,
   readScorableJobs,
   readScoreKeys,
@@ -729,6 +731,13 @@ try {
       return r.error.kind === "NotFound" ? "not_found" : "not_in_queue";
     },
     kept: async (ids) => readKept(db, await candidateId(), ids),
+    // "Put it back" (NS-417): only Paul's signed-in path reaches it.
+    putBack: async (id) => {
+      const r = await putBackInQueue(db, await candidateId(), id);
+      if (r.ok) return "put_back";
+      return r.error.kind === "NotFound" ? "not_found" : "not_removed";
+    },
+    putBackable: async (ids) => readPutBackable(db, await candidateId(), ids),
     // Live progress (NS-318 slice 2b): stored facts, and the job pipeline's effective setting.
     progress: async (ids) => readApplicationProgress(db, await candidateId(), ids),
     // The time-left estimate (NS-337 slice 2): when each step began, and the usual step times from
@@ -1053,6 +1062,7 @@ try {
     // One job for its own page (the job queue, slice 1): read-only.
     detail: async (jobId) => readJobDetail(db, await candidateId(), jobId),
     kept: async (ids) => readKept(db, await candidateId(), ids),
+    putBackable: async (ids) => readPutBackable(db, await candidateId(), ids),
     queue: async (jobId) => {
       const r = await queueJobForUser(db, await candidateId(), jobId);
       if (r.ok) {

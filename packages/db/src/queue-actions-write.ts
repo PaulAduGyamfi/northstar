@@ -40,9 +40,31 @@ export type QueueActionRefusal =
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-// The one key for a removal: withdrawn is final, so one per application.
-export const removeKey = (applicationId: string): string =>
-  `application:${applicationId}:removed_by_you`;
+// A removal's key, per round: Paul may remove a job, put it back (NS-417) and remove it again.
+// Round 0 keeps NS-405's key, so a removal stored before the undo still replays.
+export const removeKey = (applicationId: string, round = 0): string =>
+  round === 0
+    ? `application:${applicationId}:removed_by_you`
+    : `application:${applicationId}:removed_by_you:${round}`;
+
+// The n-th put-back's key (from 1): it undoes the removal of round n - 1.
+export const putBackKey = (applicationId: string, n: number): string =>
+  `application:${applicationId}:put_back:${n}`;
+
+// How many times Paul put this application back: the round of its next removal.
+async function putBacks(
+  db: Pick<Db, "execute">,
+  candidateId: CandidateId,
+  applicationId: string,
+): Promise<number> {
+  const result = (await db.execute(sql`
+    select count(*)::int as n from domain_event
+    where candidate_id = ${candidateId}
+      and aggregate = ${`application:${applicationId}`}
+      and idempotency_key like ${`application:${applicationId}:put_back:%`}
+  `)) as unknown as { rows: { n: number }[] };
+  return result.rows[0]?.n ?? 0;
+}
 
 async function statusOf(
   db: Db,
@@ -56,21 +78,12 @@ async function statusOf(
   return row ? (row.status as ApplicationStatus) : null;
 }
 
-// Whether Paul's removal of this application is already stored (a second click).
-async function removedBefore(
-  db: Db,
-  candidateId: CandidateId,
-  applicationId: string,
-): Promise<boolean> {
+// Whether the event with this key is stored (a second click).
+async function stored(db: Db, candidateId: CandidateId, key: string): Promise<boolean> {
   const [row] = await db
     .select({ id: domainEvent.id })
     .from(domainEvent)
-    .where(
-      and(
-        eq(domainEvent.candidateId, candidateId),
-        eq(domainEvent.idempotencyKey, removeKey(applicationId)),
-      ),
-    );
+    .where(and(eq(domainEvent.candidateId, candidateId), eq(domainEvent.idempotencyKey, key)));
   return row !== undefined;
 }
 
@@ -107,7 +120,11 @@ export async function removeFromQueue(
     const status = await statusOf(db, candidateId, applicationId);
     if (status === null) return err({ kind: "NotFound" });
     let replayed = false;
-    if (status === "withdrawn" && (await removedBefore(db, candidateId, applicationId))) {
+    const round = await putBacks(db, candidateId, applicationId);
+    if (
+      status === "withdrawn" &&
+      (await stored(db, candidateId, removeKey(applicationId, round)))
+    ) {
       // A second click: the move stands; the requests are closed again below, in case the first
       // call stopped between the two steps.
       replayed = true;
@@ -124,7 +141,7 @@ export async function removeFromQueue(
         inputsSummary: "",
         links: [],
         reasonCode: "removed_by_you",
-        idempotencyKey: removeKey(applicationId),
+        idempotencyKey: removeKey(applicationId, round),
       });
       if (!moved.ok) {
         // It moved on (a run started sending it) between the read and the move.
@@ -150,6 +167,84 @@ export async function removeFromQueue(
     span.setAttribute("northstar.queue.requests_not_closed", notClosed);
     return ok({ replayed, requestsClosed });
   });
+}
+
+// Paul's "Put it back" (NS-417, #993): a job he removed from his queue goes back as `queued`, by
+// `user` (reason code `put_back`), only while its newest status move is that removal of his. Its
+// package requests stayed closed, so Northstar prepares it again from the start. A second click
+// finds it already back and answers `replayed`.
+export type PutBackRefusal =
+  | { kind: "NotFound" }
+  // It wasn't removed by Paul, or something else happened to it since.
+  | { kind: "NotRemoved" };
+
+export async function putBackInQueue(
+  db: Db,
+  candidateId: CandidateId,
+  applicationId: string,
+): Promise<Result<{ replayed: boolean }, PutBackRefusal>> {
+  return inSpan("db.queue.put_back", {}, async () => {
+    if (!UUID.test(applicationId)) return err({ kind: "NotFound" });
+    const status = await statusOf(db, candidateId, applicationId);
+    if (status === null) return err({ kind: "NotFound" });
+    const done = await putBacks(db, candidateId, applicationId);
+    if (status !== "withdrawn") {
+      // A second click after the first put it back: nothing more to do.
+      if (done > 0 && IN_QUEUE.includes(status)) return ok({ replayed: true });
+      return err({ kind: "NotRemoved" });
+    }
+    const moved = await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from: "withdrawn",
+      to: "queued",
+      // Only Paul's signed-in path calls this: the move is his.
+      actor: "user",
+      reason: "",
+      inputsSummary: "",
+      links: [],
+      reasonCode: "put_back",
+      idempotencyKey: putBackKey(applicationId, done + 1),
+    });
+    if (moved.ok) return ok({ replayed: moved.value.replayed });
+    // Closed some other way, or it moved meanwhile.
+    if (moved.error.kind === "NotPutBack" || moved.error.kind === "StaleStatus") {
+      return err({ kind: "NotRemoved" });
+    }
+    throw new Error(`putting an application back in the queue was refused: ${moved.error.kind}`);
+  });
+}
+
+// Which of these applications Paul may put back now (NS-417): still withdrawn, and the newest
+// status move is his own `removed_by_you` removal (the rule `transitionApplication` checks again).
+// Ids only.
+export async function readPutBackable(
+  db: Pick<Db, "execute">,
+  candidateId: CandidateId,
+  applicationIds: readonly string[],
+): Promise<Set<string>> {
+  const ids = applicationIds.filter((id) => UUID.test(id));
+  if (ids.length === 0) return new Set();
+  const result = (await db.execute(sql`
+    select a.id::text as id
+    from application a
+    where a.candidate_id = ${candidateId}
+      and a.status = 'withdrawn'
+      and a.id::text in (${sql.join(
+        ids.map((id) => sql`${id}`),
+        sql`, `,
+      )})
+      and (
+        select e.actor = 'user' and e.payload ->> 'reasonCode' = 'removed_by_you'
+        from domain_event e
+        where e.candidate_id = a.candidate_id
+          and e.aggregate = 'application:' || a.id::text
+          and e.type like 'application.%'
+          and e.payload ? 'to'
+        order by e.position desc limit 1
+      )
+  `)) as unknown as { rows: { id: string }[] };
+  return new Set(result.rows.map((r) => r.id));
 }
 
 // Whether each of these applications is starred: its newest `queue.kept` / `queue.unkept` event

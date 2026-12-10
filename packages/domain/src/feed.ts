@@ -362,6 +362,10 @@ const TEMPLATES: Record<string, Template> = {
     if (to === "withdrawn" && p.reasonCode === "removed_by_you") {
       return "You removed a job from your queue";
     }
+    // Paul's "Put it back" on a job he removed (NS-417).
+    if (to === "queued" && p.reasonCode === "put_back") {
+      return "You put a job back in your queue";
+    }
     // Paul's "Prepare it again" on a turned-down application (NS-293).
     if (to === "queued" && p.reasonCode === "prepare_again") {
       return "You asked Northstar to prepare an application again";

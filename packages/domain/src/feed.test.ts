@@ -490,6 +490,18 @@ describe("feedLine: applications and approvals", () => {
     ).toBe("You removed a job from your queue");
   });
 
+  it("says Paul put a job back in his queue (NS-417)", () => {
+    expect(
+      feedLine(
+        ev(
+          "application.queued",
+          { from: "withdrawn", to: "queued", reasonCode: "put_back" },
+          { actor: "user" },
+        ),
+      ),
+    ).toBe("You put a job back in your queue");
+  });
+
   it("says Paul starred a job in his queue, and took the star off (NS-405)", () => {
     expect([
       feedLine(ev("queue.kept", { applicationId: "x" }, { actor: "user" })),

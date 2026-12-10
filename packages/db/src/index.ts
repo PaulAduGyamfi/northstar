@@ -873,8 +873,11 @@ export {
 } from "./push-write.js";
 export {
   IN_QUEUE,
+  type PutBackRefusal,
+  putBackInQueue,
   type QueueActionRefusal,
   readKept,
+  readPutBackable,
   removeFromQueue,
   setKept,
 } from "./queue-actions-write.js";
