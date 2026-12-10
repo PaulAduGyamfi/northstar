@@ -98,8 +98,9 @@ export type ApprovalPorts = {
   coverLetters: (requestIds: string[]) => Promise<PackageLetter[]>;
   // The later-page values Paul may tick on a waiting general filler package (NS-162 slice 3,
   // ADR-0034 item 6: APPLY-012, keyed and eligibility settings), each with its question in words and
-  // his own stored value; null when no generic package is stored behind the request. Ticking files
-  // an edit, matched again on the server by id. Required, so the wiring can't leave them out.
+  // his own stored value and its SHA-256; null when no generic package is stored behind the
+  // request. Ticking files an edit, matched again on the server by id and that SHA-256. Required, so
+  // the wiring can't leave them out.
   tickableLater: (
     requestId: string,
   ) => Promise<{ id: string; question: string; value: string; sha: string }[] | null>;

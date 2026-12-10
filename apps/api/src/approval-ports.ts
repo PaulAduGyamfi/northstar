@@ -107,8 +107,9 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
       packagesWithCoverLetter(db, await candidateId(), requestIds),
     tickableLater: async (requestId) =>
       tickableAnswer(await readGenericTickContext(db, await candidateId(), requestId)),
-    // The ids Paul ticked are matched again against what may be ticked now: a value is never the
-    // browser's, and an id no longer offered refuses the whole tick.
+    // Paul's ticks are matched again against what may be ticked now, each by its id and the
+    // SHA-256 of the text he saw: a value is never the browser's, and an id no longer offered, or a
+    // text that changed since, refuses the whole tick.
     tickLater: async ({ requestId, ticks }) => {
       const tickable = await tickableFor(requestId);
       if (tickable === null) return { ok: false, error: { kind: "NotFound" } };
