@@ -1745,6 +1745,16 @@ Exists now:
   follows a redirect) reads its first 20 postings in Workday's order, with title, place, remote
   kind and posted date but no description, ids scoped by tenant as `jobs add` reads them, behind
   `source:workday`.
+  Since NS-374 item 30 Workday and SmartRecruiters boards are read page by page (the same request
+  with the next offset while the last page was full: at most 10 pages, 200 and 1,000 postings; a
+  later page that fails ends the paging with what was read; discovery's check reads one page,
+  `firstPageOnly`), and each posting carries a `detail` reference from the list's own checked
+  fields. The poll reads a posting's description (`readPostingDetail`, `boards/details.ts`:
+  Workday's job JSON, SmartRecruiters' public posting API) only for a posting it will save, at
+  most `MAX_DETAIL_READS` (20) a board a pass (the rest wait, unsaved, for the next poll); after
+  one details read fails, the board's other new postings that pass are saved without one. Only the
+  board read reports to the breaker. The board-poll lease is renewed before each details read (a
+  lost one stops the board), and a found board is still read one page a poll.
   Since NS-282 (slice 1, #460) also the monthly Hacker News "Ask HN: Who is hiring?" thread, a
   watch of kind `hn_hiring` (`company_watch.ats` takes `WATCH_KINDS`: the ATSs plus `hn_hiring`,
   migration 0112; a feed's jobs have no ATS). `boards/hn.ts` makes two requests to HN's public
