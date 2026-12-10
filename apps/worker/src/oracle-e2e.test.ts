@@ -73,7 +73,7 @@ const CONTACT = {
   email: "test@example.com",
   phone: "+1 555 0100",
 };
-// A synthetic postal address: no second line or county, so the site's county box never shows.
+// A synthetic postal address with no second line or county (the stub has no county box).
 const ADDRESS = {
   country: "United States",
   addressLine1: "1 Example Street",
@@ -205,6 +205,7 @@ async function approvedRun(walk: OracleWalk, { tick = false } = {}) {
       .select({
         requestId: genericPackageSchema.genericApplicationPackage.requestId,
         sha256: genericPackageSchema.genericApplicationPackage.contentSha256,
+        pkg: genericPackageSchema.genericApplicationPackage.package,
       })
       .from(genericPackageSchema.genericApplicationPackage)
   ).filter((row) => row.requestId === requestId);
@@ -258,7 +259,11 @@ async function approvedRun(walk: OracleWalk, { tick = false } = {}) {
     decisionId: decision.value.decisionId,
     packageSha256: stored.sha256,
   };
-  return { traffic, run: () => activities.submitApplication(args) };
+  return {
+    traffic,
+    email: stored.pkg.contact.email,
+    run: () => activities.submitApplication(args),
+  };
 }
 
 const status = async () =>
@@ -319,11 +324,11 @@ describe.runIf(RUNS)("an Oracle application in real Chromium (NS-391)", () => {
   it(
     "sends the package's email, Paul's name, phone, address and signature, and an empty honeypot",
     async () => {
-      const { traffic, run } = await approvedRun("plain");
+      const { traffic, email, run } = await approvedRun("plain");
       await run();
       const [sent] = traffic.sent;
       expect({
-        email: sent?.["primary-email"]?.endsWith("@example.com"),
+        email: sent?.["primary-email"],
         honeypot: sent?.["honey-pot"],
         firstName: sent?.firstName,
         lastName: sent?.lastName,
@@ -341,7 +346,7 @@ describe.runIf(RUNS)("an Oracle application in real Chromium (NS-391)", () => {
         link: sent?.["siteLink-1"],
         signature: sent?.fullName,
       }).toEqual({
-        email: true,
+        email,
         honeypot: "",
         firstName: "Test",
         lastName: "Person",

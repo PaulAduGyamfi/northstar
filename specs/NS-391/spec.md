@@ -301,3 +301,5 @@ needs my approval"):
 Remaining:
 - The last section's diversity block (optional) and a county box aren't in the stub. A recording
   of what the phone box shows after typing would let the stub reformat exactly as Oracle does.
+- The stub's cookie banner is shown but doesn't cover the buttons, so a change from Enter to a
+  click on Next would still pass (tried: it did). Modelling it needs the real page's layout.

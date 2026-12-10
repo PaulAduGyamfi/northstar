@@ -2820,7 +2820,7 @@ Exists now:
     reformats), tiles, an employer question and the e-signature. It is served through a browser
     route that aborts every other host, behind the real checking proxy refusing every lookup and
     dial. Only the emailed code is a fake, and `keyForQuestion` is the worker's own
-    `oracleQuestionRule`. Stops are checked by their span reason.
+    `oracleQuestionRule`. Each walk's sections outcome is read from its span.
     - A walk presses Submit once and ends as `no_confirmation`, with every value sent as approved.
     - A repeat presses nothing.
     - Saved tiles pass untouched, and a question Paul's ticked setting answers goes through.

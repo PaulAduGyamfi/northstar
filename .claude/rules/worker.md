@@ -251,8 +251,9 @@ feed to scored jobs and unscored drafts; it reads the readers' answers, never th
 Since NS-391 `src/oracle-e2e.test.ts` drives an approved Oracle package the same way. It uses the
 synthetic flow in `src/test/oracle-site.ts` (structure from `specs/NS-391/recorded-oracle.md`,
 with the full recorded section 1), and only the emailed code is a fake `VerificationPort`. Keep that
-flow to the recording, including behaviour the code depends on (the cookie banner, the phone box's
-reformatting, rows that set a combobox only when clicked), and never loosen the test to get green.
+flow to the recording, including behaviour the code depends on (the phone box's reformatting, rows
+that set a combobox only when clicked; the cookie banner is shown but doesn't cover the buttons),
+and never loosen the test to get green.
 Other domains' workflows arrive with their tickets.
 
 Rules:

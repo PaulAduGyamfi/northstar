@@ -5,10 +5,12 @@ import { chromium } from "playwright-core";
 // the email step with its terms notice, the six-box code step, then the sections, Submit last.
 // The markup copies the 2026-12-10 recording's structure (`specs/NS-391/recorded-oracle.md`, and
 // the gateway's own fixtures in `packages/gateways/src/apply/browser/test/oracle-page.ts`):
-// Oracle's classes, names and markers, with made-up labels, question ids and values. The sections
-// are a reduced subset of the recorded ones (no title pills, address or phone country boxes), as
-// in the gateway's own slice 3c walk; the `preferred` walk keeps the recorded required "Preferred
-// Full Name", which nothing in a package fills. Test code only (excluded from the build).
+// Oracle's classes, names and markers, with made-up labels, question ids and values. Section 1 is
+// the full recorded one: title pills, the names with the required "Preferred Full Name" (filled
+// from the signature), the phone's country code box and a phone box that reformats what is typed,
+// and the address boxes, whose rows set a box only when clicked, the country adding the city and
+// state boxes. Only the last section is reduced (no diversity block). Test code only (excluded
+// from the build).
 
 export const ORACLE_HOST = "examplecorp.fa.us2.oraclecloud.com";
 export const ORACLE_POSTING = `https://${ORACLE_HOST}/hcmUI/CandidateExperience/en/sites/CX_1/job/1001`;
@@ -16,11 +18,13 @@ export const ORACLE_POSTING = `https://${ORACLE_HOST}/hcmUI/CandidateExperience/
 export const ORACLE_CODE = "111111";
 const NOTICE = "By applying you agree to the made-up terms of Example Corp.";
 
-// Open on every recorded view: why the site presses Next and Verify with Enter, never a click.
+// Open on every recorded view, a second role="dialog" beside the notice's. On the real page it can
+// cover the buttons, which is why the site presses Enter; this short page doesn't model covering.
 const COOKIE_BANNER =
   `<div role="dialog" aria-label="Cookie Consent Message" class="orc-cookie-banner">` +
   `<button type="button">Accept All</button><button type="button">Reject All</button></div>`;
-// The real page loads Oracle's scripts from another host: the route must abort it.
+// The real page loads Oracle's own code from another host; here one stylesheet stands in for
+// it, and the route must abort it.
 export const OFF_HOST_ASSET = "static.oracle.com/cdn/example.css";
 
 const block = (kind: string, inner: string) =>
