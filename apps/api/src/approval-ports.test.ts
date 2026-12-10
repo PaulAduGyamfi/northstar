@@ -7,9 +7,9 @@ import {
   requestApproval,
 } from "@northstar/db";
 import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
-import { CandidateId } from "@northstar/domain";
+import { CandidateId, valueKeyId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { dbApprovalPorts, pickTicked, tickableAnswer } from "./approval-ports.js";
+import { dbApprovalPorts, MAX_TICKABLE, pickTicked, tickableAnswer } from "./approval-ports.js";
 
 // The approval queue's ports on the Gate's real write paths (NS-139), PGlite. Synthetic subjects.
 const NOW = new Date("2026-11-25T12:00:00Z");
@@ -222,12 +222,58 @@ describe("ticking later-page values through the real ports (NS-162 slice 3)", ()
       firstPage: [],
       laterPageValues: [],
       settings: [{ field: "needs_sponsorship" as const, qualifier: "", value: "no" }],
+      bank: [],
+      companyName: null,
       pending: true,
     };
     expect([tickableAnswer(context), tickableAnswer({ ...context, pending: false })]).toEqual([
       [{ id: "setting:needs_sponsorship:", question: SPONSOR.question, value: "No" }],
       [],
     ]);
+  });
+
+  it("offers a banked answer with its whole text after the settings", () => {
+    const context = {
+      firstPage: [],
+      laterPageValues: [],
+      settings: [{ field: "needs_sponsorship" as const, qualifier: "", value: "no" }],
+      bank: [
+        {
+          canonicalId: "about-yourself",
+          shortText: "I build backend services.",
+          longText: null,
+          answerId: "a-1",
+          version: 1,
+          kind: "reusable_narrative" as const,
+          storyIds: [],
+          atomIds: [],
+          useCount: 0,
+        },
+      ],
+      companyName: "Example Corp",
+      pending: true,
+    };
+    expect(tickableAnswer(context)?.map((t) => [t.id, t.value])).toEqual([
+      ["setting:needs_sponsorship:", "No"],
+      [valueKeyId({ source: "answer", code: "about-yourself" }), "I build backend services."],
+    ]);
+  });
+
+  it("offers at most the page's limit, settings first", () => {
+    const years = Array.from({ length: MAX_TICKABLE + 5 }, (_, i) => ({
+      field: "years_of_experience" as const,
+      qualifier: `Skill${i}`,
+      value: "3",
+    }));
+    const context = {
+      firstPage: [],
+      laterPageValues: [],
+      settings: years,
+      bank: [],
+      companyName: null,
+      pending: true,
+    };
+    expect(tickableAnswer(context)?.length).toBe(MAX_TICKABLE);
   });
 
   it("takes only values still offered, and refuses an id that isn't, by its place", () => {

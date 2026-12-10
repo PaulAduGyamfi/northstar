@@ -1330,7 +1330,26 @@ describe("tickGenericLaterValues (NS-162 slice 3, ADR-0034 item 6)", () => {
     ]);
   });
 
-  it("refuses a banked answer until the slice that shows it to Paul first", async () => {
+  it("files a ticked banked answer, exactly its newest text with the company filled", async () => {
+    const requestId = await filed();
+    await bankAnswer("I want to build at {company}.");
+    const why = {
+      key: { source: "answer" as const, code: "why-this-company" as const },
+      value: "I want to build at Example Corp.",
+      maxUses: 1,
+    };
+    const ticked = await tickGenericLaterValues(db, { candidateId, requestId, values: [why] });
+    if (!ticked.ok) throw new Error(ticked.error.kind);
+    const [row] = await db
+      .select({ package: genericApplicationPackage.package })
+      .from(genericApplicationPackage)
+      .where(eq(genericApplicationPackage.requestId, ticked.value.requestId));
+    expect((row?.package as GenericApplicationPackage | undefined)?.laterPageValues.at(-1)).toEqual(
+      why,
+    );
+  });
+
+  it("refuses a ticked banked answer that isn't its banked text, by its place", async () => {
     const requestId = await filed();
     await bankAnswer("I want to build at {company}.");
     const result = await tickGenericLaterValues(db, {
@@ -1339,12 +1358,15 @@ describe("tickGenericLaterValues (NS-162 slice 3, ADR-0034 item 6)", () => {
       values: [
         {
           key: { source: "answer", code: "why-this-company" },
-          value: "I want to build at Example Corp.",
+          value: "I want to build at Example Corp, and more.",
           maxUses: 1,
         },
       ],
     });
-    expect(result).toEqual({ ok: false, error: { kind: "InvalidRequest", fields: ["values.0"] } });
+    expect(result).toEqual({
+      ok: false,
+      error: { kind: "InvalidRequest", fields: ["package.laterPageValues.1"] },
+    });
   });
 
   it("refuses a ticked value Paul's stored setting doesn't give, by its place", async () => {

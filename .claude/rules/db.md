@@ -344,7 +344,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   resume. Since NS-162 slice 3a Paul's tick of later-page values is the one other write:
   `tickGenericLaterValues` (`generic-package-tick.ts`) stores the edited package behind the
   request `editRequest` files, in the same transaction; `readGenericTickContext` is its
-  server-side reader.
+  server-side reader (since slice 3c also the bank and the company, for banked answers to tick).
 - Stored files (NS-227, slice 2) are `stored_file`, append-only (a trigger), one row per candidate
   and SHA-256, written only through `file-write.ts` (`storeFileIn`, inside the caller's
   transaction; `saveTailoredResume` and, since NS-390 slice 2a, `setCoverLetter`). CHECKs make the hash the bytes' own

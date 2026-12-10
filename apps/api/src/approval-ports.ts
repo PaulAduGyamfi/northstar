@@ -27,6 +27,7 @@ import { type CandidateId, type LaterPageValue, valueKeyId } from "@northstar/do
 import {
   draftableForApplication,
   type TickableValue,
+  tickableLaterAnswers,
   tickableLaterValues,
 } from "@northstar/pipeline";
 import type { ApprovalPorts } from "./approvals.js";
@@ -126,6 +127,9 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
   }
 }
 
+// The most tickable values the API offers at once (the web page reads at most this many).
+export const MAX_TICKABLE = 50;
+
 // The tickable list as the API answers it: null with no generic package, nothing once the
 // request no longer waits (a tick is an edit, and only a waiting request can be edited), else each
 // value's id, question and Paul's own value.
@@ -134,18 +138,32 @@ export function tickableAnswer(
 ): { id: string; question: string; value: string }[] | null {
   if (context === null) return null;
   if (!context.pending) return [];
-  return tickableOf(context).map((t) => ({
-    id: valueKeyId(t.value.key),
-    question: t.question,
-    value: t.value.value,
-  }));
+  // At most MAX_TICKABLE, the page's own limit: a longer list would fail the page's check and
+  // show nothing at all. Settings come first, so a long bank never hides one.
+  return tickableOf(context)
+    .slice(0, MAX_TICKABLE)
+    .map((t) => ({
+      id: valueKeyId(t.value.key),
+      question: t.question,
+      value: t.value.value,
+    }));
 }
 
 // What may be ticked on a stored generic package now, from Paul's settings read now.
 function tickableOf(
   context: NonNullable<Awaited<ReturnType<typeof readGenericTickContext>>>,
 ): TickableValue[] {
-  return tickableLaterValues(context.settings, context.firstPage, context.laterPageValues);
+  // Settings first, then banked answers (each with its whole text, slice 3c).
+  const bank = new Map(
+    context.bank.map((b) => [
+      b.canonicalId,
+      { shortText: b.shortText, longText: b.longText, answerId: b.answerId, version: b.version },
+    ]),
+  );
+  return [
+    ...tickableLaterValues(context.settings, context.firstPage, context.laterPageValues),
+    ...tickableLaterAnswers(bank, context.companyName, context.firstPage, context.laterPageValues),
+  ];
 }
 
 // The values behind the ids Paul ticked, matched against what may be ticked now: a value is never
