@@ -24,6 +24,8 @@ import { genericApplicationPackage } from "./generic-package-schema.js";
 export type GenericFill =
   | { from: "contact"; field: ContactKeyField }
   | { from: "resume" }
+  // The cover letter (NS-390), by name; the Queue shows the file itself apart.
+  | { from: "cover_letter" }
   | { from: "value"; value: string };
 
 export type GenericPackageView = {
@@ -65,7 +67,8 @@ export async function readGenericPackage(
 // What fills a field, from its key and resolved value.
 function fillOf(key: ValueKey, value: string): GenericFill {
   if (key.source === "contact") return { from: "contact", field: key.field };
-  if (key.source === "file") return { from: "resume" };
+  if (key.source === "file")
+    return key.file === "cover_letter" ? { from: "cover_letter" } : { from: "resume" };
   return { from: "value", value };
 }
 
