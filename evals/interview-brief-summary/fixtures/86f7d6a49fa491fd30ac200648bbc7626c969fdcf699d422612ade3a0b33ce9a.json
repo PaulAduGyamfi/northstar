@@ -1,0 +1,27 @@
+{
+  "requestSha256": "86f7d6a49fa491fd30ac200648bbc7626c969fdcf699d422612ade3a0b33ce9a",
+  "handWritten": "Hand-written by an agent, not recorded from the model (ADR-0016 item 8). Replace with: eval interview-brief-summary --record.",
+  "response": {
+    "id": "msg_handwritten_2",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-opus-5-5",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"sentences\":[{\"text\":\"The role is Machine Learning Engineer at Hooli, founded in 2012 with 40 engineers in Berlin.\",\"lines\":[1,2]},{\"text\":\"Your 3+ years training models in Python match the job.\",\"lines\":[3]},{\"text\":\"Prepare to talk about serving models on GPUs.\",\"lines\":[4]}]}",
+        "citations": null
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    }
+  }
+}

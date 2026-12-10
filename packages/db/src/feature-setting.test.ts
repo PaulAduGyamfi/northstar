@@ -125,7 +125,7 @@ describe("setFeaturePreset (NS-351 slice 2)", () => {
         apply_browser: "on",
       },
       8,
-      [["You chose Assisted apply", { preset: "assisted", changed: 8 }, "user"]],
+      [["You chose “I approve each one”", { preset: "assisted", changed: 8 }, "user"]],
     ]);
   });
 

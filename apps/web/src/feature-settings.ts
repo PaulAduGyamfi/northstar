@@ -256,7 +256,8 @@ export const PRESET_WORDS: Record<PresetKey, PresetWords> = {
     does: "Northstar finds jobs, gets applications ready and drafts answers and replies. Nothing is sent. Each one waits for your OK.",
   },
   assisted: {
-    title: "Assisted apply",
+    // #574 item 8: Paul approved this name over "Assisted apply", which read as jargon.
+    title: "I approve each one",
     does: "The same, and Northstar sends each application once you approve it, or a rule you set does. It gets up to 10 ready a day.",
   },
   throughput: {
@@ -285,14 +286,15 @@ export function presetLine(preset: string | undefined): string {
   const inUse = presetInUse(preset);
   return inUse === null
     ? "You are using your own mix of the settings below (Custom)."
-    : `You are using ${PRESET_WORDS[inUse].title}.`;
+    : `You are using “${PRESET_WORDS[inUse].title}”.`;
 }
 
 // What the page says after a choice, from the server's answer.
 export function presetSaveWords(status: number, changed: number | null, preset: PresetKey): string {
   if (status === 200) {
-    if (changed === 0) return `${PRESET_WORDS[preset].title} was already in use. Nothing changed.`;
-    return `Saved. You are now using ${PRESET_WORDS[preset].title}. It takes effect within a few minutes.`;
+    if (changed === 0)
+      return `“${PRESET_WORDS[preset].title}” was already in use. Nothing changed.`;
+    return `Saved. You are now using “${PRESET_WORDS[preset].title}”. It takes effect within a few minutes.`;
   }
   if (status === 401)
     return "That did not save because you are signed out. Sign in, then try again.";

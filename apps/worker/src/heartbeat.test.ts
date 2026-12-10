@@ -130,6 +130,13 @@ describe("browserReadiness (NS-360 slice 2)", () => {
     ]).toEqual(["headless_shell", "headless_shell", "headless_shell"]);
   });
 
+  it("passes on a pool that won't start or can't read its setting, whatever the path (NS-367)", () => {
+    expect([
+      browserReadiness("start_failed", "/opt/pw-browsers/chromium"),
+      browserReadiness("setting_unreadable", null),
+    ]).toEqual(["start_failed", "setting_unreadable"]);
+  });
+
   it("says nothing for full Chromium, or when no browser is named and sending is off", () => {
     expect([
       browserReadiness("running", "/opt/pw-browsers/chromium"),

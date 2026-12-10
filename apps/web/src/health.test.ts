@@ -4,6 +4,8 @@ import {
   labelOf,
   meaningOf,
   NO_BROWSER_MEANING,
+  SETTING_UNREADABLE_MEANING,
+  START_FAILED_MEANING,
   STATUS_EMPTY,
   shortTime,
   statusView,
@@ -277,5 +279,43 @@ describe("the sending browser's setup (NS-360 slice 2)", () => {
 
   it("keeps the down meaning in one place", () => {
     expect(NO_BROWSER_MEANING).toContain('"Turning things on" in the setup guide');
+  });
+});
+
+describe("the sending pool stopped while sending may be on (NS-367)", () => {
+  const row = (cause: "start_failed" | "setting_unreadable") =>
+    statusView(
+      {
+        overall: "down",
+        subsystems: [
+          {
+            subsystem: "worker:apply-browser",
+            kind: "worker",
+            health: "down",
+            reason: "Server reason",
+            retryAt: null,
+            cause,
+          },
+        ],
+      },
+      () => "",
+    ).problems[0];
+
+  it("says the browser won't start, never that it is turned off, and links to where sending turns off", () => {
+    const r = row("start_failed");
+    expect([r?.label, r?.meaning, r?.link]).toEqual([
+      "Not running",
+      START_FAILED_MEANING,
+      { href: "/settings/features", text: "Go to What Northstar does for you" },
+    ]);
+  });
+
+  it("says the settings can't be read and sending stopped to be safe, with no link", () => {
+    const r = row("setting_unreadable");
+    expect([r?.label, r?.meaning, r?.link]).toEqual([
+      "Not running",
+      SETTING_UNREADABLE_MEANING,
+      null,
+    ]);
   });
 });

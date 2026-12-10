@@ -50,7 +50,7 @@ describe("the peek drawer's actions", () => {
     expect([asksQuestions(a), labels(a).some((l) => /answer/i.test(l))]).toEqual([true, false]);
   });
 
-  it("points a job-site check to Needs your hands", () => {
+  it("points a job-site check to Finish it yourself", () => {
     expect(labels(app("needs_human", { step: "your_hands", needs: null }))[0]).toBe(
       "Finish it yourself",
     );

@@ -1,0 +1,27 @@
+{
+  "requestSha256": "232982842bc816959ce96a4041ade3909ab87c2ccee5eaf8be94805d5b8b15d6",
+  "handWritten": "Hand-written by an agent, not recorded from the model (ADR-0016 item 8). Replace with: eval interview-brief-summary --record.",
+  "response": {
+    "id": "msg_handwritten_1",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-opus-5-5",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"sentences\":[{\"text\":\"The role is Platform Engineer at Initech, which runs the scheduling platform for 200 clinics.\",\"lines\":[1,2]},{\"text\":\"Your experience with Kubernetes matches what the job asks for.\",\"lines\":[3]},{\"text\":\"Prepare for questions about on-call experience for a regulated system.\",\"lines\":[4]}]}",
+        "citations": null
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    }
+  }
+}

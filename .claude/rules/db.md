@@ -68,8 +68,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   triggers back on), with a `close` that does nothing, and starts a fresh one whenever a test
   changed the schema, roles or grants. A test that closes its database on purpose uses
   `createIsolatedTestDb()`. `createReusableTestDb()` gives the same reset by hand. Starting a
-  PGlite per test passed Vitest's 10 s hook limit on a busy CI runner. Other packages' tests keep a
-  fresh database per call.
+  PGlite per test passed Vitest's 10 s hook limit on a busy CI runner. Since NS-370 the file's
+  database starts while that setup file loads (`startSharedTestDb`), outside every hook, so the
+  first test's `createTestDb()` only empties it: starting PGlite in the first `beforeEach` was what
+  still timed out. Never move that start back into a hook. Other packages' tests keep a fresh
+  database per call.
 - Application status changes go through `transitionApplication` only, so each one writes its event.
   A move to `submitted` must pass `submittedVia` (INB-007, NS-188); new applications are created
   only through `createApplication`, which records `startedBy`. Origin lives in those events:
@@ -190,6 +193,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   and times only; no event (a beat every 30 s would flood the feed). Since NS-360 slice 2
   (migration 0134) also `readiness`: a code from `WORKER_READINESS` (`packages/domain`), allowed
   on the `apply-browser` row only by a CHECK, never a path; null when nothing is wrong.
+  Since NS-367 (migration 0140) the CHECK also allows `start_failed` and `setting_unreadable`.
   Each background loop's last pass (NS-351 slice 3, migration 0139) is `worker_loop_pass`: one row
   per candidate and loop, overwritten every pass, state like `worker_heartbeat` (no trigger),
   written only through `loop-pass-write.ts` (`recordLoopPass`; `readLoopPasses`, its age in whole
@@ -657,7 +661,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   rule's read-only readers: ready jobs whose newest score is `queue`, with no application, an
   open posting and (NS-354) no application before closed at the same company
   (`readJobsAtAppliedCompanies`, same `company_id`, ids only), only the freshest such job per
-  company a pass (`readQueuePass` also counts those held back), and today's `application.created` events started by Northstar at
+  company a pass (`readQueuePass` also counts those held back), only jobs whose sources
+  `preparableKind` (`packages/domain`, NS-380) can build a package from (`cantPrepare` counts the
+  rest, read before the company rule so they never hold a preparable job back), and today's `application.created` events started by Northstar at
   `queued` by `system` (a count, by the Gate's clock; Paul's own picks, NS-293, don't count).
   Paul's "Prepare an application" is `queueJobForUser` (`queue-write.ts`): `createApplication`
   with actor `user` under the rule's `queueKey`, so one job never gets two applications

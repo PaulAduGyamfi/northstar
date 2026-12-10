@@ -16,6 +16,7 @@ import {
   type CandidateId,
   type ContactDetails,
   generateMailTag,
+  greenhouseSourceOf,
   isTaggableAddress,
   type Result,
   resumeFileName,
@@ -108,7 +109,8 @@ export async function preparePackage(
   };
 
   // Only Greenhouse has stored forms (slice 1), so the package goes through its Greenhouse source.
-  const source = inputs.sources.find((s) => s.ats === "greenhouse" && Boolean(s.postingId));
+  // The same rule the queue asks (NS-380, `preparableKind`), so they never disagree.
+  const source = greenhouseSourceOf(inputs.sources);
   const form = inputs.form?.ats === "greenhouse" ? inputs.form : null;
   const contact = inputs.contact;
   const pdf = inputs.resume?.pdfSha256 ?? null;
@@ -278,7 +280,8 @@ export async function draftableForApplication(
 ): Promise<DraftableQuestion[]> {
   const inputs = await readPackageInputs(db, input.candidateId, input.applicationId);
   if (inputs?.application.status !== "queued") return [];
-  const source = inputs.sources.find((s) => s.ats === "greenhouse" && Boolean(s.postingId));
+  // The same rule the queue asks (NS-380, `preparableKind`), so they never disagree.
+  const source = greenhouseSourceOf(inputs.sources);
   const form = inputs.form?.ats === "greenhouse" ? inputs.form : null;
   const contact = inputs.contact;
   const pdf = inputs.resume?.pdfSha256 ?? null;

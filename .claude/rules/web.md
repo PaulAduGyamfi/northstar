@@ -147,7 +147,7 @@ are CSS variables in `apps/web/app/globals.css`.
   from `GET /applications/diagnostic`: the steps in words (`stepLines`; an unknown code is left
   out) and the last page's picture from a `blob:` URL of type `image/png` made and revoked in that
   component, only when `pngBytes` finds a PNG; never a `data:` URL, storage or the page URL. The
-  "Needs your hands" card links to it (`browserSawHref`).
+  "Finish it yourself" card links to it (`browserSawHref`).
 - Settings → "Send applications for me" (NS-326, `/settings/send-for-me`, `src/send-for-me.ts`)
   changes Paul's auto-approve rule only through the API's `/settings/send-for-me` session routes,
   which check it with the Gate's own parser. The page says what always holds (a known job site, a
@@ -197,7 +197,7 @@ are CSS variables in `apps/web/app/globals.css`.
 - A handoff for required fields (NS-361) lists the form's questions as plain text from the API's
   `missing` (the employer's words, already cleaned by `postingText`) and links to "Answers for
   application forms"; never a field name or a value.
-- A link to a page outside Northstar (an apply URL in "Needs your hands", NS-121) goes through
+- A link to a page outside Northstar (an apply URL in "Finish it yourself", NS-121) goes through
   `safeHref` (https only) and opens in a new tab with `rel="noopener noreferrer"`.
 - Approvals are decided only through the API's session endpoints (`/approvals/*`, NS-139). An
   undo countdown reads the API's `effectiveAt` (the database clock); the browser only counts down.
@@ -312,18 +312,21 @@ are CSS variables in `apps/web/app/globals.css`.
   isn't built has no row (NS-296). Today opens with whether Northstar is running and, until
   everything is set up, "Get started" (`todaySetup`, `src/setup.ts`, from `GET /setup`: yes-or-no
   facts only). Notifications are one button whose words follow this browser's state
-  (`pushControl`, `pushedHere` in `src/push.ts`). Since NS-366 Activity follows Paul's order: "New
-  jobs found for you" (`newestMatches`: scored, not weak, newest first, at most 5) with "See all your
-  jobs", then Sent · In queue · Needs you (`SEGMENTS`, `segmentCounts`, `rowPill` in
-  `src/activity-feed.ts`; a count it couldn't read is left out, never 0), then Up next with the
-  page's one `.primary`, setup, Needs your hands (`handsIntro`: answers, a check, or both), how
+  (`pushControl`, `pushedHere` in `src/push.ts`). Since NS-366 Activity follows Paul's order (Up
+  next first since NS-328 slice 4l, so the next step is never below the fold): Up next with the
+  page's one `.primary` (To approve's count named as its items, "Review 5 items in To approve"),
+  "New jobs found for you" (`newestMatches`: scored, not weak, newest first, at most 5) with "See
+  all your jobs", then "Your applications": Sent · In queue · Needs you (`SEGMENTS`,
+  `segmentCounts`, `rowPill` in `src/activity-feed.ts`; a count it couldn't read is left out,
+  never 0), setup, "Finish it yourself" ("Needs your hands" before slice 4l; `handsIntro`: answers,
+  a check, or both), how
   Northstar is running, What happened, "This week" (`ThisWeek`, worked out in the browser only) and
   Notifications. An unreadable handoff list gets its own card.
 - The peek drawer (NS-366, `app/peek-drawer.tsx`, `src/peek.ts`) is a native modal `<dialog>`
   (Escape and a Close button close it; an action closes it too). It reads only
   `GET /applications/timeline` and, when the application waits on questions,
   `GET /applications/questions`, and offers only what the app already has (`peekActions`): its own
-  pages, To approve, Needs your hands, the job posting through `safeHref` (new tab,
+  pages, To approve, Finish it yourself, the job posting through `safeHref` (new tab,
   `noopener noreferrer`) and the typed-answer form, which files for Paul's OK in To approve. It never
   approves or sends. A row opens it on a plain click only (`opensPeek`); a modified click follows the
   link. Applications' Live view (`src/applications.ts`) counts only what Northstar is moving now
@@ -423,7 +426,10 @@ are CSS variables in `apps/web/app/globals.css`.
   Since slice 3c an open brief has "Read the company's website" (`REFRESH_LABEL`), which posts to
   `POST /interviews/brief/refresh` with a 130-second limit (`SITE_REFRESH_TIMEOUT_MS`), replaces
   the brief with the answer (`RefreshedBody`), and says in the intro whether the site was read or
-  why not (`briefIntro(brief, site)`, `siteWords`).
+  why not (`briefIntro(brief, site)`, `siteWords`). A press with no saved address links to
+  Settings → "Company web addresses" (`refreshLink`, NS-369). That page (`/settings/domains`) has
+  one card per company, with its saved addresses, Remove, and a box to add one. Each answer is
+  worded by `domainWords` (`src/company-domains.ts`).
 - A prep plan in the Queue (NS-241 slice 6, rendered on each `prep_plan` item through
   `hasPlanPreview`) shows only when Paul asks ("Show the plan",
   `app/approvals/prep-plan-preview.tsx`, the API's `GET /approvals/prep-plan`), as plain text

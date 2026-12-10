@@ -21,8 +21,10 @@ it trusting the id. Since slice 3 each pool beats every 30 s (`src/heartbeat.ts`
 `worker_heartbeat`, which Health reads; a new queue beats too (add it to the table's CHECK and
 `WORKER_QUEUES`). Since NS-360 slice 2 the browser pool's beat also carries its readiness
 (`browserReadiness`: `no_browser` from the pool's `no_chromium` state, `headless_shell` from
-`isHeadlessShell` on `WORKER_CHROMIUM_PATH`'s text), so Status says what to set up without
-reading a file; never put the path in the beat. Since slice 4 the submit activity heartbeats Temporal every 20 s and on each
+`isHeadlessShell` on `WORKER_CHROMIUM_PATH`'s text; since NS-367 `start_failed` and
+`setting_unreadable` from the pool's own states), so Status says what to set up without
+reading a file; never put the path in the beat. A pool that isn't running while sending may be on
+never reports `off`. Since slice 4 the submit activity heartbeats Temporal every 20 s and on each
 browser step (2-minute `heartbeatTimeout`; the gateway's claim, not the timeout, stops a second
 submission); a heartbeat carries the step name only, never a
 value. Since NS-213 slice 2 the package decision relay (`src/workflows/relay.ts`,
@@ -92,6 +94,10 @@ is off, nothing is connected, the grant is broken or the `google` breaker is ope
 stops a pass under way (`pausableReads`: each Gmail and Calendar read asks the switch first). A
 grant the worker can't open is one `grant_unreadable` letter a run, never a silent skip. It runs
 `runInboxWith` and `runInterviewsWith`, the commands' own code: never fork their steps here.
+Since NS-375 the inbox pass keeps the run's report (`inboxStops`): a step stopped partway by a fault
+is one letter a step a day and reads as trouble on Status; never drop the report, and never letter
+a step held back on purpose (`HeldBack`, `RecruiterExtractOff`) or an outage the breakers already
+show (`GmailError`, `LlmTransportError`).
 Since NS-357 an upstream answer that won't change on a retry (`permanentReason`,
 `src/permanent.ts`: a Google refusal, a non-retryable Claude error) is thrown as a non-retryable
 `PermanentFailure` (`PERMANENT`, `src/workflows/types.ts`, listed in the workflow's

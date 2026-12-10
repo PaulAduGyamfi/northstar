@@ -188,7 +188,7 @@ describe("recordPushResult (NS-193 slice 3)", () => {
     expect(events.filter((e) => e.type.startsWith("push."))).toEqual([
       {
         type: "push.sent",
-        reason: "Sent you a notification: an application needs your hands",
+        reason: "Sent you a notification: an application needs you to finish it",
         payload: { notificationId, sent: 1, gone: 1, rejected: 0 },
       },
     ]);

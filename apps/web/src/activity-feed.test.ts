@@ -112,7 +112,7 @@ describe("the Sent, In queue and Needs you switch", () => {
   });
 });
 
-describe("the line over Needs your hands", () => {
+describe("the line over Finish it yourself", () => {
   const answers = { missing: { labels: ["Portfolio link"], more: null } };
   it("asks for answers when every card is a form missing answers", () => {
     expect(handsIntro([answers])).toMatch(/^Northstar needs a few answers from you/);

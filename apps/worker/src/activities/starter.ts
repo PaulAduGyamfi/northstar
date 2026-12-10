@@ -132,7 +132,15 @@ export function createStarterActivities(ports: StarterPorts) {
         // Starting what is already queued goes on even if queueing failed this pass.
       } catch (error) {
         failures.push(errorName(error));
-        queue = { queued: 0, replayed: 0, capped: 0, missing: 0, taken: 0, sameCompany: 0 };
+        queue = {
+          queued: 0,
+          replayed: 0,
+          capped: 0,
+          missing: 0,
+          taken: 0,
+          sameCompany: 0,
+          cantPrepare: 0,
+        };
       }
       let work: PipelineWork;
       try {

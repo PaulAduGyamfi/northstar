@@ -11,7 +11,12 @@ import {
 } from "@northstar/db";
 import { createTestDb, seedApplication } from "@northstar/db/testing";
 import { CandidateId, WORKER_LOOPS } from "@northstar/domain";
-import type { AddressChecks, FormDriver, GenericFormDriver } from "@northstar/gateways";
+import {
+  type AddressChecks,
+  type FormDriver,
+  type GenericFormDriver,
+  GoogleReadToken,
+} from "@northstar/gateways";
 import type { draftableForApplication } from "@northstar/pipeline";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnswerDraftStepPorts } from "./activities/answers.js";
@@ -22,6 +27,7 @@ import {
   browserPorts,
   embedForPass,
   genericAddressChecks,
+  googleReadsPorts,
   leftRunningLetter,
   pausableReads,
   pipelinePorts,
@@ -745,5 +751,40 @@ describe("accountStepsPorts (NS-322 slice 3d-2b)", () => {
       driver,
     });
     expect(outcome).toEqual({ kind: "needs_human", reason: "page_changed" });
+  });
+});
+
+// NS-375: the Gmail pass keeps the inbox run's report instead of dropping it, so a step that
+// stopped partway reaches the activity, which letters it. The run is a stand-in: no Gmail.
+describe("googleReadsPorts' inbox run (NS-375)", () => {
+  let testDb: Db;
+  let close: () => Promise<void>;
+  let candidate: CandidateId;
+  beforeEach(async () => {
+    ({ db: testDb, close } = await createTestDb());
+    candidate = CandidateId.parse((await seedApplication(testDb, "queued")).candidateId);
+  });
+  afterEach(() => close());
+
+  it("answers the steps the run's report says stopped, in the run's order", async () => {
+    const report = {
+      pollStoppedBy: "FutureCursorError",
+      classifyStoppedBy: null,
+      statusStoppedBy: null,
+      gradeStoppedBy: "RecruiterExtractOff",
+      replyStoppedBy: null,
+      nudgeStoppedBy: null,
+    };
+    const ports = googleReadsPorts(
+      testDb,
+      { googleReads: null, draftingLlm: null, featureEnv: {} },
+      () => {},
+      (async () => report) as never,
+    );
+    const stops = await ports.run("inbox", candidate, new GoogleReadToken("test-access-token"));
+    expect(stops).toEqual([
+      { step: "poll", by: "FutureCursorError" },
+      { step: "grade", by: "RecruiterExtractOff" },
+    ]);
   });
 });

@@ -657,7 +657,7 @@ describe("the daily digest (NS-353)", () => {
   });
 
   it("decides exactly the card's ids, in words for one or several", () => {
-    const one = digestActions([item("a")], new Set());
+    const one = digestActions([item("a")], new Set(["a"]));
     const two = digestActions(
       [
         { ...item("a"), kind: "prep_plan" as const },
@@ -669,24 +669,24 @@ describe("the daily digest (NS-353)", () => {
       [one.ids, one.approve, one.decline, one.confirmDecline],
       [two.ids, two.approve, two.decline, two.confirmDecline],
     ]).toEqual([
-      [["a"], "Approve it", "Turn it down…", "Turn it down"],
-      [["a", "b"], "Approve all 2", "Turn down all 2…", "Turn down all 2"],
+      [["a"], "Approve it", "Turn it down", "Turn it down"],
+      [["a", "b"], "Approve all 2", "Turn down all 2", "Turn down all 2"],
     ]);
   });
 
-  it("keeps Approve waiting until every drafted answer on the card was shown", () => {
+  it("keeps Approve waiting until every drafted answer was shown, and says so on it", () => {
     const items = [item("a"), item("b"), { ...item("c"), kind: "prep_plan" as const }];
     const none = digestActions(items, new Set());
     const half = digestActions(items, new Set(["a"]));
     const all = digestActions(items, new Set(["a", "b"]));
     expect([
-      [none.approveReady, none.readFirst],
-      [half.approveReady, half.readFirst],
-      [all.approveReady, all.readFirst],
+      [none.approveReady, none.approve],
+      [half.approveReady, half.approve],
+      [all.approveReady, all.approve],
     ]).toEqual([
-      [false, "Read each answer first: choose “Show the answer” on all 2."],
-      [false, "Read the answer first: choose “Show the answer” on it."],
-      [true, null],
+      [false, "Show all 2 answers first"],
+      [false, "Show the answer first"],
+      [true, "Approve all 3"],
     ]);
   });
 

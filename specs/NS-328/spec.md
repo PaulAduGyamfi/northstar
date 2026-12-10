@@ -118,6 +118,22 @@ and everyday English throughout.
    row's second line wraps to two lines instead of being cut off (Account's descriptions).
    Left for Paul (wording or order he approved): items 2, 3, 8, 9 and 11, and the feed line "The
    application package needs you: N items", stored by `packages/db` when written.
+4l. **The leftovers, as Paul approved them (2026-12-09, relayed by the orchestrator: "Recommended"),
+   agent 7, branch `ns-328-leftovers`.** No migration.
+   - Item 2: Activity's main button names To approve's items ("Review 5 items in To approve"), and
+     the switch sits under a visible "Your applications", so "Needs you 2" reads as applications.
+   - Item 3: Up next is first on Activity.
+   - Item 8: Account has one "Sending applications" row with both limits, each saying what it
+     counts, ending "Open it to turn it off." on the page whose Turn off stops it; the preset
+     "Assisted apply" is "I approve each one", and preset names are quoted inside sentences.
+   - Item 9: the quick-items card's Approve says why it waits ("Show the answer first"), its turn
+     down reads "Turn down all 3" with no "…", an answer's row keeps only "Show the answer", and
+     every reason box says "Nothing is deleted. Northstar just won't go ahead with it."
+   - Item 11: "Needs your hands" is "Finish it yourself" everywhere it shows: the Activity card,
+     the status word, the step, the push title (`pushWords` and `sw.js`) and the activity lines.
+   - The feed line: new `package.needs_human` events say "Northstar needs 3 things from you to
+     finish this application". "Things", not "answers": a stop also counts files, contact details
+     and other needs. Old events keep their stored words.
 
 ## Rules
 - ADR-0038 (Proposed; relayed as Paul's decision of 2026-12-02, to be confirmed by him): the main
