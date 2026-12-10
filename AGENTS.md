@@ -2261,7 +2261,8 @@ Exists now:
     general filler's does. One left running is a `left_running_open` letter: it has no proxy, so
     it isn't cut off.
   - **The sweep's warning.** A handoff says "may have gone out" only when its submission has a
-    press row (`listOpenHandoffs`' `pressed`).
+    press row (`listOpenHandoffs`' `pressed`), and so does "What the browser saw"
+    (`readDiagnostic`'s `pressed`, `GET /applications/diagnostic`, `leadLine`).
   - **Refused Google client.** Google refusing the reads client is `client_refused`: one letter a
     day, and the grant is not marked broken.
   - **Discovery.** A pass with no job titles reads off on Status, and one whose index didn't

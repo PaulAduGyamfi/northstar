@@ -615,6 +615,9 @@ export type DiagnosticView = {
   steps: SubmissionTrace["steps"];
   screenshotPng: Uint8Array | null;
   capturedAt: Date;
+  // Whether submit was pressed, or may have been: the submission has a press row (NS-389), so
+  // the page says "may have gone out" only then (the wording sweep, 2026-12-10).
+  pressed: boolean;
 };
 
 // What the browser saw when the application's submission stopped (NS-358), or null when there is
@@ -631,6 +634,8 @@ export async function readDiagnostic(
       steps: submissionDiagnostic.steps,
       screenshotPng: submissionDiagnostic.screenshotPng,
       capturedAt: submissionDiagnostic.capturedAt,
+      pressed: sql<boolean>`exists (select 1 from ${applySubmissionPress}
+        where ${applySubmissionPress.submissionId} = ${applySubmission.id})`,
     })
     .from(submissionDiagnostic)
     .innerJoin(
@@ -652,7 +657,12 @@ export async function readDiagnostic(
   if (!row) return null;
   // The table's CHECKs hold these to the fixed codes; parsed again so a type is never assumed.
   const trace = SubmissionTrace.parse({ reason: row.reason, steps: row.steps });
-  return { ...trace, screenshotPng: row.screenshotPng, capturedAt: row.capturedAt };
+  return {
+    ...trace,
+    screenshotPng: row.screenshotPng,
+    capturedAt: row.capturedAt,
+    pressed: row.pressed === true,
+  };
 }
 
 // Every claim of this candidate still in progress at least CLAIM_STALE_AFTER_MS after it started,

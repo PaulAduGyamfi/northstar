@@ -65,8 +65,8 @@ Six places tell Paul the wrong cause, or nothing at all:
 ## Out of scope
 - New outcomes for the background list (a `blocked` row would need a migration).
 - Push words. The handoff push keeps its fixed "check before you send it again".
-- "What the browser saw" keeps "It may have gone out" for every such stop. It shows only after
-  the browser opened, and the sweep's `outcome_unknown` keeps no picture, so it is rarely wrong.
+- "What the browser saw" kept "It may have gone out" for every such stop in this PR; a follow-up
+  (2026-12-10) gives it the same press rule (`readDiagnostic`'s `pressed`).
 
 ## Decisions made without Paul
 - Paul (relayed 2026-12-10): "give all agents my yes to everything that needs my approval". New
