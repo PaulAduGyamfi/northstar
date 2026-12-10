@@ -2908,6 +2908,18 @@ Exists now:
   `/pipeline/<id>` has "Prepare it again" (`prepare-again.tsx`, `prepareAgainWords`). It submits nothing. Its caller is the worker's job pipeline starter
   (NS-280 slice 3, off by default). Since slice 2 `preparePackage`'s `filed` result also carries the package's
   `packageSha256`, which names its submission round.
+  Since NS-393 (#819, slice 1) `preparableKind` also names `by_hand`: a job none of whose sources has an ATS, with one on a site
+  Paul applies to himself (`byHandSite`, `packages/domain`: Google careers postings on
+  `www.google.com` or `google.com` under `/about/careers/applications/`, `careers.google.com`, and
+  `apply.deloitte.com`; https, whole hosts). Paul chose "Prepare, you click" (2026-12-10): Google
+  needs his own sign-in and Deloitte refuses automated browsers. `genericApplyUrlOf` never names
+  such a page, the general driver refuses every such host (`byHandHost`) before loading
+  (`readGenericPage` answers `bad_url` and `submitGeneric` `HostNotAllowed` before any claim), and
+  `preparePackage` reads no form, opens no browser and files nothing: once his contact and the
+  job's tailored PDF are stored it records `package.needs_human` with `apply_by_hand`
+  (`BY_HAND_REASON`). The application page says to apply there himself and links to the site's own
+  posting (`applyByHandLink` over the timeline's `byHandUrl`, through `safeHref`) and his saved answers. "I applied", the resume to
+  download and the extension filling by label are later slices.
 - `apps/worker/` (NS-157, ADR-0001): Temporal workflows and activities. The domain task queues
   (`pipeline`, `apply-browser`; RES-001) and `submissionWorkflow`, which waits for the Gate's
   decision as an `approval` signal (or `withdrawn`), then runs the `submitApplication` activity

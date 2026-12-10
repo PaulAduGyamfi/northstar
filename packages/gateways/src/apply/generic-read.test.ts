@@ -66,6 +66,15 @@ describe("readGenericPage", () => {
     expect([read, world.driverCalls.open]).toEqual([{ kind: "held", retryAt }, 0]);
   });
 
+  it("opens nothing on a site Paul applies to himself (NS-393)", async () => {
+    const world = fakeWorld({ genericOpen: form });
+    const read = await readGenericPage(world.ports, {
+      candidateId,
+      applyUrl: "https://www.google.com/about/careers/applications/jobs/results/1-x/",
+    });
+    expect([read, world.checks, world.driverCalls.open]).toEqual([{ kind: "bad_url" }, [], 0]);
+  });
+
   it("opens nothing for a URL the general filler may never open", async () => {
     const world = fakeWorld({ genericOpen: form });
     const read = await readGenericPage(world.ports, {

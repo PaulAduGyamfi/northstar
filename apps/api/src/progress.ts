@@ -52,6 +52,8 @@ export const NEEDS_CODES = [
   "browser_off",
   "page_challenge",
   "not_a_form",
+  // NS-393: a site Paul applies to himself (Google careers, Deloitte); its resume is ready.
+  "apply_by_hand",
 ] as const;
 const KNOWN = new Set<string>(NEEDS_CODES);
 

@@ -372,6 +372,22 @@ describe("only jobs Northstar can prepare (NS-380)", () => {
     });
   });
 
+  it("keeps a job Paul applies to himself, even where the caller may not open it (NS-393)", async () => {
+    const google = await newJob({
+      source: {
+        ats: null,
+        url: "https://www.google.com/about/careers/applications/jobs/results/1-engineer/",
+        postingId: null,
+      },
+    });
+    await score(google, "queue");
+    expect(await readQueuePass(db, candidateId, { mayOpen: () => false })).toEqual({
+      jobIds: [google],
+      sameCompany: 0,
+      cantPrepare: 0,
+    });
+  });
+
   it("never counts a job outside the queue band", async () => {
     const lever = await newJob({ source: { ats: "lever", postingId: "x" } });
     await score(lever, "suggest");

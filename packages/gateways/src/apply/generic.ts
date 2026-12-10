@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   ApplicationId,
   type ApplicationStatus,
+  byHandHost,
   type CallOutcome,
   type DiagnosticOutcome,
   err,
@@ -63,6 +64,9 @@ export async function submitGeneric(
   if (host === null || target === null || pkg.firstPage.page.actionHost !== host) {
     return err({ kind: "HostNotAllowed" });
   }
+  // A site Paul applies to himself (NS-393): never driven, so refused before anything is claimed,
+  // even for a package filed before the rule existed.
+  if (byHandHost(host)) return err({ kind: "HostNotAllowed" });
 
   // 1. The Gate, now: the id must approve exactly this package, past its undo window.
   const contentSha256 = genericPackageSha256(pkg);

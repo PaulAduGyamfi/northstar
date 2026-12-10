@@ -2,6 +2,7 @@ import {
   APPLICATION_STATUSES,
   type ApplicationHistory,
   type ApplicationStatus,
+  byHandUrlOf,
   type CandidateId,
   feedLine,
 } from "@northstar/domain";
@@ -10,7 +11,7 @@ import type { Db } from "./db.js";
 import { fitScore } from "./fit-schema.js";
 import type { FitBand } from "./fit-write.js";
 import { inSpan } from "./resilience-event.js";
-import { application, company, domainEvent, job } from "./schema.js";
+import { application, company, domainEvent, job, jobSource } from "./schema.js";
 
 // The pipeline board and application timeline (NS-168, DSH-001, DSH-006). Read-only. Timeline
 // text comes only from feedLine (db.md), never raw payloads.
@@ -125,10 +126,13 @@ export async function readApplicationTimeline(
   application: ApplicationRow;
   items: TimelineItem[];
   postingUrl: string;
+  // NS-393: the posting on a site Paul applies to himself (`byHandUrlOf` over the job's sources,
+  // oldest first as the package step reads them), else null. The job's own URL may be a feed's.
+  byHandUrl: string | null;
 } | null> {
   return inSpan("db.pipeline.timeline", {}, async (span) => {
     const [row] = await db
-      .select({ ...columns, postingUrl: job.url })
+      .select({ ...columns, postingUrl: job.url, jobId: job.id })
       .from(application)
       .innerJoin(job, eq(job.id, application.jobId))
       .leftJoin(company, eq(company.id, job.companyId))
@@ -158,10 +162,17 @@ export async function readApplicationTimeline(
       .orderBy(desc(domainEvent.position))
       .limit(MAX_TIMELINE);
     span.setAttribute("northstar.pipeline.events", events.length);
-    const { postingUrl, ...applicationRow } = row;
+    const jobId = row.jobId;
+    const sources = await db
+      .select({ ats: jobSource.ats, url: jobSource.url, postingId: jobSource.atsPostingId })
+      .from(jobSource)
+      .where(and(eq(jobSource.candidateId, candidateId), eq(jobSource.jobId, jobId)))
+      .orderBy(jobSource.fetchedAt, jobSource.id);
+    const { postingUrl, jobId: _jobId, ...applicationRow } = row;
     return {
       application: toRow(applicationRow),
       postingUrl,
+      byHandUrl: byHandUrlOf(sources),
       // Shown oldest first.
       items: events.reverse().map((e) => ({
         occurredAt: e.occurredAt,
