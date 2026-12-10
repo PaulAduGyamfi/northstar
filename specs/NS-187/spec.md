@@ -112,4 +112,3 @@ auto-approve rule is saved.
 
 Done when: a rerun of the same page makes no call and stores nothing, and the cap makes no call.
 The Status page offers the switch, the feed line says so, and `checks` is green.
-
