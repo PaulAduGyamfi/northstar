@@ -88,4 +88,3 @@ leaves the list for good. Nothing is merged, edited or deleted.
 
 Done when a dismissed pair no longer shows in `jobs dupes` or on Jobs, a second dismissal stores
 nothing, another candidate's suggestion is refused in code and by the table, and `checks` is green.
-
