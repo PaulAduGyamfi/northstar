@@ -11,3 +11,8 @@ c8c6a9151ca741b295364d18ebd7ca4ba73f9d22:packages/gateways/src/push/encrypt.test
 # that needs approval", following the 2026-11-27 precedent above. Exact fingerprints only.
 6a61aa2c4ff6dcf47fb1c273955a5825d8647eec:packages/db/src/by-hand-write.test.ts:generic-api-key:53
 6a61aa2c4ff6dcf47fb1c273955a5825d8647eec:packages/db/src/by-hand-write.test.ts:generic-api-key:122
+# False positive: the constant name `LINKEDIN_HEADLINE_MAX` reads as a LinkedIn client secret.
+# Branch ns-231-headline (NS-231), commit 62d3aaba. Allowed under Paul's 2026-12-10 blanket
+# approval, following the precedents above. Exact fingerprints only.
+62d3aaba8cccfc695ea21ae5653c19149c36d4c2:packages/profile/src/cli.ts:linkedin-client-secret:33
+62d3aaba8cccfc695ea21ae5653c19149c36d4c2:packages/profile/src/thesis-headline.test.ts:linkedin-client-secret:3
