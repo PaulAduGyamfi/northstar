@@ -864,6 +864,32 @@ Exists now:
     with no letter stored, or only a paste-in box, the form still stops for Paul (`cover_letter`).
     Adding a letter clears that stop on the starter's next run. The general filler's
     forms don't take it yet. The Settings page says it goes only where a form asks for one.
+  - Since slice 3 Northstar can draft one when Paul has none of his own, off unless
+    `WORKER_COVER_LETTERS=on` (a starting setting only, like `WORKER_PREP_PLAN`) and a Claude key
+    is set.
+    - **When.** The job pipeline's draft step (`draftAnswers`) runs it after a package stopped,
+      for a queued application that wants one (`letterWanted`, `packages/pipeline`,
+      `cover-letter.ts`): a required `cover_letter` upload, no letter of Paul's or drafted one,
+      and the rest of the package's inputs there.
+    - **Drafting.** `draftLetterForApplication` drafts through `draftCoverLetter` with the answer
+      drafts' evidence (`draftEvidence`, `apps/worker/src/wiring.ts`). It frames the body with the
+      job's stored title and company and Paul's name, and renders it with `renderCoverLetterPdf`
+      (`packages/profile`, titled "<First> <Last> cover letter").
+    - **Storage.** One append-only `cover_letter` row per application (migration 0146, `packages/db`,
+      `cover-letter-draft-write.ts`: `saveDraftedCoverLetter` stores the PDF in `stored_file`, the
+      checked draft and text, and `cover_letter.drafted` with ids only).
+    - **Limits.** At most `MAX_COVER_LETTER_CALLS_PER_DAY` (3) calls a UTC day
+      (`apps/worker/src/activities/cover-letter.ts`). A draft that needs Paul, or Claude refusing
+      the request, is a `pipeline.cover_letter` dead letter (`letter_<reason>`), passed over until
+      Paul retries it.
+    - **Using it.** `readPackageInputs.coverLetterSha256` is Paul's own letter, else the
+      application's drafted one. After a letter is stored, the run prepares the package once more
+      (behind `patched("ns-390-letter-reprepare")`).
+    - **Approving.** A letter counts `new`, so no rule approves it. `packagesWithCoverLetter` says
+      `drafted`, and `GET /approvals` passes it as `coverLetterDrafted`. The card says Northstar
+      wrote it (`DRAFTED_LETTER`). It is approved only alone, once "Show the cover letter" served
+      it: the API's `read_letter_first`, marks shared through `createReadMarks`
+      (`apps/api/src/read-marks.ts`), and the page's `mayApprove`.
 - Reply drafts (NS-166, RPL-001) in `packages/profile/src/reply/`:
   - `replyNeed` (`packages/domain`) decides from the mail's kind whether it gets a reply:
     recruiter, assessment and follow-up mail does; interview and scheduling mail gets one with no
@@ -1996,7 +2022,8 @@ Exists now:
   `apply.signal_relay`, since NS-241 slice 4 `calendar.prep_write`, since NS-193 slice 3
   `push.notify`, since NS-281 `mail.draft_write`, `mail.nudge` and `pipeline.answer_draft`, and
   since NS-280 `pipeline.job` and `pipeline.start`, since NS-294 `jobs.poll`, since NS-355
-  `calendar.prep_plan`, and since NS-346 `apply.browser_close`); a new producer adds its own.
+  `calendar.prep_plan`, since NS-346 `apply.browser_close`, and since NS-390 `pipeline.cover_letter`); a
+  new producer adds its own.
 - Health and feed (NS-125, RES-013, OBS-002): `systemHealth` (`packages/domain`, `health.ts`)
   turns breakers, kill switches and board watches into `healthy / degraded / down` per subsystem
   with a plain reason, and `feedLine` (`feed.ts`) turns an event into one plain sentence from

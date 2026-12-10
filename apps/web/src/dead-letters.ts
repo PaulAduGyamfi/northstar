@@ -258,6 +258,18 @@ const KINDS: Record<string, KindWords> = {
         "Later runs leave this question for you. The application waits in My applications; apply on the job's own page yourself, answering it there.",
     },
   },
+  // NS-390 slice 3: an application whose cover letter Northstar couldn't draft. Later runs pass
+  // over it until Paul retries it.
+  "pipeline.cover_letter": {
+    what: "Writing a cover letter for an application",
+    next: {
+      retry:
+        "The next time Northstar prepares this application, the next day, it writes the letter again.",
+      skip: "Later runs leave the cover letter to you. Add your own in Settings, Your cover letter.",
+      hand_off:
+        "Later runs leave the cover letter to you. Add your own in Settings, Your cover letter, or apply on the job's own page yourself.",
+    },
+  },
   // NS-238 item 1: a recorded email `funnel inbox` couldn't read or sort.
   "mail.classify": {
     what: "Sorting a job email",
@@ -344,6 +356,16 @@ const REASONS: Record<string, string> = {
   answer_refused: "Northstar's approval check refused the answer",
   file_failed: "the drafted answer couldn't be stored",
   answer_draft_failed: "drafting answers failed or ran out of time",
+  // NS-390 slice 3: why a cover letter couldn't be written.
+  letter_no_requirements: "the job's posting lists nothing it asks for",
+  letter_no_evidence: "none of your stories or resume lines fit what the job asks for",
+  letter_refused: "Claude declined to write it",
+  letter_truncated: "Claude's letter was cut off",
+  letter_invalid_output: "Claude's letter couldn't be used",
+  letter_provenance: "the letter said something your stories and resume don't",
+  letter_voice: "the letter used a phrase you keep deleting",
+  letter_save_failed: "the letter was written but couldn't be saved",
+  letter_model_refused: "the AI said no to writing this letter, so trying again won't help",
   // A submission that kept waiting behind a pause switch or the AI spending limit (apps/worker
   // decide.ts HeldBack), before the gave_up_ family below.
   gave_up_held_back: "it stayed paused too long (a pause below, or the AI spending limit)",

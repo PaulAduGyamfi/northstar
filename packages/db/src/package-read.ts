@@ -3,6 +3,7 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { BankAnswerView } from "./answer-write.js";
 import { readNewestBankAnswers } from "./by-hand-fill-write.js";
 import { readContact } from "./contact-write.js";
+import { readDraftedCoverLetterSha } from "./cover-letter-draft-write.js";
 import { readCoverLetter } from "./cover-letter-write.js";
 import type { Db } from "./db.js";
 import { readStoredFile } from "./file-write.js";
@@ -26,8 +27,9 @@ export type PackageInputs = {
   contact: ContactDetails | null;
   // The newest tailored version; its PDF is null on versions made before NS-227 slice 2.
   resume: { version: number; pdfSha256: string | null } | null;
-  // Paul's own current cover letter (NS-390 slice 2a): its stored PDF's SHA-256, or null when he
-  // has none. The only letter a package may send (slice 2b).
+  // The cover letter a package may send (NS-390): Paul's own current letter's stored PDF SHA-256
+  // (slice 2a), else the letter Northstar drafted for this application (slice 3), or null when
+  // there is neither. His own always wins.
   coverLetterSha256: string | null;
   settings: ProfileSettingView[];
   // The newest approved answer per canonical question.
@@ -96,7 +98,9 @@ export async function readPackageInputs(
     sources,
     contact: await readContact(db, candidateId),
     resume: resume ?? null,
-    coverLetterSha256: await currentLetterSha(db, candidateId),
+    coverLetterSha256:
+      (await currentLetterSha(db, candidateId)) ??
+      (await readDraftedCoverLetterSha(db, candidateId, app.id)),
     settings: await readProfileSettings(db, candidateId),
     bank,
     form: form ?? null,

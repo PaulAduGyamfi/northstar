@@ -22,7 +22,7 @@ const HEADER_SET = new Set<string>(HEADERS);
 
 // Text Helvetica can encode: any other character becomes "?", which the re-parse check then
 // counts as a missed word, so it shows instead of throwing or vanishing.
-function encodable(font: PDFFont, text: string): string {
+export function encodable(font: PDFFont, text: string): string {
   let out = "";
   for (const ch of text) {
     try {
@@ -52,7 +52,7 @@ function pieces(word: string, font: PDFFont, size: number, width: number): strin
 }
 
 // Words greedily packed into lines no wider than `width` points.
-function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
+export function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
   const lines: string[] = [];
   let current = "";
   for (const word of text.split(" ").flatMap((w) => pieces(w, font, size, width))) {

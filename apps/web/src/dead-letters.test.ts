@@ -239,6 +239,22 @@ describe("nextStep", () => {
     ]);
   });
 
+  it("names an application whose cover letter couldn't be written, with each reason (NS-390)", () => {
+    const letter = { ...ITEM, kind: "pipeline.cover_letter", attempts: 1 };
+    const why = (reasonCode: string) => letterLine({ ...letter, reasonCode }).why;
+    expect([
+      letterLine(letter).what,
+      why("letter_provenance"),
+      why("letter_model_refused"),
+      nextStep("pipeline.cover_letter", "retry"),
+    ]).toEqual([
+      "Writing a cover letter for an application",
+      "It stopped after 1 try: the letter said something your stories and resume don't.",
+      "It stopped after 1 try: the AI said no to writing this letter, so trying again won't help.",
+      "The next time Northstar prepares this application, the next day, it writes the letter again.",
+    ]);
+  });
+
   it("says a retried reply is tried on the next inbox run and a skipped one gets none", () => {
     expect(DEAD_LETTER_ACTIONS.map((a) => nextStep("mail.reply", a)).slice(0, 2)).toEqual([
       "The next inbox check tries to prepare this reply again.",

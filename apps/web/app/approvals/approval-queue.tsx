@@ -48,7 +48,7 @@ import {
   whoFor,
 } from "../../src/approvals";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
-import { LETTER_CHANGED, SENDS_LETTER } from "../../src/cover-letter-preview";
+import { DRAFTED_LETTER, LETTER_CHANGED, SENDS_LETTER } from "../../src/cover-letter-preview";
 import { GenericPackageBody, genericLines, siteLines } from "../../src/generic-package";
 import { Icon } from "../../src/icons";
 import { REACH_FAILED } from "../../src/plain-words";
@@ -112,6 +112,8 @@ export function ApprovalQueue({
   // Packages whose answers Paul has shown on the card (NS-365): one with a rule-banked answer is
   // approved only after that.
   const [answersShown, setAnswersShown] = useState<ReadonlySet<string>>(() => new Set());
+  // Packages whose drafted cover letter Paul has shown on the card (NS-390 slice 3).
+  const [lettersShown, setLettersShown] = useState<ReadonlySet<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -351,7 +353,7 @@ export function ApprovalQueue({
     );
     if (action === null) return;
     event.preventDefault();
-    if (action === "approve" && current && mayApprove(current, answersShown))
+    if (action === "approve" && current && mayApprove(current, answersShown, lettersShown))
       void decide([current.requestId], "approve");
     else if (action === "decline") decline();
     else if (action === "undo" && open[0]) void undo(open[0]);
@@ -486,7 +488,9 @@ export function ApprovalQueue({
             : null}
           <p className="approve-means">{APPROVE_MEANS[current.kind]}</p>
           {current.readAnswersFirst ? <p className="who-for">{READ_ANSWERS_FIRST}</p> : null}
-          {current.coverLetter === "current" ? <p className="who-for">{SENDS_LETTER}</p> : null}
+          {current.coverLetter === "current" ? (
+            <p className="who-for">{current.coverLetterDrafted ? DRAFTED_LETTER : SENDS_LETTER}</p>
+          ) : null}
           {current.coverLetter === "changed" ? <p className="who-for">{LETTER_CHANGED}</p> : null}
           <RequestDetails
             item={current}
@@ -495,6 +499,7 @@ export function ApprovalQueue({
               setMessage(words);
             }}
             onAnswersShown={(id) => setAnswersShown((was) => new Set(was).add(id))}
+            onLetterShown={(id) => setLettersShown((was) => new Set(was).add(id))}
           />
           {declining ? (
             <form
@@ -537,7 +542,7 @@ export function ApprovalQueue({
               <button
                 type="button"
                 className="primary"
-                disabled={busy || !mayApprove(current, answersShown)}
+                disabled={busy || !mayApprove(current, answersShown, lettersShown)}
                 onClick={() => void decide([current.requestId], "approve")}
               >
                 <Icon name="check" />
@@ -670,11 +675,14 @@ function RequestDetails({
   item,
   onEdited,
   onAnswersShown,
+  onLetterShown,
 }: {
   item: QueueItem;
   onEdited: (newId: string, words: string) => void;
   // A package's answers came on screen (NS-365).
   onAnswersShown: (requestId: string) => void;
+  // A package's cover letter came on screen (NS-390 slice 3).
+  onLetterShown: (requestId: string) => void;
 }) {
   if (item.kind === "email_reply") {
     return (
@@ -693,7 +701,11 @@ function RequestDetails({
         <ResumePreview key={`resume-${item.requestId}`} requestId={item.requestId} />
         {/* Paul's own cover letter, when the package sends one (NS-390). */}
         {item.coverLetter ? (
-          <CoverLetterPreview key={`letter-${item.requestId}`} requestId={item.requestId} />
+          <CoverLetterPreview
+            key={`letter-${item.requestId}`}
+            requestId={item.requestId}
+            onShown={() => onLetterShown(item.requestId)}
+          />
         ) : null}
         <PackagePreview
           key={item.requestId}
