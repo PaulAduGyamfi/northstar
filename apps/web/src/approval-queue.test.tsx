@@ -94,7 +94,7 @@ describe("who each request is for (NS-296 slice 2b)", () => {
     const html = renderToStaticMarkup(<ApprovalQueue items={withSite} focusId={null} />);
     expect([
       html.includes("Job site: careers.example.com"),
-      html.includes("It would also make an account for you on this site."),
+      html.includes("Northstar will also make an account on careers.example.com"),
     ]).toEqual([true, true]);
   });
 

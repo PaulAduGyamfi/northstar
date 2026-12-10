@@ -285,7 +285,9 @@ are CSS variables in `apps/web/app/globals.css`.
   value, then what later pages may use. It has no Edit, and it is approved only on its own card
   (`approve_alone_site`). The card itself names the site and any account step without a click
   (`siteLines`, from `GET /approvals`' `site`), the host whole, never cut, and wrapped on a phone
-  (`.who-for`). A site that can't be shown, or an account step, says it can't be approved here.
+  (`.who-for`). A site that can't be shown says it can't be approved here. An account step
+  (NS-322) is worded as ADR-0039 item 1 asks (`siteLines`): the site, the details the account gets,
+  the site's terms accepted, the password kept safe (seen under Job site accounts), or a sign-in.
 - The approve page (NS-325, ADR-0041 as Paul accepted it; `app/approvals/approve/`, words in
   `src/approve-one.ts`) never acts on load: any link can open it. It shows the job, what approving
   does and "Show the resume", then one `.primary` naming the job, which approves only through

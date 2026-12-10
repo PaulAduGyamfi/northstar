@@ -214,6 +214,7 @@ engine into the submission and needs no new table or status, so it comes before 
   claim, on the submission's own browser session. Unbound, a package with an account step is still
   refused right after the Gate (`AccountStepNotBuilt`). The Queue still can't approve one
   (`missingPackages`) until ADR-0039's wording is built, so nothing reaches this in production yet.
+  (Since the wording slice below, it can.)
 - **Before the claim** (`accountPrecheck`, `accounts/precheck.ts`): a claim spends the approval's
   one run, so what would only wait or hold is answered first, with nothing claimed. Another run's
   live start on the account is `InProgress`. A paused `account_create` is `HeldBack` with no time,

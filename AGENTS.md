@@ -155,8 +155,12 @@ Exists now:
   values, never the contact values, files, full apply URL, locators or the account's email. A generic
   request is approved only on its own card, never in a batch (`approve_alone_site`), and the card
   names its site and any account step without a click (`GET /approvals`' `site`, through
-  `genericPackageSites`; the host whole, never cut). A package whose site can't be shown, or (until
-  ADR-0039's wording is built) one with an account step, can only be turned down. The API's `GET /approvals/generic-package` (session only,
+  `genericPackageSites`; the host whole, never cut). A package whose site can't be shown can only be turned down.
+  Since NS-322 the card words an account step in ADR-0039 item 1's words (`siteLines`: "Northstar
+  will also make an account on <host> with your name, email, phone and address", that it accepts
+  the site's terms for job seekers and keeps the password it makes, or that it signs in to the
+  account it made there), and such a package is approved like any other generic one, on its own
+  card. The API's `GET /approvals/generic-package` (session only,
   labels through `postingText`) serves it, and the Queue's "Show the answers" falls back to it
   (`genericLines`, `apps/web/src/generic-package.ts`; no Edit). `readPackageResume` reads a generic
   package's resume too, so Paul approves one himself like any other (every value `new`). Posting
@@ -256,8 +260,8 @@ Exists now:
     datagrams arrive.
 
   Since slices 8b and 8c the job pipeline files generic packages and, once Paul approves one in
-  To approve, sends it here; a package with an account step is never approved
-  (`missingPackages`) and never driven (`submitGeneric` refuses it, `AccountStepNotBuilt`).
+  To approve, sends it here; a package with an account step is driven only
+  while its account steps are bound (`submitGeneric` refuses it otherwise, `AccountStepNotBuilt`).
 
   Since slice 8a the package's map exists as plain code in `packages/pipeline` (`generic.ts`, no
   model or I/O; no caller yet, 8b wires it).

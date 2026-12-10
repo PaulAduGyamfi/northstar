@@ -34,13 +34,18 @@ describe("genericLines", () => {
     ]);
   });
 
-  it("says when it would also make or sign in to an account there, which can't be approved yet", () => {
-    expect(genericLines({ ...body, account: "create" })[2]).toBe(
-      "It would also make an account for you on this site. That can't be approved here yet.",
-    );
-    expect(genericLines({ ...body, account: "sign_in" })[2]).toBe(
-      "It would also sign in to your account on this site. That can't be approved here yet.",
-    );
+  it("says in ADR-0039's words what an account step does, naming the site", () => {
+    expect([
+      genericLines({ ...body, account: "create" }).slice(2, 5),
+      genericLines({ ...body, account: "sign_in" })[2],
+    ]).toEqual([
+      [
+        "Northstar will also make an account on careers.example.com with your name, email, phone and address.",
+        "It also accepts the site's terms for job seekers.",
+        "It makes a password for the account and keeps it safe. You can see it under Job site accounts.",
+      ],
+      "Northstar will also sign in to the account it made for you on careers.example.com.",
+    ]);
   });
 
   it("says when the first page gets nothing, and adds no later-pages part when there is none", () => {
