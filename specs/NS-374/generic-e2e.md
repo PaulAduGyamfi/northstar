@@ -24,9 +24,11 @@ activities on PGlite, in the real Chromium:
   `readGenericPage` and files it with the Gate.
 - Paul approves it, the relay signals the run, and the submit activity drives `submitGeneric`.
 - The career site is a stub on 127.0.0.1, reached through a browser route registered on the
-  general filler's own context (`test/career-pages.ts`). The proxy, `webRtcHeld`, the driver's
-  guard and every check run as in the product. Only the host's DNS answer is a stand-in, like the
-  fake ATS's `resolve`.
+  general filler's own context (`test/career-pages.ts`). `webRtcHeld`, the driver's guard and every
+  check run as in the product. Only the host's DNS answer is a stand-in, like the fake ATS's
+  `resolve`. The checking proxy is started but carries no traffic, since the route answers first:
+  it may resolve and dial nothing, and the test shows it dialled nothing. Its own rules are tested
+  by `generic-browser-e2e.test.ts` and its unit tests.
 
 It shows that:
 
@@ -35,7 +37,9 @@ It shows that:
 - a repeated submit sends nothing more;
 - the ending is the `no_confirmation` handoff (no site's confirmation is recognised but Ashby's),
   never `submitted`;
-- the browser asked for nothing but the career site.
+- every request the driver's guard let through went to the career site;
+- a form that asks a new required question after approval is `form_changed`, with nothing typed or
+  sent.
 
 In CI a missing browser fails the test, as in the beta test.
 

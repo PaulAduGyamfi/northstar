@@ -126,6 +126,8 @@ function routedChromium(site: ReturnType<typeof stubCareerSite>): GenericBrowser
               await route.abort().catch(() => {});
             }
           });
+          // A real Playwright context has every member the general filler's guard uses
+          // (`GuardContext`); the cast only bridges playwright-core's wider types to that port.
           return context as unknown as Awaited<
             ReturnType<Awaited<ReturnType<GenericBrowserLauncher["launch"]>>["newContext"]>
           >;

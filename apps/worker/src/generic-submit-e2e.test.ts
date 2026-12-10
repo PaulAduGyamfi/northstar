@@ -31,15 +31,19 @@ beforeEach(async () => {
   await site.start();
 });
 afterEach(async () => {
-  // The browser asked for nothing but the career site (and the WebRTC check's own local probe,
-  // which never goes through a route).
-  const asked = new Set(site.browserRequests);
-  expect(asked.size).toBeGreaterThan(0);
-  expect([...asked].filter((o) => o !== `https://${CAREER_HOST}`)).toEqual([]);
-  // And the checking proxy never dialled out: nothing reached the network.
-  expect(site.dials).toBe(0);
-  await site.stop();
-  await close();
+  try {
+    // Every request the driver's guard let through went to the career site and nowhere else (the
+    // guard runs first and aborts what it refuses before this test's route sees it).
+    const asked = new Set(site.browserRequests);
+    expect(asked.size).toBeGreaterThan(0);
+    expect([...asked].filter((o) => o !== `https://${CAREER_HOST}`)).toEqual([]);
+    // And the checking proxy never dialled out: nothing reached the network.
+    expect(site.dials).toBe(0);
+  } finally {
+    // Cleanup runs even when an expect above fails, so the real failure isn't hidden by a leak.
+    await site.stop();
+    await close();
+  }
 });
 
 const RUN_1 = "11111111-1111-4111-8111-111111111111";
@@ -101,6 +105,9 @@ withBrowser(
       email: /^test\+ns-[a-z2-7]{6}@example\.com$/.test(part(body, "mail") ?? ""),
       resume: fileName(body, "cv"),
       handoffs: (await listOpenHandoffs(db, candidateId)).map((h) => h.reason),
+      // The general filler's browser opened twice: the read before approval, then the submit. The
+      // retry found the claim and opened none.
+      launches: l.launches,
       claims: (await db.select().from(applySchema.applySubmission)).length,
       status: (await db.select().from(schema.application))[0]?.status,
     }).toEqual({
@@ -113,6 +120,7 @@ withBrowser(
       email: true,
       resume: "Test-Person-resume.pdf",
       handoffs: ["no_confirmation"],
+      launches: ["generic", "generic"],
       claims: 1,
       status: "needs_human",
     });
