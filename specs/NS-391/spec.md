@@ -65,6 +65,11 @@ cut in four, each its own PR:
   (the page). The caller (3d) registers the site as tenant `oracle:<tenant>` under the package's
   email, since `recordConsent` keeps a notice against a registered tenant, and binds the sender
   domains from the job's company.
+  The registry comes first, as for every account step: a site not registered, one Paul marked his
+  own, one registered under another address, or one that needs him or is locked is never touched.
+  A first code sign-in makes a candidate profile on the site but no password and nothing in the
+  vault, so it isn't counted as creating an account (`account_create` and the 3-a-day limit stay
+  Workday's); decided without Paul, recorded on the PR.
 - **3c. The sections**, filled from the approved package, each read back before its Next, stopping
   before Submit on anything unapproved.
 - **3d. Wiring** into `submitGeneric` behind `adapter:oracle` and the per-host breaker.

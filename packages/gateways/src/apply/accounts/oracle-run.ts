@@ -1,4 +1,4 @@
-import { type ConsentPolicy, decideConsent } from "@northstar/domain";
+import { type AccountStatus, type ConsentPolicy, decideConsent } from "@northstar/domain";
 import { type Span, trace } from "@opentelemetry/api";
 import type { Challenge, SiteStep } from "./run.js";
 import type { HeldSecret, VerificationPort } from "./verification.js";
@@ -45,7 +45,18 @@ export type OracleSignInSite = {
   enterCode(secret: HeldSecret): Promise<SiteStep<"signed_in">>;
 };
 
+// What the tenant registry holds for the site (`oracle:<tenant>`), registered by the caller under
+// the package's email before the run (`recordConsent` keeps a notice against a registered tenant).
+export type OracleTenant = {
+  status: AccountStatus;
+  email: string;
+  // Paul marked it "I already have an account here": Northstar never acts there.
+  paulOwned: boolean;
+};
+
 export type OracleSignInPorts = {
+  // The registry first, as for every account step (ADR-0039 item 3).
+  readTenant(): Promise<OracleTenant | null>;
   site: OracleSignInSite;
   verification: VerificationPort;
   // The company's own mail domains Paul entered (`readCompanyDomains`), in his lower-case form.
@@ -67,6 +78,10 @@ export type OracleSignInInput = {
 export type OracleStopReason =
   | Challenge
   | "page_changed"
+  | "not_registered"
+  | "pauls_own_account"
+  | "account_changed"
+  | "account_needs_you"
   | "no_sender_domain"
   | "consent"
   | "verify_email";
@@ -82,6 +97,14 @@ const SIGNED_IN: OracleSignInOutcome = { kind: "signed_in" };
 // don't recognize.
 function siteStop(step: { ok: false; challenge: Challenge } | { ok: false; unknown: true }) {
   return stop("challenge" in step ? step.challenge : "page_changed");
+}
+
+// A step that threw, carrying only the original error's class.
+export class OracleStepFailed extends Error {
+  constructor(readonly errorClass: string) {
+    super(`an Oracle sign-in step failed: ${errorClass}`);
+    this.name = "OracleStepFailed";
+  }
 }
 
 const tracer = () => trace.getTracer("@northstar/gateways");
@@ -106,7 +129,9 @@ async function step(
         "northstar.oracle.error",
         error instanceof Error ? error.name : "UnknownError",
       );
-      throw error;
+      // Rethrown with its class only: Playwright's own messages quote what a step typed (the
+      // email, a code digit), and nothing past this boundary may carry them.
+      throw new OracleStepFailed(error instanceof Error ? error.name : "UnknownError");
     } finally {
       span.end();
     }
@@ -122,6 +147,18 @@ export async function runOracleSignIn(
   let windowId: string | null = null;
 
   const stopped =
+    (await step("registry", async () => {
+      // Registry first: a site Paul marked his own, one that needs him, or one registered under
+      // another address is never touched.
+      const tenant = await ports.readTenant();
+      if (!tenant) return stop("not_registered");
+      if (tenant.paulOwned) return stop("pauls_own_account");
+      if (tenant.email !== input.email) return stop("account_changed");
+      if (tenant.status === "needs_human" || tenant.status === "locked") {
+        return stop("account_needs_you");
+      }
+      return null;
+    })) ??
     (await step("email_page", async () => {
       const now = await ports.site.view();
       if (!now.ok) return siteStop(now);
@@ -156,7 +193,7 @@ export async function runOracleSignIn(
       return null;
     })) ??
     (await step("email", async () => {
-      // The box is ticked only under the notice just kept (never re-read after the record).
+      // A guard: the terms step only goes on once its notice is kept.
       if (notice === null) return stop("consent");
       const sent = await ports.site.submitEmail({ email: input.email, tickTerms: true });
       return sent.ok ? null : siteStop(sent);

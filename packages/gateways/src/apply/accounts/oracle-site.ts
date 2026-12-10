@@ -27,6 +27,9 @@ export interface OracleLocator {
   // Focuses the element and presses one key: Next and Verify take Enter.
   press(key: string): Promise<void>;
   isChecked(): Promise<boolean>;
+  // Whether the element is shown (laid out and not hidden by style).
+  isVisible(): Promise<boolean>;
+  getAttribute(name: string): Promise<string | null>;
   // The words a person sees, never hidden text.
   innerText(): Promise<string>;
   evaluate<R>(fn: (root: unknown) => R): Promise<R>;
@@ -57,6 +60,7 @@ const S = {
   terms: 'form input#legal-disclaimer-checkbox[type="checkbox"]',
   termsToggle: 'form label[for="legal-disclaimer-checkbox"] .apply-flow-input-checkbox__button',
   termsLink: "form a#legal-disclaimer-link",
+  noticeDialog: "oj-dialog.standard-apply-flow-agreement__dialog",
   notice: "oj-dialog.standard-apply-flow-agreement__dialog .app-dialog__content",
   noticeClose: "oj-dialog.standard-apply-flow-agreement__dialog button.app-dialog__close",
   next: 'form button[type="submit"].apply-flow-pagination__button[aria-label="Next"]',
@@ -116,7 +120,9 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite {
   const awaitView = async (want: "email" | "code" | "section"): Promise<Failed | null> => {
     for (let i = 0; i < VIEW_TRIES; i++) {
       await page.waitForTimeout(VIEW_WAIT_MS);
-      const now = await view();
+      // A read the page's own navigation cut short ("execution context was destroyed") is "not
+      // yet": after Verify the code is spent, so a throw here would lose a good sign-in.
+      const now = await view().catch((): View => UNKNOWN);
       if (now.ok && now.view === want) return null;
       if (!now.ok && "challenge" in now) return now;
     }
@@ -140,14 +146,46 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite {
       if (!now.ok) return now;
       if (now.view !== "email") return UNKNOWN;
       const link = await only(S.termsLink);
-      if (!link) return UNKNOWN;
+      const box = await only(S.terms);
+      if (!link || !box) return UNKNOWN;
+      // The recorded link opens the dialog in the page: `href="#"` and no target. Anything else
+      // could open another page, which is never done. The box must be unticked before and after:
+      // a click that ticks it (a link that isn't one, inside the box's label) ticks it before the
+      // notice is kept.
+      if (
+        (await link.getAttribute("href")) !== "#" ||
+        (await link.getAttribute("target")) !== null
+      ) {
+        return UNKNOWN;
+      }
+      if (await box.isChecked()) return UNKNOWN;
       await link.click();
+      const boxAfter = await only(S.terms);
+      if (!boxAfter || (await boxAfter.isChecked())) return UNKNOWN;
+      // The notice as a person reads it: only while its dialog and content are shown, cut in the
+      // page past the limit (a huge notice never crosses into Node whole), and the same on two
+      // reads in a row, so a "Loading…" or a text still changing is never what Paul agrees to.
       let text = "";
-      for (let i = 0; i < VIEW_TRIES && text === ""; i++) {
+      let last: string | null = null;
+      for (let i = 0; i < VIEW_TRIES; i++) {
         await page.waitForTimeout(VIEW_WAIT_MS);
+        const dialog = await only(S.noticeDialog);
         const shown = await only(S.notice);
-        // biome-ignore lint/performance/useDomNodeTextContent: the words a person reads are what Paul agrees to (NS-395).
-        if (shown) text = (await shown.innerText()).trim();
+        if (!dialog || !shown || !(await dialog.isVisible()) || !(await shown.isVisible())) {
+          last = null;
+          continue;
+        }
+        const now = (
+          await shown.evaluate((e) =>
+            // biome-ignore lint/performance/useDomNodeTextContent: the words a person reads are what Paul agrees to (NS-395).
+            String((e as { innerText?: unknown }).innerText ?? "").slice(0, 20_001),
+          )
+        ).trim();
+        if (now !== "" && now === last) {
+          text = now;
+          break;
+        }
+        last = now;
       }
       if (text === "" || text.length > MAX_NOTICE_CHARS) return UNKNOWN;
       // Closed, never "Agree": the engine ticks the box itself, after the notice is kept.
@@ -213,6 +251,7 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite {
       const again = await view();
       if (!again.ok) return again;
       if (again.view !== "code") return UNKNOWN;
+      if (!(await honeypotEmpty())) return UNKNOWN;
       const verify = await only(S.verify);
       if (!verify) return UNKNOWN;
       await verify.press("Enter");

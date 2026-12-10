@@ -1,6 +1,12 @@
 import type { ConsentPolicy } from "@northstar/domain";
 import { describe, expect, it } from "vitest";
-import { type OracleSignInPorts, type OracleSignInSite, runOracleSignIn } from "./oracle-run.js";
+import {
+  type OracleSignInPorts,
+  type OracleSignInSite,
+  OracleStepFailed,
+  type OracleTenant,
+  runOracleSignIn,
+} from "./oracle-run.js";
 import type { OpenResult, VerificationRequest, WaitResult } from "./verification.js";
 
 // The Oracle sign-in steps (NS-391 slice 3b) on fakes: the order they act in, and every stop
@@ -15,6 +21,9 @@ const CODE = { reveal: () => "123456" };
 
 type World = {
   log: string[];
+  tenant: OracleTenant | null;
+  terms: Awaited<ReturnType<OracleSignInSite["readTerms"]>>;
+  entered: Awaited<ReturnType<OracleSignInSite["enterCode"]>>;
   view: Awaited<ReturnType<OracleSignInSite["view"]>>;
   domains: string[];
   policy: ConsentPolicy;
@@ -27,6 +36,9 @@ type World = {
 function world(over: Partial<World> = {}): World {
   return {
     log: [],
+    tenant: { status: "none", email: INPUT.email, paulOwned: false },
+    terms: { ok: true, value: NOTICE },
+    entered: { ok: true, value: "signed_in" },
     view: { ok: true, view: "email" },
     domains: ["acme.example.com"],
     policy: "auto",
@@ -40,6 +52,7 @@ function world(over: Partial<World> = {}): World {
 
 function ports(w: World): OracleSignInPorts {
   return {
+    readTenant: async () => w.tenant,
     site: {
       view: async () => {
         w.log.push("site.view");
@@ -47,7 +60,7 @@ function ports(w: World): OracleSignInPorts {
       },
       readTerms: async () => {
         w.log.push("site.readTerms");
-        return { ok: true, value: NOTICE };
+        return w.terms;
       },
       submitEmail: async (input) => {
         w.log.push(`site.submitEmail:${input.tickTerms}`);
@@ -55,7 +68,7 @@ function ports(w: World): OracleSignInPorts {
       },
       enterCode: async (secret) => {
         w.log.push(`site.enterCode:${secret.reveal()}`);
-        return { ok: true, value: "signed_in" };
+        return w.entered;
       },
     },
     verification: {
@@ -180,5 +193,73 @@ describe("runOracleSignIn", () => {
       reason: "verify_email",
     });
     expect(w.log.filter((l) => l === "verification.wait")).toHaveLength(1);
+  });
+
+  it("rethrows a step's error with its class only, never what the step typed", async () => {
+    const w = world();
+    const p = ports(w);
+    p.site.submitEmail = async () => {
+      const error = new Error('locator.fill: fill("SENTINEL-paul@example.com") timed out');
+      error.name = "TimeoutError";
+      throw error;
+    };
+    const thrown = await runOracleSignIn(p, INPUT).catch((e: unknown) => e);
+    expect(thrown).toBeInstanceOf(OracleStepFailed);
+    expect((thrown as OracleStepFailed).errorClass).toBe("TimeoutError");
+    expect(String((thrown as Error).message)).not.toContain("SENTINEL");
+  });
+
+  it.each([
+    ["no registered site", null, "not_registered"],
+    [
+      "a site Paul marked his own",
+      { status: "needs_human", email: INPUT.email, paulOwned: true },
+      "pauls_own_account",
+    ],
+    [
+      "a site registered under another address",
+      { status: "none", email: "other@example.com", paulOwned: false },
+      "account_changed",
+    ],
+    [
+      "a site that needs Paul",
+      { status: "needs_human", email: INPUT.email, paulOwned: false },
+      "account_needs_you",
+    ],
+    [
+      "a locked site",
+      { status: "locked", email: INPUT.email, paulOwned: false },
+      "account_needs_you",
+    ],
+  ] as const)("touches nothing on %s", async (_name, tenant, reason) => {
+    const w = world({ tenant: tenant as OracleTenant | null });
+    expect(await runOracleSignIn(ports(w), INPUT)).toEqual({ kind: "needs_human", reason });
+    expect(w.log).toEqual([]);
+  });
+
+  it("hands an email the port gave up on to Paul without typing anything", async () => {
+    const w = world({ waits: [{ status: "needs_human", windowId: "w1", reason: "no_email" }] });
+    expect(await runOracleSignIn(ports(w), INPUT)).toEqual({
+      kind: "needs_human",
+      reason: "verify_email",
+    });
+    expect(w.log.some((l) => l.startsWith("site.enterCode"))).toBe(false);
+  });
+
+  it("hands a challenge after the code to Paul as that challenge", async () => {
+    const w = world({ entered: { ok: false, challenge: "captcha" } });
+    expect(await runOracleSignIn(ports(w), INPUT)).toEqual({
+      kind: "needs_human",
+      reason: "captcha",
+    });
+  });
+
+  it("keeps no consent when the notice couldn't be read", async () => {
+    const w = world({ terms: { ok: false, unknown: true } });
+    expect(await runOracleSignIn(ports(w), INPUT)).toEqual({
+      kind: "needs_human",
+      reason: "page_changed",
+    });
+    expect(w.log).toEqual(["site.view", "site.readTerms"]);
   });
 });

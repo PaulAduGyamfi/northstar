@@ -134,6 +134,63 @@ describe.runIf(RUNS)("createOracleSite on a flow built like the recording", () =
     expect(await tab.evaluate("window.__agreed ?? false")).toBe(false);
   });
 
+  it("never clicks a terms link that points anywhere but the page itself", async () => {
+    const site = await open(
+      flow().replace(
+        'id="legal-disclaimer-link" href="#"',
+        'id="legal-disclaimer-link" href="https://example.com/x"',
+      ),
+    );
+    expect(await site.readTerms()).toEqual({ ok: false, unknown: true });
+    expect(await tab.locator(".app-dialog__content").isVisible()).toBe(false);
+  });
+
+  it(
+    "reads the notice only once its dialog shows it, never words kept hidden before",
+    async () => {
+      const site = await open(
+        flow(
+          "",
+          `addEventListener("load", () => {
+            const c = document.querySelector(".app-dialog__content");
+            c.textContent = "Stale words";
+            document.getElementById("legal-disclaimer-link").addEventListener("click", () => {
+              setTimeout(() => { c.textContent = ${JSON.stringify(NOTICE)}; }, 300);
+            });
+          });`,
+        ),
+      );
+      expect(await site.readTerms()).toEqual({ ok: true, value: { text: NOTICE, url: URL_ } });
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "reads no notice when the link doesn't open its dialog",
+    async () => {
+      const site = await open(
+        // The link is handled (no navigation, no tick) but opens nothing.
+        flow().replace(
+          'document.querySelector(".app-dialog__content").style.display = "block";',
+          "",
+        ),
+      );
+      expect(await site.readTerms()).toEqual({ ok: false, unknown: true });
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "answers unknown when the code isn't taken",
+    async () => {
+      const site = await open(flow());
+      await site.readTerms();
+      await site.submitEmail({ email: EMAIL, tickTerms: true });
+      expect(await site.enterCode(code("654321"))).toEqual({ ok: false, unknown: true });
+    },
+    TIMEOUT_MS,
+  );
+
   it("types nothing before the notice was read", async () => {
     const site = await open(flow());
     expect(await site.submitEmail({ email: EMAIL, tickTerms: true })).toEqual({
