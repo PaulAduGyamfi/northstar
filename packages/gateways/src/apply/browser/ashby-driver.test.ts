@@ -81,6 +81,46 @@ document.querySelector(".ashby-application-form-submit-button").addEventListener
 // A page whose Yes/No buttons show pressed but leave the checkbox the page sends as it was.
 const MISLEADING = SCRIPT.replace("tick.checked = b === yes;", "");
 
+// Ashby's place lookup, stood in for (NS-401): typing into the location box shows a list the box
+// names by aria-controls, its first row highlighted as Ashby's is; clicking a row writes its words
+// into the box and closes the list. `rows` are the suggestions; the submit keeps the box's words.
+const lookup = (rows: string[], after = "", on = "click") => `
+const box = document.querySelector('[data-field-path="_systemfield_location"] input');
+box.addEventListener("input", () => {
+  document.getElementById("loc-list")?.remove();
+  setTimeout(() => {
+    const list = document.createElement("div");
+    list.id = "loc-list";
+    list.setAttribute("role", "listbox");
+    ${JSON.stringify(rows)}.forEach((words, i) => {
+      const row = document.createElement("div");
+      row.setAttribute("role", "option");
+      row.setAttribute("aria-selected", String(i === 0));
+      row.className = "ashby-application-form-input-autocomplete-popup-result";
+      row.textContent = words;
+      row.addEventListener("${on}", () => {
+        box.value = words;
+        list.remove();
+        ${after}
+      });
+      list.append(row);
+    });
+    document.body.append(list);
+    box.setAttribute("aria-controls", "loc-list");
+  }, 0);
+});
+box.addEventListener("keydown", (e) => { if (e.key === "Enter") window.entered = true; });
+document.querySelector(".ashby-application-form-submit-button").addEventListener("click", () => {
+  window.sent = { location: box.value, entered: window.entered === true };
+});`;
+const PLACE = "Springfield, Ohio, United States";
+const placeFill: GenericFill = {
+  locator: ASHBY_LOCATION_LOCATOR,
+  kind: "combobox",
+  value: PLACE,
+  optionIndex: null,
+};
+
 let browser: Browser;
 let context: BrowserContext;
 let tab: Page;
@@ -180,17 +220,105 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
   );
 
   it(
-    "never types into the location box, so a location answer presses nothing",
+    "types the approved place and clicks the one suggestion with its words, not the highlighted one",
     async () => {
-      const driver = await driverOn(SCRIPT);
+      const driver = await driverOn(lookup(["Springfield, Illinois, United States", PLACE]));
       await driver.open(URL_);
-      const place: GenericFill = {
-        locator: ASHBY_LOCATION_LOCATOR,
-        kind: "combobox",
-        value: "Springfield",
-        optionIndex: 0,
-      };
-      const error = await driver.fillAndSubmit([place], []).catch((e: Error) => e.message);
+      await driver.fillAndSubmit([placeFill], []);
+      expect(await sent()).toEqual({ location: PLACE, entered: false });
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "presses a suggestion like a person's pointer, so a site choosing on mousedown takes it",
+    async () => {
+      const driver = await driverOn(lookup([PLACE], "", "mousedown"));
+      await driver.open(URL_);
+      await driver.fillAndSubmit([placeFill], []);
+      expect(await sent()).toEqual({ location: PLACE, entered: false });
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "presses nothing when the press on the suggestion doesn't take, though the typed words match",
+    async () => {
+      const driver = await driverOn(lookup([PLACE], "", "dblclick"));
+      await driver.open(URL_);
+      const error = await driver.fillAndSubmit([placeFill], []).catch((e: Error) => e.message);
+      expect([error, await sent()]).toEqual([
+        `${ASHBY_LOCATION_LOCATOR} didn't take the picked place`,
+        null,
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "takes a suggestion that differs from the place only in spacing and case",
+    async () => {
+      const driver = await driverOn(lookup(["springfield,  OHIO, united states"]));
+      await driver.open(URL_);
+      await driver.fillAndSubmit([placeFill], []);
+      expect(await sent()).toEqual({
+        location: "springfield,  OHIO, united states",
+        entered: false,
+      });
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "presses nothing when no suggestion has the place's words, even one containing them",
+    async () => {
+      const driver = await driverOn(lookup([`${PLACE} of America`, "Springfield, Ohio"]));
+      await driver.open(URL_);
+      const error = await driver.fillAndSubmit([placeFill], []).catch((e: Error) => e.message);
+      expect([error, await sent()]).toEqual([
+        `${ASHBY_LOCATION_LOCATOR} offered no single match (none)`,
+        null,
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "presses nothing when two suggestions have the place's words",
+    async () => {
+      const driver = await driverOn(lookup([PLACE, PLACE]));
+      await driver.open(URL_);
+      const error = await driver.fillAndSubmit([placeFill], []).catch((e: Error) => e.message);
+      expect([error, await sent()]).toEqual([
+        `${ASHBY_LOCATION_LOCATOR} offered no single match (several)`,
+        null,
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "presses nothing when the box doesn't keep the picked place",
+    async () => {
+      const driver = await driverOn(lookup([PLACE], 'box.value = "";'));
+      await driver.open(URL_);
+      const error = await driver.fillAndSubmit([placeFill], []).catch((e: Error) => e.message);
+      expect([error, await sent()]).toEqual([
+        `${ASHBY_LOCATION_LOCATOR} didn't take the picked place`,
+        null,
+      ]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "never picks a suggestion by place, so a location answer with an option presses nothing",
+    async () => {
+      const driver = await driverOn(lookup([PLACE]));
+      await driver.open(URL_);
+      const error = await driver
+        .fillAndSubmit([{ ...placeFill, optionIndex: 0 }], [])
+        .catch((e: Error) => e.message);
       expect([error, await sent()]).toEqual([`${ASHBY_LOCATION_LOCATOR} has no such option`, null]);
     },
     TIMEOUT_MS,

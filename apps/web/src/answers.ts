@@ -47,6 +47,8 @@ export type FieldInfo = {
   keyedBy?: { label: string; placeholder: string };
   // A visible name for the answer's own box, where the question alone doesn't say what to type.
   valueLabel?: string;
+  // A line under the question on how to write the answer, where forms need a set shape.
+  hint?: string;
 };
 
 const info = (f: FieldInfo) => f;
@@ -67,7 +69,13 @@ export const MAIN_QUESTIONS: FieldInfo[] = [
 ];
 
 export const OTHER_QUESTIONS: FieldInfo[] = [
-  info({ field: "current_location", question: "Where do you live now?", input: "text" }),
+  info({
+    field: "current_location",
+    question: "Where do you live now?",
+    input: "text",
+    // Some job sites (Ashby, NS-401) only take a place their own list offers, word for word.
+    hint: "Write it the way job sites list places, such as: Springfield, Ohio, United States.",
+  }),
   info({
     field: "willing_to_relocate",
     question: "Would you move for the right job?",
