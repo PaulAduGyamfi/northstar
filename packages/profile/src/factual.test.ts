@@ -178,3 +178,176 @@ describe("answerFactual", () => {
     expect(a.status === "answered" && a.answer).toBe("2 weeks");
   });
 });
+
+describe("the eligibility questions (NS-397)", () => {
+  const ELIGIBILITY = [
+    "age_18_or_older",
+    "proof_of_age",
+    "recent_government_employment",
+    "prominent_public_position",
+    "government_contract",
+    "outside_work",
+    "restrictive_covenant",
+  ] as const;
+
+  it("take Yes or No and nothing else, with no country, skill or company", () => {
+    expect(
+      ELIGIBILITY.map((f) => [
+        parseSettingValue(f, "Yes"),
+        parseSettingValue(f, "n"),
+        parseSettingValue(f, "sometimes"),
+        QUALIFIED_FIELDS.has(f),
+      ]),
+    ).toEqual(
+      ELIGIBILITY.map(() => [
+        { ok: true, value: "yes" },
+        { ok: true, value: "no" },
+        { ok: false, error: "not_yes_no" },
+        false,
+      ]),
+    );
+  });
+
+  it("answer a form's wording from Paul's stored setting", () => {
+    const settings = [s("age_18_or_older", "yes"), s("restrictive_covenant", "no")];
+    const answers = [
+      answerFactual("Are you 18 years of age or older?", settings),
+      answerFactual(
+        "Are you bound by a non-compete agreement or any other restrictive covenant?",
+        settings,
+      ),
+    ];
+    expect(
+      answers.map((a) =>
+        a.status === "answered" ? [a.answer, a.setting.field, a.needsReview] : a,
+      ),
+    ).toEqual([
+      ["Yes", "age_18_or_older", true],
+      ["No", "restrictive_covenant", true],
+    ]);
+  });
+
+  it("are never defaulted: a question with no stored answer goes to Paul", () => {
+    const a = answerFactual("Are you currently involved in any government contract?", []);
+    expect(a.status === "unanswered" && a.reason).toBe("no_setting");
+  });
+});
+
+describe("the eligibility questions in other words (NS-397)", () => {
+  // Every field answered "yes", so any wrong match would show up as an answer.
+  const settings = [
+    "age_18_or_older",
+    "proof_of_age",
+    "recent_government_employment",
+    "prominent_public_position",
+    "government_contract",
+    "outside_work",
+    "restrictive_covenant",
+  ].map((field) => s(field, "yes"));
+  const fieldOf = (q: string) => {
+    const a = answerFactual(q, settings);
+    return a.status === "answered" ? a.setting.field : a.reason;
+  };
+
+  it("answers the wordings real forms use", () => {
+    const cases: [string, string][] = [
+      ["Are you 18 years of age or older?", "age_18_or_older"],
+      ["If hired, can you provide proof of age?", "proof_of_age"],
+      [
+        "Have you worked for any government agency in the last 5 years?",
+        "recent_government_employment",
+      ],
+      [
+        "Have you, or any of your family members or close associates, held a prominent public position within the last 5 years?",
+        "prominent_public_position",
+      ],
+      ["Are you currently involved in any government contract?", "government_contract"],
+      [
+        "Do you have any other paid or unpaid work you intend to continue if hired?",
+        "outside_work",
+      ],
+      [
+        "Are you bound by a non-compete agreement or any other restrictive covenant?",
+        "restrictive_covenant",
+      ],
+    ];
+    expect(cases.map(([q]) => [q, fieldOf(q)])).toEqual(cases);
+  });
+
+  it("never answers a question that only looks like one of them", () => {
+    const others = [
+      "Are you under 18 years of age?",
+      "Are you younger than 18 years of age?",
+      "Are you at least 21 years of age?",
+      "Have you been employed by Example Corp in the last 5 years?",
+      "Have you been employed by a government agency in the last 10 years?",
+      "Have you been employed by a foreign government agency in the last 5 years?",
+      "Has a family member been employed by a government agency in the last 5 years?",
+      "Have you been employed by the US federal government in the last 5 years?",
+      "Is your spouse bound by a non-compete agreement?",
+      "Will you sign a non-compete agreement?",
+      "Has your company been a party to any government contract?",
+      "Are you a party to any government contract with Example Corp?",
+      "Do you have other paid or unpaid work that you plan to stop if hired?",
+      "If hired, can you furnish proof of your identity?",
+      "If hired, can you furnish proof of your vaccination?",
+      "Have you, a family member or a close associate held a prominent position at Example Corp?",
+      // The security re-review's: known words alone, but about the employer or another span.
+      "Have you worked for us within the past five years?",
+      "Have you been employed by us in the last 5 years?",
+      "Have you been employed by this agency in the last 5 years?",
+      "Have you been employed by our agency in the last 5 years?",
+      "Have you worked for any agency in the last 5 years?",
+      "Are you currently involved in a contract with us?",
+      "Do you have any restrictive covenants with us?",
+      "Have you been employed by a government agency for the last 5 years?",
+      // About Paul alone: the stored answer also covers his family.
+      "Have you held a prominent public position in the last 5 years?",
+      "Are you a politically exposed person?",
+      // The re-review's: narrower than an "A or B" question, so a Yes may not hold for it.
+      "Are you a family member of a politically exposed person?",
+      "Are you subject to a non-solicitation agreement?",
+      "Do you intend to keep any outside employment?",
+      "If hired, can you provide proof?",
+      // The final security pass's.
+      "Are you <18 years of age?",
+      "Have you worked with a government agency in the last 5 years?",
+      "Have you worked for a government agency for 5 years?",
+      "Have you, a family member or a close associate held a prominent public position?",
+      "Have you or a family member held a public position in the last 5 years?",
+    ];
+    expect(others.map((q) => [q, fieldOf(q)])).toEqual(others.map((q) => [q, "not_factual"]));
+  });
+
+  it("reads a leading 'If hired,' as still a yes/no question", () => {
+    const a = answerFactual("If hired, can you furnish proof of your age?", [
+      s("proof_of_age", "no"),
+    ]);
+    expect(a.status === "answered" && a.answer).toBe("No");
+  });
+});
+
+describe("the 'A or B' eligibility questions (NS-397)", () => {
+  it("answer No to a narrower wording, since No to both parts is No to each", () => {
+    const a = answerFactual("Are you bound by a non-compete or any other restrictive covenant?", [
+      s("restrictive_covenant", "no"),
+    ]);
+    expect(a.status === "answered" && a.answer).toBe("No");
+  });
+
+  it("answer Yes only to their own exact wording", () => {
+    const yes = [s("restrictive_covenant", "yes")];
+    const exact = answerFactual(
+      "Are you bound by a non-compete agreement or any other restrictive covenant?",
+      yes,
+    );
+    const other = answerFactual(
+      "Are you bound by a non-compete or any other restrictive covenant?",
+      yes,
+    );
+    expect([exact.status === "answered" && exact.answer, other.status]).toEqual([
+      "Yes",
+      "unanswered",
+    ]);
+  });
+});

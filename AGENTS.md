@@ -941,6 +941,15 @@ Exists now:
   stored through `setProfileSetting`; a refusal is `400 invalid:<check>`, never the value. The web
   app's "Answers for application forms" (`/settings/answers`, `src/answers.ts`), listed on
   `/settings`; Today's checklist and `pnpm beta:check` point to it.
+  Since NS-397 (#835, migration 0144) also seven Yes/No eligibility questions, with no qualifier:
+  18 or older, proof of age, a government agency in the last 5 years, a prominent public position
+  (yours, a family member's or a close associate's) in the last 5 years, a government contract,
+  outside work kept if hired, and a non-compete or other restrictive covenant. `answerFactual`
+  answers them only in known wording (`KNOWN_WORDING_FIELDS`, `packages/domain`: every word of the
+  form's question is one of their own wordings' or a filler word, `isKnownWording`), so "Are you
+  under 18?", "…in the last 10 years?" or "Is your spouse bound by…" wait for Paul. A leading "If
+  hired," still reads as a yes/no question (`IF_HIRED`). They count as `new`, as every factual
+  answer does.
 - Paul's contact details (NS-227 slice 3, APPLY-001), for an application package's `contact`:
   append-only `profile_contact` in `packages/db` (`contact-schema.ts`, `contact-write.ts`:
   `setContact`, `readContact`; newest wins, the same details store nothing), checked with the

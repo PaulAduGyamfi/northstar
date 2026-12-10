@@ -1,3 +1,10 @@
+import {
+  fitsEligibility,
+  isExactWording,
+  isKnownWording,
+  KNOWN_WORDING_FIELDS,
+  YES_EXACT_FIELDS,
+} from "@northstar/domain";
 import type { CanonicalQuestion, FactualField } from "./question-canon.js";
 import { classifyQuestion } from "./question-match.js";
 
@@ -11,6 +18,14 @@ const YES_NO_FIELDS: ReadonlySet<FactualField> = new Set([
   "needs_sponsorship",
   "willing_to_relocate",
   "previously_employed",
+  // The eligibility questions (NS-397).
+  "age_18_or_older",
+  "proof_of_age",
+  "recent_government_employment",
+  "prominent_public_position",
+  "government_contract",
+  "outside_work",
+  "restrictive_covenant",
 ]);
 // Fields keyed by what the question names (a country, a skill, a company): one value for all
 // would be invented for most of them. Matches QUALIFIED_SETTING_FIELDS in packages/db.
@@ -116,6 +131,8 @@ export type FactualAnswer =
 // Words a yes/no question starts with ("Are you…", "Do you…", "Have you…").
 const YES_NO_START =
   /^(are|is|do|does|did|will|would|have|has|had|can|could|should|shall|may|were|was)\b/i;
+// A leading "If hired," or "If you are hired," clause before the question itself.
+const IF_HIRED = /^if (?:you are )?hired,\s*/i;
 // The arrangements a choice question names ("remote, hybrid or on-site").
 const ARRANGEMENT_WORDS = [/\bremote\b/i, /\bhybrid\b/i, /\bon[\s-]?site\b|\bin[\s-]office\b/i];
 // A question listing things ("Canada and the United States", "Go, Rust", "Go/Rust").
@@ -142,7 +159,8 @@ const ARRANGEMENT_LABEL: Record<string, string> = {
 // The value in the question's own form, or null when the form doesn't fit the field.
 function render(field: FactualField, question: string, value: string): string | null {
   const text = question.trim();
-  const startsYesNo = YES_NO_START.test(text);
+  // "If hired, can you furnish proof of your age?" is still a yes/no question (NS-397).
+  const startsYesNo = YES_NO_START.test(text.replace(IF_HIRED, ""));
   if (YES_NO_FIELDS.has(field)) {
     // "Will you now or in the future require sponsorship?" is still yes/no for a yes/no field.
     if (!startsYesNo) return null;
@@ -163,6 +181,12 @@ export function answerFactual(question: string, settings: readonly Setting[]): F
   const { kind, factualField, match } = classifyQuestion(question);
   if (kind !== "factual" || factualField === null || match.status !== "matched")
     return { status: "unanswered", reason: "not_factual", canonical: null };
+  // An eligibility question asked in words none of its wordings use is another question (NS-397).
+  if (
+    KNOWN_WORDING_FIELDS.has(factualField) &&
+    (!isKnownWording(question, match.canonical, "") || !fitsEligibility(factualField, question))
+  )
+    return { status: "unanswered", reason: "not_factual", canonical: null };
   const canonical = canonicalOf(match.canonical);
   const forField = settings.filter((s) => s.field === factualField);
   if (forField.length === 0) return { status: "unanswered", reason: "no_setting", canonical };
@@ -181,6 +205,13 @@ export function answerFactual(question: string, settings: readonly Setting[]): F
     setting = forField[forField.length - 1];
   }
   if (!setting) return { status: "unanswered", reason: "no_setting", canonical };
+  // An "A or B" eligibility question answers a "Yes" only in its own exact wording (NS-397).
+  if (
+    YES_EXACT_FIELDS.has(factualField) &&
+    setting.value === "yes" &&
+    !isExactWording(question, match.canonical, "")
+  )
+    return { status: "unanswered", reason: "not_factual", canonical: null };
   const answer = render(factualField, question, setting.value);
   if (answer === null) return { status: "unanswered", reason: "form_mismatch", canonical };
   return {

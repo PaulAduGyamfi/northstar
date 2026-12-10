@@ -232,6 +232,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   there checks they agree). Values and qualifiers are Paul's data: `profile.setting_set` carries
   the field and a qualified flag, `answer.factual_used` the canonical id, kind, field and
   confidence, never a value, qualifier or question text.
+  Since NS-397 (migration 0144) the field CHECK also lists the seven eligibility fields; a new
+  factual field needs a migration widening `profile_setting_field_valid` the same way.
 - Paul's contact details (NS-227 slice 3) are `profile_contact`, append-only (a trigger), written
   only through `contact-write.ts`; the newest row is current and the same details store nothing.
   `setContact` checks them with `ContactDetails` (`packages/domain`) and the CHECKs' bounds before
