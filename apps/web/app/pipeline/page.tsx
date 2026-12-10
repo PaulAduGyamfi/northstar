@@ -72,10 +72,12 @@ export default async function PipelinePage({
   const showsView = register && apps.kind === "ok" && apps.body.items.length > 0;
   // Live when asked for, or when Northstar is working on something and List wasn't asked for.
   const initialView =
-    params.view === "live" ||
-    (params.view !== "list" && apps.kind === "ok" && liveMarks(apps.body.items).length > 0)
-      ? "live"
-      : "list";
+    params.view === "queue"
+      ? "queue"
+      : params.view === "live" ||
+          (params.view !== "list" && apps.kind === "ok" && liveMarks(apps.body.items).length > 0)
+        ? "live"
+        : "list";
   // Activity's old lane names still land on their chip ("attention" is Needs you).
   const lane = typeof params.lane === "string" ? params.lane : "";
   const initialChip: ChipKey =

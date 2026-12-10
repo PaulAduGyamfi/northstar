@@ -1334,6 +1334,10 @@ Exists now:
     them, and `GET /applications` and the timeline give `kept`. The application's page and the
     job's page show "Star it" and "Remove from queue" (`QueueActions`), and Remove asks once
     more first. No migration.
+  Since slice 3 Applications also has a Queue view (`?view=queue`, `queueRows`,
+  `apps/web/src/applications.ts`): every application not yet sent, in the order it will go (being
+  prepared, starred then freshest, then waiting for his OK, oldest first). Each row opens its job's
+  page and has the same two buttons.
 
   No Profile Grade handoff or share card yet; the share card waits
   on a Publish gateway ADR and Q-10.

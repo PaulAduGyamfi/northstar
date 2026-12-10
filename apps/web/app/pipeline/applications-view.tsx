@@ -12,23 +12,31 @@ import {
   listRows,
   liveMarks,
   MARKS_LINE,
+  QUEUE_EMPTY,
+  QUEUE_INTRO,
+  queueRows,
+  STARRED_WORD,
   waitingLine,
   workingCount,
   workingWords,
 } from "../../src/applications";
 import { waitedFor } from "../../src/approvals";
 import { apiFetch } from "../../src/client-fetch";
+import { jobPage } from "../../src/jobs";
 import { opensPeek } from "../../src/peek";
 import type { ApplicationView } from "../../src/pipeline";
+import { mayStar } from "../../src/queue-actions";
 import { ListRow, Monogram, StatusPill } from "../../src/ui";
 import { applicationsPoller } from "../../src/working-now-poll";
 import { PeekDrawer } from "../peek-drawer";
+import { QueueActions } from "../queue-actions";
 
 // Applications (NS-366, issue 746): a Live view of what Northstar is working on now and a List of
 // every application, with a switch between them. The list is asked for again every 5 seconds, so
 // a mark or row moves only when the API reports it. A row or mark opens the peek drawer.
 const POLL_MS = 5_000;
-export type View = "live" | "list";
+const VIEW_WORDS = { live: "Live", queue: "Queue", list: "List" } as const;
+export type View = "live" | "queue" | "list";
 
 export function ApplicationsView({
   initial,
@@ -82,7 +90,7 @@ export function ApplicationsView({
         <h1 className="m-0">Applications</h1>
         <fieldset className="segmented m-0 flex min-w-0 shrink-0 gap-1 rounded-full border border-hairline bg-track p-1">
           <legend className="visually-hidden">Show</legend>
-          {(["live", "list"] as const).map((key) => (
+          {(["live", "queue", "list"] as const).map((key) => (
             <button
               key={key}
               type="button"
@@ -93,13 +101,15 @@ export function ApplicationsView({
                 view === key ? "bg-raised text-ink" : "bg-transparent text-muted hover:text-ink",
               ].join(" ")}
             >
-              {key === "live" ? "Live" : "List"}
+              {VIEW_WORDS[key]}
             </button>
           ))}
         </fieldset>
       </div>
       {view === "live" ? (
         <LiveView apps={apps} now={now} open={open} />
+      ) : view === "queue" ? (
+        <QueueView apps={apps} />
       ) : (
         <ListView
           apps={apps}
@@ -302,4 +312,56 @@ function LiveOrb({ mark, open }: { mark: LiveMark; open: Open }) {
 function agoWords(at: string, now: number): string {
   const waited = waitedFor(at, now);
   return waited === "just now" ? "Just now" : `${waited} ago`;
+}
+
+// The Queue view (NS-405 slice 3; Paul: "inspect those jobs … remove it from the queue, or … keep
+// it"): each application not yet sent, in the order it will go, linked to its job's own page, with
+// "Star it" and "Remove from queue" under it.
+function QueueView({ apps }: { apps: ApplicationView[] }) {
+  const rows = queueRows(apps);
+  return (
+    <section className="flex flex-col gap-4" aria-label="Your queue">
+      <p className="muted m-0">{QUEUE_INTRO}</p>
+      {rows.length === 0 ? (
+        <p className="muted m-0">{QUEUE_EMPTY}</p>
+      ) : (
+        <ol className="row-list m-0 list-none p-0">
+          {rows.map((app, i) => {
+            const pill = rowPill(app);
+            return (
+              <li key={app.applicationId} className="queue-row">
+                <Link
+                  href={
+                    app.jobId === undefined
+                      ? `/pipeline/${encodeURIComponent(app.applicationId)}`
+                      : jobPage(app.jobId)
+                  }
+                  className="row-link block text-ink no-underline hover:bg-hover"
+                >
+                  <ListRow
+                    lead={<Monogram name={app.company ?? app.jobTitle ?? ""} />}
+                    title={`${i + 1}. ${app.company ?? "Unknown company"}`}
+                    subtitle={app.jobTitle ?? "Untitled job"}
+                    trailing={
+                      <>
+                        {app.kept === true && mayStar(app.status) ? (
+                          <StatusPill tone="queue">{STARRED_WORD}</StatusPill>
+                        ) : null}
+                        <StatusPill tone={pill.tone}>{pill.words}</StatusPill>
+                      </>
+                    }
+                  />
+                </Link>
+                <QueueActions
+                  applicationId={app.applicationId}
+                  kept={app.kept === true}
+                  canStar={mayStar(app.status)}
+                />
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
 }

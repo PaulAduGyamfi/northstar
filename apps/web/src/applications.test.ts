@@ -6,6 +6,7 @@ import {
   liveMarks,
   liveTone,
   MAX_MARKS,
+  queueRows,
   waitingLine,
   workingCount,
 } from "./applications";
@@ -134,5 +135,21 @@ describe("the Live view's other count", () => {
       waitingLine([working, waits, app("d", "needs_human", "your_hands")]),
       waitingLine([working]),
     ]).toEqual(["and 1 needs you", "and 2 need you", null]);
+  });
+});
+
+describe("queueRows (NS-405 slice 3)", () => {
+  const at = (status: ApplicationView["status"], id: string, over: Partial<ApplicationView> = {}) =>
+    ({ ...app(id, status, null), ...over }) as ApplicationView;
+
+  it("orders starred first, then the freshest being prepared, then those waiting for an OK", () => {
+    const rows = queueRows([
+      at("awaiting_approval", "waiting", { updatedAt: "2026-12-01T00:00:00.000Z" }),
+      at("queued", "older", { createdAt: "2026-12-01T00:00:00.000Z" }),
+      at("queued", "newer", { createdAt: "2026-12-02T00:00:00.000Z" }),
+      at("package_ready", "starred", { createdAt: "2026-11-01T00:00:00.000Z", kept: true }),
+      at("submitted", "sent"),
+    ]);
+    expect(rows.map((r) => r.applicationId)).toEqual(["starred", "newer", "older", "waiting"]);
   });
 });
