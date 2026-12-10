@@ -723,6 +723,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   window with no record: the open rounds' rule with a live approval that took effect over
   `OPEN_ROUND_APPROVED_HOURS` and under `MISSED_ROUND_DAYS` (7) ago, at most 50; each is one
   `pipeline.round` dead letter, never a fresh start.
+  `countApprovedWaiting` and `readWaitingToSend` (`waiting-to-send-read.ts`, NS-384 slice 2,
+  read-only) count applications still at `awaiting_approval` whose newest stored package has a live
+  approval past its undo window by `northstar_gate_now()`, shown only while `auto_apply` is
+  paused, sending is off or the browser pool isn't ready (`readSetupFacts`' own facts). A count and
+  a fixed code only.
   `readApplicationProgress` (`progress-read.ts`, NS-318 slice 2b) is live progress's read-only
   reader: per candidate's own application, whether its job has a tailored resume stored since the
   application began and the

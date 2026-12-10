@@ -2939,7 +2939,12 @@ Exists now:
   the submit call has a one-hour start limit (behind `patched("ns-384-start-limit")`): when no
   browser pool picks it up (sending off), the run ends as `not_started` with one
   `not_started_sending_off` letter. It never sends later by itself, so Paul's choice on the letter
-  holds; the approval stays live for a restart (NS-385). Since NS-242 the workflow carries ids only
+  holds; the approval stays live for a restart (NS-385). Since slice 2 Status and Activity say
+  "Approved, waiting to send: N" while approved applications can't go out
+  (`readWaitingToSend`, `packages/db`, `waiting-to-send-read.ts`, read-only: approved rounds past
+  their undo window still at `awaiting_approval`, counted only while `auto_apply` is paused,
+  sending is off or the browser pool isn't ready; the API's `GET /system/waiting-to-send`, session
+  only, a count and a code; words and links in `apps/web/src/waiting-to-send.ts`). Since NS-242 the workflow carries ids only
   (`candidateId`, `applicationId`, `packageSha256`; `inputProblem` refuses any other key, so the
   package never enters Temporal's history), and the activity loads the package with
   `readDecisionPackage` (`packages/db`: the package behind the decision's request, refused as

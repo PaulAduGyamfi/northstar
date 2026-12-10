@@ -21,6 +21,7 @@ import { dotStatus, FeedBody, HealthBody, readApi } from "../src/system";
 import { mainNote, problemLine, todayMain } from "../src/today";
 import { TryAgain } from "../src/try-again";
 import { ListRow, Monogram, PillLink, RowList, SectionHeader } from "../src/ui";
+import { WaitingBody, waitingView } from "../src/waiting-to-send";
 import { ActivityFeed } from "./activity-feed";
 import { AddJobForm } from "./jobs/add-job-form";
 import { LiveFeed } from "./live-feed";
@@ -51,6 +52,7 @@ export default async function ActivityPage() {
     applications,
     sending,
     jobs,
+    waitingRead,
   ] = await Promise.all([
     readSession(deps),
     readApi(deps, "/system/health", HealthBody),
@@ -64,6 +66,7 @@ export default async function ActivityPage() {
     readApi(deps, "/applications", ApplicationsBody),
     readApi(deps, "/settings/send-for-me", SendForMeBody),
     readApi(deps, "/jobs", JobsBody),
+    readApi(deps, "/system/waiting-to-send", WaitingBody),
   ]);
   const view = todayView(session);
   if ("redirect" in view) redirect(view.redirect);
@@ -120,6 +123,8 @@ export default async function ActivityPage() {
     applications.kind === "ok" &&
     applications.body.items.some((a) => a.progress && isWorking(a.progress));
   const matches = jobs.kind === "ok" ? newestMatches(jobs.body.jobs) : [];
+  // Approved applications that can't go out now (NS-384 slice 2), shown before the job list.
+  const waiting = waitingView(waitingRead);
 
   return (
     <AppShell current="/" health={dotStatus(health)}>
@@ -139,8 +144,16 @@ export default async function ActivityPage() {
         </section>
       ) : null}
 
+      {waiting === null ? null : (
+        <div className={`card${main.href !== "/jobs" ? " mt-8" : ""}`} id="waiting-to-send">
+          <h2>{waiting.line}</h2>
+          {waiting.meaning === null ? null : <p className="muted">{waiting.meaning}</p>}
+          {waiting.link ? <PillLink href={waiting.link.href}>{waiting.link.text}</PillLink> : null}
+        </div>
+      )}
+
       <section
-        className={`flex flex-col gap-3${main.href !== "/jobs" ? " mt-8" : ""}`}
+        className={`flex flex-col gap-3${main.href !== "/jobs" || waiting !== null ? " mt-8" : ""}`}
         aria-labelledby="new-jobs"
       >
         <div className="flex items-center justify-between gap-3">

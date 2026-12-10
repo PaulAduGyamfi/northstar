@@ -96,6 +96,7 @@ import {
   readStories,
   readSystemHealth,
   readThesisProfile,
+  readWaitingToSend,
   readWeekPlan,
   readWeekReview,
   recordAnswer,
@@ -249,6 +250,7 @@ import { thesisEndpoints } from "./thesis.js";
 import { typedAnswerEndpoints } from "./typed-answers.js";
 import { vaultRevealEndpoints } from "./vault-reveal.js";
 import { voiceEndpoints } from "./voice.js";
+import { waitingToSendEndpoints } from "./waiting-to-send.js";
 import { watchEndpoints } from "./watches.js";
 
 // Entry point for `pnpm --filter @northstar/api start`. The only place in this app that reads
@@ -802,6 +804,11 @@ try {
     read: async () => readSetupFacts(db, await candidateId(), featureEnvText(process.env)),
     claudeKey: isRealKey(process.env.ANTHROPIC_API_KEY),
   });
+  // Approved applications that can't go out now, and why (NS-384 slice 2): the same settings in
+  // effect as the checklist reads, a count and a code only.
+  const waitingToSend = waitingToSendEndpoints({
+    read: async () => readWaitingToSend(db, await candidateId(), featureEnvText(process.env)),
+  });
   // "Add your resume" in Settings (NS-299): the same reader and import as `profile import-resume`,
   // through the same gateway as capture, so the agent:profile-extract switch, the anthropic breaker
   // and the spend cap hold it the same way.
@@ -1025,6 +1032,7 @@ try {
       ...push,
       ...spend,
       ...setup,
+      ...waitingToSend,
       resumeUpload,
       ...passkeys,
       ...vaultReveal,

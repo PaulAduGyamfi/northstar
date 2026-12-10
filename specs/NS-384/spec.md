@@ -1,6 +1,6 @@
 # NS-384: An approved application waiting while sending is off is visible, never silent
 
-Status: slice 1 in review
+Status: slice 1 merged (#843), slice 2 in review
 Requirements: RES-007 (dead letters), APPLY-006, OBS-001
 Rules that apply: ADR-0001, ADR-0007, `.claude/rules/worker.md`, `.claude/rules/web.md`
 Parent: #794 item 19 (issue #805)
@@ -30,10 +30,22 @@ applications were waiting.
   read as "sending off".
 - Status words the reason in plain words (`apps/web/src/dead-letters.ts`).
 
-### Slice 2: the count (next)
-"Approved, waiting to send: N" on Status and Today while any approved round can't start. It
-links to "What Northstar does for you" and names the paused switch when that switch is
-`auto_apply`.
+### Slice 2: the count
+- "Approved, waiting to send: N" on Status (in its first card, marked "Waiting") and on Activity
+  (a card before the job list) while any approved application can't go out. No migration.
+- What counts (`countApprovedWaiting`, `packages/db`, read-only): an application still at
+  `awaiting_approval` whose newest stored package (either table) has a live approval past its undo
+  window by the Gate's clock, no live other decision and no withdrawal.
+- When it shows (`readWaitingToSend`): only while something stops sending, first match wins:
+  `paused` (the `auto_apply` switch is off), `sending_off` (sending applications is off, the value
+  in effect as the checklist reads it) or `browser` (sending is on, but the browser pool doesn't
+  beat ready). While sending can run, the count is 0 and nothing shows: rounds go out on their own.
+- The API's `GET /system/waiting-to-send` (session only) answers `{ count, why }`, a count and a
+  fixed code only, never an id.
+- The words (`apps/web/src/waiting-to-send.ts`, `waitingView`): `sending_off` and `browser` link
+  to "What Northstar does for you"; `paused` names the switch ("Sending applications", as Pause or
+  resume calls it) and links to Status's Pause or resume, where it is turned back on. A reason the
+  page doesn't know shows the count with no link; a failed read shows nothing.
 
 ## Acceptance criteria
 - [x] `isStartTimeout` reads only Temporal's `SCHEDULE_TO_START` as a start timeout
@@ -44,7 +56,10 @@ links to "What Northstar does for you" and names the paused switch when that swi
   download the test server).
 - [x] Status words the reason without its code (`dead-letters.test.ts`, and the plain-words and
   readability checks).
-- [ ] Slice 2: the count on Status and Today.
+- [x] Slice 2: the count on Status and Today. `countApprovedWaiting` counts only approved rounds
+  past their undo window, and `readWaitingToSend` names the reason, or shows nothing while sending
+  can run (`waiting-to-send-read.test.ts`); the API route is session only and answers only the
+  count and code (`waiting-to-send.test.ts`); the words and links (`apps/web/src/waiting-to-send.test.ts`).
 
 ## Failure modes
 - The ending activity fails while recording the letter: it retries until the database is back,
@@ -62,7 +77,7 @@ does no I/O.
 
 ## Out of scope
 - Restarting a run that ended. That is NS-385 (#806), the redrive.
-- The count on Status and Today (slice 2).
+- The nav's health dot: it still follows Status's parts; the count is its own line.
 
 ## Open questions
 None.
