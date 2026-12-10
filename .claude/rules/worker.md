@@ -190,6 +190,10 @@ proxy resolves and dials nothing, so it never touches the network. Since NS-342 
 page's WebTransport sends no UDP datagram to a local listener; that case turns off Chromium's
 `LocalNetworkAccessChecks` so only the proxy stands in the way, and keeps a positive control with no
 proxy. Never turn that feature off in the product's own launch.
+Since NS-372 `src/loop-faults.test.ts` and `src/loop-faults-browser.test.ts` (real Chromium, the stub
+pages in `src/test/ats-pages.ts`) inject one fault at a time into the same loop (its harness in
+`src/test/loop-harness.ts`): each fault must end visibly, send nothing twice and recover. Like
+the beta test, never loosen it to get green; a bug it finds gets its own issue.
 Other domains' workflows arrive with their tickets.
 
 Rules:
@@ -214,6 +218,12 @@ Rules:
 - A task on `apply-browser` never waits silently: the submit call has a start limit (NS-384), and
   a run whose task no pool picked up ends as `not_started` with one letter. Never let it ask again
   by itself: Paul may act on the letter (apply himself), and a later send would be a second one.
+- A run counts only waits with no known end toward `MAX_WAITS` (NS-385, `COUNTED_REFUSALS`), and
+  stops after `MAX_TOTAL_WAITS` of any kind. Paul's Try again on a submission letter starts the
+  round again only through the starter's redrive (`readRedriveRounds`, `startRedrive`,
+  `recordRedrive`): one run per letter, its own workflow id, the same three ids, signalled with the
+  live approval, recorded once, and only for a recent press of Paul's own on the newest letter
+  (`readRedriveRounds`' rules). Never redrive a `refused_*` or `not_approved_*` ending.
 - A Temporal reset gives the run a new run id, so an ending already recorded files a second dead
   letter (`endingKey`): a visible duplicate, not handled.
 - The worker connects only to a Temporal on this machine (`TEMPORAL_ADDRESS` is loopback only; no

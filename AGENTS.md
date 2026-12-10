@@ -1995,8 +1995,17 @@ Exists now:
   `jobs.ashbyhq.com`: it reads with `collectAshbyPage`, finds each field page-wide (one match),
   answers a Yes/No by pressing its button and a fieldset through `ashbyChoose`, reads every value
   back with `ashbyValueOf` (`src/apply/browser/ashby-fill.ts`: only inside the application
-  container, never the survey; a Yes/No by which button is `aria-pressed`), never types into the
-  location box, and presses Ashby's one submit button (`ashby-application-form-submit-button`).
+  container, never the survey; a Yes/No by which button is `aria-pressed`), and presses Ashby's
+  one submit button (`ashby-application-form-submit-button`). Since NS-401 it also fills the
+  location box: a combobox with no options (`isLookupBox`, `packages/domain`) takes only Paul's
+  `current_location` setting, as text with no option (`LOOKUP_KEY`, held by `mapProblems` and
+  `checkFieldMap`; "Location" and "Current location" are now that question's wordings), and the
+  driver types it, waits for the site's own suggestions in the list the box names, and presses
+  with a real pointer the one row whose shown words equal it, spacing and case aside
+  (`ashbyPickPlace`): never containment, the highlighted row or Enter. The pick counts only once
+  the box keeps the place with its list closed (`ashbyPlaceSettled`). No single match, or a pick
+  that doesn't take, presses nothing. Paul's place is his setting in Settings → "Answers for application
+  forms", never in code.
   The read before approval and the submission on that host also ask `adapter:ashby`
   (`genericExtraSwitches`, `guard.ts`). No caller sends an Ashby job there yet (slice 2c). The package schema and its hash
   are in `packages/domain` (`apply-package.ts`). Its tests run on fakes and, through `dbPorts`,
@@ -2304,6 +2313,20 @@ Exists now:
     (`specs/NS-391/recorded-oracle.md`: Knockout `data-bind` markers, a honeypot never to fill, a
     required terms box whose notice opens in an `oj-dialog`); the code step and the form pages
     behind Next wait on Paul, since pressing Next sends a real code email.
+    Since slice 3a the browser side can read the recorded views, with no caller yet
+    (`packages/gateways`, `src/apply/browser/oracle-collect.ts`, `oracle-pick.ts`):
+    `collectOracleView` (self-contained in the page) and `checkOracleView` say which view the page
+    is (`email`, `code`, or a `section`, `last` when it shows Submit) and refuse anything the
+    recording doesn't show: a shown honeypot in any form, a block or control it can't place, a
+    required control the page hides, a control drawn but marked hidden, a field with two labels or
+    a hidden one, the code step without exactly 6 boxes and one Verify. Words are read with
+    `innerText` within a size budget. A section's fields are found by `name` (the phone input by
+    `phone`), the title pills and the employer's Yes/No questions as choices, Address Line 1 as
+    `suggest` (typed, its off-site suggestions left alone), never the profile import or the
+    disabled email. `oracleChooseRow` clicks the one shown `role="row"` of a `cx-select-input`'s
+    own list whose whole words are exactly the value, never one cell, never by containment and
+    never a row holding a control. Slices 3b–3d (the email and code steps, the sections, the
+    wiring) and Paul's decisions for them are in `specs/NS-391/spec.md`.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own
@@ -2958,7 +2981,18 @@ Exists now:
   the submit call has a one-hour start limit (behind `patched("ns-384-start-limit")`): when no
   browser pool picks it up (sending off), the run ends as `not_started` with one
   `not_started_sending_off` letter. It never sends later by itself, so Paul's choice on the letter
-  holds; the approval stays live for a restart (NS-385). Since NS-242 the workflow carries ids only
+  holds; the approval stays live for a restart (NS-385). Since NS-385 only waits with no known end
+  (`InProgress`, `AtsBusy`; `COUNTED_REFUSALS`) count toward the 20; a pause, pacing, the daily cap
+  and the undo window don't, and any run stops after `MAX_TOTAL_WAITS` (300) waits, about three days behind a pause (behind
+  `patched("ns-385-counted-waits")`). Paul's Try again on an `apply.submission` letter whose run
+  ended without sending (`gave_up_*`, `activity_failed`, `not_started_sending_off`) starts the round
+  once more, only for his own press within 24 hours and after `REDRIVE_FROM`, on the application's
+  newest letter, written after the approval took effect: the starter's pass, on or off, reads `readRedriveRounds` (`packages/db`,
+  `submission-redrive.ts`: retried, not yet redriven, the application still `awaiting_approval`, its
+  newest stored package with a live approval past its undo window), starts
+  `submission:<applicationId>:<packageSha256>:redrive:<letterId>` with the same three ids and
+  signals it the approval (`startRedrive`, `client.ts`), then records `apply.submission_redriven`
+  keyed per letter (`recordRedrive`), so one Try again starts one run. Since NS-242 the workflow carries ids only
   (`candidateId`, `applicationId`, `packageSha256`; `inputProblem` refuses any other key, so the
   package never enters Temporal's history), and the activity loads the package with
   `readDecisionPackage` (`packages/db`: the package behind the decision's request, refused as
@@ -3075,6 +3109,18 @@ Exists now:
   build, which CI installs) and fails rather than skips in CI without one. For it
   `@northstar/worker` has dev dependencies on `@northstar/api` (which exports those endpoint
   factories) and `playwright-core` (test-only: no `src/` code imports it).
+  Since NS-372 (slice 1) also `src/loop-faults.test.ts`, the fault-injection test over
+  `src/test/loop-harness.ts` (the beta test's synthetic profile, board and fakes, with a fault
+  switch per ATS call): the board read and the form read failing (5xx and no answer), a paused
+  `source:greenhouse`, `auto_apply` or `adapter:greenhouse`, the same approval relayed twice and a
+  posting that closes before submit, each checked to end visibly (a letter, a breaker or switch on
+  Status, the withdrawal), to send nothing twice and to recover once the fault clears. No browser:
+  its launcher refuses. Since slice 2 also `src/loop-faults-browser.test.ts`, the submit faults in
+  the real Chromium against the stub ATS's pages (`src/test/ats-pages.ts`, the beta test's routing):
+  a pause carried through to exactly one submission, a form asking a new required question after
+  approval, the submit answering 503 or never answering, and a worker dying mid-submit (the live
+  claim, then the stale sweep's `outcome_unknown` handoff); the stub never receives an application
+  twice. Like the beta test it fails rather than skips in CI without a browser.
   Since NS-294 also the board poll: `boardPollWorkflow` (`src/workflows/board-poll.ts`, on
   `pipeline`, a pass a minute like `jobs run`, continuing as new after 100 passes) runs
   `pollBoards` (`src/activities/board-poll.ts`, ports bound by `boardPollPorts` in `wiring.ts`):

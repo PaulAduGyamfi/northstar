@@ -155,6 +155,17 @@ export const LaterPageValue = z
   .strict();
 export type LaterPageValue = z.infer<typeof LaterPageValue>;
 
+// A lookup box (NS-401): a combobox with no fixed options, whose suggestions the site looks up as
+// you type (Ashby's location box). It takes only Paul's stored location as text, never an option
+// index: the driver types it and clicks the one suggestion equal to it.
+export const LOOKUP_KEY = {
+  source: "setting",
+  field: "current_location",
+  qualifier: null,
+} as const;
+export const isLookupBox = (field: Pick<GenericField, "kind" | "options">): boolean =>
+  field.kind === "combobox" && field.options.length === 0;
+
 // What is wrong with a map against its page (item 4), as codes naming the field's locator. Empty
 // when every mapped field is on the page and fits it. The one place this rule lives: the Gate, the
 // Queue and the driver all call it.
@@ -172,7 +183,13 @@ export function mapProblems(page: GenericFormPage, fields: readonly MappedField[
     }
     const isFile = field.kind === "file";
     if (isFile !== (mapped.key.source === "file")) problems.push(`file_mismatch:${field.locator}`);
-    if (CHOICE_KINDS.has(field.kind)) {
+    if (isLookupBox(field)) {
+      const key = mapped.key;
+      if (mapped.optionIndex !== null) problems.push(`option_on_lookup:${field.locator}`);
+      if (key.source !== "setting" || key.field !== LOOKUP_KEY.field || key.qualifier !== null) {
+        problems.push(`lookup_key:${field.locator}`);
+      }
+    } else if (CHOICE_KINDS.has(field.kind)) {
       // A choice takes only an option equal to the value, picked by its index (item 4).
       if (mapped.optionIndex === null || field.options[mapped.optionIndex] !== mapped.value) {
         problems.push(`option_mismatch:${field.locator}`);
