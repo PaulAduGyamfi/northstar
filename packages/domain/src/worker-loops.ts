@@ -6,6 +6,8 @@ import type { FeatureKey } from "./feature-settings.js";
 // pass does nothing), or null for a loop with no setting of its own.
 export const WORKER_LOOPS = [
   "board_poll",
+  // NS-382: finding new companies' job lists in Common Crawl's index, once a day.
+  "discovery_seed",
   "job_pipeline",
   "decision_relay",
   "notify",
@@ -20,6 +22,7 @@ export type LoopSpec = { everyMinutes: number; setting: FeatureKey | null };
 
 export const LOOP_SPECS: Record<WorkerLoop, LoopSpec> = {
   board_poll: { everyMinutes: 1, setting: "board_poll" },
+  discovery_seed: { everyMinutes: 24 * 60, setting: "discovery_seed" },
   job_pipeline: { everyMinutes: 10, setting: "job_pipeline" },
   decision_relay: { everyMinutes: 1, setting: null },
   notify: { everyMinutes: 1, setting: null },

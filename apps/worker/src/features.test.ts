@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerDraftsOn, applyBrowserOn, jobPipelineSetting } from "./features.js";
+import { answerDraftsOn, applyBrowserOn, discoverySeedOn, jobPipelineSetting } from "./features.js";
 
 // The job pipeline's setting in effect for one pass (NS-319, ADR-0035).
 
@@ -72,5 +72,24 @@ describe("answerDraftsOn", () => {
 
   it("stays off when Paul turned it off while the environment says on", () => {
     expect(answerDraftsOn({ answer_drafts: "off" }, { answer_drafts: "on" })).toBe(false);
+  });
+});
+
+// Finding new companies through the public web index (NS-382): on unless Paul turned it off.
+describe("discoverySeedOn", () => {
+  it("is on with nothing stored and nothing in the environment (Paul's choice on #794)", () => {
+    expect(discoverySeedOn({}, {})).toBe(true);
+  });
+
+  it("is off when Paul turned it off in the app, whatever the environment says", () => {
+    expect(discoverySeedOn({ discovery_seed: "off" }, { discovery_seed: "on" })).toBe(false);
+  });
+
+  it("is off when DISCOVERY_SEED=off and nothing is stored", () => {
+    expect(discoverySeedOn({}, { discovery_seed: "off" })).toBe(false);
+  });
+
+  it("turns on from Paul's stored setting while the environment says off", () => {
+    expect(discoverySeedOn({ discovery_seed: "on" }, { discovery_seed: "off" })).toBe(true);
   });
 });
