@@ -16,8 +16,9 @@ row with ats `generic`. So the missing pieces are the "wanted" rule and the run'
 ## Change
 
 1. `letterWanted` (`packages/pipeline`, `cover-letter.ts`): for a stored generic page
-   (`storedPage`), a letter is wanted when a required file field's label names a cover letter and
-   not the resume (the map's own `codeKey` rule), the job still has an apply page
+   (`storedPage`), a letter is wanted when exactly one required file field's label names a cover
+   letter, not the resume, and is neither negated nor disguised (the map's own rule:
+   `checkFieldMap`'s label check, then `codeKey`; two boxes the package schema refuses), the job still has an apply page
    (`genericApplyUrl`), and Paul's contact and the tailored PDF are stored. Nothing else changes:
    the same drafter, evidence, daily limit, storage and dead letters.
 2. The job pipeline (`apps/worker`, `pipeline-run.ts`): after a stored letter, the once-more
@@ -32,15 +33,14 @@ No migration, no Gate change: the Gate already resolves the drafted letter from 
 ## Decisions made without Paul
 
 - Negated questions on career-site forms stay out of drafting (the open question from #923). It is
-  the safer reading. The orchestrator relayed Paul's "give all agents my yes to everything that
-  needs my approval".
-- The wanted rule copies the map's own (`codeKey`) and doesn't call it, since the map also needs a
+  the safer reading (ADR-0016's unclear-spec case).
+- The wanted rule copies the map's own (`checkFieldMap`, `codeKey`) and doesn't call it, since the map also needs a
   letter to pick one. Both read `isCoverLetterLabel` and `isResumeLabel` from `packages/domain`.
 
 ## Tests
 
 - `letterWanted` on a stored generic page: wanted; not for an optional upload, a text box, a box
-  also naming the resume, a page that no longer parses, missing contact, resume or apply page, an
+  also naming the resume, a negated or disguised label, two letter boxes, a page that no longer parses, missing contact, resume or apply page, an
   application that left the queue, or an existing letter.
 - On PGlite: a career-site page stops at `cover_letter`, wants a letter, and files with the drafted
   letter once it is stored.

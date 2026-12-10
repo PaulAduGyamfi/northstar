@@ -1,5 +1,11 @@
 import type { PackageInputs } from "@northstar/db";
-import { greenhouseSourceOf, isCoverLetterLabel, isResumeLabel } from "@northstar/domain";
+import {
+  greenhouseSourceOf,
+  isCoverLetterLabel,
+  isDisguisedLabel,
+  isNegatedQuestion,
+  isResumeLabel,
+} from "@northstar/domain";
 import {
   COVER_LETTER_VERSION,
   type CoverLetterDraft,
@@ -69,23 +75,28 @@ export function letterWanted(inputs: PackageInputs | null): boolean {
   return fields.coverLetterRequired && fields.coverLetterUpload;
 }
 
-// The general filler's own rule (NS-390, #816), the same one its map applies (`codeKey`): a required
-// upload whose label names a cover letter and not the resume, on a stored page the job's apply URL
-// still names, with Paul's contact and the tailored PDF there. An optional upload stays empty, so
-// it is never paid for.
+// The general filler's own rule (NS-390, #816), the one its map applies (`checkFieldMap`'s label
+// check, then `codeKey`): exactly one required upload whose label names a cover letter (never the
+// resume: `isCoverLetterLabel` already refuses that; the check mirrors `codeKey`'s order), with no
+// negated or disguised label, on a stored page the job's apply URL still names, with Paul's contact
+// and the tailored PDF there. Anything else the map would never fill, or the package schema would
+// refuse (two letter boxes), so a letter there would be paid for and never sent.
 function genericLetterWanted(inputs: PackageInputs): boolean {
   if (inputs.form === null || !inputs.contact || !inputs.resume?.pdfSha256) return false;
   if (genericApplyUrl(inputs.sources) === null) return false;
   const page = storedPage(inputs.form.questions);
   if (page === null) return false;
-  return page.fields.some(
+  const boxes = page.fields.filter(
     (f) =>
       f.kind === "file" &&
       f.required &&
       f.label !== null &&
+      !isNegatedQuestion(f.label) &&
+      !isDisguisedLabel(f.label) &&
       !isResumeLabel(f.label) &&
       isCoverLetterLabel(f.label),
   );
+  return boxes.length === 1;
 }
 
 export async function draftLetterForApplication(

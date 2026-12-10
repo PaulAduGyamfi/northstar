@@ -949,8 +949,8 @@ Exists now:
     name, and To approve sees it: `packagesWithCoverLetter` and `readPackageCoverLetter` read
     generic packages too (so the card, "Show the cover letter", `letter_changed` and the
     read-first rules hold), and `readGenericPackageView` names the field `cover_letter` ("your
-    cover letter"). Since #816 slice 3's drafting covers it too (below), and the
-    `form-map` route's menu doesn't offer it.
+    cover letter"). Since #816 slice 3's drafting covers it too (below); the
+    `form-map` route's menu still doesn't offer it.
   - Since slice 3 Northstar can draft one when Paul has none of his own, off unless
     `WORKER_COVER_LETTERS=on` (a starting setting only, like `WORKER_PREP_PLAN`) and a Claude key
     is set.
@@ -959,8 +959,8 @@ Exists now:
       `cover-letter.ts`): a required `cover_letter` upload, no letter of Paul's or drafted one,
       and the rest of the package's inputs there.
       Since #816 also a general filler job (career site or Ashby): its stored page
-      (`job_form` with ats `generic`, `storedPage`) with a required upload labelled as a cover
-      letter and not the resume (`codeKey`'s own rule), on an apply page `genericApplyUrl` still
+      (`job_form` with ats `generic`, `storedPage`) with exactly one required upload labelled
+      as a cover letter, not negated or disguised (the map's own rule: `checkFieldMap`, `codeKey`), on an apply page `genericApplyUrl` still
       names. After a letter is stored, the run hands the job to the general filler once more
       (behind `patched("ns-390-generic-letter-reprepare")`), which files it with the letter.
     - **Drafting.** `draftLetterForApplication` drafts through `draftCoverLetter` with the answer

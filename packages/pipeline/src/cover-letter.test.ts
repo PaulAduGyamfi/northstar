@@ -184,6 +184,24 @@ describe("letterWanted on a general filler page", () => {
     ]);
   });
 
+  it("wants none for a label the map refuses: negated or disguised", () => {
+    const relabel = (label: string) =>
+      CAREER_FIELDS.map((f) => (f.locator === "cover" ? { ...f, label } : f));
+    expect([
+      letterWanted(careerInputs(relabel("Cover letter (do not include salary)"))),
+      // A Cyrillic "е" in "letter" hides what the box asks for.
+      letterWanted(careerInputs(relabel("Cover lettеr"))),
+    ]).toEqual([false, false]);
+  });
+
+  it("wants none for two cover letter boxes, which the package can't fill both of", () => {
+    const two = [
+      ...CAREER_FIELDS,
+      gfield({ locator: "cover2", kind: "file", label: "Cover letter" }),
+    ];
+    expect(letterWanted(careerInputs(two))).toBe(false);
+  });
+
   it("wants none once a letter is there, or while the package couldn't go out anyway", () => {
     expect([
       letterWanted(careerInputs(CAREER_FIELDS, { coverLetterSha256: "c".repeat(64) })),
