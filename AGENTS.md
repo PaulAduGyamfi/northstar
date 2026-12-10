@@ -1393,18 +1393,21 @@ Exists now:
   ATS and freemail domains and links by sender only for an authenticated domain. Never the apply
   URL's host or ATS metadata; suggestions from confirmed links come later, only with Paul's
   acceptance. Since NS-404 (#964, slice 1, migration 0153) Northstar offers domains for him
-  to accept. When the link step links a message to one application by its tag or a tag's thread,
+  to accept. When the link step links a message to one application by its tag or a thread already linked to it,
   and Gmail vouched for its sender (`authenticatedSenderDomains`, matchMail's own reading), the
   shortest vouched domain that isn't shared goes to `suggestCompanyDomain` (`packages/db`,
   `company-domain-suggest.ts`; the step's optional `suggest` port, bound in `runInboxWith`, so the
   worker's reads and `funnel inbox` both file them). That stores one append-only
   `company_domain_suggestion` row per company and domain, ever, with `company.domain_suggested` by
-  `system` (ids only). It never offers a shared, hosting or public-suffix domain, one any company
-  holds (or above or below it), one the company ever held, or one Paul declined. A failed offer
-  never fails the link; its class goes on the `mail.link` span. `readDomainSuggestions` also
-  offers, read at the time, an open application's job's own site when its registrable domain's
-  first label is the company's name (`siteNameKeys`, `siteDomainOf`), so a vendor careers host
-  never passes. `answerDomainSuggestion` takes only an open one: Yes is `setCompanyDomain` as
+  `system` (ids only). It never offers a shared, hosting, public-suffix or vendor domain
+  (`isSharedDomain`, now with the inbox's whole ATS list and the HR, assessment, scheduling and
+  signing vendors that write for many companies), one whose registrable label isn't the company's
+  name (`isNamedFor`, `siteNameKeys`), one any company holds (or above or below it), one the
+  company ever held, or one Paul declined. A failed offer never fails the link; its class goes on
+  the `mail.link` span. `readDomainSuggestions` also offers, read at the time, the registrable
+  domain of a page Northstar read itself for an open application's job (a `jsonld` source, never a
+  feed item, HN comment or pasted text, whose URL anyone can write) when it is named for the
+  company. `answerDomainSuggestion` takes only an open one: Yes is `setCompanyDomain` as
   Paul's own (source `paul`), and No is a `dismissed` row with
   `company.domain_suggestion_dismissed` by `user`. Mail linked before his Yes keeps its stored
   `verified_by`; mail after it moves by itself. The API and the app come in slice 2. No tenant

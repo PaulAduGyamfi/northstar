@@ -215,8 +215,8 @@ describe("company domain suggestions on the database (NS-404)", () => {
       "18c2a1f0e3b4d5b1",
       `candidate+ns-${tag}@example.com`,
       ["INBOX"],
-      "Globex <talent@globex-careers.example>",
-      "globex-careers.example",
+      "Globex <talent@examplecorp.example>",
+      "examplecorp.example",
     );
     // A later email from the same company on a thread of its own, sent to Paul's plain address.
     const later = {
@@ -224,8 +224,8 @@ describe("company domain suggestions on the database (NS-404)", () => {
         "18c2a1f0e3b4d5b2",
         "candidate@example.com",
         ["INBOX"],
-        "Globex <talent@globex-careers.example>",
-        "globex-careers.example",
+        "Globex <talent@examplecorp.example>",
+        "examplecorp.example",
       ),
       threadId: "18c2a1f0e3b4d600",
       // Received after the application was created, inside its active window (the sender step).
@@ -242,14 +242,14 @@ describe("company domain suggestions on the database (NS-404)", () => {
     expect(
       (await readDomainSuggestions(test.db, candidateId)).filter((s) => s.source === "mail"),
     ).toEqual([
-      { companyId, company: "Example Corp", domain: "globex-careers.example", source: "mail" },
+      { companyId, company: "Example Corp", domain: "examplecorp.example", source: "mail" },
     ]);
 
     expect(
       await answerDomainSuggestion(test.db, {
         candidateId,
         companyId,
-        domain: "globex-careers.example",
+        domain: "examplecorp.example",
         answer: "yes",
       }),
     ).toEqual({ ok: true });

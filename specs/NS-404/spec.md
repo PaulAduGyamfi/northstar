@@ -15,7 +15,7 @@ acceptance. This ticket offers him the domains, so one tap ahead of time is all 
 
 ## Behavior
 - **From mail (filed as an event).** The inbox's link step links a message to one application
-  by its tag, or by a thread a tag linked, and its link isn't `verified_by = company`. When
+  by its tag, or by a thread already linked to it, and its link isn't `verified_by = company`. When
   Gmail's own Authentication-Results vouch for the sender (`authenticatedSenderDomains`, the same
   DMARC or aligned-DKIM reading `matchMail` uses), the shortest vouched domain is offered to the
   job's company:
@@ -96,3 +96,15 @@ acceptance. This ticket offers him the domains, so one tap ahead of time is all 
 - A schema change (migration 0153), against the orchestrator's "no migration if you can". The db
   rules forbid a company domain in an event or span, so suggestions and Paul's No can't be
   stored as events. One small append-only table holds both.
+
+## From the security review (2026-12-10)
+- A tagged address also gets mail from the vendors a company uses (assessments, scheduling,
+  signing, HR suites). So every suggestion must be named for the company (`isNamedFor`: the
+  registrable label is `siteNameKeys` of its name). `isSharedDomain` now also lists the inbox's
+  whole ATS list and those vendors, so the database refuses what the inbox filters.
+  Trade-off: a company that mails from a domain unlike its name (Meta from fb.com) is never
+  suggested. Paul adds it himself.
+- A posting anyone can write (a feed item, an HN comment, pasted text) can claim a real
+  company's name. So site suggestions come only from a page Northstar read itself and found
+  schema.org data on (a `jsonld` source). Slice 2 shows each suggestion's company and job, so Paul
+  can judge it.

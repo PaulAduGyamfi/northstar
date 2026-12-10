@@ -243,8 +243,6 @@ export {
   readDomainSuggestions,
   type SuggestionSource,
   type SuggestSkip,
-  siteDomainOf,
-  siteNameKeys,
   suggestCompanyDomain,
 } from "./company-domain-suggest.js";
 // A company's own mail domains, entered by Paul (NS-252).

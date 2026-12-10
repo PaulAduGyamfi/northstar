@@ -5,6 +5,7 @@ import { companyDomainSuggestion } from "./company-domain-suggestion-schema.js";
 import {
   isSharedDomain,
   normalizeDomain,
+  PUBLIC_SUFFIXES,
   readCompanyDomains,
   setCompanyDomain,
 } from "./company-domain-write.js";
@@ -35,6 +36,8 @@ export type SuggestSkip =
   | "held"
   | "closed"
   | "claimed"
+  // The domain's registrable name isn't the company's (a vendor that writes for it, NS-404 review).
+  | "not_named"
   | "already_suggested";
 
 const under = (domain: string, root: string) => domain === root || domain.endsWith(`.${root}`);
@@ -69,11 +72,13 @@ async function closedPairs(db: Reader, candidateId: CandidateId): Promise<Set<st
 // Why this company may not be offered this domain now, or null when it may.
 function refusal(
   domain: string,
-  companyId: string,
+  company: { id: string; name: string },
   current: readonly { companyId: string; domains: readonly string[] }[],
   closed: ReadonlySet<string>,
 ): Exclude<SuggestSkip, "invalid" | "unknown_application" | "already_suggested"> | null {
+  const companyId = company.id;
   if (isSharedDomain(domain)) return "shared";
+  if (!isNamedFor(domain, company.name)) return "not_named";
   const own = current.find((c) => c.companyId === companyId)?.domains ?? [];
   if (own.some((d) => under(domain, d))) return "held";
   if (closed.has(pairKey(companyId, domain))) return "closed";
@@ -93,23 +98,28 @@ export async function suggestCompanyDomain(
   input: { candidateId: CandidateId; applicationId: string; domain: string },
 ): Promise<{ filed: true } | { filed: false; reason: SuggestSkip }> {
   const domain = normalizeDomain(input.domain);
-  if (domain === null) return { filed: false, reason: "invalid" };
-  if (isSharedDomain(domain)) return { filed: false, reason: "shared" };
   try {
     return await inSpan("company.domain_suggest", {}, (span) => {
       const done = (r: { filed: true } | { filed: false; reason: SuggestSkip }) => {
         span.setAttribute("northstar.domain_suggest.outcome", r.filed ? "filed" : r.reason);
         return r;
       };
+      // Every outcome is on the span, these two included.
+      if (domain === null) return Promise.resolve(done({ filed: false, reason: "invalid" }));
+      if (isSharedDomain(domain)) return Promise.resolve(done({ filed: false, reason: "shared" }));
       return db.transaction(async (tx) => {
         // The same lock as setCompanyDomain: a suggestion never races Paul's own change.
         await tx.execute(sql`select id from candidate where id = ${input.candidateId} for update`);
         const [app] = await tx
-          .select({ companyId: job.companyId })
+          .select({ companyId: job.companyId, name: company.name })
           .from(application)
           .innerJoin(
             job,
             and(eq(job.id, application.jobId), eq(job.candidateId, application.candidateId)),
+          )
+          .innerJoin(
+            company,
+            and(eq(company.id, job.companyId), eq(company.candidateId, job.candidateId)),
           )
           .where(
             and(
@@ -126,7 +136,7 @@ export async function suggestCompanyDomain(
           readCompanyDomains(tx, input.candidateId),
           closedPairs(tx, input.candidateId),
         ]);
-        const why = refusal(domain, companyId, current, closed);
+        const why = refusal(domain, { id: companyId, name: app.name }, current, closed);
         if (why !== null) return done({ filed: false, reason: why });
         const [row] = await tx
           .insert(companyDomainSuggestion)
@@ -197,25 +207,21 @@ export function siteNameKeys(name: string): string[] {
   return [...keys].filter((k) => k.length >= 3);
 }
 
-// Two-label public suffixes, so `acme.co.uk` keeps three labels.
-const TWO_LABEL_SUFFIXES = new Set([
-  "co.uk",
-  "org.uk",
-  "ac.uk",
-  "me.uk",
-  "com.au",
-  "net.au",
-  "org.au",
-  "co.nz",
-  "co.jp",
-  "co.kr",
-  "com.br",
-  "com.mx",
-  "co.in",
-  "co.za",
-  "com.sg",
-  "co.il",
-]);
+// A domain's registrable name: its last two labels, or three under a two-label public suffix
+// ("mail.globex.com" → "globex.com", "jobs.acme.co.uk" → "acme.co.uk"). Null for a bare suffix.
+export function registrableDomain(domain: string): string | null {
+  const labels = domain.split(".");
+  const take = PUBLIC_SUFFIXES.has(labels.slice(-2).join(".")) ? 3 : 2;
+  return labels.length >= take ? labels.slice(-take).join(".") : null;
+}
+
+// Whether a domain's registrable label is the company's name as its own site would spell it
+// (siteNameKeys). Both kinds of suggestion need it: a tagged address also gets mail from the
+// vendors a company uses (assessments, scheduling, HR suites), and a job's page may be on one.
+export function isNamedFor(domain: string, companyName: string): boolean {
+  const label = registrableDomain(domain)?.split(".")[0];
+  return label !== undefined && siteNameKeys(companyName).includes(label);
+}
 
 // The registrable domain of an https URL's host ("careers.globex.com" → "globex.com"), or null for
 // anything else (another scheme, a port, an IP address, a lookalike).
@@ -229,9 +235,7 @@ export function siteDomainOf(url: string): string | null {
   if (parsed.protocol !== "https:" || parsed.port !== "") return null;
   const host = normalizeDomain(parsed.hostname);
   if (host === null || /^[0-9.]+$/.test(host)) return null;
-  const labels = host.split(".");
-  const take = TWO_LABEL_SUFFIXES.has(labels.slice(-2).join(".")) ? 3 : 2;
-  return labels.length >= take ? labels.slice(-take).join(".") : null;
+  return registrableDomain(host);
 }
 
 // Applications that aren't closed: a closed one's job has no more mail to link.
@@ -248,44 +252,40 @@ const OPEN = [
   "offer",
 ] as const;
 
-// Each open application's job's own site whose label is the company's name.
+// Each open application's job's own site whose label is the company's name, only from a page
+// Northstar read itself and found the posting's schema.org data on (method `jsonld`). Never a feed
+// item, an HN comment or pasted text, whose URL anyone can write (NS-404 security review), and
+// never an ATS board, whose host is the job site's own.
 async function siteCandidates(
   db: Reader,
   candidateId: CandidateId,
   nameOf: ReadonlyMap<string, string>,
 ): Promise<{ companyId: string; domain: string }[]> {
-  const jobs = await db
-    .select({ jobId: job.id, companyId: job.companyId, url: job.url })
+  const rows = await db
+    .select({ companyId: job.companyId, url: jobSource.url })
     .from(application)
     .innerJoin(
       job,
       and(eq(job.id, application.jobId), eq(job.candidateId, application.candidateId)),
     )
-    .where(and(eq(application.candidateId, candidateId), inArray(application.status, [...OPEN])))
-    .orderBy(desc(application.createdAt));
-  if (jobs.length === 0) return [];
-  const sources = await db
-    .select({ jobId: jobSource.jobId, url: jobSource.url })
-    .from(jobSource)
+    .innerJoin(
+      jobSource,
+      and(eq(jobSource.jobId, job.id), eq(jobSource.candidateId, job.candidateId)),
+    )
     .where(
       and(
-        eq(jobSource.candidateId, candidateId),
-        inArray(
-          jobSource.jobId,
-          jobs.map((j) => j.jobId),
-        ),
+        eq(application.candidateId, candidateId),
+        inArray(application.status, [...OPEN]),
+        eq(jobSource.method, "jsonld"),
       ),
-    );
+    )
+    .orderBy(desc(application.createdAt));
   const out: { companyId: string; domain: string }[] = [];
-  for (const j of jobs) {
-    if (j.companyId === null) continue;
-    const companyId = j.companyId;
-    const keys = siteNameKeys(nameOf.get(companyId) ?? "");
-    const urls = [j.url, ...sources.filter((s) => s.jobId === j.jobId).map((s) => s.url)];
-    for (const url of urls) {
-      const domain = url === null ? null : siteDomainOf(url);
-      const label = domain?.split(".")[0];
-      if (domain && label && keys.includes(label)) out.push({ companyId, domain });
+  for (const r of rows) {
+    const name = r.companyId === null ? undefined : nameOf.get(r.companyId);
+    const domain = siteDomainOf(r.url);
+    if (r.companyId !== null && name !== undefined && domain !== null && isNamedFor(domain, name)) {
+      out.push({ companyId: r.companyId, domain });
     }
   }
   return out;
@@ -328,7 +328,7 @@ export async function readDomainSuggestions(
     const key = pairKey(companyId, domain);
     const name = nameOf.get(companyId);
     if (name === undefined || seen.has(key) || out.length >= MAX_SUGGESTIONS) return;
-    if (refusal(domain, companyId, current, closed) !== null) return;
+    if (refusal(domain, { id: companyId, name }, current, closed) !== null) return;
     seen.add(key);
     out.push({ companyId, company: name, domain, source });
   };

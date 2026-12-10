@@ -226,9 +226,11 @@ async function decideAndRecord(
 }
 
 // The domain to offer for a newly linked message, or null. Only a link to one application by its
-// tag, or by a thread a tag linked, is evidence about that application's company; a sender-step
-// link already has its domain. The shortest domain Gmail vouched for, never a shared one (the
-// database refuses those again, with hosting domains and public suffixes).
+// tag, or by a thread already linked to it, is evidence about that application's company; a sender-step
+// link already has its domain. The shortest domain Gmail vouched for, never a shared one. The
+// database then refuses vendors, hosting domains and public suffixes, and any domain whose
+// registrable name isn't the company's (suggestCompanyDomain), since a tagged address also gets
+// mail from the vendors a company uses.
 export function domainToSuggest(
   mail: MessageHeaders,
   match: { step: "tag" | "thread" | "sender"; verifiedBy: VerifiedBy },
@@ -255,6 +257,9 @@ async function offerDomain(
     span.setAttribute("northstar.mail_link.suggest", "asked");
   } catch (e) {
     // The link is recorded already; a failed offer is tried again on the sender's next message.
-    span.setAttribute("northstar.mail_link.suggest", `failed:${(e as Error).name}`);
+    span.setAttribute(
+      "northstar.mail_link.suggest",
+      `failed:${e instanceof Error ? e.name : "unknown"}`,
+    );
   }
 }

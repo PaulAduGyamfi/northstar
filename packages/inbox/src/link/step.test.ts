@@ -332,6 +332,16 @@ describe("linkNewMessage's domain suggestions (NS-404)", () => {
     expect(asked).toEqual([{ applicationId: APP, domain: "globex.example.com" }]);
   });
 
+  it("offers the authenticated sender's domain for a message on a thread already linked to it", async () => {
+    const { deps, asked } = suggesting({
+      readTags: async () => [],
+      readLinkedThreads: async () => new Map([[APP, ["t1"]]]),
+    });
+    const r = await linkNewMessage(deps, mail({ deliveredTo: MAILBOX }));
+    expect(r).toMatchObject({ kind: "linked", step: "thread" });
+    expect(asked).toEqual([{ applicationId: APP, domain: "globex.example.com" }]);
+  });
+
   it("offers the shortest domain Gmail vouched for", async () => {
     const { deps, asked } = suggesting();
     await linkNewMessage(
