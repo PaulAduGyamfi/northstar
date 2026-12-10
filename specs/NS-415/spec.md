@@ -1,6 +1,6 @@
 # NS-415: put approved Gmail drafts and prep blocks in place from a stored write grant
 
-Status: draft (slice 1 being built)
+Status: slice 1 merged (#998); slice 2 being built
 Issue: #982 (agent-filed, Parent: #794)
 Requirements: RPL-002, CAL-003, NFR-SEC-001, NFR-SEC-002, OBS-001, RES-006
 Rules that apply: ADR-0002, ADR-0010, ADR-0025, ADR-0031, ADR-0040, ADR-0052 (new),

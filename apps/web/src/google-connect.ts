@@ -139,7 +139,8 @@ export function writeView(
   }
   return {
     lines: [
-      "Northstar can put replies you approved in your Gmail drafts, and prep time on its own calendar.",
+      "Allow it, and Northstar will put replies you approve in your Gmail drafts.",
+      "Prep time you approve will go on its own calendar.",
       "It never sends an email. You send each draft yourself.",
     ],
     button: s.canConnect ? WRITE_CONNECT_BUTTON : null,
@@ -153,10 +154,14 @@ export const WRITE_NOT_SET_UP_LINES = [
   "Add a third Google sign-in app to your settings file, then restart Northstar.",
 ];
 
-// Google's answer for the second card: the same codes, with its own words for success.
+// Google's answer for the second card: the same codes, with its own words where the first card's
+// would name its own button.
 export function writeResultLine(code: string | undefined): { line: string; ok: boolean } | null {
   if (code === "connected") {
     return { line: "Allowed. Northstar can now add approved drafts and prep time.", ok: true };
+  }
+  if (code === "expired") {
+    return { line: "That sign-in ran out. Press the button to start again.", ok: false };
   }
   return resultLine(code);
 }

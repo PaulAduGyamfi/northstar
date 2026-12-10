@@ -97,7 +97,7 @@ describe("disconnectWords and connectWords (NS-320)", () => {
 describe("writeView (NS-415)", () => {
   it("offers one button to allow drafts and prep time, and says it never sends", () => {
     const v = writeView({ canConnect: true, status: "not_connected", connectedAt: null }, NOW);
-    expect([v.button, v.canDisconnect, v.lines[1]]).toEqual([
+    expect([v.button, v.canDisconnect, v.lines[2]]).toEqual([
       WRITE_CONNECT_BUTTON,
       false,
       "It never sends an email. You send each draft yourself.",
@@ -142,10 +142,12 @@ describe("writeResultLine and writeDisconnectWords (NS-415)", () => {
   it("words success in the second card's own words and the rest like the first", () => {
     expect([
       writeResultLine("connected"),
+      writeResultLine("expired"),
       writeResultLine("declined"),
       writeResultLine("x"),
     ]).toEqual([
       { line: "Allowed. Northstar can now add approved drafts and prep time.", ok: true },
+      { line: "That sign-in ran out. Press the button to start again.", ok: false },
       resultLine("declined"),
       null,
     ]);
