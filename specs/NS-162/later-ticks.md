@@ -62,6 +62,22 @@ the API. The To approve checkboxes are slice 3b.
 - [x] The tick context says the request waits until Paul's tick withdraws it.
 - [x] The web words: each answer's label, the ids-only body, the list's shape and each result.
 
+## Slice 3c: ticking banked answers
+- `tickableLaterAnswers` (`packages/pipeline`) offers the newest approved banked answer per
+  narrative question that page 1 didn't use and the list doesn't hold: the value is what a later
+  page's mapper gives a field with no length limit (`adaptAnswer` with no limit: the long version
+  when there is one, `{company}` only with a plain short name), and the question is the canon's
+  wording with the company named only when `isSafeCompany` accepts it.
+- `tickGenericLaterValues` takes an `answer` key as it takes a setting; the Gate re-resolves it from
+  the bank (`resolves`), so only the exact banked text is filed. A contact or file key is still
+  refused.
+- The API lists settings first, then banked answers; the page shows each in full ("Your answer:").
+- A later field shorter than the long text takes nothing (the mapper never swaps in the short
+  version): a required one stops the run for Paul.
+- [x] The pipeline offers each banked answer in full with its question, and leaves out one page 1
+  used, one listed, and one it can't fill for the company.
+- [x] A ticked banked answer is filed, exactly its text; another text is refused by its place.
+- [x] The API lists a banked answer after the settings.
+
 ## Out of scope
-- Ticking banked answers.
 - Confirmation recognition (#76).

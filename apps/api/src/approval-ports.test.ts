@@ -7,7 +7,7 @@ import {
   requestApproval,
 } from "@northstar/db";
 import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
-import { CandidateId } from "@northstar/domain";
+import { CandidateId, valueKeyId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { dbApprovalPorts, pickTicked, tickableAnswer } from "./approval-ports.js";
 
@@ -222,11 +222,40 @@ describe("ticking later-page values through the real ports (NS-162 slice 3)", ()
       firstPage: [],
       laterPageValues: [],
       settings: [{ field: "needs_sponsorship" as const, qualifier: "", value: "no" }],
+      bank: [],
+      companyName: null,
       pending: true,
     };
     expect([tickableAnswer(context), tickableAnswer({ ...context, pending: false })]).toEqual([
       [{ id: "setting:needs_sponsorship:", question: SPONSOR.question, value: "No" }],
       [],
+    ]);
+  });
+
+  it("offers a banked answer with its whole text after the settings", () => {
+    const context = {
+      firstPage: [],
+      laterPageValues: [],
+      settings: [{ field: "needs_sponsorship" as const, qualifier: "", value: "no" }],
+      bank: [
+        {
+          canonicalId: "about-yourself",
+          shortText: "I build backend services.",
+          longText: null,
+          answerId: "a-1",
+          version: 1,
+          kind: "reusable_narrative" as const,
+          storyIds: [],
+          atomIds: [],
+          useCount: 0,
+        },
+      ],
+      companyName: "Example Corp",
+      pending: true,
+    };
+    expect(tickableAnswer(context)?.map((t) => [t.id, t.value])).toEqual([
+      ["setting:needs_sponsorship:", "No"],
+      [valueKeyId({ source: "answer", code: "about-yourself" }), "I build backend services."],
     ]);
   });
 

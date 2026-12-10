@@ -27,6 +27,7 @@ import { type CandidateId, type LaterPageValue, valueKeyId } from "@northstar/do
 import {
   draftableForApplication,
   type TickableValue,
+  tickableLaterAnswers,
   tickableLaterValues,
 } from "@northstar/pipeline";
 import type { ApprovalPorts } from "./approvals.js";
@@ -145,7 +146,17 @@ export function tickableAnswer(
 function tickableOf(
   context: NonNullable<Awaited<ReturnType<typeof readGenericTickContext>>>,
 ): TickableValue[] {
-  return tickableLaterValues(context.settings, context.firstPage, context.laterPageValues);
+  // Settings first, then banked answers (each with its whole text, slice 3c).
+  const bank = new Map(
+    context.bank.map((b) => [
+      b.canonicalId,
+      { shortText: b.shortText, longText: b.longText, answerId: b.answerId, version: b.version },
+    ]),
+  );
+  return [
+    ...tickableLaterValues(context.settings, context.firstPage, context.laterPageValues),
+    ...tickableLaterAnswers(bank, context.companyName, context.firstPage, context.laterPageValues),
+  ];
 }
 
 // The values behind the ids Paul ticked, matched against what may be ticked now: a value is never

@@ -67,6 +67,7 @@ export {
   mapLaterPage,
   mapStoredLaterPage,
   type TickableValue,
+  tickableLaterAnswers,
   tickableLaterValues,
 } from "./later-page.js";
 // The caller that assembles and files a package (NS-227).

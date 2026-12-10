@@ -392,7 +392,12 @@ Exists now:
     once the request no longer waits (`readGenericTickContext`'s `pending`). Since slice 3b To
     approve's "Show the answers" on a general filler package offers them as checkboxes
     (`app/approvals/later-ticks.tsx`, words in `src/generic-package.ts`), and "Add the ticked
-    answers" files the edit, which waits for his OK again. No banked answers yet.
+    answers" files the edit, which waits for his OK again. Since slice 3c his banked answers can be
+    ticked too (`tickableLaterAnswers`, `packages/pipeline`): the newest approved version per
+    narrative question, shown in full with its question, filled as a later page's mapper fills a
+    field with no length limit (`adaptAnswer`: the long version, `{company}` only with a plain short
+    name), and the Gate takes it only when it is exactly that text (a later field too short for it
+    takes nothing).
     `apply.submit` carries `northstar.apply.pages`.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
