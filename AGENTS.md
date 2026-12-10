@@ -1998,7 +1998,9 @@ Exists now:
   now exported by `packages/sources`: not tried in a day, closed ones weekly, at most
   `CHECK_LIMIT` 50). It has no setting: each job site's `source:<ats>` switch and breaker hold its
   postings back. Its pass is the `posting_check` loop on Status, and a pass failing its 3 attempts is
-  one `jobs.check` dead letter a pass. Its own loop, never a step of the board poll. Don't run
+  one `jobs.check` dead letter a pass. Since #794's audit a pass whose withdraw step failed or left some unmoved
+  (`withdrawn` null or `withdrawFailed` above 0) is also one `jobs.check` letter a UTC day
+  (`withdraw_failed`, 1 try), never failing the pass. Its own loop, never a step of the board poll. Don't run
   `jobs check` while the worker runs: two passes at once could take two quick closed answers for
   the two in a row a closure needs (the weekly re-check of closed jobs repairs one; no lease yet).
   Since NS-227 (slice 1) also a job's application form: `readGreenhouseForm`
