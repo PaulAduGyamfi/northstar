@@ -52,14 +52,14 @@ filled. The package schema, the Gate and To approve already hold the approved la
   (which keys, and Paul ticking each APPLY-012 key in To approve) is the next slice.
 
 ## Acceptance criteria
-- [ ] With no port bound, or an empty list, a later page hands off exactly as before.
-- [ ] A later page whose required fields all map from the list is filled with the approved values and pressed once, with a press recorded first; a third page works the same way.
-- [ ] A later page with an unmapped required field stops as `unmapped_required`, naming it, and presses nothing.
-- [ ] A later page that takes nothing from the list, or page 1 shown again, presses nothing.
-- [ ] A key is used at most once a page and at most `maxUses` in the run; a choice takes only an equal option.
-- [ ] The run stops at `MAX_GENERIC_PAGES` and when its time budget is spent, pressing nothing more.
-- [ ] The real driver reports a form after a press as a form and fills it (stand-in DOM), with NS-256's checks before the click.
-- [ ] `turbo run lint typecheck test` passes for gateways, pipeline, worker and their dependents.
+- [x] With no port bound, or an empty list, a later page hands off exactly as before.
+- [x] A later page whose required fields all map from the list is filled with the approved values and pressed once, with a press recorded first; a third page works the same way.
+- [x] A later page with an unmapped required field stops as `unmapped_required`, naming it, and presses nothing.
+- [x] A later page that takes nothing from the list, or page 1 shown again, presses nothing.
+- [x] A key is used at most once a page and at most `maxUses` in the run; a choice takes only an equal option.
+- [x] The run stops at `MAX_GENERIC_PAGES` and when its time budget is spent, pressing nothing more.
+- [x] The real driver reports a form after a press as a form and fills it (stand-in DOM), with NS-256's checks before the click.
+- [x] `turbo run lint typecheck test` passes for gateways, pipeline, worker and their dependents.
 
 ## Failure modes
 - The mapper throws: the run hands off as `driver_error`, nothing more pressed.

@@ -12,12 +12,14 @@ import {
   genericHost,
   genericPackageSha256,
   genericRequisitionTarget,
+  MAX_GENERIC_PAGES,
   type NeedsHumanReason,
   ok,
   parseGenericPackage,
   type Result,
   resumeFileName,
   traceRecorder,
+  valueKeyId,
 } from "@northstar/domain";
 import type { Span } from "@opentelemetry/api";
 import { ACCOUNT_CREATE_SUBSYSTEM } from "./accounts/ports.js";
@@ -192,13 +194,15 @@ export async function submitGeneric(
     // `account`: an account step stopped before the form opened, so nothing was sent and Paul's
     // "I'm done" may send the application back to be prepared (ADR-0039 item 7).
     stage: "form" | "account" = "form",
+    // A later page's required fields with no approved value (NS-162), on `unmapped_required` only.
+    missing?: readonly string[],
   ) => {
     const recorded = await ports.recordNeedsHuman(
       input.candidateId,
       id,
       reason,
       pkg.applyUrl,
-      undefined,
+      missing,
       stage,
     );
     if (!recorded.ok) throw new ApplyInvariantError(`needs_human: ${recorded.error.kind}`);
@@ -282,6 +286,7 @@ export async function submitGeneric(
     }
   }
 
+  const mapLaterPage = ports.mapLaterPage;
   const driven = await driveGeneric(
     driver,
     host,
@@ -289,20 +294,55 @@ export async function submitGeneric(
     resume,
     stepReporter(ports.onStep),
     pressRecorder(ports, input.candidateId, id),
+    mapLaterPage === undefined
+      ? null
+      : (page, used) =>
+          mapLaterPage({
+            candidateId: input.candidateId,
+            applicationId: pkg.applicationId,
+            page,
+            values: pkg.laterPageValues,
+            used,
+            contact: pkg.contact,
+            resume: { fileName: resumeFileName(pkg.contact), sha256: pkg.resume.sha256 },
+          }),
   );
+  span.setAttribute("northstar.apply.pages", driven.pages);
   if (driven.ats !== "unknown") await report(driven.ats);
-  return handOff(driven.reason, "submitting", driven.diagnostic);
+  return handOff(driven.reason, "submitting", driven.diagnostic, "form", driven.missing);
 }
 
 type DrivenGeneric = {
   reason: NeedsHumanReason;
   ats: CallOutcome | "unknown";
   diagnostic: Diagnostic;
+  // Pages whose button was pressed.
+  pages: number;
+  // A later page's required fields with no approved value (their locators), on that stop only.
+  missing?: string[];
 };
 
+// A later page mapped from the approved list (ADR-0034 item 6): the fields to fill, each exactly an
+// approved value, and the required fields left without one.
+type MapLaterFields = GenericApplicationPackage["firstPage"]["fields"];
+type MapLater = (
+  page: GenericFormPage,
+  used: ReadonlyMap<string, number>,
+) => Promise<{ fields: MapLaterFields; missing: string[] }>;
+
+// The whole run's time (item 6): below the activity's 10 minutes and the 15-minute claim lease, so
+// the stale sweep never closes a claim whose browser is still pressing. Each step gets what is left.
+export const GENERIC_RUN_BUDGET_MS = 8 * 60_000;
+// Thrown when the run's time is spent: nothing more is pressed. Not the ATS's fault, so it never
+// counts against the host's breaker.
+class RunBudgetSpent extends Error {}
+
 // Opens the apply URL, checks the form is the one Paul approved (its field list's hash, item 5),
-// fills exactly the approved map and presses submit once. Every ending is a handoff in this slice:
-// a challenge is its own, anything else after submit is `no_confirmation`.
+// fills exactly the approved map and presses submit once. Then each later page (item 6, NS-162) is
+// filled only from the approved later-page list, by `mapLater`, and pressed once, up to
+// MAX_GENERIC_PAGES pages in all. Every ending is a handoff: a challenge is its own; a later page
+// with a required field the list can't fill is `unmapped_required`; anything else after a press is
+// `no_confirmation`, since no confirmation page is recognized yet.
 async function driveGeneric(
   driver: GenericFormDriver,
   host: string,
@@ -310,42 +350,40 @@ async function driveGeneric(
   resume: Uint8Array,
   step: (s: ApplyStep) => void,
   press: () => Promise<void>,
+  mapLater: MapLater | null,
 ): Promise<DrivenGeneric> {
   // The steps reached and how each ended (NS-358): fixed codes only, never a value or page text.
   const trace = traceRecorder();
+  let pages = 0;
   // Each handoff's screenshot is taken before the browser closes (finally, below).
   const handoff = async (
     reason: NeedsHumanReason,
     outcome: DiagnosticOutcome,
+    missing?: string[],
   ): Promise<DrivenGeneric> => {
     trace.end(outcome);
     return {
       reason,
       ats: OK,
       diagnostic: { trace: trace.read(reason), screenshotPng: await lastScreenshot(driver) },
+      pages,
+      ...(missing === undefined ? {} : { missing }),
     };
   };
-  try {
-    step("open");
-    trace.start("open");
-    const page = await within(OPEN_TIMEOUT_MS, driver.open(pkg.applyUrl));
-    if (page.kind === "challenge") return await handoff(page.challenge, "challenge");
-    // The page the form is on must pass the same host rule as the apply URL (https, the default
-    // port, no credentials) and be on that host.
-    if (page.kind !== "form" || genericHost(page.url) !== host) {
-      return await handoff("form_changed", "changed");
-    }
-    if (!sameFieldList(page.page, pkg.firstPage.page)) {
-      return await handoff("form_changed", "changed");
-    }
-    trace.end("done");
-    trace.start("fill");
+  // One clock for the whole run: each step gets what is left, never more than its own limit.
+  const deadline = Date.now() + GENERIC_RUN_BUDGET_MS;
+  const budget = (limit: number): number => {
+    const left = deadline - Date.now();
+    if (left <= 0) throw new RunBudgetSpent();
+    return Math.min(limit, left);
+  };
+  const toFills = (page: GenericFormPage, fields: MapLaterFields) => {
     const fills: GenericFill[] = [];
     const uploads: GenericUpload[] = [];
-    const kinds = new Map(pkg.firstPage.page.fields.map((f) => [f.locator, f.kind]));
-    for (const mapped of pkg.firstPage.fields) {
+    const kinds = new Map(page.fields.map((f) => [f.locator, f.kind]));
+    for (const mapped of fields) {
       const kind = kinds.get(mapped.locator);
-      if (kind === undefined) return await handoff("form_changed", "changed");
+      if (kind === undefined) return null;
       if (mapped.key.source === "file") {
         uploads.push({
           locator: mapped.locator,
@@ -361,28 +399,92 @@ async function driveGeneric(
         });
       }
     }
+    return { fills, uploads };
+  };
+  try {
+    step("open");
+    trace.start("open");
+    const page = await within(budget(OPEN_TIMEOUT_MS), driver.open(pkg.applyUrl));
+    if (page.kind === "challenge") return await handoff(page.challenge, "challenge");
+    // The page the form is on must pass the same host rule as the apply URL (https, the default
+    // port, no credentials) and be on that host.
+    if (page.kind !== "form" || genericHost(page.url) !== host) {
+      return await handoff("form_changed", "changed");
+    }
+    if (!sameFieldList(page.page, pkg.firstPage.page)) {
+      return await handoff("form_changed", "changed");
+    }
+    trace.end("done");
+    trace.start("fill");
+    const first = toFills(pkg.firstPage.page, pkg.firstPage.fields);
+    if (first === null) return await handoff("form_changed", "changed");
     trace.end("done");
     step("submit");
     trace.start("submit");
     // Recorded before the click and never cleared (NS-389): a crash mid-press still counts.
     await press();
-    const after = await within(SUBMIT_TIMEOUT_MS, driver.fillAndSubmit(fills, uploads));
-    if (after.kind === "challenge") return await handoff(after.challenge, "challenge");
-    // No confirmation recognizer yet: Paul checks what the page says.
-    return await handoff("no_confirmation", "done");
+    let after = await within(
+      budget(SUBMIT_TIMEOUT_MS),
+      driver.fillAndSubmit(first.fills, first.uploads),
+    );
+    pages = 1;
+    // Each key's fields filled on later pages, by valueKeyId (item 6's per-application limit).
+    const used = new Map<string, number>();
+    for (;;) {
+      if (after.kind === "challenge") return await handoff(after.challenge, "challenge");
+      // Not a form, page 1 shown again (a refused submit), the page limit, or no list to fill a
+      // later page from: Paul checks what the page says.
+      if (
+        after.kind !== "form" ||
+        genericHost(after.url) !== host ||
+        sameFieldList(after.page, pkg.firstPage.page) ||
+        pages >= MAX_GENERIC_PAGES ||
+        mapLater === null ||
+        pkg.laterPageValues.length === 0
+      ) {
+        return await handoff("no_confirmation", "done");
+      }
+      trace.end("done");
+      trace.start("fill");
+      const laterPage = after.page;
+      const mapped = await within(budget(OPEN_TIMEOUT_MS), mapLater(laterPage, used));
+      if (mapped.missing.length > 0) {
+        return await handoff("unmapped_required", "changed", mapped.missing);
+      }
+      // A page that asks nothing from the list (a newsletter box on a thank-you page) is never
+      // pressed: nothing Paul approved goes there.
+      const next = mapped.fields.length === 0 ? null : toFills(laterPage, mapped.fields);
+      if (next === null) return await handoff("no_confirmation", "done");
+      trace.end("done");
+      for (const f of mapped.fields) {
+        const id = valueKeyId(f.key);
+        used.set(id, (used.get(id) ?? 0) + 1);
+      }
+      step("submit");
+      trace.start("submit");
+      await press();
+      after = await within(
+        budget(SUBMIT_TIMEOUT_MS),
+        driver.fillAndSubmit(next.fills, next.uploads),
+      );
+      pages += 1;
+    }
   } catch (error) {
+    const spent = error instanceof RunBudgetSpent;
     const timedOut =
-      error instanceof StepTimeout || (error instanceof Error && error.name === "TimeoutError");
+      !spent &&
+      (error instanceof StepTimeout || (error instanceof Error && error.name === "TimeoutError"));
     trace.end(timedOut ? "timed_out" : "failed");
     return {
       reason: "driver_error",
       ats: timedOut ? { ok: false, error: "Timeout" } : "unknown",
       diagnostic: {
         trace: trace.read("driver_error"),
-        // No picture after a timeout: the step may still be running in the browser, and only
-        // closing it at once (finally, below) cuts that off before it can press send.
-        screenshotPng: timedOut ? null : await lastScreenshot(driver),
+        // No picture after a timeout or a spent budget: a step may still be running in the
+        // browser, and only closing it at once (finally, below) cuts that off before it can press.
+        screenshotPng: timedOut || spent ? null : await lastScreenshot(driver),
       },
+      pages,
     };
   } finally {
     step("close");

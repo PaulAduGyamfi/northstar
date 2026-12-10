@@ -1,0 +1,187 @@
+import { randomUUID } from "node:crypto";
+import { type Db, setProfileSetting } from "@northstar/db";
+import { createTestDb, seedApplication } from "@northstar/db/testing";
+import {
+  CandidateId,
+  type ContactDetails,
+  type GenericField,
+  type GenericFormPage,
+  type LaterPageValue,
+  valueKeyId,
+} from "@northstar/domain";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { MapContext } from "./generic.js";
+import { mapLaterPage, mapStoredLaterPage } from "./later-page.js";
+
+// A general filler form's later pages (NS-162, ADR-0034 item 6): filled only from the approved
+// list, by code's own reading of each label. Synthetic data only.
+
+const CONTACT: ContactDetails = {
+  firstName: "Test",
+  lastName: "Person",
+  email: "test@example.com",
+  phone: "+1 555 0100",
+};
+const AUTH_LABEL = "Are you legally authorized to work in the United States?";
+const AUTH_KEY = {
+  source: "setting",
+  field: "work_authorization",
+  qualifier: "United States",
+} as const;
+const PHONE_KEY = { source: "contact", field: "phone" } as const;
+
+const field = (over: Partial<GenericField> & Pick<GenericField, "locator">): GenericField => ({
+  kind: "text",
+  required: true,
+  label: null,
+  options: [],
+  maxLength: null,
+  ...over,
+});
+const page = (...fields: GenericField[]): GenericFormPage => ({
+  actionHost: "careers.example.com",
+  method: "post",
+  fields,
+});
+const ctx: MapContext = {
+  contact: CONTACT,
+  resume: { fileName: "Test-Person-resume.pdf", sha256: "a".repeat(64) },
+  settings: [{ field: "work_authorization", qualifier: "United States", value: "yes" }],
+  bank: new Map(),
+  company: "Example Corp",
+};
+const listed = (key: LaterPageValue["key"], value: string, maxUses = 1): LaterPageValue => ({
+  key,
+  value,
+  maxUses,
+});
+const NONE = new Map<string, number>();
+
+describe("mapLaterPage", () => {
+  it("fills a later page's fields from the approved list with exactly the approved values", () => {
+    const p = page(
+      field({ locator: "ph", label: "Phone number" }),
+      field({ locator: "auth", kind: "select", label: AUTH_LABEL, options: ["Yes", "No"] }),
+    );
+    const mapped = mapLaterPage(
+      p,
+      [listed(PHONE_KEY, "+1 555 0100"), listed(AUTH_KEY, "Yes")],
+      NONE,
+      ctx,
+    );
+    expect(mapped).toEqual({
+      fields: [
+        { locator: "ph", key: PHONE_KEY, optionIndex: null, value: "+1 555 0100" },
+        { locator: "auth", key: AUTH_KEY, optionIndex: 0, value: "Yes" },
+      ],
+      missing: [],
+    });
+  });
+
+  it("leaves a required field missing when its key isn't on the list, though Paul's settings could answer it", () => {
+    const p = page(
+      field({ locator: "auth", kind: "select", label: AUTH_LABEL, options: ["Yes", "No"] }),
+    );
+    expect(mapLaterPage(p, [listed(PHONE_KEY, "+1 555 0100")], NONE, ctx)).toEqual({
+      fields: [],
+      missing: ["auth"],
+    });
+  });
+
+  it("never fills a value that differs from the approved one", () => {
+    const p = page(field({ locator: "ph", label: "Phone number" }));
+    expect(mapLaterPage(p, [listed(PHONE_KEY, "+1 555 0199")], NONE, ctx).missing).toEqual(["ph"]);
+  });
+
+  it("takes only an option equal to the value, never a Yes/No first-word pick, on a later page", () => {
+    const p = page(
+      field({
+        locator: "auth",
+        kind: "radio_group",
+        label: AUTH_LABEL,
+        options: ["Yes, I am authorized", "No"],
+      }),
+    );
+    expect(mapLaterPage(p, [listed(AUTH_KEY, "Yes")], NONE, ctx).missing).toEqual(["auth"]);
+  });
+
+  it("fills a key once a page, leaving its second field missing", () => {
+    const p = page(
+      field({ locator: "ph1", label: "Phone number" }),
+      field({ locator: "ph2", label: "Mobile phone" }),
+    );
+    const mapped = mapLaterPage(p, [listed(PHONE_KEY, "+1 555 0100", 3)], NONE, ctx);
+    expect([mapped.fields.map((f) => f.locator), mapped.missing]).toEqual([["ph1"], ["ph2"]]);
+  });
+
+  it("stops filling a key once it has used its maxUses on earlier pages", () => {
+    const p = page(field({ locator: "ph", label: "Phone number" }));
+    const used = new Map([[valueKeyId(PHONE_KEY), 1]]);
+    expect(mapLaterPage(p, [listed(PHONE_KEY, "+1 555 0100")], used, ctx).missing).toEqual(["ph"]);
+    expect(mapLaterPage(p, [listed(PHONE_KEY, "+1 555 0100", 2)], used, ctx).missing).toEqual([]);
+  });
+
+  it("lists only required fields as missing, and fills nothing it can't read", () => {
+    const p = page(
+      field({ locator: "notes", kind: "textarea", label: "Anything else?", required: false }),
+      field({ locator: "q", label: "What is your favourite colour?" }),
+    );
+    expect(mapLaterPage(p, [listed(PHONE_KEY, "+1 555 0100")], NONE, ctx)).toEqual({
+      fields: [],
+      missing: ["q"],
+    });
+  });
+
+  it("names a key the same whatever order its fields are written in", () => {
+    expect(
+      valueKeyId({ qualifier: "United States", field: "work_authorization", source: "setting" }),
+    ).toBe(valueKeyId(AUTH_KEY));
+  });
+});
+
+describe("mapStoredLaterPage (the worker's binding)", () => {
+  let db: Db;
+  let close: () => Promise<void>;
+  beforeEach(async () => {
+    ({ db, close } = await createTestDb());
+  });
+  afterEach(() => close());
+
+  const p = page(
+    field({ locator: "auth", kind: "select", label: AUTH_LABEL, options: ["Yes", "No"] }),
+  );
+  const input = (candidateId: CandidateId, applicationId: string) => ({
+    candidateId,
+    applicationId,
+    page: p,
+    values: [listed(AUTH_KEY, "Yes")],
+    used: NONE,
+    contact: CONTACT,
+    resume: ctx.resume,
+  });
+
+  it("maps a later page from Paul's stored settings", async () => {
+    const seeded = await seedApplication(db, "submitting");
+    const candidateId = CandidateId.parse(seeded.candidateId);
+    await setProfileSetting(db, {
+      candidateId,
+      field: "work_authorization",
+      qualifier: "United States",
+      value: "yes",
+    });
+    const mapped = await mapStoredLaterPage(db, input(candidateId, seeded.applicationId));
+    expect([mapped.fields.map((f) => [f.locator, f.value]), mapped.missing]).toEqual([
+      [["auth", "Yes"]],
+      [],
+    ]);
+  });
+
+  it("maps nothing, every required field missing, for an application it can't read", async () => {
+    const seeded = await seedApplication(db, "submitting");
+    const candidateId = CandidateId.parse(seeded.candidateId);
+    expect(await mapStoredLaterPage(db, input(candidateId, randomUUID()))).toEqual({
+      fields: [],
+      missing: ["auth"],
+    });
+  });
+});

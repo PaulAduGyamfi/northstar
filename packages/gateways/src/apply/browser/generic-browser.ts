@@ -662,14 +662,19 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       await submit.click();
       form = null;
       await page.waitForLoadState("networkidle", { timeout }).catch(() => {});
-      // After submit the page is reported as it is: a challenge, or another page. No
-      // confirmation is recognized yet, so the gateway hands every other ending to Paul.
+      // After submit the page is reported as it is: a challenge, a later form of the application
+      // (ADR-0034 item 6, NS-162), read as `open` reads one and opened for the next press, or
+      // another page. No confirmation is recognized yet, so the gateway hands that one to Paul.
       guard();
       if (!onHosts([host], page.url())) throw new DriverError("the page left the apply host");
       const after = challengeOf(checkCollected(await page.evaluate(collectPage, null)).signals);
-      return after === null
-        ? { kind: "page", url: page.url() }
-        : { kind: "challenge", challenge: after };
+      if (after !== null) return { kind: "challenge", challenge: after };
+      // A page that won't read cleanly is just another page here: the press already happened, and
+      // Paul checks it, as before this slice.
+      const next = await read().catch(() => null);
+      if (next === null || next.kind !== "form") return { kind: "page", url: page.url() };
+      form = { index: next.index, count: next.count, page: next.page, getMethod: next.getMethod };
+      return { kind: "form", url: page.url(), page: next.page };
     },
 
     async screenshot() {

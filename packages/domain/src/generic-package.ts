@@ -155,6 +155,21 @@ export const LaterPageValue = z
   .strict();
 export type LaterPageValue = z.infer<typeof LaterPageValue>;
 
+// One value key's identity, the same whatever order its fields were written in (NS-162): later
+// pages count each key's uses by it, in the mapper and the Apply Gateway alike.
+export function valueKeyId(key: ValueKey): string {
+  switch (key.source) {
+    case "contact":
+      return `contact:${key.field}`;
+    case "file":
+      return `file:${key.file}`;
+    case "setting":
+      return `setting:${key.field}:${key.qualifier ?? ""}`;
+    case "answer":
+      return `answer:${key.code}`;
+  }
+}
+
 // A lookup box (NS-401): a combobox with no fixed options, whose suggestions the site looks up as
 // you type (Ashby's location box). It takes only Paul's stored location as text, never an option
 // index: the driver types it and clicks the one suggestion equal to it.
