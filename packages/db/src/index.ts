@@ -672,7 +672,7 @@ export {
 } from "./origin-write.js";
 // A package's inputs and the needs-you event (NS-227).
 // The Gate derives a package's policy facts itself (NS-213).
-export { type BankClaim, requestPackageApproval } from "./package-approval.js";
+export { type BankClaim, type OwnAnswer, requestPackageApproval } from "./package-approval.js";
 // The cover letter a waiting package sends (NS-390 slice 2b), for the Queue.
 export {
   type PackageCoverLetter,

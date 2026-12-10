@@ -246,7 +246,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (≤ 1,000 characters, no control characters); a CHECK ties the three together. It is never
   rule-approved, never banked (`readApprovedAnswerDrafts` leaves it out; `bankApprovedAnswer`
   refuses it) and read for a package only through `readFieldAnswers`, the application's own
-  approved ones. The question is the employer's text: never in an event, span or log.
+  approved ones. `requestPackageApproval` checks each field its producer names as one (`ownAnswers`) against
+  `readFieldAnswers` too, as the generic Gate does: never take an own answer on the producer's word. The question is the employer's text: never in an event, span or log.
 - Resilience state (NS-126, ADR-0007) is `dependency_breaker` (one row per dependency, written
   only through `breaker-write.ts`) and `kill_switch` (append-only, written only through
   `kill-switch-write.ts`; the newest row per subsystem is its state, no row means on). Breaker
