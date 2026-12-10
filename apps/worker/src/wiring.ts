@@ -112,8 +112,8 @@ import {
   draftableForApplication,
   draftLetterForApplication,
   mapStoredLaterPage,
+  prepareApplication,
   prepareGenericPackage,
-  preparePackage,
   queueReadyJobs,
 } from "@northstar/pipeline";
 import {
@@ -659,7 +659,7 @@ export function pipelinePorts(
     readForm: (t) => readGreenhouseFormResult(deps, t),
     saveForm: (candidateId, jobId, questions) =>
       saveJobForm(db, { candidateId, jobId, ats: "greenhouse", questions, actor: "system" }),
-    prepare: (candidateId, applicationId) => preparePackage(db, { candidateId, applicationId }),
+    prepare: (candidateId, applicationId) => prepareApplication(db, { candidateId, applicationId }),
     // The browser pool runs only while sending is on and a browser is named (browser-pool.ts); a
     // failed read of the setting throws, so the step retries and it never counts as on.
     genericReady: async (candidateId) =>

@@ -86,6 +86,7 @@ export {
   preparePackage,
   resumeFileName,
 } from "./prepare.js";
+export { prepareApplication } from "./prepare-application.js";
 // The general filler's producer (NS-316 slice 8b): reads a job's apply page through the caller's
 // port, maps it in code and files the package with the Gate, or says what needs Paul.
 export { type GenericPageRead, prepareGenericPackage } from "./prepare-generic.js";

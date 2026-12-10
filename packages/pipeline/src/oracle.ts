@@ -11,7 +11,6 @@ import {
   oracleSettingAllowed,
   oracleTenantOf,
   type PackageFile,
-  type PreparableSource,
   parseGenericPackage,
   type ValueKey,
 } from "@northstar/domain";
@@ -29,13 +28,9 @@ import { isFactualField, knownWording } from "./generic.js";
 // Gate keeps those to `oracleSettingAllowed` (decision 3). A required question nothing fills stops
 // before Submit.
 
-// The Oracle posting Northstar applies through: only for a job none of whose sources has an ATS
-// (a job site's own host is never this path's), the first source `oracleTenantOf` reads, as it was
-// saved. Null for any other job.
-export function oracleApplyUrlOf(sources: readonly PreparableSource[]): string | null {
-  if (sources.length === 0 || sources.some((s) => s.ats !== null)) return null;
-  return sources.find((s) => oracleTenantOf(s.url) !== null)?.url ?? null;
-}
+// The Oracle posting a job applies through is `oracleApplyUrlOf` (`packages/domain`, NS-391 slice
+// 4b), the rule the queue and the package step share.
+export { oracleApplyUrlOf } from "@northstar/domain";
 
 export type OracleBuildInput = {
   packageId: string;

@@ -1,5 +1,6 @@
 import { byHandSite } from "./by-hand-site.js";
 import { genericHost } from "./generic-package.js";
+import { oracleTenantOf } from "./oracle-tenant.js";
 
 // Whether Northstar can build an application package from a job's sources, and how (NS-380,
 // #794 item 3). Plain code, no I/O. The queueing rule asks it before a job uses up a day's slot,
@@ -16,7 +17,10 @@ export type PreparableSource = { ats: string | null; url: string; postingId: str
 // ADR-0034), and one source's URL is a page the general filler may ever open (`genericHost`),
 // never a by-hand site's; or (NS-401) every ATS source is Ashby, whose posting's own application
 // page the filler reads with Ashby's reader.
-export type PreparableKind = "greenhouse" | "by_hand" | "generic";
+// `oracle` (NS-391 slice 4b): no source has an ATS, and one source is an Oracle Recruiting Cloud
+// posting (`oracleTenantOf`). Its package is built from Paul's stored data alone, since nothing on
+// the site is read before he approves (its email step's Next sends a real email).
+export type PreparableKind = "greenhouse" | "by_hand" | "oracle" | "generic";
 
 // The Greenhouse source the package goes through: the first with a posting id, oldest first.
 export function greenhouseSourceOf<S extends PreparableSource>(sources: readonly S[]): S | null {
@@ -74,6 +78,14 @@ export function byHandUrlOf(sources: readonly PreparableSource[]): string | null
   return sources.find((s) => byHandSite(s.url) !== null)?.url ?? null;
 }
 
+// The Oracle posting Northstar applies through (NS-391 slice 4): only for a job none of whose
+// sources has an ATS (a job site's own host is never this path's), the first source
+// `oracleTenantOf` reads, as it was saved. Null for any other job.
+export function oracleApplyUrlOf(sources: readonly PreparableSource[]): string | null {
+  if (sources.length === 0 || sources.some((s) => s.ats !== null)) return null;
+  return sources.find((s) => oracleTenantOf(s.url) !== null)?.url ?? null;
+}
+
 // The page the general filler would open: an Ashby-only job's application page (above), else only
 // for a job none of whose sources has an ATS and
 // none on a by-hand site (Northstar never opens one, NS-393), the first source URL it may ever
@@ -85,6 +97,8 @@ export function genericApplyUrlOf(sources: readonly PreparableSource[]): string 
   if (ashby !== null) return ashby;
   if (sources.length === 0 || sources.some((s) => s.ats !== null)) return null;
   if (byHandUrlOf(sources) !== null) return null;
+  // An Oracle posting has its own producer and is never opened before approval (NS-391 slice 4b).
+  if (oracleApplyUrlOf(sources) !== null) return null;
   // A plain link on Ashby's shared host (a feed or HN item stores no ATS) is no page of its own:
   // only an Ashby source's posting is (above), so To approve's host always names the posting.
   return (
@@ -107,6 +121,10 @@ export function preparableKind(
   if (greenhouseSourceOf(sources) !== null) return "greenhouse";
   // Never opened, so `mayOpen` doesn't apply: Paul opens it himself.
   if (byHandUrlOf(sources) !== null) return "by_hand";
+  // Nothing is opened before approval, but the submission opens the site afterwards: a page whose
+  // terms forbid automated use would use a day's slot and then stop, as for the general filler.
+  const oracle = oracleApplyUrlOf(sources);
+  if (oracle !== null) return (options.mayOpen?.(oracle) ?? true) ? "oracle" : null;
   const page = genericApplyUrlOf(sources);
   if (page !== null && (options.mayOpen?.(page) ?? true)) return "generic";
   return null;

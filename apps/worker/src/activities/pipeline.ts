@@ -262,6 +262,10 @@ export function packageStep(
       return { kind: "stopped", reasonCode: refusalCode(prepared.kind, prepared.reason) };
     case "generic":
       return { kind: "generic" };
+    // `prepareApplication` builds an Oracle package itself (NS-391 slice 4b): reaching here means
+    // `preparePackage` was bound alone, a bug in the wiring, so the run stops visibly.
+    case "oracle":
+      return { kind: "stopped", reasonCode: "oracle_not_prepared" };
     // The apply host's breaker held the read back: the attempt fails and is retried later (the
     // workflow's retry policy), then becomes a dead letter.
     case "held":

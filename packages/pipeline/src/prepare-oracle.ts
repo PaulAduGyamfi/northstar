@@ -4,8 +4,8 @@ import {
   recordPackageNeedsHuman,
   requestGenericPackageApproval,
 } from "@northstar/db";
-import { type CandidateId, resumeFileName } from "@northstar/domain";
-import { buildOraclePackage, type OracleBuildInput, oracleApplyUrlOf } from "./oracle.js";
+import { type CandidateId, oracleApplyUrlOf, resumeFileName } from "@northstar/domain";
+import { buildOraclePackage, type OracleBuildInput } from "./oracle.js";
 import {
   basisOf,
   fileRound,

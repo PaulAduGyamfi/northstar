@@ -333,6 +333,16 @@ describe("preparePackage (NS-280 slice 2)", () => {
   });
 });
 
+describe("preparePackage for an Oracle job (NS-391 slice 4b)", () => {
+  it("stops visibly if the package step was bound without the Oracle producer", async () => {
+    const { activities } = fakes({ prepared: { kind: "oracle" } });
+    expect(await activities.preparePackage(args)).toEqual({
+      kind: "stopped",
+      reasonCode: "oracle_not_prepared",
+    });
+  });
+});
+
 describe("preparePackage for the general filler (NS-316 slice 8b)", () => {
   it("hands a job with no job-site source to the browser pool when a browser can run", async () => {
     const { activities, calls } = fakes({ prepared: { kind: "generic" } });

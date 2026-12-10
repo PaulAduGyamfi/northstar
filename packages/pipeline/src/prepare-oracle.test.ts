@@ -15,6 +15,8 @@ import {
 import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
 import { CandidateId, type GenericApplicationPackage } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { preparePackage } from "./prepare.js";
+import { prepareApplication } from "./prepare-application.js";
 import { prepareOraclePackage } from "./prepare-oracle.js";
 
 // The Oracle Recruiting Cloud producer (NS-391 slice 4) on the real write paths (PGlite). Nothing
@@ -215,5 +217,34 @@ describe("prepareOraclePackage", () => {
       { no_apply_page: 1 },
       "queued",
     ]);
+  });
+});
+
+describe("routing an Oracle job (NS-391 slice 4b)", () => {
+  it("leaves an Oracle posting to its own producer, recording nothing", async () => {
+    await storeProfile();
+    expect([
+      await preparePackage(db, { candidateId, applicationId }),
+      await status(),
+      await storedPackage(),
+    ]).toEqual([{ kind: "oracle" }, "queued", undefined]);
+  });
+
+  it("files an Oracle job's package through the one package step, opening nothing", async () => {
+    await storeProfile();
+    const result = await prepareApplication(db, { candidateId, applicationId });
+    expect([result.kind, await status(), (await storedPackage())?.oracle?.tenantKey]).toEqual([
+      "filed",
+      "awaiting_approval",
+      "oracle:acme",
+    ]);
+  });
+
+  it("stops an Oracle job for Paul through the one package step when his contact is missing", async () => {
+    const result = await prepareApplication(db, { candidateId, applicationId });
+    expect(result.kind === "needs_human" && result.reasons).toEqual({
+      no_contact: 1,
+      no_resume_file: 1,
+    });
   });
 });
