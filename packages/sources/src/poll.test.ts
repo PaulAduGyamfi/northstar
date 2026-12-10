@@ -923,3 +923,49 @@ describe("pollDue reads posting details for the listings that give none", () => 
     expect(w.asked).toEqual([GH]);
   });
 });
+
+describe("pollDue's lease and found boards while reading details (NS-374 item 30)", () => {
+  const SR = "https://api.smartrecruiters.com/v1/companies/Acme/postings?limit=100";
+  const srList = (count: number, from = 0) => ({
+    body: {
+      content: Array.from({ length: count }, (_, i) => ({
+        id: String(744000000000000 + from + i),
+        name: `Site Reliability Engineer ${from + i}`,
+      })),
+    },
+  });
+  const srDetails = (count: number) =>
+    Object.fromEntries(
+      Array.from({ length: count }, (_, i) => [
+        `https://api.smartrecruiters.com/v1/companies/Acme/postings/${744000000000000 + i}`,
+        { body: { jobAd: { sections: { qualifications: { text: "<p>Go</p>" } } } } },
+      ]),
+    );
+
+  it("renews the lease before each details read and stops the board once another pass holds it", async () => {
+    const w = world({ [SR]: srList(5), ...srDetails(5) }, [
+      watch({ id: "w-acme", ats: "smartrecruiters", board: "Acme" }),
+      watch({ id: "w-globex" }),
+    ]);
+    // The pass's first take, then two renewals before details reads; the third is refused.
+    w.lease.lapseAfterTakes(3);
+    const summary = await pollDue(w.deps, T0);
+    expect([w.jobs.length, summary.busy, w.recorded.map((r) => r.watchId)]).toEqual([
+      2,
+      true,
+      ["w-acme"],
+    ]);
+  });
+
+  it("reads one page of a found board's listing, so found boards cost what they did", async () => {
+    const pages: Record<string, Page> = {
+      [SR]: srList(100),
+      [`${SR}&offset=100`]: srList(100, 100),
+    };
+    const w = world(pages, [
+      watch({ id: "w-acme", ats: "smartrecruiters", board: "Acme", origin: "northstar" }),
+    ]);
+    await pollDue(w.deps, T0);
+    expect(w.asked.filter((u) => u.startsWith(SR))).toEqual([SR]);
+  });
+});

@@ -35,6 +35,11 @@ board with more postings than one page hid the rest for good.
   unsaved, for the board's next poll (it is still new then). A detail read that fails, or answers
   in a shape we don't know, saves that posting and the board's other new postings this pass
   without a description, so an ATS whose detail answers break never stops jobs being saved.
+- **Lease.** The pass's board-poll lease (NS-356) is renewed before each details read; a lease
+  another pass took (or one that can't be read) stops the board where it is and ends the pass as
+  busy, so two passes never read beside each other.
+- **Found boards.** A board Northstar found is still read one page a poll (`firstPageOnly`), so
+  boards Paul never picked cost what they did before paging. Paging keeps at most `MAX_POSTINGS`.
 - **Breaker.** Only the board read reports to the `source:<ats>` breaker, as before; detail reads
   don't. A failing detail endpoint costs one try a board a pass.
 - **Visible.** The `source.poll` span adds `source.details_read`, `source.details_failed` and

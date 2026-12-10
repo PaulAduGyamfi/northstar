@@ -31,7 +31,8 @@ export const QUARANTINE_AFTER = 5;
 export const GONE_QUARANTINE_AFTER = 2;
 // Boards Northstar found itself (NS-317, NS-330) read a pass, after all of Paul's own due boards:
 // the low-priority lane. A pass runs every minute (`jobs run`, the worker's board poll), so this is
-// at most 300 found-board reads an hour. The rest stay due for a later pass.
+// at most 300 found-board reads an hour, each one page of a listing that pages (NS-374 item 30).
+// The rest stay due for a later pass.
 export const FOUND_POLLS_PER_PASS = 5;
 // Posting details read a board a pass (NS-374 item 30), for the listings that give none: a new
 // posting past this waits, unsaved, for the board's next poll, where it is still new.
@@ -152,12 +153,20 @@ async function pollHeld(deps: PollDeps, now: Date, holder: string): Promise<Pass
             return (x: Extraction) => p !== null && matchesPaul(x, p);
           })()
         : null;
-    const { result, gone } = await pollBoard(deps, watch, admission, now, keep);
+    // Renewed before each posting's details read too (NS-374 item 30): a board with many new
+    // postings can take longer than the lease, and a lost lease stops the board where it is.
+    const renew = () => deps.store.lease.take(holder);
+    const { result, gone, leaseLost } = await pollBoard(deps, watch, admission, now, keep, renew);
     const next = nextState(watch, result.outcome === "ok", now, result.seen === 0, gone);
     await deps.store.record(watch, now, result, next);
     summary.added += result.added;
     if (result.outcome === "failed") summary.failed++;
     if (next.status === "quarantined") summary.quarantined++;
+    if (leaseLost) {
+      summary.busy = true;
+      summary.boards = i + 1;
+      break;
+    }
   }
   return summary;
 }
@@ -248,12 +257,14 @@ function pollBoard(
   now: Date,
   // For a found board: which postings to save; the rest are never stored (NS-330).
   keep: ((x: Extraction) => boolean) | null = null,
-): Promise<{ result: PollResult; gone: boolean }> {
+  // Claims the pass's lease again; false once another pass holds it.
+  renew: () => Promise<boolean> = async () => true,
+): Promise<{ result: PollResult; gone: boolean; leaseLost: boolean }> {
   return trace
     .getTracer("@northstar/sources")
     .startActiveSpan(
       "source.poll",
-      async (span): Promise<{ result: PollResult; gone: boolean }> => {
+      async (span): Promise<{ result: PollResult; gone: boolean; leaseLost: boolean }> => {
         span.setAttribute("source.ats", watch.ats);
         // The watch's random id, never the board's name or a hash of it: board names are short
         // and public, so a hash could be reversed to learn which companies Paul watches.
@@ -268,6 +279,8 @@ function pollBoard(
         let detailsRead = 0;
         let detailsFailed = 0;
         let deferred = 0;
+        // Another pass took the lease mid-board: this one saves nothing more (NS-356).
+        let leaseLost = false;
         const finish = (outcome: PollResult["outcome"]) => {
           span.setAttributes({
             "source.outcome": outcome,
@@ -278,11 +291,16 @@ function pollBoard(
             "source.details_read": detailsRead,
             "source.details_failed": detailsFailed,
             "source.deferred": deferred,
+            "source.lease_lost": leaseLost,
           });
           if (outcome === "failed") {
             span.setStatus({ code: SpanStatusCode.ERROR, message: lastError ?? "Error" });
           }
-          return { result: { outcome, seen, added, failed, errorName: lastError }, gone };
+          return {
+            result: { outcome, seen, added, failed, errorName: lastError },
+            gone,
+            leaseLost,
+          };
         };
         // Tells the ATS's breaker how the board read went. Only the read counts: saving postings
         // is our database, not the ATS. A report that fails is noted and the poll goes on.
@@ -296,7 +314,11 @@ function pollBoard(
         try {
           let postings: Awaited<ReturnType<typeof listBoard>>;
           try {
-            postings = await listBoard(deps, { ats: watch.ats, board: watch.board }, now);
+            // A found board's listing is read one page a poll: Northstar sends no more to boards
+            // Paul never picked than it did before paging (NS-374 item 30).
+            postings = await listBoard(deps, { ats: watch.ats, board: watch.board }, now, {
+              firstPageOnly: watch.origin === "northstar",
+            });
           } catch (error) {
             // A found board that is gone is the ATS answering: it backs off and is quarantined like
             // any board, but doesn't count against the found boards' own breaker either (NS-330).
@@ -327,6 +349,11 @@ function pollBoard(
               if (detailsRead + detailsFailed >= MAX_DETAIL_READS) {
                 deferred++;
                 continue;
+              }
+              // A lease that can't be read counts as lost: stop rather than read beside another pass.
+              if (!(await renew().catch(() => false))) {
+                leaseLost = true;
+                break;
               }
               try {
                 const description = await readPostingDetail(deps, p.detail, now);

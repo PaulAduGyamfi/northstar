@@ -223,7 +223,8 @@ async function readPages(
     } catch {
       break;
     }
-    all.push(...more);
+    // Only what MAX_POSTINGS still has room for is kept, so ten pages never pile up.
+    all.push(...more.slice(0, MAX_POSTINGS - all.length));
     last = more.length;
   }
   return all;
