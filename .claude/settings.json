@@ -27,7 +27,18 @@
       "Bash(gh pr checks *)",
       "Bash(gh run view *)",
       "Bash(gh issue view *)",
-      "Bash(gh issue list *)"
+      "Bash(gh issue list *)",
+      "Bash(git fetch *)",
+      "mcp__claude-code-remote__list_sessions",
+      "mcp__claude-code-remote__list_events",
+      "mcp__claude-code-remote__get_session",
+      "mcp__claude-code-remote__get_event",
+      "mcp__claude-code-remote__list_triggers",
+      "mcp__claude-code-remote__get_trigger",
+      "mcp__claude-code-remote__get_environment",
+      "mcp__claude-code-remote__list_environments",
+      "mcp__claude-code-remote__list_repos",
+      "mcp__claude-code-remote__read_documentation"
     ],
     "ask": [
       "Bash(gh pr create *)",

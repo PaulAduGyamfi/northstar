@@ -6,6 +6,7 @@ import {
   canPrepareAgain,
   type Db,
   decideApprovals,
+  fileAnswerDraft,
   type JobFormQuestion,
   listPendingApprovals,
   profileSchema,
@@ -15,6 +16,7 @@ import {
   readPackageInputs,
   readPipelineState,
   requestApproval,
+  requestPackageApproval,
   requeueKey,
   requeueTurnedDown,
   saveApprovedAnswer,
@@ -33,9 +35,11 @@ import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testi
 import { ApplicationId, CandidateId, type ContactDetails, UNDO_WINDOW_MS } from "@northstar/domain";
 import { type ConfirmedMatch, matchQuestion } from "@northstar/profile";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { type DraftableQuestion, fieldAnswerId } from "./assemble.js";
 import { type CoverLetterDrafterPorts, draftLetterForApplication } from "./cover-letter.js";
 import {
   draftableForApplication,
+  missingSettingsForApplication,
   packageIdFor,
   preparePackage,
   resumeFileName,
@@ -197,6 +201,68 @@ async function crashBeforeAwaitingApproval(): Promise<void> {
   if (!crashed || (await status()) !== "package_ready") throw new Error("the crash didn't happen");
 }
 
+// A crash while filing: the round opened (package_ready) but the Gate request rolled back.
+async function crashBeforeFiling(): Promise<void> {
+  const pg = (db as unknown as { $client: { exec(q: string): Promise<unknown> } }).$client;
+  await pg.exec(`
+    create function test_crash() returns trigger language plpgsql as $$
+    begin raise exception 'test crash'; end $$;
+    create trigger test_crash before insert on approval_request for each row
+      execute function test_crash();`);
+  const crashed = await prepare().then(
+    () => false,
+    () => true,
+  );
+  await pg.exec("drop trigger test_crash on approval_request; drop function test_crash();");
+  if (!crashed || (await status()) !== "package_ready") throw new Error("the crash didn't happen");
+  if ((await listPendingApprovals(db, candidateId)).length !== 0) throw new Error("it filed");
+}
+
+// A database handle that records each package given to an `application_package` insert, inside
+// any transaction, and otherwise behaves as `inner`.
+function recording(inner: Db, sink: unknown[]): Db {
+  const table = applicationPackageSchema.applicationPackage;
+  return new Proxy(inner, {
+    get(target, prop) {
+      if (prop === "transaction") {
+        return (run: (tx: Db) => Promise<unknown>, config?: unknown) =>
+          (
+            target.transaction as (r: (tx: Db) => Promise<unknown>, c?: unknown) => Promise<unknown>
+          )((tx) => run(recording(tx, sink)), config);
+      }
+      if (prop === "insert") {
+        return (into: unknown) => {
+          const builder = (target.insert as (t: unknown) => object)(into);
+          if (into !== table) return builder;
+          return new Proxy(builder, {
+            get(b, key) {
+              const value = Reflect.get(b, key, b) as unknown;
+              if (key === "values" && typeof value === "function") {
+                return (row: { package: unknown }) => {
+                  sink.push(row.package);
+                  return (value as (r: unknown) => unknown).call(b, row);
+                };
+              }
+              return typeof value === "function" ? value.bind(b) : value;
+            },
+          });
+        };
+      }
+      const value = Reflect.get(target, prop, target) as unknown;
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
+// The reason codes of the application's package_ready → queued moves, oldest first.
+async function requeueReasons(): Promise<unknown[]> {
+  return (await readEventsAfter(db, candidateId, 0n, 500))
+    .filter((e) => e.event.aggregate === `application:${applicationId}`)
+    .map((e) => e.event.payload as { from?: string; to?: string; reasonCode?: string })
+    .filter((p) => p.from === "package_ready" && p.to === "queued")
+    .map((p) => p.reasonCode);
+}
+
 describe("packageIdFor and resumeFileName", () => {
   it("gives the same version 8 id for the same application, round and content, and another otherwise", () => {
     const a = packageIdFor(applicationId, 0, "a".repeat(64));
@@ -303,18 +369,76 @@ describe("preparePackage", () => {
     ).toEqual([true, false, "rejected"]);
   });
 
-  it("files nothing beside a crashed round's package when the inputs changed since", async () => {
+  it("moves a crashed round that filed on with its own package when the inputs changed since, filing nothing new", async () => {
     await complete();
     await crashBeforeAwaitingApproval();
+    const [filed] = await listPendingApprovals(db, candidateId);
     await setProfileSetting(db, { candidateId, field: "needs_sponsorship", value: "yes" });
+    const result = await prepare();
+    const pending = await listPendingApprovals(db, candidateId);
     expect([
-      await prepare(),
+      result.kind,
       await status(),
-      (await listPendingApprovals(db, candidateId)).length,
-    ]).toEqual([
-      { kind: "needs_human", reasons: { inputs_changed: 1 }, recorded: true },
-      "package_ready",
+      pending.map((p) => p.requestId),
+      result.kind === "resumed" && filed?.subject === `application_package:${result.packageId}`,
+    ]).toEqual(["resumed", "awaiting_approval", [filed?.requestId], true]);
+  });
+
+  it("requeues a crashed round that never filed when the inputs changed since, and files a fresh round", async () => {
+    await complete();
+    await crashBeforeFiling();
+    await setProfileSetting(db, { candidateId, field: "needs_sponsorship", value: "yes" });
+    const result = await prepare();
+    const pending = await listPendingApprovals(db, candidateId);
+    expect([
+      result.kind,
+      await status(),
+      pending.length,
+      result.kind === "filed" && pending[0]?.subject === `application_package:${result.packageId}`,
+      await requeueReasons(),
+    ]).toEqual(["filed", "awaiting_approval", 1, true, ["inputs_changed"]]);
+  });
+
+  it("refuses a late filing of the round that was sent back, keeping the fresh round alone", async () => {
+    await complete();
+    // A run still holding the old round (an attempt past its timeout): its package as it built it,
+    // recorded as the filing stores it, and that store made to fail so the round stays unfiled.
+    const built: unknown[] = [];
+    const pg = (db as unknown as { $client: { exec(q: string): Promise<unknown> } }).$client;
+    await pg.exec(`
+      create function test_crash() returns trigger language plpgsql as $$
+      begin raise exception 'test crash'; end $$;
+      create trigger test_crash before insert on application_package for each row
+        execute function test_crash();`);
+    await preparePackage(recording(db, built), { candidateId, applicationId }).catch(
+      () => undefined,
+    );
+    await pg.exec("drop trigger test_crash on application_package; drop function test_crash();");
+    const [stale] = built;
+    await setProfileSetting(db, { candidateId, field: "needs_sponsorship", value: "yes" });
+    await prepare();
+    const late = await requestPackageApproval(db, {
+      candidateId,
+      package: stale,
+      claims: [],
+      actor: "system",
+      idempotencyKey: `package:${(stale as { packageId: string }).packageId}`,
+    });
+    expect([late, (await listPendingApprovals(db, candidateId)).length]).toEqual([
+      { ok: false, error: { kind: "InvalidRequest", fields: ["package.packageId"] } },
       1,
+    ]);
+  });
+
+  it("requeues a never-filed round once when run twice", async () => {
+    await complete();
+    await crashBeforeFiling();
+    await setProfileSetting(db, { candidateId, field: "needs_sponsorship", value: "yes" });
+    await prepare();
+    await prepare();
+    expect([(await listPendingApprovals(db, candidateId)).length, await requeueReasons()]).toEqual([
+      1,
+      ["inputs_changed"],
     ]);
   });
 
@@ -603,6 +727,63 @@ describe("preparePackage", () => {
     ]);
   });
 
+  it("names each missing factual answer once by its key, read-only (#794)", async () => {
+    const relocate = (fieldName: string): JobFormQuestion => ({
+      fieldName,
+      label: "Are you willing to relocate?",
+      required: true,
+      kind: "select",
+      choices: [
+        { label: "Yes", value: "1" },
+        { label: "No", value: "0" },
+      ],
+      group: 3,
+    });
+    await complete([...STANDARD, SPONSORSHIP, relocate("question_2"), relocate("question_3")]);
+    const before = (await readEventsAfter(db, candidateId, 0n, 500)).length;
+    const found = await missingSettingsForApplication(db, { candidateId, applicationId });
+    const after = (await readEventsAfter(db, candidateId, 0n, 500)).length;
+    expect([found, after - before]).toEqual([
+      [{ field: "willing_to_relocate", reason: "no_setting" }],
+      0,
+    ]);
+  });
+
+  it("names no missing answer once the application isn't queued", async () => {
+    await complete([
+      ...STANDARD,
+      SPONSORSHIP,
+      {
+        fieldName: "question_2",
+        label: "Are you willing to relocate?",
+        required: true,
+        kind: "select",
+        choices: [
+          { label: "Yes", value: "1" },
+          { label: "No", value: "0" },
+        ],
+        group: 3,
+      },
+    ]);
+    await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from: "queued",
+      to: "withdrawn",
+      actor: "user",
+      reason: "",
+      inputsSummary: "",
+      links: [],
+      idempotencyKey: `application:${applicationId}:test:withdrawn`,
+    });
+    expect(await missingSettingsForApplication(db, { candidateId, applicationId })).toEqual([]);
+  });
+
+  it("names no missing answer when the package would build", async () => {
+    await complete();
+    expect(await missingSettingsForApplication(db, { candidateId, applicationId })).toEqual([]);
+  });
+
   it("tells the drafter which questions it may draft, keeping the result as it was", async () => {
     await complete([
       ...STANDARD,
@@ -834,6 +1015,61 @@ describe("a job Paul applies to himself (NS-393)", () => {
       recorded: false,
     });
     expect(await needsYou()).toHaveLength(1);
+  });
+});
+
+describe("an unmatched question answered for this application only (NS-374 item 10)", () => {
+  const ASKED = "What would you change about our onboarding flow?";
+  const FIELD: JobFormQuestion = {
+    fieldName: "question_88",
+    label: ASKED,
+    required: true,
+    kind: "textarea",
+    choices: null,
+    group: 5,
+  };
+
+  it("stops for Paul, offering the question in the employer's words for drafting", async () => {
+    await complete([...STANDARD, SPONSORSHIP, FIELD]);
+    let offered: DraftableQuestion[] = [];
+    const result = await preparePackage(db, { candidateId, applicationId }, (questions) => {
+      offered = questions;
+    });
+    expect([result.kind, offered.map((q) => [q.fieldName, q.question, q.thisApplication])]).toEqual(
+      ["needs_human", [["question_88", ASKED, true]]],
+    );
+  });
+
+  it("files the package with the answer Paul approved for this application", async () => {
+    await complete([...STANDARD, SPONSORSHIP, FIELD]);
+    const filed = await fileAnswerDraft(db, {
+      candidateId,
+      answerId: "00000000-0000-4000-8000-00000000ab01",
+      applicationId,
+      fieldName: "question_88",
+      canonicalId: fieldAnswerId("question_88", ASKED),
+      kind: "this_application",
+      question: ASKED,
+      shortText: "I would add a checklist for the first week.",
+      longText: null,
+      confidence: 0,
+      storyIds: [],
+      atomIds: [],
+    });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const decided = await decideApprovals(db, {
+      candidateId,
+      requestIds: [filed.value.requestId],
+      decision: "approve",
+    });
+    if (!decided.ok) throw new Error(decided.error.kind);
+    await setGateClock(db, new Date(Date.now() + 10 * 60_000));
+    const result = await prepare();
+    const [pkg] = await storedPackages();
+    expect([result.kind, pkg?.fields.question_88]).toEqual([
+      "filed",
+      "I would add a checklist for the first week.",
+    ]);
   });
 });
 

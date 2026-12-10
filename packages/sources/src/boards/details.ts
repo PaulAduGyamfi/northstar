@@ -1,0 +1,66 @@
+import { z } from "zod";
+import { safeJson } from "../ats/greenhouse.js";
+import { workday } from "../ats/workday.js";
+import { htmlToText } from "../extraction.js";
+import { type FetchDeps, safeFetch } from "../fetch.js";
+import type { PostingDetail } from "./types.js";
+
+// One posting's description from its ATS's public JSON (NS-374 item 30), for the two board
+// listings that carry none (Workday, SmartRecruiters). The poll reads it only for a posting it is
+// about to save, so a job's requirements can be scored. Every request goes through safeFetch.
+
+// The details answered no description we can use: a non-200, a shape we don't know, or no text.
+// The poll saves the posting without a description; the message is plain words, never the body.
+export class DetailUnavailable extends Error {
+  override name = "DetailUnavailable";
+}
+
+// The job ad's text sections, as SmartRecruiters' public posting API gives them (HTML).
+const SrSection = z.object({ text: z.string().optional() }).optional();
+const SrDetail = z.object({
+  jobAd: z.object({
+    sections: z.object({
+      jobDescription: SrSection,
+      qualifications: SrSection,
+      additionalInformation: SrSection,
+    }),
+  }),
+});
+
+export async function readPostingDetail(
+  deps: FetchDeps,
+  ref: PostingDetail,
+  now: Date,
+): Promise<string> {
+  switch (ref.kind) {
+    case "workday": {
+      // The reader `jobs add` uses for a Workday link, on the job path the listing gave.
+      const x = await workday({ ...deps, now: () => now }, { ...ref, postingId: "" });
+      const text = x?.fields.description?.trim();
+      if (!text) throw new DetailUnavailable("the Workday posting had no description");
+      return text;
+    }
+    case "smartrecruiters": {
+      const url = `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(
+        ref.company,
+      )}/postings/${encodeURIComponent(ref.id)}`;
+      const res = await safeFetch(deps, url);
+      if (res.status !== 200) {
+        throw new DetailUnavailable(`the posting answered ${res.status}`);
+      }
+      const parsed = SrDetail.safeParse(safeJson(res.body));
+      if (!parsed.success) {
+        throw new DetailUnavailable("the posting's response didn't have the expected shape");
+      }
+      const s = parsed.data.jobAd.sections;
+      // The role, what it asks for and the rest; the company's own blurb is left out.
+      const text = [s.jobDescription, s.qualifications, s.additionalInformation]
+        .map((part) => (part?.text ? htmlToText(part.text) : ""))
+        .filter(Boolean)
+        .join("\n\n")
+        .trim();
+      if (!text) throw new DetailUnavailable("the posting had no description");
+      return text;
+    }
+  }
+}

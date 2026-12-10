@@ -102,7 +102,8 @@ letter makes the run prepare the package once more (`reprepare`, behind
 Since NS-320 slice 3 Gmail and Calendar are read with Paul's stored read-only grant
 (`src/workflows/google-reads.ts`, `src/activities/google-reads.ts`, ADR-0040): the inbox every 15
 minutes and interview detection hourly, on `pipeline` like the board poll, started only while the
-reads client and the vault key are set (the inbox also needs a Claude key). The token is swapped
+reads client and the vault key are set (no Claude key needed since NS-374 item 38: without
+one, mail only the model could sort waits unsorted, with no letter, and grading is off). The token is swapped
 inside `packages/gateways` for each pass and held only in its ports: never in a workflow input,
 result, error or log; a failure leaves its error's class. A pass asks nothing while `google_reads`
 is off, nothing is connected, the grant is broken or the `google` breaker is open, and pausing
@@ -112,7 +113,9 @@ grant the worker can't open is one `grant_unreadable` letter a run, never a sile
 Since NS-375 the inbox pass keeps the run's report (`inboxStops`): a step stopped partway by a fault
 is one letter a step a day and reads as trouble on Status; never drop the report, and never letter
 a step held back on purpose (`HeldBack`, `RecruiterExtractOff`) or an outage the breakers already
-show (`GmailError`, `LlmTransportError`).
+show (`GmailError`, `LlmTransportError`, `CalendarUnavailable`). A refusal no breaker counts
+(`GmailRefused`, `LlmRefused`, a refused Calendar read) is a fault, never an outage, and the
+interviews pass keeps detection's report too (`interviewStops`, 2026-12-10 pass, #794).
 Since NS-357 an upstream answer that won't change on a retry (`permanentReason`,
 `src/permanent.ts`: a Google refusal, a non-retryable Claude error) is thrown as a non-retryable
 `PermanentFailure` (`PERMANENT`, `src/workflows/types.ts`, listed in the workflow's
@@ -155,7 +158,11 @@ with a real OpenAI key (`config.embedding`) runs job embeddings last (`embedForP
 setting read each pass, nothing sent unless it is on with a threshold, one client per candidate
 behind the switch, breaker and spend cap, and a throw logged by class, never a failed poll.
 Since NS-374 item 25 an alert or embedding pass that throws is also one `jobs.poll` letter a step a
-UTC day (`stepLetter`, best effort): never only a log line, and never a failed poll. Since
+UTC day (`stepLetter`, best effort): never only a log line, and never a failed poll.
+Since NS-374 item 32 a pass with a Claude key (`config.draftingLlm`) reads drafts again before
+scoring (`draftExtractStep`, `completeDrafts`): a few a pass within a daily limit, one gateway per
+candidate behind `agent:job-extract`, the breaker and the spend cap; a throw is logged by class and a
+`drafts_pass_failed` letter a day, never a failed poll. Since
 NS-379 the pass keeps scoring's answer (`scoring`, `scored`; codes and a count only): never throw
 it away, since a pass with no resume or preferences scores nothing. `ensureLoops`
 (`src/client.ts`) starts every long-running workflow by its setting; a new one goes there.
@@ -228,6 +235,8 @@ same way: a feed's career-site posting through the read, the filing, the approva
 `submitGeneric` in a real Chromium, with the real WebRTC check and guard and its checking proxy started (it carries no traffic: the route answers first; the proxy's own rules are `generic-browser-e2e.test.ts`'s and its own tests'). Its
 launcher (`routedGenericLaunch`, `src/test/career-pages.ts`) changes only the career site's DNS
 answer; never loosen any other check there to make it pass.
+Its part 2, `src/feeds-scoring-e2e.test.ts`, runs the board poll pass over an HN watch and an RSS
+feed to scored jobs and unscored drafts; it reads the readers' answers, never their parsing rules.
 Other domains' workflows arrive with their tickets.
 
 Rules:

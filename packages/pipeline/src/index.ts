@@ -87,6 +87,8 @@ export { buildOraclePackage, keyForOracleQuestion, oracleApplyUrlOf } from "./or
 // The caller that assembles and files a package (NS-227).
 export {
   draftableForApplication,
+  type MissingSettingReason,
+  missingSettingsForApplication,
   type PrepareResult,
   packageIdFor,
   preparePackage,
@@ -98,4 +100,10 @@ export { prepareApplication } from "./prepare-application.js";
 export { type GenericPageRead, prepareGenericPackage } from "./prepare-generic.js";
 export { oracleQuestionRule, prepareOraclePackage } from "./prepare-oracle.js";
 // The queueing rule: a ready job in the queue band becomes a queued application (NS-280).
-export { MAX_QUEUE_DAILY_CAP, type QueueResult, queueKey, queueReadyJobs } from "./queue.js";
+export {
+  MAX_QUEUE_AGE_DAYS,
+  MAX_QUEUE_DAILY_CAP,
+  type QueueResult,
+  queueKey,
+  queueReadyJobs,
+} from "./queue.js";

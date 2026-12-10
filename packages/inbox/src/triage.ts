@@ -13,9 +13,20 @@ import { extractVerification } from "./verify/extract.js";
 // which decides the status move. The caller (the mail-link loop, #224) stores it.
 
 export type TriageDeps = {
-  gateway: LlmGateway;
+  // Null when no Claude key is set (NS-374 item 38): only the rules sort, and mail they can't
+  // throws NeedsModel, so it waits unsorted for a run with a key.
+  gateway: LlmGateway | null;
   route: Route<MailClassifyInput, MailClassification>;
 };
+
+// The rules couldn't sort this message and there is no model to ask: it isn't decided, so the
+// caller leaves it for a later run, with no letter.
+export class NeedsModel extends Error {
+  override name = "NeedsModel";
+  constructor() {
+    super("NeedsModel");
+  }
+}
 
 export type ReviewReason = "refused" | "truncated" | "invalid_output" | "ambiguous" | "provenance";
 
@@ -53,6 +64,7 @@ export async function classifyLinkedMail(
       classification: { ...rule, requisition: null, stageSignal: "none" },
     };
   }
+  if (deps.gateway === null) throw new NeedsModel();
   const outcome = await deps.gateway.call(deps.route, {
     from: mail.from,
     subject: mail.subject,

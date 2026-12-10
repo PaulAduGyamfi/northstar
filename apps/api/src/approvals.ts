@@ -18,7 +18,7 @@ import {
   type Result,
 } from "@northstar/domain";
 import { z } from "zod";
-import { postingText } from "./career-directions.js";
+import { postingText, unhiddenText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 import { createReadMarks, type ReadMarks } from "./read-marks.js";
 import { answerLimit, MAX_ANSWER_CHARS, namesCompany } from "./typed-answers.js";
@@ -63,10 +63,11 @@ export type ApprovalPorts = {
   // Paul's edit of a waiting answer (NS-203 slice 6): the waiting request is withdrawn by him and
   // his wording filed as his own answer, still waiting for his OK. The context is the answer's
   // application's company and its form field's own limit (null: the bank's), for the same checks
-  // typed answers get.
+  // typed answers get. `reused` is false for an answer to one application's own question
+  // (NS-374 item 10): it is never banked, so it may name the company, as on the typed page.
   answerContext: (
     requestId: string,
-  ) => Promise<{ company: string | null; maxLength: number | null }>;
+  ) => Promise<{ company: string | null; maxLength: number | null; reused: boolean }>;
   editAnswer: (input: {
     requestId: string;
     text: string;
@@ -143,6 +144,8 @@ const GenericFill = z.discriminatedUnion("from", [
     field: z.enum(["firstName", "lastName", "fullName", "email", "phone"]),
   }),
   z.object({ from: z.literal("resume") }),
+  // NS-390: the cover letter by name; "Show the cover letter" serves the file itself.
+  z.object({ from: z.literal("cover_letter") }),
   // A part of Paul's address (NS-391 slice 4b), by name: its value never reaches the page.
   z.object({ from: z.literal("address"), field: z.enum(POSTAL_ADDRESS_FIELDS) }),
   z.object({ from: z.literal("value"), value: z.string() }),
@@ -196,7 +199,9 @@ const Reply = z.object({
 // answers, its kind, its texts and how many stories and atoms it cites. Never an id.
 export type AnswerDraftView = {
   canonicalId: string;
-  kind: "reusable_narrative" | "company_specific";
+  kind: "reusable_narrative" | "company_specific" | "this_application";
+  // The employer's question, for a `this_application` answer only (NS-374 item 10). Untrusted.
+  question?: string | null;
   shortText: string;
   longText: string | null;
   storyCount: number;
@@ -206,9 +211,10 @@ export type AnswerDraftView = {
 };
 
 const Answer = z.object({
-  // The canon's own wording, or null for an id the canon doesn't know.
+  // The canon's own wording, or null for an id the canon doesn't know. For an answer for this
+  // application only (NS-374 item 10), the employer's own question with hidden characters removed.
   question: z.string().nullable(),
-  kind: z.enum(["reusable_narrative", "company_specific"]),
+  kind: z.enum(["reusable_narrative", "company_specific", "this_application"]),
   shortText: z.string(),
   longText: z.string().nullable(),
   storyCount: z.number().int().nonnegative(),
@@ -216,6 +222,14 @@ const Answer = z.object({
   // Sent only when true (NS-341): a drafted answer's view is unchanged.
   writtenByYou: z.literal(true).optional(),
 });
+
+// The employer's question as the page shows it (NS-374 item 10): its hidden and control
+// characters removed, at most the 1,000 characters it is stored with, or null when nothing is left.
+function employerQuestion(text: string | null | undefined): string | null {
+  if (!text) return null;
+  const shown = Array.from(unhiddenText(text)).slice(0, 1000).join("").trim();
+  return shown.length > 0 ? shown : null;
+}
 
 // A canon wording's slots ({company}, {skill}…) read as "the company", "the skill" on the page.
 const QUESTION_TEXT = new Map<string, string>(
@@ -653,7 +667,10 @@ export function approvalEndpoints(
       return {
         ok: true,
         body: {
-          question: QUESTION_TEXT.get(found.canonicalId) ?? null,
+          question:
+            found.kind === "this_application"
+              ? employerQuestion(found.question)
+              : (QUESTION_TEXT.get(found.canonicalId) ?? null),
           kind: found.kind,
           shortText: found.shortText,
           longText: found.longText,
@@ -716,7 +733,7 @@ export function approvalEndpoints(
       if (trimmed.length > answerLimit(context.maxLength)) {
         return { ok: false, status: 400, error: "invalid:too_long" };
       }
-      if (namesCompany(trimmed, context.company)) {
+      if (context.reused && namesCompany(trimmed, context.company)) {
         return { ok: false, status: 400, error: "invalid:names_company" };
       }
       const r = await ports.editAnswer({ requestId, text: trimmed });
@@ -768,13 +785,15 @@ export function approvalEndpoints(
       const found = await ports.readGenericPackage(requestId);
       if (found === null) return { ok: false, status: 404, error: "not_found" };
       markRead(requestId);
-      // Field by field, by kind: a contact detail or address part by name, never its value.
+      // Field by field, by kind: a contact detail, file or address part by name, never its value.
       const fill = (f: (typeof found.fields)[number]["fill"]) => {
         switch (f.from) {
           case "contact":
             return { from: "contact" as const, field: f.field };
           case "resume":
             return { from: "resume" as const };
+          case "cover_letter":
+            return { from: "cover_letter" as const };
           case "address":
             return { from: "address" as const, field: f.field };
           case "value":

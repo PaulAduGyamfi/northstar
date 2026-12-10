@@ -110,6 +110,8 @@ function sameKey(a: ValueKey, b: ValueKey): boolean {
       return b.source === "file" && a.file === b.file;
     case "address":
       return b.source === "address" && a.field === b.field;
+    case "this_application":
+      return true;
   }
 }
 

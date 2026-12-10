@@ -13,7 +13,7 @@ import type { GenericPageState } from "./generic-driver.js";
 import { genericDependency } from "./guard.js";
 import { NotApprovedError, submitApplication } from "./submit.js";
 import { type FakeWorld, fakeWorld } from "./test/fakes.js";
-import { RESUME, sha } from "./test/fixtures.js";
+import { COVER, RESUME, sha } from "./test/fixtures.js";
 
 // The Apply Gateway's path for a general filler package (NS-316 slice 6): every check before the
 // claim, the claim's requisition, the form's hash before anything is typed, and every ending a
@@ -477,6 +477,77 @@ describe("submitApplication with a general filler package", () => {
       },
     ]);
     expect(crashed.reports).toEqual([]);
+  });
+});
+
+describe("a general filler package with a cover letter (NS-390)", () => {
+  const LETTER_PAGE: GenericFormPage = {
+    ...PAGE,
+    fields: [
+      ...PAGE.fields,
+      {
+        locator: "cl",
+        kind: "file",
+        required: true,
+        label: "Cover letter",
+        options: [],
+        maxLength: null,
+      },
+    ],
+  };
+  const withLetter = (bytes: Uint8Array): GenericApplicationPackage => {
+    const base = pkg();
+    return {
+      ...base,
+      // A name the producer chose: never the one uploaded.
+      coverLetter: { fileName: "letter.pdf", sha256: sha(bytes) },
+      firstPage: {
+        page: LETTER_PAGE,
+        fields: [
+          ...base.firstPage.fields,
+          {
+            locator: "cl",
+            key: { source: "file", file: "cover_letter" },
+            optionIndex: null,
+            value: "letter.pdf",
+          },
+        ],
+      },
+    };
+  };
+  const letterForm = async () => ({
+    kind: "form" as const,
+    url: `https://${HOST}/jobs/42/apply`,
+    page: LETTER_PAGE,
+  });
+
+  it("uploads the approved letter by its stored bytes, named from Paul's name", async () => {
+    const world = fakeWorld({ genericOpen: letterForm, genericSubmit: thanks });
+    const p = withLetter(COVER);
+    await submitApplication(world.ports, {
+      candidateId,
+      decisionId: world.approveGeneric(p),
+      package: p,
+    });
+    expect(world.generic.uploads).toEqual([
+      { locator: "cv", fileName: "Ada-Example-resume.pdf", bytes: RESUME },
+      { locator: "cl", fileName: "Ada-Example-cover-letter.pdf", bytes: COVER },
+    ]);
+  });
+
+  it("refuses a letter whose stored bytes are gone, before claiming or opening anything", async () => {
+    const world = fakeWorld({ genericOpen: letterForm, genericSubmit: thanks });
+    const p = withLetter(new TextEncoder().encode("%PDF-1.4 a letter no longer stored"));
+    const result = await submitApplication(world.ports, {
+      candidateId,
+      decisionId: world.approveGeneric(p),
+      package: p,
+    });
+    expect([result, world.submissions.length, world.generic.hosts]).toEqual([
+      { ok: false, error: { kind: "FileChanged", file: "coverLetter" } },
+      0,
+      [],
+    ]);
   });
 });
 

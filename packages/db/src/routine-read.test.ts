@@ -83,7 +83,11 @@ async function filedReply(
   return filed.value.requestId;
 }
 
-async function filedAnswer(owner = candidateId, application = applicationId): Promise<string> {
+async function filedAnswer(
+  owner = candidateId,
+  application = applicationId,
+  over: Partial<AnswerDraftInput> = {},
+): Promise<string> {
   const input: AnswerDraftInput = {
     candidateId: owner,
     answerId: "00000000-0000-4000-8000-000000000001",
@@ -96,6 +100,7 @@ async function filedAnswer(owner = candidateId, application = applicationId): Pr
     confidence: 0.9,
     storyIds: [],
     atomIds: [],
+    ...over,
   };
   const filed = await fileAnswerDraft(db, input);
   if (!filed.ok) throw new Error(filed.error.kind);
@@ -147,6 +152,16 @@ describe("routineRequests (NS-353)", () => {
       plan,
       answer,
     ]);
+  });
+
+  it("leaves an answer to one application's own question one by one", async () => {
+    const own = await filedAnswer(candidateId, applicationId, {
+      answerId: "00000000-0000-4000-8000-000000000002",
+      canonicalId: "field-0123456789abcdef",
+      kind: "this_application",
+      question: "Describe a submarine you have repaired.",
+    });
+    expect(await routineRequests(db, candidateId, [own])).toEqual([]);
   });
 
   it("leaves an application package one by one", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byHandHost, byHandSite } from "./by-hand-site.js";
+import { byHandHost, byHandSite, mayApplyByHand, NO_FIX_QUESTION_REASONS } from "./by-hand-site.js";
 
 // A link carrying a username and password, built so no literal in the file reads like an address.
 function withCredentials(url: string): string {
@@ -60,5 +60,26 @@ describe("byHandHost (NS-393)", () => {
       "mail.google.com",
     ])
       expect(byHandHost(h)).toBe(false);
+  });
+});
+
+// Robustness pass 2026-12-10 (#794): when Paul may say he applied himself.
+describe("mayApplyByHand", () => {
+  it("allows a by-hand site's stop and every question stop Northstar can't fix now", () => {
+    expect([
+      mayApplyByHand({ apply_by_hand: 1 }),
+      ...NO_FIX_QUESTION_REASONS.map((code) => mayApplyByHand({ [code]: 1 })),
+    ]).toEqual(Array(1 + NO_FIX_QUESTION_REASONS.length).fill(true));
+  });
+
+  it("refuses a stop Northstar can still clear itself, so nothing goes out twice", () => {
+    expect([
+      mayApplyByHand({}),
+      mayApplyByHand({ no_contact: 1 }),
+      mayApplyByHand({ no_bank_answer: 1, not_matched: 1, no_setting: 1 }),
+      mayApplyByHand({ no_resume_file: 1, browser_off: 1 }),
+      // An inherited key is never read as one of the codes.
+      mayApplyByHand(Object.create({ too_long: 1 })),
+    ]).toEqual([false, false, false, false, false]);
   });
 });

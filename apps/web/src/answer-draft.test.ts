@@ -26,6 +26,20 @@ describe("answerLines", () => {
     );
   });
 
+  it("shows the job's own question and says the answer won't be reused (NS-374 item 10)", () => {
+    expect(
+      answerLines({
+        ...ANSWER,
+        kind: "this_application",
+        question: "What would you change about our onboarding?",
+      }).slice(0, 3),
+    ).toEqual([
+      "The job's question: What would you change about our onboarding?",
+      "Answer: I led a billing migration and want to do that work here.",
+      "Written for this job's own question. Northstar won't reuse it.",
+    ]);
+  });
+
   it("shows the question, the answer, how it is reused and what it cites", () => {
     expect(answerLines(ANSWER)).toEqual([
       "Question: Why do you want to work at the company?",

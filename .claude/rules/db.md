@@ -76,15 +76,27 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
 - Application status changes go through `transitionApplication` only, so each one writes its event.
   Since NS-393 slice 2 its one `queued` → `submitted` move is Paul's "I applied" on a site he
   applies to himself: by `user`, reason code `applied_by_hand`, `submittedVia: "handoff"`, and
-  only while the application's newest status move or package stop is `apply_by_hand`, checked in
-  the move's own transaction (`stoppedForHand`). Its one caller is `markAppliedByHand`
+  only while the application's newest status move or package stop is `apply_by_hand` or (2026-12-10
+  pass, #794) a question Northstar can't fix with what is stored now (`mayApplyByHand`), checked in the move's own
+  transaction (`stoppedForHand`). Never widen it to a stop Northstar can still clear: Paul applying
+  then could send the application twice. Its one caller is `markAppliedByHand`
   (`by-hand-write.ts`); never let anything else skip the Gate this way.
+  Since NS-374 (finding 4) its one `package_ready` → `queued` move is a crashed round whose
+  inputs changed before it filed: by `system`, reason code `inputs_changed`, a key naming the
+  application's newest round (`application:<id>:package:<package id>:requeued`), and only while
+  no Gate request exists for that round's package, checked in the move's own transaction
+  (`NotRequeueable`). Its one caller is `preparePackage`'s `fileRound`; never requeue a filed
+  round, which would strand its waiting request. The Gate's package filings take the
+  application's row lock first and refuse a round with that key (`refuseRequeuedRound`), and the
+  requeue's check takes the same lock: keep both, or a late run files a stale round.
   A move to `submitted` must pass `submittedVia` (INB-007, NS-188); new applications are created
   only through `createApplication`, which records `startedBy`. Origin lives in those events:
   email matching never writes either.
 - Jobs (NS-114) are written through `job-write.ts` only: `saveIngestedJob` (create, merge as a new
   `job_source`, or unchanged) and `setJobField` (Paul's edits; since NS-338 slice 3 also
-  `fillDraftJob`, a draft's title and company from the app, through it). A job missing a title or
+  `fillDraftJob`, a draft's title and company from the app, through it). The one other writer is
+  `recordDraftExtract` (`draft-extract-write.ts`, NS-374 item 32), which fills only a draft's
+  missing title or company with job-write's own `missingOf` and `companyIdFor`. A job missing a title or
   company is a `draft`; a check refuses a `ready` one without them. Job events carry ids, counts
   and methods, never a title, company or URL.
 - The watchlist (NS-115, ADR-0015) is `company_watch`, written only through `watch-write.ts`. It
@@ -125,7 +137,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Removing it never deletes the file: a package already filed with it still reads the same bytes.
   Since slice 2b-1 `requestPackageApproval` takes a package's `coverLetter` only when its SHA-256 is
   `readPackageInputs`' `coverLetterSha256` (the Gate derives it; never the producer's word), and the
-  Queue reads a package's letter only through `package-cover-letter-read.ts` (read-only).
+  Queue reads a package's letter only through `package-cover-letter-read.ts` (read-only), which
+  since the general filler slice reads `generic_application_package` rows too;
+  `requestGenericPackageApproval` holds a generic package's letter to the same rule.
   Letters Northstar drafted (NS-390 slice 3, migration 0146) are `cover_letter`, one per candidate
   and application, append-only (a trigger), written only through `cover-letter-draft-write.ts`
   (`saveDraftedCoverLetter`, under the application's row lock; a second save stores nothing). The
@@ -140,6 +154,12 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   of its job's newest form (`extraFileFields`), under the application's row lock. They are read by
   `readApplicationFiles`. `requestPackageApproval` takes a package's `extraFiles` only when each one
   is that field's file there.
+  Drafts read again (NS-374 item 32) have no table either: one event per job by `system`, keyed
+  `job:<id>:draft_extract` (`job.draft_completed` when it filled a field, else
+  `job.draft_extract_tried` with an outcome code), written only through `recordDraftExtract`
+  (`draft-extract-write.ts`) under the job's row lock. It fills only a title or company the draft
+  lacks, never one Paul set; `readExtractableDrafts` lists drafts with a description and no such
+  event. Field names and codes only, never a title, company or text.
   Jobs Paul added himself (NS-338) have no table either: one `job.added_by_you` event per job
   (by `user`, keyed `job.added_by_you:<jobId>`, payload the job id only; its reason is the feed
   line), written only through `job-added-write.ts` (`recordJobAddedByUser`, the candidate's own
@@ -216,6 +236,13 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   row lock it withdraws the pending request by `user` and files his text through `fileTypedAnswer`
   (a fresh answer id, so a new subject and no `approval_edit` row), all or nothing. It approves
   nothing, unlike `reviewApplicationAnswer` (#710), which saves and approves together.
+  Since NS-374 item 10 (migration 0149) a row may be kind `this_application` (`DRAFT_KINDS`): an
+  answer to one application's form question no catalog question matches. Its canonical id is the
+  field's own (`FIELD_ANSWER_ID`, `field-` and 16 hex) and it stores the employer's `question`
+  (≤ 1,000 characters, no control characters); a CHECK ties the three together. It is never
+  rule-approved, never banked (`readApprovedAnswerDrafts` leaves it out; `bankApprovedAnswer`
+  refuses it) and read for a package only through `readFieldAnswers`, the application's own
+  approved ones. The question is the employer's text: never in an event, span or log.
 - Resilience state (NS-126, ADR-0007) is `dependency_breaker` (one row per dependency, written
   only through `breaker-write.ts`) and `kill_switch` (append-only, written only through
   `kill-switch-write.ts`; the newest row per subsystem is its state, no row means on). Breaker
@@ -289,6 +316,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   the questions' canonical SHA-256 under a lock on the job row), the newest current. Labels and
   choices are the employer's text, bounded before insert (200 fields, 1,000 characters per text,
   500 choices); `job.form_read` carries the job id, ATS and a count only.
+  Since NS-374 item 10 the general filler also keeps its read page there (ats `generic`, with each
+  field's `genericKind` and `maxLength`, present only on such rows so an ATS's form hashes as
+  before). A reader of a job's form checks its ats: only a Greenhouse form builds a deterministic
+  package or offers extra uploads (`extraFileFields`' callers).
 - A package's inputs (NS-227 slice 5) are read only through `readPackageInputs`
   (`package-read.ts`, read-only, the candidate's own application). `formSeenBefore` counts only an
   Apply Gateway submission (`apply_submission` finished `submitted`) of another job whose form, as
@@ -378,6 +409,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   of employer text only, and its text is never stored (the SHA-256 is). A suggestion never merges,
   edits or deletes a job. `job.duplicate_suggested` carries ids and the similarity; its feed line
   is a fixed-word `reason`. Storing a vector writes no event.
+  Paul's "Not the same job" (NS-284 item 3) is `job_duplicate_dismissal`, one per suggestion,
+  append-only (a trigger), written only through `dismissDuplicateSuggestion`; an insert trigger
+  (not a foreign key, which would change the suggestion table's TRUNCATE refusal) keeps the
+  suggestion the row's candidate's own. `listDuplicateSuggestions` leaves dismissed pairs out, and
+  `job.duplicate_dismissed` carries ids only.
 - LLM spend (NS-176, ADR-0021) is `llm_spend`, append-only (a trigger), written only through
   `spend-write.ts`: a route name and micro-dollars per reply, never a prompt, input or output.
   `readLlmSpend` sums by the UTC day and month.
@@ -752,7 +788,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (`readJobsAtAppliedCompanies`, same `company_id`, ids only), only the freshest such job per
   company a pass (`readQueuePass` also counts those held back), only jobs whose sources
   `preparableKind` (`packages/domain`, NS-380) can build a package from (`cantPrepare` counts the
-  rest, read before the company rule so they never hold a preparable job back), and today's `application.created` events started by Northstar at
+  rest, read before the company rule so they never hold a preparable job back), not older than the
+  caller's `maxAgeDays` by `coalesce(posted_at, first_seen_at)` and `northstar_gate_now()` (`tooOld`
+  counts them, #794 item 31), and today's `application.created` events started by Northstar at
   `queued` by `system` (a count, by the Gate's clock; Paul's own picks, NS-293, don't count).
   Paul's "Prepare an application" is `queueJobForUser` (`queue-write.ts`): `createApplication`
   with actor `user` under the rule's `queueKey`, so one job never gets two applications

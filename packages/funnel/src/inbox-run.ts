@@ -60,15 +60,19 @@ export type InboxRunDeps = {
   candidateId: CandidateId;
   // The stored kill switches and breakers: the gmail and anthropic breakers, agent:* switches.
   guard: CallGuard;
-  // The Claude gateway behind the guard and the spend cap.
-  gateway: () => LlmGateway;
+  // The Claude gateway behind the guard and the spend cap; null with no Claude key (NS-374 item
+  // 38): linking, rule-sorted mail, status moves and nudges still run, model sorting and grading
+  // wait for a key.
+  gateway: (() => LlmGateway) | null;
   access: GmailAccess;
   steps: InboxSteps;
 };
 
 export async function runInboxWith(deps: InboxRunDeps) {
   const { db, candidateId, guard, gateway, access } = deps;
-  const config = { recruiterExtract: deps.steps.recruiterExtract };
+  const llm = gateway === null ? null : gateway();
+  // Grading reads each recruiter email with the model: nothing to grade without one.
+  const config = { recruiterExtract: deps.steps.recruiterExtract && llm !== null };
   const repliesOn = deps.steps.recruiterReplies;
   const nudgesOn = deps.steps.followUpNudges;
   // Every Gmail read goes through the stored `gmail` breaker.
@@ -79,7 +83,6 @@ export async function runInboxWith(deps: InboxRunDeps) {
     random: Math.random,
     guard,
   });
-  const llm = gateway();
   const route = mailClassifyRoute();
   const windows = dbWindowStore(db, candidateId);
   // INB-002's pre-filter also passes mail from the company domains Paul entered (NS-252).
@@ -167,6 +170,7 @@ export async function runInboxWith(deps: InboxRunDeps) {
     unclassified: (limit) => readUnclassifiedMail(db, candidateId, limit),
     readFull: (gmailMessageId) => gmail.getFull(gmailMessageId),
     classify: (mail) => classifyLinkedMail({ gateway: llm, route }, mail),
+    modelAvailable: llm !== null,
     recordClassification: (gmailMessageId, result) =>
       recordMailClassification(db, { candidateId, gmailMessageId, result }),
     // Verification mail left alone (NS-271): the fixed outcome only, never the code.
@@ -190,7 +194,11 @@ export async function runInboxWith(deps: InboxRunDeps) {
         ungraded: (limit) => readUngradedRecruiterMail(db, candidateId, limit),
         readFull: (gmailMessageId) => gmail.getFull(gmailMessageId),
         // The route behind its switch, the anthropic breaker and the spend cap.
-        extract: (body) => extractRecruiterFacts({ gateway: llm, enabled: true }, body),
+        extract: (body) => {
+          // Never reached: grading is off without a model.
+          if (llm === null) throw new Error("NoClaudeKey");
+          return extractRecruiterFacts({ gateway: llm, enabled: true }, body);
+        },
         grade: async (facts, body) => {
           prefs ??= readPreferences(db, candidateId).then((p) => p ?? PREFERENCE_DEFAULTS);
           weights ??= readRecruiterWeightsVersion(db, candidateId);
