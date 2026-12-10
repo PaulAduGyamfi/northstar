@@ -173,6 +173,8 @@ are CSS variables in `apps/web/app/globals.css`.
   Since NS-415 slice 2 a second card, "Drafts and prep time", connects and disconnects the write
   grant only through `/settings/google/writes/*`, words Google's return from the `writes` query
   key (`writeResultLine`), and always says Northstar never sends an email.
+  Since slice 3 Status always offers its `google_writes` switch (`FIXED`) and lists the two loops
+  (`gmail_drafts`, `prep_writes`) with `writesOff` words while they can't run.
   Since slice 4 Today's checklist puts "Reconnect Gmail and Calendar" first only when
   `GET /setup`'s `googleWorking` is false (a connected sign-in broke); never before Paul connects.
   Since NS-360 Status lists the sign-in as "Gmail and Calendar" (kind `connection`): broken reads

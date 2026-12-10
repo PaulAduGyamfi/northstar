@@ -31,6 +31,8 @@ export const LOOP_NAMES: Record<string, string> = {
   google_inbox: "Reading your job emails",
   google_interviews: "Finding interviews on your calendar",
   prep_plan: "Planning time to get ready for interviews",
+  gmail_drafts: "Putting replies you approved in your Gmail drafts",
+  prep_writes: "Adding prep time you approved to your calendar",
   stale_sweep: "Clearing sends that got stuck",
 };
 
@@ -45,7 +47,14 @@ export const LOOP_OFF_WORDS: Record<string, (ago: string) => string> = {
   google_interviews: (ago) => googleOff(ago),
   prep_plan: (ago) =>
     `Off. It stays off until you turn it on, as ${inGuide("turningOn")} says. It last checked ${ago}.`,
+  gmail_drafts: (ago) => writesOff(ago),
+  prep_writes: (ago) => writesOff(ago),
 };
+
+// NS-415 slice 3: the second Google sign-in, for drafts and prep time.
+function writesOff(ago: string): string {
+  return `Off. Drafts and prep time must be set up, as ${inGuide("turningOn")} says, and allowed in Settings. Or it is paused. It last checked ${ago}.`;
+}
 
 function googleOff(ago: string): string {
   return `Off. Gmail and Calendar must be set up, as ${inGuide("turningOn")} says, and connected in Settings. Or it is paused. It last checked ${ago}.`;

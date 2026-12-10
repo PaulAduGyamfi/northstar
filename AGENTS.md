@@ -3416,8 +3416,20 @@ Exists now:
     its own callback `/auth/google/writes/callback` with its own pending store, answering
     `/settings/google?writes=<code>`. Its client is `GOOGLE_WRITES_OAUTH_CLIENT_*`
     (`loadGoogleWritesClient`, `packages/domain`), refused when it is the reads or per-run client.
-  - **Still to come.** The worker's draft and prep-write loops (slice 3); until then nothing uses
-    the grant.
+  - **The worker's loops (slice 3).** `googleWritesWorkflow` (`apps/worker/src/workflows/google-writes.ts`,
+    on `pipeline`, every 5 minutes, one run per kind, `gmail_drafts` and `prep_writes`, started by
+    `ensureLoops` only while the writes client and the vault key are set) runs `writeGoogle`
+    (`src/activities/google-writes.ts`, ports `googleWritesPorts` in `wiring.ts`): `funnel drafts`'
+    `runDrafts` and `funnel prep`'s write half, now `writePrep`, over the same stored records
+    (`storedDraftsDeps`, `storedPrepWriteDeps`, `draftWriterPorts`, `prepWriterPorts`,
+    `packages/funnel`, `write-ports.ts`, which the commands use too). Consent is the stored grant,
+    swapped only when something approved waits (`storedComposeAccess`, `storedCalendarAccess`), so
+    the claims, idempotency and letters are the commands' own. A pass answers counts only. A grant
+    that is paused, not connected or held back reads off with no letter. Google stopping it or
+    refusing its client is one `google.write_pass` letter a kind a UTC day, one the worker can't
+    open is one a run, and so is a pass failing its 3 attempts. Status lists both loops (migration
+    0159 widens `worker_loop_pass`'s CHECK) and always offers the `google_writes` switch. Nothing is
+    ever sent.
 - Feature settings in the app (NS-319, ADR-0035, Proposed), slice 1: Paul's non-secret on/off
   settings and their numbers are stored in the database and win over the settings file's values,
   which stay the starting settings; secrets stay in the environment. The catalog is

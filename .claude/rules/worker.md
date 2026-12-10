@@ -137,7 +137,16 @@ a thrown failure or a letter: Greenhouse answered, and the package step's needs-
 Answer drafts (slice 3) bind `isRequestRefusal` (400, 413 or 422 only, never the key's or the
 model's 401, 403 or 404) as the drafter's `isRefusal`: that question becomes a `model_refused`
 letter and the run stops, so a cause every question shares costs one letter a run.
-Since NS-322 slice 5b the grant also serves the account steps' verification wait
+Since NS-415 slice 3 approved replies go into Gmail drafts and approved prep plans onto
+Northstar's calendar with Paul's stored write grant (`src/workflows/google-writes.ts`,
+`src/activities/google-writes.ts`, ADR-0052), every 5 minutes on `pipeline`, started only while
+the writes client and the vault key are set. They run `runDrafts` and `writePrep`, the commands'
+own code over `packages/funnel`'s `write-ports.ts`: never fork their steps here. The grant is
+swapped only when something approved waits, through `storedComposeAccess` or
+`storedCalendarAccess`, so the token goes straight into the writer's own type; never take a raw
+token, and never let the read loops or the verification port name the write grant (the boundary
+test). Nothing is ever sent.
+Since NS-322 slice 5b the read grant also serves the account steps' verification wait
 (`src/verification-port.ts`, `createVerificationPort`, ADR-0040 item 6's third use): read-only,
 for one window, the token held in memory per window (at most 8) and dropped at its end, on a
 resend or a failed wait, never in Temporal's history, a span or an error. It builds its own Gmail

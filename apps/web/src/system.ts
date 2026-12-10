@@ -97,6 +97,8 @@ const FIXED = [
   "agent:verification-extract",
   "agent:resume-tailor",
   "agent:cover-letter",
+  // NS-415 slice 3: drafts and prep time with the stored write grant, which run every 5 minutes.
+  "google_writes",
 ];
 
 // A copy of packages/domain's `NOT_BUILT_SWITCHES` (NS-313: this app doesn't depend on that
