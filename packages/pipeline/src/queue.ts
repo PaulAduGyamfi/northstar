@@ -5,7 +5,7 @@ import {
   queueKey,
   readQueuePass,
 } from "@northstar/db";
-import type { CandidateId } from "@northstar/domain";
+import { accountTenantOf, type CandidateId } from "@northstar/domain";
 
 // The queueing rule (NS-280 slice 1, MAT-003, APPLY-001): plain code, no model or network. A ready
 // job whose newest Fit Score is in the queue band, with no application and an open posting,
@@ -45,6 +45,19 @@ const codeOf = (error: unknown): unknown =>
 // in packages/db since NS-293, so Paul's own "Prepare an application" shares it.
 export { queueKey };
 
+// Whether Northstar can fill a job site's form behind its account wall (ADR-0039 item 2). Not yet:
+// Workday's pages after sign-in aren't recorded (NS-322 open question 4, Paul's to record), so a
+// job whose page is on a Workday career site would read no form and stop for Paul after using a
+// day's slot. The rule leaves them out until then; Paul can still prepare one himself.
+export const ACCOUNT_WALL_FORMS_READY = false;
+
+// The page the general filler may open for the queue: the caller's own check, and never an
+// account-wall site while its forms aren't ready.
+export function queueMayOpen(mayOpen?: (url: string) => boolean): (url: string) => boolean {
+  return (url) =>
+    (ACCOUNT_WALL_FORMS_READY || accountTenantOf(url) === null) && (mayOpen?.(url) ?? true);
+}
+
 export async function queueReadyJobs(
   db: Db,
   candidateId: CandidateId,
@@ -57,11 +70,7 @@ export async function queueReadyJobs(
   }
   // Clamped to APPLY-007's 25: a larger cap is quietly lowered, never refused.
   const cap = Math.min(options.dailyCap, MAX_QUEUE_DAILY_CAP);
-  const pass = await readQueuePass(
-    db,
-    candidateId,
-    options.mayOpen ? { mayOpen: options.mayOpen } : {},
-  );
+  const pass = await readQueuePass(db, candidateId, { mayOpen: queueMayOpen(options.mayOpen) });
   const candidates = pass.jobIds;
   const result: QueueResult = {
     queued: 0,

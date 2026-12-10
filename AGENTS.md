@@ -145,8 +145,15 @@ Exists now:
   `generic:<jobId>:<host><path>`, read by the claim; migration 0127), then drives a
   `GenericFormDriver` (an optional port; unbound, it is `HeldBack` with nothing claimed). A form
   whose field list doesn't hash to the approved first page is `form_changed` before anything is
-  typed; the resume is uploaded as `resumeFileName` (moved to `packages/domain`). No confirmation is
-  recognized yet: after submit every ending is a handoff (`no_confirmation` unless a challenge). Its
+  typed; the resume is uploaded as `resumeFileName` (moved to `packages/domain`). After submit every
+  ending is a handoff (`no_confirmation` unless a challenge), except Ashby's own confirmation
+  (since NS-401 slice 3, `isAshbyConfirmation`, `src/apply/ashby-confirmation.ts`): the approved
+  application page's exact path on Ashby's host, its form and submit button gone (the survey's
+  own box aside, `ashbyFormsLeft`), and "Your application was successfully submitted" shown now
+  but not before the click (an employer's question quoting it never counts), all of these, from
+  the page Paul sent after applying by hand. Then
+  the run keeps its proof (`keepProof`, moved to `src/apply/proof.ts`: the page's HTML, a
+  screenshot, what was typed by locator) and moves the application to `submitted`. Its
   driver is bound since slice 7c, and the submission activity reaches it since slice 8c.
   Since its safety slice the readers can't miss a generic package. The Queue never approves an
   `application_package` request with no stored package of either kind (`missing_package`,
@@ -375,7 +382,14 @@ Exists now:
     location, relocation, notice period, start date and profile links; `maxUses` 1; each value as
     code's own reading renders it). Never a contact or file key. The Gate refuses any key that needs
     Paul's tick (`laterValueNeedsTick`: an APPLY-012, keyed or eligibility setting, or a banked
-    answer) until ticking in To approve exists. A run's uses count page 1's map too.
+    answer) unless Paul ticked it. A run's uses count page 1's map too. Since slice 3a Paul's tick
+    is an edit of the waiting request (`tickGenericLaterValues`, `packages/db`): the ticked values
+    are added once each, the Gate derives the package again with `{ ticked: true }` (only this path
+    sets it) and files it through `editRequest`, still waiting for his OK. `tickableLaterValues`
+    (`packages/pipeline`) offers his stored settings that need a tick, each with its question. The
+    API's `GET /approvals/generic-package/tickable` and `POST /approvals/tick-later` serve it; the
+    server matches each ticked id against what may be ticked now (`pickTicked`). No web page yet,
+    and no banked answers.
     `apply.submit` carries `northstar.apply.pages`.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
@@ -716,14 +730,20 @@ Exists now:
   cites atoms of the current resume import). Since NS-152 also the guided draft and the CLI:
   `readThesisProfile` (`packages/db`) and `thesis-draft.ts` (`packages/profile`): the
   `positioning-thesis` route drafts up to three theses citing atoms, and `draftTheses` keeps only
-  those `thesisProblems` passes (`checkThesis` plus unknown atom ids). Off by default
-  (real recordings since NS-266); nothing is saved until Paul runs `profile thesis set`.
+  those `thesisProblems` passes (`checkThesis` plus unknown atom ids). Real recordings since
+  NS-266, and on since NS-195 (#166, Paul's "Turn them all on by default"); nothing is saved until
+  Paul runs `profile thesis set`.
   Since NS-324 (slice 2c) also in the app: the API's `GET` and `POST /profile/thesis` (session only,
   `apps/api/src/thesis.ts`) give the current resume's lines and the newest thesis with the lines it
   cites, and save one sentence the command's way: `thesisProblems` with the current month, then
   `saveApprovedThesis` (only lines of the current import). A refusal names the kinds only
   (`invalid:unbacked_number,…`), never the word that failed; `resume_changed` when a cited line left
-  the import. No drafting in the app. The web app's "Your one-line summary" (`/settings/thesis`,
+  the import. Since NS-195 also `POST /profile/thesis/draft` (session only, only on Paul's press,
+  one at a time, `409 busy`): `draftTheses` through the API's gateway (`agent:positioning-thesis`,
+  the `anthropic` breaker and the spend cap; held back is `503 paused`), answering only drafts that
+  pass `thesisProblems` again, with their lines (`drafted`, `none` with no resume lines, `failed`);
+  nothing is saved. The page's "Draft it for me" lists them with "Use this one", which fills the
+  sentence and ticks its lines (`draftWords`); Paul still saves it himself. The web app's "Your one-line summary" (`/settings/thesis`,
   `src/thesis-settings.ts`), listed on `/settings`: Paul writes the sentence and ticks the lines.
   Since NS-231, the CLI and worker tailor use an approved thesis verbatim for the resume summary
   when its atom citations and wording pass the current master resume's thesis and resume checks.
@@ -2129,8 +2149,9 @@ Exists now:
   not a system field, so neither the adapter nor the extension fills `_systemfield_phone` any more. All confirmation markers stay hand-written
   (recording one needs a submission). Since NS-387 Greenhouse's needs the `/confirmation` path and
   the visible words, as SmartRecruiters' does, so Greenhouse's marker never takes a phrase in a
-  script or a job description for a confirmation (Lever's and Ashby's still match on less: neither
-  site can submit yet). Since NS-395 every marker reads the words the browser showed, never the
+  script or a job description for a confirmation (Lever's still matches on less: it can't submit
+  yet). Since NS-401 slice 3 Ashby's words come from a real confirmation page and count only on a
+  posting's `/application` path. Since NS-395 every marker reads the words the browser showed, never the
   saved HTML: the driver's page after submit carries `visibleText` (`document.body.innerText`, read
   by `readShownWords` and checked by `shownWords`: no string is no words, at most 200,000
   characters), and `isConfirmation` reads it through `shownText`. `innerText` already leaves out
@@ -2445,7 +2466,16 @@ Exists now:
     It also refuses a tenant on another host than the apply URL, any tenant Paul ever marked his
     own, and, until notices are checked, a pinned notice under `auto` or on a sign-in and any
     `create` under `ask_per_tenant`. The facts gain `newAccount`, which fails every policy
-    (`new_account`). No producer sets it yet.
+    (`new_account`). Since NS-322's producer slice the general filler's producer sets it
+    (`accountPartFor`, `packages/pipeline`, `generic-account.ts`): for an apply page on a job site
+    `accountTenantOf` names (Workday), it registers the tenant under its own tagged address
+    (`assignTag` for the tenant) before the page is read, gives the mode its stored status implies,
+    and stops with `account_needs_you` (unopened) on Paul's own account, a tenant at `needs_human`
+    or `locked`, or a sign-up under "ask per site". The queue leaves such jobs out
+    (`queueMayOpen`, `ACCOUNT_WALL_FORMS_READY = false`) until Workday's pages after sign-in are
+    recorded, and Paul's own prepare of one stops with `account_wall_not_ready` before anything is
+    registered or opened. A tenant registered on another Workday host stops with
+    `account_needs_you` (`readAccountTenant` gives `tenantUrl`).
   - Since NS-322 slice 2c (migration 0128) `tenant_account_status.claim_id` records the
     submission claim on `none` → `creating` (the candidate's own claim by a composite foreign key; a
     CHECK keeps it to that move; `beginAccountCreation`'s optional `claimId`), the `account_create`
@@ -2516,6 +2546,22 @@ Exists now:
     rethrown as `OracleStepFailed` with its class only (Playwright quotes typed values). The notice
     is read only while its dialog shows it, the same on two reads, and the terms link only when it
     is `href="#"` with no target and the box stays unticked.
+    Since slice 3c the sections after the sign-in can be filled, with no caller yet
+    (`apply/browser/oracle-plan.ts`, `apply/accounts/oracle-sections.ts`): `planOracleSection`
+    gives each recorded field a value only from the approved package's `laterPageValues`, within
+    each value's `maxUses` across the run. The name boxes and the nameless phone box take Paul's
+    contact details, the e-signature's name box only the package's signature, and an employer
+    Yes/No question only the setting its words ask for (`KeyForQuestion`, a port the worker binds to
+    the pipeline's factual-question rule), and only an exact Yes or No. A value longer than its box
+    is never cut. A required field nothing fills stops the run before Submit
+    (`unmapped_required`, locators only), the draft left on the site. So does anything the site
+    already holds that Paul never approved (`unapproved_on_site`): an optional answer it kept
+    (the reader's `filled`) and tile blocks of items saved from an earlier application
+    (`savedItems`). `fillOracleSections` walks at
+    most 8 sections over `createOracleSite`'s `section`, `fill` and `next`: each value typed or
+    picked by its shown label is read back, the section is read again right before Next (pressed
+    with Enter), and a Next that leaves the same section is unknown. Submit is never pressed there:
+    3d presses it under the gateway's claim.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own

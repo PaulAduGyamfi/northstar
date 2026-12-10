@@ -13,7 +13,7 @@ import {
 // The guided positioning-thesis session (NS-152, DX-009). The model drafts up to three
 // one-sentence theses from Paul's profile, each citing atoms; plain code (checkThesis) decides
 // which ones Paul ever sees. Nothing is saved here: Paul chooses one and saves it with
-// `profile thesis set`. Off by default until Paul records real fixtures (ADR-0016 item 8).
+// `profile thesis set` (or Save on the app's page). Its callers turn it on since NS-195.
 
 export const POSITIONING_THESIS_VERSION = 1;
 export const MAX_CANDIDATES = 3;

@@ -6,6 +6,7 @@ import {
   type GenericFormPage,
   LATER_PAGE_PLAIN_FIELDS,
   LaterPageValue,
+  laterValueNeedsTick,
   type MappedField,
   type PackageFile,
   valueKeyId,
@@ -129,4 +130,48 @@ export function laterPageValuesFor(
     if (value.success) values.push(value.data);
   }
   return values;
+}
+
+// A later-page value Paul may tick in To approve (NS-162 slice 3, ADR-0034 item 6), with the
+// canonical question it answers, in words, so he sees what he would allow.
+export type TickableValue = { value: LaterPageValue; question: string };
+
+// The values that need Paul's tick, from his stored settings (APPLY-012 fields, keyed and
+// eligibility settings): each rendered as code's own reading renders it for the field's canonical
+// question (a keyed one with its qualifier in the slot), `maxUses` 1, leaving out keys page 1 used
+// or the list already holds and any rendering the Gate or the package would refuse. Banked answers
+// come with a later slice.
+export function tickableLaterValues(
+  settings: readonly Setting[],
+  firstPage: readonly MappedField[],
+  listed: readonly LaterPageValue[],
+): TickableValue[] {
+  const taken = new Set([...firstPage, ...listed].map((f) => valueKeyId(f.key)));
+  const out: TickableValue[] = [];
+  const seen = new Set<string>();
+  for (const setting of settings) {
+    const qualifier = setting.qualifier === "" ? null : setting.qualifier;
+    const key = { source: "setting" as const, field: setting.field, qualifier };
+    const parsedKey = LaterPageValue.shape.key.safeParse(key);
+    if (!parsedKey.success || !laterValueNeedsTick(parsedKey.data)) continue;
+    const id = valueKeyId(parsedKey.data);
+    if (taken.has(id) || seen.has(id)) continue;
+    const canonical = CANONICAL_QUESTIONS.find((q) => q.factualField === setting.field);
+    if (canonical === undefined) continue;
+    // The qualifier fills the question's one slot, so code finds it there as a whole word.
+    const question = canonical.text.replace(/\{(country|skill|company)\}/g, setting.qualifier);
+    const found = answerFactual(question, settings);
+    if (found.status !== "answered" || found.setting.field !== setting.field) continue;
+    if ((found.setting.qualifier === "" ? null : found.setting.qualifier) !== qualifier) continue;
+    if (gateNorm(found.answer) !== gateNorm(found.setting.value)) continue;
+    const value = LaterPageValue.safeParse({
+      key: parsedKey.data,
+      value: found.answer,
+      maxUses: 1,
+    });
+    if (!value.success) continue;
+    seen.add(id);
+    out.push({ value: value.data, question });
+  }
+  return out;
 }

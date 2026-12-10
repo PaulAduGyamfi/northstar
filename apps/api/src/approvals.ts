@@ -96,6 +96,17 @@ export type ApprovalPorts = {
   // Each says whether the letter is still Paul's current one: one he removed or replaced while it
   // waited is never approved.
   coverLetters: (requestIds: string[]) => Promise<PackageLetter[]>;
+  // The later-page values Paul may tick on a waiting general filler package (NS-162 slice 3,
+  // ADR-0034 item 6: APPLY-012, keyed and eligibility settings), each with its question in words and
+  // his own stored value; null when no generic package is stored behind the request. Ticking files
+  // an edit, matched again on the server by id. Required, so the wiring can't leave them out.
+  tickableLater: (
+    requestId: string,
+  ) => Promise<{ id: string; question: string; value: string }[] | null>;
+  tickLater: (input: {
+    requestId: string;
+    ids: string[];
+  }) => Promise<Result<EditResult, EditError>>;
 };
 
 const PackageAnswers = z.object({
@@ -736,6 +747,49 @@ export function approvalEndpoints(
     },
   });
 
+  // The later-page values Paul may tick on a waiting general filler package (NS-162 slice 3):
+  // only his own stored settings, with the canonical question each answers.
+  const tickable = endpoint({
+    method: "GET",
+    path: "/approvals/generic-package/tickable",
+    auth: "session",
+    input: z.object({ requestId: z.uuid() }),
+    output: z.object({
+      tickable: z.array(z.object({ id: z.string(), question: z.string(), value: z.string() })),
+    }),
+    handler: async ({ requestId }) => {
+      const found = await ports.tickableLater(requestId);
+      if (found === null) return { ok: false, status: 404, error: "not_found" };
+      return {
+        ok: true,
+        body: {
+          tickable: found.map((t) => ({ id: t.id, question: t.question, value: t.value })),
+        },
+      };
+    },
+  });
+
+  // Paul ticks later-page values on a waiting general filler package (NS-162 slice 3, ADR-0034
+  // item 6): the Gate files the edited package as a new request, still waiting for his OK.
+  const tickLater = endpoint({
+    method: "POST",
+    path: "/approvals/tick-later",
+    auth: "session",
+    input: z.object({
+      requestId: z.uuid(),
+      ids: z.array(z.string().min(1).max(200)).min(1).max(20),
+    }),
+    output: z.object({ requestId: z.string() }),
+    handler: async ({ requestId, ids }) => {
+      const r = await ports.tickLater({ requestId, ids });
+      if (!r.ok) {
+        const e = EDIT_ERRORS[r.error.kind];
+        return { ok: false, status: e.status, error: e.error };
+      }
+      return { ok: true, body: { requestId: r.value.requestId } };
+    },
+  });
+
   // Paul edits a waiting package's text answers before approving it (NS-203 slice 5, APR-002).
   const editPackage = endpoint({
     method: "POST",
@@ -833,6 +887,8 @@ export function approvalEndpoints(
     editAnswer,
     packageAnswers,
     genericPackage,
+    tickable,
+    tickLater,
     editPackage,
     approveOne,
   ];
