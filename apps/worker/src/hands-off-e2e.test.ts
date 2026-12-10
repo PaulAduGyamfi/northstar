@@ -197,6 +197,48 @@ async function taggedAddress(candidateId: CandidateId, applicationId: string) {
 
 describe("Paul's hands-off flow end to end (NS-418)", () => {
   withBrowser(
+    "sends a stored-details application by the built-in rule with Claude's rewording bound, never asking it (NS-422)",
+    async () => {
+      // The worker binds the rewording whenever it has a Claude key. While the built-in rule is on
+      // (the default) the tailor never uses it, so the resume stays Paul's own lines and the Gate
+      // can send the package with no step of his.
+      let asked = 0;
+      const { candidateId, l } = await handsOffLoop("none", {
+        reword: () => async () => {
+          asked += 1;
+          return "capped";
+        },
+      });
+      await l.poll();
+      await l.startPass();
+      const applicationId = l.applicationOf();
+      const piped = await l.runOnce(applicationId, RUN_1);
+      const pending = await listPendingApprovals(db, candidateId);
+      const decisions = await packageDecisions();
+      await setGateClock(db, new Date(Date.now() + 3 * 60_000));
+      await l.relay();
+      const sent = await l.submit(applicationId);
+      expect({
+        asked,
+        piped: piped.kind,
+        pending: pending.length,
+        decisions,
+        sent: sent.kind === "done" && sent.outcome,
+        received: stub.received.length,
+      }).toEqual({
+        asked: 0,
+        piped: "submission_started",
+        pending: 0,
+        decisions: [
+          { decidedBy: "policy", ruleName: "Your profile only", kind: "application_package" },
+        ],
+        sent: "submitted",
+        received: 1,
+      });
+    },
+  );
+
+  withBrowser(
     "takes a job whose form asks only for his stored details from the board to a confirmed application with no step of his",
     async () => {
       const { candidateId, l } = await handsOffLoop("none");

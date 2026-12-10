@@ -112,10 +112,25 @@ export async function readPipelineWork(db: Db, candidateId: CandidateId): Promis
     .select({
       id: application.id,
       // Only effective, live approvals can wake preparation. The workflow banks them before use.
+      // An answer drafted for another application wakes this one too once it has stopped for
+      // Paul (NS-422): answer drafting files a question once while it is open (answers.ts), so the
+      // other applications stopped on it would otherwise wait for the next day's run. A banked
+      // answer is reused on every form; an answer for one application's own field never is.
       answer: sql<string | null>`(
         select d.id from answer_draft a
         join approval_decision d on d.request_id = a.request_id and d.candidate_id = a.candidate_id
-        where a.application_id = ${application}."id" and a.candidate_id = ${candidateId}
+        where a.candidate_id = ${candidateId}
+          and (
+            a.application_id = ${application}."id"
+            or (
+              a.kind <> 'this_application'
+              and exists (
+                select 1 from domain_event s
+                where s.candidate_id = ${candidateId} and s.type = 'package.needs_human'
+                  and s.aggregate = 'application:' || ${application}."id"::text
+              )
+            )
+          )
           and d.decision = 'approved' and d.effective_at <= northstar_gate_now()
           and not exists (select 1 from approval_undo u where u.decision_id = d.id)
           and not exists (select 1 from approval_withdrawal w where w.request_id = a.request_id)

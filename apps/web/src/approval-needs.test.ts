@@ -37,6 +37,17 @@ describe("needLine", () => {
   });
 });
 
+describe("a reworded resume (NS-422)", () => {
+  it("says Claude reworded the resume, as a medium-risk card among words to read", () => {
+    const card = item("a", { needs: ["reworded_resume"] });
+    expect([needLine(card), riskOf(card), groupOf(card)]).toEqual([
+      "Why this needs you: Claude reworded your resume.",
+      "medium",
+      "words",
+    ]);
+  });
+});
+
 describe("riskOf", () => {
   it("takes the riskiest reason", () => {
     expect([

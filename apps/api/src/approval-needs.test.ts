@@ -20,6 +20,10 @@ describe("approvalNeeds", () => {
     expect(approvalNeeds(pkg())).toEqual(["check_it"]);
   });
 
+  it("names a resume Claude reworded ahead of a quick look (NS-422)", () => {
+    expect(approvalNeeds(pkg({ rewordedResume: true }))).toEqual(["reworded_resume"]);
+  });
+
   it("names new written answers and a form Northstar never sent", () => {
     expect(
       approvalNeeds(

@@ -668,6 +668,11 @@ Exists now:
   Gate holds that too: a package whose resume PDF is a reworded version of its job
   (`resumeIsReworded`, `packages/db`: `rewordedFrom` on the stored version) is never rule-approved
   (`reworded_resume`), even one reworded before Paul saved the rule.
+  Since NS-422 (#1008, from Paul's audit) rewording is also off while the built-in "Your profile
+  only" rule is on (`agent:profile-send` unpaused, the default), since the Gate never lets that rule
+  send a reworded resume: rewording is opt-in, by pausing that rule. A waiting package that sends a
+  reworded resume says so in To approve (`reworded_resume`, "Claude reworded your resume", medium;
+  `rewordedPackageRequests`, `packages/db`, read-only).
   Since NS-145 also PDF and DOCX resumes from the same lines as the text render
   (`renderResumePdf` with pdf-lib, `renderResumeDocx` with docx; ADR-0020). `tailorToPages`
   keeps the most lines that fit the page budget, measured on the PDF (1 page by default), and
@@ -751,6 +756,9 @@ Exists now:
   `bankApprovedDrafts` banks each approved draft through `bankApprovedAnswer`, going on past
   refusals and failures. `draftMissingAnswers` also takes a caller's `maxCalls` budget and names
   each question it gave up on (`gaveUp`: answer id and reason code only).
+  Since NS-422 an approved shared answer (any kind but `this_application`) also wakes every other
+  application that stopped for Paul (`readPipelineWork`'s `answer` key), since drafting files a
+  question once while it is open: they no longer wait for the next day's run.
   Since slice 3c-2 the worker's `preparePackage` activity (`apps/worker/src/activities/pipeline.ts`)
   banks approved drafts before building a package, and when the package stops for Paul the
   pipeline runs its own `draftAnswers` activity (one attempt, 20 minutes, behind `patched`; a failure

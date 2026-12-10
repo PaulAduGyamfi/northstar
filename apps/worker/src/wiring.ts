@@ -76,7 +76,12 @@ import {
   takePollLease,
   withdrawClosedApplications,
 } from "@northstar/db";
-import { CandidateId, isPackageRule, type PolicyRule } from "@northstar/domain";
+import {
+  CandidateId,
+  isPackageRule,
+  type PolicyRule,
+  PROFILE_SEND_SWITCH,
+} from "@northstar/domain";
 import {
   draftWriterPorts,
   loadInboxSteps,
@@ -799,11 +804,15 @@ export function pipelinePorts(
       // Never while an application auto-approve rule is saved (NS-187 slice 2): a rule could send
       // a reworded resume Paul never saw, so every reworded one is one he approves himself. The
       // deterministic resume (his own lines) goes out then; a stored rewording isn't reused either.
+      // Nor while the built-in "Your profile only" rule is on (NS-422, on by default): the Gate
+      // never lets it send a reworded resume (`reworded_resume`), so rewording would put every
+      // such package back in To approve. Rewording is opt-in: Paul pauses that rule to get it.
       // Paused on Status, the stored rewording isn't reused either: the switch stops Claude's
       // wording going out, not only new calls (as with no Claude key).
       const rewording =
         reword !== null &&
         !(await rulesOf(candidateId)).some(isPackageRule) &&
+        !(await isSubsystemOn(db, candidateId, PROFILE_SEND_SWITCH)) &&
         (await isSubsystemOn(db, candidateId, REWORD_SWITCH))
           ? reword
           : null;
