@@ -147,11 +147,14 @@ describe("recordNeedsHuman with an apply URL", () => {
     const pressed = await recordSubmitPressed(db, candidateId, after.submissionId);
     if (!pressed.ok) throw new Error("not pressed");
     await recordNeedsHuman(db, candidateId, after.submissionId, "outcome_unknown", APPLY_URL);
+    // Both open at the same clock time, so their order isn't fixed: compare by submission.
     const open = await listOpenHandoffs(db, candidateId);
-    expect(open.map((h) => [h.submissionId, h.pressed])).toEqual([
-      [before.submissionId, false],
-      [after.submissionId, true],
-    ]);
+    expect(new Map(open.map((h) => [h.submissionId, h.pressed]))).toEqual(
+      new Map([
+        [before.submissionId, false],
+        [after.submissionId, true],
+      ]),
+    );
   });
 
   it("stores no handoff without an apply URL when no package is stored", async () => {
