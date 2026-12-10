@@ -1107,6 +1107,13 @@
       "when": 1796927689000,
       "tag": "0157_google_write_grant",
       "breakpoints": true
+    },
+    {
+      "idx": 158,
+      "version": "7",
+      "when": 1796930598899,
+      "tag": "0158_builtin_kind_rules",
+      "breakpoints": true
     }
   ]
 }

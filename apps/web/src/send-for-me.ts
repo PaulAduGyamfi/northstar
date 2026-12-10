@@ -104,16 +104,26 @@ export function saveWords(status: number, on: boolean): string {
 export const saveBody = (on: boolean, rule: Rule) => JSON.stringify({ on, rule: on ? rule : null });
 
 // The other kinds Northstar may approve for Paul (ADR-0043, NS-352 slice 2): one switch each.
-export const KIND_KEYS = ["prep_plan", "follow_up_nudge", "answer"] as const;
+// Since NS-408 (ADR-0053) prep plans, follow-ups and recruiter replies start on.
+export const KIND_KEYS = ["prep_plan", "follow_up_nudge", "recruiter_reply", "answer"] as const;
 export type KindKey = (typeof KIND_KEYS)[number];
 
-const KindState = z.object({ on: z.boolean(), maxPerDay: z.number().int().nullable() });
+const KindState = z.object({
+  on: z.boolean(),
+  maxPerDay: z.number().int().nullable(),
+  // On as Northstar starts out: Paul hasn't picked a limit of his own.
+  byDefault: z.boolean(),
+});
 export type KindState = z.infer<typeof KindState>;
 export const KindsBody = z.object({
   prep_plan: KindState,
   follow_up_nudge: KindState,
+  recruiter_reply: KindState,
   answer: KindState,
 });
+
+// Said under a kind that is on as Northstar starts out.
+export const KIND_BY_DEFAULT = "This is how Northstar starts out. You can turn it off here.";
 
 // Each switch's words: what approving it does, and what it never does.
 export const KIND_WORDS: Record<
@@ -134,6 +144,14 @@ export const KIND_WORDS: Record<
       "It only does this for its own short note, to an email address at a company site you gave it.",
     on: "On. Northstar says yes to each follow-up for you. You still send each one yourself.",
     off: "Off. Each follow-up waits for you under To approve.",
+  },
+  recruiter_reply: {
+    title: "Replies to recruiters",
+    what: "Northstar can say yes to a short, set reply when a recruiter writes to you.",
+    limits:
+      "It picks the reply from the email's grade and adds nothing else. You still send each one yourself.",
+    on: "On. Northstar says yes to each set reply for you. You still send each one yourself.",
+    off: "Off. Each reply to a recruiter waits for you under To approve.",
   },
   answer: {
     title: "Grounded answers",

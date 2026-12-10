@@ -238,6 +238,21 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   the switch name in that SQL equal to `PROFILE_RULE_NAME` and `PROFILE_SEND_SWITCH`
   (`profile-rule-sql.test.ts`). `profileOnly` comes only from the Gate's own derivation
   (`derivePackage`, `fromPaulsDetails`), never from a producer.
+  Since NS-408 (ADR-0053, migration 0158) the CHECK also allows a null set for the built-in
+  fixed-text kind rules (`BUILT_IN_KIND_RULES`: prep plans, follow-ups, recruiter replies), and
+  the deferred `approval_policy_builtin_check` refuses at commit any policy decision of those kinds,
+  Paul's own rule's included, on another request kind or while the kind's `agent:auto-*` switch is
+  paused. `approval_policy_nudge_check` now takes a policy-approved email reply only in the fixed
+  shape of its rule's kind (`approval_policy_rule_kind`: a saved rule's kind from its stored set, a
+  built-in one's from its name): a nudge, or a recruiter reply whose sentence is the one for the
+  message's current letter (newest `recruiter_regrade`, else `weighted_grade`, else `grade`). Keep
+  the names, switches and both bodies equal to the domain's (`builtin-kind-rules.test.ts` reads
+  them from the migration), and the code's eligibility (`isEligibleRecruiterReply`,
+  `reply-write.ts`) reading the same letter: both, and `readApprovedReplies`, go through the SQL
+  functions `recruiter_current_letter` and `recruiter_reply_fits`, so a reply a recruiter rule
+  approved is never put in Gmail drafts once Paul's regrade no longer fits it. A built-in prep plan
+  decision also needs its `prep_plan_request` row. Tests of Paul's own flow for those kinds pause
+  the built-in rules first (`pauseBuiltInKindRules`, `src/test/pglite.ts`).
 - The answer bank (GH-59) is `bank_answer`, `bank_answer_citation` and `bank_answer_use`:
   append-only (a trigger refuses UPDATE, DELETE and TRUNCATE), written only through
   `answer-write.ts`. An answer is stored only with a live Gate approval (kind `answer`, subject

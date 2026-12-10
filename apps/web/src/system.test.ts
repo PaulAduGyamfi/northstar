@@ -92,6 +92,9 @@ describe("switchList", () => {
       { subsystem: "agent:verification-extract", on: true },
       { subsystem: "agent:resume-tailor", on: true },
       { subsystem: "agent:cover-letter", on: true },
+      { subsystem: "agent:auto-prep-plan", on: true },
+      { subsystem: "agent:auto-follow-up", on: true },
+      { subsystem: "agent:auto-recruiter-reply", on: true },
     ]);
   });
 
@@ -129,6 +132,9 @@ describe("switchList", () => {
       "agent:verification-extract",
       "agent:resume-tailor",
       "agent:cover-letter",
+      "agent:auto-prep-plan",
+      "agent:auto-follow-up",
+      "agent:auto-recruiter-reply",
       "source:greenhouse",
       "source:lever",
     ]);
@@ -161,6 +167,9 @@ describe("switchList", () => {
       { subsystem: "agent:verification-extract", on: true },
       { subsystem: "agent:resume-tailor", on: true },
       { subsystem: "agent:cover-letter", on: true },
+      { subsystem: "agent:auto-prep-plan", on: true },
+      { subsystem: "agent:auto-follow-up", on: true },
+      { subsystem: "agent:auto-recruiter-reply", on: true },
       { subsystem: "agent:mail-classify", on: true },
     ]);
   });
@@ -187,6 +196,9 @@ describe("switchList for features Northstar doesn't have (NS-312)", () => {
       { subsystem: "agent:verification-extract", on: true },
       { subsystem: "agent:resume-tailor", on: true },
       { subsystem: "agent:cover-letter", on: true },
+      { subsystem: "agent:auto-prep-plan", on: true },
+      { subsystem: "agent:auto-follow-up", on: true },
+      { subsystem: "agent:auto-recruiter-reply", on: true },
     ]);
   });
 
@@ -210,6 +222,9 @@ describe("switchList for features Northstar doesn't have (NS-312)", () => {
       { subsystem: "agent:verification-extract", on: true },
       { subsystem: "agent:resume-tailor", on: true },
       { subsystem: "agent:cover-letter", on: true },
+      { subsystem: "agent:auto-prep-plan", on: true },
+      { subsystem: "agent:auto-follow-up", on: true },
+      { subsystem: "agent:auto-recruiter-reply", on: true },
       { subsystem: "outreach_send", on: false },
     ]);
   });

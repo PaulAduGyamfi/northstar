@@ -588,6 +588,18 @@ try {
       if (!saved.ok) throw new Error("InvalidPolicySet");
     },
     preview: async (rule) => previewPolicy(db, await candidateId(), rule),
+    switchOn: async (subsystem) => isSubsystemOn(db, await candidateId(), subsystem),
+    setSwitch: async (subsystem, on) => {
+      const set = await setKillSwitch(db, {
+        candidateId: await candidateId(),
+        subsystem,
+        enabled: on,
+        actor: "user",
+        reason: "Changed in Send applications for me",
+      });
+      // The subsystem is one of the domain's fixed names; a refusal here is a bug, not input.
+      if (!set.ok) throw new Error("kill switch refused");
+    },
   });
   // Answers Paul types for the questions an application stopped at (NS-341): the pipeline's own
   // reader of those questions, and the Gate's `answer` request filed as his. Behind his session.

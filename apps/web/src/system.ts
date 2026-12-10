@@ -89,6 +89,8 @@ export async function readApi<T>(
 // `agent:cover-letter` since NS-390: it stops Claude drafting cover letters, on by default.
 // `agent:profile-send` since NS-407: it stops applications made only from Paul's own details going
 // out without his tap (ADR-0050), on by default.
+// `agent:auto-prep-plan`, `agent:auto-follow-up` and `agent:auto-recruiter-reply` since NS-408:
+// each stops Northstar saying yes to that fixed-text item for Paul (ADR-0053), on by default.
 const FIXED = [
   "auto_apply",
   "push",
@@ -97,6 +99,9 @@ const FIXED = [
   "agent:verification-extract",
   "agent:resume-tailor",
   "agent:cover-letter",
+  "agent:auto-prep-plan",
+  "agent:auto-follow-up",
+  "agent:auto-recruiter-reply",
 ];
 
 // A copy of packages/domain's `NOT_BUILT_SWITCHES` (NS-313: this app doesn't depend on that

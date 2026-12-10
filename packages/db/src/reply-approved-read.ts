@@ -29,7 +29,7 @@ export async function readApprovedReplies(
       on r.id = rd.request_id and r.candidate_id = rd.candidate_id and r.kind = 'email_reply'
     -- The newest live decision that has taken effect: not undone, past its undo window.
     join lateral (
-      select d.id, d.decision, d.effective_at
+      select d.id, d.decision, d.effective_at, d.decided_by, d.policy_set_id, d.rule_name
       from approval_decision d
       where d.request_id = r.id and d.candidate_id = r.candidate_id
         and d.effective_at <= northstar_gate_now()
@@ -44,6 +44,15 @@ export async function readApprovedReplies(
       and not exists (
         select 1 from approval_withdrawal w
         where w.request_id = r.id and w.candidate_id = r.candidate_id
+      )
+      -- A reply a recruiter reply rule approved (ADR-0053) is written only while it is still the
+      -- fixed reply for the email's current letter: Paul may have regraded it since (to F, which
+      -- gets no reply), and no one is asked again. The same SQL rule as the commit check.
+      and not (
+        d.decided_by = 'policy'
+        and approval_policy_rule_kind(d.policy_set_id, d.rule_name) = 'recruiter_reply'
+        and not recruiter_reply_fits(
+          rd.body, recruiter_current_letter(rd.candidate_id, rd.gmail_message_id))
       )
       -- Already written: one record per decision.
       and not exists (

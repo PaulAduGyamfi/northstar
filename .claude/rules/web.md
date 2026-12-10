@@ -156,7 +156,9 @@ are CSS variables in `apps/web/app/globals.css`.
   form sent before, the two-minute stop) and that settings answers still wait; it never offers to
   loosen those. "Check what it would have sent" saves nothing. Since NS-352 slice 2 it also has one
   switch per other kind (`KindSwitch`, `/settings/send-for-me/kinds`): a rule only says yes for
-  Paul, so the words never claim a calendar or Gmail write happens by itself.
+  Paul, so the words never claim a calendar or Gmail write happens by itself. Since NS-408
+  (ADR-0053) prep plans, follow-ups and replies to recruiters start on (the API's `byDefault`, worded
+  by `KIND_BY_DEFAULT`), and their switches turn each off through the same route.
   Since NS-416 it also has the built-in rule's own card (`ProfileSwitch`, words in `PROFILE_WORDS`):
   it only flips `agent:profile-send` through `POST /system/kill-switches`, reads its state from
   Status's parts (`profileSendOn`: no row is on, an unreadable list is unknown and offers no
