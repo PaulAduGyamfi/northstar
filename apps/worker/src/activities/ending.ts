@@ -1,7 +1,7 @@
 import { type Db, recordDeadLetter } from "@northstar/db";
 import { CandidateId } from "@northstar/domain";
 import { ApplicationFailure } from "@temporalio/common";
-import { endingKey } from "../workflows/ending.js";
+import { endingKey, notStartedKey } from "../workflows/ending.js";
 
 // The pipeline pool's activity that records a submission workflow's ending as a dead letter
 // (NS-226, RES-007, ADR-0007: never a silent drop). recordDeadLetter writes the
@@ -18,6 +18,8 @@ export type EndingArgs = {
   reasonCode: string;
   // Gateway calls made (or the activity's attempts for activity_failed).
   attempts: number;
+  // A run's not-started letter (NS-384), keyed apart from its ending's.
+  stage?: "not_started";
 };
 
 // Bad input never improves on a retry.
@@ -37,7 +39,10 @@ export function createEndingActivities(db: Db) {
         subject: `application:${args.applicationId}`,
         reasonCode: args.reasonCode,
         attempts: args.attempts,
-        idempotencyKey: endingKey(args.applicationId, args.runId),
+        idempotencyKey:
+          args.stage === "not_started"
+            ? notStartedKey(args.applicationId, args.runId)
+            : endingKey(args.applicationId, args.runId),
       });
       // A malformed letter is a bug in this code, not a passing fault.
       if (!result.ok) throw invalid(`invalid dead letter: ${result.error.field}`);

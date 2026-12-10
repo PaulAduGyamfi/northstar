@@ -46,6 +46,21 @@ describe("the recordSubmissionEnding activity", () => {
     expect(await endingEvents()).toHaveLength(1);
   });
 
+  it("stores a run's not-started letter apart from its ending, so both show (NS-384)", async () => {
+    const { recordSubmissionEnding } = createEndingActivities(db);
+    const base = { candidateId, applicationId, runId, attempts: 1 };
+    await recordSubmissionEnding({
+      ...base,
+      reasonCode: "not_started_sending_off",
+      stage: "not_started",
+    });
+    await recordSubmissionEnding({ ...base, reasonCode: "refused_posting_closed" });
+    expect((await lettersFor()).map((l) => l.reasonCode).sort()).toEqual([
+      "not_started_sending_off",
+      "refused_posting_closed",
+    ]);
+  });
+
   it("stores nothing more when the same ending is recorded again", async () => {
     const { recordSubmissionEnding } = createEndingActivities(db);
     const args = { candidateId, applicationId, runId, reasonCode: "activity_failed", attempts: 5 };

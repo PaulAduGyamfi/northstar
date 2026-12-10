@@ -5,6 +5,7 @@ import {
   endingReason,
   failedAttempts,
   inputProblem,
+  notStartedKey,
   snakeCase,
 } from "./ending.js";
 
@@ -70,6 +71,10 @@ describe("endingReason", () => {
     );
   });
 
+  it("names a run that gave up waiting for sending to be turned on (NS-384)", () => {
+    expect(endingReason({ kind: "not_started" })).toBe("not_started_ended");
+  });
+
   it("names a run whose activity failed every attempt", () => {
     expect(endingReason({ kind: "activity_failed" })).toBe("activity_failed");
   });
@@ -92,6 +97,14 @@ describe("snakeCase", () => {
 
 const APP = "00000000-0000-4000-8000-0000000000a1";
 const RUN = "00000000-0000-4000-8000-0000000000f1";
+
+describe("notStartedKey (NS-384)", () => {
+  it("keys a run's not-started letter apart from its ending's", () => {
+    const app = "00000000-0000-4000-8000-0000000000a1";
+    const run = "00000000-0000-4000-8000-0000000000f1";
+    expect(notStartedKey(app, run)).toBe(`application:${app}:submit:${run}:not_started`);
+  });
+});
 
 describe("endingKey", () => {
   it("keys the letter by application and workflow run", () => {

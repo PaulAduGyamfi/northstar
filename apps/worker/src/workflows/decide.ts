@@ -67,3 +67,11 @@ export function notApprovedReason(cause: unknown): string | null {
 // decision and no withdrawal yet.
 export const stillWaiting = (decisionId: string | null, withdrawn: boolean): boolean =>
   decisionId === null && !withdrawn;
+
+// Whether an activity failure's cause is Temporal's schedule-to-start limit: no worker on the task's
+// queue picked it up in time (NS-384). Plain code over the failure's shape, so it is tested without
+// a Temporal server; the workflow passes in ActivityFailure.cause.
+export function isStartTimeout(cause: unknown): boolean {
+  if (typeof cause !== "object" || cause === null) return false;
+  return (cause as { timeoutType?: unknown }).timeoutType === "SCHEDULE_TO_START";
+}

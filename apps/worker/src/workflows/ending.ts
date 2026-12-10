@@ -75,8 +75,16 @@ export function endingReason(ending: SubmissionEnding): string | null {
       );
     case "activity_failed":
       return "activity_failed";
+    // The run gave up asking after about 14 days with sending off (NS-384).
+    case "not_started":
+      return "not_started_ended";
   }
 }
+
+// The reason code of the one letter a run records when its approved round can't start because no
+// browser pool picked it up (NS-384): sending is off. The run keeps asking, so it goes on by itself
+// once sending is back.
+export const NOT_STARTED_REASON = "not_started_sending_off";
 
 export type EndingLetter = { reasonCode: string; attempts: number };
 
@@ -101,6 +109,11 @@ export function failedAttempts(earlierCalls: number, retryState: string | undefi
 // only repeated; Paul resolves both (NS-242 noted it, nothing handles it).
 export const endingKey = (applicationId: string, runId: string): string =>
   `application:${applicationId}:submit:${runId}`;
+
+// The key of a run's one not-started letter (NS-384): apart from its ending's, so a run that
+// waited for sending and later ended for another reason records both.
+export const notStartedKey = (applicationId: string, runId: string): string =>
+  `${endingKey(applicationId, runId)}:not_started`;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SHA256 = /^[0-9a-f]{64}$/;

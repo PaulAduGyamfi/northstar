@@ -93,13 +93,10 @@ function fakeGateway() {
   };
 }
 
-// One worker process: the `pipeline` pool with the workflows and the ending activity, and the
-// `apply-browser` pool with the given submitApplication. Endings are counted, never stored.
-async function startProcess(
-  submitApplication: (args: SubmitArgs) => Promise<SubmitStep>,
-  endings: unknown[],
-) {
-  const pipeline = await Worker.create({
+// The `pipeline` pool alone, as a worker with sending off runs it: the workflows and the ending
+// activity. Endings are counted, never stored.
+function pipelineWorker(endings: unknown[]) {
+  return Worker.create({
     connection: env.nativeConnection,
     taskQueue: PIPELINE_QUEUE,
     workflowBundle: bundle,
@@ -113,6 +110,15 @@ async function startProcess(
       },
     },
   });
+}
+
+// One worker process: the `pipeline` pool with the workflows and the ending activity, and the
+// `apply-browser` pool with the given submitApplication. Endings are counted, never stored.
+async function startProcess(
+  submitApplication: (args: SubmitArgs) => Promise<SubmitStep>,
+  endings: unknown[],
+) {
+  const pipeline = await pipelineWorker(endings);
   const browser = await Worker.create({
     connection: env.nativeConnection,
     taskQueue: APPLY_BROWSER_QUEUE,
@@ -214,6 +220,40 @@ describe("the submission workflow on a real Temporal server", () => {
         { kind: "submitted", submissionId: "submission-1", reason: null, replayed: true },
         1,
         [],
+      ]);
+    },
+    LONG,
+  );
+
+  it(
+    "records one letter for an approved round while sending is off, then submits once it is on (NS-384)",
+    async () => {
+      const gateway = fakeGateway();
+      const endings: unknown[] = [];
+      const handle = await startApproved(3);
+
+      // Sending is off: only the pipeline pool runs, so no browser pool picks the submit task up.
+      // Three start limits pass on the test server's clock; the run letters the first only.
+      const off = await pipelineWorker(endings);
+      await off.runUntil(
+        (async () => {
+          await env.sleep("3 hours");
+          while (endings.length === 0) await new Promise((resolve) => setTimeout(resolve, 50));
+        })(),
+      );
+
+      // Sending comes on: the same run goes on by itself and submits once.
+      const on = await startProcess(async (args) => gateway.submit(args).step, endings);
+      const result = await on.runUntil(handle.result() as Promise<SubmissionResult>);
+
+      expect([
+        result,
+        gateway.submissions,
+        endings.map((e) => (e as { reasonCode: string }).reasonCode),
+      ]).toEqual([
+        { kind: "submitted", submissionId: "submission-1", reason: null, replayed: false },
+        1,
+        ["not_started_sending_off"],
       ]);
     },
     LONG,

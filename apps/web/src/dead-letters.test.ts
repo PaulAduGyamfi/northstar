@@ -323,6 +323,20 @@ describe("a submission run's ending, by its family (NS-302)", () => {
   });
 });
 
+describe("letterLine for an approved application sending couldn't start (NS-384)", () => {
+  it("says sending was off and that it goes on by itself, never the code", () => {
+    const item = { deadLetterId: "x", kind: "apply.submission", attempts: 1, deadAt: "" };
+    expect(
+      ["not_started_sending_off", "not_started_ended"].map(
+        (reasonCode) => letterLine({ ...item, reasonCode }).why,
+      ),
+    ).toEqual([
+      "It stopped after 1 try: sending applications was off, so it couldn't start yet. It goes on by itself when sending is back on.",
+      "It stopped after 1 try: sending applications stayed off for two weeks, so it stopped waiting.",
+    ]);
+  });
+});
+
 describe("letterLine for a Gmail read whose step stopped partway (NS-375)", () => {
   it("names every inbox step that can stop, in words, never as its code", () => {
     const steps = ["poll", "classify", "status", "grade", "reply", "nudge"];

@@ -1,6 +1,6 @@
-import { ApplicationFailure } from "@temporalio/common";
+import { ApplicationFailure, TimeoutFailure } from "@temporalio/common";
 import { describe, expect, it } from "vitest";
-import { decide, MAX_WAITS, notApprovedReason, stillWaiting } from "./decide.js";
+import { decide, isStartTimeout, MAX_WAITS, notApprovedReason, stillWaiting } from "./decide.js";
 import type { RefusalKind, SubmitStep } from "./types.js";
 
 const refused = (refusal: RefusalKind, waitMs: number | null = null): SubmitStep => ({
@@ -94,5 +94,22 @@ describe("stillWaiting", () => {
       stillWaiting(null, true),
       stillWaiting(id, true),
     ]).toEqual([true, false, false, false]);
+  });
+});
+
+describe("isStartTimeout (NS-384)", () => {
+  it("reads a task no browser pool picked up in time as a start timeout", () => {
+    expect(isStartTimeout(new TimeoutFailure(undefined, undefined, "SCHEDULE_TO_START"))).toBe(
+      true,
+    );
+  });
+
+  it("reads every other failure as something else, so it keeps its own ending", () => {
+    expect([
+      isStartTimeout(new TimeoutFailure(undefined, undefined, "START_TO_CLOSE")),
+      isStartTimeout(new TimeoutFailure(undefined, undefined, "HEARTBEAT")),
+      isStartTimeout(ApplicationFailure.nonRetryable("Rejected", "NotApproved")),
+      isStartTimeout(undefined),
+    ]).toEqual([false, false, false, false]);
   });
 });
