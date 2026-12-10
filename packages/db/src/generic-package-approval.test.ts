@@ -338,6 +338,31 @@ describe("requestGenericPackageApproval", () => {
     });
   });
 
+  it("reads what it checks the package against inside its filing transaction (NS-423)", async () => {
+    await scoreJob(91);
+    // Only `transaction` is reachable: a read on the database outside the filing transaction
+    // throws, so a stored value a rule acts on can't be one read before the request was filed.
+    const outsideReads: string[] = [];
+    const onlyInTransaction = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop === "transaction") return target.transaction.bind(target);
+        const value = Reflect.get(target, prop, receiver);
+        if (typeof value !== "function") return value;
+        return () => {
+          outsideReads.push(String(prop));
+          throw new Error("read outside the filing transaction");
+        };
+      },
+    });
+    const filed = await requestGenericPackageApproval(onlyInTransaction, {
+      candidateId,
+      package: genericPkg([NAME, AUTHORIZED, CV]),
+      actor: "system",
+      idempotencyKey: randomUUID(),
+    });
+    expect([filed.ok, outsideReads]).toEqual([true, []]);
+  });
+
   it("waits for Paul under a policy that would approve a known package (ADR-0034 item 9)", async () => {
     // Paul's own rule alone: the built-in profile rule (ADR-0050) has its own tests below.
     await pauseProfileRule();

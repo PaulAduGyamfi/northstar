@@ -76,7 +76,7 @@ import {
   takePollLease,
   withdrawClosedApplications,
 } from "@northstar/db";
-import { CandidateId, isPackageRule, type PolicyRule } from "@northstar/domain";
+import { CandidateId, isPackageRule, oracleTenantOf, type PolicyRule } from "@northstar/domain";
 import {
   draftWriterPorts,
   loadInboxSteps,
@@ -362,7 +362,15 @@ export function workerActivities(
       ),
       // Its starter (slice 3): registered always, and does nothing while the job pipeline is off
       // (Paul's stored setting, else WORKER_JOB_PIPELINE; read on every pass since NS-319).
-      ...createStarterActivities(starterPorts(db, config.featureEnv ?? {}, temporal)),
+      ...createStarterActivities(
+        starterPorts(
+          db,
+          config.featureEnv ?? {},
+          temporal,
+          undefined,
+          (config.googleReads ?? null) !== null,
+        ),
+      ),
       // The board poll (NS-294): registered always, and does nothing while Paul's `board_poll` is off
       // (his stored setting, else WORKER_BOARD_POLL; read on every pass since NS-351).
       ...createBoardPollActivities(
@@ -1293,25 +1301,33 @@ export function coverLetterStepPorts(
   };
 }
 
+// The pages the starter's queue may take a job for (NS-380, NS-423): never a site whose terms
+// forbid automated use, and no Oracle posting while the stored Google reads aren't set up. Its
+// code sign-in needs them (`oracleStepsPorts` is unbound without them), so such a job would use a
+// day's slot and Paul's approval and then never go out. Once the reads are set up, the next pass
+// takes it.
+export function starterMayOpen(oracleReady: boolean): (url: string) => boolean {
+  return (url) =>
+    termsFor(url).terms !== "prohibited" && (oracleReady || oracleTenantOf(url) === null);
+}
+
 // The starter's ports (NS-280 slice 3): the queueing rule, the work reader, and starts on the
-// worker's own client.
+// worker's own client. `oracleReady`: whether the stored Google reads are set up (NS-423).
 export function starterPorts(
   db: Db,
   featureEnv: WorkerConfig["featureEnv"],
   temporal: () => TemporalPort,
   today: () => string = () => new Date().toISOString().slice(0, 10),
+  oracleReady = true,
 ): StarterPorts {
   return {
     // Paul's stored setting over the environment's (NS-319), read on every pass.
     setting: async (candidateId) =>
       jobPipelineSetting(await readFeatureSettings(db, candidateId), featureEnv),
-    // A page on a site whose terms forbid automated use is never queued (NS-380): the filler
-    // would refuse it after it used a day's slot.
+    // A page the sending step would refuse is never queued (NS-380, NS-423): it would use a
+    // day's slot first.
     queue: (candidateId, dailyCap) =>
-      queueReadyJobs(db, candidateId, {
-        dailyCap,
-        mayOpen: (url) => termsFor(url).terms !== "prohibited",
-      }),
+      queueReadyJobs(db, candidateId, { dailyCap, mayOpen: starterMayOpen(oracleReady) }),
     work: (candidateId) => readPipelineWork(db, candidateId),
     startPipeline: (input, at) => startJobPipeline(temporal(), input, at),
     startSubmission: (input) => startSubmission(temporal(), input),

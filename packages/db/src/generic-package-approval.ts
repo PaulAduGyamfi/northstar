@@ -67,12 +67,14 @@ export async function requestGenericPackageApproval(
     idempotencyKey: string;
   },
 ): Promise<{ ok: true; value: RequestResult } | { ok: false; error: RequestError }> {
-  const derived = await deriveGenericPackage(db, input.candidateId, input.package);
-  if (!derived.ok) return derived;
-  const { pkg, sha, facts } = derived.value;
-  // One transaction: the request and the package behind it commit together (as NS-192's).
+  // One transaction: the request and the package behind it commit together (as NS-192's). The
+  // package is derived inside it too (NS-423), as requestPackageApproval does, so the contact,
+  // settings and banked answers a rule approves on are read with the request it files.
   return db.transaction(async (tx) => {
     const scoped = tx as unknown as Db;
+    const derived = await deriveGenericPackage(scoped, input.candidateId, input.package);
+    if (!derived.ok) return derived;
+    const { pkg, sha, facts } = derived.value;
     if (await refuseRequeuedRound(tx, input.candidateId, pkg.applicationId, pkg.packageId)) {
       return { ok: false, error: { kind: "InvalidRequest", fields: ["package.packageId"] } };
     }

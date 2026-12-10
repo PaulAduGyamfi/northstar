@@ -97,7 +97,13 @@ describe("readJobsToCheck", () => {
   });
 
   it("leaves out a source the ATS's API didn't serve, one with no posting id, and a non-API ATS", async () => {
-    await db.update(jobSource).set({ method: "jsonld" }).where(eq(jobSource.jobId, jobId));
+    // A job's sources are append-only (NS-423): this setup turns triggers off to change one.
+    await db.execute(sql`set session_replication_role = replica`);
+    try {
+      await db.update(jobSource).set({ method: "jsonld" }).where(eq(jobSource.jobId, jobId));
+    } finally {
+      await db.execute(sql`reset session_replication_role`);
+    }
     await addJob({ atsPostingId: null });
     await addJob({ ats: "workday" });
     expect(await due()).toEqual([]);

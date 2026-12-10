@@ -1193,7 +1193,10 @@ Exists now:
   with the lease's end inside `DRAFT_CLAIM_LEASE_MS`, 5 min; `unknown`, with a fresh claim, after
   it; `done` once recorded), `recordDraft` writes one `reply_draft_record` per decision with a
   `reply.draft_created` event (decision and message ids; a fixed-word feed line), refusing a
-  different second id, and `dbMailLedger(db)` binds both to the writer's ports.
+  different second id, and `dbMailLedger(db)` binds both to the writer's ports. Since NS-423 a run
+  writes nothing once `DRAFT_WRITE_BUDGET_MS` (2 minutes) has passed since its claim, answering
+  `InProgress` at the lease's end, so a run that stalled past its lease never makes a second draft
+  beside the one a later run made.
   Since NS-281 (slice 1) its caller is a command Paul runs, `funnel drafts` (`packages/funnel`,
   `drafts.ts`): it lists the approved replies not yet written (`readApprovedReplies`,
   `packages/db`, `reply-approved-read.ts`: `email_reply` requests with a stored draft whose newest
@@ -2334,7 +2337,9 @@ Exists now:
     built-in rule sends nothing more that day.
   - `submitGeneric` refuses a policy decision, except one under this rule with no account step
     or Oracle part (`VerifiedApproval.ruleName`). A saved rule can't take this rule's name
-    (`parsePolicySet`).
+    (`parsePolicySet`). Since NS-423 such a submission is recorded as sent by a rule
+    (`submittedVia: "auto"`), as the deterministic path's is, and the general filler's Gate
+    derives the package inside its filing transaction, as `requestPackageApproval` does.
   - Its feed line is "Approved automatically: every answer came from your profile".
   - Since NS-416 Activity's "Going out by themselves" (`app/auto-approved.tsx`) lists what any rule
     approved still inside its undo window: `readUndoableAutoApprovals` (`packages/db`,
@@ -3162,6 +3167,9 @@ Exists now:
     site, since no Oracle confirmation is recorded yet.
     Since slice 4c the run fills the whole recorded form, and the hold is lifted: the daily queue
     takes Oracle jobs and `missingPackages` treats their packages like any other generic one.
+    Since NS-423 the worker's queue takes them only while the stored Google reads are set up
+    (`starterMayOpen`, `wiring.ts`): without them the code sign-in can't run, so the job would use
+    a day's slot and Paul's approval and then never go out.
     `planOracleSection` gives the address comboboxes (country, ZIP, city, state, county) a
     `choose` action from the approved address parts, which `createOracleSite` types and then
     picks the one row whose whole words equal the value (`oracleChooseRow`, polled while the

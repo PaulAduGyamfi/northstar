@@ -7,7 +7,7 @@ import {
 } from "@opentelemetry/sdk-trace-base";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DraftWriteError } from "./errors.js";
-import { writeReplyDraft } from "./gateway.js";
+import { DRAFT_WRITE_BUDGET_MS, writeReplyDraft } from "./gateway.js";
 import {
   CANDIDATE,
   composeAccess,
@@ -180,6 +180,25 @@ describe("writeReplyDraft (NS-237 slice 4, ADR-0025)", () => {
       `https://gmail.googleapis.com/gmail/v1/users/me/threads/${THREAD}?format=metadata&metadataHeaders=X-Northstar-Approval`,
     );
     expect(ledger.rows.get(DECISION)).toBe("18c2f0a1b2c3d4ff");
+  });
+
+  it("writes nothing once its claim has run past the budget, and says when the lease ends (NS-423)", async () => {
+    const ledger = fakeLedger();
+    ledger.rows.set(DECISION, null);
+    let at = 1_000_000;
+    // The thread read stalls past the budget: a later run may by now hold the lapsed claim.
+    const gmail = fakeGmail((c) => {
+      if (c.method !== "GET") return created();
+      at += DRAFT_WRITE_BUDGET_MS + 1;
+      return json(200, { messages: [] });
+    });
+    const { ports } = fakePorts({ fetch: gmail.fetch, ledger });
+    const result = await writeReplyDraft({ ...ports, now: () => at }, composeAccess(), input);
+    expect([result, gmail.calls.map((c) => c.method), ledger.rows.get(DECISION)]).toEqual([
+      { ok: false, error: { kind: "InProgress", retryAt: new Date(1_000_000 + 5 * 60_000) } },
+      ["GET"],
+      null,
+    ]);
   });
 
   it("after an unknown outcome with no marked draft in the thread, creates the draft", async () => {

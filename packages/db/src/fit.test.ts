@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { CandidateId } from "@northstar/domain";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
 import { fitScore, searchPreference } from "./fit-schema.js";
@@ -355,8 +355,25 @@ describe("fit scores", () => {
 
   it("refuses a method other than rules and rules_model", async () => {
     await saveFitScore(db, { ...scoreInput(jobId, preferenceId, sourceId), candidateId, now: NOW });
-    const state = await sqlState(db.update(fitScore).set({ method: "model" }));
-    expect(state).toBe("23514");
+    // Rows are append-only (NS-423), so the update runs with triggers off: the CHECK still holds.
+    await db.execute(sql`set session_replication_role = replica`);
+    try {
+      const state = await sqlState(db.update(fitScore).set({ method: "model" }));
+      expect(state).toBe("23514");
+    } finally {
+      await db.execute(sql`reset session_replication_role`);
+    }
+  });
+
+  it("refuses to change or delete a stored score or preference version (NS-423)", async () => {
+    await saveFitScore(db, { ...scoreInput(jobId, preferenceId, sourceId), candidateId, now: NOW });
+    const RESTRICT_VIOLATION = "23001";
+    expect([
+      await sqlState(db.update(fitScore).set({ score: 1 })),
+      await sqlState(db.delete(fitScore)),
+      await sqlState(db.update(searchPreference).set({ version: 9 })),
+      await sqlState(db.delete(searchPreference)),
+    ]).toEqual(Array(4).fill(RESTRICT_VIOLATION));
   });
 
   it("records job.scored with numbers and codes only", async () => {
