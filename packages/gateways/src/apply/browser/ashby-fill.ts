@@ -138,7 +138,9 @@ export function ashbyChoose(
   return members.length;
 }
 
-// Spacing and case aside, in NFKC: how a typed place and a suggestion are compared. Exported for
+// Spacing and case aside, in NFKC: how a typed place and a suggestion are compared. NFKC also
+// folds look-alike forms of the same letters (fullwidth, ligatures), so a suggestion written that
+// way still reads as the approved words; lookalike letters from other scripts never match. Exported for
 // `holds`; the in-page helper below keeps its own copy, since it runs from its own source.
 export function sameWords(a: string, b: string): boolean {
   const norm = (t: string) => t.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
@@ -183,7 +185,9 @@ export function ashbyPickPlace(
   const box = boxes[0];
   if (boxes.length !== 1 || !box) return { state: "bad" };
   const listId = box.getAttribute("aria-controls");
-  if (listId === null || !/^[A-Za-z0-9_:.-]{1,200}$/.test(listId)) return { state: "wait" };
+  if (listId === null) return { state: "wait" };
+  // An id the driver couldn't name in a selector is no list it can press in.
+  if (!/^[A-Za-z0-9_:.-]{1,200}$/.test(listId)) return { state: "bad" };
   const lists = all(doc, "[id]").filter((e) => e.getAttribute("id") === listId);
   const list = lists[0];
   if (lists.length > 1) return { state: "bad" };

@@ -635,6 +635,28 @@ describe("a lookup box (NS-401)", () => {
     expect(checkFieldMap(p, picks, ctx({ settings })).unmapped[0]?.reason).toBe("kind_mismatch");
   });
 
+  it("refuses another setting, even one its label asks for", () => {
+    // A lookup box whose label is a work-authorization question still takes only the location.
+    const p = box(AUTH_LABEL);
+    const picks = [
+      {
+        locator: "path:_systemfield_location",
+        key: {
+          source: "setting",
+          field: "work_authorization",
+          qualifier: "United States",
+        } as const,
+      },
+    ];
+    const both = [
+      ...settings,
+      { field: "work_authorization", qualifier: "United States", value: "yes" },
+    ];
+    expect(checkFieldMap(p, picks, ctx({ settings: both })).unmapped).toEqual([
+      { locator: "path:_systemfield_location", required: true, reason: "kind_mismatch" },
+    ]);
+  });
+
   it("takes nothing while no location is stored", () => {
     const p = box("Location");
     expect(checkFieldMap(p, codePicks(p, ctx()), ctx()).fields).toEqual([]);
