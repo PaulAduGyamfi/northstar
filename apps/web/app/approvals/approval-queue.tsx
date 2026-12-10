@@ -12,6 +12,7 @@ import {
   needLine,
   RISK_WORDS,
   riskOf,
+  urgencyChip,
 } from "../../src/approval-needs";
 import {
   APPROVE_MEANS,
@@ -507,6 +508,12 @@ export function ApprovalQueue({
               <span className="badge">{RISK_WORDS[riskOf(current)]}</span> {needLine(current)}
             </p>
           ) : null}
+          {/* Why it is urgent (NS-421), in words. */}
+          {urgencyChip(current, now) ? (
+            <p className="who-for">
+              <span className="badge">{urgencyChip(current, now)}</span>
+            </p>
+          ) : null}
           {current.site
             ? siteLines(current.site).map((line) => (
                 <p key={line} className="who-for">
@@ -640,6 +647,12 @@ export function ApprovalQueue({
                         <span className="muted">waiting {waitedFor(item.requestedAt, now)}</span>
                         {item.edited ? <span className="muted"> · {EDITED_MARK}</span> : null}{" "}
                         <span className="badge">{RISK_WORDS[riskOf(item)]}</span>
+                        {urgencyChip(item, now) ? (
+                          <>
+                            {" "}
+                            <span className="badge">{urgencyChip(item, now)}</span>
+                          </>
+                        ) : null}
                         {aloneIds.has(item.requestId) ? (
                           <span className="muted"> · {ALONE_WORDS}</span>
                         ) : null}

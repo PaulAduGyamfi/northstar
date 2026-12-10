@@ -2235,6 +2235,14 @@ Exists now:
   `batch: true` to `POST /approvals/decide`, so every approve-alone check runs even for one card
   (before, a single id skipped them); group approve takes low-risk cards only, and a package whose
   facts couldn't be read reads `facts_unknown` (medium). No Gate rule changed.
+  Since NS-421 (#1006, Paul's "Sure") each group puts the most urgent cards first, from stored
+  times only (`readRequestUrgency`, `packages/db`, read-only): a prep plan for an interview in the
+  next 48 hours, then a reply to an email the company sent in the last 24 hours, then an
+  application for a posting under a day old (freshest, then best fit), then the rest, newest
+  first. `GET /approvals` gives each item `urgency` (`urgencyOf`, `apps/api/src/approval-urgency.ts`,
+  by the server's clock; a failed read leaves none urgent), and To approve orders by it
+  (`urgencyOrder`) and shows a chip in words (`urgencyChip`, `apps/web/src/approval-needs.ts`).
+  Ordering never changes what may be approved.
   Since slice 2 routine requests are never pushed one by one: the worker's approval step
   (`pushApprovals`, `notify-approvals.ts`) asks `routineRequests` which waiting requests are
   routine (a failed read pushes them one by one, as before) and pushes them together once a UTC day

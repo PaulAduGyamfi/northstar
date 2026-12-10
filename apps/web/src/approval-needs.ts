@@ -103,15 +103,73 @@ export function groupOf(item: QueueItem): GroupKey {
   return first === undefined ? "everyday" : (NEEDS[first]?.group ?? "everyday");
 }
 
-// The waiting rows by group, riskiest group first, newest first in each. Empty groups are left out.
+// Urgency (NS-421, Paul's "Sure" of 2026-12-10). The API says which cards are urgent from stored
+// times only; this file orders and words them. It never changes what may be approved.
+const URGENCY_RANK = ["interview_soon", "company_wrote", "fresh_posting"] as const;
+type UrgencyReason = (typeof URGENCY_RANK)[number];
+
+// The card's urgency, or null for none or a code this page doesn't know.
+function urgencyOf(
+  item: QueueItem,
+): { reason: UrgencyReason; at: number; fit: number | null } | null {
+  const u = item.urgency;
+  if (!u) return null;
+  const rank = URGENCY_RANK.indexOf(u.reason as UrgencyReason);
+  const at = Date.parse(u.at);
+  if (rank < 0 || Number.isNaN(at)) return null;
+  return { reason: u.reason as UrgencyReason, at, fit: u.fit };
+}
+
+// The order inside a group:
+// 1. prep plans for an interview soon, the soonest first;
+// 2. replies to an email the company sent today, the newest email first;
+// 3. applications for a posting under a day old, the freshest posting first, then the better fit;
+// 4. everything else, newest request first, as before.
+// Ties fall back to the newest request, then the id, so the order never depends on the input's.
+export function urgencyOrder(a: QueueItem, b: QueueItem): number {
+  const ua = urgencyOf(a);
+  const ub = urgencyOf(b);
+  const ra = ua ? URGENCY_RANK.indexOf(ua.reason) : URGENCY_RANK.length;
+  const rb = ub ? URGENCY_RANK.indexOf(ub.reason) : URGENCY_RANK.length;
+  if (ra !== rb) return ra - rb;
+  if (ua && ub) {
+    if (ua.reason === "interview_soon" && ua.at !== ub.at) return ua.at - ub.at;
+    if (ua.reason !== "interview_soon" && ua.at !== ub.at) return ub.at - ua.at;
+    if (ua.reason === "fresh_posting" && ua.fit !== ub.fit) return (ub.fit ?? -1) - (ua.fit ?? -1);
+  }
+  const byRequest = b.requestedAt.localeCompare(a.requestedAt);
+  return byRequest !== 0 ? byRequest : a.requestId.localeCompare(b.requestId);
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+
+function hoursWords(n: number): string {
+  return n === 1 ? "1 hour" : `${n} hours`;
+}
+
+// The urgent card's chip, in words ("Interview in 5 hours", "Company wrote 2 hours ago", "Posted
+// 3 hours ago"), from the browser's clock; null for a card that isn't urgent.
+export function urgencyChip(item: QueueItem, nowMs: number): string | null {
+  const u = urgencyOf(item);
+  if (!u) return null;
+  if (u.reason === "interview_soon") {
+    const ahead = Math.floor((u.at - nowMs) / HOUR_MS);
+    if (ahead < 1) return "Interview within the hour";
+    return ahead < 24 ? `Interview in ${hoursWords(ahead)}` : "Interview within 2 days";
+  }
+  const ago = Math.max(0, Math.floor((nowMs - u.at) / HOUR_MS));
+  const start = u.reason === "company_wrote" ? "Company wrote" : "Posted";
+  return ago < 1 ? `${start} within the hour` : `${start} ${hoursWords(ago)} ago`;
+}
+
+// The waiting rows by group, riskiest group first, the most urgent first in each (NS-421). Empty
+// groups are left out.
 export function groupRows(
   items: readonly QueueItem[],
 ): { key: GroupKey; title: string; items: QueueItem[] }[] {
   return GROUPS.map((g) => ({
     ...g,
-    items: items
-      .filter((i) => groupOf(i) === g.key)
-      .sort((a, b) => b.requestedAt.localeCompare(a.requestedAt)),
+    items: items.filter((i) => groupOf(i) === g.key).sort(urgencyOrder),
   })).filter((g) => g.items.length > 0);
 }
 

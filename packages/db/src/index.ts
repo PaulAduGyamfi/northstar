@@ -990,6 +990,7 @@ export {
 } from "./reply-write.js";
 // Why a waiting package needs Paul, from its stored facts (NS-419).
 export { type RequestFacts, readRequestFacts } from "./request-facts-read.js";
+export { type RequestUrgencyFacts, readRequestUrgency } from "./request-urgency-read.js";
 // Paul's "Prepare it again" on a turned-down application (NS-293).
 export {
   canPrepareAgain,

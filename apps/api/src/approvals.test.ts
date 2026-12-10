@@ -84,6 +84,7 @@ beforeEach(async () => {
     autoApproved: async () => [],
     // NS-419: no stored facts unless a test sets them.
     requestFacts: async () => new Map(),
+    urgency: async () => new Map(),
     // NS-237: no reply drafts unless a test sets them; these record nothing.
     readReply: async () => null,
     missingReplies: async () => [],
@@ -168,6 +169,7 @@ beforeEach(async () => {
           undo: (d) => ports.undo(d),
           autoApproved: () => ports.autoApproved(),
           requestFacts: (ids) => ports.requestFacts(ids),
+          urgency: (ids) => ports.urgency(ids),
           readReply: (id) => ports.readReply(id),
           missingReplies: (ids) => ports.missingReplies(ids),
           otherDomainReplies: (ids) => ports.otherDomainReplies(ids),
@@ -266,6 +268,7 @@ describe("GET /approvals", () => {
             extraFiles: null,
             needs: ["facts_unknown"],
             newAnswers: 0,
+            urgency: null,
           },
         ],
       },
@@ -1436,6 +1439,34 @@ describe("GET /approvals: why each request needs Paul (NS-419)", () => {
     };
     const res = await get("/approvals");
     expect([res.status, JSON.parse(res.body).items[0].needs]).toEqual([200, ["facts_unknown"]]);
+  });
+});
+
+describe("GET /approvals: which cards are urgent (NS-421)", () => {
+  it("marks an application for a posting under a day old, with its fit", async () => {
+    const posted = new Date(Date.now() - 3 * 60 * 60 * 1000);
+    ports.urgency = async () => new Map([[R1, { kind: "posting" as const, at: posted, fit: 88 }]]);
+    const res = await get("/approvals");
+    expect(JSON.parse(res.body).items[0].urgency).toEqual({
+      reason: "fresh_posting",
+      at: posted.toISOString(),
+      fit: 88,
+    });
+  });
+
+  it("marks nothing urgent for a posting older than a day", async () => {
+    const posted = new Date(Date.now() - 30 * 60 * 60 * 1000);
+    ports.urgency = async () => new Map([[R1, { kind: "posting" as const, at: posted, fit: 88 }]]);
+    const res = await get("/approvals");
+    expect(JSON.parse(res.body).items[0].urgency).toBeNull();
+  });
+
+  it("still lists the queue when the stored times can't be read", async () => {
+    ports.urgency = async () => {
+      throw new Error("down");
+    };
+    const res = await get("/approvals");
+    expect([res.status, JSON.parse(res.body).items[0].urgency]).toEqual([200, null]);
   });
 });
 

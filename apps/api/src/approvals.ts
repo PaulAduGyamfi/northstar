@@ -20,6 +20,7 @@ import {
 } from "@northstar/domain";
 import { z } from "zod";
 import { approvalNeeds, NEED_CODES } from "./approval-needs.js";
+import { URGENCY_REASONS, type UrgencyFacts, urgencyOf } from "./approval-urgency.js";
 import { postingText, unhiddenText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 import { createReadMarks, type ReadMarks } from "./read-marks.js";
@@ -55,6 +56,9 @@ export type ApprovalPorts = {
   // The stored facts behind these requests (NS-419): whether the form or site went out before
   // and how many written answers count as new. A failed read only leaves the reasons coarser.
   requestFacts: (requestIds: string[]) => Promise<Map<string, RequestFactsView>>;
+  // The stored times behind these requests (NS-421): an interview's start, when the company's
+  // email arrived, or when the job was posted and its fit. A failed read only leaves none urgent.
+  urgency: (requestIds: string[]) => Promise<Map<string, UrgencyFacts>>;
   // Applications a rule approved that Paul can still stop (NS-416, ADR-0050): inside their undo
   // window, not undone or withdrawn. Ids, the rule and when the window ends only. Required, so
   // Activity can't quietly lose its undo.
@@ -315,6 +319,14 @@ const Queue = z.object({
       // count as new. Worked out by plain code from what this list read; never a value.
       needs: z.array(z.enum(NEED_CODES)),
       newAnswers: z.number().int().min(0),
+      // Why it is urgent (NS-421), from stored times only, or null: the page orders by it.
+      urgency: z
+        .object({
+          reason: z.enum(URGENCY_REASONS),
+          at: z.string().datetime(),
+          fit: z.number().int().min(0).max(100).nullable(),
+        })
+        .nullable(),
     }),
   ),
 });
@@ -565,6 +577,17 @@ export function approvalEndpoints(
           error instanceof Error ? error.name : "Error",
         );
       }
+      // Urgency never fails the queue either (NS-421): a failed read leaves every card in order.
+      let times = new Map<string, UrgencyFacts>();
+      try {
+        times = await ports.urgency(pending.map((p) => p.requestId));
+      } catch (error) {
+        span.setAttribute(
+          "northstar.approvals.urgency_error",
+          error instanceof Error ? error.name : "Error",
+        );
+      }
+      const at = now();
       const needsOf = (p: PendingApproval) =>
         approvalNeeds({
           kind: p.kind,
@@ -609,6 +632,7 @@ export function approvalEndpoints(
             ...(byHand.has(p.requestId) ? { byHandOffered: true as const } : {}),
             needs: needsOf(p),
             newAnswers: facts.get(p.requestId)?.newWrittenAnswers ?? 0,
+            urgency: urgencyOf(p.kind, times.get(p.requestId), at),
           })),
         },
       };

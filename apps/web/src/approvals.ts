@@ -94,6 +94,13 @@ const Item = z.object({
   // Optional, so a page served before the API has them still reads the queue.
   needs: z.array(z.string()).optional(),
   newAnswers: z.number().int().min(0).optional(),
+  // Why it is urgent (NS-421): the API's reason code and the stored time behind it, worded and
+  // ordered by src/approval-needs.ts (an unknown code counts as not urgent). Optional, so a page
+  // served before the API has it still reads the queue.
+  urgency: z
+    .object({ reason: z.string(), at: z.string(), fit: z.number().nullable() })
+    .nullable()
+    .optional(),
 });
 export type QueueItem = z.infer<typeof Item>;
 
