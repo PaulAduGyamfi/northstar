@@ -603,7 +603,18 @@ Exists now:
   `question-confirm` route picks one of up to three close narrative or company-specific catalog
   questions by index, or none, and code checks the index. Never for factual or negated questions.
   Its matches carry `confirmedBy: "model"` and must never count as reuse for the Gate's policy.
-  Off by default (real recordings since NS-266); no caller yet.
+  Real recordings since NS-266. Since NS-374 item 10 (slice 1) its caller is `preparePackage`
+  (`packages/pipeline`, `confirm.ts`): before assembly, `confirmedFor` asks it about each required
+  free-text question code left new (`below_threshold` or `ambiguous`, never negated or disguised)
+  when a question `confirmCandidates` offers has a banked answer (`worthConfirming`), at most
+  `MAX_CONFIRMS_PER_PREPARE` (3) a package, once a run so both builds of the round agree. A call
+  that throws keeps code's match (the package stops for Paul as before). The worker binds it only
+  with a Claude key (`confirmPorts`, `wiring.ts`: a drafting gateway behind `agent:question-confirm`,
+  the `anthropic` breaker and the spend cap, at most `MAX_CONFIRM_CALLS_PER_DAY` (30) a UTC day by
+  `countRouteCallsToday`, one `pipeline.confirm` span a call with its outcome only). A pick still
+  counts `new` for the Gate. It asks only when the picks could let the package go to Paul: no other
+  reason stops it and every unanswered question is `not_matched` and worth confirming (`picksFor`).
+  A crash resume asks again, so a different answer stops that round as `inputs_changed`, visibly.
   Since GH-59 also answer reuse (ANS-003): `adaptAnswer` fills a banked answer's `{company}`
   slot and picks the variant that fits the form's limit (never cuts it), `reuseNote` and
   `narrativeKindOf`.
@@ -773,6 +784,14 @@ Exists now:
   when its atom citations and wording pass the current master resume's thesis and resume checks.
   The summary counts against the PDF page budget. If it cannot fit, the tailor fits the resume
   without it.
+  Since its headline slice it is also Paul's LinkedIn headline. `thesisHeadline`
+  (`packages/profile`, `thesis-headline.ts`) gives the saved thesis word for word only while
+  `thesisProblems` passes against the current resume and month, it holds no hidden character, and
+  it fits in `HEADLINE_MAX_CHARS` (220). Otherwise it gives a reason (`unbacked`, `hidden`,
+  `too_long`). `GET /profile/thesis` answers it as `headline` (`ready` with the text, `stale`, or
+  null with none saved). "Your one-line summary" shows it with a Copy button
+  (`app/settings/thesis/headline-card.tsx`), and `profile thesis linkedin` prints it. Nothing
+  writes to LinkedIn (ADR-0003); Paul pastes it himself.
 - Gap-to-proof (NS-196, DX-010), plain code, no model: Paul's independent work since his last role
   from his own file (`independent-work.ts`: `parseIndependentWork`, one `Title | YYYY-MM | YYYY-MM
   or present [| https link]` header and 1–6 `- ` lines per entry; any bad line stores nothing,
@@ -902,6 +921,19 @@ Exists now:
       wrote it (`DRAFTED_LETTER`). It is approved only alone, once "Show the cover letter" served
       it: the API's `read_letter_first`, marks shared through `createReadMarks`
       (`apps/api/src/read-marks.ts`), and the page's `mayApprove`.
+  - Since NS-374's item 11 slice A (#794) a file Paul adds for another upload field of one
+    application (a transcript, a work sample) can go too:
+    - `setApplicationFile` and `readApplicationFiles` (`packages/db`, `application-file-write.ts`)
+      store it with no migration: the PDF in `stored_file`, and one `package.file_added` event by
+      `user` on the application with the field, SHA-256 and size.
+    - It is accepted only for an open application and only for an upload field of the job's newest
+      form other than the resume and cover letter (`extraFileFields`).
+    - The package's optional `extraFiles` (at most 5, one per field, absent when none, so older
+      packages hash the same) carries it, named `<First>-<Last>-file-<n>.pdf`.
+    - The Gate takes only Paul's file for that field and counts it as `new`. The gateway re-hashes
+      it (`FileChanged: extraFile`) and uploads it into its field.
+    - Nothing calls `setApplicationFile` yet: the page to add one, and showing it in To approve,
+      come in slice B.
 - Reply drafts (NS-166, RPL-001) in `packages/profile/src/reply/`:
   - `replyNeed` (`packages/domain`) decides from the mail's kind whether it gets a reply:
     recruiter, assessment and follow-up mail does; interview and scheduling mail gets one with no
@@ -2599,6 +2631,24 @@ Exists now:
     picked by its shown label is read back, the section is read again right before Next (pressed
     with Enter), and a Next that leaves the same section is unknown. Submit is never pressed there:
     3d presses it under the gateway's claim.
+    Since slice 4a an Oracle job's package exists, with no caller yet (4b routes the job to it):
+    nothing on the site is read before approval, since pressing the email step's Next sends a real
+    email. It is a `GenericApplicationPackage` with an optional `oracle` part (`tenantKey` and the
+    e-signature's name; `packages/domain`, `OraclePart`): the first page is the recorded email step
+    (`oracleEmailPage`, `ORACLE_EMAIL_LOCATOR`), and `laterPageValues` hold what the sections may
+    take (`oracleShapeProblems`: first name, last name and the resume at least, never Paul's full
+    name, which only the part's signature types, and only `ORACLE_SECTION_SETTINGS`).
+    `buildOraclePackage` and `prepareOraclePackage` (`packages/pipeline`, `oracle.ts`,
+    `prepare-oracle.ts`) build it from Paul's stored contact and the job's tailored PDF only: the
+    settings section 3 asks need his tick in To approve (NS-162 slice 3's `tickGenericLaterValues`).
+    They file it through `requestGenericPackageApproval`,
+    which makes the tenant (`oracleTenantOf` of the apply URL) and the signature (his stored name)
+    itself, re-checks every setting with `oracleSettingAllowed` ("worked here before" for the job's
+    own company only) and refuses an Oracle site's package without the part. No policy approves
+    it, and until To approve words the signature (4b) `missingPackages`
+    keeps it unapprovable. `submitGeneric` refuses one, or any package whose apply URL
+    `oracleTenantOf` reads, right after the Gate (`OracleNotBuilt`, a letter the worker names)
+    until slice 3d drives it.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own
@@ -3574,7 +3624,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/profile profile facts set data/<file>` | store Paul's official employment record, one `Employer \| Title \| start \| end` line per position (dates `YYYY-MM` or `YYYY-MM-DD`, end `present` when ongoing); a file with any bad line stores nothing. Paul only: real data, needs `DATABASE_URL`; agents never run it |
 | repo root | `pnpm --filter @northstar/profile profile facts check` | compare the imported resume's roles with the official record and list every mismatch (exits 1 on any). Paul only: it prints his real employment facts; agents never run it |
 | repo root | `pnpm --filter @northstar/profile profile thesis draft` | up to three positioning theses that pass the deterministic check, with the atoms each cites; says so while drafting is off. Paul only: it reads his real profile; agents never run it |
-| repo root | `pnpm --filter @northstar/profile profile thesis set "<text>" --atoms <id,id>` / `profile thesis show` | check a thesis against the cited atoms, roles and skills and save it as a new version (a failure saves nothing) / print the current one. Paul only: needs `DATABASE_URL`; agents never run them |
+| repo root | `pnpm --filter @northstar/profile profile thesis set "<text>" --atoms <id,id>` / `profile thesis show` / `profile thesis linkedin` | check a thesis against the cited atoms, roles and skills and save it as a new version (a failure saves nothing) / print the current one / print it as your LinkedIn headline, word for word, only while your current resume still backs it (paste it into LinkedIn yourself; nothing is sent). Paul only: needs `DATABASE_URL`; agents never run them |
 | repo root | `pnpm --filter @northstar/profile profile work set data/<file>` / `profile work show` / `profile work linkedin` | store Paul's independent work since his last role as a new version (`Title \| YYYY-MM \| YYYY-MM or present [\| https link]`, then 1–6 `- ` lines per entry; a file with any bad line stores nothing; unchanged stores nothing) / print the "Projects / Independent work" section and the 20-second answer with its sources / print each entry as LinkedIn "Projects" fields to paste by hand (nothing is sent to LinkedIn). Paul only: his real data, needs `DATABASE_URL`; agents never run them |
 | repo root | `pnpm --filter @northstar/profile profile growth tracks set data/<file>` / `growth tracks` / `growth touch <key>` / `growth settings [set <field> <value>]` / `growth plan` | store Paul's growth tracks from a file, one per line (`key \| name \| type \| status \| priority [\| target YYYY-MM-DD] [\| untouched <days>] [\| next <minutes> <title>]`, then optional indented `goal: …`, `done when: …` and `- <milestone> [\| done YYYY-MM-DD]` lines; any bad line stores nothing) / list them with their last touch, goal, definition of done and milestones / note he worked on one / show or change the planner's settings / plan this week once (Monday, UTC) and print focus, maintenance, at risk and needs-a-next-action. Paul only: his data, needs `DATABASE_URL`; agents never run them |
 | repo root | `pnpm --filter @northstar/profile profile voice [--save] data/<file> …` / `profile voice review [--keep "<phrase,phrase>"] [--drop "<phrase,phrase>"]` | measure 5–10 of Paul's writing samples into a voice profile and print its guide and phrases (stored as a new version only with `--save`) / list the newest version's phrases, or decide every one of them (drafting uses only a reviewed version, with the phrases he kept). Paul only: his real writing, needs `DATABASE_URL`; agents never run them |

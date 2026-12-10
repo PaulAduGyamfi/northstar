@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
 import {
+  type ApplicationFile,
   assignTag,
   type Db,
+  extraFileFields,
+  type JobFormQuestion,
   type PackageInputs,
   type RequestError,
   type RequestResult,
@@ -12,12 +15,14 @@ import {
 } from "@northstar/db";
 import {
   ApplicationId,
+  type ApplicationPackage,
   type ApplicationStatus,
   BY_HAND_REASON,
   byHandUrlOf,
   type CandidateId,
   type ContactDetails,
   coverLetterFileName,
+  extraFileName,
   generateMailTag,
   greenhouseSourceOf,
   isTaggableAddress,
@@ -26,6 +31,7 @@ import {
   resumeFileName,
   taggedAddress,
 } from "@northstar/domain";
+import type { ConfirmedMatch } from "@northstar/profile";
 import {
   type AssemblyInput,
   assemblePackage,
@@ -33,6 +39,7 @@ import {
   type DraftableQuestion,
   draftableQuestions,
 } from "./assemble.js";
+import { type ConfirmPort, confirmedFor, worthConfirming } from "./confirm.js";
 import { filePackage } from "./file.js";
 import { type FormQuestions, formQuestions } from "./form.js";
 import { genericApplyUrl } from "./generic-source.js";
@@ -98,6 +105,9 @@ export async function preparePackage(
   // Told the questions an answer drafter may draft for when assembly stops for Paul (NS-281 slice
   // 3c). Called in this process only; each carries the canonical wording, never the label.
   onDraftable?: (questions: DraftableQuestion[]) => void,
+  // The question-confirm step (NS-374 item 10): the model's pick for a required question code
+  // left new. Unbound (no Claude key, or a test), every question is matched by code alone.
+  options: { confirm?: ConfirmPort } = {},
 ): Promise<PrepareResult> {
   const inputs = await readPackageInputs(db, input.candidateId, input.applicationId);
   if (!inputs) return { kind: "refused", reason: "not_found" };
@@ -143,7 +153,16 @@ export async function preparePackage(
   const fields = form ? formQuestions(form.questions) : null;
   // assemblePackage doesn't see these two: they must stop the package here (slice 4).
   if (fields?.phoneRequired && contact && contact.phone === null) add("no_phone");
-  if (fields && fields.unsupported.length > 0) add("file_upload", fields.unsupported.length);
+  // A required upload stops the package until Paul adds its file (#794 item 11).
+  const attached = new Set(
+    form
+      ? (
+          extraFilesFor(form.questions, inputs, contact ?? PLACEHOLDER_CONTACT).extraFiles ?? []
+        ).map((f) => f.field)
+      : [],
+  );
+  const missingFiles = fields?.unsupported.filter((u) => !attached.has(u.fieldName)) ?? [];
+  if (missingFiles.length > 0) add("file_upload", missingFiles.length);
 
   // The form gets the application's tagged address (VER-007), so its mail links by tag first. The
   // tag is assigned once the package's inputs are complete (even if assembly then stops for
@@ -159,7 +178,11 @@ export async function preparePackage(
         )
       : contact;
 
-  const build = (packageId: string): AssemblyInput | null =>
+  const bank = bankByCanonical(inputs);
+  const build = (
+    packageId: string,
+    confirmed?: ReadonlyMap<string, ConfirmedMatch>,
+  ): AssemblyInput | null =>
     source?.postingId && form && formContact && pdf && fields
       ? {
           packageId,
@@ -172,15 +195,22 @@ export async function preparePackage(
           resume: { fileName: resumeFileName(formContact), sha256: pdf },
           coverLetter: letterFor(fields, inputs, formContact),
           coverLetterRequired: fields.coverLetterRequired,
+          ...extraFilesFor(form.questions, inputs, formContact),
           questions: fields.questions,
           settings: inputs.settings,
-          bank: bankByCanonical(inputs),
+          bank,
           fit: inputs.fit,
           formSeenBefore: inputs.formSeenBefore,
+          ...(confirmed === undefined ? {} : { confirmed }),
         }
       : null;
 
-  const draftInput = build(PLACEHOLDER_ID);
+  // The model's picks (NS-374 item 10), asked once for this run so both builds of the round agree,
+  // and only when they could let the package go to Paul: nothing else stops it, and every question
+  // code left unanswered is one the confirm step may place. Otherwise no call is paid for.
+  const confirmed = await picksFor(build(PLACEHOLDER_ID), reasons, bank, options.confirm);
+
+  const draftInput = build(PLACEHOLDER_ID, confirmed);
   const draft = draftInput ? assemblePackage(draftInput) : null;
   if (draft && !draft.ok) {
     if (draft.error.kind === "NeedsHuman") {
@@ -219,13 +249,33 @@ export async function preparePackage(
     },
     async (packageId) => {
       // The same package under its own id: the content is unchanged, so this can't fail.
-      const finalInput = build(packageId);
+      const finalInput = build(packageId, confirmed);
       const assembled = finalInput ? assemblePackage(finalInput) : null;
       if (!assembled?.ok) throw new Error("package changed between its two builds");
       const filed = await filePackage(db, input.candidateId, assembled.value);
       return { sha256: assembled.value.sha256, filed };
     },
   );
+}
+
+// The confirm step's picks, or nothing: called only when every question assembly left unanswered
+// is `not_matched` and worth confirming, and no other reason already stops the package.
+async function picksFor(
+  plain: AssemblyInput | null,
+  reasons: Record<string, number>,
+  bank: ReadonlyMap<string, BankEntry>,
+  confirm: ConfirmPort | undefined,
+): Promise<ReadonlyMap<string, ConfirmedMatch> | undefined> {
+  if (!confirm || plain === null || Object.keys(reasons).length > 0) return undefined;
+  const assembled = assemblePackage(plain);
+  if (assembled.ok || assembled.error.kind !== "NeedsHuman") return undefined;
+  const byField = new Map(plain.questions.map((q) => [q.fieldName, q]));
+  const placeable = assembled.error.unanswered.every((u) => {
+    const q = byField.get(u.fieldName);
+    return u.reason === "not_matched" && q !== undefined && worthConfirming(q, bank);
+  });
+  if (!placeable) return undefined;
+  return (await confirmedFor(plain.questions, bank, confirm)).confirmed;
 }
 
 // One package round, the same for every producer (NS-227 slice 6; NS-316 slice 8b reuses it):
@@ -369,6 +419,10 @@ export function basisOf(inputs: PackageInputs, reasons: Record<string, number>):
       contact: inputs.contact,
       settings: inputs.settings.map((s) => [s.field, s.qualifier, s.value]),
       bank: inputs.bank.map((b) => [b.canonicalId, b.version]),
+      // Only when Paul added any, so a stop recorded before #794 item 11 keeps its basis.
+      ...(inputs.extraFiles.size > 0
+        ? { files: [...inputs.extraFiles].map(([field, f]) => [field, f.sha256]) }
+        : {}),
       reasons: Object.entries(reasons).sort(([a], [b]) => (a < b ? -1 : 1)),
     }),
   );
@@ -388,3 +442,36 @@ export function letterFor(
   if (inputs.coverLetterSha256 === null) return null;
   return { fileName: coverLetterFileName(contact), sha256: inputs.coverLetterSha256 };
 }
+
+// The files Paul added for this application's upload fields (#794 item 11), required ones first,
+// then in the form's order: each goes in the field he added it for, named by number, never by the
+// employer's label. An
+// optional field he added one for gets it too: he chose to. The Gate checks each is his.
+export function extraFilesFor(
+  questions: readonly JobFormQuestion[],
+  inputs: PackageInputs,
+  contact: ContactDetails,
+): { extraFiles?: NonNullable<ApplicationPackage["extraFiles"]> } {
+  const fields = extraFileFields(questions);
+  // Required uploads first, so the package's limit never leaves one out while an optional one goes.
+  const ordered = [...fields.filter((f) => f.required), ...fields.filter((f) => !f.required)];
+  const files = ordered
+    .map((f) => ({ field: f.fieldName, added: inputs.extraFiles.get(f.fieldName) }))
+    .filter((f): f is { field: string; added: ApplicationFile } => f.added !== undefined)
+    .slice(0, MAX_EXTRA_FILES)
+    .map((f, i) => ({
+      field: f.field,
+      file: { fileName: extraFileName(contact, i + 1), sha256: f.added.sha256 },
+    }));
+  return files.length === 0 ? {} : { extraFiles: files };
+}
+
+// The package schema's limit.
+const MAX_EXTRA_FILES = 5;
+// Which fields get a file doesn't depend on the contact: a stand-in when there is none yet.
+const PLACEHOLDER_CONTACT: ContactDetails = {
+  firstName: "x",
+  lastName: "x",
+  email: "x@example.com",
+  phone: null,
+};

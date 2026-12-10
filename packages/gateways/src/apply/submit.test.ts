@@ -15,7 +15,7 @@ import {
   submitApplication,
 } from "./submit.js";
 import { type FakeWorld, fakeWorld } from "./test/fakes.js";
-import { APPLY_URLS, CONFIRMATIONS, FORMS, makePackage } from "./test/fixtures.js";
+import { APPLY_URLS, CONFIRMATIONS, COVER, FORMS, makePackage, sha } from "./test/fixtures.js";
 
 const candidateId = CandidateId.parse("33333333-3333-4333-8333-333333333333");
 const PNG = new Uint8Array([137, 80, 78, 71]);
@@ -201,6 +201,37 @@ describe("refusals before anything is claimed", () => {
       ok: false,
       error: { kind: "FileChanged", file: "resume" },
     });
+  });
+});
+
+describe("files Paul added (#794 item 11)", () => {
+  const withTranscript = async (): Promise<PageState> => ({
+    kind: "form",
+    url: APPLY_URLS.greenhouse,
+    fields: [...FORMS.greenhouse, { name: "question_7", type: "file", required: true }],
+  });
+  const extra = (sha256: string) =>
+    makePackage("greenhouse", {
+      extraFiles: [{ field: "question_7", file: { fileName: "Ada-Example-file-1.pdf", sha256 } }],
+    });
+
+  it("uploads the added file into its field, checked by its hash", async () => {
+    const world = fakeWorld({ open: withTranscript, submit: confirmed });
+    const p = extra(sha(COVER));
+    const result = await run(world, world.approve(p), p);
+    expect([result.ok && result.value.outcome, world.proofs[0]?.fieldValues.question_7]).toEqual([
+      "submitted",
+      "Ada-Example-file-1.pdf",
+    ]);
+  });
+
+  it("refuses, opening nothing, when the added file's bytes no longer match its hash", async () => {
+    const world = fakeWorld({ open: withTranscript, submit: confirmed });
+    const p = extra("f".repeat(64));
+    expect([await run(world, world.approve(p), p), world.driverCalls.open]).toEqual([
+      { ok: false, error: { kind: "FileChanged", file: "extraFile" } },
+      0,
+    ]);
   });
 });
 
