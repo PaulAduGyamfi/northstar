@@ -56,7 +56,9 @@ export type TransitionReasonCode =
   | "posting_closed"
   | "prepare_again"
   | "mail_verified"
-  | "mail_confirmed";
+  | "mail_confirmed"
+  // NS-322 slice 3d-2c: Paul finished an account step's handoff (the only needs_human → queued).
+  | "account_ready";
 
 export type StaleStatus = {
   kind: "StaleStatus";
@@ -68,6 +70,9 @@ export type NotFound = { kind: "NotFound"; applicationId: string };
 export type IdempotencyKeyReused = { kind: "IdempotencyKeyReused"; idempotencyKey: string };
 // A move to `submitted` that doesn't say how it went out (INB-007).
 export type MissingSubmittedVia = { kind: "MissingSubmittedVia" };
+// needs_human → queued other than Paul's account_ready (ADR-0039 item 7): a run that stopped on
+// the form may have sent it, so only an account step's handoff may send it back (RES-006).
+export type NotAccountReady = { kind: "NotAccountReady" };
 
 export type TransitionError =
   | IllegalTransition
@@ -75,7 +80,8 @@ export type TransitionError =
   | StaleStatus
   | NotFound
   | IdempotencyKeyReused
-  | MissingSubmittedVia;
+  | MissingSubmittedVia
+  | NotAccountReady;
 
 export type TransitionResult = StoredEvent & { replayed: boolean };
 
@@ -127,6 +133,12 @@ async function transition(
   if (!legal.ok) return legal;
   const submitted = input.to === "submitted";
   if (submitted && input.submittedVia === undefined) return err({ kind: "MissingSubmittedVia" });
+  // The one way back from needs_human to queued is Paul's finished account step: the caller
+  // (finishAccountHandoff) has checked the handoff's stage.
+  const requeued = input.from === "needs_human" && input.to === "queued";
+  if (requeued && !(input.actor === "user" && input.reasonCode === "account_ready")) {
+    return err({ kind: "NotAccountReady" });
+  }
 
   // 2. Build and check the event before the transaction starts, so a bad one writes nothing.
   const spanContext = span.spanContext();

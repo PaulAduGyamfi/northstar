@@ -20,6 +20,7 @@ import {
   submissionProof,
 } from "./apply-schema.js";
 import type { Db } from "./db.js";
+import type { HandoffStage } from "./handoff-schema.js";
 import { openHandoff } from "./handoff-write.js";
 import { application, candidate, domainEvent } from "./schema.js";
 
@@ -407,6 +408,9 @@ export async function recordNeedsHuman(
   reason: NeedsHumanReason,
   applyUrl?: string,
   missingFields?: readonly string[],
+  // Where the run stopped (NS-322 slice 3d-2c): `account` only for an account step's stop, before
+  // the application form was opened. It goes on the handoff and the event.
+  stage: HandoffStage = "form",
 ): Promise<Result<SubmissionView, NotInProgress>> {
   return inSpan("db.apply.needs_human", { "northstar.apply.reason": reason }, (span) =>
     db.transaction(async (tx) => {
@@ -436,6 +440,7 @@ export async function recordNeedsHuman(
           ...(reason === "unmapped_required"
             ? { missingFields: keptMissingFields(missingFields) }
             : {}),
+          ...(stage === "account" ? { stage } : {}),
         },
         now,
       );
@@ -446,6 +451,7 @@ export async function recordNeedsHuman(
         ats: row.ats,
         reason,
         applyUrl,
+        stage,
         now,
       });
       return ok(toView(row));

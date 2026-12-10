@@ -177,8 +177,18 @@ export async function submitGeneric(
     reason: NeedsHumanReason,
     from: ApplicationStatus | null,
     diagnostic: Diagnostic | null = null,
+    // `account`: an account step stopped before the form opened, so nothing was sent and Paul's
+    // "I'm done" may send the application back to be prepared (ADR-0039 item 7).
+    stage: "form" | "account" = "form",
   ) => {
-    const recorded = await ports.recordNeedsHuman(input.candidateId, id, reason, pkg.applyUrl);
+    const recorded = await ports.recordNeedsHuman(
+      input.candidateId,
+      id,
+      reason,
+      pkg.applyUrl,
+      undefined,
+      stage,
+    );
     if (!recorded.ok) throw new ApplyInvariantError(`needs_human: ${recorded.error.kind}`);
     if (from !== null) {
       const moved = await move(from, "needs_human");
@@ -242,7 +252,7 @@ export async function submitGeneric(
     );
     if (stopped !== null) {
       await closeQuietly(driver);
-      return handOff(stopped, "submitting");
+      return handOff(stopped, "submitting", null, "account");
     }
   }
 

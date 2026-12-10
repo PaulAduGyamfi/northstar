@@ -617,6 +617,11 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `handoff.prefilled` (by `user`; the application id, ATS and the package's field count, never a
   value; keyed per grant, so a replay stores nothing; its feed line is a fixed-word `reason`) for
   the candidate's own handoff and that handoff's own application.
+  Since NS-322 slice 3d-2c (migration 0141) a handoff has a `stage` (`form`, or `account` for an
+  account step's stop before the form opened) and an outcome may be `account_ready`, written only
+  by `finishAccountHandoff` (`account-handoff-write.ts`), the one caller of the `needs_human` →
+  `queued` move: `transitionApplication` refuses it but by `user` with reason code
+  `account_ready`. Never send a `form` handoff back: its form may have gone out (RES-006).
   Since NS-361 a handoff also opens for `unmapped_required` (`HANDOFF_REASONS`), and that stop's
   `apply_submission.needs_human` event keeps `missingFields` (the form's field names only, at most
   20, `keptMissingFields`), read back with the job's stored form labels by

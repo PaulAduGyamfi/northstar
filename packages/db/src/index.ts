@@ -1,5 +1,11 @@
 // Public entry of @northstar/db: the schema, the status-change write path and the event reader.
 
+// Paul's "I'm done" on an account step's handoff (NS-322 slice 3d-2c, ADR-0039 item 7).
+export {
+  accountRequeueKey,
+  type FinishAccountRefusal,
+  finishAccountHandoff,
+} from "./account-handoff-write.js";
 // Paul's fresh-job alert settings, stored over the ALERT_* defaults (NS-199 slice 2).
 export {
   type AlertSettingField,
@@ -351,7 +357,12 @@ export {
   setGrowthSettings,
   setGrowthTracks,
 } from "./growth-write.js";
-export { HANDOFF_OUTCOMES, type HandoffOutcome } from "./handoff-schema.js";
+export {
+  HANDOFF_OUTCOMES,
+  HANDOFF_STAGES,
+  type HandoffOutcome,
+  type HandoffStage,
+} from "./handoff-schema.js";
 export {
   CHALLENGE_REASONS,
   HANDOFF_REASONS,

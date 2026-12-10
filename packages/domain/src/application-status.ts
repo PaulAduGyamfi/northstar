@@ -38,8 +38,10 @@ const ALLOWED_MOVES: Readonly<Record<ApplicationStatus, readonly ApplicationStat
   awaiting_approval: ["submitting", "queued", "withdrawn"],
   // needs_human: a CAPTCHA, login wall or odd page hands the form to Paul (APPLY-006).
   submitting: ["submitted", "needs_human", "withdrawn"],
-  // Paul either lets the run resume or finishes the submission himself.
-  needs_human: ["submitting", "submitted", "withdrawn"],
+  // Paul either lets the run resume or finishes the submission himself. Back to queued only
+  // after he finished an account step's handoff, before the form was opened (ADR-0039 item 7,
+  // NS-322): packages/db allows it by `user` with reason code `account_ready` alone.
+  needs_human: ["submitting", "submitted", "withdrawn", "queued"],
   // The confirmation email may never arrive, so the later outcomes are reachable directly.
   submitted: ["confirmed", "in_process", "rejected", "ghosted", "withdrawn"],
   confirmed: ["in_process", "rejected", "ghosted", "withdrawn"],

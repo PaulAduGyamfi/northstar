@@ -26,6 +26,7 @@ const EXPECTED_MOVES: ReadonlyArray<readonly [ApplicationStatus, ApplicationStat
   ["needs_human", "submitting"],
   ["needs_human", "submitted"],
   ["needs_human", "withdrawn"],
+  ["needs_human", "queued"],
   ["submitted", "confirmed"],
   ["submitted", "in_process"],
   ["submitted", "rejected"],

@@ -248,9 +248,7 @@ engine into the submission and needs no new table or status, so it comes before 
   account-site view of its page (`createWorkdaySite`, guarded to the tenant's host like the
   filler), bind `dbAccountPorts` with the vault key and `createVerificationPort`, and bind
   `precheck` over the same readers.
-- **3d-2c** (the migration, cleared with the orchestrator first): the handoff's `stage`, Paul's
-  "I'm done" (the tenant to `active`), and the `needs_human` → `queued` move by `user`, reason
-  `account_ready`, keyed per handoff and only from the `account` stage (ADR-0039 item 7).
+- **3d-2c** (migration 0141, below): the handoff's `stage` and Paul's "I'm done" write path.
 
 ### Slice 3d-2a acceptance
 - [x] A package with an account step runs the steps under its claim on the same browser session,
@@ -260,6 +258,40 @@ engine into the submission and needs no new table or status, so it comes before 
   nothing typed into the form and the browser closed.
 - [x] Unbound, a package with an account step is still refused right after the Gate.
 - [x] The Gate refusing asks the account steps nothing, and hung steps are given up at their limit.
+
+
+#### Slice 3d-2c: the account handoff's stage and "I'm done" (migration 0141)
+- `apply_handoff.stage` (`form` by default, `account`, a CHECK): `recordNeedsHuman` takes the stage,
+  and `submitGeneric` records `account` only for an account step's stop, before the form opened.
+  The `apply_submission.needs_human` event carries `stage: "account"` then. `listOpenHandoffs`
+  gives each handoff its stage.
+- `apply_handoff_done.outcome` also allows `account_ready` (the CHECK widened).
+- `needs_human` → `queued` exists now (`nextStatus`), and `transitionApplication` refuses it unless
+  by `user` with reason code `account_ready` (`NotAccountReady`), so no other caller can send a
+  stopped run back. Its feed line: "You finished the job site's account step: Northstar will
+  prepare the application again".
+- `finishAccountHandoff` (`packages/db`, `account-handoff-write.ts`), Paul's "I'm done":
+  - only an `account` handoff whose submission's outcome is known (`NotAccountStage`), open or
+    already `account_ready` (`AlreadyResolved`), for the tenant its approved generic package names
+    (`NoAccount`), never Paul's own site (`PaulsOwnAccount`), and only with a sealed password, since
+    Northstar signs in with it next (`NoPassword`);
+  - the tenant to `active` by `user` (`paul_finished`) from creating, verifying, needs_human or
+    locked; the handoff resolved once as `account_ready` while the application still waits on Paul
+    (`NotNeedsHuman`); then the move by `user`, keyed `application:<id>:handoff:<handoffId>:requeue`;
+  - each step is safe to repeat: a second click replays the move (`replayed: true`).
+- The pipeline's next run files a new round under a new package id (the producer derives the mode
+  from the stored status: `active` signs in), for a new approval. The spent decision and claim are
+  never reused.
+- Not in this slice: the API route and the "I'm done" and "Show the password" buttons (3d-2d, no
+  migration), an `account` step in `DIAGNOSTIC_STEPS`, and a reason code for a lost precheck race.
+
+### Slice 3d-2c acceptance
+- [x] An account stop's handoff is stored at the `account` stage, any other at `form`.
+- [x] "I'm done" marks the tenant active, closes the handoff as `account_ready` and sends the
+  application back to `queued` by Paul, once.
+- [x] A form's handoff, a closed one, one with no sealed password and an application that moved on
+  are refused, moving nothing.
+- [x] `needs_human` → `queued` is refused to anyone without Paul's `account_ready`.
 
 ### Slice 2d: Workday's account pages, recorded and recognized (no migration, no caller)
 Paul approved recording one public Workday career site on 2026-12-04
