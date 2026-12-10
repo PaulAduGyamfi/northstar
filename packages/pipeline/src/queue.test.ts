@@ -15,6 +15,7 @@ import { CandidateId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   ACCOUNT_WALL_FORMS_READY,
+  MAX_QUEUE_AGE_DAYS,
   MAX_QUEUE_DAILY_CAP,
   queueKey,
   queueMayOpen,
@@ -74,6 +75,7 @@ async function queueBandJob(
   hoursAgo = 1,
   sameCompany = false,
   ats = "greenhouse",
+  postedAt: Date | null = null,
 ): Promise<string> {
   let jobCompany = companyId;
   if (!sameCompany) {
@@ -92,6 +94,7 @@ async function queueBandJob(
       url: `https://jobs.example.com/${randomUUID()}`,
       status: "ready",
       firstSeenAt: new Date(Date.now() - hoursAgo * 3_600_000),
+      postedAt,
     })
     .returning();
   if (!j) throw new Error("no job");
@@ -137,8 +140,26 @@ describe("queueReadyJobs (NS-280 slice 1)", () => {
       .filter((e) => e.type === "application.created")
       .map((e) => [e.payload.jobId, e.payload.to, e.payload.startedBy, e.idempotencyKey]);
     expect([first, second, created.sort()]).toEqual([
-      { queued: 2, replayed: 0, capped: 0, missing: 0, taken: 0, sameCompany: 0, cantPrepare: 0 },
-      { queued: 0, replayed: 0, capped: 0, missing: 0, taken: 0, sameCompany: 0, cantPrepare: 0 },
+      {
+        queued: 2,
+        replayed: 0,
+        capped: 0,
+        missing: 0,
+        taken: 0,
+        sameCompany: 0,
+        cantPrepare: 0,
+        tooOld: 0,
+      },
+      {
+        queued: 0,
+        replayed: 0,
+        capped: 0,
+        missing: 0,
+        taken: 0,
+        sameCompany: 0,
+        cantPrepare: 0,
+        tooOld: 0,
+      },
       [
         [a, "queued", "northstar", queueKey(a)],
         [b, "queued", "northstar", queueKey(b)],
@@ -153,8 +174,26 @@ describe("queueReadyJobs (NS-280 slice 1)", () => {
     const first = await queueReadyJobs(db, candidateId, { dailyCap: 2 });
     const again = await queueReadyJobs(db, candidateId, { dailyCap: 2 });
     expect([first, again, (await applications()).map((r) => r.jobId).sort()]).toEqual([
-      { queued: 2, replayed: 0, capped: 1, missing: 0, taken: 0, sameCompany: 0, cantPrepare: 0 },
-      { queued: 0, replayed: 0, capped: 1, missing: 0, taken: 0, sameCompany: 0, cantPrepare: 0 },
+      {
+        queued: 2,
+        replayed: 0,
+        capped: 1,
+        missing: 0,
+        taken: 0,
+        sameCompany: 0,
+        cantPrepare: 0,
+        tooOld: 0,
+      },
+      {
+        queued: 0,
+        replayed: 0,
+        capped: 1,
+        missing: 0,
+        taken: 0,
+        sameCompany: 0,
+        cantPrepare: 0,
+        tooOld: 0,
+      },
       [fresh, middle].sort(),
     ]);
   });
@@ -169,6 +208,35 @@ describe("queueReadyJobs (NS-280 slice 1)", () => {
       [again.queued, again.sameCompany],
       (await applications()).map((r) => r.jobId),
     ]).toEqual([[1, 1], [0, 1], [fresh]]);
+  });
+
+  it("leaves out a job whose posting is older than the age limit, and counts it (#794 item 31)", async () => {
+    const days = (n: number) => n * 24;
+    const old = await queueBandJob(days(MAX_QUEUE_AGE_DAYS + 1));
+    const recent = await queueBandJob(days(MAX_QUEUE_AGE_DAYS - 1));
+    const result = await queueReadyJobs(db, candidateId, { dailyCap: 5 });
+    expect([
+      [result.queued, result.tooOld],
+      (await applications()).map((r) => r.jobId),
+      (await applications()).some((r) => r.jobId === old),
+    ]).toEqual([[1, 1], [recent], false]);
+  });
+
+  it("reads a job's age from its posting date before when it was first seen", async () => {
+    // Seen an hour ago, but its posting says it went up two months ago.
+    await queueBandJob(1, false, "greenhouse", new Date(Date.now() - 60 * 24 * 3_600_000));
+    const result = await queueReadyJobs(db, candidateId, { dailyCap: 5 });
+    expect([result.queued, result.tooOld]).toEqual([0, 1]);
+  });
+
+  it("never lets a too-old job at a company hold back a fresh one there", async () => {
+    await queueBandJob(24 * (MAX_QUEUE_AGE_DAYS + 5), true);
+    const fresh = await queueBandJob(1, true);
+    const result = await queueReadyJobs(db, candidateId, { dailyCap: 5 });
+    expect([
+      [result.queued, result.sameCompany, result.tooOld],
+      (await applications()).map((r) => r.jobId),
+    ]).toEqual([[1, 0, 1], [fresh]]);
   });
 
   it("holds the cap at APPLY-007's 25 a day whatever the caller asks", async () => {

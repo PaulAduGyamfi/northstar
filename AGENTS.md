@@ -478,8 +478,13 @@ Exists now:
   pass retries. A suggestion step that throws for one job is counted and printed, not retried: a
   job embedded later still finds it, but its pairs with earlier jobs wait until its text changes. `jobs dupes` (`dupes-cli.ts`, `listDuplicateSuggestions`) lists the newest 50
   pairs with both jobs' titles, companies and ids. The API's capture scoring doesn't embed; since NS-355 the worker's board poll does, after its scoring pass. The
-  threshold's measurement and dismissing a suggestion need Paul's recordings (slice 4); until then
-  `JOB_EMBEDDINGS` stays off. An embedding never merges a job.
+  threshold's measurement needs Paul's recordings (slice 4). Since NS-284 item 3 Paul can say a
+  pair isn't the same job: append-only `job_duplicate_dismissal` (`dismissDuplicateSuggestion`,
+  one per suggestion, an insert trigger keeping it the candidate's own; `job.duplicate_dismissed`
+  by `user`, ids only), left out of `listDuplicateSuggestions`, through `jobs dupes dismiss
+  <job-id> <job-id>`, the API's `GET /jobs/duplicates` and `POST /jobs/duplicates/dismiss`
+  (session only, `apps/api/src/duplicates.ts`) and Jobs' "These look like the same job" with
+  "Not the same job" (`apps/web/src/duplicates.ts`). An embedding never merges a job.
 - `evals/` (NS-106): the eval harness and CLI. One folder per route arrives with that route
   (`cases.jsonl`, `baseline.json`, `fixtures/`). Real-mail cases go in `evals/**/private/`
   (gitignored). A route's eval only reads the public `cases.jsonl`. CI runs
@@ -598,7 +603,18 @@ Exists now:
   `question-confirm` route picks one of up to three close narrative or company-specific catalog
   questions by index, or none, and code checks the index. Never for factual or negated questions.
   Its matches carry `confirmedBy: "model"` and must never count as reuse for the Gate's policy.
-  Off by default (real recordings since NS-266); no caller yet.
+  Real recordings since NS-266. Since NS-374 item 10 (slice 1) its caller is `preparePackage`
+  (`packages/pipeline`, `confirm.ts`): before assembly, `confirmedFor` asks it about each required
+  free-text question code left new (`below_threshold` or `ambiguous`, never negated or disguised)
+  when a question `confirmCandidates` offers has a banked answer (`worthConfirming`), at most
+  `MAX_CONFIRMS_PER_PREPARE` (3) a package, once a run so both builds of the round agree. A call
+  that throws keeps code's match (the package stops for Paul as before). The worker binds it only
+  with a Claude key (`confirmPorts`, `wiring.ts`: a drafting gateway behind `agent:question-confirm`,
+  the `anthropic` breaker and the spend cap, at most `MAX_CONFIRM_CALLS_PER_DAY` (30) a UTC day by
+  `countRouteCallsToday`, one `pipeline.confirm` span a call with its outcome only). A pick still
+  counts `new` for the Gate. It asks only when the picks could let the package go to Paul: no other
+  reason stops it and every unanswered question is `not_matched` and worth confirming (`picksFor`).
+  A crash resume asks again, so a different answer stops that round as `inputs_changed`, visibly.
   Since GH-59 also answer reuse (ANS-003): `adaptAnswer` fills a banked answer's `{company}`
   slot and picks the variant that fits the form's limit (never cuts it), `reuseNote` and
   `narrativeKindOf`.
@@ -624,9 +640,18 @@ Exists now:
   `tailorWithModel` and the eval's grader run it. `tailorForJob` takes an optional `reword` port
   (the worker's `tailorRewordPort`, behind `agent:resume-tailor`, the breaker and the spend cap).
   It keeps the reworded page only when every check passes again and its PDF takes no more pages,
-  and it falls back after `REWORD_TIMEOUT_MS` (60 s) or a throw (`reword` on the run). The
-  pipeline doesn't bind it yet: a daily rerun would reword a stuck application again, and turning
-  it on is Paul's call (#149).
+  and it falls back after `REWORD_TIMEOUT_MS` (60 s) or a throw (`reword` on the run).
+  Since slice 2 (Paul, 2026-12-10: "Turn them all on by default", relayed on #149) the job
+  pipeline binds it whenever the worker has a Claude key and no application auto-approve rule is
+  saved (a rule could send a reworded resume Paul never saw; with one, the deterministic resume
+  goes out and no stored rewording is reused): on by default, paused by `agent:resume-tailor`
+  (offered on Status from the start; paused, no stored rewording is reused either), at most
+  `MAX_TAILOR_REWORDS_PER_DAY` (20) calls a UTC day (`countRouteCallsToday`; `capped` makes no
+  call). A reworded version is stored with `rewordedFrom`, the SHA-256 of the deterministic page
+  it came from, and a rerun whose page is the same checks the stored rewording again and reuses it
+  with no call (`reused`; `readLatest`), so a stuck application's daily rerun stores nothing new.
+  Its `resume.tailored` carries `reworded: true` and its feed line ends ", reworded by Claude and
+  checked". So every reworded resume waits for Paul's own OK in To approve.
   Since NS-145 also PDF and DOCX resumes from the same lines as the text render
   (`renderResumePdf` with pdf-lib, `renderResumeDocx` with docx; ADR-0020). `tailorToPages`
   keeps the most lines that fit the page budget, measured on the PDF (1 page by default), and
@@ -768,6 +793,14 @@ Exists now:
   when its atom citations and wording pass the current master resume's thesis and resume checks.
   The summary counts against the PDF page budget. If it cannot fit, the tailor fits the resume
   without it.
+  Since its headline slice it is also Paul's LinkedIn headline. `thesisHeadline`
+  (`packages/profile`, `thesis-headline.ts`) gives the saved thesis word for word only while
+  `thesisProblems` passes against the current resume and month, it holds no hidden character, and
+  it fits in `HEADLINE_MAX_CHARS` (220). Otherwise it gives a reason (`unbacked`, `hidden`,
+  `too_long`). `GET /profile/thesis` answers it as `headline` (`ready` with the text, `stale`, or
+  null with none saved). "Your one-line summary" shows it with a Copy button
+  (`app/settings/thesis/headline-card.tsx`), and `profile thesis linkedin` prints it. Nothing
+  writes to LinkedIn (ADR-0003); Paul pastes it himself.
 - Gap-to-proof (NS-196, DX-010), plain code, no model: Paul's independent work since his last role
   from his own file (`independent-work.ts`: `parseIndependentWork`, one `Title | YYYY-MM | YYYY-MM
   or present [| https link]` header and 1–6 `- ` lines per entry; any bad line stores nothing,
@@ -869,8 +902,27 @@ Exists now:
     (`coverLetterUpload`, `form.ts`), as `<First>-<Last>-cover-letter.pdf`
     (`coverLetterFileName`, `packages/domain`); an optional cover letter field stays empty, and
     with no letter stored, or only a paste-in box, the form still stops for Paul (`cover_letter`).
-    Adding a letter clears that stop on the starter's next run. The general filler's
-    forms don't take it yet. The Settings page says it goes only where a form asks for one.
+    Adding a letter clears that stop on the starter's next run. The Settings page says it goes
+    only where a form asks for one.
+  - Since its general filler slice (ADR-0049, Proposed, amending ADR-0034 item 4) a generic
+    package may name it too (`coverLetter`, a
+    `PackageFile`, and the file key `cover_letter`; `packages/domain`): present exactly when a
+    first-page field takes it, never on a later page, and absent otherwise, so older packages hash
+    as before. `codePicks` maps only a required upload whose label names a cover letter and not
+    the resume, from the producer's `MapContext.coverLetter` (`readPackageInputs`'
+    `coverLetterSha256`: Paul's current letter, else the application's drafted one, named
+    `coverLetterFileName`); an optional one stays empty, and with no letter it still stops
+    (`cover_letter`). A cover letter box alone never makes a map application-shaped, and at most
+    one box takes it. The Gate (`deriveGenericPackage`) takes a letter only when it is that SHA-256
+    now, named `coverLetterFileName`, and only in a required box whose label names a cover letter;
+    since this slice it also holds the resume to a box labelled as the resume, by the producer's own
+    rule (`isResumeLabel`, `isCoverLetterLabel`, `packages/domain`'s `file-labels.ts`). `submitGeneric`
+    re-hashes it before the claim (`FileChanged: coverLetter`) and uploads it named from Paul's
+    name, and To approve sees it: `packagesWithCoverLetter` and `readPackageCoverLetter` read
+    generic packages too (so the card, "Show the cover letter", `letter_changed` and the
+    read-first rules hold), and `readGenericPackageView` names the field `cover_letter` ("your
+    cover letter"). Nothing drafts a letter for a generic form yet (`letterWanted` reads only
+    Greenhouse forms), and the `form-map` route's menu doesn't offer it.
   - Since slice 3 Northstar can draft one when Paul has none of his own, only with a Claude key.
     Since its setting slice it is a feature setting, `cover_letters` ("Write cover letters" in
     Settings → "What Northstar does for you", `LIVE_FEATURES`; not in a preset), on by default
@@ -913,8 +965,13 @@ Exists now:
       packages hash the same) carries it, named `<First>-<Last>-file-<n>.pdf`.
     - The Gate takes only Paul's file for that field and counts it as `new`. The gateway re-hashes
       it (`FileChanged: extraFile`) and uploads it into its field.
-    - Nothing calls `setApplicationFile` yet: the page to add one, and showing it in To approve,
-      come in slice B.
+    - Since slice B Paul adds one on the application's page ("Files this job asks for",
+      `app/pipeline/[id]/files-form.tsx`), through the API's `GET`/`POST /applications/files`
+      (session only, `apps/api/src/application-files.ts`, checked like the cover letter). The
+      readers are `readApplicationFileView` and `packagesWithExtraFiles`
+      (`application-file-read.ts`). To approve names the files a package sends (`GET /approvals`'
+      `extraFiles`, `sendsFilesLine`), and such a package is approved only on its own card
+      (`approve_alone_files`, `approve_in_queue`).
 - Reply drafts (NS-166, RPL-001) in `packages/profile/src/reply/`:
   - `replyNeed` (`packages/domain`) decides from the mail's kind whether it gets a reply:
     recruiter, assessment and follow-up mail does; interview and scheduling mail gets one with no
@@ -1717,6 +1774,16 @@ Exists now:
   follows a redirect) reads its first 20 postings in Workday's order, with title, place, remote
   kind and posted date but no description, ids scoped by tenant as `jobs add` reads them, behind
   `source:workday`.
+  Since NS-374 item 30 Workday and SmartRecruiters boards are read page by page (the same request
+  with the next offset while the last page was full: at most 10 pages, 200 and 1,000 postings; a
+  later page that fails ends the paging with what was read; discovery's check reads one page,
+  `firstPageOnly`), and each posting carries a `detail` reference from the list's own checked
+  fields. The poll reads a posting's description (`readPostingDetail`, `boards/details.ts`:
+  Workday's job JSON, SmartRecruiters' public posting API) only for a posting it will save, at
+  most `MAX_DETAIL_READS` (20) a board a pass (the rest wait, unsaved, for the next poll); after
+  one details read fails, the board's other new postings that pass are saved without one. Only the
+  board read reports to the breaker. The board-poll lease is renewed before each details read (a
+  lost one stops the board), and a found board is still read one page a poll.
   Since NS-282 (slice 1, #460) also the monthly Hacker News "Ask HN: Who is hiring?" thread, a
   watch of kind `hn_hiring` (`company_watch.ats` takes `WATCH_KINDS`: the ATSs plus `hn_hiring`,
   migration 0112; a feed's jobs have no ATS). `boards/hn.ts` makes two requests to HN's public
@@ -2629,7 +2696,35 @@ Exists now:
     it, and until To approve words the signature (4b) `missingPackages`
     keeps it unapprovable. `submitGeneric` refuses one, or any package whose apply URL
     `oracleTenantOf` reads, right after the Gate (`OracleNotBuilt`, a letter the worker names)
-    until slice 3d drives it.
+    while its steps aren't bound.
+    Since slice 3d-1 the Apply Gateway drives one when the optional `oracleSteps` port is bound
+    (the worker's binding is 3d-2): after the Gate, the resume, the posting, the `auto_apply`,
+    `adapter:generic` and `adapter:oracle` switches (`genericExtraSwitches` names `oracle` for an
+    `isOracleHost` host) and the host's breaker, one claim and the press record (the email step's
+    Next acts on the employer's site), `driveOracle` (`apply/oracle-drive.ts`) opens the
+    driver's `oracleSite` (the apply URL loaded through `open`'s checks, only for the package's own
+    tenant; `deferredGenericDriver` passes it on), runs `runOracleSignIn` over the port's `signIn`
+    reads (which register the tenant under the package's email first) and `fillOracleSections`
+    with its `keyForQuestion`, then presses Submit once (`createOracleSite`'s `submit`: the last
+    section read again, every planned value and the empty honeypot checked first). Every ending is
+    Paul's handoff at the `form` stage: a sign-in stop is `account` (or its challenge), a required
+    field nothing fills `unmapped_required` with the locators, what the site kept or a page it
+    doesn't know `form_changed`, a thrown step `driver_error`, and a pressed Submit
+    `no_confirmation` (no confirmation is recognized yet). No step starts once the run's budget
+    (`GENERIC_RUN_BUDGET_MS` from the claim) is spent; a challenge shown after Submit still counts
+    as pressed; the site's breaker hears a served page as working and its own timeout as a
+    failure; and each stop keeps what the browser saw (NS-358). "Preferred Full Name" takes
+    nothing (slice 4a's review: the package never holds Paul's full name), so a form requiring it
+    stops before Submit, and an Oracle site's apply URL with no `oracle` part is refused too.
+    Since slice 3d-2 the worker binds the port (`oracleStepsPorts`, `wiring.ts`), only while the
+    stored Google reads are set up, through `dbOracleSteps` (`packages/gateways`,
+    `accounts/oracle-ports.ts`): the tenant registered under the package's email
+    (`registerTenant`, a site's first address kept), read back with `readAccountTenant`, the
+    application's own company domains as the code's senders (`readLinkCandidates`), Paul's consent
+    policy and `recordConsent`, and the verification port the account steps share
+    (`verificationPortFor`), whose wait the gateway caps to the run's time left (`capped`). Its
+    `keyForQuestion` answers nothing until the pipeline's question rule is bound (slice 4b), so a
+    required employer question stops before Submit.
 
   Since NS-322 slice 2d Workday's account pages are recorded and recognized (no caller yet):
   `accounts/workday.ts` (`packages/gateways`) holds `WORKDAY_MARKERS` (Workday's own
@@ -2892,7 +2987,8 @@ Exists now:
   - The token is held in memory per window and dropped when the window ends, asks for a resend or
     a wait fails, or its end passes with no wait; at most `MAX_HELD_TOKENS` (8) are held;
     a `verification.wait` span carries the window id, outcome and reason only.
-  Since NS-322 slice 3d-2b the account steps bind it (`accountStepsPorts`).
+  Since NS-322 slice 3d-2b the account steps bind it (`accountStepsPorts`), and since NS-391 slice
+  3d-2 an Oracle package's code sign-in (`oracleStepsPorts`), with the same port and `pick`.
   Since NS-194 (#164, VER-003) an email with several codes or links is put to the
   `verification-extract` route before it goes to Paul: the port's optional `pick` gives each
   candidate its own `modelPick` (`verificationPickPort`, `wiring.ts`), through one Claude gateway
@@ -3233,7 +3329,10 @@ Exists now:
   one source's page passes `genericHost`; since NS-401 also a job whose every ATS source is Ashby),
   else null (Lever, SmartRecruiters, Workable, Workday). `preparePackage` and `genericApplyUrl` decide through the same rule, and the pass
   counts the rest as `cantPrepare`. The worker also passes `termsFor` as `mayOpen`, so a job whose
-  only page is on a prohibited site is never queued either. Paul can still prepare any job himself. `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
+  only page is on a prohibited site is never queued either. Since NS-374 (#794 item 31, slice 1)
+  it also leaves out a job whose posting date, else first-seen date, is over `MAX_QUEUE_AGE_DAYS`
+  (30) old by the Gate's clock (`readQueuePass`'s `maxAgeDays`, counted as `tooOld`, checked
+  before the preparable and company rules), since such a posting is likely filled. Paul can still prepare any job himself. `GET /jobs` marks it `appliedAtCompany` (in the list and under "Added by you"),
   and Jobs says "You already applied to this company…" beside "Prepare an application", which
   still queues it (Paul's override). Since NS-293 Paul can queue a job himself: `queueJobForUser`
   (`packages/db`, `queue-write.ts`) creates the same `queued` application (`startedBy: northstar`,
@@ -3479,6 +3578,21 @@ Exists now:
   application is sent once and recorded as submitted. When the script doesn't send, nothing goes
   out and the run ends as a `no_confirmation` handoff. The confirmation page stays hand-written
   until Paul records a real one.
+  Since NS-374's item 39 slice (#794) also `src/generic-submit-e2e.test.ts`: the general form
+  filler end to end in the real Chromium. A watched feed lists one posting on a company's own
+  career site (the harness's `FEED_URL`), so the job has no job-site source. The board poll saves
+  and scores it, the starter queues it, the pipeline hands it to `prepareGenericPackage`, and the
+  page is read and filed. Paul approves it, and `submitGeneric` drives the real generic driver
+  with its WebRTC check and guard, and its checking proxy started (it sees no tunnel: the route answers first, and it may resolve and dial nothing). The site is a stub on 127.0.0.1 behind a route on
+  the general filler's own context (`src/test/career-pages.ts`); only its DNS answer is a
+  stand-in. It is sent once and ends as the `no_confirmation` handoff. A form that asks a new
+  question after approval is `form_changed`, with nothing sent.
+  Since its part 2 also `src/feeds-scoring-e2e.test.ts`: the worker's board poll pass on PGlite
+  over an HN "Who is hiring?" watch and an RSS feed (a fake web shaped like HN's Algolia API and a
+  feed). A comment on HN's first-line convention and a "Role at Company" item become ready jobs,
+  each scored in the queue band with one fresh-job alert. A comment off the convention and an
+  item naming no company stay unscored drafts. A reply and a prohibited site's link are never
+  saved, and a second pass reads and scores nothing.
   Since NS-294 also the board poll: `boardPollWorkflow` (`src/workflows/board-poll.ts`, on
   `pipeline`, a pass a minute like `jobs run`, continuing as new after 100 passes) runs
   `pollBoards` (`src/activities/board-poll.ts`, ports bound by `boardPollPorts` in `wiring.ts`):
@@ -3605,7 +3719,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/profile profile facts set data/<file>` | store Paul's official employment record, one `Employer \| Title \| start \| end` line per position (dates `YYYY-MM` or `YYYY-MM-DD`, end `present` when ongoing); a file with any bad line stores nothing. Paul only: real data, needs `DATABASE_URL`; agents never run it |
 | repo root | `pnpm --filter @northstar/profile profile facts check` | compare the imported resume's roles with the official record and list every mismatch (exits 1 on any). Paul only: it prints his real employment facts; agents never run it |
 | repo root | `pnpm --filter @northstar/profile profile thesis draft` | up to three positioning theses that pass the deterministic check, with the atoms each cites; says so while drafting is off. Paul only: it reads his real profile; agents never run it |
-| repo root | `pnpm --filter @northstar/profile profile thesis set "<text>" --atoms <id,id>` / `profile thesis show` | check a thesis against the cited atoms, roles and skills and save it as a new version (a failure saves nothing) / print the current one. Paul only: needs `DATABASE_URL`; agents never run them |
+| repo root | `pnpm --filter @northstar/profile profile thesis set "<text>" --atoms <id,id>` / `profile thesis show` / `profile thesis linkedin` | check a thesis against the cited atoms, roles and skills and save it as a new version (a failure saves nothing) / print the current one / print it as your LinkedIn headline, word for word, only while your current resume still backs it (paste it into LinkedIn yourself; nothing is sent). Paul only: needs `DATABASE_URL`; agents never run them |
 | repo root | `pnpm --filter @northstar/profile profile work set data/<file>` / `profile work show` / `profile work linkedin` | store Paul's independent work since his last role as a new version (`Title \| YYYY-MM \| YYYY-MM or present [\| https link]`, then 1–6 `- ` lines per entry; a file with any bad line stores nothing; unchanged stores nothing) / print the "Projects / Independent work" section and the 20-second answer with its sources / print each entry as LinkedIn "Projects" fields to paste by hand (nothing is sent to LinkedIn). Paul only: his real data, needs `DATABASE_URL`; agents never run them |
 | repo root | `pnpm --filter @northstar/profile profile growth tracks set data/<file>` / `growth tracks` / `growth touch <key>` / `growth settings [set <field> <value>]` / `growth plan` | store Paul's growth tracks from a file, one per line (`key \| name \| type \| status \| priority [\| target YYYY-MM-DD] [\| untouched <days>] [\| next <minutes> <title>]`, then optional indented `goal: …`, `done when: …` and `- <milestone> [\| done YYYY-MM-DD]` lines; any bad line stores nothing) / list them with their last touch, goal, definition of done and milestones / note he worked on one / show or change the planner's settings / plan this week once (Monday, UTC) and print focus, maintenance, at risk and needs-a-next-action. Paul only: his data, needs `DATABASE_URL`; agents never run them |
 | repo root | `pnpm --filter @northstar/profile profile voice [--save] data/<file> …` / `profile voice review [--keep "<phrase,phrase>"] [--drop "<phrase,phrase>"]` | measure 5–10 of Paul's writing samples into a voice profile and print its guide and phrases (stored as a new version only with `--save`) / list the newest version's phrases, or decide every one of them (drafting uses only a reviewed version, with the phrases he kept). Paul only: his real writing, needs `DATABASE_URL`; agents never run them |

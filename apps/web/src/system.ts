@@ -84,13 +84,15 @@ export async function readApi<T>(
 // it stops every web push (ADR-0032). `agent:mail-status` since NS-335: it stops emails moving an
 // application's status, and Paul may want to pause it before it ever acts.
 // `agent:verification-extract` since NS-194: it stops a job site's sign-up email, with its codes,
-// going to Claude when the email holds several, and it is on by default.
+// going to Claude when the email holds several, and it is on by default. `agent:resume-tailor`
+// since NS-187: the model rewords tailored resumes by default, and Paul may pause it first.
 // `agent:cover-letter` since NS-390: it stops Claude drafting cover letters, on by default.
 const FIXED = [
   "auto_apply",
   "push",
   "agent:mail-status",
   "agent:verification-extract",
+  "agent:resume-tailor",
   "agent:cover-letter",
 ];
 

@@ -12,6 +12,7 @@ import {
   setApprovalPolicies,
   setConsentPolicy,
   setContact,
+  setCoverLetter,
   setProfileSetting,
   transitionApplication,
   writeProfileImport,
@@ -350,6 +351,36 @@ describe("prepareGenericPackage", () => {
         recorded: true,
       },
       0,
+    ]);
+  });
+
+  it("sends Paul's own letter to a required cover letter upload, and stops without one (NS-390)", async () => {
+    await storeProfile();
+    const page: GenericFormPage = {
+      ...PAGE,
+      fields: [
+        ...PAGE.fields,
+        {
+          locator: "cl",
+          kind: "file",
+          required: true,
+          label: "Cover letter",
+          options: [],
+          maxLength: null,
+        },
+      ],
+    };
+    const before = await prepare(reader({ kind: "form", page }).read);
+    const letter = await setCoverLetter(db, {
+      candidateId,
+      bytes: new TextEncoder().encode("%PDF-1.7 synthetic letter"),
+    });
+    const after = await prepare(reader({ kind: "form", page }).read);
+    const stored = await db.select().from(genericPackageSchema.genericApplicationPackage);
+    expect([before, after.kind, stored[0]?.package.coverLetter]).toEqual([
+      { kind: "needs_human", reasons: { cover_letter: 1 }, recorded: true },
+      "filed",
+      { fileName: "Test-Person-cover-letter.pdf", sha256: letter.sha256 },
     ]);
   });
 

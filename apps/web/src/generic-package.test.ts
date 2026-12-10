@@ -93,6 +93,10 @@ describe("fillWords", () => {
     ]);
     expect(fillWords({ from: "resume" })).toBe("your resume");
   });
+
+  it("names the cover letter, never its file (NS-390)", () => {
+    expect(fillWords({ from: "cover_letter" })).toBe("your cover letter");
+  });
 });
 
 describe("GenericPackageBody", () => {

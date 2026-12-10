@@ -8,6 +8,7 @@ import {
 import {
   accountTenantOf,
   type CandidateId,
+  coverLetterFileName,
   fieldListSha256,
   type GenericFormPage,
   genericPackageSha256,
@@ -147,6 +148,12 @@ export async function prepareGenericPackage(
       page: read.page,
       contact: formContact,
       resume: { fileName: resumeFileName(formContact), sha256: pdf },
+      // Paul's current letter, else the one drafted for this application (NS-390), as the Gate
+      // reads it; a required cover letter upload takes it.
+      coverLetter:
+        inputs.coverLetterSha256 === null
+          ? null
+          : { fileName: coverLetterFileName(formContact), sha256: inputs.coverLetterSha256 },
       settings: inputs.settings,
       bank: bankByCanonical(inputs),
       company: inputs.companyName,

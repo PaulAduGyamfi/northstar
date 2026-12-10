@@ -89,6 +89,10 @@ for Paul (never auto-approved). A question it gave up on is a `pipeline.answer_d
 over until Paul retries it. Banking and drafting each record a span (`pipeline.answers_bank`,
 `pipeline.answers_draft`; counts and codes only). Labels and drafts stay in the activity: never in
 a workflow input, result or error.
+Since NS-374 item 10 the package step also binds the question-confirm step (`confirmPorts`,
+`wiring.ts`), only with a Claude key: behind `agent:question-confirm`, the breaker and the spend
+cap, at most `MAX_CONFIRM_CALLS_PER_DAY` a UTC day, one `pipeline.confirm` span a call (outcome
+only, never the label). A pick still counts `new` for the Gate; never let it count as reuse.
 Since NS-390 slice 3 the same draft step first drafts a cover letter, only with a Claude key and
 while Paul's `cover_letters` setting is on (`coverLettersOn`, read each time; else
 `WORKER_COVER_LETTERS`, else on like the other AI steps; a failed read drafts nothing): at
@@ -133,6 +137,9 @@ Since NS-194 its optional `pick` puts an email with several codes or links to th
 `agent:verification-extract`, the breaker and the spend cap, bound only with a Claude key). The
 model answers an index only; the catcher keeps the secret and checks a picked link, and any
 failure is the same handoff. Never pass the model's answer anywhere but the catcher.
+Since NS-391 slice 3d-2 an Oracle package's code sign-in uses the same port (`oracleStepsPorts`,
+through `dbOracleSteps`), bound under the same condition; the gateway caps its wait to the run's
+time. Never bind its `keyForQuestion` to anything but the pipeline's own factual rule.
 Since NS-294 the board poll (`src/workflows/board-poll.ts`, `src/activities/board-poll.ts`) runs
 only while the board poll is on (since NS-351 Paul's stored `board_poll`, read each pass by
 `boardPollOn`, else `WORKER_BOARD_POLL`; default on since NS-398; its pass does nothing while off; a failed
@@ -215,6 +222,13 @@ Since NS-374 (#794 item 8) `src/greenhouse-current-board.test.ts` drives the sam
 Greenhouse's current board shape (`board: "current"`: fields with ids only, a react-select
 dropdown, a get form its own script sends). Keep that stub on the 2026-12-02 recording's
 structure. Change it only with a new recording, never to make the driver pass.
+Since NS-374 (#794 item 39) `src/generic-submit-e2e.test.ts` drives the general form filler the
+same way: a feed's career-site posting through the read, the filing, the approval and
+`submitGeneric` in a real Chromium, with the real WebRTC check and guard and its checking proxy started (it carries no traffic: the route answers first; the proxy's own rules are `generic-browser-e2e.test.ts`'s and its own tests'). Its
+launcher (`routedGenericLaunch`, `src/test/career-pages.ts`) changes only the career site's DNS
+answer; never loosen any other check there to make it pass.
+Its part 2, `src/feeds-scoring-e2e.test.ts`, runs the board poll pass over an HN watch and an RSS
+feed to scored jobs and unscored drafts; it reads the readers' answers, never their parsing rules.
 Other domains' workflows arrive with their tickets.
 
 Rules:
