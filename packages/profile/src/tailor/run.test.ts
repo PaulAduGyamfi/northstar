@@ -301,6 +301,17 @@ describe("tailorForJob", () => {
     }
   });
 
+  it("keeps the resume without the thesis when the thesis has a character the font can't show (NS-424)", async () => {
+    const { deps, saved } = fake();
+    deps.readThesis = async () => ({
+      text: "Engineer who made payment retries idempotent in Go \u2192 fast.",
+      atomIds: ["atom-1"],
+    });
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    expect([run.resume.summary, saved.length]).toEqual([[], 1]);
+  });
+
   it("records a refused page with its import and failure count only (NS-403)", async () => {
     const master = sampleMaster();
     const atoms = master.atoms.map((a, i) =>

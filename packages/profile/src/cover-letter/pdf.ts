@@ -30,6 +30,7 @@ export async function renderCoverLetterPdf(
   let page = doc.addPage([PAGE.width, PAGE.height]);
   let y = PAGE.height - MARGIN;
   const step = BODY_SIZE * LEADING;
+  // Counted for a later slice of NS-424; nothing refuses a letter on it yet.
   let lost = 0;
 
   const draw = (text: string, f: PDFFont) => {

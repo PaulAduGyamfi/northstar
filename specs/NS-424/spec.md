@@ -1,6 +1,6 @@
 # NS-424: no tailored resume goes out broken
 
-Status: draft
+Status: slice 1 in review
 Requirements: TLR-001, TLR-004, TLR-005, DX-011
 Rules that apply: ADR-0004 (provenance), ADR-0020 (PDF and DOCX), ADR-0050 (the built-in rule),
 `.claude/rules/db.md`, `.claude/rules/tests.md`

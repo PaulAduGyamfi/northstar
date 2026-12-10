@@ -408,6 +408,9 @@ async function fitWithThesis(
   const fitted = await tailorToPages(master, job, { summary: [{ text, atomIds }], ...choices });
   if (
     fitted.pdf.pages > RESUME_MAX_PAGES ||
+    // A summary with a character the font can't show (NS-424) would refuse every page: the page
+    // goes without it instead.
+    fitted.pdf.lost > 0 ||
     !validateTailoredResume(fitted.resume, master, job).ok
   ) {
     return tailorToPages(master, job, choices);

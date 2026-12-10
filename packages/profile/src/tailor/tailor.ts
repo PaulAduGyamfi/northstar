@@ -85,6 +85,7 @@ export function tailorResume(
   // Over budget: drop by tier, lowest first. Lines past each role's top two; then each role's
   // second line; then its first; within each, a past role's before the current one's. A line Paul
   // keeps goes last, so it is dropped only when his kept lines alone pass the budget.
+  // Project lines (no role) have no rank, so they go in the first tier.
   const tier = (a: MasterAtom): number => {
     if (keep.has(a.id)) return 5;
     const r = rank.get(a.id);
