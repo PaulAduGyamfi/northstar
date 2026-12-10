@@ -80,6 +80,8 @@ beforeEach(async () => {
       if (decisionId === D1) return { ok: true, value: { requestId: R1 } };
       return { ok: false, error: { kind: "UndoWindowClosed" } };
     },
+    // NS-416: nothing a rule approved unless a test sets it.
+    autoApproved: async () => [],
     // NS-237: no reply drafts unless a test sets them; these record nothing.
     readReply: async () => null,
     missingReplies: async () => [],
@@ -162,6 +164,7 @@ beforeEach(async () => {
           routine: (ids) => ports.routine(ids),
           decide: (i) => ports.decide(i),
           undo: (d) => ports.undo(d),
+          autoApproved: () => ports.autoApproved(),
           readReply: (id) => ports.readReply(id),
           missingReplies: (ids) => ports.missingReplies(ids),
           otherDomainReplies: (ids) => ports.otherDomainReplies(ids),
@@ -1360,5 +1363,51 @@ describe("ticking later-page values on a general filler package (NS-162 slice 3)
     const list = await get(`/approvals/generic-package/tickable?requestId=${R1}`, {});
     const tick = await post("/approvals/tick-later", { requestId: R1, ticks: [TICK] }, false);
     expect([list.status, tick.status]).toEqual([401, 401]);
+  });
+});
+
+describe("GET /approvals/auto-approved (NS-416)", () => {
+  it("lists what a rule approved with its job, window and which rule", async () => {
+    ports.autoApproved = async () => [
+      { requestId: R1, decisionId: D1, ruleName: "Your profile only", effectiveAt: LATER },
+    ];
+    ports.names = async () => new Map([[R1, { jobTitle: "Backend Engineer", company: "Globex" }]]);
+    const res = await get("/approvals/auto-approved");
+    expect([res.status, JSON.parse(res.body)]).toEqual([
+      200,
+      {
+        items: [
+          {
+            requestId: R1,
+            decisionId: D1,
+            byProfileRule: true,
+            effectiveAt: LATER.toISOString(),
+            jobTitle: "Backend Engineer",
+            company: "Globex",
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("never names Paul's own rule, only whether it was the built-in one", async () => {
+    ports.autoApproved = async () => [
+      { requestId: R1, decisionId: D1, ruleName: "my secret rule", effectiveAt: LATER },
+    ];
+    const res = await get("/approvals/auto-approved");
+    expect(res.body.includes("my secret rule")).toBe(false);
+  });
+
+  it("answers 503 when it can't be read, never an empty list", async () => {
+    ports.autoApproved = async () => {
+      throw new Error("down");
+    };
+    const res = await get("/approvals/auto-approved");
+    expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
+  });
+
+  it("answers 401 without a session", async () => {
+    const res = await get("/approvals/auto-approved", {});
+    expect(res.status).toBe(401);
   });
 });

@@ -2266,10 +2266,13 @@ Exists now:
   - a setting by `answerFactual` and NS-277's `knownWording`, all moved to `packages/domain`;
   - a banked answer by `labelReuse`.
 
-  For a Greenhouse package (slice 1), every field must be a verified claim of an answer Paul banked
-  himself, or his own answer for this application. It drops the APPLY-003 floor and "factual
+  For a Greenhouse package, every field must be one of these: a verified claim of an answer Paul
+  banked himself, his own answer for this application, or (NS-416) the value the Gate itself reads
+  from his settings for the stored label. That reading is `answerFactual` with `knownWording`, never
+  a disguised label, and exactly the choice assembly gives. It drops the APPLY-003 floor and "factual
   settings count as new" for this rule only. It is on unless Paul pauses `agent:profile-send`
-  (Status offers it from the start).
+  (Status offers it from the start; since NS-416 so does "Send applications for me",
+  `ProfileSwitch`, which flips the same switch).
   - The decision names no policy set (`approval_decision_policy_fields` allows that for this rule
     name only).
   - The deferred `approval_policy_profile_check` (migration 0155) re-checks the stored facts and
@@ -2282,6 +2285,14 @@ Exists now:
     or Oracle part (`VerifiedApproval.ruleName`). A saved rule can't take this rule's name
     (`parsePolicySet`).
   - Its feed line is "Approved automatically: every answer came from your profile".
+  - Since NS-416 Activity's "Going out by themselves" (`app/auto-approved.tsx`) lists what any rule
+    approved still inside its undo window: `readUndoableAutoApprovals` (`packages/db`,
+    `auto-approved-read.ts`, read-only), served by the API's `GET /approvals/auto-approved` (session
+    only; the job's names through `postingText`, `byProfileRule` instead of a rule's name).
+    Undo is the Queue's own `POST /approvals/undo`.
+  - An Oracle package still waits. To approve's tick list has "Add them and approve"
+    (`TICK_AND_APPROVE_BUTTON`): one press ticks the values and then approves the edited request as
+    Paul, through the Queue's own decide.
 - Resilience (NS-126, ADR-0007): the circuit breaker state machine in `packages/domain`
   (`breaker.ts`: 5 failures open it, 60 s pause doubling to 15 min, one probe), stored per
   dependency in `packages/db` (`dependency_breaker`, `breaker-write.ts`: `acquireCall`,

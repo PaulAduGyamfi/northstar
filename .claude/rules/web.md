@@ -157,6 +157,15 @@ are CSS variables in `apps/web/app/globals.css`.
   loosen those. "Check what it would have sent" saves nothing. Since NS-352 slice 2 it also has one
   switch per other kind (`KindSwitch`, `/settings/send-for-me/kinds`): a rule only says yes for
   Paul, so the words never claim a calendar or Gmail write happens by itself.
+  Since NS-416 it also has the built-in rule's own card (`ProfileSwitch`, words in `PROFILE_WORDS`):
+  it only flips `agent:profile-send` through `POST /system/kill-switches`, reads its state from
+  Status's parts (`profileSendOn`: no row is on, an unreadable list is unknown and offers no
+  button), and never says a draft goes out by itself.
+- Activity's "Going out by themselves" (NS-416, `app/auto-approved.tsx`, words in
+  `src/auto-approved.ts`) lists what a rule approved still inside its undo window, from
+  `GET /approvals/auto-approved`, polled while the tab is visible. Its countdown reads the API's
+  `effectiveAt`, as the Queue's does. Its Undo is the Queue's own `POST /approvals/undo`, worded
+  by `undoErrorWords`. It never names Paul's own rule, only whether it was the built-in one.
 - Settings → "Gmail and Calendar" (NS-320 slice 2, `/settings/google`, `src/google-connect.ts`)
   connects and disconnects only through the API's `/settings/google/*` session routes. Connect
   sends the browser only to an `https://accounts.google.com/` link the API gave. The result Google

@@ -196,6 +196,11 @@ export {
   type StoredSuggestion,
   saveResumeAudit,
 } from "./audit-write.js";
+export {
+  readUndoableAutoApprovals,
+  UNDOABLE_LIMIT,
+  type UndoableAutoApproval,
+} from "./auto-approved-read.js";
 // One board poll pass at a time per candidate (NS-356).
 export * as boardPollLeaseSchema from "./board-poll-lease-schema.js";
 export {

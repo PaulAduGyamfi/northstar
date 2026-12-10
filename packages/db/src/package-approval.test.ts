@@ -508,6 +508,8 @@ describe("requestPackageApproval", () => {
       claim("question_1", answerId),
     ]);
     expect(facts?.answers).toEqual([{ source: "new", freeTextWords: 7 }]);
+    // Nobody read a rule-banked answer, so it is never Paul's own details (ADR-0050, NS-416).
+    expect(facts?.profileOnly).toBe(false);
     // Paul approves it only on its own card, with its answers shown (ADR-0043 as amended).
     const [stored] = await db
       .select({ requestId: applicationPackage.requestId })
@@ -649,6 +651,8 @@ describe("requestPackageApproval", () => {
       auto: false,
       why: [{ rule: "reuse", failed: ["answers_reused"] }],
     });
+    // The built-in rule is on here, in the queue band, and still sends nothing (NS-416).
+    expect(filed.ok ? filed.value.decision : filed.error.kind).toBeNull();
   });
 
   it("refuses a package for another job's posting, other contact details or another resume file", async () => {

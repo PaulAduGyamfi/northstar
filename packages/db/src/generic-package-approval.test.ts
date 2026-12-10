@@ -913,6 +913,17 @@ describe("an Oracle site's package (NS-391 slice 4)", () => {
     expect(await refusal(oraclePkg())).toBe("filed");
   });
 
+  it("keeps an Oracle package waiting for Paul with the built-in rule on, in the queue band (NS-416)", async () => {
+    await oracleSource();
+    await scoreJob(40);
+    const derived = await deriveGenericPackage(db, candidateId, oraclePkg(), {});
+    const filed = await request(oraclePkg());
+    expect([
+      derived.ok ? derived.value.facts.profileOnly : derived.error,
+      filed.ok ? filed.value.decision : filed.error,
+    ]).toEqual([false, null]);
+  });
+
   it("gives the card its e-signature without a click (slice 4c)", async () => {
     await oracleSource();
     const filed = await request(oraclePkg());
@@ -1180,6 +1191,20 @@ describe("the account part (ADR-0039 item 1, NS-322 slice 2b)", () => {
         oracle: null,
       },
     ]);
+  });
+
+  it("keeps a package with an account step waiting with the built-in rule on, in the queue band (NS-416)", async () => {
+    await register();
+    await scoreJob(40);
+    const filed = await request(withAccount(account("create")));
+    expect(filed.ok ? filed.value.decision : filed.error).toBeNull();
+  });
+
+  it("keeps a package that signs in waiting too, with the built-in rule on (NS-416)", async () => {
+    await makeActive();
+    await scoreJob(40);
+    const filed = await request(withAccount(account("sign_in")));
+    expect(filed.ok ? filed.value.decision : filed.error).toBeNull();
   });
 
   it("files a package that signs in to an active tenant, with no new account", async () => {

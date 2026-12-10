@@ -41,7 +41,10 @@ them to application packages.
    For a general filler page, each first-page value must also be the one the Gate's own reading of
    that field's label gives. A contact detail is read with `contactFieldOf`, a setting with
    `answerFactual` plus NS-277's known wording, and a banked answer with `labelReuse`. A setting
-   asked about someone else ("Is your spouse authorized…") never counts. The Gate records this as
+   asked about someone else ("Is your spouse authorized…") never counts. Since NS-416 a Greenhouse
+   package's factual value is held to the same reading: `answerFactual` over the stored form's own
+   label, NS-277's known wording, and exactly the value assembly gives (the choice equal to the
+   answer, else the one `yesNoOption` picks). The producer names nothing for it. The Gate records this as
    the fact `profileOnly`. It is absent in facts stored before this
    decision, and absent counts as false.
 2. **It covers every kind of site the pipeline prepares.** That means Greenhouse and the general
@@ -63,7 +66,7 @@ them to application packages.
      once offered "apply on the job site yourself" (`offered_by_hand`).
 4. **On by default, with one off switch.** The rule is on unless Paul pauses the switch
    `agent:profile-send` ("Sending applications made only from your details"). He can pause it on
-   Status; Settings → "Send applications for me" gets the same switch in a later slice. The Gate checks the switch in the filing
+   Status, or (since NS-416) on Settings → "Send applications for me", which flips the same switch. The Gate checks the switch in the filing
    transaction, so a pause holds for every package filed after it.
 5. **The database checks the decision too.** A policy decision whose rule name is the built-in
    rule's needs all of these:
@@ -93,6 +96,17 @@ them to application packages.
    shows too, says "Approved automatically: every answer came from your profile". The orchestrator
    asked for "Sent", but the line is written when the Gate approves, before anything is sent. The
    "Application sent" push says when it goes.
+
+9. **Paul can stop each one from Activity (NS-416).** Activity lists every application a rule
+   approved that is still inside its two-minute undo window (`readUndoableAutoApprovals`, the API's
+   `GET /approvals/auto-approved`), each with its job, why it is going and a countdown. Undo is
+   the Queue's own `POST /approvals/undo`, so the Gate checks it again. An undone package waits for
+   him in To approve.
+10. **An Oracle package still waits, and ticking is one click (NS-416).** Its sections' settings
+    need Paul's tick (item 3), and a package with none ticked would only stop at the employer's
+    questions after Northstar emailed him a code. So the rule never sends one. Instead To approve
+    offers "Add them and approve": his tick files the edited package and approves it as his own
+    decision, in one press, with the same undo window and the Queue's server-side checks.
 
 ## Alternatives considered
 - **A new kind of rule saved in the policy set.** A saved set without it would turn it off, and
