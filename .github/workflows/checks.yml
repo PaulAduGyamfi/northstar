@@ -106,26 +106,40 @@ jobs:
       - name: Install Chromium for the form driver
         run: pnpm --filter @northstar/gateways exec playwright-core install --with-deps chromium
 
-      # Turborepo's local cache, kept between runs. Paul chose this on 2026-12-10 ("Speed it
-      # up"): PR runs took 10-12 minutes re-checking every package. A task's cache key covers its
-      # package's files and the builds it depends on, so a PR re-runs only what it changed and
-      # what depends on that. Each run saves under its own commit and restores the newest earlier
-      # entry; GitHub scopes a PR's entries to that PR, so a PR can't seed main's cache.
-      - name: Cache Turborepo results
-        uses: actions/cache@v4
+      # Turborepo's local cache. Paul chose this on 2026-12-10 ("Speed it up"): PR runs took
+      # 10-12 minutes re-checking every package. A task's cache key covers its package's files,
+      # the root configs in turbo.json's globalDependencies and the builds it depends on, so a PR
+      # re-runs only what it changed and what depends on that. Only pushes to main save the cache
+      # (the save step below), and every run restores the newest of those. A PR never saves, so
+      # it can't plant a result that a later commit of its own, another PR or main restores.
+      - name: Restore Turborepo results saved by main
+        uses: actions/cache/restore@v4
         with:
           path: .turbo/cache
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
 
-      # Pull requests reuse cached results. Pushes to main and the merge queue still pass --force
-      # and re-run every check, so a test that reads files outside its own package (a repository
-      # scan, say) is always checked before or right after code lands. A --force run still writes
-      # the cache, so the next PRs start warm.
+      # Pull requests reuse cached results. Pushes to main and the merge queue pass --force and
+      # re-run every check.
       - name: Lint, typecheck, test, build
         env:
           FORCE: ${{ github.event_name != 'pull_request' && '--force' || '' }}
         run: pnpm turbo run lint typecheck test build --cache-dir=.turbo/cache $FORCE
+
+      # Boundary and parity tests read files outside their own package (whether apps/api imports
+      # the vault, whether the extension's adapters match the gateway's), so a cached result
+      # could skip them when only another package changed. They run here on every PR, uncached.
+      # Name such a test *boundary*.test.ts or *parity*.test.ts and it is picked up here.
+      - name: Boundary and parity tests, never cached
+        if: github.event_name == 'pull_request'
+        run: pnpm -r exec vitest run boundary parity --passWithNoTests
+
+      - name: Save Turborepo results (main only)
+        if: github.event_name == 'push'
+        uses: actions/cache/save@v4
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
 
       # Replays every registered eval from its recorded fixtures and fails below baseline.json
       # (NFR-AIQ-001, ADR-0013). Offline, no API key, no cost. dist/ is already built above.

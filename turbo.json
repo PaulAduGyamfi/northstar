@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/turbo/schema.json",
   "globalPassThroughEnv": ["TMPDIR"],
+  "globalDependencies": ["tsconfig.base.json", "biome.json", ".nvmrc"],
   "tasks": {
     "lint": {},
     "typecheck": {
