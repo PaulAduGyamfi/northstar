@@ -2851,7 +2851,12 @@ Exists now:
     back by its digits (`shownHolds`: digits equal in order, only `[0-9 +().-]` shown).
     "Preferred Full Name" takes the part's signature by its whole label only, empty when there is
     none. A section is read again after a fill and re-planned while its fields change (the country
-    shows the state box), at most `MAX_SECTION_PASSES` (3). Items Paul saved on the site from an
+    shows the state box), at most `MAX_SECTION_PASSES` (3). Since the first-run pass (2026-12-10)
+    a list that shows no exact row for the shorter text gets the whole value typed once more, a
+    list that shows no row at all is opened once with its own toggle button (`oracleRowsShown`),
+    and the toggle and the Yes/No labels are pressed in the page (`tapInPage`), so the cookie
+    banner can't take the press; the runbook's Oracle section lists what a first real run may
+    still hit (the code email's sender, the resume, Education, kept answers). Items Paul saved on the site from an
     earlier application pass untouched (his "yes" of 2026-12-10), while an optional answer the site
     kept that he never approved still stops the run.
     `apps/worker/src/oracle-e2e.test.ts` drives an approved package that way in a real
