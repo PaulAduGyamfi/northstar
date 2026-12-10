@@ -8,6 +8,7 @@ import { type DraftedThesis, thesisProblems } from "./thesis-draft.js";
 
 // LinkedIn's limit on a headline, in characters. A saved thesis is at most 200 today
 // (THESIS_MAX_LENGTH), so this guards a later raise of that limit, not a case Paul can hit now.
+// Until then a sentence of 201 to 220 characters reads `unbacked`: checkThesis refuses it first.
 export const LINKEDIN_HEADLINE_MAX = 220;
 
 export type HeadlineResult =
