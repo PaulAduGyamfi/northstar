@@ -1,0 +1,27 @@
+{
+  "requestSha256": "ffcb6be40696db03699041c3efc5a9d51b361629b14acada1ba90f3ac7b95285",
+  "handWritten": "Hand-written by an agent, not recorded from the model (ADR-0016 item 8). Replace with: eval form-map --record.",
+  "response": {
+    "id": "msg_handwritten_6",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-opus-5-5",
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"picks\":[{\"field\":0,\"key\":0},{\"field\":1,\"key\":1}]}",
+        "citations": null
+      }
+    ],
+    "container": null,
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "stop_details": null,
+    "usage": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    }
+  }
+}

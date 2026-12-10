@@ -76,6 +76,11 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   `coverLetterParagraphs` builds in plain code. Never give the route the company, the role or
   Paul's name: they belong to the frame alone. It is off by default (`enabled: true` turns it on)
   and has no caller; its fixtures are hand-written until Paul records real ones.
+- The `form-map` route (NS-162 item 3, ADR-0034 item 3) lives in `packages/pipeline/src/form-map.ts`.
+  Call it only through `modelPicks`. It answers menu indexes only (`formMenu`: descriptions,
+  never a value), and its picks go through `mapPicks` (code's pick first) and then `checkFieldMap`,
+  never straight into a package. It is off by default (`enabled: true` turns it on) and has no
+  caller; its fixtures are hand-written until Paul records real ones.
 - A new route with no real recordings gets hand-written fixtures (ADR-0016 item 8). Write the
   expected outputs to `evals/<route>/handwritten.jsonl` and run
   `node evals/dist/handwrite-bin.js <route>` (after building `evals`). Each fixture is marked

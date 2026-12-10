@@ -292,7 +292,23 @@ Exists now:
     `file_upload`, `cover_letter` (a file or a text box), `no_phone` or `unmapped_required`. An
     optional one stays blank. A test files a built package through `requestGenericPackageApproval`: every value `new`.
 
-  Since slice 8b the job pipeline uses it for a job none of whose sources has an ATS
+  Since NS-162 item 3 the `form-map` route exists (`packages/pipeline`, `form-map.ts`, prompt v1),
+  off by default with no caller (ADR-0034 item 3):
+  - Its input is the page's labelled fields (at most `MAX_MAPPED_FIELDS`, 100; kind, required,
+    label, up to 10 options), one JSON line each in one `untrustedBlock`, never a locator. It also
+    gets `formMenu`: each contact detail with a value, each stored factual setting, each banked
+    answer and the resume, by plain description only ("Your email address"), never a value.
+  - It answers per field number one menu index or null (integers only, `FormMapOutput`).
+    `picksFromOutput` drops an index or field out of range, and every pick for a field named
+    twice. A refusal, cut-off or invalid answer gives no picks, and `HeldBack` throws.
+  - `modelPicks` runs it only with `enabled: true`. `mapPicks` keeps code's pick wherever it has
+    one, and `checkFieldMap` still decides each pick. Today that check stands only where code's
+    own reading agrees, so the route adds no value code wouldn't.
+  - Its eval set is `evals/form-map/`: 7 synthetic Workday-like, iCIMS-like and custom cases,
+    graded by the expected index per field and by `checkFieldMap` against `FORM_MAP_CONTEXT`. The
+    fixtures are hand-written, one deliberately wrong, so the baseline is a provisional 6/7.
+
+  Since slice 8b the job pipeline uses 8a's map for a job none of whose sources has an ATS
   (`genericApplyUrl`, `packages/pipeline`: the first source URL `genericHost` accepts).
   - **The read.** `readGenericPage` (`packages/gateways`, `src/apply/generic-read.ts`) opens that
     page once and closes it, typing and pressing nothing. It sits behind the same `auto_apply` and

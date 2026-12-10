@@ -1,5 +1,6 @@
 import { answerDraftEval } from "./sets/answer-draft.js";
 import { coverLetterEval } from "./sets/cover-letter.js";
+import { formMapEval } from "./sets/form-map.js";
 import { interviewBriefSummaryEval } from "./sets/interview-brief-summary.js";
 import { jobExtractEval } from "./sets/job-extract.js";
 import { jobMatchEval } from "./sets/job-match.js";
@@ -18,6 +19,7 @@ import type { RegisteredEval } from "./types.js";
 export const registry: Readonly<Record<string, RegisteredEval>> = {
   "answer-draft": answerDraftEval,
   "cover-letter": coverLetterEval,
+  "form-map": formMapEval,
   "interview-brief-summary": interviewBriefSummaryEval,
   "job-extract": jobExtractEval,
   "job-match": jobMatchEval,
