@@ -39,6 +39,8 @@ export async function readUsableTailoredResume(
         isNull(profileSource.supersededAt),
       ),
     )
+    // One current import is the rule; the newest wins if that ever didn't hold.
+    .orderBy(desc(profileSource.importedAt))
     .limit(1);
   const [row] =
     current === undefined

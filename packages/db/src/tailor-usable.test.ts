@@ -168,6 +168,24 @@ describe("readUsableTailoredResume", () => {
     expect(usable.kind === "usable" ? usable.version : usable.kind).toBe(2);
   });
 
+  it("clears a refusal when the same passing page is saved again (NS-403)", async () => {
+    const source = await importResume("a");
+    await save(source, true, 1);
+    await refuse(source);
+    const again = await save(source, true, 1);
+    const usable = await readUsableTailoredResume(db, candidateId, jobId);
+    expect([again, usable.kind === "usable" ? usable.version : usable.kind]).toEqual([
+      { version: 2, saved: true },
+      2,
+    ]);
+  });
+
+  it("still stores nothing for the same page when no refusal came after it", async () => {
+    const source = await importResume("a");
+    await save(source, true, 1);
+    expect(await save(source, true, 1)).toEqual({ version: 1, saved: false });
+  });
+
   it("says refused when tailoring was refused before any version", async () => {
     const source = await importResume("a");
     await refuse(source);

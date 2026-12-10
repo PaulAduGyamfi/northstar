@@ -43,7 +43,19 @@ Since R10 the tailor never saves a page that fails `validateTailoredResume`. Two
   - A later version that passes (after Paul fixes his resume) has a higher number, so it is used
     again.
 
+- **Same page after a refusal.** Saving a passing page identical to the newest version normally
+  stores nothing. When a refusal came after that version, it is stored again as a newer version,
+  so the refusal is cleared (`saveTailoredResume`).
+- **A crashed round already filed.** At `package_ready` with its package stored and no usable resume
+  now, the round moves on to `awaiting_approval` (`resumeFiledRound`) instead of stopping there for
+  good. The pipeline never tailors past `queued`, so nothing else would clear that stop.
+
 ## Not in this slice
+- An approval given before this change still sends the PDF its package names. Paul saw that
+  resume when he approved it, and the Gate checks the package's file hash at send time.
+- A waiting package whose resume is no longer usable can't be edited or ticked. The Gate refuses
+  with `package.resume`, as it already did when a newer version was saved. Paul turns it down and
+  presses "Prepare it again".
 
 - Accepted audit line edits change the master without a new import. A stored version from before
   such an edit is still used. This is unchanged.

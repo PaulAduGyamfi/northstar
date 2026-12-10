@@ -831,9 +831,6 @@ describe("preparePackage", () => {
   });
 });
 
-// "Prepare it again" (NS-293, supersedes #474): Paul sends a turned-down application back to be
-// prepared, by hand only. A turned-down package is never filed again as it was: its Gate request
-// stays rejected, and a new round is a new package under a new id.
 describe("a refused tailoring (NS-403)", () => {
   it("stops with invalid_resume, never an older stored version, after a refused page", async () => {
     await complete();
@@ -854,8 +851,28 @@ describe("a refused tailoring (NS-403)", () => {
     });
     expect(await listPendingApprovals(db, candidateId)).toEqual([]);
   });
+
+  it("moves a crashed round that was filed on to To approve, even once its resume was refused", async () => {
+    await complete();
+    await crashBeforeAwaitingApproval();
+    const [source] = await db
+      .select({ id: profileSchema.profileSource.id })
+      .from(profileSchema.profileSource);
+    await recordTailorRefused(db, {
+      candidateId,
+      jobId,
+      profileSourceId: source?.id ?? "",
+      pageSha256: "d".repeat(64),
+      failures: 1,
+    });
+    const result = await prepare();
+    expect([result.kind, await status()]).toEqual(["resumed", "awaiting_approval"]);
+  });
 });
 
+// "Prepare it again" (NS-293, supersedes #474): Paul sends a turned-down application back to be
+// prepared, by hand only. A turned-down package is never filed again as it was: its Gate request
+// stays rejected, and a new round is a new package under a new id.
 describe("requeueTurnedDown (NS-293)", () => {
   const PAST_UNDO = () => new Date(Date.now() + 10 * 60_000);
   const reject = async () => {
