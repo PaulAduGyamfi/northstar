@@ -1,6 +1,7 @@
 import { isIP } from "node:net";
 import { describe, expect, it } from "vitest";
-import type { DriverRoute } from "./driver.js";
+import type { WorkdayLocator, WorkdayPage } from "../accounts/workday-site.js";
+import { DriverError, type DriverRoute } from "./driver.js";
 import {
   type AddressChecks,
   blockedRequest,
@@ -506,5 +507,114 @@ describe("screenshot (NS-358)", () => {
       [0x89, 0x50, 0x4e, 0x47],
       null,
     ]);
+  });
+});
+
+describe("the account view (NS-322 slice 3d-2b)", () => {
+  const WORKDAY_HOST = "acme.wd5.myworkdayjobs.com";
+  const WORKDAY_APPLY = `https://${WORKDAY_HOST}/External/job/Remote/Engineer_R1/apply`;
+
+  // A stand-in for the real page as Workday's steps see it: it records every action and finds
+  // nothing, so no recorded view is ever recognized.
+  function accountPage(at: () => string) {
+    const actions: string[] = [];
+    // Keeps one action, then answers with the given value.
+    const did =
+      <T>(action: string, value: T) =>
+      async (): Promise<T> => {
+        actions.push(action);
+        return value;
+      };
+    const locator = (selector: string): WorkdayLocator => ({
+      count: did(`count ${selector}`, 0),
+      nth: () => locator(selector),
+      fill: did(`fill ${selector}`, undefined),
+      inputValue: did(`inputValue ${selector}`, ""),
+      click: did(`click ${selector}`, undefined),
+      check: did(`check ${selector}`, undefined),
+      isChecked: did(`isChecked ${selector}`, false),
+      innerText: did(`innerText ${selector}`, ""),
+      evaluate: async <R>() => {
+        actions.push(`evaluate ${selector}`);
+        return null as R;
+      },
+    });
+    const stand: WorkdayPage = {
+      url: at,
+      locator,
+      waitForTimeout: async () => void actions.push("wait"),
+    };
+    return { stand, actions };
+  }
+
+  const workdayDriver = (c: AddressChecks = checks(), withAccountPage = true) => {
+    const p = fakePage({ pages: { [WORKDAY_APPLY]: () => doc([[]]) } });
+    const account = accountPage(() => p.url());
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: WORKDAY_HOST,
+      checks: c,
+      ...(withAccountPage ? { accountPage: account.stand } : {}),
+    });
+    return { driver, page: p, account };
+  };
+  const gotos = (p: ReturnType<typeof fakePage>) => p.actions.filter((a) => a.action === "goto");
+
+  it("answers Workday's site for the apply URL's own tenant, after loading that URL once", async () => {
+    const { driver, page: p } = workdayDriver();
+    const site = await driver.accountSite?.({
+      applyUrl: WORKDAY_APPLY,
+      tenantKey: "workday:acme",
+    });
+    expect([site?.ats, site?.tenantLabel, gotos(p).map((a) => a.value)]).toEqual([
+      "Workday",
+      "acme",
+      [WORKDAY_APPLY],
+    ]);
+  });
+
+  it("refuses another tenant's account or a site that isn't Workday, loading nothing", async () => {
+    const tries = [
+      { applyUrl: WORKDAY_APPLY, tenantKey: "workday:globex" },
+      { applyUrl: APPLY, tenantKey: "workday:acme" },
+    ];
+    for (const input of tries) {
+      const { driver, page: p } = workdayDriver();
+      await expect(driver.accountSite?.(input)).rejects.toThrow(DriverError);
+      expect(gotos(p)).toEqual([]);
+    }
+  });
+
+  it("holds the account view to the same host checks as the form, loading nothing on a refusal", async () => {
+    for (const c of [
+      checks({ prohibited: () => true }),
+      checks({ resolvesPublic: async () => false }),
+    ]) {
+      const { driver, page: p } = workdayDriver(c);
+      await expect(
+        driver.accountSite?.({ applyUrl: WORKDAY_APPLY, tenantKey: "workday:acme" }),
+      ).rejects.toThrow(DriverError);
+      expect(gotos(p)).toEqual([]);
+    }
+  });
+
+  it("has no account view without the account page, and loads nothing", async () => {
+    const { driver, page: p } = workdayDriver(checks(), false);
+    await expect(
+      driver.accountSite?.({ applyUrl: WORKDAY_APPLY, tenantKey: "workday:acme" }),
+    ).rejects.toThrow("the driver has no account view");
+    expect(gotos(p)).toEqual([]);
+  });
+
+  it("starts no action on the account page once the driver is closed", async () => {
+    const { driver, account } = workdayDriver();
+    const site = await driver.accountSite?.({
+      applyUrl: WORKDAY_APPLY,
+      tenantKey: "workday:acme",
+    });
+    await driver.close();
+    await site?.openSignUp().catch(() => null);
+    expect(account.actions).toEqual([]);
   });
 });

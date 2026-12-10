@@ -5,7 +5,9 @@ import {
   listPendingApprovals,
   readLoopPasses,
   recordInterviewDetection,
+  registerTenant,
   setFeatureSetting,
+  setKillSwitch,
 } from "@northstar/db";
 import { createTestDb, seedApplication } from "@northstar/db/testing";
 import { CandidateId, WORKER_LOOPS } from "@northstar/domain";
@@ -21,6 +23,7 @@ import type { AnswerDraftStepPorts } from "./activities/answers.js";
 import { LOOP_ACTIVITIES } from "./activities/loop-pass.js";
 import { loadWorkerConfig } from "./config.js";
 import {
+  accountStepsPorts,
   browserPorts,
   embedForPass,
   genericAddressChecks,
@@ -683,6 +686,71 @@ describe("each loop's pass is recorded for Status (NS-351 slice 3)", () => {
     } finally {
       await close();
     }
+  });
+});
+
+describe("accountStepsPorts (NS-322 slice 3d-2b)", () => {
+  const READS = {
+    client: { clientId: "test-client", clientSecret: "test-secret" },
+    vaultKeyFile: "/nonexistent/vault-key",
+  };
+  const ACCOUNT = {
+    tenantKey: "workday:acme",
+    mode: "create" as const,
+    email: "applicant@example.com",
+    noticeSha256: null,
+  };
+  const noAccess = async (): Promise<never> => {
+    throw new Error("no Google reads in this test");
+  };
+  let testDb: Db;
+  let close: () => Promise<void>;
+  let candidate: CandidateId;
+  beforeEach(async () => {
+    ({ db: testDb, close } = await createTestDb());
+    candidate = CandidateId.parse((await seedApplication(testDb, "queued")).candidateId);
+  });
+  afterEach(() => close());
+
+  it("binds nothing while the stored Google reads aren't set up, so the gateway refuses account steps", () => {
+    expect(accountStepsPorts(testDb, null, noAccess)).toBe(undefined);
+  });
+
+  it("prechecks each call's own tenant: a registered one waits while creation is paused, another goes on", async () => {
+    await registerTenant(testDb, {
+      candidateId: candidate,
+      tenantKey: ACCOUNT.tenantKey,
+      tenantUrl: "https://acme.wd1.myworkdayjobs.com/",
+      accountEmail: ACCOUNT.email,
+    });
+    await setKillSwitch(testDb, {
+      candidateId: candidate,
+      subsystem: "account_create",
+      enabled: false,
+      actor: "system",
+      reason: "test",
+    });
+    const steps = accountStepsPorts(testDb, READS, noAccess);
+    expect([
+      await steps?.precheck(candidate, ACCOUNT),
+      await steps?.precheck(candidate, { ...ACCOUNT, tenantKey: "workday:globex" }),
+    ]).toEqual([{ heldBack: "paused" }, "go"]);
+  });
+
+  it("hands a browser with no account view to Paul before reading the vault key's file", async () => {
+    const steps = accountStepsPorts(testDb, READS, noAccess);
+    const nothing = async (): Promise<never> => {
+      throw new Error("never reached");
+    };
+    const driver: GenericFormDriver = { open: nothing, fillAndSubmit: nothing, close: nothing };
+    const outcome = await steps?.run({
+      candidateId: candidate,
+      claimId: "00000000-0000-4000-8000-000000000000",
+      account: ACCOUNT,
+      applyUrl: "https://acme.wd1.myworkdayjobs.com/External/job/Remote/Engineer_R1",
+      driver,
+    });
+    expect(outcome).toEqual({ kind: "needs_human", reason: "page_changed" });
   });
 });
 

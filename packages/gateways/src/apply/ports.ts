@@ -101,6 +101,9 @@ export type ApplyPorts = {
       candidateId: CandidateId;
       claimId: string;
       account: PackageAccount;
+      // The loaded package's apply URL: the account view loads it (its tenant must be the
+      // account's), so the steps start on the very site the form is on.
+      applyUrl: string;
       driver: GenericFormDriver;
     }) => Promise<AccountOutcome>;
   };
@@ -131,7 +134,10 @@ export type ApplyPorts = {
 // `limits` come from loadApplyLimits at the entry point (NS-143), never from a caller per call.
 export function dbPorts(
   db: Db,
-  deps: Pick<ApplyPorts, "readFile" | "openDriver" | "onStep" | "openGenericDriver">,
+  deps: Pick<
+    ApplyPorts,
+    "readFile" | "openDriver" | "onStep" | "openGenericDriver" | "accountSteps"
+  >,
   limits: ApplyLimits = DEFAULT_APPLY_LIMITS,
 ): ApplyPorts {
   return {

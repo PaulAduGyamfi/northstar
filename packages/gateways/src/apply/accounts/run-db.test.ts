@@ -19,7 +19,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { masterKeyFrom } from "../../vault/key.js";
 import type { VaultSecret } from "../../vault/secret.js";
 import { generateTenantPassword } from "../../vault/store.js";
-import { ACCOUNT_CREATE_SUBSYSTEM, dbAccountPorts } from "./ports.js";
+import { deferredGenericDriver } from "../browser/deferred.js";
+import type { GenericFormDriver } from "../generic-driver.js";
+import { ACCOUNT_CREATE_SUBSYSTEM, dbAccountPorts, dbAccountSteps } from "./ports.js";
 import { type AccountSite, type Notice, runAccountSteps } from "./run.js";
 import type { VerificationPort } from "./verification.js";
 
@@ -309,6 +311,143 @@ describe("dbAccountPorts", () => {
     expect([sealed, await hasTenantSecret(db, candidateId, "workday:globex")]).toEqual([
       false,
       false,
+    ]);
+  });
+});
+
+describe("dbAccountSteps (NS-322 slice 3d-2b)", () => {
+  const APPLY_URL = "https://acme.wd1.myworkdayjobs.com/External/job/Remote/Engineer_R1";
+  const ACCOUNT = {
+    tenantKey: TENANT.tenantKey,
+    mode: "create" as const,
+    email: TENANT.accountEmail,
+    noticeSha256: null,
+  };
+
+  // A browser whose account view hands back the fake site, keeping what it was asked.
+  function driverWith(view: AccountSite | null) {
+    const asked: unknown[] = [];
+    const nothing = async (): Promise<never> => {
+      throw new Error("the form is never reached here");
+    };
+    const driver: GenericFormDriver = {
+      open: nothing,
+      fillAndSubmit: nothing,
+      close: async () => {},
+      ...(view === null
+        ? {}
+        : {
+            accountSite: async (input: { applyUrl: string; tenantKey: string }) => {
+              asked.push(input);
+              return view;
+            },
+          }),
+    };
+    return { driver, asked };
+  }
+
+  it("prechecks from the stored tenant: a new account waits while account creation is paused", async () => {
+    const steps = dbAccountSteps(db, { masterKey: async () => KEY, verification: verified });
+    const before = await steps.precheck(candidateId, ACCOUNT);
+    await setKillSwitch(db, {
+      candidateId,
+      subsystem: ACCOUNT_CREATE_SUBSYSTEM,
+      enabled: false,
+      actor: "system",
+      reason: "test",
+    });
+    expect([before, await steps.precheck(candidateId, ACCOUNT)]).toEqual([
+      "go",
+      { heldBack: "paused" },
+    ]);
+  });
+
+  it("runs the steps on the browser's account view for the package's own apply URL and tenant", async () => {
+    const claimId = await liveClaim("create");
+    const typed: string[] = [];
+    const { driver, asked } = driverWith(fakeSite(typed));
+    const steps = dbAccountSteps(db, { masterKey: async () => KEY, verification: verified });
+    const outcome = await steps.run({
+      candidateId,
+      claimId,
+      account: ACCOUNT,
+      applyUrl: APPLY_URL,
+      driver,
+    });
+    const tenant = await readAccountTenant(db, candidateId, TENANT.tenantKey);
+    expect([outcome, asked, tenant?.status]).toEqual([
+      { kind: "ready" },
+      [{ applyUrl: APPLY_URL, tenantKey: TENANT.tenantKey }],
+      "active",
+    ]);
+  });
+
+  it("reads no vault key when the started browser turns out to have no account view", async () => {
+    const claimId = await liveClaim("create");
+    let keyReads = 0;
+    const steps = dbAccountSteps(db, {
+      masterKey: async () => {
+        keyReads += 1;
+        return KEY;
+      },
+      verification: verified,
+    });
+    // The worker's own shape: a deferred browser always offers the view, and only the started
+    // one knows whether it has it.
+    const driver = deferredGenericDriver(async () => driverWith(null).driver);
+    const failure = await steps
+      .run({ candidateId, claimId, account: ACCOUNT, applyUrl: APPLY_URL, driver })
+      .catch((error: unknown) => (error instanceof Error ? error.message : "unknown"));
+    expect([failure, keyReads]).toEqual(["the driver has no account view", 0]);
+  });
+
+  it("stops at the registry before loading the site or reading the key: an unregistered tenant", async () => {
+    const claimId = await liveClaim("create");
+    let keyReads = 0;
+    const steps = dbAccountSteps(db, {
+      masterKey: async () => {
+        keyReads += 1;
+        return KEY;
+      },
+      verification: verified,
+    });
+    const { driver, asked } = driverWith(fakeSite([]));
+    const outcome = await steps.run({
+      candidateId,
+      claimId,
+      account: { ...ACCOUNT, tenantKey: "workday:globex" },
+      applyUrl: APPLY_URL,
+      driver,
+    });
+    expect([outcome, asked, keyReads]).toEqual([
+      { kind: "needs_human", reason: "not_registered" },
+      [],
+      0,
+    ]);
+  });
+
+  it("hands a browser with no account view to Paul without reading the vault key", async () => {
+    const claimId = await liveClaim("create");
+    let keyReads = 0;
+    const steps = dbAccountSteps(db, {
+      masterKey: async () => {
+        keyReads += 1;
+        return KEY;
+      },
+      verification: verified,
+    });
+    const outcome = await steps.run({
+      candidateId,
+      claimId,
+      account: ACCOUNT,
+      applyUrl: APPLY_URL,
+      driver: driverWith(null).driver,
+    });
+    const tenant = await readAccountTenant(db, candidateId, TENANT.tenantKey);
+    expect([outcome, keyReads, tenant?.status]).toEqual([
+      { kind: "needs_human", reason: "page_changed" },
+      0,
+      "none",
     ]);
   });
 });

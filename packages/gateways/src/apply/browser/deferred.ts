@@ -1,3 +1,4 @@
+import type { AccountSite } from "../accounts/run.js";
 import type { Fill, FormDriver, PageState, Upload } from "../driver.js";
 import type {
   GenericFill,
@@ -96,6 +97,12 @@ export function deferredGenericDriver(launch: LaunchGenericDriver): GenericFormD
     ): Promise<GenericPageState> {
       if (driver === null) throw new DriverError("no page is open");
       return (await started()).fillAndSubmit(fills, uploads);
+    },
+    // The account steps come first (NS-322 slice 3d-2b), so this may start the browser.
+    async accountSite(input: { applyUrl: string; tenantKey: string }): Promise<AccountSite> {
+      const d = await started();
+      if (d.accountSite === undefined) throw new DriverError("the driver has no account view");
+      return d.accountSite(input);
     },
     // Only from a browser already started and not closed: a screenshot never launches one.
     async screenshot(): Promise<Uint8Array | null> {

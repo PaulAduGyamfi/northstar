@@ -278,6 +278,10 @@ For every gateway (the Apply Gateway now, the others when they land):
   off before the form is opened. Never fill the form after an account stop, and never take the
   tenant from anywhere but the loaded package. An account stop's handoff is recorded at the `account` stage
   (slice 3d-2c), and only such a stop: a stop at or after the form is the `form` stage.
+  The steps see the site only through the driver's `accountSite` (slice 3d-2b): the same page,
+  loaded through `open`'s checks, Workday only and only for the apply URL's own tenant, every
+  action behind the driver's guard. Never hand the steps another page or a host the package
+  doesn't name.
   Its browser is a `GenericFormDriver` bound to the apply host alone; the read form must hash to
   the approved first page (`fieldListSha256`) before anything is typed. Until a confirmation
   recognizer exists every ending after submit is a handoff: never record a generic submission as

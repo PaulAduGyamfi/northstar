@@ -13,8 +13,9 @@ import { type AccountStatus, CandidateId } from "@northstar/domain";
 import type { MasterKey } from "../../vault/key.js";
 import { useAccountPassword } from "../../vault/open.js";
 import { generateTenantPassword, storeAccountPassword } from "../../vault/store.js";
-import { dbVaultPorts } from "../ports.js";
-import type { AccountPorts, AccountSite } from "./run.js";
+import { type ApplyPorts, dbVaultPorts } from "../ports.js";
+import { accountPrecheck, type PrecheckReads } from "./precheck.js";
+import { type AccountPorts, type AccountSite, runAccountSteps } from "./run.js";
 import type { VerificationPort } from "./verification.js";
 
 // The account steps' ports on the real write paths (NS-322 slice 3d, ADR-0039 item 3), for one
@@ -51,6 +52,24 @@ async function scrubbed<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+// The reads the precheck and the engine share, on the tenant's stored rows.
+export function dbPrecheckReads(
+  db: Db,
+  candidateId: CandidateId,
+  tenantKey: string,
+): PrecheckReads & Pick<AccountPorts, "readTenant"> {
+  return {
+    readTenant: () =>
+      scrubbed(async () => {
+        const view = await readAccountTenant(db, candidateId, tenantKey);
+        if (!view) return null;
+        return { ...view, hasPassword: await hasTenantSecret(db, candidateId, tenantKey) };
+      }),
+    accountCreateOn: () => scrubbed(() => isSubsystemOn(db, candidateId, ACCOUNT_CREATE_SUBSYSTEM)),
+    newAccountsToday: () => scrubbed(() => countAccountsStartedToday(db, candidateId)),
+  };
+}
+
 export function dbAccountPorts(
   db: Db,
   masterKey: MasterKey,
@@ -61,12 +80,7 @@ export function dbAccountPorts(
   const tenant = { candidateId, tenantKey: run.tenantKey };
   const vault = dbVaultPorts(db);
   return {
-    readTenant: () =>
-      scrubbed(async () => {
-        const view = await readAccountTenant(db, candidateId, run.tenantKey);
-        if (!view) return null;
-        return { ...view, hasPassword: await hasTenantSecret(db, candidateId, run.tenantKey) };
-      }),
+    ...dbPrecheckReads(db, candidateId, run.tenantKey),
     beginCreation: () =>
       scrubbed(async () => {
         const begun = await beginAccountCreation(db, {
@@ -85,8 +99,6 @@ export function dbAccountPorts(
       scrubbed(
         async () => (await moveAccount(db, { ...tenant, from, to, reason, actor: ACTOR })).ok,
       ),
-    accountCreateOn: () => scrubbed(() => isSubsystemOn(db, candidateId, ACCOUNT_CREATE_SUBSYSTEM)),
-    newAccountsToday: () => scrubbed(() => countAccountsStartedToday(db, candidateId)),
     newPassword: () => generateTenantPassword(),
     // Bound like the opening: only under the run's live claim whose package names this tenant.
     sealPassword: (password) =>
@@ -129,5 +141,51 @@ export function dbAccountPorts(
       ),
     verification: bound.verification,
     site: bound.site,
+  };
+}
+
+export type AccountStepsDeps = {
+  // The vault's master key, read for each run that runs the steps and never kept.
+  masterKey: () => Promise<MasterKey>;
+  verification: VerificationPort;
+};
+
+// The Apply Gateway's `accountSteps` port (NS-322 slice 3d-2b): the precheck over the tenant's
+// stored rows, and the engine over dbAccountPorts under the run's claim, on the submission's own
+// browser session through its account view. The tenant comes only from the loaded package, and
+// the view loads the package's own apply URL, which must be that tenant's site.
+export function dbAccountSteps(
+  db: Db,
+  deps: AccountStepsDeps,
+): NonNullable<ApplyPorts["accountSteps"]> {
+  return {
+    precheck: (candidateId, account) =>
+      accountPrecheck(dbPrecheckReads(db, candidateId, account.tenantKey), account),
+    run: async ({ candidateId, claimId, account, applyUrl, driver }) => {
+      // A browser with no account view can't run them: Paul's, before anything is opened.
+      if (driver.accountSite === undefined) return { kind: "needs_human", reason: "page_changed" };
+      // The registry first (ADR-0039 item 3): a tenant the engine would stop at once is stopped
+      // here, before the site is loaded or the vault key read. The engine reads it again.
+      const tenant = await dbPrecheckReads(db, candidateId, account.tenantKey).readTenant();
+      if (!tenant) return { kind: "needs_human", reason: "not_registered" };
+      if (tenant.paulOwned) return { kind: "needs_human", reason: "pauls_own_account" };
+      if (tenant.email !== account.email) return { kind: "needs_human", reason: "account_changed" };
+      if (tenant.status === "needs_human" || tenant.status === "locked") {
+        return { kind: "needs_human", reason: "account_needs_you" };
+      }
+      // Then the view: its tenant and host checks (and a deferred browser's missing view) refuse
+      // before the vault key's file is read.
+      const site = await driver.accountSite({ applyUrl, tenantKey: account.tenantKey });
+      const masterKey = await deps.masterKey();
+      return runAccountSteps(
+        dbAccountPorts(
+          db,
+          masterKey,
+          { candidateId, tenantKey: account.tenantKey, claimId },
+          { site, verification: deps.verification },
+        ),
+        { candidateId, claimId, account },
+      );
+    },
   };
 }

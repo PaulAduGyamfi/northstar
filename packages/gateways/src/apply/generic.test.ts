@@ -465,8 +465,8 @@ describe("submitApplication with an account step", () => {
     const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
     const { result, seen } = await submitWith(world, {});
     expect(reason(result)).toBe("no_confirmation");
-    expect(seen.map((s) => [s.claimId, s.account])).toEqual([
-      [world.submissions[0]?.submissionId, ACCOUNT],
+    expect(seen.map((s) => [s.claimId, s.account, s.applyUrl])).toEqual([
+      [world.submissions[0]?.submissionId, ACCOUNT, `https://${HOST}/jobs/42/apply?ref=board`],
     ]);
     // One browser session for both: the account steps and the form.
     expect(world.generic.hosts).toEqual([HOST]);

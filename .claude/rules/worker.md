@@ -113,8 +113,9 @@ Since NS-322 slice 5b the grant also serves the account steps' verification wait
 (`src/verification-port.ts`, `createVerificationPort`, ADR-0040 item 6's third use): read-only,
 for one window, the token held in memory per window (at most 8) and dropped at its end, on a
 resend or a failed wait, never in Temporal's history, a span or an error. It builds its own Gmail
-reader through `pausableReads`: never take a reader from a caller. It opens no window when reads can't happen. No caller
-yet.
+reader through `pausableReads`: never take a reader from a caller. It opens no window when reads can't happen. Since
+NS-322 slice 3d-2b its caller is the account steps (`accountStepsPorts`, `wiring.ts`), bound into
+submissions only while the stored reads are set up; the vault key is read from its file per run.
 Since NS-294 the board poll (`src/workflows/board-poll.ts`, `src/activities/board-poll.ts`) runs
 only while the board poll is on (since NS-351 Paul's stored `board_poll`, read each pass by
 `boardPollOn`, else `WORKER_BOARD_POLL=on`; default off; its pass does nothing while off; a failed

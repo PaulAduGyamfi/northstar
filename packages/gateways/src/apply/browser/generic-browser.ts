@@ -1,6 +1,17 @@
 import { isIP } from "node:net";
-import { fieldListSha256, type GenericFormPage, genericHost } from "@northstar/domain";
+import {
+  accountTenantOf,
+  fieldListSha256,
+  type GenericFormPage,
+  genericHost,
+} from "@northstar/domain";
 import { trace } from "@opentelemetry/api";
+import type { AccountSite } from "../accounts/run.js";
+import {
+  createWorkdaySite,
+  type WorkdayLocator,
+  type WorkdayPage,
+} from "../accounts/workday-site.js";
 import type {
   GenericFill,
   GenericFormDriver,
@@ -78,7 +89,61 @@ export type GenericDriverOptions = {
   checks: AddressChecks;
   stepTimeoutMs?: number;
   onClose?: () => Promise<void>;
+  // The same page as Workday's account steps see it (NS-322 slice 3d-2b): the launcher passes
+  // the real page as both. Without it the driver has no account view.
+  accountPage?: WorkdayPage;
 };
+
+// The account view's page, with the driver's own guard before every action: after `close()` or a
+// screenshot (NS-358) no new action starts, as for the form's own steps.
+function guardedLocator(locator: WorkdayLocator, guard: () => void): WorkdayLocator {
+  return {
+    count: async () => {
+      guard();
+      return locator.count();
+    },
+    nth: (index) => guardedLocator(locator.nth(index), guard),
+    fill: async (value) => {
+      guard();
+      return locator.fill(value);
+    },
+    inputValue: async () => {
+      guard();
+      return locator.inputValue();
+    },
+    click: async () => {
+      guard();
+      return locator.click();
+    },
+    check: async () => {
+      guard();
+      return locator.check();
+    },
+    isChecked: async () => {
+      guard();
+      return locator.isChecked();
+    },
+    innerText: async () => {
+      guard();
+      // biome-ignore lint/performance/useDomNodeTextContent: Playwright's innerText, the words a person sees, as workday-site.ts reads them.
+      return locator.innerText();
+    },
+    evaluate: async (fn) => {
+      guard();
+      return locator.evaluate(fn);
+    },
+  };
+}
+function guardedPage(page: WorkdayPage, guard: () => void): WorkdayPage {
+  return {
+    url: () => page.url(),
+    locator: (selector) => guardedLocator(page.locator(selector), guard),
+    waitForTimeout: async (ms) => {
+      guard();
+      return page.waitForTimeout(ms);
+    },
+  };
+}
 
 // A request the page may never make: to `localhost` or a name under it, or to an IP literal that
 // isn't public (http, https, ws or wss). A name that isn't an IP literal is checked apart, by what
@@ -374,24 +439,48 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     throw new DriverError(`${shown(fill.locator)} is a ${fill.kind} field and can't be filled`);
   }
 
+  // Loads a URL on the apply host after the host checks (item 7), with the request guard on.
+  // Shared by the form and the account view, so neither can reach a page the other couldn't.
+  async function reach(url: string): Promise<void> {
+    guard();
+    if (genericHost(url) !== host)
+      throw new DriverError("the apply URL isn't on the driver's host");
+    if (checks.prohibited(host)) throw new DriverError("the apply host is a prohibited site");
+    if (!(await checks.resolvesPublic(host).catch(() => false))) {
+      throw new DriverError("the apply host doesn't resolve to public addresses only");
+    }
+    form = null;
+    await guardRequests();
+    guard();
+    await page.goto(url, { waitUntil: "load", timeout });
+  }
+
   return {
     async open(url) {
-      guard();
-      if (genericHost(url) !== host)
-        throw new DriverError("the apply URL isn't on the driver's host");
-      if (checks.prohibited(host)) throw new DriverError("the apply host is a prohibited site");
-      if (!(await checks.resolvesPublic(host).catch(() => false))) {
-        throw new DriverError("the apply host doesn't resolve to public addresses only");
-      }
-      form = null;
-      await guardRequests();
-      guard();
-      await page.goto(url, { waitUntil: "load", timeout });
+      await reach(url);
       const now = await read();
       if (now.kind === "challenge") return now.state;
       if (now.kind === "other") return { kind: "page", url: page.url() };
       form = { index: now.index, count: now.count, page: now.page, getMethod: now.getMethod };
       return { kind: "form", url: page.url(), page: now.page };
+    },
+
+    // Workday only (ADR-0039 item 2): the apply URL's own tenant must be the account's, so the
+    // view can never act on another employer's site. The site's actions then stay on this host.
+    async accountSite(input: { applyUrl: string; tenantKey: string }): Promise<AccountSite> {
+      guard();
+      const accountPage = options.accountPage;
+      if (accountPage === undefined) throw new DriverError("the driver has no account view");
+      const tenant = accountTenantOf(input.applyUrl);
+      if (tenant === null || tenant.tenantKey !== input.tenantKey) {
+        throw new DriverError("the apply URL isn't the account's site");
+      }
+      await reach(input.applyUrl);
+      return createWorkdaySite({
+        page: guardedPage(accountPage, guard),
+        host,
+        tenantLabel: tenant.tenantKey.slice("workday:".length),
+      });
     },
 
     async fillAndSubmit(fills: readonly GenericFill[], uploads: readonly GenericUpload[]) {

@@ -1,4 +1,5 @@
 import type { GENERIC_FIELD_KINDS, GenericFormPage } from "@northstar/domain";
+import type { AccountSite } from "./accounts/run.js";
 import type { Challenge } from "./driver.js";
 
 // What the Apply Gateway needs from a browser for a general filler package (NS-316 slice 6,
@@ -41,4 +42,10 @@ export interface GenericFormDriver {
   // after close. An action already under way runs on, so the gateway takes none after a timeout.
   // Call it only when the submission is ending. Optional, so a driver without it records the steps only.
   screenshot?(): Promise<Uint8Array | null>;
+  // The account steps' view of the same session (NS-322 slice 3d-2b): loads the apply URL through
+  // the same checks as `open` and answers the site's account pages. Only for a Workday apply URL
+  // whose tenant is `tenantKey` (the Gate already holds the tenant to the apply host); anything
+  // else is a DriverError. Optional, so a driver without it can't run account steps (the gateway
+  // then hands off as `account`).
+  accountSite?(input: { applyUrl: string; tenantKey: string }): Promise<AccountSite>;
 }

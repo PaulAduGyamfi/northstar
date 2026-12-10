@@ -244,10 +244,7 @@ engine into the submission and needs no new table or status, so it comes before 
     ends `gave_up_HeldBack` after its 20 waits, a visible dead letter. A used-up day says
     `account_create` too, with the next UTC midnight (the worker's clock; an early wake is held
     again by the database's count).
-- **3d-2b** (next, no migration): bind `accountSteps` in the worker. Give the generic driver an
-  account-site view of its page (`createWorkdaySite`, guarded to the tenant's host like the
-  filler), bind `dbAccountPorts` with the vault key and `createVerificationPort`, and bind
-  `precheck` over the same readers.
+- **3d-2b** (below, no migration): the worker binds `accountSteps`.
 - **3d-2c** (migration 0141, below): the handoff's `stage` and Paul's "I'm done" write path.
 
 ### Slice 3d-2a acceptance
@@ -259,6 +256,43 @@ engine into the submission and needs no new table or status, so it comes before 
 - [x] Unbound, a package with an account step is still refused right after the Gate.
 - [x] The Gate refusing asks the account steps nothing, and hung steps are given up at their limit.
 
+
+#### Slice 3d-2b: the worker binds the account steps (no migration)
+- The general filler's browser gets an account view of its own page: `GenericFormDriver.accountSite`
+  (optional), built by `createGenericDriver` from an `accountPage` the launcher passes (the same
+  Playwright page; `GenericPage = DriverPage & WorkdayPage`). It answers `createWorkdaySite` only
+  when the apply URL's own tenant (`accountTenantOf`) is the account's, after loading that URL
+  through the same checks as `open` (the host, prohibited sites, public addresses, the request
+  guard: one `reach` for both). Every action on it passes the driver's guard first, so nothing
+  starts after `close()` or a screenshot. `deferredGenericDriver` forwards it (it may start the
+  browser: the account steps come first).
+- The run's input carries the loaded package's `applyUrl`, so the steps start on the site the form
+  is on.
+- `dbAccountSteps` (`accounts/ports.ts`, exported) is the port: `precheck` over the tenant's stored
+  rows (`dbPrecheckReads`, shared with `dbAccountPorts`), and `run` over `dbAccountPorts` under the
+  run's claim, with the tenant and claim from the call only. A browser with no account view hands
+  off (`page_changed`, so `account`) before the vault key is read.
+- The worker binds it (`accountStepsPorts`, `wiring.ts`) only while the stored Google reads are set
+  up (the reads client and `VAULT_MASTER_KEY_FILE`): the verification wait is
+  `createVerificationPort` over the stored catcher, Paul's grant (the reads loops' own `access`) and
+  the stored switches and breakers; the vault key is read from its file per run. Unset, a package
+  with an account step is still refused (`AccountStepNotBuilt`).
+- Timeouts: the account steps keep their 4-minute limit inside the submission activity's 10 minutes.
+  Every Workday press answers `unknown` until its after-press pages are recorded (open question 4),
+  so no email check waits yet; when one does, its window must fit that limit (3d-2c or later).
+
+### Slice 3d-2b acceptance
+- [x] The account view is Workday only, for the apply URL's own tenant, behind `open`'s checks, and
+  acts on nothing once the driver is closed.
+- [x] The worker binds the steps only with the stored reads set up, per call from the given
+  tenant and claim.
+- [x] A browser without the account view (a deferred one too) stops before the vault key is read.
+- [x] The registry comes first (ADR-0039 item 3): a tenant the engine would stop at once (missing,
+  Paul's own, another email, needs Paul or locked) stops before the site loads or the key is read.
+- Left for 3d-2c, from the security review: past the 4-minute limit the steps' promise isn't
+  cancelled. Browser actions stop (the driver is closed and every account action is guarded), but
+  a database write or a verification wait already under way finishes within its own rules. 3d-2c
+  sizes any email wait inside the limit.
 
 #### Slice 3d-2c: the account handoff's stage and "I'm done" (migration 0141)
 - `apply_handoff.stage` (`form` by default, `account`, a CHECK): `recordNeedsHuman` takes the stage,
