@@ -34,6 +34,7 @@ import {
   nextAtomForInterview,
   previewPolicy,
   queueJobForUser,
+  readAddress,
   readAlertSettings,
   readAnswerDraftKeys,
   readApplicationAnswerDrafts,
@@ -135,6 +136,7 @@ import {
   saveVoiceProfile,
   saveWeekPlan,
   saveWeekReview,
+  setAddress,
   setAlertSettings,
   setApprovalPolicies,
   setCompanyDomain,
@@ -178,6 +180,7 @@ import {
 import { draftableForApplication } from "@northstar/pipeline";
 import {
   draftStoryOnce,
+  draftTheses,
   importResume,
   narrativeKindOf,
   overlookedStrengths,
@@ -202,6 +205,7 @@ import {
 } from "@northstar/sources";
 import { accountsEndpoints } from "./accounts.js";
 import { addJobEndpoint } from "./add-job.js";
+import { addressEndpoints } from "./address.js";
 import { alertSettingsEndpoints } from "./alert-settings.js";
 import { answerEndpoints } from "./answers.js";
 import { dbApprovalPorts } from "./approval-ports.js";
@@ -562,6 +566,12 @@ try {
     read: async () => readContact(db, await candidateId()),
     save: async (details) => setContact(db, { candidateId: await candidateId(), contact: details }),
   });
+  // "Your postal address" on Settings (NS-391, Paul's decision 5): read and saved through
+  // `setAddress`, behind Paul's session.
+  const address = addressEndpoints({
+    read: async () => readAddress(db, await candidateId()),
+    save: async (value) => setAddress(db, { candidateId: await candidateId(), address: value }),
+  });
   // "Your cover letter" on Settings (NS-390 slice 2a): Paul's own PDF, stored through
   // `setCoverLetter`. No package uses it until slice 2b.
   const coverLetter = coverLetterEndpoints({
@@ -835,6 +845,9 @@ try {
     current: async () => readCurrentThesis(db, await candidateId()),
     save: async (text, atomIds) =>
       saveApprovedThesis(db, { candidateId: await candidateId(), text, atomIds }),
+    // On since NS-195 (Paul: "Turn them all on by default"), through the same gateway as capture,
+    // so the agent:positioning-thesis switch, the anthropic breaker and the spend cap apply.
+    draft: (profile, asOf) => draftTheses({ gateway: lazyGateway, enabled: true }, profile, asOf),
   });
   // The official employment record in the app (NS-324 slice 2b): the command's own parser, the
   // same write path as `profile facts set`.
@@ -1081,6 +1094,7 @@ try {
       ...sendForMe,
       ...typedAnswers,
       ...contact,
+      ...address,
       ...coverLetter,
       ...jobPreferences,
       ...watches,

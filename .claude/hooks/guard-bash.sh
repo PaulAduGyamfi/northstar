@@ -165,9 +165,15 @@ import re, shlex, sys
 
 WRAPPERS = {"command", "builtin", "exec", "env", "time", "nohup", "nice", "ionice", "timeout",
             "stdbuf", "xargs", "sudo", "doas", "then", "do", "else", "elif", "if", "while",
-            "until", "!", "{", "function"}
+            "until", "!", "{", "function", "busybox"}
 REDIRECT = re.compile(r"^[0-9]*[<>&]")  # >/dev/null, 2>&1, </dev/null in front of a command
-SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "fish"}
+SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "fish", "ash", "mksh", "yash", "posh", "rbash",
+          "csh", "tcsh"}
+# NS-264: a script given to a shell or to script(1) by any short-flag group holding c (-c, -lc,
+# -xc, -ec, script -qc) or by --command; and env -S's split string (-S, -iS, -SSTR,
+# --split-string[=STR]).
+SCRIPT_FLAG = re.compile(r"^(-[A-Za-z]*c[A-Za-z]*|--command(=.*)?)$")
+ENV_SPLIT = re.compile(r"^(-[A-Za-z]*S(.*)|--split-string(=(.*))?)$")
 ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 WRAPPER_ARG = re.compile(r"^(-.*|[0-9.]+[smhd]?)$")  # timeout 5s, nice -n 10, env -i
 OPERATOR = set(";&|()\n")
@@ -239,7 +245,9 @@ def split_heredocs(text):
                 body.append(lines[i])
                 i += 1
             i += 1  # the terminator line
-            first = line[: m.start()].split()
+            # NS-264: a wrapper, assignment or flag in front (busybox sh <<EOF) is skipped.
+            first = [w for w in line[: m.start()].split()
+                     if not (w in WRAPPERS or ASSIGN.match(w) or w.startswith("-"))]
             if first and first[0].rsplit("/", 1)[-1] in SHELLS:
                 shell_bodies.append("\n".join(body))
     return "\n".join(out), shell_bodies
@@ -274,17 +282,49 @@ def runs(text, depth=0):
             found.add("gh")
         if name == "git" and nxt == "push":
             found.add("push")
-    at_start, after_wrapper = True, False
+    def command_words(rest):
+        """A command's own words: up to the next shell operator."""
+        out = []
+        for w in rest:
+            if w and set(w) <= OPERATOR:
+                break
+            out.append(w)
+        return out
+
+    def split_string(text, rest):
+        """env -S's string as a command line, with the command's later words after it (env adds
+        them as arguments). env's separator escapes (\\_ \\t \\n \\v \\f \\r) are spaces; any
+        other escape or a $ left in it fails closed on every guarded word it mentions."""
+        for esc in ("\\_", "\\t", "\\n", "\\v", "\\f", "\\r"):
+            text = text.replace(esc, " ")
+        text = " ".join([text] + [shlex.quote(w) for w in command_words(rest)])
+        found = runs(text, depth + 1)
+        if "\\" in text or "$" in text:
+            found |= mentions(text)
+        return found
+
+    at_start, after_wrapper, wrapper = True, False, None
     for i, tok in enumerate(toks):
         if tok and set(tok) <= OPERATOR:
-            at_start, after_wrapper = True, False
+            at_start, after_wrapper, wrapper = True, False, None
             continue
         if not at_start:
             continue
         if ASSIGN.match(tok) or REDIRECT.match(tok):
             continue
         if tok in WRAPPERS:
-            after_wrapper = True
+            after_wrapper, wrapper = True, tok
+            continue
+        # NS-264: env -S runs its string, then the command's later words, as one command line;
+        # scan that too. The walk then goes on as before (the string's word in command position),
+        # so nothing it found before is lost.
+        if after_wrapper and wrapper == "env" and ENV_SPLIT.match(tok):
+            m = ENV_SPLIT.match(tok)
+            inline = m.group(2) if m.group(2) is not None else m.group(4)
+            if inline:
+                found |= split_string(inline, toks[i + 1:])
+            elif i + 1 < len(toks):
+                found |= split_string(toks[i + 1], toks[i + 2:])
             continue
         if after_wrapper and WRAPPER_ARG.match(tok):
             continue
@@ -301,7 +341,17 @@ def runs(text, depth=0):
             script = rest[rest.index("-c") + 1] if "-c" in rest[:-1] else " ".join(rest)
             if name == "eval" or "-c" in rest[:-1]:
                 found |= runs(script, depth + 1)
-        at_start, after_wrapper = False, False
+        if name in SHELLS or name == "script":
+            # NS-264: any c-flag group or --command marks a script; scan every later word of this
+            # command as one, wherever it sits (bash -lc '…', script -qc '…' /dev/null).
+            own = command_words(toks[i + 1:])
+            for j, w in enumerate(own):
+                if SCRIPT_FLAG.match(w):
+                    inline = w.split("=", 1)[1] if w.startswith("--command=") else ""
+                    for later in ([inline] if inline else []) + own[j + 1:]:
+                        found |= runs(later, depth + 1)
+                    break
+        at_start, after_wrapper, wrapper = False, False, None
     return found
 
 print(" ".join(sorted(runs(sys.argv[1]))))

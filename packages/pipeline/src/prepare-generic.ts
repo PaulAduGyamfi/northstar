@@ -6,6 +6,7 @@ import {
   requestGenericPackageApproval,
 } from "@northstar/db";
 import {
+  accountTenantOf,
   type CandidateId,
   fieldListSha256,
   type GenericFormPage,
@@ -15,6 +16,7 @@ import {
   resumeFileName,
 } from "@northstar/domain";
 import { buildGenericPackage, type GenericBuildInput } from "./generic.js";
+import { ACCOUNT_NEEDS_YOU, accountPartFor } from "./generic-account.js";
 import { genericApplyUrl } from "./generic-source.js";
 import { laterPageValuesFor } from "./later-page.js";
 import {
@@ -26,6 +28,7 @@ import {
   READY_TO_PREPARE,
   withTag,
 } from "./prepare.js";
+import { ACCOUNT_WALL_FORMS_READY } from "./queue.js";
 
 // The general filler's producer (NS-316 slice 8b, ADR-0034 items 4 and 5): for a queued
 // application whose job has no job-site source, read its apply page once through the checked
@@ -59,6 +62,9 @@ export async function prepareGenericPackage(
   db: Db,
   input: { candidateId: CandidateId; applicationId: string },
   readPage: (applyUrl: string) => Promise<GenericPageRead>,
+  // Whether forms behind an account wall can be filled (ACCOUNT_WALL_FORMS_READY); tests pass true
+  // to drive the account part before Workday's pages after sign-in are recorded.
+  options: { accountWallsReady?: boolean } = {},
 ): Promise<PrepareResult> {
   const inputs = await readPackageInputs(db, input.candidateId, input.applicationId);
   if (!inputs) return { kind: "refused", reason: "not_found" };
@@ -95,6 +101,29 @@ export async function prepareGenericPackage(
   // Nothing is opened until the package could be built from what Paul stored.
   if (applyUrl === null || !contact || !pdf) return needsYou();
 
+  // A job site behind an account wall whose forms Northstar can't fill yet (Workday's pages after
+  // sign-in aren't recorded): Paul's own "Prepare an application" stops here with its own words,
+  // registering nothing and opening nothing (reviewer).
+  if (
+    !(options.accountWallsReady ?? ACCOUNT_WALL_FORMS_READY) &&
+    accountTenantOf(applyUrl) !== null
+  ) {
+    add("account_wall_not_ready");
+    return needsYou();
+  }
+
+  // A job site behind an account wall (ADR-0039 item 1): the tenant is registered with its own
+  // address before the page is read, and a tenant Northstar can't use stops here, unopened.
+  const accountPart = await accountPartFor(db, {
+    candidateId: input.candidateId,
+    applyUrl,
+    contact,
+  });
+  if (accountPart.kind === "needs_you") {
+    add(ACCOUNT_NEEDS_YOU);
+    return needsYou();
+  }
+
   const read = await readPage(applyUrl);
   if (read.kind === "held") return { kind: "held", retryAt: read.retryAt };
   if (read.kind !== "form") {
@@ -121,6 +150,7 @@ export async function prepareGenericPackage(
       settings: inputs.settings,
       bank: bankByCanonical(inputs),
       company: inputs.companyName,
+      account: accountPart.kind === "account" ? accountPart.account : null,
     };
     const built = buildGenericPackage(buildInput);
     if (!built.ok) return built;
