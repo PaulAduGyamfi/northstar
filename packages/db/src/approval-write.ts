@@ -26,6 +26,7 @@ import {
   approvalUndo,
   approvalWithdrawal,
 } from "./approval-schema.js";
+import { applicationOfferedByHand } from "./by-hand-offered-read.js";
 import type { Db } from "./db.js";
 import { domainEvent } from "./schema.js";
 
@@ -627,6 +628,15 @@ async function requestOnce(
           (await applicationDeclinedBefore(tx, candidateId, applicationId))))
     ) {
       outcome = { auto: false, why: "declined_before" };
+    }
+    // A round of an application that was once offered "apply on the job site yourself" (#794):
+    // Paul may already have applied there, so a rule never sends it again for him.
+    if (
+      outcome.auto &&
+      applicationId !== null &&
+      (await applicationOfferedByHand(tx, candidateId, applicationId))
+    ) {
+      outcome = { auto: false, why: "offered_by_hand" };
     }
     if (!outcome.auto || !set) {
       return ok({ requestId: row.id, outcome, decision: null, replayed: false });

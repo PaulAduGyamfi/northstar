@@ -18,6 +18,7 @@ import {
   KIND_WORDS,
   MAX_ANSWER,
   MAX_REPLY_BODY,
+  MAY_HAVE_APPLIED,
   mayApprove,
   nextRowIndex,
   PackageBody,
@@ -776,6 +777,40 @@ describe("a package sending a cover letter Northstar drafted (NS-390 slice 3)", 
   it("says one turned down for an unread letter must be shown and approved on its own", () => {
     expect(summarizeOutcomes([{ requestId: "r1", outcome: "read_letter_first" }])).toBe(
       "1 application sends a cover letter Northstar wrote: show it, read it and approve it on its own.",
+    );
+  });
+});
+
+describe("a package Paul may have applied to himself (#794)", () => {
+  const item = (byHandOffered?: true) => ({
+    requestId: "r1",
+    kind: "application_package" as const,
+    subject: "application_package:r1",
+    requestedAt: "2026-12-09T12:00:00.000Z",
+    edited: false,
+    ...(byHandOffered ? { byHandOffered } : {}),
+  });
+
+  it("reads the warning from the queue, and nothing for an API without it", () => {
+    const parsed = QueueBody.parse({ items: [item(true), { ...item(), requestId: "r2" }] });
+    expect(parsed.items.map((i) => i.byHandOffered ?? null)).toEqual([true, null]);
+  });
+
+  it("never lists one under Decide several at once", () => {
+    expect(
+      batchItems([item(true), { ...item(), requestId: "r2" }]).map((i) => i.requestId),
+    ).toEqual(["r2"]);
+  });
+
+  it("says one in a batch must be checked and approved on its own", () => {
+    expect(summarizeOutcomes([{ requestId: "r1", outcome: "approve_alone_by_hand" }])).toBe(
+      "You may have applied to 1 job yourself: open it, check, and approve it on its own.",
+    );
+  });
+
+  it("warns in a plain sentence that it could be sent twice", () => {
+    expect(MAY_HAVE_APPLIED).toBe(
+      "You may have applied to this job yourself. Check before you approve it, so it isn't sent twice.",
     );
   });
 });
