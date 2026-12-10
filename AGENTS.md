@@ -3108,7 +3108,12 @@ Exists now:
   `source:greenhouse`, `auto_apply` or `adapter:greenhouse`, the same approval relayed twice and a
   posting that closes before submit, each checked to end visibly (a letter, a breaker or switch on
   Status, the withdrawal), to send nothing twice and to recover once the fault clears. No browser:
-  its launcher refuses; the submit faults in a real browser are slice 2.
+  its launcher refuses. Since slice 2 also `src/loop-faults-browser.test.ts`, the submit faults in
+  the real Chromium against the stub ATS's pages (`src/test/ats-pages.ts`, the beta test's routing):
+  a pause carried through to exactly one submission, a form asking a new required question after
+  approval, the submit answering 503 or never answering, and a worker dying mid-submit (the live
+  claim, then the stale sweep's `outcome_unknown` handoff); the stub never receives an application
+  twice. Like the beta test it fails rather than skips in CI without a browser.
   Since NS-294 also the board poll: `boardPollWorkflow` (`src/workflows/board-poll.ts`, on
   `pipeline`, a pass a minute like `jobs run`, continuing as new after 100 passes) runs
   `pollBoards` (`src/activities/board-poll.ts`, ports bound by `boardPollPorts` in `wiring.ts`):
