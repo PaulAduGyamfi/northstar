@@ -285,6 +285,71 @@ describe("assemblePackage", () => {
     });
   });
 
+  it("fills a Yes setting into the one choice that starts with Yes and a comma (NS-388)", () => {
+    const result = assemblePackage(
+      base({
+        questions: [
+          q("question_1", "Are you legally authorized to work in Canada?", {
+            choices: ["Yes, I am authorized to work in Canada", "No, I am not authorized"],
+          }),
+        ],
+      }),
+    );
+    expect(result.ok && result.value.package.fields.question_1).toBe(
+      "Yes, I am authorized to work in Canada",
+    );
+  });
+
+  it("needs Paul when two choices start with the answer's word (NS-388)", () => {
+    const result = assemblePackage(
+      base({
+        questions: [
+          q("question_1", "Are you legally authorized to work in Canada?", {
+            choices: ["Yes, as a citizen", "Yes, with a permit", "No"],
+          }),
+        ],
+      }),
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      error: { unanswered: [{ fieldName: "question_1", reason: "not_a_choice" }] },
+    });
+  });
+
+  it("needs Paul for a No setting when the No choice explains itself with a negation (NS-388)", () => {
+    const result = assemblePackage(
+      base({
+        questions: [
+          q("question_1", "Will you now or in the future require visa sponsorship?", {
+            choices: ["No, I do not require sponsorship", "Yes, I will require sponsorship"],
+          }),
+        ],
+        settings: [{ field: "needs_sponsorship", qualifier: "", value: "no" }],
+      }),
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      error: { unanswered: [{ fieldName: "question_1", reason: "not_a_choice" }] },
+    });
+  });
+
+  it("never fills a banked answer by a choice's first word (NS-388)", () => {
+    const result = assemblePackage(
+      base({
+        questions: [
+          q("question_1", "Why do you want to work at Example Co?", {
+            choices: ["Yes, very much", "No"],
+          }),
+        ],
+        bank: new Map([["why-this-company", bankEntry("ans-1", "Yes")]]),
+      }),
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      error: { unanswered: [{ fieldName: "question_1", reason: "not_a_choice" }] },
+    });
+  });
+
   it("needs Paul when the form requires a cover letter and none was given", () => {
     const result = assemblePackage(base({ coverLetterRequired: true }));
     expect(result).toMatchObject({
