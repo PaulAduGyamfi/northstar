@@ -392,7 +392,14 @@ Exists now:
     once the request no longer waits (`readGenericTickContext`'s `pending`). Since slice 3b To
     approve's "Show the answers" on a general filler package offers them as checkboxes
     (`app/approvals/later-ticks.tsx`, words in `src/generic-package.ts`), and "Add the ticked
-    answers" files the edit, which waits for his OK again. No banked answers yet.
+    answers" files the edit, which waits for his OK again. Since slice 3c his banked answers can be
+    ticked too (`tickableLaterAnswers`, `packages/pipeline`): the newest approved version per
+    narrative question, shown in full with its question, filled as a later page's mapper fills a
+    field with no length limit (`adaptAnswer`: the long version, `{company}` only with a plain short
+    name), and the Gate takes it only when it is exactly that text (a later field too short for it
+    takes nothing). Since its follow-up a tick names each value by its id and the SHA-256 of the
+    text the page showed (`textSha256`, `apps/api/src/approval-ports.ts`), so a value whose text
+    changed in between (a newer banked version, a changed setting) refuses the tick by its place.
     `apply.submit` carries `northstar.apply.pages`.
 - `packages/db/` (NS-105): Drizzle schema, committed migrations (`migrations/`), the one write
   path for status changes (`transitionApplication`: status + event in one transaction) and
@@ -873,6 +880,32 @@ Exists now:
     with no letter stored, or only a paste-in box, the form still stops for Paul (`cover_letter`).
     Adding a letter clears that stop on the starter's next run. The general filler's
     forms don't take it yet. The Settings page says it goes only where a form asks for one.
+  - Since slice 3 Northstar can draft one when Paul has none of his own, off unless
+    `WORKER_COVER_LETTERS=on` (a starting setting only, like `WORKER_PREP_PLAN`) and a Claude key
+    is set.
+    - **When.** The job pipeline's draft step (`draftAnswers`) runs it after a package stopped,
+      for a queued application that wants one (`letterWanted`, `packages/pipeline`,
+      `cover-letter.ts`): a required `cover_letter` upload, no letter of Paul's or drafted one,
+      and the rest of the package's inputs there.
+    - **Drafting.** `draftLetterForApplication` drafts through `draftCoverLetter` with the answer
+      drafts' evidence (`draftEvidence`, `apps/worker/src/wiring.ts`). It frames the body with the
+      job's stored title and company and Paul's name, and renders it with `renderCoverLetterPdf`
+      (`packages/profile`, titled "<First> <Last> cover letter").
+    - **Storage.** One append-only `cover_letter` row per application (migration 0146, `packages/db`,
+      `cover-letter-draft-write.ts`: `saveDraftedCoverLetter` stores the PDF in `stored_file`, the
+      checked draft and text, and `cover_letter.drafted` with ids only).
+    - **Limits.** At most `MAX_COVER_LETTER_CALLS_PER_DAY` (3) calls a UTC day
+      (`apps/worker/src/activities/cover-letter.ts`). A draft that needs Paul, or Claude refusing
+      the request, is a `pipeline.cover_letter` dead letter (`letter_<reason>`), passed over until
+      Paul retries it.
+    - **Using it.** `readPackageInputs.coverLetterSha256` is Paul's own letter, else the
+      application's drafted one. After a letter is stored, the run prepares the package once more
+      (behind `patched("ns-390-letter-reprepare")`).
+    - **Approving.** A letter counts `new`, so no rule approves it. `packagesWithCoverLetter` says
+      `drafted`, and `GET /approvals` passes it as `coverLetterDrafted`. The card says Northstar
+      wrote it (`DRAFTED_LETTER`). It is approved only alone, once "Show the cover letter" served
+      it: the API's `read_letter_first`, marks shared through `createReadMarks`
+      (`apps/api/src/read-marks.ts`), and the page's `mayApprove`.
 - Reply drafts (NS-166, RPL-001) in `packages/profile/src/reply/`:
   - `replyNeed` (`packages/domain`) decides from the mail's kind whether it gets a reply:
     recruiter, assessment and follow-up mail does; interview and scheduling mail gets one with no
@@ -2005,7 +2038,8 @@ Exists now:
   `apply.signal_relay`, since NS-241 slice 4 `calendar.prep_write`, since NS-193 slice 3
   `push.notify`, since NS-281 `mail.draft_write`, `mail.nudge` and `pipeline.answer_draft`, and
   since NS-280 `pipeline.job` and `pipeline.start`, since NS-294 `jobs.poll`, since NS-355
-  `calendar.prep_plan`, and since NS-346 `apply.browser_close`); a new producer adds its own.
+  `calendar.prep_plan`, since NS-346 `apply.browser_close`, and since NS-390 `pipeline.cover_letter`); a
+  new producer adds its own.
 - Health and feed (NS-125, RES-013, OBS-002): `systemHealth` (`packages/domain`, `health.ts`)
   turns breakers, kill switches and board watches into `healthy / degraded / down` per subsystem
   with a plain reason, and `feedLine` (`feed.ts`) turns an event into one plain sentence from
@@ -2430,6 +2464,19 @@ Exists now:
   no browser took and a stale claim are `push.notify` letters on `job:<id>`), through its
   `freshToNotify` and `claimFresh` ports; the stale-claim report reads both key kinds. The
   `push.notify` words under "Needs your attention" now cover a handoff or a fresh job.
+  Since NS-374 item 23 (migration 0147) two more pushes, under the same claim rules
+  (`push-event-write.ts`, `packages/db`): `AppliedPush` (`{ v, kind: "applied", id }`, an
+  application the Apply Gateway moved to `submitted` with `submittedVia` `auto` or `approved`,
+  never Paul's own; "Application sent", opening `/pipeline/<id>`; `readAppliedToNotify`,
+  `claimAppliedNotification`, key `application_submitted:<id>:notify`) and `ReplyPush`
+  (`{ v, kind: "reply", id, about }`, a sorted email on one of his applications, linked by a step
+  or by Paul, whose kind is a company's answer, `PUSH_REPLY_KINDS`: never a confirmation or
+  recruiter mail; `about` is `interview`, `assessment`, `offer` or `other`, so a rejection never
+  reads "rejected"; "A company wrote back", opening `/inbox`; `readRepliesToNotify`,
+  `claimReplyNotification`, key `mail_reply:<classification id>:notify`; an offer the model sorted
+  reads as `other`). Each only within 24 hours by the Gate's clock (a reply received and sorted
+  in it). The worker's pass pushes them after waiting requests and before fresh jobs;
+  their letters are on `application:<id>` and `mail_classification:<id>`, and `sw.js` mirrors both.
 - Verification windows (NS-151, VER-001…006) in `packages/db` (`verification-schema.ts`,
   `verification-write.ts`, append-only): `verification_window`, one `verification_window_restart`
   and one `verification_window_close` per window, and `verification_used_message` (one window per
@@ -2819,6 +2866,15 @@ Exists now:
     a wait fails, or its end passes with no wait; at most `MAX_HELD_TOKENS` (8) are held;
     a `verification.wait` span carries the window id, outcome and reason only.
   Since NS-322 slice 3d-2b the account steps bind it (`accountStepsPorts`).
+  Since NS-194 (#164, VER-003) an email with several codes or links is put to the
+  `verification-extract` route before it goes to Paul: the port's optional `pick` gives each
+  candidate its own `modelPick` (`verificationPickPort`, `wiring.ts`), through one Claude gateway
+  per candidate behind `agent:verification-extract`, the `anthropic` breaker and the spend cap
+  (priority `fresh`), bound only with a Claude key (`config.draftingLlm`). On by default with no
+  setting or migration: Status always offers its switch (`FIXED`, `apps/web/src/system.ts`). The model answers an index only; the
+  catcher keeps the code or link, a picked link still passes `checkLink`, and a refusal, held-back
+  call or error is the same `ambiguous_content` handoff as before. Nothing about the code is
+  stored or logged (only the route and its cost reach `llm_spend`).
 - Feature settings in the app (NS-319, ADR-0035, Proposed), slice 1: Paul's non-secret on/off
   settings and their numbers are stored in the database and win over the settings file's values,
   which stay the starting settings; secrets stay in the environment. The catalog is
@@ -3389,6 +3445,13 @@ Exists now:
   approval, the submit answering 503 or never answering, and a worker dying mid-submit (the live
   claim, then the stale sweep's `outcome_unknown` handoff); the stub never receives an application
   twice. Like the beta test it fails rather than skips in CI without a browser.
+  Since NS-374's item 8 slice (#794) also `src/greenhouse-current-board.test.ts`: the same loop in
+  the real Chromium against a stub of Greenhouse's current board. The stub has fields with ids
+  only, a react-select dropdown whose list renders after typing, its stand-in input, and a
+  `method="get"` form that the page's own script sends (`ats-pages.ts`, `board: "current"`). The
+  application is sent once and recorded as submitted. When the script doesn't send, nothing goes
+  out and the run ends as a `no_confirmation` handoff. The confirmation page stays hand-written
+  until Paul records a real one.
   Since NS-294 also the board poll: `boardPollWorkflow` (`src/workflows/board-poll.ts`, on
   `pipeline`, a pass a minute like `jobs run`, continuing as new after 100 passes) runs
   `pollBoards` (`src/activities/board-poll.ts`, ports bound by `boardPollPorts` in `wiring.ts`):
@@ -3415,6 +3478,10 @@ Exists now:
   worker's poll or `jobs run`, not both at once.
   Since NS-379 the pass keeps scoring's answer: `scoring` (`done`, `no_profile` or
   `no_preferences`) and `scored` (jobs scored) in its result and on the `board_poll.pass` span.
+  Since NS-374 item 25 an alert or embedding pass that throws is also one `jobs.poll` letter a
+  step a UTC day (`alert_pass_failed`, `embed_pass_failed`, 1 try, key
+  `jobs.poll:<candidate>:<step>_pass_failed:<day>`), still never failing the poll; a letter that
+  can't be stored is logged by class. A held-back embedding request makes none.
   Since NS-356 running both is safe anyway: `pollDue` takes the candidate's board-poll lease first
   (`board_poll_lease`, `packages/db`, `board-poll-lease-write.ts`: `takePollLease` claims or renews
   it for a random holder on the database's clock, `POLL_LEASE_SECONDS` 300; `releasePollLease`), renews

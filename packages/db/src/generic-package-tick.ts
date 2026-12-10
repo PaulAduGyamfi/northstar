@@ -45,11 +45,12 @@ export async function tickGenericLaterValues(
   const refused: string[] = [];
   input.values.forEach((raw, i) => {
     const parsed = LaterPageValue.safeParse(raw);
-    // Only a setting that needs a tick comes this way, once: a plain one is the producer's to list,
-    // and a banked answer waits for the slice that shows it to Paul first.
+    // Only a setting or banked answer that needs a tick comes this way, once (a plain setting is
+    // the producer's to list; a contact detail or file never is). Since slice 3c To approve shows
+    // a banked answer's whole text before Paul ticks it.
     if (
       !parsed.success ||
-      parsed.data.key.source !== "setting" ||
+      (parsed.data.key.source !== "setting" && parsed.data.key.source !== "answer") ||
       !laterValueNeedsTick(parsed.data.key) ||
       parsed.data.maxUses !== 1
     ) {
@@ -147,6 +148,9 @@ export async function readGenericTickContext(
   firstPage: GenericApplicationPackage["firstPage"]["fields"];
   laterPageValues: LaterPageValue[];
   settings: PackageInputs["settings"];
+  // The newest banked answer per question and the job's company, for banked answers to tick.
+  bank: PackageInputs["bank"];
+  companyName: string | null;
   pending: boolean;
 } | null> {
   if (!UUID.test(requestId)) return null;
@@ -169,6 +173,8 @@ export async function readGenericTickContext(
     firstPage: stored.value.firstPage.fields,
     laterPageValues: stored.value.laterPageValues,
     settings: inputs?.settings ?? [],
+    bank: inputs?.bank ?? [],
+    companyName: inputs?.companyName ?? null,
     pending: waiting.some((p) => p.requestId === requestId),
   };
 }

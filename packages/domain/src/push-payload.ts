@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { SUBMISSION_ATS, type SubmissionAts } from "./apply-package.js";
 import { APPROVAL_KINDS, type ApprovalKind } from "./approval.js";
+import type { MailKind } from "./mail-status.js";
 
 // What a web push carries (NS-193, ADR-0032 item 4): a kind, an id and codes from fixed lists,
 // nothing else. Never a URL, company, job title, email text or anything Paul typed: push
@@ -118,12 +119,63 @@ export const FreshJobPush = z
   .strict();
 export type FreshJobPush = z.infer<typeof FreshJobPush>;
 
+// An application Northstar sent (NS-374 item 23): the application's id, nothing else. Only a
+// submission the Apply Gateway made is pushed, never Paul's own "I submitted it". A tap opens the
+// application's page, where "What was sent" is.
+export const AppliedPush = z
+  .object({
+    v: z.literal(1),
+    kind: z.literal("applied"),
+    id: Uuid,
+  })
+  .strict();
+export type AppliedPush = z.infer<typeof AppliedPush>;
+
+// What a company's answer was about, as a code (NS-374 item 23). A rejection reads as `other`, so
+// the lock screen never says "rejected" (UX-045).
+export const PUSH_REPLY_ABOUT = ["interview", "assessment", "offer", "other"] as const;
+export type PushReplyAbout = (typeof PUSH_REPLY_ABOUT)[number];
+
+// The mail kinds that are a company answering an application, with what each push says it is
+// about. A confirmation (an automatic receipt) and recruiter mail are never pushed as a reply.
+export const PUSH_REPLY_KINDS: Readonly<Partial<Record<MailKind, PushReplyAbout>>> = {
+  interview_request: "interview",
+  scheduling: "interview",
+  assessment: "assessment",
+  offer: "offer",
+  rejection: "other",
+  follow_up_needed: "other",
+  info_other: "other",
+};
+
+// What a reply push says it is about, or null for a kind that is never pushed as a reply.
+export function replyAboutOf(kind: string): PushReplyAbout | null {
+  return Object.hasOwn(PUSH_REPLY_KINDS, kind)
+    ? (PUSH_REPLY_KINDS[kind as MailKind] ?? null)
+    : null;
+}
+
+// A company wrote back about one of Paul's applications (NS-374 item 23): the sorted email's
+// stored classification id and what it is about, nothing else. Never a company, subject or
+// sender. A tap opens the Inbox.
+export const ReplyPush = z
+  .object({
+    v: z.literal(1),
+    kind: z.literal("reply"),
+    id: Uuid,
+    about: z.enum(PUSH_REPLY_ABOUT),
+  })
+  .strict();
+export type ReplyPush = z.infer<typeof ReplyPush>;
+
 export const PushPayload = z.discriminatedUnion("kind", [
   HandoffPush,
   ApprovalPush,
   ApprovalsWaitingPush,
   QuickItemsPush,
   FreshJobPush,
+  AppliedPush,
+  ReplyPush,
 ]);
 export type PushPayload = z.infer<typeof PushPayload>;
 
@@ -200,6 +252,20 @@ export function pushWords(payload: PushPayload): PushWords {
       tag: "quick_items",
     };
   }
+  if (payload.kind === "applied") {
+    return {
+      title: "Application sent",
+      body: "Northstar sent one of your applications. Open it to see what was sent.",
+      tag: `applied:${payload.id}`,
+    };
+  }
+  if (payload.kind === "reply") {
+    return {
+      title: "A company wrote back",
+      body: `${REPLY_WORDS[payload.about]} Open the Inbox to read it.`,
+      tag: `reply:${payload.id}`,
+    };
+  }
   if (payload.kind === "fresh_job") {
     return {
       title: "A fresh job fits you",
@@ -219,6 +285,15 @@ export function pushWords(payload: PushPayload): PushWords {
   };
 }
 
+// What a company's answer was about, in fixed words (NS-374 item 23). Never "rejected": a closed
+// application is neutral (UX-045).
+const REPLY_WORDS: Record<PushReplyAbout, string> = {
+  interview: "A company wants to talk about an interview.",
+  assessment: "A company sent you an assessment.",
+  offer: "A company wrote about an offer.",
+  other: "A company replied about one of your applications.",
+};
+
 // Each request kind in fixed words (NS-204), as the Queue names them.
 const REQUEST_WORDS: Record<PushRequestKind, string> = {
   application_package: "An application",
@@ -232,9 +307,12 @@ const REQUEST_WORDS: Record<PushRequestKind, string> = {
 
 // Where a tap opens (NS-204): the Queue with that request marked, built from the parsed id only,
 // never from text in a push; the overflow push opens the Queue itself. Handoffs and fresh jobs
-// open Today, where "Finish it yourself" and the feed live.
+// open Today, where "Finish it yourself" and the feed live. An application sent opens its own page
+// (NS-374 item 23), a reply the Inbox.
 export function pushPath(payload: PushPayload): string {
   if (payload.kind === "approval") return `/approvals?request=${payload.id}`;
+  if (payload.kind === "applied") return `/pipeline/${payload.id}`;
+  if (payload.kind === "reply") return "/inbox";
   return payload.kind === "approvals_waiting" || payload.kind === "quick_items"
     ? "/approvals"
     : "/";

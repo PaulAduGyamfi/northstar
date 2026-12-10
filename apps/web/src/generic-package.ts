@@ -90,8 +90,9 @@ export function genericLines(body: GenericPackageBody): string[] {
 
 // Answers Paul may let later pages use (NS-162 slice 3, ADR-0034 item 6): the API's
 // GET /approvals/generic-package/tickable answer. Each is one of his saved answers to a sensitive
-// question (such as visa sponsorship), which a later page gets only when he ticks it here. The
-// question is Northstar's own wording and the value his own setting, both shown as text only.
+// question (such as visa sponsorship) or, since slice 3c, one of his approved written answers in
+// full, which a later page gets only when he ticks it here. The question is Northstar's own wording
+// and the value his own setting or banked text, both shown as text only.
 export const TickableBody = z.object({
   tickable: z
     .array(
@@ -99,6 +100,8 @@ export const TickableBody = z.object({
         id: z.string().min(1).max(200),
         question: z.string(),
         value: z.string(),
+        // The SHA-256 of the text shown, sent back with a tick so only that text is taken.
+        sha: z.string().regex(/^[0-9a-f]{64}$/),
       }),
     )
     .max(50),
@@ -127,10 +130,11 @@ export function tickLabel(item: TickableItem): string {
   return `${item.question} Your answer: ${item.value}`;
 }
 
-// The request body for POST /approvals/tick-later: ids only, never a value, so the server
-// matches each id again against what may be ticked now.
-export function tickBody(requestId: string, ids: readonly string[]): string {
-  return JSON.stringify({ requestId, ids });
+// The request body for POST /approvals/tick-later: each ticked value's id and the SHA-256 of the
+// text the page showed, never the text, so the server matches each again against what may be
+// ticked now and refuses one whose text changed since.
+export function tickBody(requestId: string, ticked: readonly TickableItem[]): string {
+  return JSON.stringify({ requestId, ticks: ticked.map((t) => ({ id: t.id, sha: t.sha })) });
 }
 
 // What happened to a tick, in words. A tick is an edit: the ticked request is replaced by a new

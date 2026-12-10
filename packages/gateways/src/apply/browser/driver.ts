@@ -45,6 +45,11 @@ export interface DriverPage {
   mainFrame(): unknown;
   locator(selector: string): DriverLocator;
   waitForLoadState(state: "networkidle", options: { timeout: number }): Promise<void>;
+  // After submit: until the page leaves the form's URL (#794 item 8).
+  waitForURL(
+    url: (url: URL) => boolean,
+    options: { timeout: number; waitUntil: "load" },
+  ): Promise<void>;
   on(event: "popup", listener: (popup: { close(): Promise<void> }) => void): unknown;
   close(): Promise<void>;
   // Every action's own limit, so a click waiting on a disabled button can't outlive the step.
@@ -69,6 +74,10 @@ export class DriverError extends Error {
 }
 
 const DEFAULT_STEP_TIMEOUT_MS = 60_000;
+// How long after submit the driver waits for the page to leave the form's URL (#794 item 8), at
+// most the step's own limit. A form its own script sends (Greenhouse's current board) posts first
+// and navigates only once the post answers, while the page is still idle.
+const AFTER_SUBMIT_NAVIGATION_MS = 30_000;
 // How long a combobox's option list may take to show its options: COMBO_TRIES reads, COMBO_WAIT_MS
 // apart (NS-316). A list that never shows them is a DriverError, so nothing is pressed.
 const COMBO_TRIES = 10;
@@ -413,12 +422,21 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
       // A get form's native submit would carry the answers in its URL: from here on, such a
       // navigation is aborted, so only the page's own script can send the form (NS-316).
       blockQueryNavigation = getMethod;
+      const formUrl = page.url();
       await submit.click();
       form = null;
-      // The button is pressed, so a page that never goes quiet (beacons, long polls) still gets
-      // its snapshot: the gateway then decides from what is there, never from a timeout.
-      // Known gap: on a single-page form that was already idle this returns at once, before the
-      // confirmation renders (a `no_confirmation` handoff). Recorded pages decide the wait (#76).
+      // A form its own script sends navigates only once its post answers, so the page may still
+      // be idle right after the click: wait (bounded) for it to leave the form's URL, a new page
+      // or a script's own route change, then for the network to go quiet (#794 item 8). A page
+      // that stays put, or never goes quiet (beacons, long polls), is still read: the gateway
+      // decides from what is there, never from a timeout. Only the wait changed: the markers
+      // still need the confirmation page's URL and its words.
+      await page
+        .waitForURL((url) => url.href !== formUrl, {
+          timeout: Math.min(timeout, AFTER_SUBMIT_NAVIGATION_MS),
+          waitUntil: "load",
+        })
+        .catch(() => {});
       await page.waitForLoadState("networkidle", { timeout }).catch(() => {});
       return snapshot(false);
     },

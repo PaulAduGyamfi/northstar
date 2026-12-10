@@ -62,6 +62,31 @@ the API. The To approve checkboxes are slice 3b.
 - [x] The tick context says the request waits until Paul's tick withdraws it.
 - [x] The web words: each answer's label, the ids-only body, the list's shape and each result.
 
+## Slice 3c: ticking banked answers
+- `tickableLaterAnswers` (`packages/pipeline`) offers the newest approved banked answer per
+  narrative question that page 1 didn't use and the list doesn't hold: the value is what a later
+  page's mapper gives a field with no length limit (`adaptAnswer` with no limit: the long version
+  when there is one, `{company}` only with a plain short name), and the question is the canon's
+  wording with the company named only when `isSafeCompany` accepts it.
+- `tickGenericLaterValues` takes an `answer` key as it takes a setting; the Gate re-resolves it from
+  the bank (`resolves`), so only the exact banked text is filed. A contact or file key is still
+  refused.
+- The API lists settings first, then banked answers; the page shows each in full ("Your answer:").
+- A later field shorter than the long text takes nothing (the mapper never swaps in the short
+  version): a required one stops the run for Paul.
+- [x] The pipeline offers each banked answer in full with its question, and leaves out one page 1
+  used, one listed, and one it can't fill for the company.
+- [x] A ticked banked answer is filed, exactly its text; another text is refused by its place.
+- [x] The API lists a banked answer after the settings.
+
+## Follow-up: a tick names the text Paul saw
+- The tickable list gives each value's SHA-256 (`textSha256`), and `POST /approvals/tick-later`
+  takes `ticks: [{ id, sha }]` in place of `ids`. `pickTicked` refuses a tick whose id is no longer
+  offered or whose text's SHA-256 isn't the one shown (`ticks.<n>`, `400 invalid_body`, which the
+  page words as "Your saved answers changed…"). No migration.
+- [x] A tick whose text changed since the page showed it is refused by its place.
+- [x] The API refuses a tick with no proper SHA-256 before reaching the Gate.
+- [x] The page sends each ticked value's id and SHA-256, never the text.
+
 ## Out of scope
-- Ticking banked answers.
 - Confirmation recognition (#76).

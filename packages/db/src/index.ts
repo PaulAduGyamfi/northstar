@@ -243,6 +243,17 @@ export {
 } from "./consent-write.js";
 // Paul's contact details for application packages (NS-227).
 export { type ContactRefusal, readContact, setContact } from "./contact-write.js";
+// Cover letters Northstar drafted (NS-390 slice 3).
+export {
+  COVER_LETTER_DRAFTED,
+  type DraftedCoverLetterInput,
+  readCoverLetterTarget,
+  readDraftedCoverLetterSha,
+  readDraftedCoverLetterShas,
+  type SavedCoverLetter,
+  saveDraftedCoverLetter,
+} from "./cover-letter-draft-write.js";
+export * as coverLetterSchema from "./cover-letter-schema.js";
 // Paul's own cover letter (NS-390 slice 2a): the PDF in stored_file, the current one by event.
 export {
   COVER_LETTER_REMOVED,
@@ -732,6 +743,19 @@ export {
   readApprovalsToNotify,
   recordApprovalPushResult,
 } from "./push-approval-write.js";
+export {
+  APPLIED_PUSH_WINDOW_HOURS,
+  type AppliedToNotify,
+  appliedNotifyKey,
+  claimAppliedNotification,
+  claimReplyNotification,
+  type EventClaimResult,
+  REPLY_PUSH_WINDOW_HOURS,
+  type ReplyToNotify,
+  readAppliedToNotify,
+  readRepliesToNotify,
+  replyNotifyKey,
+} from "./push-event-write.js";
 export {
   type ClaimResult,
   claimFreshJobNotification,

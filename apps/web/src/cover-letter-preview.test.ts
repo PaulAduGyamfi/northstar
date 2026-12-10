@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { batchItems, mayApprove, QueueBody, summarizeOutcomes } from "./approvals";
-import { LetterBody, SENDS_LETTER } from "./cover-letter-preview";
+import { DRAFTED_LETTER, LetterBody, SENDS_LETTER } from "./cover-letter-preview";
 
 // The Queue's cover letter words and shapes (NS-390 slice 2b). Invented ids only.
 const item = {
@@ -62,6 +62,14 @@ describe("the Queue's cover letter", () => {
       ]),
     ).toBe(
       "1 application sends your cover letter: open it and approve it on its own. 1 application sends a cover letter you since changed, so it wasn't approved.",
+    );
+  });
+});
+
+describe("the drafted letter's card line (NS-390 slice 3)", () => {
+  it("says Northstar wrote it from Paul's stories and to read it first", () => {
+    expect(DRAFTED_LETTER).toBe(
+      "Northstar wrote a cover letter for this job from your stories and resume. Show it and read it before you approve. To send a different letter, add your own in Settings.",
     );
   });
 });
