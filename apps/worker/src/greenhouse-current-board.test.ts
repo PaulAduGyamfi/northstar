@@ -91,7 +91,7 @@ withBrowser(
 );
 
 withBrowser(
-  "a current board whose script doesn't send the form: nothing reaches Greenhouse, and it ends as a handoff, never as submitted",
+  "a current board whose script doesn't send the form: no application reaches Greenhouse, and it ends as a handoff, never as submitted",
   async () => {
     stub.fault.scriptSends = false;
     const { candidateId, l, applicationId } = await approvedRound();

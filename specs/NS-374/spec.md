@@ -24,10 +24,15 @@ There is no product change. This slice adds tests only:
   - An approved application is sent exactly once and recorded as `submitted`. A retry replays it.
     Greenhouse receives each answer by field id, including the dropdown's picked label, the
     application's tagged email and the resume PDF.
-  - The page's script doesn't send the form. Nothing reaches Greenhouse, and the run ends as a
+  - The page's script doesn't send the form. No application reaches Greenhouse (the native submit
+    only reloads the posting), and the run ends as a
     `no_confirmation` handoff, never as `submitted`.
 
 ## Not in this slice
+
+- What a real dropdown does with its stand-in after a pick. The recording opened none, so the stub
+  removes it as react-select's `RequiredInput` does; a stand-in left required and empty would block
+  the submit, and the run would end as a handoff.
 
 - A real confirmation page, and the wait after submit. Both need Paul's one real submission
   (#794 item 8 [P]; he agreed to it "when ready"). The confirmation page here is hand-written.

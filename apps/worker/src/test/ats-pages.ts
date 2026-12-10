@@ -50,7 +50,7 @@ function formPage(changed: boolean): string {
 // - a react-select dropdown whose list renders only after typing, followed by its own button and
 //   its required stand-in input (`tabindex="-1"`, no id, name or type);
 // - a `method="get"` form that the page's own script sends.
-// The labels and the script are invented. Sending is a small script that stands in for
+// The labels, the script, and where and how the option list renders are invented. Sending is a small script that stands in for
 // Greenhouse's: it posts the answers, then opens the confirmation page.
 const idField = (id: string, label: string, type = "text") =>
   `<label for="${id}">${label}</label><input type="${type}" id="${id}" aria-required="true">`;
@@ -69,7 +69,7 @@ function currentBoardPage(scriptSends: boolean): string {
       aria-controls="react-select-question_1-listbox" aria-labelledby="question_1-label">
   </div>
   <button type="button" tabindex="-1" aria-label="Toggle flyout"></button>
-  <input tabindex="-1" required class="stand-in">
+  <input tabindex="-1" aria-hidden="true" required class="stand-in">
   <button type="submit">Submit application</button>
 </form>
 <script>
@@ -92,7 +92,8 @@ function currentBoardPage(scriptSends: boolean): string {
         shown.textContent = label;
         combo.value = "";
         list.remove();
-        // A picked dropdown no longer needs its stand-in.
+        // A picked dropdown drops its stand-in, as react-select's RequiredInput renders only
+        // while empty. The recording opened no dropdown, so this follows the library, not a page.
         document.querySelector(".stand-in")?.remove();
       });
       list.append(option);
