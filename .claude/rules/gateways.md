@@ -334,8 +334,8 @@ For every gateway (the Apply Gateway now, the others when they land):
   stored name; the last page's `fullName` takes only it (the values never hold Paul's full name,
   so never map that locator to a value), and a null signature stops before the
   signature page, never an empty name. To approve words the signature since slice 4b-1, and
-  until 4b-2 routes Oracle jobs (after 3d), `missingPackages` keeps an Oracle package
-  unapprovable. The `KeyForQuestion` port is bound only to `keyForOracleQuestion`
+  until slice 4c chooses in its address boxes (with `ORACLE_FORMS_READY`), `missingPackages`
+  keeps an Oracle package unapprovable. The `KeyForQuestion` port is bound only to `keyForOracleQuestion`
   (`packages/pipeline`): never a looser reading of an employer's question. An address part
   (slice 4b-2) is an approved `laterPageValues` entry like any other: the planner fills an address
   box only from it, by the recording's own names.

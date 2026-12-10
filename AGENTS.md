@@ -2645,8 +2645,8 @@ Exists now:
     which makes the tenant (`oracleTenantOf` of the apply URL) and the signature (his stored name)
     itself, re-checks every setting with `oracleSettingAllowed` ("worked here before" for the job's
     own company only) and refuses an Oracle site's package without the part. No policy approves
-    it, and until slice 4b-2 routes Oracle jobs (after 3d) `missingPackages`
-    keeps it unapprovable. `submitGeneric` refuses one, or any package whose apply URL
+    it, and until slice 4c chooses in its address boxes (with `ORACLE_FORMS_READY`)
+    `missingPackages` keeps it unapprovable. `submitGeneric` refuses one, or any package whose apply URL
     `oracleTenantOf` reads, right after the Gate (`OracleNotBuilt`, a letter the worker names)
     while its steps aren't bound.
     Since slice 3d-1 the Apply Gateway drives one when the optional `oracleSteps` port is bound

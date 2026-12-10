@@ -224,5 +224,8 @@ Cut in two PRs:
     after the country changes which boxes show, the address keys mapped to the recorded names,
     then `ORACLE_FORMS_READY` and the `missingPackages` hold lifted together.
 
-Done when: an Oracle job's package waits in To approve with the signature shown, no policy can
-approve it, and an approved one sends nothing (`OracleNotBuilt`) until 3d.
+Done when (4b): an Oracle job Paul prepares himself files a package that waits in To approve
+with the signature shown and a line saying it can't be sent yet; no policy can approve it, the
+daily queue leaves Oracle jobs out, and the hold stays until 4c. Done when (4c): an Oracle job is
+queued, its approved package fills every recorded section (address boxes included) and presses
+Submit once, ending as Paul's check of the site.

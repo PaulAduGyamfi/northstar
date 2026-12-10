@@ -347,14 +347,7 @@ export function workerActivities(
   // steps and an Oracle package's code sign-in.
   const pick = verificationPickFor(db, config.draftingLlm);
   const accountSteps = accountStepsPorts(db, config.googleReads ?? null, google.access, pick);
-  // An employer's Yes/No questions are read only by the pipeline's own rule (NS-391 slice 4b).
-  const oracleSteps = oracleStepsPorts(
-    db,
-    config.googleReads ?? null,
-    google.access,
-    pick,
-    oracleQuestionRule(db),
-  );
+  const oracleSteps = boundOracleSteps(db, config.googleReads ?? null, google.access, pick);
 
   // The gateway with its ports, bound per call (browserPorts).
   // The gateway reports its browser steps through onStep, which the activity turns into
@@ -482,6 +475,17 @@ export function accountStepsPorts(
       loadVaultKey({ VAULT_MASTER_KEY_FILE: reads.vaultKeyFile }, (path) => readFile(path, "utf8")),
     verification: verificationPortFor(db, access, pick, clock),
   });
+}
+
+// The Oracle steps the worker binds (NS-391 slice 4b): an employer's Yes/No questions are read
+// only by the pipeline's own rule, `oracleQuestionRule`, never the port's answer-nothing default.
+export function boundOracleSteps(
+  db: Db,
+  reads: GoogleReads | null,
+  access: VerificationPortDeps["access"],
+  pick?: VerificationPortDeps["pick"],
+): ApplyPorts["oracleSteps"] {
+  return oracleStepsPorts(db, reads, access, pick, oracleQuestionRule(db));
 }
 
 // An Oracle package's steps (NS-391 slice 3d-2), bound, like the account steps, only while the

@@ -123,21 +123,20 @@ export function genericLines(body: GenericPackageBody): string[] {
 // stops before that page and leaves it to him.
 export function signatureLines(oracle: GenericPackageBody["oracle"]): string[] {
   if (oracle === null) return [];
-  // No Oracle confirmation page is recorded yet, so a pressed Submit always ends as a check for
-  // Paul (`no_confirmation`): he hears it before approving, not after.
-  const check =
-    "After it sends the form, Northstar asks you to check the site that it went through.";
-  if (oracle.signature === null) {
-    return [
-      "The last page asks you to sign the company's statement with your name.",
-      "Northstar stops before that page, so you sign it yourself.",
-    ];
-  }
-  return [
-    "The last page asks you to sign the company's statement with your name.",
-    `Approving lets Northstar sign it as: ${oracle.signature}`,
-    check,
-  ];
+  const lines = ["The last page asks you to sign the company's statement with your name."];
+  lines.push(
+    oracle.signature === null
+      ? "Northstar stops before that page, so you sign it yourself."
+      : `Approving lets Northstar sign it as: ${oracle.signature}`,
+  );
+  // Until Northstar can fill this kind of site's address boxes (NS-391 slice 4c), the package
+  // can't be approved (`missingPackages`): Paul is told so, never shown an Approve that can't work.
+  // Slice 4c replaces this with the run's ending: no Oracle confirmation page is recorded yet, so
+  // a pressed Submit always ends as a check for Paul.
+  lines.push(
+    "Northstar can't send forms on this kind of site yet. Turn this one down, or apply on the site yourself.",
+  );
+  return lines;
 }
 
 // Answers Paul may let later pages use (NS-162 slice 3, ADR-0034 item 6): the API's

@@ -333,8 +333,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   An Oracle site's package (NS-391 slice 4) is a generic one with an `oracle` part: the Gate makes
   its tenant (`oracleTenantOf` of the apply URL) and its e-signature (Paul's stored name) itself,
   keeps its settings to `oracleSettingAllowed`, refuses an Oracle apply URL without the part, and
-  `missingPackages` keeps it unapprovable until slice 4b-2 routes Oracle jobs (after 3d drives
-  them). `readGenericPackageView` gives its signature (slice 4b-1) and `readGenericTickContext`
+  `missingPackages` keeps it unapprovable until slice 4c chooses in its address boxes (with
+  `ORACLE_FORMS_READY`). `readGenericPackageView` gives its signature (slice 4b-1) and `readGenericTickContext`
   says it is Oracle's, so nothing but `oracleSettingAllowed` settings is offered for a tick.
   Its address parts (slice 4b-2, `{ source: "address" }` keys) are resolved from
   `readPackageInputs`' `address` (`readAddress`) exactly, and only on a package with the `oracle`
