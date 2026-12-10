@@ -1,0 +1,149 @@
+import { createServer, type IncomingMessage } from "node:http";
+import type { AddressInfo } from "node:net";
+import {
+  type GenericBrowserLauncher,
+  type GenericLaunchOptions,
+  launchGenericDriver,
+} from "@northstar/gateways";
+import { chromium } from "playwright-core";
+
+// A company's own career site for the general form filler's end-to-end test (#794 item 39): a
+// plain HTML application form on 127.0.0.1, reached through a browser route registered on the
+// general filler's own context, so the real proxy, WebRTC check, guard and driver all run and the
+// browser never reaches the network. Every name and value is invented. Test code only.
+
+export const CAREER_HOST = "careers.example.com";
+export const APPLY_PATH = "/jobs/backend-engineer/apply";
+export const APPLY_URL = `https://${CAREER_HOST}${APPLY_PATH}`;
+const SUBMIT_PATH = `${APPLY_PATH}/submit`;
+
+// The form: contact details, the resume and one factual question, posted to the same host. With
+// `changed`, the same page asks one more required question the approved package never saw.
+const formPage = (
+  changed: boolean,
+) => `<!doctype html><html><head><title>Backend Engineer at Globex</title></head><body>
+<h1>Apply: Backend Engineer</h1>
+<form method="post" action="${SUBMIT_PATH}" enctype="multipart/form-data">
+  <label for="fname">First name</label><input id="fname" name="fname" type="text" required>
+  <label for="lname">Last name</label><input id="lname" name="lname" type="text" required>
+  <label for="mail">Email</label><input id="mail" name="mail" type="email" required>
+  <label for="cv">Resume</label><input id="cv" name="cv" type="file" required>
+  <label for="visa">Will you now or in the future require visa sponsorship?</label>
+  <select id="visa" name="visa" required>
+    <option value="">Select...</option><option value="yes">Yes</option><option value="no">No</option>
+  </select>
+  ${changed ? '<label for="notice">What is your notice period?</label><input id="notice" name="notice" type="text" required>' : ""}
+  <button type="submit">Send application</button>
+</form></body></html>`;
+
+// What the site shows after a post: words only, no form. No site's own confirmation is recognised
+// but Ashby's, so this ends as a handoff for Paul to check.
+const THANKS_PAGE = `<!doctype html><html><body><h1>Thanks for applying to Globex.</h1>
+<p>We will be in touch.</p></body></html>`;
+
+export function stubCareerSite() {
+  // Every application the form posted, as the site received it.
+  const received: Buffer[] = [];
+  // Every request the browser made, as `protocol//host`: the test checks it asked for nothing but
+  // the career site.
+  const browserRequests: string[] = [];
+  // Whether the page now asks one more question than when it was read before approval.
+  const fault = { changed: false };
+  const server = createServer((req: IncomingMessage, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", () => {
+      const path = (req.url ?? "/").split("?")[0];
+      res.setHeader("content-type", "text/html; charset=utf-8");
+      if (req.method === "GET" && path === APPLY_PATH) {
+        res.end(formPage(fault.changed));
+      } else if (req.method === "POST" && path === SUBMIT_PATH) {
+        received.push(Buffer.concat(chunks));
+        res.end(THANKS_PAGE);
+      } else {
+        res.statusCode = 404;
+        res.end("not found");
+      }
+    });
+  });
+  let origin = "";
+  return {
+    received,
+    browserRequests,
+    fault,
+    async start() {
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    },
+    async stop() {
+      if (!server.listening) return;
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+    origin: () => origin,
+  };
+}
+
+// The real Chromium, its context answering the career site from the stub and aborting every
+// other request. Registered before the driver's guard, which runs its own checks first and then
+// falls back to this route.
+function routedChromium(site: ReturnType<typeof stubCareerSite>): GenericBrowserLauncher {
+  return {
+    async launch(options) {
+      const browser = await chromium.launch(options);
+      return {
+        async newContext(contextOptions) {
+          const context = await browser.newContext(contextOptions);
+          await context.route("**/*", async (route) => {
+            const request = route.request();
+            const url = new URL(request.url());
+            site.browserRequests.push(`${url.protocol}//${url.host}`);
+            if (url.protocol !== "https:" || url.host !== CAREER_HOST) {
+              await route.abort();
+              return;
+            }
+            const body = request.postDataBuffer();
+            try {
+              const answer = await fetch(`${site.origin()}${url.pathname}${url.search}`, {
+                method: request.method(),
+                headers: { "content-type": (await request.allHeaders())["content-type"] ?? "" },
+                ...(body === null ? {} : { body }),
+              });
+              await route.fulfill({
+                status: answer.status,
+                contentType: answer.headers.get("content-type") ?? "text/html",
+                body: Buffer.from(await answer.arrayBuffer()),
+              });
+            } catch {
+              await route.abort().catch(() => {});
+            }
+          });
+          return context as unknown as Awaited<
+            ReturnType<Awaited<ReturnType<GenericBrowserLauncher["launch"]>>["newContext"]>
+          >;
+        },
+        close: () => browser.close(),
+      };
+    },
+  };
+}
+
+// The worker's general filler launcher on the routed Chromium. The worker's own address checks
+// stay in force (`isPublicAddress`, the terms rule), except that the career site's name answers as
+// public, as the fake ATS's `resolve` does for its hosts: DNS is the one stand-in.
+export function routedGenericLaunch(
+  site: ReturnType<typeof stubCareerSite>,
+): typeof launchGenericDriver {
+  return (options: GenericLaunchOptions) =>
+    launchGenericDriver(
+      {
+        ...options,
+        stepTimeoutMs: 15_000,
+        checks: {
+          ...options.checks,
+          resolvesPublic: async (host) => host === CAREER_HOST,
+        },
+      },
+      routedChromium(site),
+    );
+}
