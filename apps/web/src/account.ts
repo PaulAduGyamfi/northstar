@@ -22,12 +22,29 @@ export function presetSummary(features: Features | null): string {
   return inUse === null ? "Your own mix" : PRESET_WORDS[inUse].title;
 }
 
-// Whether a rule sends applications for Paul, and its daily limit when it has one.
-export function sendSummary(send: SendForMe | null): string {
-  if (!send) return CANT_READ;
-  if (!send.on) return "Off: each one waits for your OK";
+// Sending, in one line (#574 item 8): whether a rule sends applications for Paul and its daily
+// limit, then how many new ones Northstar gets ready a day (the `queue_daily_cap` setting). Two
+// limits side by side read as one, so each says what it counts. The row opens the page whose Turn
+// off stops it. A part that couldn't be read is left out; both unread says CANT_READ.
+export function sendSummary(send: SendForMe | null, features: Features | null): string {
+  const ready = readyPart(features);
+  if (!send) return ready ?? CANT_READ;
   const max = send.rule?.maxPerDay ?? null;
-  return max === null ? "On" : `On, up to ${max} a day`;
+  const sending = !send.on
+    ? "Off: each one waits for your OK."
+    : max === null
+      ? "On: sends what your rule allows."
+      : `On: sends up to ${max} a day.`;
+  // Said last, so the way to stop it is the line's last word.
+  const stop = send.on ? "Open it to turn it off." : null;
+  return [sending, ready, stop].filter((part): part is string => part !== null).join(" ");
+}
+
+// How many new applications Northstar gets ready in a day, or null when it can't be read. Short,
+// so the whole line fits the row's two lines on a phone.
+function readyPart(features: Features | null): string | null {
+  const cap = features?.features.find((f) => f.key === "queue_daily_cap");
+  return cap && cap.kind === "count" ? `Gets up to ${cap.value} ready a day.` : null;
 }
 
 // The job titles Paul asked for, the first two by name.
@@ -44,21 +61,13 @@ export function resumeSummary(added: boolean | null): string {
   return added ? "Added" : "Not added yet";
 }
 
-// The most new applications Northstar gets ready in a day (the `queue_daily_cap` setting).
-export function limitSummary(features: Features | null): string {
-  if (!features) return CANT_READ;
-  const cap = features.features.find((f) => f.key === "queue_daily_cap");
-  return cap && cap.kind === "count" ? `Up to ${cap.value} new a day` : CANT_READ;
-}
-
 // The agent rows, in order: the page each opens and its name. The page draws them with their
 // icons and summaries; "Everything else" leaves these pages out, so each is listed once.
 export const AGENT_ROWS = [
   { key: "preset", href: "/settings/features", title: "How much Northstar does" },
-  { key: "send", href: "/settings/send-for-me", title: "Send applications for me" },
+  { key: "send", href: "/settings/send-for-me", title: "Sending applications" },
   { key: "jobs", href: "/settings/jobs", title: "What jobs you want" },
   { key: "resume", href: "/settings/resume", title: "Your resume" },
-  { key: "limit", href: "/settings/features", title: "Daily limit" },
 ] as const;
 export type AgentRowKey = (typeof AGENT_ROWS)[number]["key"];
 export const AGENT_PAGES: readonly string[] = [...new Set(AGENT_ROWS.map((r) => r.href))];

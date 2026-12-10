@@ -65,6 +65,17 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   through `extractRecruiterFacts`, which keeps only values `checkRecruiterFacts` finds in the
   email. It never grades: `gradeRecruiterMessage` in `packages/sources` does, in plain code. It
   is off by default (`enabled: true` turns it on); its fixtures are real recordings since NS-266.
+- The `interview-brief-summary` route (NS-283 slice 5) lives in
+  `packages/sources/src/research/brief-summary.ts`. Call it only through `summarizeBrief`, with a
+  brief `checkInterviewBrief` already accepted, and show only the sentences `summaryProblems`
+  passes: each cites lines that exist, and every number and name in it comes from those lines
+  (or is the company's stored name). It is off by default (`enabled: true` turns it on) and has no
+  caller; its fixtures are hand-written until Paul records real ones.
+- The `cover-letter` route (NS-390) lives in `packages/profile/src/cover-letter/`. Call it only
+  through `draftCoverLetter`, and use only a body `validateCoverLetter` passed, inside the frame
+  `coverLetterParagraphs` builds in plain code. Never give the route the company, the role or
+  Paul's name: they belong to the frame alone. It is off by default (`enabled: true` turns it on)
+  and has no caller; its fixtures are hand-written until Paul records real ones.
 - A new route with no real recordings gets hand-written fixtures (ADR-0016 item 8). Write the
   expected outputs to `evals/<route>/handwritten.jsonl` and run
   `node evals/dist/handwrite-bin.js <route>` (after building `evals`). Each fixture is marked

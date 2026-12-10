@@ -445,3 +445,29 @@ describe("collectGenericPage and checkGenericCollected", () => {
     ).toThrow(GenericCollectedError);
   });
 });
+
+// Only a site reader that names the kind may report a combobox (Ashby's location box, NS-373).
+describe("checkGenericCollected's kinds", () => {
+  it("never lets the general reader report a combobox", () => {
+    const answer = {
+      forms: [
+        {
+          action: null,
+          method: "post",
+          unreachable: 0,
+          controls: [
+            {
+              locator: "place",
+              kind: "combobox",
+              required: true,
+              label: "Place",
+              options: [],
+              maxLength: null,
+            },
+          ],
+        },
+      ],
+    };
+    expect(() => checkGenericCollected(answer, URL_)).toThrow(GenericCollectedError);
+  });
+});

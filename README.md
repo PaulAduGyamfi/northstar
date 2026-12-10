@@ -79,7 +79,7 @@ on the Status page (More → Status; a stopped pool reads "Not running"). With t
 default; NS-280; turned on in Settings → "What Northstar does for you" since NS-319, else
 `WORKER_JOB_PIPELINE=on`) it also runs the job pipeline every 10 minutes: ready jobs whose newest Fit
 Score is in the queue band become queued applications (at most the page's daily limit, else `WORKER_QUEUE_DAILY_CAP`, a day,
-default 5, never over 25), and each one's resume is tailored, its Greenhouse form read, its
+default 25, never over 25), and each one's resume is tailored, its Greenhouse form read, its
 package filed to your Queue (the **To approve** tab) and its submission run started, waiting for your approval (or one by
 an approval policy you set). Your approved one-line summary can open the tailored resume when its
 citations still match your current resume and it fits on one page. To add a job you found, paste
@@ -141,7 +141,7 @@ the other meetings on your calendar too (a second, read-only Google consent that
 all-day event such as a day off counts as busy for that whole day). Each prep block keeps 15
 minutes clear of anything else on your calendar (`PREP_BUFFER_MINUTES`). Once you make a VAPID key pair (the one-line
 command in `.env.example`, no account anywhere) and turn on notifications from Today, the worker
-pushes each new "Needs your hands" item, each request newly waiting in your Queue (filed in the last day; up to five
+pushes each new "Finish it yourself" item, each request newly waiting in your Queue (filed in the last day; up to five
 alone at a time, then one "N more waiting" notification), and each fresh-job alert from the last
 hour (never one held for quiet hours), to your browsers once, in fixed words with no link, company
 or job title; tapping it opens Today, or the Queue with that request marked. A notification never

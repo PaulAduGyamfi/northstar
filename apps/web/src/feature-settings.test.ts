@@ -225,7 +225,7 @@ describe("the autonomy presets' words (NS-351 slice 2)", () => {
       presetLine("something_new"),
       presetLine(undefined),
     ]).toEqual([
-      "You are using Assisted apply.",
+      "You are using “I approve each one”.",
       "You are using your own mix of the settings below (Custom).",
       "You are using your own mix of the settings below (Custom).",
       "You are using your own mix of the settings below (Custom).",
@@ -239,8 +239,8 @@ describe("the autonomy presets' words (NS-351 slice 2)", () => {
       presetSaveWords(401, null, "observe"),
       presetSaveWords(503, null, "observe"),
     ]).toEqual([
-      "Saved. You are now using High throughput. It takes effect within a few minutes.",
-      "Observe and draft was already in use. Nothing changed.",
+      "Saved. You are now using “High throughput”. It takes effect within a few minutes.",
+      "“Observe and draft” was already in use. Nothing changed.",
       "That did not save because you are signed out. Sign in, then try again.",
       "That did not save. Wait a moment, then try again.",
     ]);

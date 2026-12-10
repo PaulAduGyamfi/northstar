@@ -19,6 +19,8 @@ import {
   traceRecorder,
 } from "@northstar/domain";
 import type { Span } from "@opentelemetry/api";
+import { ACCOUNT_CREATE_SUBSYSTEM } from "./accounts/ports.js";
+import { nextUtcDay } from "./accounts/precheck.js";
 import { type Diagnostic, keepDiagnostic, lastScreenshot } from "./diagnostic.js";
 import type { GenericFill, GenericFormDriver, GenericUpload } from "./generic-driver.js";
 import { admit, genericDependency } from "./guard.js";
@@ -81,9 +83,14 @@ export async function submitGeneric(
   // Only Paul approves a generic package (item 9). The Gate never lets a policy do it; checked
   // again here, at the moment of acting, so a mistake there can't send one unseen.
   if (verified.value.decidedBy === "policy") throw new NotApprovedError("PolicyNotAllowed");
-  // A package with an account step (ADR-0039) is never driven until that flow is built: the Queue
-  // can't approve one (missingPackages), and this holds even if it somehow were (NS-316 slice 8c).
-  if (pkg.account !== undefined) throw new NotApprovedError("AccountStepNotBuilt");
+  // A package with an account step (ADR-0039) is driven only where the account steps are bound
+  // (NS-322 slice 3d-2a); unbound, it is refused here, as before (NS-316 slice 8c). The Queue still
+  // can't approve one (missingPackages) until ADR-0039's wording is built.
+  const account = pkg.account ?? null;
+  const accountSteps = account === null ? null : (ports.accountSteps ?? null);
+  if (account !== null && accountSteps === null) {
+    throw new NotApprovedError("AccountStepNotBuilt");
+  }
 
   // 2. The resume Paul approved, by hash. Its name on the form is made here from his name, never
   // the package's string (the security review's note on slice 5).
@@ -104,6 +111,27 @@ export async function submitGeneric(
     return err({ kind: "HeldBack", by: "kill_switch", what: "adapter:generic", retryAt: null });
   }
   const openDriver = ports.openGenericDriver;
+
+  // 4b. The account step's look before the claim (slice 3d-2a): a claim spends the approval's one
+  // run, so another run's live start is `InProgress` and a paused switch or a used-up day is
+  // `HeldBack`, with nothing claimed. Anything else is decided again after the claim.
+  if (account !== null && accountSteps !== null) {
+    const pre = await accountSteps.precheck(input.candidateId, account);
+    span.setAttribute(
+      "northstar.apply.account_precheck",
+      typeof pre === "string" ? pre : pre.heldBack,
+    );
+    if (pre === "wait") return err({ kind: "InProgress" });
+    if (pre !== "go") {
+      return err({
+        kind: "HeldBack",
+        by: "kill_switch",
+        what: ACCOUNT_CREATE_SUBSYSTEM,
+        // A used-up day frees at the next UTC midnight; a pause waits for Paul.
+        retryAt: pre.heldBack === "daily_limit" ? nextUtcDay(new Date()) : null,
+      });
+    }
+  }
 
   // 5. The switches (auto_apply, adapter:generic) and this apply host's breaker.
   const dependency = genericDependency(host);
@@ -196,13 +224,29 @@ export async function submitGeneric(
   if (!started.ok) return handOff("status_conflict", null);
 
   // 8. The browser: one session on the apply host alone, closed whatever happens.
-  const driven = await driveGeneric(
-    openDriver(host),
-    host,
-    pkg,
-    resume,
-    stepReporter(ports.onStep),
-  );
+  const driver = openDriver(host);
+
+  // 8a. The account steps first (ADR-0039 item 3), under this run's claim, on the same session so
+  // the form is reached signed in. Anything but `ready` hands off before the form is opened, so
+  // nothing was sent.
+  if (account !== null && accountSteps !== null) {
+    const stopped = await accountStop(
+      accountSteps.run,
+      {
+        candidateId: input.candidateId,
+        claimId: id,
+        account,
+        driver,
+      },
+      span,
+    );
+    if (stopped !== null) {
+      await closeQuietly(driver);
+      return handOff(stopped, "submitting");
+    }
+  }
+
+  const driven = await driveGeneric(driver, host, pkg, resume, stepReporter(ports.onStep));
   if (driven.ats !== "unknown") await report(driven.ats);
   return handOff(driven.reason, "submitting", driven.diagnostic);
 }
@@ -297,6 +341,40 @@ async function driveGeneric(
   } finally {
     step("close");
     await closeQuietly(driver);
+  }
+}
+
+// The longest the account steps may take: sign-up or sign-in, one reset and the email check.
+// Inside the submission activity's 10 minutes, with room left for the form (SUBMIT_TIMEOUT_MS).
+export const ACCOUNT_STEPS_TIMEOUT_MS = 4 * 60_000;
+
+// The account steps' answer as the handoff's reason, or null to go on to the form. A challenge
+// keeps its own reason; every other stop, a wait or hold that came after the claim (a race the
+// precheck lost), and a thrown step are `account`. Only the error's class is kept (a port's
+// error is already scrubbed, but a site's may quote a page).
+async function accountStop(
+  run: NonNullable<ApplyPorts["accountSteps"]>["run"],
+  input: Parameters<NonNullable<ApplyPorts["accountSteps"]>["run"]>[0],
+  span: Span,
+): Promise<NeedsHumanReason | null> {
+  try {
+    // A hung account page must not outlast the activity (RES-005): past the limit the step is
+    // given up as `account`, and the caller closes the browser at once, which stops it there.
+    const outcome = await within(ACCOUNT_STEPS_TIMEOUT_MS, run(input));
+    span.setAttribute("northstar.apply.account_outcome", outcome.kind);
+    if (outcome.kind === "ready") return null;
+    if (outcome.kind === "needs_human") {
+      span.setAttribute("northstar.apply.account_reason", outcome.reason);
+      const r = outcome.reason;
+      if (r === "captcha" || r === "mfa" || r === "login") return r;
+    }
+    return "account";
+  } catch (error) {
+    span.setAttribute(
+      "northstar.apply.account_error",
+      error instanceof Error ? error.name : "UnknownError",
+    );
+    return "account";
   }
 }
 

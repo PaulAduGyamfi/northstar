@@ -16,6 +16,8 @@ export const HealthBody = z.object({
       health: Health,
       reason: z.string(),
       retryAt: z.string().nullable(),
+      // Why the sending pool stopped (NS-367), on that part only; the API's own two codes.
+      cause: z.enum(["start_failed", "setting_unreadable"]).optional(),
     }),
   ),
 });

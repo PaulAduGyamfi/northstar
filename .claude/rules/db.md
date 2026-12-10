@@ -193,6 +193,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   and times only; no event (a beat every 30 s would flood the feed). Since NS-360 slice 2
   (migration 0134) also `readiness`: a code from `WORKER_READINESS` (`packages/domain`), allowed
   on the `apply-browser` row only by a CHECK, never a path; null when nothing is wrong.
+  Since NS-367 (migration 0140) the CHECK also allows `start_failed` and `setting_unreadable`.
   Each background loop's last pass (NS-351 slice 3, migration 0139) is `worker_loop_pass`: one row
   per candidate and loop, overwritten every pass, state like `worker_heartbeat` (no trigger),
   written only through `loop-pass-write.ts` (`recordLoopPass`; `readLoopPasses`, its age in whole
@@ -664,7 +665,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   rule's read-only readers: ready jobs whose newest score is `queue`, with no application, an
   open posting and (NS-354) no application before closed at the same company
   (`readJobsAtAppliedCompanies`, same `company_id`, ids only), only the freshest such job per
-  company a pass (`readQueuePass` also counts those held back), and today's `application.created` events started by Northstar at
+  company a pass (`readQueuePass` also counts those held back), only jobs whose sources
+  `preparableKind` (`packages/domain`, NS-380) can build a package from (`cantPrepare` counts the
+  rest, read before the company rule so they never hold a preparable job back), and today's `application.created` events started by Northstar at
   `queued` by `system` (a count, by the Gate's clock; Paul's own picks, NS-293, don't count).
   Paul's "Prepare an application" is `queueJobForUser` (`queue-write.ts`): `createApplication`
   with actor `user` under the rule's `queueKey`, so one job never gets two applications

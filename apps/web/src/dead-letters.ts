@@ -130,10 +130,10 @@ const KINDS: Record<string, KindWords> = {
     what: "Sending you a notification",
     next: {
       retry:
-        "Nothing is sent again: each item gets at most one notification. An application that needs your hands is still on Activity. A new job is still on the jobs page.",
+        "Nothing is sent again: each item gets at most one notification. An application you need to finish yourself is still on Activity. A new job is still on the jobs page.",
       skip: "Nothing more is done about this notification. What it was about is still on Activity or the jobs page.",
       hand_off:
-        'Nothing is sent again. Check "Needs your hands" on Activity and the jobs page yourself; check this page if notifications keep failing.',
+        'Nothing is sent again. Check "Finish it yourself" on Activity and the jobs page yourself; check this page if notifications keep failing.',
     },
   },
   // NS-281 slice 1: an approved reply `funnel drafts` couldn't write as a Gmail draft. Nothing was
@@ -301,6 +301,13 @@ const REASONS: Record<string, string> = {
   start_pass_failed: "none of the tries worked",
   round_never_started: "it never started sending in time",
   inbox_pass_failed: "none of the tries at reading your Gmail worked",
+  // NS-375: a step of a Gmail read that stopped partway. One a step a day; the next read tries again.
+  inbox_poll_stopped: "reading your new job emails stopped partway",
+  inbox_classify_stopped: "sorting your job emails stopped partway",
+  inbox_status_stopped: "updating applications from your email stopped partway",
+  inbox_grade_stopped: "grading recruiter emails stopped partway",
+  inbox_reply_stopped: "drafting replies to recruiters stopped partway",
+  inbox_nudge_stopped: "drafting follow-up emails stopped partway",
   interviews_pass_failed: "none of the tries at reading your Calendar worked",
   plan_pass_failed: "none of the tries at planning prep time worked",
   left_running: "a browser didn't close, so it is still open but cut off from the internet",

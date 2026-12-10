@@ -134,6 +134,24 @@ describe("GET /system/health", () => {
     });
   });
 
+  it("passes the sending pool's stop cause through (NS-367)", async () => {
+    health = async () => ({
+      overall: "down",
+      subsystems: [
+        {
+          subsystem: "worker:apply-browser",
+          kind: "worker",
+          health: "down",
+          reason: "Sending applications is on, but its browser won't start",
+          retryAt: null,
+          cause: "start_failed",
+        },
+      ],
+    });
+    const body = JSON.parse((await get("/system/health")).body);
+    expect(body.subsystems[0].cause).toBe("start_failed");
+  });
+
   it("passes a worker pool's health through (NS-225 slice 3)", async () => {
     health = async () => ({
       overall: "degraded",

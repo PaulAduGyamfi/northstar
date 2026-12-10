@@ -16,7 +16,16 @@ export const CHECK_MS = 30_000;
 // Failed reads in a row that stop a running pool (fail closed).
 export const MAX_FAILED_READS = 3;
 
-export type BrowserPoolState = "running" | "off" | "no_chromium";
+// `start_failed`: sending is on, but creating the pool threw (the next check tries again).
+// `setting_unreadable`: the setting couldn't be read MAX_FAILED_READS times in a row, so the pool
+// isn't running and Northstar can't tell whether sending is on (NS-367). Each shows on Status as
+// sending stopped, never as turned off.
+export type BrowserPoolState =
+  | "running"
+  | "off"
+  | "no_chromium"
+  | "start_failed"
+  | "setting_unreadable";
 
 export type BrowserPoolDeps = {
   // The setting in effect now: true when Paul (or the settings file) turned sending on.
@@ -115,9 +124,10 @@ export function browserPool(deps: BrowserPoolDeps): BrowserPool {
       // 90 s) stops a running pool, since Paul may have turned sending off meanwhile. One brief
       // error doesn't, so a submission isn't cut short by a blip.
       failedReads += 1;
-      if (failedReads >= MAX_FAILED_READS && current !== null && !stopped) {
+      if (failedReads >= MAX_FAILED_READS && !stopped) {
         await stopCurrent();
-        report("off");
+        // Not "off": Paul's setting may still be on, so Status says sending stopped (NS-367).
+        report("setting_unreadable");
       }
       return;
     }
@@ -129,8 +139,10 @@ export function browserPool(deps: BrowserPoolDeps): BrowserPool {
         report("off");
       }
     } catch (error) {
-      // A pool that couldn't be created: the next check tries again. Not a failed read.
+      // A pool that couldn't be created: the next check tries again. Not a failed read. Sending
+      // is on but can't happen, which Status shows (NS-367) instead of the last state.
       deps.onError(errorClass(error));
+      if (!stopped && current === null) report("start_failed");
     }
   };
 
