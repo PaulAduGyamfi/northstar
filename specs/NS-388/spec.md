@@ -19,7 +19,10 @@ required question and Paul fills it by hand.
   - exactly one option starts with Yes or No in that way and has the answer's word, counted
     before any other check, so two such options refuse;
   - the option has no hidden or lookalike characters (`isDisguisedLabel`), and what follows the
-    word is not negated (`isNegatedQuestion`), so "Yes, but I do not…" refuses;
+    word is neither negated (`isNegatedQuestion`) nor qualified by a fixed list of words (`but`,
+    `unless`, `only`, `pending`, `sponsorship`, `if`, a second Yes or No…), so "Yes, but I do
+    not…" and "Yes, but I will require sponsorship" refuse (security review);
+  - a full-width twin ("Ｙｅｓ, …") counts toward "two such options" but is never picked;
   - never containment: "Not yes", "Yesterday", "Yes I am" (no punctuation) and "No, but…" for
     Yes never match.
 - The deterministic producer (`assemblePackage`) uses it only after an exact match fails, and only
@@ -40,7 +43,7 @@ whether to amend ADR-0034 for this rule.
 
 - [x] "Yes, I am authorized to work in Canada" is filled from a Yes setting by `assemblePackage`.
 - [x] Two options starting with Yes refuse.
-- [x] A negated or disguised option refuses.
+- [x] A negated, qualified or disguised option refuses.
 - [x] "Yesterday", "Not yes", "Yes I am" and "No, but…" (for Yes) never match.
 - [x] A banked answer is never matched by a choice's first word.
 

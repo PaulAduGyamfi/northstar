@@ -48,6 +48,26 @@ describe("yesNoOption (NS-388)", () => {
     expect(yesNoOption("Yes", ["Ｙｅｓ, I am authorized", "No"])).toBeNull();
   });
 
+  it("refuses an option whose words after the mark qualify the answer", () => {
+    expect(
+      [
+        "Yes, but I will require visa sponsorship",
+        "Yes, I am unable to provide proof",
+        "Yes, unless relocation is required",
+        "Yes, only with sponsorship",
+        "Yes, pending my work permit",
+        "Yes, I lack authorization",
+        "Yes - false",
+        "Yes, if sponsored",
+        "Yes or no",
+      ].map((o) => yesNoOption("Yes", [o, "Other"])),
+    ).toEqual([null, null, null, null, null, null, null, null, null]);
+  });
+
+  it("refuses a plain Yes option when a full-width twin also starts with Yes", () => {
+    expect(yesNoOption("Yes", ["Yes, I am authorized", "Ｙｅｓ, I am authorized"])).toBeNull();
+  });
+
   it("picks a No option whose words after the mark aren't negated", () => {
     expect(yesNoOption("No", ["Yes, I need it", "No, thank you"])).toBe(1);
   });

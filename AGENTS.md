@@ -2706,7 +2706,9 @@ Exists now:
   `bank_high_confidence`.
   Since NS-388 a factual Yes or No that equals no choice fills the one choice starting with that
   word (`yesNoOption`, `packages/domain`: the whole word, then the end or `,` `.` `:` `-` `–` `—`;
-  two such choices, a disguised one or one negated after the word refuse; never a banked answer).
+  two such choices (a full-width twin counts), a disguised one, or one whose words after the mark
+  are negated or qualify it (`but`, `unless`, `pending`, `sponsorship`, a second Yes or No…)
+  refuse; never a banked answer).
   It still counts as `new`. The general filler's choices stay equal-only (ADR-0034 item 4). The negation check runs on the normalized label (curly quotes, NFKC):
   since NS-244 one `isNegatedQuestion` (in `packages/domain` since NS-249, re-exported by `packages/profile`) serves the matcher, `confirmQuestion`
   and assembly.
