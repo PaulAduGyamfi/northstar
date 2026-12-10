@@ -46,7 +46,12 @@ export {
   type UnmappedReason,
 } from "./generic.js";
 export { genericApplyUrl } from "./generic-source.js";
-export { type LaterPageMap, mapLaterPage, mapStoredLaterPage } from "./later-page.js";
+export {
+  type LaterPageMap,
+  laterPageValuesFor,
+  mapLaterPage,
+  mapStoredLaterPage,
+} from "./later-page.js";
 // The caller that assembles and files a package (NS-227).
 export {
   draftableForApplication,

@@ -10,6 +10,8 @@ import {
   genericPackageSha256,
   genericRequisitionTarget,
   isApplicationShaped,
+  LATER_PAGE_PLAIN_FIELDS,
+  laterValueNeedsTick,
   type MappedField,
   mapProblems,
   parseGenericPackage,
@@ -446,5 +448,39 @@ describe("a full name (NS-401)", () => {
       isApplicationShaped([mapped("fullName"), mapped("email")]),
       isApplicationShaped([mapped("firstName"), mapped("lastName"), mapped("email")]),
     ]).toEqual([false, true]);
+  });
+});
+
+describe("laterValueNeedsTick (NS-162 slice 2, ADR-0034 item 6)", () => {
+  it("needs no tick for a plain setting with no qualifier", () => {
+    expect(
+      LATER_PAGE_PLAIN_FIELDS.map((field) =>
+        laterValueNeedsTick({ source: "setting", field, qualifier: null }),
+      ),
+    ).toEqual(LATER_PAGE_PLAIN_FIELDS.map(() => false));
+  });
+
+  it("needs a tick for APPLY-012 fields, keyed fields and eligibility questions", () => {
+    expect(
+      (
+        [
+          ["work_authorization", "United States"],
+          ["needs_sponsorship", null],
+          ["salary_expectation", null],
+          ["years_of_experience", "Go"],
+          ["previously_employed", "Acme"],
+          ["age_18_or_older", null],
+        ] as const
+      ).map(([field, qualifier]) => laterValueNeedsTick({ source: "setting", field, qualifier })),
+    ).toEqual([true, true, true, true, true, true]);
+  });
+
+  it("needs a tick for a plain field with a qualifier and for a banked answer, not for contact or file", () => {
+    expect([
+      laterValueNeedsTick({ source: "setting", field: "notice_period", qualifier: "Acme" }),
+      laterValueNeedsTick({ source: "answer", code: "why-company" }),
+      laterValueNeedsTick({ source: "contact", field: "email" }),
+      laterValueNeedsTick({ source: "file", file: "resume" }),
+    ]).toEqual([true, true, false, false]);
   });
 });

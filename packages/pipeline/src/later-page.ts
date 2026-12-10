@@ -1,13 +1,16 @@
 import { type Db, readPackageInputs } from "@northstar/db";
 import {
+  CANONICAL_QUESTIONS,
   type CandidateId,
   type ContactDetails,
   type GenericFormPage,
+  LATER_PAGE_PLAIN_FIELDS,
   type LaterPageValue,
   type MappedField,
   type PackageFile,
   valueKeyId,
 } from "@northstar/domain";
+import { answerFactual, type Setting } from "@northstar/profile";
 import { checkFieldMap, codePicks, type MapContext } from "./generic.js";
 import { bankByCanonical } from "./prepare.js";
 
@@ -92,4 +95,33 @@ export async function mapStoredLaterPage(
     bank: bankByCanonical(inputs),
     company: inputs.companyName,
   });
+}
+
+// The Gate's own comparison of a setting's value with the one listed (case and spacing aside), as
+// `checkFieldMap` uses it for page 1.
+const gateNorm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+
+// The later-page values the producer lists with no tick from Paul (NS-162 slice 2, ADR-0034 item
+// 6): each plain setting he stored (`LATER_PAGE_PLAIN_FIELDS`) that page 1 didn't already use, once
+// (`maxUses` 1). Its value is what code's own reading gives the field's canonical question, so a
+// later page's mapper produces that very text; a rendering the Gate wouldn't accept is left out, as
+// on page 1. APPLY-012 fields, keyed fields, banked answers, contact and file keys wait for Paul's
+// tick (slice 3).
+export function laterPageValuesFor(
+  settings: readonly Setting[],
+  firstPage: readonly MappedField[],
+): LaterPageValue[] {
+  const usedOnPage1 = new Set(firstPage.map((f) => valueKeyId(f.key)));
+  const values: LaterPageValue[] = [];
+  for (const field of LATER_PAGE_PLAIN_FIELDS) {
+    const key = { source: "setting" as const, field, qualifier: null };
+    if (usedOnPage1.has(valueKeyId(key))) continue;
+    const question = CANONICAL_QUESTIONS.find((q) => q.factualField === field);
+    if (question === undefined) continue;
+    const found = answerFactual(question.text, settings);
+    if (found.status !== "answered" || found.setting.field !== field) continue;
+    if (gateNorm(found.answer) !== gateNorm(found.setting.value)) continue;
+    values.push({ key, value: found.answer, maxUses: 1 });
+  }
+  return values;
 }

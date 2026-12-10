@@ -469,8 +469,13 @@ async function driveGeneric(
     await press();
     let after = await within(firstLimit, driver.fillAndSubmit(first.fills, first.uploads));
     pages = 1;
-    // Each key's fields filled on later pages, by valueKeyId (item 6's per-application limit).
+    // Each key's fields filled so far, by valueKeyId, page 1's included: item 6 limits a key per
+    // application, not per later page (NS-162 slice 2).
     const used = new Map<string, number>();
+    for (const f of pkg.firstPage.fields) {
+      const id = valueKeyId(f.key);
+      used.set(id, (used.get(id) ?? 0) + 1);
+    }
     for (;;) {
       if (after.kind === "challenge") return await handoff(after.challenge, "challenge");
       // Not a form, a page already pressed shown again (a refused submit), page 1 again with a

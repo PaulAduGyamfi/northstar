@@ -527,6 +527,45 @@ describe("requestGenericPackageApproval", () => {
     );
   });
 
+  it("accepts a plain setting on the later-page list, with no tick from Paul (NS-162 slice 2)", async () => {
+    await setProfileSetting(db, { candidateId, field: "willing_to_relocate", value: "yes" });
+    const filed = await request(
+      genericPkg(undefined, {
+        laterPageValues: [
+          {
+            key: { source: "setting", field: "willing_to_relocate", qualifier: null },
+            value: "Yes",
+            maxUses: 1,
+          },
+        ],
+      }),
+    );
+    expect(filed.ok).toBe(true);
+  });
+
+  it("refuses a later-page answer or sponsorship value until Paul can tick it (ADR-0034 item 6)", async () => {
+    await bankAnswer("I want to build at {company}.");
+    await setProfileSetting(db, { candidateId, field: "needs_sponsorship", value: "no" });
+    const later = genericPkg(undefined, {
+      laterPageValues: [
+        {
+          key: { source: "answer", code: "why-this-company" },
+          value: "I want to build at Example Corp.",
+          maxUses: 1,
+        },
+        {
+          key: { source: "setting", field: "needs_sponsorship", qualifier: null },
+          value: "No",
+          maxUses: 1,
+        },
+      ],
+    });
+    expect(await refusal(later)).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.laterPageValues.0", "package.laterPageValues.1"],
+    });
+  });
+
   it("keeps a later page's setting value equal-only (ADR-0047)", async () => {
     const later = genericPkg(undefined, {
       laterPageValues: [
