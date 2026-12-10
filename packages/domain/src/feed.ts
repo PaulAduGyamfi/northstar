@@ -13,6 +13,7 @@ import {
   UNKNOWN_PART,
   UNKNOWN_SITE,
 } from "./part-names.js";
+import { PAUL_OWNED_REASON } from "./tenant-account.js";
 
 export type FeedEvent = {
   type: string;
@@ -57,9 +58,8 @@ function tenantAts(p: Payload): string {
 const words = (s: string) => s.replaceAll("_", " ");
 
 // Where a job site account stands now, in the words Settings → Job site accounts uses (web's
-// ACCOUNT_WORDS, in sentence-middle case).
+// ACCOUNT_WORDS, in sentence-middle case): keep the two equal.
 const ACCOUNT_NOW: Record<string, string> = {
-  none: "no account yet",
   creating: "being set up",
   verifying: "waiting for the email to confirm it",
   active: "ready",
@@ -67,14 +67,14 @@ const ACCOUNT_NOW: Record<string, string> = {
   needs_human: "needs you",
 };
 
-// A tenant key (`workday:globex`) as Job site accounts names it: "globex on Workday", or the job
-// site alone when the key names no employer. A missing or odd key is "a job site".
-function accountName(p: Payload): string {
-  const key = name(p, "tenantKey");
+// A tenant key (`workday:globex`) as Job site accounts names it (web's `accountName`, which this
+// matches): "globex on Workday", or the job site alone when the key names no employer. A missing or
+// odd key is "a job site".
+function accountName(key: string | undefined): string {
   if (key === undefined) return UNKNOWN_SITE;
   const at = key.indexOf(":");
   const site = siteName(at === -1 ? key : key.slice(0, at));
-  const employer = at === -1 ? "" : key.slice(at + 1).replaceAll(/[-_.:]/g, " ");
+  const employer = at === -1 ? "" : key.slice(at + 1).replaceAll(/[-_]/g, " ");
   return employer === "" ? site : `${employer} on ${site}`;
 }
 const capitalize = (s: string) => (s === "" ? s : s[0]?.toUpperCase() + s.slice(1));
@@ -177,13 +177,14 @@ const TEMPLATES: Record<string, Template> = {
     return `${capitalize(dep)} stopped working after ${after}${error}. Northstar will try again soon`;
   },
   // The vault (NS-122): the tenant key and purpose code only, never anything secret.
+  // The vault's `tenant` is the tenant key, named as Job site accounts names it (#794).
   "vault_secret.stored": (p) => {
-    const tenant = name(p, "tenant") ?? "an employer account";
+    const tenant = accountName(name(p, "tenant"));
     const v = count(p, "version");
     return `${v !== undefined && v > 1 ? "Changed" : "Saved"} the password for ${tenant}`;
   },
   "vault.opened": (p) => {
-    const tenant = name(p, "tenant") ?? "an employer account";
+    const tenant = accountName(name(p, "tenant"));
     const purpose = name(p, "purpose");
     return `Used the saved password for ${tenant}${purpose ? ` to ${words(purpose)}` : ""}`;
   },
@@ -239,12 +240,18 @@ const TEMPLATES: Record<string, Template> = {
   // Employer accounts and consent (NS-124): the tenant key, statuses and notice kind only, never
   // the account email, a URL or a notice's text. Shown as Job site accounts shows them ("globex on
   // Workday", its status words; #794's click-through found the raw key and codes here).
-  "tenant.registered": (p) => `Added ${accountName(p)} to your job site accounts`,
+  "tenant.registered": (p) =>
+    `Added ${accountName(name(p, "tenantKey"))} to your job site accounts`,
   "tenant.account_changed": (p) => {
+    const site = accountName(name(p, "tenantKey"));
+    // Paul's "I already have an account here" (NS-322): his own, as the accounts page says it.
+    if (name(p, "reason") === PAUL_OWNED_REASON) {
+      return `You have your own account for ${site}, so Northstar won't make one there`;
+    }
     const to = name(p, "to");
+    if (to === "none") return `Northstar has no account for ${site} yet`;
     const now = to && Object.hasOwn(ACCOUNT_NOW, to) ? ACCOUNT_NOW[to] : undefined;
-    const account = `Your account for ${accountName(p)}`;
-    return now ? `${account}: ${now}` : `${account} changed`;
+    return now ? `Your account for ${site}: ${now}` : `Your account for ${site} changed`;
   },
   "consent.recorded": (p) => {
     const notice: Record<string, string> = {
@@ -253,7 +260,7 @@ const TEMPLATES: Record<string, Template> = {
     };
     const kind = name(p, "kind");
     const what = (kind && notice[kind]) ?? "a notice";
-    return `Accepted ${what} for ${accountName(p)}`;
+    return `Accepted ${what} for ${accountName(name(p, "tenantKey"))}`;
   },
   "consent.policy_set": (p, e) => {
     const policy = name(p, "policy");

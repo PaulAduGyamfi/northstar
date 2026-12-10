@@ -141,8 +141,21 @@ describe("feedLine: employer accounts and consent (NS-124)", () => {
       "Your account for globex on Workday: ready",
       "Your account for globex on Workday: locked, so sign in yourself to unlock it",
       "Your account for globex on Workday: needs you",
-      "Your account for globex on Workday: no account yet",
+      "Northstar has no account for globex on Workday yet",
     ]);
+  });
+
+  it("says Paul's own account is his, never that it needs him (NS-322, #794 review)", () => {
+    expect(
+      feedLine(
+        ev("tenant.account_changed", {
+          tenantKey: "workday:globex",
+          from: "none",
+          to: "needs_human",
+          reason: "paul_owned",
+        }),
+      ),
+    ).toBe("You have your own account for globex on Workday, so Northstar won't make one there");
   });
 
   it("says only that an account changed for a status it doesn't know", () => {
@@ -645,17 +658,17 @@ describe("feedLine: fallbacks and bad payloads", () => {
 describe("feedLine: credential vault", () => {
   it("says a password was saved, and changed on a later version", () => {
     expect(feedLine(ev("vault_secret.stored", { tenant: "workday:acme", version: 1 }))).toBe(
-      "Saved the password for workday:acme",
+      "Saved the password for acme on Workday",
     );
     expect(feedLine(ev("vault_secret.stored", { tenant: "workday:acme", version: 2 }))).toBe(
-      "Changed the password for workday:acme",
+      "Changed the password for acme on Workday",
     );
   });
 
   it("says a saved password was used and what for", () => {
     expect(
       feedLine(ev("vault.opened", { tenant: "workday:acme", version: 1, purpose: "sign_in" })),
-    ).toBe("Used the saved password for workday:acme to sign in");
+    ).toBe("Used the saved password for acme on Workday to sign in");
   });
 });
 
