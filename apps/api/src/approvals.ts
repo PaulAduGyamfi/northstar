@@ -59,6 +59,9 @@ export type ApprovalPorts = {
   // The stored times behind these requests (NS-421): an interview's start, when the company's
   // email arrived, or when the job was posted and its fit. A failed read only leaves none urgent.
   urgency: (requestIds: string[]) => Promise<Map<string, UrgencyFacts>>;
+  // Which of these package requests send a resume Claude reworded (NS-422), so the card says why it
+  // waits. A failed read only leaves the reason out.
+  rewordedResumes: (requestIds: string[]) => Promise<string[]>;
   // Applications a rule approved that Paul can still stop (NS-416, ADR-0050): inside their undo
   // window, not undone or withdrawn. Ids, the rule and when the window ends only. Required, so
   // Activity can't quietly lose its undo.
@@ -587,6 +590,19 @@ export function approvalEndpoints(
           error instanceof Error ? error.name : "Error",
         );
       }
+      let reworded = new Set<string>();
+      try {
+        reworded = new Set(
+          await ports.rewordedResumes(
+            pending.filter((p) => p.kind === "application_package").map((p) => p.requestId),
+          ),
+        );
+      } catch (error) {
+        span.setAttribute(
+          "northstar.approvals.reworded_error",
+          error instanceof Error ? error.name : "Error",
+        );
+      }
       const at = now();
       const needsOf = (p: PendingApproval) =>
         approvalNeeds({
@@ -602,6 +618,7 @@ export function approvalEndpoints(
           coverLetterDrafted: letters.get(p.requestId)?.drafted === true,
           extraFiles: extras.get(p.requestId) ?? null,
           byHandOffered: byHand.has(p.requestId),
+          rewordedResume: reworded.has(p.requestId),
           facts: facts.get(p.requestId) ?? null,
         });
       // Posting text: hidden characters removed and cut, as every page that shows it.

@@ -85,7 +85,8 @@ export async function readApi<T>(
 // application's status, and Paul may want to pause it before it ever acts.
 // `agent:verification-extract` since NS-194: it stops a job site's sign-up email, with its codes,
 // going to Claude when the email holds several, and it is on by default. `agent:resume-tailor`
-// since NS-187: the model rewords tailored resumes by default, and Paul may pause it first.
+// since NS-187: the model rewords tailored resumes (since NS-422 only while the profile rule is
+// paused), and Paul may pause it first.
 // `agent:cover-letter` since NS-390: it stops Claude drafting cover letters, on by default.
 // `agent:profile-send` since NS-407: it stops applications made only from Paul's own details going
 // out without his tap (ADR-0050), on by default.

@@ -38,6 +38,12 @@ const NEEDS: Record<string, Need> = {
     group: "words",
   },
   drafted_letter: { words: () => "A cover letter Northstar wrote", risk: "medium", group: "words" },
+  // NS-422: no rule ever sends a resume Claude reworded, so Paul looks at each one.
+  reworded_resume: {
+    words: () => "Claude reworded your resume",
+    risk: "medium",
+    group: "words",
+  },
   facts_unknown: {
     words: () => "Northstar couldn't check what's new in it",
     risk: "medium",
