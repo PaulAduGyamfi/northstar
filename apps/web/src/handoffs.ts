@@ -212,14 +212,20 @@ export function cardActions(input: {
 }
 
 // One main step on a card (NS-432): the first of `cardActions`, which moves it forward. The rest
-// go under "Other options".
+// go under "Other options". A card that may have gone out (a "didn't go through" retry) keeps every
+// step and its checks in view: hiding "It went through" or the page to check would leave the
+// step that can send a second application as the only one shown.
 export const OTHER_OPTIONS = "Other options";
 export function splitActions(actions: readonly CardAction[]): {
-  main: CardAction | null;
+  main: CardAction[];
   others: CardAction[];
+  checkFirst: boolean;
 } {
+  if (actions.some((a) => a.kind === "retry" && a.notSent)) {
+    return { main: [...actions], others: [], checkFirst: true };
+  }
   const [main, ...others] = actions;
-  return { main: main ?? null, others };
+  return { main: main ? [main] : [], others, checkFirst: false };
 }
 
 // Only an https link is ever put in an href: the API and the database refuse anything else, and

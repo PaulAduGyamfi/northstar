@@ -109,6 +109,29 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
   const retry = (handoffId: string, notSent: boolean) =>
     post(handoffId, "/api/handoffs/retry", { notSent }, retryMessage);
 
+  // The pages Paul checks before choosing: the job site's own page, where no step already opens
+  // it, and what the browser saw.
+  function checkLinks(card: HandoffCard) {
+    return (
+      <>
+        {card.actions.some((a) => a.kind === "link" && a.href === card.href) ? null : card.href ? (
+          <>
+            <a href={card.href} target="_blank" rel="noopener noreferrer">
+              Open the page
+            </a>{" "}
+          </>
+        ) : (
+          <>
+            <span className="muted">No safe link to open</span>{" "}
+          </>
+        )}
+        <a className="link-arrow" href={card.sawHref}>
+          See what the browser saw
+        </a>{" "}
+      </>
+    );
+  }
+
   // One step forward, as its kind says.
   function actionControl(card: HandoffCard, action: CardAction) {
     const id = card.handoffId;
@@ -206,9 +229,15 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
                 </span>
               ) : null}
             </span>
-            {/* One main step (NS-432): the first that moves the card forward; the rest are folded. */}
-            {splitActions(card.actions).main ? (
-              <span>{actionControl(card, splitActions(card.actions).main as CardAction)}</span>
+            {/* One main step (NS-432): the first that moves the card forward; the rest are folded.
+                A card that may have gone out keeps every step and the pages to check in view. */}
+            {splitActions(card.actions).main.length > 0 ? (
+              <span>
+                {splitActions(card.actions).main.map((action) => (
+                  <span key={`${action.kind}:${action.label}`}>{actionControl(card, action)} </span>
+                ))}
+                {splitActions(card.actions).checkFirst ? checkLinks(card) : null}
+              </span>
             ) : null}
             <details className="fold">
               <summary>{OTHER_OPTIONS}</summary>
@@ -216,23 +245,7 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
                 {splitActions(card.actions).others.map((action) => (
                   <span key={`${action.kind}:${action.label}`}>{actionControl(card, action)} </span>
                 ))}
-                {/* The job site's own page, where no step above already opens it. */}
-                {card.actions.some(
-                  (a) => a.kind === "link" && a.href === card.href,
-                ) ? null : card.href ? (
-                  <>
-                    <a href={card.href} target="_blank" rel="noopener noreferrer">
-                      Open the page
-                    </a>{" "}
-                  </>
-                ) : (
-                  <>
-                    <span className="muted">No safe link to open</span>{" "}
-                  </>
-                )}
-                <a className="link-arrow" href={card.sawHref}>
-                  See what the browser saw
-                </a>{" "}
+                {splitActions(card.actions).checkFirst ? null : checkLinks(card)}
                 {card.prefill ? (
                   <>
                     <PrefillCode handoffId={card.handoffId} />{" "}

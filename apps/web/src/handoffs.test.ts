@@ -209,16 +209,35 @@ describe("handoffCards", () => {
 
   it("puts one main step first and folds the rest under Other options (NS-432)", () => {
     const [card] = handoffCards([item({ ats: "lever", reason: "mfa", pressed: false })], true);
-    const { main, others } = splitActions(card?.actions ?? []);
-    expect([main?.label, others.map((a) => a.label), OTHER_OPTIONS]).toEqual([
-      card?.actions[0]?.label,
+    const { main, others, checkFirst } = splitActions(card?.actions ?? []);
+    expect([
+      main.map((a) => a.label),
+      others.map((a) => a.label),
+      checkFirst,
+      OTHER_OPTIONS,
+    ]).toEqual([
+      [card?.actions[0]?.label],
       (card?.actions ?? []).slice(1).map((a) => a.label),
+      false,
       "Other options",
     ]);
   });
 
   it("has no main step for a card with no steps", () => {
-    expect(splitActions([])).toEqual({ main: null, others: [] });
+    expect(splitActions([])).toEqual({ main: [], others: [], checkFirst: false });
+  });
+
+  it("keeps every step and the checks in view on a card that may have gone out", () => {
+    const [card] = handoffCards(
+      [item({ ats: "lever", reason: "form_changed", pressed: true })],
+      true,
+    );
+    const { main, others, checkFirst } = splitActions(card?.actions ?? []);
+    expect([main.map((a) => a.label), others, checkFirst]).toEqual([
+      (card?.actions ?? []).map((a) => a.label),
+      [],
+      true,
+    ]);
   });
 
   it("shows no link for a handoff whose link isn't https", () => {
