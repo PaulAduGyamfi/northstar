@@ -236,6 +236,8 @@ describe("Paul's hands-off flow end to end (NS-418)", () => {
         received: 1,
       });
     },
+    // A real Chromium on a busy CI runner: the same limit as the file's other cases.
+    120_000,
   );
 
   withBrowser(
