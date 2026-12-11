@@ -124,7 +124,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
 - Search preferences and fit scores (NS-116) are `search_preference` (one row per version; the
   current one is the highest version) and `fit_score` (unique per job, preference version, resume
   import and job fingerprint), written only through `fit-write.ts` (`fit-schema.ts`), which only
-  inserts: rows are never edited. Since NS-423 (migration 0161) a `history_reject_change`
+  inserts: rows are never edited. Since NS-423 (migration 0162) a `history_reject_change`
   trigger guards both, and `job_source` too (a merge adds a row; nothing edits one), so a test
   that edits a row for its setup turns triggers off (`session_replication_role = replica`). `packages/sources`
   decides the score. Their events (`preferences.changed`, `preferences.rescored`, `job.scored`)
@@ -827,7 +827,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   rule-approves a round of that application (`applicationSentBackByPaul`, `sent_back_by_you`, and
   the same rule in 0160's `approval_policy_profile_check`): Paul may have submitted on the site
   himself from the card, so a plain `retry` is no proof nothing went out. Never drop that check.
-  Since NS-427 (migration 0161) a `form` handoff may also close as `mail_confirmed`, written only
+  Since NS-427 (migration 0162) a `form` handoff may also close as `mail_confirmed`, written only
   by `clearHandoffByMail` (`handoff-mail-write.ts`), by `system`, when a confirmation the rules
   sorted from the company's own domain shows a pressed may-have-gone stop went out. A trigger
   (`apply_handoff_done_mail_guard`) refuses it on anything but a pressed form stop of

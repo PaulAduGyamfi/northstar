@@ -120,7 +120,7 @@ Exists now:
   (`sender_is_job_site`, "It came through the job site's mail…"), and a link stored before 0131
   has none, so it is a proposal too. `MAIL_PROPOSAL_REASONS` (`packages/domain`) lists the reasons
   once for the db, API and funnel.
-  Since NS-427 (#1013, slice 1, migration 0161) a confirmation can also settle a stop where the
+  Since NS-427 (#1013, slice 1, migration 0162) a confirmation can also settle a stop where the
   form may have gone out: for an application at `needs_human`, a confirmation the rules sorted,
   linked by `matchMail` and vouched for by the company's own domain (`mailClearsHandoff`,
   `MAIL_HANDOFF_FROM`, read by the same step; never the model's reading, a job site's domain or a
