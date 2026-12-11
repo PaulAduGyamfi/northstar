@@ -360,6 +360,34 @@ describe("writePrepPlan (NS-241 slice 4, ADR-0031)", () => {
     ]);
   });
 
+  it("holds the plan back with no claim when reading the stored breaker fails (NS-428)", async () => {
+    const google = fakeGoogle();
+    const claims: string[] = [];
+    const { ports } = fakePorts();
+    const result = await writePrepPlan(
+      {
+        ...ports,
+        claimPrepWrite: (c, d) => {
+          claims.push(d);
+          return ports.claimPrepWrite(c, d);
+        },
+        refusedUntil: async () => {
+          throw new Error("database down");
+        },
+      },
+      access(),
+      input,
+    );
+    expect([result, claims, google.calls]).toEqual([
+      {
+        ok: false,
+        error: { kind: "HeldBack", by: "guard_error", what: "calendar", retryAt: null },
+      },
+      [],
+      [],
+    ]);
+  });
+
   it("comes back later while another run holds the claim, sending nothing", async () => {
     const google = fakeGoogle();
     const retryAt = at("2026-11-27T06:05:00Z");

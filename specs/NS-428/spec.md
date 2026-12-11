@@ -35,7 +35,7 @@ Slice 1 (items 1, 2, 3 and 6):
    window, if it was received at most `LATE_SORT_EXTRA_DAYS` (46) before the window: 60 days with
    the funnel's 14.
 
-Slice 2 (items 4, 5 and 7):
+Slice 2 (items 4 in part, 5 and 7; numbered on from slice 1):
 5. **No claim while held back.** `writeReplyDraft` and `writePrepPlan` ask the kill switch and,
    through the optional `refusedUntil` port, the stored breaker read without asking (`refusedUntil`
    in `packages/domain`: no probe taken, nothing written) before they claim. Held back, they claim
@@ -91,5 +91,6 @@ the code.
 - Calendar items are NS-429.
 
 ## Open questions
-- Should code-bearing job mail the rules can't sort get a model-free review path, or should
-  INB-012 allow the model to read it? (For Paul.)
+- Whether Gmail keeps the `X-Northstar-Approval` header when Paul sends a draft from its web
+  page (item 6 counts on it; if it doesn't, a second draft is written as before, never a send).
+  To check once on a real send.
