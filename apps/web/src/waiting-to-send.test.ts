@@ -7,7 +7,7 @@ describe("waitingView (NS-384 slice 2)", () => {
   it("says sending is off and links to What Northstar does for you", () => {
     expect(waitingView({ kind: "ok", body: { count: 3, why: "sending_off" } })).toEqual({
       line: "Approved, waiting to send: 3",
-      meaning: "Sending applications is turned off. They go out once you turn it on.",
+      meaning: "Send applications you approved is turned off. They go out once you turn it on.",
       link: { href: "/settings/features", text: "Go to What Northstar does for you" },
     });
   });

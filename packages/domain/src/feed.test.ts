@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { APPLICATION_STATUSES } from "./application-status.js";
-import { FEED_TYPES, type FeedEvent, feedLine } from "./feed.js";
+import { FEED_HIDDEN_TYPES, FEED_TYPES, type FeedEvent, feedLine } from "./feed.js";
 
 const ev = (type: string, payload: Record<string, unknown> = {}, over: Partial<FeedEvent> = {}) =>
   ({ type, actor: "system", reason: "", payload, ...over }) satisfies FeedEvent;
@@ -86,29 +86,36 @@ describe("feedLine: the Apply Gateway (NS-120, NS-160)", () => {
     ]);
   });
 
-  it("says why an application stopped, in plain words", () => {
+  // NS-432: one line per stop, in the "Finish it yourself" card's own words, no site named.
+  it("says why an application stopped, in the card's own words and with no site named", () => {
     expect([
       feedLine(ev("apply_submission.needs_human", { ats: "lever", reason: "captcha" })),
       feedLine(ev("apply_submission.needs_human", { ats: "lever", reason: "outcome_unknown" })),
       feedLine(ev("apply_submission.needs_human", { ats: "lever", reason: "form_changed" })),
       feedLine(ev("apply_submission.needs_human", { ats: "lever", reason: "no_confirmation" })),
+      feedLine(ev("apply_submission.needs_human", { ats: "lever", reason: "status_conflict" })),
     ]).toEqual([
-      "An application through the company's job site stopped at a CAPTCHA",
-      "An application through the company's job site stopped at an earlier attempt that never finished",
-      "An application through the company's job site stopped at a form Northstar can't fill in safely by itself",
-      "An application through the company's job site stopped at no thank-you page after sending",
+      "Finish it yourself: a check that you're a person",
+      "Finish it yourself: Northstar could not tell if it was sent",
+      "Finish it yourself: the page changed",
+      "Finish it yourself: the site gave no clear receipt",
+      "An application stopped: the status changed before sending",
     ]);
+  });
+
+  it("leaves the handoff's own opening out of the feed, since it repeats the stop (NS-432)", () => {
+    expect(FEED_HIDDEN_TYPES).toEqual(["handoff.opened"]);
   });
 
   it("falls back to plain words for an unknown ATS or reason", () => {
     expect(
       feedLine(ev("apply_submission.needs_human", { ats: "Not A Name", reason: "<b>x</b>" })),
-    ).toBe("An application through a form stopped at a check it can't pass");
+    ).toBe("Finish it yourself: a step only you can finish");
   });
 
   it("never reads a reason from Object's prototype", () => {
     expect(feedLine(ev("apply_submission.needs_human", { reason: "constructor" }))).toBe(
-      "An application through a form stopped at a check it can't pass",
+      "Finish it yourself: a step only you can finish",
     );
   });
 });

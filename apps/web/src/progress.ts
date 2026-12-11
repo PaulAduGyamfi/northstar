@@ -164,7 +164,8 @@ const STOP_SENTENCES: Record<string, string> = {
   no_form: "Northstar could not read this job's form.",
   invalid_package: "Northstar could not finish the form for this job.",
   // The general filler's stops (NS-316 slice 8b).
-  browser_off: "Sending applications is off or paused, so Northstar can't open the job site.",
+  browser_off:
+    "Send applications you approved is off, or Sending applications is paused. So Northstar can't open the job site.",
   no_browser: "Northstar has no browser set up on this computer to open the job site.",
   no_apply_page: "Northstar could not find where to apply for this job.",
   page_challenge: "The job site asked for a check only you can pass.",

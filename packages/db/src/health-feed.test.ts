@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { CandidateId, FAILURE_THRESHOLD } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { acquireCall, recordCallOutcome } from "./breaker-write.js";
@@ -7,7 +8,7 @@ import { PREFERENCE_DEFAULTS, savePreferences } from "./fit-write.js";
 import { readSystemHealth } from "./health-read.js";
 import { setKillSwitch } from "./kill-switch-write.js";
 import { writeProfileImport } from "./profile-write.js";
-import { candidate } from "./schema.js";
+import { candidate, domainEvent } from "./schema.js";
 import { createTestDb } from "./test/pglite.js";
 import { addWatch, savePollResult } from "./watch-write.js";
 
@@ -176,6 +177,37 @@ describe("readFeed", () => {
         "feed page size must be 1 to 200",
       );
     }
+  });
+});
+
+// NS-432: one line per stop. A handoff's opening repeats the submission's stop line.
+describe("one line per stop", () => {
+  const event = (type: string) =>
+    db.insert(domainEvent).values({
+      id: randomUUID(),
+      candidateId,
+      aggregate: `apply_handoff:${randomUUID()}`,
+      type,
+      actor: "agent:apply",
+      reason: "",
+      inputsSummary: "",
+      payload: { ats: "greenhouse", reason: "captcha" },
+      links: [],
+      traceId: null,
+      idempotencyKey: randomUUID(),
+      occurredAt: T0,
+    });
+
+  it("leaves a handoff's opening out of the feed and what comes after, keeping the stop's line", async () => {
+    await event("apply_submission.needs_human");
+    await event("handoff.opened");
+    expect([
+      (await readFeed(db, candidateId, { limit: 10 })).map((i) => i.line),
+      (await readFeedAfter(db, candidateId, { after: 0n, limit: 10 })).map((i) => i.line),
+    ]).toEqual([
+      ["Finish it yourself: a check that you're a person"],
+      ["Finish it yourself: a check that you're a person"],
+    ]);
   });
 });
 

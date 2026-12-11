@@ -181,6 +181,20 @@ describe("anyRuleOn (NS-425)", () => {
 });
 
 describe("resultsNext", () => {
+  it("points to applications to finish first, then To approve, before anything else (NS-432)", () => {
+    expect([
+      resultsNext(view(), true, { hands: 2, approvals: 3 }).href,
+      resultsNext(view({ bySource: [] }), true, { hands: 0, approvals: 3 }).href,
+      resultsNext(view(), false, { hands: 0, approvals: 0 }).href,
+      resultsNext(view(), false, { hands: null, approvals: null }).href,
+    ]).toEqual([
+      "#needs-your-hands",
+      "/approvals",
+      "/settings/send-for-me",
+      "/settings/send-for-me",
+    ]);
+  });
+
   it("never suggests a rule while the built-in rule already sends by itself", () => {
     expect(resultsNext(view(), anyRuleOn(false, true)).href).toBe("/pipeline/metrics");
   });

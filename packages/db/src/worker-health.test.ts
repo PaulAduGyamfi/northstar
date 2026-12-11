@@ -122,7 +122,7 @@ describe("the browser pool's readiness (NS-360 slice 2)", () => {
       readiness: "headless_shell",
     });
     expect([noBrowser, await read()]).toEqual([
-      [["setup", "down", "Sending applications is on, but no browser is set up for it"]],
+      [["setup", "down", "Send applications you approved is on, but no browser is set up for it"]],
       [["setup", "degraded", "Running, but its browser can't fill forms on other career sites"]],
     ]);
   });

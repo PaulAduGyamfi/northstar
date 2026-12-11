@@ -150,25 +150,33 @@ describe("readApplicationTimeline", () => {
 
   it("collects the application's own events and events naming it, oldest first, as feed lines", async () => {
     await move(applicationId, "queued", "package_ready");
-    await eventNaming(applicationId, "handoff.opened");
+    await eventNaming(applicationId, "apply_submission.needs_human");
     const timeline = await readApplicationTimeline(db, candidateId, applicationId);
     expect(timeline?.application.jobTitle).toBe("Backend Engineer");
     expect(timeline?.items.map((i) => [i.type, i.line])).toEqual([
       ["application.package_ready", "Prepared the application"],
-      ["handoff.opened", "Finish it yourself: the company's job site stopped at a CAPTCHA"],
+      ["apply_submission.needs_human", "Finish it yourself: a check that you're a person"],
     ]);
+  });
+
+  // NS-432: one line per stop. The handoff's opening repeats the submission's stop line.
+  it("leaves out the handoff's own opening line, which repeats the stop", async () => {
+    await eventNaming(applicationId, "apply_submission.needs_human");
+    await eventNaming(applicationId, "handoff.opened");
+    const timeline = await readApplicationTimeline(db, candidateId, applicationId);
+    expect(timeline?.items.map((i) => i.type)).toEqual(["apply_submission.needs_human"]);
   });
 
   it("leaves out another application's events", async () => {
     const second = await secondApplication();
-    await eventNaming(second, "handoff.opened");
+    await eventNaming(second, "apply_submission.needs_human");
     const timeline = await readApplicationTimeline(db, candidateId, applicationId);
     expect(timeline?.items).toEqual([]);
   });
 
   it("leaves out another candidate's event even when its payload names this application", async () => {
     const other = await seedApplication(db, "queued");
-    await eventNaming(applicationId, "handoff.opened", other.candidateId);
+    await eventNaming(applicationId, "apply_submission.needs_human", other.candidateId);
     const timeline = await readApplicationTimeline(db, candidateId, applicationId);
     expect(timeline?.items).toEqual([]);
   });

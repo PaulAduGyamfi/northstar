@@ -65,7 +65,8 @@ export function resumeSummary(added: boolean | null): string {
 // icons and summaries; "Everything else" leaves these pages out, so each is listed once.
 export const AGENT_ROWS = [
   { key: "preset", href: "/settings/features", title: "How much Northstar does" },
-  { key: "send", href: "/settings/send-for-me", title: "Sending applications" },
+  // "Sending applications" is only the auto_apply switch's name (NS-432): this row is the rule.
+  { key: "send", href: "/settings/send-for-me", title: "Sending without asking" },
   { key: "jobs", href: "/settings/jobs", title: "What jobs you want" },
   { key: "resume", href: "/settings/resume", title: "Your resume" },
 ] as const;

@@ -1473,6 +1473,24 @@ Exists now:
     else the machine's). `newestMatches` leaves out a job with an application. The metrics' band
     is the one when Paul applied (the newest score at or before the first `submitted` move, else
     the first after it).
+  Since NS-432 (#1024, the first-hour walk) one meaning per word and one main button per card:
+  - Account's row for the sending rule reads "Sending without asking"; "Sending applications" is
+    the `auto_apply` switch's name only.
+  - "Your results"' step goes to "Finish it yourself", then To approve, when either waits
+    (`resultsNext`' `waiting`).
+  - A "Finish it yourself" card shows one main step (`splitActions`: the first of
+    `cardActions`), the rest under "Other options", and Pre-fill only while the extension can
+    work (`GET /handoffs`' `extensionReady`: an extension key is set; `handoffCards` requires it).
+    A card that may have gone out, or whose page changed, keeps its steps and the pages to check in
+    view (`cardSteps`).
+  - A stop has one feed line in the card's words (`HANDOFF_STOP_WORDS`, `packages/domain`
+    `feed.ts`, a copy of the card's `REASONS` held by `handoff-words-parity.test.ts`), with no site
+    named. `handoff.opened` is left out of the feed and timelines (`FEED_HIDDEN_TYPES`,
+    `feedShown`). The stop's push uses the same words (`pushWords`, mirrored in `sw.js`).
+  - A fit whose title, pay or place couldn't be checked reads "Fit 100 on what Northstar could
+    check, 2 unknown" (`fitWords`' `why`, `unknownChecks`).
+  - A form Northstar hasn't sent before (`new_form`) is medium risk, "Check these first", so a
+    group approve never takes it.
 
   No Profile Grade handoff or share card yet; the share card waits
   on a Publish gateway ADR and Q-10.

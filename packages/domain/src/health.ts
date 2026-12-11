@@ -146,7 +146,7 @@ function ago(seconds: number): string {
 }
 
 const POOL_STOP_REASONS: Record<PoolStopCause, string> = {
-  start_failed: "Sending applications is on, but its browser won't start",
+  start_failed: "Send applications you approved is on, but its browser won't start",
   setting_unreadable: "Northstar can't read whether sending is on, so it stopped sending",
 };
 
@@ -166,7 +166,7 @@ function fromWorker(w: NonNullable<HealthInput["workers"]>[number]): SubsystemHe
     return {
       ...setup,
       health: "down",
-      reason: "Sending applications is on, but no browser is set up for it",
+      reason: "Send applications you approved is on, but no browser is set up for it",
     };
   }
   // Sending may be on, but the pool isn't running (NS-367): never read as "turned off". A worker

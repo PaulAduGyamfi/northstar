@@ -38,6 +38,9 @@ export type HandoffPorts = {
     handoffId: string,
     notSent: boolean,
   ) => Promise<Result<{ applicationId: string; replayed: boolean }, RetryHandoffRefusal>>;
+  // Whether the browser extension can work at all (NS-432): an extension key is set. The card
+  // offers Pre-fill only then. Unset reads as no.
+  extensionReady?: boolean;
 };
 
 // The key for Paul's "I submitted it": one per handoff, so a retried click never moves twice.
@@ -48,6 +51,8 @@ export const handoffSubmittedKey = (applicationId: string, handoffId: string) =>
 const HttpsUrl = z.string().regex(/^https:\/\/[^\s]+$/);
 
 const Handoffs = z.object({
+  // A yes or no only (NS-432): whether Pre-fill can work here, never the key.
+  extensionReady: z.boolean(),
   items: z.array(
     z.object({
       handoffId: z.string(),
@@ -123,6 +128,7 @@ export function handoffEndpoints(ports: HandoffPorts): AnyEndpoint[] {
       return {
         ok: true,
         body: {
+          extensionReady: ports.extensionReady === true,
           items: open.map((h) => {
             const m = h.reason === "unmapped_required" ? missing.get(h.handoffId) : undefined;
             return {

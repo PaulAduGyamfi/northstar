@@ -83,7 +83,10 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
     application?.status === "needs_human" ? await readApi(deps, "/handoffs", HandoffsBody) : null;
   const cards =
     handoffs?.kind === "ok"
-      ? handoffCards(handoffs.body.items.filter((item) => item.applicationId === id))
+      ? handoffCards(
+          handoffs.body.items.filter((item) => item.applicationId === id),
+          handoffs.body.extensionReady === true,
+        )
       : [];
   const needs = application?.progress?.step === "needs_you" ? application.progress.needs : null;
   // Typed answers (NS-341) and the factual answers to add in Settings (#794) come from one read.

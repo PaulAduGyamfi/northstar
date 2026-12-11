@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AGENT_PAGES,
+  AGENT_ROWS,
   CANT_READ,
   jobsSummary,
   otherSettings,
@@ -76,5 +77,11 @@ describe("Account's rows", () => {
   it("lists the rest of Settings without the pages the agent rows open", () => {
     const hrefs = otherSettings().flatMap((g) => g.pages.map((p) => p.href));
     expect(hrefs.filter((h) => AGENT_PAGES.includes(h))).toEqual([]);
+  });
+});
+
+describe("one meaning per word (NS-432)", () => {
+  it("calls the sending rule's row Sending without asking, never Sending applications", () => {
+    expect(AGENT_ROWS.find((r) => r.key === "send")?.title).toBe("Sending without asking");
   });
 });
