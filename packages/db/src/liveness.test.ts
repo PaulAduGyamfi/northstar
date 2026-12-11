@@ -13,7 +13,7 @@ import {
   withdrawClosedApplications,
 } from "./liveness-write.js";
 import { application, domainEvent, job, jobSource } from "./schema.js";
-import { createTestDb, seedApplication, sqlState } from "./test/pglite.js";
+import { createTestDb, seedApplication, sqlState, withTriggersOff } from "./test/pglite.js";
 
 // Posting liveness (NS-173 slice 2). Synthetic jobs and boards only.
 
@@ -74,8 +74,8 @@ async function addJob(source: Partial<typeof jobSource.$inferInsert> = {}): Prom
   return j.id;
 }
 
-const due = (checkedBefore = LATER, closedCheckedBefore = PAST, limit = 50) =>
-  readJobsToCheck(db, candidateId, { checkedBefore, closedCheckedBefore, limit });
+const due = (checkedBefore = LATER, closedCheckedBefore = PAST, limit = 50, closedSince = PAST) =>
+  readJobsToCheck(db, candidateId, { checkedBefore, closedCheckedBefore, closedSince, limit });
 const ids = async (p: ReturnType<typeof due>) => (await p).map((j) => j.jobId);
 const record = (outcome: PostingOutcome, id = jobId) =>
   recordPostingCheck(db, { candidateId, jobId: id, ats: "greenhouse", outcome });
@@ -97,7 +97,10 @@ describe("readJobsToCheck", () => {
   });
 
   it("leaves out a source the ATS's API didn't serve, one with no posting id, and a non-API ATS", async () => {
-    await db.update(jobSource).set({ method: "jsonld" }).where(eq(jobSource.jobId, jobId));
+    // A job's sources are append-only (NS-423): this setup turns triggers off to change one.
+    await withTriggersOff(db, () =>
+      db.update(jobSource).set({ method: "jsonld" }).where(eq(jobSource.jobId, jobId)),
+    );
     await addJob({ atsPostingId: null });
     await addJob({ ats: "workday" });
     expect(await due()).toEqual([]);
@@ -115,6 +118,58 @@ describe("readJobsToCheck", () => {
     await record("closed");
     await record("closed");
     expect([await ids(due(LATER, PAST)), await ids(due(LATER, LATER))]).toEqual([[], [jobId]]);
+  });
+
+  // Checks at a given age, inserted as the pass would have written them over the weeks.
+  const DAY = 24 * 60 * 60 * 1000;
+  const ago = (days: number) => new Date(Date.now() - days * DAY);
+  const history = (rows: [PostingOutcome, number][]) =>
+    db
+      .insert(postingCheck)
+      .values(
+        rows.map(([outcome, days]) => ({ candidateId, jobId, outcome, checkedAt: ago(days) })),
+      );
+
+  it("stops re-checking a job closed since before the cutoff, weekly re-checks and all", async () => {
+    // Closed 60 days ago, then re-checked weekly: the newest answer is recent, the closure isn't.
+    await history([
+      ["closed", 60],
+      ["closed", 53],
+      ["closed", 10],
+      ["closed", 3],
+    ]);
+    expect(await ids(due(LATER, LATER, 50, ago(30)))).toEqual([]);
+  });
+
+  it("re-checks a job that closed again after an open answer, counting from the new closure", async () => {
+    await history([
+      ["closed", 60],
+      ["closed", 53],
+      ["open", 10],
+      ["closed", 5],
+      ["closed", 3],
+    ]);
+    expect(await ids(due(LATER, LATER, 50, ago(30)))).toEqual([jobId]);
+  });
+
+  it("keeps re-checking a job closed once and then open, whatever the closed-since cutoff", async () => {
+    await record("closed");
+    await record("closed");
+    await record("open");
+    expect(await ids(due(LATER, PAST, 50, LATER))).toEqual([jobId]);
+  });
+
+  it("reads a job's state from its newest answers however many checks came before", async () => {
+    for (let i = 0; i < 5; i++) await record("open");
+    await record("closed");
+    await record("unavailable");
+    await record("closed");
+    await record("unavailable");
+    // Closed by its two newest answers; its place in line is the newest attempt, an unavailable one.
+    expect([[...(await readClosedJobIds(db, candidateId))], await ids(due(PAST, PAST))]).toEqual([
+      [jobId],
+      [],
+    ]);
   });
 });
 

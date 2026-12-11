@@ -124,7 +124,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
 - Search preferences and fit scores (NS-116) are `search_preference` (one row per version; the
   current one is the highest version) and `fit_score` (unique per job, preference version, resume
   import and job fingerprint), written only through `fit-write.ts` (`fit-schema.ts`), which only
-  inserts: rows are never edited, by that convention (no trigger guards them). `packages/sources`
+  inserts: rows are never edited. Since NS-423 (migration 0161) a `history_reject_change`
+  trigger guards both, and `job_source` too (a merge adds a row; nothing edits one), so a test
+  that edits a row for its setup turns triggers off (`session_replication_role = replica`). `packages/sources`
   decides the score. Their events (`preferences.changed`, `preferences.rescored`, `job.scored`)
   carry ids, versions, numbers, bands, reason codes, flags and field names, never a preference
   value, title, requirement or atom text. `method` is `rules`, or `rules_model` when a

@@ -13,8 +13,8 @@ credentials, OAuth tokens or application data. Fixtures are synthetic (`example.
 
 ## Where the project is
 
-Phase 0: requirements, architecture and UI direction are done; **no application code yet**.
-Read before you build anything:
+Phase 1: the apps, packages and worker loops below exist and run end to end on Paul's machine
+(`pnpm start`), built ticket by ticket from the GitHub issues. Read before you build anything:
 
 1. `docs/00-vision.md`: what success means.
 2. The requirement doc for your area (`docs/requirements/NN-*.md`). Cite requirement IDs
@@ -669,6 +669,11 @@ Exists now:
   Gate holds that too: a package whose resume PDF is a reworded version of its job
   (`resumeIsReworded`, `packages/db`: `rewordedFrom` on the stored version) is never rule-approved
   (`reworded_resume`), even one reworded before Paul saved the rule.
+  Since NS-422 (#1008, from Paul's audit) rewording is also off while the built-in "Your profile
+  only" rule is on (`agent:profile-send` unpaused, the default), since the Gate never lets that rule
+  send a reworded resume: rewording is opt-in, by pausing that rule. A waiting package that sends a
+  reworded resume says so in To approve (`reworded_resume`, "Claude reworded your resume", medium;
+  `rewordedPackageRequests`, `packages/db`, read-only).
   Since NS-145 also PDF and DOCX resumes from the same lines as the text render
   (`renderResumePdf` with pdf-lib, `renderResumeDocx` with docx; ADR-0020). `tailorToPages`
   keeps the most lines that fit the page budget, measured on the PDF (1 page by default), and
@@ -760,6 +765,10 @@ Exists now:
   `bankApprovedDrafts` banks each approved draft through `bankApprovedAnswer`, going on past
   refusals and failures. `draftMissingAnswers` also takes a caller's `maxCalls` budget and names
   each question it gave up on (`gaveUp`: answer id and reason code only).
+  Since NS-422 an approved shared answer (any kind but `this_application`) also wakes every other
+  application whose newest stop waits on a banked answer (`no_bank_answer`; `readPipelineWork`'s
+  `answer` key), since drafting files a
+  question once while it is open: they no longer wait for the next day's run.
   Since slice 3c-2 the worker's `preparePackage` activity (`apps/worker/src/activities/pipeline.ts`)
   banks approved drafts before building a package, and when the package stops for Paul the
   pipeline runs its own `draftAnswers` activity (one attempt, 20 minutes, behind `patched`; a failure
@@ -1209,7 +1218,10 @@ Exists now:
   with the lease's end inside `DRAFT_CLAIM_LEASE_MS`, 5 min; `unknown`, with a fresh claim, after
   it; `done` once recorded), `recordDraft` writes one `reply_draft_record` per decision with a
   `reply.draft_created` event (decision and message ids; a fixed-word feed line), refusing a
-  different second id, and `dbMailLedger(db)` binds both to the writer's ports.
+  different second id, and `dbMailLedger(db)` binds both to the writer's ports. Since NS-423 a run
+  writes nothing once `DRAFT_WRITE_BUDGET_MS` (2 minutes) has passed since its claim, answering
+  `InProgress` at the lease's end, so a run that stalled past its lease never makes a second draft
+  beside the one a later run made.
   Since NS-281 (slice 1) its caller is a command Paul runs, `funnel drafts` (`packages/funnel`,
   `drafts.ts`): it lists the approved replies not yet written (`readApprovedReplies`,
   `packages/db`, `reply-approved-read.ts`: `email_reply` requests with a stored draft whose newest
@@ -2371,7 +2383,9 @@ Exists now:
     built-in rule sends nothing more that day.
   - `submitGeneric` refuses a policy decision, except one under this rule with no account step
     or Oracle part (`VerifiedApproval.ruleName`). A saved rule can't take this rule's name
-    (`parsePolicySet`).
+    (`parsePolicySet`). Since NS-423 such a submission is recorded as sent by a rule
+    (`submittedVia: "auto"`), as the deterministic path's is, and the general filler's Gate
+    derives the package inside its filing transaction, as `requestPackageApproval` does.
   - Its feed line is "Approved automatically: every answer came from your profile".
   - Since NS-416 Activity's "Going out by themselves" (`app/auto-approved.tsx`) lists what any rule
     approved still inside its undo window: `readUndoableAutoApprovals` (`packages/db`,
@@ -3199,6 +3213,11 @@ Exists now:
     site, since no Oracle confirmation is recorded yet.
     Since slice 4c the run fills the whole recorded form, and the hold is lifted: the daily queue
     takes Oracle jobs and `missingPackages` treats their packages like any other generic one.
+    Since NS-423 the worker's queue takes them only while the stored Google reads are set up
+    (`oracleWaitsForReads`, `packages/pipeline`, bound by `starterMayOpen`, `wiring.ts`): without
+    them the code sign-in can't run, so the job would use a day's slot and Paul's approval and then
+    never go out. Jobs says so (`GET /jobs`' `notQueued: "needs_google"`, the API's `needsGoogle`
+    port over the same rule; `NEEDS_GOOGLE`, `apps/web/src/jobs.ts`).
     `planOracleSection` gives the address comboboxes (country, ZIP, city, state, county) a
     `choose` action from the approved address parts, which `createOracleSite` types and then
     picks the one row whose whole words equal the value (`oracleChooseRow`, polled while the
@@ -4354,6 +4373,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm install --frozen-lockfile` | install locked dependencies |
 | repo root | `pnpm -r lint` / `pnpm -r typecheck` / `pnpm -r test` | checks in every package |
 | repo root | `pnpm turbo run lint typecheck test build` | all checks with Turborepo caching (what CI runs, with `--force`) |
+| repo root | `pnpm check` | the same checks two tasks at a time, with at most half the CPUs running test files in `packages/db`, `pipeline`, `gateways`, `apps/api` and `apps/worker`, whose tests start PGlite or a browser most (NS-430): what finishes on a 4-CPU, 15 GB laptop |
 | repo root | `pnpm --filter evals eval <route>` | replay a route's eval set from recorded fixtures (free, offline) and fail below `baseline.json` |
 | repo root | `pnpm --filter evals eval <route> --live [--update-baseline]` | run it against the real API (costs money; Paul only, needs `ANTHROPIC_API_KEY` in `.env.app`) |
 | repo root | `pnpm --filter evals eval <route> --record` | call the real API and save fixtures for replay (costs money; Paul only; synthetic inputs only) |

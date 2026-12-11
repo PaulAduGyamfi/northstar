@@ -25,6 +25,7 @@ import {
   readRequestFacts,
   readRequestUrgency,
   readUndoableAutoApprovals,
+  rewordedPackageRequests,
   routineRequests,
   ruleBankedAnswerPackages,
   tickGenericLaterValues,
@@ -57,6 +58,8 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
     autoApproved: async () => readUndoableAutoApprovals(db, await candidateId()),
     requestFacts: async (requestIds) => readRequestFacts(db, await candidateId(), requestIds),
     urgency: async (requestIds) => readRequestUrgency(db, await candidateId(), requestIds),
+    rewordedResumes: async (requestIds) =>
+      rewordedPackageRequests(db, await candidateId(), requestIds),
     readReply: async (requestId) => {
       const draft = await readReplyDraft(db, await candidateId(), requestId);
       return draft === null

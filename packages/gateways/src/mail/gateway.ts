@@ -1,4 +1,10 @@
-import type { DraftClaim, readReplyDraft, VerifyError, verifyApproval } from "@northstar/db";
+import {
+  DRAFT_CLAIM_LEASE_MS,
+  type DraftClaim,
+  type readReplyDraft,
+  type VerifyError,
+  type verifyApproval,
+} from "@northstar/db";
 import {
   type CandidateId,
   err,
@@ -46,6 +52,9 @@ export type MailPorts = {
   // or null. Asked before the claim, so an outage spends no claims (NS-428). Optional: unbound,
   // the guard alone holds the request back, after the claim.
   refusedUntil?: (candidateId: CandidateId, dependency: string) => Promise<Date | null>;
+  // The clock the run's budget is measured on (NS-423); the system's when not given (tests pass
+  // their own).
+  now?: () => number;
   // No fetch port (security review of NS-237 slice 5): the Authorization header carries the compose
   // token, so a caller-supplied fetch could keep it and call Gmail's send around the writer. The
   // drafts client uses the global fetch.
@@ -78,6 +87,12 @@ export type DraftRefusal =
       what: string;
       retryAt: Date | null;
     };
+
+// How long one run may hold its claim before the one Gmail write (NS-423): well under the ledger's
+// lease (5 minutes), leaving room for that write's own 30-second limit. Past it, a stalled run
+// writes nothing: once the lease lapses, a later run takes the claim, looks for the marked draft
+// and writes at most one, so a run that woke late can never make a second draft beside it.
+export const DRAFT_WRITE_BUDGET_MS = 2 * 60_000;
 
 export async function writeReplyDraft(
   ports: MailPorts,
@@ -168,6 +183,8 @@ export async function writeReplyDraft(
       if (claim.state === "in_progress") {
         return done(err({ kind: "InProgress" as const, retryAt: claim.retryAt }), "in_progress");
       }
+      const now = ports.now ?? Date.now;
+      const claimedAt = now();
       const client = createDraftsClient({ access, guard });
       if (claim.state === "unknown") {
         // An earlier run may have created it before it failed: look before creating another.
@@ -176,6 +193,17 @@ export async function writeReplyDraft(
           await ports.recordDraft(candidateId, decisionId, found);
           return done(ok({ kind: "already_created" as const, draftMessageId: found }), "found");
         }
+      }
+      // Past the run's budget nothing is written: the claim's lease ends while this run would
+      // still be writing, and a later run might then write a second draft beside it.
+      if (now() - claimedAt > DRAFT_WRITE_BUDGET_MS) {
+        return done(
+          err({
+            kind: "InProgress" as const,
+            retryAt: new Date(claimedAt + DRAFT_CLAIM_LEASE_MS),
+          }),
+          "over_budget",
+        );
       }
       // 7. The one Gmail write, then the ledger.
       const draftMessageId = await client.createDraft(raw, pkg.threadId, span);

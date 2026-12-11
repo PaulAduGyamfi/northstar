@@ -151,6 +151,18 @@ describe("the tailor step's rewording while an auto-approve rule is saved (NS-18
   };
   const prepRule: PolicyRule = { name: "Interview prep time", kind: "prep_plan" };
 
+  // Paul pauses the built-in "Your profile only" rule (ADR-0050), the one way to turn rewording on.
+  const pauseProfile = async () => {
+    const paused = await setKillSwitch(testDb, {
+      candidateId: candidate,
+      subsystem: "agent:profile-send",
+      enabled: false,
+      actor: "user",
+      reason: "Paused while testing",
+    });
+    if (!paused.ok) throw new Error(paused.error.kind);
+  };
+
   // How often the tailor step bound the rewording for a candidate, given the saved rules.
   const bindings = async (rules: PolicyRule[]): Promise<number> => {
     let bound = 0;
@@ -176,11 +188,17 @@ describe("the tailor step's rewording while an auto-approve rule is saved (NS-18
     expect(await bindings([packageRule])).toBe(0);
   });
 
-  it("binds it when no rule is saved, or only a rule for another kind", async () => {
+  it("binds nothing while the built-in profile rule is on, as it is by default (NS-422)", async () => {
+    expect(await bindings([])).toBe(0);
+  });
+
+  it("binds it once Paul pauses the profile rule, with no rule saved or only one for another kind", async () => {
+    await pauseProfile();
     expect([await bindings([]), await bindings([prepRule])]).toEqual([1, 1]);
   });
 
   it("binds nothing while agent:resume-tailor is paused, so no stored rewording is reused", async () => {
+    await pauseProfile();
     const paused = await setKillSwitch(testDb, {
       candidateId: candidate,
       subsystem: "agent:resume-tailor",
@@ -193,6 +211,8 @@ describe("the tailor step's rewording while an auto-approve rule is saved (NS-18
   });
 
   it("stores one version and asks Claude once when the same page is tailored twice", async () => {
+    // Rewording is opt-in (NS-422): Paul pauses the built-in profile rule first.
+    await pauseProfile();
     await writeProfileImport(testDb, {
       candidateId: candidate,
       fileName: "resume.txt",

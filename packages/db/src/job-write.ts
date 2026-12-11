@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { type CandidateId, err, ok, type Result } from "@northstar/domain";
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, or, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { fitScore } from "./fit-schema.js";
 import { type ATS_KINDS, company, domainEvent, job, jobSource } from "./schema.js";
@@ -294,43 +294,52 @@ export type DedupeCandidate = {
   sources: { url: string; ats: Ats | null; atsPostingId: string | null }[];
 };
 
-// Every job with what dedupe compares (SRC-006). Single user, so a full read is fine for now.
+// How far back the content rule looks (NS-426): only jobs first seen this recently carry their
+// description, so a poll never reads every description ever stored. ATS ids and links still match
+// every job. A posting first seen longer ago is likely filled, and the queue ignores it past 30 days.
+export const CONTENT_DEDUPE_DAYS = 90;
+
+// Every job with what dedupe compares (SRC-006). Two queries whatever the table's size: the jobs,
+// then the candidate's sources by `job_source.candidate_id`, grouped with a Map. Never an
+// `inArray` over every job id, which Postgres refuses past 65,535 parameters (NS-426).
 export async function readDedupeCandidates(
   db: Db,
   candidateId: CandidateId,
+  now: Date = new Date(),
 ): Promise<DedupeCandidate[]> {
+  const since = new Date(now.getTime() - CONTENT_DEDUPE_DAYS * 86_400_000);
   const rows = await db
     .select({
       jobId: job.id,
       company: company.name,
       title: job.title,
       location: job.location,
-      description: job.description,
+      // Older jobs' descriptions stay in the database: the content rule needs one, so it skips them.
+      description: sql<
+        string | null
+      >`case when ${job.firstSeenAt} >= ${since.toISOString()}::timestamptz then ${job.description} end`,
     })
     .from(job)
     .leftJoin(company, eq(company.id, job.companyId))
     .where(eq(job.candidateId, candidateId))
     .orderBy(job.firstSeenAt);
-  const ids = rows.map((r) => r.jobId);
-  const sources =
-    ids.length === 0
-      ? []
-      : await db
-          .select({
-            jobId: jobSource.jobId,
-            url: jobSource.url,
-            ats: jobSource.ats,
-            atsPostingId: jobSource.atsPostingId,
-          })
-          .from(jobSource)
-          .where(inArray(jobSource.jobId, ids))
-          .orderBy(jobSource.fetchedAt);
-  return rows.map((r) => ({
-    ...r,
-    sources: sources
-      .filter((s) => s.jobId === r.jobId)
-      .map(({ url, ats, atsPostingId }) => ({ url, ats: ats as Ats | null, atsPostingId })),
-  }));
+  const sources = await db
+    .select({
+      jobId: jobSource.jobId,
+      url: jobSource.url,
+      ats: jobSource.ats,
+      atsPostingId: jobSource.atsPostingId,
+    })
+    .from(jobSource)
+    .where(eq(jobSource.candidateId, candidateId))
+    .orderBy(jobSource.fetchedAt);
+  const byJob = new Map<string, DedupeCandidate["sources"]>();
+  for (const { jobId, url, ats, atsPostingId } of sources) {
+    const list = byJob.get(jobId) ?? [];
+    list.push({ url, ats: ats as Ats | null, atsPostingId });
+    byJob.set(jobId, list);
+  }
+  return rows.map((r) => ({ ...r, sources: byJob.get(r.jobId) ?? [] }));
 }
 
 export type JobListItem = {

@@ -12,7 +12,7 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "build": "turbo run build",
-    "check": "turbo run lint typecheck test build",
+    "check": "turbo run lint typecheck test build --concurrency=2",
     "keys": "pnpm --silent --filter @northstar/api keys",
     "beta:check": "pnpm --silent --filter @northstar/worker check",
     "start": "pnpm --silent turbo run build --filter=@northstar/worker --output-logs=errors-only >/dev/null 2>&1 || { echo \"Northstar couldn't get ready. To see the details, run: pnpm build\"; exit 1; }; exec node apps/worker/dist/bin.js launch",
