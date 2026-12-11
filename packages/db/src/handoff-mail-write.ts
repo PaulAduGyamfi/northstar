@@ -106,7 +106,10 @@ async function readFacts(
           -- link would take a confirmation of another job at the same company (security review).
           and l.application_id = s.application_id and l.step in ('tag', 'thread')
           and l.sender_verified and l.verified_by = 'company'
-          and l.received_at > h.created_at
+          -- After this submission's press, not after the handoff opened: the confirmation often
+          -- lands while the run still waits for the page, and an earlier round's mail to the same
+          -- tag stays out (review).
+          and l.received_at > (select max(p.pressed_at) from apply_submission_press p where p.submission_id = s.id)
           and c.outcome = 'classified' and c.kind = 'confirmation' and c.decided_by = 'rules'
       )
     for update of a
@@ -130,13 +133,13 @@ async function closeByMail(
   candidateId: CandidateId,
   applicationId: string,
   gmailMessageId: string,
-): Promise<Result<{ submittedVia: "auto" | "approved"; status: string }, ClearHandoffRefusal>> {
+): Promise<Result<{ submittedVia: "auto" | "approved" }, ClearHandoffRefusal>> {
   return db.transaction(async (tx) => {
     const facts = await readFacts(tx, candidateId, applicationId, gmailMessageId);
     if (!facts) return err({ kind: "NotEligible" as const });
     if (facts.outcome !== null) {
       return facts.outcome === "mail_confirmed"
-        ? ok({ submittedVia: facts.submittedVia, status: facts.applicationStatus })
+        ? ok({ submittedVia: facts.submittedVia })
         : err({ kind: "Changed" as const });
     }
     if (facts.applicationStatus !== "needs_human") return err({ kind: "Changed" as const });
@@ -165,7 +168,7 @@ async function closeByMail(
     // Every field is built here, so a bad event is a bug, not an input error.
     if (!parsed.ok) throw new Error(`invalid handoff event: ${parsed.error.fields.join(", ")}`);
     await tx.insert(domainEvent).values(parsed.value);
-    return ok({ submittedVia: facts.submittedVia, status: "needs_human" });
+    return ok({ submittedVia: facts.submittedVia });
   });
 }
 

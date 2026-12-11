@@ -85,7 +85,7 @@ export const MAIL_MOVABLE_FROM: ReadonlyArray<{
 });
 
 // NS-427: a confirmation can also reach an application waiting at needs_human, which the state
-// machine never lets an email move. There it may only clear a pressed `no_confirmation` handoff
+// machine never lets an email move. There it may only clear a pressed may-have-gone form handoff
 // (`mailClearsHandoff`, then `clearHandoffByMail` in packages/db, which checks the stop itself).
 // Kept apart from MAIL_MOVABLE_FROM, so Paul's proposal queue never lists such an email.
 export const MAIL_HANDOFF_FROM: { kind: MailKind; from: readonly ApplicationStatus[] } = {
@@ -146,7 +146,7 @@ export function mailStatusDecision(input: {
 // the rules sorted (never the model's reading of an untrusted body), linked by matchMail and
 // vouched for by the company's own domain, about an application waiting at needs_human. Only the
 // strictest email says a stopped application went out; packages/db checks the stop itself (a
-// pressed `no_confirmation` form handoff, opened before the email came).
+// pressed may-have-gone form handoff, pressed before the email came).
 export function mailClearsHandoff(input: {
   kind: MailKind;
   current: ApplicationStatus;

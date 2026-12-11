@@ -23,7 +23,7 @@ One PR per slice, in this order.
 
 ## Behavior
 
-### Slice 1: a confirmation email clears a `no_confirmation` handoff
+### Slice 1: a confirmation email clears a handoff where the form may have gone out
 
 **When the email clears the handoff.** The inbox run's status step (`runStatusMoves`) already
 moves an application by itself on a confirmation email that matchMail linked from the company's
@@ -32,13 +32,17 @@ it clears the handoff when every one of these holds:
 
 - the email's kind is `confirmation`, and the rules sorted it (never the model's reading of an
   untrusted body);
-- matchMail linked it (`source: "match"`) and the company's own domain vouched for its sender
-  (`verifiedBy: "company"`);
+- matchMail linked it by the application's own tag or a thread already linked to it (never by
+  sender alone, which can't tell two jobs at one company apart), and the company's own domain
+  vouched for its sender (`verifiedBy: "company"`);
 - the application is at `needs_human`;
-- the application's newest submission ended `needs_human` with reason `no_confirmation`;
+- the application's newest submission ended `needs_human` with a reason where the form may have
+  gone out (`MAY_HAVE_GONE_REASONS`: `no_confirmation`, `driver_error`, `outcome_unknown`);
 - that submission has a press row (`apply_submission_press`);
 - its handoff is at the `form` stage and still open;
-- the email was received after the handoff opened.
+- the email was received after that submission's press (not after the handoff opened: the
+  confirmation often lands while the run still waits for the page, and the stale sweep opens an
+  `outcome_unknown` handoff 15 minutes or more after the claim).
 
 All of these are checked again in the write's own transaction, under the handoff's and the
 application's row locks.
@@ -67,7 +71,12 @@ application's row locks.
 today:
 
 - one the model sorted, or one whose sender only the job site vouched for;
-- one about a handoff that isn't `no_confirmation`, wasn't pressed, or was already closed.
+- one about a handoff where the form can't have gone out, that wasn't pressed, or was already
+  closed.
+
+The reader offers a `needs_human` email only while such a stop is open on the newest submission
+and was pressed before the email came, so an email that can clear nothing is never read again
+(NS-321's rule).
 
 Paul's card keeps "I submitted it".
 
@@ -103,11 +112,11 @@ and confirmed by the company's email. The existing confirmed push fires once, as
 
 Slice 1:
 
-- [ ] A rules-sorted confirmation from the company's own domain, linked by matchMail, clears a
-  pressed `no_confirmation` handoff. The handoff closes as `mail_confirmed`, and the application
+- [ ] A rules-sorted confirmation from the company's own domain, linked by the application's tag
+  or thread, clears a pressed handoff where the form may have gone out. The handoff closes as `mail_confirmed`, and the application
   goes `needs_human` → `submitted` → `confirmed`.
 - [ ] A model-sorted email, an ATS-vouched email, an unpressed handoff, another reason, an
-  `account` stage, an already-closed handoff, or an email received before the handoff each do
+  `account` stage, an already-closed handoff, a sender-only link, or an email received before the press each do
   nothing.
 - [ ] Running the step twice moves the application once and writes one close.
 - [ ] A run that stopped after the close, or after the first move, is finished by the next run.

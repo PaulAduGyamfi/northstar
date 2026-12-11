@@ -42,7 +42,7 @@ export type StatusCandidate = {
 type Outcome = { ok: true } | { ok: false };
 
 // What clearing a handoff did (NS-427): `cleared` (or already, by an earlier run), `not_eligible`
-// when there is no pressed `no_confirmation` stop for this email to clear (nothing to do), and
+// when there is no pressed may-have-gone stop for this email to clear (nothing to do), and
 // `changed` when the application moved on meanwhile.
 export type ClearOutcome = "cleared" | "not_eligible" | "changed";
 

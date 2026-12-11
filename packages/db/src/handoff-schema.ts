@@ -20,8 +20,9 @@ export const HANDOFF_OUTCOMES = [
   "account_ready",
   "retry",
   "retry_not_sent",
-  // NS-427: the company's own confirmation email showed a pressed `no_confirmation` stop went
-  // through. Only clearHandoffByMail writes it, and a trigger keeps it to such a stop.
+  // NS-427: the company's own confirmation email showed that a pressed form stop that may have
+  // gone out (`MAY_HAVE_GONE_REASONS`) went through. Only clearHandoffByMail writes it, and a
+  // trigger keeps it to such a stop.
   "mail_confirmed",
 ] as const;
 export type HandoffOutcome = (typeof HANDOFF_OUTCOMES)[number];

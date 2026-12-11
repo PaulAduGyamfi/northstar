@@ -1,5 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { ApplicationId, CandidateId, feedLine, UNDO_WINDOW_MS } from "@northstar/domain";
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import {
+  ApplicationId,
+  CandidateId,
+  feedLine,
+  MAIL_HANDOFF_FROM,
+  UNDO_WINDOW_MS,
+} from "@northstar/domain";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { claimSubmission, recordNeedsHuman, recordSubmitPressed } from "./apply-write.js";
@@ -7,10 +15,15 @@ import { decideApprovals, requestApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { clearHandoffByMail, mailClearKey } from "./handoff-mail-write.js";
 import { applyHandoff, applyHandoffDone } from "./handoff-schema.js";
-import { resolveHandoff } from "./handoff-write.js";
+import { MAY_HAVE_GONE_REASONS, resolveHandoff } from "./handoff-write.js";
 import { recordMailClassification } from "./mail-classification-write.js";
 import { recordMailLink } from "./mail-link-write.js";
-import { mailStatusKeys } from "./mail-status-write.js";
+import { mailStatusKeys, readMailStatusCandidates } from "./mail-status-write.js";
+import {
+  claimAppliedNotification,
+  readAppliedToNotify,
+  readConfirmedToNotify,
+} from "./push-event-write.js";
 import { application, domainEvent } from "./schema.js";
 import { createTestDb, seedApplication, setGateClock, sqlState } from "./test/pglite.js";
 import { transitionApplication } from "./transition-application.js";
@@ -67,7 +80,13 @@ async function approvedDecision(): Promise<string> {
 
 // A run that stopped on the form, pressed or not, for `reason`. Returns the handoff's id.
 async function stopped(
-  opts: { pressed?: boolean; reason?: "no_confirmation" | "driver_error" | "form_changed" } = {},
+  opts: {
+    pressed?: boolean;
+    reason?: "no_confirmation" | "driver_error" | "outcome_unknown" | "form_changed";
+    stage?: "form" | "account";
+    // When the handoff opens, by the Gate's clock: the stale sweep opens one well after the press.
+    openAt?: Date;
+  } = {},
 ): Promise<string> {
   const claimed = await claimSubmission(db, {
     candidateId,
@@ -82,12 +101,15 @@ async function stopped(
     const press = await recordSubmitPressed(db, candidateId, claimId);
     if (!press.ok) throw new Error(press.error.kind);
   }
+  if (opts.openAt) await setGateClock(db, opts.openAt);
   const ended = await recordNeedsHuman(
     db,
     candidateId,
     claimId,
     opts.reason ?? "no_confirmation",
     APPLY_URL,
+    undefined,
+    opts.stage ?? "form",
   );
   if (!ended.ok) throw new Error(ended.error.kind);
   const [h] = await db
@@ -192,6 +214,17 @@ describe("clearHandoffByMail", () => {
     ]);
   });
 
+  it("a cleared application gets the confirmed push only, never also the sent one", async () => {
+    await stopped();
+    await email();
+    await clear();
+    expect([
+      await readAppliedToNotify(db, candidateId),
+      await claimAppliedNotification(db, candidateId, applicationId),
+      await readConfirmedToNotify(db, candidateId),
+    ]).toEqual([[], { kind: "not_found" }, [{ applicationId, checked: true }]]);
+  });
+
   it("clearing twice closes once and moves once", async () => {
     const handoffId = await stopped();
     await email();
@@ -229,6 +262,60 @@ describe("clearHandoffByMail", () => {
       true,
       "mail_confirmed",
       "confirmed",
+    ]);
+  });
+
+  it("finishes the move to confirmed when an earlier run stopped right after the move to submitted", async () => {
+    const handoffId = await stopped();
+    await email();
+    // The close and the first move, as a run that crashed before the second would leave them.
+    await db
+      .insert(applyHandoffDone)
+      .values({ candidateId, handoffId, outcome: "mail_confirmed", doneAt: NOW });
+    const moved = await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from: "needs_human",
+      to: "submitted",
+      actor: "system",
+      reason: "",
+      inputsSummary: "",
+      links: [],
+      idempotencyKey: mailClearKey(MAIL),
+      reasonCode: "mail_confirmed_handoff",
+      submittedVia: "approved",
+    });
+    const result = await clear();
+    expect([
+      moved.ok,
+      result.ok,
+      await statusNow(),
+      (await eventsNamed(mailClearKey(MAIL))).length,
+    ]).toEqual([true, true, "confirmed", 1]);
+  });
+
+  it("clears a pressed outcome_unknown stop the sweep opened after the email had already come", async () => {
+    const pressedAt = new Date(NOW.getTime() + UNDO_WINDOW_MS);
+    const handoffId = await stopped({
+      reason: "outcome_unknown",
+      openAt: new Date(pressedAt.getTime() + 30 * 60_000),
+    });
+    // Received after the press, before the handoff opened.
+    await email({ receivedAt: new Date(pressedAt.getTime() + 10 * 60_000) });
+    expect([(await clear()).ok, await outcomeOf(handoffId), await statusNow()]).toEqual([
+      true,
+      "mail_confirmed",
+      "confirmed",
+    ]);
+  });
+
+  it("does nothing for an account step's stop, before the form was opened", async () => {
+    const handoffId = await stopped({ stage: "account" });
+    await email();
+    expect([await clear(), await outcomeOf(handoffId), await statusNow()]).toEqual([
+      { ok: false, error: { kind: "NotEligible" } },
+      undefined,
+      "needs_human",
     ]);
   });
 
@@ -285,7 +372,7 @@ describe("clearHandoffByMail", () => {
     expect([(await clear()).ok, await statusNow()]).toEqual([true, "confirmed"]);
   });
 
-  it("does nothing for an email received before the stop opened", async () => {
+  it("does nothing for an email received before the submit was pressed", async () => {
     await stopped();
     await email({ receivedAt: EARLIER });
     expect([(await clear()).ok, await statusNow()]).toEqual([false, "needs_human"]);
@@ -375,5 +462,49 @@ describe("the move to submitted and the close's guard", () => {
         .values({ candidateId, handoffId, outcome: "mail_confirmed", doneAt: NOW }),
     );
     expect(state).toBe(CHECK_VIOLATION);
+  });
+});
+
+describe("readMailStatusCandidates at needs_human", () => {
+  const offered = async () =>
+    (
+      await readMailStatusCandidates(db, candidateId, {
+        since: EARLIER,
+        movable: [MAIL_HANDOFF_FROM],
+        limit: 25,
+      })
+    ).map((c) => c.gmailMessageId);
+
+  it("offers a confirmation while a pressed form stop that may have gone out is open", async () => {
+    await stopped();
+    await email();
+    expect(await offered()).toEqual([MAIL]);
+  });
+
+  it("never offers one the stop can't take, so it isn't read again every run", async () => {
+    await stopped({ pressed: false });
+    await email();
+    await email({ id: "18c3f0a2b4d6ec05", receivedAt: new Date(EARLIER.getTime() + 60_000) });
+    expect(await offered()).toEqual([]);
+  });
+
+  it("stops offering it once Paul closed the handoff himself", async () => {
+    const handoffId = await stopped();
+    await email();
+    await resolveHandoff(db, { candidateId, handoffId, outcome: "gave_up" });
+    expect(await offered()).toEqual([]);
+  });
+});
+
+describe("the close's guard in SQL", () => {
+  it("lists exactly the stop reasons where the form may have gone out", () => {
+    const dir = fileURLToPath(new URL("../migrations/", import.meta.url));
+    const guard = readdirSync(dir)
+      .filter((f) => f.endsWith(".sql"))
+      .map((f) => readFileSync(`${dir}${f}`, "utf8"))
+      .find((text) => text.includes("FUNCTION apply_handoff_done_mail_guard"));
+    const list = /stop_reason NOT IN \(([^)]*)\)/.exec(guard ?? "")?.[1] ?? "";
+    const reasons = [...list.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
+    expect(reasons.sort()).toEqual([...MAY_HAVE_GONE_REASONS].sort());
   });
 });

@@ -72,7 +72,7 @@ export type TransitionReasonCode =
   | "removed_by_you"
   // NS-417: Paul put back a job he removed (the only withdrawn → queued, by `user`).
   | "put_back"
-  // NS-427: the company's own confirmation email cleared a pressed `no_confirmation` handoff (the
+  // NS-427: the company's own confirmation email cleared a pressed may-have-gone form handoff (the
   // only needs_human → submitted by `system`).
   | "mail_confirmed_handoff";
 
@@ -360,7 +360,8 @@ async function retriedHandoff(tx: Tx, input: TransitionInput): Promise<boolean> 
 }
 
 // The move's key names a confirmation email (`mail:<gmail id>:status_submitted`, NS-427); that
-// email is linked to this application by its tag or thread and came after the stop, and the
+// email is linked to this application by its tag or thread from the company's own domain and came
+// after that submission's press, and the
 // application's newest submission's form handoff is closed as `mail_confirmed` (its trigger already
 // held it to a pressed may-have-gone stop).
 const MAIL_CLEAR_KEY = /^mail:([0-9a-f]{1,32}):status_submitted$/;
@@ -382,7 +383,10 @@ async function mailClearedHandoff(tx: Tx, input: TransitionInput): Promise<boole
       )
       and l.application_id = ${input.applicationId}
       and l.step in ('tag', 'thread')
-      and l.received_at > h.created_at
+      and l.sender_verified and l.verified_by = 'company'
+      and l.received_at > (
+        select max(p.pressed_at) from apply_submission_press p where p.submission_id = s.id
+      )
       and h.stage = 'form' and d.outcome = 'mail_confirmed'
   `)) as unknown as { rows: unknown[] };
   return result.rows.length > 0;

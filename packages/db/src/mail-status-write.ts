@@ -14,6 +14,7 @@ import {
 } from "@northstar/domain";
 import { and, asc, desc, eq, gte, inArray, or, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
+import { MAY_HAVE_GONE_REASONS } from "./handoff-write.js";
 import { mailClassification } from "./mail-classification-schema.js";
 import { mailLinkDecision } from "./mail-link-decision-schema.js";
 import { mailLink } from "./mail-link-schema.js";
@@ -129,6 +130,27 @@ export async function readMailStatusCandidates(
           eq(mailClassification.outcome, "classified"),
           canMove,
           sql`${mailLinkDecision.decision} is distinct from 'dismissed'`,
+          // At needs_human only while a pressed form stop that may have gone out is still open on
+          // the newest submission, pressed before the email came (NS-427): otherwise the email can
+          // clear nothing, and is never read again, as NS-321's rule wants.
+          sql`(${application.status} <> 'needs_human' or exists (
+            select 1 from apply_submission s
+            join apply_handoff h on h.submission_id = s.id and h.stage = 'form'
+            join apply_submission_press p on p.submission_id = s.id
+            where s.candidate_id = ${mailLink.candidateId} and s.application_id = ${application.id}
+              and s.id = (
+                select s2.id from apply_submission s2
+                where s2.candidate_id = ${mailLink.candidateId} and s2.application_id = ${application.id}
+                order by s2.started_at desc, s2.id desc limit 1
+              )
+              and s.status = 'needs_human'
+              and s.reason in (${sql.join(
+                MAY_HAVE_GONE_REASONS.map((r) => sql`${r}`),
+                sql`, `,
+              )})
+              and p.pressed_at < ${mailLink.receivedAt}
+              and not exists (select 1 from apply_handoff_done d where d.handoff_id = h.id)
+          ))`,
           // Not handled yet: none of its three keys is stored.
           sql`not exists (select 1 from ${domainEvent} where ${domainEvent.candidateId} = ${mailLink.candidateId} and ${domainEvent.idempotencyKey} in (${sql.join(
             Object.values(KEY_SUFFIX).map(
