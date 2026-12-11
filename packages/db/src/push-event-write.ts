@@ -71,6 +71,8 @@ export async function readAppliedToNotify(
           sql`, `,
         )})
         and e.occurred_at > northstar_gate_now() - make_interval(hours => ${APPLIED_PUSH_WINDOW_HOURS})
+        -- A stop the company's email cleared (NS-427) gets the confirmed push alone, never two.
+        and (e.payload ->> 'reasonCode') is distinct from 'mail_confirmed_handoff'
         and not exists (
           select 1 from push_notification p
           where p.candidate_id = e.candidate_id
@@ -107,6 +109,7 @@ export async function claimAppliedNotification(
             sql`, `,
           )})
           and e.occurred_at > northstar_gate_now() - make_interval(hours => ${APPLIED_PUSH_WINDOW_HOURS})
+          and (e.payload ->> 'reasonCode') is distinct from 'mail_confirmed_handoff'
         limit 1
       `)) as unknown as Rows<{ found: number }>;
       if (rows.length === 0) {
