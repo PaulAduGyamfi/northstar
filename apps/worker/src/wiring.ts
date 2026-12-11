@@ -1525,11 +1525,12 @@ export function googleWritesPorts(
             const got = await tokenFrom((ports) => storedComposeAccess(ports, candidateId));
             if (got.kind !== "ok") return notReady(got.kind);
             const ports = draftWriterPorts(db, guard);
-            return (reply) =>
+            return (reply, round) =>
               writeReplyDraft(ports, got.access, {
                 candidateId,
                 decisionId: reply.decisionId,
                 requestId: reply.requestId,
+                round,
               });
           },
         });
@@ -1552,11 +1553,12 @@ export function googleWritesPorts(
           const got = await tokenFrom((ports) => storedCalendarAccess(ports, candidateId));
           if (got.kind !== "ok") return notReady(got.kind);
           const ports = prepWriterPorts(db, guard);
-          return (plan) =>
+          return (plan, round) =>
             writePrepPlan(ports, got.access, {
               candidateId,
               decisionId: plan.decisionId,
               requestId: plan.requestId,
+              round,
             });
         },
       });

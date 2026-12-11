@@ -90,3 +90,11 @@ export function onOutcome(
   }
   return { ...state, consecutiveFailures, lastError: outcome.error };
 }
+
+// When a call would be refused now, without asking (no probe is taken, nothing is written):
+// open or half_open before its retryAt. Null when a call could go out. For a writer that must
+// not spend a claim on a request its guard will hold back (NS-428).
+export function refusedUntil(state: BreakerState, now: Date): Date | null {
+  if (state.status === "closed" || state.retryAt === null) return null;
+  return now.getTime() < state.retryAt.getTime() ? state.retryAt : null;
+}

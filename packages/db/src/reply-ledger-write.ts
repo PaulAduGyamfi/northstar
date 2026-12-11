@@ -51,6 +51,9 @@ export async function claimDraft(
   db: Db,
   candidateId: CandidateId,
   decisionId: string,
+  // How many times Paul sent the decision's letter back with Retry: each gives a fresh budget of
+  // MAX_DRAFT_CLAIMS (NS-428), so his Retry is never refused by claims an outage used up.
+  round = 0,
 ): Promise<DraftClaim> {
   return inSpan("db.reply_draft.claim", {}, (span) =>
     db.transaction(async (tx) => {
@@ -92,7 +95,8 @@ export async function claimDraft(
           return { state: "in_progress" as const, retryAt: leaseEnd };
         }
       }
-      if ((latest?.attempt ?? 0) >= MAX_DRAFT_CLAIMS) throw new DraftClaimsExhausted();
+      const budget = MAX_DRAFT_CLAIMS * (Math.max(0, Math.floor(round)) + 1);
+      if ((latest?.attempt ?? 0) >= budget) throw new DraftClaimsExhausted();
       await tx.insert(replyDraftClaim).values({
         candidateId,
         decisionId,
@@ -158,8 +162,8 @@ export async function recordDraft(
 // Binds the ledger to writeReplyDraft's ports (MailPorts.claimDraft / recordDraft).
 export function dbMailLedger(db: Db) {
   return {
-    claimDraft: (candidateId: CandidateId, decisionId: string) =>
-      claimDraft(db, candidateId, decisionId),
+    claimDraft: (candidateId: CandidateId, decisionId: string, round = 0) =>
+      claimDraft(db, candidateId, decisionId, round),
     recordDraft: (candidateId: CandidateId, decisionId: string, draftMessageId: string) =>
       recordDraft(db, candidateId, decisionId, draftMessageId),
   };

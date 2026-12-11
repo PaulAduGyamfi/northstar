@@ -59,6 +59,9 @@ export async function claimPrepWrite(
   db: Db,
   candidateId: CandidateId,
   decisionId: string,
+  // How many times Paul sent the decision's letter back with Retry: each gives a fresh budget of
+  // MAX_PREP_CLAIMS (NS-428), so his Retry is never refused by claims an outage used up.
+  round = 0,
 ): Promise<PrepClaim> {
   if (!Uuid.safeParse(decisionId).success) throw new Error("invalid decision id");
   return inSpan("db.prep_write.claim", {}, (span) =>
@@ -115,7 +118,8 @@ export async function claimPrepWrite(
         )
         .orderBy(desc(prepWriteClaim.attempt))
         .limit(1);
-      if ((latest?.attempt ?? 0) >= MAX_PREP_CLAIMS) throw new PrepClaimsExhausted();
+      const budget = MAX_PREP_CLAIMS * (Math.max(0, Math.floor(round)) + 1);
+      if ((latest?.attempt ?? 0) >= budget) throw new PrepClaimsExhausted();
       await tx.insert(prepWriteClaim).values({
         candidateId,
         decisionId,
@@ -257,8 +261,8 @@ export async function saveNorthstarCalendar(
 // Binds the ledger to writePrepPlan's ports.
 export function dbCalendarLedger(db: Db) {
   return {
-    claimPrepWrite: (candidateId: CandidateId, decisionId: string) =>
-      claimPrepWrite(db, candidateId, decisionId),
+    claimPrepWrite: (candidateId: CandidateId, decisionId: string, round = 0) =>
+      claimPrepWrite(db, candidateId, decisionId, round),
     recordPrepWrite: (
       candidateId: CandidateId,
       input: { decisionId: string; proposalId: string; blockCount: number },

@@ -197,12 +197,77 @@ describe("writeReplyDraft (NS-237 slice 4, ADR-0025)", () => {
 
   it("holds the draft back with no request while the gmail_drafts switch is off", async () => {
     const gmail = fakeGmail(() => created());
-    const { ports } = fakePorts({ fetch: gmail.fetch, switchOn: false });
+    const { ports, ledger } = fakePorts({ fetch: gmail.fetch, switchOn: false });
     expect(await writeReplyDraft(ports, composeAccess(), input)).toEqual({
       ok: false,
       error: { kind: "HeldBack", by: "kill_switch", what: "gmail_drafts", retryAt: null },
     });
     expect(gmail.calls).toEqual([]);
+    // Nothing claimed (NS-428): a pause never uses up the approval's claims.
+    expect(ledger.rows.size).toBe(0);
+  });
+
+  it("claims nothing while the stored gmail breaker would refuse, and says when to come back (NS-428)", async () => {
+    const gmail = fakeGmail(() => created());
+    const { ports, ledger } = fakePorts({ fetch: gmail.fetch });
+    const asked: string[] = [];
+    const result = await writeReplyDraft(
+      {
+        ...ports,
+        refusedUntil: async (_c, dependency) => {
+          asked.push(dependency);
+          return new Date(90_000);
+        },
+      },
+      composeAccess(),
+      input,
+    );
+    expect([result, asked, ledger.rows.size, gmail.calls.length]).toEqual([
+      {
+        ok: false,
+        error: { kind: "HeldBack", by: "breaker", what: "gmail", retryAt: new Date(90_000) },
+      },
+      ["gmail"],
+      0,
+      0,
+    ]);
+  });
+
+  it("holds the draft back with no claim when reading the stored breaker fails (NS-428)", async () => {
+    const gmail = fakeGmail(() => created());
+    const { ports, ledger } = fakePorts({ fetch: gmail.fetch });
+    const result = await writeReplyDraft(
+      {
+        ...ports,
+        refusedUntil: async () => {
+          throw new Error("database down");
+        },
+      },
+      composeAccess(),
+      input,
+    );
+    expect([result, ledger.rows.size]).toEqual([
+      { ok: false, error: { kind: "HeldBack", by: "guard_error", what: "gmail", retryAt: null } },
+      0,
+    ]);
+  });
+
+  it("passes Paul's retry round to the ledger's claim (NS-428)", async () => {
+    const gmail = fakeGmail(() => created());
+    const { ports } = fakePorts({ fetch: gmail.fetch });
+    const rounds: number[] = [];
+    await writeReplyDraft(
+      {
+        ...ports,
+        claimDraft: (c, d, round) => {
+          rounds.push(round);
+          return ports.claimDraft(c, d, round);
+        },
+      },
+      composeAccess(),
+      { ...input, round: 2 },
+    );
+    expect(rounds).toEqual([2]);
   });
 
   it("holds the draft back with no request while the gmail breaker is open", async () => {

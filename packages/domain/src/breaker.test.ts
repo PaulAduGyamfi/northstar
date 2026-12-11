@@ -8,6 +8,7 @@ import {
   onAcquire,
   onOutcome,
   PROBE_TIMEOUT_MS,
+  refusedUntil,
 } from "./breaker.js";
 
 const T0 = new Date("2026-11-25T12:00:00Z");
@@ -112,5 +113,24 @@ describe("breaker", () => {
   it("ignores a late failure report while open, so the pause isn't extended", () => {
     const open = failed(FAILURE_THRESHOLD);
     expect(onOutcome(open, { ok: false, error: "TimeoutError" }, at(10))).toEqual(open);
+  });
+});
+
+describe("refusedUntil (NS-428)", () => {
+  it("says a closed breaker would let a call out, and an open one would refuse until its pause ends", () => {
+    const open = failed(FAILURE_THRESHOLD);
+    expect([
+      refusedUntil(CLOSED, T0),
+      refusedUntil(open, at(1)),
+      refusedUntil(open, at(BASE_COOLDOWN_MS)),
+    ]).toEqual([null, at(BASE_COOLDOWN_MS), null]);
+  });
+
+  it("says a probe under way refuses the others until it is lost, without taking a probe", () => {
+    const open = failed(FAILURE_THRESHOLD);
+    const { state } = onAcquire(open, at(BASE_COOLDOWN_MS));
+    expect(refusedUntil(state, at(BASE_COOLDOWN_MS + 1))).toEqual(
+      at(BASE_COOLDOWN_MS + PROBE_TIMEOUT_MS),
+    );
   });
 });

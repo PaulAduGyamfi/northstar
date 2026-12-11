@@ -10,7 +10,7 @@ import {
 } from "@northstar/domain";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import type { GmailComposeAccess } from "./access.js";
-import { createDraftsClient } from "./drafts.js";
+import { createDraftsClient, DRAFTS_DEPENDENCY, DRAFTS_SUBSYSTEM } from "./drafts.js";
 import { type DraftGuard, DraftHeldBack } from "./errors.js";
 import { buildDraftMessage } from "./message.js";
 
@@ -34,7 +34,9 @@ export type MailPorts = {
   ) => ReturnType<typeof verifyApproval>;
   // The ledger: claim before the Gmail call, record its draft after (the database adapter and its
   // `reply.draft_created` event come with the ledger's migration).
-  claimDraft: (candidateId: CandidateId, decisionId: string) => Promise<DraftClaim>;
+  // `round`: how many times Paul sent this approval's letter back with Retry; each gives the
+  // ledger a fresh budget of claims (NS-428).
+  claimDraft: (candidateId: CandidateId, decisionId: string, round: number) => Promise<DraftClaim>;
   recordDraft: (
     candidateId: CandidateId,
     decisionId: string,
@@ -42,6 +44,10 @@ export type MailPorts = {
   ) => Promise<void>;
   // The kill switch and breaker, scoped to the candidate.
   guard: (candidateId: CandidateId) => DraftGuard;
+  // Until when the `gmail` breaker would refuse a call, read without asking (no probe taken),
+  // or null. Asked before the claim, so an outage spends no claims (NS-428). Optional: unbound,
+  // the guard alone holds the request back, after the claim.
+  refusedUntil?: (candidateId: CandidateId, dependency: string) => Promise<Date | null>;
   // No fetch port (security review of NS-237 slice 5): the Authorization header carries the compose
   // token, so a caller-supplied fetch could keep it and call Gmail's send around the writer. The
   // drafts client uses the global fetch.
@@ -53,6 +59,9 @@ export type WriteDraftInput = {
   decisionId: string;
   // The `email_reply` request whose stored draft is written.
   requestId: string;
+  // How many times Paul sent this approval's letter back with Retry (0 when none): a fresh
+  // budget of claims for each (NS-428).
+  round?: number;
 };
 
 export type DraftWritten =
@@ -144,8 +153,17 @@ export async function writeReplyDraft(
       }
       // Built before the claim, so a refusal here can't leave a claim that never resolves.
       const raw = buildDraftMessage({ envelope: pkg.envelope, body: pkg.body, decisionId });
-      // 5. One approval, one draft (RES-006).
-      const claim = await ports.claimDraft(candidateId, decisionId);
+      // 5. Held back now? Then claim nothing: an outage or a pause must not use up the approval's
+      // claims (NS-428). The guard still asks again per request after the claim.
+      const guard = ports.guard(candidateId);
+      const held = await heldNow(guard, () =>
+        ports.refusedUntil ? ports.refusedUntil(candidateId, DRAFTS_DEPENDENCY) : null,
+      );
+      if (held !== null) {
+        return done(err({ kind: "HeldBack" as const, ...held }), "held_back");
+      }
+      // 6. One approval, one draft (RES-006).
+      const claim = await ports.claimDraft(candidateId, decisionId, input.round ?? 0);
       if (claim.state === "done") {
         return done(
           ok({ kind: "already_created" as const, draftMessageId: claim.draftMessageId }),
@@ -155,10 +173,7 @@ export async function writeReplyDraft(
       if (claim.state === "in_progress") {
         return done(err({ kind: "InProgress" as const, retryAt: claim.retryAt }), "in_progress");
       }
-      const client = createDraftsClient({
-        access,
-        guard: ports.guard(candidateId),
-      });
+      const client = createDraftsClient({ access, guard });
       if (claim.state === "unknown") {
         // An earlier run may have created it before it failed: look before creating another.
         const found = await client.findMarkedDraft(pkg.threadId, decisionId, span);
@@ -167,7 +182,7 @@ export async function writeReplyDraft(
           return done(ok({ kind: "already_created" as const, draftMessageId: found }), "found");
         }
       }
-      // 6. The one Gmail write, then the ledger.
+      // 7. The one Gmail write, then the ledger.
       const draftMessageId = await client.createDraft(raw, pkg.threadId, span);
       await ports.recordDraft(candidateId, decisionId, draftMessageId);
       return done(ok({ kind: "created" as const, draftMessageId }), "created");
@@ -193,4 +208,22 @@ export async function writeReplyDraft(
       span.end();
     }
   });
+}
+
+// Whether the guard would hold a request back now, read before the claim (NS-428): the kill
+// switch, then the breaker without asking. A check that throws holds it back too, as the drafts
+// client's own guard does: never an unguarded claim.
+async function heldNow(
+  guard: DraftGuard,
+  refusedUntil: () => Promise<Date | null> | null,
+): Promise<{ by: DraftHeldBack["by"]; what: string; retryAt: Date | null } | null> {
+  try {
+    if (!(await guard.isOn(DRAFTS_SUBSYSTEM))) {
+      return { by: "kill_switch", what: DRAFTS_SUBSYSTEM, retryAt: null };
+    }
+    const until = await refusedUntil();
+    return until === null ? null : { by: "breaker", what: DRAFTS_DEPENDENCY, retryAt: until };
+  } catch {
+    return { by: "guard_error", what: DRAFTS_DEPENDENCY, retryAt: null };
+  }
 }

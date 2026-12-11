@@ -335,6 +335,35 @@ describe("writePrepPlan (NS-241 slice 4, ADR-0031)", () => {
     ]);
   });
 
+  it("claims nothing while the stored calendar breaker would refuse, or the switch is off (NS-428)", async () => {
+    const google = fakeGoogle();
+    const claims: number[] = [];
+    const counted = (over: Over, refused: Date | null) => {
+      const { ports } = fakePorts(over);
+      return {
+        ...ports,
+        claimPrepWrite: (
+          c: Parameters<typeof ports.claimPrepWrite>[0],
+          d: string,
+          round: number,
+        ) => {
+          claims.push(round);
+          return ports.claimPrepWrite(c, d, round);
+        },
+        refusedUntil: async () => refused,
+      };
+    };
+    const until = at("2026-11-27T06:09:00Z");
+    const paused = await writePrepPlan(counted({}, until), access(), input);
+    const off = await writePrepPlan(counted({ on: false }, null), access(), input);
+    expect([paused, off.ok ? null : off.error.kind, claims, google.calls]).toEqual([
+      { ok: false, error: { kind: "HeldBack", by: "breaker", what: "calendar", retryAt: until } },
+      "HeldBack",
+      [],
+      [],
+    ]);
+  });
+
   it("comes back later while another run holds the claim, sending nothing", async () => {
     const google = fakeGoogle();
     const retryAt = at("2026-11-27T06:05:00Z");

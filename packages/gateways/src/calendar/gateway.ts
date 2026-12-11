@@ -18,7 +18,11 @@ import {
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import type { CalendarWriteAccess } from "./access.js";
 import { type CalendarWriteGuard, CalendarWriteHeldBack } from "./errors.js";
-import { createCalendarWriteClient } from "./requests.js";
+import {
+  CALENDAR_WRITE_DEPENDENCY,
+  CALENDAR_WRITE_SUBSYSTEM,
+  createCalendarWriteClient,
+} from "./requests.js";
 
 // The Calendar Gateway's writer (NS-241 slice 4, ADR-0031): an approved prep plan goes onto the
 // Northstar calendar, each block once. It only inserts: Paul moves or removes a block himself.
@@ -42,7 +46,13 @@ export type CalendarPorts = {
     newContentSha256: string;
   }) => ReturnType<typeof withdrawApproval>;
   // The ledger: claim before the first Google call, record after the last.
-  claimPrepWrite: (candidateId: CandidateId, decisionId: string) => Promise<PrepClaim>;
+  // `round`: how many times Paul sent this approval's letter back with Retry; each gives the
+  // ledger a fresh budget of claims (NS-428).
+  claimPrepWrite: (
+    candidateId: CandidateId,
+    decisionId: string,
+    round: number,
+  ) => Promise<PrepClaim>;
   recordPrepWrite: (
     candidateId: CandidateId,
     input: { decisionId: string; proposalId: string; blockCount: number },
@@ -51,6 +61,10 @@ export type CalendarPorts = {
   saveNorthstarCalendar: (candidateId: CandidateId, calendarId: string) => Promise<void>;
   // The kill switch and breaker, scoped to the candidate.
   guard: (candidateId: CandidateId) => CalendarWriteGuard;
+  // Until when the `calendar` breaker would refuse a call, read without asking (no probe taken),
+  // or null. Asked before the claim, so an outage spends no claims (NS-428). Optional: unbound,
+  // the guard alone holds the request back, after the claim.
+  refusedUntil?: (candidateId: CandidateId, dependency: string) => Promise<Date | null>;
   // No fetch port: the requests carry the write token (as for the draft writer).
 };
 
@@ -60,6 +74,9 @@ export type WritePrepInput = {
   decisionId: string;
   // The `prep_plan` request whose stored plan is written.
   requestId: string;
+  // How many times Paul sent this approval's letter back with Retry (0 when none): a fresh
+  // budget of claims for each (NS-428).
+  round?: number;
 };
 
 export type PrepWritten =
@@ -173,8 +190,17 @@ export async function writePrepPlan(
         start: b.start,
         end: b.end,
       }));
-      // 5. One approval, one write (RES-006).
-      const claim = await ports.claimPrepWrite(candidateId, decisionId);
+      // 5. Held back now? Then claim nothing: an outage or a pause must not use up the approval's
+      // claims (NS-428). The guard still asks again per request after the claim.
+      const guard = ports.guard(candidateId);
+      const held = await heldNow(guard, () =>
+        ports.refusedUntil ? ports.refusedUntil(candidateId, CALENDAR_WRITE_DEPENDENCY) : null,
+      );
+      if (held !== null) {
+        return done(err({ kind: "HeldBack" as const, ...held }), "held_back");
+      }
+      // One approval, one write (RES-006).
+      const claim = await ports.claimPrepWrite(candidateId, decisionId, input.round ?? 0);
       if (claim.state === "done") {
         return done(
           ok({ kind: "already_written" as const, blockCount: claim.blockCount }),
@@ -185,7 +211,7 @@ export async function writePrepPlan(
         return done(err({ kind: "InProgress" as const, retryAt: claim.retryAt }), "in_progress");
       }
       span.setAttribute("northstar.calendar.claim", claim.state);
-      const client = createCalendarWriteClient({ access, guard: ports.guard(candidateId) });
+      const client = createCalendarWriteClient({ access, guard });
       // 6. The candidate's calendar: stored, else the marked one an earlier run made before it
       // could store it, else a new one, stored as soon as Google names it.
       const calendarId = await northstarCalendarId(ports, client, candidateId, span);
@@ -260,4 +286,24 @@ async function northstarCalendarId(
   span.setAttribute("northstar.calendar.calendar", found ? "found" : "created");
   await ports.saveNorthstarCalendar(candidateId, calendarId);
   return calendarId;
+}
+
+// Whether the guard would hold a request back now, read before the claim (NS-428): the kill
+// switch, then the breaker without asking. A check that throws holds it back too, as the
+// requests' own guard does: never an unguarded claim.
+async function heldNow(
+  guard: CalendarWriteGuard,
+  refusedUntil: () => Promise<Date | null> | null,
+): Promise<{ by: CalendarWriteHeldBack["by"]; what: string; retryAt: Date | null } | null> {
+  try {
+    if (!(await guard.isOn(CALENDAR_WRITE_SUBSYSTEM))) {
+      return { by: "kill_switch", what: CALENDAR_WRITE_SUBSYSTEM, retryAt: null };
+    }
+    const until = await refusedUntil();
+    return until === null
+      ? null
+      : { by: "breaker", what: CALENDAR_WRITE_DEPENDENCY, retryAt: until };
+  } catch {
+    return { by: "guard_error", what: CALENDAR_WRITE_DEPENDENCY, retryAt: null };
+  }
 }
