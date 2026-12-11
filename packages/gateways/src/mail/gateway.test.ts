@@ -182,6 +182,52 @@ describe("writeReplyDraft (NS-237 slice 4, ADR-0025)", () => {
     expect(ledger.rows.get(DECISION)).toBe("18c2f0a1b2c3d4ff");
   });
 
+  it("after an unknown outcome, counts the draft Paul already sent as made, never writing a second (NS-428)", async () => {
+    const ledger = fakeLedger();
+    ledger.rows.set(DECISION, null);
+    const gmail = fakeGmail(() =>
+      json(200, {
+        messages: [
+          {
+            id: "18c2f0a1b2c3d4ff",
+            labelIds: ["SENT"],
+            payload: { headers: [{ name: "X-Northstar-Approval", value: DECISION }] },
+          },
+        ],
+      }),
+    );
+    const { ports } = fakePorts({ fetch: gmail.fetch, ledger });
+    const result = await writeReplyDraft(ports, composeAccess(), input);
+    expect([result, gmail.calls.map((c) => c.method)]).toEqual([
+      { ok: true, value: { kind: "already_created", draftMessageId: "18c2f0a1b2c3d4ff" } },
+      ["GET"],
+    ]);
+  });
+
+  it("never takes a received message carrying the marker for the draft: anyone can write a header", async () => {
+    const ledger = fakeLedger();
+    ledger.rows.set(DECISION, null);
+    const gmail = fakeGmail((c) =>
+      c.method === "GET"
+        ? json(200, {
+            messages: [
+              {
+                id: "18c2f0a1b2c3d500",
+                labelIds: ["INBOX"],
+                payload: { headers: [{ name: "X-Northstar-Approval", value: DECISION }] },
+              },
+            ],
+          })
+        : created(),
+    );
+    const { ports } = fakePorts({ fetch: gmail.fetch, ledger });
+    const result = await writeReplyDraft(ports, composeAccess(), input);
+    expect([result.ok && result.value.kind, gmail.calls.map((c) => c.method)]).toEqual([
+      "created",
+      ["GET", "POST"],
+    ]);
+  });
+
   it("after an unknown outcome with no marked draft in the thread, creates the draft", async () => {
     const ledger = fakeLedger();
     ledger.rows.set(DECISION, null);

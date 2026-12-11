@@ -151,7 +151,11 @@ export function createDraftsClient(deps: DraftsClientDeps): DraftsClient {
         }[];
       };
       for (const m of body.messages ?? []) {
-        const isDraft = Array.isArray(m.labelIds) && m.labelIds.includes("DRAFT");
+        // A draft, or the draft Paul already sent from Gmail (its message keeps the marker and
+        // turns SENT): either way this approval's draft exists, so never write a second (NS-428).
+        const isDraft =
+          Array.isArray(m.labelIds) &&
+          (m.labelIds.includes("DRAFT") || m.labelIds.includes("SENT"));
         const marked = (m.payload?.headers ?? []).some(
           (h) =>
             typeof h.name === "string" &&
