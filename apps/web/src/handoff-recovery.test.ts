@@ -51,7 +51,7 @@ describe("every stop reason's card (NS-420)", () => {
   it.each(cases)(
     "gives $reason at the $stage stage (pressed: $pressed) a step forward that isn't giving up",
     ({ reason, stage, pressed }) => {
-      const [card] = handoffCards([item(reason, stage, pressed)]);
+      const [card] = handoffCards([item(reason, stage, pressed)], false);
       const first = card?.actions[0];
       expect(first === undefined ? "none" : first.kind).not.toBe("none");
     },
@@ -60,7 +60,7 @@ describe("every stop reason's card (NS-420)", () => {
   it.each(cases.filter((c) => c.pressed && c.stage === "form"))(
     "never offers a plain retry once submit was pressed ($reason)",
     ({ reason }) => {
-      const [card] = handoffCards([item(reason, "form", true)]);
+      const [card] = handoffCards([item(reason, "form", true)], false);
       const retries = (card?.actions ?? []).filter((a) => a.kind === "retry");
       expect(retries.every((a) => a.kind === "retry" && a.notSent)).toBe(true);
     },
@@ -69,7 +69,7 @@ describe("every stop reason's card (NS-420)", () => {
 
 describe("the forward steps by kind", () => {
   const actions = (reason: string, pressed: boolean, stage = "form") =>
-    handoffCards([item(reason, stage, pressed)])[0]?.actions.map((a) => a.label);
+    handoffCards([item(reason, stage, pressed)], false)[0]?.actions.map((a) => a.label);
 
   it("asks Paul whether it went through when it may have gone", () => {
     expect(actions("no_confirmation", true)).toEqual([
@@ -111,7 +111,7 @@ describe("the forward steps by kind", () => {
   });
 
   it("links to the application's own answers page", () => {
-    const [card] = handoffCards([item("unmapped_required", "form", false)]);
+    const [card] = handoffCards([item("unmapped_required", "form", false)], false);
     expect(card?.actions[0]).toEqual({
       kind: "link",
       label: FORWARD_WORDS.answer,

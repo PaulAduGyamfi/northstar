@@ -3,6 +3,7 @@ import {
   ANSWERS_HREF,
   accountDoneMessage,
   browserSawHref,
+  cardSteps,
   countdown,
   grantMessage,
   type HandoffItem,
@@ -116,9 +117,10 @@ describe("handoffCards", () => {
       "outcome_unknown",
     ];
     expect(
-      handoffCards(reasons.map((reason) => item({ ats: "lever", reason, pressed: false }))).map(
-        (c) => [c.title, c.kind, c.lead],
-      ),
+      handoffCards(
+        reasons.map((reason) => item({ ats: "lever", reason, pressed: false })),
+        false,
+      ).map((c) => [c.title, c.kind, c.lead]),
     ).toEqual([
       ["Lever form: questions Northstar has no answer for", "answers", null],
       [
@@ -154,10 +156,13 @@ describe("handoffCards", () => {
 
   it("leaves the lead to an account step's own lines and to the check-first line", () => {
     expect(
-      handoffCards([
-        item({ ats: "generic", reason: "mfa", stage: "account" }),
-        item({ ats: "lever", reason: "driver_error", pressed: true }),
-      ]).map((c) => [c.kind, c.lead]),
+      handoffCards(
+        [
+          item({ ats: "generic", reason: "mfa", stage: "account" }),
+          item({ ats: "lever", reason: "driver_error", pressed: true }),
+        ],
+        false,
+      ).map((c) => [c.kind, c.lead]),
     ).toEqual([
       ["code", null],
       ["page", null],
@@ -200,10 +205,10 @@ describe("handoffCards", () => {
   // NS-432: Pre-fill needs the extension, which needs its key; without it the card never offers it.
   it("offers no pre-fill anywhere while the extension can't work", () => {
     expect(
-      handoffCards([
-        item({ ats: "generic", pressed: false }),
-        item({ ats: "lever", reason: "form_changed" }),
-      ]).map((c) => c.prefill),
+      handoffCards(
+        [item({ ats: "generic", pressed: false }), item({ ats: "lever", reason: "form_changed" })],
+        false,
+      ).map((c) => c.prefill),
     ).toEqual([false, false]);
   });
 
@@ -221,6 +226,14 @@ describe("handoffCards", () => {
       false,
       "Other options",
     ]);
+  });
+
+  it("keeps the pages to check in view on a card whose page changed before any press", () => {
+    const [card] = handoffCards(
+      [item({ ats: "lever", reason: "form_changed", pressed: false })],
+      true,
+    );
+    expect(card ? [card.kind, cardSteps(card).checkFirst] : null).toEqual(["page", true]);
   });
 
   it("has no main step for a card with no steps", () => {
@@ -241,11 +254,11 @@ describe("handoffCards", () => {
   });
 
   it("shows no link for a handoff whose link isn't https", () => {
-    expect(handoffCards([item({ applyUrl: "javascript:alert(1)" })])[0]?.href).toBeNull();
+    expect(handoffCards([item({ applyUrl: "javascript:alert(1)" })], false)[0]?.href).toBeNull();
   });
 
   it("falls back to plain words for an ATS or reason it doesn't know", () => {
-    const [card] = handoffCards([item({ ats: "", reason: "odd" })]);
+    const [card] = handoffCards([item({ ats: "", reason: "odd" })], false);
     expect([card?.title, card?.kind, card?.lead]).toEqual([
       "Application form: a step only you can finish",
       "other",
@@ -310,16 +323,18 @@ describe("grantMessage", () => {
 
 describe("the fields a handoff still needs (NS-361)", () => {
   it("lists the form's questions on a stop for required fields", () => {
-    const [card] = handoffCards([
-      item({ reason: "unmapped_required", missing: { labels: ["Start date"], others: 0 } }),
-    ]);
+    const [card] = handoffCards(
+      [item({ reason: "unmapped_required", missing: { labels: ["Start date"], others: 0 } })],
+      false,
+    );
     expect(card?.missing).toEqual({ labels: ["Start date"], more: null });
   });
 
   it("counts the questions it couldn't name", () => {
-    const [card] = handoffCards([
-      item({ reason: "unmapped_required", missing: { labels: ["Start date"], others: 2 } }),
-    ]);
+    const [card] = handoffCards(
+      [item({ reason: "unmapped_required", missing: { labels: ["Start date"], others: 2 } })],
+      false,
+    );
     expect(card?.missing?.more).toBe("And 2 more.");
   });
 
@@ -331,9 +346,10 @@ describe("the fields a handoff still needs (NS-361)", () => {
   });
 
   it("shows no question list on a challenge, whatever the API sends", () => {
-    const [card] = handoffCards([
-      item({ reason: "captcha", missing: { labels: ["Start date"], others: 0 } }),
-    ]);
+    const [card] = handoffCards(
+      [item({ reason: "captcha", missing: { labels: ["Start date"], others: 0 } })],
+      false,
+    );
     expect(card).not.toHaveProperty("missing");
   });
 
@@ -344,11 +360,14 @@ describe("the fields a handoff still needs (NS-361)", () => {
 
 describe("an account step's handoff (NS-322 slice 3d-2d)", () => {
   it("marks only an account step's card for My account is ready", () => {
-    const [account, form, old] = handoffCards([
-      item({ reason: "account", stage: "account", ats: "generic" }),
-      item({ stage: "form" }),
-      item(),
-    ]);
+    const [account, form, old] = handoffCards(
+      [
+        item({ reason: "account", stage: "account", ats: "generic" }),
+        item({ stage: "form" }),
+        item(),
+      ],
+      false,
+    );
     expect([account?.account, form?.account, old?.account]).toEqual([true, undefined, undefined]);
   });
 

@@ -579,7 +579,9 @@ are CSS variables in `apps/web/app/globals.css`.
   Account's rule row is "Sending without asking" and the setting is "Send applications you
   approved". A "Finish it yourself" card has one main step (`splitActions`, the first of
   `cardActions`) and the rest under "Other options" (a `.fold`), and offers Pre-fill only while
-  `GET /handoffs`' `extensionReady` is true. Its stop words (`REASONS`) are a copy of the feed's
+  `GET /handoffs`' `extensionReady` is true (a required argument of `handoffCards`). A card that
+  may have gone out, or whose page changed, keeps its steps and the pages to check in view
+  (`cardSteps`). Its stop words (`REASONS`) are a copy of the feed's
   `HANDOFF_STOP_WORDS`, held by `handoff-words-parity.test.ts`. A fit with checks it couldn't
   make says how many (`fitWords`' `why`), never a bare 100. `new_form` is medium risk.
 - Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, in the nav's "More") shows each

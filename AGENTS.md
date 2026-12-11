@@ -1437,11 +1437,13 @@ Exists now:
     (`resultsNext`' `waiting`).
   - A "Finish it yourself" card shows one main step (`splitActions`: the first of
     `cardActions`), the rest under "Other options", and Pre-fill only while the extension can
-    work (`GET /handoffs`' `extensionReady`: an extension key is set).
+    work (`GET /handoffs`' `extensionReady`: an extension key is set; `handoffCards` requires it).
+    A card that may have gone out, or whose page changed, keeps its steps and the pages to check in
+    view (`cardSteps`).
   - A stop has one feed line in the card's words (`HANDOFF_STOP_WORDS`, `packages/domain`
     `feed.ts`, a copy of the card's `REASONS` held by `handoff-words-parity.test.ts`), with no site
     named. `handoff.opened` is left out of the feed and timelines (`FEED_HIDDEN_TYPES`,
-    `feedShown`).
+    `feedShown`). The stop's push uses the same words (`pushWords`, mirrored in `sw.js`).
   - A fit whose title, pay or place couldn't be checked reads "Fit 100 on what Northstar could
     check, 2 unknown" (`fitWords`' `why`, `unknownChecks`).
   - A form Northstar hasn't sent before (`new_form`) is medium risk, "Check these first", so a

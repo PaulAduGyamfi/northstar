@@ -8,12 +8,12 @@ import {
   ANSWERS_HREF,
   accountDoneMessage,
   type CardAction,
+  cardSteps,
   FORWARD_WORDS,
   type HandoffCard,
   MISSING_WORDS,
   OTHER_OPTIONS,
   retryMessage,
-  splitActions,
 } from "../src/handoffs";
 import { REACH_FAILED } from "../src/plain-words";
 import { PrefillCode } from "./prefill-code";
@@ -231,21 +231,21 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
             </span>
             {/* One main step (NS-432): the first that moves the card forward; the rest are folded.
                 A card that may have gone out keeps every step and the pages to check in view. */}
-            {splitActions(card.actions).main.length > 0 ? (
+            {cardSteps(card).main.length > 0 ? (
               <span>
-                {splitActions(card.actions).main.map((action) => (
+                {cardSteps(card).main.map((action) => (
                   <span key={`${action.kind}:${action.label}`}>{actionControl(card, action)} </span>
                 ))}
-                {splitActions(card.actions).checkFirst ? checkLinks(card) : null}
+                {cardSteps(card).checkFirst ? checkLinks(card) : null}
               </span>
             ) : null}
             <details className="fold">
               <summary>{OTHER_OPTIONS}</summary>
               <span>
-                {splitActions(card.actions).others.map((action) => (
+                {cardSteps(card).others.map((action) => (
                   <span key={`${action.kind}:${action.label}`}>{actionControl(card, action)} </span>
                 ))}
-                {splitActions(card.actions).checkFirst ? null : checkLinks(card)}
+                {cardSteps(card).checkFirst ? null : checkLinks(card)}
                 {card.prefill ? (
                   <>
                     <PrefillCode handoffId={card.handoffId} />{" "}

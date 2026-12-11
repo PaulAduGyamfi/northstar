@@ -228,6 +228,13 @@ export function splitActions(actions: readonly CardAction[]): {
   return { main: main ? [main] : [], others, checkFirst: false };
 }
 
+// A card's steps as the page lays them out. A page that changed keeps its checks in view too: its
+// lead sends Paul to "See what the browser saw" first.
+export function cardSteps(card: HandoffCard): ReturnType<typeof splitActions> {
+  const split = splitActions(card.actions);
+  return { ...split, checkFirst: split.checkFirst || card.kind === "page" };
+}
+
 // Only an https link is ever put in an href: the API and the database refuse anything else, and
 // this is the last check before the page, so a `javascript:` link can never run here.
 export function safeHref(url: string): string | null {
@@ -248,8 +255,9 @@ export function browserSawHref(applicationId: string): string {
   return `/pipeline/${encodeURIComponent(applicationId)}#${BROWSER_SAW_ID}`;
 }
 
-// `extensionReady` (NS-432): Pre-fill shows only once the extension can work.
-export function handoffCards(items: HandoffItem[], extensionReady = false): HandoffCard[] {
+// `extensionReady` (NS-432): the API's yes or no, whether an extension key is set. Pre-fill shows
+// only then. Required, so a page that forgets to pass it doesn't compile.
+export function handoffCards(items: HandoffItem[], extensionReady: boolean): HandoffCard[] {
   return items.map((h) => {
     // A job site the general filler opened (NS-316 slice 6) has no product name to show.
     const form =
