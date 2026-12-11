@@ -246,7 +246,8 @@ that way. Its first run (`first-run.ts`, #794) makes the settings files and keys
 line still holding `change-me` (the push and Chromium lines only while none is active), never
 makes a file that exists, writes mode 600, prints no secret but the sign-in key once (after its
 file is written), and gives `northstar_app` a SCRAM verifier on stdin only while it can't log in,
-or (NS-430) when this start wrote `DATABASE_URL`'s password anew (`appPasswordMade`).
+or (NS-430) when this start wrote `DATABASE_URL`'s password anew and the file still holds exactly
+it when the login is given (`appPasswordSha256`), so an edit of Paul's in between is kept.
 Never let it replace a value Paul set, print or log another secret, or put a password in a
 command's arguments. Its tests use files in memory (`src/test/settings-files.ts`) or a temp folder,
 never the repo's own settings files.
