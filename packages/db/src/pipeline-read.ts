@@ -12,6 +12,7 @@ import {
 } from "@northstar/domain";
 import { and, asc, desc, eq, gte, isNull, lt, or, type SQL, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
+import { feedShown } from "./feed-read.js";
 import { fitScore } from "./fit-schema.js";
 import type { FitBand } from "./fit-write.js";
 import { inSpan } from "./resilience-event.js";
@@ -163,6 +164,8 @@ export async function readApplicationTimeline(
             // Events about it from other aggregates: submissions, handoffs, mail links.
             sql`${domainEvent.payload}->>'applicationId' = ${applicationId}`,
           ),
+          // One line per stop (NS-432): the handoff's opening repeats it.
+          feedShown(),
         ),
       )
       // The newest MAX_TIMELINE, so a long history drops its oldest events, never its latest.

@@ -731,6 +731,14 @@ Exists now:
   each role's top two (`RESERVED_PER_ROLE`), then each role's second line, then its first, a
   past role's before the current one's, and Paul's kept lines last, so no role is left a bare
   title while another shows three.
+  Since slice 3 a reworded line must also keep what its cited atoms say about Paul's part
+  (`meaningChanges`, `tailor/meaning.ts`, plain code): each atom's leading verb on a role line (by a
+  rough `stem`), every word saying the work was shared (assisted, helped, supported, contributed,
+  participated, collaborated, a `co-` word), any negation, and each "from N to M" pair whenever the
+  line names either number. `tailorWithModel`, `acceptReworded` and the `resume-tailor` eval's
+  grader run it, and a failing page keeps the deterministic resume. It checks markers, not meaning,
+  so To approve's badge reads "Reworded by Claude: facts and numbers checked, so read its meaning
+  yourself".
   Since NS-159 also the resume audit (`audit/`, AUD-001/002), plain code with no model or
   database yet:
   - `auditResume(master, targets)` scores impact, verbs, ATS re-parse, length, keyword coverage
@@ -1154,7 +1162,7 @@ Exists now:
   lines it cites, word for word, hidden characters removed; a projects line is its own line) and
   `checks` (`onePage` from `pdfPageCount`, `packages/profile`; `fromYourResume`; `factsUnchanged`;
   `reworded`, from the version's `rewordedFrom`, which words the badges as built from his lines and
-  "Reworded by Claude and checked"), each only when it holds, never an atom id. "Show the resume" shows a badge per passed check
+  "Reworded by Claude: facts and numbers checked, so read its meaning yourself", NS-424), each only when it holds, never an atom id. "Show the resume" shows a badge per passed check
   (`checkBadges`) and "Where each line came from" (`sectionHeading`, `sourceWords`), and the job
   page has "Your resume for this job" through the API's `GET /jobs/resume` (session only).
   Since slice 2 Paul steers it there ("Change what goes on it", `app/jobs/[id]/job-resume.tsx`,
@@ -1425,7 +1433,10 @@ Exists now:
   Since slice 3 Applications also has a Queue view (`?view=queue`, `queueRows`,
   `apps/web/src/applications.ts`): every application not yet sent, in the order Northstar works on them (being
   prepared, starred then freshest, then waiting for his OK, oldest first). Each row opens its job's
-  page and has the same two buttons.
+  page and has the same two buttons. Since NS-431 it shows "In queue" and "Needs you" apart, each
+  exactly its chip's bucket, and its actions show at once; "Finish it yourself"'s intro is worded
+  by the cards' kinds (`handsIntro`: a person-check only for one, "may have gone out" whenever a
+  card may have), and Applications' title row wraps on a phone.
   Since NS-417 (#992, Paul's choice on #993) Remove has an undo, "Put it back": `putBackInQueue`
   (`queue-actions-write.ts`) moves the application `withdrawn` → `queued` by `user` (reason code
   `put_back`), only while its newest status move is Paul's own `removed_by_you` removal
@@ -1471,6 +1482,24 @@ Exists now:
     else the machine's). `newestMatches` leaves out a job with an application. The metrics' band
     is the one when Paul applied (the newest score at or before the first `submitted` move, else
     the first after it).
+  Since NS-432 (#1024, the first-hour walk) one meaning per word and one main button per card:
+  - Account's row for the sending rule reads "Sending without asking"; "Sending applications" is
+    the `auto_apply` switch's name only.
+  - "Your results"' step goes to "Finish it yourself", then To approve, when either waits
+    (`resultsNext`' `waiting`).
+  - A "Finish it yourself" card shows one main step (`splitActions`: the first of
+    `cardActions`), the rest under "Other options", and Pre-fill only while the extension can
+    work (`GET /handoffs`' `extensionReady`: an extension key is set; `handoffCards` requires it).
+    A card that may have gone out, or whose page changed, keeps its steps and the pages to check in
+    view (`cardSteps`).
+  - A stop has one feed line in the card's words (`HANDOFF_STOP_WORDS`, `packages/domain`
+    `feed.ts`, a copy of the card's `REASONS` held by `handoff-words-parity.test.ts`), with no site
+    named. `handoff.opened` is left out of the feed and timelines (`FEED_HIDDEN_TYPES`,
+    `feedShown`). The stop's push uses the same words (`pushWords`, mirrored in `sw.js`).
+  - A fit whose title, pay or place couldn't be checked reads "Fit 100 on what Northstar could
+    check, 2 unknown" (`fitWords`' `why`, `unknownChecks`).
+  - A form Northstar hasn't sent before (`new_form`) is medium risk, "Check these first", so a
+    group approve never takes it.
 
   No Profile Grade handoff or share card yet; the share card waits
   on a Publish gateway ADR and Q-10.
@@ -2541,7 +2570,9 @@ Exists now:
   Since slice 2b-1 each application also has a step: `readApplicationProgress` (`packages/db`,
   `progress-read.ts`, read-only: a tailored resume stored for its job since the application began, and the package step's
   newest stop with no status move since) and `progressOf` (`apps/api/src/progress.ts`: found,
-  matched, not started while the job pipeline is off, tailoring, filling, needs you with the
+  matched, not started while the job pipeline is off, not running (since NS-431: the pipeline is
+  on but its pool's heartbeat is stale, by `readSetupFacts`' rule, so never a fake "tailoring";
+  an unreadable heartbeat gives no step), tailoring, filling, needs you with the
   stop's known reason codes, your hands for a job-site check, waiting, sending, sent, interviewing, offer, closed), sent as
   `progress` on `GET /applications` and the timeline's application (null when a read failed).
   Since NS-327 (slice 1) also what was actually sent: `readSentApplication` (`packages/db`,
@@ -4368,7 +4399,11 @@ Exists now:
   - After `db:migrate`, `appLoginCommand` runs `docker compose -f docker-compose.yml exec -T
     postgres psql` as the owner. It gives `northstar_app` LOGIN and a SCRAM verifier of
     `DATABASE_URL`'s password, sent on stdin (never the password or an argument), only while the
-    role can't log in, so a password Paul set stays.
+    role can't log in, so a password Paul set stays. Since NS-430 it also does so when this start
+    wrote that password anew (`.env.app` made again), so a role left with the old one recovers.
+  - Since NS-430 `pnpm beta:check` counts finding companies by itself (`discoverySeedOn`, the
+    `source:discovery` switch not paused) as somewhere to find jobs, as the web's `companySource`
+    does, and a refused database login points to `pnpm start`.
   No secret is printed but the sign-in key, and none is logged.
 - `data/`, `private/`: **gitignored.** Paul's real resume, stories, writing samples, inbox exports
   and real-mail eval labels live here and never get committed.

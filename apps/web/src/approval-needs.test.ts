@@ -59,6 +59,24 @@ describe("riskOf", () => {
   });
 });
 
+describe("a form Northstar hasn't sent before (NS-432)", () => {
+  it("is medium risk and checked first, never low", () => {
+    const fresh = item("a", { needs: ["new_form"] });
+    expect([riskOf(fresh), groupOf(fresh)]).toEqual(["medium", "check"]);
+  });
+
+  it("never goes in a group approve", () => {
+    const { approvable, alone } = groupBatch([
+      item("ok", { needs: ["new_answers"] }),
+      item("form", { needs: ["new_form"] }),
+    ]);
+    expect([approvable.map((i) => i.requestId), alone.map((i) => i.requestId)]).toEqual([
+      ["ok"],
+      ["form"],
+    ]);
+  });
+});
+
 describe("groupRows", () => {
   it("groups by the main reason, riskiest group first, newest first in each", () => {
     const old = item("old", { needs: ["new_answers"], requestedAt: "2026-12-09T12:00:00.000Z" });

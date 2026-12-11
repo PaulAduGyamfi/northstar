@@ -3,11 +3,13 @@ import {
   companyPlace,
   handsIntro,
   MATCHES_NEED_SETUP,
+  MIXED_INTRO,
   NO_MATCHES_YET,
   newestMatches,
   noMatchesLine,
   postedAgo,
   rowPill,
+  SOME_MAY_HAVE_GONE,
   segmentCounts,
   segmentRows,
   showMoreLabel,
@@ -141,17 +143,40 @@ describe("the Sent, In queue and Needs you switch", () => {
   });
 });
 
-describe("the line over Finish it yourself", () => {
-  const answers = { missing: { labels: ["Portfolio link"], more: null } };
+describe("the line over Finish it yourself (NS-431)", () => {
   it("asks for answers when every card is a form missing answers", () => {
-    expect(handsIntro([answers])).toMatch(/^Northstar needs a few answers from you/);
+    expect(handsIntro([{ kind: "answers" }])).toMatch(/^Northstar needs a few answers from you/);
   });
 
-  it("speaks of a check only when no card is missing answers", () => {
-    expect(handsIntro([{}])).toMatch(/^A check only you can pass/);
+  it("speaks of a check only you can pass only for a person-check", () => {
+    expect(handsIntro([{ kind: "person_check" }])).toMatch(/^A check only you can pass/);
   });
 
-  it("names both when the cards are mixed", () => {
-    expect(handsIntro([answers, {}])).toMatch(/^Each of these needs a few answers or a check/);
+  it("says the page changed when a changed page stopped every card", () => {
+    expect(handsIntro([{ kind: "page" }, { kind: "page" }])).toBe(
+      "The job site's page changed, or Northstar couldn't read it. Each card says what to do next.",
+    );
+  });
+
+  it("says to check first when every card may already have gone out", () => {
+    expect(handsIntro([{ kind: "page", checkSubmission: true }])).toBe(
+      "These may have gone out already. Check your email or the job site before you send one again.",
+    );
+  });
+
+  it("says some may have gone when the cards are mixed and one may have", () => {
+    expect(handsIntro([{ kind: "answers" }, { kind: "maybe_sent", checkSubmission: true }])).toBe(
+      SOME_MAY_HAVE_GONE,
+    );
+  });
+
+  it("never says a stop before any press may have gone out", () => {
+    expect(handsIntro([{ kind: "maybe_sent" }])).toBe(
+      "Northstar couldn't finish these by itself. Each card says what to do next.",
+    );
+  });
+
+  it("says each stopped for its own reason when the cards are mixed and none may have gone", () => {
+    expect(handsIntro([{ kind: "answers" }, { kind: "person_check" }])).toBe(MIXED_INTRO);
   });
 });

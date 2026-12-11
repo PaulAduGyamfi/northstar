@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { SUBMISSION_ATS, type SubmissionAts } from "./apply-package.js";
+import { SUBMISSION_ATS } from "./apply-package.js";
 import { APPROVAL_KINDS, type ApprovalKind } from "./approval.js";
+import { HANDOFF_STOP_WORDS } from "./feed.js";
 import type { MailKind } from "./mail-status.js";
 
 // What a web push carries (NS-193, ADR-0032 item 4): a kind, an id and codes from fixed lists,
@@ -223,28 +224,14 @@ export function encodePushPayload(payload: unknown): string | null {
   return Buffer.byteLength(json, "utf8") <= MAX_PUSH_PAYLOAD_BYTES ? json : null;
 }
 
-// The job site and challenges in the feed's own words (feed.ts, `handoff.opened`): never the
-// site's software name (NS-328 slice 4j).
-const ATS_FORM: Record<SubmissionAts, string> = {
-  greenhouse: "The company's job site",
-  lever: "The company's job site",
-  ashby: "The company's job site",
-  smartrecruiters: "The company's job site",
-  generic: "A form",
-};
-// Where it stopped, in the feed's own words (feed.ts STOP_WORDS), so a push and its feed line read
-// the same.
-const STOP: Record<PushHandoffReason, string> = {
-  captcha: "a CAPTCHA",
-  login: "a sign-in",
-  mfa: "a verification code",
-  account: "an account sign-up",
-  unmapped_required: "a required question it can't answer",
-  form_changed: "a form Northstar can't fill in safely by itself",
-  no_confirmation: "no thank-you page after sending",
-  driver_error: "a browser error, so it may or may not have gone out",
-  outcome_unknown: "an earlier attempt that never finished",
-};
+// Where it stopped, in the shown feed line's own words (feed.ts HANDOFF_STOP_WORDS, NS-432), so a
+// push and its feed line read the same: "Finish it yourself: a check that you're a person".
+function stopWords(reason: PushHandoffReason): string {
+  const words = Object.hasOwn(HANDOFF_STOP_WORDS, reason)
+    ? (HANDOFF_STOP_WORDS[reason] ?? "a step only you can finish")
+    : "a step only you can finish";
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
 const MAY_HAVE_GONE: ReadonlySet<string> = new Set(PUSH_MAY_HAVE_GONE);
 
 export type PushWords = { title: string; body: string; tag: string };
@@ -333,7 +320,7 @@ export function pushWords(payload: PushPayload): PushWords {
   }
   return {
     title: "Finish it yourself",
-    body: `${ATS_FORM[payload.ats]} stopped at ${STOP[payload.reason]}. ${
+    body: `${stopWords(payload.reason)}. ${
       MAY_HAVE_GONE.has(payload.reason)
         ? "Open Northstar and check before you send it again."
         : "Open Northstar to finish it."

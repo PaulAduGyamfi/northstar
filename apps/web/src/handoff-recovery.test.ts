@@ -2,7 +2,15 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { FORWARD_WORDS, type HandoffItem, handoffCards, KIND_OF, REASONS } from "./handoffs";
+import { handsIntro } from "./activity-feed";
+import {
+  FORWARD_WORDS,
+  type HandoffItem,
+  handoffCards,
+  KIND_OF,
+  MAY_HAVE_GONE,
+  REASONS,
+} from "./handoffs";
 
 // NS-420: every stop a run can hand to Paul has its own words and a step that moves it forward,
 // at either stage and whether or not submit was pressed. The reasons are read from the domain's
@@ -51,7 +59,7 @@ describe("every stop reason's card (NS-420)", () => {
   it.each(cases)(
     "gives $reason at the $stage stage (pressed: $pressed) a step forward that isn't giving up",
     ({ reason, stage, pressed }) => {
-      const [card] = handoffCards([item(reason, stage, pressed)]);
+      const [card] = handoffCards([item(reason, stage, pressed)], false);
       const first = card?.actions[0];
       expect(first === undefined ? "none" : first.kind).not.toBe("none");
     },
@@ -60,16 +68,39 @@ describe("every stop reason's card (NS-420)", () => {
   it.each(cases.filter((c) => c.pressed && c.stage === "form"))(
     "never offers a plain retry once submit was pressed ($reason)",
     ({ reason }) => {
-      const [card] = handoffCards([item(reason, "form", true)]);
+      const [card] = handoffCards([item(reason, "form", true)], false);
       const retries = (card?.actions ?? []).filter((a) => a.kind === "retry");
       expect(retries.every((a) => a.kind === "retry" && a.notSent)).toBe(true);
     },
   );
 });
 
+describe("the line over Finish it yourself, per stop reason (NS-431)", () => {
+  const intro = (reason: string, stage: string, pressed: boolean) =>
+    handsIntro(handoffCards([item(reason, stage, pressed)]));
+
+  it.each(cases)(
+    "blames a person-check for $reason only when it is one (stage $stage, pressed: $pressed)",
+    ({ reason, stage, pressed }) => {
+      expect(
+        intro(reason, stage, pressed).toLowerCase().includes("a check only you can pass"),
+      ).toBe(reason === "captcha");
+    },
+  );
+
+  it.each(cases.filter((c) => c.stage === "form"))(
+    "says $reason may have gone out exactly when the form may have (pressed: $pressed)",
+    ({ reason, pressed }) => {
+      expect(intro(reason, "form", pressed).includes("may have gone out")).toBe(
+        MAY_HAVE_GONE.includes(reason) && pressed,
+      );
+    },
+  );
+});
+
 describe("the forward steps by kind", () => {
   const actions = (reason: string, pressed: boolean, stage = "form") =>
-    handoffCards([item(reason, stage, pressed)])[0]?.actions.map((a) => a.label);
+    handoffCards([item(reason, stage, pressed)], false)[0]?.actions.map((a) => a.label);
 
   it("asks Paul whether it went through when it may have gone", () => {
     expect(actions("no_confirmation", true)).toEqual([
@@ -111,7 +142,7 @@ describe("the forward steps by kind", () => {
   });
 
   it("links to the application's own answers page", () => {
-    const [card] = handoffCards([item("unmapped_required", "form", false)]);
+    const [card] = handoffCards([item("unmapped_required", "form", false)], false);
     expect(card?.actions[0]).toEqual({
       kind: "link",
       label: FORWARD_WORDS.answer,

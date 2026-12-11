@@ -19,8 +19,9 @@ export const NEED_CODES = [
   // The stored facts couldn't be read, so what's new isn't known: never called low risk.
   "facts_unknown",
   "new_site",
-  // Low: a quick look.
+  // A form never sent before (NS-432): medium, never in a low-risk group approve.
   "new_form",
+  // Low: a quick look.
   "new_answers",
   "your_letter",
   "extra_files",

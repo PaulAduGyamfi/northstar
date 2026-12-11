@@ -54,7 +54,13 @@ const NEEDS: Record<string, Need> = {
     risk: "medium",
     group: "site",
   },
-  new_form: { words: () => "A form Northstar hasn't sent before", risk: "low", group: "site" },
+  // A form Northstar has never sent can hold a question it reads wrong (NS-432): never low risk,
+  // so a group approve never takes one.
+  new_form: {
+    words: () => "A form Northstar hasn't sent before",
+    risk: "medium",
+    group: "check",
+  },
   new_answers: {
     words: (n) => (n === 1 ? "1 written answer to check" : `${n} written answers to check`),
     risk: "low",

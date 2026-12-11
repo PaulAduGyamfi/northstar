@@ -34,6 +34,7 @@ const OPEN: HandoffView = {
   createdAt: T,
 };
 
+let extensionReady = false;
 let server: Server;
 let cookie: string;
 let stored: Map<string, HandoffOutcome>;
@@ -62,7 +63,12 @@ beforeEach(async () => {
   finishRefusal = null;
   retried = [];
   retryRefusal = null;
+  extensionReady = false;
   const ports: HandoffPorts = {
+    // Read when the list is served, so a test can turn it on after setup.
+    get extensionReady() {
+      return extensionReady;
+    },
     listOpen: async () => open,
     missing: async () => {
       if (missingFails) throw new Error("read failed");
@@ -141,6 +147,7 @@ describe("GET /handoffs", () => {
     const res = await list();
     expect(res.status).toBe(200);
     expect(JSON.parse(res.body)).toEqual({
+      extensionReady: false,
       items: [
         {
           handoffId: HANDOFF,
@@ -154,6 +161,12 @@ describe("GET /handoffs", () => {
         },
       ],
     });
+  });
+
+  it("says whether the extension can pre-fill, a yes or no only (NS-432)", async () => {
+    const before = JSON.parse((await list()).body).extensionReady;
+    extensionReady = true;
+    expect([before, JSON.parse((await list()).body).extensionReady]).toEqual([false, true]);
   });
 
   it("says when submit was never pressed, so the form can't have gone out", async () => {

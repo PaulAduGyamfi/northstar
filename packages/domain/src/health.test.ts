@@ -261,7 +261,7 @@ describe("the browser pool's readiness (NS-360 slice 2)", () => {
     expect(browser("no_browser", false)).toEqual([
       "setup",
       "down",
-      "Sending applications is on, but no browser is set up for it",
+      "Send applications you approved is on, but no browser is set up for it",
     ]);
   });
 
@@ -309,7 +309,7 @@ describe("the browser pool's readiness (NS-360 slice 2)", () => {
       subsystem: "worker:apply-browser",
       kind: "worker",
       health: "down",
-      reason: "Sending applications is on, but its browser won't start",
+      reason: "Send applications you approved is on, but its browser won't start",
       retryAt: null,
       cause: "start_failed",
     });

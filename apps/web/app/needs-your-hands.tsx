@@ -8,9 +8,11 @@ import {
   ANSWERS_HREF,
   accountDoneMessage,
   type CardAction,
+  cardSteps,
   FORWARD_WORDS,
   type HandoffCard,
   MISSING_WORDS,
+  OTHER_OPTIONS,
   retryMessage,
 } from "../src/handoffs";
 import { REACH_FAILED } from "../src/plain-words";
@@ -106,6 +108,29 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
     post(handoffId, "/api/handoffs/account-done", {}, accountDoneMessage);
   const retry = (handoffId: string, notSent: boolean) =>
     post(handoffId, "/api/handoffs/retry", { notSent }, retryMessage);
+
+  // The pages Paul checks before choosing: the job site's own page, where no step already opens
+  // it, and what the browser saw.
+  function checkLinks(card: HandoffCard) {
+    return (
+      <>
+        {card.actions.some((a) => a.kind === "link" && a.href === card.href) ? null : card.href ? (
+          <>
+            <a href={card.href} target="_blank" rel="noopener noreferrer">
+              Open the page
+            </a>{" "}
+          </>
+        ) : (
+          <>
+            <span className="muted">No safe link to open</span>{" "}
+          </>
+        )}
+        <a className="link-arrow" href={card.sawHref}>
+          See what the browser saw
+        </a>{" "}
+      </>
+    );
+  }
 
   // One step forward, as its kind says.
   function actionControl(card: HandoffCard, action: CardAction) {
@@ -204,41 +229,38 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
                 </span>
               ) : null}
             </span>
-            <span>
-              {card.actions.map((action) => (
-                <span key={`${action.kind}:${action.label}`}>{actionControl(card, action)} </span>
-              ))}
-              {/* The job site's own page, where no step above already opens it. */}
-              {card.actions.some(
-                (a) => a.kind === "link" && a.href === card.href,
-              ) ? null : card.href ? (
-                <>
-                  <a href={card.href} target="_blank" rel="noopener noreferrer">
-                    Open the page
-                  </a>{" "}
-                </>
-              ) : (
-                <>
-                  <span className="muted">No safe link to open</span>{" "}
-                </>
-              )}
-              <a className="link-arrow" href={card.sawHref}>
-                See what the browser saw
-              </a>{" "}
-              {card.prefill ? (
-                <>
-                  <PrefillCode handoffId={card.handoffId} />{" "}
-                </>
-              ) : null}
-              <button
-                type="button"
-                className="secondary"
-                disabled={busy === card.handoffId}
-                onClick={() => void resolve(card.handoffId, "gave_up")}
-              >
-                I gave up
-              </button>
-            </span>
+            {/* One main step (NS-432): the first that moves the card forward; the rest are folded.
+                A card that may have gone out keeps every step and the pages to check in view. */}
+            {cardSteps(card).main.length > 0 ? (
+              <span>
+                {cardSteps(card).main.map((action) => (
+                  <span key={`${action.kind}:${action.label}`}>{actionControl(card, action)} </span>
+                ))}
+                {cardSteps(card).checkFirst ? checkLinks(card) : null}
+              </span>
+            ) : null}
+            <details className="fold">
+              <summary>{OTHER_OPTIONS}</summary>
+              <span>
+                {cardSteps(card).others.map((action) => (
+                  <span key={`${action.kind}:${action.label}`}>{actionControl(card, action)} </span>
+                ))}
+                {cardSteps(card).checkFirst ? null : checkLinks(card)}
+                {card.prefill ? (
+                  <>
+                    <PrefillCode handoffId={card.handoffId} />{" "}
+                  </>
+                ) : null}
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy === card.handoffId}
+                  onClick={() => void resolve(card.handoffId, "gave_up")}
+                >
+                  I gave up
+                </button>
+              </span>
+            </details>
             {/* After "Prepare it again" the next round always waits for Paul's OK (NS-420). */}
             {card.actions.some((a) => a.kind === "retry") ? (
               <p className="muted">{FORWARD_WORDS.retryAfter}</p>

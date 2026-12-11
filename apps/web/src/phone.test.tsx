@@ -154,3 +154,31 @@ describe("filters and the nav on a phone", () => {
     expect(page?.text).toContain('className="filters"');
   });
 });
+
+describe("the segmented switches on a phone (NS-431)", () => {
+  // The audit's 390px walk: Applications' Live | Queue | List ran 5px past the edge, because it
+  // was kept from shrinking (shrink-0) in a title row that couldn't wrap.
+  const segmented = TSX.flatMap(({ f, text }) =>
+    [...text.matchAll(/className="(segmented [^"]*)"/g)].map((m) => ({ f, cls: m[1] ?? "" })),
+  );
+
+  it("finds the switches it checks", () => {
+    expect(segmented.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("never keeps a segmented switch from shrinking, and never lets one grow past its row", () => {
+    expect(
+      segmented
+        .filter(
+          ({ cls }) => cls.split(" ").includes("shrink-0") || !/\b(max-w-full|min-w-0)\b/.test(cls),
+        )
+        .map(({ f }) => f),
+    ).toEqual([]);
+  });
+
+  it("lets Applications' title row wrap, so the switch moves under the title on a narrow phone", () => {
+    const view = readFileSync(join(APP, "pipeline", "applications-view.tsx"), "utf8");
+    const row = view.slice(view.lastIndexOf("<div", view.indexOf("<h1")), view.indexOf("<h1"));
+    expect(row.includes("flex-wrap")).toBe(true);
+  });
+});

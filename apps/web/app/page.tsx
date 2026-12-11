@@ -123,7 +123,10 @@ export default async function ActivityPage() {
     );
   }
 
-  const cards = handoffs.kind === "ok" ? handoffCards(handoffs.body.items) : [];
+  const cards =
+    handoffs.kind === "ok"
+      ? handoffCards(handoffs.body.items, handoffs.body.extensionReady === true)
+      : [];
   // What's left to set up (NS-296, from NS-297's GET /setup).
   const setup = todaySetup(
     setupFacts,
@@ -179,6 +182,11 @@ export default async function ActivityPage() {
       ? resultsNext(
           results.body,
           anyRuleOn(sending.kind === "ok" ? sending.body.on : null, profileOn),
+          // What waits for Paul comes first (NS-432).
+          {
+            hands: handoffs.kind === "ok" ? handoffs.body.items.length : null,
+            approvals: approvals.kind === "ok" ? approvals.body.items.length : null,
+          },
         )
       : null;
   // Replies come only from Gmail (NS-425): without it they read "connect Gmail", never 0.

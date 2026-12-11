@@ -145,7 +145,7 @@ describe("GET /system/health", () => {
           subsystem: "worker:apply-browser",
           kind: "worker",
           health: "down",
-          reason: "Sending applications is on, but its browser won't start",
+          reason: "Send applications you approved is on, but its browser won't start",
           retryAt: null,
           cause: "start_failed",
         },

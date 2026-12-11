@@ -127,6 +127,7 @@ import {
   readWaitingToSend,
   readWeekPlan,
   readWeekReview,
+  readWorkerHeartbeats,
   recordAnswer,
   recordByHandPrefill,
   recordCallOutcome,
@@ -193,6 +194,7 @@ import {
   results,
   resumeFileName,
   usualStepMinutes,
+  WORKER_STALE_SECONDS,
 } from "@northstar/domain";
 import {
   finishGoogleConnect,
@@ -503,6 +505,8 @@ try {
     // was pressed unless Paul said it didn't go through.
     retry: async (handoffId, notSent) =>
       retryHandoff(db, { candidateId: await candidateId(), handoffId, notSent }),
+    // Pre-fill needs the extension, which needs its key (NS-432).
+    extensionReady: extensionTokenSha256 !== null,
   });
   // The handoff pre-fill's read (NS-192, ADR-0029 option 2): a one-time grant from Paul's session,
   // then the extension's read of that one handoff's package, re-checked by readHandoffFill.
@@ -865,6 +869,12 @@ try {
         (await readFeatureSettings(db, await candidateId())).job_pipeline,
         featureEnvText(process.env).job_pipeline,
       ).value === true,
+    // Whether the pipeline pool beats now (NS-431): readSetupFacts' running rule, so a queued
+    // application never reads "Tailoring your resume" while nothing runs.
+    running: async () =>
+      (await readWorkerHeartbeats(db, await candidateId())).some(
+        (w) => w.queue === "pipeline" && w.enabled && w.secondsSinceSeen <= WORKER_STALE_SECONDS,
+      ),
   });
   // The unified job inbox (NS-165), and Paul's link or dismiss on a queued thread (NS-262).
   const inbox = inboxEndpoints({

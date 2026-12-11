@@ -106,7 +106,7 @@ describe("every stop says what it needs and where to go (NS-339)", () => {
     ["no_bank_answer", "Northstar needs you to answer 1 question.", "/pipeline/app-1/answers"],
     [
       "browser_off",
-      "Sending applications is off or paused, so Northstar can't open the job site.",
+      "Send applications you approved is off, or Sending applications is paused. So Northstar can't open the job site.",
       "/settings/features",
     ],
     [
@@ -176,6 +176,29 @@ describe("progressLine", () => {
   it("says nothing is preparing an application while preparing is off", () => {
     expect(progressLine(at("not_started"))).toBe(
       "Preparing applications is turned off, so nothing is working on this one yet.",
+    );
+  });
+
+  it("says nothing is preparing an application while Northstar isn't running (NS-431)", () => {
+    expect(progressLine(at("not_running"))).toBe(
+      "Northstar isn't running, so nothing is working on this one yet. It starts once Northstar runs.",
+    );
+  });
+
+  it("labels an application waiting for Northstar to run, beside its status (NS-431)", () => {
+    expect([stepLabel(at("not_running")), cardStep(at("not_running"))]).toEqual([
+      "Waits until Northstar is running",
+      "Waits until Northstar is running",
+    ]);
+  });
+
+  it("never spins for an application waiting for Northstar to run (NS-431)", () => {
+    expect(isWorking(at("not_running"))).toBe(false);
+  });
+
+  it("says a stop for Paul's hands without blaming a person-check (NS-431)", () => {
+    expect(progressLine(at("your_hands"))).toBe(
+      "Northstar stopped and needs you to finish it. Its card under Finish it yourself says why.",
     );
   });
 

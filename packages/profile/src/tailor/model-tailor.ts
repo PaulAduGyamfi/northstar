@@ -1,6 +1,7 @@
 import type { CallRecord, LlmGateway } from "@northstar/llm";
 import { NUMBER_WORDS, STARTERS } from "../answer/validate.js";
 import { hasWhole, normalize } from "../validate.js";
+import { meaningChanges } from "./meaning.js";
 import { type ResumeTailorInput, resumeTailorRoute } from "./route.js";
 import { lineText, type TailorOptions, tailorResume } from "./tailor.js";
 import type { Line, MasterResume, TailoredResume, TailorJob } from "./types.js";
@@ -305,6 +306,7 @@ export async function tailorWithModel(
       const failures = [
         ...checkModelResume(outcome.output, master, job, base),
         ...unbackedWords(outcome.output, master),
+        ...meaningChanges(outcome.output, master),
       ];
       if (failures.length > 0) return fallback("provenance", failures, outcome.record);
       // Any section on the model's output is dropped here, not only by the schema's parse (which

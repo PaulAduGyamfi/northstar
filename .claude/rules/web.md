@@ -429,8 +429,9 @@ are CSS variables in `apps/web/app/globals.css`.
   "New jobs found for you" (`newestMatches`: scored, not weak, newest first, at most 5) with "See
   all your jobs", then "Your applications": Sent · In queue · Needs you (`SEGMENTS`,
   `segmentCounts`, `rowPill` in `src/activity-feed.ts`; a count it couldn't read is left out,
-  never 0), setup, "Finish it yourself" ("Needs your hands" before slice 4l; `handsIntro`: answers,
-  a check, or both), how
+  never 0), setup, "Finish it yourself" ("Needs your hands" before slice 4l; `handsIntro`, worded by
+  the cards' kinds since NS-431: a person-check only for one, "may have gone out" whenever a card
+  may have), how
   Northstar is running, What happened, "This week" (`ThisWeek`, worked out in the browser only) and
   Notifications. An unreadable handoff list gets its own card.
 - The peek drawer (NS-366, `app/peek-drawer.tsx`, `src/peek.ts`) is a native modal `<dialog>`
@@ -554,11 +555,19 @@ are CSS variables in `apps/web/app/globals.css`.
   worded by `keepWords` and `removeWords`, never a code. Remove asks once more before it acts.
   Since NS-417 its undo, "Put it back" (`PutBack`), goes only through
   `POST /applications/put-back` and is worded by `putBackWords`. It shows right after a removal
-  (in the Queue view, under the list's removal line, since the row leaves on the next read) and on
+  (in the Queue view, under the list's one removal line, the row leaving at once) and on
   a page only while the API's `canPutBack` says so; never for a job withdrawn another way.
   Since slice 3 Applications has a Queue view beside Live and List (`queueRows`): the order is the
   starter's own (starred, then freshest being prepared), then those waiting for an OK; never an
-  order the server doesn't follow.
+  order the server doesn't follow. Since NS-431 it has two parts (`queueSections`): "In queue"
+  and "Needs you", each exactly its chip's bucket (`segmentOf`), so the counts agree; a job-site
+  stop shows under Needs you with no Star or Remove. After a good reply Star, Remove and Put it
+  back show at once (`withLocalChanges`, `afterPutBack`; `QueueActions`' own `keptNow`), and the
+  next read from the server takes over. Put it back's answer replaces the removal line.
+  Since NS-431 every page counts by that one bucket: Activity, the chips, the Live view's amber
+  marks and its line (`liveTone`: waiting for Paul's OK is "needs" too) and Status's line
+  (`stoppedForYou`). A queued application whose pipeline pool isn't beating reads "Waits until
+  Northstar is running" (the API's `not_running`), never a working step.
 - "Your results" on Activity (NS-414, `src/results.ts`) comes from the API's
   `GET /pipeline/results`, read apart so it fails alone: this week's counts (`weekLines`), the time
   saved only as an estimate with its figure (`savedLine`; never as a measurement), who heard back
@@ -573,6 +582,17 @@ are CSS variables in `apps/web/app/globals.css`.
   with emails to decide, the Inbox (`repliesNote`). Unknown setup keeps the numbers: never say
   Gmail is off without knowing. Before a resume, the jobs wanted and somewhere to look exist, the
   jobs section says so (`noMatchesLine`), never "No new matches yet".
+  Since NS-432 its step goes to "Finish it yourself", then To approve, while either waits
+  (`resultsNext`' `waiting`; a count it couldn't read never counts).
+- One meaning per word (NS-432): "Sending applications" names only the `auto_apply` switch;
+  Account's rule row is "Sending without asking" and the setting is "Send applications you
+  approved". A "Finish it yourself" card has one main step (`splitActions`, the first of
+  `cardActions`) and the rest under "Other options" (a `.fold`), and offers Pre-fill only while
+  `GET /handoffs`' `extensionReady` is true (a required argument of `handoffCards`). A card that
+  may have gone out, or whose page changed, keeps its steps and the pages to check in view
+  (`cardSteps`). Its stop words (`REASONS`) are a copy of the feed's
+  `HANDOFF_STOP_WORDS`, held by `handoff-words-parity.test.ts`. A fit with checks it couldn't
+  make says how many (`fitWords`' `why`), never a bare 100. `new_form` is medium risk.
 - Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, in the nav's "More") shows each
   detection in words (`interviewRow`): the format, the job's own title and company, the time and
   an interviewer count, never an invite's title, an address or a name. A waiting one reads "Not

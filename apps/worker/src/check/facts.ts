@@ -2,7 +2,13 @@ import type { StoredFeatures } from "@northstar/db";
 import { showsSwitch } from "@northstar/domain";
 import { isHeadlessShell } from "../browser-path.js";
 import { loadWorkerConfig } from "../config.js";
-import { answerDraftsOn, applyBrowserOn, boardPollOn, jobPipelineSetting } from "../features.js";
+import {
+  answerDraftsOn,
+  applyBrowserOn,
+  boardPollOn,
+  discoverySeedOn,
+  jobPipelineSetting,
+} from "../features.js";
 import type { CheckFacts, ProfileFacts, Reachable, SettingsFacts } from "./report.js";
 
 // The setup check's own tests and callers still import it from here.
@@ -174,6 +180,13 @@ export async function gatherFacts(ports: CheckPorts): Promise<CheckFacts> {
       // Whether a real Claude key is set (never the key).
       claudeKeyNamed: config !== null && config.draftingLlm !== null,
       googleReadsSetUp: config !== null && config.googleReads !== null,
+      // Whether Northstar finds new companies by itself (NS-430): its setting in effect and the
+      // `source:discovery` switch, the web app's `companySource` rule. Unknown reads as not.
+      findingCompanies:
+        config !== null &&
+        db?.reach === "ok" &&
+        discoverySeedOn(db.features, config.featureEnv) &&
+        !db.switched.some((s) => s.subsystem === "source:discovery" && !s.on),
     },
     switches: db?.reach === "ok" ? switchList(db.switched, db.watchedSources) : [],
   };

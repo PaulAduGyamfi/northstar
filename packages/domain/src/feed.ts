@@ -116,6 +116,26 @@ const CHALLENGE_WORDS: Record<string, string> = {
   account: "an account sign-up",
 };
 
+// Why an application stopped for Paul, in the "Finish it yourself" card's own words (NS-432): the
+// feed and the card say one stop one way. The web app's REASONS (`apps/web/src/handoffs.ts`) is a
+// copy, held equal by its parity test. No site or software name (NS-328).
+export const HANDOFF_STOP_WORDS: Record<string, string> = {
+  unmapped_required: "questions Northstar has no answer for",
+  mfa: "a code or link sent to your email",
+  login: "a sign-in",
+  account: "a sign-in or a new account",
+  captcha: "a check that you're a person",
+  form_changed: "the page changed",
+  driver_error: "Northstar couldn't read the page",
+  no_confirmation: "the site gave no clear receipt",
+  outcome_unknown: "Northstar could not tell if it was sent",
+  status_conflict: "the status changed before sending",
+};
+
+// The handoff's own opening event repeats the submission's stop, so the feed and timelines leave
+// it out (NS-432: one line per stop). Kept for the run inspector.
+export const FEED_HIDDEN_TYPES: readonly string[] = ["handoff.opened"];
+
 // Why an application stopped for Paul, in plain words (NEEDS_HUMAN_REASONS, NS-120).
 const STOP_WORDS: Record<string, string> = {
   ...CHALLENGE_WORDS,
@@ -465,14 +485,18 @@ const TEMPLATES: Record<string, Template> = {
   // The Apply Gateway (NS-120): the ATS and the reason code only, never a field value or URL.
   "apply_submission.claimed": (p) => `Sending an application through ${form(p)}`,
   "apply_submission.submitted": (p) => `Submitted an application through ${form(p)}`,
+  // The one line about a stop (NS-432), in the card's words, with no site named. A stop that opens
+  // a card says "Finish it yourself"; status_conflict opens none.
   "apply_submission.needs_human": (p) => {
     const reason = name(p, "reason");
     // Own keys only: "constructor" or "toString" must not reach Object's prototype.
     const why =
-      reason !== undefined && Object.hasOwn(STOP_WORDS, reason)
-        ? STOP_WORDS[reason]
-        : "a check it can't pass";
-    return `An application through ${form(p)} stopped at ${why}`;
+      reason !== undefined && Object.hasOwn(HANDOFF_STOP_WORDS, reason)
+        ? HANDOFF_STOP_WORDS[reason]
+        : "a step only you can finish";
+    return reason === "status_conflict"
+      ? `An application stopped: ${why}`
+      : `Finish it yourself: ${why}`;
   },
   "approval.policies_set": (p, e) => {
     const rules = count(p, "rules");

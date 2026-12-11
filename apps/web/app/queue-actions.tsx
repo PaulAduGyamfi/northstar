@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../src/client-fetch";
 import {
   KEEP_BUTTON,
@@ -26,6 +26,7 @@ export function QueueActions({
   canStar,
   showKept = true,
   onRemoved,
+  onKept,
 }: {
   applicationId: string;
   kept: boolean;
@@ -36,14 +37,25 @@ export function QueueActions({
   // Told the removal's words and the application, for a list whose row disappears on its next
   // read (it offers "Put it back" there).
   onRemoved?: (words: string, applicationId: string) => void;
+  // Told the star's new state after a good reply, for a list that shows it in its own pill.
+  onKept?: (kept: boolean, applicationId: string) => void;
 }) {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [removed, setRemoved] = useState(false);
+  // The star as the last good reply left it (NS-431): a list that polls shows the server's value
+  // only on its next read, so the button never says "Star it" beside "Starred". A new value from
+  // the server takes over again.
+  const [keptNow, setKeptNow] = useState(kept);
+  useEffect(() => setKeptNow(kept), [kept]);
 
-  async function post(path: string, body: object, words: (code: unknown) => string) {
+  async function post(
+    path: string,
+    body: Record<string, unknown>,
+    words: (code: unknown) => string,
+  ) {
     setBusy(true);
     setMessage(null);
     try {
@@ -55,6 +67,11 @@ export function QueueActions({
       const reply = (await res.json().catch(() => null)) as Record<string, unknown> | null;
       const code = res.ok ? (reply?.kept ?? reply?.result) : reply?.error;
       setMessage(words(code));
+      // A star change the server took ("changed" or "unchanged") is the state now.
+      if (res.ok && path.endsWith("/keep") && "kept" in body && typeof body.kept === "boolean") {
+        setKeptNow(body.kept);
+        onKept?.(body.kept, applicationId);
+      }
       // Once removed, the words stay up and the buttons go: reloading at once would drop this card
       // (the page no longer offers it) before Paul reads what it did. Anything else reloads.
       if (res.ok && code === "removed") {
@@ -71,7 +88,7 @@ export function QueueActions({
 
   return (
     <div className="queue-actions">
-      {kept && canStar && showKept ? <p className="muted">{KEPT_LINE}</p> : null}
+      {keptNow && canStar && showKept ? <p className="muted">{KEPT_LINE}</p> : null}
       {removed ? null : asking ? (
         <div className="queue-actions-row">
           <p className="queue-ask">{REMOVE_ASK}</p>
@@ -92,12 +109,12 @@ export function QueueActions({
             <button
               type="button"
               disabled={busy}
-              aria-pressed={kept}
+              aria-pressed={keptNow}
               onClick={() =>
-                post("/api/applications/keep", { applicationId, kept: !kept }, keepWords)
+                post("/api/applications/keep", { applicationId, kept: !keptNow }, keepWords)
               }
             >
-              {kept ? UNKEEP_BUTTON : KEEP_BUTTON}
+              {keptNow ? UNKEEP_BUTTON : KEEP_BUTTON}
             </button>
           ) : null}
           <button type="button" disabled={busy} onClick={() => setAsking(true)}>
@@ -105,13 +122,23 @@ export function QueueActions({
           </button>
         </div>
       )}
-      {message === null ? null : (
+      {/* A list told of the removal shows its words itself, once (NS-431). */}
+      {message === null || (removed && onRemoved) ? null : (
         <p role="status" className="muted">
           {message}
         </p>
       )}
-      {/* Paul's undo, right where he removed it (NS-417). */}
-      {removed && !onRemoved ? <PutBack applicationId={applicationId} /> : null}
+      {/* Paul's undo, right where he removed it (NS-417). Its answer replaces the removal's words
+          (NS-431), so "Removed" never stands beside "Back in your queue". */}
+      {removed && !onRemoved ? (
+        <PutBack
+          applicationId={applicationId}
+          onDone={(words) => {
+            setRemoved(false);
+            setMessage(words);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -121,8 +148,12 @@ export function QueueActions({
 export function PutBack({
   applicationId,
   line = null,
+  onDone,
 }: {
   applicationId: string;
+  // Told the answer's words once it is back, for a page that shows them in place of its own
+  // removal line (NS-431). Without it, the words show here.
+  onDone?: (words: string) => void;
   // A line above the button, when the page doesn't already say it was removed.
   line?: string | null;
 }) {
@@ -142,6 +173,11 @@ export function PutBack({
       });
       const reply = (await res.json().catch(() => null)) as Record<string, unknown> | null;
       const code = res.ok ? reply?.result : reply?.error;
+      if (res.ok && onDone) {
+        onDone(putBackWords(code));
+        router.refresh();
+        return;
+      }
       setMessage(putBackWords(code));
       if (res.ok) {
         setDone(true);

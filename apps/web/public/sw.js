@@ -14,17 +14,17 @@ const ATS_FORM = {
   smartrecruiters: "The company's job site",
   generic: "A form",
 };
-// Where a handoff stopped (NS-383 slice 2): STOP in push-payload.ts.
+// Where a handoff stopped, in the feed line's words (NS-432): HANDOFF_STOP_WORDS in feed.ts.
 const STOP = {
-  captcha: "a CAPTCHA",
-  login: "a sign-in",
-  mfa: "a verification code",
-  account: "an account sign-up",
-  unmapped_required: "a required question it can't answer",
-  form_changed: "a form Northstar can't fill in safely by itself",
-  no_confirmation: "no thank-you page after sending",
-  driver_error: "a browser error, so it may or may not have gone out",
-  outcome_unknown: "an earlier attempt that never finished",
+  unmapped_required: "Questions Northstar has no answer for",
+  mfa: "A code or link sent to your email",
+  login: "A sign-in",
+  account: "A sign-in or a new account",
+  captcha: "A check that you're a person",
+  form_changed: "The page changed",
+  driver_error: "Northstar couldn't read the page",
+  no_confirmation: "The site gave no clear receipt",
+  outcome_unknown: "Northstar could not tell if it was sent",
 };
 // The stops where the form may already have gone out: PUSH_MAY_HAVE_GONE in push-payload.ts.
 const MAY_HAVE_GONE = ["no_confirmation", "driver_error", "outcome_unknown"];
@@ -210,7 +210,7 @@ function words(data) {
       : "Open Northstar to finish it.";
     return {
       title: "Finish it yourself",
-      body: `${ATS_FORM[data.ats]} stopped at ${STOP[data.reason]}. ${next}`,
+      body: `${STOP[data.reason]}. ${next}`,
       tag: `handoff:${data.id}`,
     };
   }
