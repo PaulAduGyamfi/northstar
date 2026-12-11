@@ -77,7 +77,7 @@ describe("every stop reason's card (NS-420)", () => {
 
 describe("the line over Finish it yourself, per stop reason (NS-431)", () => {
   const intro = (reason: string, stage: string, pressed: boolean) =>
-    handsIntro(handoffCards([item(reason, stage, pressed)]));
+    handsIntro(handoffCards([item(reason, stage, pressed)], false));
 
   it.each(cases)(
     "blames a person-check for $reason only when it is one (stage $stage, pressed: $pressed)",

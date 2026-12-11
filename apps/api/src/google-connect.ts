@@ -97,6 +97,9 @@ export type GoogleConnectPorts = {
   pending: PendingConsents;
   // The API's own loopback callback for this grant, e.g. http://127.0.0.1:8787/auth/google/callback.
   redirectUri: string;
+  // The write grant only (NS-428): how many approved replies and prep plans wait to be written,
+  // so the page can say what connecting would put in place. Unbound for the read grant.
+  waiting?: () => Promise<{ replies: number; plans: number }>;
 };
 
 // What the page is told after Google sends Paul back: fixed codes the web app words.
@@ -128,6 +131,11 @@ const Status = z.object({
   status: z.enum(["not_connected", "connected", "broken"]),
   // When it was connected (ISO time), for the page to say in words; null when not connected.
   connectedAt: z.string().nullable(),
+  // Approved replies and prep plans waiting to be written (the write grant only, NS-428); null
+  // when not asked or the read failed, so a failed count never hides the grant's state.
+  waiting: z
+    .object({ replies: z.number().int().min(0), plans: z.number().int().min(0) })
+    .nullable(),
 });
 
 // Google's callback carries more keys (scope, authuser, prompt…); only these three are read. No
@@ -152,12 +160,14 @@ export function googleConnectEndpoints(
     output: Status,
     handler: async () => {
       const s = await deps.status();
+      const waiting = deps.waiting ? await deps.waiting().catch(() => null) : null;
       return {
         ok: true,
         body: {
           canConnect: deps.canConnect,
           status: !s.connected ? "not_connected" : s.broken ? "broken" : "connected",
           connectedAt: s.connected ? s.connectedAt.toISOString() : null,
+          waiting,
         },
       };
     },

@@ -613,7 +613,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   The Gmail draft writer's ledger (NS-237 slice 6) is `reply_draft_claim` (one row per attempt,
   candidate and decision) and `reply_draft_record` (one per decision), append-only (triggers),
   written only through `reply-ledger-write.ts` (`claimDraft` under a per-decision advisory lock;
-  `recordDraft`, which refuses a different second id). Ids and times only; `reply.draft_created`
+  `recordDraft`, which refuses a different second id). Since NS-428 (migration 0163) both claim
+  ledgers take a `round` (Paul's Try again count) and allow `claimBudget` claims, attempts 1–10,000.
+  Ids and times only; `reply.draft_created`
   carries the decision and draft message ids, and its feed line is a fixed-word `reason`.
   `readApprovedReplies` (`reply-approved-read.ts`, NS-281 slice 1) is `funnel drafts`' read-only
   list of what to write, by `readApprovedPrepPlans`' rule: `email_reply` requests with a stored

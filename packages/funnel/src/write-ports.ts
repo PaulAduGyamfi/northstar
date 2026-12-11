@@ -5,6 +5,7 @@ import {
   isSubsystemOn,
   readApprovedPrepPlans,
   readApprovedReplies,
+  readBreakers,
   readDeadLetterKeys,
   readPrepPlan,
   readReplyDraft,
@@ -12,7 +13,7 @@ import {
   verifyApproval,
   withdrawApproval,
 } from "@northstar/db";
-import type { CandidateId } from "@northstar/domain";
+import { type CandidateId, refusedUntil } from "@northstar/domain";
 import type { CalendarPorts, MailPorts } from "@northstar/gateways";
 import type { CallGuard } from "@northstar/llm";
 import type { DraftsRunDeps } from "./drafts.js";
@@ -53,6 +54,7 @@ export function draftWriterPorts(db: Db, guard: CallGuard): MailPorts {
     verifyApproval: (input) => verifyApproval(db, input),
     ...dbMailLedger(db),
     guard: () => guard,
+    refusedUntil: (owner, dependency) => storedRefusedUntil(db, owner, dependency),
   };
 }
 
@@ -89,5 +91,17 @@ export function prepWriterPorts(db: Db, guard: CallGuard): CalendarPorts {
     withdrawApproval: (input) => withdrawApproval(db, input),
     ...dbCalendarLedger(db),
     guard: () => guard,
+    refusedUntil: (owner, dependency) => storedRefusedUntil(db, owner, dependency),
   };
+}
+
+// Until when the stored breaker would refuse a call to this dependency, read without asking: no
+// probe is taken and nothing is written (NS-428). A breaker never stored is closed.
+async function storedRefusedUntil(
+  db: Db,
+  candidateId: CandidateId,
+  dependency: string,
+): Promise<Date | null> {
+  const breaker = (await readBreakers(db, candidateId)).find((b) => b.dependency === dependency);
+  return breaker ? refusedUntil(breaker, new Date()) : null;
 }

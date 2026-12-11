@@ -15,7 +15,9 @@ Gmail draft and never sends. Only `src/mail/` imports `drafts.ts`, `message.ts` 
 (the package entry may export the token type), and nothing there names a send, update or delete
 on drafts or messages (its boundary test and the runtime `requestAllowed`). Never widen either,
 never hand its `GmailComposeAccess` to code that reads mail, and claim the decision in the
-ledger before `drafts.create`. Its token comes only from `authorizeCompose` (`consent.ts`,
+ledger before `drafts.create`. Since NS-428 both writers ask the switch and the stored breaker
+(`refusedUntil`, never `acquire`, which would take the probe) before the claim, and only a DRAFT or
+SENT message, never a received one, counts as the marked draft. Its token comes only from `authorizeCompose` (`consent.ts`,
 slice 5): `gmail.compose` alone, PKCE, no refresh token, scopes from Google's answer, and a grant
 with any other scope refused. It exchanges the code itself: never give it a caller-supplied
 exchange or export its test seam (`authorizeComposeWith`), since the raw answer holds the token.

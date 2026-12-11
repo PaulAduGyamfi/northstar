@@ -1232,7 +1232,10 @@ Exists now:
   `hasComposeScope()` is false (`scope_missing`). The token exchange happens inside the module, and
   nothing outside `src/mail/` but the package entry imports `consent.ts` (the boundary test). The
   writer takes no `fetch` port either: its requests carry the token, so they go through the global
-  `fetch`. So no function hands its caller the token. That is a guard against misuse, not an
+  `fetch`. Since NS-428 it and the Calendar writer ask the kill switch and the stored breaker
+  (`refusedUntil`, read without asking) before they claim, so an outage spends no claims, and
+  after an unknown outcome a SENT
+  message with the marker (a draft Paul sent) counts as the draft, never a received one. So no function hands its caller the token. That is a guard against misuse, not an
   isolation boundary: code in the same process that replaced the global `fetch` could still read
   it, so the boundary test refuses a `fetch`-shaped port under `src/mail/` and any replacement of
   the global `fetch` outside tests, and review catches the rest. Since slice 6 the ledger is stored
@@ -1244,7 +1247,10 @@ Exists now:
   different second id, and `dbMailLedger(db)` binds both to the writer's ports. Since NS-423 a run
   writes nothing once `DRAFT_WRITE_BUDGET_MS` (2 minutes) has passed since its claim, answering
   `InProgress` at the lease's end, so a run that stalled past its lease never makes a second draft
-  beside the one a later run made.
+  beside the one a later run made. Since NS-428 (migration 0163) each Try again Paul presses on a
+  decision's letter starts a fresh budget of `MAX_*_CLAIMS` claims (`claimBudget`: the run passes
+  the decision's letter count as `round`, at most 99; the prep ledger the same), so a write that
+  ran out during an outage can go once Google answers.
   Since NS-281 (slice 1) its caller is a command Paul runs, `funnel drafts` (`packages/funnel`,
   `drafts.ts`): it lists the approved replies not yet written (`readApprovedReplies`,
   `packages/db`, `reply-approved-read.ts`: `email_reply` requests with a stored draft whose newest
@@ -3618,6 +3624,9 @@ Exists now:
     its own callback `/auth/google/writes/callback` with its own pending store, answering
     `/settings/google?writes=<code>`. Its client is `GOOGLE_WRITES_OAUTH_CLIENT_*`
     (`loadGoogleWritesClient`, `packages/domain`), refused when it is the reads or per-run client.
+    Since NS-428 its `GET` also answers `waiting` (approved replies and prep plans, by the write
+    loops' own readers; null when the count fails), and the card says what Paul approved that waits
+    until he allows it (`waitingLines`).
   - **The worker's loops (slice 3).** `googleWritesWorkflow` (`apps/worker/src/workflows/google-writes.ts`,
     on `pipeline`, every 5 minutes, one run per kind, `gmail_drafts` and `prep_writes`, started by
     `ensureLoops` only while the writes client and the vault key are set) runs `writeGoogle`

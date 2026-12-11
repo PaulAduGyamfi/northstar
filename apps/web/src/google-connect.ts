@@ -8,6 +8,12 @@ export const GoogleBody = z.object({
   canConnect: z.boolean(),
   status: z.enum(["not_connected", "connected", "broken"]),
   connectedAt: z.string().nullable(),
+  // The write card only (NS-428): approved replies and prep plans waiting to be written; null
+  // when the API couldn't count them, absent for the read card.
+  waiting: z
+    .object({ replies: z.number().int().min(0), plans: z.number().int().min(0) })
+    .nullable()
+    .optional(),
 });
 export type GoogleState = z.infer<typeof GoogleBody>;
 
@@ -132,6 +138,7 @@ export function writeView(
       lines: [
         "Google stopped letting Northstar add drafts and prep time.",
         "Allow it again to keep them coming.",
+        ...waitingLines(s.waiting),
       ],
       button: s.canConnect ? "Allow it again" : null,
       canDisconnect: true,
@@ -142,10 +149,26 @@ export function writeView(
       "Allow it, and Northstar will put replies you approve in your Gmail drafts.",
       "Prep time you approve will go on its own calendar.",
       "It never sends an email. You send each draft yourself.",
+      ...waitingLines(s.waiting),
     ],
     button: s.canConnect ? WRITE_CONNECT_BUTTON : null,
     canDisconnect: false,
   };
+}
+
+// What waits for this card while nothing can write it (NS-428): Paul approved these, and they go
+// nowhere until he allows drafts and prep time. Nothing when none wait or the count failed.
+export function waitingLines(
+  waiting: { replies: number; plans: number } | null | undefined,
+): string[] {
+  if (!waiting) return [];
+  const parts = [
+    waiting.replies === 1 ? "1 reply" : waiting.replies > 1 ? `${waiting.replies} replies` : null,
+    waiting.plans === 1 ? "1 prep plan" : waiting.plans > 1 ? `${waiting.plans} prep plans` : null,
+  ].filter((p): p is string => p !== null);
+  if (parts.length === 0) return [];
+  const wait = waiting.replies + waiting.plans === 1 ? "It waits" : "They wait";
+  return [`You approved ${parts.join(" and ")}. ${wait} here until you allow this.`];
 }
 
 // While the writes client or the vault key isn't set up.

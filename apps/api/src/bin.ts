@@ -52,6 +52,8 @@ import {
   readApplicationResumePdf,
   readApplicationTimeline,
   readApprovalPolicies,
+  readApprovedPrepPlans,
+  readApprovedReplies,
   readBriefTarget,
   readByHandTarget,
   readCantPrepare,
@@ -1347,6 +1349,15 @@ try {
       },
       pending: createPendingConsents(Date.now),
       redirectUri: `http://127.0.0.1:${config.port}${WRITES_CALLBACK_PATH}`,
+      // What the write loops would put in place (NS-428): the same readers they use.
+      waiting: async () => {
+        const candidate = await candidateId();
+        const [replies, plans] = await Promise.all([
+          readApprovedReplies(db, candidate),
+          readApprovedPrepPlans(db, candidate),
+        ]);
+        return { replies: replies.length, plans: plans.length };
+      },
     },
     WRITE_ROUTES,
   );

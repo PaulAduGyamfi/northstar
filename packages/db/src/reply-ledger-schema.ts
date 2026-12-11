@@ -23,7 +23,7 @@ export const replyDraftClaim = pgTable(
   },
   (t) => [
     unique("reply_draft_claim_one_per_attempt").on(t.candidateId, t.decisionId, t.attempt),
-    check("reply_draft_claim_attempt_range", sql`${t.attempt} between 1 and 100`),
+    check("reply_draft_claim_attempt_range", sql`${t.attempt} between 1 and 10000`),
   ],
 );
 

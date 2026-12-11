@@ -36,6 +36,7 @@ function harness(
 ) {
   const letters: { decisionId: string; reason: DraftLetterReason; key: string }[] = [];
   const written: string[] = [];
+  const rounds: number[] = [];
   let consents = 0;
   const deps: DraftsRunDeps = {
     approved: async () => approved,
@@ -46,15 +47,16 @@ function harness(
     switchOn: async () => true,
     consent: async () => {
       consents++;
-      return async (r) => {
+      return async (r, round) => {
         written.push(r.decisionId);
+        rounds.push(round);
         const answer = answers[r.decisionId] ?? ok({ kind: "created", draftMessageId: "18c0ffee" });
         if (answer instanceof Error) throw answer;
         return answer;
       };
     },
   };
-  return { deps, letters, written, consents: () => consents };
+  return { deps, letters, written, rounds, consents: () => consents };
 }
 
 describe("runDrafts", () => {
@@ -190,6 +192,20 @@ describe("runDrafts", () => {
       1,
       [id2],
       [`mail.draft_write:${id2}:2`],
+    ]);
+  });
+
+  it("hands the writer each reply's Try again count, so a retried one gets a fresh claim budget", async () => {
+    const id1 = reply(1).decisionId;
+    const id2 = reply(2).decisionId;
+    const h = harness([reply(1), reply(2)], {}, [
+      { idempotencyKey: `mail.draft_write:${id2}:1`, action: "retry" },
+      { idempotencyKey: `mail.draft_write:${id2}:2`, action: "retry" },
+    ]);
+    await runDrafts(h.deps);
+    expect([h.written, h.rounds]).toEqual([
+      [id1, id2],
+      [0, 2],
     ]);
   });
 
