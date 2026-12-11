@@ -1,6 +1,6 @@
 # NS-424: no tailored resume goes out broken
 
-Status: slice 1 in review
+Status: slice 1 merged (#1016); slice 3 in review (#1030); slice 2 in review
 Requirements: TLR-001, TLR-004, TLR-005, DX-011
 Rules that apply: ADR-0004 (provenance), ADR-0020 (PDF and DOCX), ADR-0050 (the built-in rule),
 `.claude/rules/db.md`, `.claude/rules/tests.md`

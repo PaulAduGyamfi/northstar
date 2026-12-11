@@ -1,10 +1,12 @@
-import { PDFDocument, type PDFFont, StandardFonts } from "pdf-lib";
+import { PDFDocument, type PDFFont } from "pdf-lib";
+import { embedResumeFonts, type Face, runs, widthOf } from "./fonts.js";
 import { contactLines, HEADERS, renderResumeText, resumeTitle } from "./render.js";
 import type { MasterResume, TailoredResume } from "./types.js";
 
 // The ATS-safe PDF resume (TLR-005, NS-145, ADR-0020). It lays out the lines of
 // renderResumeText, so the PDF has the plain text's headers, order and locked facts. One column,
-// Helvetica (a standard font, nothing embedded, text extractable), no tables, images or columns.
+// Noto Sans embedded as subsets (NS-424; Helvetica before), text extractable, no tables, images
+// or columns.
 
 // US Letter in points, with 0.75-inch margins.
 const PAGE = { width: 612, height: 792 };
@@ -51,13 +53,13 @@ export function unencodable(font: PDFFont, text: string): number {
 }
 
 // A word wider than a whole line, cut into pieces that each fit, so nothing runs past the margin
-// (a parser would lose the part off the page).
-function pieces(word: string, font: PDFFont, size: number, width: number): string[] {
-  if (font.widthOfTextAtSize(word, size) <= width) return [word];
+// (a parser would lose the part off the page). `measure` is a text's width in points.
+function pieces(word: string, measure: (t: string) => number, width: number): string[] {
+  if (measure(word) <= width) return [word];
   const out: string[] = [];
   let current = "";
   for (const ch of word) {
-    if (current !== "" && font.widthOfTextAtSize(current + ch, size) > width) {
+    if (current !== "" && measure(current + ch) > width) {
       out.push(current);
       current = ch;
     } else current += ch;
@@ -66,19 +68,24 @@ function pieces(word: string, font: PDFFont, size: number, width: number): strin
   return out;
 }
 
-// Words greedily packed into lines no wider than `width` points.
-export function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
+// Words greedily packed into lines no wider than `width` points, measured by `measure`.
+export function wrapBy(text: string, measure: (t: string) => number, width: number): string[] {
   const lines: string[] = [];
   let current = "";
-  for (const word of text.split(" ").flatMap((w) => pieces(w, font, size, width))) {
+  for (const word of text.split(" ").flatMap((w) => pieces(w, measure, width))) {
     const next = current === "" ? word : `${current} ${word}`;
-    if (current !== "" && font.widthOfTextAtSize(next, size) > width) {
+    if (current !== "" && measure(next) > width) {
       lines.push(current);
       current = word;
     } else current = next;
   }
   lines.push(current);
   return lines;
+}
+
+// The same in one standard font (the cover letter's Helvetica).
+export function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
+  return wrapBy(text, (t) => font.widthOfTextAtSize(t, size), width);
 }
 
 export async function renderResumePdf(
@@ -88,31 +95,41 @@ export async function renderResumePdf(
   const doc = await PDFDocument.create();
   // Whose resume it is (NS-334), shown by a viewer in place of the file's name or a blob id.
   doc.setTitle(resumeTitle(master), { showInWindowTitleBar: true });
-  const regular = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  // Noto Sans (NS-424), so every Latin name and line prints as written.
+  const text = renderResumeText(resume, master);
+  const fonts = await embedResumeFonts(doc, text);
   const width = PAGE.width - 2 * MARGIN;
   let page = doc.addPage([PAGE.width, PAGE.height]);
   let y = PAGE.height - MARGIN;
   let lost = 0;
 
-  const draw = (text: string, font: PDFFont, size: number) => {
+  // One drawn line: its runs side by side, each in the font that has its characters.
+  const draw = (text: string, face: Face, size: number, indent = 0) => {
     const step = size * LEADING;
     if (y - step < MARGIN) {
       page = doc.addPage([PAGE.width, PAGE.height]);
       y = PAGE.height - MARGIN;
     }
     y -= step;
-    page.drawText(text, { x: MARGIN, y, size, font });
+    let x = MARGIN + indent;
+    for (const run of runs(face, text).runs) {
+      page.drawText(run.text, { x, y, size, font: run.font });
+      x += widthOf(face, run.text, size);
+    }
+  };
+  // A source line wrapped to the page, its "?" characters counted once.
+  const drawWrapped = (line: string, face: Face, size: number) => {
+    lost += runs(face, line).lost;
+    for (const part of wrapBy(line, (t) => widthOf(face, t, size), width)) {
+      draw(part, face, size);
+    }
   };
 
   // Paul's name (NS-333): the first line, bold and larger, when the master has his contact.
   const hasName = contactLines(master).length > 0;
-  for (const [index, line] of renderResumeText(resume, master).trimEnd().split("\n").entries()) {
+  for (const [index, line] of text.trimEnd().split("\n").entries()) {
     if (hasName && index === 0) {
-      lost += unencodable(bold, line);
-      for (const part of wrap(encodable(bold, line), bold, NAME_SIZE, width)) {
-        draw(part, bold, NAME_SIZE);
-      }
+      drawWrapped(line, fonts.bold, NAME_SIZE);
       continue;
     }
     if (line === "") {
@@ -121,13 +138,10 @@ export async function renderResumePdf(
       continue;
     }
     if (HEADER_SET.has(line)) {
-      draw(line, bold, HEADER_SIZE);
+      draw(line, fonts.bold, HEADER_SIZE);
       continue;
     }
-    lost += unencodable(regular, line);
-    for (const part of wrap(encodable(regular, line), regular, BODY_SIZE, width)) {
-      draw(part, regular, BODY_SIZE);
-    }
+    drawWrapped(line, fonts.regular, BODY_SIZE);
   }
   return { bytes: await doc.save(), pages: doc.getPageCount(), lost };
 }

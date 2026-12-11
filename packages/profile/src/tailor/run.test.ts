@@ -241,15 +241,16 @@ describe("tailorForJob", () => {
     ]);
   });
 
-  it('refuses a page whose PDF would print a name its font can\'t show as "?" (NS-424)', async () => {
+  it('refuses a page whose PDF would print a name its fonts can\'t show as "?" (NS-424)', async () => {
     const { deps, saved } = fake();
     const refusals: number[] = [];
     deps.refused = async (r) => {
       refusals.push(r.failures);
     };
     deps.readContact = async () => ({
+      // Latin, extended Latin included, prints; a CJK character has no font yet.
       firstName: "Łukasz",
-      lastName: "Nowak",
+      lastName: "王",
       email: "lukasz@example.com",
       phone: null,
     });

@@ -713,6 +713,14 @@ Exists now:
   each role's top two (`RESERVED_PER_ROLE`), then each role's second line, then its first, a
   past role's before the current one's, and Paul's kept lines last, so no role is left a bare
   title while another shows three.
+  Since slice 2 the resume PDF prints Noto Sans, regular and bold, embedded as a subset
+  (`@pdf-lib/fontkit` 1.1.1; `tailor/fonts.ts`), not Helvetica, so a name like "Łukasz
+  Nowak-Żółć" prints as written. The fonts are `@fontsource/noto-sans@5.3.0`'s latin and
+  latin-ext WOFF files, committed in `packages/profile/fonts/` with their license and the
+  tarball's SHA-256 (`fonts/README.md`). Each line is drawn in runs, each in the first file
+  that has its characters; latin-ext is embedded only when the page needs it. A character no
+  file has (a CJK name, say) still counts in `lost` and refuses the page. Cover letters still
+  use Helvetica.
   Since NS-159 also the resume audit (`audit/`, AUD-001/002), plain code with no model or
   database yet:
   - `auditResume(master, targets)` scores impact, verbs, ATS re-parse, length, keyword coverage

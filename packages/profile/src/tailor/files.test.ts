@@ -39,6 +39,21 @@ describe("renderResumePdf", () => {
     expect(score.ats.recovered).toBeGreaterThanOrEqual(0.95);
   });
 
+  it("prints a name outside Helvetica's set as written and loses nothing (NS-424)", async () => {
+    const m = {
+      ...master,
+      contact: {
+        firstName: "Łukasz",
+        lastName: "Nowak-Żółć",
+        email: "lukasz@example.com",
+        phone: null,
+      },
+    };
+    const pdf = await renderResumePdf(tailorResume(m, job), m);
+    const text = await pdfToText(pdf.bytes);
+    expect([pdf.lost, text.includes("Łukasz Nowak-Żółć")]).toEqual([0, true]);
+  });
+
   it("takes employer, title and dates from the master", async () => {
     const text = await pdfToText((await renderResumePdf(tailorResume(master, job), master)).bytes);
     expect(text).toContain("Senior Software Engineer, Example Payments · Mar 2021 – Present");
