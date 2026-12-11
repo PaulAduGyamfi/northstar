@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resultWords, STATE_WORDS, skillLabel } from "./resume-choices";
+import { parseSaveReply, resultWords, STATE_WORDS, skillLabel } from "./resume-choices";
 
 // Paul's choices for a job's resume in words (NS-413 slice 2). Invented skills only.
 
@@ -24,6 +24,12 @@ describe("resultWords", () => {
     ]);
   });
 
+  it("says a refused tailoring can't make the resume now, not that it comes soon", () => {
+    expect(resultWords({ changed: true, tailoring: "refused" })).toBe(
+      "Saved, but Northstar can't make a resume for this job right now. Check that your resume is added in Settings.",
+    );
+  });
+
   it("words each refusal, and an unknown one as the plain failure", () => {
     expect([
       resultWords({ error: "busy" }),
@@ -40,6 +46,18 @@ describe("resultWords", () => {
       "Northstar couldn't save your choices. Try again.",
       "Northstar couldn't save your choices. Try again.",
     ]);
+  });
+});
+
+describe("parseSaveReply", () => {
+  it("keeps a reply of a known shape and reads any other as no answer", () => {
+    expect([
+      parseSaveReply({ changed: true, tailoring: "tailored" }),
+      parseSaveReply({ error: "busy" }),
+      parseSaveReply({ changed: "yes", tailoring: "tailored" }),
+      parseSaveReply("oops"),
+      parseSaveReply(null),
+    ]).toEqual([{ changed: true, tailoring: "tailored" }, { error: "busy" }, null, null, null]);
   });
 });
 

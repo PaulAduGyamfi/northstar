@@ -75,6 +75,8 @@ export type CheckFacts = {
     // Whether the reads client and the vault key's file are set, so the worker reads Gmail and
     // Calendar on its own once Paul connects (NS-320; names only, never a value).
     googleReadsSetUp: boolean;
+    // Northstar finds new companies by itself (NS-430): discovery on and not paused.
+    findingCompanies: boolean;
   };
   switches: { subsystem: string; on: boolean }[];
 };
@@ -119,7 +121,7 @@ export function checkItems(f: CheckFacts): CheckItem[] {
     ...alertItems(f.alertProblem),
     ...databaseItems(f),
     temporalItem(f.temporal),
-    ...profileItems(f.profile),
+    ...profileItems(f.profile, f.flags.findingCompanies),
     ...googleItems(f.profile, f.flags.googleReadsSetUp, f.flags.claudeKeyNamed),
     // The switches are Paul's settings in the app, and they and the key pair are read through the
     // worker's settings: unread with the database or a setting that won't load, they go unjudged.
@@ -281,7 +283,9 @@ function databaseItems(f: CheckFacts): CheckItem[] {
         {
           kind: "needed",
           text: "The database didn't accept Northstar's password.",
-          fix: `Check DATABASE_URL in .env.app and the database password step in ${GUIDE}. The first time, run pnpm start, which applies the database updates first.`,
+          // No README step names this (NS-430): pnpm start gives the login its password the
+          // first time, and again whenever it makes .env.app's password anew.
+          fix: "Run: pnpm start. It gives Northstar's database login the password in .env.app the first time, and again after .env.app is made anew. If you changed DATABASE_URL by hand, put back the password it had.",
         },
       ];
     case "ok": {
@@ -314,7 +318,7 @@ function temporalItem(t: CheckFacts["temporal"]): CheckItem {
   };
 }
 
-function profileItems(p: ProfileFacts | null): CheckItem[] {
+function profileItems(p: ProfileFacts | null, findingCompanies: boolean): CheckItem[] {
   if (p === null) {
     return [
       {
@@ -351,12 +355,22 @@ function profileItems(p: ProfileFacts | null): CheckItem[] {
     "Tell Northstar which jobs you want.",
     "Open Northstar, then Settings, What jobs you want (http://northstar.localhost:3100/settings/jobs).",
   );
-  todo(
-    p.watches > 0,
-    `You're watching ${p.watches} compan${p.watches === 1 ? "y" : "ies"}.`,
-    "Pick at least one company to watch for new jobs.",
-    "Open Northstar, then Settings, Companies to watch (http://northstar.localhost:3100/settings/companies).",
-  );
+  // A watch is needed only when Northstar has nowhere to find jobs (NS-430): finding companies
+  // by itself counts, as Today's checklist counts it (`companySource`).
+  if (p.watches > 0) {
+    items.push({
+      kind: "ok",
+      text: `You're watching ${p.watches} compan${p.watches === 1 ? "y" : "ies"}.`,
+    });
+  } else if (findingCompanies) {
+    items.push({ kind: "ok", text: "Northstar finds companies with jobs for you by itself." });
+  } else {
+    items.push({
+      kind: "todo",
+      text: "Pick at least one company to watch, or let Northstar find companies by itself.",
+      fix: "Open Northstar, then Settings, Companies to watch (http://northstar.localhost:3100/settings/companies).",
+    });
+  }
   return items;
 }
 

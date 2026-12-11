@@ -232,6 +232,14 @@ describe("the setup check's report (NS-295)", () => {
     expect(r.text).toContain("The database didn't accept Northstar's password.");
   });
 
+  it("points a refused password at pnpm start, never at a README step that doesn't exist (NS-430)", async () => {
+    const r = await report(ports({ database: async () => ({ reach: "refused" }) }));
+    expect([
+      r.text.includes("Run: pnpm start. It gives Northstar's database login the password"),
+      r.text.includes("database password step"),
+    ]).toEqual([true, false]);
+  });
+
   it("says updates are waiting when fewer migrations are applied than committed", async () => {
     const r = await report(
       ports({
@@ -260,8 +268,9 @@ describe("the setup check's report (NS-295)", () => {
             google: "not_connected",
           },
         }),
-        // NS-398: the switches start on, so the file turns these three off to keep them to do.
-        env: { ...FINISHED_ENV, ...SWITCHES_OFF },
+        // NS-398: the switches start on, so the file turns these three off to keep them to do,
+        // and finding companies too, so the companies line stays to do (NS-430).
+        env: { ...FINISHED_ENV, ...SWITCHES_OFF, DISCOVERY_SEED: "off" },
       }),
     );
     expect([
@@ -281,6 +290,37 @@ describe("the setup check's report (NS-295)", () => {
       ),
       r.text.includes("9 things marked ○ still need setting up."),
     ]).toEqual([false, true, true, true, true, true, true]);
+  });
+
+  it("counts finding companies by itself as somewhere to find jobs, with no company watched (NS-430)", async () => {
+    const r = await report(
+      ports({
+        database: async () => ({ ...FINISHED_DB, profile: { ...READY_DB.profile, watches: 0 } }),
+        env: FINISHED_ENV,
+      }),
+    );
+    expect([
+      r.text.includes("Pick at least one company to watch"),
+      r.text.includes("Northstar finds companies with jobs for you by itself."),
+    ]).toEqual([false, true]);
+  });
+
+  it("asks for a company to watch when finding companies is paused and none is watched (NS-430)", async () => {
+    const r = await report(
+      ports({
+        database: async () => ({
+          ...FINISHED_DB,
+          profile: { ...READY_DB.profile, watches: 0 },
+          switched: [{ subsystem: "source:discovery", on: false }],
+        }),
+        env: FINISHED_ENV,
+      }),
+    );
+    expect(
+      r.text.includes(
+        "Pick at least one company to watch, or let Northstar find companies by itself.",
+      ),
+    ).toBe(true);
   });
 
   it("names a worker setting with a bad value without echoing it", async () => {

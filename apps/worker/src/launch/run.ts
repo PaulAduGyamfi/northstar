@@ -175,11 +175,13 @@ export async function launch(ports: LaunchPorts): Promise<number> {
   if (stack.code !== 0) return fail(ports, WORDS.stackFailed);
   ports.print(WORDS.migrate);
   if (!ok(await ports.run(s.migrate, false))) return fail(ports, WORDS.migrateFailed);
-  // The updates made the app's login; it gets the apps file's password once, while it can't log in.
+  // The updates made the app's login; it gets the apps file's password once, while it can't log
+  // in, or again when this start wrote a new one (NS-430: the apps' file was made again).
   const login = appLoginCommand(
     await ports.settings.read(".env"),
     await ports.settings.read(".env.app"),
     ports.settings.random(16),
+    first.appPasswordMade,
   );
   if (login !== null && !ok(await ports.run(login, false))) {
     return fail(ports, FIRST_RUN_WORDS.loginFailed);

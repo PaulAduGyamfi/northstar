@@ -31,6 +31,18 @@ export const STATE_WORDS: Record<LineState, string> = {
 
 export const skillLabel = (name: string): string => `Leave ${name} off`;
 
+// The save's reply, checked (NS-430): a reply of any other shape reads as no answer (null).
+export const SaveReply = z.union([
+  z.object({ changed: z.boolean(), tailoring: z.string() }),
+  z.object({ error: z.string() }),
+]);
+export type SaveReply = z.infer<typeof SaveReply>;
+
+export function parseSaveReply(body: unknown): SaveReply | null {
+  const parsed = SaveReply.safeParse(body);
+  return parsed.success ? parsed.data : null;
+}
+
 // What the API's answer means, in words. A code it doesn't know reads as the plain failure.
 export function resultWords(
   answer: { changed: boolean; tailoring: string } | { error: string } | null,
@@ -53,6 +65,11 @@ export function resultWords(
         : "Nothing changed: these were already your choices.";
     case "invalid":
       return "Saved, but the new resume failed its own check, so it won't be sent. Try other choices.";
+    // NS-430: refused isn't "soon": the tailor can't make a resume for this job now (no resume
+    // added, or the job isn't ready), so say so and where to look.
+    case "refused":
+      return "Saved, but Northstar can't make a resume for this job right now. Check that your resume is added in Settings.";
+    // failed: the choices are stored and the next tailoring uses them, so "soon" holds.
     default:
       return "Saved. Northstar will make the new resume soon.";
   }

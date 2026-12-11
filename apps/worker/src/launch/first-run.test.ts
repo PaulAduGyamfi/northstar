@@ -103,8 +103,8 @@ describe("prepareSettings on a first run (#794)", () => {
     ]).toEqual([true, sha256(key), false, 1]);
   });
 
-  it("says a sign-in key was made", async () => {
-    expect((await firstRun()).result).toEqual({ signinKeyMade: true });
+  it("says a sign-in key and the app's database password were made", async () => {
+    expect((await firstRun()).result).toEqual({ signinKeyMade: true, appPasswordMade: true });
   });
 
   it("makes a vault key the gateway can read, and names its file", async () => {
@@ -225,6 +225,17 @@ describe("prepareSettings on a later run (#794)", () => {
     expect([s.store[".env.app"], s.asked.length, s.vaultKeys.length, result.signinKeyMade]).toEqual(
       [apps, 0, 0, false],
     );
+  });
+
+  it("says no database password was made when DATABASE_URL already had one (NS-430)", async () => {
+    const apps = "DATABASE_URL=postgres://northstar_app:mine@127.0.0.1:5432/northstar\n";
+    const s = memorySettings({ ".env.example": EXAMPLE, ".env": FILLED_OWNER, ".env.app": apps });
+    expect((await prepareSettings(s.ports)).appPasswordMade).toBe(false);
+  });
+
+  it("says a database password was made when the apps' file is made again (NS-430)", async () => {
+    const s = memorySettings({ ".env.example": EXAMPLE, ".env": FILLED_OWNER });
+    expect((await prepareSettings(s.ports)).appPasswordMade).toBe(true);
   });
 
   it("fills only the placeholders left in an existing .env.app", async () => {
@@ -430,6 +441,20 @@ describe("appLoginCommand (#794)", () => {
 
   it("gives the password only while the login can't log in, so one Paul set stays", () => {
     expect(command?.input.includes("AND NOT rolcanlogin")).toBe(true);
+  });
+
+  it("gives a password this start just wrote even to a login that can log in (NS-430)", () => {
+    const reset = appLoginCommand(
+      OWNER,
+      apps(`postgres://northstar_app:${PASSWORD}@127.0.0.1:5432/northstar`),
+      SALT,
+      true,
+    );
+    expect([
+      reset?.input.includes("AND NOT rolcanlogin"),
+      reset?.input.includes(`WHERE rolname = 'northstar_app')`),
+      reset?.input.includes(scramVerifier(PASSWORD, SALT)),
+    ]).toEqual([false, true, true]);
   });
 
   it("does nothing without both files, for another login, or for the placeholder", () => {

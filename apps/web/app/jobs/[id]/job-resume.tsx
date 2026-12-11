@@ -8,6 +8,7 @@ import {
   ChoicesBody,
   LINES_HEADING,
   type LineState,
+  parseSaveReply,
   resultWords,
   SAVE_BUTTON,
   SKILLS_HEADING,
@@ -94,11 +95,7 @@ function ResumeChoices({ jobId, onSaved }: { jobId: string; onSaved: () => void 
         fetch,
         SAVE_TIMEOUT_MS,
       );
-      const reply = (await res.json().catch(() => null)) as
-        | { changed: boolean; tailoring: string }
-        | { error: string }
-        | null;
-      setMessage(resultWords(reply));
+      setMessage(resultWords(parseSaveReply(await res.json().catch(() => null))));
       if (res.ok) onSaved();
     } catch (e) {
       setMessage(isTimeout(e) ? TIMED_OUT_MESSAGE : resultWords(null));
