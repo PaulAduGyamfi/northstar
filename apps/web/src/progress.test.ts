@@ -179,6 +179,29 @@ describe("progressLine", () => {
     );
   });
 
+  it("says nothing is preparing an application while Northstar isn't running (NS-431)", () => {
+    expect(progressLine(at("not_running"))).toBe(
+      "Northstar isn't running, so nothing is working on this one yet. It starts once Northstar runs.",
+    );
+  });
+
+  it("labels an application waiting for Northstar to run, beside its status (NS-431)", () => {
+    expect([stepLabel(at("not_running")), cardStep(at("not_running"))]).toEqual([
+      "Waits until Northstar is running",
+      "Waits until Northstar is running",
+    ]);
+  });
+
+  it("never spins for an application waiting for Northstar to run (NS-431)", () => {
+    expect(isWorking(at("not_running"))).toBe(false);
+  });
+
+  it("says a stop for Paul's hands without blaming a person-check (NS-431)", () => {
+    expect(progressLine(at("your_hands"))).toBe(
+      "Northstar stopped and needs you to finish it. Its card under Finish it yourself says why.",
+    );
+  });
+
   it("adds no sentence where the status already says it all", () => {
     expect(
       ["waiting", "sending", "sent", "closed", "brand_new"].map((s) => progressLine(at(s))),

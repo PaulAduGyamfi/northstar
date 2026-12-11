@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  afterPutBack,
   chipCounts,
   chipOf,
   listRows,
@@ -7,7 +8,9 @@ import {
   liveTone,
   MAX_MARKS,
   queueRows,
+  queueSections,
   waitingLine,
+  withLocalChanges,
   workingCount,
 } from "./applications";
 import type { ApplicationView } from "./pipeline";
@@ -97,7 +100,7 @@ describe("the status chips", () => {
 });
 
 describe("the Live view", () => {
-  it("colors sending green, preparing cyan and a stop for Paul amber, and leaves the rest out", () => {
+  it("colors sending green, preparing cyan and anything needing Paul amber, and leaves the rest out", () => {
     expect(
       [
         app("a", "submitting", "sending"),
@@ -107,7 +110,7 @@ describe("the Live view", () => {
         app("e", "awaiting_approval", "waiting"),
         app("f", "submitted", "sent"),
       ].map(liveTone),
-    ).toEqual(["sending", "preparing", "preparing", "needs", null, null]);
+    ).toEqual(["sending", "preparing", "preparing", "needs", "needs", null]);
   });
 
   it("puts what Northstar is working on before what waits for Paul", () => {
@@ -190,5 +193,66 @@ describe("queueRows (NS-405 slice 3)", () => {
 
   it("leaves out an application that went out", () => {
     expect(ids(queueRows([at("submitted", "sent"), at("queued", "queued")]))).toEqual(["queued"]);
+  });
+});
+
+describe("one bucket on every view (NS-431)", () => {
+  // The audit's list: one approved and stopped for Paul's hands, one waiting for his OK, one
+  // being tailored, one queued that stopped on a question, one sent.
+  const apps = [
+    app("hands", "needs_human", "your_hands"),
+    app("ok", "awaiting_approval", "waiting"),
+    app("tailor", "queued", "tailoring"),
+    {
+      ...app("question", "queued", null),
+      progress: { step: "needs_you", needs: { no_setting: 1 } },
+    },
+    app("sent", "submitted", "sent"),
+  ] as ApplicationView[];
+
+  it("gives the Live view's amber marks the Needs you chip's count", () => {
+    expect(apps.filter((a) => liveTone(a) === "needs").length).toBe(chipCounts(apps).needs);
+  });
+
+  it("says under the Live count as many need Paul as the chip does", () => {
+    expect(waitingLine(apps)).toBe(`and ${chipCounts(apps).needs} need you`);
+  });
+
+  it("splits the Queue view into the In queue bucket and the not-yet-sent Needs you bucket", () => {
+    expect(
+      queueSections(apps).map((part) => [part.key, part.rows.map((a) => a.applicationId)]),
+    ).toEqual([
+      ["queue", ["tailor"]],
+      ["needs", ["question", "ok"]],
+    ]);
+  });
+
+  it("gives the Queue view's In queue heading the In queue chip's count when nothing is sending", () => {
+    expect(queueSections(apps)[0]?.rows.length).toBe(chipCounts(apps).queue);
+  });
+});
+
+describe("the Queue view after Paul's actions (NS-431)", () => {
+  const apps = [app("a", "queued", "tailoring"), app("b", "queued", "tailoring")];
+
+  it("drops a row Paul removed at once, before the next read", () => {
+    expect(withLocalChanges(apps, new Set(["a"]), {}).map((x) => x.applicationId)).toEqual(["b"]);
+  });
+
+  it("shows a star Paul set at once, before the next read", () => {
+    expect(withLocalChanges(apps, new Set(), { b: true }).map((x) => x.kept === true)).toEqual([
+      false,
+      true,
+    ]);
+  });
+
+  it("brings the row back and replaces the removal's words when Paul puts it back", () => {
+    expect(
+      afterPutBack(
+        new Set(["a", "b"]),
+        { kind: "removed", words: "Removed.", applicationId: "a" },
+        "Back in your queue.",
+      ),
+    ).toEqual({ gone: new Set(["b"]), notice: { kind: "back", words: "Back in your queue." } });
   });
 });

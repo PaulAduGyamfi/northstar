@@ -1,4 +1,5 @@
 import { applicationLane } from "./activity";
+import type { HandoffKind } from "./handoffs";
 import type { JobView } from "./jobs";
 import { type ApplicationView, STATUS_WORDS } from "./pipeline";
 import { stepLabel } from "./progress";
@@ -100,17 +101,39 @@ export function showMoreLabel(total: number, shown: number): string | null {
   return left > 0 ? `Show more (${left})` : null;
 }
 
-// The line over "Needs your hands" (NS-366, after #749): a few answers for a form, a check only
-// Paul can pass, or both, from what the cards say. Never "a challenge" when it is answers.
-export function handsIntro(cards: readonly { missing?: unknown }[]): string {
-  const answers = cards.filter((c) => c.missing !== undefined).length;
-  if (answers === cards.length) {
-    return "Northstar needs a few answers from you to finish these. Open each page, fill them in, then say what happened.";
-  }
-  if (answers === 0) {
-    return "A check only you can pass stopped these. Open the page, finish it yourself, then say what happened.";
-  }
-  return "Each of these needs a few answers or a check only you can pass. Open the page, finish it, then say what happened.";
+// The line over "Finish it yourself" (NS-366, after #749; per kind since NS-431): one sentence for
+// the kind of stop the cards share, a general one when they differ. Only a person-check is called
+// one, and whenever a card may already have gone out it says to check before sending again.
+const INTRO: Record<HandoffKind, string> = {
+  answers:
+    "Northstar needs a few answers from you to finish these. Open each page, fill them in, then say what happened.",
+  code: "A code or link sent to your email stopped these. Each card says what to do next.",
+  account: "A sign-in or an account on the job site stopped these. Each card says what to do next.",
+  person_check:
+    "A check only you can pass stopped these. Open the page, finish it yourself, then say what happened.",
+  page: "The job site's page changed, or Northstar couldn't read it. Each card says what to do next.",
+  maybe_sent:
+    "These may have gone out already. Check your email or the job site before you send one again.",
+  other: "Northstar couldn't finish these by itself. Each card says what to do next.",
+};
+export const MIXED_INTRO =
+  "Each of these stopped for its own reason. Each card says what to do next.";
+export const SOME_MAY_HAVE_GONE =
+  "Some of these may have gone out already. Check each card before you send one again.";
+
+export function handsIntro(
+  cards: readonly { kind: HandoffKind; checkSubmission?: boolean }[],
+): string {
+  // Only a card that may have sent counts as "maybe sent", whatever kind of stop it was: a stop
+  // of that kind before any press can't have sent the form (`checkSubmission`, handoffCards).
+  const kinds = new Set<HandoffKind>(
+    cards.map((c) =>
+      c.checkSubmission === true ? "maybe_sent" : c.kind === "maybe_sent" ? "other" : c.kind,
+    ),
+  );
+  const [only] = kinds;
+  if (kinds.size === 1 && only !== undefined) return INTRO[only];
+  return kinds.has("maybe_sent") ? SOME_MAY_HAVE_GONE : MIXED_INTRO;
 }
 
 // What the jobs section says while it lists none (NS-425). Before Northstar has Paul's resume, the

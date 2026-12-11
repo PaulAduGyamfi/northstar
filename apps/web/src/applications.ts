@@ -79,12 +79,12 @@ export const LIVE_LEGEND: readonly { tone: LiveTone; label: string }[] = [
 ];
 
 // Where an application is in the Live view, from the API's step: null when Northstar isn't
-// moving it and it isn't stopped for Paul.
+// moving it and it doesn't need Paul. "Needs you" is Activity's own bucket (`segmentOf`, NS-431),
+// so the Live count, the chip and Activity agree: waiting for his OK needs him too.
 export function liveTone(app: ApplicationView): LiveTone | null {
-  const step = app.progress?.step;
-  if (step === "sending") return "sending";
+  if (app.progress?.step === "sending") return "sending";
   if (isWorking(app.progress)) return "preparing";
-  if (step === "needs_you" || step === "your_hands") return "needs";
+  if (segmentOf(app) === "needs") return "needs";
   return null;
 }
 
@@ -160,6 +160,51 @@ export function queueRows(apps: readonly ApplicationView[]): ApplicationView[] {
     .sort((x, y) => x.a.updatedAt.localeCompare(y.a.updatedAt) || x.at - y.at)
     .map(({ a }) => a);
   return [...preparing, ...waiting];
+}
+
+// The Queue view's two parts (NS-431): In queue, in the order Northstar works on them, then the
+// ones not yet sent that need Paul (an answer, a stop, his OK). Each part is exactly its chip's
+// bucket (`segmentOf`), so a heading's count is the chip's count for applications not yet sent.
+export type QueueSection = { key: "queue" | "needs"; label: string; rows: ApplicationView[] };
+export function queueSections(apps: readonly ApplicationView[]): QueueSection[] {
+  const rows = queueRows(apps);
+  return [
+    { key: "queue", label: "In queue", rows: rows.filter((a) => segmentOf(a) === "queue") },
+    { key: "needs", label: "Needs you", rows: rows.filter((a) => segmentOf(a) === "needs") },
+  ];
+}
+
+// The Queue view's list as Paul's last actions left it (NS-431): rows he removed leave at once, and
+// a star he changed shows at once, until the next read from the server takes over.
+export function withLocalChanges(
+  apps: readonly ApplicationView[],
+  gone: ReadonlySet<string>,
+  stars: Readonly<Record<string, boolean>>,
+): ApplicationView[] {
+  return apps
+    .filter((a) => !gone.has(a.applicationId))
+    .map((a) =>
+      Object.hasOwn(stars, a.applicationId) ? { ...a, kept: stars[a.applicationId] === true } : a,
+    );
+}
+
+// What the Queue view says after an action (NS-431): a removal's words with its "Put it back", or
+// Put it back's own answer in their place, so "Removed" never stands beside "Back in your queue".
+export type QueueNotice =
+  | { kind: "removed"; words: string; applicationId: string }
+  | { kind: "back"; words: string }
+  | null;
+
+export function afterPutBack(
+  gone: ReadonlySet<string>,
+  notice: QueueNotice,
+  words: string,
+): { gone: Set<string>; notice: QueueNotice } {
+  const back = notice?.kind === "removed" ? notice.applicationId : null;
+  return {
+    gone: new Set([...gone].filter((id) => id !== back)),
+    notice: { kind: "back", words },
+  };
 }
 
 export const QUEUE_INTRO =

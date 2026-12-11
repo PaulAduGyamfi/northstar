@@ -50,6 +50,8 @@ let keptIds: Set<string> | "throw";
 // Live progress (NS-318 slice 2b): the stored facts and the job pipeline's setting, or a failure.
 let facts: Map<string, ApplicationProgressFacts> | "throw";
 let preparing: boolean | "throw";
+// Whether the pipeline pool beats now (NS-431), or a failure.
+let running: boolean | "throw";
 let row: ApplicationRow;
 let progressCalls: string[][];
 // The time-left estimate (NS-337 slice 2): step start times and usual minutes, or a failure.
@@ -68,6 +70,7 @@ beforeEach(async () => {
   resultsAnswer = results([], new Date("2026-11-11T12:00:00Z"));
   facts = new Map();
   preparing = true;
+  running = true;
   progressCalls = [];
   starts = new Map();
   usual = { prepare: 6, send: 2 };
@@ -157,6 +160,10 @@ beforeEach(async () => {
         preparing: async () => {
           if (preparing === "throw") throw new Error("connection refused (secret detail)");
           return preparing;
+        },
+        running: async () => {
+          if (running === "throw") throw new Error("connection refused (secret detail)");
+          return running;
         },
         stepStarts: async () => {
           if (starts === "throw") throw new Error("connection refused (secret detail)");
@@ -368,6 +375,35 @@ describe("live progress on GET /applications (NS-318 slice 2b)", () => {
     facts = new Map([[A1, { tailored: false, needs: null }]]);
     preparing = false;
     expect(await progressOf()).toEqual({ step: "not_started", needs: null });
+  });
+
+  it("says a queued application waits for Northstar while the pipeline is on but not running", async () => {
+    row = queued();
+    facts = new Map([[A1, { tailored: false, needs: null }]]);
+    running = false;
+    expect(await progressOf()).toEqual({ step: "not_running", needs: null });
+  });
+
+  it("gives a queued application no step when the heartbeat can't be read", async () => {
+    row = queued();
+    facts = new Map([[A1, { tailored: false, needs: null }]]);
+    running = "throw";
+    expect(await progressOf()).toBe(null);
+  });
+
+  it("still says the pipeline is off when nothing runs either", async () => {
+    row = queued();
+    facts = new Map([[A1, { tailored: false, needs: null }]]);
+    preparing = false;
+    running = false;
+    expect(await progressOf()).toEqual({ step: "not_started", needs: null });
+  });
+
+  it("still shows a stop for Paul while Northstar isn't running", async () => {
+    row = queued();
+    facts = new Map([[A1, { tailored: true, needs: { no_phone: 1 } }]]);
+    running = false;
+    expect(await progressOf()).toEqual({ step: "needs_you", needs: { no_phone: 1 } });
   });
 
   it("gives a queued application no step when the setting can't be read", async () => {
