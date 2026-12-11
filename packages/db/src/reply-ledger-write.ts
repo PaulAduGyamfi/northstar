@@ -23,6 +23,15 @@ export type DraftClaim =
 
 // The schema's attempt bound: a claim past it is refused by name, never as a raw CHECK error.
 export const MAX_DRAFT_CLAIMS = 100;
+// Paul's Try again counts held to the schema's bound (attempt ≤ 10000, migration 0163).
+export const MAX_CLAIM_ROUNDS = 99;
+
+// The claims a decision may take by now: a fresh budget per Try again, so a letter Paul retried
+// after an outage isn't refused again at once as exhausted (NS-428).
+export function claimBudget(perRound: number, round: number): number {
+  const rounds = Math.min(Math.max(Math.trunc(round), 0), MAX_CLAIM_ROUNDS);
+  return perRound * (rounds + 1);
+}
 
 // The gateway's own id rule (drafts.ts GMAIL_ID): a draft it created must always be recordable, or a
 // lapsed claim would retry it forever. Anything else is refused before the table's CHECK.
@@ -51,6 +60,8 @@ export async function claimDraft(
   db: Db,
   candidateId: CandidateId,
   decisionId: string,
+  // Paul's Try again count on this decision's letters: each gives a fresh budget (NS-428).
+  round = 0,
 ): Promise<DraftClaim> {
   return inSpan("db.reply_draft.claim", {}, (span) =>
     db.transaction(async (tx) => {
@@ -92,7 +103,8 @@ export async function claimDraft(
           return { state: "in_progress" as const, retryAt: leaseEnd };
         }
       }
-      if ((latest?.attempt ?? 0) >= MAX_DRAFT_CLAIMS) throw new DraftClaimsExhausted();
+      if ((latest?.attempt ?? 0) >= claimBudget(MAX_DRAFT_CLAIMS, round))
+        throw new DraftClaimsExhausted();
       await tx.insert(replyDraftClaim).values({
         candidateId,
         decisionId,
@@ -158,8 +170,8 @@ export async function recordDraft(
 // Binds the ledger to writeReplyDraft's ports (MailPorts.claimDraft / recordDraft).
 export function dbMailLedger(db: Db) {
   return {
-    claimDraft: (candidateId: CandidateId, decisionId: string) =>
-      claimDraft(db, candidateId, decisionId),
+    claimDraft: (candidateId: CandidateId, decisionId: string, round?: number) =>
+      claimDraft(db, candidateId, decisionId, round),
     recordDraft: (candidateId: CandidateId, decisionId: string, draftMessageId: string) =>
       recordDraft(db, candidateId, decisionId, draftMessageId),
   };

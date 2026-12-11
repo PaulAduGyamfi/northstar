@@ -321,6 +321,19 @@ describe("claimPrepWrite", () => {
     );
     await expect(claimAt(PREP_CLAIM_LEASE_MS + 1, DECISION)).rejects.toThrow(PrepClaimsExhausted);
   });
+
+  it("takes a fresh claim past the first budget once Paul pressed Try again", async () => {
+    await db.insert(prepWriteClaim).values(
+      Array.from({ length: MAX_PREP_CLAIMS }, (_, i) => ({
+        candidateId,
+        decisionId: DECISION,
+        attempt: i + 1,
+        claimedAt: T0,
+      })),
+    );
+    await clock(PREP_CLAIM_LEASE_MS + 1);
+    expect(await claimPrepWrite(db, candidateId, DECISION, 1)).toEqual({ state: "unknown" });
+  });
 });
 
 describe("recordPrepWrite", () => {

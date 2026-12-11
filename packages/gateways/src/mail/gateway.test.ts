@@ -54,6 +54,22 @@ describe("writeReplyDraft (NS-237 slice 4, ADR-0025)", () => {
     expect(ledger.rows.size).toBe(0);
   });
 
+  it("claims with the caller's Try again count, so a retried decision gets a fresh budget", async () => {
+    const gmail = fakeGmail(() => created());
+    const { ports } = fakePorts({ fetch: gmail.fetch });
+    const rounds: (number | undefined)[] = [];
+    const claim = ports.claimDraft;
+    const counted = {
+      ...ports,
+      claimDraft: (c: typeof CANDIDATE, d: string, round?: number) => {
+        rounds.push(round);
+        return claim(c, d, round);
+      },
+    };
+    await writeReplyDraft(counted, composeAccess(), { ...input, round: 3 });
+    expect(rounds).toEqual([3]);
+  });
+
   it("asks the Gate for this exact reply: kind email_reply, the message's subject and its hash", async () => {
     const gmail = fakeGmail(() => created());
     const { ports, verified } = fakePorts({ fetch: gmail.fetch });

@@ -5,6 +5,7 @@ import { gateNow } from "./apply-write.js";
 import type { Db } from "./db.js";
 import { interviewDetection, interviewPrepProposal } from "./interview-schema.js";
 import { northstarCalendar, prepWriteClaim, prepWriteRecord } from "./prep-plan-schema.js";
+import { claimBudget } from "./reply-ledger-write.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
 
 // The Calendar writer's ledger (NS-241 slice 4, ADR-0031 item 5, RES-006): one approval writes its
@@ -59,6 +60,8 @@ export async function claimPrepWrite(
   db: Db,
   candidateId: CandidateId,
   decisionId: string,
+  // Paul's Try again count on this decision's letters: each gives a fresh budget (NS-428).
+  round = 0,
 ): Promise<PrepClaim> {
   if (!Uuid.safeParse(decisionId).success) throw new Error("invalid decision id");
   return inSpan("db.prep_write.claim", {}, (span) =>
@@ -115,7 +118,8 @@ export async function claimPrepWrite(
         )
         .orderBy(desc(prepWriteClaim.attempt))
         .limit(1);
-      if ((latest?.attempt ?? 0) >= MAX_PREP_CLAIMS) throw new PrepClaimsExhausted();
+      if ((latest?.attempt ?? 0) >= claimBudget(MAX_PREP_CLAIMS, round))
+        throw new PrepClaimsExhausted();
       await tx.insert(prepWriteClaim).values({
         candidateId,
         decisionId,
@@ -257,8 +261,8 @@ export async function saveNorthstarCalendar(
 // Binds the ledger to writePrepPlan's ports.
 export function dbCalendarLedger(db: Db) {
   return {
-    claimPrepWrite: (candidateId: CandidateId, decisionId: string) =>
-      claimPrepWrite(db, candidateId, decisionId),
+    claimPrepWrite: (candidateId: CandidateId, decisionId: string, round?: number) =>
+      claimPrepWrite(db, candidateId, decisionId, round),
     recordPrepWrite: (
       candidateId: CandidateId,
       input: { decisionId: string; proposalId: string; blockCount: number },

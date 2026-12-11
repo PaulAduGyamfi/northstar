@@ -1,6 +1,6 @@
 # NS-428: job mail is never dropped as verification, and nudges hold after a rejection
 
-Status: slice 1 merged (#1021); slice 2 built; slice 3 (with migration 0163) to come
+Status: slice 1 merged (#1021); slice 2 with migration 0163 built; "Sort it yourself" remaining
 Requirements: INB-003, INB-004, INB-012, RPL-004, VER-003, VER-006, RES-006, RES-007
 Rules that apply: ADR-0014, ADR-0040, ADR-0043, ADR-0053, `.claude/rules/db.md`, `worker.md`
 
@@ -48,10 +48,12 @@ Slice 2 (items 4 in part, 5 and 7; numbered on from slice 1):
    prep plans, by the write loops' own readers; null when the count fails), and the "Drafts and
    prep time" card says what Paul approved that waits until he allows it.
 
-Slice 3 (migration 0163):
+Slice 2 also (migration 0163):
 - **A fresh budget after Retry.** `runDrafts` and `writePrep` pass each approval's round (its
   letter count), and the ledgers allow `MAX_*_CLAIMS` claims per round; 0163 widens the two
-  `attempt` CHECKs.
+  `attempt` CHECKs (1–10,000; `claimBudget`, at most 99 rounds).
+
+Remaining (later):
 - **Sort it yourself.** Code-bearing job mail the rules can't sort goes to the Inbox as "Sort this email
 yourself", by headers only; Paul's pick is stored as a `user` classification, never anything about
 the code.
@@ -70,7 +72,7 @@ the code.
       is not (`mail-status-write.test.ts`).
 - [x] Neither writer claims while the switch is off, the stored breaker would refuse or reading
       it fails (`mail/gateway.test.ts`, `calendar/gateway.test.ts`).
-- [ ] (Slice 3) A retried approval past its first 100 claims gets a fresh round.
+- [x] A retried approval past its first 100 claims gets a fresh round.
 - [x] A SENT message with the marker counts as the draft; a received one never does
       (`mail/gateway.test.ts`).
 - [x] The write card's answer counts what waits, and the card words it

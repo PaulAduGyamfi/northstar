@@ -1239,7 +1239,10 @@ Exists now:
   different second id, and `dbMailLedger(db)` binds both to the writer's ports. Since NS-423 a run
   writes nothing once `DRAFT_WRITE_BUDGET_MS` (2 minutes) has passed since its claim, answering
   `InProgress` at the lease's end, so a run that stalled past its lease never makes a second draft
-  beside the one a later run made.
+  beside the one a later run made. Since NS-428 (migration 0163) each Try again Paul presses on a
+  decision's letter starts a fresh budget of `MAX_*_CLAIMS` claims (`claimBudget`: the run passes
+  the decision's letter count as `round`, at most 99; the prep ledger the same), so a write that
+  ran out during an outage can go once Google answers.
   Since NS-281 (slice 1) its caller is a command Paul runs, `funnel drafts` (`packages/funnel`,
   `drafts.ts`): it lists the approved replies not yet written (`readApprovedReplies`,
   `packages/db`, `reply-approved-read.ts`: `email_reply` requests with a stored draft whose newest

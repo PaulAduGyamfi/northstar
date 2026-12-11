@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
 import { replyDraftClaim } from "./reply-ledger-schema.js";
 import {
+  claimBudget,
   claimDraft,
   DRAFT_CLAIM_LEASE_MS,
   DraftClaimsExhausted,
@@ -107,6 +108,49 @@ describe("claimDraft", () => {
       DraftClaimsExhausted,
     );
   });
+
+  it("takes a fresh claim past the first budget once Paul pressed Try again", async () => {
+    await db.insert(replyDraftClaim).values({
+      candidateId,
+      decisionId: DECISION,
+      attempt: MAX_DRAFT_CLAIMS,
+      claimedAt: T0,
+    });
+    await clock(DRAFT_CLAIM_LEASE_MS + 1);
+    expect(await claimDraft(db, candidateId, DECISION, 1)).toEqual({ state: "unknown" });
+    const rows = await db
+      .select({ attempt: replyDraftClaim.attempt })
+      .from(replyDraftClaim)
+      .where(eq(replyDraftClaim.decisionId, DECISION));
+    expect(rows.map((r) => r.attempt).sort((a, b) => a - b)).toEqual([
+      MAX_DRAFT_CLAIMS,
+      MAX_DRAFT_CLAIMS + 1,
+    ]);
+  });
+
+  it("refuses again by name once the retried round's budget is spent too", async () => {
+    await db.insert(replyDraftClaim).values({
+      candidateId,
+      decisionId: DECISION,
+      attempt: 2 * MAX_DRAFT_CLAIMS,
+      claimedAt: T0,
+    });
+    await clock(DRAFT_CLAIM_LEASE_MS + 1);
+    await expect(claimDraft(db, candidateId, DECISION, 1)).rejects.toBeInstanceOf(
+      DraftClaimsExhausted,
+    );
+  });
+});
+
+describe("claimBudget", () => {
+  it("gives a fresh budget per Try again, held to the schema's bound", () => {
+    expect([
+      claimBudget(100, 0),
+      claimBudget(100, 2),
+      claimBudget(100, -3),
+      claimBudget(100, 500),
+    ]).toEqual([100, 300, 100, 10000]);
+  });
 });
 
 describe("recordDraft", () => {
@@ -170,6 +214,11 @@ describe("the ledger's tables", () => {
     expect(
       await sqlState(
         db.insert(replyDraftClaim).values({ candidateId, decisionId: DECISION, attempt: 0 }),
+      ),
+    ).toBe(CHECK_VIOLATION);
+    expect(
+      await sqlState(
+        db.insert(replyDraftClaim).values({ candidateId, decisionId: DECISION, attempt: 10001 }),
       ),
     ).toBe(CHECK_VIOLATION);
   });

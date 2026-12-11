@@ -974,12 +974,14 @@ export {
 export * as replyLedgerSchema from "./reply-ledger-schema.js";
 // The Gmail draft writer's ledger (NS-237 slice 6): one approval, one draft.
 export {
+  claimBudget,
   claimDraft,
   DRAFT_CLAIM_LEASE_MS,
   type DraftClaim,
   DraftClaimsExhausted,
   DraftRecordConflict,
   dbMailLedger,
+  MAX_CLAIM_ROUNDS,
   MAX_DRAFT_CLAIMS,
   recordDraft,
 } from "./reply-ledger-write.js";

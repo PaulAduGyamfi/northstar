@@ -77,7 +77,7 @@ export const prepWriteClaim = pgTable(
   },
   (t) => [
     unique("prep_write_claim_one_per_attempt").on(t.candidateId, t.decisionId, t.attempt),
-    check("prep_write_claim_attempt_range", sql`${t.attempt} between 1 and 100`),
+    check("prep_write_claim_attempt_range", sql`${t.attempt} between 1 and 10000`),
   ],
 );
 
