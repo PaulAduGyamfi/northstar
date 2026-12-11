@@ -103,8 +103,10 @@ describe("prepareSettings on a first run (#794)", () => {
     ]).toEqual([true, sha256(key), false, 1]);
   });
 
-  it("says a sign-in key was made", async () => {
-    expect((await firstRun()).result).toEqual({ signinKeyMade: true });
+  it("says a sign-in key and the app's database password were made", async () => {
+    const { result, apps } = await firstRun();
+    const password = /northstar_app:([0-9a-f]+)@/.exec(apps)?.[1] ?? "";
+    expect(result).toEqual({ signinKeyMade: true, appPasswordSha256: sha256(password) });
   });
 
   it("makes a vault key the gateway can read, and names its file", async () => {
@@ -225,6 +227,19 @@ describe("prepareSettings on a later run (#794)", () => {
     expect([s.store[".env.app"], s.asked.length, s.vaultKeys.length, result.signinKeyMade]).toEqual(
       [apps, 0, 0, false],
     );
+  });
+
+  it("says no database password was made when DATABASE_URL already had one (NS-430)", async () => {
+    const apps = "DATABASE_URL=postgres://northstar_app:mine@127.0.0.1:5432/northstar\n";
+    const s = memorySettings({ ".env.example": EXAMPLE, ".env": FILLED_OWNER, ".env.app": apps });
+    expect((await prepareSettings(s.ports)).appPasswordSha256).toBe(null);
+  });
+
+  it("says a database password was made when the apps' file is made again (NS-430)", async () => {
+    const s = memorySettings({ ".env.example": EXAMPLE, ".env": FILLED_OWNER });
+    const result = await prepareSettings(s.ports);
+    const written = /northstar_app:([0-9a-f]+)@/.exec(s.store[".env.app"] ?? "")?.[1] ?? "";
+    expect([written.length, result.appPasswordSha256]).toEqual([48, sha256(written)]);
   });
 
   it("fills only the placeholders left in an existing .env.app", async () => {
@@ -430,6 +445,30 @@ describe("appLoginCommand (#794)", () => {
 
   it("gives the password only while the login can't log in, so one Paul set stays", () => {
     expect(command?.input.includes("AND NOT rolcanlogin")).toBe(true);
+  });
+
+  it("gives a password this start just wrote even to a login that can log in (NS-430)", () => {
+    const reset = appLoginCommand(
+      OWNER,
+      apps(`postgres://northstar_app:${PASSWORD}@127.0.0.1:5432/northstar`),
+      SALT,
+      sha256(PASSWORD),
+    );
+    expect([
+      reset?.input.includes("AND NOT rolcanlogin"),
+      reset?.input.includes(`WHERE rolname = 'northstar_app')`),
+      reset?.input.includes(scramVerifier(PASSWORD, SALT)),
+    ]).toEqual([false, true, true]);
+  });
+
+  it("keeps a login's own password when the file no longer holds the one this start wrote (NS-430)", () => {
+    const edited = appLoginCommand(
+      OWNER,
+      apps(`postgres://northstar_app:${PASSWORD}@127.0.0.1:5432/northstar`),
+      SALT,
+      sha256("the-one-this-start-wrote"),
+    );
+    expect(edited?.input.includes("AND NOT rolcanlogin")).toBe(true);
   });
 
   it("does nothing without both files, for another login, or for the placeholder", () => {

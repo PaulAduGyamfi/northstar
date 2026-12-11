@@ -31,6 +31,8 @@ function fakes(options: {
 }) {
   const settings = memorySettings(options.files ?? {});
   const ran: string[] = [];
+  // Each command's input, in order (the app login's statement, NS-430).
+  const inputs: string[] = [];
   const printed: string[] = [];
   const children: FakeChild[] = [];
   let stop: () => void = () => {};
@@ -44,6 +46,7 @@ function fakes(options: {
     run: async (command) => {
       const key = keyOf(command);
       ran.push(key);
+      inputs.push("input" in command && typeof command.input === "string" ? command.input : "");
       const match = Object.entries(options.results ?? {}).find(([part]) => key.includes(part));
       return match?.[1] ?? { code: 0 };
     },
@@ -81,7 +84,7 @@ function fakes(options: {
     print: (text) => printed.push(text),
     settings: settings.ports,
   };
-  return { ports, ran, printed, children, readySeen, pressCtrlC: () => stop(), settings };
+  return { ports, ran, inputs, printed, children, readySeen, pressCtrlC: () => stop(), settings };
 }
 
 // Lets the launcher reach its next wait.
@@ -351,6 +354,40 @@ describe("pnpm start's first run (#794)", () => {
       f.ran[login - 1]?.includes("db:migrate"),
       f.ran[login + 1]?.includes("check --ready"),
     ]).toEqual([3, true, true]);
+  });
+
+  it("gives a login that can already log in the new password when .env.app was made again (NS-430)", async () => {
+    const example = `${OWNER}${MARKER}${APPS("change-me")}`;
+    const f = fakes({ files: { ".env.example": example, ".env": OWNER } });
+    const done = launch(f.ports);
+    await f.readySeen;
+    f.pressCtrlC();
+    await done;
+    const login = f.ran.findIndex((r) => r.startsWith(LOGIN));
+    expect([login > -1, f.inputs[login]?.includes("AND NOT rolcanlogin")]).toEqual([true, false]);
+  });
+
+  it("gives the login a fresh password when DATABASE_URL's was set back to the placeholder (NS-430)", async () => {
+    const example = `${OWNER}${MARKER}${APPS("change-me")}`;
+    const f = fakes({
+      files: { ".env.example": example, ".env": OWNER, ".env.app": APPS("change-me") },
+    });
+    const done = launch(f.ports);
+    await f.readySeen;
+    f.pressCtrlC();
+    await done;
+    const login = f.ran.findIndex((r) => r.startsWith(LOGIN));
+    expect([login > -1, f.inputs[login]?.includes("AND NOT rolcanlogin")]).toEqual([true, false]);
+  });
+
+  it("keeps the login's own password when .env.app already had one (NS-430)", async () => {
+    const f = fakes({ files: { ".env": OWNER, ".env.app": APPS("abc123") } });
+    const done = launch(f.ports);
+    await f.readySeen;
+    f.pressCtrlC();
+    await done;
+    const login = f.ran.findIndex((r) => r.startsWith(LOGIN));
+    expect(f.inputs[login]?.includes("AND NOT rolcanlogin")).toBe(true);
   });
 
   it("asks nothing of the database while the app's password is still the placeholder", async () => {

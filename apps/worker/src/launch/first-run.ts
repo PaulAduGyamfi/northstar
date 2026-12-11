@@ -72,7 +72,10 @@ export const FIRST_RUN_WORDS = {
     "Northstar couldn't give its own database login a password. Try again with: pnpm start\n  To see the details, run: docker compose -f docker-compose.yml logs postgres",
 };
 
-export type FirstRunResult = { signinKeyMade: boolean };
+// `appPasswordSha256`: the SHA-256 of the password this start wrote into DATABASE_URL (NS-430),
+// else null. The app's login gets that password even when the role can already log in with an
+// older one, but only while the file still holds exactly it (an edit since is Paul's own).
+export type FirstRunResult = { signinKeyMade: boolean; appPasswordSha256: string | null };
 
 export async function prepareSettings(ports: FirstRunPorts): Promise<FirstRunResult> {
   const [example, owner, apps] = await Promise.all([
@@ -84,14 +87,16 @@ export async function prepareSettings(ports: FirstRunPorts): Promise<FirstRunRes
   if (parts === null) {
     // Nothing to make the files from; the settings check then says what is missing.
     if (owner === null || apps === null) ports.print(FIRST_RUN_WORDS.noExample);
-    return { signinKeyMade: false };
+    return { signinKeyMade: false, appPasswordSha256: null };
   }
   let made = false;
   if (owner === null) made = (await ports.create(".env", fillOwner(parts.owner, ports))) || made;
   const created = apps === null;
   const filled = await fillApps(created ? parts.apps : apps, ports);
   if (created) {
-    if (!(await ports.create(".env.app", filled.text))) return { signinKeyMade: false };
+    if (!(await ports.create(".env.app", filled.text))) {
+      return { signinKeyMade: false, appPasswordSha256: null };
+    }
     made = true;
   } else if (filled.text !== apps) {
     await ports.replace(".env.app", filled.text);
@@ -99,7 +104,10 @@ export async function prepareSettings(ports: FirstRunPorts): Promise<FirstRunRes
   if (made) ports.print(FIRST_RUN_WORDS.made);
   // Printed only once the file holding its fingerprint is written.
   if (filled.signinKey !== null) ports.print(FIRST_RUN_WORDS.signinKey(filled.signinKey));
-  return { signinKeyMade: filled.signinKey !== null };
+  return {
+    signinKeyMade: filled.signinKey !== null,
+    appPasswordSha256: filled.appPasswordSha256,
+  };
 }
 
 // `.env.example`'s two parts: down to the "Apps" line (`.env`), and below it (`.env.app`).
@@ -121,8 +129,11 @@ function fillOwner(text: string, ports: FirstRunPorts): string {
 async function fillApps(
   text: string,
   ports: FirstRunPorts,
-): Promise<{ text: string; signinKey: string | null }> {
-  let out = fillUrlPassword(text, "DATABASE_URL", ports.random(24).toString("hex"));
+): Promise<{ text: string; signinKey: string | null; appPasswordSha256: string | null }> {
+  const appPassword = ports.random(24).toString("hex");
+  let out = fillUrlPassword(text, "DATABASE_URL", appPassword);
+  // Only its hash leaves: the launcher compares it with the file when the login is given.
+  const appPasswordSha256 = out !== text ? sha256Hex(appPassword) : null;
   let signinKey: string | null = null;
   if (activeValue(out, "NORTHSTAR_SIGNIN_KEY_SHA256") === PLACEHOLDER) {
     const key = ports.random(32).toString("base64url");
@@ -143,7 +154,7 @@ async function fillApps(
   if (activeValue(out, "ANTHROPIC_API_KEY") === PLACEHOLDER) {
     out = await askClaudeKey(out, ports);
   }
-  return { text: out, signinKey };
+  return { text: out, signinKey, appPasswordSha256 };
 }
 
 async function askClaudeKey(text: string, ports: FirstRunPorts): Promise<string> {
@@ -253,6 +264,11 @@ export function appLoginCommand(
   owner: string | null,
   apps: string | null,
   salt: Buffer,
+  // The SHA-256 of the password this start wrote into DATABASE_URL (NS-430): the apps' file was
+  // made again while the role kept an older one, so it gets this one even though it can log in.
+  // Only when the file's password still is exactly that one: a password Paul set, or changed
+  // since, is never replaced.
+  writtenSha256: string | null = null,
 ): LoginCommand | null {
   if (owner === null || apps === null) return null;
   const url = activeValue(apps, "DATABASE_URL");
@@ -270,10 +286,11 @@ export function appLoginCommand(
   const db = activeValue(owner, "POSTGRES_DB") ?? "northstar";
   const plain = /^[a-z_][a-z0-9_]{0,62}$/;
   if (!plain.test(user) || !plain.test(db)) return null;
+  const reset = writtenSha256 !== null && sha256Hex(password) === writtenSha256;
   const verifier = scramVerifier(password, salt);
   const sql = [
     "DO $northstar$ BEGIN",
-    `  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${APP_ROLE}' AND NOT rolcanlogin) THEN`,
+    `  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${APP_ROLE}'${reset ? "" : " AND NOT rolcanlogin"}) THEN`,
     `    ALTER ROLE ${APP_ROLE} LOGIN PASSWORD '${verifier}';`,
     "  END IF;",
     "END $northstar$;",

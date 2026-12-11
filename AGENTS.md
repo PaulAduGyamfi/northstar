@@ -4359,7 +4359,11 @@ Exists now:
   - After `db:migrate`, `appLoginCommand` runs `docker compose -f docker-compose.yml exec -T
     postgres psql` as the owner. It gives `northstar_app` LOGIN and a SCRAM verifier of
     `DATABASE_URL`'s password, sent on stdin (never the password or an argument), only while the
-    role can't log in, so a password Paul set stays.
+    role can't log in, so a password Paul set stays. Since NS-430 it also does so when this start
+    wrote that password anew (`.env.app` made again), so a role left with the old one recovers.
+  - Since NS-430 `pnpm beta:check` counts finding companies by itself (`discoverySeedOn`, the
+    `source:discovery` switch not paused) as somewhere to find jobs, as the web's `companySource`
+    does, and a refused database login points to `pnpm start`.
   No secret is printed but the sign-in key, and none is logged.
 - `data/`, `private/`: **gitignored.** Paul's real resume, stories, writing samples, inbox exports
   and real-mail eval labels live here and never get committed.
