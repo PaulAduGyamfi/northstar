@@ -367,6 +367,19 @@ describe("pnpm start's first run (#794)", () => {
     expect([login > -1, f.inputs[login]?.includes("AND NOT rolcanlogin")]).toEqual([true, false]);
   });
 
+  it("gives the login a fresh password when DATABASE_URL's was set back to the placeholder (NS-430)", async () => {
+    const example = `${OWNER}${MARKER}${APPS("change-me")}`;
+    const f = fakes({
+      files: { ".env.example": example, ".env": OWNER, ".env.app": APPS("change-me") },
+    });
+    const done = launch(f.ports);
+    await f.readySeen;
+    f.pressCtrlC();
+    await done;
+    const login = f.ran.findIndex((r) => r.startsWith(LOGIN));
+    expect([login > -1, f.inputs[login]?.includes("AND NOT rolcanlogin")]).toEqual([true, false]);
+  });
+
   it("keeps the login's own password when .env.app already had one (NS-430)", async () => {
     const f = fakes({ files: { ".env": OWNER, ".env.app": APPS("abc123") } });
     const done = launch(f.ports);

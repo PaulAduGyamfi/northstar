@@ -284,8 +284,10 @@ function databaseItems(f: CheckFacts): CheckItem[] {
           kind: "needed",
           text: "The database didn't accept Northstar's password.",
           // No README step names this (NS-430): pnpm start gives the login its password the
-          // first time, and again whenever it makes .env.app's password anew.
-          fix: "Run: pnpm start. It gives Northstar's database login the password in .env.app the first time, and again after .env.app is made anew. If you changed DATABASE_URL by hand, put back the password it had.",
+          // first time, and again whenever it makes .env.app's password anew. A start that stopped
+          // before the login step leaves the new password unused, so a later start skips it: putting
+          // change-me back makes that start write a fresh one and give it to the login.
+          fix: "Run: pnpm start. It gives Northstar's database login the password in .env.app the first time, and again after .env.app is made anew. If it still isn't accepted, set the password in DATABASE_URL back to change-me, then run: pnpm start",
         },
       ];
     case "ok": {
