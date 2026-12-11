@@ -351,6 +351,22 @@ describe("submitApplication with a general filler package", () => {
       return { world, result, p };
     };
 
+    it("records an application the built-in 'Your profile only' rule approved as sent by a rule (NS-423)", async () => {
+      const world = fakeWorld({
+        genericOpen: ashbyForm,
+        genericSubmit: shownAfter(),
+        decidedBy: "policy",
+        ruleName: "Your profile only",
+      });
+      const p = ashbyPkg();
+      await submitApplication(world.ports, {
+        candidateId,
+        decisionId: world.approveGeneric(p),
+        package: p,
+      });
+      expect([world.status(), world.submittedVia]).toEqual(["submitted", ["auto"]]);
+    });
+
     it("records the submission with its proof once Ashby's page confirms it", async () => {
       const { world, result, p } = await run(shownAfter());
       expect(result.ok && result.value.outcome).toBe("submitted");
