@@ -29,7 +29,7 @@ import { apiFetch } from "../../src/client-fetch";
 import { jobPage } from "../../src/jobs";
 import { opensPeek } from "../../src/peek";
 import type { ApplicationView } from "../../src/pipeline";
-import { mayStar } from "../../src/queue-actions";
+import { inQueue, mayStar } from "../../src/queue-actions";
 import { ListRow, Monogram, StatusPill } from "../../src/ui";
 import { applicationsPoller } from "../../src/working-now-poll";
 import { PeekDrawer } from "../peek-drawer";
@@ -334,6 +334,7 @@ function QueueView({ apps, filtered }: { apps: ApplicationView[]; filtered: bool
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
   const [stars, setStars] = useState<Readonly<Record<string, boolean>>>({});
   useEffect(() => {
+    // Reset whenever a new list arrives from the server: it already holds what the actions did.
     void apps;
     setGone(new Set());
     setStars({});
@@ -402,20 +403,24 @@ function QueueView({ apps, filtered }: { apps: ApplicationView[]; filtered: bool
                           }
                         />
                       </Link>
-                      <QueueActions
-                        applicationId={app.applicationId}
-                        kept={app.kept === true}
-                        canStar={mayStar(app.status)}
-                        // The row's pill already says it is starred.
-                        showKept={false}
-                        onKept={(kept, applicationId) =>
-                          setStars((was) => ({ ...was, [applicationId]: kept }))
-                        }
-                        onRemoved={(words, applicationId) => {
-                          setGone((was) => new Set([...was, applicationId]));
-                          setNotice({ kind: "removed", words, applicationId });
-                        }}
-                      />
+                      {/* A stop on the job site isn't in the queue: its card is under
+                          Finish it yourself, so it gets no Star or Remove here. */}
+                      {inQueue(app.status) ? (
+                        <QueueActions
+                          applicationId={app.applicationId}
+                          kept={app.kept === true}
+                          canStar={mayStar(app.status)}
+                          // The row's pill already says it is starred.
+                          showKept={false}
+                          onKept={(kept, applicationId) =>
+                            setStars((was) => ({ ...was, [applicationId]: kept }))
+                          }
+                          onRemoved={(words, applicationId) => {
+                            setGone((was) => new Set([...was, applicationId]));
+                            setNotice({ kind: "removed", words, applicationId });
+                          }}
+                        />
+                      ) : null}
                     </li>
                   );
                 })}

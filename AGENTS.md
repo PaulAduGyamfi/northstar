@@ -1384,7 +1384,10 @@ Exists now:
   Since slice 3 Applications also has a Queue view (`?view=queue`, `queueRows`,
   `apps/web/src/applications.ts`): every application not yet sent, in the order Northstar works on them (being
   prepared, starred then freshest, then waiting for his OK, oldest first). Each row opens its job's
-  page and has the same two buttons.
+  page and has the same two buttons. Since NS-431 it shows "In queue" and "Needs you" apart, each
+  exactly its chip's bucket, and its actions show at once; "Finish it yourself"'s intro is worded
+  by the cards' kinds (`handsIntro`: a person-check only for one, "may have gone out" whenever a
+  card may have), and Applications' title row wraps on a phone.
   Since NS-417 (#992, Paul's choice on #993) Remove has an undo, "Put it back": `putBackInQueue`
   (`queue-actions-write.ts`) moves the application `withdrawn` → `queued` by `user` (reason code
   `put_back`), only while its newest status move is Paul's own `removed_by_you` removal
@@ -2495,7 +2498,9 @@ Exists now:
   Since slice 2b-1 each application also has a step: `readApplicationProgress` (`packages/db`,
   `progress-read.ts`, read-only: a tailored resume stored for its job since the application began, and the package step's
   newest stop with no status move since) and `progressOf` (`apps/api/src/progress.ts`: found,
-  matched, not started while the job pipeline is off, tailoring, filling, needs you with the
+  matched, not started while the job pipeline is off, not running (since NS-431: the pipeline is
+  on but its pool's heartbeat is stale, by `readSetupFacts`' rule, so never a fake "tailoring";
+  an unreadable heartbeat gives no step), tailoring, filling, needs you with the
   stop's known reason codes, your hands for a job-site check, waiting, sending, sent, interviewing, offer, closed), sent as
   `progress` on `GET /applications` and the timeline's application (null when a read failed).
   Since NS-327 (slice 1) also what was actually sent: `readSentApplication` (`packages/db`,

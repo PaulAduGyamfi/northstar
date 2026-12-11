@@ -162,15 +162,25 @@ export function queueRows(apps: readonly ApplicationView[]): ApplicationView[] {
   return [...preparing, ...waiting];
 }
 
-// The Queue view's two parts (NS-431): In queue, in the order Northstar works on them, then the
-// ones not yet sent that need Paul (an answer, a stop, his OK). Each part is exactly its chip's
-// bucket (`segmentOf`), so a heading's count is the chip's count for applications not yet sent.
+// The Queue view's two parts (NS-431): In queue, in the order Northstar works on them, then every
+// application that needs Paul (an answer, his OK, a stop on the job site, the newest change
+// first after those still in line). Each part is exactly its chip's bucket (`segmentOf`), so the
+// Needs you heading's count is the chip's, and In queue's is too while nothing is being sent.
 export type QueueSection = { key: "queue" | "needs"; label: string; rows: ApplicationView[] };
 export function queueSections(apps: readonly ApplicationView[]): QueueSection[] {
   const rows = queueRows(apps);
+  const listed = new Set(rows.map((a) => a.applicationId));
+  // Stopped on the job site (needs_human): not in the starter's line, so after it, newest first.
+  const stopped = apps
+    .filter((a) => !listed.has(a.applicationId) && segmentOf(a) === "needs")
+    .sort((x, y) => y.updatedAt.localeCompare(x.updatedAt));
   return [
     { key: "queue", label: "In queue", rows: rows.filter((a) => segmentOf(a) === "queue") },
-    { key: "needs", label: "Needs you", rows: rows.filter((a) => segmentOf(a) === "needs") },
+    {
+      key: "needs",
+      label: "Needs you",
+      rows: [...rows.filter((a) => segmentOf(a) === "needs"), ...stopped],
+    },
   ];
 }
 

@@ -218,13 +218,17 @@ describe("one bucket on every view (NS-431)", () => {
     expect(waitingLine(apps)).toBe(`and ${chipCounts(apps).needs} need you`);
   });
 
-  it("splits the Queue view into the In queue bucket and the not-yet-sent Needs you bucket", () => {
+  it("splits the Queue view into the In queue bucket and the whole Needs you bucket", () => {
     expect(
       queueSections(apps).map((part) => [part.key, part.rows.map((a) => a.applicationId)]),
     ).toEqual([
       ["queue", ["tailor"]],
-      ["needs", ["question", "ok"]],
+      ["needs", ["question", "ok", "hands"]],
     ]);
+  });
+
+  it("gives the Queue view's Needs you heading the Needs you chip's count", () => {
+    expect(queueSections(apps)[1]?.rows.length).toBe(chipCounts(apps).needs);
   });
 
   it("gives the Queue view's In queue heading the In queue chip's count when nothing is sending", () => {

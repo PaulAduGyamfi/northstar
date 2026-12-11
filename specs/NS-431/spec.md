@@ -1,6 +1,6 @@
 # NS-431: the first hour never shows a fake step, and every page counts the same
 
-Status: draft
+Status: in review
 Requirements: UX-013, UX-020, UX-043 (12-ui-ux), APPLY-006 (03-auto-apply), OBS-002
 Rules that apply: ADR-0016 (autonomous lane), ADR-0045, `.claude/rules/web.md`, `.claude/rules/tests.md`
 Issue: #1023 (Parent: #794), from the first-hour audit of 2026-12-10.
@@ -25,8 +25,8 @@ Applications scrolled sideways on a phone.
 3. **One count.** `segmentOf` (Activity) is the one bucket function. The chips already use it; the
    Live view's "needs" tone, its line under the count, the Queue view and Status's line now do
    too. `awaiting_approval` is in Needs you everywhere. The Queue view lists In queue first, then
-   the not-yet-sent applications under Needs you, each under a heading with its count, so each
-   heading matches its chip.
+   every Needs you application (a job-site stop last, with no Star or Remove), each under a
+   heading with its count, so each heading matches its chip (In queue while nothing is sending).
 4. **Queue actions keep their state.** After a good reply Star shows as starred at once (button
    and pill), a removed row leaves the Queue view at once with one removal line and "Put it
    back", and Put it back replaces the removal line and brings the row back. On a single page the
@@ -41,7 +41,9 @@ Applications scrolled sideways on a phone.
       whenever a card may have; tested per stop reason in `handoff-recovery.test.ts`.
 - [ ] Live's needs count, the Queue view's headings and Status's line agree with the chips on one
       list (`applications.test.ts`, `status-elsewhere.test.ts`).
-- [ ] Queue actions: state after Star, Remove and Put it back (component tests).
+- [ ] Queue actions: state after Star, Remove and Put it back (the state rules as plain-function
+      tests, `withLocalChanges` and `afterPutBack`; the app has no DOM test library, so the
+      clicks are checked in a real Chromium by hand, output in the PR).
 - [ ] The header row wraps (`phone.test.tsx`), and a real Chromium shows `scrollWidth` equal to the
       viewport at 390 and 320 (manual, output in the PR; see Open questions).
 - [ ] `/verify` green in `apps/api` and `apps/web`.
