@@ -19,6 +19,8 @@ const STEP_WORDS: Record<string, string> = {
   found: "Found",
   matched: "A strong match",
   not_started: "Waiting to be prepared",
+  // NS-431: preparing is on, but Northstar isn't running.
+  not_running: "Waits until Northstar is running",
   tailoring: "Tailoring your resume",
   filling: "Filling in the form",
   needs_you: "Needs you",
@@ -34,7 +36,7 @@ const STEP_WORDS: Record<string, string> = {
 // Steps that say more than an application's status word (review, NS-318 slice 2b-2): only these
 // show beside it on a card or row. The others ("Waiting for your OK" under the same status, "Sent"
 // under Submitted) would say the same state twice in other words (UX-020).
-const ADDS_TO_STATUS = new Set(["not_started", "tailoring", "filling", "needs_you"]);
+const ADDS_TO_STATUS = new Set(["not_started", "not_running", "tailoring", "filling", "needs_you"]);
 
 export function cardStep(progress: ProgressView | null | undefined): string | null {
   if (progress?.step === "needs_you" && needsWords(progress.needs).length > 0) {
@@ -210,6 +212,8 @@ export function progressLine(progress: ProgressView | null | undefined): string 
   switch (progress.step) {
     case "not_started":
       return "Preparing applications is turned off, so nothing is working on this one yet.";
+    case "not_running":
+      return "Northstar isn't running, so nothing is working on this one yet. It starts once Northstar runs.";
     case "tailoring":
       return "Northstar is tailoring your resume for this job.";
     case "filling":
@@ -228,7 +232,8 @@ export function progressLine(progress: ProgressView | null | undefined): string 
         : `Northstar needs you to ${joined(phrases)}.`;
     }
     case "your_hands":
-      return "A check only you can pass stopped it. Finish it on the job site.";
+      // Not always a person-check (NS-431): the card under "Finish it yourself" says which stop.
+      return "Northstar stopped and needs you to finish it. Its card under Finish it yourself says why.";
     default:
       // Sending and the rest: the status sentence above already says it.
       return null;
@@ -243,6 +248,7 @@ export type JourneyStep = { label: string; state: "done" | "now" | "next" };
 // Where a step that isn't on the journey sits on it, and what it reads there.
 const OFF_JOURNEY: Record<string, { at: (typeof JOURNEY)[number]; label: string }> = {
   not_started: { at: "tailoring", label: "Waiting to be prepared" },
+  not_running: { at: "tailoring", label: "Waits until Northstar is running" },
   needs_you: { at: "filling", label: "Needs you" },
   your_hands: { at: "sending", label: "Finish it yourself" },
 };

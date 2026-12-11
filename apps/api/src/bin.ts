@@ -125,6 +125,7 @@ import {
   readWaitingToSend,
   readWeekPlan,
   readWeekReview,
+  readWorkerHeartbeats,
   recordAnswer,
   recordByHandPrefill,
   recordCallOutcome,
@@ -191,6 +192,7 @@ import {
   results,
   resumeFileName,
   usualStepMinutes,
+  WORKER_STALE_SECONDS,
 } from "@northstar/domain";
 import {
   finishGoogleConnect,
@@ -865,6 +867,12 @@ try {
         (await readFeatureSettings(db, await candidateId())).job_pipeline,
         featureEnvText(process.env).job_pipeline,
       ).value === true,
+    // Whether the pipeline pool beats now (NS-431): readSetupFacts' running rule, so a queued
+    // application never reads "Tailoring your resume" while nothing runs.
+    running: async () =>
+      (await readWorkerHeartbeats(db, await candidateId())).some(
+        (w) => w.queue === "pipeline" && w.enabled && w.secondsSinceSeen <= WORKER_STALE_SECONDS,
+      ),
   });
   // The unified job inbox (NS-165), and Paul's link or dismiss on a queued thread (NS-262).
   const inbox = inboxEndpoints({

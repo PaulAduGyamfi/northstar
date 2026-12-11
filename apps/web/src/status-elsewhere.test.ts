@@ -50,7 +50,7 @@ describe("Status's pointers to other pages", () => {
     expect(elsewhereLines([app("a", "needs_human")], 3)).toEqual([
       {
         key: "applications",
-        line: "One application is waiting for you.",
+        line: "One application stopped and needs you to finish it.",
         href: "/pipeline",
         text: "See your applications",
       },

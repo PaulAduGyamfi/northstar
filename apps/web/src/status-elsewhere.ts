@@ -1,4 +1,4 @@
-import { applicationLane } from "./activity";
+import { segmentOf } from "./activity-feed";
 import type { ApplicationView } from "./pipeline";
 
 // Things that need Paul but live on other pages (#794): an application stopped for him, and an
@@ -9,12 +9,12 @@ import type { ApplicationView } from "./pipeline";
 
 export type ElsewhereLine = { key: string; line: string; href: string; text: string };
 
-// Applications stopped for Paul: Activity's "Needs you" lane, less the ones waiting for his OK in
-// To approve, which has its own count and push.
+// Applications stopped for Paul: Activity's "Needs you" bucket (`segmentOf`, the one every page
+// counts by, NS-431), less the ones waiting for his OK in To approve, which has its own count and
+// push. The line says "stopped" so it never reads as the whole Needs you count.
 export function stoppedForYou(apps: readonly ApplicationView[]): number {
-  return apps.filter(
-    (app) => applicationLane(app) === "attention" && app.status !== "awaiting_approval",
-  ).length;
+  return apps.filter((app) => segmentOf(app) === "needs" && app.status !== "awaiting_approval")
+    .length;
 }
 
 export function elsewhereLines(
@@ -28,8 +28,8 @@ export function elsewhereLines(
       key: "applications",
       line:
         stopped === 1
-          ? "One application is waiting for you."
-          : `${stopped} applications are waiting for you.`,
+          ? "One application stopped and needs you to finish it."
+          : `${stopped} applications stopped and need you to finish them.`,
       href: "/pipeline",
       text: "See your applications",
     });

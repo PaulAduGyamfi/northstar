@@ -11,6 +11,9 @@ export const PROGRESS_STEPS = [
   "matched",
   // Queued while the job pipeline is off: nothing is preparing it (NS-319's setting).
   "not_started",
+  // Queued with the job pipeline on, but Northstar isn't running: nothing is preparing it yet
+  // (NS-431: never "tailoring" without a fresh pipeline heartbeat).
+  "not_running",
   "tailoring",
   "filling",
   "needs_you",
@@ -98,10 +101,13 @@ function knownNeeds(needs: Record<string, number> | null): StepView["needs"] {
 
 // An application's step. `preparing` is whether the job pipeline is on (null when it couldn't be
 // read); a queued application's step needs it, so with null it has no step rather than a wrong one.
+// `running` is whether the pipeline pool beats now (NS-431): on but not running is `not_running`.
 export function progressOf(
   status: ApplicationStatus,
   facts: ApplicationProgressFacts | undefined,
   preparing: boolean | null,
+  // Whether the pipeline pool beats now (NS-431). Null when the beat couldn't be read.
+  running: boolean | null = true,
 ): StepView | null {
   // One case per status and no default, so a new status needs a step here.
   switch (status) {
@@ -116,6 +122,9 @@ export function progressOf(
       if (facts.needs !== null) return { step: "needs_you", needs: knownNeeds(facts.needs) };
       if (preparing === null) return null;
       if (!preparing) return { step: "not_started", needs: null };
+      // On, but nothing runs it: never a working step Northstar isn't taking (NS-431).
+      if (running === null) return null;
+      if (!running) return { step: "not_running", needs: null };
       // package_ready is past the form: the package is being filed with the Queue.
       if (status === "package_ready" || facts.tailored) return { step: "filling", needs: null };
       return { step: "tailoring", needs: null };

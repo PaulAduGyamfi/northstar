@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { rowPill } from "../../src/activity-feed";
 import {
+  afterPutBack,
   CHIPS,
   type ChipKey,
   chipCounts,
@@ -15,9 +16,11 @@ import {
   QUEUE_EMPTY,
   QUEUE_FILTERED,
   QUEUE_INTRO,
-  queueRows,
+  type QueueNotice,
+  queueSections,
   STARRED_WORD,
   waitingLine,
+  withLocalChanges,
   workingCount,
   workingWords,
 } from "../../src/applications";
@@ -26,7 +29,7 @@ import { apiFetch } from "../../src/client-fetch";
 import { jobPage } from "../../src/jobs";
 import { opensPeek } from "../../src/peek";
 import type { ApplicationView } from "../../src/pipeline";
-import { mayStar } from "../../src/queue-actions";
+import { inQueue, mayStar } from "../../src/queue-actions";
 import { ListRow, Monogram, StatusPill } from "../../src/ui";
 import { applicationsPoller } from "../../src/working-now-poll";
 import { PeekDrawer } from "../peek-drawer";
@@ -90,9 +93,10 @@ export function ApplicationsView({
 
   return (
     <>
-      <div className="mb-5 flex items-center justify-between gap-3">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <h1 className="m-0">Applications</h1>
-        <fieldset className="segmented m-0 flex min-w-0 shrink-0 gap-1 rounded-full border border-hairline bg-track p-1">
+        {/* The title row wraps, so the view switch never runs past a phone's edge (NS-431). */}
+        <fieldset className="segmented m-0 flex min-w-0 max-w-full gap-1 rounded-full border border-hairline bg-track p-1">
           <legend className="visually-hidden">Show</legend>
           {(["live", "queue", "list"] as const).map((key) => (
             <button
@@ -322,64 +326,108 @@ function agoWords(at: string, now: number): string {
 // it"): each application not yet sent, in the order it will go, linked to its job's own page, with
 // "Star it" and "Remove from queue" under it.
 function QueueView({ apps, filtered }: { apps: ApplicationView[]; filtered: boolean }) {
-  const rows = queueRows(apps);
-  // A removal's words and application, kept here: the removed row leaves the list on the next
-  // poll, so its "Put it back" (NS-417) shows with the words.
-  const [removed, setRemoved] = useState<{ words: string; applicationId: string } | null>(null);
+  // What the last action said (NS-431): a removal's words with its "Put it back", or Put it back's
+  // own answer in their place, so the two never stand together.
+  const [notice, setNotice] = useState<QueueNotice>(null);
+  // Rows removed here leave the list at once, and stars show at once, without waiting for the next
+  // read (NS-431, `withLocalChanges`). A new read from the server takes over.
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const [stars, setStars] = useState<Readonly<Record<string, boolean>>>({});
+  useEffect(() => {
+    // Reset whenever a new list arrives from the server: it already holds what the actions did.
+    void apps;
+    setGone(new Set());
+    setStars({});
+  }, [apps]);
+  const shown = withLocalChanges(apps, gone, stars);
+  const sections = queueSections(shown);
+  const empty = sections.every((part) => part.rows.length === 0);
   return (
     <section className="flex flex-col gap-4" aria-label="Your queue">
       <p className="muted m-0">{filtered ? QUEUE_FILTERED : QUEUE_INTRO}</p>
-      {removed === null ? null : (
-        <div key={removed.applicationId}>
+      {notice === null ? null : notice.kind === "back" ? (
+        <p role="status" className="muted m-0">
+          {notice.words}
+        </p>
+      ) : (
+        <div key={notice.applicationId}>
           <p role="status" className="muted m-0">
-            {removed.words}
+            {notice.words}
           </p>
-          <PutBack applicationId={removed.applicationId} />
+          <PutBack
+            applicationId={notice.applicationId}
+            onDone={(words) => {
+              // From the latest state, so a read that landed meanwhile isn't undone (review).
+              setGone((was) => afterPutBack(was, notice, words).gone);
+              setNotice(afterPutBack(new Set(), notice, words).notice);
+            }}
+          />
         </div>
       )}
-      {rows.length === 0 ? (
+      {empty ? (
         <p className="muted m-0">{QUEUE_EMPTY}</p>
       ) : (
-        <ol className="row-list m-0 list-none p-0">
-          {rows.map((app, i) => {
-            const pill = rowPill(app);
-            return (
-              <li key={app.applicationId} className="queue-row">
-                <Link
-                  href={
-                    app.jobId === undefined
-                      ? `/pipeline/${encodeURIComponent(app.applicationId)}`
-                      : jobPage(app.jobId)
-                  }
-                  className="row-link block text-ink no-underline hover:bg-hover"
-                >
-                  <ListRow
-                    lead={<Monogram name={app.company ?? app.jobTitle ?? ""} />}
-                    // A filtered list's places aren't the real line, so they aren't shown.
-                    title={`${filtered ? "" : `${i + 1}. `}${app.company ?? "Unknown company"}`}
-                    subtitle={app.jobTitle ?? "Untitled job"}
-                    trailing={
-                      <>
-                        {app.kept === true && mayStar(app.status) ? (
-                          <StatusPill tone="queue">{STARRED_WORD}</StatusPill>
-                        ) : null}
-                        <StatusPill tone={pill.tone}>{pill.words}</StatusPill>
-                      </>
-                    }
-                  />
-                </Link>
-                <QueueActions
-                  applicationId={app.applicationId}
-                  kept={app.kept === true}
-                  canStar={mayStar(app.status)}
-                  // The row's pill already says it is starred.
-                  showKept={false}
-                  onRemoved={(words, applicationId) => setRemoved({ words, applicationId })}
-                />
-              </li>
-            );
-          })}
-        </ol>
+        sections.map((part) =>
+          part.rows.length === 0 ? null : (
+            <section key={part.key} aria-labelledby={`queue-${part.key}`}>
+              {/* Each heading's count is its chip's bucket (NS-431). */}
+              <h2 id={`queue-${part.key}`} className="mb-2 text-sub font-semibold text-muted">
+                {part.label} ({part.rows.length})
+              </h2>
+              <ol className="row-list m-0 list-none p-0">
+                {part.rows.map((app, i) => {
+                  const pill = rowPill(app);
+                  return (
+                    <li key={app.applicationId} className="queue-row">
+                      <Link
+                        href={
+                          app.jobId === undefined
+                            ? `/pipeline/${encodeURIComponent(app.applicationId)}`
+                            : jobPage(app.jobId)
+                        }
+                        className="row-link block text-ink no-underline hover:bg-hover"
+                      >
+                        <ListRow
+                          lead={<Monogram name={app.company ?? app.jobTitle ?? ""} />}
+                          // Only In queue is a line Northstar works down, and a filtered list's
+                          // places aren't the real line, so neither shows a place then.
+                          title={`${filtered || part.key !== "queue" ? "" : `${i + 1}. `}${app.company ?? "Unknown company"}`}
+                          subtitle={app.jobTitle ?? "Untitled job"}
+                          trailing={
+                            <>
+                              {app.kept === true && mayStar(app.status) ? (
+                                <StatusPill tone="queue">{STARRED_WORD}</StatusPill>
+                              ) : null}
+                              <StatusPill tone={pill.tone}>{pill.words}</StatusPill>
+                            </>
+                          }
+                        />
+                      </Link>
+                      {/* A stop on the job site isn't in the queue: its card is under
+                          Finish it yourself, so it gets no Star or Remove here. */}
+                      {inQueue(app.status) ? (
+                        <QueueActions
+                          applicationId={app.applicationId}
+                          kept={app.kept === true}
+                          canStar={mayStar(app.status)}
+                          // The row's pill already says it is starred.
+                          showKept={false}
+                          onKept={(kept, applicationId) =>
+                            setStars((was) => ({ ...was, [applicationId]: kept }))
+                          }
+                          onRemoved={(words, applicationId) => {
+                            setGone((was) => new Set([...was, applicationId]));
+                            setNotice({ kind: "removed", words, applicationId });
+                          }}
+                        />
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          ),
+        )
       )}
     </section>
   );

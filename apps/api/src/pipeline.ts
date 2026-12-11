@@ -43,6 +43,9 @@ export type PipelinePorts = {
   // pipeline is on. Absent or failing: every item's progress is null and the page reads as before.
   progress?: (applicationIds: string[]) => Promise<Map<string, ApplicationProgressFacts>>;
   preparing?: () => Promise<boolean>;
+  // Whether the pipeline pool's heartbeat is fresh (NS-431, readSetupFacts' running rule).
+  // Absent: read as running, as before. Failing: no step for an application being prepared.
+  running?: () => Promise<boolean>;
   // The time-left estimate (NS-337 slice 2): when each application's current step began, and how
   // long each stretch usually takes. Absent or failing: no estimate, everything else as before.
   stepStarts?: (applicationIds: string[]) => Promise<Map<string, Date>>;
@@ -181,15 +184,16 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
   // timeline still answer.
   const progressFor = async (rows: ApplicationRow[]) => {
     const ids = rows.map((r) => r.applicationId);
-    const [facts, preparing, starts, usual] = await Promise.all([
+    const [facts, preparing, running, starts, usual] = await Promise.all([
       (ports.progress?.(ids) ?? Promise.resolve(null)).catch(() => null),
       (ports.preparing?.() ?? Promise.resolve(null)).catch(() => null),
+      (ports.running?.() ?? Promise.resolve(true)).catch(() => null),
       (ports.stepStarts?.(ids) ?? Promise.resolve(null)).catch(() => null),
       (ports.usualMinutes?.() ?? Promise.resolve(null)).catch(() => null),
     ]);
     return (r: ApplicationRow): ProgressView | null => {
       if (facts === null) return null;
-      const view = progressOf(r.status, facts.get(r.applicationId), preparing);
+      const view = progressOf(r.status, facts.get(r.applicationId), preparing, running);
       if (view === null) return null;
       const estimate = estimateOf(view, r.status, starts?.get(r.applicationId), usual);
       return estimate === undefined ? view : { ...view, estimate };
