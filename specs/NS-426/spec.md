@@ -44,6 +44,17 @@ is announced as fresh, and that the list of boards Northstar found itself only g
 - [ ] `@northstar/db` and `@northstar/sources` lint, typecheck and test pass, and the worker's
       board-poll tests too.
 
+## Acceptance criteria (slice 3)
+- [ ] `listBoardRead` says a read is complete only when no posting was dropped and no cap, page
+      limit or failed later page cut it short; a feed is never complete.
+- [ ] `postingPrefix` gives each board's own posting links, and null for a feed.
+- [ ] `recordBoardListing` closes a job only on two complete reads that leave it out at least
+      `LISTING_CLOSED_GAP_MS` (6 hours) apart, writes `open` for a job seen again after one miss,
+      reopens a closed job the board lists again, and leaves alone a job with any source outside
+      the prefix, a draft and another board's job; it reads only the board's own jobs' checks.
+- [ ] `pollDue` hands only a complete read's links and ids to it, after the board's saves, never
+      after a lost lease, and a failure there never fails the board.
+
 ## Failure modes
 A content duplicate of a job first seen over 90 days ago is saved as a new job (its ATS id and
 link still match). That is the intended trade: an old, likely filled posting is not worth reading
@@ -54,8 +65,16 @@ board tries the read again. A job saved by another process during a pass (a capt
 isn't in the pass's copy: its link and ATS id are still caught when the save re-checks
 `job_source` in its transaction, and only a content merge with it is missed.
 
+Slice 3: a board that lists only part of its postings while answering 200 could close jobs it
+left out. The gap (two misses at least six hours apart) and the `open` answer on any sighting keep a
+single bad listing from closing anything; a job closed wrongly reopens on the next listing that shows
+it, but an application it withdrew stays withdrawn, as with the API check. HN closes last month's
+comments once a new thread starts: those postings are over 30 days old, past the queue's limit.
+
 ## Observability
 No new events. The pass span keeps its counts.
 
 ## Decisions made without Paul
+- Slice 3: six hours between the two missed listings, at most 200 answers a board a poll, and HN
+  judged by its newest thread.
 - 90 days for content dedupe (the audit's figure; the queue already ignores jobs over 30 days).

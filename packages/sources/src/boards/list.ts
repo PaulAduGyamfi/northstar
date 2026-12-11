@@ -40,14 +40,43 @@ export async function listBoard(
   now: Date = new Date(),
   opts: { firstPageOnly?: boolean } = {},
 ): Promise<BoardPosting[]> {
+  return (await listBoardRead(deps, t, now, opts)).postings;
+}
+
+// What a read left out (NS-426): postings that didn't match their schema or whose mapping threw
+// (`dropped`), and whether a cap or a failed later page cut the listing short (`truncated`).
+export type ReadTally = { dropped: number; truncated: boolean };
+
+// A board's postings, with whether the read was complete: every posting the board listed was read
+// and none was dropped. Only a complete read may close a saved posting the board no longer lists.
+// A feed is never complete: its items link anywhere, so no saved job is the feed's alone.
+export async function listBoardRead(
+  deps: FetchDeps,
+  t: Board,
+  now: Date = new Date(),
+  opts: { firstPageOnly?: boolean } = {},
+): Promise<{ postings: BoardPosting[]; complete: boolean; dropped: number }> {
+  const tally: ReadTally = { dropped: 0, truncated: false };
+  const postings = await listInto(deps, t, now, opts, tally);
+  const complete = t.ats !== "feed" && !tally.truncated && tally.dropped === 0;
+  return { postings, complete, dropped: tally.dropped };
+}
+
+async function listInto(
+  deps: FetchDeps,
+  t: Board,
+  now: Date,
+  opts: { firstPageOnly?: boolean },
+  tally: ReadTally,
+): Promise<BoardPosting[]> {
   const pagesOf = (max: number) => (opts.firstPageOnly ? 1 : max);
   const enc = encodeURIComponent(t.board);
   switch (t.ats) {
     case "workday":
-      return listWorkday(deps, t.board, now, pagesOf(WORKDAY_MAX_PAGES));
+      return listWorkday(deps, t.board, now, pagesOf(WORKDAY_MAX_PAGES), tally);
     // The monthly HN "Who is hiring?" thread (NS-282): a feed, not an ATS board.
     case "hn_hiring":
-      return listHnHiring((url, shape) => read(deps, url, shape));
+      return listHnHiring((url, shape) => read(deps, url, shape), tally);
     // An RSS, Atom or JSON Feed Paul named by its URL (NS-282 slice 2); the board is that URL.
     case "feed":
       return listFeed(deps, t.board, now);
@@ -57,10 +86,15 @@ export async function listBoard(
         `https://boards-api.greenhouse.io/v1/boards/${enc}/jobs?content=true&pay_transparency=true`,
         z.object({ jobs: z.array(z.unknown()) }),
       );
-      return each(body.jobs, GreenhousePosting, (p) => ({
-        url: `https://boards.greenhouse.io/${t.board}/jobs/${p.id}`,
-        extraction: withCompany(fromGreenhouse(p), t.board),
-      }));
+      return each(
+        body.jobs,
+        GreenhousePosting,
+        (p) => ({
+          url: `https://boards.greenhouse.io/${t.board}/jobs/${p.id}`,
+          extraction: withCompany(fromGreenhouse(p), t.board),
+        }),
+        tally,
+      );
     }
     case "lever": {
       const body = await read(
@@ -75,6 +109,7 @@ export async function listBoard(
           url: `https://jobs.lever.co/${t.board}/${p.id.toLowerCase()}`,
           extraction: fromLever(p, t.board),
         }),
+        tally,
       );
     }
     case "ashby": {
@@ -90,6 +125,7 @@ export async function listBoard(
           url: `https://jobs.ashbyhq.com/${t.board}/${p.id.toLowerCase()}`,
           extraction: fromAshby(p, t.board),
         }),
+        tally,
       );
     }
     case "smartrecruiters": {
@@ -105,13 +141,19 @@ export async function listBoard(
         async (offset) => (await read(deps, `${list}&offset=${offset}`, shape)).content,
         SR_PAGE,
         pagesOf(SR_MAX_PAGES),
+        tally,
       );
-      return each(items, SrPosting, (p) => ({
-        url: `https://jobs.smartrecruiters.com/${t.board}/${p.id}`,
-        extraction: fromSmartRecruiters(p),
-        // The list's own checked company and numeric id, never a link from the answer.
-        detail: { kind: "smartrecruiters", company: t.board, id: p.id },
-      }));
+      return each(
+        items,
+        SrPosting,
+        (p) => ({
+          url: `https://jobs.smartrecruiters.com/${t.board}/${p.id}`,
+          extraction: fromSmartRecruiters(p),
+          // The list's own checked company and numeric id, never a link from the answer.
+          detail: { kind: "smartrecruiters", company: t.board, id: p.id },
+        }),
+        tally,
+      );
     }
     case "workable": {
       const body = await read(
@@ -119,11 +161,43 @@ export async function listBoard(
         `https://apply.workable.com/api/v1/widget/accounts/${enc}?details=true`,
         z.object({ name: z.string().optional(), jobs: z.array(z.unknown()) }),
       );
-      return each(body.jobs, WorkableJob, (p) => ({
-        url: `https://apply.workable.com/${t.board}/j/${p.shortcode}`,
-        extraction: fromWorkable(p, t.board, body.name ?? null),
-      }));
+      return each(
+        body.jobs,
+        WorkableJob,
+        (p) => ({
+          url: `https://apply.workable.com/${t.board}/j/${p.shortcode}`,
+          extraction: fromWorkable(p, t.board, body.name ?? null),
+        }),
+        tally,
+      );
     }
+  }
+}
+
+// Where a board's own postings live (NS-426): every posting link `listBoard` builds for the board
+// starts with this, and no other board's does. A saved job is the board's only when all of its
+// links do, so only then may the board's listing close it. Null for a feed, whose items link
+// anywhere, and for a Workday board stored in a shape `listBoard` refuses.
+export function postingPrefix(t: Board): string | null {
+  switch (t.ats) {
+    case "greenhouse":
+      return `https://boards.greenhouse.io/${t.board}/jobs/`;
+    case "lever":
+      return `https://jobs.lever.co/${t.board}/`;
+    case "ashby":
+      return `https://jobs.ashbyhq.com/${t.board}/`;
+    case "smartrecruiters":
+      return `https://jobs.smartrecruiters.com/${t.board}/`;
+    case "workable":
+      return `https://apply.workable.com/${t.board}/j/`;
+    case "hn_hiring":
+      return "https://news.ycombinator.com/item?id=";
+    case "workday": {
+      const [, tenant, dc, site] = WORKDAY_BOARD.exec(t.board) ?? [];
+      return tenant && dc && site ? `https://${tenant}.${dc}.myworkdayjobs.com/${site}/job/` : null;
+    }
+    case "feed":
+      return null;
   }
 }
 
@@ -151,6 +225,7 @@ async function listWorkday(
   board: string,
   now: Date,
   maxPages: number,
+  tally: ReadTally,
 ): Promise<BoardPosting[]> {
   const m = WORKDAY_BOARD.exec(board);
   const [, tenant, dc, site] = m ?? [];
@@ -174,32 +249,38 @@ async function listWorkday(
     async (offset) => (await page(offset)).jobPostings,
     WORKDAY_PAGE,
     maxPages,
+    tally,
   );
-  return each(items, WorkdayPosting, (p) => {
-    const location = p.locationsText ?? null;
-    const reqId = WORKDAY_PATH.exec(p.externalPath)?.[1] ?? "";
-    return {
-      url: `https://${host}/${site}${p.externalPath}`,
-      // The checked job path (WORKDAY_PATH), so the details read stays on this site's job JSON.
-      detail: { kind: "workday", host, tenant, site, path: p.externalPath.slice(1) },
-      extraction: {
-        method: "ats_api",
-        ats: "workday",
-        // Scoped by tenant, exactly as detectAts reads it from the posting's link (SRC-006).
-        atsPostingId: `${tenant}/${reqId}`,
-        fields: {
-          ...emptyFields(),
-          title: p.title,
-          // The search names no company: the tenant stands in, as Lever's board slug does.
-          company: tenant,
-          location,
-          remote: remoteFrom(p.remoteType, location),
+  return each(
+    items,
+    WorkdayPosting,
+    (p) => {
+      const location = p.locationsText ?? null;
+      const reqId = WORKDAY_PATH.exec(p.externalPath)?.[1] ?? "";
+      return {
+        url: `https://${host}/${site}${p.externalPath}`,
+        // The checked job path (WORKDAY_PATH), so the details read stays on this site's job JSON.
+        detail: { kind: "workday", host, tenant, site, path: p.externalPath.slice(1) },
+        extraction: {
+          method: "ats_api",
           ats: "workday",
-          postedAt: postedOn(p.postedOn, now),
+          // Scoped by tenant, exactly as detectAts reads it from the posting's link (SRC-006).
+          atsPostingId: `${tenant}/${reqId}`,
+          fields: {
+            ...emptyFields(),
+            title: p.title,
+            // The search names no company: the tenant stands in, as Lever's board slug does.
+            company: tenant,
+            location,
+            remote: remoteFrom(p.remoteType, location),
+            ats: "workday",
+            postedAt: postedOn(p.postedOn, now),
+          },
         },
-      },
-    };
-  });
+      };
+    },
+    tally,
+  );
 }
 
 // Reads a listing page by page: the next page only while the last one was full, the count read so
@@ -211,23 +292,30 @@ async function readPages(
   next: (offset: number) => Promise<unknown[]>,
   pageSize: number,
   maxPages: number,
+  tally: ReadTally,
 ): Promise<unknown[]> {
   const { items, total } = await first();
   const all = [...items];
   let last = items.length;
+  // Whether the listing ended on its own: a short page, or the board's own total reached.
+  const ended = () => last < pageSize || (total !== null && all.length >= total);
   for (let n = 1; n < maxPages; n++) {
-    if (last < pageSize || all.length >= MAX_POSTINGS) break;
-    if (total !== null && all.length >= total) break;
+    if (ended() || all.length >= MAX_POSTINGS) break;
     let more: unknown[];
     try {
       more = await next(n * pageSize);
     } catch {
-      break;
+      // What was read is kept, but the listing is not the board's whole list (NS-426).
+      tally.truncated = true;
+      return all;
     }
     // Only what MAX_POSTINGS still has room for is kept, so ten pages never pile up.
+    if (more.length > MAX_POSTINGS - all.length) tally.truncated = true;
     all.push(...more.slice(0, MAX_POSTINGS - all.length));
     last = more.length;
   }
+  // Stopped by the page or posting cap (or one page only) while the board had more to give.
+  if (!ended()) tally.truncated = true;
   return all;
 }
 
@@ -250,17 +338,24 @@ async function read<T>(
 
 // Maps each posting that matches its schema, up to MAX_POSTINGS. A posting that doesn't match, or
 // whose mapping throws, is skipped: one malformed posting doesn't sink the board.
+// Each one skipped is counted in `tally` (NS-426), and a list cut at MAX_POSTINGS is truncated.
 function each<S extends z.ZodTypeAny>(
   items: unknown[],
   schema: S,
   map: (p: z.infer<S>) => BoardPosting,
+  tally: ReadTally,
 ): BoardPosting[] {
+  if (items.length > MAX_POSTINGS) tally.truncated = true;
   return items.slice(0, MAX_POSTINGS).flatMap((item) => {
     const parsed = schema.safeParse(item);
-    if (!parsed.success) return [];
+    if (!parsed.success) {
+      tally.dropped++;
+      return [];
+    }
     try {
       return [map(parsed.data)];
     } catch {
+      tally.dropped++;
       return [];
     }
   });

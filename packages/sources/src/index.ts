@@ -151,7 +151,7 @@ export {
 // Each ATS's stored kill switch and breaker (`source:<ats>`), shared with the pipeline's form step.
 export type { PollGuard } from "./poll.js";
 // One poll pass over the due boards (NS-115), for the worker's board poll (NS-294).
-export { type PassSummary, type PollDeps, pollDue } from "./poll.js";
+export { LISTING_CLOSED_GAP_MS, type PassSummary, type PollDeps, pollDue } from "./poll.js";
 export { dbPollGuard } from "./poll-guard.js";
 // The queue's fresh-first order (SRC-013), for the jobs page (NS-130 slice 10).
 export { ageHours, freshness, queueScore } from "./queue.js";

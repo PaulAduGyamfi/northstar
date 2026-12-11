@@ -9,7 +9,7 @@ import type {
 import type { CallDecision, CallOutcome } from "@northstar/domain";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { readPostingDetail } from "./boards/details.js";
-import { listBoard } from "./boards/list.js";
+import { listBoardRead, postingPrefix } from "./boards/list.js";
 import { atsAnswered, boardGone, foundBreaker } from "./boards/types.js";
 import type { Extraction } from "./extraction.js";
 import type { FetchDeps } from "./fetch.js";
@@ -48,6 +48,10 @@ export const FOUND_POLLS_PER_PASS = 5;
 // posting past this waits, unsaved, for the board's next poll, where it is still new.
 export const MAX_DETAIL_READS = 20;
 
+// A board's listing closes a saved job only on two complete reads that leave it out at least this
+// far apart (NS-426): one bad listing, or two polls ten minutes apart, never closes a job.
+export const LISTING_CLOSED_GAP_MS = 6 * 60 * 60 * 1000;
+
 // The kill switch and circuit breaker for each ATS (RES-008, RES-002), both named
 // `source:<ats>`. bin.ts wires them to packages/db; tests pass fakes.
 export type PollGuard = {
@@ -67,6 +71,17 @@ export type PollDeps = FetchDeps & {
     record: (watch: Watch, now: Date, result: PollResult, next: NextState) => Promise<void>;
     // Paul's search preferences (NS-330): a found board saves only postings matching them.
     preferences: () => Promise<PreferenceValues | null>;
+    // A board's complete listing as a closure signal (NS-426): judges the saved jobs whose links
+    // are all under `postingPrefix` against what the listing showed. Optional: without it, no
+    // board closes a job.
+    listing?: (
+      watch: Watch,
+      input: {
+        postingPrefix: string;
+        seen: { urls: ReadonlySet<string>; atsIds: ReadonlySet<string> };
+        now: Date;
+      },
+    ) => Promise<{ closed: number; reopened: number; marked: number; failed: number }>;
     // One pass at a time per candidate (NS-356): `jobs run` and the worker's board poll both call
     // pollDue, from different processes. `take` claims or renews the lease for this holder on the
     // database's clock and answers false while another holder's lease is live; `release` gives it
@@ -335,6 +350,12 @@ function pollBoard(
         let deferred = 0;
         // Another pass took the lease mid-board: this one saves nothing more (NS-356).
         let leaseLost = false;
+        // What the read left out, whether it was the board's whole list, and what that list
+        // closed or reopened (NS-426).
+        let dropped = 0;
+        let complete = false;
+        let listing: { closed: number; reopened: number; marked: number; failed: number } | null =
+          null;
         const finish = (outcome: PollResult["outcome"]) => {
           span.setAttributes({
             "source.outcome": outcome,
@@ -346,6 +367,15 @@ function pollBoard(
             "source.details_failed": detailsFailed,
             "source.deferred": deferred,
             "source.lease_lost": leaseLost,
+            "source.dropped": dropped,
+            "source.complete": complete,
+            ...(listing
+              ? {
+                  "source.listing_closed": listing.closed,
+                  "source.listing_reopened": listing.reopened,
+                  "source.listing_failed": listing.failed,
+                }
+              : {}),
           });
           if (outcome === "failed") {
             span.setStatus({ code: SpanStatusCode.ERROR, message: lastError ?? "Error" });
@@ -366,11 +396,11 @@ function pollBoard(
           }
         };
         try {
-          let postings: Awaited<ReturnType<typeof listBoard>>;
+          let read: Awaited<ReturnType<typeof listBoardRead>>;
           try {
             // A found board's listing is read one page a poll: Northstar sends no more to boards
             // Paul never picked than it did before paging (NS-374 item 30).
-            postings = await listBoard(deps, { ats: watch.ats, board: watch.board }, now, {
+            read = await listBoardRead(deps, { ats: watch.ats, board: watch.board }, now, {
               firstPageOnly: watch.origin === "northstar",
             });
           } catch (error) {
@@ -387,7 +417,9 @@ function pollBoard(
             throw error;
           }
           await report({ ok: true });
+          const { postings } = read;
           seen = postings.length;
+          dropped = read.dropped;
           const { jobs: existing, known } = await candidates();
           let tried = 0;
           // Off once one details read fails: the board's other new postings this pass are saved
@@ -432,6 +464,22 @@ function pollBoard(
               lastError = errorName(error);
             }
           }
+          // A complete read is the board's whole list: a saved job of this board it leaves out
+          // has closed (NS-426). Never after a lost lease, whose pass stopped partway. A step that
+          // fails is noted on the span and never fails the board.
+          const prefix = postingPrefix(watch);
+          if (read.complete && !leaseLost && prefix !== null && deps.store.listing) {
+            try {
+              listing = await deps.store.listing(watch, {
+                postingPrefix: prefix,
+                seen: seenOf(postings, watch.ats),
+                now,
+              });
+            } catch (error) {
+              span.setAttribute("source.listing_error", errorName(error));
+            }
+          }
+          complete = read.complete;
           return finish(tried > 0 && failed === tried ? "failed" : "ok");
         } catch (error) {
           lastError = errorName(error);
@@ -465,6 +513,22 @@ class Known {
     this.keys.add(`url:${url}`);
     if (id !== null) this.keys.add(`ats:${ats}:${id}`);
   }
+}
+
+// What a board's listing showed: its posting links, and its ATS posting ids for this ATS only.
+function seenOf(
+  postings: { url: string; extraction: Extraction }[],
+  ats: string,
+): { urls: Set<string>; atsIds: Set<string> } {
+  const urls = new Set<string>();
+  const atsIds = new Set<string>();
+  for (const p of postings) {
+    urls.add(p.url);
+    if (p.extraction.ats === ats && p.extraction.atsPostingId !== null) {
+      atsIds.add(p.extraction.atsPostingId);
+    }
+  }
+  return { urls, atsIds };
 }
 
 const errorName = (error: unknown) => (error instanceof Error ? error.name : "Error");

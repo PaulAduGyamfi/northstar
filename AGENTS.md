@@ -2187,6 +2187,14 @@ Exists now:
   `posting_closed`; feed "An approval request was closed because the job's posting closed"),
   found from its own package rounds, so it leaves the Queue and `verifyApproval` refuses it; a
   request it couldn't close counts in the pass's `failed`.
+  Since NS-426 the check reads only each job's newest attempt and two newest answers
+  (`readChecks` ranks them in SQL), stops re-checking a job closed over `CLOSED_RECHECK_DAYS` (30)
+  ago, counted from its first closed answer, and a board's own listing closes jobs too: a complete
+  read (`listBoardRead`: nothing dropped or cut by a cap, never a feed) hands its links and ids to
+  `recordBoardListing` (`packages/db`), which judges only the board's own jobs (every source under
+  its `postingPrefix`) and closes one on two missed reads at least `LISTING_CLOSED_GAP_MS` (6 h)
+  apart, an `open` answer resetting a single miss. The poll also reads the stored jobs once a pass,
+  with descriptions only for jobs first seen in the last `CONTENT_DEDUPE_DAYS` (90).
   Since NS-374 (#794 item 31, slice 2) the worker runs it too, hourly: `postingCheckWorkflow`
   (`apps/worker/src/workflows/posting-check.ts`, on `pipeline`, always started by `ensureLoops`)
   runs `checkPostings` (`src/activities/posting-check.ts`, ports `postingCheckPorts` in
