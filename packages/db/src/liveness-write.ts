@@ -9,6 +9,7 @@ import {
 import { withdrawApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
+import { JOB_ADDED_BY_YOU } from "./job-added-write.js";
 import { type POSTING_OUTCOMES, postingCheck } from "./liveness-schema.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
 import { application, domainEvent, job, jobSource } from "./schema.js";
@@ -288,6 +289,20 @@ export async function recordBoardListing(
         eq(job.candidateId, input.candidateId),
         eq(job.status, "ready"),
         sql`${jobSource.url} like ${like}`,
+        // Never a job Paul added himself: its posting may be unlisted (an Ashby page read from
+        // its JSON-LD, a link the list API doesn't show), so absent would mean nothing.
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(domainEvent)
+            .where(
+              and(
+                eq(domainEvent.candidateId, input.candidateId),
+                eq(domainEvent.type, JOB_ADDED_BY_YOU),
+                eq(domainEvent.aggregate, sql`'job:' || ${job.id}`),
+              ),
+            ),
+        ),
       ),
     );
   // Every source of each of them, to tell a job that is this board's alone.
@@ -297,12 +312,13 @@ export async function recordBoardListing(
       url: jobSource.url,
       ats: jobSource.ats,
       atsPostingId: jobSource.atsPostingId,
+      method: jobSource.method,
     })
     .from(jobSource)
     .where(and(eq(jobSource.candidateId, input.candidateId), inArray(jobSource.jobId, boardJobs)));
   const sources = new Map<
     string,
-    { url: string; ats: string | null; atsPostingId: string | null }[]
+    { url: string; ats: string | null; atsPostingId: string | null; method: string }[]
   >();
   for (const { jobId, ...source } of rows) {
     const list = sources.get(jobId) ?? [];
@@ -314,7 +330,10 @@ export async function recordBoardListing(
   const result = { closed: 0, reopened: 0, marked: 0, failed: 0 };
   let writes = 0;
   for (const [jobId, list] of sources) {
-    if (!list.every((s) => s.url.startsWith(input.postingPrefix))) continue;
+    // The board's alone, and every link read from the ATS's own list API (as readJobsToCheck
+    // asks): a page saved from its JSON-LD, the model or pasted text may be one the list never shows.
+    if (!list.every((s) => s.url.startsWith(input.postingPrefix) && s.method === "ats_api"))
+      continue;
     const seen = list.some(
       (s) =>
         input.seen.urls.has(s.url) ||

@@ -2191,9 +2191,9 @@ Exists now:
   (`readChecks` ranks them in SQL), stops re-checking a job closed over `CLOSED_RECHECK_DAYS` (30)
   ago, counted from its first closed answer, and a board's own listing closes jobs too: a complete
   read (`listBoardRead`: postings listed, nothing dropped or cut short of a cap or the board's own
-  total, never a feed or HN) hands its links and ids to
+  total, never a feed; HN has no `postingPrefix`) hands its links and ids to
   `recordBoardListing` (`packages/db`), which judges only the board's own jobs (every source under
-  its `postingPrefix`) and closes one on two missed reads at least `LISTING_CLOSED_GAP_MS` (6 h)
+  its `postingPrefix` and read from the ATS's list API, never one Paul added himself) and closes one on two missed reads at least `LISTING_CLOSED_GAP_MS` (6 h)
   apart (also checked inside the write's transaction), an `open` answer resetting a single miss,
   and only after the poll renews its lease. The poll also reads the stored jobs once a pass,
   with descriptions only for jobs first seen in the last `CONTENT_DEDUPE_DAYS` (90).

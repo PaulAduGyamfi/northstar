@@ -23,8 +23,8 @@ is announced as fresh, and that the list of boards Northstar found itself only g
    days ago is no longer re-checked.
 3. **Closures from a board's own listing (P1-3).** A complete board read (not truncated by the
    posting or page caps, not a found board's first page) records `closed` for saved postings
-   missing from it, under the two-in-a-row rule. This covers Workday and Workable (HN and feeds
-   can't be judged this way).
+   missing from it, under the two-in-a-row rule. This covers every ATS board, Workday and Workable
+   included, which no API check reaches (HN and feeds can't be judged this way).
 4. **No false fresh alerts (P1-4).** A posting with no known date (Workday's "30+ Days Ago", an
    undated feed item) and a new watch's first read are backlog: no fresh-job alert and no
    freshness boost.
@@ -66,8 +66,12 @@ board tries the read again. A job saved by another process during a pass (a capt
 isn't in the pass's copy: its link and ATS id are still caught when the save re-checks
 `job_source` in its transaction, and only a content merge with it is missed.
 
-Slice 3: a board that lists only part of its postings while answering 200 could close jobs it
-left out. The gap (two misses at least six hours apart) and the `open` answer on any sighting keep a
+Slice 3: the cost of a wrong closure is real: the hourly pass then withdraws the job's unsent
+application and closes its Gate request, and nothing puts it back (Paul prepares it again by
+hand). So a listing judges only jobs every source of which the board's own list API supplied,
+never a job Paul added himself (an unlisted posting he pasted would look absent). A Lever or
+Workday posting saved by the poll is matched by its link and id as the list builds them. A board
+that lists only part of its postings while answering 200 could close jobs it left out. The gap (two misses at least six hours apart) and the `open` answer on any sighting keep a
 single bad listing from closing anything; a job closed wrongly reopens on the next listing that shows
 it, but an application it withdrew stays withdrawn, as with the API check. HN closes last month's
 comments… was the first plan; the security review showed it would also close HN jobs Paul added by

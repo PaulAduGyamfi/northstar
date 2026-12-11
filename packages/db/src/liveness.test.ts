@@ -3,6 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
 import { readScorableJobs } from "./fit-write.js";
+import { recordJobAddedByUser } from "./job-added-write.js";
 import { postingCheck } from "./liveness-schema.js";
 import {
   isPostingClosed,
@@ -351,6 +352,26 @@ describe("recordBoardListing (NS-426)", () => {
       url: "https://jobs.example.org/examplecorp/backend",
       method: "jsonld",
     });
+    await listing();
+    await listing({}, later(7));
+    expect(await db.select().from(postingCheck)).toEqual([]);
+  });
+
+  it("leaves alone a job under the board's prefix that wasn't read from the board's list API", async () => {
+    // As an unlisted Ashby posting saved from its page's JSON-LD: the list never shows it.
+    const unlisted = await addJob({
+      url: `${PREFIX}4999`,
+      method: "jsonld",
+      ats: "greenhouse",
+      atsPostingId: "4999",
+    });
+    await listing({ urls: [GH_URL] });
+    await listing({ urls: [GH_URL] }, later(7));
+    expect((await db.select().from(postingCheck)).map((c) => c.jobId)).not.toContain(unlisted);
+  });
+
+  it("leaves alone a job Paul added himself", async () => {
+    await recordJobAddedByUser(db, { candidateId, jobId });
     await listing();
     await listing({}, later(7));
     expect(await db.select().from(postingCheck)).toEqual([]);
