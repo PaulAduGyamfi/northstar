@@ -356,9 +356,9 @@ function QueueView({ apps, filtered }: { apps: ApplicationView[]; filtered: bool
           <PutBack
             applicationId={notice.applicationId}
             onDone={(words) => {
-              const next = afterPutBack(gone, notice, words);
-              setGone(next.gone);
-              setNotice(next.notice);
+              // From the latest state, so a read that landed meanwhile isn't undone (review).
+              setGone((was) => afterPutBack(was, notice, words).gone);
+              setNotice(afterPutBack(new Set(), notice, words).notice);
             }}
           />
         </div>
