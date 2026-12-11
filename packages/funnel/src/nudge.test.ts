@@ -31,6 +31,7 @@ const candidate = (n: number, days = 10, over: Partial<NudgeCandidate> = {}): Nu
     kind: "confirmation",
   },
   replyFiled: false,
+  heldBy: null,
   ...over,
 });
 

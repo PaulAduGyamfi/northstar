@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   companyPlace,
   handsIntro,
+  MATCHES_NEED_SETUP,
+  NO_MATCHES_YET,
   newestMatches,
+  noMatchesLine,
   postedAgo,
   rowPill,
   segmentCounts,
@@ -51,6 +54,32 @@ describe("new jobs found for you", () => {
   it("lists the newest matched jobs first and leaves out weak and unscored ones", () => {
     const jobs = [job(1, 9, "queue"), job(2, 1, "skip"), job(3, 2, "suggest"), job(4, 0, null)];
     expect(newestMatches(jobs).map((j) => j.rank)).toEqual([3, 1]);
+  });
+
+  it("leaves out a job that already has an application (NS-425)", () => {
+    const jobs = [
+      { ...job(1, 1, "queue"), application: { id: "a1", open: true } },
+      { ...job(2, 2, "queue"), application: { id: "a2", open: false } },
+      { ...job(3, 3, "queue"), application: null },
+    ];
+    expect(newestMatches(jobs).map((j) => j.rank)).toEqual([3]);
+  });
+
+  it("says Northstar needs a resume, the jobs wanted and somewhere to look before it finds any", () => {
+    const all = { resume: true, preferences: true, companySource: true };
+    expect([
+      noMatchesLine({ ...all, resume: false }),
+      noMatchesLine({ ...all, preferences: false }),
+      noMatchesLine({ ...all, companySource: false }),
+      noMatchesLine(all),
+      noMatchesLine(null),
+    ]).toEqual([
+      MATCHES_NEED_SETUP,
+      MATCHES_NEED_SETUP,
+      MATCHES_NEED_SETUP,
+      NO_MATCHES_YET,
+      NO_MATCHES_YET,
+    ]);
   });
 
   it("shows at most five", () => {

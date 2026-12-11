@@ -91,6 +91,36 @@ beforeEach(async () => {
 afterEach(() => close());
 
 describe("readMailStatusCandidates", () => {
+  // NS-428: mail that waited unsorted still counts once sorted, within LATE_SORT_EXTRA_DAYS more.
+  it("gives an email sorted in the window though received before it, but never a very old one", async () => {
+    const day = 86_400_000;
+    const now = Date.now();
+    const at = (daysAgo: number) => new Date(now - daysAgo * day);
+    const link = (id: string, daysAgo: number) =>
+      recordMailLink(db, {
+        candidateId,
+        message: { id, threadId: id, receivedAt: at(daysAgo) },
+        decision: {
+          kind: "linked",
+          applicationId,
+          step: "tag",
+          senderVerified: true,
+          verifiedBy: "company",
+        },
+      });
+    await link(M1, 20);
+    await link(M2, 70);
+    // Both sorted now, long after they came.
+    await classify(M1, "rejection");
+    await classify(M2, "rejection");
+    const rows = await readMailStatusCandidates(db, candidateId, {
+      since: at(14),
+      movable: MAIL_MOVABLE_FROM,
+      limit: 25,
+    });
+    expect(rows.map((r) => r.gmailMessageId)).toEqual([M1]);
+  });
+
   it("gives sorted emails about an application, oldest first, with how each was linked", async () => {
     await linked(M2, 3, true);
     await linked(M1, 2, false);
@@ -143,7 +173,8 @@ describe("readMailStatusCandidates", () => {
     await linked(M1, 2, true);
     await recordMailLink(db, {
       candidateId,
-      message: { id: M2, threadId: M2, receivedAt: new Date(Date.UTC(2026, 9, 20)) },
+      // Old by receipt and too old to count when sorted late (NS-428: over LATE_SORT_EXTRA_DAYS).
+      message: { id: M2, threadId: M2, receivedAt: new Date(Date.UTC(2026, 7, 1)) },
       decision: { kind: "linked", applicationId, step: "tag", senderVerified: true },
     });
     await queued(M3, 4);

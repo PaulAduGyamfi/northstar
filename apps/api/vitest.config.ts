@@ -5,6 +5,10 @@ import { defineConfig } from "vitest/config";
 // `turbo run test`'s ^build dependency), as in packages/gateways.
 export default defineConfig({
   test: {
+    // At most half the CPUs run test files at once: each worker holds a PGlite, and a full
+    // `pnpm check` on a 4-CPU, 15 GB laptop ran out of memory with one worker per CPU in every
+    // package at once (NS-430). Slower, never different.
+    maxWorkers: "50%",
     globalSetup: ["../../packages/db/dist/test/global-setup.js"],
     // Each database test's beforeEach opens a PGlite from that snapshot: past the default 10 s
     // hook limit on a busy CI runner (vault-reveal.test.ts timed out on main's run for #296 and

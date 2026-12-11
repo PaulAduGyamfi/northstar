@@ -19,6 +19,9 @@ export const JOBS_PAGE_MAX = 100;
 // A job's why lists at most this many unmatched must-haves: the first ones the posting names.
 export const WHY_MISSING_MAX = 5;
 
+// Why a strong match isn't queued (NS-374 finding 6; `needs_google` since NS-423).
+type NotQueued = "cant_prepare" | "too_old" | "needs_google";
+
 export type JobsPorts = {
   // Every job with its newest fit score (listJobs).
   jobs: () => Promise<
@@ -53,6 +56,9 @@ export type JobsPorts = {
   // Which of these jobs no application package can be built for (NS-374 finding 6,
   // readCantPrepare with the queue's own `mayOpen`). Absent, or a failed read: no job says why.
   cantPrepare?: (jobIds: string[]) => Promise<Set<string>>;
+  // NS-423: of those it could otherwise prepare, the jobs the queue holds back only until the stored
+  // Google reads are set up (an Oracle posting's code sign-in needs them). Absent means none.
+  needsGoogle?: (jobIds: string[]) => Promise<Set<string>>;
   // Paul fills a draft's title and company (NS-338 slice 3, setJobField). Absent: 503.
   fill?: (input: { jobId: string; title: string; company: string }) => Promise<FillAnswer>;
   // One Fit Score pass after a fill, as after `jobs set`; a failure never fails the fill.
@@ -121,7 +127,7 @@ const Job = z.object({
     })
     .nullable(),
   // Why the queue leaves out this strong match (NS-374 finding 6), or null.
-  notQueued: z.enum(["cant_prepare", "too_old"]).nullable(),
+  notQueued: z.enum(["cant_prepare", "too_old", "needs_google"]).nullable(),
   title: z.string().nullable(),
   company: z.string().nullable(),
   location: z.string().nullable(),
@@ -162,7 +168,7 @@ const Added = z.object({
   application: z.object({ id: z.string().min(1), open: z.boolean() }).nullable(),
   appliedAtCompany: z.boolean(),
   duplicateOf: Job.shape.duplicateOf,
-  notQueued: z.enum(["cant_prepare", "too_old"]).nullable(),
+  notQueued: z.enum(["cant_prepare", "too_old", "needs_google"]).nullable(),
   title: z.string().nullable(),
   company: z.string().nullable(),
   fit: z.object({ score: z.number().int(), band: z.enum(["queue", "suggest", "skip"]) }).nullable(),
@@ -291,7 +297,7 @@ const Detail = z.object({
   // this strong match (NS-374 finding 6), so "Prepare an application" here is an informed choice.
   appliedAtCompany: z.boolean(),
   duplicateOf: Job.shape.duplicateOf,
-  notQueued: z.enum(["cant_prepare", "too_old"]).nullable(),
+  notQueued: z.enum(["cant_prepare", "too_old", "needs_google"]).nullable(),
 });
 
 type DuplicateOf = z.infer<typeof Job.shape.duplicateOf>;
@@ -386,18 +392,23 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
           !twins.has(j.id),
       );
       let cantPrepare = new Set<string>();
+      let needsGoogle = new Set<string>();
       try {
         cantPrepare = (await ports.cantPrepare?.(queueBand.map((j) => j.id))) ?? new Set();
+        needsGoogle = (await ports.needsGoogle?.(queueBand.map((j) => j.id))) ?? new Set();
       } catch {
         // No reason rather than a wrong one; the list still answers.
         cantPrepare = new Set();
+        needsGoogle = new Set();
       }
-      const notQueued = new Map<string, "cant_prepare" | "too_old">();
+      const notQueued = new Map<string, NotQueued>();
       for (const j of queueBand) {
         if (ageHours(j.postedAt, j.firstSeenAt, now) > MAX_QUEUE_AGE_DAYS * 24) {
           notQueued.set(j.id, "too_old");
         } else if (cantPrepare.has(j.id)) {
           notQueued.set(j.id, "cant_prepare");
+        } else if (needsGoogle.has(j.id)) {
+          notQueued.set(j.id, "needs_google");
         }
       }
       let whys = new Map<string, FitWhy>();
@@ -589,7 +600,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       } catch {
         duplicate = null;
       }
-      let notQueued: "cant_prepare" | "too_old" | null = null;
+      let notQueued: NotQueued | null = null;
       if (
         job.status === "ready" &&
         !job.closed &&
@@ -602,6 +613,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
         else {
           try {
             if ((await ports.cantPrepare?.([id]))?.has(id)) notQueued = "cant_prepare";
+            else if ((await ports.needsGoogle?.([id]))?.has(id)) notQueued = "needs_google";
           } catch {
             notQueued = null;
           }

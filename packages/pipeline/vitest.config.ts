@@ -5,6 +5,10 @@ import { defineConfig } from "vitest/config";
 // ^build dependency).
 export default defineConfig({
   test: {
+    // At most half the CPUs run test files at once: each worker holds a PGlite, and a full
+    // `pnpm check` on a 4-CPU, 15 GB laptop ran out of memory with one worker per CPU in every
+    // package at once (NS-430). Slower, never different.
+    maxWorkers: "50%",
     globalSetup: ["../db/dist/test/global-setup.js"],
     // Headroom for the hooks: a test that changed the schema (a trigger it made and dropped)
     // makes the next createTestDb start a fresh PGlite from the snapshot, which passed the default

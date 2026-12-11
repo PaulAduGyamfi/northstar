@@ -223,8 +223,9 @@ export async function submitGeneric(
       inputsSummary: "",
       links: [],
       idempotencyKey: applyMoveKey(applicationId, id, to),
-      // Always Paul's approval: a policy's is refused above.
-      submittedVia: "approved",
+      // Whose OK sent it (INB-007): a policy decision gets here only under the built-in
+      // "Your profile only" rule (above), and is recorded as sent by a rule, as submit.ts does.
+      submittedVia: verified.value.decidedBy === "policy" ? "auto" : "approved",
     });
   const handOff = async (
     reason: NeedsHumanReason,

@@ -85,6 +85,7 @@ beforeEach(async () => {
     // NS-419: no stored facts unless a test sets them.
     requestFacts: async () => new Map(),
     urgency: async () => new Map(),
+    rewordedResumes: async () => [],
     // NS-237: no reply drafts unless a test sets them; these record nothing.
     readReply: async () => null,
     missingReplies: async () => [],
@@ -170,6 +171,7 @@ beforeEach(async () => {
           autoApproved: () => ports.autoApproved(),
           requestFacts: (ids) => ports.requestFacts(ids),
           urgency: (ids) => ports.urgency(ids),
+          rewordedResumes: (ids) => ports.rewordedResumes(ids),
           readReply: (id) => ports.readReply(id),
           missingReplies: (ids) => ports.missingReplies(ids),
           otherDomainReplies: (ids) => ports.otherDomainReplies(ids),
@@ -1435,6 +1437,22 @@ describe("GET /approvals: why each request needs Paul (NS-419)", () => {
 
   it("still lists the queue when the stored facts can't be read", async () => {
     ports.requestFacts = async () => {
+      throw new Error("down");
+    };
+    const res = await get("/approvals");
+    expect([res.status, JSON.parse(res.body).items[0].needs]).toEqual([200, ["facts_unknown"]]);
+  });
+});
+
+describe("GET /approvals: a reworded resume (NS-422)", () => {
+  it("says a package waits because Claude reworded its resume", async () => {
+    ports.rewordedResumes = async (ids) => ids;
+    const res = await get("/approvals");
+    expect(JSON.parse(res.body).items[0].needs).toEqual(["reworded_resume", "facts_unknown"]);
+  });
+
+  it("still lists the queue when that can't be read", async () => {
+    ports.rewordedResumes = async () => {
       throw new Error("down");
     };
     const res = await get("/approvals");

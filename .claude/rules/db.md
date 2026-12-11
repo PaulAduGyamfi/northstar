@@ -124,7 +124,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
 - Search preferences and fit scores (NS-116) are `search_preference` (one row per version; the
   current one is the highest version) and `fit_score` (unique per job, preference version, resume
   import and job fingerprint), written only through `fit-write.ts` (`fit-schema.ts`), which only
-  inserts: rows are never edited, by that convention (no trigger guards them). `packages/sources`
+  inserts: rows are never edited. Since NS-423 (migration 0161) a `history_reject_change`
+  trigger guards both, and `job_source` too (a merge adds a row; nothing edits one), so a test
+  that edits a row for its setup turns triggers off (`session_replication_role = replica`). `packages/sources`
   decides the score. Their events (`preferences.changed`, `preferences.rescored`, `job.scored`)
   carry ids, versions, numbers, bands, reason codes, flags and field names, never a preference
   value, title, requirement or atom text. `method` is `rules`, or `rules_model` when a
@@ -619,6 +621,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `readNudgeCandidates` (`nudge-read.ts`, NS-237 slice 3) is the follow-up nudge check's
   read-only reader: applications in a nudge stage, their last move, newest linked message the
   company's own domain vouched for (`verified_by = 'company'`, NS-345) and whether a `reply_draft` is filed for it; ids and times only.
+  Since NS-428 it also gives `heldBy`: newer linked mail from any sender sorted as anything but
+  `NUDGE_AFTER_KINDS` (or unsorted and received within `PENDING_HOLD_DAYS`), or an open status
+  proposal other than a confirmation (`readApplicationsWithOpenProposals`, no limit), holds it.
 - Mail tags and links (NS-158) are `mail_tag` (one tag per application or tenant, never reused)
   and `mail_link` (one decision per Gmail message: linked by a step, or queued with a reason),
   append-only, written only through `mail-link-write.ts`. They hold Gmail ids, tags, steps and
@@ -663,7 +668,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Emails that move a status (NS-321) have no table: `mail-status-write.ts` reads sorted emails
   that belong to an application (`readMailStatusCandidates`, oldest first, not dismissed, none of
   their keys stored, only those whose kind can still move the application's status:
-  `MAIL_MOVABLE_FROM`), stores a proposal as one `mail.status_proposed` event
+  `MAIL_MOVABLE_FROM`; since NS-428 received in the window or sorted in it within
+  `LATE_SORT_EXTRA_DAYS` more), stores a proposal as one `mail.status_proposed` event
   (`recordMailStatusProposal`) and moves through `transitionApplication` (`moveByMail`, reason
   code `mail_verified` by `system` or `mail_confirmed` by `user`). One email, three keys:
   `mail:<gmail id>:status` (the move, by itself or confirmed), `:status_proposed` and
@@ -966,7 +972,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (`removeKey(id, n)`, round 0 the original key), so a removal after a put-back is a new move.
   Before it moves, `putBackInQueue` closes again every request the removal should have closed and
   refuses while one stays open: a stopped removal must never put a live package back in a run's way.
-  `readApplicationHistories` (NS-208) gives each application's creation time, source, newest fit
-  band, posting time and status moves (`application.*` events with a `to`), never names or text.
+  `readApplicationHistories` (NS-208) gives each application's creation time, source, fit band
+  (since NS-425 the one when Paul applied: the newest score at or before its first `submitted`
+  move, else the first after it; not sent yet, the newest), posting time and status moves (`application.*` events with a `to`), never names or text.
   Since NS-414 also each one's newest `submittedVia` and the resume its newest stored package
   (either table) sends: `edited`, `reworded` or `tailored`, codes only, never the package.
+  Since NS-425 `edited` needs an edit in the chain that changed more than a generic package's
+  `laterPageValues`: Paul's tick (`tickGenericLaterValues`) is no edit.

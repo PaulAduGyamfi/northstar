@@ -26,6 +26,7 @@ const app = (over: Partial<NudgeCandidate> = {}): NudgeCandidate => ({
   lastMoveAt: daysAgo(10),
   lastMail: mailAt(9),
   replyFiled: false,
+  heldBy: null,
   ...over,
 });
 
@@ -100,6 +101,14 @@ describe("nudgesDue", () => {
       kind("offer"),
       kind(null),
     ]).toEqual([1, 1, 0, 0, 0, 0, 0, 0]);
+  });
+
+  it("never nudges while newer mail or an open proposal holds it (NS-428)", () => {
+    expect([
+      due(app({ heldBy: "newer_mail" })).length,
+      due(app({ heldBy: "open_proposal" })).length,
+      due(app({ heldBy: null })).length,
+    ]).toEqual([0, 0, 1]);
   });
 
   it("never nudges with a draft already filed, with no thread, or outside a nudge stage", () => {

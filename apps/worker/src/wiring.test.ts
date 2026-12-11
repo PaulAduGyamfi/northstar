@@ -39,6 +39,7 @@ import {
   pausableReads,
   pipelinePorts,
   prepPlanPorts,
+  starterMayOpen,
   verificationPortFor,
   workerActivities,
 } from "./wiring.js";
@@ -1129,5 +1130,27 @@ describe("the question-confirm step's binding (NS-374 item 10)", () => {
     );
     const result = await ports.prepare(candidate, application);
     expect([forCandidates, result.kind]).toEqual([[candidate], "needs_human"]);
+  });
+});
+
+describe("the starter's queue (NS-423)", () => {
+  const oracle =
+    "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1001";
+  const career = "https://careers.example.com/jobs/1001";
+
+  it("takes no Oracle posting while the stored Google reads aren't set up, and takes it once they are", () => {
+    expect([
+      starterMayOpen(false)(oracle),
+      starterMayOpen(false)(career),
+      starterMayOpen(true)(oracle),
+    ]).toEqual([false, true, true]);
+  });
+
+  it("never takes a site whose terms forbid automated use, reads or not", () => {
+    const prohibited = "https://www.linkedin.com/jobs/view/1001";
+    expect([starterMayOpen(true)(prohibited), starterMayOpen(false)(prohibited)]).toEqual([
+      false,
+      false,
+    ]);
   });
 });

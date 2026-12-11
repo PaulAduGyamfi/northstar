@@ -12,6 +12,7 @@ import {
   jobAnchor,
   jobRow,
   jobsForRole,
+  NEEDS_GOOGLE,
   NO_JOBS,
   postedWords,
   queueResultWords,
@@ -540,8 +541,9 @@ describe("a strong match the queue leaves out (NS-374 finding 6)", () => {
     expect([
       jobRow(ranked).notQueued,
       jobRow({ ...ranked, notQueued: "too_old" }).notQueued,
+      jobRow({ ...ranked, notQueued: "needs_google" }).notQueued,
       jobRow(ranked).queueId,
-    ]).toEqual([CANT_PREPARE, TOO_OLD, ranked.id]);
+    ]).toEqual([CANT_PREPARE, TOO_OLD, NEEDS_GOOGLE, ranked.id]);
   });
 
   it("says nothing with no code, from an older answer, or once it has an application", () => {

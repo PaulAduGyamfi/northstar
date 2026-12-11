@@ -64,6 +64,8 @@ let scored: number;
 let scoreFail: boolean;
 let added: { jobId: string; addedAt: Date }[] | "throw";
 let cantPrepare: Set<string> | "throw";
+// Held only until the stored Google reads are set up (NS-423).
+let needsGoogle: Set<string>;
 let cantAsked: string[][];
 let detailRow: JobDetail | null | "throw";
 let detailAsked: string[];
@@ -87,6 +89,7 @@ beforeEach(async () => {
   appliedAt = new Set();
   twins = new Map();
   cantPrepare = new Set();
+  needsGoogle = new Set();
   cantAsked = [];
   detailRow = null;
   detailAsked = [];
@@ -113,6 +116,7 @@ beforeEach(async () => {
       if (twins === "throw") throw new Error("connection refused (secret detail)");
       return twins;
     },
+    needsGoogle: async () => needsGoogle,
     cantPrepare: async (ids) => {
       cantAsked.push(ids);
       if (cantPrepare === "throw") throw new Error("connection refused (secret detail)");
@@ -591,6 +595,20 @@ describe("why a strong match wasn't queued (NS-374 finding 6)", () => {
     expect(await notQueued()).toEqual([
       ["1", "cant_prepare"],
       ["2", null],
+    ]);
+  });
+
+  it("names a job held only until Gmail and Calendar are connected, after the other reasons (NS-423)", async () => {
+    jobs = [job("1"), job("2")];
+    open = [
+      { id: "1", remote: null },
+      { id: "2", remote: null },
+    ];
+    cantPrepare = new Set(["1"]);
+    needsGoogle = new Set(["1", "2"]);
+    expect(await notQueued()).toEqual([
+      ["1", "cant_prepare"],
+      ["2", "needs_google"],
     ]);
   });
 

@@ -123,14 +123,19 @@ export async function checkPosting(
 // (#794 item 31), so the two never disagree about what is due.
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const CHECK_LIMIT = 50;
+// A job closed longer ago than this is no longer re-checked (NS-426): its weekly re-checks have
+// had their chance to undo a wrong closure, and it would otherwise take a pass's slots for good.
+export const CLOSED_RECHECK_DAYS = 30;
 export function checkWindow(now: Date): {
   checkedBefore: Date;
   closedCheckedBefore: Date;
+  closedSince: Date;
   limit: number;
 } {
   return {
     checkedBefore: new Date(now.getTime() - DAY_MS),
     closedCheckedBefore: new Date(now.getTime() - 7 * DAY_MS),
+    closedSince: new Date(now.getTime() - CLOSED_RECHECK_DAYS * DAY_MS),
     limit: CHECK_LIMIT,
   };
 }

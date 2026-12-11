@@ -52,7 +52,8 @@ export function hasVerificationCode(senderDomain: string, body: string): boolean
   return fromAts(senderDomain) && extractVerification(body, null).codes.length > 0;
 }
 
-function fromAts(senderDomain: string): boolean {
+// Whether the sender is a job site's own mail domain (an ATS that sends sign-up codes).
+export function fromAts(senderDomain: string): boolean {
   const domain = senderDomain.toLowerCase();
   return domain !== "" && ATS_DOMAINS.some((root) => underDomain(domain, root));
 }

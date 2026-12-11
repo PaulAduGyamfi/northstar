@@ -13,8 +13,8 @@ credentials, OAuth tokens or application data. Fixtures are synthetic (`example.
 
 ## Where the project is
 
-Phase 0: requirements, architecture and UI direction are done; **no application code yet**.
-Read before you build anything:
+Phase 1: the apps, packages and worker loops below exist and run end to end on Paul's machine
+(`pnpm start`), built ticket by ticket from the GitHub issues. Read before you build anything:
 
 1. `docs/00-vision.md`: what success means.
 2. The requirement doc for your area (`docs/requirements/NN-*.md`). Cite requirement IDs
@@ -86,7 +86,8 @@ Exists now:
   a `matchMail` link with `senderVerified`; otherwise it is a proposal for Paul's confirm queue.
   Since NS-321 (slice 1) its caller is the inbox run (`runStatusMoves`, `packages/funnel`,
   `status.ts`, right after sorting, in `funnel inbox` and the worker's 15-minute reads): sorted
-  emails received in the last 14 days that belong to an application, oldest first
+  emails received in the last 14 days (since NS-428 also those sorted in them, if received within
+  60, `LATE_SORT_EXTRA_DAYS`) that belong to an application, oldest first
   (`readMailStatusCandidates`, `packages/db`, `mail-status-write.ts`; a link Paul made is `other`
   and never verified), only those that can still move their application (`MAIL_MOVABLE_FROM`),
   at most 25 moves and proposals a run. It decides with `mailStatusDecision`: `mailStatusChange`,
@@ -668,6 +669,11 @@ Exists now:
   Gate holds that too: a package whose resume PDF is a reworded version of its job
   (`resumeIsReworded`, `packages/db`: `rewordedFrom` on the stored version) is never rule-approved
   (`reworded_resume`), even one reworded before Paul saved the rule.
+  Since NS-422 (#1008, from Paul's audit) rewording is also off while the built-in "Your profile
+  only" rule is on (`agent:profile-send` unpaused, the default), since the Gate never lets that rule
+  send a reworded resume: rewording is opt-in, by pausing that rule. A waiting package that sends a
+  reworded resume says so in To approve (`reworded_resume`, "Claude reworded your resume", medium;
+  `rewordedPackageRequests`, `packages/db`, read-only).
   Since NS-145 also PDF and DOCX resumes from the same lines as the text render
   (`renderResumePdf` with pdf-lib, `renderResumeDocx` with docx; ADR-0020). `tailorToPages`
   keeps the most lines that fit the page budget, measured on the PDF (1 page by default), and
@@ -759,6 +765,10 @@ Exists now:
   `bankApprovedDrafts` banks each approved draft through `bankApprovedAnswer`, going on past
   refusals and failures. `draftMissingAnswers` also takes a caller's `maxCalls` budget and names
   each question it gave up on (`gaveUp`: answer id and reason code only).
+  Since NS-422 an approved shared answer (any kind but `this_application`) also wakes every other
+  application whose newest stop waits on a banked answer (`no_bank_answer`; `readPipelineWork`'s
+  `answer` key), since drafting files a
+  question once while it is open: they no longer wait for the next day's run.
   Since slice 3c-2 the worker's `preparePackage` activity (`apps/worker/src/activities/pipeline.ts`)
   banks approved drafts before building a package, and when the package stops for Paul the
   pipeline runs its own `draftAnswers` activity (one attempt, 20 minutes, behind `patched`; a failure
@@ -1151,7 +1161,11 @@ Exists now:
     company's own domain vouched for (since NS-345 `verified_by = 'company'`; a job site's shared
     mail domain or a link stored before migration 0131 doesn't count) is a `confirmation` or `info_other` (`NUDGE_AFTER_KINDS`: the company's turn), with no
     reply draft filed on it and no status move or such mail for the stage's days
-    (`DEFAULT_NUDGE_DAYS` 7 and 5, `parseNudgeDays` 1–60).
+    (`DEFAULT_NUDGE_DAYS` 7 and 5, `parseNudgeDays` 1–60). Since NS-428 nothing is due while
+    `heldBy` is set: newer linked mail from any sender (a job site's mail too) sorted as anything
+    but a confirmation or other news, or not sorted yet and received in the last 14 days
+    (`PENDING_HOLD_DAYS`), or an open status proposal other than a confirmation
+    (`readApplicationsWithOpenProposals`: a rejection Paul hasn't decided).
   - `readNudgeCandidates` (`packages/db`, `nudge-read.ts`) reads ids and times for it, and since
     NS-261 the newest message's stored kind (null until it is classified, or in review).
   - `nudgePackage` (`reply/nudge.ts`) builds a reply package with a fixed body per stage
@@ -1201,7 +1215,10 @@ Exists now:
   with the lease's end inside `DRAFT_CLAIM_LEASE_MS`, 5 min; `unknown`, with a fresh claim, after
   it; `done` once recorded), `recordDraft` writes one `reply_draft_record` per decision with a
   `reply.draft_created` event (decision and message ids; a fixed-word feed line), refusing a
-  different second id, and `dbMailLedger(db)` binds both to the writer's ports.
+  different second id, and `dbMailLedger(db)` binds both to the writer's ports. Since NS-423 a run
+  writes nothing once `DRAFT_WRITE_BUDGET_MS` (2 minutes) has passed since its claim, answering
+  `InProgress` at the lease's end, so a run that stalled past its lease never makes a second draft
+  beside the one a later run made.
   Since NS-281 (slice 1) its caller is a command Paul runs, `funnel drafts` (`packages/funnel`,
   `drafts.ts`): it lists the approved replies not yet written (`readApprovedReplies`,
   `packages/db`, `reply-approved-read.ts`: `email_reply` requests with a stored draft whose newest
@@ -1412,6 +1429,24 @@ Exists now:
   names its request, `reworded` when its resume PDF is a tailored version with `rewordedFrom`,
   else `tailored`). One next step: jobs, the queue, "Send applications for me" when no rule is on,
   else the metrics page. No new data, no migration.
+  Since NS-425 (#1011, Paul's audit) they tell the truth from day one:
+  - **Rules.** The built-in "Your profile only" rule counts as sending by itself (`operatingMode`'s
+    `profileOn` and `anyRuleOn`, from Status's `agent:profile-send`); rules saved outside the
+    screen still read "Custom sending rules" first. The week says "with no click
+    from you", never "your own rule".
+  - **Replies.** Without Gmail connected and working (`GET /setup`), "Heard back", "Asked to
+    interview" and the metrics page's mail steps read "connect Gmail to see this" at 0 (a count
+    above 0 is real and still shows; `repliesState`, `stageCount`). Connected, open status proposals add "N emails to check in the
+    Inbox".
+  - **Day one.** Activity's jobs section says what Northstar needs first until a resume, the jobs
+    wanted and somewhere to look exist (`noMatchesLine`), and "Your results" stays hidden until the
+    first application went out (`showResults`).
+  - **Counting.** A tick of saved answers on a career site's package (NS-162 slice 3) is no edit:
+    an edit counts only when some edit in the chain changed more than `laterPageValues`. The week
+    starts on Monday where Paul lives (`weekStartIn`: his stored alert zone, else `ALERT_TIME_ZONE`,
+    else the machine's). `newestMatches` leaves out a job with an application. The metrics' band
+    is the one when Paul applied (the newest score at or before the first `submitted` move, else
+    the first after it).
 
   No Profile Grade handoff or share card yet; the share card waits
   on a Publish gateway ADR and Q-10.
@@ -1546,7 +1581,10 @@ Exists now:
   Since NS-164 also `classifyLinkedMail` (`src/triage.ts`, INB-003/012): one linked message to
   its classification by the backfill's rules (verified senders only) or the `mail-classify`
   route, with the provenance check. Verification mail from any sender (a verification subject
-  or a code) is skipped before either; a refusal, invalid output, missing employer or failed
+  or a code) is skipped before either; since NS-428 a code in the body counts only when the subject
+  also reads as verification (`SUBJECT_HINTS`) or the sender is a job site's (`fromAts`), so a
+  confirmation the rules sort ("Job code: R12345" in its body) is kept; mail that only the model
+  could sort is still skipped, since a code never reaches the model (INB-012); a refusal, invalid output, missing employer or failed
   provenance check goes to review, and a held-back call is thrown for a retry. Since NS-261 its
   result is stored: append-only `mail_classification` (`packages/db`,
   `mail-classification-write.ts`: `recordMailClassification`, one decision per recorded
@@ -2342,7 +2380,9 @@ Exists now:
     built-in rule sends nothing more that day.
   - `submitGeneric` refuses a policy decision, except one under this rule with no account step
     or Oracle part (`VerifiedApproval.ruleName`). A saved rule can't take this rule's name
-    (`parsePolicySet`).
+    (`parsePolicySet`). Since NS-423 such a submission is recorded as sent by a rule
+    (`submittedVia: "auto"`), as the deterministic path's is, and the general filler's Gate
+    derives the package inside its filing transaction, as `requestPackageApproval` does.
   - Its feed line is "Approved automatically: every answer came from your profile".
   - Since NS-416 Activity's "Going out by themselves" (`app/auto-approved.tsx`) lists what any rule
     approved still inside its undo window: `readUndoableAutoApprovals` (`packages/db`,
@@ -3170,6 +3210,11 @@ Exists now:
     site, since no Oracle confirmation is recorded yet.
     Since slice 4c the run fills the whole recorded form, and the hold is lifted: the daily queue
     takes Oracle jobs and `missingPackages` treats their packages like any other generic one.
+    Since NS-423 the worker's queue takes them only while the stored Google reads are set up
+    (`oracleWaitsForReads`, `packages/pipeline`, bound by `starterMayOpen`, `wiring.ts`): without
+    them the code sign-in can't run, so the job would use a day's slot and Paul's approval and then
+    never go out. Jobs says so (`GET /jobs`' `notQueued: "needs_google"`, the API's `needsGoogle`
+    port over the same rule; `NEEDS_GOOGLE`, `apps/web/src/jobs.ts`).
     `planOracleSection` gives the address comboboxes (country, ZIP, city, state, county) a
     `choose` action from the approved address parts, which `createOracleSite` types and then
     picks the one row whose whole words equal the value (`oracleChooseRow`, polled while the
@@ -3469,7 +3514,8 @@ Exists now:
   - `wait` runs `pollWindow` over the stored catcher with a Gmail reader the port builds itself
     for that token (each read through `pausableReads` and the `gmail` breaker), and answers `verified` (the catcher's secret),
     `needs_human` (with `no_email` after the one resend), `resend`, `closed` or `unavailable` (also when reads were paused or held back during the wait:
-    never a resend nobody could read).
+    never a resend nobody could read; since NS-428 also when every Gmail read failed and no mail was
+    offered, `pollWindow`'s `offered` and `readsOk`, so a refused or expired token never reads as "no email").
   - The token is held in memory per window and dropped when the window ends, asks for a resend or
     a wait fails, or its end passes with no wait; at most `MAX_HELD_TOKENS` (8) are held;
     a `verification.wait` span carries the window id, outcome and reason only.
@@ -4325,6 +4371,7 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm install --frozen-lockfile` | install locked dependencies |
 | repo root | `pnpm -r lint` / `pnpm -r typecheck` / `pnpm -r test` | checks in every package |
 | repo root | `pnpm turbo run lint typecheck test build` | all checks with Turborepo caching (what CI runs, with `--force`) |
+| repo root | `pnpm check` | the same checks two tasks at a time, with at most half the CPUs running test files in `packages/db`, `pipeline`, `gateways`, `apps/api` and `apps/worker`, whose tests start PGlite or a browser most (NS-430): what finishes on a 4-CPU, 15 GB laptop |
 | repo root | `pnpm --filter evals eval <route>` | replay a route's eval set from recorded fixtures (free, offline) and fail below `baseline.json` |
 | repo root | `pnpm --filter evals eval <route> --live [--update-baseline]` | run it against the real API (costs money; Paul only, needs `ANTHROPIC_API_KEY` in `.env.app`) |
 | repo root | `pnpm --filter evals eval <route> --record` | call the real API and save fixtures for replay (costs money; Paul only; synthetic inputs only) |

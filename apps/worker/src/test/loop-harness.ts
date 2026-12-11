@@ -279,7 +279,10 @@ export function loop(
   // NS-418: the answer-draft step's ports (`answerDraftPorts` with a stand-in for the model's
   // call), so a run whose package stops drafts the questions it left, as the workflow's draft step
   // does. Without it no run drafts.
-  drafting?: { step: AnswerDraftStepPorts },
+  drafting?: {
+    step?: AnswerDraftStepPorts;
+    reword?: NonNullable<Parameters<typeof pipelinePorts>[5]>["reword"];
+  },
 ) {
   const temporal = fakeTemporal();
   const poll = createBoardPollActivities(
@@ -299,7 +302,11 @@ export function loop(
       ats.deps,
       null,
       {},
-      drafting ? { step: drafting.step } : {},
+      {
+        ...(drafting?.step ? { step: drafting.step } : {}),
+        // NS-422: the tailor's rewording, as the worker binds it with a Claude key.
+        ...(drafting?.reword ? { reword: drafting.reword } : {}),
+      },
       browser?.chromiumPath ?? null,
     ),
   );

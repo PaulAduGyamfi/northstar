@@ -23,7 +23,7 @@ import { listJobs } from "./job-write.js";
 import { recordPostingCheck } from "./liveness-write.js";
 import { experienceAtom, profileSource, skill } from "./profile-schema.js";
 import { application, candidate, company, domainEvent, job } from "./schema.js";
-import { createTestDb, sqlState } from "./test/pglite.js";
+import { createTestDb, sqlState, withTriggersOff } from "./test/pglite.js";
 
 const CHECK_VIOLATION = "23514";
 const NOW = new Date("2026-11-25T12:00:00Z");
@@ -355,8 +355,22 @@ describe("fit scores", () => {
 
   it("refuses a method other than rules and rules_model", async () => {
     await saveFitScore(db, { ...scoreInput(jobId, preferenceId, sourceId), candidateId, now: NOW });
-    const state = await sqlState(db.update(fitScore).set({ method: "model" }));
+    // Rows are append-only (NS-423), so the update runs with triggers off: the CHECK still holds.
+    const state = await withTriggersOff(db, () =>
+      sqlState(db.update(fitScore).set({ method: "model" })),
+    );
     expect(state).toBe("23514");
+  });
+
+  it("refuses to change or delete a stored score or preference version (NS-423)", async () => {
+    await saveFitScore(db, { ...scoreInput(jobId, preferenceId, sourceId), candidateId, now: NOW });
+    const RESTRICT_VIOLATION = "23001";
+    expect([
+      await sqlState(db.update(fitScore).set({ score: 1 })),
+      await sqlState(db.delete(fitScore)),
+      await sqlState(db.update(searchPreference).set({ version: 9 })),
+      await sqlState(db.delete(searchPreference)),
+    ]).toEqual(Array(4).fill(RESTRICT_VIOLATION));
   });
 
   it("records job.scored with numbers and codes only", async () => {

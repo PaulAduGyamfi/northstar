@@ -199,6 +199,13 @@ export function createVerificationPort(deps: VerificationPortDeps): BoundVerific
           reason: got.ok ? "held_back" : got.access.kind,
         };
       }
+      if (polled.lastError !== null && polled.readsOk === 0 && polled.offered === 0) {
+        // Every Gmail list read failed (a refused or expired token, Gmail down) and no mail was seen
+        // (NS-428): "no email came" isn't known, so never press the site's resend or tell Paul
+        // none came. Say Gmail couldn't be read instead, and keep the window as it is.
+        tokens.delete(key);
+        return { status: "unavailable", windowId, reason: "unavailable" };
+      }
       // The window ended with no usable mail: the catcher decides (VER-006).
       const next = await catcher.timeout(windowId);
       // Read before its end (clock skew): poll on, a few times at most.

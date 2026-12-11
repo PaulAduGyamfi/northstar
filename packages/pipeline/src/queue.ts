@@ -5,7 +5,7 @@ import {
   queueKey,
   readQueuePass,
 } from "@northstar/db";
-import { accountTenantOf, type CandidateId } from "@northstar/domain";
+import { accountTenantOf, type CandidateId, oracleTenantOf } from "@northstar/domain";
 
 // The queueing rule (NS-280 slice 1, MAT-003, APPLY-001): plain code, no model or network. A ready
 // job whose newest Fit Score is in the queue band, with no application and an open posting,
@@ -70,6 +70,16 @@ export const ACCOUNT_WALL_FORMS_READY = false;
 export function queueMayOpen(mayOpen?: (url: string) => boolean): (url: string) => boolean {
   return (url) =>
     (ACCOUNT_WALL_FORMS_READY || accountTenantOf(url) === null) && (mayOpen?.(url) ?? true);
+}
+
+// An Oracle posting's code sign-in needs the stored Google reads (NS-423): without them the
+// submission can't run, so the queue leaves the job out (it would use a day's slot and Paul's OK
+// and then never go out) until they are set up. The worker's starter and the Jobs page share it.
+export function oracleWaitsForReads(
+  mayOpen: (url: string) => boolean,
+  readsReady: boolean,
+): (url: string) => boolean {
+  return (url) => mayOpen(url) && (readsReady || oracleTenantOf(url) === null);
 }
 
 export async function queueReadyJobs(

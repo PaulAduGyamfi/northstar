@@ -295,9 +295,11 @@ the apply daily cap end to end on the worker's own activities; its browser is a 
 `src/hands-off-e2e.test.ts` (NS-418) runs Paul's hands-off flow on the same harness in a real
 Chromium: filed from stored details, approved by the built-in "Your profile only" rule, sent,
 pushed, confirmed by the company's email through the Google reads pass, and pushed again; and a
-drafted answer that one approve of Paul's sends. Its Gmail is Google's REST answers for
-`gmail.googleapis.com` only, stubbed on the global `fetch` for the pass and restored after; never
-widen that stub to other hosts, and keep the token swap and the model's drafting call the only other stand-ins.
+drafted answer that one approve of Paul's sends. Since NS-422 also with Claude's rewording bound:
+while the built-in rule is on the tailor never asks it (`wiring.ts` binds rewording only with that
+rule paused). Its Gmail is Google's REST answers for `gmail.googleapis.com` only, stubbed on the
+global `fetch` for the pass and restored after; never widen that stub to other hosts, and keep the
+token swap and the model's drafting and rewording calls the only other stand-ins.
 Other domains' workflows arrive with their tickets.
 
 Rules:

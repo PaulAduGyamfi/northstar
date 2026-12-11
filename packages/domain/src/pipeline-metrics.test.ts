@@ -8,6 +8,7 @@ import {
   rate,
   results,
   timeToApplyBucket,
+  weekStartIn,
 } from "./pipeline-metrics.js";
 
 // Pipeline metrics (NS-208) from synthetic status histories.
@@ -147,6 +148,38 @@ describe("timeToApplyBucket", () => {
 });
 
 // "Your results" (NS-414). T0 is a Sunday, so day(1) is a Monday: the week runs from day(8).
+describe("weekStartIn", () => {
+  it("gives Monday's date and the instant its midnight starts in the zone", () => {
+    expect(weekStartIn(new Date("2026-11-11T12:00:00Z"), "America/New_York")).toEqual({
+      since: "2026-11-09",
+      startMs: Date.parse("2026-11-09T05:00:00Z"),
+    });
+  });
+
+  it("reads a Sunday night in Tokyo as the next week already", () => {
+    // 2026-11-15T16:00Z is Monday 01:00 in Tokyo.
+    expect(weekStartIn(new Date("2026-11-15T16:00:00Z"), "Asia/Tokyo")).toEqual({
+      since: "2026-11-16",
+      startMs: Date.parse("2026-11-15T15:00:00Z"),
+    });
+  });
+
+  it("counts a clock change between Monday and now", () => {
+    // New York moved off daylight time on Sunday 2026-11-01; Monday 2026-10-26 began at 04:00 UTC.
+    expect(weekStartIn(new Date("2026-11-01T12:00:00Z"), "America/New_York")).toEqual({
+      since: "2026-10-26",
+      startMs: Date.parse("2026-10-26T04:00:00Z"),
+    });
+  });
+
+  it("falls back to UTC for a zone it doesn't know", () => {
+    expect(weekStartIn(new Date("2026-11-11T12:00:00Z"), "Not/AZone")).toEqual({
+      since: "2026-11-09",
+      startMs: Date.parse("2026-11-09T00:00:00Z"),
+    });
+  });
+});
+
 describe("results", () => {
   const now = day(10);
 
@@ -164,6 +197,19 @@ describe("results", () => {
       now,
     );
     expect(r.week).toEqual({ since: "2026-11-09", sent: 3, byNorthstar: 2, auto: 1 });
+  });
+
+  it("starts the week at Monday midnight where Paul lives, not in UTC", () => {
+    // In New York Monday 2026-11-09 starts at 05:00 UTC: 02:00 UTC is still Sunday evening there.
+    const r = results(
+      [
+        history([["submitted", 8 + 2 / 24]], { submittedVia: "auto" }),
+        history([["submitted", 8 + 6 / 24]], { submittedVia: "auto" }),
+      ],
+      now,
+      "America/New_York",
+    );
+    expect(r.week).toEqual({ since: "2026-11-09", sent: 1, byNorthstar: 1, auto: 1 });
   });
 
   it("estimates time saved only for applications Northstar sent, at the fixed figure", () => {

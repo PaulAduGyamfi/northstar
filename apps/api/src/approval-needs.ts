@@ -14,6 +14,8 @@ export const NEED_CODES = [
   // Medium: words or a site to look at first.
   "rule_saved_answer",
   "drafted_letter",
+  // A resume Claude reworded (NS-187): Paul approves each one himself (NS-422).
+  "reworded_resume",
   // The stored facts couldn't be read, so what's new isn't known: never called low risk.
   "facts_unknown",
   "new_site",
@@ -39,6 +41,8 @@ export type NeedInput = {
   coverLetterDrafted: boolean;
   extraFiles: readonly unknown[] | null;
   byHandOffered: boolean;
+  // The package sends a resume Claude reworded (NS-422); no rule ever sends one.
+  rewordedResume?: boolean;
   // The request's stored facts, or null when it has none or they couldn't be read.
   facts: {
     formSeenBefore: boolean;
@@ -58,6 +62,7 @@ export function approvalNeeds(item: NeedInput): NeedCode[] {
     if (item.byHandOffered) found.add("may_have_applied");
     if (item.coverLetter === "changed") found.add("letter_changed");
     if (item.readAnswersFirst) found.add("rule_saved_answer");
+    if (item.rewordedResume) found.add("reworded_resume");
     if (item.coverLetter === "current") {
       found.add(item.coverLetterDrafted ? "drafted_letter" : "your_letter");
     }

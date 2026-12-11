@@ -29,6 +29,7 @@ import {
   withdrawApproval,
 } from "./approval-write.js";
 import type { Db } from "./db.js";
+import { recordPackageNeedsHuman } from "./package-write.js";
 import { readPipelineWork } from "./pipeline-state-read.js";
 import { experienceAtom, profileSource } from "./profile-schema.js";
 import { readApprovalsToNotify } from "./push-approval-write.js";
@@ -1205,5 +1206,86 @@ describe("answers for this application only (NS-374 item 10)", () => {
     if (!decided.ok) throw new Error(decided.error.kind);
     await later();
     expect(await readFieldAnswers(db, candidateId, applicationId)).toEqual([]);
+  });
+});
+
+describe("an approved answer wakes every application stopped for Paul (NS-422)", () => {
+  // Another queued application for the same candidate, on its own job.
+  async function otherApplication(): Promise<string> {
+    const [co] = await db.select({ id: schema.company.id }).from(schema.company).limit(1);
+    const [j] = await db
+      .insert(schema.job)
+      .values({
+        candidateId,
+        companyId: co?.id ?? null,
+        title: "Platform Engineer",
+        url: "https://jobs.example.com/platform-engineer",
+      })
+      .returning();
+    if (!j) throw new Error("no job");
+    const [a] = await db
+      .insert(schema.application)
+      .values({ candidateId, jobId: j.id, status: "queued" })
+      .returning();
+    if (!a) throw new Error("no application");
+    return a.id;
+  }
+  const stopped = (id: string, reason = "no_bank_answer", basis = "b") =>
+    recordPackageNeedsHuman(db, {
+      candidateId,
+      applicationId: id,
+      reasons: { [reason]: 1 },
+      basis: basis.repeat(64),
+    });
+  const keyOf = async (id: string) =>
+    (await readPipelineWork(db, candidateId)).toPrepare.find((p) => p.applicationId === id)
+      ?.resumeKey;
+
+  it("wakes another stopped application once the shared answer's approval takes effect", async () => {
+    const other = await otherApplication();
+    await stopped(other);
+    const filed = await fileAnswerDraft(db, draft());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const decisionId = await approve(filed.value.requestId);
+    const before = await keyOf(other);
+    await later();
+    expect([before, await keyOf(other)]).toEqual([undefined, decisionId]);
+  });
+
+  it("leaves an application whose newest stop isn't waiting on an answer alone", async () => {
+    const other = await otherApplication();
+    await stopped(other);
+    await stopped(other, "no_contact", "c");
+    const filed = await fileAnswerDraft(db, draft());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await approve(filed.value.requestId);
+    await later();
+    expect(await keyOf(other)).toBeUndefined();
+  });
+
+  it("leaves an application that never stopped for Paul alone", async () => {
+    const other = await otherApplication();
+    const filed = await fileAnswerDraft(db, draft());
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await approve(filed.value.requestId);
+    await later();
+    expect(await keyOf(other)).toBeUndefined();
+  });
+
+  it("never wakes another application for an answer to one application's own question", async () => {
+    const other = await otherApplication();
+    await stopped(other);
+    const filed = await fileAnswerDraft(
+      db,
+      draft({
+        canonicalId: "field-0123456789abcdef",
+        kind: "this_application",
+        question: "What would you build in your first month here?",
+      } as Partial<AnswerDraftInput>),
+    );
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await approve(filed.value.requestId);
+    await later();
+    expect(await keyOf(other)).toBeUndefined();
   });
 });
