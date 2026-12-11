@@ -55,6 +55,7 @@ import {
   readTailorInput,
   readThesisProfile,
   recordAlertHeld,
+  recordBoardListing,
   recordCallOutcome,
   recordDeadLetter,
   recordDescriptionRead,
@@ -183,6 +184,7 @@ import {
   freshSince,
   isPublicAddress,
   jobExtractRoute,
+  LISTING_CLOSED_GAP_MS,
   pollDue,
   readGreenhouseFormResult,
   SEED_DAILY_CAP,
@@ -1700,6 +1702,14 @@ export function boardPollPorts(
               take: (holder) => takePollLease(db, candidateId, holder),
               release: (holder) => releasePollLease(db, candidateId, holder),
             },
+            // A board's complete listing closes the saved jobs it no longer shows (NS-426).
+            listing: (w, input) =>
+              recordBoardListing(db, {
+                candidateId,
+                ats: w.ats,
+                ...input,
+                minClosedGapMs: LISTING_CLOSED_GAP_MS,
+              }),
           },
         },
         new Date(),

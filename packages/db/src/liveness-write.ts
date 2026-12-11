@@ -1,5 +1,5 @@
 import { ApplicationId, type ApplicationStatus, type CandidateId } from "@northstar/domain";
-import { and, asc, eq, inArray, isNotNull, notExists, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, notExists, or, type SQLWrapper, sql } from "drizzle-orm";
 import {
   approvalDecision,
   approvalRequest,
@@ -9,6 +9,7 @@ import {
 import { withdrawApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
+import { JOB_ADDED_BY_YOU } from "./job-added-write.js";
 import { type POSTING_OUTCOMES, postingCheck } from "./liveness-schema.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
 import { application, domainEvent, job, jobSource } from "./schema.js";
@@ -45,7 +46,8 @@ const isClosed = (answers: readonly string[]) =>
 async function readChecks(
   db: Pick<Db, "select">,
   candidateId: CandidateId,
-  jobId?: string,
+  // One job's id, or a query of job ids (a board's jobs, NS-426), or every job when absent.
+  jobs?: string | SQLWrapper,
 ): Promise<Map<string, JobChecks>> {
   // Only what decides a job's state (NS-426): its newest attempt of any kind and its two newest
   // answers, ranked in the database, so a pass never pulls every check ever stored.
@@ -75,7 +77,11 @@ async function readChecks(
     .where(
       and(
         eq(postingCheck.candidateId, candidateId),
-        jobId === undefined ? undefined : eq(postingCheck.jobId, jobId),
+        jobs === undefined
+          ? undefined
+          : typeof jobs === "string"
+            ? eq(postingCheck.jobId, jobs)
+            : inArray(postingCheck.jobId, jobs),
       ),
     )
     .as("ranked");
@@ -192,8 +198,17 @@ export async function readJobsToCheck(
 // `job.closed` event; a closed job that answers open again gets one `job.reopened`.
 export async function recordPostingCheck(
   db: Db,
-  input: { candidateId: CandidateId; jobId: string; ats: CheckableAts; outcome: PostingOutcome },
-): Promise<{ closedNow: boolean; reopenedNow: boolean }> {
+  // The ATS goes on the closed and reopened events only; a board's listing (NS-426) may be HN's.
+  input: {
+    candidateId: CandidateId;
+    jobId: string;
+    ats: string | null;
+    outcome: PostingOutcome;
+    // A board's listing (NS-426): a closed answer within this long of the job's last closed one
+    // stores nothing, checked inside the transaction so two passes at once can't both count.
+    closedGap?: { ms: number; now: Date };
+  },
+): Promise<{ closedNow: boolean; reopenedNow: boolean; skipped?: true }> {
   return inSpan(
     "job.posting_check",
     { "northstar.job.id": input.jobId, "northstar.posting.outcome": input.outcome },
@@ -201,6 +216,16 @@ export async function recordPostingCheck(
       db.transaction(async (tx) => {
         const before = (await readChecks(tx, input.candidateId, input.jobId)).get(input.jobId);
         const answers = before?.answers ?? [];
+        const gap = input.closedGap;
+        if (
+          gap &&
+          input.outcome === "closed" &&
+          answers.at(-1) === "closed" &&
+          before?.lastAnswerAt != null &&
+          gap.now.getTime() - before.lastAnswerAt.getTime() < gap.ms
+        ) {
+          return { closedNow: false, reopenedNow: false, skipped: true as const };
+        }
         const [row] = await tx
           .insert(postingCheck)
           .values({ candidateId: input.candidateId, jobId: input.jobId, outcome: input.outcome })
@@ -229,6 +254,125 @@ export async function recordPostingCheck(
         return { closedNow, reopenedNow };
       }),
   );
+}
+
+// A board's own listing as a closure signal (NS-426, SRC-010). A board that answered in full
+// lists every open posting it has, so a saved job of that board that the listing leaves out has
+// closed. One answer per job a call, under the same two-in-a-row rule as the API check, with two
+// guards: the two closed answers must be at least `minClosedGapMs` apart (one bad listing, or two
+// polls ten minutes apart, never close a job), and a job seen again after one closed answer gets an
+// `open` answer, so the next miss starts over. A job is the board's only when every source of it is
+// under `postingPrefix` (a job also posted elsewhere is left to that source), and a job is seen when
+// one of its links, or its ATS posting id, is in the listing.
+export const LISTING_WRITES_PER_CALL = 200;
+
+export async function recordBoardListing(
+  db: Db,
+  input: {
+    candidateId: CandidateId;
+    // The watch's kind, for the events; the job sources' own `ats` is checked against `atsIds`.
+    ats: string;
+    postingPrefix: string;
+    seen: { urls: ReadonlySet<string>; atsIds: ReadonlySet<string> };
+    minClosedGapMs: number;
+    now: Date;
+  },
+): Promise<{ closed: number; reopened: number; marked: number; failed: number }> {
+  const like = `${input.postingPrefix.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  // The ready jobs with a source under the prefix, as a subquery, never a list of ids.
+  const boardJobs = db
+    .select({ id: job.id })
+    .from(job)
+    .innerJoin(jobSource, eq(jobSource.jobId, job.id))
+    .where(
+      and(
+        eq(job.candidateId, input.candidateId),
+        eq(job.status, "ready"),
+        sql`${jobSource.url} like ${like}`,
+        // Never a job Paul added himself: its posting may be unlisted (an Ashby page read from
+        // its JSON-LD, a link the list API doesn't show), so absent would mean nothing.
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(domainEvent)
+            .where(
+              and(
+                eq(domainEvent.candidateId, input.candidateId),
+                eq(domainEvent.type, JOB_ADDED_BY_YOU),
+                eq(domainEvent.aggregate, sql`'job:' || ${job.id}`),
+              ),
+            ),
+        ),
+      ),
+    );
+  // Every source of each of them, to tell a job that is this board's alone.
+  const rows = await db
+    .select({
+      jobId: jobSource.jobId,
+      url: jobSource.url,
+      ats: jobSource.ats,
+      atsPostingId: jobSource.atsPostingId,
+      method: jobSource.method,
+    })
+    .from(jobSource)
+    .where(and(eq(jobSource.candidateId, input.candidateId), inArray(jobSource.jobId, boardJobs)));
+  const sources = new Map<
+    string,
+    { url: string; ats: string | null; atsPostingId: string | null; method: string }[]
+  >();
+  for (const { jobId, ...source } of rows) {
+    const list = sources.get(jobId) ?? [];
+    list.push(source);
+    sources.set(jobId, list);
+  }
+  // Only this board's jobs' checks: a poll a minute must not rank every check ever stored.
+  const checks = await readChecks(db, input.candidateId, boardJobs);
+  const result = { closed: 0, reopened: 0, marked: 0, failed: 0 };
+  let writes = 0;
+  for (const [jobId, list] of sources) {
+    // The board's alone, and every link read from the ATS's own list API (as readJobsToCheck
+    // asks): a page saved from its JSON-LD, the model or pasted text may be one the list never shows.
+    if (!list.every((s) => s.url.startsWith(input.postingPrefix) && s.method === "ats_api"))
+      continue;
+    const seen = list.some(
+      (s) =>
+        input.seen.urls.has(s.url) ||
+        (s.ats === input.ats && s.atsPostingId !== null && input.seen.atsIds.has(s.atsPostingId)),
+    );
+    const c = checks.get(jobId);
+    const lastClosed = c?.answers.at(-1) === "closed";
+    let outcome: PostingOutcome | null = null;
+    if (seen) {
+      // Seen after a closed answer: open again, so a later miss counts from one.
+      if (lastClosed) outcome = "open";
+    } else if (!(c && isClosed(c.answers))) {
+      const recent =
+        lastClosed &&
+        c?.lastAnswerAt != null &&
+        input.now.getTime() - c.lastAnswerAt.getTime() < input.minClosedGapMs;
+      if (!recent) outcome = "closed";
+    }
+    if (outcome === null) continue;
+    if (writes >= LISTING_WRITES_PER_CALL) break;
+    writes++;
+    try {
+      const r = await recordPostingCheck(db, {
+        candidateId: input.candidateId,
+        jobId,
+        ats: input.ats,
+        outcome,
+        closedGap: { ms: input.minClosedGapMs, now: input.now },
+      });
+      if (r.skipped) continue;
+      if (r.closedNow) result.closed++;
+      else if (r.reopenedNow) result.reopened++;
+      else result.marked++;
+    } catch {
+      // Our database: this job is judged again on the board's next complete read.
+      result.failed++;
+    }
+  }
+  return result;
 }
 
 // Whether one job's two newest answers both found its posting closed (NS-293: Paul's "Queue it").

@@ -30,6 +30,7 @@ import {
   readScoreKeys,
   readScoringProfile,
   recordAlertHeld,
+  recordBoardListing,
   recordFreshAlert,
   recordPostingCheck,
   recordRescore,
@@ -77,7 +78,7 @@ import { scorePending } from "./fit/run.js";
 import { type IngestDeps, ingestText, ingestUrl } from "./ingest.js";
 import { jobExtractRoute } from "./job-extract-route.js";
 import { checkPass, checkWindow } from "./liveness.js";
-import { pollDue } from "./poll.js";
+import { LISTING_CLOSED_GAP_MS, pollDue } from "./poll.js";
 import { dbPollGuard } from "./poll-guard.js";
 
 // Entry point for `pnpm --filter @northstar/sources jobs …`. The only place in this package that
@@ -325,6 +326,14 @@ try {
                 take: (holder) => takePollLease(db, candidateId, holder),
                 release: (holder) => releasePollLease(db, candidateId, holder),
               },
+              // A board's complete listing closes the saved jobs it no longer shows (NS-426).
+              listing: (w, input) =>
+                recordBoardListing(db, {
+                  candidateId,
+                  ats: w.ats,
+                  ...input,
+                  minClosedGapMs: LISTING_CLOSED_GAP_MS,
+                }),
             },
           },
           new Date(),

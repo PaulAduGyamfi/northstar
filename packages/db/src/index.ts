@@ -633,6 +633,7 @@ export {
   type PostingOutcome,
   readClosedJobIds,
   readJobsToCheck,
+  recordBoardListing,
   recordPostingCheck,
   withdrawClosedApplications,
 } from "./liveness-write.js";

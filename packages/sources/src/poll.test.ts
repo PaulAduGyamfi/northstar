@@ -1100,3 +1100,65 @@ describe("pollDue's lease and found boards while reading details (NS-374 item 30
     expect(w.asked.filter((u) => u.startsWith(SR))).toEqual([SR]);
   });
 });
+
+describe("pollDue closes saved jobs a complete listing leaves out (NS-426)", () => {
+  type Call = Parameters<NonNullable<PollDeps["store"]["listing"]>>[1];
+  const withListing = (w: ReturnType<typeof world>, fail = false) => {
+    const calls: Call[] = [];
+    w.deps.store.listing = async (_watch, input) => {
+      calls.push(input);
+      if (fail) throw new Error("database down");
+      return { closed: 0, reopened: 0, marked: 0, failed: 0 };
+    };
+    return calls;
+  };
+
+  it("hands a complete read's links and ids to the closure step under the board's prefix", async () => {
+    const w = world({ [GH]: { body: { jobs: [ghJob(1), ghJob(2)] } } }, [watch({})]);
+    const calls = withListing(w);
+    await pollDue(w.deps, T0);
+    expect(calls).toEqual([
+      {
+        postingPrefix: "https://boards.greenhouse.io/globex/jobs/",
+        seen: {
+          urls: new Set([
+            "https://boards.greenhouse.io/globex/jobs/1",
+            "https://boards.greenhouse.io/globex/jobs/2",
+          ]),
+          atsIds: new Set(["1", "2"]),
+        },
+        now: T0,
+      },
+    ]);
+  });
+
+  it("never judges saved jobs from a read that dropped a posting", async () => {
+    const w = world({ [GH]: { body: { jobs: [ghJob(1), { id: "x" }] } } }, [watch({})]);
+    const calls = withListing(w);
+    await pollDue(w.deps, T0);
+    expect(calls).toEqual([]);
+  });
+
+  it("never judges saved jobs from a board that failed", async () => {
+    const w = world({ [GH]: { status: 503, body: "busy" } }, [watch({})]);
+    const calls = withListing(w);
+    await pollDue(w.deps, T0);
+    expect(calls).toEqual([]);
+  });
+
+  it("never judges saved jobs once the lease can't be renewed before the closure step", async () => {
+    const w = world({ [GH]: { body: { jobs: [ghJob(1)] } } }, [watch({})]);
+    const calls = withListing(w);
+    // The first take starts the pass; the next, right before the closure step, finds it gone.
+    w.lease.lapseAfterTakes(1);
+    const summary = await pollDue(w.deps, T0);
+    expect([calls, summary.busy]).toEqual([[], true]);
+  });
+
+  it("keeps the board's poll ok when the closure step fails", async () => {
+    const w = world({ [GH]: { body: { jobs: [ghJob(1)] } } }, [watch({})]);
+    withListing(w, true);
+    const summary = await pollDue(w.deps, T0);
+    expect([summary.failed, w.recorded[0]?.result.outcome]).toEqual([0, "ok"]);
+  });
+});

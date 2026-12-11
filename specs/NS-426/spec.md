@@ -23,7 +23,8 @@ is announced as fresh, and that the list of boards Northstar found itself only g
    days ago is no longer re-checked.
 3. **Closures from a board's own listing (P1-3).** A complete board read (not truncated by the
    posting or page caps, not a found board's first page) records `closed` for saved postings
-   missing from it, under the two-in-a-row rule. This covers Workday, Workable, HN and feeds.
+   missing from it, under the two-in-a-row rule. This covers every ATS board, Workday and Workable
+   included, which no API check reaches (HN and feeds can't be judged this way).
 4. **No false fresh alerts (P1-4).** A posting with no known date (Workday's "30+ Days Ago", an
    undated feed item) and a new watch's first read are backlog: no fresh-job alert and no
    freshness boost.
@@ -44,6 +45,17 @@ is announced as fresh, and that the list of boards Northstar found itself only g
 - [ ] `@northstar/db` and `@northstar/sources` lint, typecheck and test pass, and the worker's
       board-poll tests too.
 
+## Acceptance criteria (slice 3)
+- [ ] `listBoardRead` says a read is complete only when no posting was dropped and no cap, page
+      limit or failed later page cut it short; a feed is never complete.
+- [ ] `postingPrefix` gives each board's own posting links, and null for a feed.
+- [ ] `recordBoardListing` closes a job only on two complete reads that leave it out at least
+      `LISTING_CLOSED_GAP_MS` (6 hours) apart, writes `open` for a job seen again after one miss,
+      reopens a closed job the board lists again, and leaves alone a job with any source outside
+      the prefix, a draft and another board's job; it reads only the board's own jobs' checks.
+- [ ] `pollDue` hands only a complete read's links and ids to it, after the board's saves, never
+      after a lost lease, and a failure there never fails the board.
+
 ## Failure modes
 A content duplicate of a job first seen over 90 days ago is saved as a new job (its ATS id and
 link still match). That is the intended trade: an old, likely filled posting is not worth reading
@@ -54,8 +66,24 @@ board tries the read again. A job saved by another process during a pass (a capt
 isn't in the pass's copy: its link and ATS id are still caught when the save re-checks
 `job_source` in its transaction, and only a content merge with it is missed.
 
+Slice 3: the cost of a wrong closure is real: the hourly pass then withdraws the job's unsent
+application and closes its Gate request, and nothing puts it back (Paul prepares it again by
+hand). So a listing judges only jobs every source of which the board's own list API supplied,
+never a job Paul added himself (an unlisted posting he pasted would look absent). A Lever or
+Workday posting saved by the poll is matched by its link and id as the list builds them. A board
+that lists only part of its postings while answering 200 could close jobs it left out. The gap (two misses at least six hours apart) and the `open` answer on any sighting keep a
+single bad listing from closing anything; a job closed wrongly reopens on the next listing that shows
+it, but an application it withdrew stays withdrawn, as with the API check. HN closes last month's
+comments… was the first plan; the security review showed it would also close HN jobs Paul added by
+hand and comments still being prepared at the month's turn, so HN never closes a job this way. An
+empty listing, or one that ended short of the board's own total, is never complete, and a closed
+answer inside the gap is refused again inside its write's transaction, so two passes at once can't
+close a job on one listing.
+
 ## Observability
 No new events. The pass span keeps its counts.
 
 ## Decisions made without Paul
+- Slice 3: six hours between the two missed listings, at most 200 answers a board a poll; HN and
+  feeds never close a job by listing.
 - 90 days for content dedupe (the audit's figure; the queue already ignores jobs over 30 days).

@@ -3,12 +3,14 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
 import { readScorableJobs } from "./fit-write.js";
+import { recordJobAddedByUser } from "./job-added-write.js";
 import { postingCheck } from "./liveness-schema.js";
 import {
   isPostingClosed,
   type PostingOutcome,
   readClosedJobIds,
   readJobsToCheck,
+  recordBoardListing,
   recordPostingCheck,
   withdrawClosedApplications,
 } from "./liveness-write.js";
@@ -298,5 +300,133 @@ describe("isPostingClosed (NS-218)", () => {
       await isPostingClosed(db, candidateId, id),
       await isPostingClosed(db, candidateId, "00000000-0000-4000-8000-000000000009"),
     ]).toEqual([false, true, false]);
+  });
+});
+
+describe("recordBoardListing (NS-426)", () => {
+  const PREFIX = "https://boards.greenhouse.io/examplecorp/jobs/";
+  const HOUR = 60 * 60 * 1000;
+  const listing = (seen: { urls?: string[]; atsIds?: string[] } = {}, now = new Date()) =>
+    recordBoardListing(db, {
+      candidateId,
+      ats: "greenhouse",
+      postingPrefix: PREFIX,
+      seen: { urls: new Set(seen.urls ?? []), atsIds: new Set(seen.atsIds ?? []) },
+      minClosedGapMs: 6 * HOUR,
+      now,
+    });
+  const later = (hours: number) => new Date(Date.now() + hours * HOUR);
+
+  it("closes a job its board left out of two complete reads at least the gap apart", async () => {
+    const first = await listing({}, new Date());
+    const tooSoon = await listing({}, later(1));
+    const second = await listing({}, later(7));
+    expect([first.marked, tooSoon.marked, second.closed]).toEqual([1, 0, 1]);
+    expect([...(await readClosedJobIds(db, candidateId))]).toEqual([jobId]);
+  });
+
+  it("never closes a job the listing shows, by its link or its ATS posting id", async () => {
+    await listing({ urls: [GH_URL] });
+    await listing({ atsIds: ["4001"] }, later(7));
+    expect(await db.select().from(postingCheck)).toEqual([]);
+  });
+
+  it("starts over when a job missed once is seen again", async () => {
+    await listing();
+    await listing({ atsIds: ["4001"] }, later(7));
+    const missedAgain = await listing({}, later(14));
+    expect([missedAgain.closed, (await readClosedJobIds(db, candidateId)).size]).toEqual([0, 0]);
+  });
+
+  it("reopens a closed job its board lists again", async () => {
+    await listing();
+    await listing({}, later(7));
+    const back = await listing({ urls: [GH_URL] }, later(8));
+    expect([back.reopened, (await readClosedJobIds(db, candidateId)).size]).toEqual([1, 0]);
+  });
+
+  it("leaves alone a job with a source on another board or site", async () => {
+    await db.insert(jobSource).values({
+      candidateId,
+      jobId,
+      url: "https://jobs.example.org/examplecorp/backend",
+      method: "jsonld",
+    });
+    await listing();
+    await listing({}, later(7));
+    expect(await db.select().from(postingCheck)).toEqual([]);
+  });
+
+  it("leaves alone a job under the board's prefix that wasn't read from the board's list API", async () => {
+    // As an unlisted Ashby posting saved from its page's JSON-LD: the list never shows it.
+    const unlisted = await addJob({
+      url: `${PREFIX}4999`,
+      method: "jsonld",
+      ats: "greenhouse",
+      atsPostingId: "4999",
+    });
+    await listing({ urls: [GH_URL] });
+    await listing({ urls: [GH_URL] }, later(7));
+    expect((await db.select().from(postingCheck)).map((c) => c.jobId)).not.toContain(unlisted);
+  });
+
+  it("leaves alone a job Paul added himself", async () => {
+    await recordJobAddedByUser(db, { candidateId, jobId });
+    await listing();
+    await listing({}, later(7));
+    expect(await db.select().from(postingCheck)).toEqual([]);
+  });
+
+  it("leaves alone another board's job and a draft", async () => {
+    const other = await addJob({
+      url: "https://boards.greenhouse.io/othercorp/jobs/9",
+      ats: "greenhouse",
+      atsPostingId: "9",
+    });
+    await db.update(job).set({ status: "draft", title: null }).where(eq(job.id, jobId));
+    await listing();
+    await listing({}, later(7));
+    expect([
+      (await readClosedJobIds(db, candidateId)).has(other),
+      await db.select().from(postingCheck),
+    ]).toEqual([false, []]);
+  });
+
+  it("stores no second closed answer inside the gap, even from a write that read the checks first", async () => {
+    // As two passes at once would: each read no closed answer, then both write.
+    const gap = { ms: 6 * HOUR, now: new Date() };
+    const first = await recordPostingCheck(db, {
+      candidateId,
+      jobId,
+      ats: "greenhouse",
+      outcome: "closed",
+      closedGap: gap,
+    });
+    const second = await recordPostingCheck(db, {
+      candidateId,
+      jobId,
+      ats: "greenhouse",
+      outcome: "closed",
+      closedGap: gap,
+    });
+    expect([first.skipped, second.skipped, (await db.select().from(postingCheck)).length]).toEqual([
+      undefined,
+      true,
+      1,
+    ]);
+  });
+
+  it("reads a prefix's LIKE wildcards as plain characters", async () => {
+    // A board named with `_` must not match a board whose name has any character there.
+    const other = await addJob({ url: "https://boards.greenhouse.io/exampleXcorp/jobs/9" });
+    await recordBoardListing(db, {
+      candidateId,
+      ats: "greenhouse",
+      postingPrefix: "https://boards.greenhouse.io/example_corp/jobs/",
+      seen: { urls: new Set(), atsIds: new Set() },
+      minClosedGapMs: 0,
+      now: new Date(),
+    });
+    expect((await db.select().from(postingCheck)).map((c) => c.jobId)).not.toContain(other);
   });
 });

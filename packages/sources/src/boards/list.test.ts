@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { detectAts } from "../ats/detect.js";
 import { fakeWeb, type Page } from "../test/fake-web.js";
-import { BoardUnavailable, listBoard } from "./list.js";
+import { BoardUnavailable, listBoard, listBoardRead, postingPrefix } from "./list.js";
 
 // Synthetic board responses shaped like each ATS's public JSON (invented companies and ids).
 const LEVER_ID = "0c9a4b1e-1111-4222-8333-444455556666";
@@ -461,5 +461,105 @@ describe("listBoard with firstPageOnly (discovery's check, NS-374 item 30)", () 
       firstPageOnly: true,
     });
     expect(asked).toEqual([SR]);
+  });
+});
+
+describe("listBoardRead says whether a read was the board's whole list (NS-426)", () => {
+  const srPosting = (n: number) => ({ id: String(744000000000000 + n), name: `Engineer ${n}` });
+  const srPage = (from: number, count: number) => ({
+    body: { content: Array.from({ length: count }, (_, i) => srPosting(from + i)) },
+  });
+  const gh = (jobs: unknown[]) => fakeWeb({ [GH]: { body: { jobs } } }).deps;
+  const ghJob = (id: number) => ({ id, title: `Engineer ${id}` });
+
+  it("calls a board read in full, with nothing dropped, complete", async () => {
+    const read = await listBoardRead(gh([ghJob(1), ghJob(2)]), {
+      ats: "greenhouse",
+      board: "globex",
+    });
+    expect([read.postings.length, read.complete, read.dropped]).toEqual([2, true, 0]);
+  });
+
+  it("counts a posting that doesn't match its shape as dropped, and the read as incomplete", async () => {
+    const read = await listBoardRead(gh([ghJob(1), { id: "not-a-number" }]), {
+      ats: "greenhouse",
+      board: "globex",
+    });
+    expect([read.postings.length, read.complete, read.dropped]).toEqual([1, false, 1]);
+  });
+
+  it("never calls an empty listing complete", async () => {
+    const read = await listBoardRead(gh([]), { ats: "greenhouse", board: "globex" });
+    expect(read.complete).toBe(false);
+  });
+
+  it("calls a listing that ended on a short page before the board's own total incomplete", async () => {
+    const { deps } = fakeWeb({
+      [SR]: { body: { content: srPage(0, 100).body.content, totalFound: 300 } },
+      [`${SR}&offset=100`]: srPage(100, 40),
+    });
+    const read = await listBoardRead(deps, { ats: "smartrecruiters", board: "Acme" });
+    expect([read.postings.length, read.complete]).toEqual([140, false]);
+  });
+
+  it("calls a listing whose later page failed incomplete", async () => {
+    const { deps } = fakeWeb({
+      [SR]: srPage(0, 100),
+      [`${SR}&offset=100`]: { status: 503, body: "busy" },
+    });
+    const read = await listBoardRead(deps, { ats: "smartrecruiters", board: "Acme" });
+    expect([read.postings.length, read.complete]).toEqual([100, false]);
+  });
+
+  it("calls a listing stopped by the page cap incomplete", async () => {
+    const pages: Record<string, Page> = { [SR]: srPage(0, 100) };
+    for (let n = 1; n <= 11; n++) pages[`${SR}&offset=${n * 100}`] = srPage(n * 100, 100);
+    const read = await listBoardRead(fakeWeb(pages).deps, {
+      ats: "smartrecruiters",
+      board: "Acme",
+    });
+    expect(read.complete).toBe(false);
+  });
+
+  it("calls a full first page read alone incomplete", async () => {
+    const read = await listBoardRead(
+      fakeWeb({ [SR]: srPage(0, 100) }).deps,
+      { ats: "smartrecruiters", board: "Acme" },
+      new Date(),
+      { firstPageOnly: true },
+    );
+    expect(read.complete).toBe(false);
+  });
+
+  it("calls a listing that ended on a short page complete", async () => {
+    const read = await listBoardRead(
+      fakeWeb({ [SR]: srPage(0, 100), [`${SR}&offset=100`]: srPage(100, 3) }).deps,
+      { ats: "smartrecruiters", board: "Acme" },
+    );
+    expect([read.postings.length, read.complete]).toEqual([103, true]);
+  });
+});
+
+describe("postingPrefix (NS-426)", () => {
+  it("starts every link the board's listing builds, and is null for HN and feeds", () => {
+    expect([
+      postingPrefix({ ats: "greenhouse", board: "globex" }),
+      postingPrefix({ ats: "lever", board: "initech" }),
+      postingPrefix({ ats: "ashby", board: "acme" }),
+      postingPrefix({ ats: "smartrecruiters", board: "Acme" }),
+      postingPrefix({ ats: "workable", board: "acme" }),
+      postingPrefix({ ats: "workday", board: "acme.wd5/External" }),
+      postingPrefix({ ats: "hn_hiring", board: "whoishiring" }),
+      postingPrefix({ ats: "feed", board: "https://jobs.example.com/feed.xml" }),
+    ]).toEqual([
+      "https://boards.greenhouse.io/globex/jobs/",
+      "https://jobs.lever.co/initech/",
+      "https://jobs.ashbyhq.com/acme/",
+      "https://jobs.smartrecruiters.com/Acme/",
+      "https://apply.workable.com/acme/j/",
+      "https://acme.wd5.myworkdayjobs.com/External/job/",
+      null,
+      null,
+    ]);
   });
 });

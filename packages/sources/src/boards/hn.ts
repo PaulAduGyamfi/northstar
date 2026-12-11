@@ -57,7 +57,11 @@ const Thread = z.object({
   children: z.array(z.unknown()),
 });
 
-export async function listHnHiring(read: ReadJson): Promise<BoardPosting[]> {
+// `tally` (NS-426) counts comments that didn't match their shape, and a thread cut at MAX_POSTINGS.
+export async function listHnHiring(
+  read: ReadJson,
+  tally: { dropped: number; truncated: boolean } = { dropped: 0, truncated: false },
+): Promise<BoardPosting[]> {
   const search = await read(
     `${ALGOLIA}/search_by_date?tags=story,author_whoishiring&hitsPerPage=20`,
     Search,
@@ -70,9 +74,13 @@ export async function listHnHiring(read: ReadJson): Promise<BoardPosting[]> {
   if (thread === undefined) throw new BoardUnavailable("no Who is hiring? thread was found");
   const item = await read(`${ALGOLIA}/items/${thread.objectID}`, Thread);
   // Top-level comments only: replies are conversation, not postings.
+  if (item.children.length > MAX_POSTINGS) tally.truncated = true;
   return item.children.slice(0, MAX_POSTINGS).flatMap((child) => {
     const parsed = CommentShape.safeParse(child);
-    if (!parsed.success) return [];
+    if (!parsed.success) {
+      tally.dropped++;
+      return [];
+    }
     const posting = postingFrom(parsed.data);
     return posting === null ? [] : [posting];
   });
