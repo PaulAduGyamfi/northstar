@@ -60,6 +60,16 @@ describe("meaningChanges", () => {
     ]);
   });
 
+  it("refuses a dropped percent pair and keeps a pair followed by a comma", () => {
+    expect([
+      problems("Raised conversion from 40% to 90%", "Raised conversion to 90%"),
+      problems(
+        "Cut latency from 400 to 200, saving money",
+        "Cut latency from 400 to 200 and saved money",
+      ),
+    ]).toEqual([["it changes a from-to pair of numbers"], []]);
+  });
+
   it("reads a long run of punctuation in one word quickly", () => {
     const started = Date.now();
     problems("Designed the API", `Designed the a${"!".repeat(50_000)}b API`);

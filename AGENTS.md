@@ -1134,7 +1134,7 @@ Exists now:
   lines it cites, word for word, hidden characters removed; a projects line is its own line) and
   `checks` (`onePage` from `pdfPageCount`, `packages/profile`; `fromYourResume`; `factsUnchanged`;
   `reworded`, from the version's `rewordedFrom`, which words the badges as built from his lines and
-  "Reworded by Claude and checked"), each only when it holds, never an atom id. "Show the resume" shows a badge per passed check
+  "Reworded by Claude: facts and numbers checked, so read its meaning yourself", NS-424), each only when it holds, never an atom id. "Show the resume" shows a badge per passed check
   (`checkBadges`) and "Where each line came from" (`sectionHeading`, `sourceWords`), and the job
   page has "Your resume for this job" through the API's `GET /jobs/resume` (session only).
   Since slice 2 Paul steers it there ("Change what goes on it", `app/jobs/[id]/job-resume.tsx`,
