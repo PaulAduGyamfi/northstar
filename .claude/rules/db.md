@@ -484,6 +484,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   the event's `reason`. So keep `reason` a plain sentence with no names, ids, URLs or secrets, and
   give a new event type a template in `feed.ts`, or (like the fresh-job alerts, NS-163) a
   `reason` built only from numbers and fixed words.
+  Since NS-432 `readFeed`, `readFeedAfter` and `readApplicationTimeline` leave out
+  `FEED_HIDDEN_TYPES` (`feedShown`): a handoff's opening repeats its submission's stop line.
   Names (NS-189) are read at display time only: `readFeedNames` maps `job:<id>` and
   `application:<id>` aggregates (since NS-318 slice 2a also `apply_submission:<id>` and
   `approval:<id>`, through the submission's or the package's or answer draft's application) to the

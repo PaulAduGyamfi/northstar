@@ -106,7 +106,7 @@ describe("every stop says what it needs and where to go (NS-339)", () => {
     ["no_bank_answer", "Northstar needs you to answer 1 question.", "/pipeline/app-1/answers"],
     [
       "browser_off",
-      "Sending applications is off or paused, so Northstar can't open the job site.",
+      "Send applications you approved is off, or Sending applications is paused. So Northstar can't open the job site.",
       "/settings/features",
     ],
     [

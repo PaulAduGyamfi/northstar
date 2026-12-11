@@ -21,7 +21,12 @@ const Item = z.object({
   missing: z.object({ labels: z.array(z.string()), others: z.number().int().min(0) }).optional(),
 });
 export type HandoffItem = z.infer<typeof Item>;
-export const HandoffsBody = z.object({ items: z.array(Item) });
+// `extensionReady` (NS-432): whether Pre-fill can work at all. Optional so an older API still reads
+// (then no Pre-fill is offered).
+export const HandoffsBody = z.object({
+  extensionReady: z.boolean().optional(),
+  items: z.array(Item),
+});
 
 // `prefill`: whether the card offers a pre-fill code. Since NS-411 (ADR-0051) a job site the
 // general filler opened has one too: the extension fills its approved answers by their labels.
@@ -206,6 +211,17 @@ export function cardActions(input: {
   }
 }
 
+// One main step on a card (NS-432): the first of `cardActions`, which moves it forward. The rest
+// go under "Other options".
+export const OTHER_OPTIONS = "Other options";
+export function splitActions(actions: readonly CardAction[]): {
+  main: CardAction | null;
+  others: CardAction[];
+} {
+  const [main, ...others] = actions;
+  return { main: main ?? null, others };
+}
+
 // Only an https link is ever put in an href: the API and the database refuse anything else, and
 // this is the last check before the page, so a `javascript:` link can never run here.
 export function safeHref(url: string): string | null {
@@ -226,7 +242,8 @@ export function browserSawHref(applicationId: string): string {
   return `/pipeline/${encodeURIComponent(applicationId)}#${BROWSER_SAW_ID}`;
 }
 
-export function handoffCards(items: HandoffItem[]): HandoffCard[] {
+// `extensionReady` (NS-432): Pre-fill shows only once the extension can work.
+export function handoffCards(items: HandoffItem[], extensionReady = false): HandoffCard[] {
   return items.map((h) => {
     // A job site the general filler opened (NS-316 slice 6) has no product name to show.
     const form =
@@ -255,7 +272,11 @@ export function handoffCards(items: HandoffItem[]): HandoffCard[] {
       // form may have gone (filling it again could send it twice).
       // A general filler run may have sent page 1 before any stop, so a recorded press (or an
       // older server that doesn't say) offers none: the server refuses it too.
-      prefill: !account && !checkSubmission && !(h.ats === "generic" && h.pressed !== false),
+      prefill:
+        extensionReady &&
+        !account &&
+        !checkSubmission &&
+        !(h.ats === "generic" && h.pressed !== false),
       kind,
       // An account step's card says its own lead (ACCOUNT_WORDS), and a stop that may have gone
       // its check-first line.

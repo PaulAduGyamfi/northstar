@@ -109,10 +109,26 @@ const UNSCORED: Record<"resume" | "preferences", string> = {
   resume: "No match score: add your resume",
   preferences: "No match score: say what jobs you want",
 };
-export function fitWords(fit: JobView["fit"], block: ScoreBlock = null): string {
+// How many of the title, pay and place checks the scorer couldn't make (NS-432): each counts as
+// passed in the score, so a score with unknowns says so instead of reading as a bare 100.
+export function unknownChecks(why: JobView["why"] | undefined): number {
+  if (!why) return 0;
+  return [why.title, why.pay, why.place].filter((c) => c === "unknown").length;
+}
+
+export function fitWords(
+  fit: JobView["fit"],
+  block: ScoreBlock = null,
+  why: JobView["why"] | undefined = null,
+): string {
   if (fit === null) return block === null ? "Checking how well it fits you" : UNSCORED[block];
-  const why = reasonWords(fit.reason);
-  return `Fit ${fit.score} out of 100 · ${BAND_WORDS[fit.band]}${why ? ` (${why})` : ""}${fit.stretch ? " · a stretch" : ""}`;
+  const reason = reasonWords(fit.reason);
+  const unknown = unknownChecks(why);
+  const score =
+    unknown === 0
+      ? `Fit ${fit.score} out of 100`
+      : `Fit ${fit.score} on what Northstar could check, ${unknown} unknown`;
+  return `${score} · ${BAND_WORDS[fit.band]}${reason ? ` (${reason})` : ""}${fit.stretch ? " · a stretch" : ""}`;
 }
 
 // The score's part names, as the scorer's `below_threshold:<part>` reasons name them.
@@ -273,7 +289,7 @@ export function jobRow(j: JobView, block: ScoreBlock = null): JobRow {
     title: j.title ?? "Untitled job",
     where: place.length === 0 ? "Company and place unknown" : place.join(" · "),
     posted: postedWords(j.ageHours),
-    fit: fitWords(j.fit, block),
+    fit: fitWords(j.fit, block, j.why),
     why: whyLines(j.why),
     link: safeLink(j.url),
     page: j.id === undefined ? null : jobPage(j.id),

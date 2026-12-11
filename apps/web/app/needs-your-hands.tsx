@@ -11,7 +11,9 @@ import {
   FORWARD_WORDS,
   type HandoffCard,
   MISSING_WORDS,
+  OTHER_OPTIONS,
   retryMessage,
+  splitActions,
 } from "../src/handoffs";
 import { REACH_FAILED } from "../src/plain-words";
 import { PrefillCode } from "./prefill-code";
@@ -204,41 +206,48 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
                 </span>
               ) : null}
             </span>
-            <span>
-              {card.actions.map((action) => (
-                <span key={`${action.kind}:${action.label}`}>{actionControl(card, action)} </span>
-              ))}
-              {/* The job site's own page, where no step above already opens it. */}
-              {card.actions.some(
-                (a) => a.kind === "link" && a.href === card.href,
-              ) ? null : card.href ? (
-                <>
-                  <a href={card.href} target="_blank" rel="noopener noreferrer">
-                    Open the page
-                  </a>{" "}
-                </>
-              ) : (
-                <>
-                  <span className="muted">No safe link to open</span>{" "}
-                </>
-              )}
-              <a className="link-arrow" href={card.sawHref}>
-                See what the browser saw
-              </a>{" "}
-              {card.prefill ? (
-                <>
-                  <PrefillCode handoffId={card.handoffId} />{" "}
-                </>
-              ) : null}
-              <button
-                type="button"
-                className="secondary"
-                disabled={busy === card.handoffId}
-                onClick={() => void resolve(card.handoffId, "gave_up")}
-              >
-                I gave up
-              </button>
-            </span>
+            {/* One main step (NS-432): the first that moves the card forward; the rest are folded. */}
+            {splitActions(card.actions).main ? (
+              <span>{actionControl(card, splitActions(card.actions).main as CardAction)}</span>
+            ) : null}
+            <details className="fold">
+              <summary>{OTHER_OPTIONS}</summary>
+              <span>
+                {splitActions(card.actions).others.map((action) => (
+                  <span key={`${action.kind}:${action.label}`}>{actionControl(card, action)} </span>
+                ))}
+                {/* The job site's own page, where no step above already opens it. */}
+                {card.actions.some(
+                  (a) => a.kind === "link" && a.href === card.href,
+                ) ? null : card.href ? (
+                  <>
+                    <a href={card.href} target="_blank" rel="noopener noreferrer">
+                      Open the page
+                    </a>{" "}
+                  </>
+                ) : (
+                  <>
+                    <span className="muted">No safe link to open</span>{" "}
+                  </>
+                )}
+                <a className="link-arrow" href={card.sawHref}>
+                  See what the browser saw
+                </a>{" "}
+                {card.prefill ? (
+                  <>
+                    <PrefillCode handoffId={card.handoffId} />{" "}
+                  </>
+                ) : null}
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy === card.handoffId}
+                  onClick={() => void resolve(card.handoffId, "gave_up")}
+                >
+                  I gave up
+                </button>
+              </span>
+            </details>
             {/* After "Prepare it again" the next round always waits for Paul's OK (NS-420). */}
             {card.actions.some((a) => a.kind === "retry") ? (
               <p className="muted">{FORWARD_WORDS.retryAfter}</p>

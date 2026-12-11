@@ -53,6 +53,32 @@ describe("fitWords", () => {
     ]);
   });
 
+  // NS-432: a check the scorer couldn't make counts as passed, so a 100 with unknowns says so.
+  it("says how many checks were unknown instead of a bare perfect score", () => {
+    const why = {
+      title: "match",
+      levelMismatch: false,
+      pay: "unknown",
+      place: "unknown",
+      mustHave: { matched: 3, total: 3 },
+      missing: [],
+      dealbreaker: false,
+    };
+    expect([
+      fitWords({ score: 100, band: "queue", reason: "ok", stretch: false }, null, why),
+      fitWords({ score: 100, band: "queue", reason: "ok", stretch: false }, null, {
+        ...why,
+        pay: "meets",
+        place: "match",
+      }),
+      fitWords({ score: 100, band: "queue", reason: "ok", stretch: false }, null, null),
+    ]).toEqual([
+      "Fit 100 on what Northstar could check, 2 unknown · strong match",
+      "Fit 100 out of 100 · strong match",
+      "Fit 100 out of 100 · strong match",
+    ]);
+  });
+
   it("says what to add when nothing can be scored yet (NS-312)", () => {
     expect([fitWords(null, "resume"), fitWords(null, "preferences")]).toEqual([
       "No match score: add your resume",

@@ -150,7 +150,7 @@ export function jobPageView(j: JobDetailView): JobPageView {
     where: place.length === 0 ? "Company and place unknown" : place.join(" · "),
     posted: postedWords(j.ageHours),
     pay: payWords(j.pay) ?? NO_PAY,
-    fit: fitWords(j.fit),
+    fit: fitWords(j.fit, null, j.why),
     why: whyLines(j.why),
     state: STATE_WORDS[j.state],
     description: j.description,

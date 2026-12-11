@@ -1,5 +1,5 @@
-import { type CandidateId, feedLine } from "@northstar/domain";
-import { and, asc, desc, eq, gt, inArray, lt } from "drizzle-orm";
+import { type CandidateId, FEED_HIDDEN_TYPES, feedLine } from "@northstar/domain";
+import { and, asc, desc, eq, gt, inArray, lt, notInArray, type SQL } from "drizzle-orm";
 import { answerDraft } from "./answer-draft-schema.js";
 import { applicationPackage } from "./application-package-schema.js";
 import { applySubmission } from "./apply-schema.js";
@@ -52,6 +52,10 @@ function checkLimit(limit: number): void {
   }
 }
 
+// The event types the feed and timelines leave out (NS-432, `FEED_HIDDEN_TYPES`): a handoff's own
+// opening repeats the submission's stop line. Exported for the timeline's read.
+export const feedShown = (): SQL => notInArray(domainEvent.type, [...FEED_HIDDEN_TYPES]);
+
 export async function readFeed(
   db: Db,
   candidateId: CandidateId,
@@ -66,6 +70,7 @@ export async function readFeed(
         and(
           eq(domainEvent.candidateId, candidateId),
           page.before === undefined ? undefined : lt(domainEvent.position, page.before),
+          feedShown(),
         ),
       )
       .orderBy(desc(domainEvent.position))
@@ -86,7 +91,13 @@ export async function readFeedAfter(
     const rows = await db
       .select(columns)
       .from(domainEvent)
-      .where(and(eq(domainEvent.candidateId, candidateId), gt(domainEvent.position, page.after)))
+      .where(
+        and(
+          eq(domainEvent.candidateId, candidateId),
+          gt(domainEvent.position, page.after),
+          feedShown(),
+        ),
+      )
       .orderBy(asc(domainEvent.position))
       .limit(page.limit);
     span.setAttribute("northstar.feed.items", rows.length);

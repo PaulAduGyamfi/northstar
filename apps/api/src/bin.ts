@@ -494,6 +494,8 @@ try {
     // was pressed unless Paul said it didn't go through.
     retry: async (handoffId, notSent) =>
       retryHandoff(db, { candidateId: await candidateId(), handoffId, notSent }),
+    // Pre-fill needs the extension, which needs its key (NS-432).
+    extensionReady: extensionTokenSha256 !== null,
   });
   // The handoff pre-fill's read (NS-192, ADR-0029 option 2): a one-time grant from Paul's session,
   // then the extension's read of that one handoff's package, re-checked by readHandoffFill.

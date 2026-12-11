@@ -28,7 +28,8 @@ const REASONS: Record<string, { meaning: string; link: WaitingView["link"] }> = 
     link: { href: "/health#pause-or-resume", text: "Go to Pause or resume" },
   },
   sending_off: {
-    meaning: "Sending applications is turned off. They go out once you turn it on.",
+    // The setting's own name (NS-432): "Sending applications" is the pause switch only.
+    meaning: "Send applications you approved is turned off. They go out once you turn it on.",
     link: FEATURES,
   },
   // The browser isn't running or ready: a setting can't fix that, Status says what's wrong.
