@@ -731,6 +731,14 @@ Exists now:
   each role's top two (`RESERVED_PER_ROLE`), then each role's second line, then its first, a
   past role's before the current one's, and Paul's kept lines last, so no role is left a bare
   title while another shows three.
+  Since slice 3 a reworded line must also keep what its cited atoms say about Paul's part
+  (`meaningChanges`, `tailor/meaning.ts`, plain code): each atom's leading verb on a role line (by a
+  rough `stem`), every word saying the work was shared (assisted, helped, supported, contributed,
+  participated, collaborated, a `co-` word), any negation, and each "from N to M" pair whenever the
+  line names either number. `tailorWithModel`, `acceptReworded` and the `resume-tailor` eval's
+  grader run it, and a failing page keeps the deterministic resume. It checks markers, not meaning,
+  so To approve's badge reads "Reworded by Claude: facts and numbers checked, so read its meaning
+  yourself".
   Since NS-159 also the resume audit (`audit/`, AUD-001/002), plain code with no model or
   database yet:
   - `auditResume(master, targets)` scores impact, verbs, ATS re-parse, length, keyword coverage
@@ -1154,7 +1162,7 @@ Exists now:
   lines it cites, word for word, hidden characters removed; a projects line is its own line) and
   `checks` (`onePage` from `pdfPageCount`, `packages/profile`; `fromYourResume`; `factsUnchanged`;
   `reworded`, from the version's `rewordedFrom`, which words the badges as built from his lines and
-  "Reworded by Claude and checked"), each only when it holds, never an atom id. "Show the resume" shows a badge per passed check
+  "Reworded by Claude: facts and numbers checked, so read its meaning yourself", NS-424), each only when it holds, never an atom id. "Show the resume" shows a badge per passed check
   (`checkBadges`) and "Where each line came from" (`sectionHeading`, `sourceWords`), and the job
   page has "Your resume for this job" through the API's `GET /jobs/resume` (session only).
   Since slice 2 Paul steers it there ("Change what goes on it", `app/jobs/[id]/job-resume.tsx`,

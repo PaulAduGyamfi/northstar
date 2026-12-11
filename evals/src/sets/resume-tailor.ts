@@ -2,6 +2,7 @@ import type { Route } from "@northstar/llm";
 import {
   checkModelResume,
   type MasterResume,
+  meaningChanges,
   resumeTailorInput,
   resumeTailorRoute,
   TailoredResume,
@@ -91,6 +92,8 @@ export function gradeResumeTailor(output: unknown, expected: unknown, input: unk
   if (checkModelResume(o.data, master, job, tailorResume(master, job)).length > 0) return false;
   // The word rule tailorWithModel also runs (NS-187): every word from the cited atoms.
   if (unbackedWords(o.data, master).length > 0) return false;
+  // And the meaning rule (NS-424): each atom's verb, shared-work words, negations and from-to pairs.
+  if (meaningChanges(o.data, master).length > 0) return false;
   if (e.data.summary !== o.data.summary.length > 0) return false;
   const text = [
     ...o.data.summary.map((l) => l.text),

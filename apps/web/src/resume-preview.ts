@@ -48,7 +48,11 @@ export function checkBadges(checks: ResumeBody["checks"]): string[] {
     );
   }
   if (checks.factsUnchanged) out.push("Employers, titles and dates as on your resume");
-  if (checks.reworded && checks.fromYourResume) out.push("Reworded by Claude and checked");
+  // Code checks the facts, numbers and key words of each reworded line, not what it means
+  // (NS-424): the badge says so, so Paul still reads it.
+  if (checks.reworded && checks.fromYourResume) {
+    out.push("Reworded by Claude: facts and numbers checked, so read its meaning yourself");
+  }
   return out;
 }
 

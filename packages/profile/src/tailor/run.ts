@@ -9,6 +9,7 @@ import { REWORDED_RESUME_KEY } from "@northstar/domain";
 import { type DraftedThesis, thesisProblems } from "../thesis-draft.js";
 import { applySkillToggles, diffResume, type ResumeDiff } from "./diff.js";
 import { type FittedResume, preSendScoreFromPdf, RESUME_MAX_PAGES, tailorToPages } from "./fit.js";
+import { meaningChanges } from "./meaning.js";
 import { checkModelResume, type ModelTailorResult, unbackedWords } from "./model-tailor.js";
 import { type RenderedPdf, renderResumePdf } from "./pdf.js";
 import { contactLines } from "./render.js";
@@ -374,7 +375,9 @@ async function acceptReworded(
   if (
     !validateTailoredResume(resume, master, job).ok ||
     checkModelResume(modelText, master, job, modelBase).length > 0 ||
-    unbackedWords(resume, master).length > 0
+    unbackedWords(resume, master).length > 0 ||
+    // An approved thesis is Paul's own words and its own check's (NS-424 holds the model's).
+    meaningChanges(modelText, master).length > 0
   ) {
     return keep("invalid");
   }

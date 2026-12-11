@@ -266,6 +266,7 @@ export {
 } from "./tailor/diff.js";
 export { renderResumeDocx } from "./tailor/docx.js";
 export { type FittedResume, preSendScoreFromPdf, tailorToPages } from "./tailor/fit.js";
+export { meaningChanges } from "./tailor/meaning.js";
 export {
   checkModelResume,
   type ModelTailorResult,

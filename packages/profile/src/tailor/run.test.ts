@@ -448,6 +448,18 @@ describe("tailorForJob with the model's rewording", () => {
     expect([run.reword, lines.some((l) => l.includes("\u2192"))]).toEqual(["invalid", false]);
   });
 
+  it("keeps the deterministic resume when the reworded line drops its atom's verb (NS-424)", async () => {
+    const { deps, saved } = fake();
+    deps.reword = reworded((t) => t.replace("Made payment retries", "Payment retries"));
+    const run = await tailorForJob(deps, JOB_ID, []);
+    if (run.kind !== "tailored") throw new Error(run.kind);
+    const lines = savedLines(saved);
+    expect([run.reword, lines.some((l) => l.startsWith("Payment retries"))]).toEqual([
+      "invalid",
+      false,
+    ]);
+  });
+
   it("keeps the deterministic resume when the model's lines are another selection", async () => {
     const { deps } = fake();
     deps.reword = async (master, job, maxLines) => ({

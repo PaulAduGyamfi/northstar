@@ -102,7 +102,7 @@ describe("checkBadges for a reworded resume", () => {
       "Fits on one page",
       "Every line is built from your resume's lines",
       "Employers, titles and dates as on your resume",
-      "Reworded by Claude and checked",
+      "Reworded by Claude: facts and numbers checked, so read its meaning yourself",
     ]);
   });
 });
