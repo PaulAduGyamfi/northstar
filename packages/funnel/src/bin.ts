@@ -211,12 +211,11 @@ try {
             },
           });
           const ports = prepWriterPorts(db, guard);
-          return (plan, round) =>
+          return (plan) =>
             writePrepPlan(ports, access, {
               candidateId,
               decisionId: plan.decisionId,
               requestId: plan.requestId,
-              round,
             });
         },
       });
@@ -242,12 +241,11 @@ try {
             },
           });
           const ports = draftWriterPorts(db, guard);
-          return (reply, round) =>
+          return (reply) =>
             writeReplyDraft(ports, access, {
               candidateId,
               decisionId: reply.decisionId,
               requestId: reply.requestId,
-              round,
             });
         },
       }),

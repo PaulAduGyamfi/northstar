@@ -42,12 +42,7 @@ export type DraftsRunReport = {
   switchedOff: boolean;
 };
 
-// `round`: how many letters this approval already has (each one Paul sent back with Retry, or it
-// would be passed over): the writer's claim budget for this run (NS-428).
-export type DraftWriter = (
-  reply: ApprovedReply,
-  round: number,
-) => Promise<Result<DraftWritten, DraftRefusal>>;
+export type DraftWriter = (reply: ApprovedReply) => Promise<Result<DraftWritten, DraftRefusal>>;
 
 export type DraftsRunDeps = {
   // readApprovedReplies.
@@ -104,7 +99,7 @@ export async function runDrafts(deps: DraftsRunDeps): Promise<DraftsRunReport> {
     r.approved++;
     let answer: Result<DraftWritten, DraftRefusal>;
     try {
-      answer = await write(reply, letters.count.get(reply.decisionId) ?? 0);
+      answer = await write(reply);
     } catch (e) {
       // Gmail not answering is about Gmail, not this reply: stop, with no letter, and a later run
       // continues (the claim's lease lets it look for the draft first). The breaker counts these.

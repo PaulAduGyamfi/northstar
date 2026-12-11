@@ -34,9 +34,7 @@ export type MailPorts = {
   ) => ReturnType<typeof verifyApproval>;
   // The ledger: claim before the Gmail call, record its draft after (the database adapter and its
   // `reply.draft_created` event come with the ledger's migration).
-  // `round`: how many times Paul sent this approval's letter back with Retry; each gives the
-  // ledger a fresh budget of claims (NS-428).
-  claimDraft: (candidateId: CandidateId, decisionId: string, round: number) => Promise<DraftClaim>;
+  claimDraft: (candidateId: CandidateId, decisionId: string) => Promise<DraftClaim>;
   recordDraft: (
     candidateId: CandidateId,
     decisionId: string,
@@ -59,9 +57,6 @@ export type WriteDraftInput = {
   decisionId: string;
   // The `email_reply` request whose stored draft is written.
   requestId: string;
-  // How many times Paul sent this approval's letter back with Retry (0 when none): a fresh
-  // budget of claims for each (NS-428).
-  round?: number;
 };
 
 export type DraftWritten =
@@ -163,7 +158,7 @@ export async function writeReplyDraft(
         return done(err({ kind: "HeldBack" as const, ...held }), "held_back");
       }
       // 6. One approval, one draft (RES-006).
-      const claim = await ports.claimDraft(candidateId, decisionId, input.round ?? 0);
+      const claim = await ports.claimDraft(candidateId, decisionId);
       if (claim.state === "done") {
         return done(
           ok({ kind: "already_created" as const, draftMessageId: claim.draftMessageId }),

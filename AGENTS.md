@@ -1198,8 +1198,8 @@ Exists now:
   nothing outside `src/mail/` but the package entry imports `consent.ts` (the boundary test). The
   writer takes no `fetch` port either: its requests carry the token, so they go through the global
   `fetch`. Since NS-428 it and the Calendar writer ask the kill switch and the stored breaker
-  (`refusedUntil`, read without asking) before they claim, so an outage spends no claims; each of
-  Paul's Retries gives an approval a fresh round of claims; and after an unknown outcome a SENT
+  (`refusedUntil`, read without asking) before they claim, so an outage spends no claims, and
+  after an unknown outcome a SENT
   message with the marker (a draft Paul sent) counts as the draft, never a received one. So no function hands its caller the token. That is a guard against misuse, not an
   isolation boundary: code in the same process that replaced the global `fetch` could still read
   it, so the boundary test refuses a `fetch`-shaped port under `src/mail/` and any replacement of

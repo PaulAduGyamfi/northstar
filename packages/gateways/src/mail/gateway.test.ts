@@ -298,24 +298,6 @@ describe("writeReplyDraft (NS-237 slice 4, ADR-0025)", () => {
     ]);
   });
 
-  it("passes Paul's retry round to the ledger's claim (NS-428)", async () => {
-    const gmail = fakeGmail(() => created());
-    const { ports } = fakePorts({ fetch: gmail.fetch });
-    const rounds: number[] = [];
-    await writeReplyDraft(
-      {
-        ...ports,
-        claimDraft: (c, d, round) => {
-          rounds.push(round);
-          return ports.claimDraft(c, d, round);
-        },
-      },
-      composeAccess(),
-      { ...input, round: 2 },
-    );
-    expect(rounds).toEqual([2]);
-  });
-
   it("holds the draft back with no request while the gmail breaker is open", async () => {
     const gmail = fakeGmail(() => created());
     const { ports } = fakePorts({ fetch: gmail.fetch, breakerOpen: true });

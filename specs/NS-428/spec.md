@@ -1,6 +1,6 @@
 # NS-428: job mail is never dropped as verification, and nudges hold after a rejection
 
-Status: slice 1 merged (#1021); slice 2 built, waiting on migration 0163; slice 3 to come
+Status: slice 1 merged (#1021); slice 2 built; slice 3 (with migration 0163) to come
 Requirements: INB-003, INB-004, INB-012, RPL-004, VER-003, VER-006, RES-006, RES-007
 Rules that apply: ADR-0014, ADR-0040, ADR-0043, ADR-0053, `.claude/rules/db.md`, `worker.md`
 
@@ -41,17 +41,18 @@ Slice 2 (items 4, 5 and 7):
    in `packages/domain`: no probe taken, nothing written) before they claim. Held back, they claim
    nothing, so an outage or a pause never uses up an approval's claims. A check that throws holds
    the request back too.
-6. **A fresh budget after Retry.** `runDrafts` and `writePrep` pass each approval's round (its letter
-   count: every earlier letter was sent back with Retry, or the approval would be passed over), and
-   the ledgers allow `MAX_*_CLAIMS` claims per round. Migration 0163 widens the two `attempt` CHECKs.
-7. **A sent draft counts.** After an unknown outcome, the draft writer counts a SENT message with
+6. **A sent draft counts.** After an unknown outcome, the draft writer counts a SENT message with
    the approval's marker as the draft (Paul sent it from Gmail), never writing a second. A received
    message carrying the marker never counts: anyone can write a header.
-8. **What waits is shown.** `GET /settings/google/writes` answers `waiting` (approved replies and
+7. **What waits is shown.** `GET /settings/google/writes` answers `waiting` (approved replies and
    prep plans, by the write loops' own readers; null when the count fails), and the "Drafts and
    prep time" card says what Paul approved that waits until he allows it.
 
-Slice 3: code-bearing job mail the rules can't sort goes to the Inbox as "Sort this email
+Slice 3 (migration 0163):
+- **A fresh budget after Retry.** `runDrafts` and `writePrep` pass each approval's round (its
+  letter count), and the ledgers allow `MAX_*_CLAIMS` claims per round; 0163 widens the two
+  `attempt` CHECKs.
+- **Sort it yourself.** Code-bearing job mail the rules can't sort goes to the Inbox as "Sort this email
 yourself", by headers only; Paul's pick is stored as a `user` classification, never anything about
 the code.
 
@@ -69,8 +70,7 @@ the code.
       is not (`mail-status-write.test.ts`).
 - [x] Neither writer claims while the switch is off, the stored breaker would refuse or reading
       it fails (`mail/gateway.test.ts`, `calendar/gateway.test.ts`).
-- [x] `runDrafts` gives the writer each reply's round (`drafts.test.ts`).
-- [ ] A retried approval past its first 100 claims gets a fresh round (after migration 0163).
+- [ ] (Slice 3) A retried approval past its first 100 claims gets a fresh round.
 - [x] A SENT message with the marker counts as the draft; a received one never does
       (`mail/gateway.test.ts`).
 - [x] The write card's answer counts what waits, and the card words it

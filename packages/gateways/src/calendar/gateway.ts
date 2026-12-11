@@ -46,13 +46,7 @@ export type CalendarPorts = {
     newContentSha256: string;
   }) => ReturnType<typeof withdrawApproval>;
   // The ledger: claim before the first Google call, record after the last.
-  // `round`: how many times Paul sent this approval's letter back with Retry; each gives the
-  // ledger a fresh budget of claims (NS-428).
-  claimPrepWrite: (
-    candidateId: CandidateId,
-    decisionId: string,
-    round: number,
-  ) => Promise<PrepClaim>;
+  claimPrepWrite: (candidateId: CandidateId, decisionId: string) => Promise<PrepClaim>;
   recordPrepWrite: (
     candidateId: CandidateId,
     input: { decisionId: string; proposalId: string; blockCount: number },
@@ -74,9 +68,6 @@ export type WritePrepInput = {
   decisionId: string;
   // The `prep_plan` request whose stored plan is written.
   requestId: string;
-  // How many times Paul sent this approval's letter back with Retry (0 when none): a fresh
-  // budget of claims for each (NS-428).
-  round?: number;
 };
 
 export type PrepWritten =
@@ -200,7 +191,7 @@ export async function writePrepPlan(
         return done(err({ kind: "HeldBack" as const, ...held }), "held_back");
       }
       // One approval, one write (RES-006).
-      const claim = await ports.claimPrepWrite(candidateId, decisionId, input.round ?? 0);
+      const claim = await ports.claimPrepWrite(candidateId, decisionId);
       if (claim.state === "done") {
         return done(
           ok({ kind: "already_written" as const, blockCount: claim.blockCount }),

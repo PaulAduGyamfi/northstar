@@ -337,18 +337,14 @@ describe("writePrepPlan (NS-241 slice 4, ADR-0031)", () => {
 
   it("claims nothing while the stored calendar breaker would refuse, or the switch is off (NS-428)", async () => {
     const google = fakeGoogle();
-    const claims: number[] = [];
+    const claims: string[] = [];
     const counted = (over: Over, refused: Date | null) => {
       const { ports } = fakePorts(over);
       return {
         ...ports,
-        claimPrepWrite: (
-          c: Parameters<typeof ports.claimPrepWrite>[0],
-          d: string,
-          round: number,
-        ) => {
-          claims.push(round);
-          return ports.claimPrepWrite(c, d, round);
+        claimPrepWrite: (c: Parameters<typeof ports.claimPrepWrite>[0], d: string) => {
+          claims.push(d);
+          return ports.claimPrepWrite(c, d);
         },
         refusedUntil: async () => refused,
       };

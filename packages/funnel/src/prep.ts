@@ -89,12 +89,7 @@ export type PrepRunReport = {
   calendarBusy: { read: number } | { failedBy: string } | null;
 };
 
-// `round`: how many letters this approval already has (each one Paul sent back with Retry, or it
-// would be passed over): the writer's claim budget for this run (NS-428).
-export type PrepWriter = (
-  plan: ApprovedPrepPlan,
-  round: number,
-) => Promise<Result<PrepWritten, PrepRefusal>>;
+export type PrepWriter = (plan: ApprovedPrepPlan) => Promise<Result<PrepWritten, PrepRefusal>>;
 
 export type PrepRunDeps = {
   config: PrepConfig;
@@ -372,7 +367,7 @@ async function writeApproved(deps: PrepWriteDeps, r: PrepWriteReport): Promise<v
     r.approved++;
     let answer: Result<PrepWritten, PrepRefusal>;
     try {
-      answer = await write(plan, letters.count.get(plan.decisionId) ?? 0);
+      answer = await write(plan);
     } catch (e) {
       // Google not answering is about Google, not this plan: stop, with no letter, and a later
       // run continues (the claim's lease lets it). The breaker counts these.
