@@ -58,7 +58,10 @@ export async function listBoardRead(
 ): Promise<{ postings: BoardPosting[]; complete: boolean; dropped: number }> {
   const tally: ReadTally = { dropped: 0, truncated: false };
   const postings = await listInto(deps, t, now, opts, tally);
-  const complete = t.ats !== "feed" && !tally.truncated && tally.dropped === 0;
+  // An empty answer is never the board's whole list: a board that moved or broke answers that way
+  // too (NS-356's empty streak), and it must not close every saved job of the board.
+  const complete =
+    t.ats !== "feed" && postings.length > 0 && !tally.truncated && tally.dropped === 0;
   return { postings, complete, dropped: tally.dropped };
 }
 
@@ -177,7 +180,7 @@ async function listInto(
 // Where a board's own postings live (NS-426): every posting link `listBoard` builds for the board
 // starts with this, and no other board's does. A saved job is the board's only when all of its
 // links do, so only then may the board's listing close it. Null for a feed, whose items link
-// anywhere, and for a Workday board stored in a shape `listBoard` refuses.
+// anywhere, for HN (below), and for a Workday board stored in a shape `listBoard` refuses.
 export function postingPrefix(t: Board): string | null {
   switch (t.ats) {
     case "greenhouse":
@@ -190,8 +193,10 @@ export function postingPrefix(t: Board): string | null {
       return `https://jobs.smartrecruiters.com/${t.board}/`;
     case "workable":
       return `https://apply.workable.com/${t.board}/j/`;
+    // HN's prefix covers every HN item, from every month's thread and from links Paul added by
+    // hand, while the listing shows only the newest thread: it never closes a job.
     case "hn_hiring":
-      return "https://news.ycombinator.com/item?id=";
+      return null;
     case "workday": {
       const [, tenant, dc, site] = WORKDAY_BOARD.exec(t.board) ?? [];
       return tenant && dc && site ? `https://${tenant}.${dc}.myworkdayjobs.com/${site}/job/` : null;
@@ -314,8 +319,9 @@ async function readPages(
     all.push(...more.slice(0, MAX_POSTINGS - all.length));
     last = more.length;
   }
-  // Stopped by the page or posting cap (or one page only) while the board had more to give.
-  if (!ended()) tally.truncated = true;
+  // Stopped by the page or posting cap (or one page only) while the board had more to give, or
+  // ended on a short page before the board's own total: either way not the whole list.
+  if (!ended() || (total !== null && all.length < total)) tally.truncated = true;
   return all;
 }
 

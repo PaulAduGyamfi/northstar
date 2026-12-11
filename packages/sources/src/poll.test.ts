@@ -1146,6 +1146,15 @@ describe("pollDue closes saved jobs a complete listing leaves out (NS-426)", () 
     expect(calls).toEqual([]);
   });
 
+  it("never judges saved jobs once the lease can't be renewed before the closure step", async () => {
+    const w = world({ [GH]: { body: { jobs: [ghJob(1)] } } }, [watch({})]);
+    const calls = withListing(w);
+    // The first take starts the pass; the next, right before the closure step, finds it gone.
+    w.lease.lapseAfterTakes(1);
+    const summary = await pollDue(w.deps, T0);
+    expect([calls, summary.busy]).toEqual([[], true]);
+  });
+
   it("keeps the board's poll ok when the closure step fails", async () => {
     const w = world({ [GH]: { body: { jobs: [ghJob(1)] } } }, [watch({})]);
     withListing(w, true);

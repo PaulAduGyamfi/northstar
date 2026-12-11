@@ -488,6 +488,20 @@ describe("listBoardRead says whether a read was the board's whole list (NS-426)"
     expect([read.postings.length, read.complete, read.dropped]).toEqual([1, false, 1]);
   });
 
+  it("never calls an empty listing complete", async () => {
+    const read = await listBoardRead(gh([]), { ats: "greenhouse", board: "globex" });
+    expect(read.complete).toBe(false);
+  });
+
+  it("calls a listing that ended on a short page before the board's own total incomplete", async () => {
+    const { deps } = fakeWeb({
+      [SR]: { body: { content: srPage(0, 100).body.content, totalFound: 300 } },
+      [`${SR}&offset=100`]: srPage(100, 40),
+    });
+    const read = await listBoardRead(deps, { ats: "smartrecruiters", board: "Acme" });
+    expect([read.postings.length, read.complete]).toEqual([140, false]);
+  });
+
   it("calls a listing whose later page failed incomplete", async () => {
     const { deps } = fakeWeb({
       [SR]: srPage(0, 100),
@@ -527,7 +541,7 @@ describe("listBoardRead says whether a read was the board's whole list (NS-426)"
 });
 
 describe("postingPrefix (NS-426)", () => {
-  it("starts every link the board's listing builds, and no other board's", () => {
+  it("starts every link the board's listing builds, and is null for HN and feeds", () => {
     expect([
       postingPrefix({ ats: "greenhouse", board: "globex" }),
       postingPrefix({ ats: "lever", board: "initech" }),
@@ -544,7 +558,7 @@ describe("postingPrefix (NS-426)", () => {
       "https://jobs.smartrecruiters.com/Acme/",
       "https://apply.workable.com/acme/j/",
       "https://acme.wd5.myworkdayjobs.com/External/job/",
-      "https://news.ycombinator.com/item?id=",
+      null,
       null,
     ]);
   });

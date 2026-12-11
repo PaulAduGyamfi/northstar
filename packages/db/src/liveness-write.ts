@@ -198,8 +198,16 @@ export async function readJobsToCheck(
 export async function recordPostingCheck(
   db: Db,
   // The ATS goes on the closed and reopened events only; a board's listing (NS-426) may be HN's.
-  input: { candidateId: CandidateId; jobId: string; ats: string | null; outcome: PostingOutcome },
-): Promise<{ closedNow: boolean; reopenedNow: boolean }> {
+  input: {
+    candidateId: CandidateId;
+    jobId: string;
+    ats: string | null;
+    outcome: PostingOutcome;
+    // A board's listing (NS-426): a closed answer within this long of the job's last closed one
+    // stores nothing, checked inside the transaction so two passes at once can't both count.
+    closedGap?: { ms: number; now: Date };
+  },
+): Promise<{ closedNow: boolean; reopenedNow: boolean; skipped?: true }> {
   return inSpan(
     "job.posting_check",
     { "northstar.job.id": input.jobId, "northstar.posting.outcome": input.outcome },
@@ -207,6 +215,16 @@ export async function recordPostingCheck(
       db.transaction(async (tx) => {
         const before = (await readChecks(tx, input.candidateId, input.jobId)).get(input.jobId);
         const answers = before?.answers ?? [];
+        const gap = input.closedGap;
+        if (
+          gap &&
+          input.outcome === "closed" &&
+          answers.at(-1) === "closed" &&
+          before?.lastAnswerAt != null &&
+          gap.now.getTime() - before.lastAnswerAt.getTime() < gap.ms
+        ) {
+          return { closedNow: false, reopenedNow: false, skipped: true as const };
+        }
         const [row] = await tx
           .insert(postingCheck)
           .values({ candidateId: input.candidateId, jobId: input.jobId, outcome: input.outcome })
@@ -324,7 +342,9 @@ export async function recordBoardListing(
         jobId,
         ats: input.ats,
         outcome,
+        closedGap: { ms: input.minClosedGapMs, now: input.now },
       });
+      if (r.skipped) continue;
       if (r.closedNow) result.closed++;
       else if (r.reopenedNow) result.reopened++;
       else result.marked++;

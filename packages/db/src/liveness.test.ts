@@ -371,6 +371,30 @@ describe("recordBoardListing (NS-426)", () => {
     ]).toEqual([false, []]);
   });
 
+  it("stores no second closed answer inside the gap, even from a write that read the checks first", async () => {
+    // As two passes at once would: each read no closed answer, then both write.
+    const gap = { ms: 6 * HOUR, now: new Date() };
+    const first = await recordPostingCheck(db, {
+      candidateId,
+      jobId,
+      ats: "greenhouse",
+      outcome: "closed",
+      closedGap: gap,
+    });
+    const second = await recordPostingCheck(db, {
+      candidateId,
+      jobId,
+      ats: "greenhouse",
+      outcome: "closed",
+      closedGap: gap,
+    });
+    expect([first.skipped, second.skipped, (await db.select().from(postingCheck)).length]).toEqual([
+      undefined,
+      true,
+      1,
+    ]);
+  });
+
   it("reads a prefix's LIKE wildcards as plain characters", async () => {
     // A board named with `_` must not match a board whose name has any character there.
     const other = await addJob({ url: "https://boards.greenhouse.io/exampleXcorp/jobs/9" });

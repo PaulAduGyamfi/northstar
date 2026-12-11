@@ -23,7 +23,8 @@ is announced as fresh, and that the list of boards Northstar found itself only g
    days ago is no longer re-checked.
 3. **Closures from a board's own listing (P1-3).** A complete board read (not truncated by the
    posting or page caps, not a found board's first page) records `closed` for saved postings
-   missing from it, under the two-in-a-row rule. This covers Workday, Workable, HN and feeds.
+   missing from it, under the two-in-a-row rule. This covers Workday and Workable (HN and feeds
+   can't be judged this way).
 4. **No false fresh alerts (P1-4).** A posting with no known date (Workday's "30+ Days Ago", an
    undated feed item) and a new watch's first read are backlog: no fresh-job alert and no
    freshness boost.
@@ -69,12 +70,16 @@ Slice 3: a board that lists only part of its postings while answering 200 could 
 left out. The gap (two misses at least six hours apart) and the `open` answer on any sighting keep a
 single bad listing from closing anything; a job closed wrongly reopens on the next listing that shows
 it, but an application it withdrew stays withdrawn, as with the API check. HN closes last month's
-comments once a new thread starts: those postings are over 30 days old, past the queue's limit.
+comments… was the first plan; the security review showed it would also close HN jobs Paul added by
+hand and comments still being prepared at the month's turn, so HN never closes a job this way. An
+empty listing, or one that ended short of the board's own total, is never complete, and a closed
+answer inside the gap is refused again inside its write's transaction, so two passes at once can't
+close a job on one listing.
 
 ## Observability
 No new events. The pass span keeps its counts.
 
 ## Decisions made without Paul
-- Slice 3: six hours between the two missed listings, at most 200 answers a board a poll, and HN
-  judged by its newest thread.
+- Slice 3: six hours between the two missed listings, at most 200 answers a board a poll; HN and
+  feeds never close a job by listing.
 - 90 days for content dedupe (the audit's figure; the queue already ignores jobs over 30 days).

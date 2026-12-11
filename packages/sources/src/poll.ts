@@ -469,6 +469,12 @@ function pollBoard(
           // fails is noted on the span and never fails the board.
           const prefix = postingPrefix(watch);
           if (read.complete && !leaseLost && prefix !== null && deps.store.listing) {
+            // The lease again first: a pass that ran past it (slow details reads) must not judge
+            // the board beside the pass that took it.
+            if (!(await renew().catch(() => false))) {
+              leaseLost = true;
+              return finish(tried > 0 && failed === tried ? "failed" : "ok");
+            }
             try {
               listing = await deps.store.listing(watch, {
                 postingPrefix: prefix,
