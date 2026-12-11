@@ -24,6 +24,8 @@ let cookie: string;
 let calls: string[];
 let writeStored: GoogleGrantStatus;
 let writePorts: GoogleConnectPorts;
+// What the write card's count answers (NS-428).
+let waitingNow: () => Promise<{ replies: number; plans: number }>;
 
 // One fake grant's ports, each call named with its grant so a test sees which one moved.
 function fakePorts(
@@ -55,6 +57,7 @@ function fakePorts(
 beforeEach(async () => {
   calls = [];
   writeStored = { connected: false };
+  waitingNow = async () => ({ replies: 0, plans: 0 });
   const sessions = createSessions(() => 0);
   cookie = `ns_session=${sessions.open().token}`;
   server = createServer();
@@ -75,6 +78,7 @@ beforeEach(async () => {
     },
     `http://127.0.0.1:${port}${WRITES_CALLBACK_PATH}`,
   );
+  writePorts.waiting = () => waitingNow();
   const extra = [
     ...googleConnectEndpoints(readPorts),
     ...googleConnectEndpoints(writePorts, WRITE_ROUTES),
@@ -130,7 +134,39 @@ describe("the write grant's routes (NS-415)", () => {
       canConnect: true,
       status: "connected",
       connectedAt: "2026-12-10T12:00:00.000Z",
+      waiting: { replies: 0, plans: 0 },
     });
+  });
+
+  it("says how many approved replies and prep plans wait to be written (NS-428)", async () => {
+    waitingNow = async () => ({ replies: 2, plans: 1 });
+    const res = await send(server, {
+      method: "GET",
+      path: "/settings/google/writes",
+      headers: { cookie },
+    });
+    expect(JSON.parse(res.body)).toEqual({
+      canConnect: true,
+      status: "not_connected",
+      connectedAt: null,
+      waiting: { replies: 2, plans: 1 },
+    });
+  });
+
+  it("still says the grant's state when counting what waits fails (NS-428)", async () => {
+    waitingNow = async () => {
+      throw new Error("database down");
+    };
+    const res = await send(server, {
+      method: "GET",
+      path: "/settings/google/writes",
+      headers: { cookie },
+    });
+    expect([res.status, JSON.parse(res.body).status, JSON.parse(res.body).waiting]).toEqual([
+      200,
+      "not_connected",
+      null,
+    ]);
   });
 
   it("connects through the write grant's own consent and revokes only its own old grant", async () => {

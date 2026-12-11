@@ -135,6 +135,8 @@ describe("GET /settings/google (NS-320)", () => {
       canConnect: true,
       status: "connected",
       connectedAt: "2026-12-02T12:00:00.000Z",
+      // The read grant never counts waiting writes (NS-428).
+      waiting: null,
     });
   });
 

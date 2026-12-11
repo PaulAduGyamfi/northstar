@@ -132,6 +132,42 @@ describe("writeView (NS-415)", () => {
     ]);
   });
 
+  it("says what Paul approved that waits for it, while nothing can write it (NS-428)", () => {
+    const waiting = (replies: number, plans: number) =>
+      writeView(
+        {
+          canConnect: true,
+          status: "not_connected",
+          connectedAt: null,
+          waiting: { replies, plans },
+        },
+        NOW,
+      ).lines[3];
+    expect([waiting(2, 1), waiting(1, 0), waiting(0, 3), waiting(0, 0)]).toEqual([
+      "You approved 2 replies and 1 prep plan. They wait here until you allow this.",
+      "You approved 1 reply. It waits here until you allow this.",
+      "You approved 3 prep plans. They wait here until you allow this.",
+      undefined,
+    ]);
+  });
+
+  it("says nothing about waiting writes once allowed, or when they couldn't be counted (NS-428)", () => {
+    const connected = writeView(
+      {
+        canConnect: true,
+        status: "connected",
+        connectedAt: "2026-12-03T09:00:00Z",
+        waiting: { replies: 2, plans: 0 },
+      },
+      NOW,
+    );
+    const unknown = writeView(
+      { canConnect: true, status: "not_connected", connectedAt: null, waiting: null },
+      NOW,
+    );
+    expect([connected.lines.length, unknown.lines.length]).toEqual([3, 3]);
+  });
+
   it("offers no button while it isn't set up", () => {
     const v = writeView({ canConnect: false, status: "not_connected", connectedAt: null }, NOW);
     expect(v.button).toBe(null);
