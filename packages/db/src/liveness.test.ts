@@ -117,14 +117,36 @@ describe("readJobsToCheck", () => {
     expect([await ids(due(LATER, PAST)), await ids(due(LATER, LATER))]).toEqual([[], [jobId]]);
   });
 
-  it("stops re-checking a job whose posting closed before the closed-since cutoff", async () => {
-    await record("closed");
-    await record("closed");
-    // Due again by the weekly cutoff, but closed for longer than the caller still re-checks.
-    expect([await ids(due(LATER, LATER)), await ids(due(LATER, LATER, 50, LATER))]).toEqual([
-      [jobId],
-      [],
+  // Checks at a given age, inserted as the pass would have written them over the weeks.
+  const DAY = 24 * 60 * 60 * 1000;
+  const ago = (days: number) => new Date(Date.now() - days * DAY);
+  const history = (rows: [PostingOutcome, number][]) =>
+    db
+      .insert(postingCheck)
+      .values(
+        rows.map(([outcome, days]) => ({ candidateId, jobId, outcome, checkedAt: ago(days) })),
+      );
+
+  it("stops re-checking a job closed since before the cutoff, weekly re-checks and all", async () => {
+    // Closed 60 days ago, then re-checked weekly: the newest answer is recent, the closure isn't.
+    await history([
+      ["closed", 60],
+      ["closed", 53],
+      ["closed", 10],
+      ["closed", 3],
     ]);
+    expect(await ids(due(LATER, LATER, 50, ago(30)))).toEqual([]);
+  });
+
+  it("re-checks a job that closed again after an open answer, counting from the new closure", async () => {
+    await history([
+      ["closed", 60],
+      ["closed", 53],
+      ["open", 10],
+      ["closed", 5],
+      ["closed", 3],
+    ]);
+    expect(await ids(due(LATER, LATER, 50, ago(30)))).toEqual([jobId]);
   });
 
   it("keeps re-checking a job closed once and then open, whatever the closed-since cutoff", async () => {
