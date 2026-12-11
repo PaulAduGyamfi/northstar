@@ -1,5 +1,6 @@
 import type { Db } from "@northstar/db";
 import {
+  clearHandoffByMail,
   isSubsystemOn,
   moveByMail,
   readMailStatusCandidates,
@@ -28,6 +29,15 @@ export function dbStatusDeps(db: Db, candidateId: CandidateId, now = () => new D
         by: "system",
         now: now(),
       }),
+    clearHandoff: async (c) => {
+      const done = await clearHandoffByMail(db, {
+        candidateId,
+        applicationId: c.applicationId,
+        gmailMessageId: c.gmailMessageId,
+      });
+      if (done.ok) return "cleared";
+      return done.error.kind === "Changed" ? "changed" : "not_eligible";
+    },
     propose: (c, to, reason) =>
       recordMailStatusProposal(db, {
         candidateId,

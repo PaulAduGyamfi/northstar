@@ -247,6 +247,9 @@ const TEMPLATES: Record<string, Template> = {
     if (outcome === "retry_not_sent")
       return `${who(e.actor)} said an application didn't go through and asked for it again`;
     if (outcome === "retry") return `${who(e.actor)} asked for an application to be prepared again`;
+    // NS-427: the company's own email showed a stopped application went through.
+    if (outcome === "mail_confirmed")
+      return "The company's email showed an application went through, so it no longer needs you";
     return `${who(e.actor)} closed an application that needed you`;
   },
   // Employer accounts and consent (NS-124): the tenant key, statuses and notice kind only, never
@@ -405,6 +408,10 @@ const TEMPLATES: Record<string, Template> = {
     // A round that never reached the Queue, whose details changed meanwhile (NS-374 finding 4).
     if (to === "queued" && p.reasonCode === "inputs_changed") {
       return "Your details changed while Northstar worked: it will prepare the application again";
+    }
+    // A stop the company's own confirmation email cleared (NS-427).
+    if (to === "submitted" && p.reasonCode === "mail_confirmed_handoff") {
+      return "Application sent (the company's email confirmed it went through)";
     }
     // An email moved it (NS-321): by itself from a verified sender, or after Paul confirmed.
     const moved = to !== undefined && Object.hasOwn(MOVE_WORDS, to) ? MOVE_WORDS[to] : undefined;

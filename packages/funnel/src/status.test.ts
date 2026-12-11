@@ -39,6 +39,7 @@ function row(over: Partial<StatusCandidate> = {}): StatusCandidate {
 function fakes(rows: StatusCandidate[]) {
   const moves: [string, ApplicationStatus, ApplicationStatus][] = [];
   const proposals: [string, ApplicationStatus, string][] = [];
+  const clears: string[] = [];
   let reads = 0;
   const deps = {
     now: () => NOW,
@@ -55,8 +56,12 @@ function fakes(rows: StatusCandidate[]) {
       proposals.push([c.gmailMessageId, to, reason]);
       return { ok: true as const };
     },
+    clearHandoff: async (c: StatusCandidate) => {
+      clears.push(c.gmailMessageId);
+      return "cleared" as const;
+    },
   };
-  return { deps, moves, proposals, reads: () => reads };
+  return { deps, moves, proposals, clears, reads: () => reads };
 }
 
 describe("runStatusMoves on fakes", () => {
@@ -171,6 +176,80 @@ describe("runStatusMoves on fakes", () => {
     const f = fakes(rows);
     const r = await runStatusMoves(f.deps);
     expect([r.moved, r.moreWaiting]).toEqual([MAX_STATUS_ACTIONS, true]);
+  });
+
+  it("asks to clear a handoff for a rules-sorted confirmation from the company's own domain", async () => {
+    const f = fakes([row({ kind: "confirmation", status: "needs_human" })]);
+    const r = await runStatusMoves(f.deps);
+    expect([f.clears, f.moves, f.proposals, r.cleared, r.moved]).toEqual([
+      ["18c3f0a2b4d6ea01"],
+      [],
+      [],
+      1,
+      0,
+    ]);
+  });
+
+  it("never clears a handoff on a weaker email, and proposes nothing for it either", async () => {
+    const f = fakes([
+      row({
+        gmailMessageId: "a1",
+        kind: "confirmation",
+        status: "needs_human",
+        classifiedBy: "model",
+      }),
+      row({ gmailMessageId: "a2", kind: "confirmation", status: "needs_human", verifiedBy: "ats" }),
+      row({ gmailMessageId: "a3", kind: "confirmation", status: "needs_human", source: "other" }),
+      row({ gmailMessageId: "a4", kind: "rejection", status: "needs_human" }),
+    ]);
+    const r = await runStatusMoves(f.deps);
+    expect([f.clears, f.moves, f.proposals, r.cleared]).toEqual([[], [], [], 0]);
+  });
+
+  it("reads confirmations about an application waiting on Paul too", async () => {
+    let asked: ReadonlyArray<{ kind: string; from: readonly string[] }> = [];
+    const f = fakes([]);
+    await runStatusMoves({
+      ...f.deps,
+      candidates: async (_since, movable) => {
+        asked = movable;
+        return [];
+      },
+    });
+    expect(asked.some((m) => m.kind === "confirmation" && m.from.includes("needs_human"))).toBe(
+      true,
+    );
+  });
+
+  it("counts a handoff that moved on meanwhile as refused and one with nothing to clear as nothing", async () => {
+    const f = fakes([
+      row({
+        gmailMessageId: "a1",
+        applicationId: "a",
+        kind: "confirmation",
+        status: "needs_human",
+      }),
+      row({
+        gmailMessageId: "a2",
+        applicationId: "b",
+        kind: "confirmation",
+        status: "needs_human",
+      }),
+    ]);
+    const answers = ["changed", "not_eligible"] as const;
+    let i = 0;
+    const r = await runStatusMoves({
+      ...f.deps,
+      clearHandoff: async () => answers[i++] ?? "cleared",
+    });
+    expect([r.cleared, r.refused]).toEqual([0, 1]);
+  });
+
+  it("clears nothing while Paul paused it during a run", async () => {
+    const f = fakes([row({ kind: "confirmation", status: "needs_human" })]);
+    const answers = [true, false];
+    const r = await runStatusMoves({ ...f.deps, isOn: async () => answers.shift() ?? false });
+    expect([r.paused, f.clears]).toEqual([true, []]);
   });
 
   it("stops with the error's name when the database fails", async () => {
@@ -314,6 +393,21 @@ describe("runStatusMoves on PGlite", () => {
       0,
       "submitted",
       "An email may mean: the application is closed. Check it in the Inbox",
+    ]);
+  });
+  it("a verified confirmation about an application with no stopped run clears nothing and moves nothing", async () => {
+    await db
+      .update(dbSchema.application)
+      .set({ status: "needs_human" })
+      .where(eq(dbSchema.application.id, applicationId));
+    await email("18c3f0a2b4d6eb0c", "confirmation", true);
+    const r = await runStatusMoves(dbStatusDeps(db, candidateId, () => NOW));
+    expect([r.cleared, r.moved, r.refused, r.stoppedBy, await status()]).toEqual([
+      0,
+      0,
+      0,
+      null,
+      "needs_human",
     ]);
   });
 });

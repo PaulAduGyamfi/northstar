@@ -20,6 +20,10 @@ export const HANDOFF_OUTCOMES = [
   "account_ready",
   "retry",
   "retry_not_sent",
+  // NS-427: the company's own confirmation email showed that a pressed form stop that may have
+  // gone out (`MAY_HAVE_GONE_REASONS`) went through. Only clearHandoffByMail writes it, and a
+  // trigger keeps it to such a stop.
+  "mail_confirmed",
 ] as const;
 export type HandoffOutcome = (typeof HANDOFF_OUTCOMES)[number];
 
@@ -72,7 +76,7 @@ export const applyHandoffDone = pgTable(
     unique("apply_handoff_done_once").on(t.handoffId),
     check(
       "apply_handoff_done_outcome_valid",
-      sql`${t.outcome} in ('submitted', 'gave_up', 'account_ready', 'retry', 'retry_not_sent')`,
+      sql`${t.outcome} in ('submitted', 'gave_up', 'account_ready', 'retry', 'retry_not_sent', 'mail_confirmed')`,
     ),
   ],
 );
