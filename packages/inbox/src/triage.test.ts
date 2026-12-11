@@ -178,6 +178,36 @@ describe("classifyLinkedMail", () => {
     expect(calls).toEqual([]);
   });
 
+  // NS-428: a code-shaped token in ordinary job mail may still be sorted by the rules, but its
+  // body never reaches the model (INB-012).
+  it("sorts job mail with a code in its body by the rules alone, never asking the model", async () => {
+    const { deps, calls } = gateway(() => ok(REJECTION));
+    const confirmation = mail({
+      subject: "Thank you for applying to Globex",
+      body: "We received your application. Job code: R12345",
+      authenticationResults:
+        "mx.google.com; dkim=pass header.d=globex.example.com; dmarc=pass header.from=globex.example.com",
+    });
+    const neutral = mail({
+      subject: "Next steps for your application at Globex",
+      body: "Enter code 482913 to continue.",
+    });
+    expect([
+      (await classifyLinkedMail(deps, confirmation)).kind,
+      await classifyLinkedMail(deps, neutral),
+      calls.length,
+    ]).toEqual(["classified", { kind: "skip", reason: "verification" }, 0]);
+  });
+
+  it("still skips a code mail whose subject names a sign-in", async () => {
+    const { deps, calls } = gateway(() => ok(REJECTION));
+    const login = mail({ subject: "Your Globex login", body: "Your code is 482913." });
+    expect([await classifyLinkedMail(deps, login), calls]).toEqual([
+      { kind: "skip", reason: "verification" },
+      [],
+    ]);
+  });
+
   it("sends a reply naming a company not in the email to review", async () => {
     const { deps } = gateway(() => ok({ ...REJECTION, company: "Initech" }));
     expect(await classifyLinkedMail(deps, mail())).toEqual({

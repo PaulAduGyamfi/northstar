@@ -66,7 +66,11 @@ export type MailStatusCandidate = {
   receivedAt: Date;
 };
 
-// Sorted emails received since `since` that can still move their application (`movable`), that
+// How much older than `since` a late-sorted email may be (NS-428): with the funnel's 14-day
+// window, mail received up to 60 days ago and sorted in the last 14 still counts.
+export const LATE_SORT_EXTRA_DAYS = 46;
+
+// Sorted emails received (or, since NS-428, sorted) since `since` that can still move their application (`movable`), that
 // belong to one of the candidate's applications (matchMail's link, else Paul's), not dismissed by
 // him and not handled yet (no move, proposal or dismissal under their keys). Oldest first, so several emails about one
 // application are taken in the order they came. At most `limit`.
@@ -126,7 +130,19 @@ export async function readMailStatusCandidates(
       .where(
         and(
           eq(mailLink.candidateId, candidateId),
-          gte(mailLink.receivedAt, input.since),
+          // Received in the window, or sorted in it (NS-428): mail that waited unsorted (no
+          // Claude key, a worker outage) still moves its application once sorted, while mail
+          // received over LATE_SORT_EXTRA_DAYS before the window never does (old news isn't a new status).
+          or(
+            gte(mailLink.receivedAt, input.since),
+            and(
+              gte(mailClassification.classifiedAt, input.since),
+              gte(
+                mailLink.receivedAt,
+                new Date(input.since.getTime() - LATE_SORT_EXTRA_DAYS * 86_400_000),
+              ),
+            ),
+          ),
           eq(mailClassification.outcome, "classified"),
           canMove,
           sql`${mailLinkDecision.decision} is distinct from 'dismissed'`,
@@ -190,6 +206,59 @@ export async function readMailStatusCandidates(
 
 // The reasons a proposal may carry: packages/domain's list (NS-335 added `sender_is_job_site`).
 export type MailStatusProposalReason = MailProposalReason;
+
+// Which of these applications have an email's open status proposal toward anything but
+// `confirmed` (NS-428): a rejection, offer or interview Paul hasn't decided, which holds a
+// follow-up nudge. Only proposals the Inbox would show (`readOpenStatusProposals`' own rule: a
+// move that still applies from the status now), so a hold always has a card Paul can dismiss. No
+// limit, unlike the Inbox's list: a proposal past any page must still hold. Read-only; ids only.
+export async function readApplicationsWithOpenProposals(
+  db: Pick<Db, "select">,
+  candidateId: CandidateId,
+  applicationIds: readonly string[],
+): Promise<Set<string>> {
+  if (applicationIds.length === 0) return new Set();
+  const gmailId = sql<string>`${domainEvent.payload}->>'gmailMessageId'`;
+  const rows = await db
+    .select({
+      applicationId: application.id,
+      status: application.status,
+      to: sql<string | null>`${domainEvent.payload}->>'to'`,
+    })
+    .from(domainEvent)
+    .innerJoin(
+      application,
+      and(
+        eq(application.candidateId, domainEvent.candidateId),
+        sql`${application.id}::text = ${domainEvent.payload}->>'applicationId'`,
+      ),
+    )
+    .where(
+      and(
+        eq(domainEvent.candidateId, candidateId),
+        eq(domainEvent.type, "mail.status_proposed"),
+        inArray(application.id, [...applicationIds]),
+        // The Inbox's own rule (MAIL_MOVABLE_FROM): the move still applies from the status now.
+        or(
+          ...MAIL_MOVABLE_FROM.filter((m) => m.from.length > 0).map((m) =>
+            and(
+              sql`${domainEvent.payload}->>'kind' = ${m.kind}`,
+              inArray(application.status, [...m.from]),
+            ),
+          ),
+        ),
+        // Decided: a move (by itself or Paul's confirm) or Paul's dismissal is stored.
+        sql`not exists (select 1 from ${domainEvent} decided where decided.candidate_id = ${domainEvent.candidateId} and decided.idempotency_key in ('mail:' || (${gmailId}) || ${KEY_SUFFIX.move}, 'mail:' || (${gmailId}) || ${KEY_SUFFIX.dismissal}))`,
+      ),
+    );
+  const held = new Set<string>();
+  for (const r of rows) {
+    // A confirmation never holds a nudge: it is the company's turn either way.
+    if (r.to === null || r.to === "confirmed" || !isApplicationStatus(r.to)) continue;
+    if (isApplicationStatus(r.status) && stillMoves(r.status, r.to)) held.add(r.applicationId);
+  }
+  return held;
+}
 
 const PROPOSAL_REASONS: ReadonlySet<string> = new Set(MAIL_PROPOSAL_REASONS);
 const UNIQUE_VIOLATION = "23505";

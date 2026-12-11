@@ -2,9 +2,13 @@ import { randomUUID } from "node:crypto";
 import { ApplicationId, type ApplicationStatus, CandidateId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
+import { searchPreference } from "./fit-schema.js";
+import { PREFERENCE_DEFAULTS, saveFitScore, savePreferences } from "./fit-write.js";
 import { createApplication } from "./origin-write.js";
 import { editPackage } from "./package-edit.js";
 import { readApplicationHistories } from "./pipeline-read.js";
+import { profileSource } from "./profile-schema.js";
+import { writeProfileImport } from "./profile-write.js";
 import { candidate, domainEvent, job } from "./schema.js";
 import { packageFixture } from "./test/package-fixture.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
@@ -132,6 +136,83 @@ describe("readApplicationHistories", () => {
       (await readApplicationHistories(db, candidateId)).length,
       (await readApplicationHistories(db, otherId)).length,
     ]).toEqual([1, 1]);
+  });
+});
+
+// The band each application had when Paul applied (NS-425), not its job's newest one.
+describe("readApplicationHistories: the fit band when Paul applied", () => {
+  let jobId: string;
+  let sourceId: string;
+  let preferenceId: string;
+  beforeEach(async () => {
+    const [row] = await db.select({ jobId: job.id }).from(job);
+    jobId = row?.jobId ?? "";
+    await writeProfileImport(db, {
+      candidateId,
+      fileName: "resume.txt",
+      textSha256: "e".repeat(64),
+      promptVersion: 1,
+      model: "claude-opus-5-5",
+      traceId: null,
+      call: {},
+      extract: { roles: [], education: [], atoms: [], skills: [], certifications: [], links: [] },
+    });
+    const [source] = await db.select({ id: profileSource.id }).from(profileSource);
+    sourceId = source?.id ?? "";
+    await savePreferences(db, { candidateId, values: PREFERENCE_DEFAULTS, now: new Date(T0) });
+    const [pref] = await db.select({ id: searchPreference.id }).from(searchPreference);
+    preferenceId = pref?.id ?? "";
+  });
+
+  // A score of the job on day `at` (T0 plus days).
+  const score = async (band: "queue" | "suggest" | "skip", at: number) => {
+    await saveFitScore(db, {
+      candidateId,
+      now: new Date(T0 + at * 86_400_000),
+      jobId,
+      preferenceId,
+      preferenceVersion: 1,
+      profileSourceId: sourceId,
+      jobFingerprint: randomUUID().replaceAll("-", "").padEnd(64, "0"),
+      score: band === "queue" ? 90 : band === "suggest" ? 70 : 20,
+      band,
+      reason: "ok",
+      stretch: false,
+      components: {},
+      evidence: {},
+    });
+  };
+  const sent = () =>
+    walk(applicationId, [
+      "queued",
+      "package_ready",
+      "awaiting_approval",
+      "submitting",
+      "submitted",
+    ]);
+
+  it("gives the band of the newest score before the application went out, not a later one", async () => {
+    // Sent on day 4; scored queue on day 1 and skip on day 6.
+    await score("queue", 1);
+    await score("skip", 6);
+    await sent();
+    const [h] = await readApplicationHistories(db, candidateId);
+    expect(h?.fitBand).toBe("queue");
+  });
+
+  it("gives the first score after it for an application sent before any score", async () => {
+    await score("suggest", 6);
+    await score("skip", 7);
+    await sent();
+    const [h] = await readApplicationHistories(db, candidateId);
+    expect(h?.fitBand).toBe("suggest");
+  });
+
+  it("gives the newest band for an application not sent yet", async () => {
+    await score("queue", 1);
+    await score("skip", 6);
+    const [h] = await readApplicationHistories(db, candidateId);
+    expect(h?.fitBand).toBe("skip");
   });
 });
 

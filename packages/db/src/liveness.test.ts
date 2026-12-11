@@ -13,7 +13,7 @@ import {
   withdrawClosedApplications,
 } from "./liveness-write.js";
 import { application, domainEvent, job, jobSource } from "./schema.js";
-import { createTestDb, seedApplication, sqlState } from "./test/pglite.js";
+import { createTestDb, seedApplication, sqlState, withTriggersOff } from "./test/pglite.js";
 
 // Posting liveness (NS-173 slice 2). Synthetic jobs and boards only.
 
@@ -97,7 +97,10 @@ describe("readJobsToCheck", () => {
   });
 
   it("leaves out a source the ATS's API didn't serve, one with no posting id, and a non-API ATS", async () => {
-    await db.update(jobSource).set({ method: "jsonld" }).where(eq(jobSource.jobId, jobId));
+    // A job's sources are append-only (NS-423): this setup turns triggers off to change one.
+    await withTriggersOff(db, () =>
+      db.update(jobSource).set({ method: "jsonld" }).where(eq(jobSource.jobId, jobId)),
+    );
     await addJob({ atsPostingId: null });
     await addJob({ ats: "workday" });
     expect(await due()).toEqual([]);

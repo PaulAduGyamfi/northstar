@@ -108,6 +108,7 @@ export { oracleQuestionRule, prepareOraclePackage } from "./prepare-oracle.js";
 export {
   MAX_QUEUE_AGE_DAYS,
   MAX_QUEUE_DAILY_CAP,
+  oracleWaitsForReads,
   type QueueResult,
   queueKey,
   queueMayOpen,

@@ -6,6 +6,7 @@ import {
   medianText,
   metricsEmpty,
   rateText,
+  stageCount,
   stepText,
 } from "./metrics";
 
@@ -88,5 +89,25 @@ describe("metricsEmpty (NS-301)", () => {
 describe("MetricsBody", () => {
   it("refuses an answer that isn't the API's shape", () => {
     expect(MetricsBody.safeParse({ funnel: "nope" }).success).toBe(false);
+  });
+});
+
+describe("stageCount (NS-425)", () => {
+  it("says to connect Gmail for a mail step instead of a count of 0", () => {
+    expect([
+      stageCount("responded", 0, false),
+      stageCount("interviewing", 0, false),
+      stageCount("offer", 0, false),
+      stageCount("applied", 4, false),
+      stageCount("responded", 2, true),
+      stageCount("responded", 3, false),
+    ]).toEqual([
+      "connect Gmail to see this",
+      "connect Gmail to see this",
+      "connect Gmail to see this",
+      "4",
+      "2",
+      "3",
+    ]);
   });
 });

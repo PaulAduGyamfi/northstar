@@ -9,9 +9,13 @@ import type { Line, MasterResume, TailoredResume, TailorJob } from "./types.js";
 
 export type FittedResume = { resume: TailoredResume; pdf: RenderedPdf };
 
+// A tailored resume's page budget (TLR-001): one page unless a caller says otherwise.
+export const RESUME_MAX_PAGES = 1;
+
 // The most lines that fit `maxPages` rendered pages, measured on the PDF rather than guessed with
-// a line count. Fewer lines never take more pages (the tailor drops the least relevant line
-// first, the deterministic tailor's own order), so a binary search over the line budget finds the
+// a line count. Fewer lines never take more pages: the tailor's drop order (its tiers, NS-424)
+// depends on the master, the job and Paul's choices, never on the budget, so a smaller budget
+// drops a superset of lines, and a binary search over the line budget finds the
 // largest that fits in a handful of renders. Never below one line: a resume that can't fit even
 // then comes back with its page count, so the caller sees it.
 export async function tailorToPages(
@@ -25,7 +29,7 @@ export async function tailorToPages(
     leaveOut?: ReadonlySet<string>;
   } = {},
 ): Promise<FittedResume> {
-  const maxPages = options.maxPages ?? 1;
+  const maxPages = options.maxPages ?? RESUME_MAX_PAGES;
   const choices = {
     ...(options.keep === undefined ? {} : { keep: options.keep }),
     ...(options.leaveOut === undefined ? {} : { leaveOut: options.leaveOut }),

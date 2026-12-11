@@ -39,4 +39,20 @@ describe("application activity", () => {
     expect(operatingMode(true, false, false, true).label).toBe("Custom sending rules");
     expect(operatingMode(true, true).label).toBe("Automatic sending on");
   });
+
+  it("reads the built-in rule as automatic sending, even with no rule of Paul's (NS-425)", () => {
+    expect([
+      operatingMode(true, false, false, false, true).label,
+      operatingMode(true, false, false, false, false).label,
+      operatingMode(true, false, false, false, null).label,
+      operatingMode(true, false, true, false, true).label,
+      operatingMode(true, false, false, true, true).label,
+    ]).toEqual([
+      "Automatic sending on",
+      "Review required",
+      "Review required",
+      "Sending paused",
+      "Custom sending rules",
+    ]);
+  });
 });

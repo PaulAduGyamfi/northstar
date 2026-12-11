@@ -42,6 +42,7 @@ import { setKillSwitch } from "./kill-switch-write.js";
 import { assignTag } from "./mail-link-write.js";
 import { readPackageInputs } from "./package-read.js";
 import { readPackageResume } from "./package-resume-read.js";
+import { readApplicationHistories } from "./pipeline-read.js";
 import { profileSource } from "./profile-schema.js";
 import { writeProfileImport } from "./profile-write.js";
 import { jobSource } from "./schema.js";
@@ -336,6 +337,31 @@ describe("requestGenericPackageApproval", () => {
       // the banked question's reuse bar, so nobody would have reviewed it (ADR-0050): not sent unseen.
       profileOnly: false,
     });
+  });
+
+  it("reads what it checks the package against inside its filing transaction (NS-423)", async () => {
+    await scoreJob(91);
+    // Only `transaction` is reachable: a read on the database outside the filing transaction
+    // throws, so a stored value a rule acts on can't be one read before the request was filed.
+    const outsideReads: string[] = [];
+    const onlyInTransaction = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop === "transaction") return target.transaction.bind(target);
+        const value = Reflect.get(target, prop, receiver);
+        if (typeof value !== "function") return value;
+        return () => {
+          outsideReads.push(String(prop));
+          throw new Error("read outside the filing transaction");
+        };
+      },
+    });
+    const filed = await requestGenericPackageApproval(onlyInTransaction, {
+      candidateId,
+      package: genericPkg([NAME, AUTHORIZED, CV]),
+      actor: "system",
+      idempotencyKey: randomUUID(),
+    });
+    expect([filed.ok, outsideReads]).toEqual([true, []]);
   });
 
   it("waits for Paul under a policy that would approve a known package (ADR-0034 item 9)", async () => {
@@ -1565,6 +1591,18 @@ describe("tickGenericLaterValues (NS-162 slice 3, ADR-0034 item 6)", () => {
       [ticked.value.requestId],
       [{ source: "contact", field: "email" }, SPONSORSHIP.key],
     ]);
+  });
+
+  it("never counts Paul's tick as answers he edited in his results (NS-425)", async () => {
+    const requestId = await filed();
+    const ticked = await tickGenericLaterValues(db, {
+      candidateId,
+      requestId,
+      values: [SPONSORSHIP],
+    });
+    if (!ticked.ok) throw new Error(ticked.error.kind);
+    const variants = (await readApplicationHistories(db, candidateId)).map((h) => h.variant);
+    expect(variants).toEqual(["tailored"]);
   });
 
   it("says the tick context's request waits until Paul's tick withdraws it", async () => {

@@ -54,7 +54,7 @@ const Job = z.object({
   // The same role as a job Paul already applied to (NS-409). Optional: an older API sends none.
   duplicateOf: DuplicateOf.nullable().optional(),
   // Why the queue leaves out this strong match (NS-374 finding 6). Optional: an older API sends none.
-  notQueued: z.enum(["cant_prepare", "too_old"]).nullable().optional(),
+  notQueued: z.enum(["cant_prepare", "too_old", "needs_google"]).nullable().optional(),
 });
 export type JobView = z.infer<typeof Job>;
 
@@ -65,7 +65,7 @@ const AddedJob = z.object({
   application: z.object({ id: z.string(), open: z.boolean() }).nullable(),
   appliedAtCompany: z.boolean().optional(),
   duplicateOf: DuplicateOf.nullable().optional(),
-  notQueued: z.enum(["cant_prepare", "too_old"]).nullable().optional(),
+  notQueued: z.enum(["cant_prepare", "too_old", "needs_google"]).nullable().optional(),
   title: z.string().nullable(),
   company: z.string().nullable(),
   fit: z.object({ score: z.number(), band: z.enum(["queue", "suggest", "skip"]) }).nullable(),
@@ -252,13 +252,18 @@ export const CANT_PREPARE =
   "Northstar can't fill in this job's form, so it won't prepare one by itself. If you ask, it will stop and you can apply yourself.";
 export const TOO_OLD =
   "This job was posted over a month ago. Northstar won't prepare it unless you ask.";
+// NS-423: an Oracle site's sign-in code comes by email, which Northstar reads only once Gmail and
+// Calendar are connected, so the queue waits for that.
+export const NEEDS_GOOGLE =
+  "Northstar will prepare this job once Gmail and Calendar are connected. Connect them in Settings.";
 export const notQueuedLine = (j: {
-  notQueued?: "cant_prepare" | "too_old" | null;
+  notQueued?: "cant_prepare" | "too_old" | "needs_google" | null;
   application?: unknown;
 }): string | null => {
   if (j.application !== null && j.application !== undefined) return null;
   if (j.notQueued === "cant_prepare") return CANT_PREPARE;
   if (j.notQueued === "too_old") return TOO_OLD;
+  if (j.notQueued === "needs_google") return NEEDS_GOOGLE;
   return null;
 };
 

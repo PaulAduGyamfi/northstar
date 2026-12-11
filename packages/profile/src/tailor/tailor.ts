@@ -25,6 +25,10 @@ export type TailorOptions = {
 
 export const DEFAULT_MAX_LINES = 16;
 
+// Lines each role keeps before any role gives up more (NS-424): the trim takes every other line
+// first, so a role is never left as a bare title while another still shows three.
+export const RESERVED_PER_ROLE = 2;
+
 // Bullet markers a resume line may start with; the rendered resume adds its own.
 const BULLET = /^[\s•·▪◦‣*-]+/;
 
@@ -68,11 +72,29 @@ export function tailorResume(
   const leaveOut = options.leaveOut ?? new Set<string>();
   // A line Paul left out is never shown; the rest compete for the budget.
   const shown = master.atoms.filter((a) => !leaveOut.has(a.id));
-  // Over budget: drop the least relevant first, and on a tie the one further down the resume. A
-  // line he keeps goes last, so it is dropped only when his kept lines alone pass the budget.
-  const kept = (a: MasterAtom) => (keep.has(a.id) ? 1 : 0);
+  // Each role's best lines (NS-424): its place among the role's shown lines, most relevant first,
+  // so the trim can't strip a role, least of all the current one, while another keeps three.
+  const rank = new Map<string, number>();
+  for (const role of master.roles) {
+    const best = shown
+      .filter((a) => a.roleId === role.id)
+      .sort((a, b) => rel(b) - rel(a) || pos(a) - pos(b));
+    for (const [i, a] of best.entries()) rank.set(a.id, i);
+  }
+  const current = new Set(master.roles.filter((r) => r.isCurrent).map((r) => r.id));
+  // Over budget: drop by tier, lowest first. Lines past each role's top two; then each role's
+  // second line; then its first; within each, a past role's before the current one's. A line Paul
+  // keeps goes last, so it is dropped only when his kept lines alone pass the budget.
+  // Project lines (no role) have no rank, so they go in the first tier.
+  const tier = (a: MasterAtom): number => {
+    if (keep.has(a.id)) return 5;
+    const r = rank.get(a.id);
+    if (r === undefined || r >= RESERVED_PER_ROLE) return 0;
+    const now = a.roleId !== null && current.has(a.roleId) ? 1 : 0;
+    return r === 0 ? 3 + now : 1 + now;
+  };
   const dropOrder = [...shown].sort(
-    (a, b) => kept(a) - kept(b) || rel(a) - rel(b) || pos(b) - pos(a),
+    (a, b) => tier(a) - tier(b) || rel(a) - rel(b) || pos(b) - pos(a),
   );
   const dropped = new Set([
     ...master.atoms.filter((a) => leaveOut.has(a.id)).map((a) => a.id),

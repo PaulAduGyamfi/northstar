@@ -1,5 +1,4 @@
 import type { ApplicationStatus } from "./application-status.js";
-import { weekStartOf } from "./growth-progress.js";
 import type { SubmittedVia } from "./origin.js";
 import { wilson } from "./stats.js";
 
@@ -193,7 +192,7 @@ const SENT_BY_NORTHSTAR: ReadonlySet<SubmittedVia> = new Set(["auto", "approved"
 export type ResultGroup = { key: string; replies: Rate; interviews: Rate };
 
 export type Results = {
-  // Since Monday (UTC) of this week, as YYYY-MM-DD, and the applications that went out since.
+  // Since Monday of this week where Paul lives, as YYYY-MM-DD, and the applications that went out since.
   week: { since: string; sent: number; byNorthstar: number; auto: number };
   // Every application Northstar sent, and the minutes that saved at the fixed figure.
   saved: { applications: number; minutes: number; perApplication: number };
@@ -228,9 +227,66 @@ function resultGroups(
     }));
 }
 
-export function results(histories: readonly ApplicationHistory[], now: Date): Results {
-  const since = weekStartOf(now);
-  const weekStart = Date.parse(`${since}T00:00:00Z`);
+// The parts of an instant's wall-clock time in a time zone, Monday = 0.
+function zonedParts(at: number, timeZone: string) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    weekday: "short",
+  }).formatToParts(new Date(at));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  const num = (type: string) => Number(get(type));
+  const weekday = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(get("weekday"));
+  return {
+    year: num("year"),
+    month: num("month"),
+    day: num("day"),
+    hour: num("hour"),
+    minute: num("minute"),
+    second: num("second"),
+    weekday,
+  };
+}
+
+// How far a zone's wall clock is ahead of UTC at an instant, in milliseconds.
+function zoneOffset(at: number, timeZone: string): number {
+  const p = zonedParts(at, timeZone);
+  const wall = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  // The parts carry whole seconds only, so the instant's milliseconds are dropped to match.
+  return wall - Math.floor(at / 1000) * 1000;
+}
+
+// This week's Monday where Paul lives (NS-425): its date as YYYY-MM-DD and the instant its
+// midnight starts. An unknown zone falls back to UTC, never throws.
+export function weekStartIn(now: Date, timeZone: string): { since: string; startMs: number } {
+  let zone = timeZone;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone });
+  } catch {
+    zone = "UTC";
+  }
+  const p = zonedParts(now.getTime(), zone);
+  const monday = Date.UTC(p.year, p.month - 1, p.day - p.weekday);
+  // Midnight on the wall clock, less the offset; once more with the offset at that instant, so a
+  // clock change between now and Monday is counted.
+  let startMs = monday - zoneOffset(now.getTime(), zone);
+  startMs = monday - zoneOffset(startMs, zone);
+  return { since: new Date(monday).toISOString().slice(0, 10), startMs };
+}
+
+// `timeZone` is Paul's own (NS-425): the week starts on his Monday, not UTC's.
+export function results(
+  histories: readonly ApplicationHistory[],
+  now: Date,
+  timeZone = "UTC",
+): Results {
+  const { since, startMs: weekStart } = weekStartIn(now, timeZone);
   const week = { since, sent: 0, byNorthstar: 0, auto: 0 };
   let byNorthstar = 0;
   const rows: {

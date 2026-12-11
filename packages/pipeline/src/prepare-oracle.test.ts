@@ -13,7 +13,12 @@ import {
   setProfileSetting,
   writeProfileImport,
 } from "@northstar/db";
-import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
+import {
+  createTestDb,
+  seedApplication,
+  setGateClock,
+  withTriggersOff,
+} from "@northstar/db/testing";
 import { CandidateId, type GenericApplicationPackage } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { preparePackage } from "./prepare.js";
@@ -234,7 +239,8 @@ describe("prepareOraclePackage", () => {
 
   it("files nothing for a job whose posting isn't on an Oracle candidate site", async () => {
     await storeProfile();
-    await db.delete(schema.jobSource);
+    // A job's sources are append-only (NS-423): the setup swaps this one with triggers off.
+    await withTriggersOff(db, () => db.delete(schema.jobSource));
     await db.insert(schema.jobSource).values({
       candidateId,
       jobId,

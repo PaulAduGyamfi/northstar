@@ -53,6 +53,11 @@ export type NudgeCandidate = {
   } | null;
   // A reply draft is already filed for lastMail (one live reply per message, the Gate's subject).
   replyFiled: boolean;
+  // Why a nudge must wait whatever the silence (NS-428): a linked email newer than lastMail from
+  // any sender (a job site's mail too) sorted as more than the company's turn, or not sorted yet
+  // and recent, or an email's open status proposal other than a confirmation (a rejection, offer
+  // or interview Paul hasn't decided yet). Null when nothing holds it.
+  heldBy: "newer_mail" | "open_proposal" | null;
 };
 
 export type NudgeDue = {
@@ -86,6 +91,8 @@ export function nudgesDue(
     const stage = stageOf(c.status);
     // No thread means nothing to reply on; a filed draft means one already waits or was decided.
     if (stage === null || c.lastMail === null || c.replyFiled) continue;
+    // The company may already have answered: never follow up over its reply (NS-428).
+    if (c.heldBy !== null) continue;
     // Only when the newest message leaves the next move to the company.
     if (c.lastMail.kind === null || !NUDGE_AFTER_KINDS.includes(c.lastMail.kind)) continue;
     // Silence is counted from the newest sign of life: a status move or a linked message.

@@ -1,5 +1,5 @@
 import { PDFDocument, type PDFFont, StandardFonts } from "pdf-lib";
-import { encodable, type RenderedPdf, wrap } from "../tailor/pdf.js";
+import { encodable, type RenderedPdf, unencodable, wrap } from "../tailor/pdf.js";
 import { coverLetterParagraphs, type LetterFrame, signatureName } from "./frame.js";
 import type { CoverLetterDraft } from "./schema.js";
 
@@ -30,6 +30,8 @@ export async function renderCoverLetterPdf(
   let page = doc.addPage([PAGE.width, PAGE.height]);
   let y = PAGE.height - MARGIN;
   const step = BODY_SIZE * LEADING;
+  // Counted for a later slice of NS-424; nothing refuses a letter on it yet.
+  let lost = 0;
 
   const draw = (text: string, f: PDFFont) => {
     if (y - step < MARGIN) {
@@ -45,8 +47,9 @@ export async function renderCoverLetterPdf(
     if (index > 0) y -= step;
     // The sign-off's name sits on its own line under "Sincerely,".
     for (const line of paragraph.split("\n")) {
+      lost += unencodable(font, line);
       for (const part of wrap(encodable(font, line), font, BODY_SIZE, width)) draw(part, font);
     }
   }
-  return { bytes: await doc.save(), pages: doc.getPageCount() };
+  return { bytes: await doc.save(), pages: doc.getPageCount(), lost };
 }

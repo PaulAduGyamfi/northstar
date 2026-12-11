@@ -20,7 +20,7 @@ import {
   withdrawApproval,
   writeProfileImport,
 } from "@northstar/db";
-import { createTestDb, setGateClock } from "@northstar/db/testing";
+import { createTestDb, setGateClock, withTriggersOff } from "@northstar/db/testing";
 import { CandidateId, type GenericApplicationPackage } from "@northstar/domain";
 import type { FetchDeps } from "@northstar/sources";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -334,9 +334,12 @@ describe("an Oracle job through the job pipeline (NS-391 slices 4b and 4c)", () 
     // The same job (its one source row), posted on an employer's Oracle site instead of Greenhouse.
     const oracle =
       "https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1001";
-    await db
-      .update(schema.jobSource)
-      .set({ url: oracle, method: "jsonld", ats: null, atsPostingId: null });
+    // A job's sources are append-only (NS-423): the setup changes this one with triggers off.
+    await withTriggersOff(db, () =>
+      db
+        .update(schema.jobSource)
+        .set({ url: oracle, method: "jsonld", ats: null, atsPostingId: null }),
+    );
     // Any request at all would be the site being opened before Paul approves.
     const requests: string[] = [];
     const noFetch: FetchDeps = {

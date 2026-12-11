@@ -20,7 +20,12 @@ import {
   transitionApplication,
   writeProfileImport,
 } from "@northstar/db";
-import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
+import {
+  createTestDb,
+  seedApplication,
+  setGateClock,
+  withTriggersOff,
+} from "@northstar/db/testing";
 import { ApplicationId, CandidateId, type GenericFormPage } from "@northstar/domain";
 import { matchQuestion } from "@northstar/profile";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -491,7 +496,9 @@ describe("prepareGenericPackage on a job site with an account wall (NS-322)", ()
 
   // The job's one source moved to another page (prepare.test.ts's raw-SQL way: no drizzle here).
   const pg = () => (db as unknown as { $client: { exec(q: string): Promise<unknown> } }).$client;
-  const sourceAt = (url: string) => pg().exec(`update job_source set url = '${url}'`);
+  // A job's sources are append-only (NS-423), so this setup turns triggers off for its change.
+  const sourceAt = (url: string) =>
+    withTriggersOff(db, () => pg().exec(`update job_source set url = '${url}'`));
 
   beforeEach(() => sourceAt(WD_POSTING));
   // These drive the account part as it will run once Workday's forms are ready.
