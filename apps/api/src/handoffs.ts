@@ -110,7 +110,13 @@ export function handoffEndpoints(ports: HandoffPorts): AnyEndpoint[] {
     input: z.object({}),
     output: Handoffs,
     handler: async () => {
-      const open = await ports.listOpen();
+      let open: Awaited<ReturnType<HandoffPorts["listOpen"]>>;
+      try {
+        open = await ports.listOpen();
+      } catch {
+        // The handoffs can't be read (Postgres down): a 503 the page words, never a 500 (NS-430).
+        return { ok: false, status: 503, error: "unavailable" };
+      }
       // A failed read drops the names only: the card still shows its reason (fail small).
       let missing = new Map<string, MissingFields>();
       if (ports.missing && open.some((h) => h.reason === "unmapped_required")) {

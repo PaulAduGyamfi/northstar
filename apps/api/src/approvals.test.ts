@@ -353,6 +353,14 @@ describe("GET /approvals", () => {
     expect((await get("/approvals?kind=anything")).status).toBe(400);
   });
 
+  it("answers 503, never 500, when a package's answers can't be read (NS-430)", async () => {
+    ports.readPackage = async () => {
+      throw new Error("database down");
+    };
+    const res = await get(`/approvals/package?requestId=${R1}`);
+    expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
+  });
+
   it("answers 503 when the queue can't be read", async () => {
     ports.list = async () => {
       throw new Error("database down");

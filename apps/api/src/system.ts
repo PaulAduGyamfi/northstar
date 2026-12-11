@@ -192,10 +192,16 @@ export function systemEndpoints(ports: SystemPorts): AnyEndpoint[] {
     input: FeedQuery,
     output: Feed,
     handler: async ({ before, after, limit }) => {
-      const items =
-        after === undefined
-          ? await ports.feedBefore(before, limit)
-          : await ports.feedAfter(after, limit);
+      let items: FeedItem[];
+      try {
+        items =
+          after === undefined
+            ? await ports.feedBefore(before, limit)
+            : await ports.feedAfter(after, limit);
+      } catch {
+        // The feed can't be read (Postgres down): a 503 the page words, never a 500 (NS-430).
+        return { ok: false, status: 503, error: "unavailable" };
+      }
       const names = await namesOf(ports, items);
       return {
         ok: true,

@@ -10,8 +10,8 @@ import {
   type GrowthTrack,
   type PlanSettings,
   parsePlanSettings,
+  parseWeekPlan,
   planWeek,
-  type WeekPlan,
   weekStartOf,
 } from "@northstar/domain";
 import { parseGrowthTracks } from "./growth-file.js";
@@ -183,7 +183,12 @@ async function plan(deps: GrowthCliDeps): Promise<number> {
       atRisk: computed.atRisk.length,
     },
   });
-  const week = stored.plan as unknown as WeekPlan;
+  // Checked (NS-430): a stored row of another shape was changed or damaged, so it isn't printed.
+  const week = parseWeekPlan(stored.plan);
+  if (week === null) {
+    deps.print("This week's stored plan can't be read. Nothing was changed.");
+    return 1;
+  }
   const names = new Map(current.tracks.map((t) => [t.key, t.name]));
   const label = (key: string) => `${key} (${names.get(key) ?? "no longer a track"})`;
   deps.print(

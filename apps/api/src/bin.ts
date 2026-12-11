@@ -265,6 +265,7 @@ import { careerOverlookedEndpoints } from "./career-overlooked.js";
 import { companyDomainEndpoints } from "./company-domains.js";
 import {
   loadApiConfig,
+  loadApiRuntime,
   loadBriefSummary,
   loadExtensionTokenHash,
   loadGoogleReadsClient,
@@ -327,15 +328,15 @@ import { watchEndpoints } from "./watches.js";
 // process.env. Listens on loopback only: Northstar is local first (NS-156, ADR-0018).
 try {
   const config = loadApiConfig(process.env);
+  // The rest of the settings this file uses, picked once by name (NS-430).
+  const runtime = loadApiRuntime(process.env);
+  const featureEnv = featureEnvText(process.env);
   const extensionTokenSha256 = loadExtensionTokenHash(process.env);
   // Gmail and Calendar's stored read-only grant (NS-320): its own OAuth client, or null.
   const googleReadsClient = loadGoogleReadsClient(process.env);
   // Whether the worker can use the stored Google reads: its client and the vault key's file, as
   // `loadWorkerConfig` reads them (NS-423).
-  const googleReadsReady =
-    googleReadsClient !== null &&
-    process.env.VAULT_MASTER_KEY_FILE !== undefined &&
-    process.env.VAULT_MASTER_KEY_FILE !== "change-me";
+  const googleReadsReady = googleReadsClient !== null && runtime.vaultKeyNamed;
   // The stored write grant's own client (NS-415, ADR-0052), never the reads or per-run one.
   const googleWritesClient = loadGoogleWritesClient(process.env);
   // The VAPID public key only (NS-193): the API never reads the private key.
@@ -344,11 +345,7 @@ try {
   const briefSummaryOn = loadBriefSummary(process.env);
   const { db } = connectDb(loadDbConfig(process.env));
   // The LLM spend caps, read at startup so a bad value shows at once (NS-176, ADR-0021).
-  const llmBudget = loadLlmBudget({
-    LLM_DAILY_CAP_USD: process.env.LLM_DAILY_CAP_USD,
-    LLM_MONTHLY_CAP_USD: process.env.LLM_MONTHLY_CAP_USD,
-    LLM_ROUTE_DAILY_CAPS_USD: process.env.LLM_ROUTE_DAILY_CAPS_USD,
-  });
+  const llmBudget = loadLlmBudget(runtime.llmCaps);
   // Paul's candidate row, looked up on the first capture (the pool connects lazily, so sign-in
   // works while Postgres is down). A failed lookup is forgotten, so the next capture tries again.
   let candidate: Promise<Awaited<ReturnType<typeof soleCandidate>>> | undefined;
@@ -380,9 +377,7 @@ try {
   const lazyGateway: LlmGateway = {
     call: (route, input) => {
       gateway ??= createLlmGateway({
-        client: createAnthropicClient(
-          loadLlmConfig({ ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY }),
-        ),
+        client: createAnthropicClient(loadLlmConfig({ ANTHROPIC_API_KEY: runtime.anthropicKey })),
         now: () => performance.now(),
         guard,
         budget: {
@@ -459,7 +454,7 @@ try {
       effectiveFeature(
         "job_pipeline",
         (await readFeatureSettings(db, await candidateId())).job_pipeline,
-        featureEnvText(process.env).job_pipeline,
+        featureEnv.job_pipeline,
       ).value === true,
   });
   // "Save every job on this page" (NS-329): the same ingest paths, one scoring pass per list.
@@ -574,7 +569,7 @@ try {
     const stored = await readAlertSettings(db, await candidateId()).catch(() => null);
     const zone = stored?.timeZone ? parseTimeZone(stored.timeZone) : null;
     // ALERT_TIME_ZONE on its own: another bad ALERT_* default never moves Paul's week.
-    return zone ?? parseTimeZone((process.env.ALERT_TIME_ZONE ?? "").trim()) ?? machineZone;
+    return zone ?? parseTimeZone(runtime.alertTimeZone) ?? machineZone;
   };
   const alertSettings = alertSettingsEndpoints({
     defaults: alertDefaults,
@@ -585,12 +580,12 @@ try {
   // over the settings file's values, which stay the starting settings. Non-secret values only.
   // What runs in the background, for Status (NS-351 slice 3).
   const loops = loopsEndpoints({
-    envText: featureEnvText(process.env),
+    envText: featureEnv,
     readFeatures: async () => readFeatureSettings(db, await candidateId()),
     readPasses: async () => readLoopPasses(db, await candidateId()),
   });
   const featureSettings = featureSettingsEndpoints({
-    envText: featureEnvText(process.env),
+    envText: featureEnv,
     read: async () => readFeatureSettings(db, await candidateId()),
     save: async (key, value) =>
       setFeatureSetting(db, { candidateId: await candidateId(), key, value }),
@@ -861,7 +856,7 @@ try {
       effectiveFeature(
         "job_pipeline",
         (await readFeatureSettings(db, await candidateId())).job_pipeline,
-        featureEnvText(process.env).job_pipeline,
+        featureEnv.job_pipeline,
       ).value === true,
   });
   // The unified job inbox (NS-165), and Paul's link or dismiss on a queued thread (NS-262).
@@ -915,7 +910,7 @@ try {
     // capture, so the agent:interview-brief-summary switch, the anthropic breaker and the spend
     // cap hold it. summarizeBrief keeps only sentences its cited lines back.
     // Without a real Claude key every press would fail, so the page doesn't offer it then.
-    ...(briefSummaryOn && isRealKey(process.env.ANTHROPIC_API_KEY)
+    ...(briefSummaryOn && isRealKey(runtime.anthropicKey)
       ? { summarize: (input) => summarizeBrief({ gateway: lazyGateway, enabled: true }, input) }
       : {}),
   });
@@ -1056,19 +1051,19 @@ try {
   // Since NS-377 also what stops an application from going out: the settings in effect (the
   // settings file's starting values by name) and whether a real Claude key is set, never its value.
   const setup = setupEndpoints({
-    read: async () => readSetupFacts(db, await candidateId(), featureEnvText(process.env)),
-    claudeKey: isRealKey(process.env.ANTHROPIC_API_KEY),
+    read: async () => readSetupFacts(db, await candidateId(), featureEnv),
+    claudeKey: isRealKey(runtime.anthropicKey),
   });
   // Approved applications that can't go out now, and why (NS-384 slice 2): the same settings in
   // effect as the checklist reads, a count and a code only.
   const waitingToSend = waitingToSendEndpoints({
-    read: async () => readWaitingToSend(db, await candidateId(), featureEnvText(process.env)),
+    read: async () => readWaitingToSend(db, await candidateId(), featureEnv),
   });
   // "Add your resume" in Settings (NS-299): the same reader and import as `profile import-resume`,
   // through the same gateway as capture, so the agent:profile-extract switch, the anthropic breaker
   // and the spend cap hold it the same way.
   const resumeUpload = resumeUploadEndpoint({
-    hasClaudeKey: isRealKey(process.env.ANTHROPIC_API_KEY),
+    hasClaudeKey: isRealKey(runtime.anthropicKey),
     readText: resumeBytesToText,
     runImport: async (fileName, text) => {
       const owner = await candidateId();
@@ -1227,7 +1222,7 @@ try {
   const passkeys = passkeyEndpoints({ config, sessions, now: Date.now, store: passkeyStore });
   // Paul's password reveal (NS-230, ADR-0024): a fresh passkey check on the same store, and the
   // master key read from its file for each reveal only, while the `vault` switch is on.
-  const vaultKeySettings = { VAULT_MASTER_KEY_FILE: process.env.VAULT_MASTER_KEY_FILE };
+  const vaultKeySettings = { VAULT_MASTER_KEY_FILE: runtime.vaultKeyFile };
   const vaultReveal = vaultRevealEndpoints({
     db,
     candidateId,

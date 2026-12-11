@@ -9,6 +9,7 @@ import {
   DAY_MS,
   DEFAULT_PLAN_SETTINGS,
   type GrowthTrack,
+  parseWeekPlan,
   planWeek,
   TRACK_STATUSES,
   TRACK_TYPES,
@@ -153,6 +154,14 @@ function showReview(review: StoredReview, names: Map<string, string>): z.infer<t
   };
 }
 
+// A stored week plan, checked (NS-430). saveWeekPlan writes planWeek's own output, so a row of
+// another shape was changed or damaged: it throws, and each caller's catch answers 503.
+function storedPlan(plan: unknown): WeekPlan {
+  const parsed = parseWeekPlan(plan);
+  if (parsed === null) throw new Error("stored week plan has an unknown shape");
+  return parsed;
+}
+
 // The whole Grow view for now: this week's figures and last week's stored review.
 export async function growthView(ports: GrowthPorts): Promise<z.infer<typeof View>> {
   const now = ports.now();
@@ -174,8 +183,7 @@ export async function growthView(ports: GrowthPorts): Promise<z.infer<typeof Vie
   const plan =
     stored === null
       ? planWeek(tracks, (await ports.settings()) ?? DEFAULT_PLAN_SETTINGS, now)
-      : // Written only by saveWeekPlan from planWeek's own output, so its shape is planWeek's.
-        (stored.plan as unknown as WeekPlan);
+      : storedPlan(stored.plan);
   const checkIns = asCheckIns(
     await ports.checkIns(new Date(weekDate(weekStart).getTime() - STREAK_WEEKS * WEEK_MS)),
   );
@@ -251,8 +259,7 @@ export function growthEndpoints(ports: GrowthPorts): AnyEndpoint[] {
         const stored = await ports.plan(lastWeekStart);
         const current = await ports.tracks();
         if (stored === null) return { ok: false, status: 409, error: "no_plan" };
-        // Written only by saveWeekPlan from planWeek's own output, so its shape is planWeek's.
-        const plan = stored.plan as unknown as WeekPlan;
+        const plan = storedPlan(stored.plan);
         const checkIns = asCheckIns(await ports.checkIns(weekDate(lastWeekStart)));
         const tracks = withStandIns(plannerTracks(current?.tracks ?? []), plan, checkIns);
         const r = weeklyReview(tracks, plan, checkIns, weekDate(lastWeekStart));

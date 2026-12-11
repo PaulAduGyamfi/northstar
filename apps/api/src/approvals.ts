@@ -917,7 +917,13 @@ export function approvalEndpoints(
     input: z.object({ requestId: z.uuid() }),
     output: PackageAnswers,
     handler: async ({ requestId }) => {
-      const found = await ports.readPackage(requestId);
+      let found: Awaited<ReturnType<ApprovalPorts["readPackage"]>>;
+      try {
+        found = await ports.readPackage(requestId);
+      } catch {
+        // The package can't be read (Postgres down): a 503 the page words, never a 500 (NS-430).
+        return { ok: false, status: 503, error: "unavailable" };
+      }
       if (found === null) return { ok: false, status: 404, error: "not_found" };
       markRead(requestId);
       // Field by field: nothing else from the stored package reaches the page.

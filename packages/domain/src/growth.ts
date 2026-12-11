@@ -91,6 +91,26 @@ export type WeekPlan = {
   unplanned: { trackId: string; reason: Exclude<TrackStatus, "active"> }[];
 };
 
+// A stored week plan, read back (NS-430): saveWeekPlan writes planWeek's own output, but a row is
+// still checked before use, so a changed or damaged row is refused rather than read as a plan.
+const Planned = z.object({ trackId: z.string(), blocks: z.array(z.number().int().min(0)) });
+const StoredPlan = z.object({
+  focus: z.array(Planned),
+  maintenance: z.array(Planned),
+  atRisk: z.array(z.string()),
+  needsNextAction: z.array(z.string()),
+  notes: z.array(z.object({ trackId: z.string(), note: z.enum(["over_capacity", "no_time"]) })),
+  unplanned: z.array(
+    z.object({ trackId: z.string(), reason: z.enum(["paused", "backlogged", "done"]) }),
+  ),
+});
+
+// The stored plan when it has planWeek's shape, else null.
+export function parseWeekPlan(input: unknown): WeekPlan | null {
+  const parsed = StoredPlan.safeParse(input);
+  return parsed.success ? parsed.data : null;
+}
+
 export const DAY_MS = 86_400_000;
 
 // GRW-004's rule, shared with the dashboard and the review so they can't drift apart. Callers

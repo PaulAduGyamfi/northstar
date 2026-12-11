@@ -5,6 +5,7 @@ import {
   type PlanSettings,
   parseGrowthTrack,
   parsePlanSettings,
+  parseWeekPlan,
   planWeek,
   type WeekPlan,
 } from "./growth.js";
@@ -288,5 +289,31 @@ describe("parsePlanSettings: maintenance blocks", () => {
   it("refuses a maintenance block under 15 minutes, so no_time always means the hours ran out", () => {
     const r = parsePlanSettings({ maintenanceMinutes: 0 });
     expect(r.ok || r.error.fields).toEqual(["maintenanceMinutes"]);
+  });
+});
+
+describe("parseWeekPlan (NS-430)", () => {
+  it("reads back planWeek's own output as it was", () => {
+    const plan = planWeek(
+      [track("a", { priority: 5 }), track("b", { status: "paused" })],
+      settings({}),
+      NOW,
+    );
+    expect(parseWeekPlan(JSON.parse(JSON.stringify(plan)))).toEqual(plan);
+  });
+
+  it("refuses a stored row of another shape", () => {
+    expect([
+      parseWeekPlan(null),
+      parseWeekPlan({ focus: "not a list" }),
+      parseWeekPlan({
+        focus: [],
+        maintenance: [],
+        atRisk: [],
+        needsNextAction: [],
+        notes: [{ trackId: "a", note: "something_new" }],
+        unplanned: [],
+      }),
+    ]).toEqual([null, null, null]);
   });
 });

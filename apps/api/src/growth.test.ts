@@ -218,6 +218,12 @@ describe("GET /growth", () => {
     ]).toEqual([false, [true, true]]);
   });
 
+  it("answers 503 for a stored plan of another shape, never reading it as a plan (NS-430)", async () => {
+    plans = new Map([["2026-11-23", { focus: "not a list" }]]);
+    const res = await get("/growth");
+    expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
+  });
+
   it("is empty with no tracks yet", async () => {
     tracks = null;
     const body = JSON.parse((await get("/growth")).body);
