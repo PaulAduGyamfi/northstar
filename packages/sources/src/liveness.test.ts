@@ -253,11 +253,12 @@ describe("checkPass", () => {
 });
 
 describe("checkWindow (#794 item 31)", () => {
-  it("looks at jobs not tried in a day, closed ones weekly, at most CHECK_LIMIT a pass", () => {
+  it("looks at jobs not tried in a day, closed ones weekly for 30 days, at most CHECK_LIMIT a pass", () => {
     const now = new Date("2026-12-10T12:00:00Z");
     expect(checkWindow(now)).toEqual({
       checkedBefore: new Date("2026-12-09T12:00:00Z"),
       closedCheckedBefore: new Date("2026-12-03T12:00:00Z"),
+      closedSince: new Date("2026-11-10T12:00:00Z"),
       limit: CHECK_LIMIT,
     });
   });

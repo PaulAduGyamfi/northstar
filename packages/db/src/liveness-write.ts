@@ -28,6 +28,11 @@ type JobChecks = {
   // The two newest answers (open or closed), newest last, with the id of the newest one.
   answers: ("open" | "closed")[];
   lastAnswerId: string | null;
+  // When the newest answer came.
+  lastAnswerAt: Date | null;
+  // When the current run of closed answers began (none after the newest open one): a job closed
+  // since before the caller's `closedSince` isn't re-checked (NS-426).
+  closedSince: Date | null;
   // The newest attempt of any kind, unavailable included: it sets the job's place in line.
   lastAttemptAt: Date;
 };
@@ -42,12 +47,29 @@ async function readChecks(
   candidateId: CandidateId,
   jobId?: string,
 ): Promise<Map<string, JobChecks>> {
-  const rows = await db
+  // Only what decides a job's state (NS-426): its newest attempt of any kind and its two newest
+  // answers, ranked in the database, so a pass never pulls every check ever stored.
+  const ranked = db
     .select({
       id: postingCheck.id,
       jobId: postingCheck.jobId,
       outcome: postingCheck.outcome,
       at: postingCheck.checkedAt,
+      position: postingCheck.position,
+      anyRank:
+        sql<number>`row_number() over (partition by ${postingCheck.jobId} order by ${postingCheck.position} desc)`.as(
+          "any_rank",
+        ),
+      answerRank:
+        sql<number>`row_number() over (partition by ${postingCheck.jobId}, ${postingCheck.outcome} = 'unavailable' order by ${postingCheck.position} desc)`.as(
+          "answer_rank",
+        ),
+      // The job's newest `open` answer, which ends any closed run before it.
+      lastOpen: sql<
+        string | null
+      >`max(case when ${postingCheck.outcome} = 'open' then ${postingCheck.position} end) over (partition by ${postingCheck.jobId})`.as(
+        "last_open",
+      ),
     })
     .from(postingCheck)
     .where(
@@ -56,14 +78,59 @@ async function readChecks(
         jobId === undefined ? undefined : eq(postingCheck.jobId, jobId),
       ),
     )
-    .orderBy(asc(postingCheck.position));
+    .as("ranked");
+  // When the job's current run of closed answers began: its first `closed` answer after its newest
+  // `open` one. Weekly re-checks of a closed job keep adding closed answers, so a job's newest
+  // answer says nothing about how long it has been closed; this does.
+  const run = db
+    .select({
+      id: ranked.id,
+      jobId: ranked.jobId,
+      outcome: ranked.outcome,
+      at: ranked.at,
+      position: ranked.position,
+      anyRank: ranked.anyRank,
+      answerRank: ranked.answerRank,
+      closedSince: sql<
+        string | null
+      >`min(case when ${ranked.outcome} = 'closed' and ${ranked.position} > coalesce(${ranked.lastOpen}, 0) then ${ranked.at} end) over (partition by ${ranked.jobId})`.as(
+        "closed_since",
+      ),
+    })
+    .from(ranked)
+    .as("run");
+  const rows = await db
+    .select({
+      id: run.id,
+      jobId: run.jobId,
+      outcome: run.outcome,
+      at: run.at,
+      anyRank: run.anyRank,
+      closedSince: run.closedSince,
+    })
+    .from(run)
+    .where(
+      or(
+        eq(run.anyRank, 1),
+        and(sql`${run.outcome} <> 'unavailable'`, sql`${run.answerRank} <= 2`),
+      ),
+    )
+    // Oldest first, as the full read was: each job's answers end with its newest.
+    .orderBy(asc(run.position));
   const checks = new Map<string, JobChecks>();
   for (const r of rows) {
-    const c = checks.get(r.jobId) ?? { answers: [], lastAnswerId: null, lastAttemptAt: r.at };
-    c.lastAttemptAt = r.at;
+    const c = checks.get(r.jobId) ?? {
+      answers: [],
+      lastAnswerId: null,
+      lastAnswerAt: null,
+      closedSince: r.closedSince === null ? null : new Date(r.closedSince),
+      lastAttemptAt: r.at,
+    };
+    if (Number(r.anyRank) === 1) c.lastAttemptAt = r.at;
     if (r.outcome === "open" || r.outcome === "closed") {
       c.answers = [...c.answers, r.outcome as "open" | "closed"].slice(-2);
       c.lastAnswerId = r.id;
+      c.lastAnswerAt = r.at;
     }
     checks.set(r.jobId, c);
   }
@@ -77,7 +144,7 @@ async function readChecks(
 export async function readJobsToCheck(
   db: Db,
   candidateId: CandidateId,
-  input: { checkedBefore: Date; closedCheckedBefore: Date; limit: number },
+  input: { checkedBefore: Date; closedCheckedBefore: Date; closedSince: Date; limit: number },
 ): Promise<JobToCheck[]> {
   const sources = await db
     .select({ jobId: jobSource.jobId, ats: jobSource.ats, url: jobSource.url })
@@ -101,7 +168,12 @@ export async function readJobsToCheck(
     if (seen.has(s.jobId)) continue;
     seen.add(s.jobId);
     const c = checks.get(s.jobId);
-    const cutoff = c && isClosed(c.answers) ? input.closedCheckedBefore : input.checkedBefore;
+    const closed = c !== undefined && isClosed(c.answers);
+    // Closed since before the cutoff (CLOSED_RECHECK_DAYS): no longer re-checked (NS-426), so closed
+    // jobs never take a pass's slots for good. Counted from the run's first closed answer, so a
+    // wrong closure has had about four weekly re-checks to come back.
+    if (closed && c.closedSince !== null && c.closedSince < input.closedSince) continue;
+    const cutoff = closed ? input.closedCheckedBefore : input.checkedBefore;
     if (c && c.lastAttemptAt >= cutoff) continue;
     due.push({
       jobId: s.jobId,
