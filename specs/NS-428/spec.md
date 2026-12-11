@@ -1,6 +1,6 @@
 # NS-428: job mail is never dropped as verification, and nudges hold after a rejection
 
-Status: slice 1 built; slice 2 to come
+Status: slice 1 merged (#1021); slice 2 built, waiting on migration 0163; slice 3 to come
 Requirements: INB-003, INB-004, INB-012, RPL-004, VER-003, VER-006, RES-006, RES-007
 Rules that apply: ADR-0014, ADR-0040, ADR-0043, ADR-0053, `.claude/rules/db.md`, `worker.md`
 
@@ -20,8 +20,8 @@ Slice 1 (items 1, 2, 3 and 6):
    mail domain (`fromAts`). A verification subject phrase still skips on its own.
    - INB-012 never lets a code reach the model, so such mail is kept only when the rules sort it
      (an authenticated sender's confirmation subject). Anything the model would have to read is
-     still skipped: a rejection or invite with a code-shaped token stays lost until Paul decides
-     whether a model-free review path or an INB-012 amendment should cover it.
+     still skipped. Paul's answer (via the orchestrator, 2026-12-11): keep INB-012 and add a
+     model-free review path (slice 3).
 2. **Nudges.** `readNudgeCandidates` gives `heldBy`, and `nudgesDue` files nothing while it is set:
    - `newer_mail`: a linked email from any sender (a job site's mail too) newer than the
      company-vouched one, sorted as anything but a confirmation or other news, or not sorted yet
@@ -35,9 +35,25 @@ Slice 1 (items 1, 2, 3 and 6):
    window, if it was received at most `LATE_SORT_EXTRA_DAYS` (46) before the window: 60 days with
    the funnel's 14.
 
-Slice 2 (items 4, 5 and 7): claims checked against the switch and breaker before they are taken,
-a fresh budget after Paul's Retry, a SENT message with the marker counting as the draft, and the
-writes waiting on an unconnected write grant shown in the app.
+Slice 2 (items 4, 5 and 7):
+5. **No claim while held back.** `writeReplyDraft` and `writePrepPlan` ask the kill switch and,
+   through the optional `refusedUntil` port, the stored breaker read without asking (`refusedUntil`
+   in `packages/domain`: no probe taken, nothing written) before they claim. Held back, they claim
+   nothing, so an outage or a pause never uses up an approval's claims. A check that throws holds
+   the request back too.
+6. **A fresh budget after Retry.** `runDrafts` and `writePrep` pass each approval's round (its letter
+   count: every earlier letter was sent back with Retry, or the approval would be passed over), and
+   the ledgers allow `MAX_*_CLAIMS` claims per round. Migration 0163 widens the two `attempt` CHECKs.
+7. **A sent draft counts.** After an unknown outcome, the draft writer counts a SENT message with
+   the approval's marker as the draft (Paul sent it from Gmail), never writing a second. A received
+   message carrying the marker never counts: anyone can write a header.
+8. **What waits is shown.** `GET /settings/google/writes` answers `waiting` (approved replies and
+   prep plans, by the write loops' own readers; null when the count fails), and the "Drafts and
+   prep time" card says what Paul approved that waits until he allows it.
+
+Slice 3: code-bearing job mail the rules can't sort goes to the Inbox as "Sort this email
+yourself", by headers only; Paul's pick is stored as a `user` classification, never anything about
+the code.
 
 ## Acceptance criteria
 - [x] A confirmation with a job code in its body is sorted by the rules, never asking the model;
@@ -51,6 +67,14 @@ writes waiting on an unconnected write grant shown in the app.
       (`verification-port.test.ts`).
 - [x] An email sorted in the window but received 20 days ago is read, and one received 70 days ago
       is not (`mail-status-write.test.ts`).
+- [x] Neither writer claims while the switch is off, the stored breaker would refuse or reading
+      it fails (`mail/gateway.test.ts`, `calendar/gateway.test.ts`).
+- [x] `runDrafts` gives the writer each reply's round (`drafts.test.ts`).
+- [ ] A retried approval past its first 100 claims gets a fresh round (after migration 0163).
+- [x] A SENT message with the marker counts as the draft; a received one never does
+      (`mail/gateway.test.ts`).
+- [x] The write card's answer counts what waits, and the card words it
+      (`google-write-connect.test.ts`, web `google-connect.test.ts`).
 
 ## Failure modes
 - The proposal read fails: the nudge step stops as it would for any failed read (its existing letter).

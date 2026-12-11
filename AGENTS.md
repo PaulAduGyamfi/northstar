@@ -1197,7 +1197,10 @@ Exists now:
   `hasComposeScope()` is false (`scope_missing`). The token exchange happens inside the module, and
   nothing outside `src/mail/` but the package entry imports `consent.ts` (the boundary test). The
   writer takes no `fetch` port either: its requests carry the token, so they go through the global
-  `fetch`. So no function hands its caller the token. That is a guard against misuse, not an
+  `fetch`. Since NS-428 it and the Calendar writer ask the kill switch and the stored breaker
+  (`refusedUntil`, read without asking) before they claim, so an outage spends no claims; each of
+  Paul's Retries gives an approval a fresh round of claims; and after an unknown outcome a SENT
+  message with the marker (a draft Paul sent) counts as the draft, never a received one. So no function hands its caller the token. That is a guard against misuse, not an
   isolation boundary: code in the same process that replaced the global `fetch` could still read
   it, so the boundary test refuses a `fetch`-shaped port under `src/mail/` and any replacement of
   the global `fetch` outside tests, and review catches the rest. Since slice 6 the ledger is stored
@@ -3540,6 +3543,9 @@ Exists now:
     its own callback `/auth/google/writes/callback` with its own pending store, answering
     `/settings/google?writes=<code>`. Its client is `GOOGLE_WRITES_OAUTH_CLIENT_*`
     (`loadGoogleWritesClient`, `packages/domain`), refused when it is the reads or per-run client.
+    Since NS-428 its `GET` also answers `waiting` (approved replies and prep plans, by the write
+    loops' own readers; null when the count fails), and the card says what Paul approved that waits
+    until he allows it (`waitingLines`).
   - **The worker's loops (slice 3).** `googleWritesWorkflow` (`apps/worker/src/workflows/google-writes.ts`,
     on `pipeline`, every 5 minutes, one run per kind, `gmail_drafts` and `prep_writes`, started by
     `ensureLoops` only while the writes client and the vault key are set) runs `writeGoogle`
