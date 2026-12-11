@@ -619,6 +619,9 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `readNudgeCandidates` (`nudge-read.ts`, NS-237 slice 3) is the follow-up nudge check's
   read-only reader: applications in a nudge stage, their last move, newest linked message the
   company's own domain vouched for (`verified_by = 'company'`, NS-345) and whether a `reply_draft` is filed for it; ids and times only.
+  Since NS-428 it also gives `heldBy`: newer linked mail from any sender sorted as anything but
+  `NUDGE_AFTER_KINDS` (or unsorted and received within `PENDING_HOLD_DAYS`), or an open status
+  proposal other than a confirmation (`readApplicationsWithOpenProposals`, no limit), holds it.
 - Mail tags and links (NS-158) are `mail_tag` (one tag per application or tenant, never reused)
   and `mail_link` (one decision per Gmail message: linked by a step, or queued with a reason),
   append-only, written only through `mail-link-write.ts`. They hold Gmail ids, tags, steps and
@@ -663,7 +666,8 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   Emails that move a status (NS-321) have no table: `mail-status-write.ts` reads sorted emails
   that belong to an application (`readMailStatusCandidates`, oldest first, not dismissed, none of
   their keys stored, only those whose kind can still move the application's status:
-  `MAIL_MOVABLE_FROM`), stores a proposal as one `mail.status_proposed` event
+  `MAIL_MOVABLE_FROM`; since NS-428 received in the window or sorted in it within
+  `LATE_SORT_EXTRA_DAYS` more), stores a proposal as one `mail.status_proposed` event
   (`recordMailStatusProposal`) and moves through `transitionApplication` (`moveByMail`, reason
   code `mail_verified` by `system` or `mail_confirmed` by `user`). One email, three keys:
   `mail:<gmail id>:status` (the move, by itself or confirmed), `:status_proposed` and

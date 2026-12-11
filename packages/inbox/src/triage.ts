@@ -5,7 +5,7 @@ import { BODY_LIMIT, type MailClassifyInput } from "./mail-classify-route.js";
 import type { MailClassification } from "./mail-schema.js";
 import { isAuthenticatedSender } from "./prefilter.js";
 import { checkMailProvenance } from "./provenance.js";
-import { VERIFICATION_PHRASES } from "./verify/detect.js";
+import { fromAts, VERIFICATION_PHRASES } from "./verify/detect.js";
 import { extractVerification } from "./verify/extract.js";
 
 // Classifying one job email that is linked to an application (NS-164, INB-003): the same rules
@@ -64,6 +64,10 @@ export async function classifyLinkedMail(
       classification: { ...rule, requisition: null, stageSignal: "none" },
     };
   }
+  // A code in the body that nothing else marks as verification (NS-428): job mail such as an
+  // invite's "Passcode: 482913" may be sorted by the rules above, but its body never reaches the
+  // model (INB-012, VER-005: a code may be a sign-in code). What the rules can't sort is skipped.
+  if (hasBodyCode(mail)) return { kind: "skip", reason: "verification" };
   if (deps.gateway === null) throw new NeedsModel();
   const outcome = await deps.gateway.call(deps.route, {
     from: mail.from,
@@ -96,9 +100,23 @@ export async function classifyLinkedMail(
   }
 }
 
-// A verification subject phrase, or a code beside a code word in the body (VER-003's patterns).
+// Words in a subject that say the email is about a code, a sign-in or an account (NS-428). A code
+// in the body counts only beside one of these, or from a job site's own sender: an interview
+// invite's "Passcode: 482913", a rejection's "Job code: R12345" or a "zip code 94103" footer is
+// job mail, and skipping it would lose it for good (the first sorting stands).
+const SUBJECT_HINTS =
+  /\b(codes?|verify|verification|otp|passcode|one[- ]time|sign[- ]?up|sign[- ]?in|log[- ]?in|login|account|password|activate)\b/i;
+
+// A verification subject phrase, or a code beside a code word in the body (VER-003's patterns)
+// when the subject or the sender also reads as verification mail. Skipped before anything reads it.
 function isAnyVerificationMail(mail: FullMessage): boolean {
   const subject = mail.subject.toLowerCase().replace(/\s+/g, " ");
   if (VERIFICATION_PHRASES.some((phrase) => subject.includes(phrase))) return true;
+  if (!SUBJECT_HINTS.test(subject) && !fromAts(mail.senderDomain)) return false;
+  return hasBodyCode(mail);
+}
+
+// A code beside a code word anywhere in the body (VER-003's patterns).
+function hasBodyCode(mail: FullMessage): boolean {
   return extractVerification(mail.body, null).codes.length > 0;
 }
