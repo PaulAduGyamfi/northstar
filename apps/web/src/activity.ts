@@ -33,11 +33,14 @@ export function applicationLane(app: ApplicationView): (typeof APPLICATION_LANES
   }
 }
 
+// `sending` is Paul's own "Strong matches" rule; `profileOn` the built-in "Your profile only" rule
+// (ADR-0050, from Status's switches), which also sends by itself (NS-425).
 export function operatingMode(
   running: boolean | null,
   sending: boolean | null,
   paused = false,
   otherRules = false,
+  profileOn: boolean | null = false,
 ) {
   if (running === false)
     return {
@@ -52,13 +55,21 @@ export function operatingMode(
         label: "Automatic sending on",
         detail: "Applications that meet your saved rule can go out on their own.",
       }
-    : otherRules
+    : // Rules saved outside the screen come first: they aren't held to the built-in rule's
+      // promise that drafted words wait for Paul.
+      otherRules
       ? {
           label: "Custom sending rules",
           detail: "Northstar has sending rules saved outside this screen.",
         }
-      : {
-          label: "Review required",
-          detail: "Northstar can prepare applications. Sending waits for your approval.",
-        };
+      : profileOn === true
+        ? {
+            label: "Automatic sending on",
+            detail:
+              "Applications made only from your details can go out on their own. Anything Northstar wrote waits for you.",
+          }
+        : {
+            label: "Review required",
+            detail: "Northstar can prepare applications. Sending waits for your approval.",
+          };
 }

@@ -6,16 +6,21 @@ import { Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { Icon } from "../../../src/icons";
 import {
+  fromMail,
   keyWords,
+  MAIL_NOT_CONNECTED,
   METRICS_EMPTY,
   MetricsBody,
   medianText,
   metricsEmpty,
+  NOT_MEASURED,
   rateText,
   STAGE_WORDS,
+  stageCount,
   stepText,
 } from "../../../src/metrics";
 import { SESSION_COOKIE } from "../../../src/session";
+import { SetupBody } from "../../../src/setup";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import styles from "./metrics.module.css";
 
@@ -28,9 +33,11 @@ export const dynamic = "force-dynamic";
 export default async function MetricsPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [metrics, health] = await Promise.all([
+  const [metrics, health, setup] = await Promise.all([
     readApi(deps, "/pipeline/metrics", MetricsBody),
     readApi(deps, "/system/health", HealthBody),
+    // Whether Gmail is connected (NS-425): replies come only from it.
+    readApi(deps, "/setup", SetupBody),
   ]);
   if (metrics.kind === "signed_out") redirect("/sign-in");
   if (metrics.kind !== "ok") {
@@ -65,6 +72,8 @@ export default async function MetricsPage() {
       </AppShell>
     );
   }
+  // Unknown reads as measured: it never says Gmail is off without knowing.
+  const gmail = setup.kind !== "ok" || (setup.body.googleConnected && setup.body.googleWorking);
   const breakdowns: [string, typeof m.responseBy.source][] = [
     ["By job site", m.responseBy.source],
     ["By how well the job matched", m.responseBy.band],
@@ -86,15 +95,22 @@ export default async function MetricsPage() {
               <li key={f.stage}>
                 {/* The step and its count together, so the number reads with its name. */}
                 <span>
-                  {STAGE_WORDS[f.stage]}: <strong>{f.count}</strong>
+                  {STAGE_WORDS[f.stage]}: <strong>{stageCount(f.stage, f.count, gmail)}</strong>
                 </span>
-                {f.fromPrevious ? <span className="muted">{stepText(f.fromPrevious)}</span> : null}
+                {f.fromPrevious && (gmail || !fromMail(f.stage) || f.count > 0) ? (
+                  <span className="muted">{stepText(f.fromPrevious)}</span>
+                ) : null}
               </li>
             ))}
           </ul>
           <p className="muted">
             Screens and onsites aren't told apart yet: both count as interviewing.
           </p>
+          {gmail ? null : (
+            <p>
+              {MAIL_NOT_CONNECTED} <Link href="/settings/google">Connect Gmail and Calendar</Link>
+            </p>
+          )}
         </section>
         <section className={`card ${styles.panel}`} aria-labelledby="metrics-timing">
           <h2 id="metrics-timing">How long things take</h2>
@@ -106,13 +122,18 @@ export default async function MetricsPage() {
             </li>
             <li>
               <span>Applied to first reply</span>
-              <span>{medianText(m.timeInStage.toResponse)}</span>
+              <span>
+                {gmail || m.timeInStage.toResponse.n > 0
+                  ? medianText(m.timeInStage.toResponse)
+                  : NOT_MEASURED}
+              </span>
             </li>
           </ul>
         </section>
         <section className={`card ${styles.panel}`} aria-labelledby="metrics-replies">
           <h2 id="metrics-replies">Who replies</h2>
           <p className="muted">Replies (good or bad) out of applications sent.</p>
+          {gmail ? null : <p>{MAIL_NOT_CONNECTED}</p>}
           {breakdowns.map(([title, groups]) => (
             <div key={title} className={styles.breakdown}>
               <h3>{title}</h3>
@@ -123,7 +144,8 @@ export default async function MetricsPage() {
                   {groups.map((g) => (
                     <li key={g.key}>
                       <span>{keyWords(g.key)}</span>
-                      <span>{rateText(g.rate)}</span>
+                      {/* A 0 without Gmail isn't measured; a count above 0 is real (NS-425). */}
+                      <span>{!gmail && g.rate.k === 0 ? NOT_MEASURED : rateText(g.rate)}</span>
                     </li>
                   ))}
                 </ul>

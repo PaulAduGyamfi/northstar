@@ -238,6 +238,7 @@ import {
   ingestUrl,
   jobExtractRoute,
   loadAlertConfig,
+  parseTimeZone,
   readCompanySite,
   scorePending,
   summarizeBrief,
@@ -558,8 +559,18 @@ try {
   });
   // Fresh-job alert settings on Settings → Search (NS-199 slice 3): stored over the ALERT_*
   // defaults, read here the way `jobs` reads them. A bad default fails only these two routes.
+  const machineZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const alertDefaults = loadAlertConfig(process.env, machineZone);
+  // Where Paul lives (NS-425), for "Your results"' week: his stored alert zone, else
+  // ALERT_TIME_ZONE, else this machine's. A failed read only falls back.
+  const paulZone = async (): Promise<string> => {
+    const stored = await readAlertSettings(db, await candidateId()).catch(() => null);
+    const zone = stored?.timeZone ? parseTimeZone(stored.timeZone) : null;
+    // ALERT_TIME_ZONE on its own: another bad ALERT_* default never moves Paul's week.
+    return zone ?? parseTimeZone((process.env.ALERT_TIME_ZONE ?? "").trim()) ?? machineZone;
+  };
   const alertSettings = alertSettingsEndpoints({
-    defaults: loadAlertConfig(process.env, Intl.DateTimeFormat().resolvedOptions().timeZone),
+    defaults: alertDefaults,
     read: async () => readAlertSettings(db, await candidateId()),
     save: async (change) => setAlertSettings(db, { candidateId: await candidateId(), change }),
   });
@@ -797,9 +808,13 @@ try {
     timeline: async (id) => readApplicationTimeline(db, await candidateId(), id),
     // The funnel and breakdowns (NS-208): plain code over the status histories.
     metrics: async () => pipelineMetrics(await readApplicationHistories(db, await candidateId())),
-    // "Your results" (NS-414): the same histories, with this week by the server's clock.
+    // "Your results" (NS-414): the same histories, with this week from Monday where Paul lives.
     results: async () =>
-      results(await readApplicationHistories(db, await candidateId()), new Date()),
+      results(
+        await readApplicationHistories(db, await candidateId()),
+        new Date(),
+        await paulZone(),
+      ),
     // "Prepare it again" (NS-293): only Paul's signed-in path reaches it, so the move is his.
     canPrepareAgain: async (id) => canPrepareAgain(db, await candidateId(), id),
     requeue: async (id) => {

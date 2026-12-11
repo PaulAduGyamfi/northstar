@@ -197,7 +197,8 @@ const MAX_HISTORIES = 5000;
 const STATUS_SET: ReadonlySet<string> = new Set(APPLICATION_STATUSES);
 
 // Each application's history for the pipeline metrics (NS-208, DSH-002/004): when it was created,
-// its job's ATS, newest fit band and posting time (null when unknown), and its status moves from the
+// its job's ATS, the fit band it had when Paul applied (NS-425) and posting time (null when
+// unknown), and its status moves from the
 // `application.*` events, oldest first. Ids, times, statuses and bands only: never a title,
 // company or text.
 export async function readApplicationHistories(
@@ -210,7 +211,7 @@ export async function readApplicationHistories(
         id: application.id,
         createdAt: application.createdAt,
         source: job.ats,
-        fitBand: sql<string | null>`${latestFit("band")}`,
+        jobId: job.id,
         // The posting time only: when Northstar first saw a job is near when Paul applied, and
         // would make every undated job look applied-within-a-day. Unknown stays unknown.
         postedAt: job.postedAt,
@@ -252,17 +253,68 @@ export async function readApplicationHistories(
       byApp.set(id, list);
     }
     const variants = await readResumeVariants(db, candidateId);
+    const scores = await readJobBands(db, candidateId);
     span.setAttribute("northstar.pipeline.applications", apps.length);
     return apps.map((a) => ({
       createdAt: a.createdAt,
       source: a.source,
-      fitBand: a.fitBand as ApplicationHistory["fitBand"],
+      fitBand: bandAtApplying(scores.get(a.jobId) ?? [], byApp.get(a.id) ?? []),
       postedAt: a.postedAt,
       moves: byApp.get(a.id) ?? [],
       submittedVia: viaOf.get(a.id) ?? null,
       variant: variants.get(a.id) ?? null,
     }));
   });
+}
+
+// Each job's band changes, oldest first: when its band became what it is, for jobs Paul has an
+// application for. Only a score whose band differs from the one before it is kept: bandAtApplying
+// gives the same answer from these, and a job rescored many times stays a few rows. Bands and times
+// only.
+async function readJobBands(
+  db: Db,
+  candidateId: CandidateId,
+): Promise<Map<string, { band: FitBand; at: Date }[]>> {
+  const result = (await db.execute(sql`
+    select job_id as "jobId", band, scored_at as "at"
+    from (
+      select f.job_id, f.band, f.scored_at, f.id,
+        lag(f.band) over (partition by f.job_id order by f.scored_at, f.id) as previous
+      from fit_score f
+      where f.candidate_id = ${candidateId}
+        and exists (
+          select 1 from application a
+          where a.job_id = f.job_id and a.candidate_id = ${candidateId}
+        )
+    ) s
+    where previous is null or previous <> band
+    -- Newest first, so a cut drops the oldest changes; reversed below to oldest first.
+    order by scored_at desc, id desc
+    limit ${MAX_BAND_ROWS}
+  `)) as unknown as { rows: { jobId: string; band: string; at: Date | string }[] };
+  const out = new Map<string, { band: FitBand; at: Date }[]>();
+  for (const r of [...result.rows].reverse()) {
+    const list = out.get(r.jobId) ?? [];
+    list.push({ band: r.band as FitBand, at: new Date(r.at) });
+    out.set(r.jobId, list);
+  }
+  return out;
+}
+
+// A ceiling on band changes read at once, far above what MAX_HISTORIES applications make.
+const MAX_BAND_ROWS = 50_000;
+
+// The band the job had when Paul applied (NS-425): its newest score at or before the first move
+// to `submitted`, else its first score after it (one sent before any score), else none. Not
+// applied yet: its newest band, as before.
+function bandAtApplying(
+  scores: readonly { band: FitBand; at: Date }[],
+  moves: readonly { to: ApplicationStatus; at: Date }[],
+): ApplicationHistory["fitBand"] {
+  const applied = moves.find((m) => m.to === "submitted")?.at;
+  if (applied === undefined) return (scores.at(-1)?.band ?? null) as ApplicationHistory["fitBand"];
+  const before = scores.filter((s) => s.at.getTime() <= applied.getTime()).at(-1);
+  return ((before ?? scores[0])?.band ?? null) as ApplicationHistory["fitBand"];
 }
 
 // Which resume each application's newest stored package sends (NS-414), of either kind:
@@ -280,9 +332,29 @@ async function readResumeVariants(
   const result = (await db.execute(sql`
     select distinct on (p.application_id)
       p.application_id as "applicationId",
+      -- An edit counts only when some edit in the package's chain changed more than a career
+      -- site package's later-page values: Paul ticking saved answers (NS-162 slice 3) adds his own
+      -- stored values and edits no answer (NS-425).
       exists (
-        select 1 from approval_edit e
-        where e.request_id = p.request_id and e.candidate_id = p.candidate_id
+        with recursive chain(request_id, previous_request_id, depth) as (
+          select e.request_id, e.previous_request_id, 1 from approval_edit e
+          where e.request_id = p.request_id and e.candidate_id = p.candidate_id
+          union all
+          select e.request_id, e.previous_request_id, c.depth + 1 from approval_edit e
+          join chain c on e.request_id = c.previous_request_id
+          -- The unique keys keep a chain a line; the cap only guards bad data.
+          where e.candidate_id = p.candidate_id and c.depth < 100
+        )
+        select 1 from chain c
+        where not exists (
+          select 1
+          from generic_application_package n
+          join generic_application_package o
+            on o.request_id = c.previous_request_id and o.candidate_id = n.candidate_id
+          where n.request_id = c.request_id
+            and n.candidate_id = p.candidate_id
+            and (n.package - 'laterPageValues') = (o.package - 'laterPageValues')
+        )
       ) as "edited",
       exists (
         select 1
