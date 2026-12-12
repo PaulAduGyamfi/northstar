@@ -130,11 +130,12 @@ describe("matchesPaul (NS-330)", () => {
     expect(matchesPaul(x("Backend Engineer", "onsite", "Springfield"), PREFS)).toBe(false);
   });
 
-  it("drops a job whose title shares nothing with Paul's titles, or has none", () => {
+  it("drops a job without meaningful overlap with Paul's target titles", () => {
     expect([
       matchesPaul(x("Account Executive", "remote", null), PREFS),
+      matchesPaul(x("Senior Electrical Engineer", "remote", null), PREFS),
       matchesPaul(x(null, "remote", null), PREFS),
-    ]).toEqual([false, false]);
+    ]).toEqual([false, false, false]);
   });
 });
 

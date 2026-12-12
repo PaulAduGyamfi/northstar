@@ -163,10 +163,30 @@ describe("scoreJob (MAT-001, MAT-003)", () => {
     expect([r.components.title, r.evidence.title.status]).toEqual([0.5, "partial"]);
   });
 
-  it("skips below the suggest threshold and names the weakest component", () => {
+  it("explains when the title falls outside the target roles", () => {
     const r = scoreJob({ ...JOB, title: "Data Analyst" }, PREFS, PROFILE);
-    // 0 + 30 + 0 + 25 = 55 < 60. Title and nice-to-haves are both 0; title comes first.
-    expect([r.score, r.band, r.reason]).toEqual([55, "skip", "below_threshold:title"]);
+    expect([r.score, r.band, r.reason]).toEqual([35, "skip", "off_target_title"]);
+  });
+
+  it("keeps electrical engineering off target even with full skill, pay, and location credit", () => {
+    const job = {
+      ...JOB,
+      title: "Senior Electrical Engineer",
+      requirements: ["TypeScript"],
+      niceToHaves: ["PostgreSQL"],
+    };
+    const prefs = { ...PREFS, titles: ["Senior Software Engineer", "Back-End Engineering"] };
+    const r = scoreJob(job, prefs, PROFILE);
+    expect(r.components).toEqual({ title: 0, mustHave: 1, niceToHave: 1, preference: 1 });
+    expect([r.score, r.band, r.reason]).toEqual([35, "skip", "off_target_title"]);
+  });
+
+  it("recognizes software and backend title variants from search preferences", () => {
+    const prefs = { ...PREFS, titles: ["Software Engineering", "Back-End Engineering"] };
+    for (const title of ["Senior Software Developer", "Senior Backend Engineer"]) {
+      const r = scoreJob({ ...JOB, title }, prefs, PROFILE);
+      expect([r.evidence.title.status, r.score, r.band]).toEqual(["exact", 80, "queue"]);
+    }
   });
 
   it("leaves unknown components out of the mean", () => {

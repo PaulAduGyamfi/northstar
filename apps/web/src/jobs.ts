@@ -146,6 +146,7 @@ export function reasonWords(reason: string | null): string | null {
   if (reason === null || reason === "ok") return null;
   if (reason === "dealbreaker") return "matches one of your dealbreakers";
   if (reason === "below_comp_floor") return "pay is below your floor";
+  if (reason === "off_target_title") return "title falls outside your target roles";
   if (reason === "no_evidence") return "nothing on your resume to match yet";
   const part = /^below_threshold:([A-Za-z]+)$/.exec(reason)?.[1];
   const word = part === undefined ? undefined : PART_WORDS[part];

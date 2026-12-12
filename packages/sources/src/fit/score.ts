@@ -36,8 +36,21 @@ const LEVELS: Record<string, string> = {
   vp: "vp",
 };
 
-// Words too common to count as sharing a title.
-const STOP = new Set(["and", "the", "for", "with", "of"]);
+// These words can matter in a full title, but alone they don't identify the role.
+const STOP = new Set(["and", "the", "for", "with", "of", "engineer", "developer", "specialist"]);
+const OFF_TARGET_SCORE_CAP = 35;
+
+// Platform engineering and backend engineering overlap in service and infrastructure work.
+const BACKEND_PLATFORM_TITLE = /\b(?:backend|platform) (?:engineer|developer)\b/;
+
+function normalizedTitle(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/\b(back|front)[\s-]+end\b/g, "$1end")
+    .replace(/\bfull[\s-]+stack\b/g, "fullstack")
+    .replace(/\bengineering\b/g, "engineer")
+    .replace(/\bsoftware developer\b/g, "software engineer");
+}
 
 export type TitleCheck = {
   status: "exact" | "partial" | "none" | "unknown";
@@ -60,7 +73,8 @@ export type Evidence = {
 export type FitResult = {
   score: number;
   band: FitBand;
-  // A fixed code: ok, dealbreaker, below_comp_floor, below_threshold:<component>, no_evidence.
+  // A fixed code: ok, dealbreaker, below_comp_floor, off_target_title, below_threshold:<component>,
+  // or no_evidence.
   reason: string;
   stretch: boolean;
   components: Record<Component, number | null>;
@@ -75,19 +89,23 @@ const levelsIn = (text: string): Set<string> =>
   );
 
 export function titleFit(job: ScorableJob, prefs: PreferenceValues): [number | null, TitleCheck] {
-  const title = job.title ?? "";
+  const title = normalizedTitle(job.title ?? "");
   if (prefs.titles.length === 0 || title === "") {
     return [null, { status: "unknown", levelMismatch: false }];
   }
   const words = (s: string) =>
     s
-      .toLowerCase()
       .split(/[^a-z0-9+#]+/)
-      .filter((w) => w.length >= 3 && !STOP.has(w));
+      .filter((w) => w.length >= 3 && !STOP.has(w) && !Object.hasOwn(LEVELS, w));
   const titleWords = new Set(words(title));
-  const status = prefs.titles.some((t) => namesTerm(title, t))
+  const targets = prefs.titles.map(normalizedTitle);
+  const status = targets.some((t) => namesTerm(title, t))
     ? "exact"
-    : prefs.titles.some((t) => words(t).some((w) => titleWords.has(w)))
+    : targets.some(
+          (t) =>
+            words(t).some((w) => titleWords.has(w)) ||
+            (BACKEND_PLATFORM_TITLE.test(t) && BACKEND_PLATFORM_TITLE.test(title)),
+        )
       ? "partial"
       : "none";
   const base = { exact: 1, partial: 0.5, none: 0 }[status];
@@ -186,12 +204,16 @@ export function scoreJob(
   };
   const known = COMPONENTS.filter((c) => components[c] !== null);
   const weight = known.reduce((s, c) => s + WEIGHTS[c], 0);
-  const score =
+  const weightedScore =
     known.length === 0
       ? 50
       : Math.round(
           (100 * known.reduce((s, c) => s + WEIGHTS[c] * (components[c] ?? 0), 0)) / weight,
         );
+  // Pay, location and transferable skills still show in the breakdown, but can't make
+  // a role outside the target titles look like a strong fit.
+  const score =
+    titleEvidence.status === "none" ? Math.min(weightedScore, OFF_TARGET_SCORE_CAP) : weightedScore;
   const must = components.mustHave;
   const stretch = must !== null && must >= 0.5 && must < 0.75;
   const dealbreaker = dealbreakerIn(job, prefs);
@@ -214,17 +236,19 @@ function bandFor(
   if (known.length === 0) return ["suggest", "no_evidence"];
   if (score >= prefs.queueAt) return ["queue", "ok"];
   if (score >= prefs.suggestAt) return ["suggest", "ok"];
+  if (components.title === 0) return ["skip", "off_target_title"];
   // The weakest known component explains the skip (first in COMPONENTS order on a tie).
   const weakest = known.reduce((a, b) => ((components[b] ?? 0) < (components[a] ?? 0) ? b : a));
   return ["skip", `below_threshold:${weakest}`];
 }
 
-// sha256 of the fields scoring reads, in a fixed order: a job edit gives a new key, so the job
-// is scored again (and an unchanged job never is).
+// A job edit or scoring revision gives a new key, so stored scores are refreshed on the next pass.
 export function jobFingerprint(job: ScorableJob): string {
   const { id: _id, ...fields } = job;
   const ordered = Object.keys(fields)
     .sort()
     .map((k) => [k, fields[k as keyof typeof fields]]);
-  return createHash("sha256").update(JSON.stringify(ordered)).digest("hex");
+  return createHash("sha256")
+    .update(JSON.stringify(["title-fit-v2", ordered]))
+    .digest("hex");
 }
