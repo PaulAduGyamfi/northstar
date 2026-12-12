@@ -1,14 +1,14 @@
 import type { FitWhy, JobDetail, JobListItem, ScorableJob } from "@northstar/db";
 import { MAX_QUEUE_AGE_DAYS } from "@northstar/pipeline";
 import { INVISIBLE_IN_WORK } from "@northstar/profile";
-import { ageHours, freshness, queueScore, roleFamily } from "@northstar/sources";
+import { ageHours, roleFamily } from "@northstar/sources";
 import { z } from "zod";
 import { POSTING_TEXT_MAX, postingText, unhiddenText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
 // The jobs page (NS-130 slice 10, DNA-004, SRC-013), behind Paul's session. Read-only and plain
-// code: ready jobs whose posting isn't known to be closed, in the queue's own order (freshness ×
-// fit), each with what the page shows and no more. bin.ts wires the readers; tests fake them.
+// code: ready jobs whose posting isn't known to be closed, ordered by fit with freshness breaking
+// ties, each with what the page shows and no more. bin.ts wires the readers; tests fake them.
 // Titles, companies and places come from postings (untrusted): they pass postingText. No
 // description or atom leaves the API. Since slice 11 each job's `why` (UX-014) adds check codes,
 // must-have counts and at most WHY_MISSING_MAX unmatched must-haves, in the posting's own words
@@ -326,9 +326,12 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
     path: "/jobs",
     auth: "session",
     // A direction's role, as /career-dna/directions shows it (postingText of a role family).
-    input: z.object({ role: z.string().min(1).max(POSTING_TEXT_MAX).optional() }),
+    input: z.object({
+      role: z.string().min(1).max(POSTING_TEXT_MAX).optional(),
+      strong: z.enum(["true"]).optional(),
+    }),
     output: Output,
-    handler: async ({ role }) => {
+    handler: async ({ role, strong }) => {
       let all: Awaited<ReturnType<JobsPorts["jobs"]>>;
       let open: Awaited<ReturnType<JobsPorts["open"]>>;
       try {
@@ -342,6 +345,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       const ranked = all
         // Ready and not closed: the jobs the queue would show.
         .filter((j) => j.status === "ready" && remoteOf.has(j.id))
+        .filter((j) => strong !== "true" || j.fit?.band === "queue")
         // The same family text the directions show, so a direction's link finds its own jobs.
         .filter((j) => {
           if (role === undefined) return true;
@@ -350,10 +354,10 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
         })
         .map((j) => {
           const age = ageHours(j.postedAt, j.firstSeenAt, now);
-          return { j, age, order: queueScore(freshness(age), j.fit ? j.fit.score / 100 : null) };
+          return { j, age };
         })
-        // Best first; equal scores keep the freshest first.
-        .sort((a, b) => b.order - a.order || a.age - b.age);
+        // Best fit first. Unscored jobs stay last until Northstar can judge them.
+        .sort((a, b) => (b.j.fit?.score ?? -1) - (a.j.fit?.score ?? -1) || a.age - b.age);
       const shown = ranked.slice(0, JOBS_PAGE_MAX);
       // A separate read from listJobs: a rescore in between can pair one score with the next
       // score's why for that request only; the next load reads them together again.

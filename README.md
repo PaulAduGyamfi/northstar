@@ -74,6 +74,9 @@ Activity shows when watched boards and company discovery last ran, and whether e
 paused or failed. **Check now** starts one guarded poll of watched boards that are due; a board
 already being checked stays with the background worker. The panel reports when nothing was due
 and refreshes new matches after a completed manual pass. Status shows the full loop details.
+Activity and Jobs show strong matches first by fit score. A title, pay and location alone cannot
+make a job a strong match: the scorer also needs a requirement backed by the current resume.
+Jobs added by hand remain visible separately.
 
 Phase 1 is being built ticket by ticket from the GitHub issues, mostly by agents working under
 ADR-0016 (the autonomous lane, see [docs/adr/](docs/adr/)). The building blocks exist and are

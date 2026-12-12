@@ -332,7 +332,7 @@ describe("roleHeading", () => {
 describe("the jobs page for a first-time user (NS-301)", () => {
   it("says what will show up and points to watching companies, never a command", () => {
     expect([NO_JOBS, WATCH_COMPANIES_LINK, /jobs (watch|add)|</.test(NO_JOBS)]).toEqual([
-      "New jobs from the companies you watch show up here, freshest and best-matching first. Nothing has come in yet: tell Northstar which companies to watch.",
+      "No strong matches yet. Northstar shows jobs here when they fit your resume and search. Choose companies to watch for more.",
       "/settings/companies",
       false,
     ]);

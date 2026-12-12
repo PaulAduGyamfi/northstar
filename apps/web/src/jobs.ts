@@ -148,6 +148,7 @@ export function reasonWords(reason: string | null): string | null {
   if (reason === "below_comp_floor") return "pay is below your floor";
   if (reason === "off_target_title") return "title falls outside your target roles";
   if (reason === "no_evidence") return "nothing on your resume to match yet";
+  if (reason === "no_resume_match") return "no work on your resume matched the job";
   const part = /^below_threshold:([A-Za-z]+)$/.exec(reason)?.[1];
   const word = part === undefined ? undefined : PART_WORDS[part];
   return word === undefined ? null : `weakest on ${word}`;
@@ -345,13 +346,13 @@ export const jobsForRole = (role: string) => `/jobs?role=${encodeURIComponent(ro
 // What the page says when there is nothing to list (NS-301): what will appear here and the one
 // way to start from the app, never a command.
 export const NO_JOBS =
-  "New jobs from the companies you watch show up here, freshest and best-matching first. Nothing has come in yet: tell Northstar which companies to watch.";
+  "No strong matches yet. Northstar shows jobs here when they fit your resume and search. Choose companies to watch for more.";
 export const WATCH_COMPANIES = "Choose companies to watch";
 export const WATCH_COMPANIES_LINK = "/settings/companies";
 // The page's intro once there are jobs.
 export const JOBS_INTRO =
-  "Jobs Northstar found for you, the newest and best matches first. Open a job to see the posting.";
-export const NO_ROLE_JOBS = "No ready jobs in this role right now.";
+  "Strong matches for your resume and search, best fit first. Open a job to see the posting.";
+export const NO_ROLE_JOBS = "No strong matches in this role right now.";
 // The page's one line when no job can get a score until Paul adds something (NS-312): the
 // sentence itself is the link, so its words aren't said twice.
 export type ScoreHelp = { href: string; text: string };

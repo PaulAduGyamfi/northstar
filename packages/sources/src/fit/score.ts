@@ -37,7 +37,22 @@ const LEVELS: Record<string, string> = {
 };
 
 // These words can matter in a full title, but alone they don't identify the role.
-const STOP = new Set(["and", "the", "for", "with", "of", "engineer", "developer", "specialist"]);
+const STOP = new Set([
+  "and",
+  "the",
+  "for",
+  "with",
+  "of",
+  "engineer",
+  "developer",
+  "specialist",
+  // Broad fields alone do not make two occupations the same role.
+  "software",
+  "data",
+  "product",
+  "technical",
+  "systems",
+]);
 const OFF_TARGET_SCORE_CAP = 35;
 
 // Platform engineering and backend engineering overlap in service and infrastructure work.
@@ -73,8 +88,8 @@ export type Evidence = {
 export type FitResult = {
   score: number;
   band: FitBand;
-  // A fixed code: ok, dealbreaker, below_comp_floor, off_target_title, below_threshold:<component>,
-  // or no_evidence.
+  // A fixed code: ok, dealbreaker, below_comp_floor, off_target_title, no_resume_match,
+  // below_threshold:<component>, or no_evidence.
   reason: string;
   stretch: boolean;
   components: Record<Component, number | null>;
@@ -213,12 +228,25 @@ export function scoreJob(
   // Pay, location and transferable skills still show in the breakdown, but can't make
   // a role outside the target titles look like a strong fit.
   const score =
-    titleEvidence.status === "none" ? Math.min(weightedScore, OFF_TARGET_SCORE_CAP) : weightedScore;
+    titleEvidence.status === "none"
+      ? Math.min(weightedScore, OFF_TARGET_SCORE_CAP)
+      : matched.length === 0 && known.length > 0
+        ? Math.min(weightedScore, prefs.suggestAt)
+        : weightedScore;
   const must = components.mustHave;
   const stretch = must !== null && must >= 0.5 && must < 0.75;
   const dealbreaker = dealbreakerIn(job, prefs);
   const evidence: Evidence = { matched, unmatched, title: titleEvidence, pay, place, dealbreaker };
-  const [band, reason] = bandFor(score, components, known, prefs, dealbreaker, pay);
+  const [band, reason] = bandFor(
+    score,
+    components,
+    known,
+    prefs,
+    dealbreaker,
+    pay,
+    titleEvidence.status,
+    matched.length > 0,
+  );
   return { score, band, reason, stretch, components, evidence };
 }
 
@@ -229,11 +257,16 @@ function bandFor(
   prefs: PreferenceValues,
   dealbreaker: string | null,
   pay: PayCheck,
+  title: TitleCheck["status"],
+  hasResumeMatch: boolean,
 ): [FitBand, string] {
   if (dealbreaker !== null) return ["skip", "dealbreaker"];
   if (pay.status === "below") return ["skip", "below_comp_floor"];
+  if (title === "none") return ["skip", "off_target_title"];
   // Nothing to judge by: Paul should look rather than have it skipped.
   if (known.length === 0) return ["suggest", "no_evidence"];
+  // A title and location alone cannot prove that Paul's resume fits the work.
+  if (!hasResumeMatch) return ["suggest", "no_resume_match"];
   if (score >= prefs.queueAt) return ["queue", "ok"];
   if (score >= prefs.suggestAt) return ["suggest", "ok"];
   if (components.title === 0) return ["skip", "off_target_title"];
@@ -249,6 +282,6 @@ export function jobFingerprint(job: ScorableJob): string {
     .sort()
     .map((k) => [k, fields[k as keyof typeof fields]]);
   return createHash("sha256")
-    .update(JSON.stringify(["title-fit-v2", ordered]))
+    .update(JSON.stringify(["resume-evidence-v3", ordered]))
     .digest("hex");
 }
