@@ -216,6 +216,33 @@ describe("scoreJob (MAT-001, MAT-003)", () => {
     ]);
   });
 
+  it("uses clearly labeled requirement bullets when a board has no structured requirements", () => {
+    const fit = scoreJob(
+      {
+        ...JOB,
+        requirements: [],
+        niceToHaves: [],
+        description:
+          "About us: we use Rust.\nRequirements:\n- Experience with TypeScript\n- PostgreSQL at scale",
+      },
+      PREFS,
+      PROFILE,
+    );
+    expect([fit.band, fit.evidence.matched.map((m) => m.term)]).toEqual([
+      "queue",
+      ["TypeScript", "PostgreSQL"],
+    ]);
+  });
+
+  it("ignores skill words outside a labeled requirement list", () => {
+    const fit = scoreJob(
+      { ...JOB, requirements: [], niceToHaves: [], description: "We build TypeScript services." },
+      PREFS,
+      PROFILE,
+    );
+    expect([fit.band, fit.reason]).toEqual(["suggest", "no_resume_match"]);
+  });
+
   it("keeps an off target role skipped even when a low queue threshold is set", () => {
     const fit = scoreJob(
       { ...JOB, title: "Data Analyst" },
