@@ -1814,6 +1814,9 @@ input[type="radio"] {
     /* A few pulses, then still, as .live-dot does (WCAG 2.2.2). */
     animation: pulse-dot 1.6s ease-in-out 3;
   }
+  .scan-status[data-manual="running"] .scan-status-icon span {
+    animation: pulse-dot 1.6s ease-in-out 3;
+  }
   .toast {
     animation: toast-in var(--duration-enter) var(--ease-spring) both;
   }
@@ -2240,11 +2243,6 @@ button.quiet:hover:not(:disabled) {
 .scan-status-actions button:disabled {
   opacity: 0.5;
   cursor: wait;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .scan-status[data-manual="running"] .scan-status-icon span {
-    animation: pulse-dot 1.6s ease-in-out infinite;
-  }
 }
 @media (max-width: 600px) {
   .scan-status {
