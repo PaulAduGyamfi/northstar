@@ -9,14 +9,19 @@ import type { Tone } from "./ui";
 // Needs you switch and one row per application. Everything comes from the API's own lists
 // (GET /jobs, GET /applications); nothing here makes up a number.
 
-// "New jobs found for you": the newest jobs with a match score that isn't a weak match, newest
-// first by the API's own age, at most `limit`. A job with no score yet isn't a match, and one with
+// "New jobs found for you": strong matches, best fit first and newest on a tie, at most `limit`.
+// A job with no score yet isn't a match, and one with
 // an application isn't new (NS-425): it shows under "Your applications".
 export function newestMatches(jobs: readonly JobView[], limit = 5): JobView[] {
   return jobs
-    .filter((job) => job.fit !== null && job.fit.band !== "skip" && !job.application)
+    .filter((job) => job.fit?.band === "queue" && !job.application)
     .map((job, at) => ({ job, at }))
-    .sort((a, b) => a.job.ageHours - b.job.ageHours || a.at - b.at)
+    .sort(
+      (a, b) =>
+        (b.job.fit?.score ?? 0) - (a.job.fit?.score ?? 0) ||
+        a.job.ageHours - b.job.ageHours ||
+        a.at - b.at,
+    )
     .slice(0, limit)
     .map(({ job }) => job);
 }
@@ -140,7 +145,7 @@ export function handsIntro(
 // jobs he wants and somewhere to look, it isn't finding anything yet, so it never says it is.
 // Unknown setup keeps the plain line.
 export const NO_MATCHES_YET =
-  "No new matches yet. Northstar adds them here as companies post them.";
+  "No strong matches yet. Northstar adds them here when a job fits your resume and search.";
 export const MATCHES_NEED_SETUP =
   "Northstar starts finding matches once it has your resume, the jobs you want and somewhere to look.";
 export function noMatchesLine(

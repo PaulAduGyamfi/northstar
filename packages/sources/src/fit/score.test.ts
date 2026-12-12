@@ -205,6 +205,45 @@ describe("scoreJob (MAT-001, MAT-003)", () => {
     expect([r.score, r.band, r.reason]).toEqual([50, "suggest", "no_evidence"]);
   });
 
+  it("does not recommend a job based only on its title, pay and place", () => {
+    const job = { ...JOB, requirements: [], niceToHaves: [] };
+    const fit = scoreJob(job, PREFS, PROFILE);
+    expect([fit.score, fit.band, fit.reason, fit.evidence.matched]).toEqual([
+      60,
+      "suggest",
+      "no_resume_match",
+      [],
+    ]);
+  });
+
+  it("keeps an off target role skipped even when a low queue threshold is set", () => {
+    const fit = scoreJob(
+      { ...JOB, title: "Data Analyst" },
+      { ...PREFS, queueAt: 30, suggestAt: 20 },
+      PROFILE,
+    );
+    expect([fit.band, fit.reason]).toEqual(["skip", "off_target_title"]);
+  });
+
+  it("does not treat a shared broad field as the same occupation", () => {
+    const software = scoreJob(
+      { ...JOB, title: "Software Sales Engineer" },
+      { ...PREFS, titles: ["Software Engineer"] },
+      PROFILE,
+    );
+    const data = scoreJob(
+      { ...JOB, title: "Data Analyst" },
+      { ...PREFS, titles: ["Data Engineer"] },
+      PROFILE,
+    );
+    expect([
+      software.evidence.title.status,
+      software.band,
+      data.evidence.title.status,
+      data.band,
+    ]).toEqual(["none", "skip", "none", "skip"]);
+  });
+
   it("flags a stretch when half to under three quarters of the must-haves are met", () => {
     const job = { ...JOB, requirements: ["TypeScript", "Rust", "Elixir", "Kubernetes"] };
     expect(scoreJob(job, PREFS, PROFILE).stretch).toBe(true);

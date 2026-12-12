@@ -36,11 +36,11 @@ import { FillDraftForm } from "./fill-draft-form";
 import { NotSameButton } from "./not-same-button";
 import { QueueButton } from "./queue-button";
 
-// Asked for on every request: a new or re-scored job shows at once, behind Paul's session.
+// Asked for on every request: a new or re-scored strong match shows at once, behind Paul's session.
 export const dynamic = "force-dynamic";
 
-// The jobs page (NS-130 slice 10, SRC-013): ready jobs in the queue's order, freshest and
-// best-fitting first, each with where it is, how fresh, how well it fits and a link to the posting.
+// The jobs page (NS-130 slice 10, SRC-013): strong matches, best-fitting first,
+// each with where it is, how fresh, how well it fits and a link to the posting.
 // `?role=` narrows it to one role family; each direction on /career-dna links here. Read-only.
 // Since slice 11 each job lists why it scored as it did (UX-014), under its score.
 // Signed out redirects to sign-in. Jobs is one of the nav's five tabs (NS-328).
@@ -55,7 +55,8 @@ export default async function JobsPage({
   const role = typeof raw === "string" && raw !== "" ? raw : null;
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const path = role === null ? "/jobs" : `/jobs?role=${encodeURIComponent(role)}`;
+  const path =
+    role === null ? "/jobs?strong=true" : `/jobs?role=${encodeURIComponent(role)}&strong=true`;
   const [jobs, health, setup, dupes] = await Promise.all([
     readApi(deps, path, JobsBody),
     readApi(deps, "/system/health", HealthBody),
@@ -64,7 +65,7 @@ export default async function JobsPage({
     readApi(deps, "/jobs/duplicates", DuplicatesBody),
   ]);
   if (jobs.kind === "signed_out") redirect("/sign-in");
-  const list = jobs.kind === "ok" ? jobs.body.jobs : [];
+  const list = jobs.kind === "ok" ? jobs.body.jobs.filter((job) => job.fit?.band === "queue") : [];
   // Jobs Paul added himself (NS-338): undefined from an older API, null when unreadable.
   const added = jobs.kind === "ok" ? jobs.body.added : undefined;
   // Unreadable setup blocks nothing, so an unknown never asks for what Paul added (NS-312).

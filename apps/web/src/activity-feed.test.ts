@@ -53,9 +53,18 @@ function app(
 }
 
 describe("new jobs found for you", () => {
-  it("lists the newest matched jobs first and leaves out weak and unscored ones", () => {
-    const jobs = [job(1, 9, "queue"), job(2, 1, "skip"), job(3, 2, "suggest"), job(4, 0, null)];
-    expect(newestMatches(jobs).map((j) => j.rank)).toEqual([3, 1]);
+  it("shows only strong matches, ordered by fit before posting age", () => {
+    const jobs = [
+      {
+        ...job(1, 9, "queue"),
+        fit: { score: 95, band: "queue" as const, reason: null, stretch: false },
+      },
+      job(2, 1, "skip"),
+      job(3, 2, "suggest"),
+      job(4, 0, null),
+      job(5, 1, "queue"),
+    ];
+    expect(newestMatches(jobs).map((j) => j.rank)).toEqual([1, 5]);
   });
 
   it("leaves out a job that already has an application (NS-425)", () => {

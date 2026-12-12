@@ -212,8 +212,8 @@ describe("GET /jobs", () => {
     });
   });
 
-  it("orders by freshness times fit, the queue's own order", async () => {
-    // Fresh and good, old but excellent (two days halves freshness twice), fresh but weak.
+  it("orders by fit first, with freshness breaking ties", async () => {
+    // An older excellent fit comes before a newer good fit; a weak fit goes last.
     jobs = [
       job("old", {
         postedAt: hoursAgo(48),
@@ -225,10 +225,22 @@ describe("GET /jobs", () => {
     open = ["old", "weak", "good"].map((id) => ({ id, remote: null }));
     const res = await body();
     expect(res.jobs.map((j: { url: string }) => j.url.split("/").at(-1))).toEqual([
+      "old",
       "good",
       "weak",
-      "old",
     ]);
+  });
+
+  it("returns only strong matches when the app asks for them", async () => {
+    jobs = [
+      job("strong"),
+      job("suggested", { fit: { score: 70, band: "suggest", reason: "ok", stretch: false } }),
+      job("weak", { fit: { score: 40, band: "skip", reason: "ok", stretch: false } }),
+      job("pending", { fit: null }),
+    ];
+    open = jobs.map((j) => ({ id: j.id, remote: null }));
+    const res = await body("?strong=true");
+    expect([res.jobs.map((j: { id: string }) => j.id), res.more]).toEqual([["strong"], false]);
   });
 
   it("leaves out drafts and jobs whose posting closed", async () => {

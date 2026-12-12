@@ -102,7 +102,7 @@ export default async function ActivityPage() {
     // The feed's first answer; the browser then asks again every 5 s (ActivityFeed).
     readApi(deps, "/applications", ApplicationsBody),
     readApi(deps, "/settings/send-for-me", SendForMeBody),
-    readApi(deps, "/jobs", JobsBody),
+    readApi(deps, "/jobs?strong=true", JobsBody),
     readApi(deps, "/system/waiting-to-send", WaitingBody),
     // Whether notifications' keys are set, so the setup step never points at a missing button.
     readApi(deps, "/push/key", PushKeyBody),
