@@ -70,6 +70,11 @@ One system that **finds jobs, applies to them, runs your inbox, and keeps your p
 
 ## Status
 
+Activity shows when watched boards and company discovery last ran, and whether either check is
+paused or failed. **Check now** starts one guarded poll of watched boards that are due; a board
+already being checked stays with the background worker. The panel reports when nothing was due
+and refreshes new matches after a completed manual pass. Status shows the full loop details.
+
 Phase 1 is being built ticket by ticket from the GitHub issues, mostly by agents working under
 ADR-0016 (the autonomous lane, see [docs/adr/](docs/adr/)). The building blocks exist and are
 tested on synthetic data. **Since NS-398 the background work is on from the first start**: checking

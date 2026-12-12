@@ -26,6 +26,7 @@ import { ProposalsBody } from "../src/inbox";
 import { InterviewsBody } from "../src/interviews";
 import { jobPage } from "../src/job-page";
 import { JobsBody, type JobView } from "../src/jobs";
+import { LoopsBody } from "../src/loops";
 import { ApplicationsBody } from "../src/pipeline";
 import { isWorking } from "../src/progress";
 import { KeyBody as PushKeyBody } from "../src/push";
@@ -56,6 +57,7 @@ import { AddJobForm } from "./jobs/add-job-form";
 import { LiveFeed } from "./live-feed";
 import { NeedsYourHands } from "./needs-your-hands";
 import { Notifications } from "./notifications";
+import { ScanStatus } from "./scan-status";
 import { SuggestionSection } from "./settings/domains/suggestion-list";
 import { ThisWeek } from "./this-week";
 
@@ -87,6 +89,7 @@ export default async function ActivityPage() {
     domains,
     results,
     proposals,
+    loops,
   ] = await Promise.all([
     readSession(deps),
     readApi(deps, "/system/health", HealthBody),
@@ -109,6 +112,7 @@ export default async function ActivityPage() {
     readApi(deps, "/pipeline/results", ResultsBody),
     // Emails that may change an application (NS-321), so "Heard back" says they wait (NS-425).
     readApi(deps, "/inbox/status-proposals", ProposalsBody),
+    readApi(deps, "/system/loops", LoopsBody),
   ]);
   const view = todayView(session);
   if ("redirect" in view) redirect(view.redirect);
@@ -221,6 +225,8 @@ export default async function ActivityPage() {
 
       {/* What a rule approved, each with its two-minute Undo (NS-416); nothing while none. */}
       <AutoApproved />
+
+      <ScanStatus initial={loops.kind === "ok" ? loops.body : null} />
 
       {waiting === null ? null : (
         <div className={`card${main.href !== "/jobs" ? " mt-8" : ""}`} id="waiting-to-send">
