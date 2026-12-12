@@ -8,6 +8,7 @@ import {
   changedAgo,
   detailAction,
   filterQuery,
+  latestStopLine,
   nextStep,
   PIPELINE_EMPTY,
   parseFilters,
@@ -33,6 +34,19 @@ const app = (over: Partial<ApplicationView>): ApplicationView => ({
   createdAt: "2026-11-25T12:00:00.000Z",
   updatedAt: "2026-11-25T12:00:00.000Z",
   ...over,
+});
+
+it("takes the newest application stop from the timeline", () => {
+  const at = "2026-11-25T12:00:00.000Z";
+  const item = (type: string, line: string) => ({ occurredAt: at, type, actor: "system", line });
+  expect(
+    latestStopLine([
+      item("apply_submission.needs_human", "First stop"),
+      item("application.moved", "Something else"),
+      item("apply_submission.needs_human", "Latest stop"),
+    ]),
+  ).toBe("Latest stop");
+  expect(latestStopLine([])).toBeNull();
 });
 
 describe("STATUS_WORDS", () => {

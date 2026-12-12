@@ -15,6 +15,7 @@ import { HandoffsBody, handoffCards } from "../../../src/handoffs";
 import {
   cardTitle,
   detailAction,
+  latestStopLine,
   nextStep,
   STATUS_WORDS,
   TimelineBody,
@@ -88,6 +89,10 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
           handoffs.body.extensionReady === true,
         )
       : [];
+  const stopLine =
+    application?.status === "needs_human" && cards.length === 0
+      ? latestStopLine(found.kind === "ok" ? found.body.items : [])
+      : null;
   const needs = application?.progress?.step === "needs_you" ? application.progress.needs : null;
   // Typed answers (NS-341) and the factual answers to add in Settings (#794) come from one read.
   const questions =
@@ -133,6 +138,12 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 through with this one marked. Nothing when the API couldn't say. */}
             {!handoffs && progressLine(found.body.application.progress) ? (
               <p>{progressLine(found.body.application.progress)}</p>
+            ) : null}
+            {found.body.application.status === "needs_human" && cards.length === 0 ? (
+              <p>
+                {stopLine ??
+                  "Northstar did not record why this stopped. See What the browser saw below."}
+              </p>
             ) : null}
             {links.length > 0 || byHand ? (
               <ul className="need-links">
@@ -233,7 +244,9 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             ) : cards.length > 0 ? (
               <NeedsYourHands cards={cards} />
             ) : handoffs ? (
-              <p className="muted">There are no open steps for this job.</p>
+              <p className="muted">
+                There is no open step for this job. See What the browser saw below.
+              </p>
             ) : null}
             {(() => {
               // A turned-down application isn't waiting for an OK: its sentence above says so,
