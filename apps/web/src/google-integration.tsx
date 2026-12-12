@@ -17,11 +17,16 @@ export function GoogleIntegration({
       <h2>{context === "mail" ? "Gmail connection" : "Calendar connection"}</h2>
       {connected ? (
         <p className="muted">
-          Connected. Northstar checks {context === "mail" ? "job email" : "interview invites"} in
-          the background.
+          Google is connected for {context === "mail" ? "job email" : "interview invites"}.
+          Northstar checks for updates while it is running.
         </p>
       ) : (
-        <GoogleControls state={state} />
+        <>
+          <GoogleControls state={state} />
+          {!state.canConnect ? (
+            <p className="muted">Google sign-in needs to be set up on this computer.</p>
+          ) : null}
+        </>
       )}
       <Link href="/settings/google" className="link-arrow">
         Manage Gmail and Calendar
