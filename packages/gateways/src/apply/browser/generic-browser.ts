@@ -736,18 +736,17 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       guard();
       const buttons = await submit.count();
       if (buttons !== 1) throw new DriverError(`the form has ${buttons} submit buttons, not one`);
-      // On Ashby, the words shown right before the click (NS-401 slice 3): a page that already
-      // shows the success words (an employer's question quoting them) can't confirm afterwards.
+      // A page that already shows receipt words before the click (an employer's question might
+      // quote them) cannot prove submission afterwards, on Ashby or a generic site.
       guard();
-      const wordsBefore = ashby ? shownWords(await page.evaluate(readShownWords, null)) : "";
+      const wordsBefore = shownWords(await page.evaluate(readShownWords, null));
       guard();
       await submit.click();
       form = null;
       await page.waitForLoadState("networkidle", { timeout }).catch(() => {});
       // After submit the page is reported as it is: a challenge, a later form of the application
       // (ADR-0034 item 6, NS-162), read as `open` reads one and opened for the next press, or
-      // another page. The gateway judges the page: only Ashby's confirmation counts as sent
-      // (isAshbyConfirmation, NS-401 slice 3); any other page goes to Paul.
+      // another page. The gateway judges whether a shown receipt proves a send.
       guard();
       if (!onHosts([host], page.url())) throw new DriverError("the page left the apply host");
       const after = challengeOf(checkCollected(await page.evaluate(collectPage, null)).signals);
@@ -777,7 +776,19 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         return { kind: "page", url: shownAt, shown: { html, visibleText, wordsBefore, formGone } };
       }
       const next = await read(true).catch(() => null);
-      if (next === null || next.kind !== "form") return { kind: "page", url: page.url() };
+      if (next === null || next.kind !== "form") {
+        const shownAt = page.url();
+        guard();
+        const html = await page.content();
+        guard();
+        const visibleText = shownWords(await page.evaluate(readShownWords, null));
+        guard();
+        const formGone =
+          (await page.locator(FORMS).count()) === 0 &&
+          (await page.locator(SUBMIT_SELECTOR).count()) === 0;
+        if (page.url() !== shownAt) return { kind: "page", url: page.url() };
+        return { kind: "page", url: shownAt, shown: { html, visibleText, wordsBefore, formGone } };
+      }
       form = { index: next.index, count: next.count, page: next.page, getMethod: next.getMethod };
       return { kind: "form", url: page.url(), page: next.page };
     },
