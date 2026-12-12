@@ -95,7 +95,8 @@ function fakeBrowser() {
         at = url;
         return { kind: "form", url, fields: FORM_FIELDS } satisfies PageState;
       },
-      async fillAndSubmit() {
+      async fillAndSubmit(_fills, _uploads, beforeClick) {
+        await beforeClick?.();
         pressed.push(at);
         return {
           kind: "page",
