@@ -30,6 +30,7 @@ import { ACCOUNT_CREATE_SUBSYSTEM } from "./accounts/ports.js";
 import { nextUtcDay } from "./accounts/precheck.js";
 import { isAshbyConfirmation } from "./ashby-confirmation.js";
 import { type Diagnostic, keepDiagnostic, lastScreenshot } from "./diagnostic.js";
+import { isGenericConfirmation } from "./generic-confirmation.js";
 import type { GenericFill, GenericFormDriver, GenericUpload } from "./generic-driver.js";
 import { admit, genericDependency, genericExtraSwitches } from "./guard.js";
 import { driveOracle } from "./oracle-drive.js";
@@ -53,8 +54,8 @@ import type { SubmitInput, SubmitOutcome, SubmitRefusal } from "./submit.js";
 // The Apply Gateway's path for a general filler package (NS-316 slice 6, ADR-0034 items 5, 7 and
 // 9). The same order as the deterministic path: the host, the Gate at the moment it acts, the
 // resume by its hash, the posting, the switches and the apply host's breaker, one claim, then one
-// browser session. It recognizes no confirmation page yet: after submit anything but a challenge
-// is `no_confirmation`, so Paul checks it and finishes by hand (the spec's slice 6).
+// browser session. A receipt with strong visible evidence may finish the run; an uncertain
+// after-submit page remains `no_confirmation`, so it cannot be pressed again blindly.
 
 const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
@@ -493,7 +494,7 @@ function fileNameOf(
 // filled only from the approved later-page list, by `mapLater`, and pressed once, up to
 // MAX_GENERIC_PAGES pages in all. Every ending is a handoff: a challenge is its own; a later page
 // with a required field the list can't fill is `unmapped_required`; anything else after a press is
-// `no_confirmation`, except Ashby's own confirmation (isAshbyConfirmation, NS-401 slice 3).
+// `no_confirmation`, except Ashby's own confirmation or a strict generic receipt.
 async function driveGeneric(
   driver: GenericFormDriver,
   host: string,
@@ -609,7 +610,11 @@ async function driveGeneric(
       if (after.kind === "challenge") return await handoff(after.challenge, "challenge");
       // Ashby confirms in place (NS-401 slice 3): its approved page, its form gone, its words shown.
       // (The kind and `shown` are checked again only so the type narrows; the rule already did.)
-      if (isAshbyConfirmation(pkg.applyUrl, after) && after.kind === "page" && after.shown) {
+      if (
+        (isAshbyConfirmation(pkg.applyUrl, after) || isGenericConfirmation(pkg.applyUrl, after)) &&
+        after.kind === "page" &&
+        after.shown
+      ) {
         trace.end("done");
         const fieldValues: Record<string, string> = {};
         for (const f of pkg.firstPage.fields) {
