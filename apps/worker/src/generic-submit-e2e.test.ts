@@ -89,7 +89,7 @@ async function approvedRound(profileRule = false) {
 }
 
 withBrowser(
-  "a job on a company's own career site is read, filed, approved and sent once through the general filler, ending as a check for Paul",
+  "a job on a company's own career site is read, filed, approved and sent once through the general filler with proof",
   async () => {
     const { candidateId, l, applicationId, run, pending } = await approvedRound();
     const sent = await l.submit(applicationId);
@@ -110,20 +110,22 @@ withBrowser(
       // retry found the claim and opened none.
       launches: l.launches,
       claims: (await db.select().from(applySchema.applySubmission)).length,
+      proofs: (await db.select().from(applySchema.submissionProof)).length,
       status: (await db.select().from(schema.application))[0]?.status,
     }).toEqual({
       run: "submission_started",
       pending: 1,
-      sent: ["needs_human", "no_confirmation"],
-      retry: ["needs_human", true],
+      sent: ["submitted", null],
+      retry: ["submitted", true],
       received: 1,
       answers: ["Test", "Person", "no"],
       email: true,
       resume: "Test-Person-resume.pdf",
-      handoffs: ["no_confirmation"],
+      handoffs: [],
       launches: ["generic", "generic"],
       claims: 1,
-      status: "needs_human",
+      proofs: 1,
+      status: "submitted",
     });
   },
   120_000,
@@ -147,11 +149,11 @@ withBrowser(
     }).toEqual({
       run: "submission_started",
       pending: 0,
-      sent: ["needs_human", "no_confirmation"],
-      retry: ["needs_human", true],
+      sent: ["submitted", null],
+      retry: ["submitted", true],
       received: 1,
       claims: 1,
-      handoffs: ["no_confirmation"],
+      handoffs: [],
     });
   },
   120_000,

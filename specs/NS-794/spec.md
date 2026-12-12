@@ -21,3 +21,6 @@ The generic browser filler presses Submit and then always records `no_confirmati
 - Unit cases cover positive evidence, a same-page message, words shown before the click, an unremoved form, absent evidence, and a different host.
 - A gateway case checks that one generic press stores proof and moves the application to `submitted`.
 - A real Chromium test checks that the generic browser driver captures the evidence after one synthetic page press.
+- The worker's full generic submission regression runs PGlite, approval, the worker activities,
+  the checking proxy, real Chromium, and a local career-site stub. It checks one POST, one proof,
+  `submitted`, no handoff, and replay without a second POST. A changed form still sends nothing.
