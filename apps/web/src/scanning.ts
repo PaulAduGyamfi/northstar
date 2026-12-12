@@ -30,6 +30,15 @@ export function scanningState(loops: Loops | null): ScanState {
       detail: "A recent check failed. Northstar will retry; open Status for details.",
       tone: "trouble",
     };
+  if (
+    (boards.setting?.on && boards.lastPass && boards.lastPass.minutesAgo > 5) ||
+    (discovery.setting?.on && discovery.lastPass && discovery.lastPass.minutesAgo > 2160)
+  )
+    return {
+      headline: "Job search has stopped checking",
+      detail: "The latest background check is overdue. Open Status to see what stopped.",
+      tone: "trouble",
+    };
   if (boards.lastPass?.outcome === "off" && discovery.lastPass?.outcome === "off")
     return {
       headline: "Job search is paused",

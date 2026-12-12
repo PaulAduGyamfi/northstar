@@ -36,6 +36,15 @@ describe("job scan status", () => {
       }).tone,
     ).toBe("trouble");
   });
+  it("warns when a running check has stopped reporting passes", () => {
+    const [board, discovery] = loops.loops;
+    if (!board || !discovery) throw new Error("missing scan fixtures");
+    expect(
+      scanningState({
+        loops: [{ ...board, lastPass: { outcome: "ran", minutesAgo: 9 } }, discovery],
+      }).tone,
+    ).toBe("trouble");
+  });
   it("shows when both finding loops are off", () => {
     expect(
       scanningState({
