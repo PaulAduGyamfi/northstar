@@ -4,7 +4,7 @@ import { placeCheck, titleFit } from "./score.js";
 
 // Shared by seeding and polling boards Northstar found (NS-330), so the poll loop needn't load the
 // Common Crawl reader.
-// Does one posting match what Paul looks for? A title that shares words with one of his titles,
+// Does one posting match what Paul looks for? An exact or partial match for one of his titles,
 // in a place that isn't known to be wrong. A job with no title never matches.
 export function matchesPaul(x: Extraction, prefs: PreferenceValues): boolean {
   const f = x.fields;
