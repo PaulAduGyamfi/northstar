@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
 import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
+import { GoogleBody } from "../../src/google-connect";
+import { GoogleIntegration } from "../../src/google-integration";
 import { Icon } from "../../src/icons";
 import {
   applicationTitle,
@@ -38,13 +40,14 @@ export const dynamic = "force-dynamic";
 export default async function InboxPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [inbox, health, targets, proposals] = await Promise.all([
+  const [inbox, health, targets, proposals, google] = await Promise.all([
     readApi(deps, "/inbox", InboxBody),
     readApi(deps, "/system/health", HealthBody),
     readApi(deps, "/inbox/link-targets", LinkTargetsBody),
     // Emails that may change an application's status (NS-321 slice 2), read apart so either
     // part can fail alone.
     readApi(deps, "/inbox/status-proposals", ProposalsBody),
+    readApi(deps, "/settings/google", GoogleBody),
   ]);
   // No targets read means no Link choice, never a guess: Dismiss still works.
   const linkTargets = targets.kind === "ok" ? targets.body.items : [];
@@ -75,6 +78,7 @@ export default async function InboxPage() {
             <p className="muted">{INBOX_INTRO}</p>
           )}
         </div>
+        {google.kind === "ok" ? <GoogleIntegration state={google.body} context="mail" /> : null}
         {proposals.kind === "ok" && proposals.body.items.length > 0 ? (
           <section className={`card ${styles.section}`} aria-labelledby="status-proposals">
             <div className={styles.heading}>
