@@ -124,6 +124,12 @@ const Item = z.object({
   line: z.string(),
 });
 export type TimelineView = z.infer<typeof Item>;
+// A stopped application may have no open handoff card (an older run or a failed card read).
+// Its timeline still has the gateway's reason. Show the newest stop beside the status, not only
+// at the bottom of a long history.
+export function latestStopLine(items: readonly TimelineView[]): string | null {
+  return items.findLast((item) => item.type === "apply_submission.needs_human")?.line ?? null;
+}
 // The Apply Gateway's own lines that say again what the status moves say ("Sending an application
 // through the company's job site" beside "Sending the application"): an application's timeline
 // shows the move only (the 2026-12-10 click-through). Every claim is followed by its move.
