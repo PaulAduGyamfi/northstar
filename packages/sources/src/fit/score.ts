@@ -168,6 +168,27 @@ export function dealbreakerIn(job: ScorableJob, prefs: PreferenceValues): string
 
 const mean = (xs: number[]) => (xs.length === 0 ? null : xs.reduce((a, b) => a + b, 0) / xs.length);
 
+// Some boards supply only plain description text. Count bullets under an explicit requirements
+// heading as job evidence, never a skill mentioned in company marketing copy elsewhere.
+function descriptionRequirements(description: string | null): string[] {
+  if (!description) return [];
+  const found: string[] = [];
+  let inRequirements = false;
+  for (const raw of description.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (/^(requirements|qualifications|what you bring|what we.re looking for):?$/i.test(line)) {
+      inRequirements = true;
+      continue;
+    }
+    if (!inRequirements || line === "") continue;
+    const bullet = /^[-*•]\s+(.+)$/.exec(line);
+    if (!bullet?.[1]) break;
+    found.push(bullet[1]);
+    if (found.length === 20) break;
+  }
+  return found;
+}
+
 // `assisted`: model matches that passed checkJobMatches (NS-138). Each moves its requirement
 // from unmatched to matched; one for a requirement the rules already matched, or the job doesn't
 // have, changes nothing. The rules always run first and stay the floor.
@@ -177,9 +198,11 @@ export function scoreJob(
   profile: ScoringProfile,
   assisted: readonly ModelMatch[] = [],
 ): FitResult {
+  const requirements =
+    job.requirements.length > 0 ? job.requirements : descriptionRequirements(job.description);
   const { matched, unmatched: ruleUnmatched } = matchRequirements(
     [
-      ...job.requirements.map((text) => ({ text, kind: "must" as const })),
+      ...requirements.map((text) => ({ text, kind: "must" as const })),
       ...job.niceToHaves.map((text) => ({ text, kind: "nice" as const })),
     ],
     profile,
