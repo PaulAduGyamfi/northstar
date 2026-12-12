@@ -2196,28 +2196,63 @@ button.quiet:hover:not(:disabled) {
 .scan-status-icon::before,
 .scan-status-icon::after {
   position: absolute;
-  inset: .35rem;
+  inset: 0.35rem;
   content: "";
   border: 1px solid currentColor;
   border-radius: 50%;
-  opacity: .45;
+  opacity: 0.45;
 }
-.scan-status-icon::after { inset: .8rem; opacity: .7; }
+.scan-status-icon::after {
+  inset: 0.8rem;
+  opacity: 0.7;
+}
 .scan-status-icon span {
   position: relative;
   z-index: 1;
-  width: .55rem;
-  height: .55rem;
+  width: 0.55rem;
+  height: 0.55rem;
   border-radius: 50%;
   background: currentColor;
 }
-.scan-status[data-tone="working"] .scan-status-icon { color: var(--success); }
-.scan-status[data-tone="trouble"] .scan-status-icon { color: var(--coral); }
-.scan-status-copy { flex: 1; min-width: 0; display: grid; gap: .25rem; }
-.scan-status-actions { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
-.scan-status-actions button { border-radius: 999px; padding: .6rem 1rem; border: 1px solid currentColor; }
-.scan-status-actions button:disabled { opacity: .5; cursor: wait; }
-@media (prefers-reduced-motion: no-preference) {
-  .scan-status[data-manual="running"] .scan-status-icon span { animation: pulse-dot 1.6s ease-in-out infinite; }
+.scan-status[data-tone="working"] .scan-status-icon {
+  color: var(--success);
 }
-@media (max-width: 600px) { .scan-status { align-items: flex-start; flex-wrap: wrap; } .scan-status-actions { width: 100%; padding-left: 3.75rem; } }
+.scan-status[data-tone="trouble"] .scan-status-icon {
+  color: var(--coral);
+}
+.scan-status-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.scan-status-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.scan-status-actions button {
+  border-radius: 999px;
+  padding: 0.6rem 1rem;
+  border: 1px solid currentColor;
+}
+.scan-status-actions button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scan-status[data-manual="running"] .scan-status-icon span {
+    animation: pulse-dot 1.6s ease-in-out infinite;
+  }
+}
+@media (max-width: 600px) {
+  .scan-status {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .scan-status-actions {
+    width: 100%;
+    padding-left: 3.75rem;
+  }
+}
