@@ -20,6 +20,7 @@ async function page(
   progress: unknown,
   items: unknown[] = [],
   settings?: { field: string; reason: string }[],
+  timeline: unknown[] = [],
 ) {
   vi.stubGlobal(
     "fetch",
@@ -39,7 +40,7 @@ async function page(
               updatedAt: now,
               progress,
             },
-            items: [],
+            items: timeline,
             postingUrl,
           });
         case "/applications/questions":
@@ -112,6 +113,24 @@ it("shows only this application's handoff and asks the user to check an uncertai
   expect(html).toContain("I gave up");
   expect(html).not.toContain("Pre-fill");
   expect(html).not.toContain("other.example.com");
+});
+
+it("shows the recorded stop reason beside a needs-human status even when no handoff card exists", async () => {
+  const html = await page("needs_human", { step: "your_hands", needs: null }, [], undefined, [
+    {
+      occurredAt: now,
+      type: "apply_submission.needs_human",
+      actor: "agent:apply",
+      line: "Finish it yourself: the site gave no clear receipt",
+    },
+  ]);
+  expect(html).toContain("Finish it yourself: the site gave no clear receipt");
+  expect(html).toContain("See What the browser saw below.");
+});
+
+it("says when a needs-human application has no recorded reason", async () => {
+  const html = await page("needs_human", { step: "your_hands", needs: null });
+  expect(html).toContain("Northstar did not record why this stopped.");
 });
 
 // #794: a required choice question nothing stored answers gets the same way out.
