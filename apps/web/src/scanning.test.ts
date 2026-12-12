@@ -23,7 +23,7 @@ describe("job scan status", () => {
   it("names the last checks without claiming a scan is happening right now", () => {
     expect(scanningState(loops)).toEqual({
       headline: "Looking for your next match",
-      detail: "Watched boards checked 2 minutes ago. Company discovery checked 1 hour ago.",
+      detail: "Watched boards checked 2 minutes ago. New companies checked 1 hour ago.",
       tone: "working",
     });
   });

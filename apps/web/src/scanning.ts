@@ -21,7 +21,7 @@ export function scanningState(loops: Loops | null): ScanState {
   if (boards.setting?.on === false && discovery.setting?.on === false)
     return {
       headline: "Job search is paused",
-      detail: "Turn on job discovery and board checks in Settings to find new matches.",
+      detail: "Turn on finding new companies and board checks in Settings to find matches.",
       tone: "off",
     };
   if (boards.lastPass?.outcome === "failed" || discovery.lastPass?.outcome === "failed")
@@ -44,10 +44,10 @@ export function scanningState(loops: Loops | null): ScanState {
         : `Watched boards checked ${ago(boards.lastPass.minutesAgo)}`;
   const discoveryLine =
     discovery.setting?.on === false
-      ? "Company discovery is off"
+      ? "Finding new companies is off"
       : discovery.lastPass === null
-        ? "Company discovery has not run yet"
-        : `Company discovery checked ${ago(discovery.lastPass.minutesAgo)}`;
+        ? "Finding new companies has not run yet"
+        : `New companies checked ${ago(discovery.lastPass.minutesAgo)}`;
   return {
     headline: "Looking for your next match",
     detail: `${boardLine}. ${discoveryLine}.`,
