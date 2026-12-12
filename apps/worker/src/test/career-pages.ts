@@ -36,8 +36,7 @@ const formPage = (
   <button type="submit">Send application</button>
 </form></body></html>`;
 
-// What the site shows after a post: words only, no form. No site's own confirmation is recognised
-// but Ashby's, so this ends as a handoff for Paul to check.
+// What the site shows after a post: visible receipt words, no form, on a changed path.
 const THANKS_PAGE = `<!doctype html><html><body><h1>Thanks for applying to Globex.</h1>
 <p>We will be in touch.</p></body></html>`;
 

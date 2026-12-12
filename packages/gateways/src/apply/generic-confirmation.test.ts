@@ -19,6 +19,12 @@ describe("isGenericConfirmation", () => {
     expect(isGenericConfirmation(APPLY, page("https://careers.example.com/jobs/42/thanks"))).toBe(
       true,
     );
+    expect(
+      isGenericConfirmation(
+        APPLY,
+        page("https://careers.example.com/jobs/42/thanks", "Thanks for applying to Globex."),
+      ),
+    ).toBe(true);
   });
 
   it("does not treat a same-page message or a form still present as a receipt", () => {

@@ -5,7 +5,7 @@ import type { GenericPageState } from "./generic-driver.js";
 // A generic site's receipt is trusted only when it appears after the press, on a new path on
 // the approved host, after the application form disappears. Ashby has its own in-place rule.
 const RECEIPT =
-  /\b(?:thank you for applying|we (?:have )?received your application|your application (?:was|has been) (?:successfully )?(?:received|submitted))\b/;
+  /\b(?:thank you for applying|thanks for applying|we (?:have )?received your application|your application (?:was|has been) (?:successfully )?(?:received|submitted))\b/;
 
 export function isGenericConfirmation(applyUrl: string, after: GenericPageState): boolean {
   if (after.kind !== "page" || after.shown === undefined || !after.shown.formGone) return false;
