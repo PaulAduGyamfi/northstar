@@ -308,7 +308,7 @@ describe("the page's requests", () => {
 
 describe("fillAndSubmit", () => {
   it("fills each approved value, attaches the resume, reads them back and presses submit once", async () => {
-    const p = page(form, () => doc([[]], { text: "Thanks for applying" }));
+    const p = page(form, () => doc([], { text: "Thanks for applying" }));
     const driver = createGenericDriver({
       context: fakeContext(),
       page: p,
@@ -323,7 +323,16 @@ describe("fillAndSubmit", () => {
         ["fill", "selectOption", "setInputFiles", "click"].includes(a.action),
       ),
     ]).toEqual([
-      { kind: "page", url: `https://${HOST}/thanks` },
+      {
+        kind: "page",
+        url: `https://${HOST}/thanks`,
+        shown: {
+          html: `<html><body>synthetic page at https://${HOST}/thanks</body></html>`,
+          visibleText: "Thanks for applying",
+          wordsBefore: "Apply for this job",
+          formGone: true,
+        },
+      },
       [
         { action: "fill", selector: 'xpath=//form >> nth=0 >> [name="first"]', value: "Ada" },
         {
@@ -778,7 +787,7 @@ describe("a later page after a press (NS-162, ADR-0034 item 6)", () => {
   it("still reports a page with no form as another page", async () => {
     const driver = createGenericDriver({
       context: fakeContext(),
-      page: page(form, () => doc([[]], { text: "Thanks for applying" })),
+      page: page(form, () => doc([], { text: "Thanks for applying" })),
       host: HOST,
       checks: checks(),
     });
@@ -786,6 +795,12 @@ describe("a later page after a press (NS-162, ADR-0034 item 6)", () => {
     expect(await driver.fillAndSubmit(FILLS, UPLOADS)).toEqual({
       kind: "page",
       url: `https://${HOST}/thanks`,
+      shown: {
+        html: `<html><body>synthetic page at https://${HOST}/thanks</body></html>`,
+        visibleText: "Thanks for applying",
+        wordsBefore: "Apply for this job",
+        formGone: true,
+      },
     });
   });
 });
