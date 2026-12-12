@@ -88,6 +88,34 @@ const reasonOf = (r: Awaited<ReturnType<typeof submitApplication>>) =>
   r.ok && r.value.outcome === "needs_human" ? r.value.reason : null;
 
 describe("submitApplication with a general filler package", () => {
+  it("records proof and submits when a generic site shows a new receipt after the press", async () => {
+    const world = fakeWorld({
+      genericOpen: form,
+      genericSubmit: async () => ({
+        kind: "page",
+        url: `https://${HOST}/jobs/42/thanks`,
+        shown: {
+          html: "<main>Application received</main>",
+          visibleText: "Thank you for applying. We received your application.",
+          wordsBefore: "First name\nSubmit application",
+          formGone: true,
+        },
+      }),
+    });
+    const p = pkg();
+    const result = await submitApplication(world.ports, {
+      candidateId,
+      decisionId: world.approveGeneric(p),
+      package: p,
+    });
+    expect([result.ok && result.value.outcome, world.status(), world.proofs.length]).toEqual([
+      "submitted",
+      "submitted",
+      1,
+    ]);
+    expect(world.driverCalls.submit).toBe(1);
+  });
+
   it("checks the form, fills exactly the approved map and hands off on a page it can't confirm", async () => {
     const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
     const p = pkg();

@@ -66,6 +66,9 @@ export function fakePage(script: {
       await step("count", selector);
       // The page's forms, or the form's submit buttons.
       if (selector === "xpath=//form") return dom?.forms.length ?? 0;
+      if (selector === 'button[type="submit"], input[type="submit"], button:not([type])') {
+        return dom?.forms.length ? (script.submitButtons ?? 1) : 0;
+      }
       // A field found by name or id: how many of the forms' elements have it.
       const found = matching(selector);
       if (found) return found.length;
