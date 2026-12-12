@@ -153,7 +153,8 @@ export function fakeWorld(script: {
       if (!script.open) throw new Error("no page scripted");
       return script.open();
     },
-    fillAndSubmit: async () => {
+    fillAndSubmit: async (_fills, _uploads, beforeClick) => {
+      await beforeClick?.();
       driverCalls.submit++;
       if (!script.submit) throw new Error("no submit scripted");
       return script.submit();

@@ -151,6 +151,10 @@ describe("fillAndSubmit", () => {
         { field: "question_1002", value: "Synthetic answer for a test." },
       ],
       [{ field: "resume", fileName: "ada-lovelace-resume.pdf", bytes: RESUME }],
+      async () => {
+        expect(page.actions.some((a) => a.action === "setInputFiles")).toBe(true);
+        expect(page.actions.some((a) => a.action === "click")).toBe(false);
+      },
     );
     expect(page.actions).toEqual([
       { action: "count", selector: "xpath=//form" },
@@ -280,10 +284,27 @@ describe("fillAndSubmit", () => {
     await driver.open(URL_GH);
     // A widget's form appears ahead of the application form, which would shift its index.
     (shared.forms as unknown[]).unshift({ elements: [] });
-    await expect(driver.fillAndSubmit([{ field: "first_name", value: "Ada" }], [])).rejects.toThrow(
-      "the page now has 3 forms, not 2",
-    );
+    let recordedPresses = 0;
+    await expect(
+      driver.fillAndSubmit([{ field: "first_name", value: "Ada" }], [], async () => {
+        recordedPresses++;
+      }),
+    ).rejects.toThrow("the page now has 3 forms, not 2");
+    expect(recordedPresses).toBe(0);
     expect(page.actions.some((a) => a.action === "fill")).toBe(false);
+  });
+
+  it("checks the form again after recording the press", async () => {
+    const shared = GREENHOUSE_PAGE();
+    const page = fakePage({ pages: { [URL_GH]: () => shared } });
+    const driver = createPlaywrightDriver({ page, hosts: greenhouse.hosts });
+    await driver.open(URL_GH);
+    await expect(
+      driver.fillAndSubmit([], [], async () => {
+        (shared.forms as unknown[]).pop();
+      }),
+    ).rejects.toThrow("the page now has 1 forms, not 2");
+    expect(page.actions.some((a) => a.action === "click")).toBe(false);
   });
 
   it("still returns the page after submit when it never goes quiet", async () => {

@@ -101,7 +101,10 @@ async function approve(pastUndoWindow = true, p: typeof pkg = pkg): Promise<stri
 function driver(submit: () => Promise<PageState>): () => FormDriver {
   return () => ({
     open: async () => ({ kind: "form", url: APPLY_URLS.greenhouse, fields: FORMS.greenhouse }),
-    fillAndSubmit: submit,
+    fillAndSubmit: async (_fills, _uploads, beforeClick) => {
+      await beforeClick?.();
+      return submit();
+    },
     close: async () => {},
   });
 }

@@ -351,7 +351,7 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
       return snapshot(true);
     },
 
-    async fillAndSubmit(fills: readonly Fill[], uploads: readonly Upload[]) {
+    async fillAndSubmit(fills: readonly Fill[], uploads: readonly Upload[], beforeClick) {
       guard();
       if (form === null) throw new DriverError("no form is open");
       const { index, count, fields, getMethod } = form;
@@ -378,11 +378,18 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
           },
         ]);
       }
+      // Record the marker only after filling, then re-read the page after the write in case
+      // the site changed it while the database was responding.
+      guard();
+      const formUrl = page.url();
+      await beforeClick?.();
       // The page's own script may have changed the form since `open` (NS-256): read it again just
       // before the one step that can't be taken back, and refuse a challenge, a different number
       // of forms, or a form that now has a problem. Nothing has been pressed yet.
       guard();
       if (!onHosts(hosts, page.url())) throw new DriverError("the page left the adapter's hosts");
+      if (page.url() !== formUrl)
+        throw new DriverError("the application page changed before submit");
       const again = checkCollected(await page.evaluate(collectPage, null));
       // A challenge is reported as one, like `open` does: the gateway hands it to Paul with its
       // deep link, and it is clear nothing was pressed (a DriverError would read "may have gone").
@@ -422,7 +429,6 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
       // A get form's native submit would carry the answers in its URL: from here on, such a
       // navigation is aborted, so only the page's own script can send the form (NS-316).
       blockQueryNavigation = getMethod;
-      const formUrl = page.url();
       await submit.click();
       form = null;
       // A form its own script sends navigates only once its post answers, so the page may still

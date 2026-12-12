@@ -45,10 +45,14 @@ export function deferredFormDriver(launch: LaunchDriver): FormDriver {
     async open(url: string): Promise<PageState> {
       return (await started()).open(url);
     },
-    async fillAndSubmit(fills: readonly Fill[], uploads: readonly Upload[]): Promise<PageState> {
+    async fillAndSubmit(
+      fills: readonly Fill[],
+      uploads: readonly Upload[],
+      beforeClick,
+    ): Promise<PageState> {
       // Never the first step: nothing is launched for a submit without an open page.
       if (driver === null) throw new DriverError("no page is open");
-      return (await started()).fillAndSubmit(fills, uploads);
+      return (await started()).fillAndSubmit(fills, uploads, beforeClick);
     },
     // Only from a browser already started and not closed: a screenshot never launches one.
     async screenshot(): Promise<Uint8Array | null> {

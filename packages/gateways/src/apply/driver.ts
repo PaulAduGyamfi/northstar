@@ -45,8 +45,12 @@ export type Upload = { field: string; fileName: string; bytes: Uint8Array };
 // fillAndSubmit; a real driver should also refuse to navigate off the adapter's hosts.
 export interface FormDriver {
   open(url: string): Promise<PageState>;
-  // Types the values, attaches the files, presses submit, and returns the page that follows.
-  fillAndSubmit(fills: readonly Fill[], uploads: readonly Upload[]): Promise<PageState>;
+  // Types the values, attaches the files, runs beforeClick if supplied, then presses submit.
+  fillAndSubmit(
+    fills: readonly Fill[],
+    uploads: readonly Upload[],
+    beforeClick?: () => Promise<void>,
+  ): Promise<PageState>;
   // Ends the session and aborts any step still running: after a time limit the gateway calls
   // close, and a timed-out submit must not press the button later.
   close(): Promise<void>;

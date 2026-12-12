@@ -424,12 +424,15 @@ async function drive(
       if (file === null || bytes === null) return await handoff("form_changed", "changed");
       uploads.push({ field: f.field, fileName: file.fileName, bytes });
     }
-    trace.end("done");
-    step("submit");
-    trace.start("submit");
-    // Recorded before the click and never cleared (NS-389): a crash mid-press still counts.
-    await press();
-    const after = await within(SUBMIT_TIMEOUT_MS, driver.fillAndSubmit(plan.value.fills, uploads));
+    const after = await within(
+      SUBMIT_TIMEOUT_MS,
+      driver.fillAndSubmit(plan.value.fills, uploads, async () => {
+        trace.end("done");
+        step("submit");
+        trace.start("submit");
+        await press();
+      }),
+    );
     if (after.kind === "challenge") return await handoff(after.challenge, "challenge");
     if (after.kind === "page") pagePng = keptScreenshot(after.screenshotPng);
     if (
