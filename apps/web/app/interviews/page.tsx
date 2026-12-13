@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
 import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
+import { GoogleBody } from "../../src/google-connect";
+import { GoogleIntegration } from "../../src/google-integration";
 import { INTERVIEWS_INTRO, InterviewsBody, NO_INTERVIEWS } from "../../src/interviews";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
@@ -18,9 +20,10 @@ export const dynamic = "force-dynamic";
 export default async function InterviewsPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [interviews, health] = await Promise.all([
+  const [interviews, health, google] = await Promise.all([
     readApi(deps, "/interviews", InterviewsBody),
     readApi(deps, "/system/health", HealthBody),
+    readApi(deps, "/settings/google", GoogleBody),
   ]);
   if (interviews.kind === "signed_out") redirect("/sign-in");
   const items = interviews.kind === "ok" ? interviews.body.items : [];
@@ -36,6 +39,7 @@ export default async function InterviewsPage() {
           <p className="muted">{INTERVIEWS_INTRO}</p>
         )}
       </div>
+      {google.kind === "ok" ? <GoogleIntegration state={google.body} context="calendar" /> : null}
       {items.length === 0 ? null : <Interviews items={items} />}
     </AppShell>
   );

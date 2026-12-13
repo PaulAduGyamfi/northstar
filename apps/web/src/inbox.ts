@@ -84,7 +84,7 @@ const REASON_WORDS = {
 // What an empty inbox says (NS-301): what will appear here, in a newcomer's words.
 // Mail comes in only when Paul checks his inbox from Northstar (`funnel inbox`, #400: Gmail consent
 // each run, no schedule), so the empty state says that, without the command.
-export const INBOX_EMPTY = `Emails about your applications show up here, grouped by job. That includes replies from companies and notes from recruiters. Connect Gmail in Settings, Gmail and Calendar. Then Northstar reads new email every 15 minutes. Nothing has come in yet.`;
+export const INBOX_EMPTY = `Emails about your applications show up here, grouped by job. That includes replies from companies and notes from recruiters. Northstar checks for new email while it is running. Nothing has come in yet.`;
 // The page's intro once there is mail: where to read an email, since its text never comes here.
 export const INBOX_INTRO =
   "Emails about your job search, grouped by the job they're about. Open one in Gmail to read it.";

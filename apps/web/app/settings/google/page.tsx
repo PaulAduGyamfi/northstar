@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
 import { CantReach, Unreadable } from "../../../src/cant-reach";
@@ -79,6 +80,23 @@ export default async function GoogleSettingsPage({
             ) : null}
           </div>
         ) : null}
+        <section className={`card ${styles.panel}`} aria-labelledby="google-in-app">
+          <h2 id="google-in-app">Where updates appear</h2>
+          <p className="muted">
+            Job email is grouped with its application. Interview invites appear with your interview
+            plans.
+          </p>
+          <p>
+            <Link href="/inbox" className="link-arrow">
+              Go to job email
+            </Link>
+          </p>
+          <p>
+            <Link href="/interviews" className="link-arrow">
+              Go to interviews
+            </Link>
+          </p>
+        </section>
         {google.kind === "ok" ? (
           <div className={`card ${styles.panel} ${googleStyles.connection}`}>
             <h2>Drafts and prep time</h2>
