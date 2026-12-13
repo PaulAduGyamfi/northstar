@@ -1,4 +1,5 @@
 import type { DedupeCandidate, JobFields, JobSourceInput, SaveResult } from "@northstar/db";
+import { ashbyApplyUrlOf } from "@northstar/domain";
 import type { CallRecord, LlmGateway, Route } from "@northstar/llm";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { ashby } from "./ats/ashby.js";
@@ -278,8 +279,17 @@ async function store(
     ats: x.ats,
     atsPostingId: x.atsPostingId,
   };
-  // Every extractor's apply link passes through the same cleanup before it's stored.
-  const fields = { ...x.fields, applyUrl: cleanApplyUrl(x.fields.applyUrl, url) };
+  // Use the same posting-specific Ashby link as package preparation, even when a board or its
+  // fallback extractor gives the overview as the apply link.
+  const ashbyApplication = ashbyApplyUrlOf({
+    ats: source.ats,
+    url: source.url,
+    postingId: source.atsPostingId,
+  });
+  const fields = {
+    ...x.fields,
+    applyUrl: ashbyApplication ?? cleanApplyUrl(x.fields.applyUrl, url),
+  };
   const match = findDuplicate(existing, fields, source);
   const saved = await deps.store.save({
     fields,

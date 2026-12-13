@@ -182,6 +182,7 @@ export async function prepareGenericPackage(
       applyUrl,
       page: read.page,
       contact: formContact,
+      address: inputs.address,
       resume: { fileName: resumeFileName(formContact), sha256: pdf },
       // Paul's current letter, else the one drafted for this application (NS-390), as the Gate
       // reads it; a required cover letter upload takes it.

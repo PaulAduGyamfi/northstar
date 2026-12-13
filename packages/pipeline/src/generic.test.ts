@@ -15,6 +15,7 @@ import {
   saveApprovedAnswer,
   saveTailoredResume,
   schema,
+  setAddress,
   setContact,
   setCoverLetter,
   setProfileSetting,
@@ -575,7 +576,7 @@ describe("a built package at the Gate", () => {
       field({ locator: "em", label: "Email" }),
       field({ locator: "cv", kind: "file", label: "Resume" }),
       field({ locator: "auth", kind: "select", label: AUTH_LABEL, options: ["Yes", "No"] }),
-      field({ locator: "why", kind: "textarea", label: "Why Example Corp?" }),
+      field({ locator: "why", kind: "textarea", label: "Why our company?" }),
     );
     const built = buildGenericPackage({
       packageId: randomUUID(),
@@ -613,6 +614,51 @@ describe("a built package at the Gate", () => {
       // No score stored, so no queue band: not sent unseen (ADR-0050).
       profileOnly: false,
     });
+  });
+
+  it("checks a postal address against storage and the exact field label at approval", async () => {
+    const address = {
+      country: "United States",
+      addressLine1: "1 Example Street",
+      addressLine2: null,
+      city: "Example City",
+      region: "NY",
+      postalCode: "10001",
+      county: null,
+    };
+    await setAddress(db, { candidateId, address });
+    const p = page(
+      field({ locator: "cv", kind: "file", label: "Resume" }),
+      field({ locator: "street", label: "Street address *" }),
+      field({ locator: "other", label: "Referrer's street address", required: false }),
+      field({ locator: "middle", label: "Middle name", required: false }),
+    );
+    const built = build(p, {
+      packageId: randomUUID(),
+      applicationId: seeded.applicationId,
+      contact: { ...CONTACT, phone: null },
+      resume: { ...RESUME, sha256: pdf },
+      address,
+    });
+    if (!built.ok) throw new Error("address package could not be built");
+    expect(built.value.package.firstPage.fields.map((f) => [f.locator, f.key.source])).toEqual([
+      ["cv", "file"],
+      ["street", "address"],
+    ]);
+    const request = (fields: typeof built.value.package.firstPage.fields) =>
+      requestGenericPackageApproval(db, {
+        candidateId,
+        package: { ...built.value.package, firstPage: { page: p, fields } },
+        actor: "system",
+        idempotencyKey: randomUUID(),
+      });
+    const fields = built.value.package.firstPage.fields;
+    const altered = await request(
+      fields.map((f) => (f.locator === "street" ? { ...f, value: "2 Example Street" } : f)),
+    );
+    expect(altered).toMatchObject({ ok: false, error: { kind: "InvalidRequest" } });
+    const filed = await request(fields);
+    expect(filed.ok && filed.value.decision).toBe(null);
   });
   it("files a cover letter only when it is Paul's current one (NS-390)", async () => {
     const inputs = await readPackageInputs(db, candidateId, seeded.applicationId);

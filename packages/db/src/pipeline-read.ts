@@ -2,6 +2,7 @@ import {
   APPLICATION_STATUSES,
   type ApplicationHistory,
   type ApplicationStatus,
+  ashbyPageOf,
   byHandUrlOf,
   type CandidateId,
   feedLine,
@@ -181,7 +182,7 @@ export async function readApplicationTimeline(
     const { postingUrl, ...applicationRow } = row;
     return {
       application: toRow(applicationRow),
-      postingUrl,
+      postingUrl: ashbyPageOf(sources) ?? postingUrl,
       byHandUrl: byHandUrlOf(sources),
       // Shown oldest first.
       items: events.reverse().map((e) => ({

@@ -43,3 +43,32 @@ export const POSTAL_ADDRESS_FIELDS = [
   "county",
 ] as const;
 export type PostalAddressField = (typeof POSTAL_ADDRESS_FIELDS)[number];
+
+const POSTAL_LABELS: ReadonlyMap<string, PostalAddressField> = new Map([
+  ["street address", "addressLine1"],
+  ["address line 1", "addressLine1"],
+  ["street address line 1", "addressLine1"],
+  ["address line 2", "addressLine2"],
+  ["street address line 2", "addressLine2"],
+  ["city", "city"],
+  ["state", "region"],
+  ["province", "region"],
+  ["state/province", "region"],
+  ["postal code", "postalCode"],
+  ["zip code", "postalCode"],
+  ["zip/postal code", "postalCode"],
+  ["country", "country"],
+  ["county", "county"],
+]);
+
+// Only whole labels name an address part. A qualified address (such as a referrer's) never matches.
+export function postalAddressFieldOf(label: string): PostalAddressField | null {
+  const plain = label
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/\((?:required|optional)\)/g, " ")
+    .replace(/[*:]/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+  return POSTAL_LABELS.get(plain) ?? null;
+}

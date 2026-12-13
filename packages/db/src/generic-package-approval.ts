@@ -22,6 +22,7 @@ import {
   oracleTenantOf,
   type PackageFacts,
   parseGenericPackage,
+  postalAddressFieldOf,
   type ValueKey,
   yesNoOption,
 } from "@northstar/domain";
@@ -307,7 +308,7 @@ function labelIsPauls(
     // Already held to a box labelled for that file (labelTakes); the letter checked above.
     case "file":
       return true;
-    // Only an Oracle section takes one, and an Oracle package never gets here.
+    // A postal address always requires review, even when it came from the profile.
     case "address":
       return false;
   }
@@ -320,8 +321,7 @@ function labelIsPauls(
 // producer's check (checkFieldMap); every value here is `new`, so Paul reads each one.
 function labelTakes(key: ValueKey, label: string | null, required = false): boolean {
   if (key.source === "contact") return true;
-  // An address part fills only an Oracle section, never the first page (`resolves`).
-  if (key.source === "address") return false;
+  if (key.source === "address") return label !== null && postalAddressFieldOf(label) === key.field;
   // A file goes only into a box whose label asks for that file, by the producer's own rule
   // (`packages/domain`'s file labels), and the cover letter only into a required one (NS-390): a
   // package can't put Paul's letter into a "Portfolio" box.
@@ -401,9 +401,9 @@ function resolves(
         ? pkg.coverLetter !== undefined && value === pkg.coverLetter.fileName
         : value === pkg.resume.fileName;
     case "address": {
-      // A part of Paul's stored address, exactly (NS-391 slice 4b), and only on an Oracle site's
-      // package: no other form's mapper reads an address, so none other may carry one.
-      if (pkg.oracle === undefined) return false;
+      // Oracle packages can use approved section values. Other sites can use address parts only
+      // in an exact-labelled first-page text field that Paul gets to review.
+      if (pkg.oracle === undefined && field?.kind !== "text") return false;
       const stored = inputs.address?.[key.field] ?? null;
       return stored !== null && stored === value;
     }
