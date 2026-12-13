@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 // The browser's own bars take the obsidian canvas, --bg (ADR-0045: one dark look).
 export const viewport: Viewport = {
-  themeColor: "#0D0D0F",
+  themeColor: "#08090F",
   colorScheme: "dark",
 };
 

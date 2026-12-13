@@ -5,54 +5,59 @@
    keep AA contrast on --surface-2 (UX-019); Paul's #636366 meta grey is under 3:1 there, so meta
    text uses --muted and --faint is only for lines and marks, never words. */
 :root {
-  /* Paul's palette: canvas, cards and rows, the pill and segmented track, a hovered row. */
-  --bg: #0d0d0f;
-  --surface: #141417;
-  --surface-2: #18181c;
-  --hover: #1e1e24;
+  /* Obsidian Glass + Electric Indigo/Violet & Cyan palette: atmospheric midnight canvas,
+     frosted dark glass cards, luminous electric indigo/cyan accents, high-contrast starlight ink. */
+  --bg: #08090f;
+  --surface: #111320;
+  --surface-2: #171a2b;
+  --hover: #1e2238;
   /* The raised pill of the chosen segment, and the floating dock behind its tabs. */
-  --raised: #26262c;
-  --dock: #1c1c20;
-  /* Hairlines: 8% white. --line is the same line drawn solid on a card. */
-  --hairline: #ffffff14;
-  --line: #26262b;
-  --line-strong: #3a3a41;
-  --ink: #f5f5f7;
-  --muted: #8e8e93;
-  --faint: #636366;
+  --raised: #242942;
+  --dock: #141726;
+  /* Crisp 10% glass rim highlight and cool slate borders. */
+  --hairline: #ffffff1a;
+  --line: #232740;
+  --line-strong: #343b5e;
+  --ink: #f4f6ff;
+  --muted: #98a2c4;
+  --faint: #677094;
+  /* Electric indigo & violet brand glow accents. */
+  --accent-indigo: #6366f1;
+  --accent-violet: #8b5cf6;
+  --accent-indigo-wash: #6366f126;
   /* Amber: needs you. --coral keeps its name for every warning fill and text. */
-  --coral: #f59e0b;
-  --coral-text: #f59e0b;
-  --coral-wash: #f59e0b24;
-  --lime: #a9e5b8;
-  --iris: #9ac1ff;
+  --coral: #fbbf24;
+  --coral-text: #fbbf24;
+  --coral-wash: #fbbf2424;
+  --lime: #86efac;
+  --iris: #a5b4fc;
   /* Cyan: in the queue or being sent. */
   --sky: #38bdf8;
-  --sky-wash: #38bdf824;
+  --sky-wash: #38bdf826;
   /* Green: sent or working. */
-  --success: #34c759;
-  --success-text: #34c759;
-  --success-wash: #34c75924;
-  /* Closed: grey words on a dark chip, never red (UX-045). */
-  --closed: #8e8e93;
-  --closed-wash: #1c1c20;
-  --handoff: #f59e0b;
-  /* Text on a lime or amber fill. */
-  --on-accent: #0d0d0f;
-  --nav-active: #26262c;
-  --nav-surface: #1c1c20;
-  --nav-ink: #f5f5f7;
-  /* The main action (ADR-0045, amending ADR-0038): a white pill with near-black words, 18:1.
-     Still calm, never the warning amber. */
-  --action: #f5f5f7;
-  --on-action: #0d0d0f;
-  --action-hover: #d8d8dd;
+  --success: #34d399;
+  --success-text: #34d399;
+  --success-wash: #34d39924;
+  /* Closed: muted slate on a dark chip, never red (UX-045). */
+  --closed: #8e96b5;
+  --closed-wash: #1a1e30;
+  --handoff: #fbbf24;
+  /* Text on a light or amber fill. */
+  --on-accent: #08090f;
+  --nav-active: #272d4a;
+  --nav-surface: #141726;
+  --nav-ink: #f4f6ff;
+  /* The main action (ADR-0045, amending ADR-0038): starlight white pill, 18.5:1 contrast,
+     paired with an electric indigo hover tint and soft glow. */
+  --action: #f4f6ff;
+  --on-action: #08090f;
+  --action-hover: #e0e7ff;
   --radius-card: 20px;
   --radius-hero: 24px;
   --radius-tile: 12px;
   --radius-pill: 999px;
-  --shadow-card: none;
-  --shadow-hero: 0 25px 50px -12px #000000b3;
+  --shadow-card: 0 12px 32px -12px #00000080, inset 0 1px 0 #ffffff14;
+  --shadow-hero: 0 24px 60px -16px #000000b3, 0 0 0 1px #a5b4fc26, inset 0 1px 0 #ffffff1f;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -61,8 +66,7 @@
   --space-6: 24px;
   --space-7: 32px;
   --space-8: 40px;
-  /* Type (NS-366, ADR-0045): Paul's own sizes. On 2026-12-09 he asked that nothing look "jumbo",
-     replacing NS-328's large-type floor (body 18px, nothing under 14px): body and row titles 15px,
+  /* Type (NS-366, ADR-0045): Paul's own sizes: body and row titles 15px,
      subtitles 13px, meta 12px, section headers 22px. */
   --text-xs: 12px;
   --text-sm: 13px;
@@ -80,14 +84,18 @@
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --duration-fast: 150ms;
   --duration-enter: 280ms;
-  --shadow-lift: 0 4px 18px #00000066;
-  --shadow-press: 0 1px 4px #00000066;
-  --shadow-action: none;
-  --glow-focus: 0 0 0 4px #9ac1ff33;
-  --hero-from: #141417;
-  --hero-to: #141417;
-  --hero-glow: #ffffff00;
-  --shimmer: #ffffff14;
+  --shadow-lift: 0 14px 36px -10px #00000099, 0 0 24px -6px #6366f130, inset 0 1px 0 #ffffff1f;
+  --shadow-press: 0 2px 8px #00000066, inset 0 1px 0 #ffffff14;
+  --shadow-action: 0 6px 24px -6px #818cf866, inset 0 1px 0 #ffffff;
+  --glow-focus: 0 0 0 4px #818cf844;
+  --hero-from: #181c36;
+  --hero-to: #101322;
+  --hero-glow: #6366f138;
+  --bg-glow-1: #6366f124;
+  --bg-glow-2: #38bdf818;
+  --shimmer: #a5b4fc24;
+  --progress-from: #6366f1;
+  --progress-to: #38bdf8;
   /* Inter from the app's own files (next/font/local, ADR-0045); nothing is downloaded at build
      time. The system font stands in until it loads. */
   --font-display:
@@ -97,40 +105,40 @@
     var(--font-inter), -apple-system, BlinkMacSystemFont, "Helvetica Neue", ui-sans-serif,
     system-ui, sans-serif;
   color-scheme: dark;
-  /* The floating dock: 80% of its color over a blur, a 10% white edge and a deep shadow. */
-  --chrome: #1c1c20cc;
-  --chrome-edge: #ffffff1a;
-  --shadow-chrome: 0 25px 50px -12px #000000b3, inset 0 1px 0 #ffffff0f;
+  /* Frosted obsidian-indigo chrome for the sticky top bar and mobile dock. */
+  --chrome: #111424cc;
+  --chrome-edge: #a5b4fc2e;
+  --shadow-chrome: 0 20px 50px -12px #000000bf, 0 0 28px -8px #6366f126, inset 0 1px 0 #ffffff1a;
 }
 
 /* The night setting gets the same look (one obsidian theme). The colors are repeated so both
    settings are checked for contrast (src/shell.test.tsx). */
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0d0d0f;
-    --surface: #141417;
-    --surface-2: #18181c;
-    --line: #26262b;
-    --ink: #f5f5f7;
-    --muted: #8e8e93;
-    --coral: #f59e0b;
-    --coral-text: #f59e0b;
-    --lime: #a9e5b8;
-    --iris: #9ac1ff;
+    --bg: #08090f;
+    --surface: #111320;
+    --surface-2: #171a2b;
+    --line: #232740;
+    --ink: #f4f6ff;
+    --muted: #98a2c4;
+    --coral: #fbbf24;
+    --coral-text: #fbbf24;
+    --lime: #86efac;
+    --iris: #a5b4fc;
     --sky: #38bdf8;
-    --success: #34c759;
-    --success-text: #34c759;
-    --closed: #8e8e93;
-    --handoff: #f59e0b;
-    --action: #f5f5f7;
-    --on-action: #0d0d0f;
-    --nav-surface: #1c1c20;
-    --nav-ink: #f5f5f7;
-    --shadow-lift: 0 4px 18px #00000066;
-    --shadow-press: 0 1px 4px #00000066;
-    --hero-from: #141417;
-    --hero-to: #141417;
-    --shimmer: #ffffff14;
+    --success: #34d399;
+    --success-text: #34d399;
+    --closed: #8e96b5;
+    --handoff: #fbbf24;
+    --action: #f4f6ff;
+    --on-action: #08090f;
+    --nav-surface: #141726;
+    --nav-ink: #f4f6ff;
+    --shadow-lift: 0 14px 36px -10px #00000099, 0 0 24px -6px #6366f130, inset 0 1px 0 #ffffff1f;
+    --shadow-press: 0 2px 8px #00000066, inset 0 1px 0 #ffffff14;
+    --hero-from: #181c36;
+    --hero-to: #101322;
+    --shimmer: #a5b4fc24;
   }
 }
 
@@ -141,7 +149,11 @@
 body {
   margin: 0;
   min-height: 100vh;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(60rem 36rem at 18% -8%, var(--bg-glow-1), transparent 70%),
+    radial-gradient(48rem 30rem at 88% -4%, var(--bg-glow-2), transparent 65%);
+  background-attachment: fixed;
   color: var(--ink);
   font-family: var(--font-body);
   font-size: var(--text-md);
@@ -208,11 +220,15 @@ h2 {
 }
 
 .card {
-  background: var(--surface);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--surface-2) 65%, var(--surface)) 0%,
+    var(--surface) 100%
+  );
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
   padding: var(--space-6);
-  border: 0;
+  border: 1px solid var(--hairline);
 }
 
 .muted {
@@ -583,7 +599,7 @@ td {
   user-select: all;
 }
 
-/* The page's one main action: calm blue, never red (ADR-0038). */
+/* The page's one main action: crisp starlight pill with electric indigo glow (ADR-0045). */
 .primary {
   background: var(--action);
   color: var(--on-action);
@@ -591,7 +607,12 @@ td {
   border-radius: var(--radius-pill);
   padding: var(--space-3) var(--space-6);
   font-weight: 700;
+  box-shadow: var(--shadow-action);
   cursor: pointer;
+}
+.primary:hover:not(:disabled) {
+  background: var(--action-hover);
+  box-shadow: var(--shadow-lift);
 }
 
 /* A page's main action as a link (NS-301): it looks like the main button, not a text link. */
@@ -755,14 +776,15 @@ samp {
 .status-label {
   font-family: inherit;
   font-size: var(--text-sm);
-  padding: 2px 10px;
+  padding: 3px 10px;
   border-radius: var(--radius-pill);
+  border: 1px solid var(--hairline);
   background: var(--surface-2);
-  /* A small pill with a dot of its own color before the words (NS-340). */
+  /* A small pill with a luminous dot of its own color before the words (NS-340). */
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.4;
 }
 .status-label::before {
@@ -771,6 +793,7 @@ samp {
   height: 7px;
   border-radius: 50%;
   background: currentColor;
+  box-shadow: 0 0 8px color-mix(in srgb, currentColor 55%, transparent);
   flex: none;
 }
 [data-health="down"] .status-label,
@@ -1461,14 +1484,16 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
 .progress-track {
   height: var(--space-2);
   border-radius: var(--radius-pill);
-  background: var(--line);
+  background: var(--surface-2);
+  border: 1px solid var(--hairline);
   overflow: hidden;
 }
 .progress-fill {
   height: 100%;
   width: 0;
   border-radius: var(--radius-pill);
-  background: var(--action);
+  background: linear-gradient(90deg, var(--progress-from), var(--progress-to));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--sky) 45%, transparent);
 }
 .progress-fill[data-at="17"] {
   width: 17%;
@@ -1511,8 +1536,8 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
   width: var(--space-4);
   height: var(--space-4);
   border-radius: var(--radius-pill);
-  border: 2px solid var(--line);
-  border-top-color: var(--action);
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--sky);
 }
 /* While working, the fill carries NS-340's sheen; it only moves inside the no-preference block. */
 .progress-working .progress-fill {
@@ -1619,16 +1644,17 @@ input[type="radio"] {
   box-shadow: var(--shadow-lift);
 }
 
-/* Badges: a status as a small pill, its words in color with a dot before them. */
+/* Badges: a status as a small pill, its words in color with a luminous dot and crisp rim. */
 .badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-weight: 700;
+  font-weight: 600;
   font-size: var(--text-xs);
   line-height: 1.4;
-  padding: 2px 10px;
+  padding: 3px 10px;
   border-radius: var(--radius-pill);
+  border: 1px solid var(--hairline);
   background: var(--surface-2);
   color: var(--ink);
 }
@@ -1638,19 +1664,29 @@ input[type="radio"] {
   height: 7px;
   border-radius: 50%;
   background: currentColor;
+  box-shadow: 0 0 8px color-mix(in srgb, currentColor 55%, transparent);
   flex: none;
 }
 .badge[data-tone="good"] {
   color: var(--success-text);
+  background: var(--success-wash);
+  border-color: color-mix(in srgb, var(--success) 32%, transparent);
 }
 .badge[data-tone="warn"] {
   color: var(--coral-text);
+  background: var(--coral-wash);
+  border-color: color-mix(in srgb, var(--coral) 32%, transparent);
 }
 .badge[data-tone="info"] {
-  color: var(--action);
+  color: var(--iris);
+  background: var(--accent-indigo-wash);
+  border-color: color-mix(in srgb, var(--accent-indigo) 38%, transparent);
 }
-.badge[data-tone="quiet"] {
+.badge[data-tone="quiet"],
+.badge[data-tone="muted"] {
   color: var(--muted);
+  background: var(--closed-wash);
+  border-color: var(--hairline);
 }
 
 /* A live dot that breathes while Northstar runs (it holds still for reduced motion). */
@@ -1677,15 +1713,23 @@ input[type="radio"] {
   width: 40px;
   height: 40px;
   border-radius: var(--radius-tile);
-  background: color-mix(in srgb, var(--action) 10%, var(--surface));
-  color: var(--action);
+  border: 1px solid color-mix(in srgb, var(--accent-indigo) 35%, transparent);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent-indigo) 22%, var(--surface-2)),
+    color-mix(in srgb, var(--accent-violet) 12%, var(--surface))
+  );
+  color: var(--iris);
+  box-shadow: inset 0 1px 0 var(--hairline);
 }
 .icon-chip[data-tone="warn"] {
-  background: color-mix(in srgb, var(--coral) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--coral) 35%, transparent);
+  background: color-mix(in srgb, var(--coral) 14%, var(--surface));
   color: var(--coral-text);
 }
 .icon-chip[data-tone="good"] {
-  background: color-mix(in srgb, var(--success) 14%, var(--surface));
+  border-color: color-mix(in srgb, var(--success) 35%, transparent);
+  background: color-mix(in srgb, var(--success) 16%, var(--surface));
   color: var(--success-text);
 }
 
