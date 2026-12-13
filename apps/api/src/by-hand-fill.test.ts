@@ -265,6 +265,7 @@ describe("byHandAnswers", () => {
     expect(byHandAnswers("Acme", [], bank)).toEqual([
       { label: "Why do you want to work at Acme?", value: "I admire Acme's work." },
       { label: "Why us?", value: "I admire Acme's work." },
+      { label: "Why our company?", value: "I admire Acme's work." },
       { label: "Why Acme?", value: "I admire Acme's work." },
       { label: "Why do you want to work here?", value: "I admire Acme's work." },
       { label: "Why do you want to join Acme?", value: "I admire Acme's work." },
