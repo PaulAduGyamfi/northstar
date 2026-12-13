@@ -684,7 +684,7 @@ async function driveGeneric(
     const spent =
       error instanceof RunBudgetSpent || error instanceof MapperTimedOut || (stepTimedOut && cut);
     const timedOut = !spent && stepTimedOut;
-    trace.end(timedOut ? "timed_out" : "failed");
+    trace.end(timedOut || spent ? "timed_out" : "failed");
     return {
       kind: "handoff",
       reason: "driver_error",

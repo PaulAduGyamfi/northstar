@@ -202,6 +202,12 @@ export {
   UNDOABLE_LIMIT,
   type UndoableAutoApproval,
 } from "./auto-approved-read.js";
+export {
+  type ApplicationBlocker,
+  AUTO_SUBMIT_BLOCKER_CODES,
+  type AutoSubmitBlockerCode,
+  readApplicationBlockers,
+} from "./auto-submit-blocker-read.js";
 // One board poll pass at a time per candidate (NS-356).
 export * as boardPollLeaseSchema from "./board-poll-lease-schema.js";
 export {
@@ -323,6 +329,7 @@ export {
   type InvalidDeadLetter,
   listOpenDeadLetters,
   readDeadLetterKeys,
+  readOpenApplicationDeadLetters,
   recordDeadLetter,
   resolveDeadLetter,
 } from "./dead-letter-write.js";
@@ -505,6 +512,7 @@ export {
   type HandoffStage,
 } from "./handoff-schema.js";
 export {
+  type ApplicationStopView,
   CHALLENGE_REASONS,
   HANDOFF_REASONS,
   type HandoffView,
@@ -512,6 +520,7 @@ export {
   type MissingFields,
   type Resolved,
   type ResolveError,
+  readApplicationStops,
   readHandoffMissingFields,
   recordHandoffPrefill,
   resolveHandoff,

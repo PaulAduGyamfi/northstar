@@ -2,13 +2,19 @@ import { randomUUID } from "node:crypto";
 import { CandidateId } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { claimSubmission, recordNeedsHuman, recordSubmitPressed } from "./apply-write.js";
+import {
+  claimSubmission,
+  recordDiagnostic,
+  recordNeedsHuman,
+  recordSubmitPressed,
+} from "./apply-write.js";
 import { decideApprovals, requestApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
 import { applyHandoff, applyHandoffDone } from "./handoff-schema.js";
 import {
   listOpenHandoffs,
+  readApplicationStops,
   readHandoffMissingFields,
   recordHandoffPrefill,
   resolveHandoff,
@@ -686,5 +692,25 @@ describe("required fields the package didn't fill (NS-361)", () => {
     await resolveHandoff(db, { candidateId, handoffId: h?.handoffId ?? "", outcome: "gave_up" });
     const closed = await readHandoffMissingFields(db, candidateId);
     expect([other.size, closed.size]).toEqual([0, 0]);
+  });
+
+  it("returns diagnostic step codes and job details on listOpenHandoffs and readApplicationStops", async () => {
+    const { submissionId, applicationId } = await inProgress();
+    await recordNeedsHuman(db, candidateId, submissionId, "driver_error", APPLY_URL);
+    await recordDiagnostic(db, candidateId, submissionId, {
+      trace: { reason: "driver_error", steps: [{ step: "open", outcome: "timed_out" }] },
+      screenshotPng: null,
+    });
+    const [open] = await listOpenHandoffs(db, candidateId);
+    const stops = await readApplicationStops(db, candidateId, [applicationId]);
+    expect([open?.jobTitle, open?.diagnosticSteps, stops.get(applicationId)]).toEqual([
+      "Engineer",
+      [{ step: "open", outcome: "timed_out" }],
+      {
+        reason: "driver_error",
+        pressed: false,
+        steps: [{ step: "open", outcome: "timed_out" }],
+      },
+    ]);
   });
 });

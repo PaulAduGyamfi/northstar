@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import {
   FIRST_ROWS,
   MORE_ROWS,
+  rowDetail,
   rowPill,
   SEGMENTS,
   type SegmentKey,
@@ -84,6 +85,7 @@ export function ActivityFeed({ initial }: { initial: ApplicationView[] | null })
         <ul className="row-list m-0 list-none p-0">
           {rows.slice(0, shown).map((app) => {
             const pill = rowPill(app);
+            const detail = rowDetail(app);
             return (
               <li key={app.applicationId}>
                 <Link
@@ -96,7 +98,16 @@ export function ActivityFeed({ initial }: { initial: ApplicationView[] | null })
                   <ListRow
                     lead={<Monogram name={app.company ?? app.jobTitle ?? ""} />}
                     title={app.company ?? "Unknown company"}
-                    subtitle={app.jobTitle ?? "Untitled job"}
+                    subtitle={
+                      detail ? (
+                        <>
+                          {app.jobTitle ?? "Untitled job"}
+                          <span className="block text-meta text-needs">{detail}</span>
+                        </>
+                      ) : (
+                        (app.jobTitle ?? "Untitled job")
+                      )
+                    }
                     trailing={
                       <>
                         <StatusPill tone={pill.tone}>{pill.words}</StatusPill>

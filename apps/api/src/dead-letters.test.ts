@@ -152,3 +152,58 @@ describe("POST /dead-letters/resolve", () => {
     expect([res.status, calls]).toEqual([400, []]);
   });
 });
+
+describe("GET /dead-letters application names", () => {
+  it("includes the named application without exposing the raw subject", async () => {
+    const appId = "5c1e2a7d-3b4f-4e8a-9c6d-7f0a1b2c3d4e";
+    const appServer = createServer();
+    await new Promise<void>((done) => appServer.listen(0, "127.0.0.1", done));
+    try {
+      const sessions = createSessions(() => 0);
+      const appCookie = `ns_session=${sessions.open().token}`;
+      const config: ApiConfig = {
+        signinKeySha256: HASH,
+        port: portOf(appServer),
+        webOrigin: WEB,
+      };
+      appServer.on(
+        "request",
+        createApi({
+          config,
+          sessions,
+          extra: deadLetterEndpoints({
+            list: async () => [
+              {
+                ...LETTER,
+                kind: "apply.submission",
+                subject: `application:${appId}`,
+                reasonCode: "gave_up_daily_cap_reached",
+              },
+            ],
+            names: async () =>
+              new Map([
+                [`application:${appId}`, { jobTitle: "Staff Engineer", company: "Example Inc" }],
+              ]),
+            resolve: async () => ({ ok: false, error: { kind: "NotFound" } }),
+          }),
+        }),
+      );
+      const res = await send(appServer, {
+        method: "GET",
+        path: "/dead-letters",
+        headers: { cookie: appCookie },
+      });
+      expect([
+        res.status,
+        res.body.includes(`application:${appId}`),
+        JSON.parse(res.body).items[0].application,
+      ]).toEqual([
+        200,
+        false,
+        { applicationId: appId, jobTitle: "Staff Engineer", company: "Example Inc" },
+      ]);
+    } finally {
+      await new Promise<void>((done) => appServer.close(() => done()));
+    }
+  });
+});

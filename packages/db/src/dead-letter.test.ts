@@ -8,6 +8,7 @@ import {
   DEAD_LETTER_KINDS,
   type DeadLetterInput,
   listOpenDeadLetters,
+  readOpenApplicationDeadLetters,
   recordDeadLetter,
   resolveDeadLetter,
 } from "./dead-letter-write.js";
@@ -273,5 +274,38 @@ describe("dead-letter tables in the database", () => {
       await row({ idempotencyKey: "apply:https://example.com/x" }),
       await row({ idempotencyKey: "a b" }),
     ]).toEqual(Array(6).fill(CHECK_VIOLATION));
+  });
+
+  it("reads open dead letters grouped by application id and ignores resolved ones", async () => {
+    const app1 = randomUUID();
+    const app2 = randomUUID();
+    const open1 = await recordDeadLetter(db, {
+      candidateId,
+      kind: "apply.submission",
+      subject: `application:${app1}`,
+      reasonCode: "gave_up_daily_cap_reached",
+      attempts: 3,
+      idempotencyKey: `application:${app1}:submit:1`,
+    });
+    const resolved2 = await recordDeadLetter(db, {
+      candidateId,
+      kind: "apply.submission",
+      subject: `application:${app2}`,
+      reasonCode: "refused_posting_closed",
+      attempts: 1,
+      idempotencyKey: `application:${app2}:submit:1`,
+    });
+    if (!open1.ok || !resolved2.ok) throw new Error("expected dead letters to record");
+    await resolveDeadLetter(db, {
+      candidateId,
+      deadLetterId: resolved2.value.deadLetterId,
+      action: "skip",
+      actor: "user",
+    });
+    const found = await readOpenApplicationDeadLetters(db, candidateId, [app1, app2]);
+    expect([
+      found.get(app1)?.map((l) => [l.kind, l.reasonCode, l.attempts]),
+      found.has(app2),
+    ]).toEqual([[["apply.submission", "gave_up_daily_cap_reached", 3]], false]);
   });
 });

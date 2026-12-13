@@ -458,3 +458,27 @@ describe("POST /handoffs/resolve after another way of closing", () => {
     expect([res.status, JSON.parse(res.body).error, moves]).toEqual([409, "already_resolved", []]);
   });
 });
+
+describe("GET /handoffs diagnostic steps and job context", () => {
+  it("includes diagnostic step codes and job context when provided", async () => {
+    open = [
+      {
+        ...OPEN,
+        reason: "driver_error",
+        pressed: false,
+        jobTitle: "Backend Engineer",
+        company: "Example Co",
+        diagnosticSteps: [{ step: "open", outcome: "timed_out" }],
+      },
+    ];
+    const res = await list();
+    expect(res.status).toBe(200);
+    expect(JSON.parse(res.body).items[0]).toMatchObject({
+      reason: "driver_error",
+      pressed: false,
+      jobTitle: "Backend Engineer",
+      company: "Example Co",
+      diagnosticSteps: [{ step: "open", outcome: "timed_out" }],
+    });
+  });
+});

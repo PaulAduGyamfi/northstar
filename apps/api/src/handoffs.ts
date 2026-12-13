@@ -6,7 +6,7 @@ import type {
   ResolveError,
   RetryHandoffRefusal,
 } from "@northstar/db";
-import type { Result } from "@northstar/domain";
+import { DIAGNOSTIC_OUTCOMES, DIAGNOSTIC_STEPS, type Result } from "@northstar/domain";
 import { z } from "zod";
 import { postingText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
@@ -70,6 +70,14 @@ const Handoffs = z.object({
       // have gone out, so the card never says it may have (the wording sweep, 2026-12-10).
       pressed: z.boolean(),
       createdAt: z.string(),
+      // Optional job context so cards on Activity name which job stopped.
+      jobTitle: z.string().nullable().optional(),
+      company: z.string().nullable().optional(),
+      // Fixed step/outcome codes from submission_diagnostic (never a screenshot or page text),
+      // so the card can tell a timeout from a page read failure.
+      diagnosticSteps: z
+        .array(z.object({ step: z.enum(DIAGNOSTIC_STEPS), outcome: z.enum(DIAGNOSTIC_OUTCOMES) }))
+        .optional(),
       // Only on a handoff for required fields (NS-361): the labels shown, and how many more.
       missing: z
         .object({
@@ -143,6 +151,20 @@ export function handoffEndpoints(ports: HandoffPorts): AnyEndpoint[] {
               stage: h.stage,
               pressed: h.pressed,
               createdAt: h.createdAt.toISOString(),
+              ...(h.jobTitle !== undefined
+                ? { jobTitle: h.jobTitle === null ? null : fitLabel(h.jobTitle) || null }
+                : {}),
+              ...(h.company !== undefined
+                ? { company: h.company === null ? null : fitLabel(h.company) || null }
+                : {}),
+              ...(h.diagnosticSteps && h.diagnosticSteps.length > 0
+                ? {
+                    diagnosticSteps: h.diagnosticSteps.map((s) => ({
+                      step: s.step,
+                      outcome: s.outcome,
+                    })),
+                  }
+                : {}),
               ...(m === undefined ? {} : { missing: missingView(m) }),
             };
           }),

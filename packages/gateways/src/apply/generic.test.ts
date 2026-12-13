@@ -1234,7 +1234,12 @@ describe("a general filler form's later pages (NS-162, ADR-0034 item 6)", () => 
         vi.setSystemTime(Date.now() + GENERIC_RUN_BUDGET_MS);
         return mapPhone(input);
       });
-      expect([reason, world.driverCalls.submit, world.reports]).toEqual(["driver_error", 1, []]);
+      expect([
+        reason,
+        world.driverCalls.submit,
+        world.reports,
+        world.diagnostics.at(-1)?.trace.steps.at(-1),
+      ]).toEqual(["driver_error", 1, [], { step: "submit", outcome: "timed_out" }]);
     } finally {
       vi.useRealTimers();
     }

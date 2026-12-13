@@ -1,8 +1,9 @@
 import { chipOf } from "./applications";
-import { safeHref } from "./handoffs";
+import { blockerLinks } from "./auto-submit-blockers";
+import { BROWSER_SAW_ID, safeHref } from "./handoffs";
 import { jobPage } from "./jobs";
 import { type ApplicationView, BAND_WORDS, type FitBand } from "./pipeline";
-import { needsLinks } from "./progress";
+import { ALL_QUESTION_CODES, needsLinks } from "./progress";
 
 // The peek drawer (NS-366, issue 746), as plain code: the actions it offers for one application.
 // Only actions the app already has: links to its own pages, the job posting, To approve, and the
@@ -17,31 +18,47 @@ export function peekActions(app: ApplicationView, postingUrl: string | null): Pe
   const base = `/pipeline/${encodeURIComponent(app.applicationId)}`;
   const chip = chipOf(app);
   const actions: PeekAction[] = [];
+  const seenPages = new Set<string>();
+  const addPage = (href: string, label: string) => {
+    if (seenPages.has(href)) return;
+    seenPages.add(href);
+    actions.push({ kind: "page", href, label });
+  };
   if (chip === "sent" || chip === "interview") {
-    actions.push({ kind: "page", href: `${base}#what-was-sent`, label: "See what was sent" });
+    addPage(`${base}#what-was-sent`, "See what was sent");
   }
   if (app.status === "awaiting_approval") {
-    actions.push({ kind: "page", href: "/approvals", label: "Approve it in To approve" });
+    if (app.blocker?.stage !== "approved_waiting") {
+      addPage("/approvals", "Approve it in To approve");
+    }
+    if (app.blocker) {
+      for (const link of blockerLinks(app.blocker)) addPage(link.href, link.label);
+    }
+  }
+  if (app.progress?.step === "not_started") {
+    addPage("/settings/features", "Turn on preparing applications");
+  }
+  if (app.progress?.step === "not_running") {
+    addPage("/health", "Check Status");
   }
   if (app.progress?.step === "your_hands") {
-    actions.push({ kind: "page", href: "/#needs-your-hands", label: "Finish it yourself" });
+    addPage("/#needs-your-hands", "Finish it yourself");
+  }
+  if (app.status === "needs_human") {
+    addPage(`${base}#${BROWSER_SAW_ID}`, "See what the browser saw");
   }
   // What else it needs, each linked to the page that fixes it; its questions are answered in the
   // drawer itself, so their page isn't offered twice.
   for (const link of needsLinks(app.progress?.needs ?? null, app.applicationId)) {
-    if (!link.href.endsWith("/answers")) actions.push({ kind: "page", ...link });
+    if (!link.href.endsWith("/answers")) addPage(link.href, link.label);
   }
   // The job's own page (the job queue, slice 1): its description, pay and fit.
   if (app.jobId !== undefined) {
-    actions.push({
-      kind: "page",
-      href: jobPage(app.jobId),
-      label: "See the job",
-    });
+    addPage(jobPage(app.jobId), "See the job");
   }
   const posting = postingUrl ? safeHref(postingUrl) : null;
   if (posting) actions.push({ kind: "outside", href: posting, label: "Open the job posting" });
-  actions.push({ kind: "page", href: base, label: "Open the full page" });
+  addPage(base, "Open the full page");
   return actions;
 }
 
@@ -56,9 +73,10 @@ export function nextAfterSent(app: ApplicationView): string | null {
   return null;
 }
 
-// Whether the drawer should ask for the questions Paul can answer in it.
+// Whether the drawer should ask for the questions, settings or blocked fields it stopped on.
 export function asksQuestions(app: ApplicationView): boolean {
-  return app.progress?.needs != null && Object.hasOwn(app.progress.needs, "no_bank_answer");
+  const needs = app.progress?.needs;
+  return needs != null && ALL_QUESTION_CODES.some((code) => Object.hasOwn(needs, code));
 }
 
 // The match pill: the API's own band in words, never made up. A bare "Fit 82" meant nothing to

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { stepLines } from "../src/browser-saw";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../src/client-fetch";
 import {
   ACCOUNT_WORDS,
@@ -187,110 +188,122 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
   return (
     <>
       <ul className="switch-list">
-        {cards.map((card) => (
-          <li key={card.handoffId}>
-            <span>
-              <strong>{card.title}</strong>{" "}
-              {card.checkSubmission ? (
-                <span className="muted">
-                  Check the site or your email before you send it again.{" "}
+        {cards.map((card) => {
+          const trace =
+            card.reason && card.diagnosticSteps ? stepLines(card.reason, card.diagnosticSteps) : [];
+          return (
+            <li key={card.handoffId}>
+              <span>
+                {card.jobLabel ? <span className="muted">{card.jobLabel} · </span> : null}
+                <strong>{card.title}</strong>{" "}
+                {card.checkSubmission ? (
+                  <span className="muted">
+                    Check the site or your email before you send it again.{" "}
+                  </span>
+                ) : null}
+                <span className="status-label" data-on={false}>
+                  Finish it yourself
                 </span>
-              ) : null}
-              <span className="status-label" data-on={false}>
-                Finish it yourself
+                {/* What kind of stop it is, and what to do next (NS-411). */}
+                {card.lead ? <span className="muted"> {card.lead}</span> : null}
+                {trace.length > 0 ? (
+                  <span className="muted"> How far it got: {trace.at(-1)}</span>
+                ) : null}
+                {card.account ? (
+                  <span className="muted">
+                    {ACCOUNT_WORDS.lead} {ACCOUNT_WORDS.after}{" "}
+                    <a className="link-arrow" href={ACCOUNT_WORDS.passwordHref}>
+                      {ACCOUNT_WORDS.password}
+                    </a>
+                  </span>
+                ) : null}
+                {card.missing ? (
+                  <span className="handoff-missing">
+                    {card.missing.labels.length > 0 ? (
+                      <>
+                        <span>{MISSING_WORDS.lead}</span>
+                        <ul>
+                          {card.missing.labels.map((label) => (
+                            <li key={label}>{label}</li>
+                          ))}
+                        </ul>
+                      </>
+                    ) : null}
+                    {card.missing.more ? <span>{card.missing.more}</span> : null}
+                    <span className="muted">{MISSING_WORDS.none}</span>
+                    <a className="link-arrow" href={ANSWERS_HREF}>
+                      {MISSING_WORDS.save}
+                    </a>
+                  </span>
+                ) : null}
               </span>
-              {/* What kind of stop it is, and what to do next (NS-411). */}
-              {card.lead ? <span className="muted"> {card.lead}</span> : null}
-              {card.account ? (
-                <span className="muted">
-                  {ACCOUNT_WORDS.lead} {ACCOUNT_WORDS.after}{" "}
-                  <a className="link-arrow" href={ACCOUNT_WORDS.passwordHref}>
-                    {ACCOUNT_WORDS.password}
-                  </a>
+              {/* One main step (NS-432): the first that moves the card forward; the rest are folded.
+                A card that may have gone out keeps every step and the pages to check in view. */}
+              {cardSteps(card).main.length > 0 ? (
+                <span>
+                  {cardSteps(card).main.map((action) => (
+                    <span key={`${action.kind}:${action.label}`}>
+                      {actionControl(card, action)}{" "}
+                    </span>
+                  ))}
+                  {cardSteps(card).checkFirst ? checkLinks(card) : null}
                 </span>
               ) : null}
-              {card.missing ? (
-                <span className="handoff-missing">
-                  {card.missing.labels.length > 0 ? (
+              <details className="fold">
+                <summary>{OTHER_OPTIONS}</summary>
+                <span>
+                  {cardSteps(card).others.map((action) => (
+                    <span key={`${action.kind}:${action.label}`}>
+                      {actionControl(card, action)}{" "}
+                    </span>
+                  ))}
+                  {cardSteps(card).checkFirst ? null : checkLinks(card)}
+                  {card.prefill ? (
                     <>
-                      <span>{MISSING_WORDS.lead}</span>
-                      <ul>
-                        {card.missing.labels.map((label) => (
-                          <li key={label}>{label}</li>
-                        ))}
-                      </ul>
+                      <PrefillCode handoffId={card.handoffId} />{" "}
                     </>
                   ) : null}
-                  {card.missing.more ? <span>{card.missing.more}</span> : null}
-                  <span className="muted">{MISSING_WORDS.none}</span>
-                  <a className="link-arrow" href={ANSWERS_HREF}>
-                    {MISSING_WORDS.save}
-                  </a>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy === card.handoffId}
+                    onClick={() => void resolve(card.handoffId, "gave_up")}
+                  >
+                    I gave up
+                  </button>
                 </span>
+              </details>
+              {/* After "Prepare it again" the next round always waits for Paul's OK (NS-420). */}
+              {card.actions.some((a) => a.kind === "retry") ? (
+                <p className="muted">{FORWARD_WORDS.retryAfter}</p>
               ) : null}
-            </span>
-            {/* One main step (NS-432): the first that moves the card forward; the rest are folded.
-                A card that may have gone out keeps every step and the pages to check in view. */}
-            {cardSteps(card).main.length > 0 ? (
-              <span>
-                {cardSteps(card).main.map((action) => (
-                  <span key={`${action.kind}:${action.label}`}>{actionControl(card, action)} </span>
-                ))}
-                {cardSteps(card).checkFirst ? checkLinks(card) : null}
-              </span>
-            ) : null}
-            <details className="fold">
-              <summary>{OTHER_OPTIONS}</summary>
-              <span>
-                {cardSteps(card).others.map((action) => (
-                  <span key={`${action.kind}:${action.label}`}>{actionControl(card, action)} </span>
-                ))}
-                {cardSteps(card).checkFirst ? null : checkLinks(card)}
-                {card.prefill ? (
-                  <>
-                    <PrefillCode handoffId={card.handoffId} />{" "}
-                  </>
-                ) : null}
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={busy === card.handoffId}
-                  onClick={() => void resolve(card.handoffId, "gave_up")}
-                >
-                  I gave up
-                </button>
-              </span>
-            </details>
-            {/* After "Prepare it again" the next round always waits for Paul's OK (NS-420). */}
-            {card.actions.some((a) => a.kind === "retry") ? (
-              <p className="muted">{FORWARD_WORDS.retryAfter}</p>
-            ) : null}
-            {card.actions.some((a) => a.kind === "retry" && a.notSent) ? (
-              <p className="muted">{FORWARD_WORDS.notSentWarning}</p>
-            ) : null}
-            {confirming === card.handoffId ? (
-              <p role="alert">
-                {FORWARD_WORDS.notSentWarning}{" "}
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={busy === card.handoffId}
-                  onClick={() => void retry(card.handoffId, true)}
-                >
-                  {FORWARD_WORDS.confirm}
-                </button>{" "}
-                <button type="button" className="secondary" onClick={() => setConfirming(null)}>
-                  {FORWARD_WORDS.cancel}
-                </button>
-              </p>
-            ) : null}
-            {error?.handoffId === card.handoffId ? (
-              <p className="error" role="alert">
-                {error.text}
-              </p>
-            ) : null}
-          </li>
-        ))}
+              {card.actions.some((a) => a.kind === "retry" && a.notSent) ? (
+                <p className="muted">{FORWARD_WORDS.notSentWarning}</p>
+              ) : null}
+              {confirming === card.handoffId ? (
+                <p role="alert">
+                  {FORWARD_WORDS.notSentWarning}{" "}
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy === card.handoffId}
+                    onClick={() => void retry(card.handoffId, true)}
+                  >
+                    {FORWARD_WORDS.confirm}
+                  </button>{" "}
+                  <button type="button" className="secondary" onClick={() => setConfirming(null)}>
+                    {FORWARD_WORDS.cancel}
+                  </button>
+                </p>
+              ) : null}
+              {error?.handoffId === card.handoffId ? (
+                <p className="error" role="alert">
+                  {error.text}
+                </p>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
     </>
   );

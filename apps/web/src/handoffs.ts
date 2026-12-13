@@ -17,6 +17,11 @@ const Item = z.object({
   // pressed, so an older server never loses the warning.
   pressed: z.boolean().optional(),
   createdAt: z.string(),
+  // Optional job title and company so Finish it yourself cards name which job stopped.
+  jobTitle: z.string().nullable().optional(),
+  company: z.string().nullable().optional(),
+  // Fixed diagnostic step/outcome codes so the card can tell a timeout from a page read failure.
+  diagnosticSteps: z.array(z.object({ step: z.string(), outcome: z.string() })).optional(),
   // Only on a stop for required fields (NS-361): the labels the form still needs, and how many more.
   missing: z.object({ labels: z.array(z.string()), others: z.number().int().min(0) }).optional(),
 });
@@ -33,6 +38,11 @@ export const HandoffsBody = z.object({
 export type HandoffCard = {
   handoffId: string;
   title: string;
+  // The job and company when provided, so Activity cards say which job stopped.
+  jobLabel?: string;
+  // Raw stop reason and diagnostic step codes, so the card can show where the browser stopped.
+  reason?: string;
+  diagnosticSteps?: { step: string; outcome: string }[];
   href: string | null;
   // The application's own page, at what the browser saw when it stopped (NS-358).
   sawHref: string;
@@ -265,6 +275,81 @@ export function browserSawHref(applicationId: string): string {
   return `/pipeline/${encodeURIComponent(applicationId)}#${BROWSER_SAW_ID}`;
 }
 
+// Specific reason words when diagnostic step codes explain a driver_error (e.g. timeout vs
+// browser failure, and which step stopped). Keeps REASONS equal to HANDOFF_STOP_WORDS (NS-432).
+export function stopReasonDetail(
+  reason: string,
+  steps?: readonly { step: string; outcome: string }[],
+): { why: string; lead: string | null; timedOut: boolean } {
+  if (reason === "driver_error" && steps && steps.length > 0) {
+    const failed = [...steps].reverse().find((s) => s.outcome !== "done");
+    if (failed?.outcome === "timed_out") {
+      if (failed.step === "open") {
+        return {
+          why: "the job site timed out while opening the form",
+          lead: "The site took too long to open. Try again or finish on the site.",
+          timedOut: true,
+        };
+      }
+      if (failed.step === "fill") {
+        return {
+          why: "the job site timed out while matching answers",
+          lead: "The site took too long while filling the form. Try again or finish on the site.",
+          timedOut: true,
+        };
+      }
+      if (failed.step === "submit") {
+        return {
+          why: "the job site timed out while sending",
+          lead: null,
+          timedOut: true,
+        };
+      }
+      return {
+        why: "the job site timed out",
+        lead: "The site took too long to answer. Try again or finish on the site.",
+        timedOut: true,
+      };
+    }
+    if (failed?.outcome === "failed") {
+      if (failed.step === "open") {
+        return {
+          why: "the browser stopped while opening the form",
+          lead: "Northstar could not open the form. Try again or finish on the site.",
+          timedOut: false,
+        };
+      }
+      if (failed.step === "fill") {
+        return {
+          why: "the browser stopped while matching answers",
+          lead: "Northstar stopped while filling the form. See what the browser saw, then finish on the site.",
+          timedOut: false,
+        };
+      }
+      if (failed.step === "submit") {
+        return {
+          why: "the browser stopped while sending",
+          lead: null,
+          timedOut: false,
+        };
+      }
+    }
+  }
+  const why = Object.hasOwn(REASONS, reason)
+    ? (REASONS[reason] ?? "a step only you can finish")
+    : "a step only you can finish";
+  return { why, lead: null, timedOut: false };
+}
+
+// One capitalized short reason sentence for rows, drawers, and fallback stop lines.
+export function stopReasonSummary(
+  reason: string,
+  steps?: readonly { step: string; outcome: string }[],
+): string {
+  const { why } = stopReasonDetail(reason, steps);
+  return why === "" ? why : `${why[0]?.toUpperCase()}${why.slice(1)}`;
+}
+
 // `extensionReady` (NS-432): the API's yes or no, whether an extension key is set. Pre-fill shows
 // only then. Required, so a page that forgets to pass it doesn't compile.
 export function handoffCards(items: HandoffItem[], extensionReady: boolean): HandoffCard[] {
@@ -276,7 +361,7 @@ export function handoffCards(items: HandoffItem[], extensionReady: boolean): Han
         : ATS_NAME.test(h.ats)
           ? `${h.ats[0]?.toUpperCase()}${h.ats.slice(1)}`
           : "Application";
-    const why = Object.hasOwn(REASONS, h.reason) ? REASONS[h.reason] : "a step only you can finish";
+    const detail = stopReasonDetail(h.reason, h.diagnosticSteps);
     const kind: HandoffKind = Object.hasOwn(KIND_OF, h.reason)
       ? (KIND_OF[h.reason] ?? "other")
       : "other";
@@ -287,9 +372,17 @@ export function handoffCards(items: HandoffItem[], extensionReady: boolean): Han
     const href = safeHref(h.applyUrl);
     // An older server that doesn't say reads as pressed, so the warning is never lost.
     const pressed = h.pressed !== false;
+    const jobLabel =
+      h.jobTitle || h.company
+        ? `${h.jobTitle ?? "Untitled job"} at ${h.company ?? "Unknown company"}`
+        : undefined;
     return {
       handoffId: h.handoffId,
-      title: `${form} form: ${why}`,
+      title: `${form} form: ${detail.why}`,
+      ...(jobLabel ? { jobLabel } : {}),
+      ...(h.diagnosticSteps && h.diagnosticSteps.length > 0
+        ? { reason: h.reason, diagnosticSteps: h.diagnosticSteps }
+        : {}),
       href,
       sawHref: browserSawHref(h.applicationId),
       // Never at an account step (nothing to fill before the form opens), and never where the
@@ -304,7 +397,7 @@ export function handoffCards(items: HandoffItem[], extensionReady: boolean): Han
       kind,
       // An account step's card says its own lead (ACCOUNT_WORDS), and a stop that may have gone
       // its check-first line.
-      lead: account || checkSubmission ? null : KIND_LEADS[kind],
+      lead: account || checkSubmission ? null : (detail.lead ?? KIND_LEADS[kind]),
       ...(account ? { account: true } : {}),
       ...(checkSubmission ? { checkSubmission } : {}),
       actions: cardActions({

@@ -48,10 +48,12 @@ import {
   readAlertSettings,
   readAnswerDraftKeys,
   readApplicationAnswerDrafts,
+  readApplicationBlockers,
   readApplicationFileView,
   readApplicationHistories,
   readApplicationProgress,
   readApplicationResumePdf,
+  readApplicationStops,
   readApplicationTimeline,
   readApprovalPolicies,
   readApprovedPrepPlans,
@@ -100,6 +102,7 @@ import {
   readLoopPasses,
   readNewestBankAnswers,
   readNewestVoice,
+  readOpenApplicationDeadLetters,
   readOpenInterviewFor,
   readOpenStatusProposals,
   readPackageAnswers,
@@ -942,6 +945,10 @@ try {
     putBackable: async (ids) => readPutBackable(db, await candidateId(), ids),
     // Live progress (NS-318 slice 2b): stored facts, and the job pipeline's effective setting.
     progress: async (ids) => readApplicationProgress(db, await candidateId(), ids),
+    stops: async (ids) => readApplicationStops(db, await candidateId(), ids),
+    failures: async (ids) => readOpenApplicationDeadLetters(db, await candidateId(), ids),
+    blockers: async (ids) =>
+      readApplicationBlockers(db, await candidateId(), ids, featureEnvText(process.env)),
     // The time-left estimate (NS-337 slice 2): when each step began, and the usual step times from
     // every application's moves, read at most every 10 minutes.
     stepStarts: async (ids) => readStepStartedAt(db, await candidateId(), ids),
@@ -973,6 +980,7 @@ try {
   // Dead letters (NS-215, RES-007): stuck work, and Paul's retry, skip or hand-off.
   const deadLetters = deadLetterEndpoints({
     list: async () => listOpenDeadLetters(db, await candidateId()),
+    names: async (subjects) => readFeedNames(db, await candidateId(), subjects),
     resolve: async (input) => resolveDeadLetter(db, { candidateId: await candidateId(), ...input }),
   });
   // Web push subscriptions (NS-193 slice 2, ADR-0032): Paul's browsers, behind his session.

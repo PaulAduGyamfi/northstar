@@ -1,5 +1,5 @@
 import type { CandidateId } from "@northstar/domain";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
 import {
@@ -210,6 +210,46 @@ export async function listOpenDeadLetters(
       ),
     )
     .orderBy(asc(deadLetter.deadAt), asc(deadLetter.id));
+}
+
+// Open dead letters tied to any of the given applications (`subject = 'application:<id>'`),
+// grouped by application id, newest first. Read-only, scoped to the candidate.
+export async function readOpenApplicationDeadLetters(
+  db: Db,
+  candidateId: CandidateId,
+  applicationIds: readonly string[],
+): Promise<Map<string, DeadLetterView[]>> {
+  const ids = [...new Set(applicationIds.filter((id) => UUID.test(id)))].slice(0, 500);
+  const out = new Map<string, DeadLetterView[]>();
+  if (ids.length === 0) return out;
+  const subjects = ids.map((id) => `application:${id}`);
+  const rows = await db
+    .select({
+      deadLetterId: deadLetter.id,
+      kind: deadLetter.kind,
+      subject: deadLetter.subject,
+      reasonCode: deadLetter.reasonCode,
+      attempts: deadLetter.attempts,
+      deadAt: deadLetter.deadAt,
+    })
+    .from(deadLetter)
+    .where(
+      and(
+        eq(deadLetter.candidateId, candidateId),
+        inArray(deadLetter.subject, subjects),
+        sql`not exists (
+          select 1 from ${deadLetterResolution} r where r.dead_letter_id = ${deadLetter.id}
+        )`,
+      ),
+    )
+    .orderBy(desc(deadLetter.deadAt), desc(deadLetter.id));
+  for (const row of rows) {
+    const appId = row.subject.slice("application:".length);
+    const list = out.get(appId) ?? [];
+    list.push(row);
+    out.set(appId, list);
+  }
+  return out;
 }
 
 // How many letters nobody has resolved yet, counted in the database (the health dot reads it on

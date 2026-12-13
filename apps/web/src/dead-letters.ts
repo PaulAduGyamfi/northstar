@@ -12,6 +12,13 @@ export const DeadLettersBody = z.object({
       reasonCode: z.string(),
       attempts: z.number(),
       deadAt: z.string(),
+      application: z
+        .object({
+          applicationId: z.string(),
+          jobTitle: z.string().nullable(),
+          company: z.string().nullable(),
+        })
+        .optional(),
     }),
   ),
 });
@@ -340,10 +347,32 @@ const REASONS: Record<string, string> = {
   tailor_failed: "every try at fitting your resume to the job failed",
   form_failed: "the job's application form couldn't be read from the company's job site",
   prepare_failed: "every try at preparing the application failed",
+  generic_failed: "every try at reading the job site's form failed",
   start_failed: "every attempt to start the submission failed",
   stored_package_missing: "its prepared application wasn't found",
   start_pass_failed: "none of the tries worked",
   round_never_started: "it never started sending in time",
+  // Specific submission refusals, waits and approval endings (replacing vague family lines).
+  refused_invalid_package: "some details for the form were missing or wrong",
+  refused_host_not_allowed: "the job link is not on an allowed site",
+  refused_posting_mismatch: "the job link did not match this job",
+  refused_file_changed: "your resume or letter changed after you said yes",
+  refused_posting_closed: "the job posting closed before it could go out",
+  refused_duplicate_requisition: "you already applied for this job",
+  gave_up_in_progress: "an earlier try to send it never finished",
+  gave_up_ats_busy: "the job site stayed busy with another send too long",
+  gave_up_paced: "the wait between sends ran out of time",
+  gave_up_daily_cap_reached: "today's daily sending limit stayed full",
+  gave_up_undo_window_open: "the undo wait did not end in time",
+  not_approved_rejected: "you turned this application down",
+  not_approved_undone: "you undid your OK",
+  not_approved_withdrawn: "your OK was taken back before sending",
+  not_approved_content_changed: "the form details changed after you said yes",
+  not_approved_no_package: "the saved application could not be found",
+  not_approved_package_mismatch: "the saved application did not match what you approved",
+  not_approved_account_step_not_built: "Northstar cannot handle this site's account step yet",
+  not_approved_oracle_not_built: "Northstar cannot fill this company's site yet",
+  not_approved_policy_not_allowed: "this site needs your own OK, not a rule",
   inbox_pass_failed: "none of the tries at reading your Gmail worked",
   gmail_drafts_pass_failed: "none of the tries at putting approved replies in Gmail worked",
   prep_writes_pass_failed: "none of the tries at adding approved prep time worked",
@@ -473,12 +502,28 @@ export const UNKNOWN_KIND = "Something Northstar was doing";
 export const UNKNOWN_REASON = "something went wrong that Northstar can't name yet";
 
 // A submission run's ending (apps/worker ending.ts: `refused_<kind>`, `gave_up_<kind>`,
-// `not_approved_<reason>`) by its family, NS-302: the detail after the prefix is a code.
+// `not_approved_<reason>`) or pipeline refusal by its family, NS-302: fallback when a new code
+// has no specific sentence in REASONS yet.
 function familyReason(code: string): string | undefined {
   if (code.startsWith("refused_")) return "Northstar stopped it before it went out";
   if (code.startsWith("gave_up_")) return "it waited for its turn too many times";
   if (code.startsWith("not_approved_")) return "its approval no longer stands";
+  if (code.startsWith("file_refused_")) return "saving the form for your OK was refused";
+  if (code.startsWith("move_refused_")) return "moving the application forward was refused";
   return undefined;
+}
+
+// The specific application a stuck item belongs to, when the API named it.
+export function letterTarget(item: DeadLetterItem): { title: string; href: string } | null {
+  const app = item.application;
+  if (!app) return null;
+  const title = `${app.jobTitle ?? "Untitled job"} at ${app.company ?? "Unknown company"}`;
+  return { title, href: `/pipeline/${encodeURIComponent(app.applicationId)}` };
+}
+
+// Plain reason text alone (without the "It stopped after N tries:" wrapper), for compact summaries.
+export function failureReasonWords(reasonCode: string): string {
+  return own(REASONS, reasonCode) ?? familyReason(reasonCode) ?? UNKNOWN_REASON;
 }
 
 // One letter as shown: what stopped, why, after how many attempts and when.

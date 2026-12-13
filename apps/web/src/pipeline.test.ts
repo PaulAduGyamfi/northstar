@@ -115,6 +115,14 @@ describe("nextStep", () => {
       "You turned this application down. Choose Prepare it again if you'd like a new one.",
     );
   });
+
+  it("explains the hold reason instead of To approve when already approved and waiting", () => {
+    const blocker = { stage: "approved_waiting" as const, reasons: ["sending_paused"] };
+    expect([
+      nextStep("awaiting_approval", false, false, blocker),
+      detailAction("awaiting_approval", false, blocker),
+    ]).toEqual(["Sending applications is paused.", null]);
+  });
 });
 
 describe("boardColumns", () => {

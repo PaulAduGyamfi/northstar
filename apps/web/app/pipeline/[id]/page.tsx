@@ -8,10 +8,18 @@ import {
 } from "../../../src/answers";
 import { AppShell } from "../../../src/app-shell";
 import { FilesView } from "../../../src/application-files";
+import {
+  blockerHeading,
+  blockerLines,
+  isTemporaryHold,
+  retryInWords,
+} from "../../../src/auto-submit-blockers";
+import { leadLine, stepLines } from "../../../src/browser-saw";
 import { Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
+import { letterLine } from "../../../src/dead-letters";
 import { feedDays, whenWords } from "../../../src/feed-cards";
-import { HandoffsBody, handoffCards } from "../../../src/handoffs";
+import { HandoffsBody, handoffCards, stopReasonSummary } from "../../../src/handoffs";
 import {
   cardTitle,
   detailAction,
@@ -22,6 +30,7 @@ import {
   timelineItems,
 } from "../../../src/pipeline";
 import {
+  ALL_QUESTION_CODES,
   APPLY_YOURSELF_HEADING,
   APPLY_YOURSELF_HINT,
   applyByHandLink,
@@ -55,14 +64,8 @@ import { WhatWasSent } from "./what-was-sent";
 // Asked for on every request: the timeline grows as things happen, and it depends on Paul's session.
 export const dynamic = "force-dynamic";
 
-// The stops the questions read serves: typed answers (NS-341) and answers to add in Settings (#794).
-const QUESTION_READS = [
-  "no_bank_answer",
-  "no_setting",
-  "no_qualifier",
-  "form_mismatch",
-  "unmapped_required",
-];
+// The stops the questions read serves: every question-related code and blocked fields.
+const QUESTION_READS = ALL_QUESTION_CODES;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -131,7 +134,10 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             {/* Its status, then what happens next in a plain sentence (NS-312). */}
             <p>
               <span className="status-label status-word">
-                {STATUS_WORDS[found.body.application.status]}
+                {found.body.application.status === "awaiting_approval" &&
+                found.body.application.blocker?.stage === "approved_waiting"
+                  ? "Approved, waiting"
+                  : STATUS_WORDS[found.body.application.status]}
               </span>{" "}
               {handoffs
                 ? null
@@ -139,18 +145,111 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                     found.body.application.status,
                     found.body.canPrepareAgain,
                     byHand !== null,
+                    found.body.application.blocker,
                   )}
             </p>
             {/* Where it is right now (NS-318 slice 2b): a sentence, then the steps it goes
                 through with this one marked. Nothing when the API couldn't say. */}
             {!handoffs && progressLine(found.body.application.progress) ? (
-              <p>{progressLine(found.body.application.progress)}</p>
+              <p>
+                {progressLine(found.body.application.progress)}
+                {found.body.application.progress?.step === "not_started" ? (
+                  <>
+                    {" "}
+                    <Link href="/settings/features">Turn on preparing applications</Link>
+                  </>
+                ) : found.body.application.progress?.step === "not_running" ? (
+                  <>
+                    {" "}
+                    <Link href="/health">Check Status</Link>
+                  </>
+                ) : null}
+              </p>
+            ) : null}
+            {found.body.application.status === "awaiting_approval" &&
+            found.body.canPrepareAgain !== true &&
+            found.body.application.blocker ? (
+              <section
+                className={
+                  isTemporaryHold(found.body.application.blocker)
+                    ? "flex flex-col gap-2 rounded-(--radius-card) border border-hairline bg-surface p-4"
+                    : "needs-box flex flex-col gap-2 rounded-(--radius-card) border border-needs bg-needs-wash p-4"
+                }
+              >
+                <h2>{blockerHeading(found.body.application.blocker)}</h2>
+                <ul>
+                  {blockerLines(found.body.application.blocker).map((line) => (
+                    <li key={line.code}>
+                      {line.text}
+                      {line.link ? (
+                        <>
+                          {" "}
+                          <Link href={line.link.href}>{line.link.label}</Link>
+                        </>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+                {retryInWords(found.body.application.blocker.retryAt, now.getTime()) ? (
+                  <p className="muted">
+                    {retryInWords(found.body.application.blocker.retryAt, now.getTime())}
+                  </p>
+                ) : null}
+              </section>
+            ) : null}
+            {found.body.openFailures && found.body.openFailures.length > 0 ? (
+              <section className="needs-box flex flex-col gap-2 rounded-(--radius-card) border border-needs bg-needs-wash p-4">
+                <h2>Why this stopped</h2>
+                {found.body.openFailures.map((failure) => {
+                  const line = letterLine(failure);
+                  return (
+                    <p key={failure.deadLetterId}>
+                      <strong>{line.what}.</strong> {line.why}
+                    </p>
+                  );
+                })}
+                <p>
+                  <Link href="/health#needs-your-attention" className="link-arrow">
+                    Retry or clear it on Status
+                  </Link>
+                </p>
+              </section>
             ) : null}
             {found.body.application.status === "needs_human" && cards.length === 0 ? (
-              <p>
-                {stopLine ??
-                  "Northstar did not record why this stopped. See What the browser saw below."}
-              </p>
+              found.body.application.stop ? (
+                <section className="needs-box flex flex-col gap-2 rounded-(--radius-card) border border-needs bg-needs-wash p-4">
+                  <h2>
+                    {stopReasonSummary(
+                      found.body.application.stop.reason,
+                      found.body.application.stop.steps,
+                    )}
+                  </h2>
+                  <p>
+                    {leadLine(
+                      found.body.application.stop.reason,
+                      found.body.application.stop.pressed,
+                    )}
+                  </p>
+                  {found.body.application.stop.steps &&
+                  stepLines(found.body.application.stop.reason, found.body.application.stop.steps)
+                    .length > 0 ? (
+                    <ol>
+                      {stepLines(
+                        found.body.application.stop.reason,
+                        found.body.application.stop.steps,
+                      ).map((line, i) => (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: fixed order from server trace
+                        <li key={i}>{line}</li>
+                      ))}
+                    </ol>
+                  ) : null}
+                </section>
+              ) : (
+                <p>
+                  {stopLine ??
+                    "Northstar did not record why this stopped. See What the browser saw below."}
+                </p>
+              )
             ) : null}
             {links.length > 0 || byHand ? (
               <ul className="need-links">
@@ -312,6 +411,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               const action = detailAction(
                 found.body.application.status,
                 found.body.canPrepareAgain,
+                found.body.application.blocker,
               );
               return action ? (
                 <p>
