@@ -36,8 +36,8 @@ export function PrepareNow({ applicationId }: { applicationId: string }) {
     <section>
       <h2>Ready to try again?</h2>
       <p className="muted">
-        After you save missing profile details, start another preparation pass here. Short answers
-        approved in To approve become usable after the two-minute undo window.
+        Save your missing details, then try again here. If you just approved a short answer, wait
+        two minutes for the undo time to end.
       </p>
       <button type="button" className="primary" disabled={busy} onClick={() => void start()}>
         {busy ? "Starting…" : "Try again now"}
