@@ -80,6 +80,8 @@ const NO_FORM = -1;
 const FORMS = "xpath=//form";
 const SUBMIT_SELECTOR = 'button[type="submit"], input[type="submit"], button:not([type])';
 const DEFAULT_STEP_TIMEOUT_MS = 60_000;
+const ASHBY_RENDER_WAIT_MS = 5_000;
+const ASHBY_RENDER_POLL_MS = 250;
 // The most host names one session may have looked up; any further name is blocked.
 const MAX_NAMES = 500;
 const MIME: Readonly<Record<string, string>> = { pdf: "application/pdf" };
@@ -420,7 +422,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
   ): Promise<
     | { kind: "challenge"; state: GenericPageState }
     | { kind: "form"; index: number; count: number; page: GenericFormPage; getMethod: boolean }
-    | { kind: "other" }
+    | { kind: "other"; ashbyProblem?: string }
   > {
     guard();
     if (!onHosts([host], page.url())) throw new DriverError("the page left the apply host");
@@ -432,7 +434,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       const read = checkAshbyCollected(await page.evaluate(collectAshbyPage, null), page.url());
       if (!read.ok) {
         if (!quiet) trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, read.problem);
-        return { kind: "other" };
+        return { kind: "other", ashbyProblem: read.problem };
       }
       return { kind: "form", index: NO_FORM, count: 0, page: read.page, getMethod: false };
     }
@@ -633,9 +635,34 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
   return {
     async open(url) {
       await reach(url);
-      const now = await read();
+      const formUrl = page.url();
+      const onRequestedPosting = ashby && new URL(formUrl).pathname === new URL(url).pathname;
+      let now = await read(ashby);
+      // Ashby's application tab can finish loading the document before its form fetch finishes.
+      // Keep checking only while the application container is missing and the page is the same.
+      if (onRequestedPosting) {
+        const until = Date.now() + Math.min(timeout, ASHBY_RENDER_WAIT_MS);
+        while (now.kind === "other" && now.ashbyProblem === "no_application") {
+          const remaining = until - Date.now();
+          if (remaining <= 0) break;
+          guard();
+          await page.waitForTimeout(Math.min(ASHBY_RENDER_POLL_MS, remaining));
+          guard();
+          if (page.url() !== formUrl) break;
+          now = await read(true);
+        }
+      }
       if (now.kind === "challenge") return now.state;
-      if (now.kind === "other") return { kind: "page", url: page.url() };
+      // A same-host navigation during a DOM read can land on another employer's posting.
+      if (ashby && (!onRequestedPosting || page.url() !== formUrl)) {
+        return { kind: "page", url: page.url() };
+      }
+      if (now.kind === "other") {
+        if (now.ashbyProblem !== undefined) {
+          trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, now.ashbyProblem);
+        }
+        return { kind: "page", url: page.url() };
+      }
       form = { index: now.index, count: now.count, page: now.page, getMethod: now.getMethod };
       return { kind: "form", url: page.url(), page: now.page };
     },
