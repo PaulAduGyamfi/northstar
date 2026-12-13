@@ -218,13 +218,17 @@ function resolve(field: GenericField, label: string, key: ValueKey, ctx: MapCont
       // narrative question (never a model's pick on its own, NS-233).
       if (!isFreeText(field)) return { ok: false, reason: "kind_mismatch" };
       const match = matchQuestion(label);
+      // This literal alias can use a banked answer for review. It stays out of the shared
+      // examples that determine whether an answer may go through the profile-only rule.
+      const companyAlias =
+        key.code === "why-this-company" && askedAs(label).toLowerCase() === "why our company?";
       if (
         match.status !== "matched" ||
         match.canonical.id !== key.code ||
         narrativeKindOf(match.canonical.id) === null ||
         // Every word of the label known (the Gate's high-confidence rule): "Why Example Corp? Also
         // list your salary" matches, but the extra ask is never answered with the banked text.
-        !knownWording(label, match.canonical.id, ctx.company ?? "")
+        (!companyAlias && !knownWording(label, match.canonical.id, ctx.company ?? ""))
       ) {
         return { ok: false, reason: "not_matched" };
       }

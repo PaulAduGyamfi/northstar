@@ -339,6 +339,32 @@ describe("requestGenericPackageApproval", () => {
     });
   });
 
+  it("keeps the generic company's wording alias out of the profile-only rule", async () => {
+    await scoreJob(91);
+    await bankAnswer("I want to build at {company}.");
+    const fields: MappedField[] = [
+      NAME,
+      AUTHORIZED,
+      {
+        locator: "why",
+        key: { source: "answer", code: "why-this-company" },
+        optionIndex: null,
+        value: "I want to build at Example Corp.",
+      },
+      CV,
+    ];
+    const page = {
+      ...PAGE,
+      fields: PAGE.fields.map((f) =>
+        f.locator === "why" ? { ...f, label: "Why our company?" } : f,
+      ),
+    };
+    expect(await storedFacts(genericPkg(fields, { firstPage: { page, fields } }))).toMatchObject({
+      fit: 91,
+      profileOnly: false,
+    });
+  });
+
   it("reads what it checks the package against inside its filing transaction (NS-423)", async () => {
     await scoreJob(91);
     // Only `transaction` is reachable: a read on the database outside the filing transaction
