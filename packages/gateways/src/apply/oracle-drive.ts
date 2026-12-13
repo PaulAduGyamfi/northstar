@@ -199,7 +199,7 @@ export async function driveOracle(input: {
     if (timedOut) ats = { ok: false, error: "Timeout" };
     else if (spent) ats = "unknown";
     // `pressed` means "may have pressed": any error after Submit was asked for counts.
-    return ending("driver_error", timedOut ? "timed_out" : "failed", {
+    return ending("driver_error", timedOut || spent ? "timed_out" : "failed", {
       pressed: submitting,
       picture: !(timedOut || spent),
     });

@@ -8,6 +8,7 @@ import {
   newestMatches,
   noMatchesLine,
   postedAgo,
+  rowDetail,
   rowPill,
   SOME_MAY_HAVE_GONE,
   segmentCounts,
@@ -144,6 +145,74 @@ describe("the Sent, In queue and Needs you switch", () => {
       { tone: "needs", words: "Needs you" },
       { tone: "closed", words: "Closed" },
       { tone: "sending", words: "Sending" },
+    ]);
+  });
+
+  it("distinguishes approved-but-held applications from ones waiting for manual OK", () => {
+    expect([
+      rowPill({
+        ...app("w1", "awaiting_approval", "2026-12-09T00:00:00Z"),
+        blocker: { stage: "approved_waiting", reasons: ["undo_window_open"] },
+      }),
+      rowPill({
+        ...app("w2", "awaiting_approval", "2026-12-09T00:00:00Z"),
+        blocker: { stage: "approved_waiting", reasons: ["sending_paused"] },
+      }),
+      rowPill({
+        ...app("w3", "awaiting_approval", "2026-12-09T00:00:00Z"),
+        blocker: { stage: "needs_approval", reasons: ["new_form"] },
+      }),
+    ]).toEqual([
+      { tone: "queue", words: "Approved, waiting" },
+      { tone: "needs", words: "Approved, waiting" },
+      { tone: "needs", words: "Waiting for your OK" },
+    ]);
+  });
+
+  it("explains specifically why a row stopped, is missing info, or is blocked from auto-sending", () => {
+    expect([
+      rowDetail(app("s", "submitted", "2026-12-09T00:00:00Z")),
+      rowDetail(
+        app("m", "queued", "2026-12-09T00:00:00Z", {
+          step: "needs_you",
+          needs: { no_phone: 1, no_bank_answer: 2 },
+        }),
+      ),
+      rowDetail(app("ns", "queued", "2026-12-09T00:00:00Z", { step: "not_started", needs: null })),
+      rowDetail({
+        ...app("b1", "awaiting_approval", "2026-12-09T00:00:00Z"),
+        blocker: { stage: "approved_waiting", reasons: ["sending_paused"] },
+      }),
+      rowDetail({
+        ...app("b2", "awaiting_approval", "2026-12-09T00:00:00Z"),
+        blocker: { stage: "needs_approval", reasons: ["new_form", "new_answers"] },
+      }),
+      rowDetail({
+        ...app("t", "needs_human", "2026-12-09T00:00:00Z", { step: "your_hands", needs: null }),
+        stop: {
+          reason: "driver_error",
+          pressed: false,
+          steps: [{ step: "open", outcome: "timed_out" }],
+        },
+      }),
+      rowDetail({
+        ...app("f", "awaiting_approval", "2026-12-09T00:00:00Z", { step: "waiting", needs: null }),
+        openFailure: {
+          deadLetterId: "dl-1",
+          kind: "apply.submission",
+          reasonCode: "gave_up_daily_cap_reached",
+          attempts: 3,
+          deadAt: "2026-12-09T00:00:00Z",
+        },
+      }),
+    ]).toEqual([
+      null,
+      "Northstar needs you to add your phone number and answer 2 questions.",
+      "Preparing applications is turned off, so nothing is working on this one yet.",
+      "Sending applications is paused.",
+      "Northstar hasn't sent to this form before.",
+      "The job site timed out while opening the form.",
+      "Stopped: today's daily sending limit stayed full.",
     ]);
   });
 

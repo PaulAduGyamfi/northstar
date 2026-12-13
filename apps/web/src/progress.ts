@@ -64,6 +64,9 @@ const QUESTION_CODES = new Set([
   "no_choice_answer",
 ]);
 
+// Every stop code where GET /applications/questions can explain what is missing or blocked.
+export const ALL_QUESTION_CODES: readonly string[] = [...QUESTION_CODES, "unmapped_required"];
+
 // What one stop asks of Paul, one short phrase per known code. `inputs_changed` (a round whose
 // inputs changed mid-run, which goes again by itself) deliberately has none: the general sentence.
 const NEED_WORDS: Record<string, string> = {
@@ -122,6 +125,7 @@ const NEED_LINKS: { codes: string[]; href: string; label: string }[] = [
     href: "/settings/resume",
     label: "Add your resume",
   },
+  { codes: ["cover_letter"], href: "/settings/cover-letter", label: "Add your cover letter" },
   // NS-339: sending applications is off (mostly Paul's feature setting) or paused, so the general
   // filler can't open the job site. The settings page is where he turns sending on; nothing is
   // switched from here.

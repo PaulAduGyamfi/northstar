@@ -779,3 +779,160 @@ describe("the time-left estimate on GET /applications (NS-337 slice 2)", () => {
     expect(await progressOf()).toEqual({ step: "sending", needs: null });
   });
 });
+
+describe("submission stops and open failures on GET /applications and /applications/timeline", () => {
+  it("includes diagnostic stop codes and open failures when ports are bound", async () => {
+    const stopServer = createServer();
+    await new Promise<void>((done) => stopServer.listen(0, "127.0.0.1", done));
+    try {
+      const sessions = createSessions(() => 0);
+      const stopCookie = `ns_session=${sessions.open().token}`;
+      const config: ApiConfig = {
+        signinKeySha256: HASH,
+        port: portOf(stopServer),
+        webOrigin: WEB,
+      };
+      const stoppedRow = { ...ROW, status: "needs_human" as const };
+      stopServer.on(
+        "request",
+        createApi({
+          config,
+          sessions,
+          extra: pipelineEndpoints({
+            list: async () => [stoppedRow],
+            timeline: async (id) => (id === A1 ? { application: stoppedRow, items: [] } : null),
+            metrics: async () => pipelineMetrics([]),
+            stops: async () =>
+              new Map([
+                [
+                  A1,
+                  {
+                    reason: "driver_error",
+                    pressed: false,
+                    steps: [{ step: "open", outcome: "timed_out" }],
+                  },
+                ],
+              ]),
+            failures: async () =>
+              new Map([
+                [
+                  A1,
+                  [
+                    {
+                      deadLetterId: "4d1e2a10-6b2c-4f0e-8a51-7c2b9d0e1f01",
+                      kind: "apply.submission",
+                      subject: `application:${A1}`,
+                      reasonCode: "gave_up_daily_cap_reached",
+                      attempts: 3,
+                      deadAt: T,
+                    },
+                  ],
+                ],
+              ]),
+          }),
+        }),
+      );
+      const listRes = await send(stopServer, {
+        method: "GET",
+        path: "/applications",
+        headers: { cookie: stopCookie },
+      });
+      const tlRes = await send(stopServer, {
+        method: "GET",
+        path: `/applications/timeline?id=${A1}`,
+        headers: { cookie: stopCookie },
+      });
+      const listBody = JSON.parse(listRes.body);
+      const tlBody = JSON.parse(tlRes.body);
+      expect([
+        listRes.status,
+        listBody.items[0].stop,
+        listBody.items[0].openFailure.reasonCode,
+        tlRes.status,
+        tlBody.application.stop,
+        tlBody.openFailures.map((f: { reasonCode: string }) => f.reasonCode),
+      ]).toEqual([
+        200,
+        { reason: "driver_error", pressed: false, steps: [{ step: "open", outcome: "timed_out" }] },
+        "gave_up_daily_cap_reached",
+        200,
+        { reason: "driver_error", pressed: false, steps: [{ step: "open", outcome: "timed_out" }] },
+        ["gave_up_daily_cap_reached"],
+      ]);
+    } finally {
+      await new Promise<void>((done) => stopServer.close(() => done()));
+    }
+  });
+
+  it("includes auto-submit blockers on awaiting_approval applications when blockers port is bound", async () => {
+    const blockerServer = createServer();
+    await new Promise<void>((done) => blockerServer.listen(0, "127.0.0.1", done));
+    try {
+      const sessions = createSessions(() => 0);
+      const blockerCookie = `ns_session=${sessions.open().token}`;
+      const config: ApiConfig = {
+        signinKeySha256: HASH,
+        port: portOf(blockerServer),
+        webOrigin: WEB,
+      };
+      const waitingRow = { ...ROW, status: "awaiting_approval" as const };
+      const retryAt = new Date("2026-11-25T12:02:00Z");
+      blockerServer.on(
+        "request",
+        createApi({
+          config,
+          sessions,
+          extra: pipelineEndpoints({
+            list: async () => [waitingRow],
+            timeline: async (id) => (id === A1 ? { application: waitingRow, items: [] } : null),
+            metrics: async () => pipelineMetrics([]),
+            blockers: async () =>
+              new Map([
+                [
+                  A1,
+                  {
+                    stage: "approved_waiting" as const,
+                    reasons: ["sending_paused", "undo_window_open"] as const,
+                    retryAt,
+                  },
+                ],
+              ]),
+          }),
+        }),
+      );
+      const listRes = await send(blockerServer, {
+        method: "GET",
+        path: "/applications",
+        headers: { cookie: blockerCookie },
+      });
+      const tlRes = await send(blockerServer, {
+        method: "GET",
+        path: `/applications/timeline?id=${A1}`,
+        headers: { cookie: blockerCookie },
+      });
+      const listBody = JSON.parse(listRes.body);
+      const tlBody = JSON.parse(tlRes.body);
+      expect([
+        listRes.status,
+        listBody.items[0].blocker,
+        tlRes.status,
+        tlBody.application.blocker,
+      ]).toEqual([
+        200,
+        {
+          stage: "approved_waiting",
+          reasons: ["sending_paused", "undo_window_open"],
+          retryAt: retryAt.toISOString(),
+        },
+        200,
+        {
+          stage: "approved_waiting",
+          reasons: ["sending_paused", "undo_window_open"],
+          retryAt: retryAt.toISOString(),
+        },
+      ]);
+    } finally {
+      await new Promise<void>((done) => blockerServer.close(() => done()));
+    }
+  });
+});

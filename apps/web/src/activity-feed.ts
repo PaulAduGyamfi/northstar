@@ -1,8 +1,10 @@
 import { applicationLane } from "./activity";
-import type { HandoffKind } from "./handoffs";
+import { blockerSummary, isTemporaryHold } from "./auto-submit-blockers";
+import { failureReasonWords } from "./dead-letters";
+import { type HandoffKind, stopReasonSummary } from "./handoffs";
 import type { JobView } from "./jobs";
 import { type ApplicationView, STATUS_WORDS } from "./pipeline";
-import { stepLabel } from "./progress";
+import { progressLine, stepLabel } from "./progress";
 import type { Tone } from "./ui";
 
 // Activity (NS-366, issue 746), as plain code: the newest matched jobs, the Sent · In queue ·
@@ -79,6 +81,12 @@ export function rowPill(app: ApplicationView): { tone: Tone; words: string } {
   if (segment === null) return { tone: "closed", words: STATUS_WORDS[app.status] };
   if (segment === "sent") return { tone: "sent", words: STATUS_WORDS[app.status] };
   if (segment === "needs") {
+    if (app.status === "awaiting_approval" && app.blocker?.stage === "approved_waiting") {
+      return {
+        tone: isTemporaryHold(app.blocker) ? "queue" : "needs",
+        words: "Approved, waiting",
+      };
+    }
     const step = app.progress?.step;
     const words =
       app.status === "awaiting_approval"
@@ -94,6 +102,29 @@ export function rowPill(app: ApplicationView): { tone: Tone; words: string } {
     tone: sending ? "sending" : "queue",
     words: stepLabel(app.progress) ?? STATUS_WORDS[app.status],
   };
+}
+
+// One specific reason line for rows that failed, need details, or are held from auto-sending
+// (null otherwise), so list rows never stay vague ("Needs you" or "Waiting for your OK" alone).
+export function rowDetail(app: ApplicationView): string | null {
+  if (app.openFailure) {
+    const why = failureReasonWords(app.openFailure.reasonCode);
+    return `Stopped: ${why}.`;
+  }
+  if (app.status === "needs_human" && app.stop) {
+    return `${stopReasonSummary(app.stop.reason, app.stop.steps)}.`;
+  }
+  if (app.status === "awaiting_approval" && app.blocker) {
+    return blockerSummary(app.blocker);
+  }
+  if (
+    app.progress?.step === "needs_you" ||
+    app.progress?.step === "not_started" ||
+    app.progress?.step === "not_running"
+  ) {
+    return progressLine(app.progress);
+  }
+  return null;
 }
 
 // How many rows show at first, and how many more each "Show more" adds.

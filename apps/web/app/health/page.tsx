@@ -132,7 +132,7 @@ export default async function HealthPage() {
         )}
       </div>
       {/* What waits on Paul comes first: the one thing to do on this page (#493). */}
-      <div className="card">
+      <div className="card" id="needs-your-attention">
         <h2>Needs your attention</h2>
         <p className="muted">
           Things Northstar tried several times and couldn't finish. Try again, stop trying, or do it

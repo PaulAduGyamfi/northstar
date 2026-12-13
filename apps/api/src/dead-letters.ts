@@ -1,5 +1,6 @@
 import type { DeadLetterView } from "@northstar/db";
 import { z } from "zod";
+import { postingText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
 // The dead-letter view (NS-215, RES-007): work that exhausted its retries, behind Paul's session,
@@ -10,6 +11,11 @@ const ACTIONS = ["retry", "skip", "hand_off"] as const;
 
 export type DeadLetterPorts = {
   list: () => Promise<DeadLetterView[]>;
+  // Resolves application subjects (`application:<uuid>`) to job title and company, so Status can
+  // name which job stopped and link to it without exposing raw subjects.
+  names?: (
+    subjects: string[],
+  ) => Promise<Map<string, { jobTitle: string | null; company: string | null }>>;
   resolve: (input: {
     deadLetterId: string;
     action: (typeof ACTIONS)[number];
@@ -20,12 +26,22 @@ export type DeadLetterPorts = {
   >;
 };
 
+const APP_SUBJECT = /^application:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+
 const Letter = z.object({
   deadLetterId: z.string(),
   kind: z.string(),
   reasonCode: z.string(),
   attempts: z.number(),
   deadAt: z.string(),
+  // Present only for letters about a specific application, never the raw subject string.
+  application: z
+    .object({
+      applicationId: z.string(),
+      jobTitle: z.string().nullable(),
+      company: z.string().nullable(),
+    })
+    .optional(),
 });
 
 const Resolve = z.object({
@@ -43,17 +59,42 @@ export function deadLetterEndpoints(ports: DeadLetterPorts): AnyEndpoint[] {
     handler: async () => {
       try {
         const letters = await ports.list();
+        const appSubjects = letters
+          .map((l) => l.subject)
+          .filter((subject) => APP_SUBJECT.test(subject));
+        let named = new Map<string, { jobTitle: string | null; company: string | null }>();
+        if (ports.names && appSubjects.length > 0) {
+          try {
+            named = await ports.names(appSubjects);
+          } catch {
+            named = new Map();
+          }
+        }
         return {
           ok: true,
           body: {
             // Fields picked by name: the subject never leaves the server.
-            items: letters.map((l) => ({
-              deadLetterId: l.deadLetterId,
-              kind: l.kind,
-              reasonCode: l.reasonCode,
-              attempts: l.attempts,
-              deadAt: l.deadAt.toISOString(),
-            })),
+            items: letters.map((l) => {
+              const match = APP_SUBJECT.exec(l.subject);
+              const info = match ? named.get(l.subject) : undefined;
+              return {
+                deadLetterId: l.deadLetterId,
+                kind: l.kind,
+                reasonCode: l.reasonCode,
+                attempts: l.attempts,
+                deadAt: l.deadAt.toISOString(),
+                ...(match?.[1] && info
+                  ? {
+                      application: {
+                        applicationId: match[1],
+                        jobTitle:
+                          info.jobTitle === null ? null : postingText(info.jobTitle) || null,
+                        company: info.company === null ? null : postingText(info.company) || null,
+                      },
+                    }
+                  : {}),
+              };
+            }),
           },
         };
       } catch {

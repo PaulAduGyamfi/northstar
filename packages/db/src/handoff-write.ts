@@ -7,12 +7,15 @@ import {
   parseDomainEvent,
   type Result,
   type SubmissionAts,
+  SubmissionTrace,
 } from "@northstar/domain";
 import { isSpanContextValid, type Span } from "@opentelemetry/api";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
-import { applySubmission, applySubmissionPress } from "./apply-schema.js";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { applySubmission, applySubmissionPress, submissionDiagnostic } from "./apply-schema.js";
 import { gateNow, inSpan } from "./apply-write.js";
+import { approvalDecision } from "./approval-schema.js";
 import type { Db } from "./db.js";
+import { genericApplicationPackage } from "./generic-package-schema.js";
 import {
   applyHandoff,
   applyHandoffDone,
@@ -21,7 +24,7 @@ import {
 } from "./handoff-schema.js";
 import { readJobForm } from "./job-form-write.js";
 import { inSpan as readSpan } from "./resilience-event.js";
-import { application, domainEvent } from "./schema.js";
+import { application, company, domainEvent, job } from "./schema.js";
 
 // Human handoffs (NS-121, APPLY-006, ACC-007): the one write path for apply_handoff and
 // apply_handoff_done. A handoff is opened inside recordNeedsHuman's transaction (apply-write.ts);
@@ -117,7 +120,20 @@ export type HandoffView = {
   // click, never cleared, and backfilled for every earlier submission). With none, the form can't
   // have gone out (the robustness pass's wording sweep, 2026-12-10).
   pressed: boolean;
+  // The job and company the handoff is for, so Finish it yourself cards name which job stopped.
+  jobTitle?: string | null;
+  company?: string | null;
+  // Fixed step/outcome codes from submission_diagnostic (never a screenshot or page text), so the
+  // UI can distinguish a timeout from a page read failure and name which step stopped.
+  diagnosticSteps?: SubmissionTrace["steps"] | null;
 };
+
+// Fixed step/outcome codes parsed safely from a diagnostic row, or null when missing/malformed.
+function parseDiagnosticSteps(raw: unknown): SubmissionTrace["steps"] | null {
+  if (!Array.isArray(raw)) return null;
+  const parsed = SubmissionTrace.shape.steps.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
 
 async function appendEvent(
   tx: Tx,
@@ -219,7 +235,7 @@ export async function openHandoff(
   );
 }
 
-// Paul's open handoffs, oldest first, with the page to open.
+// Paul's open handoffs, oldest first, with the page to open, job name, and diagnostic step codes.
 export async function listOpenHandoffs(db: Db, candidateId: CandidateId): Promise<HandoffView[]> {
   const rows = await db
     .select({
@@ -233,18 +249,112 @@ export async function listOpenHandoffs(db: Db, candidateId: CandidateId): Promis
       createdAt: applyHandoff.createdAt,
       pressed: sql<boolean>`exists (select 1 from ${applySubmissionPress}
         where ${applySubmissionPress.submissionId} = ${applySubmission.id})`,
+      jobTitle: job.title,
+      company: company.name,
+      diagnosticSteps: submissionDiagnostic.steps,
     })
     .from(applyHandoff)
     .innerJoin(applySubmission, eq(applySubmission.id, applyHandoff.submissionId))
+    .innerJoin(
+      application,
+      and(
+        eq(application.id, applySubmission.applicationId),
+        eq(application.candidateId, applySubmission.candidateId),
+      ),
+    )
+    .innerJoin(job, eq(job.id, application.jobId))
+    .leftJoin(company, eq(company.id, job.companyId))
+    .leftJoin(
+      submissionDiagnostic,
+      and(
+        eq(submissionDiagnostic.submissionId, applySubmission.id),
+        eq(submissionDiagnostic.candidateId, applySubmission.candidateId),
+      ),
+    )
     .leftJoin(applyHandoffDone, eq(applyHandoffDone.handoffId, applyHandoff.id))
     .where(and(eq(applyHandoff.candidateId, candidateId), isNull(applyHandoffDone.id)))
     .orderBy(asc(applyHandoff.createdAt), asc(applyHandoff.id));
   return rows.map((r) => ({
-    ...r,
+    handoffId: r.handoffId,
+    submissionId: r.submissionId,
+    applicationId: r.applicationId,
     ats: r.ats as SubmissionAts,
     reason: r.reason as NeedsHumanReason,
+    applyUrl: r.applyUrl,
     stage: r.stage as HandoffStage,
+    createdAt: r.createdAt,
+    pressed: r.pressed,
+    jobTitle: r.jobTitle,
+    company: r.company,
+    diagnosticSteps: parseDiagnosticSteps(r.diagnosticSteps),
   }));
+}
+
+export type ApplicationStopView = {
+  reason: NeedsHumanReason;
+  pressed: boolean;
+  steps: SubmissionTrace["steps"] | null;
+};
+
+const STOP_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_STOP_APPS = 500;
+
+// The newest needs_human submission stop for each given application (reason, press state, and fixed
+// diagnostic step codes only). Read-only, scoped to the candidate.
+export async function readApplicationStops(
+  db: Db,
+  candidateId: CandidateId,
+  applicationIds: readonly string[],
+): Promise<Map<string, ApplicationStopView>> {
+  const ids = [...new Set(applicationIds.filter((id) => STOP_UUID.test(id)))].slice(
+    0,
+    MAX_STOP_APPS,
+  );
+  const out = new Map<string, ApplicationStopView>();
+  if (ids.length === 0) return out;
+  return readSpan(
+    "db.apply.application_stops",
+    { "northstar.apply.apps": ids.length },
+    async () => {
+      const rows = await db
+        .selectDistinctOn([applySubmission.applicationId], {
+          applicationId: applySubmission.applicationId,
+          reason: applySubmission.reason,
+          pressed: sql<boolean>`exists (select 1 from ${applySubmissionPress}
+          where ${applySubmissionPress.submissionId} = ${applySubmission.id})`,
+          steps: submissionDiagnostic.steps,
+        })
+        .from(applySubmission)
+        .leftJoin(
+          submissionDiagnostic,
+          and(
+            eq(submissionDiagnostic.submissionId, applySubmission.id),
+            eq(submissionDiagnostic.candidateId, applySubmission.candidateId),
+          ),
+        )
+        .where(
+          and(
+            eq(applySubmission.candidateId, candidateId),
+            inArray(applySubmission.applicationId, ids),
+            eq(applySubmission.status, "needs_human"),
+          ),
+        )
+        .orderBy(
+          applySubmission.applicationId,
+          desc(applySubmission.startedAt),
+          desc(applySubmission.id),
+        );
+      for (const r of rows) {
+        if (r.reason === null) continue;
+        out.set(r.applicationId, {
+          reason: r.reason as NeedsHumanReason,
+          pressed: r.pressed === true,
+          steps: parseDiagnosticSteps(r.steps),
+        });
+      }
+      return out;
+    },
+  );
 }
 
 export type Resolved = { applicationId: string; outcome: HandoffOutcome; replayed: boolean };
@@ -393,6 +503,7 @@ export async function readHandoffMissingFields(
       .select({
         handoffId: applyHandoff.id,
         jobId: application.jobId,
+        decisionId: applySubmission.decisionId,
         payload: domainEvent.payload,
       })
       .from(applyHandoff)
@@ -426,6 +537,33 @@ export async function readHandoffMissingFields(
         if (!names.has(q.fieldName) || q.label.trim() === "") continue;
         named.add(q.fieldName);
         if (!labels.includes(q.label)) labels.push(q.label);
+      }
+      // Fall back to the generic package's stored first page when job_form did not name a field.
+      if (named.size < names.size) {
+        const [pkgRow] = await db
+          .select({ pkg: genericApplicationPackage.package })
+          .from(approvalDecision)
+          .innerJoin(
+            genericApplicationPackage,
+            and(
+              eq(genericApplicationPackage.requestId, approvalDecision.requestId),
+              eq(genericApplicationPackage.candidateId, approvalDecision.candidateId),
+            ),
+          )
+          .where(
+            and(
+              eq(approvalDecision.id, row.decisionId),
+              eq(approvalDecision.candidateId, candidateId),
+            ),
+          )
+          .limit(1);
+        for (const f of pkgRow?.pkg.firstPage.page.fields ?? []) {
+          if (!names.has(f.locator) || named.has(f.locator)) continue;
+          const label = f.label?.trim() ?? "";
+          if (label === "") continue;
+          named.add(f.locator);
+          if (!labels.includes(label)) labels.push(label);
+        }
       }
       const unnamed = names.size - named.size;
       out.set(row.handoffId, { labels, unnamed });

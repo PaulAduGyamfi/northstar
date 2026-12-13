@@ -2,14 +2,29 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { MISSING_ANSWERS_HEADING, missingAnswerRows } from "../src/answers";
 import { chipOf } from "../src/applications";
 import { waitedFor } from "../src/approvals";
+import {
+  blockerHeading,
+  blockerLines,
+  isTemporaryHold,
+  retryInWords,
+} from "../src/auto-submit-blockers";
+import { leadLine, stepLines } from "../src/browser-saw";
 import { Unreadable } from "../src/cant-reach";
 import { apiFetch } from "../src/client-fetch";
+import { letterLine } from "../src/dead-letters";
+import { stopReasonSummary } from "../src/handoffs";
 import { asksQuestions, fitWords, nextAfterSent, peekActions } from "../src/peek";
-import { type ApplicationView, TimelineBody } from "../src/pipeline";
-import { journeySteps } from "../src/progress";
-import { QuestionsBody, questionPlace, type WaitingQuestion } from "../src/typed-answer";
+import { type ApplicationView, type OpenFailureView, TimelineBody } from "../src/pipeline";
+import { journeySteps, progressLine } from "../src/progress";
+import {
+  blockedFieldWords,
+  QuestionsBody,
+  questionPlace,
+  type WaitingQuestion,
+} from "../src/typed-answer";
 import { Monogram } from "../src/ui";
 import { TypedAnswerForm } from "./pipeline/[id]/answers/typed-answer-form";
 
@@ -28,6 +43,9 @@ type Loaded =
       items: { occurredAt: string; line: string }[];
       postingUrl: string | null;
       questions: WaitingQuestion[] | null;
+      settings: { field: string; reason: string }[];
+      blockedFields: { fieldName: string; question: string; reason: string }[];
+      openFailures: OpenFailureView[];
     };
 
 // How many of the newest things that happened the drawer lists; the full page has them all.
@@ -125,10 +143,30 @@ function PeekBody({
   // Closes the drawer: an action may lead to a place on the same page (Finish it yourself).
   close: () => void;
 }) {
-  const { application: app, items, postingUrl, questions } = loaded;
+  const {
+    application: app,
+    items,
+    postingUrl,
+    questions,
+    settings,
+    blockedFields,
+    openFailures,
+  } = loaded;
   const fit = fitWords(app.fitBand);
   const steps = journeySteps(app.progress);
   const next = nextAfterSent(app);
+  const needsLine = app.progress?.step === "needs_you" ? progressLine(app.progress) : null;
+  const prepBlocker =
+    app.progress?.step === "not_started" || app.progress?.step === "not_running"
+      ? progressLine(app.progress)
+      : null;
+  const blocker = app.status === "awaiting_approval" ? app.blocker : undefined;
+  const retryLine = blocker ? retryInWords(blocker.retryAt, now) : null;
+  const missingSettings = missingAnswerRows(settings);
+  const stopSteps =
+    app.status === "needs_human" && app.stop?.steps
+      ? stepLines(app.stop.reason, app.stop.steps)
+      : [];
   return (
     <>
       <header className="flex items-start gap-4">
@@ -177,9 +215,118 @@ function PeekBody({
 
       {next ? <p className="m-0 text-sub text-muted">{next}</p> : null}
 
+      {openFailures.length > 0 ? (
+        <section className="needs-box flex flex-col gap-2 rounded-(--radius-card) border border-needs bg-needs-wash p-4">
+          <h3 className="m-0 text-sub font-semibold text-needs">Why this stopped</h3>
+          {openFailures.map((failure) => {
+            const line = letterLine(failure);
+            return (
+              <p key={failure.deadLetterId} className="m-0 text-sub text-ink">
+                <strong>{line.what}.</strong> {line.why}
+              </p>
+            );
+          })}
+          <Link href="/health#needs-your-attention" className="link-arrow" onClick={close}>
+            Retry or clear it on Status
+          </Link>
+        </section>
+      ) : null}
+
+      {blocker ? (
+        <section
+          className={
+            isTemporaryHold(blocker)
+              ? "flex flex-col gap-2 rounded-(--radius-card) border border-hairline bg-surface p-4"
+              : "needs-box flex flex-col gap-2 rounded-(--radius-card) border border-needs bg-needs-wash p-4"
+          }
+        >
+          <h3
+            className={
+              isTemporaryHold(blocker)
+                ? "m-0 text-sub font-semibold text-ink"
+                : "m-0 text-sub font-semibold text-needs"
+            }
+          >
+            {blockerHeading(blocker)}
+          </h3>
+          <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sub text-ink">
+            {blockerLines(blocker).map((line) => (
+              <li key={line.code}>
+                {line.text}
+                {line.link ? (
+                  <>
+                    {" "}
+                    <Link href={line.link.href} onClick={close}>
+                      {line.link.label}
+                    </Link>
+                  </>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          {retryLine ? <p className="m-0 text-meta text-muted">{retryLine}</p> : null}
+        </section>
+      ) : null}
+
+      {prepBlocker ? (
+        <section className="needs-box flex flex-col gap-2 rounded-(--radius-card) border border-needs bg-needs-wash p-4">
+          <h3 className="m-0 text-sub font-semibold text-needs">Why this hasn't started</h3>
+          <p className="m-0 text-sub text-ink">{prepBlocker}</p>
+        </section>
+      ) : null}
+
+      {app.status === "needs_human" && app.stop ? (
+        <section className="needs-box flex flex-col gap-2 rounded-(--radius-card) border border-needs bg-needs-wash p-4">
+          <h3 className="m-0 text-sub font-semibold text-needs">
+            {stopReasonSummary(app.stop.reason, app.stop.steps)}
+          </h3>
+          <p className="m-0 text-sub text-ink">{leadLine(app.stop.reason, app.stop.pressed)}</p>
+          {stopSteps.length > 0 ? (
+            <ol className="m-0 flex flex-col gap-1 pl-5 text-sub text-ink">
+              {stopSteps.map((line, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: fixed order from server trace
+                <li key={i}>{line}</li>
+              ))}
+            </ol>
+          ) : null}
+        </section>
+      ) : null}
+
+      {needsLine && !(questions && questions.length > 0) ? (
+        <section className="needs-box flex flex-col gap-2 rounded-(--radius-card) border border-needs bg-needs-wash p-4">
+          <h3 className="m-0 text-sub font-semibold text-needs">What is missing</h3>
+          <p className="m-0 text-sub text-ink">{needsLine}</p>
+          {missingSettings.length > 0 ? (
+            <>
+              <p className="m-0 text-meta font-semibold text-muted">{MISSING_ANSWERS_HEADING}</p>
+              <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sub">
+                {missingSettings.map((row) => (
+                  <li key={row.href}>
+                    <Link href={row.href} onClick={close}>
+                      {row.question}
+                    </Link>
+                    {row.why ? <span className="text-muted"> {row.why}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          {blockedFields.length > 0 ? (
+            <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sub text-ink">
+              {blockedFields.map((field) => (
+                <li key={field.fieldName}>
+                  <strong>{field.question}</strong> {blockedFieldWords(field.reason)}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      ) : null}
+
       {questions && questions.length > 0 ? (
         <section className="needs-box flex flex-col gap-3 rounded-(--radius-card) border border-needs bg-needs-wash p-4">
           <h3 className="m-0 text-sub font-semibold text-needs">Northstar needs your answer</h3>
+          {needsLine ? <p className="m-0 text-sub text-ink">{needsLine}</p> : null}
           <p className="m-0 text-sub text-ink">
             Your answer goes to To approve. Nothing is sent until you say yes there.
           </p>
@@ -191,6 +338,30 @@ function PeekBody({
               place={questionPlace(i, questions.length)}
             />
           ))}
+          {missingSettings.length > 0 ? (
+            <>
+              <p className="m-0 text-meta font-semibold text-muted">{MISSING_ANSWERS_HEADING}</p>
+              <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sub">
+                {missingSettings.map((row) => (
+                  <li key={row.href}>
+                    <Link href={row.href} onClick={close}>
+                      {row.question}
+                    </Link>
+                    {row.why ? <span className="text-muted"> {row.why}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          {blockedFields.length > 0 ? (
+            <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sub text-ink">
+              {blockedFields.map((field) => (
+                <li key={field.fieldName}>
+                  <strong>{field.question}</strong> {blockedFieldWords(field.reason)}
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </section>
       ) : null}
 
@@ -256,11 +427,17 @@ async function load(applicationId: string): Promise<Loaded> {
     if (!body.success) return { kind: "unreadable" };
     const application = body.data.application;
     let questions: WaitingQuestion[] | null = null;
+    let settings: { field: string; reason: string }[] = [];
+    let blockedFields: { fieldName: string; question: string; reason: string }[] = [];
     if (asksQuestions(application)) {
       try {
         const q = await apiFetch(`/api/applications/questions?id=${id}`, { cache: "no-store" });
         const parsed = q.ok ? QuestionsBody.safeParse(await q.json()) : null;
-        questions = parsed?.success ? parsed.data.questions : null;
+        if (parsed?.success) {
+          questions = parsed.data.questions;
+          settings = parsed.data.settings ?? [];
+          blockedFields = parsed.data.blockedFields ?? [];
+        }
       } catch {
         questions = null;
       }
@@ -271,6 +448,9 @@ async function load(applicationId: string): Promise<Loaded> {
       items: body.data.items.slice(-LAST_EVENTS).reverse(),
       postingUrl: body.data.postingUrl ?? null,
       questions,
+      settings,
+      blockedFields,
+      openFailures: body.data.openFailures ?? [],
     };
   } catch {
     return { kind: "unreadable" };

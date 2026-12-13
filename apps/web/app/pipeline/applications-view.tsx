@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { rowPill } from "../../src/activity-feed";
+import { rowDetail, rowPill } from "../../src/activity-feed";
 import {
   afterPutBack,
   CHIPS,
@@ -209,6 +209,7 @@ function ListView({
 // One application as a row: company over role, its status pill over the time.
 function AppRow({ app, now, open }: { app: ApplicationView; now: number | null; open: Open }) {
   const pill = rowPill(app);
+  const detail = rowDetail(app);
   return (
     <Link
       href={`/pipeline/${encodeURIComponent(app.applicationId)}`}
@@ -218,7 +219,16 @@ function AppRow({ app, now, open }: { app: ApplicationView; now: number | null; 
       <ListRow
         lead={<Monogram name={app.company ?? app.jobTitle ?? ""} />}
         title={app.company ?? "Unknown company"}
-        subtitle={app.jobTitle ?? "Untitled job"}
+        subtitle={
+          detail ? (
+            <>
+              {app.jobTitle ?? "Untitled job"}
+              <span className="block text-meta text-needs">{detail}</span>
+            </>
+          ) : (
+            (app.jobTitle ?? "Untitled job")
+          )
+        }
         trailing={
           <>
             <StatusPill tone={pill.tone}>{pill.words}</StatusPill>
@@ -377,6 +387,7 @@ function QueueView({ apps, filtered }: { apps: ApplicationView[]; filtered: bool
               <ol className="row-list m-0 list-none p-0">
                 {part.rows.map((app, i) => {
                   const pill = rowPill(app);
+                  const detail = rowDetail(app);
                   return (
                     <li key={app.applicationId} className="queue-row">
                       <Link
@@ -392,7 +403,16 @@ function QueueView({ apps, filtered }: { apps: ApplicationView[]; filtered: bool
                           // Only In queue is a line Northstar works down, and a filtered list's
                           // places aren't the real line, so neither shows a place then.
                           title={`${filtered || part.key !== "queue" ? "" : `${i + 1}. `}${app.company ?? "Unknown company"}`}
-                          subtitle={app.jobTitle ?? "Untitled job"}
+                          subtitle={
+                            detail ? (
+                              <>
+                                {app.jobTitle ?? "Untitled job"}
+                                <span className="block text-meta text-needs">{detail}</span>
+                              </>
+                            ) : (
+                              (app.jobTitle ?? "Untitled job")
+                            )
+                          }
                           trailing={
                             <>
                               {app.kept === true && mayStar(app.status) ? (

@@ -1,12 +1,19 @@
-import type {
-  ApplicationFilter,
-  ApplicationProgressFacts,
-  ApplicationRow,
-  TimelineItem,
+import {
+  type ApplicationBlocker,
+  type ApplicationFilter,
+  type ApplicationProgressFacts,
+  type ApplicationRow,
+  type ApplicationStopView,
+  AUTO_SUBMIT_BLOCKER_CODES,
+  type DeadLetterView,
+  type TimelineItem,
 } from "@northstar/db";
 import {
   APPLICATION_STATUSES,
+  DIAGNOSTIC_OUTCOMES,
+  DIAGNOSTIC_STEPS,
   FUNNEL_STAGES,
+  NEEDS_HUMAN_REASONS,
   type PipelineMetrics,
   RESUME_VARIANTS,
   type Results,
@@ -68,6 +75,12 @@ export type PipelinePorts = {
     applicationId: string,
   ) => Promise<"put_back" | "not_found" | "not_removed" | "posting_closed">;
   putBackable?: (applicationIds: string[]) => Promise<Set<string>>;
+  // The newest needs_human submission stop per application (fixed reason/step codes only).
+  stops?: (applicationIds: string[]) => Promise<Map<string, ApplicationStopView>>;
+  // Open dead letters tied to these applications, newest first per application.
+  failures?: (applicationIds: string[]) => Promise<Map<string, DeadLetterView[]>>;
+  // Non-failure blockers stopping an application at awaiting_approval from auto-submitting.
+  blockers?: (applicationIds: string[]) => Promise<Map<string, ApplicationBlocker>>;
 };
 
 const Rate = z.object({
@@ -107,6 +120,28 @@ const ResultsBody = z.object({
   byVariant: z.array(ResultGroup.extend({ key: z.enum(RESUME_VARIANTS) })),
 });
 
+const SubmissionStop = z.object({
+  reason: z.enum(NEEDS_HUMAN_REASONS),
+  pressed: z.boolean(),
+  steps: z
+    .array(z.object({ step: z.enum(DIAGNOSTIC_STEPS), outcome: z.enum(DIAGNOSTIC_OUTCOMES) }))
+    .optional(),
+});
+
+const OpenFailure = z.object({
+  deadLetterId: z.string(),
+  kind: z.string(),
+  reasonCode: z.string(),
+  attempts: z.number(),
+  deadAt: z.string(),
+});
+
+const AutoSubmitBlocker = z.object({
+  stage: z.enum(["approved_waiting", "needs_approval"]),
+  reasons: z.array(z.enum(AUTO_SUBMIT_BLOCKER_CODES)).min(1),
+  retryAt: z.string().nullable().optional(),
+});
+
 const Application = z.object({
   applicationId: z.string(),
   // The job it is for, so the page links to the job's own page (the job queue, slice 1).
@@ -123,6 +158,13 @@ const Application = z.object({
   progress: Progress.nullable(),
   // Paul starred it to keep it in his queue (NS-405 slice 2); false when that couldn't be read.
   kept: z.boolean(),
+  // Specific submission stop codes when status is needs_human, so rows and drawers say why.
+  stop: SubmissionStop.optional(),
+  // Newest open failure (dead letter) for this application, when any exists.
+  openFailure: OpenFailure.optional(),
+  // Non-failure auto-submit blocker when status is awaiting_approval (approved but held, or waiting
+  // for manual OK with specific reasons why it did not auto-send).
+  blocker: AutoSubmitBlocker.optional(),
 });
 
 // A calendar day as YYYY-MM-DD that is a real date.
@@ -167,7 +209,22 @@ const Item = z.object({
 });
 
 // Built field by field, so nothing the read adds later leaks out.
-const toApplication = (a: ApplicationRow, progress: ProgressView | null, kept = false) => ({
+const toOpenFailure = (f: DeadLetterView) => ({
+  deadLetterId: f.deadLetterId,
+  kind: f.kind,
+  reasonCode: f.reasonCode,
+  attempts: f.attempts,
+  deadAt: f.deadAt.toISOString(),
+});
+
+const toApplication = (
+  a: ApplicationRow,
+  progress: ProgressView | null,
+  kept = false,
+  stop?: ApplicationStopView,
+  openFailure?: DeadLetterView,
+  blocker?: ApplicationBlocker,
+) => ({
   applicationId: a.applicationId,
   jobId: a.jobId,
   status: a.status,
@@ -180,6 +237,27 @@ const toApplication = (a: ApplicationRow, progress: ProgressView | null, kept = 
   updatedAt: a.updatedAt.toISOString(),
   progress,
   kept,
+  ...(a.status === "needs_human" && stop
+    ? {
+        stop: {
+          reason: stop.reason,
+          pressed: stop.pressed,
+          ...(stop.steps && stop.steps.length > 0
+            ? { steps: stop.steps.map((s) => ({ step: s.step, outcome: s.outcome })) }
+            : {}),
+        },
+      }
+    : {}),
+  ...(openFailure ? { openFailure: toOpenFailure(openFailure) } : {}),
+  ...(a.status === "awaiting_approval" && blocker && blocker.reasons.length > 0
+    ? {
+        blocker: {
+          stage: blocker.stage,
+          reasons: [...blocker.reasons],
+          ...(blocker.retryAt ? { retryAt: blocker.retryAt.toISOString() } : {}),
+        },
+      }
+    : {}),
 });
 
 export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
@@ -212,6 +290,38 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
     }
   };
 
+  // Submission stop details for needs_human applications; fails small so the page still answers.
+  const stopsOf = async (rows: ApplicationRow[]): Promise<Map<string, ApplicationStopView>> => {
+    const ids = rows.filter((r) => r.status === "needs_human").map((r) => r.applicationId);
+    if (!ports.stops || ids.length === 0) return new Map();
+    try {
+      return await ports.stops(ids);
+    } catch {
+      return new Map();
+    }
+  };
+
+  // Open dead letters tied to these applications; fails small so the page still answers.
+  const failuresOf = async (ids: string[]): Promise<Map<string, DeadLetterView[]>> => {
+    if (!ports.failures || ids.length === 0) return new Map();
+    try {
+      return await ports.failures(ids);
+    } catch {
+      return new Map();
+    }
+  };
+
+  // Auto-submit blockers for awaiting_approval applications; fails small so the page still answers.
+  const blockersOf = async (rows: ApplicationRow[]): Promise<Map<string, ApplicationBlocker>> => {
+    const ids = rows.filter((r) => r.status === "awaiting_approval").map((r) => r.applicationId);
+    if (!ports.blockers || ids.length === 0) return new Map();
+    try {
+      return await ports.blockers(ids);
+    } catch {
+      return new Map();
+    }
+  };
+
   const list = endpoint({
     method: "GET",
     path: "/applications",
@@ -233,11 +343,28 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
         // The pipeline can't be read (Postgres down): the page says so.
         return { ok: false, status: 503, error: "unavailable" };
       }
-      const progress = await progressFor(rows);
-      const kept = await keptOf(rows.map((r) => r.applicationId));
+      const ids = rows.map((r) => r.applicationId);
+      const [progress, kept, stops, failures, blockers] = await Promise.all([
+        progressFor(rows),
+        keptOf(ids),
+        stopsOf(rows),
+        failuresOf(ids),
+        blockersOf(rows),
+      ]);
       return {
         ok: true,
-        body: { items: rows.map((r) => toApplication(r, progress(r), kept.has(r.applicationId))) },
+        body: {
+          items: rows.map((r) =>
+            toApplication(
+              r,
+              progress(r),
+              kept.has(r.applicationId),
+              stops.get(r.applicationId),
+              failures.get(r.applicationId)?.[0],
+              blockers.get(r.applicationId),
+            ),
+          ),
+        },
       };
     },
   });
@@ -257,6 +384,8 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
       canPrepareAgain: z.boolean(),
       // Paul removed it from his queue and may put it back (NS-417).
       canPutBack: z.boolean(),
+      // Open dead letters for this application, newest first, when any exist.
+      openFailures: z.array(OpenFailure).optional(),
     }),
     handler: async ({ id }) => {
       let found: Awaited<ReturnType<PipelinePorts["timeline"]>>;
@@ -267,15 +396,26 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
       }
       if (found === null) return { ok: false, status: 404, error: "not_found" };
       // A failed read only hides the button: the timeline still answers.
-      const again = await (ports.canPrepareAgain?.(id) ?? Promise.resolve(false)).catch(
-        () => false,
-      );
-      const progress = await progressFor([found.application]);
-      const kept = await keptOf([id]);
+      const [again, progress, kept, stops, failures, blockers] = await Promise.all([
+        (ports.canPrepareAgain?.(id) ?? Promise.resolve(false)).catch(() => false),
+        progressFor([found.application]),
+        keptOf([id]),
+        stopsOf([found.application]),
+        failuresOf([id]),
+        blockersOf([found.application]),
+      ]);
+      const appFailures = failures.get(id) ?? [];
       return {
         ok: true,
         body: {
-          application: toApplication(found.application, progress(found.application), kept.has(id)),
+          application: toApplication(
+            found.application,
+            progress(found.application),
+            kept.has(id),
+            stops.get(id),
+            appFailures[0],
+            blockers.get(id),
+          ),
           items: found.items.map((i) => ({
             occurredAt: i.occurredAt.toISOString(),
             type: i.type,
@@ -289,6 +429,7 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
             .catch(() => false),
           postingUrl: found.postingUrl,
           byHandUrl: found.byHandUrl,
+          ...(appFailures.length > 0 ? { openFailures: appFailures.map(toOpenFailure) } : {}),
         },
       };
     },

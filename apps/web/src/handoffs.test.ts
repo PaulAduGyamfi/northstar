@@ -14,6 +14,8 @@ import {
   safeHref,
   secondsLeft,
   splitActions,
+  stopReasonDetail,
+  stopReasonSummary,
 } from "./handoffs";
 
 // The "Needs your hands" card's plain logic (NS-121). Synthetic ids and example links only.
@@ -270,6 +272,60 @@ describe("handoffCards", () => {
       "Application form: a step only you can finish",
       "other",
       null,
+    ]);
+  });
+
+  it("names timeouts and failing steps from diagnosticSteps, and shows the job label", () => {
+    const [openTimeout, submitTimeout, fillFailed] = handoffCards(
+      [
+        item({
+          ats: "generic",
+          reason: "driver_error",
+          pressed: false,
+          jobTitle: "Backend Engineer",
+          company: "Globex",
+          diagnosticSteps: [{ step: "open", outcome: "timed_out" }],
+        }),
+        item({
+          ats: "greenhouse",
+          reason: "driver_error",
+          pressed: true,
+          diagnosticSteps: [
+            { step: "open", outcome: "done" },
+            { step: "fill", outcome: "done" },
+            { step: "submit", outcome: "timed_out" },
+          ],
+        }),
+        item({
+          ats: "lever",
+          reason: "driver_error",
+          pressed: false,
+          diagnosticSteps: [
+            { step: "open", outcome: "done" },
+            { step: "fill", outcome: "failed" },
+          ],
+        }),
+      ],
+      false,
+    );
+    expect([
+      openTimeout?.jobLabel,
+      openTimeout?.title,
+      openTimeout?.lead,
+      submitTimeout?.title,
+      submitTimeout?.checkSubmission,
+      fillFailed?.title,
+      stopReasonDetail("driver_error", [{ step: "open", outcome: "timed_out" }]).timedOut,
+      stopReasonSummary("driver_error", [{ step: "submit", outcome: "timed_out" }]),
+    ]).toEqual([
+      "Backend Engineer at Globex",
+      "Job site form: the job site timed out while opening the form",
+      "The site took too long to open. Try again or finish on the site.",
+      "Greenhouse form: the job site timed out while sending",
+      true,
+      "Lever form: the browser stopped while matching answers",
+      true,
+      "The job site timed out while sending",
     ]);
   });
 });

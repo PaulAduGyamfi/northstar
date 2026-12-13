@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { DEAD_LETTER_ACTIONS, letterLine, nextStep, resolveMessage } from "./dead-letters";
+import {
+  DEAD_LETTER_ACTIONS,
+  failureReasonWords,
+  letterLine,
+  letterTarget,
+  nextStep,
+  resolveMessage,
+} from "./dead-letters";
 
 // Stuck work's words (NS-215). Synthetic letters only.
 
@@ -377,23 +384,71 @@ describe("resolveMessage", () => {
   });
 });
 
-describe("a submission run's ending, by its family (NS-302)", () => {
-  it("says what each family means, whatever code follows the prefix, and never the code", () => {
+describe("a submission run's ending, specific codes and family fallbacks (NS-302)", () => {
+  it("gives specific plain words for known submission and preparation refusals", () => {
+    const item = { deadLetterId: "x", kind: "apply.submission", attempts: 3, deadAt: "" };
+    expect(
+      [
+        "generic_failed",
+        "refused_invalid_package",
+        "refused_posting_closed",
+        "refused_file_changed",
+        "gave_up_ats_busy",
+        "gave_up_daily_cap_reached",
+        "gave_up_held_back",
+        "not_approved_withdrawn",
+        "not_approved_policy_not_allowed",
+      ].map((reasonCode) => letterLine({ ...item, reasonCode }).why),
+    ).toEqual([
+      "It stopped after 3 tries: every try at reading the job site's form failed.",
+      "It stopped after 3 tries: some details for the form were missing or wrong.",
+      "It stopped after 3 tries: the job posting closed before it could go out.",
+      "It stopped after 3 tries: your resume or letter changed after you said yes.",
+      "It stopped after 3 tries: the job site stayed busy with another send too long.",
+      "It stopped after 3 tries: today's daily sending limit stayed full.",
+      "It stopped after 3 tries: it stayed paused too long (a pause below, or the AI spending limit).",
+      "It stopped after 3 tries: your OK was taken back before sending.",
+      "It stopped after 3 tries: this site needs your own OK, not a rule.",
+    ]);
+  });
+
+  it("falls back to family words for unknown prefixed codes, and never shows raw codes", () => {
     const item = { deadLetterId: "x", kind: "apply.submission", attempts: 20, deadAt: "" };
     expect(
       [
-        "refused_posting_closed",
-        "gave_up_ats_busy",
-        "gave_up_held_back",
-        "not_approved_withdrawn",
+        "refused_future_check",
+        "gave_up_future_wait",
+        "not_approved_future_state",
+        "file_refused_future",
+        "move_refused_future",
         "refusedx",
       ].map((reasonCode) => letterLine({ ...item, reasonCode }).why),
     ).toEqual([
       "It stopped after 20 tries: Northstar stopped it before it went out.",
       "It stopped after 20 tries: it waited for its turn too many times.",
-      "It stopped after 20 tries: it stayed paused too long (a pause below, or the AI spending limit).",
       "It stopped after 20 tries: its approval no longer stands.",
+      "It stopped after 20 tries: saving the form for your OK was refused.",
+      "It stopped after 20 tries: moving the application forward was refused.",
       "It stopped after 20 tries: something went wrong that Northstar can't name yet.",
+    ]);
+  });
+
+  it("names the application target and direct link when a dead letter carries one", () => {
+    expect([
+      letterTarget(ITEM),
+      letterTarget({
+        ...ITEM,
+        application: {
+          applicationId: "app-1",
+          jobTitle: "Backend Engineer",
+          company: "Example Co",
+        },
+      }),
+      failureReasonWords("gave_up_daily_cap_reached"),
+    ]).toEqual([
+      null,
+      { title: "Backend Engineer at Example Co", href: "/pipeline/app-1" },
+      "today's daily sending limit stayed full",
     ]);
   });
 });

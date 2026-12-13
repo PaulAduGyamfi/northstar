@@ -45,15 +45,39 @@ describe("the peek drawer's actions", () => {
     ]);
   });
 
+  it("replaces To approve with the unblock link when already approved and held", () => {
+    expect(
+      labels({
+        ...app("awaiting_approval", { step: "waiting", needs: null }),
+        blocker: { stage: "approved_waiting", reasons: ["sending_paused"] },
+      }),
+    ).toEqual(["Resume sending on Status", "Open the full page"]);
+  });
+
+  it("links to feature settings when preparing applications is turned off", () => {
+    expect(labels(app("queued", { step: "not_started", needs: null }))).toEqual([
+      "Turn on preparing applications",
+      "Open the full page",
+    ]);
+  });
+
   it("answers questions in the drawer, so it doesn't also link their page", () => {
     const a = app("queued", { step: "needs_you", needs: { no_bank_answer: 2 } });
     expect([asksQuestions(a), labels(a).some((l) => /answer/i.test(l))]).toEqual([true, false]);
   });
 
-  it("points a job-site check to Finish it yourself", () => {
-    expect(labels(app("needs_human", { step: "your_hands", needs: null }))[0]).toBe(
-      "Finish it yourself",
-    );
+  it("also loads question details in the drawer for missing settings and unmapped fields", () => {
+    expect([
+      asksQuestions(app("queued", { step: "needs_you", needs: { no_setting: 1 } })),
+      asksQuestions(app("queued", { step: "needs_you", needs: { unmapped_required: 1 } })),
+      asksQuestions(app("queued", { step: "needs_you", needs: { not_a_choice: 1 } })),
+      asksQuestions(app("queued", { step: "needs_you", needs: { no_phone: 1 } })),
+    ]).toEqual([true, true, true, false]);
+  });
+
+  it("points a job-site check to Finish it yourself and what the browser saw", () => {
+    const actions = labels(app("needs_human", { step: "your_hands", needs: null }));
+    expect(actions.slice(0, 2)).toEqual(["Finish it yourself", "See what the browser saw"]);
   });
 });
 

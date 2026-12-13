@@ -1,5 +1,10 @@
 import { z } from "zod";
 import { waitedFor } from "./approvals";
+import {
+  AutoSubmitBlocker,
+  type AutoSubmitBlockerView,
+  blockerSummary,
+} from "./auto-submit-blockers";
 import { siteName } from "./plain-words";
 import { cardStep, Progress } from "./progress";
 
@@ -58,6 +63,7 @@ export function nextStep(
   status: ApplicationStatus,
   canPrepareAgain: boolean | undefined,
   byHand = false,
+  blocker?: AutoSubmitBlockerView,
 ): string {
   if (byHand && (status === "queued" || status === "package_ready")) {
     return "You apply on this job site yourself. Your resume and saved answers are below.";
@@ -72,10 +78,13 @@ export function nextStep(
       // True whether the preparing step is running, off, or stopped to ask Paul for something.
       return "Northstar prepares the application next. If it needs something from you, it says so below.";
     case "awaiting_approval":
-      // True before and after Paul's OK: it stays here until sending starts.
-      return canPrepareAgain === true
-        ? "You turned this application down. Choose Prepare it again if you'd like a new one."
-        : "It waits for your OK in To approve. Once it's approved, Northstar sends it.";
+      if (canPrepareAgain === true) {
+        return "You turned this application down. Choose Prepare it again if you'd like a new one.";
+      }
+      if (blocker?.stage === "approved_waiting") {
+        return blockerSummary(blocker);
+      }
+      return "It waits for your OK in To approve. Once it's approved, Northstar sends it.";
     case "submitting":
       return "Northstar is sending the application now.";
     case "needs_human":
@@ -93,6 +102,22 @@ export function nextStep(
       return "This application is closed. There's nothing more to do.";
   }
 }
+
+const SubmissionStop = z.object({
+  reason: z.string(),
+  pressed: z.boolean(),
+  steps: z.array(z.object({ step: z.string(), outcome: z.string() })).optional(),
+});
+export type SubmissionStopView = z.infer<typeof SubmissionStop>;
+
+const OpenFailure = z.object({
+  deadLetterId: z.string(),
+  kind: z.string(),
+  reasonCode: z.string(),
+  attempts: z.number(),
+  deadAt: z.string(),
+});
+export type OpenFailureView = z.infer<typeof OpenFailure>;
 
 const Application = z.object({
   applicationId: z.string(),
@@ -113,6 +138,12 @@ const Application = z.object({
   progress: Progress.nullable().optional(),
   // Paul starred it to keep it in his queue (NS-405 slice 2). Absent from an older API.
   kept: z.boolean().optional(),
+  // Submission stop codes when status is needs_human (optional for older servers).
+  stop: SubmissionStop.optional(),
+  // Newest open failure for this application when any exists (optional for older servers).
+  openFailure: OpenFailure.optional(),
+  // Why an application at awaiting_approval didn't auto-submit or is held from sending.
+  blocker: AutoSubmitBlocker.optional(),
 });
 export type ApplicationView = z.infer<typeof Application>;
 export const ApplicationsBody = z.object({ items: z.array(Application) });
@@ -150,6 +181,8 @@ export const TimelineBody = z.object({
   canPrepareAgain: z.boolean().optional(),
   // Paul removed it from his queue and may put it back (NS-417). Optional: an older API sends none.
   canPutBack: z.boolean().optional(),
+  // Open failures for this application, newest first (optional for older servers).
+  openFailures: z.array(OpenFailure).optional(),
 });
 
 // "Prepare it again" (NS-293): the button, the line above it, and what the page says after a
@@ -212,8 +245,11 @@ export function pipelineAction(waiting: number | null): PageAction {
 export function detailAction(
   status: ApplicationStatus,
   canPrepareAgain: boolean | undefined,
+  blocker?: AutoSubmitBlockerView,
 ): PageAction | null {
-  return status === "awaiting_approval" && canPrepareAgain !== true
+  return status === "awaiting_approval" &&
+    canPrepareAgain !== true &&
+    blocker?.stage !== "approved_waiting"
     ? { href: "/approvals", label: "Review it in To approve" }
     : null;
 }

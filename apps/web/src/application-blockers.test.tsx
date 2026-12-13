@@ -186,3 +186,141 @@ it("names each factual answer the form waits on and links to it in Settings", as
     html.includes(`href="${postingUrl}"`),
   ]).toEqual([true, true, true, true, false, false]);
 });
+
+it("links a missing cover letter to Settings instead of saying it is unsupported", async () => {
+  const html = await page("queued", { step: "needs_you", needs: { cover_letter: 1 } });
+  expect(html).toContain('href="/settings/cover-letter"');
+  expect(html).toContain("Add your cover letter");
+  expect(html).not.toContain("Some steps on this form are beyond what Northstar can fill.");
+});
+
+it("shows open submission failures and diagnostic timeout details on the application page", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      switch (new URL(url).pathname) {
+        case "/applications/timeline":
+          return Response.json({
+            application: {
+              applicationId: id,
+              jobTitle: "Engineer",
+              company: "Example",
+              ats: "greenhouse",
+              status: "needs_human",
+              fitScore: null,
+              fitBand: null,
+              createdAt: now,
+              updatedAt: now,
+              progress: { step: "your_hands", needs: null },
+              stop: {
+                reason: "driver_error",
+                pressed: false,
+                steps: [{ step: "open", outcome: "timed_out" }],
+              },
+            },
+            items: [],
+            openFailures: [
+              {
+                deadLetterId: id,
+                kind: "apply.submission",
+                reasonCode: "gave_up_daily_cap_reached",
+                attempts: 2,
+                deadAt: now,
+              },
+            ],
+            postingUrl,
+          });
+        case "/handoffs":
+          return Response.json({ items: [] });
+        default:
+          return new Response(null, { status: 404 });
+      }
+    }),
+  );
+  const html = renderToStaticMarkup(await ApplicationPage({ params: Promise.resolve({ id }) }));
+  expect(html).toContain("The job site timed out while opening the form");
+  expect(html).toContain("Tried to open the form, but the site took too long.");
+  expect(html).toContain("today&#x27;s daily sending limit stayed full");
+  expect(html).toContain('href="/health#needs-your-attention"');
+});
+
+it("shows why an approved application is held from sending instead of asking to approve again", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      switch (new URL(url).pathname) {
+        case "/applications/timeline":
+          return Response.json({
+            application: {
+              applicationId: id,
+              jobTitle: "Engineer",
+              company: "Example",
+              ats: "greenhouse",
+              status: "awaiting_approval",
+              fitScore: 92,
+              fitBand: "queue",
+              createdAt: now,
+              updatedAt: now,
+              progress: { step: "waiting", needs: null },
+              blocker: {
+                stage: "approved_waiting",
+                reasons: ["sending_paused", "site_cooling_down"],
+                retryAt: null,
+              },
+            },
+            items: [],
+            postingUrl,
+          });
+        default:
+          return new Response(null, { status: 404 });
+      }
+    }),
+  );
+  const html = renderToStaticMarkup(await ApplicationPage({ params: Promise.resolve({ id }) }));
+  expect(html).toContain("Approved, waiting");
+  expect(html).toContain("Approved, waiting to send");
+  expect(html).toContain("Sending applications is paused.");
+  expect(html).toContain("This job site had recent errors, so Northstar is waiting.");
+  expect(html).toContain('href="/health#pause-or-resume"');
+  expect(html).not.toContain("Review it in To approve");
+});
+
+it("shows why an application waiting for OK did not auto-submit", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      switch (new URL(url).pathname) {
+        case "/applications/timeline":
+          return Response.json({
+            application: {
+              applicationId: id,
+              jobTitle: "Engineer",
+              company: "Example",
+              ats: "greenhouse",
+              status: "awaiting_approval",
+              fitScore: 76,
+              fitBand: "suggest",
+              createdAt: now,
+              updatedAt: now,
+              progress: { step: "waiting", needs: null },
+              blocker: {
+                stage: "needs_approval",
+                reasons: ["low_fit", "reworded_resume"],
+                retryAt: null,
+              },
+            },
+            items: [],
+            postingUrl,
+          });
+        default:
+          return new Response(null, { status: 404 });
+      }
+    }),
+  );
+  const html = renderToStaticMarkup(await ApplicationPage({ params: Promise.resolve({ id }) }));
+  expect(html).toContain("Why this didn&#x27;t send on its own");
+  expect(html).toContain("Its match score is below your auto-send rule.");
+  expect(html).toContain("Claude reworded your resume for this job.");
+  expect(html).toContain('href="/settings/send-for-me"');
+  expect(html).toContain("Review it in To approve");
+});
