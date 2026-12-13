@@ -49,6 +49,7 @@ import { BrowserSaw } from "./browser-saw";
 import { ByHandActions } from "./by-hand-actions";
 import { ExtraFiles } from "./files-form";
 import { PrepareAgain } from "./prepare-again";
+import { PrepareNow } from "./prepare-now";
 import { WhatWasSent } from "./what-was-sent";
 
 // Asked for on every request: the timeline grows as things happen, and it depends on Paul's session.
@@ -250,6 +251,11 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                   ))}
                 </ul>
               </section>
+            ) : null}
+            {cards.length === 0 &&
+            needs !== null &&
+            ["queued", "package_ready"].includes(application?.status ?? "") ? (
+              <PrepareNow applicationId={id} />
             ) : null}
             {/* The apply-yourself section already says it for a question stop (#794). */}
             {hasUnsupportedNeeds(needs) && !stoppedOnQuestions(needs) ? (

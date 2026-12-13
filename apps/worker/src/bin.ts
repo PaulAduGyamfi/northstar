@@ -2,6 +2,7 @@ import { type CheckStage, runCheck } from "./check/run.js";
 import { nodePorts } from "./launch/node-ports.js";
 import { launch, stopStack } from "./launch/run.js";
 import { main } from "./main.js";
+import { wakeApplication } from "./wake-application.js";
 
 // The worker process's entry point (NS-225): the only file that reads process.env, which it
 // hands to the config loaders. `pnpm --filter @northstar/worker start` loads the apps' settings
@@ -23,6 +24,12 @@ try {
     process.exit(await launch(nodePorts(process.env, ROOT)));
   } else if (command === "stop") {
     process.exitCode = await stopStack(nodePorts(process.env, ROOT));
+  } else if (command === "wake") {
+    const id = process.argv[3] ?? "";
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) {
+      throw new Error("InvalidApplicationId");
+    }
+    process.exitCode = (await wakeApplication(id, process.env)) ? 0 : 1;
   } else {
     await main(process.env);
   }

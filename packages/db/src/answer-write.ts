@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { type CandidateId, err, ok, type Result } from "@northstar/domain";
-import { and, count, desc, eq, inArray } from "drizzle-orm";
+import { CANONICAL_QUESTIONS, type CandidateId, err, ok, type Result } from "@northstar/domain";
+import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { answerDraft } from "./answer-draft-schema.js";
 import {
@@ -14,6 +14,78 @@ import { type VerifyError, verifyApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { domainEvent } from "./schema.js";
 import { story } from "./story-schema.js";
+
+// A signed-in person can write their own reusable short answer before a job asks it. The Save
+// action itself is their approval; generated drafts still go through the Approval Gate above.
+// One candidate row lock serializes versions when two tabs save at once. No answer text reaches
+// an event or a log.
+export async function saveProfileAnswer(
+  db: Db,
+  input: { candidateId: CandidateId; canonicalId: string; text: string },
+): Promise<
+  Result<{ answerId: string; version: number; saved: boolean }, { kind: "InvalidAnswer" }>
+> {
+  const canonical = CANONICAL_QUESTIONS.find((q) => q.id === input.canonicalId);
+  const value = input.text.trim();
+  if (
+    canonical?.kind !== "reusable_narrative" ||
+    value.length < 1 ||
+    value.length > 5000 ||
+    value.includes("\0")
+  ) {
+    return err({ kind: "InvalidAnswer" });
+  }
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select id from candidate where id = ${input.candidateId} for update`);
+    const [latest] = await tx
+      .select()
+      .from(bankAnswer)
+      .where(
+        and(
+          eq(bankAnswer.candidateId, input.candidateId),
+          eq(bankAnswer.canonicalId, input.canonicalId),
+        ),
+      )
+      .orderBy(desc(bankAnswer.version))
+      .limit(1);
+    if (latest?.authoredByUser && latest.shortText === value) {
+      return ok({ answerId: latest.id, version: latest.version, saved: false });
+    }
+    const answerId = randomUUID();
+    const version = (latest?.version ?? 0) + 1;
+    await tx.insert(bankAnswer).values({
+      id: answerId,
+      candidateId: input.candidateId,
+      canonicalId: canonical.id,
+      kind: canonical.kind,
+      version,
+      shortText: value,
+      longText: null,
+      approvalDecisionId: null,
+      authoredByUser: true,
+    });
+    await appendEvent(
+      tx,
+      {
+        candidateId: input.candidateId,
+        answerId,
+        type: "answer.approved",
+        reason: "You saved an answer to reuse on applications",
+      },
+      {
+        answerId,
+        canonicalId: canonical.id,
+        kind: canonical.kind,
+        version,
+        storyCount: 0,
+        atomCount: 0,
+      },
+      null,
+      `answer-profile:${answerId}`,
+    );
+    return ok({ answerId, version, saved: true });
+  });
+}
 
 // The answer bank's only write paths (ANS-003, ANS-005, ANS-006, GH-59). Each write and its domain
 // event go in one transaction (ADR-0012). Events carry ids, the canonical id, kind, version,

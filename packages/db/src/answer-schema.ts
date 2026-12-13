@@ -53,7 +53,10 @@ export const bankAnswer = pgTable(
     // A longer variant for forms that allow it; null when there is only one.
     longText: text("long_text"),
     // The Gate decision that let it in: one answer per approval.
-    approvalDecisionId: uuid("approval_decision_id").notNull(),
+    // Null only for an answer the signed-in user wrote directly in Profile. The save button is
+    // their approval; drafted answers still require a Gate decision.
+    approvalDecisionId: uuid("approval_decision_id"),
+    authoredByUser: boolean("authored_by_user").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [
@@ -68,6 +71,10 @@ export const bankAnswer = pgTable(
     check("bank_answer_kind_valid", sql`${t.kind} in (${kindList})`),
     check("bank_answer_canonical_id_format", sql`${t.canonicalId} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
     check("bank_answer_version_positive", sql`${t.version} >= 1`),
+    check(
+      "bank_answer_user_authorship",
+      sql`(${t.approvalDecisionId} is null) = ${t.authoredByUser}`,
+    ),
     check("bank_answer_short_not_empty", sql`length(trim(${t.shortText})) > 0`),
     check(
       "bank_answer_long_not_empty",

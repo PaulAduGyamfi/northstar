@@ -10,6 +10,7 @@ import { applicationSentBackByPaul, handoffRetryKey, retryHandoff } from "./hand
 import { applyHandoff, applyHandoffDone } from "./handoff-schema.js";
 import { resolveHandoff } from "./handoff-write.js";
 import { setKillSwitch } from "./kill-switch-write.js";
+import { readPipelineWork } from "./pipeline-state-read.js";
 import { application, domainEvent } from "./schema.js";
 import { packageFixture } from "./test/package-fixture.js";
 import { createTestDb, seedApplication, setGateClock, sqlState } from "./test/pglite.js";
@@ -164,6 +165,14 @@ describe("retryHandoff", () => {
       { ok: true, value: { applicationId, replayed: true } },
       1,
     ]);
+  });
+
+  it("gives the retry its own same-day pipeline run key", async () => {
+    const handoffId = await stoppedOnForm(false);
+    await retry(handoffId);
+    const work = await readPipelineWork(db, candidateId, applicationId);
+    expect(work.toPrepare).toEqual([{ applicationId, rounds: 0, resumeKey: handoffId }]);
+    expect((await readPipelineWork(db, candidateId, randomUUID())).toPrepare).toEqual([]);
   });
 
   it("refuses a stop after submit was pressed without Paul's word that it didn't go through, moving nothing", async () => {

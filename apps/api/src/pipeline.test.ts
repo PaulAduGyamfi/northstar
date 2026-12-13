@@ -57,6 +57,7 @@ let progressCalls: string[][];
 // The time-left estimate (NS-337 slice 2): step start times and usual minutes, or a failure.
 let starts: Map<string, Date> | "throw";
 let usual: { prepare: number; send: number } | "throw";
+let wakeWorks: boolean;
 
 beforeEach(async () => {
   calls = [];
@@ -74,6 +75,7 @@ beforeEach(async () => {
   progressCalls = [];
   starts = new Map();
   usual = { prepare: 6, send: 2 };
+  wakeWorks = true;
   row = ROW;
   ports = {
     list: async (filter) => {
@@ -112,6 +114,10 @@ beforeEach(async () => {
       sessions,
       extensionTokenSha256: EXT_HASH,
       extra: pipelineEndpoints({
+        wake: async (id) => {
+          calls.push(["wake", id]);
+          return wakeWorks;
+        },
         list: (filter) => ports.list(filter),
         timeline: (id) => ports.timeline(id),
         metrics: () => ports.metrics(),
@@ -563,6 +569,27 @@ const postTo = (path: string, input: unknown, withCookie = true): Promise<Sent> 
     },
     body: JSON.stringify(input),
   });
+
+describe("POST /applications/prepare-now", () => {
+  it("starts a queued application's preparation under the signed-in session", async () => {
+    const response = await postTo("/applications/prepare-now", { applicationId: A1 });
+    expect([response.status, JSON.parse(response.body), calls]).toEqual([
+      200,
+      { startedNow: true },
+      [["wake", A1]],
+    ]);
+  });
+
+  it("reports a worker that could not start without claiming an application was sent", async () => {
+    wakeWorks = false;
+    const response = await postTo("/applications/prepare-now", { applicationId: A1 });
+    expect([response.status, JSON.parse(response.body)]).toEqual([200, { startedNow: false }]);
+    expect((await postTo("/applications/prepare-now", { applicationId: A1 }, false)).status).toBe(
+      401,
+    );
+    expect((await postTo("/applications/prepare-now", { applicationId: "bad" })).status).toBe(400);
+  });
+});
 
 describe("POST /applications/remove (NS-405 slice 2)", () => {
   it("refuses no session with 401 and a bad id with 400, removing nothing", async () => {

@@ -1,0 +1,57 @@
+import type { PipelineWork } from "@northstar/db";
+import { connectDb, loadDbConfig, readPipelineWork, soleCandidate } from "@northstar/db";
+import type { CandidateId } from "@northstar/domain";
+import { Client, Connection } from "@temporalio/client";
+import { startJobPipeline, type TemporalPort, temporalPort } from "./client.js";
+
+export async function startQueuedApplication(
+  work: PipelineWork,
+  port: TemporalPort,
+  candidateId: CandidateId,
+  applicationId: string,
+  today: string,
+): Promise<boolean> {
+  const item = work.toPrepare.find((row) => row.applicationId === applicationId);
+  if (!item) return false;
+  const started = await startJobPipeline(
+    port,
+    { candidateId, applicationId },
+    {
+      round: item.rounds,
+      day: today,
+      ...(item.resumeKey ? { resumeKey: item.resumeKey } : {}),
+    },
+  );
+  return started.ok || started.error.kind === "AlreadyStarted";
+}
+
+// A single signed-in handoff retry can start its queued application now. The normal starter
+// remains the durable fallback if Temporal is down; both use the same round and resume key.
+export async function wakeApplication(
+  applicationId: string,
+  env: Record<string, string | undefined>,
+): Promise<boolean> {
+  const { db, close } = connectDb(loadDbConfig(env));
+  try {
+    const candidateId = await soleCandidate(db);
+    const work = await readPipelineWork(db, candidateId, applicationId);
+    if (!work.toPrepare.some((row) => row.applicationId === applicationId)) return false;
+    const address = env.TEMPORAL_ADDRESS || "127.0.0.1:7233";
+    const namespace = env.TEMPORAL_NAMESPACE || "default";
+    const connection = await Connection.connect({ address, connectTimeout: "3 seconds" });
+    try {
+      const client = new Client({ connection, namespace });
+      return startQueuedApplication(
+        work,
+        temporalPort(client),
+        candidateId,
+        applicationId,
+        new Date().toISOString().slice(0, 10),
+      );
+    } finally {
+      await connection.close();
+    }
+  } finally {
+    await close();
+  }
+}

@@ -43,6 +43,9 @@ export type PipelinePorts = {
   // pipeline is on. Absent or failing: every item's progress is null and the page reads as before.
   progress?: (applicationIds: string[]) => Promise<Map<string, ApplicationProgressFacts>>;
   preparing?: () => Promise<boolean>;
+  // A signed-in request to run a queued application's preparation now. The worker checks the
+  // stored status again; this endpoint never approves or submits an application.
+  wake?: (applicationId: string) => Promise<boolean>;
   // Whether the pipeline pool's heartbeat is fresh (NS-431, readSetupFacts' running rule).
   // Absent: read as running, as before. Failing: no step for an application being prepared.
   running?: () => Promise<boolean>;
@@ -411,5 +414,17 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
     },
   });
 
-  return [list, timeline, metrics, resultsRoute, requeue, remove, keep, putBack];
+  const prepareNow = endpoint({
+    method: "POST",
+    path: "/applications/prepare-now",
+    auth: "session",
+    input: z.object({ applicationId: z.uuid() }),
+    output: z.object({ startedNow: z.boolean() }),
+    handler: async ({ applicationId }) => ({
+      ok: true,
+      body: { startedNow: (await ports.wake?.(applicationId).catch(() => false)) === true },
+    }),
+  });
+
+  return [list, timeline, metrics, resultsRoute, requeue, remove, keep, putBack, prepareNow];
 }
