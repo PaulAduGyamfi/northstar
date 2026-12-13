@@ -679,13 +679,18 @@ try {
     review: async (input) =>
       reviewApplicationAnswer(db, { ...input, candidateId: await candidateId() }),
     questions: async (applicationId) => {
-      const qs = await draftableForApplication(db, {
-        candidateId: await candidateId(),
-        applicationId,
-      });
+      const qs = await draftableForApplication(
+        db,
+        { candidateId: await candidateId(), applicationId },
+        { manual: true },
+      );
       return qs.map((q) => ({
         ...q,
-        kind: q.thisApplication === true ? "this_application" : narrativeKindOf(q.canonicalId),
+        kind: q.unavailableReason
+          ? null
+          : q.thisApplication === true
+            ? "this_application"
+            : narrativeKindOf(q.canonicalId),
       }));
     },
     // #794: which "Answers for application forms" answers the form waits on, by key only.

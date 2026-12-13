@@ -3,15 +3,15 @@ import { unhiddenText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
 // Answers Paul types himself for the questions an application stopped at (NS-341, ANS-005). The
-// list comes from the pipeline's own reader (draftableForApplication): required free-text questions
-// whose own label matched a known question, each shown in that question's wording, never the
-// employer's label. A save files an `answer` request as Paul's own (fileTypedAnswer): it waits in
-// To approve, and only his approval there banks it. The browser names a field only; the question,
-// its kind and confidence are read again here. Session only. bin.ts wires packages/db and
-// packages/pipeline; tests fake them.
+// list comes from the pipeline's reader. It includes questions Paul can answer and names other
+// fields that stopped the form. Inline approval and saving for later review both go through the
+// Approval Gate. The browser names a field, and the server reads its current question, kind and
+// options again before using the answer. Session only.
 
 export type WaitingQuestion = {
   fieldName: string;
+  options?: string[];
+  unavailableReason?: string;
   canonicalId: string;
   // The known question's own wording.
   question: string;
@@ -58,6 +58,8 @@ export const MAX_ANSWER_CHARS = 5000;
 
 const Question = z.object({
   fieldName: z.string(),
+  options: z.array(z.string()).optional(),
+  choiceVersion: z.string().optional(),
   question: z.string(),
   maxLength: z.number().int().nullable(),
   waiting: z.boolean(),
@@ -76,12 +78,13 @@ const MissingSetting = z.object({
 const unavailable = { ok: false, status: 503, error: "unavailable" } as const;
 
 // Only the questions with a known kind: the bank stores no other.
-const answerable = (qs: WaitingQuestion[]) => qs.filter((q) => q.kind !== null);
+const answerable = (qs: WaitingQuestion[]) =>
+  qs.filter((q) => q.kind !== null && q.unavailableReason === undefined);
 
 // What the page shows as the question: the known question's wording, or for an answer for this
 // application only (NS-374 item 10) the employer's own words with hidden characters removed.
 const shownQuestion = (q: WaitingQuestion) =>
-  q.kind === "this_application"
+  q.kind === "this_application" || q.unavailableReason !== undefined
     ? Array.from(unhiddenText(q.question)).slice(0, 1000).join("").trim()
     : q.question;
 
@@ -112,6 +115,9 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
     output: z.object({
       questions: z.array(Question),
       settings: z.array(MissingSetting).optional(),
+      blockedFields: z
+        .array(z.object({ fieldName: z.string(), question: z.string(), reason: z.string() }))
+        .optional(),
     }),
     handler: async ({ id }) => {
       try {
@@ -122,6 +128,17 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
           ports.settings?.(id) ?? [],
         ]);
         const byQuestion = new Map(drafts.map((draft) => [draft.canonicalId, draft]));
+        const blockedFields = qs.flatMap((q) =>
+          q.unavailableReason === undefined
+            ? []
+            : [
+                {
+                  fieldName: q.fieldName,
+                  question: shownQuestion(q) || "Unlabelled required field",
+                  reason: q.unavailableReason,
+                },
+              ],
+        );
         return {
           ok: true,
           body: {
@@ -135,12 +152,16 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
                 ...(draft && !draft.approved
                   ? { draft: { requestId: draft.requestId, text: draft.text } }
                   : {}),
+                ...(q.options === undefined
+                  ? {}
+                  : { options: q.options, choiceVersion: q.canonicalId }),
               };
             }),
             // Only when some answer is missing, so the list reads as before otherwise.
             ...(settings.length > 0
               ? { settings: settings.map(({ field, reason }) => ({ field, reason })) }
               : {}),
+            ...(blockedFields.length > 0 ? { blockedFields } : {}),
           },
         };
       } catch {
@@ -153,6 +174,10 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
     applicationId: z.uuid(),
     fieldName: z.string().min(1).max(200),
     text: z.string().max(MAX_ANSWER_CHARS * 2),
+    choiceVersion: z
+      .string()
+      .regex(/^field-[a-f0-9]{16}$/)
+      .optional(),
   });
   const save = endpoint({
     method: "POST",
@@ -163,7 +188,7 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
       requestId: z.uuid().optional(),
     }),
     output: z.object({ status: z.literal("filed") }),
-    handler: async ({ applicationId, fieldName, text, approve, requestId }) => {
+    handler: async ({ applicationId, fieldName, text, choiceVersion, approve, requestId }) => {
       try {
         const question = answerable(await ports.questions(applicationId)).find(
           (q) => q.fieldName === fieldName,
@@ -171,8 +196,14 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
         if (!question || question.kind === null) {
           return { ok: false, status: 404, error: "not_waiting" };
         }
+        if (choiceVersion !== (question.options === undefined ? undefined : question.canonicalId)) {
+          return { ok: false, status: 409, error: "answer_changed" };
+        }
         const trimmed = text.trim();
         if (trimmed.length === 0) return { ok: false, status: 400, error: "invalid:empty" };
+        if (question.options !== undefined && !question.options.includes(text)) {
+          return { ok: false, status: 400, error: "invalid:option" };
+        }
         if (trimmed.length > answerLimit(question.maxLength)) {
           return { ok: false, status: 400, error: "invalid:too_long" };
         }

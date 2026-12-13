@@ -1,10 +1,10 @@
-import { createHash } from "node:crypto";
 import {
   type ApplicationPackage,
   type ApplyAts,
   adapterKindOf,
   askedAs,
   err,
+  fieldAnswerId,
   type InvalidPackage,
   isDisguisedLabel,
   isExactWording,
@@ -179,6 +179,9 @@ function narrativeMatch(q: FormQuestion, input: AssemblyInput): NarrativeMatch |
 // employer's name, since a banked answer is reused for other companies.
 export type DraftableQuestion = {
   fieldName: string;
+  options?: string[];
+  // For the manual view only. The field is identified so the user can see what stopped the form.
+  unavailableReason?: string;
   canonicalId: string;
   confidence: number;
   question: string;
@@ -252,14 +255,9 @@ export function draftableQuestions(
 // The id is the form field and the question it asks: when the employer rewords the question, the
 // answer Paul approved no longer fits it (assembly compares the words), and a new id lets Northstar
 // draft again and Paul type one again, instead of the old answer holding the field for good.
-export function fieldAnswerId(fieldName: string, question: string): string {
-  const id = createHash("sha256").update(`${fieldName}\n${question}`).digest("hex");
-  return `field-${id.slice(0, 16)}`;
-}
-
 // The employer's question as such an answer stores it (`askedAs`, packages/domain since the
 // general filler's slice, so the Gate reads a label the same way).
-export { askedAs };
+export { askedAs, fieldAnswerId };
 
 // The answer Paul approved for this application's own question, while the form still asks exactly
 // what he approved it for and it fits the field. Never for a choice question.

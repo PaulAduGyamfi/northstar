@@ -38,7 +38,7 @@ import { inQueue, mayStar, REMOVED_LINE } from "../../../src/queue-actions";
 import { noCopyLine, SentBody } from "../../../src/sent";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
-import { QuestionsBody, questionPlace } from "../../../src/typed-answer";
+import { blockedFieldWords, QuestionsBody, questionPlace } from "../../../src/typed-answer";
 import { NeedsYourHands } from "../../needs-your-hands";
 import { ByHandCode } from "../../prefill-code";
 import { ProgressBar } from "../../progress-bar";
@@ -55,7 +55,13 @@ import { WhatWasSent } from "./what-was-sent";
 export const dynamic = "force-dynamic";
 
 // The stops the questions read serves: typed answers (NS-341) and answers to add in Settings (#794).
-const QUESTION_READS = ["no_bank_answer", "no_setting", "no_qualifier", "form_mismatch"];
+const QUESTION_READS = [
+  "no_bank_answer",
+  "no_setting",
+  "no_qualifier",
+  "form_mismatch",
+  "unmapped_required",
+];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -202,6 +208,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                       key={`${question.fieldName}:${question.draft?.requestId ?? ""}:${question.waiting}`}
                     >
                       <TypedAnswerForm
+                        key={question.choiceVersion}
                         applicationId={id}
                         question={question}
                         inline
@@ -216,6 +223,18 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 what="The questions for this job"
                 unreachable={questions.kind === "unreachable"}
               />
+            ) : null}
+            {questions?.kind === "ok" && (questions.body.blockedFields?.length ?? 0) > 0 ? (
+              <section>
+                <h2>Other required fields</h2>
+                <ul>
+                  {questions.body.blockedFields?.map((field) => (
+                    <li key={field.fieldName}>
+                      <strong>{field.question}</strong> {blockedFieldWords(field.reason)}
+                    </li>
+                  ))}
+                </ul>
+              </section>
             ) : null}
             {/* #794: the factual answers the form waits on, each linked to its question. */}
             {questions?.kind === "ok" && missingAnswerRows(questions.body.settings).length > 0 ? (

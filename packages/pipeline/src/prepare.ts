@@ -451,11 +451,12 @@ export async function fileRound(
 export async function draftableForApplication(
   db: Db,
   input: { candidateId: CandidateId; applicationId: string },
+  options: { manual?: boolean } = {},
 ): Promise<DraftableQuestion[]> {
   const inputs = await readPackageInputs(db, input.candidateId, input.applicationId);
   // A general filler job (NS-374 item 10): its stored page, mapped again as the producer maps it.
   if (inputs?.application.status === "queued" && inputs.form?.ats === GENERIC_FORM_ATS) {
-    return genericDraftableFor(inputs);
+    return genericDraftableFor(inputs, options.manual === true);
   }
   const stopped = storedStop(inputs);
   return stopped === null
@@ -534,24 +535,28 @@ function storedStop(
 // The questions a general filler job's stored page leaves for Paul, when its package could
 // otherwise be built from what he stored (the producer's own checks: an apply page, his contact and
 // the tailored PDF). The resume and letter names don't change which questions are left.
-function genericDraftableFor(inputs: PackageInputs): DraftableQuestion[] {
+function genericDraftableFor(inputs: PackageInputs, manual: boolean): DraftableQuestion[] {
   const page = inputs.form === null ? null : storedPage(inputs.form.questions);
   const contact = inputs.contact;
   const pdf = inputs.resume?.pdfSha256 ?? null;
   if (page === null || genericApplyUrl(inputs.sources) === null || !contact || !pdf) return [];
-  return genericDraftable(page, {
-    contact,
-    address: inputs.address,
-    resume: { fileName: resumeFileName(contact), sha256: pdf },
-    coverLetter:
-      inputs.coverLetterSha256 === null
-        ? null
-        : { fileName: coverLetterFileName(contact), sha256: inputs.coverLetterSha256 },
-    settings: inputs.settings,
-    bank: bankByCanonical(inputs),
-    company: inputs.companyName,
-    fieldAnswers: fieldAnswersOf(inputs),
-  });
+  return genericDraftable(
+    page,
+    {
+      contact,
+      address: inputs.address,
+      resume: { fileName: resumeFileName(contact), sha256: pdf },
+      coverLetter:
+        inputs.coverLetterSha256 === null
+          ? null
+          : { fileName: coverLetterFileName(contact), sha256: inputs.coverLetterSha256 },
+      settings: inputs.settings,
+      bank: bankByCanonical(inputs),
+      company: inputs.companyName,
+      fieldAnswers: fieldAnswersOf(inputs),
+    },
+    manual,
+  );
 }
 
 // Paul's contact details with the application's own tag on his address.
@@ -573,13 +578,8 @@ export async function withTag(
 // name (a generic page's locator), as assemblePackage and the general filler take them.
 export function fieldAnswersOf(
   inputs: PackageInputs,
-): ReadonlyMap<string, { question: string; text: string; answerId: string }> {
-  return new Map(
-    inputs.fieldAnswers.map((a) => [
-      a.fieldName,
-      { question: a.question, text: a.text, answerId: a.answerId },
-    ]),
-  );
+): ReadonlyMap<string, PackageInputs["fieldAnswers"][number]> {
+  return new Map(inputs.fieldAnswers.map((a) => [a.fieldName, a]));
 }
 
 // The newest approved answer per canonical question, as assemblePackage takes it.
@@ -604,6 +604,9 @@ export function basisOf(inputs: PackageInputs, reasons: Record<string, number>):
       contact: inputs.contact,
       settings: inputs.settings.map((s) => [s.field, s.qualifier, s.value]),
       bank: inputs.bank.map((b) => [b.canonicalId, b.version]),
+      ...(inputs.fieldAnswers.length > 0
+        ? { fieldAnswers: inputs.fieldAnswers.map((a) => [a.fieldName, a.answerId]) }
+        : {}),
       // Only when Paul added any, so a stop recorded before #794 item 11 keeps its basis.
       ...(inputs.extraFiles.size > 0
         ? { files: [...inputs.extraFiles].map(([field, f]) => [field, f.sha256]) }

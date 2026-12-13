@@ -50,6 +50,7 @@ export function TypedAnswerForm({
           applicationId,
           fieldName: question.fieldName,
           text,
+          choiceVersion: question.choiceVersion,
           ...(inline ? { approve: true, requestId: question.draft?.requestId } : {}),
         }),
       });
@@ -95,14 +96,27 @@ export function TypedAnswerForm({
       ) : (
         <>
           <label htmlFor={boxId}>{question.question}</label>
-          <textarea
-            id={boxId}
-            value={text}
-            maxLength={answerLimit(question.maxLength)}
-            rows={5}
-            onChange={(e) => setText(e.target.value)}
-          />
-          <p className="muted">{limitLine(question.maxLength)}</p>
+          {question.options ? (
+            <select id={boxId} value={text} onChange={(e) => setText(e.target.value)}>
+              <option value="">Choose an answer</option>
+              {question.options.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <>
+              <textarea
+                id={boxId}
+                value={text}
+                maxLength={answerLimit(question.maxLength)}
+                rows={5}
+                onChange={(e) => setText(e.target.value)}
+              />
+              <p className="muted">{limitLine(question.maxLength)}</p>
+            </>
+          )}
           {/* Outlined: one of several saves on the page, so none is the main button (#574). */}
           <button type="submit" className="secondary" disabled={busy || stale}>
             {inline ? "Approve this answer" : TYPED_WORDS.save}

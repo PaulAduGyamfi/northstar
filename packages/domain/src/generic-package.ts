@@ -78,6 +78,20 @@ export const GenericField = z
   })
   .strict();
 export type GenericField = z.infer<typeof GenericField>;
+export const isSingleChoiceKind = (kind: string | null): boolean =>
+  kind === "select" || kind === "radio_group";
+
+// A choice approval binds the employer's wording and the exact option list the user saw.
+export function genericChoiceAnswerId(
+  locator: string,
+  question: string,
+  options: readonly string[],
+): string {
+  const hash = createHash("sha256")
+    .update(JSON.stringify([locator, question, options]))
+    .digest("hex");
+  return `field-${hash.slice(0, 16)}`;
+}
 
 // One page of a form: where it posts and its fields in page order.
 export const GenericFormPage = z
@@ -271,11 +285,12 @@ export function mapProblems(page: GenericFormPage, fields: readonly MappedField[
     } else if (mapped.optionIndex !== null) {
       problems.push(`option_on_free_text:${field.locator}`);
     }
-    // An answer to the field's own question goes only into a text box (NS-374 item 10).
+    // A directly reviewed answer can also select one exact option.
     if (
       mapped.key.source === "this_application" &&
       field.kind !== "text" &&
-      field.kind !== "textarea"
+      field.kind !== "textarea" &&
+      !isSingleChoiceKind(field.kind)
     ) {
       problems.push(`own_answer_kind:${field.locator}`);
     }

@@ -8,6 +8,8 @@ export const QuestionsBody = z.object({
   questions: z.array(
     z.object({
       fieldName: z.string(),
+      options: z.array(z.string()).optional(),
+      choiceVersion: z.string().optional(),
       question: z.string(),
       maxLength: z.number().int().nullable(),
       waiting: z.boolean(),
@@ -16,11 +18,25 @@ export const QuestionsBody = z.object({
   ),
   // #794: which "Answers for application forms" answers the form waits on, by key and why.
   settings: z.array(z.object({ field: z.string(), reason: z.string() })).optional(),
+  blockedFields: z
+    .array(z.object({ fieldName: z.string(), question: z.string(), reason: z.string() }))
+    .optional(),
 });
 export type WaitingQuestion = z.infer<typeof QuestionsBody>["questions"][number];
 
 // The bank's own limit; a form may set a lower one.
 export const MAX_ANSWER_CHARS = 5000;
+const FIELD_REASONS: ReadonlyMap<string, string> = new Map([
+  ["no_label", "The employer’s form gives this field no usable label."],
+  ["label_refused", "Northstar cannot reliably read what this field asks for."],
+  ["no_value", "There is no usable saved value for this field."],
+  ["no_option", "None of the form’s choices matches the saved answer."],
+  ["too_long", "The saved answer is longer than this field allows."],
+]);
+
+export function blockedFieldWords(reason: string): string {
+  return FIELD_REASONS.get(reason) ?? "Northstar cannot fill this field from here.";
+}
 export const answerLimit = (maxLength: number | null) =>
   Math.min(maxLength ?? MAX_ANSWER_CHARS, MAX_ANSWER_CHARS);
 
@@ -60,6 +76,8 @@ export function savedWords(status: number, error: string | null): string {
   if (status === 404) return "This application isn't waiting on that question any more.";
   if (status === 400 && error === "invalid:too_long")
     return "That answer is too long for the form.";
+  if (status === 400 && error === "invalid:option")
+    return "That option changed. Refresh the application and choose again.";
   if (status === 400 && error === "invalid:names_company") {
     return "Write {company} instead of the company's name, so the answer fits other jobs too.";
   }
