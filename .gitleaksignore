@@ -20,5 +20,7 @@ c8c6a9151ca741b295364d18ebd7ca4ba73f9d22:packages/gateways/src/push/encrypt.test
 # secret; replaced by a plain word in the next commit. Allowed under Paul's 2026-12-10 "I approve
 # ... anything that needs approval", following the precedent above. Exact fingerprint only.
 e5099f2e53f38ed26cceff228cad55db717633bb:apps/worker/src/launch/first-run.test.ts:generic-api-key:302
-# Synthetic API config fixture on feat/answer-retry-now; replaced with a plain test label.
+# Synthetic API config fixture on feat/answer-retry-now (and rebased commit ce54646f on main);
+# replaced with a plain test label in 839c533c. Allowed by Paul on 2026-12-13. Exact fingerprints only.
 89995117a2fd12b18f5509b15d45843d896a229f:apps/api/src/profile-answers.test.ts:generic-api-key:20
+ce54646fd3bfd23de66795d2b0404358108e228a:apps/api/src/profile-answers.test.ts:generic-api-key:20
