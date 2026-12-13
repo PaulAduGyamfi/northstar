@@ -214,6 +214,34 @@ const sent = () => tab.evaluate("window.sent ?? null");
 
 describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
   it(
+    "reads the application when Ashby renders it after the document loads",
+    async () => {
+      const driver = await driverOn(`
+        const application = document.querySelector(".ashby-application-form-container");
+        const loading = document.createElement("div");
+        loading.textContent = "Fetching application form";
+        application.replaceWith(loading);
+        window.addEventListener("load", () => {
+          setTimeout(() => loading.replaceWith(application), 750);
+        });
+      `);
+      expect(await driver.open(URL_)).toMatchObject({ kind: "form", url: URL_ });
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "refuses a form on a different Ashby posting after navigation",
+    async () => {
+      const driver = await driverOn(`
+        history.replaceState(null, "", "/other/00000000-0000-4000-8000-000000000002/application");
+      `);
+      expect(await driver.open(URL_)).toMatchObject({ kind: "page" });
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
     "takes no confirmation from success words the page showed before the click",
     async () => {
       const driver = await driverOn(QUOTING);
