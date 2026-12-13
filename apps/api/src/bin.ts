@@ -56,6 +56,7 @@ import {
   readApprovalPolicies,
   readApprovedPrepPlans,
   readApprovedReplies,
+  readBankAnswer,
   readBriefTarget,
   readByHandTarget,
   readCantPrepare,
@@ -162,6 +163,7 @@ import {
   saveIngestedJob,
   savePasskey,
   savePreferences,
+  saveProfileAnswer,
   saveTailoredResume,
   saveVoiceProfile,
   saveWeekPlan,
@@ -310,6 +312,7 @@ import { type PasskeyStore, passkeyAssertion, passkeyEndpoints } from "./passkey
 import { pipelineEndpoints } from "./pipeline.js";
 import { createPrefillGrants, prefillEndpoints } from "./prefill.js";
 import { prepPlanEndpoints } from "./prep-plan-view.js";
+import { profileAnswerEndpoints } from "./profile-answers.js";
 import { pushEndpoints } from "./push.js";
 import { createReadMarks } from "./read-marks.js";
 import { resumeChoicesEndpoints } from "./resume-choices.js";
@@ -491,6 +494,25 @@ try {
   const run = runEndpoints({
     readRun: async (position) => readRun(db, await candidateId(), position),
   });
+  const wakeApplicationNow = async (applicationId: string): Promise<boolean> => {
+    const workerDir = fileURLToPath(new URL("../../worker/", import.meta.url));
+    return new Promise<boolean>((resolve) => {
+      const child = spawn(
+        process.execPath,
+        ["--env-file-if-exists=../../.env.app", "dist/bin.js", "wake", applicationId],
+        { cwd: workerDir, stdio: "ignore" },
+      );
+      const timer = setTimeout(() => child.kill(), 10_000);
+      child.once("error", () => {
+        clearTimeout(timer);
+        resolve(false);
+      });
+      child.once("exit", (code) => {
+        clearTimeout(timer);
+        resolve(code === 0);
+      });
+    });
+  };
   // "Needs your hands" (NS-121) on packages/db's handoff paths. Paul's "I submitted it" moves
   // the application through transitionApplication, the one write path for status changes.
   const handoffs = handoffEndpoints({
@@ -508,8 +530,21 @@ try {
     // was pressed unless Paul said it didn't go through.
     retry: async (handoffId, notSent) =>
       retryHandoff(db, { candidateId: await candidateId(), handoffId, notSent }),
+    wake: wakeApplicationNow,
     // Pre-fill needs the extension, which needs its key (NS-432).
     extensionReady: extensionTokenSha256 !== null,
+  });
+  const profileAnswers = profileAnswerEndpoints({
+    read: async (canonicalId) =>
+      (await readBankAnswer(db, await candidateId(), canonicalId))?.shortText ?? null,
+    save: async (canonicalId, text) => {
+      const result = await saveProfileAnswer(db, {
+        candidateId: await candidateId(),
+        canonicalId,
+        text,
+      });
+      return result.ok ? { saved: result.value.saved } : null;
+    },
   });
   // The handoff pre-fill's read (NS-192, ADR-0029 option 2): a one-time grant from Paul's session,
   // then the extension's read of that one handoff's package, re-checked by readHandoffFill.
@@ -859,6 +894,7 @@ try {
     usualStepMinutes(await readApplicationHistories(db, await candidateId())),
   );
   const pipeline = pipelineEndpoints({
+    wake: wakeApplicationNow,
     list: async (filter) => listApplications(db, await candidateId(), filter),
     timeline: async (id) => readApplicationTimeline(db, await candidateId(), id),
     // The funnel and breakdowns (NS-208): plain code over the status histories.
@@ -1414,6 +1450,7 @@ try {
       ...system,
       ...run,
       ...handoffs,
+      ...profileAnswers,
       ...prefill,
       ...byHandFill,
       ...accounts,

@@ -48,6 +48,8 @@ let missingFails: boolean;
 let finished: string[];
 let finishRefusal: FinishAccountRefusal | null;
 let retried: string[];
+let woken: string[];
+let wakeWorks: boolean;
 let retryRefusal: RetryHandoffRefusal | null;
 
 beforeEach(async () => {
@@ -62,6 +64,8 @@ beforeEach(async () => {
   finished = [];
   finishRefusal = null;
   retried = [];
+  woken = [];
+  wakeWorks = true;
   retryRefusal = null;
   extensionReady = false;
   const ports: HandoffPorts = {
@@ -105,6 +109,10 @@ beforeEach(async () => {
       if (retryRefusal) return { ok: false, error: retryRefusal };
       retried.push(`${handoffId} ${notSent}`);
       return { ok: true, value: { applicationId: APPLICATION, replayed: retried.length > 1 } };
+    },
+    wake: async (applicationId) => {
+      woken.push(applicationId);
+      return wakeWorks;
     },
   };
   const sessions = createSessions(() => 0);
@@ -396,9 +404,19 @@ describe("POST /handoffs/retry (NS-420)", () => {
     const again = await retryPost({ handoffId: HANDOFF, notSent: true });
     expect([first.status, JSON.parse(first.body), JSON.parse(again.body), retried]).toEqual([
       200,
-      { replayed: false },
-      { replayed: true },
+      { replayed: false, startedNow: true },
+      { replayed: true, startedNow: true },
       [`${HANDOFF} true`, `${HANDOFF} true`],
+    ]);
+  });
+
+  it("keeps the retry queued when the immediate worker start is unavailable", async () => {
+    wakeWorks = false;
+    const res = await retryPost({ handoffId: HANDOFF, notSent: false });
+    expect([res.status, JSON.parse(res.body), woken]).toEqual([
+      200,
+      { replayed: false, startedNow: false },
+      [APPLICATION],
     ]);
   });
 

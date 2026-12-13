@@ -107,7 +107,14 @@ export const PIPELINE_WORK_LIMIT = 50;
 // How long after its approval took effect a round still counts as open (see above).
 export const OPEN_ROUND_APPROVED_HOURS = 1;
 
-export async function readPipelineWork(db: Db, candidateId: CandidateId): Promise<PipelineWork> {
+export async function readPipelineWork(
+  db: Db,
+  candidateId: CandidateId,
+  applicationId?: string,
+): Promise<PipelineWork> {
+  if (applicationId !== undefined && !UUID.test(applicationId)) {
+    return { toPrepare: [], openRounds: [] };
+  }
   const prepareRows = await db
     .select({
       id: application.id,
@@ -145,7 +152,7 @@ export async function readPipelineWork(db: Db, candidateId: CandidateId): Promis
       profile: sql<string | null>`(
         select max(e.position)::text from domain_event e
         where e.candidate_id = ${candidateId}
-          and (e.type in ('profile.contact_set', 'profile.setting_set', 'profile.imported')
+          and (e.type in ('profile.contact_set', 'profile.setting_set', 'profile.imported', 'answer.approved')
             -- A file Paul added for this application's upload field (#794 item 11).
             or (e.type = 'package.file_added' and e.aggregate = 'application:' || ${application}."id"::text))
           and e.position > (
@@ -163,12 +170,23 @@ export async function readPipelineWork(db: Db, candidateId: CandidateId): Promis
           and e.type = 'application.queued'
           and e.payload ->> 'reasonCode' = 'put_back'
       )`,
+      // A form handoff Paul sent back must start a fresh run even if today's earlier run ended
+      // before he supplied the missing answer. The handoff id makes the restart idempotent.
+      retry: sql<string | null>`(
+        select h.id::text from apply_handoff_done d
+        join apply_handoff h on h.id = d.handoff_id
+        join apply_submission s on s.id = h.submission_id
+        where d.candidate_id = ${candidateId} and s.application_id = ${application}."id"
+          and d.outcome in ('retry', 'retry_not_sent')
+        order by d.done_at desc, h.id desc limit 1
+      )`,
     })
     .from(application)
     .where(
       and(
         eq(application.candidateId, candidateId),
         inArray(application.status, ["queued", "package_ready"]),
+        ...(applicationId === undefined ? [] : [eq(application.id, applicationId)]),
       ),
     )
     // Starred by Paul first (NS-405, "Keep"), then freshest first, so applications stuck waiting
@@ -182,7 +200,7 @@ export async function readPipelineWork(db: Db, candidateId: CandidateId): Promis
   const toPrepare: PipelineWork["toPrepare"] = [];
   for (const row of prepareRows) {
     const { rounds } = await readPackageRounds(db, candidateId, row.id);
-    const resumeKey = [row.answer, row.profile, row.putBack].filter(Boolean).join(":");
+    const resumeKey = [row.answer, row.profile, row.putBack, row.retry].filter(Boolean).join(":");
     toPrepare.push({ applicationId: row.id, rounds, ...(resumeKey ? { resumeKey } : {}) });
   }
   // The same cast as package-signal-read.ts: both drivers hand back `{ rows }`.

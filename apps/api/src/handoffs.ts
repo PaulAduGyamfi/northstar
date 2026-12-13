@@ -38,6 +38,9 @@ export type HandoffPorts = {
     handoffId: string,
     notSent: boolean,
   ) => Promise<Result<{ applicationId: string; replayed: boolean }, RetryHandoffRefusal>>;
+  // Best-effort immediate start after the durable needs_human → queued move. The starter's
+  // next pass remains the fallback if the worker cannot be reached right now.
+  wake?: (applicationId: string) => Promise<boolean>;
   // Whether the browser extension can work at all (NS-432): an extension key is set. The card
   // offers Pre-fill only then. Unset reads as no.
   extensionReady?: boolean;
@@ -187,10 +190,16 @@ export function handoffEndpoints(ports: HandoffPorts): AnyEndpoint[] {
         path: "/handoffs/retry",
         auth: "session",
         input: z.object({ handoffId: z.uuid(), notSent: z.boolean() }),
-        output: z.object({ replayed: z.boolean() }),
+        output: z.object({ replayed: z.boolean(), startedNow: z.boolean() }),
         handler: async ({ handoffId, notSent }) => {
           const r = await retry(handoffId, notSent);
-          if (r.ok) return { ok: true, body: { replayed: r.value.replayed } };
+          if (r.ok) {
+            const startedNow = await ports.wake?.(r.value.applicationId).catch(() => false);
+            return {
+              ok: true,
+              body: { replayed: r.value.replayed, startedNow: startedNow === true },
+            };
+          }
           if (r.error.kind === "NotFound") return { ok: false, status: 404, error: "not_found" };
           // Every other refusal is a fixed code the page words; nothing was moved.
           return { ok: false, status: 409, error: RETRY_CODES[r.error.kind] };

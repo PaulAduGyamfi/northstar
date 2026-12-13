@@ -144,7 +144,7 @@ export const FORWARD_WORDS = {
   answer: "Answer it",
   verified: "I've verified it, try again",
   openSite: "Open the site",
-  retry: "Prepare it again",
+  retry: "Try again now",
   wentThrough: "It went through",
   notSent: "It didn't go through, prepare it again",
   submitted: "I submitted it",
@@ -153,7 +153,8 @@ export const FORWARD_WORDS = {
   // Said beside the button and again before it acts: Paul may be wrong about a send.
   notSentWarning:
     "If it did go through, this sends a second application. Check the site or your email first.",
-  retryAfter: "Northstar will get it ready again and ask for your OK.",
+  retryAfter:
+    "Northstar will start preparing it now and ask for your OK before sending. If the worker is unavailable, it stays queued for the next pass.",
 } as const;
 
 // The page where Paul answers this application's questions himself (NS-341).
@@ -232,6 +233,15 @@ export function splitActions(actions: readonly CardAction[]): {
 // lead sends Paul to "See what the browser saw" first.
 export function cardSteps(card: HandoffCard): ReturnType<typeof splitActions> {
   const split = splitActions(card.actions);
+  // Missing answers are usually supplied in Northstar first. Keep the next step visible when
+  // Paul comes back, instead of hiding Try again now under Other options.
+  if (card.kind === "answers" && !split.checkFirst) {
+    return {
+      main: card.actions.filter((action) => action.kind === "link" || action.kind === "retry"),
+      others: card.actions.filter((action) => action.kind !== "link" && action.kind !== "retry"),
+      checkFirst: false,
+    };
+  }
   return { ...split, checkFirst: split.checkFirst || card.kind === "page" };
 }
 

@@ -77,6 +77,7 @@ export {
   type SaveAnswerInput,
   type StoryNotApproved,
   saveApprovedAnswer,
+  saveProfileAnswer,
 } from "./answer-write.js";
 // Files Paul adds for one application's other upload fields (#794 item 11).
 export {

@@ -51,6 +51,13 @@ describe("browserSawHref", () => {
 });
 
 describe("handoffCards", () => {
+  it("keeps Try again now visible beside missing answers", () => {
+    const card = handoffCards([item({ reason: "unmapped_required", pressed: false })], false)[0];
+    expect(card && cardSteps(card).main.map((action) => action.label)).toEqual([
+      "Answer it",
+      "Try again now",
+    ]);
+  });
   it("calls a form the general filler opened a job site's form, and offers its pre-fill (NS-411)", () => {
     expect(
       handoffCards(
@@ -68,7 +75,7 @@ describe("handoffCards", () => {
         lead: "Northstar never answers these. Pass it on the site yourself, then finish the form.",
         actions: [
           { kind: "link", label: "Open the site", href: "https://careers.example.com/a" },
-          { kind: "retry", label: "Prepare it again", notSent: false },
+          { kind: "retry", label: "Try again now", notSent: false },
           { kind: "submitted", label: "I submitted it" },
         ],
       },
