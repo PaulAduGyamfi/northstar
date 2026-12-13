@@ -6,6 +6,7 @@ import { type FIT_BANDS, fitScore, searchPreference } from "./fit-schema.js";
 import { readClosedJobIds } from "./liveness-write.js";
 import { experienceAtom, profileSource, skill } from "./profile-schema.js";
 import { domainEvent, job } from "./schema.js";
+import { growthLearnedSkill } from "./udemy-schema.js";
 
 // The write path for search preferences and fit scores (NS-116). packages/sources decides what a
 // preference value means and how a job scores; this module only stores versions and scores, each
@@ -149,7 +150,21 @@ export async function readScoringProfile(
     .select({ name: skill.name })
     .from(skill)
     .where(eq(skill.sourceId, source.id));
-  return { sourceId: source.id, atoms, skills: skills.map((s) => s.name) };
+  const learned = await db
+    .select({ name: growthLearnedSkill.name })
+    .from(growthLearnedSkill)
+    .where(
+      and(eq(growthLearnedSkill.candidateId, candidateId), eq(growthLearnedSkill.status, "added")),
+    );
+  const merged: string[] = [];
+  const seen = new Set<string>();
+  for (const row of [...skills, ...learned]) {
+    const key = row.name.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    merged.push(row.name);
+  }
+  return { sourceId: source.id, atoms, skills: merged };
 }
 
 // The fields scoring reads from a job.

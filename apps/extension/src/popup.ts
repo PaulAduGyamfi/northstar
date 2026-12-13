@@ -15,6 +15,12 @@ import {
 import { type FillResult, fillForm } from "./prefill.js";
 import { runPrefill } from "./prefill-run.js";
 import { checkSettings, DEFAULT_API_ORIGIN } from "./settings.js";
+import {
+  isUdemyCourseUrl,
+  type UdemySnapshot,
+  udemyResultMessage,
+  udemySyncRequest,
+} from "./udemy.js";
 
 // The popup's "Save to Northstar" button (NS-128). Nothing runs until Paul clicks it; then
 // activeTab lets this read the one page he is looking at, once.
@@ -184,5 +190,209 @@ listButton.addEventListener("click", () => {
     })
     .finally(() => {
       listButton.disabled = false;
+    });
+});
+
+// Self-contained DOM reader injected on manual "Sync Udemy course" click.
+function readUdemyPage(): UdemySnapshot | null {
+  const pathMatch = /^\/course\/([a-z0-9][a-z0-9-]{0,140})(?:\/|$)/i.exec(location.pathname);
+  const slug = pathMatch?.[1]?.toLowerCase();
+  if (!slug) return null;
+
+  const clean = (raw: string, maxLen: number) =>
+    raw
+      .replace(/[\p{Cc}\p{Cf}]/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, maxLen)
+      .trim();
+
+  const parseDur = (text: string): number | null => {
+    const hm = /(\d+)\s*h(?:r|rs|our|ours)?\s*(?:(\d+)\s*m(?:in|ins)?)?/i.exec(text);
+    if (hm) {
+      const total = Number(hm[1] ?? 0) * 60 + Number(hm[2] ?? 0);
+      if (total > 0) return total;
+    }
+    const m = /(\d+)\s*m(?:in|ins|inute|inutes)\b/i.exec(text);
+    if (m && Number(m[1]) > 0) return Number(m[1]);
+    return null;
+  };
+
+  const parsePair = (text: string): { completed: number; total: number } | null => {
+    const pair = /\b(\d{1,4})\s*(?:\/|of)\s*(\d{1,4})\b/i.exec(text);
+    if (!pair) return null;
+    const completed = Number(pair[1]);
+    const total = Number(pair[2]);
+    return total > 0 && completed <= total ? { completed, total } : null;
+  };
+
+  const titleEl =
+    document.querySelector('[data-purpose="course-header-title"]') ??
+    document.querySelector('header a[href*="/course/"]') ??
+    document.querySelector("h1");
+  const rawTitle = (titleEl?.textContent ?? document.title ?? "").replace(
+    /\s*[|\-–]\s*Udemy\s*$/i,
+    "",
+  );
+  const title = clean(rawTitle, 200) || slug.replace(/-/g, " ");
+
+  const progressEl =
+    document.querySelector('[data-purpose="progress-popover-text"]') ??
+    document.querySelector('[data-purpose="course-progress"]');
+  const headerProgress = progressEl?.textContent ? parsePair(progressEl.textContent) : null;
+
+  let panels: Element[] = [];
+  for (const sel of [
+    '[data-purpose^="section-panel-"]',
+    '[data-purpose="curriculum-section-container"]',
+    '[class*="accordion-panel-module--panel"]',
+  ]) {
+    const matches = Array.from(document.querySelectorAll(sel));
+    if (matches.length > 0) {
+      panels = matches;
+      break;
+    }
+  }
+
+  const sections: UdemySnapshot["sections"] = [];
+  for (const panel of panels) {
+    if (sections.length >= 100) break;
+    const headingEl =
+      panel.querySelector('[data-purpose="section-heading"]') ??
+      panel.querySelector('[class*="section-title"]') ??
+      panel.querySelector("h2, h3, button");
+    const headingText = clean(headingEl?.textContent ?? "", 260);
+    if (!headingText) continue;
+    const sectionTitle =
+      clean(
+        headingText.replace(/\b\d+\s*(?:\/|of)\s*\d+.*$/i, "").replace(/\|\s*\d+.*$/i, ""),
+        200,
+      ) || clean(headingText, 200);
+    const metaText =
+      panel.querySelector('[data-purpose="section-duration"]')?.textContent ??
+      panel.querySelector('[data-purpose="section-progress"]')?.textContent ??
+      panel.querySelector("button")?.textContent ??
+      headingText;
+    const pair = parsePair(metaText);
+    const durationMinutes = parseDur(metaText);
+    const lectureEls = Array.from(
+      panel.querySelectorAll('[data-purpose^="curriculum-item-"], li[class*="curriculum-item"]'),
+    );
+    const lectures: { title: string; completed: boolean }[] = [];
+    for (const item of lectureEls) {
+      if (lectures.length >= 60) break;
+      const itemTitleEl =
+        item.querySelector('[data-purpose="item-title"]') ??
+        item.querySelector('[class*="item-link"]') ??
+        item;
+      const itemTitle = clean(itemTitleEl.textContent ?? "", 200);
+      if (!itemTitle) continue;
+      const checkbox = item.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+      const toggle = item.querySelector('[data-purpose="progress-toggle-button"]');
+      const completed = Boolean(
+        checkbox?.checked ||
+          toggle?.getAttribute("aria-checked") === "true" ||
+          /completed/i.test(toggle?.getAttribute("aria-label") ?? ""),
+      );
+      lectures.push({ title: itemTitle, completed });
+    }
+    const totalLectures = pair?.total ?? lectures.length;
+    const completedLectures = Math.min(
+      totalLectures,
+      pair?.completed ?? lectures.filter((l) => l.completed).length,
+    );
+    if (totalLectures === 0 && lectures.length === 0) continue;
+    sections.push({
+      position: sections.length,
+      title: sectionTitle,
+      completedLectures,
+      totalLectures,
+      durationMinutes,
+      lectures,
+    });
+  }
+
+  const sectionCompleted = sections.reduce((n, s) => n + s.completedLectures, 0);
+  const sectionTotal = sections.reduce((n, s) => n + s.totalLectures, 0);
+  const totalLectures = Math.max(headerProgress?.total ?? 0, sectionTotal);
+  const completedLectures = Math.min(
+    totalLectures,
+    Math.max(headerProgress?.completed ?? 0, sectionCompleted),
+  );
+  if (totalLectures === 0 && sections.length === 0) return null;
+
+  let durationSum = 0;
+  let watchedSum = 0;
+  let anyDuration = false;
+  for (const s of sections) {
+    if (s.durationMinutes !== null && s.durationMinutes > 0) {
+      anyDuration = true;
+      durationSum += s.durationMinutes;
+      if (s.totalLectures > 0) {
+        watchedSum += (s.durationMinutes * s.completedLectures) / s.totalLectures;
+      }
+    }
+  }
+
+  return {
+    courseSlug: slug,
+    courseUrl: location.href.slice(0, 500),
+    title,
+    completedLectures,
+    totalLectures,
+    watchedMinutes: anyDuration ? Math.min(durationSum, Math.round(watchedSum)) : null,
+    totalMinutes: anyDuration ? durationSum : null,
+    sections,
+  };
+}
+
+const udemyButton = document.getElementById("sync-udemy") as HTMLButtonElement;
+const udemyStatus = document.getElementById("udemy-status") as HTMLParagraphElement;
+
+async function syncUdemy(): Promise<void> {
+  const checked = await readSettings();
+  if (!checked.ok) {
+    udemyStatus.textContent = `${checked.message} Open the extension's options.`;
+    return;
+  }
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab?.id === undefined || !isUdemyCourseUrl(tab.url)) {
+    udemyStatus.textContent = "Open a Udemy course page first.";
+    return;
+  }
+  let snapshot: UdemySnapshot | null = null;
+  try {
+    const [injected] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id, frameIds: [0] },
+      func: readUdemyPage,
+      args: [],
+    });
+    snapshot = injected?.result ?? null;
+  } catch {
+    // Chrome refused the page; handled below.
+  }
+  if (!snapshot) {
+    udemyStatus.textContent =
+      "Couldn't read course progress yet. Open Course content and try again.";
+    return;
+  }
+  const { url, init } = udemySyncRequest(checked.settings, snapshot);
+  try {
+    const res = await fetch(url, init);
+    udemyStatus.textContent = udemyResultMessage(res.status, await res.json().catch(() => null));
+  } catch {
+    udemyStatus.textContent = udemyResultMessage(0, null);
+  }
+}
+
+udemyButton.addEventListener("click", () => {
+  udemyButton.disabled = true;
+  udemyStatus.textContent = "Syncing course…";
+  void syncUdemy()
+    .catch(() => {
+      udemyStatus.textContent = "Northstar couldn't sync this course right now.";
+    })
+    .finally(() => {
+      udemyButton.disabled = false;
     });
 });

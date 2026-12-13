@@ -48,6 +48,7 @@ import { noCopyLine, SentBody } from "../../../src/sent";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import { blockedFieldWords, QuestionsBody, questionPlace } from "../../../src/typed-answer";
+import { Monogram } from "../../../src/ui";
 import { NeedsYourHands } from "../../needs-your-hands";
 import { ByHandCode } from "../../prefill-code";
 import { ProgressBar } from "../../progress-bar";
@@ -124,13 +125,21 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
   if (fallback !== null) links.push(fallback);
   return (
     <AppShell current="/pipeline" health={dotStatus(health)}>
-      <p>
-        <Link href="/pipeline">Back to Applications</Link>
-      </p>
+      <Link href="/pipeline" className="settings-back">
+        Back to Applications
+      </Link>
       <div className="card">
         {found.kind === "ok" ? (
           <>
-            <h1>{cardTitle(found.body.application)}</h1>
+            <header className="detail-header">
+              <Monogram
+                name={found.body.application.company ?? found.body.application.jobTitle ?? ""}
+                size="lg"
+              />
+              <div className="detail-header-text">
+                <h1>{cardTitle(found.body.application)}</h1>
+              </div>
+            </header>
             {/* Its status, then what happens next in a plain sentence (NS-312). */}
             <p>
               <span className="status-label status-word">
@@ -453,46 +462,48 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             ) : (
               <Unreadable what="What was sent" unreachable={sent.kind === "unreachable"} />
             )}
-            <h2>What happened</h2>
-            {found.body.items.length === 0 ? (
-              <p className="muted">Nothing has happened to it yet.</p>
-            ) : (
-              // By day, oldest first, with repeats folded and times in words (NS-328 slice 2).
-              feedDays(
-                timelineItems(found.body.items).map((i, n) => ({ ...i, position: `${n}` })),
-                now,
-              ).map((day) => (
-                <section key={day.key} className="feed-day">
-                  <h3>{day.label}</h3>
-                  <ul className="feed">
-                    {day.cards.map((card) => (
-                      <li key={card.key}>
-                        <p className="feed-title">{card.title}</p>
-                        {card.items.length === 1 && card.items[0] ? (
-                          <p className="muted feed-when">
-                            {whenWords(card.items[0].occurredAt, now)}
-                          </p>
-                        ) : (
-                          <details>
-                            <summary>Show all {card.items.length}</summary>
-                            <ul className="feed">
-                              {card.items.map((item) => (
-                                <li key={item.position}>
-                                  <p className="feed-title">{item.line}</p>
-                                  <p className="muted feed-when">
-                                    {whenWords(item.occurredAt, now)}
-                                  </p>
-                                </li>
-                              ))}
-                            </ul>
-                          </details>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))
-            )}
+            <section className="detail-section">
+              <h2>What happened</h2>
+              {found.body.items.length === 0 ? (
+                <p className="muted">Nothing has happened to it yet.</p>
+              ) : (
+                // By day, oldest first, with repeats folded and times in words (NS-328 slice 2).
+                feedDays(
+                  timelineItems(found.body.items).map((i, n) => ({ ...i, position: `${n}` })),
+                  now,
+                ).map((day) => (
+                  <section key={day.key} className="feed-day">
+                    <h3>{day.label}</h3>
+                    <ul className="feed">
+                      {day.cards.map((card) => (
+                        <li key={card.key}>
+                          <p className="feed-title">{card.title}</p>
+                          {card.items.length === 1 && card.items[0] ? (
+                            <p className="muted feed-when">
+                              {whenWords(card.items[0].occurredAt, now)}
+                            </p>
+                          ) : (
+                            <details>
+                              <summary>Show all {card.items.length}</summary>
+                              <ul className="feed">
+                                {card.items.map((item) => (
+                                  <li key={item.position}>
+                                    <p className="feed-title">{item.line}</p>
+                                    <p className="muted feed-when">
+                                      {whenWords(item.occurredAt, now)}
+                                    </p>
+                                  </li>
+                                ))}
+                              </ul>
+                            </details>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))
+              )}
+            </section>
           </>
         ) : found.kind === "error" && found.status === 404 ? (
           <p className="muted">That application doesn't exist.</p>

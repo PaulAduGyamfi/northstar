@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
 import { Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
+import { parseJobDescription, type TextSegment } from "../../../src/job-description";
 import {
   BACK_TO_JOBS,
   DESCRIPTION_HEADING,
@@ -17,6 +18,7 @@ import { SEE_THAT_APPLICATION } from "../../../src/jobs";
 import { REMOVED_LINE } from "../../../src/queue-actions";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
+import { Monogram, StatusPill, type Tone } from "../../../src/ui";
 import { PutBack, QueueActions } from "../../queue-actions";
 import { QueueButton } from "../queue-button";
 import { JobResume } from "./job-resume";
@@ -26,9 +28,27 @@ export const dynamic = "force-dynamic";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+function fitTone(band: "queue" | "suggest" | "skip" | undefined): Tone {
+  if (band === "queue") return "sent";
+  if (band === "suggest") return "queue";
+  return "closed";
+}
+
+function renderSegments(segments: readonly TextSegment[]) {
+  return segments.map((seg, i) =>
+    seg.strong ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: fixed inline segment order
+      <strong key={i}>{seg.text}</strong>
+    ) : (
+      // biome-ignore lint/suspicious/noArrayIndexKey: fixed inline segment order
+      <span key={i}>{seg.text}</span>
+    ),
+  );
+}
+
 // One job's own page (the job queue, slice 1): what the job is, what it pays when the posting
-// says, where, how well it fits and why, its description as plain text, the posting's link and
-// its application. Jobs, Activity's new matches and an application's peek drawer link here.
+// says, where, how well it fits and why, its description formatted as plain structured text, the
+// posting's link and its application.
 export default async function JobPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
@@ -42,52 +62,79 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   ]);
   if (found.kind === "signed_out") redirect("/sign-in");
   const job = found.kind === "ok" ? jobPageView(found.body) : null;
+  const companyName = found.kind === "ok" ? (found.body.company ?? found.body.title ?? "") : "";
+  const fitBand = found.kind === "ok" ? found.body.fit?.band : undefined;
+  const blocks = job ? parseJobDescription(job.description) : [];
   return (
     <AppShell current="/jobs" health={dotStatus(health)}>
-      <p>
-        <Link href="/jobs">{BACK_TO_JOBS}</Link>
-      </p>
+      <Link href="/jobs" className="settings-back">
+        {BACK_TO_JOBS}
+      </Link>
       <div className="card job-page">
         {job !== null ? (
           <>
-            <h1>{job.title}</h1>
-            <p className="muted">
-              {job.where} · {job.posted}
-            </p>
-            {job.state === null ? null : <p>{job.state}</p>}
-            <dl className="job-facts">
-              <dt>Pay</dt>
-              <dd>{job.pay}</dd>
-              <dt>Fit</dt>
-              <dd>
-                <span className="status-label status-word">{job.fit}</span>
-              </dd>
+            <header className="detail-header">
+              <Monogram name={companyName} size="lg" />
+              <div className="detail-header-text">
+                <h1>{job.title}</h1>
+                <p className="detail-header-meta">
+                  {job.where} · {job.posted}
+                </p>
+              </div>
+            </header>
+            {job.state === null ? null : <p className="muted">{job.state}</p>}
+            <dl className="job-facts-grid">
+              <div className="job-fact">
+                <dt>Pay</dt>
+                <dd>{job.pay}</dd>
+              </div>
+              <div className="job-fact">
+                <dt>Fit</dt>
+                <dd>
+                  <StatusPill tone={fitTone(fitBand)}>{job.fit}</StatusPill>
+                </dd>
+              </div>
+              {job.application !== null ? (
+                <div className="job-fact">
+                  <dt>Application</dt>
+                  <dd>
+                    <span className="status-label status-word">{job.application.words}</span>{" "}
+                    <Link href={job.application.href}>{SEE_APPLICATION}</Link>
+                  </dd>
+                </div>
+              ) : null}
             </dl>
             {job.why.length === 0 ? null : (
-              <ul className="muted" aria-label="Why this score">
+              <ul className="job-why-list" aria-label="Why this score">
                 {job.why.map((line, i) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list that never reorders.
                   <li key={i}>{line}</li>
                 ))}
               </ul>
             )}
-            {job.application !== null ? (
-              <p>
-                <span className="status-label status-word">{job.application.words}</span>{" "}
-                <Link href={job.application.href}>{SEE_APPLICATION}</Link>
-              </p>
-            ) : null}
-            {job.queue !== null ? (
-              <QueueActions
-                applicationId={job.queue.applicationId}
-                kept={job.queue.kept}
-                canStar={job.queue.canStar}
-              />
-            ) : job.putBack !== null ? (
-              <PutBack applicationId={job.putBack} line={REMOVED_LINE} />
-            ) : job.queueId !== null ? (
-              <QueueButton jobId={job.queueId} label={job.title} />
-            ) : null}
+            <div className="job-actions-bar">
+              {job.queue !== null ? (
+                <QueueActions
+                  applicationId={job.queue.applicationId}
+                  kept={job.queue.kept}
+                  canStar={job.queue.canStar}
+                />
+              ) : job.putBack !== null ? (
+                <PutBack applicationId={job.putBack} line={REMOVED_LINE} />
+              ) : job.queueId !== null ? (
+                <QueueButton jobId={job.queueId} label={job.title} />
+              ) : null}
+              {job.link === null ? null : (
+                <a
+                  href={job.link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="peek-action"
+                >
+                  {OPEN_POSTING}
+                </a>
+              )}
+            </div>
             {job.duplicate === null ? null : (
               <p className="muted">
                 {job.duplicate.words} <a href={job.duplicate.link}>{SEE_THAT_APPLICATION}</a>
@@ -95,30 +142,55 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             )}
             {job.sameCompany === null ? null : <p className="muted">{job.sameCompany}</p>}
             {job.notQueued === null ? null : <p className="muted">{job.notQueued}</p>}
-            {job.link === null ? null : (
-              <p>
-                <a href={job.link} target="_blank" rel="noopener noreferrer">
-                  {OPEN_POSTING}
-                </a>
-              </p>
-            )}
             {/* NS-413: the resume this job sends now, where each line came from, and Paul's choices. */}
-            <section aria-labelledby="resume-for-job">
+            <section className="detail-section" aria-labelledby="resume-for-job">
               <h2 id="resume-for-job">Your resume for this job</h2>
               <JobResume jobId={id} />
             </section>
-            <section aria-labelledby="about-the-job">
+            <section className="detail-section" aria-labelledby="about-the-job">
               <h2 id="about-the-job">{DESCRIPTION_HEADING}</h2>
-              {job.description.length === 0 ? (
+              {blocks.length === 0 ? (
                 <p className="muted">{NO_DESCRIPTION}</p>
               ) : (
                 <div className="job-description">
-                  {job.description.map((line, i) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: the posting's lines, in order.
-                    <p key={i} className="job-line">
-                      {line}
-                    </p>
-                  ))}
+                  {blocks.map((block, i) => {
+                    if (block.kind === "heading") {
+                      return (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: fixed ordered posting blocks
+                        <h3 key={i} className="job-desc-heading">
+                          {block.text}
+                        </h3>
+                      );
+                    }
+                    if (block.kind === "bullets") {
+                      return (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: fixed ordered posting blocks
+                        <ul key={i} className="job-desc-list">
+                          {block.items.map((item, j) => (
+                            // biome-ignore lint/suspicious/noArrayIndexKey: fixed ordered items
+                            <li key={j}>{renderSegments(item)}</li>
+                          ))}
+                        </ul>
+                      );
+                    }
+                    if (block.kind === "numbered") {
+                      return (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: fixed ordered posting blocks
+                        <ol key={i} className="job-desc-ol">
+                          {block.items.map((item, j) => (
+                            // biome-ignore lint/suspicious/noArrayIndexKey: fixed ordered items
+                            <li key={j}>{renderSegments(item)}</li>
+                          ))}
+                        </ol>
+                      );
+                    }
+                    return (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: fixed ordered posting blocks
+                      <p key={i} className="job-desc-p">
+                        {renderSegments(block.segments)}
+                      </p>
+                    );
+                  })}
                 </div>
               )}
             </section>

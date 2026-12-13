@@ -31,6 +31,7 @@ import {
 import { SESSION_COOKIE } from "../../src/session";
 import { SetupBody } from "../../src/setup";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
+import { Monogram, StatusPill } from "../../src/ui";
 import { AddJobForm } from "./add-job-form";
 import { FillDraftForm } from "./fill-draft-form";
 import { NotSameButton } from "./not-same-button";
@@ -115,57 +116,74 @@ export default async function JobsPage({
       {list.length === 0 ? null : (
         <section className="card job-panel" aria-labelledby="matched-jobs">
           <h2 id="matched-jobs">Jobs found for you</h2>
-          <ul className="mail-list">
-            {list
-              .map((job) => jobRow(job, block))
-              .map((j) => (
-                <li key={j.key}>
-                  {/* The title opens the job's own page (the job queue, slice 1); the posting
-                      itself opens from there or from its own link below. */}
-                  {j.page === null ? (
-                    <strong>{j.title}</strong>
-                  ) : (
-                    <Link href={j.page}>
-                      <strong>{j.title}</strong>
-                    </Link>
-                  )}
-                  <span className="muted">
-                    {j.where} · {j.posted}
-                  </span>
-                  {j.link === null ? null : (
-                    <a href={j.link} target="_blank" rel="noopener noreferrer">
-                      {OPEN_POSTING}
-                    </a>
-                  )}
-                  <span className="status-label status-word">{j.fit}</span>
-                  {/* Why it matched matters once Paul is deciding, not at a glance (NS-301). */}
-                  {j.why.length === 0 ? null : (
-                    <details>
-                      <summary>Why this match</summary>
-                      <ul className="muted" aria-label="Why this score">
-                        {j.why.map((line, i) => (
-                          // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list that never reorders.
-                          <li key={i}>{line}</li>
-                        ))}
-                      </ul>
-                    </details>
-                  )}
-                  {j.duplicate === null ? null : (
-                    <span className="muted">
-                      {j.duplicate.words} <a href={j.duplicate.link}>{SEE_THAT_APPLICATION}</a>
-                    </span>
-                  )}
-                  {j.sameCompany === null ? null : <span className="muted">{j.sameCompany}</span>}
-                  {j.notQueued === null ? null : <span className="muted">{j.notQueued}</span>}
-                  {j.application !== null ? (
-                    <span>
-                      {j.application.words} <a href={j.application.link}>{SEE_IN_PIPELINE}</a>
-                    </span>
-                  ) : j.queueId !== null ? (
-                    <QueueButton jobId={j.queueId} label={j.title} />
-                  ) : null}
+          <ul className="job-list">
+            {list.map((job) => {
+              const j = jobRow(job, block);
+              return (
+                <li key={j.key} className="job-list-item">
+                  <Monogram name={job.company ?? job.title ?? ""} />
+                  <div className="job-list-body">
+                    <div className="job-list-top">
+                      <div className="job-list-heading">
+                        {/* The title opens the job's own page (the job queue, slice 1); the posting
+                            itself opens from there or from its own link below. */}
+                        {j.page === null ? (
+                          <span className="job-list-title">{j.title}</span>
+                        ) : (
+                          <Link href={j.page} className="job-list-title">
+                            {j.title}
+                          </Link>
+                        )}
+                        <p className="job-list-meta">
+                          {j.where} · {j.posted}
+                        </p>
+                      </div>
+                      <StatusPill tone={job.fit?.band === "queue" ? "sent" : "queue"}>
+                        {j.fit}
+                      </StatusPill>
+                    </div>
+                    {/* Why it matched matters once Paul is deciding, not at a glance (NS-301). */}
+                    {j.why.length === 0 ? null : (
+                      <details className="job-list-why">
+                        <summary>Why this match</summary>
+                        <ul className="job-why-list" aria-label="Why this score">
+                          {j.why.map((line, i) => (
+                            // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list that never reorders.
+                            <li key={i}>{line}</li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
+                    {j.duplicate || j.sameCompany || j.notQueued ? (
+                      <div className="job-list-notes">
+                        {j.duplicate === null ? null : (
+                          <p className="muted">
+                            {j.duplicate.words}{" "}
+                            <a href={j.duplicate.link}>{SEE_THAT_APPLICATION}</a>
+                          </p>
+                        )}
+                        {j.sameCompany === null ? null : <p className="muted">{j.sameCompany}</p>}
+                        {j.notQueued === null ? null : <p className="muted">{j.notQueued}</p>}
+                      </div>
+                    ) : null}
+                    <div className="job-list-footer">
+                      {j.application !== null ? (
+                        <span>
+                          {j.application.words} <a href={j.application.link}>{SEE_IN_PIPELINE}</a>
+                        </span>
+                      ) : j.queueId !== null ? (
+                        <QueueButton jobId={j.queueId} label={j.title} />
+                      ) : null}
+                      {j.link === null ? null : (
+                        <a href={j.link} target="_blank" rel="noopener noreferrer">
+                          {OPEN_POSTING}
+                        </a>
+                      )}
+                    </div>
+                  </div>
                 </li>
-              ))}
+              );
+            })}
           </ul>
         </section>
       )}
@@ -176,37 +194,64 @@ export default async function JobsPage({
           {added === null ? (
             <Unreadable what="The jobs you added" />
           ) : (
-            <ul className="mail-list">
-              {added.map(addedRow).map((a) => (
-                // The anchor "See it in Jobs" opens; :target marks the row it lands on.
-                <li key={a.key} id={a.anchor} className="added-job">
-                  <Link href={a.page}>
-                    <strong>{a.title}</strong>
-                  </Link>
-                  <span className="muted">{a.where}</span>
-                  {a.link === null ? null : (
-                    <a href={a.link} target="_blank" rel="noopener noreferrer">
-                      {OPEN_POSTING}
-                    </a>
-                  )}
-                  <span className="status-label status-word">{a.state}</span>
-                  {a.application !== null ? (
-                    <span>
-                      {a.application.words} <a href={a.application.link}>{SEE_IN_PIPELINE}</a>
-                    </span>
-                  ) : a.queueId !== null ? (
-                    <QueueButton jobId={a.queueId} label={a.title} />
-                  ) : null}
-                  {a.duplicate === null ? null : (
-                    <span className="muted">
-                      {a.duplicate.words} <a href={a.duplicate.link}>{SEE_THAT_APPLICATION}</a>
-                    </span>
-                  )}
-                  {a.sameCompany === null ? null : <span className="muted">{a.sameCompany}</span>}
-                  {a.notQueued === null ? null : <span className="muted">{a.notQueued}</span>}
-                  {a.fill === null ? null : <FillDraftForm {...a.fill} />}
-                </li>
-              ))}
+            <ul className="job-list">
+              {added.map((raw) => {
+                const a = addedRow(raw);
+                return (
+                  // The anchor "See it in Jobs" opens; :target marks the row it lands on.
+                  <li key={a.key} id={a.anchor} className="job-list-item added-job">
+                    <Monogram name={raw.company ?? raw.title ?? ""} />
+                    <div className="job-list-body">
+                      <div className="job-list-top">
+                        <div className="job-list-heading">
+                          <Link href={a.page} className="job-list-title">
+                            {a.title}
+                          </Link>
+                          <p className="job-list-meta">{a.where}</p>
+                        </div>
+                        <StatusPill
+                          tone={
+                            raw.state === "closed"
+                              ? "closed"
+                              : raw.fit?.band === "queue"
+                                ? "sent"
+                                : "queue"
+                          }
+                        >
+                          {a.state}
+                        </StatusPill>
+                      </div>
+                      {a.duplicate || a.sameCompany || a.notQueued ? (
+                        <div className="job-list-notes">
+                          {a.duplicate === null ? null : (
+                            <p className="muted">
+                              {a.duplicate.words}{" "}
+                              <a href={a.duplicate.link}>{SEE_THAT_APPLICATION}</a>
+                            </p>
+                          )}
+                          {a.sameCompany === null ? null : <p className="muted">{a.sameCompany}</p>}
+                          {a.notQueued === null ? null : <p className="muted">{a.notQueued}</p>}
+                        </div>
+                      ) : null}
+                      <div className="job-list-footer">
+                        {a.application !== null ? (
+                          <span>
+                            {a.application.words} <a href={a.application.link}>{SEE_IN_PIPELINE}</a>
+                          </span>
+                        ) : a.queueId !== null ? (
+                          <QueueButton jobId={a.queueId} label={a.title} />
+                        ) : null}
+                        {a.link === null ? null : (
+                          <a href={a.link} target="_blank" rel="noopener noreferrer">
+                            {OPEN_POSTING}
+                          </a>
+                        )}
+                      </div>
+                      {a.fill === null ? null : <FillDraftForm {...a.fill} />}
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { companyLogoHref } from "./company-logo";
 import { Segmented } from "./segmented";
 import { ListRow, Monogram, monogramLetter, PillLink, StatusPill } from "./ui";
 
@@ -24,6 +25,22 @@ describe("a company's monogram", () => {
     expect(renderToStaticMarkup(<Monogram name="Acme Example" />)).toMatch(
       /^<span class="monogram [^"]*" aria-hidden="true">A<\/span>$/,
     );
+  });
+
+  it("builds a same-origin API logo path for real companies and skips placeholders", () => {
+    expect([
+      companyLogoHref("Stripe"),
+      companyLogoHref("  Globex & Co  "),
+      companyLogoHref("Unknown company"),
+      companyLogoHref("Untitled job"),
+      companyLogoHref("   "),
+    ]).toEqual([
+      "/api/company-logo?company=Stripe",
+      "/api/company-logo?company=Globex%20%26%20Co",
+      null,
+      null,
+      null,
+    ]);
   });
 });
 

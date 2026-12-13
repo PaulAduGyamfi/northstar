@@ -25,6 +25,7 @@ import {
 } from "../../src/inbox";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
+import { Monogram } from "../../src/ui";
 import styles from "./inbox.module.css";
 import { ProposalActions } from "./proposal-actions";
 import { QueueActions } from "./queue-actions";
@@ -158,9 +159,13 @@ export default async function InboxPage() {
           ? inbox.body.applications.map((a) => (
               <section key={a.applicationId} className={`card ${styles.section}`}>
                 <div className={styles.heading}>
-                  <span className="icon-chip">
-                    <Icon name="inbox" />
-                  </span>
+                  {a.company ? (
+                    <Monogram name={a.company} />
+                  ) : (
+                    <span className="icon-chip">
+                      <Icon name="inbox" />
+                    </span>
+                  )}
                   <h2>
                     <Link href={`/pipeline/${a.applicationId}`} className="link-arrow">
                       {applicationTitle(a)}

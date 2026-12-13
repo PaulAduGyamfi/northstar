@@ -592,3 +592,241 @@ textarea {
   left: 27.7%;
   top: 19.3%;
 }
+
+/* Company logo marks inside Monogram: light neutral backing keeps dark-on-transparent logos
+   crisp and legible on obsidian dark, and Live orbs frame them cleanly. */
+.monogram {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  border-radius: var(--radius-pill);
+}
+.monogram-letter {
+  background: var(--raised);
+  color: var(--ink);
+  font-weight: 600;
+}
+.monogram-logo {
+  overflow: hidden;
+  border: 1px solid var(--hairline);
+  background: var(--action);
+  padding: 5px;
+}
+.monogram-logo[data-size="lg"] {
+  padding: 7px;
+}
+.monogram-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: var(--radius-pill);
+}
+.live-mark-letter .monogram {
+  width: 36px;
+  height: 36px;
+}
+.live-mark[data-size="lg"] .live-mark-letter .monogram {
+  width: 44px;
+  height: 44px;
+}
+.live-mark[data-size="sm"] .live-mark-letter .monogram {
+  width: 30px;
+  height: 30px;
+}
+
+/* Shared detail page header (Job page & Application page): company logo beside title and meta. */
+.detail-header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+.detail-header-text {
+  min-width: 0;
+  flex: 1;
+}
+.detail-header-text h1 {
+  margin: 0 0 var(--space-1);
+}
+.detail-header-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+/* Structured fact tiles on the job page (Pay, Fit) instead of cramped bare text. */
+.job-facts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+}
+.job-fact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-tile);
+  background: var(--surface-2);
+  min-width: 0;
+}
+.job-fact dt {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.job-fact dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.job-why-list {
+  margin: var(--space-3) 0;
+  padding-left: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.job-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+}
+.detail-section {
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--hairline);
+}
+.detail-section > h2 {
+  margin: 0 0 var(--space-3);
+}
+
+/* Structured job description typography: readable measure, clear headings, proper lists. */
+.job-description {
+  max-width: 68ch;
+  color: var(--ink);
+  font-size: var(--text-md);
+  line-height: 1.65;
+}
+.job-desc-heading {
+  margin: var(--space-5) 0 var(--space-2);
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.job-description > .job-desc-heading:first-child {
+  margin-top: 0;
+}
+.job-desc-p {
+  margin: 0 0 var(--space-3);
+  overflow-wrap: anywhere;
+}
+.job-desc-list,
+.job-desc-ol {
+  margin: 0 0 var(--space-4);
+  padding-left: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.job-desc-list li::marker,
+.job-desc-ol li::marker {
+  color: var(--muted);
+}
+
+/* Jobs list rows: company logo on the left, structured role details and actions on the right. */
+.job-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.job-list-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.job-list-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.job-list-body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.job-list-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+.job-list-heading {
+  min-width: 0;
+  flex: 1 1 14rem;
+}
+.job-list-title {
+  display: inline-block;
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.job-list-title:hover,
+.job-list-title:focus-visible {
+  text-decoration: underline;
+}
+.job-list-meta {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.job-list-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+.job-list-notes p {
+  margin: 0;
+}
+.job-list-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-1);
+}
+.job-list-why {
+  margin-top: var(--space-1);
+}
+@media (max-width: 520px) {
+  .detail-header {
+    gap: var(--space-3);
+  }
+  .job-list-item {
+    gap: var(--space-3);
+  }
+}

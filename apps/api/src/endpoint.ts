@@ -37,6 +37,8 @@ export type Endpoint<I = unknown, O = unknown> = {
   // A GET Google sends the browser back to (NS-320): its checked body becomes a 303 to this path
   // on the web app's own origin. Only a plain path is ever sent; never a URL from the request.
   redirect?: (body: O) => string;
+  // A GET that returns raw raster image bytes (e.g. a cached company logo) instead of JSON.
+  binary?: (body: O) => { contentType: string; bytes: Uint8Array; cacheControl?: string };
 };
 
 // Keeps the input and output types tied to their schemas at each definition.
