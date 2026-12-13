@@ -8,6 +8,7 @@ import {
   newestMatches,
   noMatchesLine,
   postedAgo,
+  segmentCounts,
 } from "../src/activity-feed";
 import { AppShell } from "../src/app-shell";
 import { QueueBody, whoFor } from "../src/approvals";
@@ -178,6 +179,19 @@ export default async function ActivityPage() {
     applications.kind === "ok" &&
     applications.body.items.some((a) => a.progress && isWorking(a.progress));
   const matches = jobs.kind === "ok" ? newestMatches(jobs.body.jobs) : [];
+  const strongMatchCount =
+    jobs.kind === "ok"
+      ? jobs.body.jobs.filter((job) => job.fit?.band === "queue" && !job.application).length
+      : null;
+  const appCounts = applications.kind === "ok" ? segmentCounts(applications.body.items) : null;
+  const needsYouCount =
+    approvals.kind === "ok" && handoffs.kind === "ok"
+      ? approvals.body.items.length + handoffs.body.items.length
+      : approvals.kind === "ok"
+        ? approvals.body.items.length
+        : handoffs.kind === "ok"
+          ? handoffs.body.items.length
+          : null;
   // Approved applications that can't go out now (NS-384 slice 2), shown before the job list.
   const waiting = waitingView(waitingRead);
   // The one step "Your results" points to (NS-414); a rule it can't read is never suggested.
@@ -207,19 +221,59 @@ export default async function ActivityPage() {
 
   return (
     <AppShell current="/" health={dotStatus(health)}>
-      <h1 className="visually-hidden">Activity</h1>
+      <header className="activity-command">
+        <div className="activity-command-title">
+          <h1>Activity</h1>
+          <p className="activity-command-sub">{mode.label}</p>
+        </div>
+        <Link
+          href="/pipeline?view=live"
+          className="live-chip inline-flex min-h-(--tap) shrink-0 items-center gap-2 rounded-full border border-hairline bg-track px-4 text-sub font-medium text-ink no-underline hover:bg-hover"
+          data-working={working ? "true" : "false"}
+        >
+          <span className="live-chip-dot size-2 rounded-full" aria-hidden="true" />
+          See progress
+        </Link>
+      </header>
+
+      <section className="kpi-grid" aria-label="At a glance">
+        <Link href="/jobs" className="kpi-card" data-accent="sky">
+          <span className="kpi-label">Strong matches</span>
+          <span className="kpi-value">{strongMatchCount ?? "—"}</span>
+        </Link>
+        <Link href="/pipeline?view=queue" className="kpi-card" data-accent="indigo">
+          <span className="kpi-label">In queue</span>
+          <span className="kpi-value">{appCounts ? appCounts.queue : "—"}</span>
+        </Link>
+        <Link href="/pipeline?view=list" className="kpi-card" data-accent="success">
+          <span className="kpi-label">Sent</span>
+          <span className="kpi-value">{appCounts ? appCounts.sent : "—"}</span>
+        </Link>
+        <Link
+          href="/approvals"
+          className="kpi-card"
+          data-accent="needs"
+          data-hot={needsYouCount !== null && needsYouCount > 0 ? "true" : "false"}
+        >
+          <span className="kpi-label">Needs you</span>
+          <span className="kpi-value">{needsYouCount ?? "—"}</span>
+        </Link>
+      </section>
 
       {/* The one next thing to do, when it isn't just finding jobs (NS-328), first so Paul sees
           it before anything else (#574 item 3). */}
       {main.href !== "/jobs" ? (
-        <section className="flex flex-col gap-3" aria-labelledby="up-next">
-          <SectionHeader id="up-next">Up next</SectionHeader>
-          <Link href={main.href} className="primary w-full">
+        <section className="up-next-banner" aria-labelledby="up-next">
+          <div className="up-next-copy">
+            <p className="up-next-eyebrow">Up next</p>
+            <h2 id="up-next">{main.label}</h2>
+            {mainNote(main, firstWaiting) ? (
+              <p className="muted">{mainNote(main, firstWaiting)}</p>
+            ) : null}
+          </div>
+          <Link href={main.href} className="primary up-next-action">
             {main.label}
           </Link>
-          {mainNote(main, firstWaiting) ? (
-            <p className="muted">{mainNote(main, firstWaiting)}</p>
-          ) : null}
         </section>
       ) : null}
 
@@ -240,18 +294,7 @@ export default async function ActivityPage() {
         className={`flex flex-col gap-3${main.href !== "/jobs" || waiting !== null ? " mt-8" : ""}`}
         aria-labelledby="new-jobs"
       >
-        <div className="flex items-center justify-between gap-3">
-          <SectionHeader id="new-jobs">New jobs found for you</SectionHeader>
-          <Link
-            href="/pipeline?view=live"
-            className="live-chip inline-flex min-h-(--tap) shrink-0 items-center gap-2 rounded-full border border-hairline bg-track px-4 text-sub font-medium text-ink no-underline hover:bg-hover"
-            data-working={working ? "true" : "false"}
-          >
-            <span className="live-chip-dot size-2 rounded-full" aria-hidden="true" />
-            {/* "Live" alone was unclear (#574 item 15): it opens Applications' Live view. */}
-            See progress
-          </Link>
-        </div>
+        <SectionHeader id="new-jobs">New jobs found for you</SectionHeader>
         {jobs.kind !== "ok" ? (
           <Unreadable what="New jobs" unreachable={jobs.kind === "unreachable"} />
         ) : matches.length === 0 ? (
