@@ -270,6 +270,13 @@ export {
   readCompanyDomains,
   setCompanyDomain,
 } from "./company-domain-write.js";
+// Candidate web domains for a company's public logo (read-only).
+export {
+  extractOwnDomainFromUrl,
+  inferDomainsFromName,
+  readCompanyLogoDomains,
+  registrableDomain,
+} from "./company-logo-read.js";
 // Company snapshots, the Research Service's stored snapshot per company (NS-283 slice 2).
 export * as companySnapshotSchema from "./company-snapshot-schema.js";
 export {
@@ -1158,6 +1165,22 @@ export {
   type TransitionResult,
   transitionApplication,
 } from "./transition-application.js";
+// Synced Udemy courses and unlocked skills (GRW-001, GRW-002, GRW-005, GRW-009).
+export * as udemySchema from "./udemy-schema.js";
+export {
+  decideLearnedSkill,
+  type ExtractedSkillInput,
+  type LearnedSkillStatus,
+  readCourseExtractionState,
+  readUdemyCourses,
+  type StoredCourse,
+  type StoredCourseSection,
+  type StoredLearnedSkill,
+  type SyncUdemyCourseInput,
+  type SyncUdemyCourseResult,
+  syncUdemyCourse,
+  type UdemyCoursesRead,
+} from "./udemy-write.js";
 // Only the audit table is exported: sealed rows are read only through openSealedSecret, so code
 // outside this package can't fetch them without an audit row and the kill-switch check.
 export { vaultAccess } from "./vault-schema.js";

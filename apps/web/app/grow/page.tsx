@@ -8,10 +8,12 @@ import { GROW_EMPTY, GrowBody, reviewLines, trackCard, weekDay, weekLine } from 
 import { Icon } from "../../src/icons";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
+import { UdemyCoursesBody } from "../../src/udemy";
 import { CheckInForm } from "./check-in-form";
 import styles from "./grow.module.css";
 import { PlanButton } from "./plan-button";
 import { ReviewButton } from "./review-button";
+import { UdemyCourses } from "./udemy-courses";
 
 // Asked for on every request: a check-in shows at once, and it depends on Paul's session.
 export const dynamic = "force-dynamic";
@@ -22,11 +24,13 @@ export const dynamic = "force-dynamic";
 export default async function GrowPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [grow, health] = await Promise.all([
+  const [grow, courses, health] = await Promise.all([
     readApi(deps, "/growth", GrowBody),
+    readApi(deps, "/growth/courses", UdemyCoursesBody),
     readApi(deps, "/system/health", HealthBody),
   ]);
   if (grow.kind === "signed_out") redirect("/sign-in");
+  const nowIso = new Date().toISOString();
   return (
     <AppShell current="/grow" health={dotStatus(health)}>
       <div className={styles.page}>
@@ -63,6 +67,7 @@ export default async function GrowPage() {
             </>
           )}
         </div>
+        {courses.kind === "ok" ? <UdemyCourses initial={courses.body} nowIso={nowIso} /> : null}
         {grow.kind === "ok" && grow.body.tracks.length > 0 ? (
           <>
             <section className={`card ${styles.checkIn}`} aria-labelledby="check-in">

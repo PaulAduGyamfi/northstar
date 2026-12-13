@@ -1,5 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { CompanyMark, monogramLetter } from "./company-logo";
+
+export { monogramLetter };
 
 // The obsidian pieces (NS-366, issue 746): Paul's rows, monograms, status pills, section headers
 // and pill buttons, drawn with Tailwind on the tokens in globals.css (no other colors or sizes
@@ -33,30 +36,11 @@ export function StatusPill({ tone, children }: { tone: Tone; children: ReactNode
   );
 }
 
-// The first letter of a company's name, for its round mark. A name with no letter or digit gets
-// a dot, never a made-up letter.
-export function monogramLetter(name: string): string {
-  const first = [...name.trim()].find((ch) => /[\p{L}\p{N}]/u.test(ch));
-  return first ? first.toLocaleUpperCase("en") : "·";
-}
-
-// A row's mark is 40px (Paul's spec); the drawer's is 56px.
-const MONOGRAM_SIZES = { md: "size-10 text-row", lg: "size-14 text-head" } as const;
-
-// A company's round mark: its first letter on a raised circle. Decoration only: the company's
-// name is always written beside it, so screen readers skip the mark.
+// A company's round mark: its logo when available, falling back to its first letter on a raised
+// circle. Decoration only: the company's name is always written beside it, so screen readers skip
+// the mark.
 export function Monogram({ name, size = "md" }: { name: string; size?: "md" | "lg" }) {
-  return (
-    <span
-      className={[
-        "monogram inline-grid shrink-0 place-items-center rounded-full bg-raised text-ink font-semibold",
-        MONOGRAM_SIZES[size],
-      ].join(" ")}
-      aria-hidden="true"
-    >
-      {monogramLetter(name)}
-    </span>
-  );
+  return <CompanyMark name={name} size={size} />;
 }
 
 // A section's header: 22px, 600, tight tracking (Paul's spec), as an h2.

@@ -1,5 +1,6 @@
 // The few Chrome extension APIs this extension calls, typed by hand instead of adding
-// @types/chrome (NS-128: no new dependency). Only what popup.ts and options.ts use.
+// @types/chrome (NS-128: no new dependency). Only what popup.ts, options.ts, background.ts and
+// udemy-content.ts use.
 declare namespace chrome {
   namespace storage {
     const local: {
@@ -8,7 +9,7 @@ declare namespace chrome {
     };
   }
   namespace tabs {
-    // `url` is set only while activeTab grants the tab, after Paul's click.
+    // `url` is set only while activeTab grants the tab, after Paul's click, or in message sender.
     type Tab = { id?: number; url?: string };
     function query(query: { active: true; currentWindow: true }): Promise<Tab[]>;
   }
@@ -23,5 +24,18 @@ declare namespace chrome {
       func: (...args: A) => T;
       args: A;
     }): Promise<{ result?: T }[]>;
+  }
+  namespace runtime {
+    type MessageSender = { tab?: tabs.Tab; url?: string };
+    function sendMessage(message: unknown): Promise<unknown>;
+    const onMessage: {
+      addListener(
+        listener: (
+          message: unknown,
+          sender: MessageSender,
+          sendResponse: (response?: unknown) => void,
+        ) => boolean | undefined,
+      ): void;
+    };
   }
 }

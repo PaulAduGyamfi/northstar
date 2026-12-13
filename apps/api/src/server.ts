@@ -13,6 +13,15 @@ import { keyMatches, type Sessions } from "./sessions.js";
 // query of the same plus `=` and `&`. No `//`, scheme or `@`, so it can't name another host.
 const WEB_PATH = /^\/(?!\/)[A-Za-z0-9/_-]*(\?[A-Za-z0-9=&_-]+)?$/;
 
+// Allowed raster image types for binary GET endpoints (never SVG, which can carry scripts).
+const BINARY_IMAGE_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/x-icon",
+  "image/vnd.microsoft.icon",
+  "image/gif",
+]);
 // The largest body read; anything bigger is refused before parsing.
 export const MAX_BODY_BYTES = 16 * 1024;
 
@@ -156,6 +165,14 @@ export function createApi(deps: {
       }
       return redirect(res, `${deps.config.webOrigin}${path}`);
     }
+    if (ep.binary !== undefined) {
+      const payload = ep.binary(output.data);
+      if (ep.method !== "GET" || !BINARY_IMAGE_TYPES.has(payload.contentType)) {
+        span.setStatus({ code: SpanStatusCode.ERROR, message: "BinaryRefused" });
+        return reply(res, 500, { error: "internal" });
+      }
+      return replyBinary(res, payload.contentType, payload.bytes, payload.cacheControl, cookies);
+    }
     return reply(res, 200, output.data, cookies);
   }
 
@@ -209,6 +226,23 @@ function redirect(res: ServerResponse, location: string): number {
   res.setHeader("referrer-policy", "no-referrer");
   res.end();
   return 303;
+}
+
+function replyBinary(
+  res: ServerResponse,
+  contentType: string,
+  bytes: Uint8Array,
+  cacheControl = "private, max-age=86400",
+  cookies: string[] = [],
+): number {
+  res.statusCode = 200;
+  res.setHeader("content-type", contentType);
+  res.setHeader("content-length", String(bytes.byteLength));
+  res.setHeader("x-content-type-options", "nosniff");
+  res.setHeader("cache-control", cacheControl);
+  if (cookies.length > 0) res.setHeader("set-cookie", cookies);
+  res.end(Buffer.from(bytes));
+  return 200;
 }
 
 function reply(res: ServerResponse, status: number, body: unknown, cookies: string[] = []): number {

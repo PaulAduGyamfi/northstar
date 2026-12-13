@@ -68,6 +68,7 @@ import { GenericPackageBody, genericLines, siteLines } from "../../src/generic-p
 import { Icon } from "../../src/icons";
 import { REACH_FAILED } from "../../src/plain-words";
 import { hasPlanPreview } from "../../src/prep-plan";
+import { Monogram } from "../../src/ui";
 import { AnswerPreview } from "./answer-preview";
 import { CoverLetterPreview } from "./cover-letter-preview";
 import { DigestCard } from "./digest-card";
@@ -463,9 +464,13 @@ export function ApprovalQueue({
         <section className="decision-card" aria-labelledby="decision-title">
           {card.line ? <p className="muted">{card.line}</p> : null}
           <div className="decision-head">
-            <span className="icon-chip">
-              <Icon name={KIND_ICONS[current.kind]} />
-            </span>
+            {current.company ? (
+              <Monogram name={current.company} />
+            ) : (
+              <span className="icon-chip">
+                <Icon name={KIND_ICONS[current.kind]} />
+              </span>
+            )}
             <h2 id="decision-title" tabIndex={-1}>
               Next up: {KIND_WORDS[current.kind]}
             </h2>
@@ -490,9 +495,13 @@ export function ApprovalQueue({
           aria-labelledby="decision-title"
         >
           <div className="decision-head">
-            <span className="icon-chip">
-              <Icon name={KIND_ICONS[current.kind]} />
-            </span>
+            {current.company ? (
+              <Monogram name={current.company} />
+            ) : (
+              <span className="icon-chip">
+                <Icon name={KIND_ICONS[current.kind]} />
+              </span>
+            )}
             <div>
               <p className="muted decision-wait">
                 {current.requestId === focusId ? "From your notification · " : ""}Waiting{" "}

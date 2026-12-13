@@ -16,6 +16,7 @@ import {
   currentResumeHash,
   dbSpendMeter,
   decideInterview,
+  decideLearnedSkill,
   decideMailStatusProposal,
   decideQueuedThread,
   deleteGoogleGrant,
@@ -65,9 +66,11 @@ import {
   readCareerDnaHistory,
   readCheckIns,
   readCompanyDomains,
+  readCompanyLogoDomains,
   readConsentPolicy,
   readConsentText,
   readContact,
+  readCourseExtractionState,
   readCoverLetter,
   readCurrentThesis,
   readDedupeCandidates,
@@ -130,6 +133,7 @@ import {
   readSystemHealth,
   readTailorInput,
   readThesisProfile,
+  readUdemyCourses,
   readWaitingToSend,
   readWeekPlan,
   readWeekReview,
@@ -192,6 +196,7 @@ import {
   soleCandidate,
   startInterview,
   subscribePush,
+  syncUdemyCourse,
   writeProfileImport,
 } from "@northstar/db";
 import {
@@ -307,6 +312,7 @@ import { interviewBriefEndpoints } from "./interview-brief.js";
 import { interviewEndpoints } from "./interviews.js";
 import { jobPreferenceEndpoints } from "./job-preferences.js";
 import { jobsEndpoints } from "./jobs.js";
+import { logoEndpoints } from "./logos.js";
 import { loopsEndpoints } from "./loops.js";
 import { manualScanEndpoints } from "./manual-scan.js";
 import { packageCoverLetterEndpoints } from "./package-cover-letter.js";
@@ -331,6 +337,7 @@ import { storyInterviewEndpoints } from "./story-interview.js";
 import { systemEndpoints } from "./system.js";
 import { thesisEndpoints } from "./thesis.js";
 import { typedAnswerEndpoints } from "./typed-answers.js";
+import { udemyEndpoints } from "./udemy.js";
 import { vaultRevealEndpoints } from "./vault-reveal.js";
 import { voiceEndpoints } from "./voice.js";
 import { waitingToSendEndpoints } from "./waiting-to-send.js";
@@ -1493,6 +1500,16 @@ try {
       ...inbox,
       ...growth,
       ...growthTracks,
+      ...udemyEndpoints({
+        readExtractionState: async (courseSlug) =>
+          readCourseExtractionState(db, await candidateId(), courseSlug),
+        syncCourse: async ({ snapshot, sectionSkills }) =>
+          syncUdemyCourse(db, { candidateId: await candidateId(), snapshot, sectionSkills }),
+        readCourses: async () => readUdemyCourses(db, await candidateId()),
+        decideSkill: async ({ skillId, decision }) =>
+          decideLearnedSkill(db, { candidateId: await candidateId(), skillId, decision }),
+        ...(process.env.ANTHROPIC_API_KEY ? { llm: lazyGateway } : {}),
+      }),
       ...independentWork,
       ...employmentFacts,
       ...thesis,
@@ -1512,6 +1529,10 @@ try {
       ...interviews,
       ...interviewBrief,
       ...companyDomains,
+      ...logoEndpoints({
+        domains: async (companyName) =>
+          readCompanyLogoDomains(db, await candidateId(), companyName),
+      }),
       ...push,
       ...spend,
       ...setup,

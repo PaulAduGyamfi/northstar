@@ -15,9 +15,18 @@ describe("manifest.json", () => {
     expect(manifest.host_permissions).toEqual(["http://127.0.0.1/*"]);
   });
 
-  it("runs nothing in the background or on pages by itself", () => {
-    expect(manifest.background).toBeUndefined();
-    expect(manifest.content_scripts).toBeUndefined();
+  it("runs a content script only on Udemy course player pages and forwards via its service worker", () => {
+    expect(manifest.background).toEqual({
+      service_worker: "background.js",
+      type: "module",
+    });
+    expect(manifest.content_scripts).toEqual([
+      {
+        matches: ["https://www.udemy.com/course/*/learn/*"],
+        js: ["udemy-content.js"],
+        run_at: "document_idle",
+      },
+    ]);
   });
 
   it("is a Manifest V3 extension", () => {
