@@ -113,6 +113,22 @@ describe("readApplicationTimeline", () => {
     expect(timeline?.postingUrl).toBe("https://jobs.example.com/backend-engineer");
   });
 
+  it("links an existing Ashby overview to its own application tab", async () => {
+    const postingId = "7d2e9f30-aaaa-4bbb-8ccc-ddddeeeeffff";
+    const overview = `https://jobs.ashbyhq.com/globex/${postingId}`;
+    await db.update(job).set({ url: overview }).where(eq(job.id, jobId));
+    await db.insert(jobSource).values({
+      candidateId,
+      jobId,
+      url: overview,
+      method: "ats_api",
+      ats: "ashby",
+      atsPostingId: postingId,
+    });
+    const timeline = await readApplicationTimeline(db, candidateId, applicationId);
+    expect(timeline?.postingUrl).toBe(`${overview}/application`);
+  });
+
   it("names no by-hand posting for an ordinary job", async () => {
     expect((await readApplicationTimeline(db, candidateId, applicationId))?.byHandUrl).toBeNull();
   });

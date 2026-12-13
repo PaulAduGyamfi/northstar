@@ -541,6 +541,7 @@ function genericDraftableFor(inputs: PackageInputs): DraftableQuestion[] {
   if (page === null || genericApplyUrl(inputs.sources) === null || !contact || !pdf) return [];
   return genericDraftable(page, {
     contact,
+    address: inputs.address,
     resume: { fileName: resumeFileName(contact), sha256: pdf },
     coverLetter:
       inputs.coverLetterSha256 === null

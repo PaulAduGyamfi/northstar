@@ -15,7 +15,6 @@ import {
   isApplicationShaped,
   isCoverLetterLabel,
   isDisguisedLabel,
-  isKnownWording,
   isLookupBox,
   isNegatedQuestion,
   isResumeLabel,
@@ -26,7 +25,9 @@ import {
   ok,
   type PackageAccount,
   type PackageFile,
+  type PostalAddress,
   parseGenericPackage,
+  postalAddressFieldOf,
   type Result,
   type ValueKey,
   yesNoOption,
@@ -62,6 +63,7 @@ export type FieldPick = { locator: string; key: ValueKey | null };
 export type MapContext = {
   // Paul's contact as the package sends it (the application's tagged address, NS-248).
   contact: ContactDetails;
+  address?: PostalAddress | null;
   // The tailored PDF the package uploads; its name is the file field's value.
   resume: PackageFile;
   // Paul's current cover letter, else the one drafted for this application (NS-390): the PDF a
@@ -185,10 +187,12 @@ function resolve(field: GenericField, label: string, key: ValueKey, ctx: MapCont
       if (!isResumeLabel(label)) return { ok: false, reason: "not_matched" };
       return { ok: true, value: ctx.resume.fileName };
     }
-    // An address part fills only an Oracle site's sections (NS-391 slice 4b): the general filler
-    // never reads a label as one.
-    case "address":
-      return { ok: false, reason: "not_matched" };
+    case "address": {
+      if (field.kind !== "text") return { ok: false, reason: "kind_mismatch" };
+      if (postalAddressFieldOf(label) !== key.field) return { ok: false, reason: "not_matched" };
+      const value = ctx.address?.[key.field] ?? null;
+      return value === null ? { ok: false, reason: "no_value" } : { ok: true, value };
+    }
     case "setting": {
       if (!isFreeText(field) && !isChoice(field)) return { ok: false, reason: "kind_mismatch" };
       // Code answers the label from the settings itself; the pick stands only if that answer used
@@ -346,6 +350,8 @@ function codeKey(field: GenericField, ctx: MapContext): ValueKey | null {
   }
   const contact = contactFieldOf(label);
   if (contact !== null) return { source: "contact", field: contact };
+  const address = postalAddressFieldOf(label);
+  if (field.kind === "text" && address !== null) return { source: "address", field: address };
   const factual = answerFactual(label, ctx.settings);
   if (factual.status === "answered" && isFactualField(factual.setting.field)) {
     const field = factual.setting.field;

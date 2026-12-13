@@ -238,6 +238,7 @@ describe("ingestUrl", () => {
     });
     expect(await ingestUrl(deps, url)).toMatchObject({ status: "created", method: "jsonld" });
     expect(store.saves[0]?.source).toMatchObject({ ats: "ashby", atsPostingId: id });
+    expect(store.saves[0]?.fields.applyUrl).toBe(`${url}/application`);
   });
 
   it("refuses LinkedIn, Indeed, Glassdoor, YC and Work at a Startup links without any network call", async () => {

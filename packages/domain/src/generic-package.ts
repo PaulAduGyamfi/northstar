@@ -142,9 +142,8 @@ export const ValueKey = z.discriminatedUnion("source", [
   // The tailored resume, or (NS-390) the cover letter the package names: each a stored PDF by its
   // SHA-256, never a value.
   z.object({ source: z.literal("file"), file: z.enum(["resume", "cover_letter"]) }).strict(),
-  // One part of Paul's stored postal address (NS-391 slice 4b, his decision 5 on #817): only an
-  // Oracle site's package carries one, since its form requires the address and no other path's
-  // mapper reads one. The Gate resolves it from `profile_address`.
+  // One part of Paul's stored postal address. The Gate resolves it from `profile_address` for
+  // Oracle sections or an exactly labelled text field on an explicitly approved first page.
   z.object({ source: z.literal("address"), field: z.enum(POSTAL_ADDRESS_FIELDS) }).strict(),
   // Paul's approved answer to this application's own question in this very field (NS-374 item
   // 10): the field is the mapped field's own locator, so the key holds nothing else. Only on the

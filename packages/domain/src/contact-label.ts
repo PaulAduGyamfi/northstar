@@ -40,6 +40,7 @@ const CONTACT_LABELS: Record<ContactKeyField, readonly string[]> = {
   phone: [
     "phone",
     "phone number",
+    "contact number",
     "mobile",
     "mobile phone",
     "mobile number",
@@ -48,6 +49,7 @@ const CONTACT_LABELS: Record<ContactKeyField, readonly string[]> = {
     "telephone number",
     "cell phone",
     "cell phone number",
+    "cell number",
   ],
 };
 // The name fields: a preferred one is what Paul goes by, which only he can say, never his legal name.
