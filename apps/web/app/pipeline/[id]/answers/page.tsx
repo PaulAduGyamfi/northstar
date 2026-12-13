@@ -50,7 +50,7 @@ export default async function TypedAnswersPage({ params }: { params: Promise<{ i
             <ul className="typed-answers">
               {found.body.questions.map((q) => (
                 <li key={q.fieldName}>
-                  <TypedAnswerForm applicationId={id} question={q} inline />
+                  <TypedAnswerForm key={q.choiceVersion} applicationId={id} question={q} inline />
                 </li>
               ))}
             </ul>

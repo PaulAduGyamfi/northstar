@@ -12,6 +12,7 @@ import {
   removeCoverLetter,
   requestApproval,
   requestGenericPackageApproval,
+  reviewApplicationAnswer,
   saveApprovedAnswer,
   saveTailoredResume,
   schema,
@@ -25,6 +26,7 @@ import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testi
 import {
   CandidateId,
   type ContactDetails,
+  fieldAnswerId,
   type GenericField,
   type GenericFormPage,
   UNDO_WINDOW_MS,
@@ -98,6 +100,30 @@ function build(p: GenericFormPage, over: Partial<GenericBuildInput> = {}) {
 const AUTH_LABEL = "Are you legally authorized to work in the United States?";
 
 describe("codePicks with checkFieldMap", () => {
+  it("offers unanswered required choices for manual review only and maps the approved option", () => {
+    const question = "Can you work in person five days a week?";
+    const p = page(
+      field({ locator: "onsite", kind: "radio_group", label: question, options: ["Yes", "No"] }),
+    );
+    expect(genericDraftable(p, ctx())).toEqual([]);
+    const offered = genericDraftable(p, ctx(), true);
+    expect(offered).toMatchObject([
+      { fieldName: "onsite", question, options: ["Yes", "No"], thisApplication: true },
+    ]);
+    const withAnswer = ctx({
+      fieldAnswers: new Map([
+        ["onsite", { question, text: "No", canonicalId: offered[0]?.canonicalId ?? "" }],
+      ]),
+    });
+    expect(checkFieldMap(p, codePicks(p, withAnswer), withAnswer).fields).toEqual([
+      { locator: "onsite", key: { source: "this_application" }, value: "No", optionIndex: 1 },
+    ]);
+    const changed = page(
+      field({ locator: "onsite", kind: "radio_group", label: question, options: ["No", "Yes"] }),
+    );
+    expect(checkFieldMap(changed, codePicks(changed, withAnswer), withAnswer).fields).toEqual([]);
+  });
+
   it("fills contact fields only when the whole label names them", () => {
     const p = page(
       field({ locator: "fn", label: "First name *" }),
@@ -660,6 +686,64 @@ describe("a built package at the Gate", () => {
     const filed = await request(fields);
     expect(filed.ok && filed.value.decision).toBe(null);
   });
+
+  it("files a generic package after the user approves a required choice inline", async () => {
+    const p = page(
+      field({ locator: "cv", kind: "file", label: "Resume" }),
+      field({
+        locator: "onsite",
+        kind: "radio_group",
+        label: "Can you work in person five days a week?",
+        options: ["Yes", "No"],
+      }),
+    );
+    const [q] = genericDraftable(p, ctx(), true);
+    if (!q) throw new Error("missing question");
+    expect(
+      await reviewApplicationAnswer(db, {
+        candidateId,
+        applicationId: seeded.applicationId,
+        fieldName: q.fieldName,
+        canonicalId: q.canonicalId,
+        kind: "this_application",
+        question: q.question,
+        confidence: q.confidence,
+        text: "Yes",
+      }),
+    ).toBe(true);
+    await setGateClock(
+      db,
+      new Date(Date.parse("2026-12-02T12:00:00Z") + 2 * UNDO_WINDOW_MS + 120_000),
+    );
+    const inputs = await readPackageInputs(db, candidateId, seeded.applicationId);
+    const built = build(p, {
+      packageId: randomUUID(),
+      applicationId: seeded.applicationId,
+      contact: { ...CONTACT, phone: null },
+      resume: { ...RESUME, sha256: pdf },
+      fieldAnswers: new Map(inputs?.fieldAnswers.map((a) => [a.fieldName, a])),
+    });
+    if (!built.ok) throw new Error("approved choice package could not be built");
+    const request = (value: typeof built.value.package) =>
+      requestGenericPackageApproval(db, {
+        candidateId,
+        package: value,
+        actor: "system",
+        idempotencyKey: randomUUID(),
+      });
+    const altered = await request({
+      ...built.value.package,
+      firstPage: {
+        page: p,
+        fields: built.value.package.firstPage.fields.map((f) =>
+          f.locator === "onsite" ? { ...f, optionIndex: 1, value: "No" } : f,
+        ),
+      },
+    });
+    expect(altered).toMatchObject({ ok: false, error: { kind: "InvalidRequest" } });
+    const filed = await request(built.value.package);
+    expect(filed.ok && filed.value.decision).toBe(null);
+  });
   it("files a cover letter only when it is Paul's current one (NS-390)", async () => {
     const inputs = await readPackageInputs(db, candidateId, seeded.applicationId);
     if (!inputs) throw new Error("no inputs");
@@ -974,7 +1058,7 @@ describe("an answer to the field's own question (NS-374 item 10)", () => {
   const ASKED = "What would you change about our onboarding flow?";
   const box = field({ locator: "q1", kind: "textarea", label: ASKED, maxLength: 200 });
   const answers = (question: string, text: string) => ({
-    fieldAnswers: new Map([["q1", { question, text }]]),
+    fieldAnswers: new Map([["q1", { question, text, canonicalId: fieldAnswerId("q1", question) }]]),
   });
 
   it("fills the field with Paul's approved answer, its company slot filled", () => {
@@ -1003,13 +1087,13 @@ describe("an answer to the field's own question (NS-374 item 10)", () => {
     ]);
   });
 
-  it("never puts it in a choice", () => {
+  it("never reuses an approved text answer as a choice", () => {
     const choice = field({ locator: "q1", kind: "select", label: ASKED, options: ["A", "B"] });
     const own = ctx(answers(ASKED, "A"));
     expect(
       checkFieldMap(page(choice), [{ locator: "q1", key: { source: "this_application" } }], own)
         .unmapped,
-    ).toEqual([{ locator: "q1", required: true, reason: "kind_mismatch" }]);
+    ).toEqual([{ locator: "q1", required: true, reason: "no_option" }]);
   });
 });
 
@@ -1046,7 +1130,11 @@ describe("an approved answer to a question code reads as another one (NS-374 ite
 
   it("is offered for drafting in the employer's words, and then fills the field", () => {
     const before = genericDraftable(page(box), ctx());
-    const own = ctx({ fieldAnswers: new Map([["q1", { question: ASKED, text: "A migration." }]]) });
+    const own = ctx({
+      fieldAnswers: new Map([
+        ["q1", { question: ASKED, text: "A migration.", canonicalId: fieldAnswerId("q1", ASKED) }],
+      ]),
+    });
     expect([
       before.map((q) => [q.question, q.thisApplication]),
       checkFieldMap(page(box), codePicks(page(box), own), own).fields.map((f) => [f.key, f.value]),

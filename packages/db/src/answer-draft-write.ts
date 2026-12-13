@@ -696,6 +696,7 @@ export async function readApprovedAnswerDrafts(
 // One approved answer for this application only (NS-374 item 10), for assembly to fill its field.
 export type FieldAnswer = {
   fieldName: string;
+  canonicalId: string;
   // The employer's question it was approved for: assembly uses it only while the form still asks
   // exactly that.
   question: string;
@@ -714,7 +715,7 @@ export async function readFieldAnswers(
   if (!Uuid.safeParse(applicationId).success) return [];
   const result = (await db.execute(sql`
     select distinct on (ad.field_name)
-      ad.field_name, ad.question, ad.short_text, ad.answer_id
+      ad.field_name, ad.canonical_id, ad.question, ad.short_text, ad.answer_id
     from answer_draft ad
     join approval_request r
       on r.id = ad.request_id and r.candidate_id = ad.candidate_id and r.kind = 'answer'
@@ -737,10 +738,17 @@ export async function readFieldAnswers(
       )
     order by ad.field_name, d.effective_at desc, ad.request_id
   `)) as unknown as {
-    rows: { field_name: string; question: string; short_text: string; answer_id: string }[];
+    rows: {
+      field_name: string;
+      canonical_id: string;
+      question: string;
+      short_text: string;
+      answer_id: string;
+    }[];
   };
   return result.rows.map((row) => ({
     fieldName: row.field_name,
+    canonicalId: row.canonical_id,
     question: row.question,
     text: row.short_text,
     answerId: row.answer_id,

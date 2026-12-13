@@ -246,6 +246,48 @@ describe("typed answers for this application only (NS-374 item 10)", () => {
     });
   });
 
+  it("lists the employer's choices and refuses a value outside that list", async () => {
+    questions = [{ ...FIELD, question: "Can you work on site?", options: ["Yes", "No"] }];
+    expect(JSON.parse((await get()).body).questions).toMatchObject([
+      {
+        fieldName: FIELD.fieldName,
+        question: "Can you work on site?",
+        options: ["Yes", "No"],
+        choiceVersion: FIELD.canonicalId,
+      },
+    ]);
+    const input = {
+      applicationId: APP,
+      fieldName: FIELD.fieldName,
+      choiceVersion: FIELD.canonicalId,
+    };
+    expect((await save({ ...input, text: "Maybe" })).status).toBe(400);
+    expect(
+      (await save({ ...input, text: "No", choiceVersion: "field-aaaaaaaaaaaaaaaa" })).status,
+    ).toBe(409);
+    expect(filed).toEqual([]);
+    expect((await save({ ...input, text: "No" })).status).toBe(200);
+    expect(filed).toMatchObject([{ kind: "this_application", text: "No" }]);
+  });
+
+  it("names blocked fields without allowing a save to them", async () => {
+    questions = [{ ...FIELD, kind: null, unavailableReason: "kind_mismatch" }];
+    expect(JSON.parse((await get()).body)).toEqual({
+      questions: [],
+      blockedFields: [
+        {
+          fieldName: FIELD.fieldName,
+          question: "What would you change about our onboarding?",
+          reason: "kind_mismatch",
+        },
+      ],
+    });
+    expect(
+      (await save({ applicationId: APP, fieldName: FIELD.fieldName, text: "No" })).status,
+    ).toBe(404);
+    expect(filed).toEqual([]);
+  });
+
   it("files Paul's answer for this application with the job's question as asked, company named or not", async () => {
     questions = [FIELD];
     const res = await save({

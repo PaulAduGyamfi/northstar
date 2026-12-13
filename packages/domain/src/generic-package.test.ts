@@ -703,11 +703,12 @@ describe("an answer to the field's own question (NS-374 item 10)", () => {
     value,
   });
 
-  it("goes only into a text box", () => {
+  it("takes text or one exact option and refuses a choice without its index", () => {
     expect([
       mapProblems(page, [own("first_name", "Test")]),
       mapProblems(page, [own("authorized", "Yes")]),
-    ]).toEqual([[], ["option_mismatch:authorized", "own_answer_kind:authorized"]]);
+      mapProblems(page, [{ ...own("authorized", "Yes"), optionIndex: 0 }]),
+    ]).toEqual([[], ["option_mismatch:authorized"], []]);
   });
 
   it("is never a later page's value without a tick, and counts as one key", () => {

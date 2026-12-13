@@ -8,13 +8,16 @@ import {
   contactFieldOf,
   contactValue,
   coverLetterFileName,
+  fieldAnswerId,
   type GenericApplicationPackage,
+  genericChoiceAnswerId,
   genericHost,
   genericPackageSha256,
   isCoverLetterLabel,
   isDisguisedLabel,
   isNegatedQuestion,
   isResumeLabel,
+  isSingleChoiceKind,
   knownWording,
   labelReuse,
   laterValueNeedsTick,
@@ -302,9 +305,9 @@ function labelIsPauls(
         labelReuse(label, key.code, company) !== "new"
       );
     }
-    // Already held to its own question and a text box (resolves), and to his approval.
+    // A reviewed text answer may count as profile-only. A choice requires package review too.
     case "this_application":
-      return true;
+      return !isSingleChoiceKind(kind);
     // Already held to a box labelled for that file (labelTakes); the letter checked above.
     case "file":
       return true;
@@ -383,16 +386,30 @@ function resolves(
     case "this_application": {
       // Paul's approved answer to this field's own question (NS-374 item 10), read again from
       // storage (readFieldAnswers: this application's own, past its undo window, not undone or
-      // withdrawn): only on the first page, in a text box whose label is still the question he
-      // approved it for, with only {company} filled by a plain short name.
+      // withdrawn): only on the first page and while its question still matches. Text may fill
+      // {company}; a choice must still have the exact approved option list and value.
       if (field === undefined || field.label === null) return false;
-      if (field.kind !== "text" && field.kind !== "textarea") return false;
+      const singleChoice = isSingleChoiceKind(field.kind);
+      if (field.kind !== "text" && field.kind !== "textarea" && !singleChoice) return false;
       const label = field.label;
       const row = inputs.fieldAnswers.find(
         (a) => a.fieldName === field.locator && a.question === askedAs(label),
       );
       if (row === undefined) return false;
-      return fill(row.text, inputs.companyName?.trim() ?? "") === value;
+      if (singleChoice) {
+        const index = choice?.index ?? null;
+        return (
+          choice !== undefined &&
+          index !== null &&
+          choice.options[index] === value &&
+          row.text === value &&
+          row.canonicalId === genericChoiceAnswerId(field.locator, row.question, choice.options)
+        );
+      }
+      return (
+        row.canonicalId === fieldAnswerId(field.locator, row.question) &&
+        fill(row.text, inputs.companyName?.trim() ?? "") === value
+      );
     }
     case "file":
       // The file's own name: the file uploaded is the stored PDF its SHA-256 names, never a value.

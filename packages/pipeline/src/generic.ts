@@ -10,6 +10,7 @@ import {
   type GenericApplicationPackage,
   type GenericField,
   type GenericFormPage,
+  genericChoiceAnswerId,
   genericPackageSha256,
   type InvalidGenericPackage,
   isApplicationShaped,
@@ -18,6 +19,7 @@ import {
   isLookupBox,
   isNegatedQuestion,
   isResumeLabel,
+  isSingleChoiceKind,
   knownWording,
   LOOKUP_KEY,
   type MappedField,
@@ -76,7 +78,7 @@ export type MapContext = {
   company: string | null;
   // This application's approved answers to its own unmatched questions (NS-374 item 10), by the
   // field's locator, with the question each was approved for.
-  fieldAnswers?: ReadonlyMap<string, { question: string; text: string }>;
+  fieldAnswers?: ReadonlyMap<string, { question: string; text: string; canonicalId?: string }>;
 };
 
 // Why a field has no value. The locator is the employer's own text, kept for the caller to match
@@ -242,10 +244,21 @@ function resolve(field: GenericField, label: string, key: ValueKey, ctx: MapCont
     case "this_application": {
       // Paul's approved answer to this field's own question (NS-374 item 10), only while the form
       // still asks exactly what he approved it for, and only into a text box.
-      if (!isFreeText(field)) return { ok: false, reason: "kind_mismatch" };
+      const singleChoice = isSingleChoiceKind(field.kind);
+      if (!isFreeText(field) && !singleChoice) return { ok: false, reason: "kind_mismatch" };
       const found = ctx.fieldAnswers?.get(field.locator);
       if (found === undefined) return { ok: false, reason: "no_value" };
       if (found.question !== askedAs(label)) return { ok: false, reason: "not_matched" };
+      if (singleChoice) {
+        return found.canonicalId ===
+          genericChoiceAnswerId(field.locator, found.question, field.options) &&
+          field.options.includes(found.text)
+          ? { ok: true, value: found.text }
+          : { ok: false, reason: "no_option" };
+      }
+      if (found.canonicalId !== fieldAnswerId(field.locator, found.question)) {
+        return { ok: false, reason: "not_matched" };
+      }
       // The same slot filling as a banked answer ({company}), and never cut to fit.
       const adapted = adaptAnswer(
         { shortText: found.text, longText: null },
@@ -349,7 +362,11 @@ function codeKey(field: GenericField, ctx: MapContext): ValueKey | null {
   // first: it was drafted or typed because code's own reading gave the field no value (a label
   // that matches a question but adds its own ask), so that reading must not shadow it.
   const own = ctx.fieldAnswers?.get(field.locator);
-  if (isFreeText(field) && own !== undefined && own.question === askedAs(label)) {
+  if (
+    (isFreeText(field) || isSingleChoiceKind(field.kind)) &&
+    own !== undefined &&
+    own.question === askedAs(label)
+  ) {
     return { source: "this_application" };
   }
   const contact = contactFieldOf(label);
@@ -375,11 +392,12 @@ function codeKey(field: GenericField, ctx: MapContext): ValueKey | null {
 // as `draftableQuestions` gives them for a Greenhouse form. A narrative question with no banked
 // answer is asked in the canonical wording, its answer banked for reuse; any other question code
 // can't answer is asked in the employer's own words, for this application only, after them. A
-// negated, disguised or unlabelled field, a choice, a file, an optional field and a value that
-// can't fit are never offered: the general filler gives such fields no value anyway.
+// Only the manual view offers unresolved single-choice fields and identifies other required fields
+// it cannot edit. No choice question reaches the drafter.
 export function genericDraftable(
   page: Pick<GenericFormPage, "fields">,
   ctx: MapContext,
+  manual = false,
 ): DraftableQuestion[] {
   const picks = new Map(codePicks(page, ctx).map((p) => [p.locator, p.key]));
   const checked = checkFieldMap(
@@ -393,8 +411,21 @@ export function genericDraftable(
   for (const miss of checked.unmapped) {
     const field = fields.get(miss.locator);
     const label = field?.label ?? null;
-    if (!miss.required || field === undefined || label === null || !isFreeText(field)) continue;
+    if (!miss.required || field === undefined || label === null || field.locator.length > 200)
+      continue;
     if (isNegatedQuestion(label) || isDisguisedLabel(label)) continue;
+    const singleChoice = manual && isSingleChoiceKind(field.kind);
+    if (!singleChoice && !isFreeText(field)) continue;
+    const options = singleChoice
+      ? field.options.filter(
+          (option) =>
+            optionFor(field, option) !== null &&
+            option.trim() === option &&
+            option.length <= (field.maxLength ?? 5000) &&
+            !/\p{Cc}/u.test(option),
+        )
+      : undefined;
+    if (options?.length === 0) continue;
     const key = picks.get(miss.locator) ?? null;
     if (key?.source === "answer" && miss.reason === "no_value") {
       const match = matchQuestion(label);
@@ -411,19 +442,48 @@ export function genericDraftable(
     }
     // Code found nothing for it, or a banked answer it can't take (its other words): the
     // employer's own question. A value that is there but doesn't fit is Paul's to shorten.
-    if (miss.reason !== "no_pick" && miss.reason !== "not_matched") continue;
+    if (
+      !singleChoice &&
+      miss.reason !== "no_pick" &&
+      miss.reason !== "not_matched" &&
+      !(manual && key?.source === "setting" && miss.reason === "no_value")
+    )
+      continue;
     const question = askedAs(label);
     if (question.length === 0 || /\p{Cc}/u.test(question)) continue;
     own.push({
       fieldName: field.locator,
-      canonicalId: fieldAnswerId(field.locator, question),
+      canonicalId:
+        options === undefined
+          ? fieldAnswerId(field.locator, question)
+          : genericChoiceAnswerId(field.locator, question, field.options),
       confidence: 0,
       question,
       maxLength: field.maxLength,
       thisApplication: true,
+      ...(options === undefined ? {} : { options }),
     });
   }
-  return [...banked, ...own];
+  const answers = [...banked, ...own];
+  if (!manual) return answers;
+  const offered = new Set(answers.map((answer) => answer.fieldName));
+  for (const miss of checked.unmapped) {
+    if (!miss.required || offered.has(miss.locator)) continue;
+    const field = fields.get(miss.locator);
+    // Uploads have their own editor on the application page.
+    if (field?.kind === "file") continue;
+    const question = askedAs(field?.label ?? "") || "Unlabelled required field";
+    answers.push({
+      fieldName: miss.locator,
+      question,
+      canonicalId: fieldAnswerId(miss.locator, question),
+      confidence: 0,
+      maxLength: field?.maxLength ?? null,
+      thisApplication: true,
+      unavailableReason: miss.reason,
+    });
+  }
+  return answers;
 }
 
 // The needs-you codes for a checked map's required fields with no value, with counts.

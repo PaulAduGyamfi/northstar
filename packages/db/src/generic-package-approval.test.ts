@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import {
   CandidateId,
+  fieldAnswerId,
   type GenericApplicationPackage,
   type GenericFormPage,
+  genericChoiceAnswerId,
   genericPackageSha256,
   type MappedField,
   ORACLE_EMAIL_LOCATOR,
@@ -1792,13 +1794,17 @@ describe("an answer to the field's own question (NS-374 item 10)", () => {
   };
 
   // Paul's approved answer to the "why" field's question, past its undo window.
-  async function approveOwn(fieldName = "why", question = QUESTION): Promise<void> {
+  async function approveOwn(
+    fieldName = "why",
+    question = QUESTION,
+    canonicalId = fieldAnswerId(fieldName, question),
+  ): Promise<void> {
     const filed = await fileAnswerDraft(db, {
       candidateId,
       answerId: randomUUID(),
       applicationId,
       fieldName,
-      canonicalId: `field-${"a".repeat(16)}`,
+      canonicalId,
       kind: "this_application",
       question,
       shortText: "I want to build checkouts here.",
@@ -1830,6 +1836,14 @@ describe("an answer to the field's own question (NS-374 item 10)", () => {
     ).toEqual({ kind: "InvalidRequest", fields: ["package.firstPage.fields.2"] });
   });
 
+  it("refuses a choice approval when the same question has become a text field", async () => {
+    await approveOwn("why", QUESTION, genericChoiceAnswerId("why", QUESTION, [OWN.value]));
+    expect(await refusal(genericPkg([NAME, AUTHORIZED, OWN, CV]))).toEqual({
+      kind: "InvalidRequest",
+      fields: ["package.firstPage.fields.2"],
+    });
+  });
+
   it("refuses an answer approved for another question or another field", async () => {
     await approveOwn("why", "Why this team?");
     await approveOwn("other", QUESTION);
@@ -1845,7 +1859,7 @@ describe("an answer to the field's own question (NS-374 item 10)", () => {
       answerId: randomUUID(),
       applicationId,
       fieldName: "why",
-      canonicalId: `field-${"b".repeat(16)}`,
+      canonicalId: fieldAnswerId("why", QUESTION),
       kind: "this_application",
       question: QUESTION,
       shortText: "I want to build checkouts here.",
