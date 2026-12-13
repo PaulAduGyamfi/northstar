@@ -17,7 +17,7 @@ beforeEach(async () => {
   server = createServer();
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const config: ApiConfig = {
-    signinKeySha256: "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef",
+    signinKeySha256: "test-only-signin-key",
     port: portOf(server),
     webOrigin: WEB,
   };

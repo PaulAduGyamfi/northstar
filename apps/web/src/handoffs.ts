@@ -154,7 +154,7 @@ export const FORWARD_WORDS = {
   notSentWarning:
     "If it did go through, this sends a second application. Check the site or your email first.",
   retryAfter:
-    "Northstar will start preparing it now and ask for your OK before sending. If the worker is unavailable, it stays queued for the next pass.",
+    "Northstar will start getting it ready now. It will ask for your OK before sending. If it cannot start, it stays in line for the next pass.",
 } as const;
 
 // The page where Paul answers this application's questions himself (NS-341).
