@@ -402,7 +402,6 @@ export const CANONICAL_QUESTIONS = [
     text: "Why do you want to work at {company}?",
     examples: [
       "Why us?",
-      "Why our company?",
       "Why {company}?",
       "Why do you want to work here?",
       "Why do you want to join {company}?",
