@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { AUTO_SUBMIT_BLOCKER_CODES } from "../../../packages/db/src/auto-submit-blocker-read";
 import {
   BLOCKER_CODES,
   blockerHeading,
@@ -10,6 +11,26 @@ import {
   retryInWords,
 } from "./auto-submit-blockers";
 import { sentencesOf, tooHard } from "./readability";
+
+// Read from packages/db's source directly (the web app doesn't import packages/db, so its
+// typecheck can run in parallel with packages/domain's build in CI).
+const DB_SOURCE = readFileSync(
+  join(
+    import.meta.dirname,
+    "..",
+    "..",
+    "..",
+    "packages",
+    "db",
+    "src",
+    "auto-submit-blocker-read.ts",
+  ),
+  "utf8",
+);
+const START = DB_SOURCE.indexOf("export const AUTO_SUBMIT_BLOCKER_CODES = [");
+const AUTO_SUBMIT_BLOCKER_CODES = [
+  ...DB_SOURCE.slice(START, DB_SOURCE.indexOf("]", START)).matchAll(/"([a-z_]+)"/g),
+].map((m) => m[1] ?? "");
 
 describe("auto-submit blockers parity and readability", () => {
   it("has plain words for every blocker code the database can return", () => {
