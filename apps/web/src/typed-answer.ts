@@ -14,6 +14,7 @@ export const QuestionsBody = z.object({
       maxLength: z.number().int().nullable(),
       waiting: z.boolean(),
       draft: z.object({ requestId: z.string(), text: z.string() }).optional(),
+      approval: z.object({ decisionId: z.uuid(), effective: z.boolean() }).optional(),
     }),
   ),
   // #794: which "Answers for application forms" answers the form waits on, by key and why.
@@ -90,4 +91,21 @@ export function savedWords(status: number, error: string | null): string {
 // line counted two while the questions weren't numbered). Nothing when there is only one.
 export function questionPlace(index: number, count: number): string | null {
   return count > 1 ? `Question ${index + 1} of ${count}` : null;
+}
+
+export const AnswerSaveBody = z.union([
+  z.object({ status: z.literal("filed") }),
+  z.object({
+    status: z.literal("approved"),
+    requestId: z.uuid(),
+    decisionId: z.uuid(),
+    effective: z.boolean(),
+  }),
+]);
+
+export function inlineApprovalWords(approval: WaitingQuestion["approval"]): string | null {
+  if (!approval) return null;
+  return approval.effective
+    ? "Approved and ready. Northstar can use this answer now."
+    : "Approved. You have two minutes to undo before Northstar can use this answer.";
 }

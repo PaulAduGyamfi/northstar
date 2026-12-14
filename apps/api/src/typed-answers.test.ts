@@ -32,6 +32,8 @@ const UNKNOWN_KIND: WaitingQuestion = {
   kind: null,
 };
 
+let drafts: Awaited<ReturnType<NonNullable<TypedAnswerPorts["drafts"]>>>;
+let review: NonNullable<TypedAnswerPorts["review"]>;
 let server: Server;
 let cookie: string;
 let questions: WaitingQuestion[];
@@ -44,7 +46,11 @@ beforeEach(async () => {
   waiting = new Set();
   filed = [];
   missing = [];
+  drafts = [];
+  review = async () => true;
   const ports: TypedAnswerPorts = {
+    drafts: async () => drafts,
+    review: async (input) => review(input),
     questions: async (id) => (id === APP ? questions : []),
     waiting: async () => waiting,
     settings: async (id) => {
@@ -193,6 +199,8 @@ describe("typed answers (NS-341)", () => {
 
   it("refuses a save that lost the race to another for the same question", async () => {
     const ports: TypedAnswerPorts = {
+      drafts: async () => drafts,
+      review: async (input) => review(input),
       questions: async () => [WHY],
       waiting: async () => new Set(),
       company: async () => null,
@@ -310,4 +318,45 @@ describe("typed answers for this application only (NS-374 item 10)", () => {
       ],
     ]);
   });
+});
+
+const REQUEST = "00000000-0000-4000-8000-0000000000b1";
+const DECISION = "00000000-0000-4000-8000-0000000000c1";
+it("reports approval only after reading the matching saved decision", async () => {
+  drafts = [
+    { canonicalId: WHY.canonicalId, requestId: REQUEST, text: "My answer", approved: false },
+  ];
+  const input = {
+    applicationId: APP,
+    fieldName: WHY.fieldName,
+    text: "My answer",
+    requestId: REQUEST,
+    approve: true,
+  };
+  expect((await save(input)).status).toBe(503);
+  expect(JSON.parse((await get()).body).questions[0].approval).toBeUndefined();
+  review = async () => {
+    const draft = drafts[0];
+    if (!draft) throw new Error("missing fixture");
+    drafts[0] = { ...draft, approved: true, decisionId: DECISION, effective: false };
+    return true;
+  };
+  const saved = await save(input);
+  expect(saved.status).toBe(200);
+  expect(JSON.parse(saved.body)).toEqual({
+    status: "approved",
+    requestId: REQUEST,
+    decisionId: DECISION,
+    effective: false,
+  });
+  expect(JSON.parse((await get()).body).questions[0].approval).toEqual({
+    decisionId: DECISION,
+    effective: false,
+  });
+  const approved = drafts[0];
+  if (!approved) throw new Error("missing fixture");
+  approved.effective = true;
+  expect(JSON.parse((await get()).body).questions[0].approval.effective).toBe(true);
+  review = async () => false;
+  expect((await save(input)).status).toBe(409);
 });

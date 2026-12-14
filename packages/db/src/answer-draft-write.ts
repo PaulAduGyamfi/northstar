@@ -492,7 +492,8 @@ export async function readAnswerDraftKeys(
 export async function readApplicationAnswerDrafts(db: Db, candidateId: CandidateId, id: string) {
   const result = (await db.execute(sql`
     select distinct on (ad.canonical_id) ad.canonical_id as "canonicalId",
-      ad.request_id as "requestId", ad.short_text as text, (d.id is not null) as approved
+      ad.request_id as "requestId", ad.short_text as text, (d.id is not null) as approved,
+      d.id as "decisionId", coalesce(d.effective_at <= northstar_gate_now(), false) as effective
     from answer_draft ad
     left join approval_decision d on d.request_id = ad.request_id
       and not exists (select 1 from approval_undo u where u.decision_id = d.id)
@@ -501,7 +502,14 @@ export async function readApplicationAnswerDrafts(db: Db, candidateId: Candidate
       and not exists (select 1 from approval_withdrawal w where w.request_id = ad.request_id)
     order by ad.canonical_id, ad.created_at desc, ad.id desc
   `)) as unknown as {
-    rows: { canonicalId: string; requestId: string; text: string; approved: boolean }[];
+    rows: {
+      canonicalId: string;
+      requestId: string;
+      text: string;
+      approved: boolean;
+      decisionId: string | null;
+      effective: boolean;
+    }[];
   };
   return result.rows;
 }

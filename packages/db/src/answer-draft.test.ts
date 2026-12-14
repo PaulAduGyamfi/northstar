@@ -12,6 +12,7 @@ import {
   missingAnswerDrafts,
   readAnswerDraft,
   readAnswerDraftKeys,
+  readApplicationAnswerDrafts,
   readApprovedAnswerDrafts,
   readFieldAnswers,
   reviewApplicationAnswer,
@@ -1287,5 +1288,37 @@ describe("an approved answer wakes every application stopped for Paul (NS-422)",
     await approve(filed.value.requestId);
     await later();
     expect(await keyOf(other)).toBeUndefined();
+  });
+});
+
+it("reads the exact answer decision separately from its undo window", async () => {
+  const input = draft();
+  const filed = await fileAnswerDraft(db, input);
+  if (!filed.ok) throw new Error("fixture refused");
+  expect((await readApplicationAnswerDrafts(db, candidateId, applicationId))[0]).toMatchObject({
+    requestId: filed.value.requestId,
+    approved: false,
+    decisionId: null,
+    effective: false,
+  });
+  expect(
+    await reviewApplicationAnswer(db, {
+      ...input,
+      requestId: filed.value.requestId,
+      text: input.shortText,
+    }),
+  ).toBe(true);
+  const [saved] = await readApplicationAnswerDrafts(db, candidateId, applicationId);
+  expect(saved).toMatchObject({
+    requestId: filed.value.requestId,
+    approved: true,
+    effective: false,
+  });
+  expect(saved?.decisionId).toBeTruthy();
+  await later();
+  expect((await readApplicationAnswerDrafts(db, candidateId, applicationId))[0]).toMatchObject({
+    requestId: filed.value.requestId,
+    decisionId: saved?.decisionId,
+    effective: true,
   });
 });
