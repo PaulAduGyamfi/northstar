@@ -116,6 +116,7 @@ describe("aiProjectEndpoints", () => {
       }),
     });
     expect(added.status).toBe(200);
+    expect(syncMock.mock.calls[0]?.[1]).toEqual({ restoreRemoved: true });
     expect(JSON.parse(added.body)).toMatchObject({
       created: true,
       syncedFromLink: true,
@@ -157,6 +158,21 @@ describe("aiProjectEndpoints", () => {
       }),
     });
     expect(synced.status).toBe(200);
+    expect(syncMock.mock.calls.at(-1)?.[1]).toBeUndefined();
+    syncMock.mockResolvedValueOnce({ ok: false, error: { kind: "Removed" } });
+    const late = await send(server, {
+      method: "POST",
+      path: "/growth/project-sync",
+      headers: {
+        authorization: `Bearer ${EXT_TOKEN}`,
+        origin: EXT_ORIGIN,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ projectUrl: SAMPLE.projectUrl, restoreRemoved: true }),
+    });
+    expect(late.status).toBe(409);
+    expect(JSON.parse(late.body).error).toBe("project_removed");
+    expect(syncMock.mock.calls.at(-1)?.[1]).toBeUndefined();
     expect(JSON.parse(synced.body)).toMatchObject({
       synced: true,
       title: "RAG Study Visualizer",

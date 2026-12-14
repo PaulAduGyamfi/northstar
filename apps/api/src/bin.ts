@@ -1519,7 +1519,12 @@ try {
       }),
       ...aiProjectEndpoints({
         list: async () => readAiProjects(db, await candidateId()),
-        sync: async (snapshot) => syncAiProject(db, { candidateId: await candidateId(), snapshot }),
+        sync: async (snapshot, options) =>
+          syncAiProject(db, {
+            candidateId: await candidateId(),
+            snapshot,
+            restoreRemoved: options?.restoreRemoved,
+          }),
         remove: async (projectId) =>
           removeAiProject(db, { candidateId: await candidateId(), projectId }),
         fetchLink: (url) =>
