@@ -46,6 +46,7 @@ import {
   putBackInQueue,
   queueJobForUser,
   readAddress,
+  readAiProjects,
   readAlertSettings,
   readAnswerDraftKeys,
   readApplicationAnswerDrafts,
@@ -149,6 +150,7 @@ import {
   recordRescore,
   recordTailorRefused,
   regradeThread,
+  removeAiProject,
   removeCoverLetter,
   removeFromQueue,
   removePushSubscription,
@@ -196,6 +198,7 @@ import {
   soleCandidate,
   startInterview,
   subscribePush,
+  syncAiProject,
   syncUdemyCourse,
   writeProfileImport,
 } from "@northstar/db";
@@ -264,6 +267,8 @@ import {
 import { accountsEndpoints } from "./accounts.js";
 import { addJobEndpoint } from "./add-job.js";
 import { addressEndpoints } from "./address.js";
+import { fetchProjectFromLink } from "./ai-project-fetch.js";
+import { aiProjectEndpoints } from "./ai-projects.js";
 import { alertSettingsEndpoints } from "./alert-settings.js";
 import { answerEndpoints } from "./answers.js";
 import { applicationFileEndpoints } from "./application-files.js";
@@ -1509,6 +1514,17 @@ try {
         decideSkill: async ({ skillId, decision }) =>
           decideLearnedSkill(db, { candidateId: await candidateId(), skillId, decision }),
         ...(process.env.ANTHROPIC_API_KEY ? { llm: lazyGateway } : {}),
+      }),
+      ...aiProjectEndpoints({
+        list: async () => readAiProjects(db, await candidateId()),
+        sync: async (snapshot) => syncAiProject(db, { candidateId: await candidateId(), snapshot }),
+        remove: async (projectId) =>
+          removeAiProject(db, { candidateId: await candidateId(), projectId }),
+        fetchLink: (url) =>
+          fetchProjectFromLink(url, {
+            resolve: async (host) => (await lookup(host, { all: true })).map((a) => a.address),
+            fetch,
+          }),
       }),
       ...independentWork,
       ...employmentFacts,

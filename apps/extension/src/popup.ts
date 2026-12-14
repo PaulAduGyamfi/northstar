@@ -1,3 +1,10 @@
+import {
+  type AiProjectFrame,
+  aiProjectResultMessage,
+  aiProjectSyncRequest,
+  cleanProjectUrl,
+  mergeAiProjectFrames,
+} from "./ai-project.js";
 import { fillByLabel, type LabelFillResult } from "./by-hand.js";
 import { captureRequest, type Page, pageCapture, resultMessage } from "./capture.js";
 import {
@@ -394,5 +401,211 @@ udemyButton.addEventListener("click", () => {
     })
     .finally(() => {
       udemyButton.disabled = false;
+    });
+});
+
+// Self-contained frame reader injected into all frames on manual "Sync AI project" click.
+function readAiProjectFrame(): AiProjectFrame {
+  const generic = new Set([
+    "claude",
+    "claude artifact",
+    "artifact",
+    "chatgpt",
+    "gemini",
+    "google gemini",
+    "v0",
+    "bolt",
+    "lovable",
+    "replit",
+    "github",
+  ]);
+  const clean = (raw: string | null | undefined, maxLen: number): string | null => {
+    if (!raw) return null;
+    const text = raw
+      .replace(/[\p{Cc}\p{Cf}]/gu, " ")
+      .replace(/\s*[|\-–·]\s*(Claude|ChatGPT|Gemini|v0|Bolt|Lovable|Replit|GitHub)\s*$/i, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, maxLen)
+      .trim();
+    if (text.length < 2 || generic.has(text.toLowerCase())) return null;
+    return text;
+  };
+
+  let title: string | null = null;
+  for (const sel of [
+    "main h1",
+    "h1",
+    '[data-testid*="artifact"] h1',
+    '[data-testid*="artifact"] h2',
+    '[data-testid*="title"]',
+    "header h1",
+    "h2",
+  ]) {
+    for (const el of Array.from(document.querySelectorAll(sel))) {
+      const candidate = clean(el.textContent, 120);
+      if (candidate) {
+        title = candidate;
+        break;
+      }
+    }
+    if (title) break;
+  }
+  title ??= clean(document.title, 120);
+
+  let completedItems: number | null = null;
+  let totalItems: number | null = null;
+  let percent: number | null = null;
+
+  const nativeBoxes = Array.from(
+    document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+  );
+  const ariaBoxes = Array.from(document.querySelectorAll('[role="checkbox"]')).filter(
+    (el) => !el.querySelector('input[type="checkbox"]'),
+  );
+  const boxTotal = nativeBoxes.length + ariaBoxes.length;
+  if (boxTotal >= 1) {
+    let done = 0;
+    for (const b of nativeBoxes) if (b.checked) done += 1;
+    for (const b of ariaBoxes) if (b.getAttribute("aria-checked") === "true") done += 1;
+    completedItems = done;
+    totalItems = boxTotal;
+    percent = Math.round((done / boxTotal) * 100);
+  } else {
+    const tracked = Array.from(
+      document.querySelectorAll("[data-completed], [data-done], [data-checked]"),
+    );
+    if (tracked.length >= 2) {
+      let done = 0;
+      for (const el of tracked) {
+        if (
+          el.getAttribute("data-completed") === "true" ||
+          el.getAttribute("data-done") === "true" ||
+          el.getAttribute("data-checked") === "true"
+        ) {
+          done += 1;
+        }
+      }
+      completedItems = done;
+      totalItems = tracked.length;
+      percent = Math.round((done / tracked.length) * 100);
+    }
+  }
+
+  if (percent === null) {
+    const progressEl = document.querySelector<HTMLProgressElement>("progress[max]");
+    if (progressEl && progressEl.max > 0) {
+      percent = Math.min(100, Math.max(0, Math.round((progressEl.value / progressEl.max) * 100)));
+    } else {
+      const bar = document.querySelector('[role="progressbar"][aria-valuenow]');
+      if (bar) {
+        const now = Number(bar.getAttribute("aria-valuenow"));
+        const max = Number(bar.getAttribute("aria-valuemax") ?? "100");
+        if (Number.isFinite(now) && Number.isFinite(max) && max > 0) {
+          percent = Math.min(100, Math.max(0, Math.round((now / max) * 100)));
+        }
+      }
+    }
+  }
+
+  if (percent === null) {
+    const hints = Array.from(
+      document.querySelectorAll(
+        '[class*="progress" i], [class*="percent" i], [class*="complete" i], [class*="stat" i], header, h1, h2, h3, span, p',
+      ),
+    ).slice(0, 250);
+    for (const el of hints) {
+      const text = (el.textContent ?? "").replace(/\s+/g, " ").trim();
+      if (!text || text.length > 80) continue;
+      const pair =
+        /\b(\d{1,4})\s*(?:\/|of)\s*(\d{1,4})\s*(?:done|completed?|finished|checked|items?|tasks?|steps?|topics?|modules?|lessons?)\b/i.exec(
+          text,
+        );
+      if (pair) {
+        const c = Number(pair[1]);
+        const t = Number(pair[2]);
+        if (t > 0 && c <= t) {
+          completedItems = c;
+          totalItems = t;
+          percent = Math.round((c / t) * 100);
+          break;
+        }
+      }
+    }
+    if (percent === null) {
+      for (const el of hints) {
+        const text = (el.textContent ?? "").replace(/\s+/g, " ").trim();
+        if (!text || text.length > 50) continue;
+        const pct = /\b(\d{1,3})\s*%\s*(?:done|complete|completed|progress)?\b/i.exec(text);
+        if (pct && (/progress|complete|done|%/i.test(text) || text.length <= 6)) {
+          const v = Number(pct[1]);
+          if (v >= 0 && v <= 100) {
+            percent = v;
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    isTop: window === window.top,
+    title,
+    completedItems,
+    totalItems,
+    percent,
+  };
+}
+
+const aiProjectButton = document.getElementById("sync-ai-project") as HTMLButtonElement;
+const aiProjectStatus = document.getElementById("ai-project-status") as HTMLParagraphElement;
+
+async function syncAiProject(): Promise<void> {
+  const checked = await readSettings();
+  if (!checked.ok) {
+    aiProjectStatus.textContent = `${checked.message} Open the extension's options.`;
+    return;
+  }
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab?.id === undefined || !cleanProjectUrl(tab.url)) {
+    aiProjectStatus.textContent = "Open a valid https project page first.";
+    return;
+  }
+  let frames: (AiProjectFrame | undefined)[] = [];
+  try {
+    const results = await chrome.scripting.executeScript({
+      target: { tabId: tab.id, allFrames: true },
+      func: readAiProjectFrame,
+    });
+    frames = results.map((r) => r.result);
+  } catch {
+    // Chrome refused the page; fall back to tab URL only.
+  }
+  const merged = mergeAiProjectFrames(tab.url, frames);
+  if (!merged) {
+    aiProjectStatus.textContent = "Open a valid https project page first.";
+    return;
+  }
+  const { url, init } = aiProjectSyncRequest(checked.settings, merged);
+  try {
+    const res = await fetch(url, init);
+    aiProjectStatus.textContent = aiProjectResultMessage(
+      res.status,
+      await res.json().catch(() => null),
+    );
+  } catch {
+    aiProjectStatus.textContent = aiProjectResultMessage(0, null);
+  }
+}
+
+aiProjectButton.addEventListener("click", () => {
+  aiProjectButton.disabled = true;
+  aiProjectStatus.textContent = "Syncing project…";
+  void syncAiProject()
+    .catch(() => {
+      aiProjectStatus.textContent = "Northstar couldn't save this project right now.";
+    })
+    .finally(() => {
+      aiProjectButton.disabled = false;
     });
 });

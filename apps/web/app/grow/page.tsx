@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { AiProjectsBody } from "../../src/ai-projects";
 import { AppShell } from "../../src/app-shell";
 import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
@@ -9,24 +10,25 @@ import { Icon } from "../../src/icons";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { UdemyCoursesBody } from "../../src/udemy";
-import { CheckInForm } from "./check-in-form";
+import { AiProjects } from "./ai-projects";
 import styles from "./grow.module.css";
 import { PlanButton } from "./plan-button";
 import { ReviewButton } from "./review-button";
 import { UdemyCourses } from "./udemy-courses";
 
-// Asked for on every request: a check-in shows at once, and it depends on Paul's session.
+// Asked for on every request: progress and tracked items show at once, behind Paul's session.
 export const dynamic = "force-dynamic";
 
-// The Grow tab (NS-214, GRW-005…007): each track's week in words, a 10-second check-in, and last
-// week's review. Signed out redirects to sign-in; nothing renders without his session. Progress is
-// counted, never shamed (UX-032).
+// The Grow tab (NS-214, GRW-005…009): Udemy courses, tracked AI artifact projects, each track's
+// week in words, and last week's review. Signed out redirects to sign-in; nothing renders without
+// his session. Progress is counted, never shamed (UX-032).
 export default async function GrowPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [grow, courses, health] = await Promise.all([
+  const [grow, courses, projects, health] = await Promise.all([
     readApi(deps, "/growth", GrowBody),
     readApi(deps, "/growth/courses", UdemyCoursesBody),
+    readApi(deps, "/growth/projects", AiProjectsBody),
     readApi(deps, "/system/health", HealthBody),
   ]);
   if (grow.kind === "signed_out") redirect("/sign-in");
@@ -54,8 +56,6 @@ export default async function GrowPage() {
             <>
               <p className="muted">{weekLine(grow.body.weekStart, grow.body.planStored)}</p>
               {/* NS-324: plan the week and change the list here, not from the terminal. */}
-              {/* Always there once you have skills: its answer stays on screen after the page
-                refreshes, and a second press says the week is already planned. */}
               <div className={styles.weekActions}>
                 <div>
                   <PlanButton />
@@ -67,51 +67,43 @@ export default async function GrowPage() {
             </>
           )}
         </div>
+        {projects.kind === "ok" ? (
+          <AiProjects initial={projects.body.projects} nowIso={nowIso} />
+        ) : null}
         {courses.kind === "ok" ? <UdemyCourses initial={courses.body} nowIso={nowIso} /> : null}
         {grow.kind === "ok" && grow.body.tracks.length > 0 ? (
-          <>
-            <section className={`card ${styles.checkIn}`} aria-labelledby="check-in">
-              <div className={styles.heading}>
-                <span className="icon-chip">
-                  <Icon name="clock" />
-                </span>
-                <h2 id="check-in">Log time you spent</h2>
-              </div>
-              <CheckInForm tracks={grow.body.tracks.map((t) => ({ key: t.key, name: t.name }))} />
-            </section>
-            <div className={styles.trackGrid}>
-              {grow.body.tracks.map(trackCard).map((c) => (
-                <section key={c.key} className={`card ${styles.track}`}>
-                  <h2>{c.name}</h2>
-                  <p className={styles.trackMeta}>
-                    <span className="muted">{c.kind}</span>
-                    <span className="badge" data-tone="info">
-                      {c.status}
-                    </span>
+          <div className={styles.trackGrid}>
+            {grow.body.tracks.map(trackCard).map((c) => (
+              <section key={c.key} className={`card ${styles.track}`}>
+                <h2>{c.name}</h2>
+                <p className={styles.trackMeta}>
+                  <span className="muted">{c.kind}</span>
+                  <span className="badge" data-tone="info">
+                    {c.status}
+                  </span>
+                </p>
+                {c.percent !== null ? (
+                  <p className={styles.progress}>
+                    <span>{c.percent}% done</span>
+                    <progress value={c.percent} max={100} aria-label={`${c.name} done`} />
                   </p>
-                  {c.percent !== null ? (
-                    <p className={styles.progress}>
-                      <span>{c.percent}% done</span>
-                      <progress value={c.percent} max={100} aria-label={`${c.name} done`} />
-                    </p>
+                ) : null}
+                <ul className={styles.facts}>
+                  <li>{c.minutes}</li>
+                  <li>{c.touched}</li>
+                  {c.atRisk ? (
+                    <li>
+                      <span className="badge" data-tone="warn">
+                        {c.atRisk}
+                      </span>
+                    </li>
                   ) : null}
-                  <ul className={styles.facts}>
-                    <li>{c.minutes}</li>
-                    <li>{c.touched}</li>
-                    {c.atRisk ? (
-                      <li>
-                        <span className="badge" data-tone="warn">
-                          {c.atRisk}
-                        </span>
-                      </li>
-                    ) : null}
-                    {c.streak ? <li>{c.streak}</li> : null}
-                    {c.pace ? <li>{c.pace}</li> : null}
-                  </ul>
-                </section>
-              ))}
-            </div>
-          </>
+                  {c.streak ? <li>{c.streak}</li> : null}
+                  {c.pace ? <li>{c.pace}</li> : null}
+                </ul>
+              </section>
+            ))}
+          </div>
         ) : null}
         {/* Last week matters once there is something to look back on (NS-301): no skills and no
           review means a newcomer sees only what Grow is for. */}

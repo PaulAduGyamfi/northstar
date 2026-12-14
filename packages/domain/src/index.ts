@@ -4,6 +4,8 @@
 // Pure code with no I/O; packages/db stores what this package defines.
 
 export * from "./account-tenant.js";
+// Tracking Claude Artifacts and AI project links in Grow (GRW-001, GRW-005).
+export * from "./ai-project.js";
 export * from "./answer-draft.js";
 export * from "./answer-evidence.js";
 export * from "./answer-grounding.js";

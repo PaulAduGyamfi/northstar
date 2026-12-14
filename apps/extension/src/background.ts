@@ -1,3 +1,10 @@
+import {
+  type AiProjectFrame,
+  aiProjectFingerprint,
+  aiProjectSyncRequest,
+  isAutoSyncAiProjectUrl,
+  mergeAiProjectFrames,
+} from "./ai-project.js";
 import { checkSettings, DEFAULT_API_ORIGIN } from "./settings.js";
 import {
   isUdemyCourseUrl,
@@ -6,27 +13,35 @@ import {
   udemySyncRequest,
 } from "./udemy.js";
 
-// MV3 module service worker: receives Udemy progress snapshots from udemy-content.ts and posts
-// them to the local Northstar server using the extension's saved key.
+// MV3 module service worker: receives progress snapshots from Udemy and Claude Artifact content
+// scripts and posts them to the local Northstar server using the extension's saved key.
 
 const lastSentByCourse = new Map<string, string>();
+const lastSentByProject = new Map<string, string>();
+const framesByTab = new Map<
+  number,
+  { url: string; top?: AiProjectFrame; inner?: AiProjectFrame }
+>();
 
-type UdemyMessage = {
+type BackgroundMessage = {
   type?: unknown;
   snapshot?: unknown;
+  frame?: unknown;
 };
+
+async function readSavedSettings() {
+  const stored = await chrome.storage.local.get(["apiOrigin", "token"]);
+  return checkSettings({
+    apiOrigin: String(stored.apiOrigin ?? DEFAULT_API_ORIGIN),
+    token: String(stored.token ?? ""),
+  });
+}
 
 async function handleUdemyProgress(snapshot: UdemySnapshot): Promise<void> {
   const fp = udemyFingerprint(snapshot);
   if (lastSentByCourse.get(snapshot.courseSlug) === fp) return;
-
-  const stored = await chrome.storage.local.get(["apiOrigin", "token"]);
-  const checked = checkSettings({
-    apiOrigin: String(stored.apiOrigin ?? DEFAULT_API_ORIGIN),
-    token: String(stored.token ?? ""),
-  });
+  const checked = await readSavedSettings();
   if (!checked.ok) return;
-
   const { url, init } = udemySyncRequest(checked.settings, snapshot);
   try {
     const res = await fetch(url, init);
@@ -36,12 +51,53 @@ async function handleUdemyProgress(snapshot: UdemySnapshot): Promise<void> {
   }
 }
 
+async function handleAiProjectFrame(
+  tabId: number,
+  tabUrl: string,
+  frame: AiProjectFrame,
+): Promise<void> {
+  const prev = framesByTab.get(tabId);
+  const entry = prev && prev.url === tabUrl ? prev : { url: tabUrl };
+  if (frame.isTop) {
+    entry.top = frame;
+  } else {
+    entry.inner = frame;
+  }
+  framesByTab.set(tabId, entry);
+
+  const merged = mergeAiProjectFrames(tabUrl, [entry.top, entry.inner]);
+  if (!merged) return;
+  const fp = aiProjectFingerprint(merged);
+  if (lastSentByProject.get(merged.projectUrl) === fp) return;
+
+  const checked = await readSavedSettings();
+  if (!checked.ok) return;
+  const { url, init } = aiProjectSyncRequest(checked.settings, merged);
+  try {
+    const res = await fetch(url, init);
+    if (res.ok) lastSentByProject.set(merged.projectUrl, fp);
+  } catch {
+    // Local server not running; next update will retry.
+  }
+}
+
 chrome.runtime.onMessage.addListener((raw, sender) => {
-  const msg = raw as UdemyMessage | null;
-  if (msg?.type !== "udemy_progress") return undefined;
-  if (!isUdemyCourseUrl(sender.tab?.url)) return undefined;
-  const snapshot = msg.snapshot as UdemySnapshot | undefined;
-  if (!snapshot || typeof snapshot.courseSlug !== "string") return undefined;
-  void handleUdemyProgress(snapshot);
+  const msg = raw as BackgroundMessage | null;
+  if (msg?.type === "udemy_progress") {
+    if (!isUdemyCourseUrl(sender.tab?.url)) return undefined;
+    const snapshot = msg.snapshot as UdemySnapshot | undefined;
+    if (!snapshot || typeof snapshot.courseSlug !== "string") return undefined;
+    void handleUdemyProgress(snapshot);
+    return undefined;
+  }
+  if (msg?.type === "ai_project_frame") {
+    const tabId = sender.tab?.id;
+    const tabUrl = sender.tab?.url;
+    if (tabId === undefined || !tabUrl || !isAutoSyncAiProjectUrl(tabUrl)) return undefined;
+    const frame = msg.frame as AiProjectFrame | undefined;
+    if (!frame || typeof frame.isTop !== "boolean") return undefined;
+    void handleAiProjectFrame(tabId, tabUrl, frame);
+    return undefined;
+  }
   return undefined;
 });
