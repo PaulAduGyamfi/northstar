@@ -10,6 +10,7 @@ import {
   type LaunchPorts,
   launch,
   type RunResult,
+  readyLine,
   stopStack,
   WORDS,
 } from "./run.js";
@@ -22,6 +23,9 @@ type FakeChild = Child & { name: string; exit: (e: Exit) => void; stops: boolean
 function fakes(options: {
   results?: Partial<Record<string, RunResult>>;
   answers?: boolean;
+  occupied?: boolean;
+  exitImmediately?: string;
+  silent?: string[];
   // Children that ignore a polite stop (they end only when forced).
   stubborn?: string[];
   // The short wait after an app's exit (by default it passes at once).
@@ -43,6 +47,7 @@ function fakes(options: {
   const keyOf = (c: Command) => [c.program, ...c.args].join(" ");
   const ports: LaunchPorts = {
     node: "node",
+    portAvailable: async () => !options.occupied,
     run: async (command) => {
       const key = keyOf(command);
       ran.push(key);
@@ -68,13 +73,20 @@ function fakes(options: {
           }
         },
       };
-      onLine(JSON.stringify({ level: "info", msg: "listening" }));
+      if (!options.silent?.includes(name)) {
+        onLine(
+          name === "apps/web"
+            ? "✓ Ready in 123ms"
+            : JSON.stringify({ msg: name === "apps/api" ? "api listening" : "worker started" }),
+        );
+      }
+      if (name === options.exitImmediately) child.exit({ code: 1, signal: null });
       children.push(child);
       return child;
     },
-    waitFor: async () => {
+    waitFor: async (_url, _ms, ownsReady) => {
       afterReady();
-      return options.answers ?? true;
+      return (options.answers ?? true) && ownsReady();
     },
     // The settle wait passes at once; the stop wait only after the apps had a turn to stop.
     sleep: (ms) => (ms < 1_000 ? (options.settle?.() ?? Promise.resolve()) : tick()),
@@ -446,4 +458,57 @@ describe("pnpm start's first run (#794)", () => {
     await done;
     expect(f.printed.includes(WORDS.signInAbove)).toBe(false);
   });
+});
+
+describe("startup ownership", () => {
+  it("refuses an occupied app port before changing settings or starting children", async () => {
+    const f = fakes({ occupied: true });
+    expect(await launch(f.ports)).toBe(1);
+    expect(f.ran).toEqual([]);
+    expect(f.children).toEqual([]);
+    expect(f.printed).toContain(WORDS.portBusy);
+  });
+  it.each(["apps/api", "apps/web", "apps/worker"])(
+    "never reports ready from another listener while %s has no startup announcement",
+    async (service) => {
+      const f = fakes({ silent: [service] });
+      const done = launch(f.ports);
+      await f.readySeen;
+      await tick();
+      expect(f.printed).not.toContain(WORDS.open);
+      expect(f.printed).toContain(WORDS.slow);
+      f.pressCtrlC();
+      expect(await done).toBe(0);
+    },
+  );
+  it("requires exact messages from the matching child", () => {
+    expect(readyLine("app", "unrelated Ready in 10ms")).toBe(false);
+    expect(readyLine("server", '{"msg":"worker started"}')).toBe(false);
+    expect(readyLine("worker", '{"msg":"api listening"}')).toBe(false);
+    expect(readyLine("app", "  ✓ Ready in 1.2s")).toBe(true);
+  });
+  it("can stop and start again without keeping a stale ready state", async () => {
+    for (const silent of [[], ["apps/api"]]) {
+      const f = fakes({ silent });
+      const done = launch(f.ports);
+      await f.readySeen;
+      await tick();
+      expect(f.printed.includes(WORDS.open)).toBe(silent.length === 0);
+      f.pressCtrlC();
+      expect(await done).toBe(0);
+    }
+  });
+});
+
+describe("startup bind races", () => {
+  it.each(["apps/api", "apps/web", "apps/worker"])(
+    "never reports ready when %s exits during startup",
+    async (service) => {
+      const f = fakes({ exitImmediately: service });
+      expect(await launch(f.ports)).toBe(1);
+      expect(f.printed).not.toContain(WORDS.open);
+      expect(f.children.every((child) => child.stops.length > 0)).toBe(true);
+      expect(f.printed.some((line) => line.includes("stopped unexpectedly"))).toBe(true);
+    },
+  );
 });
