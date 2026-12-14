@@ -215,7 +215,6 @@ export const CANONICAL_QUESTIONS = [
       "How did you find this job?",
       "Who referred you?",
       "How did you hear about {company}?",
-      "How did you hear about us?",
     ],
   },
   {

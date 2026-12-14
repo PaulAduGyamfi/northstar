@@ -107,17 +107,14 @@ describe("answerFactual", () => {
     },
   );
 
-  it.each(["How did you hear about Acme?", "How did you hear about us?"])(
-    "reuses the referral source setting for %s",
-    (question) => {
-      const setting = s("referral_source", "Job board");
-      expect(answerFactual(question, [setting])).toMatchObject({
-        status: "answered",
-        answer: "Job board",
-        setting,
-      });
-    },
-  );
+  it("reuses the referral source setting for a company-named wording", () => {
+    const setting = s("referral_source", "Job board");
+    expect(answerFactual("How did you hear about Acme?", [setting])).toMatchObject({
+      status: "answered",
+      answer: "Job board",
+      setting,
+    });
+  });
 
   it("answers authorization for the stored country with Yes", () => {
     const a = answerFactual("Are you legally authorized to work in Canada?", settings);
