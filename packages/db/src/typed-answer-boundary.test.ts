@@ -45,6 +45,8 @@ const ALLOWED = new Set([
   "apps/api/src/bin.ts",
   // The API's port test, which files one to read it back.
   "apps/api/src/approval-ports.test.ts",
+  // Synthetic browser fixture and real session API wiring only (NS-435); never worker runtime.
+  "apps/worker/src/answer-browser-e2e.test.ts",
   // The session endpoints it serves: they name it in their notes and reach it only through the
   // port bin.ts binds.
   "apps/api/src/typed-answers.ts",
