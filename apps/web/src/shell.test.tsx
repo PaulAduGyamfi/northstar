@@ -4,8 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AppShell } from "./app-shell";
 
-// The UI foundation (NS-292 slice 1, UX-019, UX-040): one shell, the full token set in both
-// themes, a focus ring, AA text colors and no inline styles.
+// The UI foundation (NS-292 slice 1, UX-019, UX-040): one shell, the shared Daylight palette, a focus ring, AA text colors and no inline styles.
 
 const APP = join(import.meta.dirname, "..", "app");
 const CSS = readFileSync(join(APP, "globals.css"), "utf8");
@@ -26,10 +25,10 @@ function tokens(block: string): Map<string, string> {
   return out;
 }
 const lightEnd = CSS.indexOf("}", CSS.indexOf(":root {"));
+const darkStart = CSS.indexOf(':root[data-theme="dark"]');
+const darkEnd = CSS.indexOf("}", darkStart);
+const DARK = tokens(CSS.slice(darkStart, darkEnd));
 const LIGHT = tokens(CSS.slice(CSS.indexOf(":root {"), lightEnd));
-const darkStart = CSS.indexOf(":root {", CSS.indexOf("prefers-color-scheme: dark"));
-const DARK = tokens(CSS.slice(darkStart, CSS.indexOf("}", darkStart)));
-
 // WCAG 2.x relative luminance and contrast ratio for #rrggbb colors.
 function channel(hex: string, i: number): number {
   const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
@@ -57,7 +56,7 @@ describe("the page shell", () => {
       </AppShell>,
     );
     expect(html).toMatch(
-      /^<header class="top-bar"><a class="brand" href="\/">[\s\S]*<span>Northstar<\/span><\/a><nav class="pill-nav"[\s\S]*<\/nav><details class="account-menu">[\s\S]*<\/details><\/header><main class="page">Body<\/main>$/,
+      /^<header class="top-bar"><a class="brand" href="\/">[\s\S]*<span>Northstar<\/span><\/a><nav class="pill-nav"[\s\S]*<\/nav><div class="user-tools">[\s\S]*<details class="account-menu">[\s\S]*<\/details><\/div><\/header><main class="page">Body<\/main>$/,
     );
   });
 
@@ -83,10 +82,10 @@ describe("the design tokens", () => {
     .concat(["lime", "iris", "sky", "success", "success-text", "closed", "handoff"])
     .map((n) => `--${n}`);
 
-  it("define every tokens.md color in the light and the night theme", () => {
+  it("define every tokens.md color in the shared palette", () => {
     for (const name of COLORS) {
+      expect(DARK.get(name), name).toMatch(/^#[0-9a-f]{6}$/);
       expect(LIGHT.get(name), `${name} light`).toMatch(/^#[0-9a-f]{6}$/);
-      expect(DARK.get(name), `${name} dark`).toMatch(/^#[0-9a-f]{6}$/);
     }
   });
 
@@ -101,7 +100,7 @@ describe("the design tokens", () => {
   // words, 2026-12-09: "Things are too jumbo, I think it because of that 80 year old comment let's
   // not have stuff look jumbo". The test still holds a floor, roomy lines, bigger headings and a
   // tap size; only the numbers changed.
-  const RULES = CSS.slice(CSS.indexOf("}", darkStart) + 1).replace(/\/\*[\s\S]*?\*\//g, "");
+  const RULES = CSS.slice(darkEnd + 1).replace(/\/\*[\s\S]*?\*\//g, "");
   // Every rule as its selectors and its declarations, in file order.
   const blocks = [...RULES.matchAll(/([^{}@]+)\{([^{}]*)\}/g)].map((m) => ({
     selectors: (m[1] ?? "").split(",").map((x) => x.trim()),
@@ -199,7 +198,7 @@ describe("the design tokens", () => {
   });
 
   // ADR-0038 (NS-328): the main button is calm blue, not the warning coral, at AAA contrast.
-  it("give the main button a calm color with at least 7:1 text in both themes, never coral", () => {
+  it("give the main button a calm color with at least 7:1 text in light and dark modes, never coral", () => {
     const ratios = [LIGHT, DARK].map(
       (t) => Math.round(contrast(token(t, "--on-action"), token(t, "--action")) * 10) / 10,
     );
@@ -212,14 +211,14 @@ describe("the design tokens", () => {
   });
 
   it("keep hard-coded colors inside the token blocks", () => {
-    const rules = CSS.slice(CSS.indexOf("}", darkStart) + 1);
+    const rules = CSS.slice(darkEnd + 1);
     expect(rules.match(/#[0-9a-f]{3,8}\b/gi)).toBeNull();
     const inTsx = TSX.filter((f) => /#[0-9a-f]{6}\b/i.test(readFileSync(f, "utf8")));
     // The root layout's theme-color meta repeats --bg for the browser chrome.
     expect(inTsx.map((f) => f.slice(APP.length))).toEqual(["/layout.tsx"]);
   });
 
-  it("give status and chip text at least 4.5:1 on the inset surface in both themes", () => {
+  it("give status and chip text at least 4.5:1 on the inset surface in light and dark modes", () => {
     for (const theme of [LIGHT, DARK]) {
       for (const text of ["--ink", "--muted", "--coral-text", "--success-text", "--iris"]) {
         const ratio = contrast(token(theme, text), token(theme, "--surface-2"));
@@ -228,7 +227,27 @@ describe("the design tokens", () => {
     }
   });
 
-  it("give the health dot at least 3:1 on its chip in both themes", () => {
+  it("keeps status words readable on their actual fills", () => {
+    for (const [ink, fill] of [
+      ["sky", "sky-wash"],
+      ["success-text", "success-wash"],
+      ["coral-text", "coral-wash"],
+      ["closed", "closed-wash"],
+      ["on-accent", "nav-active"],
+      ["on-action", "action-hover"],
+    ] as const) {
+      expect(
+        Math.min(
+          ...[LIGHT, DARK].map((theme) =>
+            contrast(token(theme, "--" + ink), token(theme, "--" + fill)),
+          ),
+        ),
+        ink,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("give the health dot at least 3:1 on its chip in light and dark modes", () => {
     for (const theme of [LIGHT, DARK]) {
       for (const dot of ["--success", "--iris", "--coral-text"]) {
         expect(contrast(token(theme, dot), token(theme, "--surface")), dot).toBeGreaterThanOrEqual(
@@ -240,7 +259,7 @@ describe("the design tokens", () => {
 });
 
 describe("the nav focus ring", () => {
-  it("takes the tabs' text color, at least 3:1 on the nav pill in both themes", () => {
+  it("takes the tabs' text color, at least 3:1 on the nav pill in light and dark modes", () => {
     expect(CSS).toMatch(/\.pill-nav :focus-visible\s*\{\s*outline-color: var\(--nav-ink\);/);
     for (const theme of [LIGHT, DARK]) {
       expect(
@@ -299,7 +318,7 @@ describe("the finished look", () => {
     expect(CSS).toMatch(/a:hover,\s*a:focus-visible\s*\{[^}]*text-decoration-color:/);
   });
 
-  it("defines the depth and motion tokens in the light and the night theme", () => {
+  it("defines the depth and motion tokens in the shared palette", () => {
     for (const name of [
       "--shadow-lift",
       "--shadow-press",
@@ -307,7 +326,7 @@ describe("the finished look", () => {
       "--hero-to",
       "--shimmer",
     ]) {
-      expect([LIGHT.has(name), DARK.has(name)]).toEqual([true, true]);
+      expect(LIGHT.has(name)).toBe(true);
     }
   });
 });

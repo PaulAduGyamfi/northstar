@@ -50,7 +50,9 @@ function ResumeChoices({ jobId, onSaved }: { jobId: string; onSaved: () => void 
     if (body !== null || busy) return;
     setMessage(null);
     try {
-      const res = await apiFetch(`/api/jobs/resume/choices?jobId=${encodeURIComponent(jobId)}`);
+      const res = await apiFetch(`/api/jobs/resume/choices?jobId=${encodeURIComponent(jobId)}`, {
+        showProgress: true,
+      });
       if (res.status === 404) {
         setMessage("Northstar hasn't made a resume for this job yet.");
         return;

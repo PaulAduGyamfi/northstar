@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowRight, Fingerprint } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 import { apiFetch } from "../../src/client-fetch";
@@ -62,6 +63,7 @@ export function SignInForm() {
       <label htmlFor="key">Sign-in key</label>
       <input
         id="key"
+        placeholder="Enter your sign-in key"
         name="key"
         type="password"
         className="field"
@@ -74,11 +76,11 @@ export function SignInForm() {
         </p>
       )}
       <button type="submit" className="primary" disabled={busy}>
-        Sign in
+        {busy ? "Signing in…" : "Sign in"} <ArrowRight size={19} aria-hidden="true" />
       </button>
       {passkeys && (
         <button type="button" className="secondary" onClick={withPasskey} disabled={busy}>
-          Sign in with a passkey
+          <Fingerprint size={20} aria-hidden="true" /> Sign in with a passkey
         </button>
       )}
     </form>

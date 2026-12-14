@@ -285,12 +285,14 @@ export const notQueuedLine = (j: {
   return null;
 };
 
+export function jobLocation(j: JobView): string {
+  const mode = j.remote === null ? null : REMOTE_WORDS[j.remote];
+  return [j.location, mode === j.location ? null : mode].filter(Boolean).join(" · ");
+}
+
 // One job in words: what it is, where, how fresh and how well it fits.
 export function jobRow(j: JobView, block: ScoreBlock = null): JobRow {
-  const mode = j.remote === null ? null : REMOTE_WORDS[j.remote];
-  const place = [j.company, j.location, mode === j.location ? null : mode].filter(
-    (x): x is string => x !== null,
-  );
+  const place = [j.company, jobLocation(j)].filter(Boolean);
   return {
     key: String(j.rank),
     title: j.title ?? "Untitled job",

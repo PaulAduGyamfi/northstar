@@ -20,7 +20,7 @@ Phase 1: the apps, packages and worker loops below exist and run end to end on P
 2. The requirement doc for your area (`docs/requirements/NN-*.md`). Cite requirement IDs
    (`APPLY-004`, `SRC-013`) in specs, commits and pull requests.
 3. `docs/architecture/system-design.md` and every ADR the requirement points to (`docs/adr/`).
-4. For UI work: `docs/design/tokens.md` (B · Momentum, ADR-0009) and `docs/requirements/12-ui-ux.md`.
+4. For UI work: `DESIGN.md`, `docs/design/tokens.md` and `docs/requirements/12-ui-ux.md`.
 
 ## Layout
 
@@ -3787,18 +3787,9 @@ Exists now:
   lock, company then title through `setJobField`, the `jobs set` write path, so a completed draft
   writes `job.draft_completed` once and a refused title leaves nothing written; `NotFound`,
   `NotDraft`), then runs one scoring pass (a failure never fails the fill).
-- `apps/web/` (NS-156): the Next.js shell (PillNav, B · Momentum colors as CSS variables; since
-  NS-292 every signed-in page renders through `AppShell`, `src/app-shell.tsx`, and `globals.css`
-  holds the full token set with AA text colors and a focus ring, checked by `src/shell.test.tsx`;
-  since NS-292 slice 2 the nav has five tabs plus a "More" menu (since NS-328 the tabs are Today, To
-  approve, Jobs, My applications and Inbox, and "More" holds Grow, Interviews, Career DNA, Status
-  and Settings, `/settings` being an index of the settings pages; the page at `/pipeline` is named
-  "My applications" on screen, and its main button and every page's are calm blue, ADR-0038; since
-  NS-366, ADR-0045, Paul's obsidian dark look: one dark theme, Inter bundled in `app/fonts/`,
-  Tailwind CSS 4 on the tokens (`app/tailwind.css`, no reset) and `lucide-react`, shared pieces in
-  `src/ui.tsx` and `src/segmented.tsx`, and a floating dock at every width with three tabs,
-  Activity, Applications and Account (`/settings`), and More for To approve, Jobs, Inbox,
-  Interviews, Grow, Career DNA and Status), `sectionOf` in
+- `apps/web/` uses Daylight. AppShell shares the brand and navigation across signed-in pages.
+  Use Plus Jakarta Sans, Inter, Tailwind and Lucide with the palette in `app/globals.css`.
+  Activity, Jobs, Applications and Account sit beside More. The function `sectionOf` in
   `src/pill-nav.tsx` marks where each page lives, and `src/nav.test.tsx` checks every page is
   reachable; since slice 3 root `loading.tsx`, `error.tsx` and `not-found.tsx`, and one
   "can't reach Northstar" line, `src/cant-reach.tsx`; since slice 4 every visible string in plain

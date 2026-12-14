@@ -4,9 +4,9 @@
 export const CLIENT_TIMEOUT_MS = 15_000;
 
 // A caller that waits on the model (adding a resume, NS-299) passes its own longer limit.
-export function apiFetch(
+export async function apiFetch(
   path: string,
-  init: RequestInit = {},
+  { showProgress, ...init }: RequestInit & { showProgress?: boolean } = {},
   fetchFn: typeof fetch = fetch,
   timeoutMs: number = CLIENT_TIMEOUT_MS,
 ): Promise<Response> {
@@ -15,7 +15,24 @@ export function apiFetch(
     () => controller.abort(new DOMException("timed out", "TimeoutError")),
     timeoutMs,
   );
-  return fetchFn(path, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+  const write = typeof window !== "undefined" && init.method && init.method.toUpperCase() !== "GET";
+  let waiting = false;
+  const slow =
+    write || (typeof window !== "undefined" && showProgress)
+      ? setTimeout(() => {
+          waiting = true;
+          window.dispatchEvent(new Event("ns:waiting"));
+        }, 450)
+      : undefined;
+  try {
+    const response = await fetchFn(path, { ...init, signal: controller.signal });
+    if (write && response.ok) window.dispatchEvent(new Event("ns:changed"));
+    return response;
+  } finally {
+    clearTimeout(timer);
+    clearTimeout(slow);
+    if (waiting) window.dispatchEvent(new Event("ns:done"));
+  }
 }
 
 // A request that ran out of time may still have reached the API and done its work: say so, never

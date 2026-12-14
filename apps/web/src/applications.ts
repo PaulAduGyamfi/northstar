@@ -222,4 +222,3 @@ export const QUEUE_INTRO =
 export const QUEUE_EMPTY = "Nothing is in your queue right now.";
 export const QUEUE_FILTERED =
   "Showing only the jobs that match your filters, so their places in line aren't shown.";
-export const STARRED_WORD = "Starred";

@@ -1,5 +1,6 @@
 "use client";
 
+import { Search } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { rowDetail, rowPill } from "../../src/activity-feed";
@@ -18,7 +19,6 @@ import {
   QUEUE_INTRO,
   type QueueNotice,
   queueSections,
-  STARRED_WORD,
   waitingLine,
   withLocalChanges,
   workingCount,
@@ -160,6 +160,7 @@ function ListView({
   return (
     <section className="flex flex-col gap-4" aria-label="Every application">
       <label className="register-search">
+        <Search className="icon" aria-hidden="true" />
         <span className="visually-hidden">Search company or role</span>
         <input
           type="search"
@@ -421,14 +422,7 @@ function QueueView({ apps, filtered }: { apps: ApplicationView[]; filtered: bool
                               (app.jobTitle ?? "Untitled job")
                             )
                           }
-                          trailing={
-                            <>
-                              {app.kept === true && mayStar(app.status) ? (
-                                <StatusPill tone="queue">{STARRED_WORD}</StatusPill>
-                              ) : null}
-                              <StatusPill tone={pill.tone}>{pill.words}</StatusPill>
-                            </>
-                          }
+                          trailing={<StatusPill tone={pill.tone}>{pill.words}</StatusPill>}
                         />
                       </Link>
                       {/* A stop on the job site isn't in the queue: its card is under
@@ -438,7 +432,6 @@ function QueueView({ apps, filtered }: { apps: ApplicationView[]; filtered: bool
                           applicationId={app.applicationId}
                           kept={app.kept === true}
                           canStar={mayStar(app.status)}
-                          // The row's pill already says it is starred.
                           showKept={false}
                           onKept={(kept, applicationId) =>
                             setStars((was) => ({ ...was, [applicationId]: kept }))

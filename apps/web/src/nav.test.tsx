@@ -65,7 +65,7 @@ describe("the nav", () => {
     expect(lit("/grow")).toBe(true);
     expect(lit("/settings/search")).toBe(false);
     expect(lit("/inbox")).toBe(true);
-    expect(lit("/jobs")).toBe(true);
+    expect(lit("/jobs")).toBe(false);
     expect(lit("/settings")).toBe(false);
     expect(lit("/pipeline/metrics")).toBe(false);
     expect(lit("/")).toBe(false);
@@ -78,11 +78,10 @@ describe("the nav", () => {
     expect(renderToStaticMarkup(<PillNav current="/pipeline" />)).not.toContain("you are on");
   });
 
-  // NS-366 (issue 746): Paul's dock has three tabs; Jobs and every other page sit under More.
-  it("puts Paul's three tabs on the dock, with every other page under More", () => {
+  it("puts Paul's four tabs on the dock, with every other page under More", () => {
     expect([TABS.map((t) => t.label), MORE.map((m) => m.label)]).toEqual([
-      ["Activity", "Applications", "Account"],
-      ["To approve", "Jobs", "Inbox", "Interviews", "Grow", "Career DNA", "Status"],
+      ["Activity", "Jobs", "Applications", "Account"],
+      ["To approve", "Inbox", "Interviews", "Grow", "Career DNA", "Status"],
     ]);
   });
 
