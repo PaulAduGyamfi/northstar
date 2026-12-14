@@ -1,70 +1,64 @@
 # Cost Model
 
-**Status:** Estimate (2026-11-24), based on list prices and assumed usage. Not measured yet. Once the app runs, real spend per feature comes from the LLM Gateway's cost metering (NFR-CST-001, OBV-003), and this doc gets recalibrated.
+Open **More → Status → AI help costs** to see estimated spend for today and this month, the limits in effect and which work is paused. The same panel lists the cost and number of calls for each type of AI help when available. The totals use UTC and come from `GET /system/spend`. Check the providers' invoices for actual charges.
 
-## Bottom line
-| Setup | Monthly |
-|---|---|
-| Local (docker on your machine), tiered models | **~$60–100** |
-| Hosted, tiered models (recommended) | **~$100–200** |
-| Hosted, Opus for everything | **~$400–500** |
+## What the app meters
 
-Almost all of the cost is LLM usage. Infrastructure is cheap at single-user scale.
+The [LLM gateway](../packages/llm/src/gateway.ts) records costs by route in `llm_spend`, even with no spending limits set. A route is one kind of work, such as matching a job or drafting an answer. The gateway counts replies including refusals. It prices a fallback reply at the rate for the model that answered. If a model has no price in the table, the budget meter uses the highest known cost for that token usage.
 
-## Assumptions
-- ~25 applications per weekday → ~500 / month.
-- ~200 new jobs ingested per day from the watchlist → ~4,000 / month to score.
-- ~30 job-related emails per day after the deterministic pre-filter (INB-002).
-- ~5 reply drafts and ~5 outreach drafts per day.
-- ~4 interviews per month; weekly profile scan and growth plan.
+The [default model](../packages/llm/src/route.ts) is `claude-opus-5-5`. Routes choose effort separately. For example, mail classification uses low effort and answer drafting and resume tailoring use medium effort. There is no automatic Haiku screening stage. Changing the default tier requires evaluation under [ADR-0006](adr/0006-llm-strategy.md).
 
-## LLM pricing used
-| Model | Input $/MTok | Output $/MTok | Cache read $/MTok |
-|---|---|---|---|
-| `claude-opus-5-5` (default, ADR-0006) | 4.00 | 20.00 | 0.20 |
-| `claude-sonnet-5-5` | 2.00 | 10.00 | 0.10 |
-| `claude-haiku-5-5` | 0.10 | 0.50 | — |
-| Web search tool | $10 per 1,000 searches | | |
+### Rates used by the meter
 
-## LLM cost by feature (monthly)
-| Feature | Per-unit estimate | Volume | Opus for everything | Tiered (recommended) |
-|---|---|---|---|---|
-| Job scoring (MAT-001) | ~6k input (4k cached profile) + ~2k output incl. thinking ≈ $0.05 on Opus | 4,000 | ~$200 | ~$25: Haiku pre-screens all, Opus scores the top ~20% |
-| Application package: tailor + answers + authenticity pass (TLR, ANS) | ~20k input (half cached) + ~6k output ≈ $0.16, ~$0.30 with critique and retries | 500 | ~$150 | ~$100–150: stays on Opus, since quality is the product |
-| Inbox classification (INB-003) | ~2k input + 300 output | 900 | ~$20 | ~$1 on Haiku |
-| Reply + outreach drafts (RPL, OUT) | ~$0.05–0.10 each | 250 | ~$25 | ~$25 |
-| Prep briefs, mock interviews, profile scans, growth plan | — | — | ~$20 | ~$20 |
-| Company research web searches | $0.01 each | ~300 | ~$3 | ~$3 |
-| **Total** | | | **~$400** | **~$75–125** |
+These are the repository's estimates in US dollars per million tokens. Check provider rates before budgeting. The [chat price table](../packages/llm/src/pricing.ts) and [embedding client](../packages/llm/src/embed/client.ts) supply the values.
 
-One-time: Gmail backfill of 9 months of job email (DX-001), ~$5–15.
+| Model | Uncached input | Output | Cache read | Cache write |
+| --- | ---: | ---: | ---: | ---: |
+| `claude-opus-5-5` | $4.00 | $20.00 | $0.20 | $5.00 |
+| `claude-sonnet-5-5` | $2.00 | $10.00 | $0.10 | $2.50 |
+| `text-embedding-3-small` | $0.02 | — | — | — |
 
-Embeddings (pgvector): a local open-source embedding model costs $0. A hosted embeddings API costs a few dollars a month at this volume.
+Multiply the tokens in each category by its rate, add the results and divide by one million. Count cached tokens only in the cache columns. The [request builder](../packages/llm/src/request.ts) marks the stable prefix for caching. Actual cache hits and writes depend on usage.
 
-## Infrastructure (monthly)
-| Item | Local | Hosted |
-|---|---|---|
-| Web + API + workers + Playwright browsers + self-hosted Temporal | $0 | ~$20–40 (one small VM / Fly / Railway machine, ~2–4 GB RAM) |
-| Postgres + pgvector | $0 | $0–19 (Neon / Supabase free or entry tier) |
-| Object storage (resumes, submission proofs) | $0 (MinIO) | ~$0 (Cloudflare R2 / S3 at this scale) |
-| Observability: Grafana Cloud, Sentry | $0 (local LGTM) | $0 (free tiers) |
-| Gmail, Calendar, GitHub APIs; web push | $0 | $0 |
-| Temporal Cloud (alternative to self-hosting) | — | Has a paid monthly minimum; not recommended for one user |
-| Contact finder (Hunter / Apollo) for outreach (OUT-002) | optional | ~$0–50 depending on plan. Verify current pricing before choosing (Q-06) |
-| Domain | — | ~$1 |
+Optional duplicate suggestions use OpenAI embeddings under the `job-embed` route. This requires the feature to be enabled, a key and a similarity threshold. Only the posting's title, company and requirements go to that endpoint. See [ADR-0033](adr/0033-openai-embeddings-for-job-dedupe.md) and [ADR-0035](adr/0035-feature-settings-in-the-database.md).
 
-## Cost levers (already in requirements)
-1. **Tiered models.** Haiku pre-screens high-volume routes; Opus handles quality-critical ones. Only adopt a cheaper tier when an eval shows equal quality (ADR-0006).
-2. **Prompt caching.** The stable prefix (system prompt → profile graph → voice guide) is billed at ~5% of normal input (NFR-CST-002).
-3. **Batch API.** Nightly re-scoring and bulk work at 50% off.
-4. **Effort per route.** `low` for classification and extraction, `high` only for tailoring and answers.
-5. **Budget caps.** Daily and monthly LLM caps. When a cap is hit, low-priority routes pause first and fresh-job routes keep running (RES-009).
-6. **Deterministic first.** ATS APIs return structured JSON (no LLM extraction needed), the inbox pre-filter is rule-based, and dedupe and policy checks are plain code.
+## Spending limits
 
-## What moves the bill
-- **Applications per day** (linear in package cost).
-- **Watchlist size × poll cadence** (more fresh jobs means more scoring). The 15-minute freshness target (SRC-012) raises volume, and the Haiku pre-screen keeps that cheap.
-- **Mock-interview usage** (long multi-turn sessions).
+The following optional settings in `.env.app` are examples from [.env.example](../.env.example). Leaving a setting unset or empty disables that limit.
 
-## Not included
-Development cost: building with Claude Code is covered by your Claude plan, not this API budget.
+```dotenv
+LLM_DAILY_CAP_USD=5
+LLM_MONTHLY_CAP_USD=100
+LLM_ROUTE_DAILY_CAPS_USD=mail-classify=2,answer-draft=1
+```
+
+The [budget check](../packages/llm/src/budget.ts) pauses new calls when **either** the daily or monthly threshold is reached.
+
+| Priority | Examples | Share of each global cap | Daily threshold at $5 | Monthly threshold at $100 |
+| --- | --- | ---: | ---: | ---: |
+| Low | Mail classification, job embeddings | 80% | $4 | $80 |
+| Normal | Answer drafts, resume tailoring | 100% | $5 | $100 |
+| Fresh | Job extraction, job matching, verification code extraction | 125% | $6.25 | $125 |
+
+Each route's own daily cap applies at 100% regardless of priority. In this example, mail classification pauses once it spends $2 that day, even if total spend is below $4. Use the exact route names from [the prompt folders](../packages/prompts/prompts/) or `job-embed`.
+
+**A global cap can be exceeded.** Fresh work has a higher threshold, and calls already in progress can finish after a threshold is reached. The app checks spend before a call and records the cost afterward. If it cannot read required spend, it holds the call. See [ADR-0021](adr/0021-llm-spend-cap-by-route-priority.md) and [ADR-0044](adr/0044-per-route-daily-llm-spend-caps.md).
+
+## Monthly planning example
+
+The original 2026-11-24 planning exercise assumed 20 workdays with 200 new jobs and 25 applications per workday, plus 30 job emails per day over 30 days. The example below applies the repository's Opus rates to those **hypothetical** volumes. It assumes no cache writes, retries or extra drafting passes. Actual matching starts with [rules](../packages/sources/src/fit/match.ts), so a new posting does not necessarily produce a model call.
+
+| Work | Uncached input / cache read / output tokens per unit | Units | Cost per unit | Monthly cost |
+| --- | ---: | ---: | ---: | ---: |
+| Job matching | 2,000 / 4,000 / 2,000 | 4,000 | $0.0488 | $195.20 |
+| Tailoring and answers combined | 10,000 / 10,000 / 6,000 | 500 | $0.1620 | $81.00 |
+| Mail classification | 2,000 / 0 / 300 | 900 | $0.0140 | $12.60 |
+| **Subtotal for these three activities** | | | | **$288.80** |
+
+This illustration assumes uncapped usage. Estimate a typical month from observed calls and spend per route, separating one-time imports and backfills from recurring work. Include any other routes in use, such as reply drafts, interview brief summaries or job embeddings. For example, embedding 4,000 postings at 500 tokens each adds $0.04 at the rate above.
+
+## Infrastructure and other costs
+
+The [local Docker Compose stack](../docker-compose.yml) runs PostgreSQL with pgvector, Temporal, SeaweedFS and Grafana's LGTM stack. Running these on your own machine requires no separate hosted plan. Budget separately for hardware, power, backups, any hosted services and development tools.
+
+Recorded eval replay uses no paid model calls. Live and recording runs can incur provider charges outside the app's budget controls. See [ADR-0013](adr/0013-llm-gateway-fixtures-and-evals.md) and [ADR-0021](adr/0021-llm-spend-cap-by-route-priority.md).

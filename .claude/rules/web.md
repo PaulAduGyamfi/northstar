@@ -8,18 +8,18 @@ paths:
 
 Use [Daylight](../../DESIGN.md) and [its tokens](../../docs/design/tokens.md) for all new work. They replace earlier visual guidance. Use the shared shell, local fonts, Lucide and Tailwind with the semantic palette. Keep the illustrated star on welcome and Activity, with its compact mark in the header. Preserve approval logic and accessibility.
 
-`apps/web` exists since NS-156 (a Next.js shell; Today, `/health` since NS-153, the Queue,
-`/approvals`, since NS-139, Applications ("the Pipeline" before NS-328, "My applications" until the first-run pass, matching the dock tab), `/pipeline`, since NS-168, and Settings → Accounts,
-`/settings/accounts`, since NS-198, Settings → Search, `/settings/search`, since NS-199, and "Your
-contact details", `/settings/contact`, "What jobs you want", `/settings/jobs`, "Companies to
-watch", `/settings/companies`, and "Answers for application forms", `/settings/answers`, since
-NS-298, all listed on `/settings` in two groups, "Your details" and "How Northstar works"
-(`SETTINGS_GROUPS`, `src/settings-index.ts`, NS-303: a test fails on a Settings page it doesn't
-list). Since NS-303 Accounts reads "Job site accounts" and Search "Fresh-job alerts", in everyday
-words; since NS-328 slice 4h its time zone is picked from a fixed list of places (`ZONE_PLACES`,
+`apps/web` has used a Next.js shell since NS-156. Activity (formerly Today) is at `/`,
+Status at `/health` (NS-153), To approve (the Queue) at `/approvals` (NS-139) and Applications
+at `/pipeline` (NS-168, formerly "the Pipeline" and then "My applications").
+Account includes Job site accounts at `/settings/accounts` (NS-198), Fresh-job alerts at `/settings/search`
+(NS-199) and, since NS-298, contact details, job preferences, companies and form answers
+at `/settings/contact`, `/settings/jobs`, `/settings/companies` and `/settings/answers`.
+`SETTINGS_GROUPS` (`src/settings-index.ts`, NS-303) is checked for missing settings pages.
+Account (`/settings`) shows the four `AGENT_ROWS` first, then folds the remaining pages under
+"Your details" and "How Northstar works" (`otherSettings` in `src/account.ts`). Since NS-328 slice 4h the alert time zone is picked from a fixed list of places (`ZONE_PLACES`,
 `src/search-settings.ts`) and shown as a place (`zoneWords`), never a zone code to type. Since NS-319 "What Northstar does for you", `/settings/features`, `src/feature-settings.ts`:
 a big switch or picker per feature the server lists, each saying what it does, what it costs and
-what it never does; its key list is a copy of `LIVE_FEATURES`, and an unknown key is left off; since NS-351 slice 2 it opens with "How much Northstar does for you", three autonomy presets (`PresetPicker`, `PRESETS` a copy of `AUTONOMY_PRESETS` held by the parity test) chosen only through `POST /settings/features/preset`, and an unknown preset name reads as Custom). A setup page saves
+what it never does; its key list is a copy of `LIVE_FEATURES`, and an unknown key is left off; since NS-351 slice 2 it opens with "How much Northstar does for you", three autonomy presets (`PresetPicker`, `PRESETS` a copy of `AUTONOMY_PRESETS` held by the parity test) chosen only through `POST /settings/features/preset`, and an unknown preset name reads as Custom. A setup page saves
 only through its API session endpoint, which uses the CLI's own write path and checks, and says
 what to fix for each refused field, never a code. `packages/ui` doesn't exist yet: if you are
 about to create it outside its ticket, stop and ask Paul. Until it lands, the color tokens
@@ -35,23 +35,34 @@ are CSS variables in `apps/web/app/globals.css`.
   `CantReach` has Try again too; `src/states.test.tsx` fails on a page's own can't-be-read line. `app/loading.tsx`, `app/error.tsx` (never shows the error's text)
   and `app/not-found.tsx` cover every route; `src/states.test.tsx` checks them.
 - A status is always shown in words as well as color (`.status-label`), never color alone.
-- Fonts are never downloaded at build time: the build runs offline in CI.
-
-- Every signed-in page renders through `AppShell` (`src/app-shell.tsx`, NS-292): since NS-340 a
-  `header.top-bar` with the brand, the nav and its health dot, and the account menu (`AccountMenu`:
-  Add a passkey, Sign out), then `main.page` (`wide` for a dashboard page). Never render `PillNav` or a page's own `<main>` directly.
-- Use the tokens and components in `docs/design/tokens.md`. No ad hoc colors, fonts or radii:
-  every color is a `var(--…)` from `globals.css`, whose token blocks are the only place a hex
-  color appears, and new spacing, type and motion use its `--space-*`, `--text-*` and motion
-  tokens. No inline `style={…}`: add a class.
-  `src/shell.test.tsx` checks all of this, the AA text colors and the `:focus-visible` ring.
-- Navigation (NS-292 slice 2, UX-013; NS-366 for the set): the dock's four tabs (Activity, Jobs,
-  Applications, Account) stay fixed, and "Pipeline" is never a word on screen (the route stays
-  `/pipeline`); the page's one `.primary` is the navy `--action` (keeping
-  ADR-0038's 7:1 and never amber or coral); every other page goes in `MORE`
-  (`src/pill-nav.tsx`) and passes its own path as `current`, so `sectionOf` marks exactly one tab
-  or "More" entry. A new page needs a nav entry or a section that owns its path:
-  `src/nav.test.tsx` fails otherwise. On a phone the health dot is hidden; Status is in "More".
+- Bundle Inter and Plus Jakarta Sans locally through `app/fonts.ts`. The build runs offline in CI.
+  Daylight (NS-440) defaults to light. `app/layout.tsx` reads the `ns_theme` cookie for
+  `data-theme` and browser colors. Use `ThemeSwitch` on sign-in and in the shared header.
+  Check both palettes for WCAG 2.2 AA contrast.
+- Every signed-in page renders through `AppShell` (`src/app-shell.tsx`, NS-292). Since NS-340
+  `header.top-bar` contains the brand, navigation and account menu (Add a passkey, Sign out).
+  The theme switch sits beside that menu. Pass `wide` for a wider `main.page`. Never render
+  `PillNav` or a signed-in page's own `<main>` directly.
+- Use the tokens and components in `docs/design/tokens.md`. Keep palette values in the theme
+  blocks in `app/globals.css`. Use semantic colors, spacing, type, radius and motion tokens in
+  `app/workspace.css` and component styles. No inline `style={…}`. Keep a visible keyboard
+  focus ring. `src/shell.test.tsx` checks shared tokens, contrast pairs and shell markup.
+- Navigation (NS-292 slice 2, NS-366, NS-440, UX-013) uses Activity, Jobs, Applications
+  (`/pipeline`) and Account, then More for To approve, Inbox, Interviews, Grow, Career DNA
+  and Status. Keep "Pipeline" off screen. Pass each page's path as `current` so `sectionOf`
+  in `src/pill-nav.tsx` marks its section. `src/nav.test.tsx` checks route coverage.
+  Below 860px use the bottom dock. From 860px use the header. From 1000px show the separate
+  health link with status words when health is supplied. Status stays in More at every width.
+  Use the theme's `--action` for the page's one `.primary` (navy in light, pale blue in dark,
+  at least 7:1 contrast per ADR-0038, never amber or coral).
+- `src/nav-alerts.tsx` checks `GET /nav-status` on entry, after successful writes, on return
+  to the tab and every 90 seconds while visible. Skip overlapping reads. The route uses the
+  session APIs and returns only flags and job IDs with private, no-store caching. Preserve prior
+  flags on unknown reads. Applications clears only when both handoffs and applications confirm
+  no work needs attention. To approve and Inbox reflect pending approvals and status proposals.
+  More includes these alerts and degraded or down health supplied by the page. The Jobs dot
+  marks unseen strong matches without applications. `ViewedJobs` remembers only IDs returned
+  in the displayed Jobs list, including role filters, in this tab (`sessionStorage`).
 - Phone width (NS-292 slice 5): no page scrolls sideways at 390 or 320 wide. A table is a
   `stack-table` with a `data-label` on every cell (its rows become cards under 640px); a filter
   form is `.filters` (fields wrap). `src/phone.test.tsx` checks both. A dropdown, file picker or
@@ -86,11 +97,10 @@ are CSS variables in `apps/web/app/globals.css`.
   failing sentence; never add to `EVERYDAY` to pass one unless the word is truly everyday.
   `globals.css` uses no monospace (code, kbd, pre and samp take the body's font), and no page
   writes a raw ISO date or `toISOString()` into its text.
-  Since NS-366 the type scale is Paul's own, 12 · 13 · 15 · 22 · 26 · 32 (`--text-md`, the body, is
-  15px; he asked on 2026-12-09 that nothing look "jumbo", replacing NS-328 slice 3's 18px floor), and
-  `--tap` (44px) is the least height of every button, field, folded section, show-more summary,
-  menu item and nav tab, held by `src/shell.test.tsx` (which also fails on a later rule that shrinks
-  one or sets it back to `block`); size text only with the tokens, never a px or em font size.
+  Keep the compact scale Paul requested for NS-366 on 2026-12-09, replacing NS-328 slice 3's
+  18px floor. Daylight uses 12px and 13px for supporting text, 15px body, 19px and 22px
+  headings, 23px mobile titles and 26px display. Use the shared type tokens. Keep controls
+  at least `--tap` (44px) tall, including summaries, menu items and nav tabs.
   A link that stands alone as an action is made a full tap tall in slice 4.
   Since slice 2 a list of things that happened (the feed, a timeline) goes through `feedDays` and
   `whenWords` (`src/feed-cards.ts`): cards by day, repeats folded, times in words; never a column
@@ -98,7 +108,7 @@ are CSS variables in `apps/web/app/globals.css`.
   only when it has a sum in `SUMMARIES` that is true of every such line (count jobs by name, not
   events); never give approvals, reveals or failures a sum. Day headings and time words are worked
   out in the browser only (`now` starts null), so they never differ from the server's render.
-  Since NS-318 slice 2a Today's feed also gathers a day's lines about one job into one card
+  Since NS-318 slice 2a Activity's feed also gathers a day's lines about one job into one card
   (`feedDays(…, { byJob: true })` on the API's `jobKey`, never shown), headed by where the
   application stands (`jobCardTitle`, `src/feed-progress.ts`, from event types only, never by
   parsing a line), with its steps behind a tap; Paul's settings (`SETTINGS_TYPES`) fold into one
@@ -118,11 +128,10 @@ are CSS variables in `apps/web/app/globals.css`.
   `role="progressbar"` whose value and words come only from `progressPercent` (the reached step's
   place on the journey; never a made-up or creeping number), with a spinner and `WORKING_WORD` only
   while `isWorking`. A stop for Paul or a wait for his OK never spins. The fill's width is one of
-  the fixed `data-at` steps in CSS, never an inline style; every animation sits in NS-340's one
-  `prefers-reduced-motion: no-preference` block, so reduced motion shows the same words, still.
-  It is also the bar in Today's `.work-rows`. An application's page asks for itself again every
-  5 s only while working (`RefreshWhileWorking`: `refreshTick` skips while the tab is hidden or a
-  refresh is still out, and stops after half an hour).
+  the fixed `data-at` steps in CSS, never an inline style. Keep the same words and values
+  visible with reduced motion. An application's page asks for itself again every 5 s only
+  while working (`RefreshWhileWorking` skips hidden tabs and pending refreshes via `refreshTick`
+  and stops after half an hour).
   Since NS-337 slice 2 a working step's bar also says how much longer it usually takes
   (`timeLeftWords`, from the API's `estimate`), worked out in the browser only (`TimeLeft`,
   `now` starts null): never a negative number or a new guess past the usual time, only "Taking
@@ -140,8 +149,10 @@ are CSS variables in `apps/web/app/globals.css`.
   component, only when `pngBytes` finds a PNG; never a `data:` URL, storage or the page URL. The
   "Finish it yourself" card links to it (`browserSawHref`). Its first line (`leadLine`) says a
   stop may have gone out unless the API's `pressed` is false (no press row, NS-389), the card's
-  own rule; a missing `pressed` reads as pressed.
-- Settings → "Send applications for me" (NS-326, `/settings/send-for-me`, `src/send-for-me.ts`)
+  own rule; a missing `pressed` reads as pressed. Since NS-436, for `no_confirmation`,
+  `stepLines` distinguishes a field marked invalid after sending from a missing receipt.
+  Both call for checking the site or email before sending again. Neither proves delivery.
+- Account → "Sending without asking" (NS-326, `/settings/send-for-me`, `src/send-for-me.ts`)
   changes Paul's auto-approve rule only through the API's `/settings/send-for-me` session routes,
   which check it with the Gate's own parser. The page says what always holds (a known job site, a
   form sent before, the two-minute stop) and that settings answers still wait; it never offers to
@@ -159,7 +170,7 @@ are CSS variables in `apps/web/app/globals.css`.
   `GET /approvals/auto-approved`, polled while the tab is visible. Its countdown reads the API's
   `effectiveAt`, as the Queue's does. Its Undo is the Queue's own `POST /approvals/undo`, worded
   by `undoErrorWords`. It never names Paul's own rule, only whether it was the built-in one.
-- Settings → "Gmail and Calendar" (NS-320 slice 2, `/settings/google`, `src/google-connect.ts`)
+- Account → How Northstar works → "Gmail and Calendar" (NS-320 slice 2, `/settings/google`, `src/google-connect.ts`)
   connects and disconnects only through the API's `/settings/google/*` session routes. Connect
   sends the browser only to an `https://accounts.google.com/` link the API gave. The result Google
   returns with is a fixed code worded by `resultLine`; an unknown one shows nothing.
@@ -168,14 +179,14 @@ are CSS variables in `apps/web/app/globals.css`.
   key (`writeResultLine`), and always says Northstar never sends an email.
   Since slice 3 Status always offers its `google_writes`, `gmail_drafts` and `calendar_writes` switches (`FIXED`) and lists the two loops
   (`gmail_drafts`, `prep_writes`) with `writesOff` words while they can't run.
-  Since slice 4 Today's checklist puts "Reconnect Gmail and Calendar" first only when
+  Since slice 4 Activity's checklist puts "Reconnect Gmail and Calendar" first only when
   `GET /setup`'s `googleWorking` is false (a connected sign-in broke); never before Paul connects.
   Since NS-360 Status lists the sign-in as "Gmail and Calendar" (kind `connection`): broken reads
-  "Needs reconnecting" with a link to `/settings/google`, and Today's main button goes there
+  "Needs reconnecting" with a link to `/settings/google`, and Activity's main button goes there
   ("Reconnect Gmail and Calendar") when that is the first thing left to set up.
   Since NS-360 slice 2 a part of kind `setup` (the sending browser) reads "Needs setting up" with
   `NO_BROWSER_MEANING` (down, linking to "What Northstar does for you") or `HEADLESS_MEANING`
-  (degraded), both pointing to the guide through `inGuide`, and Today's main button is "Set up
+  (degraded), both pointing to the guide through `inGuide`, and Activity's main button is "Set up
   sending" (`sendingBlocked`, after setup and before handoffs).
 - "Approved, waiting to send: N" (NS-384 slice 2, `src/waiting-to-send.ts`) shows on Status and
   Activity from the API's `GET /system/waiting-to-send`, only while approved applications can't go
@@ -197,27 +208,32 @@ are CSS variables in `apps/web/app/globals.css`.
 - A page that sends Paul to the setup guide (`docs/runbooks/beta.md`) names the section through
   `inGuide` (`src/setup-guide.ts`, NS-307), never "the setup guide" by hand: `setup-guide.test.ts`
   fails on a pointer written by hand or a section the guide has no heading for.
-- Daylight supports light and dark palettes. WCAG 2.2 AA
-  contrast.
 - Every swipe and drag has a visible button and a keyboard key (UX-043). Cards under review lock
   can't be swipe-approved (UX-041).
 - Use the feedback guidance in tokens.md. Respect `prefers-reduced-motion`.
 - The finished look (NS-340, #661): use the classes and pieces in the Daylight component rules
   (`.badge`, `.skeleton*`, `.toast`/`Toast`, `Icon`, `.icon-chip`, `.lift`, `.enter`,
   `.link-arrow`, `.live-dot`, and since NS-366 `src/ui.tsx`'s `StatusPill`, `Monogram`, `ListRow`,
-  `RowList`, `SectionHeader`, `PillLink` and `src/segmented.tsx`'s `Segmented`) before writing a new one. Every transition and animation
-  goes in the one `prefers-reduced-motion: no-preference` block; an icon is decoration only (its
-  words say the same), and a counting number keeps the real one in the server's page.
+  `RowList`, `SectionHeader`, `PillLink` and `src/segmented.tsx`'s `Segmented`) before writing a new one.
+  Gate motion with `prefers-reduced-motion: no-preference` in shared or component CSS.
+  Keep the real number in the server markup. Use Lucide or the shared `Icon`. Hide decorative
+  graphics from screen readers and give icon-only buttons accessible names and visible focus.
+  Keep employer names in text. `CompanyMark` (`src/company-logo.tsx`) tries exact normalized
+  bundled logos, then the authenticated same-origin proxy for eligible names, then an initial
+  or dot. Never guess a logo by fuzzy match or fetch it from an employer in the browser.
+  `LoadingWire` shows the star over a skeleton. `ActionProgress` waits for `apiFetch`'s 450ms
+  delay for writes and opted-in reads. Keep background polling quiet and Undo reachable.
 - Rejections render as neutral "Closed" (`--closed`), never red. No guilt or loss copy (UX-045).
 - One status vocabulary everywhere, from the application state machine (UX-020).
 - Every score, skip and grade has a "why" (UX-014).
-- No secrets in client code. The browser talks only to the API.
+- No secrets in client code. The browser reads and writes app data only through the
+  same-origin API and the read-only, session-backed `/nav-status` route.
 - A handoff for required fields (NS-361) lists the form's questions as plain text from the API's
   `missing` (the employer's words, already cleaned by `postingText`) and links to "Answers for
   application forms"; never a field name or a value.
 - "My account is ready" (NS-322 slice 3d-2d) shows only on an account step's card (the API's
   `stage: "account"`: nothing was sent), goes only through `POST /handoffs/account-done`, and words
-  each refusal with `accountDoneMessage`. The password is shown only through Settings → Job site
+  each refusal with `accountDoneMessage`. The password is shown only through Account → How Northstar works → Job site
   accounts' passkey reveal; the card only links there.
 - Every handoff card's steps come from `cardActions` (NS-420): its first step moves it forward,
   and `handoff-recovery.test.ts` fails on a stop reason with no words or no step. A retry after a
@@ -274,12 +290,12 @@ are CSS variables in `apps/web/app/globals.css`.
   `TIMED_OUT_MESSAGE` ("may have gone through"), never "nothing was done". A call that waits on
   the model passes its own longer limit (adding a resume, NS-299: `RESUME_TIMEOUT_MS`, 4 minutes,
   with `next.config.ts`'s `proxyTimeout` to match).
-- Settings → Your resume (NS-299, `/settings/resume`, `src/resume.ts`) checks the file's type and
+- Account → Your resume (NS-299, `/settings/resume`, `src/resume.ts`) checks the file's type and
   size in the browser (`fileProblem`), sends it once to `POST /profile/resume` and words the
   answer with `resumeResultWords`: counts only, never the resume's text or the file's name; since
   NS-306 an added resume whose Career DNA couldn't be rebuilt adds `CAREER_DNA_LATER`. The
   file is held in the page's memory only while it is sent.
-- Settings → "Your cover letter" (NS-390 slice 2a, `/settings/cover-letter`,
+- Account → Your details → "Your cover letter" (NS-390 slice 2a, `/settings/cover-letter`,
   `src/cover-letter.ts`) checks the file is a PDF under 5 MB in the browser (`letterProblem`),
   sends it once to `POST /profile/cover-letter`, words the answer (`letterResultWords`), and reads
   the stored day back from the API after a save (never a date made in the browser). It never shows
@@ -294,7 +310,7 @@ are CSS variables in `apps/web/app/globals.css`.
   5 MB (`fileProblem`), sends it only to `POST /applications/files`, and reads the stored day back
   after a save. It never shows the file's name or text. To approve names such files on the card
   (`sendsFilesLine`); "Decide several at once" never lists that package (`batchItems`).
-- Settings → Accounts (NS-198) never shows an account email: rows are built field by field
+- Account → How Northstar works → Job site accounts (NS-198) never shows an account email: rows are built field by field
   (`accountRows`, `noticeRows` in `src/accounts.ts`), and a notice's text is fetched only when
   Paul asks for it. A password shows only when Paul clicks "Reveal password" (NS-246): a fresh
   passkey check through `revealPassword` (`src/reveal.ts`, the API's `/vault/reveal` routes), held
@@ -400,31 +416,35 @@ are CSS variables in `apps/web/app/globals.css`.
   approves it. The application page links to it from "answer N questions" (`needsLinks`).
   Since #794's choice-exit follow-up the same read's `settings` (setting keys and why, never a
   label or value) lists "Answers to add in Settings" on the application page through
-  `missingAnswerRows` (`src/answers.ts`): each in the Settings page's own question words, linked to
+  `missingAnswerRows` (`src/answers.ts`): each in the form’s own question words, linked to
   `/settings/answers#answer-<field>-question`; an unknown key or reason is left out.
 - The run inspector (NS-154) fetches a feed line's run (`GET /feed/run`) only when Paul asks, and
   shows it as plain text through `src/run.ts` (`callLine`, `totalsLine`).
 - Pipeline filters (NS-207) live in the URL (`parseFilters`, `filterQuery` in `src/pipeline.ts`)
-  and are applied by the API, never only in the browser. Today's counts (`src/today.ts`) come from
-  the same lists their pages show; one that can't be read says so, never 0, and a feature that
-  isn't built has no row (NS-296). Today opens with whether Northstar is running and, until
-  everything is set up, "Get started" (`todaySetup`, `src/setup.ts`, from `GET /setup`: yes-or-no
-  facts only; since NS-377 also whatever still stops an application from going out, so it never
-  reads as done while nothing can be sent). Notifications are one button whose words follow this browser's state
-  (`pushControl`, `pushedHere` in `src/push.ts`). Until notifications' keys are set (`GET /push/key`'s `publicKey`
-  is null) there is no button, so the checklist offers no notifications step until they are. Since the first-run pass the checklist never shows a command:
-  it asks only for what the app can't know (`setupChecklist`), and Gmail and Calendar and
-  notifications (once their keys exist) are optional steps apart (`optionalSteps`), never the main button. Since NS-366 Activity follows Paul's order (Up
-  next first since NS-328 slice 4l, so the next step is never below the fold): Up next with the
-  page's one `.primary` (To approve's count named as its items, "Review 5 items in To approve"),
-  "New jobs found for you" (`newestMatches`: scored, not weak, newest first, at most 5) with "See
-  all your jobs", then "Your applications": Sent · In queue · Needs you (`SEGMENTS`,
-  `segmentCounts`, `rowPill` in `src/activity-feed.ts`; a count it couldn't read is left out,
-  never 0), setup, "Finish it yourself" ("Needs your hands" before slice 4l; `handsIntro`, worded by
-  the cards' kinds since NS-431: a person-check only for one, "may have gone out" whenever a card
-  may have), how
-  Northstar is running, What happened, "This week" (`ThisWeek`, worked out in the browser only) and
-  Notifications. An unreadable handoff list gets its own card.
+  and are applied by the API, never only in the browser.
+- Activity opens with the current mode and shortcuts for Strong matches, In queue, Sent
+  and Needs you. Use a dash for an unavailable count. Keep unbuilt features off the list
+  (NS-296). The Needs you shortcut sums approvals and handoffs from whichever lists were
+  readable. The Applications group's Needs you count covers applications only (`segmentCounts`).
+  Keep "Get started" inside "Setup & notifications". `todaySetup` in `src/setup.ts` uses
+  yes-or-no facts from `GET /setup`. Since NS-377 the checklist also covers what still
+  blocks sending, so it never reads as done while nothing can be sent.
+  The notifications button follows this browser's state (`pushControl`, `pushedHere` in
+  `src/push.ts`). When `GET /push/key` returns a null `publicKey`, hide both the button
+  and the checklist step. Since the first-run pass, `setupChecklist` asks only for what the
+  app can't know and never shows a command. Keep optional connections to Gmail and Calendar
+  and optional notifications in `optionalSteps`, separate from the main button.
+  Daylight (NS-440) keeps the next action from NS-328 slice 4l above discoveries.
+  Show "Up next" with the page's one `.primary` when `todayMain` points somewhere other
+  than Jobs. Keep time-limited Undo, "Finish it yourself", "Needs your attention" and
+  approved work waiting to send outside the folds. Give an unreadable handoff list its
+  own card. "Finish it yourself" (formerly "Needs your hands") uses `handsIntro` (NS-431)
+  to distinguish person checks and warn when an application may have gone out.
+  "Fresh matches" shows up to three strong matches without applications, best fit first,
+  newest on ties (`newestMatches` in `src/activity-feed.ts`), then "See all your jobs".
+  Keep the NS-366 application segments (Sent, In queue, Needs you) in Applications. The
+  other expandable groups are "This week & results" (`ThisWeek` uses the browser's clock),
+  "Activity history" and "Setup & notifications". Only one group opens at a time.
 - The peek drawer (NS-366, `app/peek-drawer.tsx`, `src/peek.ts`) is a native modal `<dialog>`
   (Escape and a Close button close it; an action closes it too). It reads only
   `GET /applications/timeline` and, when the application waits on questions,
@@ -437,7 +457,7 @@ are CSS variables in `apps/web/app/globals.css`.
 - Pipeline metrics (NS-208, `/pipeline/metrics`, `src/metrics.ts`): every rate shows its count,
   and one with too few data points reads "3 of 5, too few yet for a percentage", never a
   percentage (DX-003, NS-312).
-- The Grow tab (NS-214, `/grow`, `src/grow.ts`) shows each track's figures through `trackCard`
+- Grow under More (NS-214, `/grow`, `src/grow.ts`) shows each track's figures through `trackCard`
   and a review through `reviewLines`, every status in words and no guilt copy (UX-032: never
   "missed", "behind" or a broken streak). A check-in form keeps one idempotency key until a save
   succeeds, so a double submit stores one.
@@ -466,9 +486,17 @@ are CSS variables in `apps/web/app/globals.css`.
   text (the API saves only the draft it checked), asks the script in its own words
   (`SCRIPT_WORDS`), shows a draft's quotes under each part, and words every refusal
   (`stepProblem`, `rejectedLines`), never a code or the check's own text.
-- "Needs your attention" (NS-215 as Stuck work, renamed in NS-292; on `/health`, `src/dead-letters.ts`) shows a dead letter's kind and reason
-  in words (`letterLine`), never its subject, and after Try again, Stop trying or I'll do it myself (NS-328) says what happens
-  next for that kind (`nextStep`). A new producer's kind gets its words there.
+- "Needs your attention" (NS-215 as Stuck work, renamed in NS-292) uses `StuckWork`
+  (`app/health/stuck-work.tsx`) on both Activity and Status since #1067. Hide the card when
+  empty unless it has feedback. Show an unreadable list separately. On Status it precedes
+  "Pause or resume", followed by folded background steps and AI costs.
+  Use `letterLine` in `src/dead-letters.ts` for the kind, attempts and reason, never the raw
+  subject or message content. Show time in the browser. When the API supplies an application, use
+  `letterApplication` for the title, company and application link. Otherwise use the kind's
+  `letterFix` where available. Keep the visible legend and name each icon button for its
+  action and target. Try again, Stop trying and I'll do it myself (NS-328) post only through
+  `POST /dead-letters/resolve`. Show `nextStep` on success and refresh the list on success or
+  `already_resolved`. A new producer's kind needs its own words.
   Status's headline counts them too (`statusView`'s `stuck`, the 2026-12-10 click-through): it
   never says "Everything is working." above a stuck item. Since then the API's `GET /system/health`
   folds them into its overall level too (`stuckCount`, `countOpenDeadLetters`: degraded while any
@@ -494,39 +522,52 @@ are CSS variables in `apps/web/app/globals.css`.
   "nothing is paused". Since NS-362 it also lists each route's spend in the route's own words
   (`ROUTES`; an unknown route is "Other AI help", never its code), and a route its own daily limit
   holds is a paused line.
-- The Career DNA page (NS-130 slice 8, `/career-dna`, `src/career-dna.ts`) is read-only: each
-  dimension's band in words with its evidence count (`dimensionRow`) and what changed
-  (`changeSummary`). The report holds scores and counts only: never fetch or show atom or story
-  text or ids on it.
-  Since slice 9 its "Directions" and "Proof to build" sections (`src/career-directions.ts`:
-  `directionRow`, `gapLine`) come from `GET /career-dna/directions`, read apart from the report so
-  either can fail alone. Role and requirement text comes from job postings: shown as text only,
-  already cleaned by the API's `postingText`.
-  Since slice 14 each "What to build next" row has "Make it a growth track" (never `.primary`),
-  which stores only on Paul's click through `POST /growth/tracks/add` and words the answer with
-  `addTrackWords`; the API checks the name with the tracks file's own parser.
-  Since slice 15 "Strengths your resume doesn't show yet" (`src/career-overlooked.ts`,
-  `overlookedRow`) comes from `GET /career-dna/overlooked`, read apart so it fails alone: each
+- The Career DNA report (NS-130 slice 8, `/career-dna`, `src/career-dna.ts`) is read-only.
+  Show each band in words with its evidence count in "Strength breakdown" and the report's
+  own changes in "What changed" (`changeSummary`). Never fetch or show atom or story text or
+  IDs here. Keep report, directions, overlooked strengths and jobs reads independent.
+  "Top roles" and "Next steps" use `GET /career-dna/directions` (slice 9, `directionRow` and
+  `gapLine` in `src/career-directions.ts`). Show up to four roles in API order. Each ring
+  represents required skill coverage across the role's jobs, with a dash for unknown coverage.
+  Open details in a native `Sheet` dialog with a link to Jobs filtered by role. Treat posting
+  content as untrusted text even after the API's `postingText` cleanup.
+  "Build new skills" opens "What to build next". Since slice 14, offer "Make it a growth
+  track" only when `trackFromGap` returns a valid-length name. Never use `.primary` for it.
+  Store only on Paul's click through `POST /growth/tracks/add`. Use `addTrackWords` for
+  the result. The API checks the name with the tracks file's own parser.
+  "Review your resume" (slice 15, `src/career-overlooked.ts`, `overlookedRow`) opens
+  "Strengths missing from your resume" from `GET /career-dna/overlooked`. Show each
   strength's name and how many LinkedIn and website lines back it, never the lines or their ids.
-  Since slice 13 a radar chart (`app/career-dna/dna-chart.tsx`, geometry in
-  `src/career-dna-chart.ts`) draws the bands, never points, with the last report as a dashed
-  outline; plain SVG in tokens only, each point a link to its `stack-table` row (`rowId`), which is
-  the text version. No share, download or "Coming soon" on the page (Paul, 2026-12-02).
-- Jobs (NS-130 slice 10, `/jobs`, `src/jobs.ts`) is read-only: each job through `jobRow`, its
-  posting link only through `safeHref` (new tab, `noopener noreferrer`), and its fit reason in
-  words through `reasonWords` (UX-014; an unknown code is left out, never shown raw). The order and
+  The decorative orb conveys no score. The SVG radar (slice 13, `app/career-dna/dna-chart.tsx`,
+  `src/career-dna-chart.ts`) plots bands at equal intervals with insufficient evidence at
+  the center. Each point links to its `stack-table` row (`rowId`). Keep the table available
+  when one or two dimensions prevent drawing a shape. The solid current report can
+  be compared with the optional dashed previous report. The toggle hides only the overlay.
+  No share, download or "Coming soon" on the page (Paul, 2026-12-02).
+  "Job requirements" uses `GET /jobs` in fit order. `jobBars` (`src/dna-requirements.ts`)
+  skips missing or invalid `why.mustHave` counts and zero totals. Use one scale for matched
+  above and missing below, one pair per posting. Show the selected employer, title and counts
+  together. Support pointer selection, keyboard range input and previous/next buttons.
+- Jobs (NS-130 slice 10, `/jobs`, `src/jobs.ts`) owns the scan controls since #1067.
+  `ScanStatus` (`app/scan-status.tsx`) checks `GET /system/loops` and `GET /system/manual-scan`
+  on mount and every 10 seconds while visible. `scanningState` distinguishes past checks
+  from a scan in progress. "Check now" requests due boards through `POST /system/manual-scan`.
+  Disable it while running. A 409 means a manual check is already running. Refresh Jobs
+  on the transition from running to done. "Scan details" opens Status.
+  Show strong matches through `jobRow`. Use only `safeHref` for posting links (new tab,
+  `noopener noreferrer`). Give the fit reason in words through `reasonWords` (UX-014; an unknown code is left out, never shown raw). The order and
   the role filter are the API's (`GET /jobs`), never the browser's. Titles, companies and places
   come from postings: text only. Since slice 11 each job's why shows under its score through
   `whyLines` (codes in words, an unknown one left out): the checks, must-haves backed of total and
   the unmatched must-haves the API sends. Never show which atom backs a requirement or Paul's
   dealbreaker words on the page; `jobs why <id>` keeps those.
-  Since NS-323 Jobs (and Today while its feed is empty) also has "Add a job you found"
-  (`app/jobs/add-job-form.tsx`, `src/add-job.ts`): it saves only through `POST /jobs/add`, words
-  each answer with `addedView`, and its button is the page's main one only when no other is.
+  Jobs offers "Add a job by link" in a disclosure. Activity also offers `AddJobForm` under
+  "Setup & notifications" when the feed is readable and empty. Since NS-323 the form saves
+  only through `POST /jobs/add` and words the answer with `addedView` (`src/add-job.ts`).
   Never fetch the pasted link from the browser or show the server's ingest reason.
-  Since NS-338 Jobs lists every job Paul added first, under "Added by you" (`addedRow`), whatever
-  its state, each row anchored by `jobAnchor` (the id's safe characters only), and the add form's
-  answer links to that row ("See it in Jobs", `jobHref`); a job he added never vanishes from Jobs.
+  Since NS-338 Jobs lists jobs Paul added under "Added by you" after the matches (`addedRow`),
+  whatever their state. Anchor each row by `jobAnchor` (safe ID characters only) so the form
+  can link to it ("See it in Jobs", `jobHref`).
   A draft's row (slice 3) fills its title and company only through `POST /jobs/fill`, checked
   first by `fillProblem` and worded by `fillResultWords`, then reloads to show where it stands.
   A job at a company Paul already applied to (NS-354, the API's `appliedAtCompany`) says
@@ -540,9 +581,12 @@ are CSS variables in `apps/web/app/globals.css`.
   states none), and the application's status only through `STATUS_WORDS`. A job's title on Jobs,
   a new match on Activity and the peek drawer's "See the job" link there (`jobPage`); the
   posting's own link is a separate "Open the job posting".
-  Since slice 2 an application not yet sent (`inQueue`, `src/queue-actions.ts`) shows "Star it"
-  and "Remove from queue" (`QueueActions`, `app/queue-actions.tsx`) on its own page and its job's
-  page. They go only through `POST /applications/keep` and `POST /applications/remove`, and are
+  Since slice 2, `QueueActions` (`app/queue-actions.tsx`) offers removal for `inQueue`
+  applications on the application page, job page and Queue. Offer priority only while
+  `mayStar` (`src/queue-actions.ts`) allows it.
+  Use a star with `aria-pressed` and a circled minus. The filled yellow star is the queue
+  row's sole priority marker. Keep accessible names for both controls. Star and removal
+  go only through `POST /applications/keep` and `POST /applications/remove` and are
   worded by `keepWords` and `removeWords`, never a code. Remove asks once more before it acts.
   Since NS-417 its undo, "Put it back" (`PutBack`), goes only through
   `POST /applications/put-back` and is worded by `putBackWords`. It shows right after a removal
@@ -555,7 +599,7 @@ are CSS variables in `apps/web/app/globals.css`.
   stop shows under Needs you with no Star or Remove. After a good reply Star, Remove and Put it
   back show at once (`withLocalChanges`, `afterPutBack`; `QueueActions`' own `keptNow`), and the
   next read from the server takes over. Put it back's answer replaces the removal line.
-  Since NS-431 every page counts by that one bucket: Activity, the chips, the Live view's amber
+  Since NS-431 the application buckets agree across Activity's Applications group, the chips, the Live view's amber
   marks and its line (`liveTone`: waiting for Paul's OK is "needs" too) and Status's line
   (`stoppedForYou`). A queued application whose pipeline pool isn't beating reads "Waits until
   Northstar is running" (the API's `not_running`), never a working step.
@@ -600,7 +644,7 @@ are CSS variables in `apps/web/app/globals.css`.
   `POST /interviews/brief/refresh` with a 130-second limit (`SITE_REFRESH_TIMEOUT_MS`), replaces
   the brief with the answer (`RefreshedBody`), and says in the intro whether the site was read or
   why not (`briefIntro(brief, site)`, `siteWords`). A press with no saved address links to
-  Settings → "Company web addresses" (`refreshLink`, NS-369). That page (`/settings/domains`) has
+  Account → How Northstar works → "Company web addresses" (`refreshLink`, NS-369). That page (`/settings/domains`) has
   one card per company, with its saved addresses, Remove, and a box to add one. Each answer is
   worded by `domainWords` (`src/company-domains.ts`).
   Since NS-404 slice 2 that page first lists the addresses Northstar suggests
@@ -641,7 +685,7 @@ are CSS variables in `apps/web/app/globals.css`.
   `disablePush`), which takes the service worker container, the permission request and fetch as
   arguments, and the API's session routes (`/push/*`). The service worker (`public/sw.js`) shows
   only a known push's fixed words (a copy of `pushWords`, checked by a test in `packages/domain`)
-  or a generic line, never text from a push, and a tap opens Today on this origin, never a URL
+  or a generic line, never text from a push, and a tap opens Activity on this origin, never a URL
   from the push. It caches nothing and handles no fetches. Since NS-204 an approval push (a
   request id and kind code) opens `/approvals?request=<id>`, built from the checked id only (the
   worker's `path`, `pushPath` in `packages/domain`): the Queue puts that request on its card

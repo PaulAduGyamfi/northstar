@@ -2,7 +2,9 @@
 Covers user asks **#1** (auto apply based on resume) and **#2** (answers that don't read as AI; reuse saved answers).
 
 ## Goal
-Submitting an application costs the user **0 clicks** (fully autonomous, opted-in policy) or **1 click** (approve a batch). The system never stalls silently — when it needs the human, it says exactly why.
+Minimize clicks for routine applications and explain each request for review. Adapter coverage below is a delivery target. A board can supply jobs before Northstar supports applying there.
+
+**Approval and sending have separate controls.** Change **Account → Sending without asking → Applications made only from your details** to adjust future automatic approvals. To pause execution, open **More → Status → Pause or resume → Sending applications**.
 
 ## How "doesn't read as AI" is handled (confirmed by product owner 2026-11-24)
 The goal is **answers that don't read as AI-written** (meaning 1 below). "AI detection" has two meanings; we treat them differently on purpose:
@@ -16,14 +18,14 @@ The goal is **answers that don't read as AI-written** (meaning 1 below). "AI det
 |---|---|---|---|
 | APPLY-001 | M | P1 | **Application package.** For each queued job, assemble: tailored resume (02), cover letter if required, answers to all form questions (04), and a field map. Package is a reviewable object before submission. |
 | APPLY-002 | M | P1 | **ATS adapters.** Deterministic form-fill adapters for Greenhouse, Lever, Ashby (P1); Workday, SmartRecruiters, iCIMS, Workable (P2+). Adapters detect fields, map to profile/answers, upload files, submit, and capture the confirmation page. |
-| APPLY-003 | M | P1 | **Generic adapter.** For unknown forms, an LLM-guided browser agent proposes a field map; first-time forms always require approval (no autonomous submit on unseen form shapes). |
-| APPLY-004 | M | P1 | **Approval policies.** User sets per-rule autonomy: e.g. "Auto-submit if Fit ≥ 85, known ATS adapter, all answers from bank or high-confidence, no free-text question > 100 words"; otherwise queue for approval. Default: everything queues. |
-| APPLY-005 | M | P1 | **1-click batch approval.** Approval queue shows N ready packages; user can approve all, approve some, or open any to edit. Approving triggers submission. |
-| APPLY-006 | M | P1 | **Human-handoff.** On CAPTCHA, login wall, MFA, account creation, or unexpected page state: pause and notify the user. For supported post-submit Ashby checks, let the user act in the existing session through the signed-in app. Otherwise offer the application page and extension pre-fill where supported. Resume tracking after the user finishes. |
+| APPLY-003 | M | P1 | **Generic forms.** Check field mappings against the actual labels and approved values. User-created rules require a known adapter and a previously seen form. The built-in profile-only rule can cover a new form under [ADR-0050](../adr/0050-send-applications-built-only-from-pauls-own-details.md). |
+| APPLY-004 | M | P1 | **Approval policies.** **Your profile only** is on by default for up to 25 eligible applications a day. It covers saved details, personally approved answers and permitted files. Account creation, sign-in, accepting terms, a reworded resume, a drafted letter or a rule-banked answer require review. Packages outside all applicable rules wait in **To approve**. |
+| APPLY-005 | M | P1 | **Batch approval.** Approve eligible packages together in **More → To approve**. Keep packages requiring individual review out of the batch. Allow two minutes to undo an approval before execution. |
+| APPLY-006 | M | P1 | **Human handoff.** Pause when a challenge, login or unexpected page needs the user. Link to the application and explain what to do. For supported Ashby checks after Submit, let the signed-in user act in the existing browser session. On supported pages the user can grant the extension one-time access to prefill approved values and complete the submission themselves. |
 | APPLY-007 | M | P1 | **Human-paced execution.** Submissions run at realistic pacing, one at a time per ATS domain, with daily caps (configurable; default 25/day) to protect the user's reputation and inboxes. |
-| APPLY-008 | M | P1 | **Proof of submission.** Store screenshot + HTML of the confirmation page, timestamp, submitted field values, resume version. For live Ashby verification, omit the screenshot and retain only the receipt excerpt in place of page HTML to exclude private verification data. Show proof on the application timeline. |
+| APPLY-008 | M | P1 | **Proof of submission.** Link confirmation evidence to the application, package version and submission time. Show available proof on the timeline. After live Ashby verification retain only the receipt excerpt in place of page HTML and screenshots to exclude private data ([ADR-0060](../adr/0060-live-ashby-verification.md)). For the general filler, a successful network response alone is insufficient. After pressing Submit without proof, retain the press and hand off as `no_confirmation`. Distinguish `validation_failed` from `unconfirmed` and never retry blindly. See [ADR-0059](../adr/0059-ashby-post-click-diagnostics.md). |
 | APPLY-009 | M | P1 | **Idempotency.** Never apply to the same requisition twice; detect duplicates across sources and reposts. |
-| APPLY-010 | M | P1 | ~~Browser-only account credentials.~~ **Superseded by ADR-0010 (2026-11-24):** accounts on Workday-style tenants are created, verified and signed into automatically, with passwords in Northstar's credential vault and mirrored to Paul's password manager. See [15-accounts-and-verification](15-accounts-and-verification.md). |
+| APPLY-010 | M | P1 | **Account credentials.** Keep automated sign-in credentials in the encrypted vault. Password-manager mirroring is deferred. See [Accounts and verification](15-accounts-and-verification.md). |
 | APPLY-011 | S | P2 | **Kill switch.** One toggle pauses all submissions immediately (ApplyASAP parity). |
 | APPLY-012 | S | P2 | **EEO / sensitive fields** (gender, race, veteran, disability, sponsorship, salary expectation) are answered only from explicit user settings, never inferred. |
 | APPLY-013 | C | P3 | **Speed mode.** For "dream company" watchlist entries, auto-prepare a package within minutes of a posting appearing and push a high-priority 1-click approval notification. |
@@ -31,7 +33,7 @@ The goal is **answers that don't read as AI-written** (meaning 1 below). "AI det
 ## Statuses (application state machine)
 `discovered → scored → queued → package_ready → awaiting_approval → submitting → (needs_human) → submitted → confirmed → in_process(screen/onsite/…) → offer | rejected | withdrawn | ghosted`
 
-Two moves sit off this line, each by Paul only (`packages/domain`'s `nextStatus` holds the full
+Three moves sit off this line, each by Paul only (`packages/domain`'s `nextStatus` holds the full
 table): `needs_human → queued` after he finished a job site's account step (NS-322), and
 `queued → submitted` when he applied himself on a site Northstar never opens (NS-393: Google
 careers, Deloitte). A third (NS-417, Paul's choice on #993) undoes his own "Remove from queue":
@@ -41,6 +43,6 @@ stays an ending for everything else.
 Every transition emits an event (OBS-001).
 
 ## Acceptance criteria (selected)
-- **APPLY-005:** From a push notification, approving a batch of 10 takes one tap and results in 10 submissions or 10 explicit `needs_human` items — never silent failures.
-- **APPLY-006:** Show a supported Ashby post-submit check to the signed-in user within 10 s. Allow up to two minutes total for the puzzle and email code. Require the site receipt for success. Unsupported or unresolved challenges produce a `needs_human` handoff with a link to the application. Never repeat Submit to complete verification.
+- **APPLY-005:** Approving a batch records decisions only for eligible items. Each remains undoable for two minutes. Opening a notification never approves a batch.
+- **APPLY-006:** Show a supported post-submit Ashby check to the signed-in user within 10 s. Allow up to two minutes total for the puzzle and email code. Require the site receipt for success. Unsupported or unresolved challenges produce a `needs_human` item with the next action. Never repeat Submit to complete verification. Prefilling a supported form requires an explicit grant.
 - **APPLY-009:** Re-ingesting a job already applied to never triggers a second submission.

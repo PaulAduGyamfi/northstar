@@ -1,15 +1,23 @@
 # Roadmap
 
-Each phase ends with something you use daily. Estimates assume one engineer + coding agents, part-time.
+The phases below describe product goals. Work has landed across several phases. A phase's exit criteria still need separate evidence. See [GitHub Issues](https://github.com/PaulAduGyamfi/northstar/issues) for outstanding work and the [runbook](runbooks/beta.md) for features you can use now.
 
-## P0 — Foundations (now)
-- [x] Requirements, architecture, ADRs (this repo)
-- [x] UI direction chosen: B · Momentum (ADR-0009); tokens + component inventory
-- [x] Clickable B prototypes: Queue (stack + compact), Pipeline, Growth, Diagnostics, Settings, for the UX-002 usability check
-- [ ] Resolve open questions Q-02, Q-04, Q-06…Q-11, Q-13…Q-15
-- [ ] Monorepo scaffold, docker compose (Postgres+pgvector, Temporal, MinIO), CI, LLM Gateway skeleton, event outbox + feed
+## Current beta
 
-## P1 — Core loop: "paste a link, get an application" (~3–4 weeks)
+- **Setup and infrastructure.** The TypeScript workspace, CI, LLM gateway, event feed and local launcher are in place. Compose defines Postgres with pgvector, Temporal, SeaweedFS and Grafana LGTM.
+- **Interface.** [Daylight](../DESIGN.md) replaced the [earlier concepts](design/README.md). Activity highlights decisions and fresh matches. Jobs hosts the scan controls. Applications tracks work and outcomes.
+- **Applications.** The Approval Gate supports review and automatic rules. Submission support varies by site. A site that supplies jobs may still require a manual application.
+- **Inbox and interviews.** Optional Google grants enable scheduled reads, approved Gmail drafts and interview prep on Northstar's calendar. The user sends email.
+- **Career DNA and Grow.** The private report compares levels over time and shows job requirements and evidence gaps. The user can turn a suggestion into a growth track, plan a week and record progress.
+
+## P0 — Foundations
+- [x] Requirements, architecture and decision records
+- [x] Original clickable prototypes and a UX-002 test protocol
+- [x] Web design guide, tokens and component rules
+- [x] Monorepo scaffold, local services, CI, model gateway and event feed
+- [ ] Review remaining [open questions](open-questions.md) before expanding access or adding paid services
+
+## P1 — Core loop: "paste a link, get an application"
 - Candidate Profile Graph import + guided story interview (CPG-*)
 - Resume audit (AUD-001/002)
 - Link ingest + extension capture (SRC-001/002); ATS board polling for a starter watchlist (SRC-003)
@@ -21,19 +29,19 @@ Each phase ends with something you use daily. Estimates assume one engineer + co
 - Gmail read + pipeline linking with origin attribution: tagged applicant address, deterministic matching, origin labels in Gmail (INB-001 read, INB-002, INB-004 link, INB-007…012, VER-007)
 - **Exit:** 20 real applications submitted with ≤ 1 click each; every one traceable end-to-end, and every reply lands on the right application marked "Started by Northstar".
 
-## P2 — Inbox, pipeline, interviews, growth (~3–4 weeks)
+## P2 — Inbox, pipeline, interviews, growth
 - Gmail triage, type labels, status updates from email, recruiter grading, reply drafts, unified inbox view (INB-003, INB-004 status, INB-005, INB-006, RPL-*, REC-*)
-- Pipeline dashboard + Today view (DSH-*)
+- Applications dashboard and Activity (DSH-*)
 - Calendar + interview workflow + prep briefs (CAL-*)
 - Growth tracker with weekly planner and balance rules (GRW-001..007)
 - Workday + SmartRecruiters adapters; liveness checks
 - **Exit:** you stop opening Gmail to manage the search; weekly plan lands on your calendar.
 
-## P3 — Reach (~2–3 weeks)
+## P3 — Reach
 - Outreach: people + contact discovery, warm-path, drafts, sequencing (OUT-*)
 - Profile scanner, grade, fix drafts, footprint checklist (PRF-*, GRD-*, VIS-*)
 - Skill-gap loop + proof-of-work flywheel (GRW-008/009)
-- Career DNA report and approved share card (DNA-001…008)
+- Private Career DNA report and history (DNA-001…006, DNA-008). Public sharing (DNA-007) remains deferred.
 - **Exit:** profile grade baseline → +20; first inbound recruiter attributable to changes.
 
 ## P4 — Compounding
