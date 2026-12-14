@@ -1,4 +1,5 @@
 import {
+  ashbyCityPickerValue,
   askedAs,
   CANONICAL_QUESTIONS,
   type ContactDetails,
@@ -276,7 +277,7 @@ function resolve(field: GenericField, label: string, key: ValueKey, ctx: MapCont
 // take, and a field with no pick all come back unmapped. A pick for a locator not on the page, or
 // a second pick for one, is ignored: the page is the list of fields.
 export function checkFieldMap(
-  page: Pick<GenericFormPage, "fields">,
+  page: Pick<GenericFormPage, "fields"> & Partial<Pick<GenericFormPage, "actionHost">>,
   picks: readonly FieldPick[],
   ctx: MapContext,
 ): CheckedMap {
@@ -308,7 +309,10 @@ export function checkFieldMap(
       miss(resolved.reason);
       continue;
     }
-    let value = resolved.value;
+    let value =
+      key.source === "setting" && key.field === "current_location"
+        ? ashbyCityPickerValue(page.actionHost, field, resolved.value)
+        : resolved.value;
     let optionIndex: number | null = null;
     if (isLookupBox(field)) {
       // A lookup box (NS-401) has no options to pick: it takes only Paul's stored location, as

@@ -1,6 +1,6 @@
 import { createSocket } from "node:dgram";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
-import { chromium } from "playwright-core";
+import { chromium, type Page, type Request, type Response } from "playwright-core";
 import type { OraclePage } from "../accounts/oracle-site.js";
 import type { WorkdayPage } from "../accounts/workday-site.js";
 import type { FormDriver } from "../driver.js";
@@ -331,6 +331,231 @@ export type GenericLaunchOptions = Omit<GenericBrowserOptions, "isPublicAddress"
 
 // The general filler's driver for one submission: the session above, with the driver's own guard
 // on its context as well (defence in depth, ADR-0042 item 6). Its `close()` ends both.
+// Post-click evidence only. An Ashby POST may be telemetry or an upload, so even a 2xx here
+// cannot replace the gateway's receipt check. Keep no URLs, headers, payloads or response bodies.
+export function observeAshbyPosts(page: Pick<Page, "on" | "off">) {
+  let requests = 0;
+  let responses = 0;
+  let failures = 0;
+  const statuses = new Set<number>();
+  const matching = new WeakSet<Request>();
+  const submissions = new WeakSet<Request>();
+  const operations = new Map<string, number>();
+  let submitRequests = 0;
+  const submitStatuses = new Set<number>();
+  const results = new Set<string>();
+  const reads: Promise<void>[] = [];
+  const onRequest = (request: Request) => {
+    const url = URL.parse(request.url());
+    if (
+      request.method() !== "POST" ||
+      url?.protocol !== "https:" ||
+      (url.hostname !== "jobs.ashbyhq.com" && url.hostname !== "api.ashbyhq.com")
+    )
+      return;
+    matching.add(request);
+    requests++;
+    const operation = ashbyPostOperation(url, request);
+    operations.set(operation, (operations.get(operation) ?? 0) + 1);
+    if (operation === "application_submit") {
+      submissions.add(request);
+      submitRequests++;
+    }
+  };
+  const onResponse = (response: Response) => {
+    if (!matching.has(response.request())) return;
+    responses++;
+    if (statuses.size < 16) statuses.add(response.status());
+    if (submissions.has(response.request())) {
+      if (submitStatuses.size < 16) submitStatuses.add(response.status());
+      if (reads.length < 4)
+        reads.push(
+          ashbySubmitResult(response).then((result) => {
+            results.add(result);
+          }),
+        );
+    }
+  };
+  const onFailure = (request: Request) => {
+    if (matching.has(request)) failures++;
+  };
+  page.on("request", onRequest);
+  page.on("response", onResponse);
+  page.on("requestfailed", onFailure);
+  return {
+    async finish() {
+      page.off("request", onRequest);
+      page.off("response", onResponse);
+      page.off("requestfailed", onFailure);
+      if (reads.length > 0) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            Promise.allSettled(reads),
+            new Promise<void>((resolve) => {
+              timer = setTimeout(resolve, 500);
+            }),
+          ]);
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      console.log(
+        JSON.stringify({
+          msg: "Ashby post-click network",
+          requests,
+          responses,
+          failures,
+          statuses: [...statuses],
+          submitRequests,
+          submitStatuses: [...submitStatuses],
+          submitResults: [...results],
+          operations: Object.fromEntries(operations),
+        }),
+      );
+    },
+  };
+}
+
+function ashbyPostOperation(url: URL, request: Request): string {
+  if (url.hostname === "api.ashbyhq.com") {
+    return url.pathname === "/applicationForm.submit" ? "application_submit" : "unrecognized";
+  }
+  if (url.pathname !== "/api/non-user-graphql") return "unrecognized";
+  const name = "ApiSubmitMultipleFormsAction";
+  const classify = (operation: unknown): string => {
+    switch (operation) {
+      case name:
+        return "application_submit";
+      case "ApiSetFormValue":
+        return "field_update";
+      case "ApiCreateFileUploadHandle":
+        return "file_upload_setup";
+      case "ApiSetFormValueToFile":
+        return "file_attachment";
+      case "ApiGetConsent":
+      case "ApiRecordCookieConsent":
+        return "consent";
+      default:
+        return "unrecognized";
+    }
+  };
+  const fromUrl = classify(url.searchParams.get("op"));
+  if (fromUrl !== "unrecognized") return fromUrl;
+  const body = request.postData();
+  if (!body || body.length > 64 * 1024) return "unrecognized";
+  try {
+    const payload = JSON.parse(body);
+    const fromOp = classify(payload?.operationName);
+    if (fromOp !== "unrecognized") return fromOp;
+    if (typeof payload?.query === "string") {
+      const match = /^\s*mutation\s+([A-Za-z0-9_]+)\s*[({]/.exec(payload.query);
+      if (match?.[1]) return classify(match[1]);
+    }
+    return "unrecognized";
+  } catch {
+    return "unrecognized";
+  }
+}
+
+const ALLOWED_ENCODINGS = new Set(["", "identity", "gzip", "br", "deflate"]);
+
+async function ashbySubmitResult(response: Response): Promise<string> {
+  try {
+    const headers = response.headers();
+    const contentType = headers["content-type"]?.toLowerCase() ?? "";
+    const encoding = (headers["content-encoding"] ?? "").toLowerCase().trim();
+    const rawLength = headers["content-length"];
+    const length = rawLength === undefined ? null : Number(rawLength);
+    if (
+      !contentType.startsWith("application/json") ||
+      !ALLOWED_ENCODINGS.has(encoding) ||
+      (length !== null && (!Number.isInteger(length) || length <= 0 || length > 64 * 1024))
+    )
+      return "body_unavailable";
+    const bytes = await response.body();
+    if (bytes.length === 0 || bytes.length > 64 * 1024) return "body_unavailable";
+    const body = JSON.parse(bytes.toString("utf8"));
+    if (Array.isArray(body?.errors) && body.errors.length > 0) return "graphql_error";
+    const result = body?.data?.submitMultipleFormsAction;
+    if (result?.messages?.blockMessageForCandidateHtml) return "application_blocked";
+    if (body?.success === false) return "api_error";
+    if (result?.applicationFormResult?.__typename === "FormRender") return "form_returned";
+    if (body?.success === true || result?.applicationFormResult?.__typename === "FormSubmitSuccess")
+      return "success_reported";
+    return "body_unclassified";
+  } catch {
+    return "body_unavailable";
+  }
+}
+
+export async function waitForAshbyAttachment(page: Page, timeout: number): Promise<boolean> {
+  let setupSeen = false;
+  let setupStatus: number | undefined;
+  const onSetupResponse = (response: Response) => {
+    const request = response.request();
+    const url = URL.parse(request.url());
+    if (
+      request.method() === "POST" &&
+      url?.origin === "https://jobs.ashbyhq.com" &&
+      ashbyPostOperation(url, request) === "file_upload_setup"
+    ) {
+      setupSeen = true;
+      setupStatus = response.status();
+    }
+  };
+  const onSetupFailed = (request: Request) => {
+    const url = URL.parse(request.url());
+    if (
+      request.method() === "POST" &&
+      url?.origin === "https://jobs.ashbyhq.com" &&
+      ashbyPostOperation(url, request) === "file_upload_setup"
+    ) {
+      setupSeen = true;
+    }
+  };
+  const report = (result: string, status?: number) => {
+    console.log(
+      JSON.stringify({
+        msg: "Ashby file attachment",
+        setupSeen,
+        ...(setupStatus === undefined ? {} : { setupStatus }),
+        result,
+        ...(status === undefined ? {} : { status }),
+      }),
+    );
+  };
+  page.on("response", onSetupResponse);
+  page.on("requestfailed", onSetupFailed);
+  try {
+    const request = await page.waitForEvent("requestfinished", {
+      timeout,
+      predicate: (request) => {
+        const url = URL.parse(request.url());
+        return (
+          request.method() === "POST" &&
+          url?.origin === "https://jobs.ashbyhq.com" &&
+          ashbyPostOperation(url, request) === "file_attachment"
+        );
+      },
+    });
+    const response = await request.response();
+    if (!response?.ok()) {
+      report(response ? "http_error" : "no_response", response?.status());
+      return false;
+    }
+    const result = await ashbySubmitResult(response);
+    report(result, response.status());
+    return result !== "graphql_error" && result !== "api_error";
+  } catch (error) {
+    report(error instanceof Error && error.name === "TimeoutError" ? "timed_out" : "browser_error");
+    return false;
+  } finally {
+    page.off("response", onSetupResponse);
+    page.off("requestfailed", onSetupFailed);
+  }
+}
+
 export async function launchGenericDriver(
   options: GenericLaunchOptions,
   launcher: GenericBrowserLauncher = chromium,
@@ -354,6 +579,10 @@ export async function launchGenericDriver(
       onClose: () => session.close(),
       accountPage: session.page,
       oraclePage: session.page as unknown as OraclePage,
+      ...(launcher === chromium && {
+        observeAshbyPosts: () => observeAshbyPosts(session.page as Page),
+        waitForAshbyAttachment: (timeout) => waitForAshbyAttachment(session.page as Page, timeout),
+      }),
     });
   } catch (error) {
     // The driver's own error is the one that matters; a close that fails can't hide it.

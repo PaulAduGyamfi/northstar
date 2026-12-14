@@ -81,6 +81,41 @@ describe("answerFactual", () => {
     s("work_arrangement", "hybrid"),
   ];
 
+  it.each([
+    "Will you now or in the future require visa sponsorship to work in the United States?",
+    "Do you now or in the future require visa sponsorship to continue working in the United States?",
+    "Will you now or in the future require sponsorship to legally work in the U.S.?",
+    "Do you now or will you in the future require work sponsorship to work full-time in the U.S.?",
+  ])("reuses the sponsorship setting for %s", (question) => {
+    const setting = s("needs_sponsorship", "no");
+    expect(answerFactual(question, [setting])).toMatchObject({
+      status: "answered",
+      answer: "No",
+      setting,
+    });
+  });
+
+  it.each(["Github Profile", "Link to your GitHub or other portfolio of past work"])(
+    "reuses the portfolio setting for %s",
+    (question) => {
+      const setting = s("portfolio_url", "https://github.com/example");
+      expect(answerFactual(question, [setting])).toMatchObject({
+        status: "answered",
+        answer: "https://github.com/example",
+        setting,
+      });
+    },
+  );
+
+  it("reuses the referral source setting for a company-named wording", () => {
+    const setting = s("referral_source", "Job board");
+    expect(answerFactual("How did you hear about Acme?", [setting])).toMatchObject({
+      status: "answered",
+      answer: "Job board",
+      setting,
+    });
+  });
+
   it("answers authorization for the stored country with Yes", () => {
     const a = answerFactual("Are you legally authorized to work in Canada?", settings);
     expect(a).toEqual({

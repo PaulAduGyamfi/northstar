@@ -2,6 +2,7 @@ import {
   ASHBY_HOST,
   adapterKindOf,
   answerFactual,
+  ashbyCityPickerValue,
   ashbyPageOf,
   askedAs,
   type CandidateId,
@@ -365,6 +366,11 @@ function resolves(
       );
       if (setting === undefined) return false;
       if (norm(setting.value) === norm(value)) return true;
+      if (
+        key.field === "current_location" &&
+        ashbyCityPickerValue(genericHost(pkg.applyUrl) ?? undefined, field, setting.value) === value
+      )
+        return true;
       // A Yes or No setting may fill the one option starting with that word (ADR-0047): only the
       // option the producer's own rule picks from this field's options, at that very place.
       if (choice === undefined || choice.index === null) return false;

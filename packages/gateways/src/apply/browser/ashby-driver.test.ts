@@ -2,13 +2,14 @@ import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { isAshbyConfirmation } from "../ashby-confirmation.js";
 import type { GenericFill } from "../generic-driver.js";
 import { ASHBY_LOCATION_LOCATOR } from "./ashby-collect.js";
 import { ashbyChoose, ashbyValueOf } from "./ashby-fill.js";
 import type { DriverPage, DriverRoute } from "./driver.js";
 import { createGenericDriver, type GuardContext } from "./generic-browser.js";
+import { observeAshbyPosts, waitForAshbyAttachment } from "./launch.js";
 import { pageHtml } from "./test/ashby-page.js";
 
 // The general driver on Ashby's form-less page (NS-373 slice 2b), in real Chromium. The page is a
@@ -59,11 +60,13 @@ document.querySelector(".ashby-application-form-submit-button").addEventListener
 const CONFIRMING = `${SCRIPT}
 document.querySelector(".ashby-application-form-submit-button").addEventListener("click", () => {
   // After the submit button's own handler (above) has read the form: both go, as on Ashby.
-  document.querySelector(".ashby-application-form-submit-button").remove();
-  const box = document.querySelector(".ashby-application-form-container");
-  box.replaceWith(Object.assign(document.createElement("div"), {
-    innerText: "Success\\nYour application was successfully submitted. We'll contact you if there are next steps.",
-  }));
+  setTimeout(() => {
+    document.querySelector(".ashby-application-form-submit-button").remove();
+    const box = document.querySelector(".ashby-application-form-container");
+    box.replaceWith(Object.assign(document.createElement("div"), {
+      innerText: "Success\\nYour application was successfully submitted. We'll contact you if there are next steps.",
+    }));
+  }, 1250);
 });`;
 // A page whose question quotes the success words and whose press only takes the button away (as an
 // error view might): never a confirmation (NS-401 slice 3, the security review's case).
@@ -169,19 +172,60 @@ afterEach(async () => {
   await context?.close();
 });
 
-// A driver on a fresh context whose one answered URL is the Ashby page with this script.
-async function driverOn(script: string) {
+const FIXTURE_SUBMIT_PATH = "/api/non-user-graphql?op=ApiSubmitMultipleFormsAction";
+const FIXTURE_UPLOAD_SETUP_PATH = "/api/non-user-graphql?op=ApiCreateFileUploadHandle";
+const FIXTURE_ATTACHMENT_PATH = "/api/non-user-graphql?op=ApiSetFormValueToFile";
+
+// A driver on a fresh context serving the synthetic posting and optional submit response.
+async function driverOn(script: string, fixtureStatus?: number, attachmentStatus?: number) {
   context = await browser.newContext();
   // Registered first, so the driver's guard falls back to it after its own checks.
-  await context.route("**/*", (route) =>
-    route.request().url() === URL_
+  await context.route("**/*", async (route) => {
+    const request = route.request();
+    if (
+      attachmentStatus !== undefined &&
+      request.method() === "POST" &&
+      request.url() === new URL(FIXTURE_UPLOAD_SETUP_PATH, URL_).href
+    ) {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ data: { createFileUploadHandle: { id: "handle-1" } } }),
+      });
+    }
+    if (
+      attachmentStatus !== undefined &&
+      request.method() === "POST" &&
+      request.url() === new URL(FIXTURE_ATTACHMENT_PATH, URL_).href
+    ) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 250));
+      return route.fulfill({
+        status: attachmentStatus,
+        contentType: "application/json",
+        body: "{}",
+      });
+    }
+    if (
+      request.url() === new URL(FIXTURE_SUBMIT_PATH, URL_).href &&
+      request.method() === "POST" &&
+      fixtureStatus !== undefined
+    ) {
+      const body = JSON.stringify({ errors: [{ message: "Synthetic form rejection" }] });
+      return route.fulfill({
+        status: fixtureStatus,
+        contentType: "application/json",
+        body,
+        headers: { "content-length": String(Buffer.byteLength(body)) },
+      });
+    }
+    return request.url() === URL_ && request.method() === "GET"
       ? route.fulfill({
           status: 200,
           contentType: "text/html",
           body: pageHtml(undefined, { script }),
         })
-      : route.abort(),
-  );
+      : route.abort();
+  });
   tab = await context.newPage();
   return createGenericDriver({
     page: tab as unknown as DriverPage,
@@ -192,6 +236,10 @@ async function driverOn(script: string) {
     checks: CHECKS,
     stepTimeoutMs: 15_000,
     onClose: async () => {},
+    ...(fixtureStatus !== undefined && { observeAshbyPosts: () => observeAshbyPosts(tab) }),
+    ...(attachmentStatus !== undefined && {
+      waitForAshbyAttachment: (timeout) => waitForAshbyAttachment(tab, timeout),
+    }),
   });
 }
 
@@ -213,6 +261,156 @@ const RESUME = [
 const sent = () => tab.evaluate("window.sent ?? null");
 
 describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
+  it.each([200, 422])(
+    "gates the submit click on completion of a delayed Ashby attachment (%i)",
+    async (status) => {
+      const driver = await driverOn(
+        `${SCRIPT}
+      document.querySelector('input[type="file"][id]').addEventListener('change', () => {
+        fetch(${JSON.stringify(FIXTURE_ATTACHMENT_PATH)}, { method: 'POST' }).then(() => {
+          window.fixtureAttachmentFinished = true;
+        });
+      });`,
+        undefined,
+        status,
+      );
+      await driver.open(URL_);
+      const beforeClick = vi.fn(async () => {
+        expect(await tab.evaluate("window.fixtureAttachmentFinished")).toBe(true);
+      });
+      const result = driver.fillAndSubmit(FILLS, RESUME, beforeClick);
+      if (status === 200) {
+        await expect(result).resolves.toMatchObject({ kind: "page" });
+        expect(beforeClick).toHaveBeenCalledTimes(1);
+      } else {
+        await expect(result).rejects.toThrow("Ashby did not confirm the file attachment");
+        expect(beforeClick).not.toHaveBeenCalled();
+        expect(await sent()).toBeNull();
+      }
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "completes submit when Ashby re-renders the resume dropzone with Replace and Remove buttons after attachment",
+    async () => {
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
+      try {
+        const driver = await driverOn(
+          `${SCRIPT}
+        document.querySelector('input[type="file"][id]').addEventListener('change', async () => {
+          await fetch(${JSON.stringify(FIXTURE_UPLOAD_SETUP_PATH)}, { method: 'POST' });
+          await fetch(${JSON.stringify(FIXTURE_ATTACHMENT_PATH)}, { method: 'POST' });
+          const entry = document.querySelector('[data-field-path="_systemfield_resume"]');
+          const remove = document.createElement('button');
+          remove.textContent = 'Remove';
+          entry.insertBefore(remove, entry.querySelector('input[type="file"]'));
+          entry.querySelector('button.ashby-application-form-input-file-dropzone-upload').textContent = 'Replace';
+          window.fixtureAttachmentFinished = true;
+        });`,
+          undefined,
+          200,
+        );
+        await driver.open(URL_);
+        const beforeClick = vi.fn(async () => {
+          expect(await tab.evaluate("window.fixtureAttachmentFinished")).toBe(true);
+        });
+        await expect(driver.fillAndSubmit(FILLS, RESUME, beforeClick)).resolves.toMatchObject({
+          kind: "page",
+        });
+        expect(beforeClick).toHaveBeenCalledTimes(1);
+        expect(await sent()).toMatchObject({ resume: "ada-example-resume.pdf" });
+        expect(log).toHaveBeenCalledWith(
+          JSON.stringify({
+            msg: "Ashby file attachment",
+            setupSeen: true,
+            setupStatus: 200,
+            result: "body_unclassified",
+            status: 200,
+          }),
+        );
+      } finally {
+        log.mockRestore();
+      }
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "logs safe fixed stage and detail codes when a pre-click form recheck or readback fails",
+    async () => {
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
+      try {
+        const driver = await driverOn(
+          `${SCRIPT}
+        document.querySelector('input[type="file"][id]').addEventListener('change', async () => {
+          await fetch(${JSON.stringify(FIXTURE_ATTACHMENT_PATH)}, { method: 'POST' });
+          const entry = document.querySelector('[data-field-path="_systemfield_resume"]');
+          const extra = document.createElement('input');
+          extra.type = 'text';
+          extra.name = 'injected-after-upload';
+          entry.append(extra);
+        });`,
+          undefined,
+          200,
+        );
+        await driver.open(URL_);
+        const beforeClick = vi.fn(async () => {});
+        await expect(driver.fillAndSubmit(FILLS, RESUME, beforeClick)).rejects.toThrow(
+          "the form changed since it was opened",
+        );
+        expect(beforeClick).not.toHaveBeenCalled();
+        expect(log).toHaveBeenCalledWith(
+          JSON.stringify({
+            msg: "Generic pre-click stop",
+            hostKind: "ashby",
+            stage: "recheck_form",
+            detail: "unreachable_field",
+            errorClass: "DriverError",
+          }),
+        );
+      } finally {
+        log.mockRestore();
+      }
+    },
+    TIMEOUT_MS,
+  );
+
+  it.each([200, 422])(
+    "records a local POST returning %i without treating it as proof",
+    async (status) => {
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
+      try {
+        const driver = await driverOn(
+          `${SCRIPT}
+        document.querySelector(".ashby-application-form-submit-button").addEventListener("click", () => {
+          fetch(${JSON.stringify(FIXTURE_SUBMIT_PATH)}, { method: "POST" });
+        });`,
+          status,
+        );
+        await driver.open(URL_);
+        const after = await driver.fillAndSubmit(FILLS, RESUME);
+        expect(log).toHaveBeenCalledExactlyOnceWith(
+          JSON.stringify({
+            msg: "Ashby post-click network",
+            requests: 1,
+            responses: 1,
+            failures: 0,
+            statuses: [status],
+            submitRequests: 1,
+            submitStatuses: [status],
+            submitResults: ["graphql_error"],
+            operations: { application_submit: 1 },
+          }),
+        );
+        expect(isAshbyConfirmation(URL_, after)).toBe(false);
+      } finally {
+        log.mockRestore();
+      }
+    },
+    TIMEOUT_MS,
+  );
+
   it(
     "reads the application when Ashby renders it after the document loads",
     async () => {
@@ -254,6 +452,25 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
         shown?.wordsBefore.includes("Your application was successfully submitted."),
         isAshbyConfirmation(URL_, after),
       ]).toEqual([true, true, true, false]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "brings a visibly rejected field into the diagnostic screenshot without confirming submission",
+    async () => {
+      const driver = await driverOn(`${SCRIPT}
+        const email = document.querySelector('input[name="_systemfield_email"]');
+        document.querySelector(".ashby-application-form-submit-button").style.marginTop = "2000px";
+        document.querySelector(".ashby-application-form-submit-button").addEventListener("click", () => {
+          email.setAttribute("aria-invalid", "true");
+        });`);
+      await driver.open(URL_);
+      const after = await driver.fillAndSubmit(FILLS, RESUME);
+      const bounds = await tab.locator('input[name="_systemfield_email"]').boundingBox();
+      expect(bounds?.y).toBeGreaterThanOrEqual(0);
+      expect(bounds?.y).toBeLessThan(tab.viewportSize()?.height ?? 0);
+      expect(isAshbyConfirmation(URL_, after)).toBe(false);
     },
     TIMEOUT_MS,
   );
@@ -368,7 +585,11 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
     async () => {
       const driver = await driverOn(lookup([`${PLACE} of America`, "Springfield, Ohio"]));
       await driver.open(URL_);
-      const error = await driver.fillAndSubmit([placeFill], []).catch((e: Error) => e.message);
+      const beforeClick = vi.fn(async () => {});
+      const error = await driver
+        .fillAndSubmit([placeFill], [], beforeClick)
+        .catch((e: Error) => e.message);
+      expect(beforeClick).not.toHaveBeenCalled();
       expect([error, await sent()]).toEqual([
         `${ASHBY_LOCATION_LOCATOR} offered no single match (none)`,
         null,

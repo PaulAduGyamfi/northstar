@@ -46,6 +46,7 @@ export interface GenericFormDriver {
   fillAndSubmit(
     fills: readonly GenericFill[],
     uploads: readonly GenericUpload[],
+    beforeClick?: () => Promise<void>,
   ): Promise<GenericPageState>;
   // Ends the session and aborts any step still running.
   close(): Promise<void>;

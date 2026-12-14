@@ -1,4 +1,5 @@
 import { createSocket } from "node:dgram";
+import { EventEmitter } from "node:events";
 import { readdirSync, readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
@@ -9,6 +10,7 @@ import {
   InMemorySpanExporter,
   SimpleSpanProcessor,
 } from "@opentelemetry/sdk-trace-base";
+import type { Page } from "playwright-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WorkdayLocator } from "../accounts/workday-site.js";
 import { greenhouse } from "../adapters/greenhouse.js";
@@ -25,12 +27,136 @@ import {
   launchGenericBrowser,
   launchGenericDriver,
   launchSession,
+  observeAshbyPosts,
   UnsafeBrowser,
   webRtcHeld,
 } from "./launch.js";
 import { fakePage } from "./test/page.js";
 
 // Starting the browser (NS-142) with a fake launcher: no browser runs in these tests.
+
+it("records only correlated Ashby POST counts, failures and status codes", async () => {
+  const page = new EventEmitter();
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  try {
+    const { finish } = observeAshbyPosts(page as unknown as Pick<Page, "on" | "off">);
+    const post = {
+      url: () => "https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiSetFormValue",
+      method: () => "POST",
+    };
+    const failed = { url: () => "https://api.ashbyhq.com/private-path", method: () => "POST" };
+    const unrelated = { url: () => "https://example.com/private-path", method: () => "POST" };
+    page.emit("request", post);
+    page.emit("request", failed);
+    page.emit("request", unrelated);
+    page.emit("response", { request: () => post, status: () => 422 });
+    page.emit("response", { request: () => unrelated, status: () => 200 });
+    page.emit("requestfailed", failed);
+    await finish();
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      JSON.stringify({
+        msg: "Ashby post-click network",
+        requests: 2,
+        responses: 1,
+        failures: 1,
+        statuses: [422],
+        submitRequests: 0,
+        submitStatuses: [],
+        submitResults: [],
+        operations: { field_update: 1, unrecognized: 1 },
+      }),
+    );
+    expect(page.eventNames()).toEqual([]);
+  } finally {
+    log.mockRestore();
+  }
+});
+
+it("reports a hosted submission error hidden inside HTTP 200 without logging its text", async () => {
+  const page = new EventEmitter();
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  try {
+    const { finish } = observeAshbyPosts(page as unknown as Pick<Page, "on" | "off">);
+    const submit = {
+      url: () => "https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiSubmitMultipleFormsAction",
+      method: () => "POST",
+    };
+    const body = Buffer.from(JSON.stringify({ errors: [{ message: "private error details" }] }));
+    page.emit("request", submit);
+    page.emit("response", {
+      request: () => submit,
+      status: () => 200,
+      headers: () => ({
+        "content-type": "application/json",
+        "content-length": String(body.length),
+      }),
+      body: async () => body,
+    });
+    await finish();
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      JSON.stringify({
+        msg: "Ashby post-click network",
+        requests: 1,
+        responses: 1,
+        failures: 0,
+        statuses: [200],
+        submitRequests: 1,
+        submitStatuses: [200],
+        submitResults: ["graphql_error"],
+        operations: { application_submit: 1 },
+      }),
+    );
+  } finally {
+    log.mockRestore();
+  }
+});
+
+it("classifies a compressed chunked Ashby submission response without logging its text", async () => {
+  const page = new EventEmitter();
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  try {
+    const { finish } = observeAshbyPosts(page as unknown as Pick<Page, "on" | "off">);
+    const submit = {
+      url: () => "https://jobs.ashbyhq.com/api/non-user-graphql?op=ApiSubmitMultipleFormsAction",
+      method: () => "POST",
+    };
+    const body = Buffer.from(
+      JSON.stringify({
+        data: {
+          submitMultipleFormsAction: {
+            applicationFormResult: { __typename: "FormSubmitSuccess" },
+          },
+        },
+      }),
+    );
+    page.emit("request", submit);
+    page.emit("response", {
+      request: () => submit,
+      status: () => 200,
+      headers: () => ({
+        "content-type": "application/json; charset=utf-8",
+        "content-encoding": "br",
+      }),
+      body: async () => body,
+    });
+    await finish();
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      JSON.stringify({
+        msg: "Ashby post-click network",
+        requests: 1,
+        responses: 1,
+        failures: 0,
+        statuses: [200],
+        submitRequests: 1,
+        submitStatuses: [200],
+        submitResults: ["success_reported"],
+        operations: { application_submit: 1 },
+      }),
+    );
+  } finally {
+    log.mockRestore();
+  }
+});
 
 function fakeLauncher(failNewPage = false) {
   const calls: string[] = [];
