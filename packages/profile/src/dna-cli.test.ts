@@ -193,6 +193,42 @@ describe("profile dna with LinkedIn and site lines", () => {
     });
     expect([await dnaCommand(h.deps, []), h.versions]).toEqual([1, []]);
   });
+
+  it("scores Grow skills, courses and projects and cites them in the stored version", async () => {
+    const SKILL = "00000000-0000-4000-8000-0000000000b1";
+    const SECTION = "00000000-0000-4000-8000-0000000000b2";
+    const PROJECT = "00000000-0000-4000-8000-0000000000b3";
+    const h = harness({
+      readGrowthAtoms: async () => [
+        {
+          id: SKILL,
+          what: "AWS IAM",
+          how: ["AWS IAM"],
+          quote: "AWS IAM — IAM Security (AWS Solutions Architect)",
+        },
+        {
+          id: SECTION,
+          what: "AWS Solutions Architect: Terraform and Docker",
+          how: [],
+          quote: "Terraform and Docker (AWS Solutions Architect)",
+        },
+        {
+          id: PROJECT,
+          what: "Kubernetes monitoring pipeline",
+          how: [],
+          quote: "Kubernetes monitoring pipeline — deployed cluster alerts",
+        },
+      ],
+    });
+    expect(await dnaCommand(h.deps, [])).toBe(0);
+    expect(h.lines).toContain("Infrastructure: low confidence, 3 pieces of evidence.");
+    const cited = JSON.stringify(h.versions[0]?.dimensions);
+    expect([cited.includes(SKILL), cited.includes(SECTION), cited.includes(PROJECT)]).toEqual([
+      true,
+      true,
+      true,
+    ]);
+  });
 });
 
 describe("refreshing after a profile change", () => {

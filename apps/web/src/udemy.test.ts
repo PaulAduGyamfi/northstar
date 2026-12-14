@@ -39,7 +39,7 @@ describe("Grow Udemy helpers", () => {
     expect(sectionStatusWords({ completedLectures: 2, totalLectures: 5 })).toBe("In progress");
     expect(sectionStatusWords({ completedLectures: 0, totalLectures: 5 })).toBe("Not started");
 
-    expect(skillDecisionWords(200, "add")).toBe("Added to your skills.");
+    expect(skillDecisionWords(200, "add")).toBe("Added to your skills and Career DNA.");
     expect(skillDecisionWords(200, "dismiss")).toBe("Dismissed.");
     expect(skillDecisionWords(503, "add")).toBe("Couldn't save that right now. Try again.");
 

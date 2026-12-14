@@ -27,6 +27,8 @@ export type UdemyPorts = {
   }) => Promise<
     { ok: true; status: "added" | "dismissed" } | { ok: false; error: { kind: "NotFound" } }
   >;
+  // Best-effort Career DNA rebuild after course progress or skill confirmation (DNA-001/008).
+  refreshCareerDna?: () => Promise<boolean>;
   llm?: LlmGateway;
 };
 
@@ -122,6 +124,9 @@ export function udemyEndpoints(ports: UdemyPorts): AnyEndpoint[] {
         }
 
         const result = await ports.syncCourse({ snapshot, sectionSkills });
+        if (ports.refreshCareerDna && (result.completedSections > 0 || result.percent > 0)) {
+          await ports.refreshCareerDna().catch(() => false);
+        }
         return {
           ok: true,
           body: {
@@ -184,6 +189,9 @@ export function udemyEndpoints(ports: UdemyPorts): AnyEndpoint[] {
       try {
         const r = await ports.decideSkill({ skillId, decision });
         if (!r.ok) return { ok: false, status: 404, error: "not_found" };
+        if (ports.refreshCareerDna) {
+          await ports.refreshCareerDna().catch(() => false);
+        }
         return { ok: true, body: { status: r.status } };
       } catch {
         return { ok: false, status: 503, error: "unavailable" };

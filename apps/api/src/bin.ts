@@ -88,6 +88,7 @@ import {
   readFitWhy,
   readGoogleGrantStatus,
   readGoogleWriteGrantStatus,
+  readGrowthEvidence,
   readGrowthKeysEverUsed,
   readGrowthSettings,
   readGrowthTracks,
@@ -285,6 +286,7 @@ import { captureEndpoint } from "./capture.js";
 import { captureListEndpoint } from "./capture-list.js";
 import { careerDirectionsEndpoints, directionJobs } from "./career-directions.js";
 import { careerDnaEndpoints } from "./career-dna.js";
+import { careerDnaGrowthEndpoints } from "./career-dna-growth.js";
 import { careerDnaWording } from "./career-dna-wording.js";
 import { careerOverlookedEndpoints } from "./career-overlooked.js";
 import { companyDomainEndpoints } from "./company-domains.js";
@@ -1051,6 +1053,21 @@ try {
   });
   // The Grow tab (NS-214): check-ins, the dashboard and the weekly review, on packages/db's
   // growth write path.
+  // Rebuilds Career DNA from the resume, stories, imported sources and Grow evidence (DNA-001/008).
+  const refreshOwnerCareerDna = async () => {
+    const owner = await candidateId();
+    const result = await refreshCareerDna({
+      readScoringProfile: () => readScoringProfile(db, owner),
+      readThesisProfile: () => readThesisProfile(db, owner),
+      readStories: () => readStories(db, owner),
+      readSourceAtoms: (kind) => readSourceAtoms(db, owner, kind),
+      readGrowthAtoms: () => readGrowthEvidence(db, owner),
+      readCareerDnaHistory: () => readCareerDnaHistory(db, owner),
+      saveCareerDnaReport: (snapshot) => saveCareerDnaReport(db, { candidateId: owner, snapshot }),
+    });
+    return result.ok || result.error.kind === "NoProfile";
+  };
+
   const growth = growthEndpoints({
     now: () => new Date(),
     tracks: async () => readGrowthTracks(db, await candidateId()),
@@ -1061,6 +1078,7 @@ try {
     recordCheckIn: async (input) =>
       recordCheckIn(db, { candidateId: await candidateId(), ...input }),
     saveReview: async (input) => saveWeekReview(db, { candidateId: await candidateId(), ...input }),
+    refreshCareerDna: refreshOwnerCareerDna,
   });
   // Building growth tracks in the app (NS-324 slice 1): the commands' own checks, the same write
   // path as `profile growth tracks set`, `growth settings set` and `growth plan`.
@@ -1073,6 +1091,7 @@ try {
     setSettings: async (settings) =>
       setGrowthSettings(db, { candidateId: await candidateId(), settings }),
     savePlan: async (input) => saveWeekPlan(db, { candidateId: await candidateId(), ...input }),
+    refreshCareerDna: refreshOwnerCareerDna,
   });
   // How Paul writes, in the app (NS-324 slice 3): the command's own measuring and write path, as
   // `profile voice --save` and `profile voice review`.
@@ -1129,19 +1148,7 @@ try {
     script: SCRIPT,
     required: REQUIRED,
     // The same rebuild as after a resume (NS-306): an approved story counts toward Career DNA.
-    refreshCareerDna: async () => {
-      const owner = await candidateId();
-      const result = await refreshCareerDna({
-        readScoringProfile: () => readScoringProfile(db, owner),
-        readThesisProfile: () => readThesisProfile(db, owner),
-        readStories: () => readStories(db, owner),
-        readSourceAtoms: (kind) => readSourceAtoms(db, owner, kind),
-        readCareerDnaHistory: () => readCareerDnaHistory(db, owner),
-        saveCareerDnaReport: (snapshot) =>
-          saveCareerDnaReport(db, { candidateId: owner, snapshot }),
-      });
-      return result.ok || result.error.kind === "NoProfile";
-    },
+    refreshCareerDna: refreshOwnerCareerDna,
     now: () => Date.now(),
     newId: () => randomUUID(),
   });
@@ -1205,19 +1212,7 @@ try {
     },
     // The same rebuild `profile import-resume` runs after an import (NS-306, DNA-008), on the same
     // stored readers: no Career DNA to build from is nothing failed.
-    refreshCareerDna: async () => {
-      const owner = await candidateId();
-      const result = await refreshCareerDna({
-        readScoringProfile: () => readScoringProfile(db, owner),
-        readThesisProfile: () => readThesisProfile(db, owner),
-        readStories: () => readStories(db, owner),
-        readSourceAtoms: (kind) => readSourceAtoms(db, owner, kind),
-        readCareerDnaHistory: () => readCareerDnaHistory(db, owner),
-        saveCareerDnaReport: (snapshot) =>
-          saveCareerDnaReport(db, { candidateId: owner, snapshot }),
-      });
-      return result.ok || result.error.kind === "NoProfile";
-    },
+    refreshCareerDna: refreshOwnerCareerDna,
   });
   // Model spend on Health (NS-219): the same caps and stored spend the gateway holds calls by.
   const spend = spendEndpoints({
@@ -1232,10 +1227,21 @@ try {
     history: async () => readCareerDnaHistory(db, await candidateId()),
     ...wording,
   });
-  // Directions and evidence gaps on the same page (NS-130 slice 9): the Fit Score's readers, the
-  // newest report's dimensions the rubric still names, and Paul's growth tracks. Read-only.
+  // Directions and evidence gaps on the same page (NS-130 slice 9): the Fit Score's readers plus
+  // confirmed Grow evidence, the newest report's dimensions, and Paul's growth tracks. Read-only.
   const careerDirections = careerDirectionsEndpoints({
-    profile: async () => readScoringProfile(db, await candidateId()),
+    profile: async () => {
+      const owner = await candidateId();
+      const [base, growAtoms] = await Promise.all([
+        readScoringProfile(db, owner),
+        readGrowthEvidence(db, owner),
+      ]);
+      if (!base) return null;
+      return {
+        ...base,
+        atoms: [...base.atoms, ...growAtoms.map((a) => ({ id: a.id, what: a.what, how: a.how }))],
+      };
+    },
     jobs: async () => {
       const id = await candidateId();
       const [scorable, listed] = await Promise.all([readScorableJobs(db, id), listJobs(db, id)]);
@@ -1250,6 +1256,11 @@ try {
     },
     tracks: async () => (await readGrowthTracks(db, await candidateId()))?.tracks ?? [],
     now: () => new Date(),
+  });
+  const careerDnaGrowth = careerDnaGrowthEndpoints({
+    courses: async () => readUdemyCourses(db, await candidateId()),
+    projects: async () => readAiProjects(db, await candidateId()),
+    tracks: async () => readGrowthTracks(db, await candidateId()),
   });
   // Strengths the resume doesn't mention yet (NS-130 slice 15, DNA-005): the newest report's
   // cited LinkedIn and site lines that aren't on the current resume, counted. Read-only.
@@ -1525,6 +1536,7 @@ try {
         readCourses: async () => readUdemyCourses(db, await candidateId()),
         decideSkill: async ({ skillId, decision }) =>
           decideLearnedSkill(db, { candidateId: await candidateId(), skillId, decision }),
+        refreshCareerDna: refreshOwnerCareerDna,
         ...(process.env.ANTHROPIC_API_KEY ? { llm: lazyGateway } : {}),
       }),
       ...aiProjectEndpoints({
@@ -1542,6 +1554,7 @@ try {
             resolve: async (host) => (await lookup(host, { all: true })).map((a) => a.address),
             fetch,
           }),
+        refreshCareerDna: refreshOwnerCareerDna,
       }),
       ...independentWork,
       ...employmentFacts,
@@ -1549,6 +1562,7 @@ try {
       ...storyInterview,
       ...voice,
       ...careerDna,
+      ...careerDnaGrowth,
       ...careerDirections,
       ...careerOverlooked,
       ...jobsPage,

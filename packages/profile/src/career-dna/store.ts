@@ -29,6 +29,9 @@ export type CareerDnaStorePorts = {
   // Paul's LinkedIn export and personal site lines (NS-130 slice 7, DNA-001). Optional: without it
   // the report scores the resume's atoms and the stories only.
   readSourceAtoms?: (kind: "linkedin" | "site") => Promise<SourceAtom[]>;
+  // Paul's confirmed Grow skills, completed course sections, progressed AI projects, completed
+  // milestones and finished tracks (DNA-001, GRW-009). Optional for backwards compatibility.
+  readGrowthAtoms?: () => Promise<SourceAtom[]>;
   readCareerDnaHistory: () => Promise<StoredCareerDna[]>;
   saveCareerDnaReport: (
     snapshot: CareerDnaSnapshot,
@@ -58,24 +61,33 @@ const isCompetency = (c: string): c is Competency =>
 
 type ReportAtom = { id: string; what: string; how: string[]; sourceQuote: string };
 
-// The resume's atoms, then each imported source's atoms whose line isn't already in (DNA-001).
-// A repeated line would score its terms twice from one piece of work; the first atom keeps the
-// citation, so the resume's own atom is the one cited.
+// The resume's atoms, then each imported source's and Grow's atoms whose line isn't already in
+// (DNA-001). A repeated line would score its terms twice from one piece of work; the first atom
+// keeps the citation, so the resume's own atom is the one cited.
 async function scoredAtoms(
   resume: ReportAtom[],
   readSourceAtoms: CareerDnaStorePorts["readSourceAtoms"],
+  readGrowthAtoms: CareerDnaStorePorts["readGrowthAtoms"],
 ): Promise<ReportAtom[]> {
-  if (readSourceAtoms === undefined) return resume;
+  if (readSourceAtoms === undefined && readGrowthAtoms === undefined) return resume;
   // An empty quote (an unjoined resume atom) never matches an imported line.
   const seen = new Set(resume.map((a) => lineKey(a.sourceQuote)).filter((k) => k !== ""));
   const atoms = [...resume];
-  for (const kind of ["linkedin", "site"] as const) {
-    for (const a of await readSourceAtoms(kind)) {
+  const push = (list: SourceAtom[]) => {
+    for (const a of list) {
       const key = lineKey(a.quote);
       if (key === "" || seen.has(key)) continue;
       seen.add(key);
       atoms.push({ id: a.id, what: a.what, how: a.how, sourceQuote: a.quote });
     }
+  };
+  if (readSourceAtoms !== undefined) {
+    for (const kind of ["linkedin", "site"] as const) {
+      push(await readSourceAtoms(kind));
+    }
+  }
+  if (readGrowthAtoms !== undefined) {
+    push(await readGrowthAtoms());
   }
   return atoms;
 }
@@ -103,6 +115,7 @@ export async function refreshCareerDna(
       sourceQuote: quotes.get(a.id) ?? "",
     })),
     ports.readSourceAtoms,
+    ports.readGrowthAtoms,
   );
   const report = buildCareerDna({ atoms, stories });
   // DNA-001 / ADR-0004: every line must cite an atom or story of the current profile before the
