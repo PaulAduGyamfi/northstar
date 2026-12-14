@@ -3,13 +3,14 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { listVerifications, verificationAction } from "../../verification.js";
 import { isAshbyConfirmation } from "../ashby-confirmation.js";
 import type { GenericFill } from "../generic-driver.js";
 import { ASHBY_LOCATION_LOCATOR } from "./ashby-collect.js";
 import { ashbyChoose, ashbyValueOf } from "./ashby-fill.js";
 import type { DriverPage, DriverRoute } from "./driver.js";
 import { createGenericDriver, type GuardContext } from "./generic-browser.js";
-import { observeAshbyPosts, waitForAshbyAttachment } from "./launch.js";
+import { ashbyVerification, observeAshbyPosts, waitForAshbyAttachment } from "./launch.js";
 import { pageHtml } from "./test/ashby-page.js";
 
 // The general driver on Ashby's form-less page (NS-373 slice 2b), in real Chromium. The page is a
@@ -177,11 +178,22 @@ const FIXTURE_UPLOAD_SETUP_PATH = "/api/non-user-graphql?op=ApiCreateFileUploadH
 const FIXTURE_ATTACHMENT_PATH = "/api/non-user-graphql?op=ApiSetFormValueToFile";
 
 // A driver on a fresh context serving the synthetic posting and optional submit response.
-async function driverOn(script: string, fixtureStatus?: number, attachmentStatus?: number) {
+async function driverOn(
+  script: string,
+  fixtureStatus?: number,
+  attachmentStatus?: number,
+  verificationMs?: number,
+) {
   context = await browser.newContext();
   // Registered first, so the driver's guard falls back to it after its own checks.
   await context.route("**/*", async (route) => {
     const request = route.request();
+    if (verificationMs && request.url() === "https://www.google.com/recaptcha/api2/bframe") {
+      return route.fulfill({
+        contentType: "text/html",
+        body: '<body style="height:100vh;background:white;margin:0" onclick="parent.postMessage(123, &quot;*&quot;)">Synthetic challenge</body>',
+      });
+    }
     if (
       attachmentStatus !== undefined &&
       request.method() === "POST" &&
@@ -232,6 +244,16 @@ async function driverOn(script: string, fixtureStatus?: number, attachmentStatus
     context: context as unknown as GuardContext & {
       route(url: string, handler: (route: DriverRoute) => Promise<void>): Promise<unknown>;
     },
+    ...(verificationMs && {
+      verifyChallenge: ashbyVerification(
+        tab,
+        {
+          candidateId: "synthetic-browser-test",
+          applicationId: "00000000-0000-4000-8000-000000000001",
+        },
+        verificationMs,
+      ),
+    }),
     host: HOST,
     checks: CHECKS,
     stepTimeoutMs: 15_000,
@@ -412,7 +434,7 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
   );
 
   it(
-    "reads the application when Ashby renders it after the document loads",
+    "waits for the application when Ashby shows a loading screen for over five seconds",
     async () => {
       const driver = await driverOn(`
         const application = document.querySelector(".ashby-application-form-container");
@@ -420,7 +442,7 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
         loading.textContent = "Fetching application form";
         application.replaceWith(loading);
         window.addEventListener("load", () => {
-          setTimeout(() => loading.replaceWith(application), 750);
+          setTimeout(() => loading.replaceWith(application), 5500);
         });
       `);
       expect(await driver.open(URL_)).toMatchObject({ kind: "form", url: URL_ });
@@ -760,6 +782,162 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
       };
       const after = await driver.fillAndSubmit([yes], RESUME);
       expect(after).toEqual({ kind: "challenge", challenge: "captcha" });
+    },
+    TIMEOUT_MS,
+  );
+
+  const challenge = `${SCRIPT}
+ window.presses=0;
+ document.querySelector(".ashby-application-form-submit-button").addEventListener("click",()=>{
+ window.presses++;
+ const f=document.createElement("iframe");
+ f.style.cssText="position:fixed;top:10px;left:10px;border:0;width:300px;height:300px;z-index:10000";
+ f.src="https://www.google.com/recaptcha/api2/bframe";
+ document.body.append(f);
+ });
+ window.onmessage=e=>{
+ if(e.data===123)document.body.innerText="Your application was successfully submitted.";
+ };`;
+  it(
+    "relays a session-bound user click to the challenge and waits for the original receipt",
+    async () => {
+      const driver = await driverOn(challenge, undefined, undefined, 15000);
+      await driver.open(URL_);
+      const pending = driver.fillAndSubmit(FILLS, RESUME);
+      const candidate = "synthetic-browser-test";
+      const [entry] = await vi.waitFor(
+        async () => {
+          const list = await listVerifications(candidate);
+          expect(list).toHaveLength(1);
+          return list;
+        },
+        { timeout: 10000, interval: 100 },
+      );
+      if (!entry) throw Error("missing challenge");
+      expect(await listVerifications(`${candidate}-other`)).toEqual([]);
+      const view = await verificationAction(candidate, entry.id, "session", { action: "view" });
+      expect(view).toMatchObject({
+        image: expect.stringMatching(/^\/9j/),
+        ticket: expect.any(String),
+      });
+      const click = {
+        action: "click" as const,
+        ticket: (view as { ticket: string }).ticket,
+        x: 0.4,
+        y: 0.5,
+      };
+      expect(await verificationAction(candidate, entry.id, "other", click)).toBeNull();
+      const puzzle = tab.frames().find((frame) => frame.url().endsWith("/bframe"));
+      if (!puzzle) throw Error("missing frame");
+      await puzzle.evaluate('document.body.style.background="blue"');
+      expect(await verificationAction(candidate, entry.id, "session", click)).toEqual({
+        clicked: false,
+      });
+      const refreshed = await verificationAction(candidate, entry.id, "session", {
+        action: "view",
+      });
+      click.ticket = (refreshed as { ticket: string }).ticket;
+      expect(await verificationAction(candidate, entry.id, "session", click)).toEqual({
+        clicked: true,
+      });
+      expect(await verificationAction(candidate, entry.id, "session", click)).toBeNull();
+      const after = await pending;
+      expect(isAshbyConfirmation(URL_, after)).toBe(true);
+      expect(await tab.evaluate("window.presses")).toBe(1);
+      expect(await listVerifications(candidate)).toEqual([]);
+    },
+    TIMEOUT_MS,
+  );
+  it(
+    "expires without pressing submit a second time",
+    async () => {
+      const driver = await driverOn(challenge, undefined, undefined, 500);
+      await driver.open(URL_);
+      expect(await driver.fillAndSubmit(FILLS, RESUME)).toEqual({
+        kind: "challenge",
+        challenge: "captcha",
+      });
+      expect(await tab.evaluate("window.presses")).toBe(1);
+      expect(await listVerifications("synthetic-browser-test")).toEqual([]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it("refuses email verification controls owned by another form", async () => {
+    const driver = await driverOn(SCRIPT);
+    await driver.open(URL_);
+    const candidateId = "synthetic-form-owner";
+    const verify = ashbyVerification(tab, {
+      candidateId,
+      applicationId: "00000000-0000-4000-8000-000000000001",
+    });
+    for (const owner of ["input", "button"]) {
+      await tab.setContent(`<form id="other" action="https://example.com/" target="other"></form>
+          <dialog open><h2>Verify your email</h2>
+          <input autocomplete="one-time-code" ${owner === "input" ? 'form="other"' : ""}>
+          <button ${owner === "button" ? 'form="other"' : ""}>Verify</button></dialog>`);
+      let done = false;
+      const pending = verify(() => true, "mfa", Date.now() + 3000).finally(() => {
+        done = true;
+      });
+      try {
+        await vi.waitFor(async () => {
+          if (!done && !(await listVerifications(candidateId)).length) throw Error("waiting");
+        });
+        expect(await listVerifications(candidateId)).toEqual([]);
+      } finally {
+        await pending;
+      }
+    }
+  });
+
+  it(
+    "takes a single email code for the same application without storing it or resubmitting",
+    async () => {
+      const driver = await driverOn(
+        `${SCRIPT}
+   window.presses=0;
+   document.querySelector(".ashby-application-form-submit-button").addEventListener("click",()=>{
+    window.presses++;
+    document.body.innerHTML='<dialog open><h2>Verify your email</h2><input maxlength="6" autocomplete="one-time-code"><button>Verify</button></dialog>';
+    document.querySelector("button").onclick=()=>{
+      if(document.querySelector("input").value==="012345")document.body.innerText="Your application was\\nsuccessfully submitted. 012345";
+    };
+   });`,
+        undefined,
+        undefined,
+        15000,
+      );
+      await driver.open(URL_);
+      const pending = driver.fillAndSubmit(FILLS, RESUME);
+      const candidate = "synthetic-browser-test";
+      const entry = await vi.waitFor(
+        async () => {
+          const [item] = await listVerifications(candidate);
+          if (!item) throw Error("No code entry");
+          return item;
+        },
+        { timeout: 10000, interval: 100 },
+      );
+      expect(entry).toMatchObject({ kind: "code" });
+      const view = await verificationAction(candidate, entry.id, "session", { action: "view" });
+      expect(view).toEqual({ kind: "code", digits: 6, ticket: expect.any(String) });
+      const action = {
+        action: "code" as const,
+        ticket: (view as { ticket: string }).ticket,
+        code: "012345",
+      };
+      expect(await verificationAction(candidate, entry.id, "session", action)).toEqual({
+        entered: true,
+      });
+      const after = await pending;
+      expect(isAshbyConfirmation(URL_, after)).toBe(true);
+      if (after.kind === "page") {
+        expect(after.shown?.html).toMatch(/Your application was\s+successfully submitted/);
+        expect(after.shown?.html).not.toContain(action.code);
+      }
+      expect(await driver.screenshot?.()).toBeNull();
+      expect(await tab.evaluate("window.presses")).toBe(1);
     },
     TIMEOUT_MS,
   );

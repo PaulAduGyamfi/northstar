@@ -22,6 +22,7 @@ import {
   knownWording,
   labelReuse,
   laterValueNeedsTick,
+  officeAttendance,
   oracleSettingAllowed,
   oracleTenantOf,
   type PackageFacts,
@@ -264,6 +265,7 @@ async function fromPaulsDetails(
       mapped,
       labels.get(mapped.locator) ?? null,
       kinds.get(mapped.locator) ?? null,
+      pkg.firstPage.page.fields.find((f) => f.locator === mapped.locator)?.options ?? [],
       inputs,
       ruleBanked,
       company,
@@ -276,6 +278,7 @@ function labelIsPauls(
   mapped: GenericApplicationPackage["firstPage"]["fields"][number],
   label: string | null,
   kind: string | null,
+  options: readonly string[],
   inputs: PackageInputs,
   ruleBanked: ReadonlySet<string>,
   company: string,
@@ -290,6 +293,8 @@ function labelIsPauls(
     // label must be that question's own wording (NS-277): "Will your spouse require visa
     // sponsorship?" reads as the sponsorship question but asks about someone else.
     case "setting": {
+      if (key.field === "work_arrangement" && mapped.value.toLowerCase() === "yes")
+        return officeAttendance(label, kind, options, inputs.settings);
       const read = answerFactual(label, inputs.settings);
       return (
         read.status === "answered" &&
@@ -365,6 +370,14 @@ function resolves(
         (s) => s.field === key.field && s.qualifier.toLowerCase() === qualifier,
       );
       if (setting === undefined) return false;
+      if (
+        key.field === "work_arrangement" &&
+        field &&
+        choice &&
+        choice.index !== null &&
+        officeAttendance(field.label, field.kind, choice.options, inputs.settings)
+      )
+        return /^yes$/i.test(value) && choice.options[choice.index] === value;
       if (norm(setting.value) === norm(value)) return true;
       if (
         key.field === "current_location" &&

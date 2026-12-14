@@ -19,9 +19,9 @@ The goal is **answers that don't read as AI-written** (meaning 1 below). "AI det
 | APPLY-003 | M | P1 | **Generic adapter.** For unknown forms, an LLM-guided browser agent proposes a field map; first-time forms always require approval (no autonomous submit on unseen form shapes). |
 | APPLY-004 | M | P1 | **Approval policies.** User sets per-rule autonomy: e.g. "Auto-submit if Fit ≥ 85, known ATS adapter, all answers from bank or high-confidence, no free-text question > 100 words"; otherwise queue for approval. Default: everything queues. |
 | APPLY-005 | M | P1 | **1-click batch approval.** Approval queue shows N ready packages; user can approve all, approve some, or open any to edit. Approving triggers submission. |
-| APPLY-006 | M | P1 | **Human-handoff.** On CAPTCHA, login wall, MFA, account creation, or unexpected page state: pause, notify the user, open the exact page in their browser (extension) with everything pre-filled, and resume tracking after they finish. |
+| APPLY-006 | M | P1 | **Human-handoff.** On CAPTCHA, login wall, MFA, account creation, or unexpected page state: pause and notify the user. For supported post-submit Ashby checks, let the user act in the existing session through the signed-in app. Otherwise offer the application page and extension pre-fill where supported. Resume tracking after the user finishes. |
 | APPLY-007 | M | P1 | **Human-paced execution.** Submissions run at realistic pacing, one at a time per ATS domain, with daily caps (configurable; default 25/day) to protect the user's reputation and inboxes. |
-| APPLY-008 | M | P1 | **Proof of submission.** Store screenshot + HTML of the confirmation page, timestamp, submitted field values, resume version. Shown on the application timeline. |
+| APPLY-008 | M | P1 | **Proof of submission.** Store screenshot + HTML of the confirmation page, timestamp, submitted field values, resume version. For live Ashby verification, omit the screenshot and retain only the receipt excerpt in place of page HTML to exclude private verification data. Show proof on the application timeline. |
 | APPLY-009 | M | P1 | **Idempotency.** Never apply to the same requisition twice; detect duplicates across sources and reposts. |
 | APPLY-010 | M | P1 | ~~Browser-only account credentials.~~ **Superseded by ADR-0010 (2026-11-24):** accounts on Workday-style tenants are created, verified and signed into automatically, with passwords in Northstar's credential vault and mirrored to Paul's password manager. See [15-accounts-and-verification](15-accounts-and-verification.md). |
 | APPLY-011 | S | P2 | **Kill switch.** One toggle pauses all submissions immediately (ApplyASAP parity). |
@@ -42,5 +42,5 @@ Every transition emits an event (OBS-001).
 
 ## Acceptance criteria (selected)
 - **APPLY-005:** From a push notification, approving a batch of 10 takes one tap and results in 10 submissions or 10 explicit `needs_human` items — never silent failures.
-- **APPLY-006:** A CAPTCHA on submission produces a `needs_human` item within 10 s with a deep link that opens the pre-filled form.
+- **APPLY-006:** Show a supported Ashby post-submit check to the signed-in user within 10 s. Allow up to two minutes total for the puzzle and email code. Require the site receipt for success. Unsupported or unresolved challenges produce a `needs_human` handoff with a link to the application. Never repeat Submit to complete verification.
 - **APPLY-009:** Re-ingesting a job already applied to never triggers a second submission.

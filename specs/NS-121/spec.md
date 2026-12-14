@@ -59,3 +59,16 @@ makes the handoff a visible item with a one-click link and a way to close it.
 ## Out of scope (follow-up issues, `agent-filed`, `Parent: #20`)
 - Pre-filling the form in Paul's browser through the extension (needs stored packages, NS-161).
 - A push notification for a new handoff (APR-003 surfaces).
+
+## Follow-up — live Ashby verification (APPLY-006, RES-006, NFR-TOS-002)
+
+- After the approved press, keep the original page open for the user to complete a supported
+  reCAPTCHA or email check. Both checks share a deadline of at most two minutes. The countdown
+  follows the worker deadline even when the panel closes. No solver or second application press.
+- Show the application link and the current puzzle or digit boxes in the signed-in app.
+  Refresh the puzzle after each pick and while idle. Drop stale picks and never replay a
+  click on a lost response. Accept only a dedicated email dialog with formless controls.
+- Discard private images and codes. Require the original receipt checks and retain only the
+  receipt excerpt. Unsupported checks and timeouts follow the existing handoff rules.
+- Before approval, map simple office attendance questions from hybrid or on-site preferences
+  using the same rule in preparation and approval. Do not infer relocation or days per week.

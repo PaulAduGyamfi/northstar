@@ -1,6 +1,7 @@
 import { createSocket } from "node:dgram";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { chromium, type Page, type Request, type Response } from "playwright-core";
+import { offerVerification } from "../../verification.js";
 import type { OraclePage } from "../accounts/oracle-site.js";
 import type { WorkdayPage } from "../accounts/workday-site.js";
 import type { FormDriver } from "../driver.js";
@@ -322,6 +323,7 @@ async function closeSession(
 }
 
 export type GenericLaunchOptions = Omit<GenericBrowserOptions, "isPublicAddress"> & {
+  verification?: { candidateId: string; applicationId: string };
   // The apply URL's host: the only one the page may navigate to.
   host: string;
   // The driver's own guard and, through `isPublicAddress`, the proxy's rule: one source for both.
@@ -587,6 +589,9 @@ export async function launchGenericDriver(
       accountPage: session.page,
       oraclePage: session.page as unknown as OraclePage,
       ...(observesRequests && {
+        ...(options.verification && {
+          verifyChallenge: ashbyVerification(session.page as Page, options.verification),
+        }),
         observeAshbyPosts: () => observeAshbyPosts(session.page as Page),
         waitForAshbyAttachment: (timeout) => waitForAshbyAttachment(session.page as Page, timeout),
       }),
@@ -595,5 +600,222 @@ export async function launchGenericDriver(
     // The driver's own error is the one that matters; a close that fails can't hide it.
     await session.close().catch(() => {});
     throw error;
+  }
+}
+
+// APPLY-006. A user can point at the current challenge only. Never inspect the
+// answer, follow a supplied URL or fall back to clicks on the application page.
+export function ashbyVerification(
+  page: Page,
+  binding: NonNullable<GenericLaunchOptions["verification"]>,
+  duration = 120000,
+) {
+  return async (active: () => boolean, kind: "captcha" | "mfa", deadline: number) => {
+    const expiresAt = Math.min(deadline, Date.now() + duration);
+    const live = () =>
+      active() &&
+      !page.isClosed() &&
+      Date.now() < expiresAt &&
+      new URL(page.url()).origin === "https://jobs.ashbyhq.com";
+    if (kind === "mfa") return emailVerification(page, binding, live, expiresAt);
+    const frames = () =>
+      page.frames().filter((frame) => {
+        if (frame.parentFrame() !== page.mainFrame()) return false;
+        return /^https:\/\/(?:www\.)?(?:google\.com|recaptcha\.net)\/recaptcha\/(?:api2|enterprise)\/bframe(?:[/?#]|$)/.test(
+          frame.url(),
+        );
+      });
+    // The provider can mount its frame and fade the overlay in after the first signal.
+    const readyBy = Math.min(expiresAt, Date.now() + 1800);
+    while (live() && !frames().length && Date.now() < readyBy) await page.waitForTimeout(100);
+    const candidates = frames();
+    const frame = candidates[0];
+    if (!live() || !frame || candidates.length !== 1) return;
+    const element = await frame.frameElement();
+    let moved = false;
+    const navigation = (changed: typeof frame) => {
+      if (changed === frame || changed === page.mainFrame()) moved = true;
+    };
+    page.on("framenavigated", navigation);
+    const visible = async () => {
+      if (!live() || moved || frames()[0] !== frame || frame.isDetached()) return false;
+      return element.evaluate((node) => {
+        type Ancestor = { parentElement: Ancestor | null };
+        const { innerWidth, innerHeight, document, getComputedStyle } = globalThis as unknown as {
+          innerWidth: number;
+          innerHeight: number;
+          document: { elementFromPoint: (x: number, y: number) => unknown };
+          getComputedStyle: (node: Ancestor) => Record<string, string>;
+        };
+        const rect = node.getBoundingClientRect();
+        if (
+          rect.width < 100 ||
+          rect.width > 720 ||
+          rect.height < 80 ||
+          rect.height > 850 ||
+          rect.left < 0 ||
+          rect.top < 0 ||
+          rect.right > innerWidth ||
+          rect.bottom > innerHeight
+        )
+          return false;
+        for (let el: Ancestor | null = node; el; el = el.parentElement) {
+          const css = getComputedStyle(el);
+          if (
+            css.visibility !== "visible" ||
+            css.opacity !== "1" ||
+            css.filter !== "none" ||
+            css.pointerEvents === "none"
+          )
+            return false;
+        }
+        for (let i = 1; i < 10; i++)
+          for (let j = 1; j < 10; j++) {
+            if (
+              document.elementFromPoint(
+                rect.left + (rect.width * i) / 10,
+                rect.top + (rect.height * j) / 10,
+              ) !== node
+            )
+              return false;
+          }
+        return true;
+      });
+    };
+    const picture = async () => {
+      if (!(await visible())) return null;
+      const image = await element.screenshot({ type: "jpeg", quality: 88, timeout: 1800 });
+      return (await visible()) ? image : null;
+    };
+    let close: (() => void) | undefined;
+    try {
+      while (live() && !moved && Date.now() < readyBy && !(await visible()))
+        await page.waitForTimeout(100);
+      if (!(await visible())) return;
+      close = await offerVerification(
+        binding.candidateId,
+        { kind: "captcha", applicationId: binding.applicationId, expiresAt },
+        async () => {
+          const bytes = await picture();
+          if (!bytes) return null;
+          return {
+            image: bytes.toString("base64"),
+            click: async (x, y) => {
+              if (!(await picture())?.equals(bytes)) return false;
+              const box = await element.boundingBox();
+              if (!box || !(await visible()) || !live() || moved) return false;
+              // Target the document inside the provider's frame. Playwright also
+              // checks that no other element in the parent intercepts the click.
+              await frame
+                .locator("html")
+                .click({ position: { x: x * box.width, y: y * box.height }, timeout: 1200 });
+              return true;
+            },
+          };
+        },
+      );
+      while (await visible()) await page.waitForTimeout(400);
+    } finally {
+      moved = true;
+      close?.();
+      page.off("framenavigated", navigation);
+      await element.dispose().catch(() => {});
+    }
+  };
+}
+
+// Only a dedicated email verification dialog on the same Ashby application.
+// Never target sign-in, passwords, unlabelled fields or the form's Submit button.
+async function emailVerification(
+  page: Page,
+  binding: NonNullable<GenericLaunchOptions["verification"]>,
+  live: () => boolean,
+  expiresAt: number,
+) {
+  const dialog = page
+    .locator('dialog[open], [role="dialog"]:visible')
+    .filter({ has: page.getByRole("heading", { name: /^verify (?:your )?email(?: address)?$/i }) });
+  const field = dialog.locator(
+    'input[autocomplete="one-time-code"]:visible:is([type="text"],[type="tel"],[type="number"],:not([type]))',
+  );
+  const button = dialog.getByRole("button", {
+    name: /^verify(?: email| code| email address)?$/i,
+    exact: true,
+  });
+  let ended = false;
+  const navigation = (frame: ReturnType<Page["mainFrame"]>) => {
+    if (frame === page.mainFrame()) ended = true;
+  };
+  // Either control can have a form owner outside the dialog. Never give
+  // that form the code or activate a submit button associated with it.
+  const isolatedVerify = async () =>
+    (await field.evaluate((node) => node.form === null && !node.hasAttribute("form"), undefined, {
+      timeout: 800,
+    })) &&
+    (await button.evaluate(
+      (node) =>
+        node.tagName === "BUTTON" &&
+        node.form === null &&
+        !node.hasAttribute("form") &&
+        !node.hasAttribute("formaction"),
+      undefined,
+      { timeout: 800 },
+    ));
+  const current = async () =>
+    live() &&
+    !ended &&
+    (await dialog.count()) === 1 &&
+    (await field.count()) === 1 &&
+    (await page.locator('input[type="password"]').count()) === 0 &&
+    (await button.count()) === 1 &&
+    (await isolatedVerify()) &&
+    (await field.isEditable({ timeout: 800 })) &&
+    (await field.inputValue({ timeout: 800 })) === "" &&
+    !(await dialog.getByText(/sign in|log in|password reset/i).count());
+  if (!(await current())) return;
+  const limit = Number(await field.getAttribute("maxlength", { timeout: 800 }));
+  const digits = Number.isInteger(limit) && limit >= 4 && limit <= 8 ? limit : null;
+  page.on("framenavigated", navigation);
+  let close: (() => void) | undefined;
+  let entering = false;
+  try {
+    close = await offerVerification(
+      binding.candidateId,
+      { kind: "code", applicationId: binding.applicationId, expiresAt },
+      async () => {
+        if (entering || !(await current())) return null;
+        return {
+          ...(digits !== null && { digits }),
+          verify: async (code) => {
+            if (digits !== null && code.length !== digits) return false;
+            if (entering || !(await current()) || !live() || ended) return false;
+            entering = true;
+            try {
+              await field.fill(code, { timeout: 1200 });
+              if (ended || !live()) return false;
+              if ((await field.count()) === 0) return true;
+              if (
+                (await field.inputValue({ timeout: 800 })) !== code ||
+                !(await button.isEnabled({ timeout: 800 })) ||
+                !(await isolatedVerify()) ||
+                ended ||
+                !live()
+              )
+                return false;
+              await button.click({ timeout: 1200 });
+              return true;
+            } finally {
+              ended = true;
+              entering = false;
+            }
+          },
+        };
+      },
+    );
+    while (live() && !ended && (entering || (await current()))) await page.waitForTimeout(350);
+  } finally {
+    ended = true;
+    close?.();
+    page.off("framenavigated", navigation);
   }
 }

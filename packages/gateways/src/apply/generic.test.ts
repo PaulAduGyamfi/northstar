@@ -379,6 +379,12 @@ describe("submitApplication with a general filler package", () => {
       return { world, result, p };
     };
 
+    it("keeps an expired Ashby challenge in the handoff queue without a screenshot", async () => {
+      const { world } = await run(async () => ({ kind: "challenge", challenge: "captcha" }));
+      expect(world.status()).toBe("needs_human");
+      expect(world.diagnostics.map((d) => d.screenshotPng)).toEqual([null]);
+    });
+
     it("records an application the built-in 'Your profile only' rule approved as sent by a rule (NS-423)", async () => {
       const world = fakeWorld({
         genericOpen: ashbyForm,

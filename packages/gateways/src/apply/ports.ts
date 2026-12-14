@@ -106,7 +106,7 @@ export type ApplyPorts = {
   // A browser session for a general filler package (NS-316 slice 6), bound to the apply URL's
   // host alone. Optional until the real driver lands: unbound, a generic package is held back with
   // nothing claimed.
-  openGenericDriver?: (host: string) => GenericFormDriver;
+  openGenericDriver?: (host: string, applicationId?: string) => GenericFormDriver;
   // The account steps of a general filler package with an account part (NS-322 slice 3d-2a,
   // ADR-0039). Optional: unbound, such a package is refused right after the Gate
   // (`AccountStepNotBuilt`). `precheck` looks before the claim, so a wait or a hold claims

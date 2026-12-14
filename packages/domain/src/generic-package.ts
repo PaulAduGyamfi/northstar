@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { ContactDetails, PackageFile } from "./apply-package.js";
 import { canonicalJson } from "./canonical-json.js";
+import type { Setting } from "./factual-answer.js";
 import { PackageAccount } from "./package-account.js";
 import { POSTAL_ADDRESS_FIELDS } from "./postal-address.js";
 import { CANONICAL_QUESTIONS, FACTUAL_FIELDS, KNOWN_WORDING_FIELDS } from "./question-canon.js";
@@ -98,6 +99,48 @@ export const GenericField = z
 export type GenericField = z.infer<typeof GenericField>;
 export const isSingleChoiceKind = (kind: string | null): boolean =>
   kind === "select" || kind === "radio_group";
+
+// Hybrid includes office attendance. Match the entire question so a schedule,
+// start date, commute, relocation or another condition cannot ride on that Yes.
+export function officeAttendance(
+  label: string | null,
+  kind: string | null,
+  options: readonly string[],
+  settings: readonly Setting[],
+): boolean {
+  if (
+    !label ||
+    !isSingleChoiceKind(kind) ||
+    options.length !== 2 ||
+    !options.some((o) => /^yes$/i.test(o)) ||
+    !options.some((o) => /^no$/i.test(o))
+  )
+    return false;
+  const saved = (field: string) =>
+    settings.findLast((s) => s.field === field && s.qualifier === "")?.value;
+  const arrangement = saved("work_arrangement");
+  if (arrangement !== "hybrid" && arrangement !== "onsite") return false;
+  const question = label.trim().replace(/ +/g, " ").replace(/\?$/, "");
+  const ask =
+    /^(?:can you|are you (?:able|willing|available) to) work (?:in[ -]person|on[ -]?site|in (?:an|the) office)(?: (?:at|in|from|out of) (?:our |the )?(?:(.+?) )?office)?$/i.exec(
+      question,
+    );
+  if (!ask) return false;
+  const place = ask[1];
+  if (!place) return true;
+  const location = saved("current_location")?.trim();
+  if (!location) return false;
+  if (/^(?:nyc|new york(?: city)?)(?: soho)?$/i.test(place)) {
+    return /^(?:nyc|new york(?: city)?|(?:the )?bronx|brooklyn|queens|manhattan|staten island)(?:,\s*(?:ny|new york))?(?:,\s*(?:us|usa|united states))?$/i.test(
+      location,
+    );
+  }
+  // For other offices require the full city name, never a substring or a state.
+  return (
+    /^[a-z]+(?:[ -][a-z]+)*$/i.test(place) &&
+    location.split(",")[0]?.trim().toLowerCase() === place.toLowerCase()
+  );
+}
 
 // A choice approval binds the employer's wording and the exact option list the user saw.
 export function genericChoiceAnswerId(

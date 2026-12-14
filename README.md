@@ -106,7 +106,7 @@ Job searches stall when applications eat all your study time. **Grow** plans a b
 - **Multi-ATS & general-form submission** — Deterministic ATS adapters plus a hardened general form filler isolated behind a local checking proxy (public-IP-only DNS verification, WebRTC leak guard, per-host circuit breakers).
 - **Approval backlog recovery** — Background delivery cycles through waiting decisions so older applications can keep moving even when many newer decisions have already finished.
 - **Immediate retry** — After supplying missing details, use **Try again now**. A completed attempt can restart that day, and repeated clicks share the active attempt. Northstar checks that the pipeline pool is running before reporting immediate work.
-- **Respectful human handoff** — When a site asks for a CAPTCHA, human check, or manual login, Northstar stops immediately, notifies you, and lets the Chrome extension pre-fill your approved answers with one click.
+- **Respectful human handoff** — On supported Ashby applications, complete a reCAPTCHA or enter an email code in the signed-in app after Submit. A countdown shows the time left. The worker waits for the receipt without pressing Submit again. Other challenges and expired checks go to manual review. [See the verification steps](docs/runbooks/beta.md#when-something-gets-stuck).
 
 ### Inbox, Recruiter Concierge & Interviews
 - **Read-only Gmail & Calendar integration** — Links emails to applications via address tags, threads, and verified sender domains.
@@ -133,7 +133,7 @@ Job searches stall when applications eat all your study time. **Grow** plans a b
 | **Privacy & data ownership** | Cloud SaaS holding your resume & inbox | **100% local-first** (`127.0.0.1`), your Postgres, your API keys |
 | **Inbox & interview loop** | Rarely connected | **Gmail triage, A–F recruiter grading, Gmail draft replies, calendar prep** |
 | **Skill & portfolio growth** | None | **Weekly planner + auto-synced Udemy courses & Claude Artifact projects** |
-| **Anti-bot / CAPTCHA posture** | Brittle bypass hacks | **Plays by the rules**: clean handoff + Chrome extension pre-fill |
+| **Anti-bot / CAPTCHA posture** | Brittle bypass hacks | **Plays by the rules**: timed in-app verification on Ashby and manual handoff with extension pre-fill |
 
 ---
 

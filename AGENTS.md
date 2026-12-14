@@ -4520,7 +4520,7 @@ version on a release at least 14 days old (cooldown against hijacked releases) a
   Apply Gateway. Verification codes and links are never logged, stored or put in the feed
   (ADR-0010, requirements 15).
 - **No evasion.** No CAPTCHA solving, stealth plugins, fingerprint spoofing or background scraping
-  of sites whose terms forbid it. A challenge becomes a "needs your hands" handoff (ADR-0003).
+  of sites whose terms forbid it. A challenge requires the user (ADR-0003). See the live Ashby handoff below.
 - **Freshness first.** Sourcing and queue order favor newly posted jobs (SRC-012…016).
 - **Safe to repeat.** Every external side effect carries an idempotency key. Retries never
   double-submit or double-send (RES-006).
@@ -4681,3 +4681,15 @@ success, or clear the claim because a field is marked invalid. ADR-0059 and migr
 `awaiting_approval` application with no `apply_submission` history. Gate undo/withdrawal rules
 and the cursor page bound stay intact. ADR-0057 records the narrow recovery exception; do not
 extend it to attempted submissions or manufacture approvals.
+
+## NS-121 live Ashby handoff
+
+For a supported check after the single approved Submit press, the signed-in user can complete
+a reCAPTCHA or email check in the app. The API and worker must share a trusted local OS user
+and temporary directory. The two checks share a two-minute deadline. Never log or save a code
+or puzzle image. Suppress the verification screenshot and retain only the receipt excerpt.
+Keep NS-436's receipt and press rules. On timeout, check the handoff before any retry.
+
+For a plain Yes/No office attendance question, the generic mapper and approval gate both use
+`officeAttendance` from the domain package. Hybrid and on-site support attendance only. They
+do not authorize a specific schedule, relocation or a different city.

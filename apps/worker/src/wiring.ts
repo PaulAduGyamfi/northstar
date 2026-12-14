@@ -697,9 +697,10 @@ export function browserPorts(
               }),
         }),
       ),
-    openGenericDriver: (host) =>
+    openGenericDriver: (host, applicationId) =>
       deferredGenericDriver(() =>
         deps.launchGeneric({
+          ...(applicationId && { verification: { candidateId, applicationId } }),
           host,
           executablePath: chromiumPath,
           checks: deps.checks,

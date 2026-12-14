@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AccountMenu } from "./account-menu";
+import { LiveVerification } from "./live-verification";
 import { PillNav } from "./pill-nav";
 import type { DotStatus } from "./system";
 import { ThemeSwitch } from "./theme-switch";
@@ -38,6 +39,7 @@ export function AppShell({
             Back to Account
           </Link>
         ) : null}
+        <LiveVerification />
         {children}
       </main>
     </>

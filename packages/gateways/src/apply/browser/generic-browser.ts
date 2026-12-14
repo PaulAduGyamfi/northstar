@@ -17,6 +17,7 @@ import {
   type WorkdayLocator,
   type WorkdayPage,
 } from "../accounts/workday-site.js";
+import { shownText } from "../adapters/adapter.js";
 import { ASHBY_CONFIRMATION_WORDS } from "../ashby-confirmation.js";
 import type {
   GenericFill,
@@ -82,6 +83,9 @@ const NO_FORM = -1;
 const FORMS = "xpath=//form";
 const SUBMIT_SELECTOR = 'button[type="submit"], input[type="submit"], button:not([type])';
 const DEFAULT_STEP_TIMEOUT_MS = 60_000;
+// The initial request can leave Ashby's spinner up longer than the receipt takes.
+// The gateway still bounds the entire open step, including navigation.
+const ASHBY_INITIAL_FORM_WAIT_MS = 20_000;
 const ASHBY_RENDER_WAIT_MS = 5_000;
 const ASHBY_RENDER_POLL_MS = 250;
 // Short settle after Ashby's file-attachment mutation finishes so React commits its state update
@@ -133,6 +137,11 @@ export type GenericDriverOptions = {
   // The same page as Oracle's views see it (NS-391 slice 3d), passed by the launcher too. Without
   // it the driver has no Oracle view.
   oraclePage?: OraclePage;
+  verifyChallenge?: (
+    active: () => boolean,
+    kind: "captcha" | "mfa",
+    deadline: number,
+  ) => Promise<void>;
   observeAshbyPosts?: () => { finish: () => void | Promise<void> };
   waitForAshbyAttachment?: (timeoutMs: number) => Promise<boolean>;
 };
@@ -352,6 +361,8 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
   // Set by `screenshot` (NS-358): from then on no new action starts, as after close. An action
   // already under way runs on, so the gateway takes no picture after a timeout.
   let stopped = false;
+  let privateVerification = false;
+  let approvedPage: string | null = null;
   let routed = false;
   let blockQueryNavigation = false;
   // The form `open` read: its index, the page's form count, and the page as read.
@@ -648,7 +659,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       // Ashby's application tab can finish loading the document before its form fetch finishes.
       // Keep checking only while the application container is missing and the page is the same.
       if (onRequestedPosting) {
-        const until = Date.now() + Math.min(timeout, ASHBY_RENDER_WAIT_MS);
+        const until = Date.now() + Math.min(timeout, ASHBY_INITIAL_FORM_WAIT_MS);
         while (now.kind === "other" && now.ashbyProblem === "no_application") {
           const remaining = until - Date.now();
           if (remaining <= 0) break;
@@ -670,6 +681,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         }
         return { kind: "page", url: page.url() };
       }
+      approvedPage = formUrl;
       form = { index: now.index, count: now.count, page: now.page, getMethod: now.getMethod };
       return { kind: "form", url: page.url(), page: now.page };
     },
@@ -848,18 +860,49 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       }
       guard();
       const clickedAt = page.url();
+      if (ashby && clickedAt !== approvedPage)
+        throw new DriverError("the application page changed");
       const posts = ashby ? options.observeAshbyPosts?.() : undefined;
       try {
         await submit.click();
         form = null;
-        await page.waitForLoadState("networkidle", { timeout }).catch(() => {});
+        // A busy Ashby page can keep making requests throughout the challenge.
+        // Start checking for a visible prompt while the user still has time.
+        const settleMs = ashby && options.verifyChallenge ? Math.min(timeout, 2000) : timeout;
+        await page.waitForLoadState("networkidle", { timeout: settleMs }).catch(() => {});
         // An SPA can already be network-idle while its receipt is still rendering.
-        if (ashby && !wordsBefore.toLowerCase().includes(ASHBY_CONFIRMATION_WORDS)) {
-          const until = Date.now() + ASHBY_RENDER_WAIT_MS;
+        if (ashby && !shownText(wordsBefore).includes(ASHBY_CONFIRMATION_WORDS)) {
+          let until = Date.now() + ASHBY_RENDER_WAIT_MS;
+          const offered = new Set<string>();
+          const deadline = Date.now() + 120000;
           while (page.url() === clickedAt) {
             guard();
             const words = shownWords(await page.evaluate(readShownWords, null));
-            if (words.toLowerCase().includes(ASHBY_CONFIRMATION_WORDS)) break;
+            if (shownText(words).includes(ASHBY_CONFIRMATION_WORDS)) break;
+            // The original press is the only submission. Let the site's callback continue.
+            if (options.verifyChallenge) {
+              const kind = challengeOf(
+                checkCollected(await page.evaluate(collectPage, null)).signals,
+              );
+              if (
+                (kind === "captcha" || kind === "mfa") &&
+                !offered.has(kind) &&
+                Date.now() < deadline
+              ) {
+                privateVerification = true;
+                offered.add(kind);
+                guard();
+                await options
+                  .verifyChallenge(
+                    () => !closed && !stopped && page.url() === clickedAt && Date.now() < deadline,
+                    kind,
+                    deadline,
+                  )
+                  .catch(() => {});
+                until = Date.now() + ASHBY_RENDER_WAIT_MS;
+                continue;
+              }
+            }
             const remaining = until - Date.now();
             if (remaining <= 0) break;
             guard();
@@ -886,9 +929,14 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         // last: a page that moved while it was read reports nothing (a handoff).
         const shownAt = page.url();
         guard();
-        const html = await page.content();
+        // After private verification retain only the exact receipt excerpt the page showed.
+        const content = privateVerification ? null : await page.content();
         guard();
         const visibleText = shownWords(await page.evaluate(readShownWords, null));
+        const html =
+          content ??
+          visibleText.match(/your\s+application\s+was\s+successfully\s+submitted/i)?.[0] ??
+          "";
         guard();
         const left = await page.evaluate(ashbyFormsLeft, null);
         // Checked, not trusted: the page's script runs alongside the reader.
@@ -937,6 +985,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       if (closed) return null;
       // Stop first: no step may act on the page once the picture is asked for.
       stopped = true;
+      if (privateVerification) return null;
       try {
         return new Uint8Array(await page.screenshot({ fullPage: false, type: "png" }));
       } catch {
