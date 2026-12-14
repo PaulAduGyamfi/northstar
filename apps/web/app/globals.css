@@ -2263,3 +2263,109 @@ button.quiet:hover:not(:disabled) {
     padding-left: 3.75rem;
   }
 }
+
+.verification-alert,
+.verification-panel {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+  box-shadow: var(--shadow-chrome);
+}
+.verification-alert {
+  position: fixed;
+  bottom: 1rem;
+  right: 1rem;
+  max-width: calc(100vw - 2rem);
+  z-index: 100;
+  max-height: 50vh;
+  overflow: auto;
+}
+.verification-alert > div,
+.verification-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.verification-clock {
+  font-variant-numeric: tabular-nums;
+  background: var(--surface-2);
+  padding: 0.4em 0.7em;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+.verification-clock[data-urgent="true"] {
+  outline: 2px solid currentColor;
+  color: var(--accent-indigo);
+}
+.verification-panel {
+  width: min(30rem, 95vw);
+  margin: auto;
+  max-height: 94dvh;
+  overflow: auto;
+}
+.verification-panel::backdrop {
+  background: color-mix(in srgb, var(--ink) 55%, transparent);
+}
+.verification-panel button {
+  margin: 0.4rem 0.4rem 0.4rem 0;
+}
+.verification-digits {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  display: flex;
+  gap: clamp(3px, 1.3vw, 8px);
+  margin: var(--space-3) 0;
+}
+.verification-digits input {
+  min-width: 0;
+  padding: 0;
+  flex: 1 1 0;
+  width: 100%;
+  height: clamp(var(--tap), 14vw, 60px);
+  text-align: center;
+  font-size: var(--text-xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  border-radius: var(--radius-tile);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--surface-2);
+}
+.verification-digits input:focus {
+  outline: 2px solid var(--accent-indigo);
+  outline-offset: 1px;
+  background: var(--surface);
+}
+.verification-panel .verification-puzzle {
+  display: block;
+  position: relative;
+  cursor: crosshair;
+  padding: 0;
+  border: 0;
+  max-width: 100%;
+  margin: auto;
+  background: white;
+  touch-action: manipulation;
+}
+.verification-puzzle canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.verification-puzzle span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  width: 14px;
+  height: 14px;
+  border: 2px solid white;
+  box-shadow: 0 0 0 2px black;
+}
+.verification-status {
+  min-height: 1.5em;
+}

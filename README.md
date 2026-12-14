@@ -79,7 +79,7 @@ These synthetic examples document an earlier layout. The [Daylight guide](DESIGN
 - **Multi-ATS & general-form submission** — Deterministic ATS adapters plus a hardened general form filler isolated behind a local checking proxy (public-IP-only DNS verification, WebRTC leak guard, per-host circuit breakers).
 - **Approval backlog recovery** — Background delivery cycles through waiting decisions so older applications can keep moving even when many newer decisions have already finished.
 - **Immediate retry** — After supplying missing details, use **Try again now**. A completed attempt can restart that day, and repeated clicks share the active attempt. Northstar checks that the pipeline pool is running before reporting immediate work.
-- **Human handoff** — Northstar stops when a site requires your help. For eligible handoffs, use a short-lived code to let the extension prefill approved values.
+- **Human handoff** — After Submit on supported Ashby applications, [complete a reCAPTCHA or enter an email code](docs/runbooks/beta.md#when-something-gets-stuck) in the signed-in app before the countdown ends. Northstar waits for the receipt without pressing Submit again. Other challenges go to manual review. For eligible handoffs, use a short-lived code to let the extension prefill approved values.
 
 ### Inbox, Recruiter Concierge & Interviews
 - **Google reads** link email to applications using address tags, threads and verified sender domains. Writing drafts and calendar events requires separate permission.

@@ -285,14 +285,18 @@ For every gateway (the Apply Gateway now, the others when they land):
   the posting's `/application` path, and the general filler's `isAshbyConfirmation` also needs that
   exact approved page, its form and submit button gone, and the words shown after the click but
   not before it: never relax any of these.
-- No CAPTCHA solving, stealth plugins, fingerprint spoofing or credential storage. A challenge
-  returns `needs_human` with a deep link. The Apply Gateway passes the package's apply URL to
+- No CAPTCHA solving, stealth plugins, fingerprint spoofing or credential storage. After the one approved Ashby
+  press, the signed-in user can act on the visible reCAPTCHA or a dedicated email check
+  for up to two minutes total. Bind the action to the original page and session. Require
+  formless email controls. Never persist codes or puzzle images. Suppress the screenshot
+  and keep only the receipt excerpt after live verification. Unresolved challenges
+  return `needs_human` with a deep link. The Apply Gateway passes the package's apply URL to
   `recordNeedsHuman`, which opens a handoff for Paul on a challenge reason (NS-121), on
   `unmapped_required` (NS-361), passing the missing fields' names only, never a value, and since
   NS-383 on every other stop after the browser was reached (never `status_conflict`).
   A challenge is read only from what the page shows (`collectPage`, `challengeOf`): since #794
   item 6 also DataDome's frame from `captcha-delivery.com`, matched by its parsed host, never its
-  script or a substring. Recognising one never means retrying, waiting it out or going past it.
+  script or a substring. Only the user can complete a challenge. Never retry Submit.
 - Human pacing: one submission at a time per ATS domain, with daily caps. Since NS-389 both
   drive paths call `recordSubmitPressed` (through `pressRecorder`) right before `fillAndSubmit`:
   only a press uses a daily slot and the gap. `submitGeneric` also records one before the account

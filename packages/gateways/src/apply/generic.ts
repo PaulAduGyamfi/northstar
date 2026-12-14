@@ -32,7 +32,7 @@ import { isAshbyConfirmation } from "./ashby-confirmation.js";
 import { type Diagnostic, keepDiagnostic, lastScreenshot } from "./diagnostic.js";
 import { isGenericConfirmation } from "./generic-confirmation.js";
 import type { GenericFill, GenericFormDriver, GenericUpload } from "./generic-driver.js";
-import { admit, genericDependency, genericExtraSwitches } from "./guard.js";
+import { ASHBY_APPLY_HOST, admit, genericDependency, genericExtraSwitches } from "./guard.js";
 import { driveOracle } from "./oracle-drive.js";
 import type { ApplyPorts, ApplyStep } from "./ports.js";
 import { keepProof } from "./proof.js";
@@ -239,7 +239,7 @@ export async function submitGeneric(
     // A later page's required fields with no approved value (NS-162), on `unmapped_required` only.
     missing?: readonly string[],
   ) => {
-    const skipForCaptcha = reason === "captcha";
+    const skipForCaptcha = reason === "captcha" && !(stage === "form" && host === ASHBY_APPLY_HOST);
     const recorded = await ports.recordNeedsHuman(
       input.candidateId,
       id,
@@ -295,7 +295,7 @@ export async function submitGeneric(
   if (!started.ok) return handOff("status_conflict", null);
 
   // 8. The browser: one session on the apply host alone, closed whatever happens.
-  const driver = openDriver(host);
+  const driver = openDriver(host, applicationId);
 
   // 8a'. An Oracle package's own run (NS-391 slice 3d): the emailed-code sign-in, the sections from
   // the approved values only, then Submit once. Its email step's Next acts on the employer's site,
@@ -524,7 +524,10 @@ async function driveGeneric(
       kind: "handoff",
       reason,
       ats: OK,
-      diagnostic: { trace: trace.read(reason), screenshotPng: await lastScreenshot(driver) },
+      diagnostic: {
+        trace: trace.read(reason),
+        screenshotPng: reason === "captcha" ? null : await lastScreenshot(driver),
+      },
       pages,
       ...(missing === undefined ? {} : { missing }),
     };

@@ -317,6 +317,9 @@ and a cover letter, or **How Northstar works** for company and Google settings.
   places, such as "Springfield, Ohio, United States". Ashby's location box takes only that answer,
   and only when its own list shows the same words. Answer the Yes or No questions too, such as
   "Are you 18 or older?". A form that asks one you left empty stops for you.
+  Choosing hybrid or on-site lets Northstar answer Yes to a simple question about working
+  in person. If the question names an office, its city must match your saved location.
+  Your choice alone cannot answer how many days you can attend or whether you will relocate.
 - **Your cover letter** (optional). It is sent only where a form asks for one. Without one,
   Northstar writes a letter where a form requires it, when a Claude key is set (at most 3 a
   day). To stop automatic drafting, turn off **Write cover letters** under **Account** →
@@ -446,6 +449,28 @@ link to check the application or fix a setting first. The icons act on that item
 - **Stop trying** (slashed circle) closes this item without deleting the application.
   Scheduled checks can still run.
 - **I'll do it myself** (hand) records your choice. Follow the instructions to finish the task.
+
+### Live verification on Ashby
+
+Keep Northstar open and signed in while an approved Ashby application goes out. If a supported
+reCAPTCHA or email check appears after Submit, choose **Verify**. Check **View application**
+to make sure it is the right job. Click the puzzle in Northstar or type one digit in each box.
+You can also paste the whole code. If the site doesn't say how many digits, the panel starts
+with six boxes. Use **Digits** to change the count. Press **Verify email** to send the code.
+
+The timer shows how long Northstar can keep that browser open. Both checks share up to two
+minutes. The site can end a check sooner. Closing the panel doesn't pause the timer. Northstar
+waits for Ashby's receipt and never presses Submit twice. If the timer runs out or the check
+closes, check Activity and your email before trying again. Live checks need the API and worker
+to run under the same local user with the same temporary directory on Linux. Use a trusted
+local account. Other programs running as that user can access the verification connection.
+
+The puzzle updates as you tap. If a tile changes while you wait, check your picks and tap
+again if needed. A lost connection can hide the result of a tap. Northstar refreshes the
+picture without repeating that tap. If no panel appears, check **Finish it yourself**.
+Only enter an email code for the application shown. Never enter a password or sign-in code.
+
+### Finish an application manually
 
 **Activity** → **Finish it yourself** covers applications that need a sign-in, a CAPTCHA, a
 code or a submission check. If Northstar may have pressed send, open **What the browser saw**

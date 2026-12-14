@@ -218,9 +218,11 @@ import {
   finishGoogleWriteConnect,
   googleConsentUrl,
   googleWriteConsentUrl,
+  listVerifications,
   loadVaultKey,
   revokeGoogleGrant,
   revokeGoogleWriteGrant,
+  verificationAction,
 } from "@northstar/gateways";
 import {
   type CallGuard,
@@ -346,6 +348,7 @@ import { thesisEndpoints } from "./thesis.js";
 import { typedAnswerEndpoints } from "./typed-answers.js";
 import { udemyEndpoints } from "./udemy.js";
 import { vaultRevealEndpoints } from "./vault-reveal.js";
+import { verificationEndpoints } from "./verification.js";
 import { voiceEndpoints } from "./voice.js";
 import { waitingToSendEndpoints } from "./waiting-to-send.js";
 import { watchEndpoints } from "./watches.js";
@@ -1497,6 +1500,11 @@ try {
       ...jobPreferences,
       ...watches,
       ...answers,
+      ...verificationEndpoints({
+        list: async () => listVerifications(await candidateId()),
+        act: async (session, input) =>
+          verificationAction(await candidateId(), input.id, session, input),
+      }),
       ...approvals,
       ...packageResume,
       ...resumeChoices,

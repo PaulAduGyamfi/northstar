@@ -25,6 +25,7 @@ import {
   LOOKUP_KEY,
   type MappedField,
   namesCoverLetter,
+  officeAttendance,
   ok,
   type PackageAccount,
   type PackageFile,
@@ -200,6 +201,12 @@ function resolve(field: GenericField, label: string, key: ValueKey, ctx: MapCont
       if (!isFreeText(field) && !isChoice(field)) return { ok: false, reason: "kind_mismatch" };
       // Code answers the label from the settings itself; the pick stands only if that answer used
       // exactly the setting the key names (ADR-0034 item 4).
+      if (
+        key.field === "work_arrangement" &&
+        key.qualifier === null &&
+        officeAttendance(label, field.kind, field.options, ctx.settings)
+      )
+        return { ok: true, value: "Yes" };
       const found = answerFactual(label, ctx.settings);
       if (found.status !== "answered") return { ok: false, reason: "not_matched" };
       const qualifier = found.setting.qualifier === "" ? null : found.setting.qualifier;
@@ -377,6 +384,8 @@ function codeKey(field: GenericField, ctx: MapContext): ValueKey | null {
   if (contact !== null) return { source: "contact", field: contact };
   const address = postalAddressFieldOf(label);
   if (field.kind === "text" && address !== null) return { source: "address", field: address };
+  if (officeAttendance(label, field.kind, field.options, ctx.settings))
+    return { source: "setting", field: "work_arrangement", qualifier: null };
   const factual = answerFactual(label, ctx.settings);
   if (factual.status === "answered" && isFactualField(factual.setting.field)) {
     const field = factual.setting.field;

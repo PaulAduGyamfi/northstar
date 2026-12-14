@@ -218,3 +218,4 @@ export {
   storeTenantPassword,
   TENANT_PASSWORD_LENGTH,
 } from "./vault/store.js";
+export { listVerifications, verificationAction } from "./verification.js";

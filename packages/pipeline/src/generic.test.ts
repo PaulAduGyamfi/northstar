@@ -417,6 +417,48 @@ describe("checkFieldMap's own guards", () => {
     ]);
   });
 
+  it("uses hybrid for local in-person attendance only on plain Yes/No choices", () => {
+    const office = "Are you able to work in-person out of our NYC SoHo office?";
+    const map = (
+      label: string,
+      arrangement = "hybrid",
+      city = "Brooklyn, NY, USA",
+      options = ["No", "Yes"],
+    ) => {
+      const c = ctx({
+        settings: [
+          { field: "work_arrangement", value: arrangement, qualifier: "" },
+          { field: "current_location", value: city, qualifier: "" },
+        ],
+      });
+      const p = page(field({ locator: "q", label, kind: "radio_group", options }));
+      return checkFieldMap(p, codePicks(p, c), c).fields;
+    };
+    expect(map(office)).toEqual([
+      {
+        locator: "q",
+        key: { source: "setting", field: "work_arrangement", qualifier: null },
+        value: "Yes",
+        optionIndex: 1,
+      },
+    ]);
+    expect(map("Can you work in person?")).toHaveLength(1);
+    expect(map("Can you work onsite at our Denver office?", "onsite", "Denver, CO")).toHaveLength(
+      1,
+    );
+    expect(map(office, "remote")).toEqual([]);
+    expect(map(office, "hybrid", "Albany, New York")).toEqual([]);
+    expect(map(office, "hybrid", "NYC", ["Yes, every day", "No"])).toEqual([]);
+    for (const question of [
+      "Can you work in person five days a week?",
+      "Can you work in-person starting immediately?",
+      "Can you work onsite full time?",
+      "Can you work in person in our London office?",
+      "Can you not work in person?",
+    ])
+      expect(map(question)).toEqual([]);
+  });
+
   it("leaves out a setting whose answer the Gate would read as another value", () => {
     // Stored "onsite", answered "On-site": the Gate compares case and spacing aside only.
     const settings = [{ field: "work_arrangement", qualifier: "", value: "onsite" }];

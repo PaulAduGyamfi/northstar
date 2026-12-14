@@ -595,6 +595,28 @@ describe("requestGenericPackageApproval", () => {
     });
   };
 
+  it("checks the location and hybrid setting again for an in-person Yes", async () => {
+    await scoreJob(80);
+    const pkg = startsYes(["Yes", "No"], 0);
+    const question = pkg.firstPage.page.fields.find((f) => f.locator === "authorized");
+    const answer = pkg.firstPage.fields.find((f) => f.locator === "authorized");
+    if (!question || !answer) throw Error("missing field");
+    question.label = "Are you able to work in-person out of our NYC SoHo office?";
+    answer.key = { source: "setting", field: "work_arrangement", qualifier: null };
+    await setProfileSetting(db, { candidateId, field: "work_arrangement", value: "hybrid" });
+    const derive = () => deriveGenericPackage(db, candidateId, pkg, {});
+    expect((await derive()).ok).toBe(false);
+    await setProfileSetting(db, {
+      candidateId,
+      field: "current_location",
+      value: "Brooklyn, NY, USA",
+    });
+    const allowed = await derive();
+    expect(allowed.ok && allowed.value.facts.profileOnly).toBe(true);
+    await setProfileSetting(db, { candidateId, field: "work_arrangement", value: "remote" });
+    expect((await derive()).ok).toBe(false);
+  });
+
   it("files a Yes setting in the one option that starts with Yes (ADR-0047)", async () => {
     expect(await refusal(startsYes(["Yes, I am authorized", "No"], 0))).toBe("filed");
   });
