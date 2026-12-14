@@ -1,4 +1,4 @@
-# ADR-0055: Cycle through settled application decisions
+# ADR-0056: Cycle through settled application decisions
 
 Status: accepted · Date: 2026-12-14
 Requirements: APPLY-004, RES-006, RES-007, RES-009
