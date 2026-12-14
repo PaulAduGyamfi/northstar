@@ -4676,3 +4676,10 @@ three own child processes and a successful web probe. `readyLine` matches API/wo
 the Next production Ready banner; it never accepts a foreign listener alone. Child exit/stop
 cancels readiness probing. Port preflight does not reserve the port: early child exit handles
 the race and stops only this launch's children. Tests include a real synthetic loopback listener.
+
+## NS-439 aged pending decisions
+
+`readPackageSignals` retains an old outcome beyond seven days only for the latest package of an
+`awaiting_approval` application with no `apply_submission` history. Gate undo/withdrawal rules
+and the cursor page bound stay intact. ADR-0057 records the narrow recovery exception; do not
+extend it to attempted submissions or manufacture approvals.
