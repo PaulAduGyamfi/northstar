@@ -2,9 +2,59 @@
 
 import { useEffect, useState } from "react";
 
-// Company logo mark with automatic fallback to the company's monogram letter.
-// Loads logos through Northstar's own `/api/company-logo` proxy (never third-party hosts directly)
-// and caches hits/misses per session so repeated rows and tab switches stay instant.
+// Locally cached publisher icons, fetched from Google's favicon endpoint for the named domains.
+// Only exact normalized company names resolve here. Other names use the authenticated proxy.
+const domains = [
+  "adobe.com",
+  "affirm.com",
+  "airbnb.com",
+  "amazon.com",
+  "apple.com",
+  "atlassian.com",
+  "canva.com",
+  "cloudflare.com",
+  "discord.com",
+  "doordash.com",
+  "dropbox.com",
+  "figma.com",
+  "github.com",
+  "google.com",
+  "intel.com",
+  "linkedin.com",
+  "meta.com",
+  "microsoft.com",
+  "netflix.com",
+  "notion.so",
+  "nvidia.com",
+  "openai.com",
+  "oracle.com",
+  "paypal.com",
+  "salesforce.com",
+  "shopify.com",
+  "slack.com",
+  "spotify.com",
+  "stripe.com",
+  "t-mobile.com",
+  "tesla.com",
+  "twitch.tv",
+  "uber.com",
+  "vercel.com",
+  "zoom.us",
+];
+const bundled = new Map(
+  domains.map((domain) => [domain.split(".")[0]?.replaceAll("-", ""), domain]),
+);
+export function bundledLogo(name: string) {
+  const key = name
+    .trim()
+    .toLowerCase()
+    .replace(/[, ]+(incorporated|inc|corp|corporation|llc|ltd)\.?$/, "")
+    .replace(/[ .-]/g, "");
+  const domain = bundled.get(
+    key === "tmobileus" ? "tmobile" : key === "metaplatforms" ? "meta" : key,
+  );
+  return domain ? `/companies/${domain}.png` : null;
+}
 
 const PLACEHOLDERS = new Set(["unknown company", "untitled job", "job opening"]);
 
@@ -37,11 +87,11 @@ function preloadLogo(href: string): Promise<"ok" | "miss"> {
     img.decoding = "async";
     img.onload = () => {
       const outcome: "ok" | "miss" = img.naturalWidth > 0 ? "ok" : "miss";
-      logoStatusCache.set(href, outcome);
+      if (outcome === "ok") logoStatusCache.set(href, outcome);
       resolve(outcome);
     };
     img.onerror = () => {
-      logoStatusCache.set(href, "miss");
+      logoStatusCache.delete(href);
       resolve("miss");
     };
     img.src = href;
@@ -53,7 +103,10 @@ function preloadLogo(href: string): Promise<"ok" | "miss"> {
 }
 
 export function CompanyMark({ name, size = "md" }: { name: string; size?: "md" | "lg" }) {
-  const href = companyLogoHref(name);
+  const local = bundledLogo(name);
+  const [failed, setFailed] = useState<string | null>(null);
+  const instant = local && local !== failed ? local : null;
+  const href = instant ? null : companyLogoHref(name);
   const [loadedHref, setLoadedHref] = useState<string | null>(null);
 
   useEffect(() => {
@@ -66,10 +119,7 @@ export function CompanyMark({ name, size = "md" }: { name: string; size?: "md" |
       setLoadedHref(href);
       return;
     }
-    if (cached === "miss") {
-      setLoadedHref(null);
-      return;
-    }
+
     let active = true;
     void preloadLogo(href).then((outcome) => {
       if (active) setLoadedHref(outcome === "ok" ? href : null);
@@ -79,7 +129,8 @@ export function CompanyMark({ name, size = "md" }: { name: string; size?: "md" |
     };
   }, [href]);
 
-  if (loadedHref !== null && loadedHref === href) {
+  const source = instant ?? (loadedHref === href ? loadedHref : null);
+  if (source) {
     return (
       <span
         className={`monogram monogram-logo ${MONOGRAM_SIZES[size]}`}
@@ -88,12 +139,13 @@ export function CompanyMark({ name, size = "md" }: { name: string; size?: "md" |
       >
         {/* biome-ignore lint/performance/noImgElement: session-authenticated API logo proxy with preloaded fallback */}
         <img
-          src={loadedHref}
+          src={source}
           alt=""
           className="monogram-img"
           decoding="async"
           onError={() => {
-            logoStatusCache.set(loadedHref, "miss");
+            if (instant) setFailed(instant);
+            else logoStatusCache.delete(source);
             setLoadedHref(null);
           }}
         />

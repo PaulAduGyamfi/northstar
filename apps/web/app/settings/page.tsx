@@ -92,12 +92,11 @@ export default async function AccountPage() {
         </ul>
       </section>
       {otherSettings().map((group) => (
-        <section
-          key={group.heading}
-          className="mt-8 flex flex-col gap-2"
-          aria-labelledby={`group-${group.heading}`}
-        >
-          <SectionHeader id={`group-${group.heading}`}>{group.heading}</SectionHeader>
+        <details key={group.heading} name="account-pages" className="home-group">
+          <summary>
+            {group.heading}
+            <ChevronRight aria-hidden="true" size={17} />
+          </summary>
           <ul className="row-list m-0 list-none p-0">
             {group.pages.map((page) => (
               <li key={page.href}>
@@ -105,7 +104,7 @@ export default async function AccountPage() {
               </li>
             ))}
           </ul>
-        </section>
+        </details>
       ))}
     </AppShell>
   );

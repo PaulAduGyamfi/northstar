@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { apiFetch } from "../src/client-fetch";
+import { LoadingWire } from "../src/loading-wire";
 import { type Loops, LoopsBody } from "../src/loops";
 import { scanningState } from "../src/scanning";
 
@@ -86,9 +87,13 @@ export function ScanStatus({ initial }: { initial: Loops | null }) {
       data-manual={manual}
       aria-live="polite"
     >
-      <span className="scan-status-icon" aria-hidden="true">
-        <span />
-      </span>
+      {manual === "running" ? (
+        <LoadingWire />
+      ) : (
+        <span className="scan-status-icon" aria-hidden="true">
+          <span />
+        </span>
+      )}
       <div className="scan-status-copy">
         <strong>{manual === "running" ? "Checking job boards now" : state.headline}</strong>
         <p className="muted m-0">{state.detail}</p>

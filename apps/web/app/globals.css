@@ -1,63 +1,61 @@
-/* Obsidian tokens (NS-366, issue 746; ADR-0045 amends ADR-0009 and ADR-0038). Colors only from
-   this list. Northstar is dark first: the light block and the night block hold the same values,
-   so a browser in either setting gets the same high-contrast look. Rules below only use var(--…). */
-/* Tokens: every color, radius, shadow, space, type size and motion value lives here. Text colors
-   keep AA contrast on --surface-2 (UX-019); Paul's #636366 meta grey is under 3:1 there, so meta
-   text uses --muted and --faint is only for lines and marks, never words. */
+/* Daylight. Default palette. Night mode overrides color roles only. */
 :root {
-  /* Obsidian Glass + Electric Indigo/Violet & Cyan palette: atmospheric midnight canvas,
-     frosted dark glass cards, luminous electric indigo/cyan accents, high-contrast starlight ink. */
-  --bg: #08090f;
-  --surface: #111320;
-  --surface-2: #171a2b;
-  --hover: #1e2238;
-  /* The raised pill of the chosen segment, and the floating dock behind its tabs. */
-  --raised: #242942;
-  --dock: #141726;
-  /* Crisp 10% glass rim highlight and cool slate borders. */
-  --hairline: #ffffff1a;
-  --line: #232740;
-  --line-strong: #343b5e;
-  --ink: #f4f6ff;
-  --muted: #98a2c4;
-  --faint: #677094;
-  /* Electric indigo & violet brand glow accents. */
-  --accent-indigo: #6366f1;
-  --accent-violet: #8b5cf6;
-  --accent-indigo-wash: #6366f126;
-  /* Amber: needs you. --coral keeps its name for every warning fill and text. */
-  --coral: #fbbf24;
-  --coral-text: #fbbf24;
-  --coral-wash: #fbbf2424;
-  --lime: #86efac;
-  --iris: #a5b4fc;
-  /* Cyan: in the queue or being sent. */
-  --sky: #38bdf8;
-  --sky-wash: #38bdf826;
-  /* Green: sent or working. */
-  --success: #34d399;
-  --success-text: #34d399;
-  --success-wash: #34d39924;
-  /* Closed: muted slate on a dark chip, never red (UX-045). */
-  --closed: #8e96b5;
-  --closed-wash: #1a1e30;
-  --handoff: #fbbf24;
-  /* Text on a light or amber fill. */
-  --on-accent: #08090f;
-  --nav-active: #272d4a;
-  --nav-surface: #141726;
-  --nav-ink: #f4f6ff;
-  /* The main action (ADR-0045, amending ADR-0038): starlight white pill, 18.5:1 contrast,
-     paired with an electric indigo hover tint and soft glow. */
-  --action: #f4f6ff;
-  --on-action: #08090f;
-  --action-hover: #e0e7ff;
+  --bg: #f4f8ff;
+  --star-yellow: #ffdf00;
+  --star-edge: #966600;
+  --star-wash: #fff8ce;
+  --logo-paper: #ffffff;
+  --alarm: #d82142;
+  --night-filter: transparent;
+  --surface: #ffffff;
+  --surface-2: #eff4fc;
+  --hover: #e5efff;
+
+  --raised: #ffffff;
+  --dock: #ffffff;
+
+  --hairline: #dfe8f5;
+  --line: #d9e3f1;
+  --line-strong: #8596ae;
+  --ink: #101e39;
+  --muted: #50617b;
+  --faint: #65758d;
+
+  --accent-indigo: #3454ce;
+  --accent-violet: #6550c8;
+  --accent-indigo-wash: #eceeff;
+
+  --coral: #98440b;
+  --coral-text: #903c08;
+  --coral-wash: #fff0dc;
+  --lime: #137455;
+  --iris: #244acc;
+
+  --sky: #1258a4;
+  --sky-wash: #e1f1ff;
+
+  --success: #097451;
+  --success-text: #086545;
+  --success-wash: #dbf8ec;
+
+  --closed: #495a74;
+  --closed-wash: #e8eef6;
+  --handoff: #8c400e;
+
+  --on-accent: #153c9c;
+  --nav-active: #e1edff;
+  --nav-surface: #ffffff;
+  --nav-ink: #162644;
+
+  --action: #122449;
+  --on-action: #ffffff;
+  --action-hover: #224395;
   --radius-card: 20px;
-  --radius-hero: 24px;
+  --radius-hero: 30px;
   --radius-tile: 12px;
   --radius-pill: 999px;
-  --shadow-card: 0 12px 32px -12px #00000080, inset 0 1px 0 #ffffff14;
-  --shadow-hero: 0 24px 60px -16px #000000b3, 0 0 0 1px #a5b4fc26, inset 0 1px 0 #ffffff1f;
+  --shadow-card: 0 6px 24px #2344770a;
+  --shadow-hero: 0 16px 44px #23447716;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -66,16 +64,15 @@
   --space-6: 24px;
   --space-7: 32px;
   --space-8: 40px;
-  /* Type (NS-366, ADR-0045): Paul's own sizes: body and row titles 15px,
-     subtitles 13px, meta 12px, section headers 22px. */
+
   --text-xs: 12px;
   --text-sm: 13px;
   --text-md: 15px;
-  --text-lg: 22px;
-  --text-xl: 26px;
-  --text-display: 32px;
-  --text-mobile-title: 28px;
-  /* The smallest thing a finger presses: 44px, Apple's size and WCAG 2.5.5's. */
+  --text-lg: 19px;
+  --text-xl: 22px;
+  --text-display: 26px;
+  --text-mobile-title: 23px;
+
   --tap: 44px;
   --ease-spring: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-exit: ease-in;
@@ -84,62 +81,84 @@
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --duration-fast: 150ms;
   --duration-enter: 280ms;
-  --shadow-lift: 0 14px 36px -10px #00000099, 0 0 24px -6px #6366f130, inset 0 1px 0 #ffffff1f;
-  --shadow-press: 0 2px 8px #00000066, inset 0 1px 0 #ffffff14;
-  --shadow-action: 0 6px 24px -6px #818cf866, inset 0 1px 0 #ffffff;
+  --shadow-lift: 0 9px 28px #23447720;
+  --shadow-press: inset 0 1px 3px #23447712;
+  --shadow-action: 0 5px 14px #16368225;
   --glow-focus: 0 0 0 4px #818cf844;
-  --hero-from: #181c36;
-  --hero-to: #101322;
-  --hero-glow: #6366f138;
-  --bg-glow-1: #6366f124;
-  --bg-glow-2: #38bdf818;
-  --shimmer: #a5b4fc24;
-  --progress-from: #6366f1;
-  --progress-to: #38bdf8;
-  /* Inter from the app's own files (next/font/local, ADR-0045); nothing is downloaded at build
-     time. The system font stands in until it loads. */
+  --hero-from: #ffffff;
+  --hero-to: #eaf3ff;
+  --hero-glow: #c5eaff88;
+  --bg-glow-1: #cfe7ffbc;
+  --bg-glow-2: #e4e3ff80;
+  --shimmer: #b4d6ff55;
+  --progress-from: #5141dc;
+  --progress-to: #2485db;
+
   --font-display:
-    var(--font-inter), -apple-system, BlinkMacSystemFont, "Helvetica Neue", ui-sans-serif,
-    system-ui, sans-serif;
+    var(--font-jakarta), var(--font-inter), -apple-system, BlinkMacSystemFont, "Helvetica Neue",
+    ui-sans-serif, system-ui, sans-serif;
   --font-body:
     var(--font-inter), -apple-system, BlinkMacSystemFont, "Helvetica Neue", ui-sans-serif,
     system-ui, sans-serif;
-  color-scheme: dark;
-  /* Frosted obsidian-indigo chrome for the sticky top bar and mobile dock. */
-  --chrome: #111424cc;
-  --chrome-edge: #a5b4fc2e;
-  --shadow-chrome: 0 20px 50px -12px #000000bf, 0 0 28px -8px #6366f126, inset 0 1px 0 #ffffff1a;
-}
+  color-scheme: light;
 
-/* The night setting gets the same look (one obsidian theme). The colors are repeated so both
-   settings are checked for contrast (src/shell.test.tsx). */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #08090f;
-    --surface: #111320;
-    --surface-2: #171a2b;
-    --line: #232740;
-    --ink: #f4f6ff;
-    --muted: #98a2c4;
-    --coral: #fbbf24;
-    --coral-text: #fbbf24;
-    --lime: #86efac;
-    --iris: #a5b4fc;
-    --sky: #38bdf8;
-    --success: #34d399;
-    --success-text: #34d399;
-    --closed: #8e96b5;
-    --handoff: #fbbf24;
-    --action: #f4f6ff;
-    --on-action: #08090f;
-    --nav-surface: #141726;
-    --nav-ink: #f4f6ff;
-    --shadow-lift: 0 14px 36px -10px #00000099, 0 0 24px -6px #6366f130, inset 0 1px 0 #ffffff1f;
-    --shadow-press: 0 2px 8px #00000066, inset 0 1px 0 #ffffff14;
-    --hero-from: #181c36;
-    --hero-to: #101322;
-    --shimmer: #a5b4fc24;
-  }
+  --chrome: #ffffffea;
+  --chrome-edge: #dbe6f5;
+  --shadow-chrome: 0 12px 36px #18365e24;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --star-edge: #ffdf00;
+  --star-wash: #443b1e;
+  --bg: #101627;
+  --surface: #192239;
+  --surface-2: #202d47;
+  --hover: #2a3959;
+  --raised: #334361;
+  --dock: #182039;
+  --hairline: #303e58;
+  --line: #3b4a6a;
+  --line-strong: #8191ae;
+  --ink: #f3f7ff;
+  --muted: #b5c5e0;
+  --faint: #9aafcc;
+  --accent-indigo: #9eadff;
+  --accent-violet: #cdbfff;
+  --accent-indigo-wash: #382f5e;
+  --coral: #ffbc80;
+  --coral-text: #ffca95;
+  --coral-wash: #503321;
+  --lime: #72e5b8;
+  --iris: #afcaff;
+  --sky: #94d4ff;
+  --sky-wash: #193d5d;
+  --success: #61daa7;
+  --success-text: #87e9c3;
+  --success-wash: #153f39;
+  --closed: #becbe3;
+  --closed-wash: #32405a;
+  --handoff: #ffc485;
+  --nav-active: #294575;
+  --on-accent: #e6efff;
+  --nav-ink: #f1f6ff;
+  --nav-surface: #192239;
+  --action: #b3ceff;
+  --on-action: #101e39;
+  --action-hover: #d1e3ff;
+  --hero-from: #1c2843;
+  --hero-to: #212c49;
+  --hero-glow: #4872c035;
+  --bg-glow-1: #233e7066;
+  --bg-glow-2: #4a397443;
+  --shimmer: #708bc733;
+  --progress-from: #a293ff;
+  --progress-to: #65cfff;
+  --chrome: #151f35f5;
+  --chrome-edge: #334569;
+  --shadow-card: 0 6px 24px #080e1e24;
+  --shadow-hero: 0 16px 44px #04091744;
+  --alarm: #ff526f;
+  --night-filter: #061942;
 }
 
 * {
@@ -163,8 +182,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Links in soft blue, with an underline that turns solid on hover and focus (NS-340). The main
-   button is white on obsidian (ADR-0045), so links take --iris to stay apart from body text. */
 a {
   color: var(--iris);
   text-decoration-line: underline;
@@ -1536,8 +1553,7 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
   width: var(--space-4);
   height: var(--space-4);
   border-radius: var(--radius-pill);
-  border: 2px solid var(--line-strong);
-  border-top-color: var(--sky);
+  background: url("/northstar.svg") center / contain no-repeat;
 }
 /* While working, the fill carries NS-340's sheen; it only moves inside the no-preference block. */
 .progress-working .progress-fill {
@@ -1969,14 +1985,10 @@ input[type="radio"] {
 .brand-mark {
   width: 34px;
   height: 34px;
+  background: url("/northstar.svg") center / contain no-repeat;
   flex: none;
 }
-.brand-tile {
-  fill: var(--iris);
-}
-.brand-star {
-  fill: var(--surface);
-}
+
 @media (min-width: 860px) {
   .top-bar {
     position: sticky;

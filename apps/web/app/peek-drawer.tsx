@@ -16,6 +16,7 @@ import { Unreadable } from "../src/cant-reach";
 import { apiFetch } from "../src/client-fetch";
 import { letterLine } from "../src/dead-letters";
 import { stopReasonSummary } from "../src/handoffs";
+import { LoadingWire } from "../src/loading-wire";
 import { asksQuestions, fitWords, nextAfterSent, peekActions } from "../src/peek";
 import { type ApplicationView, type OpenFailureView, TimelineBody } from "../src/pipeline";
 import { journeySteps, progressLine } from "../src/progress";
@@ -104,9 +105,10 @@ export function PeekDrawer({
           </button>
         </div>
         {loaded.kind === "loading" ? (
-          <p className="muted m-0" id={titleId}>
-            Loading this application…
-          </p>
+          <div id={titleId}>
+            <span className="visually-hidden">Loading this application…</span>
+            <LoadingWire />
+          </div>
         ) : loaded.kind === "unreadable" ? (
           <div id={titleId}>
             <Unreadable what="This application" />

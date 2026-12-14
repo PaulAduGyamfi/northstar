@@ -1,5 +1,6 @@
 "use client";
 
+import { CircleMinus, Star } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../src/client-fetch";
@@ -32,12 +33,12 @@ export function QueueActions({
   kept: boolean;
   // Still being prepared, so a star changes what Northstar works on first (`mayStar`).
   canStar: boolean;
-  // Whether to say it is starred here (a list row shows it in its own pill).
+  // Whether to say it is starred here (the queue uses the icon alone).
   showKept?: boolean;
   // Told the removal's words and the application, for a list whose row disappears on its next
   // read (it offers "Put it back" there).
   onRemoved?: (words: string, applicationId: string) => void;
-  // Told the star's new state after a good reply, for a list that shows it in its own pill.
+  // Told the star's new state after a good reply, for a list that reorders starred jobs.
   onKept?: (kept: boolean, applicationId: string) => void;
 }) {
   const router = useRouter();
@@ -109,16 +110,26 @@ export function QueueActions({
             <button
               type="button"
               disabled={busy}
+              className="queue-icon priority"
+              aria-label={keptNow ? UNKEEP_BUTTON : KEEP_BUTTON}
+              title={keptNow ? UNKEEP_BUTTON : KEEP_BUTTON}
               aria-pressed={keptNow}
               onClick={() =>
                 post("/api/applications/keep", { applicationId, kept: !keptNow }, keepWords)
               }
             >
-              {keptNow ? UNKEEP_BUTTON : KEEP_BUTTON}
+              <Star size={19} fill={keptNow ? "var(--star-yellow)" : "none"} aria-hidden="true" />
             </button>
           ) : null}
-          <button type="button" disabled={busy} onClick={() => setAsking(true)}>
-            {REMOVE_BUTTON}
+          <button
+            type="button"
+            disabled={busy}
+            className="queue-icon remove"
+            aria-label={REMOVE_BUTTON}
+            title={REMOVE_BUTTON}
+            onClick={() => setAsking(true)}
+          >
+            <CircleMinus aria-hidden="true" size={21} />
           </button>
         </div>
       )}

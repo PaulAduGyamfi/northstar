@@ -1,15 +1,44 @@
-# Northstar web design
+# Northstar Daylight
 
-Northstar is an operations tool for one job seeker, used for quick checks on a phone and longer review at a desk. Since NS-366 (issue #746, ADR-0045) its look is Paul's obsidian dark: high contrast, mobile first, with a responsive desktop. It supersedes the Apple-inspired neutral look this file described before, ADR-0009's B · Momentum tokens and ADR-0038's calm blue.
+The main question on a phone is “Do I need to do anything?” At a desk it becomes “Why this job, and what will be sent?” Keep those questions visible through the same navigation and vocabulary. Daylight replaces the earlier visual directions. Historical screenshots and ADRs document previous decisions.
 
-Use one dark theme. The canvas is #0D0D0F; cards and rows are #141417; pill and segmented tracks are #18181C; a hovered or active row is #1E1E24; the chosen segment is a raised #26262C pill with white words. Hairlines are 1px of 8% white. Status colors: green #34C759 for sent or active, the same green with a pulse for being sent, cyan #38BDF8 with a pulse for in the queue, amber #F59E0B for needs you, and grey #8E8E93 words on #1C1C20 for closed. Color never replaces a written status. The main button is a near-white pill with near-black words; links are soft blue.
+## From the reference board
 
-Use Inter, bundled with the app (never downloaded at build time), with tabular numbers for every count and time. Section headers are 22px, 600, tracking -0.02em. Body text and row titles are 15px, subtitles 13px and meta 12px, Paul's own sizes: nothing should look jumbo (Paul, 2026-12-09, replacing NS-328's large-type floor). Keep every control at least 44px tall, keyboard focus visible and contrast AA.
+| Reference | Design decision |
+| --- | --- |
+| Blue discovery screens and social collage | A sky illustration leads into a short row of four labeled, tappable shortcuts. Keep the selected destination visible when the user drills down. |
+| Soft app icons and suitcase character | A tilted four-point star with an oval-eyed smile. Use the SVG in chrome and the larger illustrations on sign-in and Activity. Give the words the quiet left side of the landscape. |
+| Chat and shopping layouts | One prominent action per decision, inset secondary tools and short groups of related items. Keep blur on navigation and out of text-heavy content. |
+| Internship list | Place the employer above the prominent role title, then location, work arrangement and available posting age. Never infer missing pay, location or recency. |
 
-Navigation is a floating glass dock at the bottom of every page: a rounded pill at 80% of #1C1C20 over a blur, with a 10% white edge and a deep shadow. It holds three tabs, Activity, Applications and Account, then More for To approve, Jobs, Inbox, Interviews, Grow, Career DNA and Status. Content keeps room above the dock. Icons are Lucide, decoration only beside their words.
+## Interaction plan
 
-Activity shows the newest matched jobs, then a Sent · In queue · Needs you switch with counts, then one row per application. Applications has a List (status chips and a search box) and a Live view of the applications Northstar is working on right now. A row or a live mark opens a peek drawer with the application's real steps and only the actions the API supports. Account gathers Paul's agent settings and links to the rest of Settings.
+1. **Enter.** Give a returning user a labeled key field and a passkey option where supported. Explain key handling. Keep validation close to the field.
+2. **Orient.** Activity states the sending mode. Show separate links for strong matches, queued work, sent work and decisions. Keep a missing count distinct from zero. Keep review or setup prompts ahead of discoveries. The scan line reports observed checks and offers a manual check.
+3. **Discover.** Show up to three matches ranked by fit, then freshness. Let the user continue to Jobs, inspect fit evidence and open the original posting. Keep an explicit route to add a posting.
+4. **Review.** Applications supports search, counted filters and detail inspection. Preserve keyboard focus, review locks, undo windows, approvals and the user's sending rules. Never turn opening a row into a decision.
+5. **Manage.** Account groups personal information and automation controls. More reaches approvals, inbox, interviews, growth, Career DNA and status. Keep the same route order across the floating mobile dock and desktop header.
 
-Motion is small and real: a queued status pulses, live marks float gently and the drawer slides up, all inside the one prefers-reduced-motion: no-preference block. Never show synthetic progress or a number the API doesn't give. Keep the approval boundaries, error recovery, unknown states and empty states. Preview data is synthetic and read-only.
+## Progressive disclosure and feedback
 
-Build new screens from the shared pieces in `apps/web/src/ui.tsx` and `src/segmented.tsx`, styled with Tailwind on the tokens (`app/tailwind.css`'s theme holds only Northstar's tokens).
+- Activity opens with the current mode, shortcuts, urgent tasks, scan status and three matches. Expand one group at a time for applications, weekly results, history or setup. Keep pending decisions and time-limited undo outside the folds.
+- Give the employer mark a permanent slot on both themes. Use the exact locally available publisher icon first, the session-only company logo proxy next and an initial if neither succeeds. Never pick a similar-looking company by fuzzy name.
+- The queue uses a bright yellow (#FFDF00) filled star as its only priority marker and a circled minus to request removal. Use 44px targets and accessible names. Keep confirmation and undo in words.
+- The small red dot means unseen matches in this tab or a current need for attention. Opening Jobs marks the returned IDs seen. Pending work stays flagged until the source changes. More identifies the affected destination inside its menu.
+- Show the star over a page skeleton while loading. Delay the compact indicator for slow actions by 450ms. Background polling remains quiet. Reduce motion to static feedback when requested.
+
+## Why these choices
+
+[Nielsen Norman Group’s usability heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/) describe visibility of system status, recognition and user control. Expose the current sending mode before asking the user to inspect a queue. Let people return to Jobs directly from a detail screen.
+
+[Lindström and colleagues, Nature Communications (2021)](https://pubmed.ncbi.nlm.nih.gov/?term=A+computational+reward+learning+account+of+social+media+engagement) found that social rewards shaped posting behavior. That study concerned social media, so its application here is a design judgment. Use finite updates, transparent recency and feedback on actual decisions. Avoid popularity metrics, manufactured urgency and rewards for repeated checking. Keep unsuccessful outcomes neutral.
+
+[Elliot’s review of color psychology (2015)](https://pmc.ncbi.nlm.nih.gov/articles/PMC4383146/) emphasizes context and limits in the evidence. The references motivate sky blue and periwinkle. Legibility determines the darker foregrounds. Keep green for positive status, amber for attention and gray for closed work. Decorative icon colors carry no status on their own.
+
+Use [WCAG text contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) and [enhanced target size](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html) as separate checks. Aim for 44 × 44 CSS pixels on standalone controls. Validate focus, reduced motion, zoom, long employer names and error states separately.
+
+## Validation plan
+
+Give a job seeker a simulated account. Ask them to identify the sending mode, find work needing review, explain a match, filter submitted roles and find the pause controls. Record the first tap, completion without help, mistaken assumptions and unintended actions. Prioritize any misunderstanding about sending over speed. No participant study has been run.
+
+See [tokens and component rules](docs/design/tokens.md) and [UI requirements](docs/requirements/12-ui-ux.md).

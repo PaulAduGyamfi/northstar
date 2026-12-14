@@ -16,6 +16,7 @@ import {
   addedRow,
   JOBS_INTRO,
   JobsBody,
+  jobLocation,
   jobRow,
   MORE_JOBS,
   NO_JOBS,
@@ -28,6 +29,7 @@ import {
   WATCH_COMPANIES,
   WATCH_COMPANIES_LINK,
 } from "../../src/jobs";
+import { ViewedJobs } from "../../src/nav-alerts";
 import { SESSION_COOKIE } from "../../src/session";
 import { SetupBody } from "../../src/setup";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
@@ -74,6 +76,7 @@ export default async function JobsPage({
   const help = scoreHelp(list, block);
   return (
     <AppShell current="/jobs" health={dotStatus(health)} wide>
+      <ViewedJobs ids={list.flatMap((j) => (j.id ? [j.id] : []))} />
       <div className="workspace-heading">
         <h1>{role === null ? "Jobs" : roleHeading(role)}</h1>
         {role === null ? null : (
@@ -125,6 +128,7 @@ export default async function JobsPage({
                   <div className="job-list-body">
                     <div className="job-list-top">
                       <div className="job-list-heading">
+                        {job.company && <span className="employer">{job.company}</span>}
                         {/* The title opens the job's own page (the job queue, slice 1); the posting
                             itself opens from there or from its own link below. */}
                         {j.page === null ? (
@@ -135,7 +139,7 @@ export default async function JobsPage({
                           </Link>
                         )}
                         <p className="job-list-meta">
-                          {j.where} · {j.posted}
+                          {[jobLocation(job), j.posted].filter(Boolean).join(" · ")}
                         </p>
                       </div>
                       <StatusPill tone={job.fit?.band === "queue" ? "sent" : "queue"}>

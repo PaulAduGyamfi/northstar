@@ -1,21 +1,30 @@
-import { Activity, Inbox, LayoutGrid, type LucideIcon, User } from "lucide-react";
+"use client";
+import {
+  Activity,
+  BriefcaseBusiness,
+  Inbox,
+  LayoutGrid,
+  type LucideIcon,
+  User,
+} from "lucide-react";
 import Link from "next/link";
+import { AlertDot, useNavAlerts } from "./nav-alerts";
 import type { DotStatus } from "./system";
 
 // The dock (NS-366, issue 746; it keeps the PillNav's name and class, UX-013): a floating glass
-// pill at the bottom of every page with Paul's three tabs, Activity, Applications and Account,
+// pill at the bottom of every page with Paul's four tabs, Activity, Jobs, Applications and Account,
 // then "More" for every other page, so each page can be reached and the place it lives is marked.
 type NavItem = { label: string; href: string; section: string; icon?: LucideIcon };
 
 export const TABS: readonly NavItem[] = [
   { label: "Activity", href: "/", section: "/", icon: Activity },
+  { label: "Jobs", href: "/jobs", section: "/jobs", icon: BriefcaseBusiness },
   { label: "Applications", href: "/pipeline", section: "/pipeline", icon: Inbox },
   { label: "Account", href: "/settings", section: "/settings", icon: User },
 ];
 
 export const MORE: readonly NavItem[] = [
   { label: "To approve", href: "/approvals", section: "/approvals" },
-  { label: "Jobs", href: "/jobs", section: "/jobs" },
   { label: "Inbox", href: "/inbox", section: "/inbox" },
   { label: "Interviews", href: "/interviews", section: "/interviews" },
   { label: "Grow", href: "/grow", section: "/grow" },
@@ -57,6 +66,10 @@ function TabIcon({ icon: Glyph }: { icon: LucideIcon }) {
 }
 
 export function PillNav({ current, health }: { current: string; health?: DotStatus | null }) {
+  const alerts: Record<string, boolean | null> = {
+    ...useNavAlerts(current),
+    "/health": health === "degraded" || health === "down",
+  };
   const active = sectionOf(current);
   const inMore = active !== null && MORE.includes(active);
   return (
@@ -65,6 +78,9 @@ export function PillNav({ current, health }: { current: string; health?: DotStat
         <Link key={tab.href} href={tab.href} aria-current={tab === active ? "page" : undefined}>
           {tab.icon ? <TabIcon icon={tab.icon} /> : null}
           {tab.label}
+          {alerts[tab.href] && (
+            <AlertDot label={tab.href === "/jobs" ? "New matches" : "Needs attention"} />
+          )}
         </Link>
       ))}
       {/* A disclosure, not a script-driven menu: it works without JavaScript and with the
@@ -73,6 +89,7 @@ export function PillNav({ current, health }: { current: string; health?: DotStat
         <summary data-active={inMore ? "true" : undefined}>
           <TabIcon icon={LayoutGrid} />
           More
+          {MORE.some((item) => alerts[item.href]) && <AlertDot />}
           {/* The current item sits inside a closed disclosure, out of a screen reader's reach,
               so the summary says where the page is too. */}
           {inMore ? <span className="visually-hidden">, you are on {active?.label}</span> : null}
@@ -82,6 +99,7 @@ export function PillNav({ current, health }: { current: string; health?: DotStat
             <li key={item.href}>
               <Link href={item.href} aria-current={item === active ? "page" : undefined}>
                 {item.label}
+                {alerts[item.href] && <AlertDot />}
               </Link>
             </li>
           ))}

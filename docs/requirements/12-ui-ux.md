@@ -2,13 +2,13 @@
 
 Product owner (2026-11-24): the UI must be **easy to read, understand, navigate and use**, and **not boring at all**. A boring UI defeats the point: we are making applying less work and less tedious while getting better results than applying by hand.
 
-**Gate:** No production UI is built until the product owner has seen mockups of several visual directions and **approved one** (UX-000). The chosen direction is recorded in `docs/design/` with its tokens.
+The current visual direction is [Daylight](../../DESIGN.md). Earlier visual decisions are historical.
 
 ## Process
 | ID | Pri | Phase | Requirement |
 |---|---|---|---|
-| UX-000 | M | P0 | Research-backed design brief → 3 distinct mockup directions covering the same key screens → product owner approves one → design tokens and component inventory derived from it → build. |
-| UX-001 | M | P0 | Mockups cover at least: **Today**, **Approval Queue**, **Activity Feed**, **Pipeline**, **Growth Tracker**, and the mobile approval flow. |
+| UX-000 | M | P0 | Use the supplied visual references and cited UX research. Keep the rationale in DESIGN.md. |
+| UX-001 | M | P0 | Verify sign-in, Activity, Jobs, Applications, Account and approvals on phone and desktop. |
 | UX-002 | S | P1 | Lightweight usability check: the product owner completes 5 core tasks on the clickable prototype without help (approve a batch, find why a job was skipped, change comp floor, see what failed, log growth progress). |
 
 ## Usability requirements
@@ -29,25 +29,21 @@ Product owner (2026-11-24): the UI must be **easy to read, understand, navigate 
 ## Engagement and motivation requirements (not boring)
 | ID | Pri | Phase | Requirement |
 |---|---|---|---|
-| UX-030 | M | P1 | **Momentum visuals:** progress toward weekly goals, streaks for growth tracks, time-to-apply records, and a contribution-style heatmap of activity. Shows effort compounding. |
+| UX-030 | M | P1 | Show useful counts and recent outcomes. Keep the discovery list finite. |
 | UX-031 | M | P1 | **Delight moments** at meaningful events (application submitted in the first hour, interview booked, milestone shipped, cert passed). Tasteful, short, skippable. |
 | UX-032 | M | P1 | **Emotionally safe framing** (ties to DX-016): rejections are shown as data feeding the diagnosis, never as a wall of red. Leading indicators are celebrated. No shame mechanics (e.g. no "you broke your streak!" guilt). |
 | UX-033 | S | P2 | **Personality:** a consistent voice in microcopy (confident, warm, brief) and a visual identity that feels premium and alive, not a generic admin dashboard. |
 | UX-034 | S | P2 | **Weekly recap** as a beautiful, shareable-to-self summary (DSH-005, DX-014). |
 
-## Chosen direction: B · Momentum (ADR-0009, 2026-11-24)
-These requirements keep B's energy while guarding against the risks the research found.
+## Daylight
 
 | ID | Pri | Phase | Requirement |
 |---|---|---|---|
-| UX-040 | M | P1 | Build to the B tokens and components in `docs/design/tokens.md`. Light and night themes both ship in P1. |
+| UX-040 | M | P1 | Use the shared Daylight palette and components in docs/design/tokens.md. |
 | UX-041 | M | P1 | **Review lock:** cards with new narrative answers, below-line confidence, a first-time form, or any provenance warning **can't be swipe-approved**. A swipe opens the card for review instead. Only reused or high-confidence packages can be approved with one swipe or key. |
 | UX-042 | M | P1 | **Compact queue view:** a one-toggle dense list of the same queue for keyboard triage (J/K/A/S/E), for high-volume days. Remembers the last view. |
 | UX-043 | M | P1 | **Non-drag alternatives:** every swipe has a visible button and a key (WCAG 2.2 SC 2.5.7). Every journey move has a menu. |
-| UX-044 | M | P1 | **Celebration ladder** exactly as in tokens.md. Big celebrations only for interview, offer, cert passed, project shipped. Never for routine actions. |
+| UX-044 | M | P1 | Use brief feedback for milestones and quiet updates for routine work. |
 | UX-045 | M | P1 | **Forgiving progress:** weekly targets, rest days banked automatically (default 2/week), slow decay instead of resets, a "minimum viable day" (approve 1 thing or 15 min of growth). No loss or shame copy anywhere. |
-| UX-046 | M | P1 | **Adult tone:** no mascots or cartoon characters. Agent names are functional (Scout, Tailor, Answerer, Inbox, Coach, Planner). Microcopy is confident, warm and short. |
+| UX-046 | M | P1 | Use the friendly star for orientation. Keep review and approval copy direct and factual. |
 | UX-047 | S | P1 | **Fresh-first power hour:** queue sorted by freshness × fit (SRC-013), with "posted N min ago" as the most prominent tag on every card and push notification. |
-
-## Research input
-A research agent is producing the design brief (patterns from leading agentic and productivity products, motivation design, competitor gaps, 3 directions). Its output becomes `docs/design/research-brief.md` and the mockups live in `docs/design/mockups/`.

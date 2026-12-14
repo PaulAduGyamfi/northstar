@@ -151,8 +151,8 @@ export default async function HealthPage() {
         </p>
         <KillSwitches items={switchList(health)} />
       </div>
-      <div className="card">
-        <h2>What runs in the background</h2>
+      <details className="card">
+        <summary>What runs in the background</summary>
         <p className="muted">
           Northstar repeats these steps on its own. Your settings turn some of them on or off.
         </p>
@@ -162,15 +162,15 @@ export default async function HealthPage() {
         ) : (
           <Unreadable what="This list" />
         )}
-      </div>
-      <div className="card">
-        <h2>AI help costs</h2>
+      </details>
+      <details className="card">
+        <summary>AI help costs</summary>
         {spend.kind === "ok" ? (
           <SpendCard view={spendView(spend.body)} />
         ) : (
           <Unreadable what="Costs" />
         )}
-      </div>
+      </details>
     </AppShell>
   );
 }

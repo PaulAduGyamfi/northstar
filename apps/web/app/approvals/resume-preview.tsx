@@ -60,7 +60,7 @@ export function ResumePreview({
         jobId !== undefined
           ? `/api/jobs/resume?jobId=${encodeURIComponent(jobId)}`
           : `/api/approvals/resume?requestId=${encodeURIComponent(requestId ?? "")}`;
-      const res = await apiFetch(path);
+      const res = await apiFetch(path, { showProgress: true });
       if (res.status === 404) {
         setError(missing);
         return;

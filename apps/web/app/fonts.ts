@@ -12,3 +12,10 @@ export const inter = localFont({
   weight: "100 900",
   display: "swap",
 });
+
+export const jakarta = localFont({
+  src: "./fonts/jakarta.woff2",
+  variable: "--font-jakarta",
+  weight: "200 800",
+  display: "swap",
+});

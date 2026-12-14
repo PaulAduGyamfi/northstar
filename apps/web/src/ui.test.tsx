@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { companyLogoHref } from "./company-logo";
+import { bundledLogo, companyLogoHref } from "./company-logo";
 import { Segmented } from "./segmented";
 import { ListRow, Monogram, monogramLetter, PillLink, StatusPill } from "./ui";
 
@@ -25,6 +25,14 @@ describe("a company's monogram", () => {
     expect(renderToStaticMarkup(<Monogram name="Acme Example" />)).toMatch(
       /^<span class="monogram [^"]*" aria-hidden="true">A<\/span>$/,
     );
+  });
+
+  it("renders exact local company logos before hydration and avoids fuzzy matches", () => {
+    expect(renderToStaticMarkup(<Monogram name="Tesla, Inc." />)).toContain(
+      "/companies/tesla.com.png",
+    );
+    expect(bundledLogo("T-Mobile US")).toBe("/companies/t-mobile.com.png");
+    expect(bundledLogo("Tesla Partners")).toBeNull();
   });
 
   it("builds a same-origin API logo path for real companies and skips placeholders", () => {

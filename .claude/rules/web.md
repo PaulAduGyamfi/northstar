@@ -4,18 +4,9 @@ paths:
   - "packages/ui/**"
 ---
 
-# Web app and UI kit (ADR-0045: obsidian dark, amending ADR-0009 and ADR-0038)
+# Web app and UI kit
 
-The current visual direction is [DESIGN.md](../../DESIGN.md): since NS-366 (issue #746) Paul's
-obsidian dark look, one theme, Inter from `app/fonts/` through `next/font/local` (never
-downloaded), Tailwind CSS on the tokens (`app/tailwind.css`: its theme holds only Northstar's
-tokens, no reset; never add an ad hoc color, size or font to it) and Lucide icons
-(`lucide-react`, decoration only beside their words). It supersedes the Apple-inspired and
-Momentum styling described below. The floating dock has three tabs, Activity, Applications and
-Account, with More for the rest. Build new screens from `src/ui.tsx` (`StatusPill`, `Monogram`,
-`ListRow`, `RowList`, `SectionHeader`, `PillLink`) and `src/segmented.tsx` (`Segmented`).
-Semantic tokens stay in `globals.css`; responsive workspace and material rules are in
-`app/workspace.css`. Applications keeps secondary filters and alternate views in View options.
+Use [Daylight](../../DESIGN.md) and [its tokens](../../docs/design/tokens.md) for all new work. They replace earlier visual guidance. Use the shared shell, local fonts, Lucide and Tailwind with the semantic palette. Keep the illustrated star on welcome and Activity, with its compact mark in the header. Preserve approval logic and accessibility.
 
 `apps/web` exists since NS-156 (a Next.js shell; Today, `/health` since NS-153, the Queue,
 `/approvals`, since NS-139, Applications ("the Pipeline" before NS-328, "My applications" until the first-run pass, matching the dock tab), `/pipeline`, since NS-168, and Settings → Accounts,
@@ -54,9 +45,9 @@ are CSS variables in `apps/web/app/globals.css`.
   color appears, and new spacing, type and motion use its `--space-*`, `--text-*` and motion
   tokens. No inline `style={…}`: add a class.
   `src/shell.test.tsx` checks all of this, the AA text colors and the `:focus-visible` ring.
-- Navigation (NS-292 slice 2, UX-013; NS-366 for the set): the dock's three tabs (Activity,
+- Navigation (NS-292 slice 2, UX-013; NS-366 for the set): the dock's four tabs (Activity, Jobs,
   Applications, Account) stay fixed, and "Pipeline" is never a word on screen (the route stays
-  `/pipeline`); the page's one `.primary` is the near-white `--action` (ADR-0045, keeping
+  `/pipeline`); the page's one `.primary` is the navy `--action` (keeping
   ADR-0038's 7:1 and never amber or coral); every other page goes in `MORE`
   (`src/pill-nav.tsx`) and passes its own path as `current`, so `sectionOf` marks exactly one tab
   or "More" entry. A new page needs a nav entry or a section that owns its path:
@@ -206,12 +197,12 @@ are CSS variables in `apps/web/app/globals.css`.
 - A page that sends Paul to the setup guide (`docs/runbooks/beta.md`) names the section through
   `inGuide` (`src/setup-guide.ts`, NS-307), never "the setup guide" by hand: `setup-guide.test.ts`
   fails on a pointer written by hand or a section the guide has no heading for.
-- One obsidian theme (ADR-0045): the light and night token blocks hold the same values. WCAG 2.2 AA
+- Daylight supports light and dark palettes. WCAG 2.2 AA
   contrast.
 - Every swipe and drag has a visible button and a keyboard key (UX-043). Cards under review lock
   can't be swipe-approved (UX-041).
-- Celebrations follow the ladder in tokens.md only. Respect `prefers-reduced-motion`.
-- The finished look (NS-340, #661): use the classes and pieces in tokens.md's "The finished look"
+- Use the feedback guidance in tokens.md. Respect `prefers-reduced-motion`.
+- The finished look (NS-340, #661): use the classes and pieces in the Daylight component rules
   (`.badge`, `.skeleton*`, `.toast`/`Toast`, `Icon`, `.icon-chip`, `.lift`, `.enter`,
   `.link-arrow`, `.live-dot`, and since NS-366 `src/ui.tsx`'s `StatusPill`, `Monogram`, `ListRow`,
   `RowList`, `SectionHeader`, `PillLink` and `src/segmented.tsx`'s `Segmented`) before writing a new one. Every transition and animation
