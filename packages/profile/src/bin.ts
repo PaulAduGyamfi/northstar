@@ -130,15 +130,20 @@ try {
     print: (line) => console.log(printable(line)),
     // pnpm runs scripts from the package folder; resolve the path from where Paul ran pnpm.
     readText: (path) => fileToText(resolve(process.env.INIT_CWD ?? process.cwd(), path)),
-    runImport: (fileName, text, { reimport }) =>
+    readOriginal: async (path) => {
+      const file = resolve(process.env.INIT_CWD ?? process.cwd(), path);
+      if ((await stat(file)).size > 5 * 1024 * 1024) throw new Error("Resume exceeds 5 MB");
+      return new Uint8Array(await readFile(file));
+    },
+    runImport: (fileName, text, { reimport, original }) =>
       importResume(
         {
           gateway: gateway(),
           route: profileExtractRoute(),
-          currentHash: () => currentResumeHash(db, candidateId),
+          currentHash: () => currentResumeHash(db, candidateId, original),
           store: (input) => writeProfileImport(db, input),
         },
-        { candidateId, fileName, text, reimport },
+        { candidateId, fileName, text, reimport, ...(original ? { original } : {}) },
       ),
     readProfile: () => readProfile(db, candidateId),
     runInterview: (atomId) => {

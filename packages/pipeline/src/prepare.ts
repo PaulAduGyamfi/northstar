@@ -228,7 +228,7 @@ export async function preparePackage(
           applyUrl: source.url,
           company: inputs.companyName,
           contact: formContact,
-          resume: { fileName: resumeFileName(formContact), sha256: pdf },
+          resume: { fileName: resumeFileName(formContact, inputs.resume?.format), sha256: pdf },
           coverLetter: letterFor(fields, inputs, formContact),
           coverLetterRequired: fields.coverLetterRequired,
           ...extraFilesFor(form.questions, inputs, formContact),
@@ -519,7 +519,7 @@ function storedStop(
     company: inputs.companyName,
     // The questions don't depend on the address, so the stored one stands in for the tagged one.
     contact,
-    resume: { fileName: resumeFileName(contact), sha256: pdf },
+    resume: { fileName: resumeFileName(contact, inputs.resume?.format), sha256: pdf },
     coverLetter: letterFor(fields, inputs, contact),
     coverLetterRequired: fields.coverLetterRequired,
     questions: fields.questions,
@@ -547,7 +547,7 @@ function genericDraftableFor(inputs: PackageInputs, manual: boolean): DraftableQ
     {
       contact,
       address: inputs.address,
-      resume: { fileName: resumeFileName(contact), sha256: pdf },
+      resume: { fileName: resumeFileName(contact, inputs.resume?.format), sha256: pdf },
       coverLetter:
         inputs.coverLetterSha256 === null
           ? null

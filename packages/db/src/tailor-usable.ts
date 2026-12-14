@@ -4,7 +4,7 @@ import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { profileSource } from "./profile-schema.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
-import { domainEvent } from "./schema.js";
+import { application, domainEvent } from "./schema.js";
 import { tailoredResume } from "./tailor-schema.js";
 
 // Which tailored resume a job may send (NS-403, #934). Since NS-374 R10 the tailor never saves a
@@ -14,7 +14,7 @@ import { tailoredResume } from "./tailor-schema.js";
 export const TAILOR_REFUSED = "resume.tailor_refused";
 
 export type UsableResume =
-  | { kind: "usable"; version: number; pdfSha256: string }
+  | { kind: "usable"; format?: "docx"; version: number; pdfSha256: string }
   // The job's newest tailoring was refused after every usable version: nothing may go out.
   | { kind: "refused" }
   | { kind: "none" };
@@ -34,7 +34,11 @@ export async function readUsableTailoredResume(
   options: { evenIfRefused?: boolean } = {},
 ): Promise<UsableResume> {
   const [current] = await db
-    .select({ id: profileSource.id })
+    .select({
+      id: profileSource.id,
+      name: profileSource.fileName,
+      original: profileSource.originalSha256,
+    })
     .from(profileSource)
     .where(
       and(
@@ -46,6 +50,7 @@ export async function readUsableTailoredResume(
     // One current import is the rule; the newest wins if that ever didn't hold.
     .orderBy(desc(profileSource.importedAt))
     .limit(1);
+  if (current && !current.original && /\.(pdf|docx)$/i.test(current.name)) return { kind: "none" };
   const [row] =
     current === undefined
       ? []
@@ -81,7 +86,12 @@ export async function readUsableTailoredResume(
     return { kind: "refused" };
   }
   if (row?.pdfSha256 == null) return { kind: "none" };
-  return { kind: "usable", version: row.version, pdfSha256: row.pdfSha256 };
+  return {
+    kind: "usable",
+    ...(current && /\.docx$/i.test(current.name) ? { format: "docx" as const } : {}),
+    version: row.version,
+    pdfSha256: row.pdfSha256,
+  };
 }
 
 export type TailorRefusal = {
@@ -169,4 +179,52 @@ function stableJson(value: unknown): string {
     return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableJson(v)}`).join(",")}}`;
   }
   return JSON.stringify(value);
+}
+
+// A pending approval can predate original-file retention or a new upload.
+// Never swap files under an approval. A stale package must be prepared again.
+export async function resumeLayoutCurrent(
+  db: Db,
+  candidateId: CandidateId,
+  applicationId: string,
+  sha: string,
+): Promise<boolean> {
+  const [source] = await db
+    .select({
+      id: profileSource.id,
+      name: profileSource.fileName,
+      original: profileSource.originalSha256,
+    })
+    .from(profileSource)
+    .where(
+      and(
+        eq(profileSource.candidateId, candidateId),
+        eq(profileSource.kind, "resume"),
+        isNull(profileSource.supersededAt),
+      ),
+    );
+  if (!source || !/\.(pdf|docx)$/i.test(source.name)) return true;
+  if (!source.original) return false;
+  const [version] = await db
+    .select({ id: tailoredResume.id })
+    .from(tailoredResume)
+    .innerJoin(
+      application,
+      and(
+        eq(application.jobId, tailoredResume.jobId),
+        eq(application.candidateId, tailoredResume.candidateId),
+      ),
+    )
+    .where(
+      and(
+        eq(application.id, applicationId),
+        eq(application.candidateId, candidateId),
+        eq(tailoredResume.profileSourceId, source.id),
+        eq(tailoredResume.pdfSha256, sha),
+        sql`${tailoredResume.validation}->'ok' = 'true'::jsonb`,
+        sql`(${tailoredResume.pdfSha256} = ${source.original} or ${tailoredResume.resume}->>'layout'='edited')`,
+      ),
+    )
+    .limit(1);
+  return version !== undefined;
 }

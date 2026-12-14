@@ -3,7 +3,7 @@ import type { CandidateId } from "@northstar/domain";
 import { and, asc, desc, eq, isNull, lte, sql } from "drizzle-orm";
 import { atomLineEdit } from "./audit-schema.js";
 import type { Db } from "./db.js";
-import { storeFileIn } from "./file-write.js";
+import { readStoredFile, storeFileIn } from "./file-write.js";
 import { education, experienceAtom, profileSource, role, skill } from "./profile-schema.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
 import { domainEvent, job } from "./schema.js";
@@ -40,7 +40,12 @@ export type TailorJobView = {
   requirements: string[];
   niceToHaves: string[];
 };
-export type TailorInput = { profileSourceId: string; master: TailorMaster; job: TailorJobView };
+export type TailorInput = {
+  original?: { bytes: Uint8Array; format: "pdf" | "docx" };
+  profileSourceId: string;
+  master: TailorMaster;
+  job: TailorJobView;
+};
 export type TailorInputError =
   | { kind: "NoProfile" }
   | { kind: "JobNotFound" }
@@ -69,10 +74,32 @@ export async function readTailorInput(
   if (row.status !== "ready") return { ok: false, error: { kind: "JobNotReady" } };
   const current = await readResumeMaster(db, candidateId);
   if (!current) return { ok: false, error: { kind: "NoProfile" } };
+  const [source] = await db
+    .select({ sha: profileSource.originalSha256, name: profileSource.fileName })
+    .from(profileSource)
+    .where(
+      and(
+        eq(profileSource.id, current.profileSourceId),
+        eq(profileSource.candidateId, candidateId),
+        isNull(profileSource.supersededAt),
+      ),
+    );
+  if (!source) return { ok: false, error: { kind: "NoProfile" } };
+  const bytes = source.sha ? await readStoredFile(db, candidateId, source.sha) : null;
+  if (!bytes && /\.(pdf|docx)$/i.test(source.name))
+    return { ok: false, error: { kind: "NoProfile" } };
   return {
     ok: true,
     value: {
       profileSourceId: current.profileSourceId,
+      ...(bytes
+        ? {
+            original: {
+              bytes,
+              format: /\.docx$/i.test(source.name) ? ("docx" as const) : ("pdf" as const),
+            },
+          }
+        : {}),
       master: current.master,
       job: {
         id: row.id,
@@ -213,7 +240,8 @@ export type SaveTailoredInput = {
   score: Record<string, unknown>;
   droppedSkills: string[];
   summary: TailorSummary;
-  // The rendered PDF this version sends (NS-227), stored with a new version only.
+  format?: "pdf" | "docx";
+  // The document this version sends (NS-227), stored with a new version only.
   pdf: Uint8Array;
   // The SHA-256 of the contact block the render puts at the top (NS-333), absent without one. It
   // is part of the comparison, so a changed name, email or phone stores a new version and PDF
@@ -311,7 +339,10 @@ export async function saveTailoredResume(
           const pdf = await storeFileIn(tx, {
             candidateId: input.candidateId,
             bytes: input.pdf,
-            contentType: "application/pdf",
+            contentType:
+              input.format === "docx"
+                ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                : "application/pdf",
           });
           const [row] = await tx
             .insert(tailoredResume)

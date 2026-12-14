@@ -50,6 +50,8 @@ const Checks = z.object({
 const ResumeView = z.object({
   // The PDF's bytes, base64, or null when the file isn't stored.
   pdfBase64: z.string().nullable(),
+  format: z.literal("docx").optional(),
+  layout: z.enum(["original", "edited"]).optional(),
   // What changed, or null when no stored version is behind the PDF.
   changes: z
     .object({
@@ -197,7 +199,9 @@ export function checksOf(found: PackageResume, pages: number | null): View["chec
 async function viewOf(found: PackageResume, ports: PackageResumePorts): Promise<View> {
   const { changes, notClaimed } = changesOf(found);
   let pages: number | null = null;
-  if (found.pdf !== null && ports.pages) {
+  const docx = found.pdf?.[0] === 80 && found.pdf[1] === 75;
+  const layout = found.resume?.layout;
+  if (!docx && found.pdf !== null && ports.pages) {
     try {
       pages = await ports.pages(found.pdf);
     } catch {
@@ -206,6 +210,8 @@ async function viewOf(found: PackageResume, ports: PackageResumePorts): Promise<
     }
   }
   return {
+    ...(docx ? { format: "docx" as const } : {}),
+    ...(layout === "original" || layout === "edited" ? { layout } : {}),
     pdfBase64: found.pdf === null ? null : Buffer.from(found.pdf).toString("base64"),
     changes,
     notClaimed,

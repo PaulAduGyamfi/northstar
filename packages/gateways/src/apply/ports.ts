@@ -17,6 +17,7 @@ import {
   recordSubmitPressed,
   recordSubmitted,
   requestOfDecision,
+  resumeLayoutCurrent,
   storeAccountSecret,
   storeSealedSecret,
   transitionApplication,
@@ -99,6 +100,11 @@ export type ApplyPorts = {
   // claim so nothing goes to a dead posting.
   isPostingClosed: (candidateId: CandidateId, applicationId: string) => Promise<boolean>;
   // The bytes of an approved file by its SHA-256, or null if it is gone.
+  resumeLayoutCurrent?: (
+    candidateId: CandidateId,
+    applicationId: string,
+    sha: string,
+  ) => Promise<boolean>;
   readFile: (sha256: string) => Promise<Uint8Array | null>;
   // A fresh browser session for one submission, bound to the adapter's own hosts (NS-225): the
   // ones the apply URL was already checked against.
@@ -198,6 +204,7 @@ export function dbPorts(
 ): ApplyPorts {
   return {
     verifyApproval: (input) => verifyApproval(db, input),
+    resumeLayoutCurrent: (c, id, sha) => resumeLayoutCurrent(db, c, id, sha),
     requestOfDecision: (input) => requestOfDecision(db, input),
     withdrawApproval: (input) => withdrawApproval(db, input),
     claimSubmission: (input) => claimSubmission(db, input, limits),

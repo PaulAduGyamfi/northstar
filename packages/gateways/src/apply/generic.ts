@@ -130,7 +130,12 @@ export async function submitGeneric(
   // 2. The resume Paul approved, by hash. Its name on the form is made here from his name, never
   // the package's string (the security review's note on slice 5).
   const resume = await ports.readFile(pkg.resume.sha256);
-  if (resume === null || sha256(resume) !== pkg.resume.sha256) {
+  if (
+    resume === null ||
+    sha256(resume) !== pkg.resume.sha256 ||
+    (ports.resumeLayoutCurrent &&
+      !(await ports.resumeLayoutCurrent(input.candidateId, pkg.applicationId, pkg.resume.sha256)))
+  ) {
     return err({ kind: "FileChanged", file: "resume" });
   }
   // The cover letter Paul approved (NS-390), by hash too, when the package names one; uploaded
@@ -381,7 +386,13 @@ export async function submitGeneric(
             values: pkg.laterPageValues,
             used,
             contact: pkg.contact,
-            resume: { fileName: resumeFileName(pkg.contact), sha256: pkg.resume.sha256 },
+            resume: {
+              fileName: resumeFileName(
+                pkg.contact,
+                pkg.resume.fileName.endsWith(".docx") ? "docx" : "pdf",
+              ),
+              sha256: pkg.resume.sha256,
+            },
           }),
   );
   span.setAttribute("northstar.apply.pages", driven.pages);
@@ -490,7 +501,7 @@ function fileNameOf(
 ): string {
   return key.file === "cover_letter"
     ? coverLetterFileName(pkg.contact)
-    : resumeFileName(pkg.contact);
+    : resumeFileName(pkg.contact, pkg.resume.fileName.endsWith(".docx") ? "docx" : "pdf");
 }
 
 // Opens the apply URL, checks the form is the one Paul approved (its field list's hash, item 5),
@@ -565,7 +576,10 @@ async function driveGeneric(
         } else {
           uploads.push({
             locator: mapped.locator,
-            fileName: resumeFileName(pkg.contact),
+            fileName: resumeFileName(
+              pkg.contact,
+              pkg.resume.fileName.endsWith(".docx") ? "docx" : "pdf",
+            ),
             bytes: files.resume,
           });
         }

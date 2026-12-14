@@ -61,13 +61,14 @@ function formPage(changed: boolean, questions: PageFault["questions"]): string {
 // Greenhouse's: it posts the answers, then opens the confirmation page.
 const idField = (id: string, label: string, type = "text") =>
   `<label for="${id}">${label}</label><input type="${type}" id="${id}" aria-required="true">`;
-function currentBoardPage(scriptSends: boolean): string {
+function currentBoardPage(scriptSends: boolean, confirmEmail: boolean): string {
   return `<!doctype html><html><head><title>Backend Engineer at Globex</title></head><body>
 <h1>Backend Engineer</h1>
 <form id="application-form" method="get" action="${POSTING_PATH}">
   ${idField("first_name", "First Name")}
   ${idField("last_name", "Last Name")}
   ${idField("email", "Email")}
+  ${confirmEmail ? idField("question_3", "Confirm e-mail address") : ""}
   <label for="resume">Resume/CV</label><input type="file" id="resume" class="hidden">
   <label id="question_1-label" for="question_1">Will you now or in the future require visa sponsorship?</label>
   <div class="select__control">
@@ -119,6 +120,7 @@ function currentBoardPage(scriptSends: boolean): string {
     }
     const resume = document.getElementById("resume").files[0];
     if (resume) body.append("resume", resume);
+    if (${confirmEmail}) body.append("question_3", document.getElementById("question_3").value);
     body.append("question_1", picked);
     const answer = await fetch("${POSTING_PATH}/applications", { method: "POST", body });
     if (answer.ok) location.assign("${POSTING_PATH}/confirmation");
@@ -135,6 +137,7 @@ export type PageFault = {
   // Whether the current board's own script sends the form. Without it, pressing submit is the
   // browser's native get submit, which only reloads the posting: its fields have no names.
   scriptSends: boolean;
+  confirmEmail?: boolean;
   form: "approved" | "changed";
   // The classic form's questions beyond contact and the resume (NS-418): the harness's
   // `FormQuestions`, so the page asks what the stored form does.
@@ -172,7 +175,7 @@ export function stubAtsPages() {
         }
         res.end(
           fault.board === "current"
-            ? currentBoardPage(fault.scriptSends)
+            ? currentBoardPage(fault.scriptSends, fault.confirmEmail ?? false)
             : formPage(fault.form === "changed", fault.questions),
         );
       } else if (

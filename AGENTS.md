@@ -4733,3 +4733,7 @@ extend it to attempted submissions or manufacture approvals.
 
 See ADR-0060. Both board poll entry points record channel evidence even for known links.
 Keep the Jobs direct-only filter ahead of pagination and intersect it with open jobs.
+
+## Preserving imported résumé layouts (ADR-0061)
+
+For PDF and DOCX imports retain the candidate-scoped original via migration 0171. The existing pdfSha256 field can name a Word attachment. Carry the format through preparation, approval, previews and upload. The editor in packages/profile/src/tailor/layout.ts only accepts verified in-place changes. Otherwise submit the approved, untouched original. Require a fresh upload for legacy PDF and DOCX sources. Text and Markdown keep the generated PDF. Never expose document bytes or source text in logs or traces.

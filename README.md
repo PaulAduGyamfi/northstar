@@ -108,7 +108,9 @@ Under **Next steps**, review strengths missing from your resume or turn a sugges
 - **Company logos & clean descriptions** — Bundled employer marks, an authenticated logo proxy and an initial fallback accompany structured job descriptions.
 
 ### Tailoring, Answer Bank & Assisted Apply
-- **Truth-anchored resume tailoring** — Builds a clean, single-page tailored PDF per role grounded strictly in your stored resume and stories.
+- **Truth-anchored resume tailoring** — Preserves the uploaded PDF or DOCX and checks wording changes against its layout. When a change cannot be verified, the original file goes out unchanged. Text and Markdown imports still use the generated PDF.
+
+  After upgrading, upload your PDF or DOCX again under Settings → Your resume. Previous imports kept only the text. Upload a clean copy since comments, hidden text and metadata may travel with the file. DOCX edits require LibreOffice (soffice on PATH) for local before-and-after checks. Without it, Northstar uses the original DOCX. Review the exact attachment before approval.
 - **Answer bank** — Draft screening answers from your stories and reuse approved answers for matching questions. Application-specific answers stay with that application.
 - **Multi-ATS & general-form submission** — Deterministic ATS adapters plus a hardened general form filler isolated behind a local checking proxy (public-IP-only DNS verification, WebRTC leak guard, per-host circuit breakers).
 - **Approval backlog recovery** — Background delivery cycles through waiting decisions so older applications can keep moving even when many newer decisions have already finished.

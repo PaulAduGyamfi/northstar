@@ -745,3 +745,52 @@ describe("slots in an answer for this application only (NS-374 item 10)", () => 
     expect(result.value.package.fields.question_4).toBe("Yellow, as Example Co would say.");
   });
 });
+
+describe("Greenhouse contact questions", () => {
+  it("reuses the application's tagged address and saved phone without claiming bank reuse", () => {
+    const contact = {
+      ...base().contact,
+      email: "test+ns-abcdef@example.com",
+      phone: "+1 555 0100",
+    };
+    const result = assemblePackage(
+      base({
+        contact,
+        questions: [
+          q("question_1", "Confirm e-mail address *"),
+          q("question_2", "Mobile phone number"),
+        ],
+      }),
+    );
+    if (!result.ok) throw new Error(JSON.stringify(result.error));
+    expect(result.value.package.fields).toEqual({
+      question_1: contact.email,
+      question_2: contact.phone,
+    });
+    expect(result.value.facts.answers.map((a) => a.source)).toEqual(["new", "new"]);
+  });
+
+  it("keeps ambiguous, missing, oversized and choice answers out of contact reuse", () => {
+    const result = assemblePackage(
+      base({
+        questions: [
+          q("a", "Referrer's email"),
+          q("b", "Preferred first name"),
+          q("c", "Cellphone number"),
+          q("d", "Confirm email", { maxLength: 3 }),
+          q("e", "Email", { choices: ["test@example.com"] }),
+        ],
+      }),
+    );
+    expect(result.ok ? [] : result.error).toMatchObject({
+      kind: "NeedsHuman",
+      unanswered: [
+        { fieldName: "a" },
+        { fieldName: "b" },
+        { fieldName: "c" },
+        { fieldName: "d", reason: "too_long" },
+        { fieldName: "e" },
+      ],
+    });
+  });
+});

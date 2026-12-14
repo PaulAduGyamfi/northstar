@@ -93,7 +93,10 @@ const ASHBY_RENDER_POLL_MS = 250;
 const ASHBY_ATTACHMENT_SETTLE_MS = 150;
 // The most host names one session may have looked up; any further name is blocked.
 const MAX_NAMES = 500;
-const MIME: Readonly<Record<string, string>> = { pdf: "application/pdf" };
+const MIME: Readonly<Record<string, string>> = {
+  pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+};
 
 // The address checks, bound by the worker to `packages/sources`' own rules.
 export type AddressChecks = {

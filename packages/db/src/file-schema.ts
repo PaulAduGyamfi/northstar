@@ -40,7 +40,10 @@ export const storedFile = pgTable(
     unique("stored_file_candidate_sha_unique").on(t.candidateId, t.sha256),
     // The database checks the hash is the bytes' own, so a row can't name other bytes.
     check("stored_file_sha256_matches", sql`${t.sha256} = encode(sha256(${t.bytes}), 'hex')`),
-    check("stored_file_content_type", sql`${t.contentType} IN ('application/pdf')`),
+    check(
+      "stored_file_content_type",
+      sql`${t.contentType} IN ('application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')`,
+    ),
     check("stored_file_size_matches", sql`${t.byteSize} = octet_length(${t.bytes})`),
     check(
       "stored_file_size_range",
