@@ -223,3 +223,7 @@ pnpm check                                 # Laptop-friendly concurrency (2 at a
 <div align="center">
   <sub>Built with care under the <a href="LICENSE">Apache-2.0 License</a>. Public repository — all screenshots and fixtures use 100% synthetic data.</sub>
 </div>
+
+Saved approvals for the latest package are still relayed after a long worker outage when the
+application is waiting and no submission has ever started. Older replaced packages and prior
+submission attempts do not receive this recovery path.

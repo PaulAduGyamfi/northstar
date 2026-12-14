@@ -13,6 +13,7 @@ import type { Db } from "./db.js";
 
 // How far back a settled outcome is relayed again. Re-reading is what makes a missed pass (or a
 // worker that was down) harmless. The cursor wraps so failed/late-started runs are revisited.
+// A newest, never-attempted package still awaiting approval is retained beyond this window.
 export const RELAY_WINDOW_DAYS = 7;
 // At most this many rounds a pass; durable UUID pagination rotates through the window.
 export const RELAY_LIMIT = 200;
@@ -48,10 +49,10 @@ export async function readPackageSignals(
            w.withdrawn_at is not null as withdrawn
     -- Both package tables (NS-316 slice 8c): a general filler round waits for its decision too.
     from (
-      select application_id, content_sha256, request_id, candidate_id
+      select id, application_id, content_sha256, request_id, candidate_id, created_at
       from application_package where candidate_id = ${candidateId}
       union all
-      select application_id, content_sha256, request_id, candidate_id
+      select id, application_id, content_sha256, request_id, candidate_id, created_at
       from generic_application_package where candidate_id = ${candidateId}
     ) p
     join approval_request r
@@ -73,8 +74,27 @@ export async function readPackageSignals(
       where w.request_id = r.id and w.candidate_id = r.candidate_id
     ) w on true
     where p.candidate_id = ${candidateId}
-      and greatest(w.withdrawn_at, d.effective_at)
+      and greatest(w.withdrawn_at, d.effective_at) is not null
+      and (
+        greatest(w.withdrawn_at, d.effective_at)
           > northstar_gate_now() - make_interval(days => ${RELAY_WINDOW_DAYS})
+        or (
+          -- Long outages must not expire a never-attempted active round (NS-439).
+          exists (select 1 from application a where a.id = p.application_id
+            and a.candidate_id = p.candidate_id and a.status = 'awaiting_approval')
+          and not exists (select 1 from apply_submission s
+            where s.application_id = p.application_id and s.candidate_id = p.candidate_id)
+          and not exists (
+            select 1 from (
+              select id, application_id, candidate_id, created_at from application_package
+              union all
+              select id, application_id, candidate_id, created_at from generic_application_package
+            ) newer
+            where newer.application_id = p.application_id and newer.candidate_id = p.candidate_id
+              and (newer.created_at, newer.id) > (p.created_at, p.id)
+          )
+        )
+      )
       and (${after}::uuid is null or p.request_id > ${after}::uuid)
     order by p.request_id
     limit ${RELAY_LIMIT}

@@ -1,5 +1,13 @@
-import { type Db, listOpenDeadLetters, type PackageSignal } from "@northstar/db";
-import { createTestDb, seedApplication } from "@northstar/db/testing";
+import {
+  applicationPackageSchema,
+  type Db,
+  decideApprovals,
+  listOpenDeadLetters,
+  type PackageSignal,
+  readPackageSignals,
+  requestApproval,
+} from "@northstar/db";
+import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { TemporalPort } from "../client.js";
@@ -16,10 +24,13 @@ const id = (c: string) => `submission:${APP}:${sha(c)}`;
 let db: Db;
 let close: () => Promise<void>;
 let candidateId: string;
+let dbApplicationId: string;
 
 beforeEach(async () => {
   ({ db, close } = await createTestDb());
-  candidateId = (await seedApplication(db, "awaiting_approval")).candidateId;
+  const seeded = await seedApplication(db, "awaiting_approval");
+  candidateId = seeded.candidateId;
+  dbApplicationId = seeded.applicationId;
 });
 afterEach(() => close());
 
@@ -212,4 +223,63 @@ describe("the recordRelayFailure activity", () => {
       }),
     ]);
   });
+});
+
+it("reconciles a real saved month-old decision when its workflow starts late, then skips its completed run", async () => {
+  const cid = CandidateId.parse(candidateId);
+  await setGateClock(db, new Date("2026-11-01T00:00:00Z"));
+  const filed = await requestApproval(db, {
+    candidateId: cid,
+    kind: "application_package",
+    subject: `application_package:${dbApplicationId}`,
+    contentSha256: sha("a"),
+    facts: null,
+    actor: "system",
+    idempotencyKey: "old-round-fixture",
+  });
+  if (!filed.ok) throw new Error("fixture request failed");
+  await db.insert(applicationPackageSchema.applicationPackage).values({
+    candidateId: cid,
+    applicationId: dbApplicationId,
+    requestId: filed.value.requestId,
+    contentSha256: sha("a"),
+    package: { synthetic: true } as never,
+  });
+  const decision = await decideApprovals(db, {
+    candidateId: cid,
+    requestIds: [filed.value.requestId],
+    decision: "approve",
+  });
+  const result = decision.ok ? decision.value[0]?.result : null;
+  if (!result?.ok) throw new Error("fixture decision failed");
+  await setGateClock(db, new Date("2026-12-01T00:00:00Z"));
+  const workflowId = `submission:${dbApplicationId}:${sha("a")}`;
+  const runs: Record<string, "waiting" | "decided"> = {};
+  const t = fakeTemporal(runs);
+  const activities = createRelayActivities(
+    (id) => readPackageSignals(db, id),
+    () => t.port,
+    db,
+  );
+  expect(await activities.relayPackageDecisions({ candidateId })).toEqual({
+    signalled: 0,
+    skipped: 1,
+    failed: 0,
+  });
+  runs[workflowId] = "waiting";
+  expect(await activities.relayPackageDecisions({ candidateId })).toEqual({
+    signalled: 1,
+    skipped: 0,
+    failed: 0,
+  });
+  expect(t.signals).toEqual([
+    { workflowId, signal: "approval", args: [{ decisionId: result.value.decisionId }] },
+  ]);
+  runs[workflowId] = "decided";
+  expect(await activities.relayPackageDecisions({ candidateId })).toEqual({
+    signalled: 0,
+    skipped: 1,
+    failed: 0,
+  });
+  expect(t.signals).toHaveLength(1);
 });
