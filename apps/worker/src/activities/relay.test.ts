@@ -67,6 +67,34 @@ describe("the relayPackageDecisions activity", () => {
     ]);
   });
 
+  it("retries a failed delivery and a late-started workflow when their page returns", async () => {
+    let page = 0;
+    const reads = [[approval("a")], [approval("b")]];
+    const runs: Record<string, "waiting" | "decided"> = {};
+    const t = fakeTemporal(runs);
+    const activities = () =>
+      createRelayActivities(
+        async () => reads[page++ % 2] ?? [],
+        () => t.port,
+        db,
+      );
+    expect((await activities().relayPackageDecisions({ candidateId })).skipped).toBe(1);
+    runs[id("a")] = "waiting";
+    runs[id("b")] = "waiting";
+    const originalSignal = t.port.signal;
+    t.port.signal = async () => {
+      throw new Error("connection lost");
+    };
+    await expect(activities().relayPackageDecisions({ candidateId })).rejects.toThrow(
+      "1 of the pass's rounds failed",
+    );
+    t.port.signal = originalSignal;
+    // A new activity instance has no process-local delivery suppression.
+    expect((await activities().relayPackageDecisions({ candidateId })).signalled).toBe(1);
+    expect((await activities().relayPackageDecisions({ candidateId })).signalled).toBe(1);
+    expect(t.signals).toHaveLength(2);
+  });
+
   it("counts a run that ended between the check and the signal as skipped", async () => {
     const t = fakeTemporal({ [id("a")]: "waiting" }, true);
     const activities = createRelayActivities(

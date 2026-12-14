@@ -4173,9 +4173,9 @@ Exists now:
   (conflict `USE_EXISTING`), which `main.ts` does at every start for the one candidate. No caller
   starts submissions yet (the package step's caller).
   Since NS-213 slice 2 (#195 item 2) the Gate's decisions reach the waiting runs:
-  `readPackageSignals` (`packages/db`, `package-signal-read.ts`, read-only) lists the
+  `readPackageSignals` (`packages/db`, `package-signal-read.ts`) lists the
   `application_package` rounds whose outcome took effect by the Gate's clock in the last 7 days
-  (at most 200): an approval past its undo window and not undone (with its decision id), or
+  (at most 200 per pass, cycling by request UUID through a durable per-candidate cursor since NS-434): an approval past its undo window and not undone (with its decision id), or
   `withdrawn` for a withdrawal or an effective rejection. A decision still in its undo window is
   never relayed: a run keeps its first decision, so an undo after the signal would end the round
   as `not_approved` for good. `packageSignalRelayWorkflow` (`src/workflows/relay.ts`, on
