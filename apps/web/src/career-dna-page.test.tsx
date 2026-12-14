@@ -79,4 +79,10 @@ describe("the Career DNA page", () => {
       PAGE.includes('<Unreadable what="This list"'),
     ]).toEqual([true, true]);
   });
+  it("reads Grow progress apart and shows Unreadable when that read fails", () => {
+    expect([
+      PAGE.includes('readApi(deps, "/career-dna/growth", CareerDnaGrowthBody)'),
+      PAGE.includes('<Unreadable what="Your Grow progress"'),
+    ]).toEqual([true, true]);
+  });
 });

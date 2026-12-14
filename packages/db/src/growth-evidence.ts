@@ -1,0 +1,204 @@
+import type { CandidateId } from "@northstar/domain";
+import { and, asc, desc, eq, gt, isNotNull, or } from "drizzle-orm";
+import { growthAiProject } from "./ai-project-schema.js";
+import type { Db } from "./db.js";
+import { growthMilestone, growthTrack, growthTrackSet } from "./growth-schema.js";
+import { growthCourse, growthCourseSection, growthLearnedSkill } from "./udemy-schema.js";
+
+// Read-only growth evidence for Career DNA and directions (DNA-001, DNA-004, GRW-005, GRW-009).
+// Turns confirmed course skills, completed course sections, progressed AI projects, completed
+// milestones and finished tracks into citeable atoms with their real row UUIDs.
+
+export type GrowthEvidenceKind = "skill" | "course_section" | "project" | "milestone" | "track";
+
+export type GrowthEvidenceAtom = {
+  id: string;
+  kind: GrowthEvidenceKind;
+  what: string;
+  how: string[];
+  quote: string;
+};
+
+async function guarded<T>(name: string, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch {
+    throw new Error(`${name} failed`);
+  }
+}
+
+export async function readGrowthEvidence(
+  db: Db,
+  candidateId: CandidateId,
+): Promise<GrowthEvidenceAtom[]> {
+  return guarded("growth.evidence_read", async () => {
+    const [addedSkills, completedSections, projects, [latestSet]] = await Promise.all([
+      db
+        .select({
+          id: growthLearnedSkill.id,
+          name: growthLearnedSkill.name,
+          sectionTitle: growthLearnedSkill.sectionTitle,
+          courseTitle: growthCourse.title,
+        })
+        .from(growthLearnedSkill)
+        .innerJoin(
+          growthCourse,
+          and(
+            eq(growthCourse.id, growthLearnedSkill.courseId),
+            eq(growthCourse.candidateId, candidateId),
+          ),
+        )
+        .where(
+          and(
+            eq(growthLearnedSkill.candidateId, candidateId),
+            eq(growthLearnedSkill.status, "added"),
+          ),
+        )
+        .orderBy(asc(growthLearnedSkill.createdAt), asc(growthLearnedSkill.id)),
+      db
+        .select({
+          id: growthCourseSection.id,
+          sectionTitle: growthCourseSection.title,
+          courseTitle: growthCourse.title,
+        })
+        .from(growthCourseSection)
+        .innerJoin(
+          growthCourse,
+          and(
+            eq(growthCourse.id, growthCourseSection.courseId),
+            eq(growthCourse.candidateId, candidateId),
+          ),
+        )
+        .where(
+          and(
+            eq(growthCourseSection.candidateId, candidateId),
+            isNotNull(growthCourseSection.completedAt),
+          ),
+        )
+        .orderBy(asc(growthCourseSection.courseId), asc(growthCourseSection.position)),
+      db
+        .select({
+          id: growthAiProject.id,
+          title: growthAiProject.title,
+          notes: growthAiProject.notes,
+        })
+        .from(growthAiProject)
+        .where(
+          and(
+            eq(growthAiProject.candidateId, candidateId),
+            or(eq(growthAiProject.status, "done"), gt(growthAiProject.percent, 0)),
+          ),
+        )
+        .orderBy(asc(growthAiProject.createdAt), asc(growthAiProject.id)),
+      db
+        .select({ id: growthTrackSet.id })
+        .from(growthTrackSet)
+        .where(eq(growthTrackSet.candidateId, candidateId))
+        .orderBy(desc(growthTrackSet.version))
+        .limit(1),
+    ]);
+
+    const out: GrowthEvidenceAtom[] = [];
+
+    for (const s of addedSkills) {
+      out.push({
+        id: s.id,
+        kind: "skill",
+        what: s.name,
+        how: [s.name],
+        quote: `${s.name} — ${s.sectionTitle} (${s.courseTitle})`,
+      });
+    }
+
+    for (const sec of completedSections) {
+      out.push({
+        id: sec.id,
+        kind: "course_section",
+        what: `${sec.courseTitle}: ${sec.sectionTitle}`,
+        how: [],
+        quote: `${sec.sectionTitle} (${sec.courseTitle})`,
+      });
+    }
+
+    for (const p of projects) {
+      out.push({
+        id: p.id,
+        kind: "project",
+        what: p.title,
+        how: [],
+        quote: p.notes ? `${p.title} — ${p.notes}` : p.title,
+      });
+    }
+
+    if (latestSet) {
+      const [doneMilestones, doneTracks] = await Promise.all([
+        db
+          .select({
+            id: growthMilestone.id,
+            trackId: growthTrack.id,
+            trackName: growthTrack.name,
+            goal: growthTrack.goal,
+            title: growthMilestone.title,
+          })
+          .from(growthMilestone)
+          .innerJoin(
+            growthTrack,
+            and(
+              eq(growthTrack.id, growthMilestone.trackId),
+              eq(growthTrack.candidateId, candidateId),
+            ),
+          )
+          .where(
+            and(
+              eq(growthMilestone.candidateId, candidateId),
+              eq(growthTrack.setId, latestSet.id),
+              isNotNull(growthMilestone.doneOn),
+            ),
+          )
+          .orderBy(asc(growthTrack.position), asc(growthMilestone.position)),
+        db
+          .select({
+            id: growthTrack.id,
+            name: growthTrack.name,
+            type: growthTrack.type,
+            goal: growthTrack.goal,
+            doneWhen: growthTrack.doneWhen,
+          })
+          .from(growthTrack)
+          .where(
+            and(
+              eq(growthTrack.candidateId, candidateId),
+              eq(growthTrack.setId, latestSet.id),
+              eq(growthTrack.status, "done"),
+            ),
+          )
+          .orderBy(asc(growthTrack.position)),
+      ]);
+
+      const tracksWithDoneMilestones = new Set<string>();
+      for (const m of doneMilestones) {
+        tracksWithDoneMilestones.add(m.trackId);
+        out.push({
+          id: m.id,
+          kind: "milestone",
+          what: `${m.trackName}: ${m.title}`,
+          how: [],
+          quote: [m.trackName, m.title, m.goal].filter(Boolean).join(" — "),
+        });
+      }
+
+      for (const t of doneTracks) {
+        if (tracksWithDoneMilestones.has(t.id)) continue;
+        out.push({
+          id: t.id,
+          kind: "track",
+          what: t.name,
+          how: t.type === "skill" ? [t.name] : [],
+          quote: [t.name, t.goal, t.doneWhen].filter(Boolean).join(" — "),
+        });
+      }
+    }
+
+    return out;
+  });
+}

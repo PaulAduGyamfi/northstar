@@ -46,6 +46,7 @@ export type GrowthTrackPorts = {
     plan: Record<string, unknown>;
     counts: { focus: number; maintenance: number; atRisk: number };
   }) => Promise<StoredPlan>;
+  refreshCareerDna?: () => Promise<boolean>;
 };
 
 // The file's limit, checked here too so a list can't be huge before the parser sees it.
@@ -229,6 +230,9 @@ export function growthTrackEndpoints(ports: GrowthTrackPorts): AnyEndpoint[] {
       if (!checked.ok) return { ok: false, status: 400, error: `invalid_track:${checked.track}` };
       try {
         const r = await ports.setTracks(checked.value);
+        if (r.status === "set" && ports.refreshCareerDna) {
+          await ports.refreshCareerDna().catch(() => false);
+        }
         return { ok: true, body: { status: r.status, tracks: r.tracks } };
       } catch (error) {
         // The class only: a database error's text can quote Paul's words.

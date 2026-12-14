@@ -98,6 +98,7 @@ describe("udemyEndpoints", () => {
       newSkills: 1,
     });
     const decideSkill = vi.fn().mockResolvedValue({ ok: true as const, status: "added" as const });
+    const refreshCareerDna = vi.fn().mockResolvedValue(true);
     const ports: UdemyPorts = {
       readExtractionState: vi.fn().mockResolvedValue({
         courseId: null,
@@ -146,6 +147,7 @@ describe("udemyEndpoints", () => {
         ],
       }),
       decideSkill,
+      refreshCareerDna,
     };
 
     const sessions = createSessions(() => 0);
@@ -219,5 +221,6 @@ describe("udemyEndpoints", () => {
     });
     expect(decideRes.status).toBe(200);
     expect(JSON.parse(decideRes.body)).toEqual({ status: "added" });
+    expect(refreshCareerDna).toHaveBeenCalledTimes(2);
   });
 });

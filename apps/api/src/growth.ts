@@ -44,6 +44,7 @@ export type GrowthPorts = {
     moved: StoredReview["moved"];
     notReached: string[];
   }) => Promise<StoredReview>;
+  refreshCareerDna?: () => Promise<boolean>;
 };
 
 const WEEK_MS = 7 * DAY_MS;
@@ -231,6 +232,9 @@ export function growthEndpoints(ports: GrowthPorts): AnyEndpoint[] {
         // Fields picked by name; the time is the server's.
         const r = await ports.recordCheckIn({ key, minutes, percent, idempotencyKey });
         if (!r.ok) return { ok: false, status: 404, error: "unknown_track" };
+        if (r.status === "recorded" && ports.refreshCareerDna) {
+          await ports.refreshCareerDna().catch(() => false);
+        }
         return { ok: true, body: { status: r.status } };
       } catch {
         return { ok: false, status: 503, error: "unavailable" };

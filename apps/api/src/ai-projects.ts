@@ -26,6 +26,7 @@ export type AiProjectPorts = {
   >;
   remove: (projectId: string) => Promise<{ ok: true } | { ok: false; error: { kind: "NotFound" } }>;
   fetchLink?: (url: string) => Promise<LinkSnapshot | null>;
+  refreshCareerDna?: () => Promise<boolean>;
 };
 
 const AiProjectView = z.object({
@@ -111,6 +112,9 @@ export function aiProjectEndpoints(ports: AiProjectPorts): AnyEndpoint[] {
           fetched &&
             (fetched.title !== null || fetched.totalItems !== null || fetched.percent !== null),
         );
+        if (ports.refreshCareerDna) {
+          await ports.refreshCareerDna().catch(() => false);
+        }
         return {
           ok: true,
           body: { project: serialize(r.project), created: r.created, syncedFromLink },
@@ -154,6 +158,9 @@ export function aiProjectEndpoints(ports: AiProjectPorts): AnyEndpoint[] {
             status: r.error.kind === "Removed" ? 409 : 400,
             error: r.error.kind === "Removed" ? "project_removed" : "invalid_url",
           };
+        if (ports.refreshCareerDna) {
+          await ports.refreshCareerDna().catch(() => false);
+        }
         return {
           ok: true,
           body: { project: serialize(r.project), syncedFromLink: true },
@@ -179,6 +186,9 @@ export function aiProjectEndpoints(ports: AiProjectPorts): AnyEndpoint[] {
             status: r.error.kind === "Removed" ? 409 : 400,
             error: r.error.kind === "Removed" ? "project_removed" : "invalid_url",
           };
+        if (ports.refreshCareerDna) {
+          await ports.refreshCareerDna().catch(() => false);
+        }
         return {
           ok: true,
           body: {
@@ -206,6 +216,9 @@ export function aiProjectEndpoints(ports: AiProjectPorts): AnyEndpoint[] {
       try {
         const r = await ports.remove(projectId);
         if (!r.ok) return { ok: false, status: 404, error: "not_found" };
+        if (ports.refreshCareerDna) {
+          await ports.refreshCareerDna().catch(() => false);
+        }
         return { ok: true, body: { removed: true as const } };
       } catch {
         return { ok: false, status: 503, error: "unavailable" };

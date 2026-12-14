@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
@@ -105,7 +106,12 @@ export function UdemyCourses({ initial, nowIso }: Props) {
 
           {addedSkills.length > 0 ? (
             <div className={styles.addedSkills}>
-              <p className={`muted ${styles.addedSkillsLabel}`}>Used to match you to jobs.</p>
+              <p className={`muted ${styles.addedSkillsLabel}`}>
+                Used in job matching and Career DNA.{" "}
+                <Link href="/career-dna" className="link-arrow">
+                  See Career DNA
+                </Link>
+              </p>
               <div className={styles.skillChips}>
                 {addedSkills.map((skill) => (
                   <span key={skill.id} className="badge" data-tone="good">

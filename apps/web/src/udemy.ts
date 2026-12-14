@@ -95,7 +95,7 @@ export function sectionStatusWords(
 
 export function skillDecisionWords(status: number, decision: "add" | "dismiss"): string {
   if (status >= 200 && status < 300) {
-    return decision === "add" ? "Added to your skills." : "Dismissed.";
+    return decision === "add" ? "Added to your skills and Career DNA." : "Dismissed.";
   }
   return "Couldn't save that right now. Try again.";
 }

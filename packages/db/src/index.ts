@@ -489,6 +489,11 @@ export {
   type SealedGoogleWriteGrant,
   saveGoogleWriteGrant,
 } from "./google-write-grant-write.js";
+export {
+  type GrowthEvidenceAtom,
+  type GrowthEvidenceKind,
+  readGrowthEvidence,
+} from "./growth-evidence.js";
 export * as growthSchema from "./growth-schema.js";
 export {
   type CheckInInput,

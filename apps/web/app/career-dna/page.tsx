@@ -38,6 +38,12 @@ import {
 } from "../../src/career-dna";
 import { rowId } from "../../src/career-dna-chart";
 import {
+  CareerDnaGrowthBody,
+  GROW_EMPTY_LINE,
+  growthSummaryLine,
+  hasGrowthData,
+} from "../../src/career-dna-growth";
+import {
   NOTHING_OVERLOOKED,
   OVERLOOKED_INTRO,
   OVERLOOKED_LINK,
@@ -166,12 +172,13 @@ function Proof({ gaps }: { gaps: ProofGap[] }) {
 export default async function CareerDnaPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [dna, directions, overlooked, health, jobs] = await Promise.all([
+  const [dna, directions, overlooked, health, jobs, growth] = await Promise.all([
     readApi(deps, "/career-dna", CareerDnaBody),
     readApi(deps, "/career-dna/directions", DirectionsBody),
     readApi(deps, "/career-dna/overlooked", OverlookedBody),
     readApi(deps, "/system/health", HealthBody),
     readApi(deps, "/jobs", JobsBody),
+    readApi(deps, "/career-dna/growth", CareerDnaGrowthBody),
   ]);
   if (dna.kind === "signed_out") redirect("/sign-in");
   const report = dna.kind === "ok" ? dna.body.report : null;
@@ -350,10 +357,142 @@ export default async function CareerDnaPage() {
             </section>
           )}
 
+          <section className={`${styles.panel} ${styles.growth}`} aria-labelledby="from-grow">
+            <div className={styles.growthHeader}>
+              <div>
+                <h2 id="from-grow">From Grow</h2>
+                <p className={styles.growthSummary}>
+                  {growth.kind === "ok"
+                    ? growthSummaryLine(growth.body)
+                    : "Courses, skills, and projects from Grow feed into Career DNA."}
+                </p>
+              </div>
+              <a href="/grow" className={styles.growLink}>
+                Open Grow <ArrowUpRight aria-hidden="true" size={15} />
+              </a>
+            </div>
+            {growth.kind !== "ok" ? (
+              <Unreadable what="Your Grow progress" unreachable={growth.kind === "unreachable"} />
+            ) : !hasGrowthData(growth.body) ? (
+              <p className={styles.growthEmpty}>{GROW_EMPTY_LINE}</p>
+            ) : (
+              <div className={styles.growthContent}>
+                {(growth.body.skills.length > 0 || growth.body.pendingSkillsCount > 0) && (
+                  <div className={styles.growthBlock}>
+                    <h3>Skills gained</h3>
+                    {growth.body.skills.length > 0 && (
+                      <ul className={styles.skillChips} aria-label="Skills gained from courses">
+                        {growth.body.skills.map((skill) => (
+                          <li
+                            key={skill.id}
+                            className={styles.skillChip}
+                            title={`From ${skill.sectionTitle} in ${skill.courseTitle}`}
+                          >
+                            {skill.name}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {growth.body.pendingSkillsCount > 0 && (
+                      <p className={styles.pendingNote}>
+                        <a href="/grow">
+                          {growth.body.pendingSkillsCount}{" "}
+                          {growth.body.pendingSkillsCount === 1
+                            ? "new skill ready"
+                            : "new skills ready"}{" "}
+                          to add in Grow
+                        </a>
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {(growth.body.courses.length > 0 || growth.body.projects.length > 0) && (
+                  <div className={styles.growthBlock}>
+                    <h3>Courses and projects</h3>
+                    <ul className={styles.growthItems}>
+                      {growth.body.courses.map((course) => (
+                        <li key={course.id} className={styles.growthItem}>
+                          <span className={styles.ring}>
+                            <svg viewBox="0 0 48 48" aria-hidden="true">
+                              <title>Course progress</title>
+                              <circle cx="24" cy="24" r="21" />
+                              <circle
+                                cx="24"
+                                cy="24"
+                                r="21"
+                                pathLength={100}
+                                strokeDasharray={`${course.percent} 100`}
+                              />
+                            </svg>
+                            {course.percent}%
+                          </span>
+                          <span className={styles.words}>
+                            <strong>{course.title}</strong>
+                            <span>
+                              {course.totalSections > 0
+                                ? `${course.completedSections} of ${course.totalSections} sections done`
+                                : course.percent >= 100
+                                  ? "Done"
+                                  : "In progress"}
+                            </span>
+                          </span>
+                        </li>
+                      ))}
+                      {growth.body.projects.map((project) => (
+                        <li key={project.id} className={styles.growthItem}>
+                          <span className={styles.ring}>
+                            <svg viewBox="0 0 48 48" aria-hidden="true">
+                              <title>Project progress</title>
+                              <circle cx="24" cy="24" r="21" />
+                              <circle
+                                cx="24"
+                                cy="24"
+                                r="21"
+                                pathLength={100}
+                                strokeDasharray={`${project.percent} 100`}
+                              />
+                            </svg>
+                            {project.percent}%
+                          </span>
+                          <span className={styles.words}>
+                            <strong>{project.title}</strong>
+                            <span>
+                              {project.status === "done" ? "Done" : "Project in progress"}
+                            </span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {growth.body.milestones.length > 0 && (
+                  <div className={styles.growthBlock}>
+                    <h3>Completed milestones</h3>
+                    <ul className={styles.milestoneList}>
+                      {growth.body.milestones.slice(0, 6).map((m) => (
+                        <li
+                          key={`${m.trackName}:${m.title}:${m.doneOn}`}
+                          className={styles.milestoneItem}
+                        >
+                          <strong className={styles.milestoneTitle}>{m.title}</strong>
+                          <span className={styles.milestoneMeta}>
+                            {m.trackName} · {m.doneOn}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
           {report && report.dimensions.length > 0 && (
             <section className={`${styles.panel} ${styles.evidence}`} aria-labelledby="dimensions">
               <h2 id="dimensions">Strength breakdown</h2>
-              <p>Examples come from your resume and stories.</p>
+              <p>Examples come from your resume, stories, and Grow.</p>
               <table className={`stack-table ${styles.strengths}`} aria-labelledby="dimensions">
                 <thead>
                   <tr>
