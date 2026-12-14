@@ -11,7 +11,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict-818cf8.svg)](tsconfig.base.json)
 [![Local-First](https://img.shields.io/badge/Architecture-Local--First-34d399.svg)](docs/architecture/system-design.md)
 
-[Why Northstar](#why-northstar) · [Product Tour](#product-tour) · [Key Features](#key-features) · [Automation and privacy](#automation-and-privacy) · [Architecture](#architecture) · [Getting Started](#getting-started)
+[Why Northstar](#why-northstar) · [Product Tour](#product-tour) · [Career DNA](#5-career-dna-and-grow) · [Key Features](#key-features) · [Automation and privacy](#automation-and-privacy) · [Architecture](#architecture) · [Getting Started](#getting-started)
 
 </div>
 
@@ -25,25 +25,58 @@ Follow a job from discovery to submission and see where it needs your help. Nort
 
 ## Product tour
 
+These screenshots show the [Daylight interface](DESIGN.md) with sample jobs, messages and career history.
+
 ### 1. Activity
 
 Start with **Strong matches**, **In queue**, **Sent** and **Needs you**. **Up next** points to a priority action when there is one. Check **Finish it yourself** for handoffs and **Needs your attention** for work that stopped. Open a linked application or fix, then choose **Try again**, **Stop trying** or **I'll do it myself** as appropriate. The same attention list is available under **More → Status**.
 
 **Fresh matches** shows up to three strong matches without an application, ordered by fit and then recency. The red dot on Jobs marks matches you haven't viewed in this tab. Use the moon or sun in the header to change themes.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/activity-dark.png">
+  <img src="docs/screenshots/activity.png" width="100%" alt="Activity shows three fresh matches, five queued applications, twelve sent and two waiting for review.">
+</picture>
+
 ### 2. Jobs
 
 **Check now** checks watched boards that are due. **Scan details** opens Status. Review the employer, role, location and fit, then open the listing for more detail. You can also add a job link or save a posting from the Chrome extension.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/jobs-dark.png">
+  <img src="docs/screenshots/jobs.png" width="100%" alt="Jobs lists Tesla, Twitch and T-Mobile openings. Why this match is expanded to explain the top role’s fit score.">
+</picture>
 
 ### 3. Applications and approvals
 
 Use **Applications** to search and filter your records or follow work in progress. For eligible queued applications, the star changes preparation priority. A filled yellow star means the job is prioritized. The circled minus asks for confirmation before removal. You can put an eligible application back in the queue.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/pipeline-dark.png">
+  <img src="docs/screenshots/pipeline.png" width="100%" alt="Applications queue with a starred Affirm role first, four other queued jobs and two applications that need a decision.">
+</picture>
+
 Open **More → To approve** to review waiting decisions. Check the resume, answers and destination when reviewing an application. Use `J` and `K` to move between rows. On a focused card ready for a decision, `A` approves and `N` selects **Not this one**. Use `U` while undo is available. An approval notification opens the request for review in the signed-in app. Packages that use a rule-banked answer must be reviewed individually with **Show the answers**.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/approvals-dark.png">
+  <img src="docs/screenshots/approvals.png" width="100%" alt="Reviewing a GitHub application with options to inspect the resume and answers before making a decision.">
+</picture>
 
 ### 4. Inbox and interviews
 
 **More → Inbox** connects job-related messages to applications and shows recruiter grades and reply drafts. **More → Interviews** lets you check upcoming interviews and preparation. With separate Google permissions, approved replies go to Gmail Drafts and approved prep blocks go to Northstar's calendar. You send the email yourself in Gmail.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/inbox-dark.png">
+    <img src="docs/screenshots/inbox.png" width="49%" alt="Inbox groups interview and scheduling messages by application.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/interviews-dark.png">
+    <img src="docs/screenshots/interviews.png" width="49%" alt="Interviews shows a Stripe invite awaiting confirmation and a confirmed Airbnb interview with a brief.">
+  </picture>
+</p>
 
 ### 5. Career DNA and Grow
 
@@ -51,16 +84,17 @@ Open **More → Career DNA** after adding a resume. The solid radar shows your c
 
 **Top roles** shows the percentage of requirements your work covers across a role's jobs. In **Job requirements**, select a column to inspect a single employer and opening. The bars show matched requirements above the line and missing ones below it. Only jobs with usable counts appear. Use the arrow buttons or keyboard to move between jobs.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/career-dna-dark.png">
+  <img src="docs/screenshots/career-dna.png" width="100%" alt="Career DNA compares six strengths with the previous report, ranks four roles and charts matched and missing requirements for 46 jobs.">
+</picture>
+
 Under **Next steps**, review strengths missing from your resume or turn a suggestion into a growth track. **More → Grow** brings tracks, weekly plans and check-ins together. The extension can sync supported project and Udemy progress. Removing a project link keeps its past check-ins and stops updates from restoring it. Paste the link again and choose **Track project** to restore it.
 
-<details>
-<summary>Earlier interface screenshots (before Daylight)</summary>
-
-These synthetic examples document an earlier layout. The [Daylight guide](DESIGN.md) describes the current interface.
-
-[Activity](docs/screenshots/activity.png) · [Jobs](docs/screenshots/jobs.png) · [Approvals](docs/screenshots/approvals.png) · [Applications](docs/screenshots/pipeline.png) · [Grow](docs/screenshots/grow.png)
-
-</details>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/grow-dark.png">
+  <img src="docs/screenshots/grow.png" width="100%" alt="Grow shows a distributed cache project at 75% completion and Redis as a suggested skill from a course.">
+</picture>
 
 ---
 
