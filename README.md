@@ -77,6 +77,9 @@ Never guess why an application hasn't gone out. The **Live** orbital radar shows
 
 ### 5. Automated Skill & Project Growth
 
+Removed Grow project links stay removed when the browser sends another progress update.
+Use Add in Grow to bring a removed link back. Past check-ins remain in the history.
+
 Job searches stall when applications eat all your study time. **Grow** plans a balanced weekly schedule around your active tracks and removes manual busywork:
 - **AI Projects & Claude Artifacts** — Paste any Claude Artifact, v0, Bolt, Lovable, Replit, or GitHub link. Northstar and the Chrome extension automatically sync the live project title and checklist progress (`9 of 12 items · 75%`) — read-only, no manual fudging.
 - **Udemy Course Sync & Skill Unlocking** — Watch courses normally in Chrome. Northstar tracks lectures watched and watch time, extracts newly learned skills as you finish sections, and lets you add them straight to your profile for better job matching.

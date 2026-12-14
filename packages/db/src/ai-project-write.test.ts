@@ -123,3 +123,60 @@ describe("AI project link tracking in Grow", () => {
     expect(noProgress.project.percent).toBe(40);
   });
 });
+
+describe("removal intent", () => {
+  const snapshot = {
+    projectUrl: "https://claude.ai/artifact/example-project",
+    title: "Example project",
+    percent: 40,
+  };
+
+  it("ignores late normalized snapshots, keeps history, and lets explicit Add restore", async () => {
+    const added = await syncAiProject(db, { candidateId, snapshot, now: T1 });
+    expect(added.ok).toBe(true);
+    if (!added.ok) return;
+    const history = await readCheckIns(db, candidateId, new Date("2026-12-12"));
+    await removeAiProject(db, { candidateId, projectId: added.project.id, now: T2 });
+    expect(
+      await syncAiProject(db, {
+        candidateId,
+        snapshot: { ...snapshot, projectUrl: `${snapshot.projectUrl}#no_universal_links` },
+      }),
+    ).toEqual({ ok: false, error: { kind: "Removed" } });
+    expect(await readAiProjects(db, candidateId)).toEqual([]);
+    expect((await readGrowthTracks(db, candidateId))?.tracks).toEqual([]);
+    expect(await readCheckIns(db, candidateId, new Date("2026-12-12"))).toEqual(history);
+    const other = await seedApplication(db, "discovered");
+    expect(
+      (await syncAiProject(db, { candidateId: CandidateId.parse(other.candidateId), snapshot })).ok,
+    ).toBe(true);
+    const unrelated = await syncAiProject(db, {
+      candidateId,
+      snapshot: { ...snapshot, projectUrl: "https://claude.ai/artifact/another-example" },
+    });
+    expect(unrelated.ok).toBe(true);
+    const restored = await syncAiProject(db, { candidateId, snapshot, restoreRemoved: true });
+    expect(restored.ok).toBe(true);
+    if (!restored.ok) return;
+    expect(restored.project.trackKey).not.toBe(added.project.trackKey);
+    expect(await readAiProjects(db, candidateId)).toHaveLength(2);
+    expect((await syncAiProject(db, { candidateId, snapshot })).ok).toBe(true);
+  });
+
+  it.each([true, false])(
+    "a concurrent sync and remove leave no project or linked track (remove first: %s)",
+    async (removeFirst) => {
+      const added = await addAiProject(db, { candidateId, projectUrl: snapshot.projectUrl });
+      if (!added.ok) throw new Error("fixture failed");
+      const remove = () => removeAiProject(db, { candidateId, projectId: added.project.id });
+      const sync = () => syncAiProject(db, { candidateId, snapshot });
+      await Promise.all(removeFirst ? [remove(), sync()] : [sync(), remove()]);
+      expect(await readAiProjects(db, candidateId)).toEqual([]);
+      expect((await readGrowthTracks(db, candidateId))?.tracks).toEqual([]);
+      expect(await syncAiProject(db, { candidateId, snapshot })).toEqual({
+        ok: false,
+        error: { kind: "Removed" },
+      });
+    },
+  );
+});

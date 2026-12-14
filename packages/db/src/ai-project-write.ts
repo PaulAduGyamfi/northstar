@@ -9,8 +9,8 @@ import {
   normalizeArtifactUrl,
   projectTrackKey,
 } from "@northstar/domain";
-import { and, desc, eq } from "drizzle-orm";
-import { growthAiProject } from "./ai-project-schema.js";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { growthAiProject, growthAiProjectRemoval } from "./ai-project-schema.js";
 import type { Db } from "./db.js";
 import {
   type GrowthTrackInput,
@@ -77,7 +77,7 @@ export async function readAiProjects(db: Db, candidateId: CandidateId): Promise<
   });
 }
 
-export async function addAiProject(
+async function addAiProjectLocked(
   db: Db,
   input: {
     candidateId: CandidateId;
@@ -93,6 +93,14 @@ export async function addAiProject(
 > {
   const normalizedUrl = normalizeArtifactUrl(input.projectUrl);
   if (!normalizedUrl) return { ok: false, error: { kind: "InvalidUrl" } };
+  await db
+    .delete(growthAiProjectRemoval)
+    .where(
+      and(
+        eq(growthAiProjectRemoval.candidateId, input.candidateId),
+        eq(growthAiProjectRemoval.projectUrl, normalizedUrl),
+      ),
+    );
   const now = input.now ?? new Date();
   const provider = detectProjectProvider(normalizedUrl);
   const resolvedTitle =
@@ -207,7 +215,7 @@ export async function addAiProject(
   return { ok: true, project, created: true };
 }
 
-export async function updateAiProject(
+async function updateAiProjectLocked(
   db: Db,
   input: {
     candidateId: CandidateId;
@@ -324,19 +332,30 @@ const isMeaningfulTitle = (raw: string | null | undefined): raw is string => {
 // Syncs a live snapshot from the Chrome extension (auto-sync on Claude Artifacts or manual
 // popup sync on any AI project tab). Creates the project on first visit or updates its real
 // title, item counts, percent, linked growth track, and check-ins as progress advances.
-export async function syncAiProject(
+async function syncAiProjectLocked(
   db: Db,
   input: {
     candidateId: CandidateId;
     snapshot: AiProjectSyncSnapshot;
+    restoreRemoved?: boolean;
     now?: Date;
   },
 ): Promise<
   | { ok: true; project: StoredAiProject; created: boolean }
-  | { ok: false; error: { kind: "InvalidUrl" } }
+  | { ok: false; error: { kind: "InvalidUrl" | "Removed" } }
 > {
   const normalizedUrl = normalizeArtifactUrl(input.snapshot.projectUrl);
   if (!normalizedUrl) return { ok: false, error: { kind: "InvalidUrl" } };
+  const removalKey = and(
+    eq(growthAiProjectRemoval.candidateId, input.candidateId),
+    eq(growthAiProjectRemoval.projectUrl, normalizedUrl),
+  );
+  if (input.restoreRemoved) {
+    await db.delete(growthAiProjectRemoval).where(removalKey);
+  } else {
+    const [removed] = await db.select().from(growthAiProjectRemoval).where(removalKey).limit(1);
+    if (removed) return { ok: false, error: { kind: "Removed" } };
+  }
   const now = input.now ?? new Date();
   const provider = detectProjectProvider(normalizedUrl);
   const hasProgress =
@@ -517,7 +536,7 @@ export async function syncAiProject(
   return { ok: true, project, created: true };
 }
 
-export async function removeAiProject(
+async function removeAiProjectLocked(
   db: Db,
   input: { candidateId: CandidateId; projectId: string; now?: Date },
 ): Promise<{ ok: true } | { ok: false; error: { kind: "NotFound" } }> {
@@ -533,8 +552,16 @@ export async function removeAiProject(
               eq(growthAiProject.candidateId, input.candidateId),
             ),
           )
-          .returning({ id: growthAiProject.id, trackKey: growthAiProject.trackKey });
+          .returning({
+            id: growthAiProject.id,
+            trackKey: growthAiProject.trackKey,
+            projectUrl: growthAiProject.projectUrl,
+          });
         if (!deleted) return null;
+        await tx
+          .insert(growthAiProjectRemoval)
+          .values({ candidateId: input.candidateId, projectUrl: deleted.projectUrl })
+          .onConflictDoNothing();
         await appendEvent(tx, span, {
           candidateId: input.candidateId,
           aggregate: `growth_ai_project:${deleted.id}`,
@@ -597,4 +624,36 @@ async function upsertLinkedTrack(
     });
   }
   await setGrowthTracks(db, { candidateId, tracks: updated });
+}
+
+export function addAiProject(db: Db, input: Parameters<typeof addAiProjectLocked>[1]) {
+  return db.transaction(async (tx) => {
+    // Include project, linked track and check-ins in the same serialized mutation.
+    await tx.execute(sql`select id from candidate where id = ${input.candidateId} for update`);
+    return addAiProjectLocked(tx, input);
+  });
+}
+
+export function updateAiProject(db: Db, input: Parameters<typeof updateAiProjectLocked>[1]) {
+  return db.transaction(async (tx) => {
+    // Include project, linked track and check-ins in the same serialized mutation.
+    await tx.execute(sql`select id from candidate where id = ${input.candidateId} for update`);
+    return updateAiProjectLocked(tx, input);
+  });
+}
+
+export function syncAiProject(db: Db, input: Parameters<typeof syncAiProjectLocked>[1]) {
+  return db.transaction(async (tx) => {
+    // Include project, linked track and check-ins in the same serialized mutation.
+    await tx.execute(sql`select id from candidate where id = ${input.candidateId} for update`);
+    return syncAiProjectLocked(tx, input);
+  });
+}
+
+export function removeAiProject(db: Db, input: Parameters<typeof removeAiProjectLocked>[1]) {
+  return db.transaction(async (tx) => {
+    // Include project, linked track and check-ins in the same serialized mutation.
+    await tx.execute(sql`select id from candidate where id = ${input.candidateId} for update`);
+    return removeAiProjectLocked(tx, input);
+  });
 }

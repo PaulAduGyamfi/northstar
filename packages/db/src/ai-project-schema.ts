@@ -1,5 +1,14 @@
 import { sql } from "drizzle-orm";
-import { check, integer, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import {
+  check,
+  integer,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { candidate } from "./schema.js";
 
 // Tracked Claude Artifacts and AI project links in Grow (GRW-001, GRW-005; migration 0167).
@@ -50,4 +59,16 @@ export const growthAiProject = pgTable(
       sql`${t.notes} is null or (length(trim(${t.notes})) between 1 and 300 and ${t.notes} !~ '[[:cntrl:]]')`,
     ),
   ],
+);
+
+// Durable user intent: late browser snapshots cannot recreate a removed project.
+export const growthAiProjectRemoval = pgTable(
+  "growth_ai_project_removal",
+  {
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidate.id),
+    projectUrl: text("project_url").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.candidateId, t.projectUrl] })],
 );

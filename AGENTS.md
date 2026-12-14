@@ -4575,6 +4575,12 @@ OAuth client, the app's database URL; NS-235) hold secrets. Never read, print, c
 either. New settings go in `.env.example`, in its `.env` or "Apps" part, with a placeholder. Never put a token, key or
 password in code, tests, docs, commit messages or chat.
 
+## Grow project removal (NS-438)
+
+`growth_ai_project_removal` (migration 0167) stores normalized URLs removed by the user.
+Project mutations hold the candidate row lock through linked-track and check-in changes.
+Only the session Add endpoint passes `restoreRemoved`; extension snapshots cannot restore a link.
+
 ## Git and pull requests
 
 - Tickets are `NS-NNN` **GitHub Issues** (labels `area:*`, `type:*`, `priority:*`; milestones
