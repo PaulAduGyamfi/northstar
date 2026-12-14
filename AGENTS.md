@@ -13,14 +13,16 @@ credentials, OAuth tokens or application data. Fixtures are synthetic (`example.
 
 ## Where the project is
 
-Phase 1: the apps, packages and worker loops below exist and run end to end on Paul's machine
-(`pnpm start`), built ticket by ticket from the GitHub issues. Read before you build anything:
+Northstar runs locally on Paul's machine. The beta runbook (`docs/runbooks/beta.md`) covers
+setup and daily use with `pnpm start`. The layout below includes the history of each feature.
+Read these references before you build anything.
 
 1. `docs/00-vision.md`: what success means.
 2. The requirement doc for your area (`docs/requirements/NN-*.md`). Cite requirement IDs
    (`APPLY-004`, `SRC-013`) in specs, commits and pull requests.
 3. `docs/architecture/system-design.md` and every ADR the requirement points to (`docs/adr/`).
-4. For UI work: `DESIGN.md`, `docs/design/tokens.md` and `docs/requirements/12-ui-ux.md`.
+4. For UI work, read `DESIGN.md`, `docs/design/tokens.md`, `docs/adr/0058-daylight.md` and
+   `docs/requirements/12-ui-ux.md`.
 
 ## Layout
 
@@ -35,7 +37,7 @@ Exists now:
   one of its headings through `inGuide` (`apps/web/src/setup-guide.ts`), checked by a test.
   Since NS-317 also `job-data-apis.md`: paid and free job-data APIs compared for finding jobs at
   companies Paul hasn't named, and Jobright (no API or partner program found; never scraped).
-  Paul picks one; nothing is signed up for or wired.
+  NS-317 was research only. Paul picks the provider. Check its full terms before integration.
 - `specs/TEMPLATE/`: spec, plan and tasks templates. `specs/<ticket>/spec.md` per ticket.
 - `.claude/`: the agent harness (settings, hooks, subagents, skills, path rules).
 - `.github/`: `workflows/checks.yml` (commit checks, hook tests, lint/typecheck/test/build and
@@ -67,7 +69,7 @@ Exists now:
   stored (`packages/db`: append-only `growth_check_in`, one per client idempotency key, and
   `growth_review`, one per week; a check-in also moves the track's last touch for the planner)
   and in the app: the API's `GET /growth`, `POST /growth/check-ins` and `POST /growth/review`
-  (session only, `apps/api/src/growth.ts`) and the web app's Grow tab (`/grow`). `weekStartOf`
+  (session only, `apps/api/src/growth.ts`) and Grow under More (`/grow`). `weekStartOf`
   lives here now. No auto-detected progress or heatmap yet.
   Since NS-324 (slice 1) the tracks, the planner's settings and the week's plan are in the app
   too: the API's `GET`/`POST /growth/tracks`, `POST /growth/settings` and `POST /growth/plan`
@@ -152,7 +154,7 @@ Exists now:
   (since NS-401, for a job whose every ATS source is Ashby, exactly that posting's own application
   page, `ashbyPageOf`, since Ashby's host is every company's),
   Paul's contact and the newest tailored PDF, derives `adapter: generic`, `formSeenBefore: false`
-  and every value `new` (so no policy approves it), and stores it in its own append-only
+  and every value `new` (see the NS-407 rule below), and stores it in its own append-only
   `generic_application_package` (the deterministic readers never see it, but for
   `readDecisionPackage` since slice 8c). Its caller is the job
   pipeline's producer (slice 8b, below).
@@ -164,15 +166,20 @@ Exists now:
   `generic:<jobId>:<host><path>`, read by the claim; migration 0127), then drives a
   `GenericFormDriver` (an optional port; unbound, it is `HeldBack` with nothing claimed). A form
   whose field list doesn't hash to the approved first page is `form_changed` before anything is
-  typed; the resume is uploaded as `resumeFileName` (moved to `packages/domain`). After submit every
-  ending is a handoff (`no_confirmation` unless a challenge), except Ashby's own confirmation
-  (since NS-401 slice 3, `isAshbyConfirmation`, `src/apply/ashby-confirmation.ts`): the approved
-  application page's exact path on Ashby's host, its form and submit button gone (the survey's
-  own box aside, `ashbyFormsLeft`), and "Your application was successfully submitted" shown now
-  but not before the click (an employer's question quoting it never counts), all of these, from
-  the page Paul sent after applying by hand. Then
-  the run keeps its proof (`keepProof`, moved to `src/apply/proof.ts`: the page's HTML, a
-  screenshot, what was typed by locator) and moves the application to `submitted`. Its
+  typed. The resume is uploaded as `resumeFileName` (moved to `packages/domain`).
+  After a press, `driveGeneric` checks challenges first. Two receipt checks can establish
+  submission. Both require the form to be gone and receipt words visible only after the press.
+  - Ashby (NS-401 slice 3, `isAshbyConfirmation`, `src/apply/ashby-confirmation.ts`) requires
+    the approved application page's exact path on Ashby's host, its form and submit button gone
+    (the survey's own box aside, `ashbyFormsLeft`), and "Your application was successfully
+    submitted" shown now but absent before the click. The rule comes from the page Paul sent
+    after applying by hand. An employer's question quoting the words never counts.
+  - Other generic career sites (`isGenericConfirmation`, `src/apply/generic-confirmation.ts`)
+    require a changed pathname on the approved host and a visible phrase matching `RECEIPT`.
+    A query or fragment change alone never counts. Ashby is excluded from this check.
+
+  With either confirmation, `keepProof` (`src/apply/proof.ts`) records the page's HTML, a
+  screenshot and what was typed by locator. The run then moves the application to `submitted`. Its
   driver is bound since slice 7c, and the submission activity reaches it since slice 8c.
   Since its safety slice the readers can't miss a generic package. The Queue never approves an
   `application_package` request with no stored package of either kind (`missing_package`,
@@ -360,8 +367,8 @@ Exists now:
     `WORKER_CHROMIUM_PATH` set); otherwise it records `browser_off` itself, so no task waits on a
     stopped pool. The workflow's step is behind `patched("ns-316-generic-producer")`. Only ids and
     codes cross Temporal.
-  - **Waiting for Paul.** A filed generic round waits in To approve. `readPipelineState` gives
-    `packageKind`.
+  - **Waiting for Paul.** A generic round that needs Paul's decision waits in To approve.
+    `readPipelineState` gives `packageKind`.
 
   Since slice 8c a generic round runs like any other once Paul approves it:
   - The job pipeline starts its submission run (behind `patched("ns-316-generic-submit")`; a run
@@ -372,8 +379,9 @@ Exists now:
     signals them.
   - The submission activity loads a generic package through `readDecisionPackage`, checked by
     `genericPackageSha256` and its application, and the Apply Gateway sends it to `submitGeneric`.
-  - No policy approves one: every value is `new` (a test files one under a rule that would approve
-    anything).
+  - Every value is `new`, so a saved rule cannot approve a generic package. The only policy
+    exception is the built-in "Your profile only" rule (NS-407, ADR-0050), subject to all
+    checks below. An account step or Oracle part always requires Paul's approval.
 
   Since NS-162 (#113, item 2 slice 1, ADR-0034 item 6) a run goes on to later pages:
   - **The driver.** After a press the generic driver reads the page again. A form on the apply
@@ -395,8 +403,8 @@ Exists now:
     short never counts against the host's breaker. Ashby's page is one page: nothing after its
     press is read as a later form.
   - **Endings.** A required field the list can't fill is `unmapped_required` with its name.
-    Anything else after a press is still a handoff (`no_confirmation`): no confirmation is
-    recognized until a real one is recorded.
+    Without a recognized receipt or a safe next page, hand off as `no_confirmation`.
+    Keep challenge and driver failures distinct. Never retry a press on uncertain evidence.
   - **The list.** Since slice 2 the producer lists Paul's plain settings page 1 didn't use
     (`laterPageValuesFor`, `later-page.ts`: `LATER_PAGE_PLAIN_FIELDS` in `packages/domain`, such as
     location, relocation, notice period, start date and profile links; `maxUses` 1; each value as
@@ -442,19 +450,19 @@ Exists now:
   push subscription, the `pipeline` pool's heartbeat within `WORKER_STALE_SECONDS`, and a stored
   Google grant that isn't broken), never a
   value, id or count. The API's `GET /setup` (session only, `apps/api/src/setup.ts`) serves them,
-  and `setupChecklist` / `runningLine` (`apps/web/src/setup.ts`) word what's left, each with one
-  next step (a page, or the command to type). Since NS-296 (slice 1) Today shows them: the running
-  line under its title and, until everything is set up, a "Get started" card (`todaySetup`); a
-  failed read says it can't check, and the rest of Today renders as before.
+  and `todaySetup` (`apps/web/src/setup.ts`) groups what's left through `setupChecklist` and
+  `optionalSteps`. Activity shows "Get started" under "Setup & notifications" when either list
+  has items (NS-296 slice 1). A failed read shows an explanation and Try again while the rest
+  of Activity remains available. "How Northstar is running" shows the operating mode.
   Since NS-377 the checklist isn't complete while nothing can go out: `readSetupFacts` also says
   whether checking for new jobs, preparing and sending are on (the value in effect, with the
   settings file's starting values passed as `SetupEnvText`), whether the browser pool beats ready,
   whether `auto_apply` is paused and whether any company has a web address, and `GET /setup` adds
   `claudeKey` (`isRealKey`, a yes or no only). Each missing one is a step: the switches go to
   "What Northstar does for you", a pause and the browser to Status, and (until the first-run pass
-  below) an address to Settings and the key to "Turning things on" and `pnpm beta:check`; the browser
+  below) an address to Account and the key to "Turning things on" and `pnpm beta:check`; the browser
   step shows only once sending is on and Northstar runs. Neither the pause Paul chose nor the
-  browser step takes Today's main button (`mainSetup`): the browser keeps NS-360's "Set up
+  browser step takes Activity's main button (`mainSetup`): the browser keeps NS-360's "Set up
   sending". `googleWorking` keeps its meaning: connecting Google stays optional.
   Since the first-run pass of 2026-12-10 (Paul: "There shouldn't be anything for me to do besides
   login and test it out") "Get started" asks only for what the app can't know, each one tap away,
@@ -570,7 +578,7 @@ Exists now:
   switch, the `anthropic` breaker and the spend cap; held back is `503 paused`). It answers a
   fixed outcome (`added` with jobs and lines, `unchanged`, `unreadable`, `not_matched`) and
   never text, the file's name or an id; the file is never stored as a file. The web app's
-  Settings → Your resume (`/settings/resume`, `src/resume.ts`) sends it and words the answer.
+  Account → Your resume (`/settings/resume`, `src/resume.ts`) sends it and words the answer.
   Since NS-306 an added resume also rebuilds the Career DNA report, as the CLI does: the endpoint's
   optional `refreshCareerDna` port runs `refreshCareerDna` (now exported by `@northstar/profile`)
   over the same stored readers, after an `added` or `unchanged` upload (so adding the same resume
@@ -974,7 +982,7 @@ Exists now:
     `no_evidence`, `refused`, `truncated`, `invalid_output`, `provenance`, `voice`). Its fixtures
     are hand-written (ADR-0016 item 8); Paul records real ones. Storage and the Gate, Paul's own
     uploaded letter and filling a form's cover letter field are later slices.
-  - Since slice 2a Paul's own letter (no migration): Settings → "Your cover letter"
+  - Since slice 2a Paul's own letter (no migration): Account → Your details → "Your cover letter"
     (`/settings/cover-letter`, `app/settings/cover-letter/`, words in `src/cover-letter.ts`) sends a
     PDF to the API's `POST /profile/cover-letter` (session only, `apps/api/src/cover-letter.ts`;
     checked like a resume upload: a `.pdf` name, a PDF's first bytes, 1 byte to 5 MiB; `GET` gives
@@ -1003,7 +1011,7 @@ Exists now:
     (`coverLetterUpload`, `form.ts`), as `<First>-<Last>-cover-letter.pdf`
     (`coverLetterFileName`, `packages/domain`); an optional cover letter field stays empty, and
     with no letter stored, or only a paste-in box, the form still stops for Paul (`cover_letter`).
-    Adding a letter clears that stop on the starter's next run. The Settings page says it goes
+    Adding a letter clears that stop on the starter's next run. The Account page says it goes
     only where a form asks for one.
   - Since its general filler slice (ADR-0049, Proposed, amending ADR-0034 item 4) a generic
     package may name it too (`coverLetter`, a
@@ -1026,7 +1034,7 @@ Exists now:
     `form-map` route's menu still doesn't offer it.
   - Since slice 3 Northstar can draft one when Paul has none of his own, only with a Claude key.
     Since its setting slice it is a feature setting, `cover_letters` ("Write cover letters" in
-    Settings → "What Northstar does for you", `LIVE_FEATURES`; not in a preset; migration 0151 adds its
+    Account → "How much Northstar does", `LIVE_FEATURES`; not in a preset; migration 0151 adds its
     key to `feature_setting`), on by default
     like the other AI steps (NS-398; Paul via the orchestrator, 2026-12-10). `coverLettersOn`
     (`apps/worker/src/features.ts`) reads Paul's stored value each time a package stops, else
@@ -1279,7 +1287,7 @@ Exists now:
   field, `parseQualifier` (the `profile settings set` checks, exported by `packages/profile`), then
   stored through `setProfileSetting`; a refusal is `400 invalid:<check>`, never the value. The web
   app's "Answers for application forms" (`/settings/answers`, `src/answers.ts`), listed on
-  `/settings`; Today's checklist and `pnpm beta:check` point to it.
+  `/settings`; Activity's checklist and `pnpm beta:check` point to it.
   Since NS-397 (#835, migration 0144) also seven Yes/No eligibility questions, with no qualifier:
   18 or older, proof of age, a government agency in the last 5 years, a prominent public position
   (yours, a family member's or a close associate's) in the last 5 years, a government contract,
@@ -1296,7 +1304,7 @@ Exists now:
   (`contact-cli.ts`). Since NS-298 (slice 1) also in the app: the API's `GET` and
   `POST /settings/contact` (session only, `apps/api/src/contact.ts`, through `setContact`; a refusal
   is `400 invalid:<fields>`, field names only) and the web app's `/settings/contact`
-  (`src/contact-settings.ts`, linked from Today), which says what to fix for each refused field.
+  (`src/contact-settings.ts`, linked from Activity's setup checklist), which says what to fix for each refused field.
   `profile.contact_set` carries a phone flag only. It is read by
   `preparePackage` (slice 6, through `readPackageInputs`; no caller yet, #230) and by the Gate's
   `requestPackageApproval`, which checks a package's contact against it.
@@ -1309,8 +1317,8 @@ Exists now:
   unchanged. `profile.address_set` carries the row id only. The API's `GET` and
   `POST /settings/address` (session only, `apps/api/src/address.ts`) and a second card on
   `/settings/contact` (`src/address-settings.ts`). No producer reads it yet (NS-391 slice 4).
-- Career DNA (NS-130, DNA-001…003), slice 1, plain code in `packages/profile/src/career-dna/`, no
-  model, database or caller yet:
+- Career DNA (NS-130, DNA-001…003) scores evidence in `packages/profile/src/career-dna/`.
+  The slice 1 rubric runs without a model. Later slices store reports and serve them to the web app.
   - `CAREER_DNA_RUBRIC` (version 1, software engineering): six dimensions (engineering,
     architecture, infrastructure, leadership, communication, problem-solving), each with
     whole-word terms and the story competencies that count toward it.
@@ -1332,7 +1340,8 @@ Exists now:
   Since slice 3 also evidence gaps (DNA-006): `evidenceGaps` (`career-dna/gaps.ts`, plain code)
   suggests "Build proof for …" for each low or thin dimension and each must-have gap that 2+ jobs
   and a 25 %+ share of a direction ask for (once each, from its largest share), skipping any an
-  active or backlogged growth track names. Suggestions only: nothing writes a track.
+  active or backlogged growth track names. Generating a suggestion never creates a track.
+  Only Paul's explicit action on the page can add one from these suggestions (slice 14).
 
   Since slice 4 also history (DNA-008): `careerDnaSnapshot` (`career-dna/history.ts`) turns a
   report into a snapshot of each dimension's band, points, count and cited atom and story ids (never
@@ -1352,25 +1361,32 @@ Exists now:
   and `profile import-linkedin` and `profile import-site` rebuild the report after a new import.
   The report still needs a resume import.
 
-  Since slice 8 also a read-only page: the API's `GET /career-dna` (session only,
+  Since slice 8 the API's read-only `GET /career-dna` (session only,
   `apps/api/src/career-dna.ts`, wording in `career-dna-wording.ts`; `@northstar/api` depends on
   `@northstar/profile` for `diffCareerDna`, `careerDnaChangeLines` and `CAREER_DNA_RUBRIC`) serves the newest stored
   version's label and each dimension's band, points and evidence count, field by field (never an
   atom or story id), and what changed since the version before it; the web app's `/career-dna`
   (`src/career-dna.ts`) says it in words; since NS-292 it is in the nav's "More" menu.
-  Since slice 13 it is a living chart: `GET /career-dna` also answers the previous version's date
-  and bands (`previous`, no ids or points), and the page draws a plain-SVG radar of the bands
-  (`radar`, `src/career-dna-chart.ts`; not enough evidence at the centre) with the last report as
-  a dashed outline, each point linking to its row in the strengths table (`rowId`), "Since <date>"
-  over the changes (`sinceLine`) and the top 4 directions (`topDirections`). No share control.
+  Since slice 13 `GET /career-dna` also returns the prior date and bands (`previous`, no ids or
+  points). The report in `apps/web/app/career-dna/page.tsx` pairs the label and illustrated orb
+  with the interactive SVG radar (`dna-chart.tsx`, `radar` in `src/career-dna-chart.ts`). Keep
+  `not_enough` at the centre. Strength labels link to the matching "Strength breakdown" rows
+  (`rowId`). "Your last report" toggles the previous outline when available. "What changed"
+  opens the dated comparison (`sinceLine`). No share control.
+  "Job requirements" uses a separate `GET /jobs` read. `jobBars` (`src/dna-requirements.ts`)
+  skips missing or invalid `why.mustHave` counts. The mirrored bars in `requirements.tsx`
+  show each job's matched and missing requirements on one scale. Keep the keyboard slider,
+  previous and next buttons, company mark and link to the selected job. A failed jobs read
+  leaves the strengths visible.
   Since slice 9 also directions and evidence gaps there: the API's `GET /career-dna/directions`
   (session only, `apps/api/src/career-directions.ts`, wired in `bin.ts`) runs `careerDirections`
   over ready, open jobs (dated by posting, else first seen) and the current resume import, then
   `evidenceGaps` over the newest report's dimensions, those directions and Paul's growth tracks.
   It answers counts, coverage and gap words only (never an atom or job id); posting text passes
   `postingText` (control, formatting and blank-looking characters removed, at most 200
-  characters). The page's "Directions" and
-  "Proof to build" sections word it (`src/career-directions.ts`).
+  characters). "Top roles" shows up to four directions (`topDirections`). Open a role for
+  details and the jobs that fit it. "Next steps" includes "What to build next"
+  (`src/career-directions.ts`).
   Since slice 14 each "What to build next" row has "Make it a growth track"
   (`app/career-dna/make-track.tsx`, `trackFromGap`, `addTrackWords`): on Paul's click only, the
   API's `POST /growth/tracks/add` (session only, `apps/api/src/growth-tracks.ts`) adds the row's
@@ -1378,7 +1394,8 @@ Exists now:
   backlogged track with a fresh key, through `checkTracks` and the same `setTracks` port as the
   whole list; a name already there stores nothing (`already`), a 51st is `too_many`, and a name
   over 120 characters gets no button. `evidenceGaps` then leaves that suggestion out. No migration.
-  Since slice 15 (DNA-005, detection only) also "Strengths your resume doesn't show yet":
+  Since slice 15 (DNA-005, detection only) "Next steps" also includes "Strengths missing from
+  your resume".
   `overlookedStrengths` (`career-dna/overlooked.ts`, plain code; `lineKey` now shared in
   `line-key.ts`) counts, per dimension of the newest report with a band, the cited LinkedIn and
   site atoms whose line (case and spacing aside) isn't on the current resume; stories never count.
@@ -1394,8 +1411,9 @@ Exists now:
   flag, and its link only when https (`listJobs` now gives `url`). `?role=` keeps one role family
   (`roleFamily`, the directions' own grouping). The web app's `/jobs` (`src/jobs.ts`) words each
   job (`jobRow`, the reason through `reasonWords`; an unknown code is left out) with the posting's
-  link through `safeHref`, and each direction on `/career-dna` links to `/jobs?role=<role>`. In
-  the nav's "More" menu (NS-292). Since slice 11 each scored job also has a `why` (UX-014): `readFitWhy` (`packages/db`,
+  link through `safeHref`, and each direction on `/career-dna` links to `/jobs?role=<role>`.
+  Jobs now has its own tab (formerly under More, NS-292).
+  Since slice 11 each scored job also has a `why` (UX-014): `readFitWhy` (`packages/db`,
   `fit-why-read.ts`, read-only) gives the listed jobs' newest score evidence, and
   `jobWhy` (`apps/api/src/jobs.ts`) keeps the title, pay and place check codes, the must-haves
   matched of total, at most 5 unmatched must-haves (the posting's words, through `postingText`)
@@ -1427,13 +1445,14 @@ Exists now:
   - **Keep** is a `queue.kept` / `queue.unkept` event by `user`, the newest current (`readKept`).
     The starter prepares starred applications first (`readPipelineWork`, `isKept`).
   - The API's `POST /applications/remove` and `POST /applications/keep` (session only) serve
-    them, and `GET /applications` and the timeline give `kept`. The application's page and the
-    job's page show "Star it" and "Remove from queue" (`QueueActions`), and Remove asks once
-    more first. No migration.
+    them, and `GET /applications` and the timeline give `kept`. The application and job pages
+    share `QueueActions` (`app/queue-actions.tsx`). Use a labelled star icon when `canStar`
+    and a circle-minus icon for removal. Keep the extra confirmation before removal.
   Since slice 3 Applications also has a Queue view (`?view=queue`, `queueRows`,
   `apps/web/src/applications.ts`): every application not yet sent, in the order Northstar works on them (being
   prepared, starred then freshest, then waiting for his OK, oldest first). Each row opens its job's
-  page and has the same two buttons. Since NS-431 it shows "In queue" and "Needs you" apart, each
+  page and uses the same controls where available. The filled yellow star is the only starred
+  marker in the queue. Since NS-431 it shows "In queue" and "Needs you" apart, each
   exactly its chip's bucket, and its actions show at once; "Finish it yourself"'s intro is worded
   by the cards' kinds (`handsIntro`: a person-check only for one, "may have gone out" whenever a
   card may have), and Applications' title row wraps on a phone.
@@ -1580,7 +1599,7 @@ Exists now:
 
   Its candidates come from `readLinkCandidates` (`packages/db`): open applications, their ATS
   names and, since NS-252, their company's own mail domains. Paul enters those himself
-  (`jobs domains`, decided on #313; since NS-369 also Settings → "Company web addresses"): append-only `company_domain` (`packages/db`,
+  (`jobs domains`, decided on #313; since NS-369 also Account → How Northstar works → "Company web addresses"): append-only `company_domain` (`packages/db`,
   `company-domain-schema.ts`, `company-domain-write.ts`: `setCompanyDomain`, `readCompanyDomains`;
   source `paul`, a removal is a new row, a domain another company holds is refused, and
   `company.domain_added` / `company.domain_removed` carry ids only). `matchMail` still drops shared
@@ -1936,13 +1955,13 @@ Exists now:
   words in `src/interview-brief.ts`), fetched only when Paul asks. Since slice 3c an open brief has
   "Read the company's website": only when Paul presses it, the API's `POST /interviews/brief/refresh`
   (session only, one at a time, `409 busy`) reads the company's own home page through
-  `readCompanySite` (its rules unchanged) from the domains he entered (`jobs domains` or Settings → "Company web addresses"; none is
+  `readCompanySite` (its rules unchanged) from the domains he entered (`jobs domains` or Account → How Northstar works → "Company web addresses"; none is
   `409 no_domain`), at most `SITE_TRIES` (2) in order, stopping at the first that reads. The page
   goes to `saveCompanySnapshot` unchanged (a refusal is `503 snapshot_refused`), and the answer is
   the brief built and checked with it (`site: "read"`). A site that can't be read answers the
   postings-only brief with its reason (`siteWords`). Nothing reads a site in the background.
   Since NS-369 (#781) Paul saves those addresses in
-  the app too: Settings → "Company web addresses" (`/settings/domains`,
+  the app too: Account → How Northstar works → "Company web addresses" (`/settings/domains`,
   `app/settings/domains/`, words in `src/company-domains.ts`). It is the API's
   `GET`/`POST /settings/domains` (session only, `apps/api/src/company-domains.ts`) through
   `readCompanyDomains` and `setCompanyDomain`, with their own checks. A refusal is a fixed code
@@ -2285,7 +2304,7 @@ Exists now:
   the same values store nothing, `alerts.settings_changed` carries field names only;
   `readAlertSettings`), merged by `effectiveAlertConfig` (`alerts.ts`, with the env parsers
   shared) and read on every alert pass, and `jobs alerts` (`alerts-cli.ts`). A stored zone this
-  machine doesn't know falls back to the default. Since NS-199 slice 3 also Settings → Search in
+  machine doesn't know falls back to the default. Since NS-199 slice 3 also Account → How Northstar works → Fresh-job alerts in
   the app: the API's `GET` and `POST /settings/alerts` (session only, `apps/api/src/alert-settings.ts`;
   a value is checked by `alertChange`, the same function as `jobs alerts set`, a null value resets
   it, and bad `ALERT_*` defaults fail only these routes with `503 alert_defaults_invalid`) and the
@@ -2482,7 +2501,7 @@ Exists now:
     and its unpaused switch, and `approval_policy_nudge_check` now takes a policy-approved reply
     only in its rule's kind's fixed shape: a saved rule's kind from the stored set, a built-in
     rule's from its name (`approval_policy_rule_kind`).
-  - Settings → "Send applications for me" shows each of the three on from its switch (`byDefault`
+  - Account → "Sending without asking" shows each of the three on from its switch (`byDefault`
     while Paul saved no rule of his own). Off pauses the switch and drops his rule; on saves his
     limit as his rule and resumes the switch. "Replies to recruiters" is a new switch there.
 - Resilience (NS-126, ADR-0007): the circuit breaker state machine in `packages/domain`
@@ -2538,9 +2557,13 @@ Exists now:
   `resolveDeadLetter` records Paul's retry, skip or hand-off once. Its first producer is the
   stale-claim sweep (NS-220, `apply.stale_sweep`). Since NS-215 also the view: the API's
   `GET /dead-letters` (never the subject) and `POST /dead-letters/resolve` (session only, always
-  as Paul; `apps/api/src/dead-letters.ts`), and "Needs your attention" (titled "Stuck work" before NS-292) on the Status page (`/health`) with Try again, Stop trying and
-  I'll do it myself buttons (Retry, Skip and Hand off before NS-328) that say what happens next, each
-  item one sentence ("It stopped after 3 tries: …") with its time in words (`src/dead-letters.ts`). Since NS-236
+  as Paul, `apps/api/src/dead-letters.ts`). Activity (`/`) and Status (`/health`) share the
+  "Needs your attention" list (formerly "Stuck work", NS-292) in `app/health/stuck-work.tsx`.
+  Hide it on a successful empty read and explain a failed read. Each row shows the task, reason,
+  time and available next step (`src/dead-letters.ts`). When an application is known, include
+  its company mark, title and link. Keep the legend and accessible, item-specific names for
+  Try again, Stop trying and I'll do it myself (Retry, Skip and Hand off before NS-328).
+  Explain the result of each choice. Since NS-236
   `recordDeadLetter` takes only a kind on `DEAD_LETTER_KINDS` (`apply.stale_sweep`,
   `apply.submission`, `calendar.interview_detection`, since NS-213 slice 2
   `apply.signal_relay`, since NS-241 slice 4 `calendar.prep_write`, since NS-193 slice 3
@@ -2561,16 +2584,18 @@ Exists now:
   with both stored there is no part.
   Since NS-153 they're in the app: the API's `GET /system/health`, `GET /feed` and
   `POST /system/kill-switches` (session only; a flip is Paul's, ADR-0002), the web app's
-  `/health` page (titled **Status** since NS-292, in the nav's "More") with kill-switch toggles under "Pause or resume", the nav's health dot, and a feed on Today that polls
-  every 3 s (no pushed stream yet). Since NS-189 each `GET /feed` item also carries `jobTitle`
-  and `company` (or `null`), read per page by `readFeedNames` from Paul's own job rows for
+  `/health` page (titled **Status** since NS-292, under More) with kill-switch toggles under
+  "Pause or resume", the nav's health dot, and "Activity history" on Activity. `LiveFeed`
+  (`app/live-feed.tsx`) polls every 3 seconds while the tab is visible. Since NS-189 each
+  `GET /feed` item also carries `jobTitle` and `company` (or `null`), read per page by
+  `readFeedNames` from Paul's own job rows for
   `job:<id>` and `application:<id>` aggregates; never stored in events or put in the line text.
   The web feed shows them after the line as plain text (`feedSubject`).
-  Since NS-328 (slice 2) the feed on Today and an application's "What happened" read as cards by
+  Since NS-328 (slice 2) the feed on Activity and an application's "What happened" read as cards by
   day (`feedDays`, `src/feed-cards.ts`): Today, Yesterday, a weekday, then a date; neighbors of
   the same kind on one day fold into one card with a plain sum ("Northstar saved 3 new jobs") and
   "Show all"; times in words (`whenWords`: "2 hours ago", "at 3:05 PM"), never a timestamp list.
-  Since NS-318 slice 2a (live progress) Today's feed reads by application: `readFeedNames` also
+  Since NS-318 slice 2a (live progress) Activity's feed reads by application: `readFeedNames` also
   names submission and approval lines through their application and gives each named line its
   job's id, `GET /feed` sends it as `jobKey` (a SHA-256 prefix, never the id), and the web feed
   gathers a day's lines about one job into one card headed by where it stands ("Northstar applied
@@ -2598,19 +2623,18 @@ Exists now:
   text, a warning when another resume went out, and "Show the resume" (the Queue's preview); a sent
   status with no copy says Northstar has none (never who sent it: a handoff Northstar filled may
   have gone out from Northstar too).
-  Since slice 2b-2 the web app words it (`apps/web/src/progress.ts`): a My applications card
-  or row shows its step where it says more than the status (`cardStep`), an application's page a sentence (`progressLine`) and the journey with
-  its step marked (`journeySteps`), and Today a "Working on now" card (`app/working-now.tsx`,
-  `workingNow`, `src/working-now-poll.ts`) that asks again every 5 seconds. Since NS-366 that card
-  and the old dashboard's greeting, number tiles and funnel picture are removed, with their tests
-  (Paul, 2026-12-09: "Don't leave stale code remove it"); Applications' Live view takes the card's
-  place (below), and `applicationsPoller` is the shared poll, asking for the page's own filtered
-  path.
+  Since slice 2b-2 the web app words progress in `apps/web/src/progress.ts`. An Applications
+  board card shows its step where it says more than the status (`cardStep`). The application
+  page shows a sentence (`progressLine`) and marks its step in the journey (`journeySteps`).
+  NS-366 replaced the former "Working on now" card with the Live view in Applications and
+  removed the old dashboard and its tests (Paul, 2026-12-09: "Don't leave stale code remove it").
+  Applications and Activity share `applicationsPoller` (`src/working-now-poll.ts`). Each reads
+  its own application list every five seconds, skipping hidden tabs and overlapping requests.
   Since NS-339 (#660) the API's `NEEDS_CODES` also passes on the general form filler's stops
   (`unmapped_required`, `invalid_package`, `no_apply_page`, `browser_off`, `page_challenge`,
   `not_a_form`), each with a sentence on the application page (`STOP_SENTENCES`,
-  `apps/web/src/progress.ts`); `browser_off` links to Settings →
-  "What Northstar does for you", and a stop with no reason the page
+  `apps/web/src/progress.ts`); `browser_off` links to Account →
+  "How much Northstar does", and a stop with no reason the page
   can name links there too (`fallbackLink`).
   Since the robustness pass's wording sweep (#794, 2026-12-10, `specs/NS-374/wording-sweep.md`)
   each cause is named on its own:
@@ -2634,13 +2658,12 @@ Exists now:
   journey an application is (`progressPercent`: the reached step's place, 0 to 100, never moving
   inside a step) as a bar with an accessible value and the same in words ("About 50% of the way"),
   and, only while Northstar itself is moving it (`isWorking`: tailoring, filling, sending), a small
-  spinner, "Working…", a sheen on the bar and the journey's current step pulsing. It shows on each
-  "Working on now" row (in place of NS-340's plain bar, beside its avatar and badge), on My
-  applications cards with a working step, and on the application's
-  page, which asks for itself again every 5 seconds while working (`RefreshWhileWorking`: never
-  while hidden or while a refresh is out, and at most half an hour, `refreshTick`). All motion is in
-  NS-340's one `prefers-reduced-motion: no-preference` block: with reduced motion the same words
-  show, still. Since slice 2 it also says how much longer: `usualStepMinutes` (`packages/domain`,
+  spinner, "Working…", a sheen on the bar and the journey's current step pulsing. The bar
+  appears on working Applications board cards and the application's detail page. While working,
+  the detail page refreshes every five seconds (`RefreshWhileWorking`, `refreshTick`), skipping
+  hidden tabs and pending requests and stopping after 360 refreshes. Keep this animation in
+  NS-340's `prefers-reduced-motion: no-preference` block so the words remain still with reduced
+  motion. Since slice 2 it also says how much longer: `usualStepMinutes` (`packages/domain`,
   `step-timing.ts`) takes the median of the newest 20 "prepare" runs (into `queued` to into
   `awaiting_approval`) and "send" runs (into `submitting` to the next move), at least 3 (runs over
   6 hours dropped), else 5 and 3 minutes; `readStepStartedAt` (`packages/db`, `progress-read.ts`,
@@ -2654,7 +2677,8 @@ Exists now:
   Since NS-154 also the run inspector (OBS-003): `readRun` (`run-read.ts`) gathers the events
   with the same `traceId` as a feed line, oldest first (at most 200), each with its feed line, its
   offset and its LLM call record copied field by field, plus totals; the API's `GET /feed/run`
-  serves it, and each feed line on Today has a "Show the run" button. No Temporal history yet.
+  serves it. A feed line with a position offers "Show details" under Activity history
+  (`app/run-details.tsx`). No Temporal history yet.
 - `packages/gateways/` (NS-120): the Apply Gateway, the only code that submits an application
   (ADR-0002). `submitApplication` checks the approval with the Gate at the moment it acts (no
   verified approval throws `NotApprovedError`), re-hashes the package and its files, claims the
@@ -2671,8 +2695,8 @@ Exists now:
   taken before the browser closes, stored after the ending in append-only `submission_diagnostic`
   (migration 0136, `recordDiagnostic`; best effort, the span says only whether it was kept), shown
   on the application's page as "What the browser saw" through the API's
-  `GET /applications/diagnostic` (session only), linked from the "Needs your hands" card. Anything it can't finish is `needs_human`
-  with a reason code, never retried blindly: a repeated call finds a live claim `InProgress`,
+  `GET /applications/diagnostic` (session only), linked from the "Finish it yourself" card.
+  Anything it can't finish is `needs_human` with a reason code, never retried blindly: a repeated call finds a live claim `InProgress`,
   and only a claim older than 15 minutes becomes `needs_human` (`outcome_unknown`). The
   requisition is the posting id read from the apply URL. Since NS-143, `sweepStaleClaims`
   (`stale.ts`) closes such dead claims without waiting for a repeat call, through the same helper,
@@ -2737,7 +2761,7 @@ Exists now:
   with a real pointer the one row whose shown words equal it, spacing and case aside
   (`ashbyPickPlace`): never containment, the highlighted row or Enter. The pick counts only once
   the box keeps the place with its list closed (`ashbyPlaceSettled`). No single match, or a pick
-  that doesn't take, presses nothing. Paul's place is his setting in Settings → "Answers for application
+  that doesn't take, presses nothing. Paul's place is his setting in Account → Your details → "Answers for application
   forms", never in code.
   The read before approval and the submission on that host also ask `adapter:ashby`
   (`genericExtraSwitches`, `guard.ts`). Since NS-401 slice 2 Ashby jobs go there: a job whose
@@ -2827,7 +2851,7 @@ Exists now:
   Since NS-121 a challenge (`captcha`, `login`, `mfa`, `account`) also opens a human handoff:
   `recordNeedsHuman` stores `apply_handoff` (the apply URL, https only) in the same transaction,
   `listOpenHandoffs` and `resolveHandoff` (`handoff-write.ts`, append-only) serve the API's
-  `GET /handoffs` and `POST /handoffs/resolve`, and Today shows a "Needs your hands" card. Paul's
+  `GET /handoffs` and `POST /handoffs/resolve`, and Activity shows a "Finish it yourself" card. Paul's
   "I submitted it" moves the application `needs_human` → `submitted` once
   (`application:<id>:handoff:<handoffId>:submitted`).
   Since NS-361 a handoff also opens for `unmapped_required` (`HANDOFF_REASONS`: the form asked for
@@ -2882,7 +2906,7 @@ Exists now:
   `fillForm` (in-page: visible, enabled fields of those names only; never a file, hidden field or
   button; never clicks or submits) and `packageRequest` (30 s limit).
   Since slice 4 (ADR-0030, Accepted: a pasted one-time code, amending ADR-0029's deep link) Paul
-  does it by hand: "Pre-fill" on the "Needs your hands" card (`apps/web/app/prefill-code.tsx`)
+  does it by hand: "Pre-fill" on the "Finish it yourself" card (`apps/web/app/prefill-code.tsx`)
   gets a grant and shows `<handoffId>.<grant>` (`prefillCode`) with a Copy button and a countdown,
   cleared at expiry, in component state only. He pastes it into the popup's "Fill this form" on the
   application's tab: `runPrefill` (`apps/extension/src/prefill-run.ts`) parses it
@@ -2956,10 +2980,10 @@ Exists now:
   fixed lists, at most 256 bytes (`encodePushPayload`), worded by `pushWords` in the feed's own
   words. Since NS-204 (slice 1) also a strict `{ v, kind: "approval", id, request }` (a request
   waiting in the Queue: its id and kind code, `PUSH_REQUEST_KINDS`, never `vault_reveal`), worded
-  in fixed words, and `pushPath` says where a tap opens (`/approvals?request=<id>`, else Today).
-  The Queue selects and marks that request (`initialSelection`, `focusLine` in
-  `apps/web/src/approvals.ts`); a push never approves, and the notification has no approve
-  button. A push never acts on anything.
+  in fixed words. `pushPath` opens an approval at `/approvals?request=<id>`. The "To approve"
+  page focuses that request (`currentRequest`, `focusLine`) with every batch checkbox clear. Other
+  checked push kinds open the application, Inbox, Status, To approve or Activity (`/`).
+  A push never acts on anything.
   Since NS-325 ADR-0041 (amends ADR-0032 items 4 and 7; Paul accepted it on 2026-12-03) an
   application's notification gets an "Approve" action, only for `application_package`, opening
   `/approvals/approve?request=<id>`. Any link can open it, so it never acts on load: Paul presses a
@@ -3000,11 +3024,12 @@ Exists now:
   id when the push service says `gone`, `readLivePushSubscriptions`; `push.subscribed` and
   `push.unsubscribed` carry the row id only). The same migration adds `push_notification` and
   `push_notification_result` (one claim per item key, then its outcome) for slice 3, and `push`
-  to the kill switches (`SUBSYSTEM_PATTERN`; `/health` always offers it). The API's
+  to the kill switches (`SUBSYSTEM_PATTERN`; `/health` always offers it). The API serves
   `GET /push/key`, `POST /push/subscribe` and `POST /push/unsubscribe` (session only,
-  `apps/api/src/push.ts`; the API reads only `PUSH_VAPID_PUBLIC_KEY`, `loadPushPublicKey`), and the
-  web app's service worker (`apps/web/public/sw.js`: a known push's fixed words, else a generic
-  line, never a push's text; a tap opens Today) and "Turn on notifications" on Today
+  `apps/api/src/push.ts`). It reads only `PUSH_VAPID_PUBLIC_KEY` through `loadPushPublicKey`.
+  The web app's service worker (`apps/web/public/sw.js`) uses a known push's fixed words or a
+  generic line, never a push's text. The tap destination follows `pushPath` with Activity as
+  the fallback. Activity offers "Turn on notifications" under "Setup & notifications"
   (`app/notifications.tsx`, `src/push.ts`). A test in `packages/domain` runs the service worker's
   words against `pushWords`.
   Since slice 3 the worker pushes each new open handoff (issue #162, APPLY-006, APR-003):
@@ -3102,7 +3127,7 @@ Exists now:
     `moveAccount` allows that move only by `user` with that reason, refuses the reason on any
     other move, and refuses every later move
     to `none` for a tenant that ever carried it (`PaulOwned`), so no account starts beside his.
-    Since slice 5 its one caller is Settings → Job site accounts (below); a boundary test
+    Since slice 5 its one caller is Account → How Northstar works → Job site accounts (below); a boundary test
     (`paul-owned-boundary.test.ts`) fails on any other file naming it or the reason.
   - Since NS-322 slice 2b a generic package may carry an `account` part (`PackageAccount`,
     `packages/domain`: tenant key, `create` or `sign_in`, the account email, a notice hash),
@@ -3133,14 +3158,14 @@ Exists now:
   - The consent policy (`auto` by default, or `ask_per_tenant`; `decideConsent` always declines
     marketing) and `consent_record`, every accepted notice with its text and SHA-256.
   - The API's `GET /accounts` lists tenants and statuses, never the email or URL.
-  - Since NS-198 also Settings → Accounts in the app (`/settings/accounts`, linked from `/settings`):
+  - Since NS-198 also Account → How Northstar works → Job site accounts in the app (`/settings/accounts`, linked from `/settings`):
     each tenant's status in words, the consent policy (`GET`/`POST /settings/consent-policy`,
     session only, Paul's change), and the accepted notices (`GET /accounts/consents`, never the
     text; `GET /accounts/consents/text` gives one notice's text on request). `listConsentRecords`
     and `readConsentText` in `packages/db` read them.
     Since NS-303 the page is titled "Job site accounts" and its words are everyday ones (no
     "tenant", "consent" or "ATS" on screen; a test holds it); `/settings` groups its pages under
-    "Your details" and "How Northstar works" (`src/settings-index.ts`), and Settings → Search reads
+    "Your details" and "How Northstar works" (`src/settings-index.ts`), and Account → How Northstar works → Fresh-job alerts reads
     "Fresh-job alerts" (clock times as "10 PM", "You chose this" or "Northstar's starting setting").
     Since NS-322 slice 5 "Accounts you already have" there: Paul pastes a link to a Workday site
     where he has his own account, and the API's `POST /accounts/mine` (session only) reads its
@@ -3394,7 +3419,7 @@ Exists now:
   again. Since 3d-2d it is in the app: `GET /handoffs` gives each item its `stage`, and
   `POST /handoffs/account-done` (session only) calls it, each refusal a fixed `409` code; "Finish it
   yourself" offers "My account is ready" on an account step's card only, with a link to the password
-  Northstar saved (Settings → Job site accounts, behind the passkey reveal).
+  Northstar saved (Account → How Northstar works → Job site accounts, behind the passkey reveal).
 - The credential vault (NS-122, ADR-0010, CRD-001/002/003/005): append-only `vault_secret`
   (envelope-encrypted tenant passwords, one row per version) and `vault_access` (every opening,
   under a Gate decision id) in `packages/db` (`vault-schema.ts`, `vault-write.ts`:
@@ -3420,7 +3445,7 @@ Exists now:
   reveal another. The boundary test scans the whole repository (`.cjs` and `.jsx` too) and fails
   any `apps/api` file other than `vault-reveal.ts`, its test and `bin.ts` that imports
   `@northstar/gateways`. Since NS-246 (slice 1) also the page: a "Reveal password" button per
-  tenant on Settings → Accounts (`apps/web`, `src/reveal.ts`, `reveal-button.tsx`) runs the passkey
+  tenant on Account → How Northstar works → Job site accounts (`apps/web`, `src/reveal.ts`, `reveal-button.tsx`) runs the passkey
   prompt against those routes, shows the password once in that row's component state, and clears
   it after 30 seconds, on Hide or when Paul leaves the page; never storage, a cookie or the URL.
   Since NS-246 slice 2 also the reveal's database guards (migration 0095): a `vault_access` row
@@ -3460,7 +3485,7 @@ Exists now:
   ADR-0040 gives the grant its own Desktop OAuth client, so it can never pick up write
   scopes, and a reconnect revokes the old grant first.
 
-  Since slice 2 Paul connects and disconnects in the app, Settings → "Gmail and Calendar"
+  Since slice 2 Paul connects and disconnects in the app, Account → How Northstar works → "Gmail and Calendar"
   (`/settings/google`, `apps/web/src/google-connect.ts`):
   - The client is `GOOGLE_READS_OAUTH_CLIENT_ID` / `_SECRET` in `.env.app`
     (`loadGoogleReadsClient`, `apps/api/src/config.ts`). Unset, or without
@@ -3535,12 +3560,12 @@ Exists now:
   - `google_reads` is off the not-built lists, so Status shows its switch.
 
   Since slice 4 Paul sees when it needs him: `readSetupFacts` gives `googleWorking` (false only
-  when a stored grant is broken), `GET /setup` passes it on, and Today's checklist puts "Reconnect
+  when a stored grant is broken), `GET /setup` passes it on, and Activity's checklist puts "Reconnect
   Gmail and Calendar" first (`apps/web/src/setup.ts`, a link to `/settings/google`).
   Since NS-360 (slice 1) Status shows it too: `readSystemHealth` reads `readGoogleGrantStatus` and
   `systemHealth` adds a `google:grant` part of kind `connection` ("Gmail and Calendar"): healthy
-  while connected, down once broken ("Needs reconnecting" on Status, linking to Settings), and no
-  part before Paul connects (connecting is his choice). Today's main button is "Reconnect Gmail and
+  while connected, down once broken ("Needs reconnecting" on Status, linking to Account), and no
+  part before Paul connects (connecting is his choice). Activity's main button is "Reconnect Gmail and
   Calendar" when that is the first thing left to set up (`todayMain`'s `firstSetup`), with why
   under it (`mainNote`). Since slice 2 (migration 0134) the browser pool's beat also carries a
   readiness code (`worker_heartbeat.readiness`, `WORKER_READINESS` in `packages/domain`, a CHECK
@@ -3550,7 +3575,7 @@ Exists now:
   `isHeadlessShell`: the path's text only, never the path itself). `systemHealth` shows the
   first as down and the second as degraded on `worker:apply-browser`, of kind `setup`; Status reads
   "Needs setting up" with words pointing to "Turning things on" in the setup guide (`inGuide`), the
-  first linking to "What Northstar does for you", and Today's main button is "Set up sending"
+  first linking to "What Northstar does for you", and Activity's main button is "Set up sending"
   (`todayMain`'s `sendingBlocked`) once nothing is left to set up.
   Since NS-367 (migration 0140) two more codes say the pool isn't running while sending may be
   on: `start_failed` (creating the pool threw; the next check tries again) and
@@ -3616,7 +3641,7 @@ Exists now:
   - **The switch pattern.** Migration 0157 also adds `google_writes`, `gmail_drafts` and
     `calendar_writes` to the kill switches' pattern and CHECK. The last two were named in code but
     refused, so `funnel drafts` couldn't ask its switch.
-  - **Connecting (slice 2).** Settings → "Gmail and Calendar" has a second card, "Drafts and prep
+  - **Connecting (slice 2).** Account → How Northstar works → "Gmail and Calendar" has a second card, "Drafts and prep
     time" (`writeView`, `src/google-connect.ts`; the same `GoogleControls` with `grant="write"`),
     which says it never sends. The API serves it with the read grant's own endpoints on
     `WRITE_ROUTES` (`apps/api/src/google-connect.ts`): `GET /settings/google/writes`,
@@ -3729,8 +3754,8 @@ Exists now:
   Credentials are in `packages/db` (`passkey-schema.ts`, `passkey-write.ts`: `savePasskey`,
   `listPasskeys`, `readPasskey`, `recordPasskeyUse`; append-only, the sign count only moves
   forward or stays at 0). In the web app (slice 2), "Sign in with a passkey" on the sign-in page
-  and "Add a passkey" on Today (`src/passkey.ts`, hand-written conversions for
-  `navigator.credentials`), shown only where the browser has WebAuthn.
+  and "Add a passkey" in the signed-in header menu (`src/account-menu.tsx`) appear only
+  where the browser has WebAuthn. `src/passkey.ts` converts values for `navigator.credentials`.
 - `apps/extension/` (NS-128): "Save to Northstar", a Chrome MV3 extension compiled by `tsc` (no
   bundler or framework). Permissions `activeTab`, `scripting`, `storage` and the local API host
   only; nothing runs until Paul clicks. It reads the visible page and posts it to the API's
@@ -3765,9 +3790,10 @@ Exists now:
   and it answers the job's id, title and company (through `postingText`), fit score and band, and
   `prepares` (queue band and the job pipeline on, NS-319). A held-back model is `503 paused`; the
   ingest step's own reason never reaches the browser. The web app's "Add a job you found"
-  (`app/jobs/add-job-form.tsx`, words in `src/add-job.ts`) is on Jobs and on Today while the feed
-  is empty; it asks for the description when told to and offers "Prepare an application" for a
-  strong match while preparing is off.
+  (`app/jobs/add-job-form.tsx`, words in `src/add-job.ts`) is under "Add a job by link" on Jobs.
+  It also appears in Activity's "Setup & notifications" when the feed is empty. It asks for
+  the description when told to and offers "Prepare an application" for a strong match while
+  preparing is off.
   Since NS-338 (slice 1) a saved or already saved job is remembered as Paul's own: one
   `job.added_by_you` event per job (`recordJobAddedByUser`, `packages/db`, `job-added-write.ts`;
   ids only, keyed per job, feed "You added a job"; a failed record never fails the save), and the
@@ -3775,8 +3801,9 @@ Exists now:
   `added`: the jobs he added (`readJobsAddedByUser`, newest first, at most 50) whatever their
   status, score or place in the ranking, each with `state` (`ready`, `draft` or `closed`), its fit
   or null, its application and link (null when the list can't be read). Since slice 2 Jobs shows
-  them first under "Added by you" (`addedRow`, `addedStateWords`, `src/jobs.ts`: its score, "Not
-  scored yet", "Northstar couldn't read its title or company" or "The job posting has closed"),
+  them under "Added by you" after "Jobs found for you" (`addedRow`, `addedStateWords`,
+  `src/jobs.ts`: its score, "Not scored yet", "Northstar couldn't read its title or company"
+  or "The job posting has closed"),
   each row anchored `job-<id>` (`jobAnchor`, safe characters only) and outlined when opened on it
   (`.added-job:target`), and the add form's answer links there ("See it in Jobs", `jobHref`); a
   draft's answer says it is under Added by you instead of promising a score. Since slice 3 a
@@ -3787,8 +3814,16 @@ Exists now:
   lock, company then title through `setJobField`, the `jobs set` write path, so a completed draft
   writes `job.draft_completed` once and a refused title leaves nothing written; `NotFound`,
   `NotDraft`), then runs one scoring pass (a failure never fails the fill).
-- `apps/web/` uses Daylight. AppShell shares the brand and navigation across signed-in pages.
-  Use Plus Jakarta Sans, Inter, Tailwind and Lucide with the palette in `app/globals.css`.
+- `apps/web/` uses Daylight (NS-440, ADR-0058). `AppShell` shares the brand and navigation
+  across signed-in pages. Use Plus Jakarta Sans, Inter, Tailwind and Lucide with the palette
+  in `app/globals.css`. Check both themes (`src/theme-switch.tsx`, `ns_theme` cookie).
+  Reuse `CompanyMark` (`src/company-logo.tsx`) for employers. Prefer bundled icons under
+  `public/companies/`, then the authenticated logo proxy and finally a letter or dot.
+  Use `LoadingWire` and `ActionProgress` (`src/loading-wire.tsx`) for the spinning mark over
+  a wireframe. Keep Undo reachable and respect reduced motion.
+  Red navigation dots signal unseen strong matches, applications needing help, approvals,
+  inbox proposals and health issues. `app/nav-status/route.ts` returns flags and job ids only.
+  `src/nav-alerts.tsx` remembers viewed job ids per tab and keeps known flags on failed reads.
   Activity, Jobs, Applications and Account sit beside More. The function `sectionOf` in
   `src/pill-nav.tsx` marks where each page lives, and `src/nav.test.tsx` checks every page is
   reachable; since slice 3 root `loading.tsx`, `error.tsx` and `not-found.tsx`, and one
@@ -3800,39 +3835,36 @@ Exists now:
   slice 4c) no dead end: a part that can't be read says "Nothing is lost." with Try again
   (`Unreadable`, `src/try-again.tsx`), held by `src/states.test.tsx`; since NS-292 slice 5 no page scrolls sideways at 390 or 320 wide: tables are
   `stack-table`s that turn into labelled cards under 640px, filters wrap, held by
-  `src/phone.test.tsx`) with
-  Today, since NS-153 `/health`, since NS-139 the Queue (`/approvals`), and since NS-168 the
-  Pipeline (`/pipeline`: a board by status in UX-020's words, and `/pipeline/<id>`, an
-  application's timeline from `listApplications` and `readApplicationTimeline` in `packages/db`,
-  served by the API's `GET /applications` and `GET /applications/timeline`). Read-only. Since NS-207 the
-  Pipeline also filters by company, fit band, source (the job's ATS, or `other`) and creation day,
-  applied in `listApplications`' SQL and kept in the URL, has a table view, and Today shows counts
-  of approvals waiting and needs-your-hands items (`src/today.ts`); since NS-328 slice 4d Today reads as a dashboard (a greeting, an "Up next" card with its
-  one button, three number tiles, this week's interviews, then the activity); since NS-296 nothing unbuilt
-  is listed, and the account buttons and notifications sit in a "Your account" card at the bottom
-  (since NS-366, issue #746, Paul's Activity instead: the next step first (NS-328 slice 4l), then
-  "New jobs found for you", the newest five
-  matches from `GET /jobs` (`newestMatches`, `src/activity-feed.ts`) with a "See progress" chip ("Live" before NS-328 slice 4m), then "Your
-  applications": Sent · In queue · Needs you with counts and one row per application
-  (`app/activity-feed.tsx`, polled every 5 s); below them setup, "Finish it yourself" ("Needs your
-  hands" before slice 4l; `handsIntro`), how Northstar is
-  running, What happened, This week and Notifications. Applications has Live and List views
-  (`app/pipeline/applications-view.tsx`, `src/applications.ts`: status chips and search; round
-  marks round a count of what Northstar is working on now). A row or mark opens the peek drawer
-  (`app/peek-drawer.tsx`, `src/peek.ts`: a modal dialog with the application's steps, newest
-  events, the typed-answer form, and only links the app already has). Account (`/settings`,
-  `src/account.ts`) shows the preset, sending rule, jobs wanted, resume and daily limit, then the
-  rest of Settings);
-  since NS-328 it has one main button (`todayMain`: "Finish setting up", else "Finish N applications
-  yourself", else "Review N waiting for your OK", else "Find jobs") and says how many things need a
-  look, Status's problems plus stuck items, with a link to Status (`problemLine`). Since NS-214 also the Grow tab (`/grow`, `src/grow.ts`:
-  each track's week in words, a check-in form, last week's review). Since NS-208 also `/pipeline/metrics`: the funnel (found →
+  `src/phone.test.tsx`.
+  Activity (`/`, formerly Today, NS-366 #746) opens with Strong matches, In queue, Sent and
+  Needs you. "Up next" uses `todayMain` (`src/today.ts`, NS-328) for setup, blocked sending,
+  finishing an application or reviewing an item in To approve (`/approvals`, NS-139). When
+  only finding jobs remains, hide the banner. `problemLine` combines Status (`/health`, NS-153)
+  and stuck work. Keep urgent items, handoffs (`handsIntro`) and undo controls visible.
+  "Fresh matches" shows up to three strong matches without an application, best fit first,
+  newest on a tie (`GET /jobs`, `newestMatches` in `src/activity-feed.ts`). Put secondary
+  details in the collapsible sections. Applications polls every five seconds
+  (`app/activity-feed.tsx`). This week & results, Activity history and Setup & notifications
+  each open separately.
+  The scan lives on Jobs (`/jobs`, #1067). `ScanStatus` (`app/scan-status.tsx`) shows progress,
+  offers "Check now" through `/api/system/manual-scan` and links "Scan details" to Status.
+  Applications (`/pipeline`, NS-168) has Live, Queue and List views
+  (`app/pipeline/applications-view.tsx`, `src/applications.ts`). Live marks and List rows open
+  the peek drawer (`app/peek-drawer.tsx`, `src/peek.ts`), a dialog with the application's steps,
+  newest events, typed-answer form and existing links. The board and table views still support
+  URL filters by company, fit band, source and creation day (NS-207, `listApplications`).
+  `/pipeline/<id>` shows the timeline from `readApplicationTimeline`. The API serves both
+  reads through `GET /applications` and `GET /applications/timeline`.
+  Account (`/settings`, `src/account.ts`) shows the preset, sending rule, jobs wanted and
+  resume before the other account settings. More includes Grow (NS-214, `/grow`, `src/grow.ts`),
+  with each track's week in words, a check-in form and last week's review.
+  Since NS-208 also `/pipeline/metrics`: the funnel (found →
   applied → heard back → interviewing → offer), median days to apply and to the first reply, and
   reply rates by source, fit band and time from posting to applying, each with its count and a
   Wilson interval, or "too few yet for a percentage" under 20 (`pipelineMetrics` in `packages/domain`,
   over `readApplicationHistories`; the API's `GET /pipeline/metrics`). `wilson` lives in
-  `packages/domain` (`stats.ts`); `packages/funnel` re-exports it. Since NS-165 also the Inbox tab
-  (`/inbox`, INB-006): linked job-mail threads grouped by application with each one's origin badge
+  `packages/domain` (`stats.ts`); `packages/funnel` re-exports it. More also includes Inbox
+  (NS-165, `/inbox`, INB-006): linked job-mail threads grouped by application with each one's origin badge
   (INB-008), how each thread was linked, a warning unless the company's own domain vouched for a
   sender (since NS-345 `vouchedBy`: `company`, `ats` with its own words, or null) and an "Open in
   Gmail" link, plus
@@ -3993,7 +4025,7 @@ Exists now:
   `countQueuedToday` counts only the rule's (`actor = system`). The API's `POST /jobs/queue`
   (session only) serves it, `GET /jobs` gives each job its id and application
   (`readJobApplications`), and `/jobs` has "Prepare an application" (`app/jobs/queue-button.tsx`,
-  `queueResultWords`), or a link to the job's application in My applications. Since NS-293 slice 2
+  `queueResultWords`), or a link to the job's application in Applications. Since NS-293 slice 2
   (#474 superseded: by hand only) Paul can also send an application whose package he turned down
   back to be prepared: `requeueTurnedDown` (`packages/db`, `requeue-write.ts`) moves it
   `awaiting_approval` → `queued` through `transitionApplication` by `user` with
@@ -4043,7 +4075,7 @@ Exists now:
   read-only, the stored assembly `draftableForApplication` shares) gives each setting's key once
   with why (`no_setting`, `no_qualifier`, `form_mismatch`), `GET /applications/questions` answers it
   as `settings` (keys only, sent only when some are missing), and the page lists each in the
-  Settings page's own words, linked to its question (`missingAnswerRows`, `src/answers.ts`).
+  form’s own words, linked to its question (`missingAnswerRows`, `src/answers.ts`).
   Since its guard (`specs/NS-374/by-hand-guard.md`) no rule ever approves a round of an
   application once offered that exit, since Paul may have applied there: inside the filing
   transaction `applicationOfferedByHand` (`packages/db`, `by-hand-offered-read.ts`) reads the
@@ -4263,8 +4295,9 @@ Exists now:
   page is read and filed. Paul approves it, and `submitGeneric` drives the real generic driver
   with its WebRTC check and guard, and its checking proxy started (it sees no tunnel: the route answers first, and it may resolve and dial nothing). The site is a stub on 127.0.0.1 behind a route on
   the general filler's own context (`src/test/career-pages.ts`); only its DNS answer is a
-  stand-in. It is sent once and ends as the `no_confirmation` handoff. A form that asks a new
-  question after approval is `form_changed`, with nothing sent.
+  stand-in. Its receipt passes `isGenericConfirmation`. The test expects one submission, one
+  proof, no handoff and a replay on retry. It also covers the built-in profile-only rule
+  (ADR-0050). A form that asks a new question after approval is `form_changed`, with nothing sent.
   Since its part 2 also `src/feeds-scoring-e2e.test.ts`: the worker's board poll pass on PGlite
   over an HN "Who is hiring?" watch and an RSS feed (a fake web shaped like HN's Algolia API and a
   feed). A comment on HN's first-line convention and a "Role at Company" item become ready jobs,
@@ -4409,7 +4442,7 @@ Exists now:
 - `data/`, `private/`: **gitignored.** Paul's real resume, stories, writing samples, inbox exports
   and real-mail eval labels live here and never get committed.
 
-Planned (`docs/architecture/system-design.md` §7). **Don't create these early:** each one arrives
+Reserved names for future packages and tooling. **Don't create these early:** each one arrives
 with the ticket that needs it.
 
 ```
@@ -4419,7 +4452,8 @@ ops/
 
 ## Commands
 
-Every command here must run as written. Rows marked *(NS-NNN)* arrive with that ticket.
+Every command here must run as written. Replace angle-bracketed placeholders with the requested
+values and omit square brackets around optional arguments. Respect all Paul-only restrictions.
 
 | Where | Command | What it does |
 |---|---|---|
@@ -4461,8 +4495,8 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/funnel funnel backfill [--since YYYY-MM-DD] [--max-messages N]` | sign in to Gmail read-only (browser consent every run), rebuild the funnel from job mail since `--since` (default 2026-02-01); prints the model-call count and estimated cost first and stops at `--max-messages` (default 500). Safe to rerun. Paul only: his real mail, needs `DATABASE_URL`, `GOOGLE_OAUTH_CLIENT_*` and `ANTHROPIC_API_KEY`; agents never run it |
 | repo root | `pnpm --filter @northstar/funnel funnel import data/<file>.csv` | import a tracker export (`company, role, applied_on, stage_reached, outcome` plus optional `outcome_on, channel, notes`); a file with any bad row stores nothing. Paul only |
 | repo root | `pnpm --filter @northstar/funnel funnel review` | place or discard the messages the backfill couldn't decide, with a link to each in Gmail. Paul only |
-| repo root | `pnpm --filter @northstar/funnel funnel interviews` | sign in to Google Calendar read-only (browser consent every run, no stored token), detect interviews in the next 30 days against open applications whose company domains you entered (`jobs domains`), store them for `/interviews` and print counts only. Safe to rerun. Paul only: his real calendar, needs `DATABASE_URL` and `GOOGLE_OAUTH_CLIENT_*`; agents never run it. Once Paul connects Gmail and Calendar in Settings (NS-320), the worker runs the same steps on its own (the inbox every 15 minutes, interviews hourly), so he needn't run this; running both at once is safe (the cursor never moves back, the first sorting stands, one live reply per message) |
-| repo root | `pnpm --filter @northstar/funnel funnel inbox` | sign in to Gmail read-only (browser consent every run, no stored token), link new job mail from the stored cursor (the first run reads 7 days back), sort up to 25 recorded emails with the rules or the `mail-classify` model behind its switch, breaker and the spend cap, grade up to 10 recruiter emails when grading is on, send up to 10 reply drafts by grade to your Queue for approval when replies are on (nothing is sent), and send up to 10 follow-ups on applications that went quiet to your Queue when follow-ups are on (nothing is sent); each is on by default since NS-398 and turned off in Settings → "What Northstar does for you" (NS-319), else by `RECRUITER_EXTRACT`, `RECRUITER_REPLIES` or `FOLLOW_UP_NUDGES` `=on`, and print counts only; emails that keep failing go to "Needs your attention" on the Status page (`/health`). Safe to rerun. Paul only: his real mail, needs `DATABASE_URL`, `GOOGLE_OAUTH_CLIENT_*` and `ANTHROPIC_API_KEY`; agents never run it. Once Paul connects Gmail and Calendar in Settings (NS-320), the worker runs the same steps on its own (the inbox every 15 minutes, interviews hourly), so he needn't run this; running both at once is safe (the cursor never moves back, the first sorting stands, one live reply per message) |
+| repo root | `pnpm --filter @northstar/funnel funnel interviews` | sign in to Google Calendar read-only (browser consent every run, no stored token), detect interviews in the next 30 days against open applications whose company domains you entered (`jobs domains`), store them for `/interviews` and print counts only. Safe to rerun. Paul only: his real calendar, needs `DATABASE_URL` and `GOOGLE_OAUTH_CLIENT_*`; agents never run it. Once Paul connects Gmail and Calendar in Account (NS-320), the worker runs the same steps on its own (the inbox every 15 minutes, interviews hourly), so he needn't run this; running both at once is safe (the cursor never moves back, the first sorting stands, one live reply per message) |
+| repo root | `pnpm --filter @northstar/funnel funnel inbox` | sign in to Gmail read-only (browser consent every run, no stored token), link new job mail from the stored cursor (the first run reads 7 days back), sort up to 25 recorded emails with the rules or the `mail-classify` model behind its switch, breaker and the spend cap, grade up to 10 recruiter emails when grading is on, send up to 10 reply drafts by grade to your Queue for approval when replies are on (nothing is sent), and send up to 10 follow-ups on applications that went quiet to your Queue when follow-ups are on (nothing is sent); each is on by default since NS-398 and turned off in Account → "How much Northstar does" (NS-319), else by `RECRUITER_EXTRACT`, `RECRUITER_REPLIES` or `FOLLOW_UP_NUDGES` `=on`, and print counts only; emails that keep failing go to "Needs your attention" on the Status page (`/health`). Safe to rerun. Paul only: his real mail, needs `DATABASE_URL`, `GOOGLE_OAUTH_CLIENT_*` and `ANTHROPIC_API_KEY`; agents never run it. Once Paul connects Gmail and Calendar in Account (NS-320), the worker runs the same steps on its own (the inbox every 15 minutes, interviews hourly), so he needn't run this; running both at once is safe (the cursor never moves back, the first sorting stands, one live reply per message) |
 | repo root | `pnpm --filter @northstar/funnel funnel prep [--busy-from-calendar]` | plan prep blocks for each confirmed, upcoming interview inside your working hours (`PREP_TIME_ZONE` or `ALERT_TIME_ZONE`, `PREP_WORKING_HOURS`), around your other interviews and their prep (with `--busy-from-calendar`, also around your calendar's events: a second, read-only Google consent that run, only when something is to be planned; times only, nothing kept), send each plan to your Queue, and, when one is approved, sign in to Google for your Northstar calendar only (browser consent that run, no stored token) and add its blocks once each; prints counts only, and plans that keep failing go to "Needs your attention" on the Status page (`/health`). Safe to rerun. Paul only: his real calendar, needs `DATABASE_URL` and `GOOGLE_OAUTH_CLIENT_*` with `calendar.app.created` on the consent screen (and `calendar.events.readonly`, as for `funnel interviews`, with `--busy-from-calendar`); agents never run it |
 | repo root | `pnpm --filter @northstar/funnel funnel drafts` | put each reply you approved in the Queue into your Gmail drafts, once per approval: only when one is waiting, sign in to Google for Gmail drafts only (browser consent that run, no stored token); it never sends, so you send each draft from Gmail yourself; prints counts only, and replies that keep failing go to "Needs your attention" on the Status page (`/health`). Safe to rerun. Paul only: his real mail, needs `DATABASE_URL` and `GOOGLE_OAUTH_CLIENT_*` with `gmail.compose` on the consent screen; agents never run it |
 | repo root | `pnpm --filter @northstar/funnel funnel report` / `funnel hypotheses` | the funnel report and the hypothesis board. Paul only: they print his real applications; agents never run them |
@@ -4473,12 +4507,12 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/sources jobs watch list` / `watch remove <id>` / `watch retry <id>` | each board's tier, status and last read; stop watching one; check a quarantined one now (it is also probed on its own once a day, NS-374). Paul only |
 | repo root | `pnpm --filter @northstar/sources jobs prefs` / `jobs prefs set <field> <value>` | show the search preferences / change one (`titles`, `seniority`, `locations`, `remote`, `dealbreakers` as comma lists; `compFloor`, `compTarget` per year; `currency`; `queueAt`, `suggestAt` thresholds; `-` clears). A change stores a new version and re-scores every ready job at once. Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs score` / `jobs why <job-id>` | score every job not scored for the current preferences and resume (also runs after `jobs add`, `jobs set`, each poll pass and each browser capture) / a job's score with each matched requirement, its atom, and the unmatched ones. Paul only: prints his real profile |
-| repo root | `pnpm --filter @northstar/sources jobs poll` / `jobs run` | one pass over the due boards / poll once a minute until Ctrl-C. With the worker running and "Check company job lists for new jobs" on (NS-294; in Settings since NS-351, else `WORKER_BOARD_POLL=on`) the worker polls instead and `jobs run` isn't needed; running both is safe since NS-356 (one pass at a time: the other says another board poll is running). Paul only: real network and database |
+| repo root | `pnpm --filter @northstar/sources jobs poll` / `jobs run` | one pass over the due boards / poll once a minute until Ctrl-C. With the worker running and "Check company job lists for new jobs" on (NS-294; in Account since NS-351, else `WORKER_BOARD_POLL=on`) the worker polls instead and `jobs run` isn't needed; running both is safe since NS-356 (one pass at a time: the other says another board poll is running). Paul only: real network and database |
 | repo root | `pnpm --filter @northstar/sources jobs form <job-id>` | read a saved Greenhouse job's application questions from its public API and store them with the job (a changed form is a new version; the same form stores nothing); prints counts and the required questions' labels. Paul only: real network and database |
 | repo root | `pnpm --filter @northstar/sources jobs alerts` / `jobs alerts set quiet <HH:MM-HH:MM\|off>` / `jobs alerts set zone <IANA zone>` / `jobs alerts set tier1 <true\|false>` / `jobs alerts reset quiet\|zone\|tier1` | show the fresh-job alert settings in effect and whether each is set here or the `ALERT_*` default / store one (checked like the env value; the next alert pass uses it, no restart) / put one back to its default. Paul only: needs `DATABASE_URL` |
-| repo root | `pnpm --filter @northstar/sources jobs domains` / `jobs domains add <company-id> <domain>` / `jobs domains remove <company-id> <domain>` | list each company with its id and mail domains / add or remove one (also in the app since NS-369: Settings → "Company web addresses") (checked as a plain domain; one another company holds is refused; the mail-link step reads it each time; freemail, shared ATS and hosting domains and bare public suffixes are refused). Paul only: needs `DATABASE_URL` |
+| repo root | `pnpm --filter @northstar/sources jobs domains` / `jobs domains add <company-id> <domain>` / `jobs domains remove <company-id> <domain>` | list each company with its id and mail domains / add or remove one (also in the app since NS-369: Account → How Northstar works → "Company web addresses") (checked as a plain domain; one another company holds is refused; the mail-link step reads it each time; freemail, shared ATS and hosting domains and bare public suffixes are refused). Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs discover` | find company job boards through Common Crawl's public index (NS-330): reads the newest crawl's Greenhouse, Lever, Ashby, Workable, SmartRecruiters and Workday boards, checks each new one with one read of its public job list, and adds up to 100 a day that have a job matching your titles and places (checked hourly after that; remove any in Companies to watch). Off until `DISCOVERY_SEED=on`; prints counts only. Paul only: real network and database |
-| repo root | `pnpm --filter @northstar/sources jobs dupes` | the newest 50 pairs of saved jobs that look like the same role (from job embeddings, NS-129), each with both jobs' titles, companies and ids and how alike they are; nothing is merged. With "Spot the same job posted twice" on and "How alike two jobs must be" chosen (Settings → "What Northstar does for you", NS-319; else `JOB_EMBEDDINGS` and `JOB_DUPLICATE_THRESHOLD`; on by default since NS-398, but nothing is sent before a threshold is chosen), every `jobs` scoring pass embeds up to 64 changed jobs through OpenAI first (costs money, behind the `agent:job-embed` switch, the `openai` breaker and the spend cap). Paul only: needs `DATABASE_URL` |
+| repo root | `pnpm --filter @northstar/sources jobs dupes` | the newest 50 pairs of saved jobs that look like the same role (from job embeddings, NS-129), each with both jobs' titles, companies and ids and how alike they are; nothing is merged. With "Spot the same job posted twice" on and "How alike two jobs must be" chosen (Account → "How much Northstar does", NS-319; else `JOB_EMBEDDINGS` and `JOB_DUPLICATE_THRESHOLD`; on by default since NS-398, but nothing is sent before a threshold is chosen), every `jobs` scoring pass embeds up to 64 changed jobs through OpenAI first (costs money, behind the `agent:job-embed` switch, the `openai` breaker and the spend cap). Paul only: needs `DATABASE_URL` |
 | repo root | `pnpm --filter @northstar/sources jobs check` | re-check the postings of saved jobs not tried in a day (closed ones weekly; at most 50 a pass); a job closes after two closed answers in a row and leaves scoring; prints counts only. Since NS-374 (#794 item 31) the worker runs the same pass hourly, so this isn't needed while it runs, and running both at once could close a job on one look. Paul only: real network and database |
 | repo root | `cp .env.example .env` | not needed since #794: `pnpm start` makes `.env` (above the "Apps" line: compose and `db:migrate`, the owner's credentials) and `.env.app` (the "Apps" part, which the API and the `profile`, `jobs`, `funnel` and `eval` commands load, NS-235) the first time, with new passwords and keys. Replace any other `change-me` yourself when you need it. An app refuses to start while `DATABASE_MIGRATION_URL` or `POSTGRES_PASSWORD` is in its environment |
 | repo root | `pnpm keys` | make a new sign-in key and extension token (NS-295): prints each once, for Paul to keep, and the two `…_SHA256=` lines to put in `.env.app`; stores nothing. Paul only: agents never run it (it prints a key) |
@@ -4491,7 +4525,8 @@ Every command here must run as written. Rows marked *(NS-NNN)* arrive with that 
 | repo root | `pnpm --filter @northstar/db db:generate` | new migration from `packages/db/src/schema.ts` (no database needed); prints "No schema changes" when migrations match |
 | repo root | `pnpm --filter @northstar/db db:migrate` | apply pending migrations as the tables' owner, `DATABASE_MIGRATION_URL`, which Node loads from the root `.env` (Paul, outside the sandbox, stack up). Builds `domain` and `db` first. The apps use `DATABASE_URL`, the `northstar_app` role (NS-212) |
 | repo root | `pnpm --filter @northstar/api start` | build and run the API on 127.0.0.1:`NORTHSTAR_API_PORT` (8787), reading the root `.env.app`; refuses to start until `NORTHSTAR_SIGNIN_KEY_SHA256` and `DATABASE_URL` are set (Paul) |
-| repo root | `pnpm --filter @northstar/worker start` | build and run the worker process (NS-225): connects to Temporal on this machine (`TEMPORAL_ADDRESS`, default 127.0.0.1:7233; stack up) and runs the `pipeline` pool, plus the `apply-browser` pool only while sending applications is on (Settings → "What Northstar does for you", else `WORKER_APPLY_BROWSER=on`; checked every 30 s, no restart, NS-319) and `WORKER_CHROMIUM_PATH` names the installed Chromium (checked at start whenever it is set); reads the root `.env.app` like the API and needs `DATABASE_URL`. At start it ensures the stale-claim sweep and the package decision relay run, the handoff notifier (NS-193) while the `PUSH_VAPID_*` settings are set, the board poll (NS-294), which acts only while "Check company job lists for new jobs" is on (Settings → "What Northstar does for you" since NS-351, checked every pass, else `WORKER_BOARD_POLL`; on by default since NS-398: checks your watched boards on their own schedule, scores and alerts, in place of `jobs run`), and the job pipeline's starter (NS-280) while on (on by default since NS-398, `WORKER_JOB_PIPELINE=off` turns it off; `WORKER_QUEUE_DAILY_CAP`, default 25): it queues ready jobs in the queue band, files their packages to the Queue and starts their submission runs, which wait for Paul's approval or one by a policy he set. With answer drafts on too (Settings → "What Northstar does for you", else `WORKER_ANSWER_DRAFTS`; on by default since NS-398; needs `ANTHROPIC_API_KEY`), a package that stops at a question the bank can't answer gets a drafted answer sent to the Queue (about 10 a day). Turning it off stops new runs; runs already started finish, and `auto_apply` off stops any submission at once. Paul only: real database and Temporal; agents never run it |
+| repo root | `pnpm --filter @northstar/worker start` | build and run the worker process (NS-225): connects to Temporal on this machine (`TEMPORAL_ADDRESS`, default 127.0.0.1:7233; stack up) and runs the `pipeline` pool, plus the `apply-browser` pool only while sending applications is on (Account → "How much Northstar does", else `WORKER_APPLY_BROWSER=on`; checked every 30 s, no restart, NS-319) and `WORKER_CHROMIUM_PATH` names the installed Chromium (checked at start whenever it is set); reads the root `.env.app` like the API and needs `DATABASE_URL`. At start it ensures the stale-claim sweep and the package decision relay run, the handoff notifier (NS-193) while the `PUSH_VAPID_*` settings are set, the board poll (NS-294), which acts only while "Check company job lists for new jobs" is on (Account → "How much Northstar does" since NS-351, checked every pass, else `WORKER_BOARD_POLL`; on by default since NS-398: checks your watched boards on their own schedule, scores and alerts, in place of `jobs run`), and the job pipeline's starter (NS-280) while on (on by default since NS-398, `WORKER_JOB_PIPELINE=off` turns it off; `WORKER_QUEUE_DAILY_CAP`, default 25): it queues ready jobs in the queue band, files their packages to the Queue and starts their submission runs, which wait for Paul's approval or one by a policy he set. With answer drafts on too (Account → "How much Northstar does", else `WORKER_ANSWER_DRAFTS`; on by default since NS-398; needs `ANTHROPIC_API_KEY`), a package that stops at a question the bank can't answer gets a drafted answer sent to the Queue (about 10 a day). Turning it off stops new runs; runs already started finish, and `auto_apply` off stops any submission at once. Paul only: real database and Temporal; agents never run it |
+| repo root | `pnpm turbo run lint typecheck test build --filter=@northstar/web` | run lint, type checks, tests and a production build for the web app |
 | repo root | `pnpm --filter @northstar/web build` / `pnpm --filter @northstar/web start` | build and serve the web app on 127.0.0.1:3100; open it at `http://northstar.localhost:3100` (`NORTHSTAR_WEB_ORIGIN`, ADR-0018). It doesn't read the root `.env` or `.env.app`: export `NORTHSTAR_API_ORIGIN` (default `http://127.0.0.1:8787`) in the shell before build and start if the API's port changed. `pnpm --filter @northstar/web dev` while developing |
 | repo root | `pnpm --filter @northstar/extension build` | build the browser extension into `apps/extension/dist`; load that folder in `chrome://extensions` ("Load unpacked"), then paste the extension token in its options (Paul). The API needs `NORTHSTAR_EXTENSION_TOKEN_SHA256` and `DATABASE_URL` for captures |
 

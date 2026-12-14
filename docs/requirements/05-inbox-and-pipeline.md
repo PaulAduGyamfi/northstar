@@ -6,7 +6,7 @@ Covers user asks **#4** (draft replies to follow-ups, approval needed), **#6** (
 ### Ingestion & classification
 | ID | Pri | Phase | Requirement |
 |---|---|---|---|
-| INB-001 | M | P1 (read, labels) · P2 (drafts, send) | Connect Gmail via OAuth (scopes: read, modify labels, compose drafts; **send** is used only after approval). Near-real-time via Gmail push (Pub/Sub watch) with polling fallback. |
+| INB-001 | M | P1 (read, labels) · P2 (drafts) | Connect Gmail via OAuth. Separate read access, label changes and draft creation. With scheduled reads enabled, check Gmail every 15 minutes and Calendar hourly. Optional [scheduled writes](../adr/0052-stored-google-write-grant-for-approved-drafts-and-prep-blocks.md) check for approved work every five minutes. Manual runs remain available. |
 | INB-002 | M | P1 | Pre-filter to job-related mail (ATS sender domains, known company domains in pipeline, recruiter heuristics, keywords) before any LLM call; non-job mail is never sent to the model. |
 | INB-003 | M | P2 | Classify each job email into: `confirmation`, `rejection`, `assessment`, `interview_request`, `scheduling`, `recruiter_inbound`, `follow_up_needed`, `offer`, `info/other`. Extract entities: company, role, requisition, contacts, dates, links, deadlines. |
 | INB-004 | M | P1 (link) · P2 (status update) | **Link to pipeline.** Match email → application in the order set by INB-009 (plus-address tag, then ATS thread IDs, then company, role and sender). Ambiguous matches go to a "confirm link" queue. From P2, once INB-003 classifies the email, update application status automatically (e.g. rejection → `rejected`), subject to INB-011. In P1 emails are linked only and never change status. |
@@ -29,7 +29,7 @@ The app must be able to prove which applications, replies and interviews Northst
 | ID | Pri | Phase | Requirement |
 |---|---|---|---|
 | RPL-001 | M | P2 | For emails needing a response (scheduling, recruiter questions, assessments, follow-ups), draft a reply in the user's voice with context from the application, calendar availability, and answer bank. |
-| RPL-002 | M | P2 | Draft is created both in the app's approval queue and as a Gmail draft. **Nothing is sent without explicit approval.** |
+| RPL-002 | M | P2 | Approve a reply before creating a Gmail draft. [Built-in rules](../adr/0053-fixed-text-queue-kinds-approved-by-default.md) can approve eligible fixed recruiter replies and follow-ups. The user reviews and sends the draft in Gmail. |
 | RPL-003 | M | P2 | Scheduling replies propose real free slots from Calendar (08) honoring prep-buffer rules. |
 | RPL-004 | S | P2 | **Follow-up nudges.** If an application/interview has no response after N days (configurable per stage), draft a polite follow-up for approval. |
 | RPL-005 | S | P3 | Thank-you notes drafted within 2 h after each interview, referencing topics from prep notes. |
@@ -49,5 +49,5 @@ The app must be able to prove which applications, replies and interviews Northst
 - **INB-009:** In a fixture test, an email sent to `candidate+ns-<code>@example.com` links to its application with match step `plus_tag` and makes no LLM call. An email with an unknown tag goes to the "confirm link" queue, never to a guess. A rejection sent to a tenant tag shared by two applications links only when steps 2–3 pick one; otherwise it goes to the queue.
 - **INB-011:** A rejection sent to a known tag from an unauthenticated or non-allowlisted domain links to the application, leaves its status unchanged and raises a confirm item.
 - **INB-012:** After a verification flow through a tagged address, the feed, events, extracted entities and LLM call records contain no code or link.
-- **RPL-002:** No code path calls Gmail `send` without an approval record ID (enforced in the Gmail gateway, tested).
+- **RPL-002:** Only approved replies can be saved to Gmail Drafts. Northstar exposes no Gmail send operation.
 - **REC-001:** On a labeled set of 50 recruiter emails, grade agrees with the user's own A–F within one letter ≥ 85% of the time.

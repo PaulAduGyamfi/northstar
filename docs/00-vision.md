@@ -27,11 +27,14 @@ North-star metric: **qualified conversations per week** (recruiter screens + int
 6. **Close the loop.** Search outcomes feed skill priorities; skill progress feeds profiles; profiles feed inbound.
 7. **Play by the rules.** Prefer official APIs; when a site says "prove you're human," the human steps in.
 
-## Scope by phase (detail in `roadmap.md`)
+## Scope by phase
+
+These are product goals. See the [roadmap](roadmap.md) for the current beta.
+
 - **P1 — Core loop:** candidate profile graph, job ingestion (link paste + ATS feeds), scoring, resume tailoring, answer bank, assisted apply for Greenhouse/Lever/Ashby, approval queue, activity feed.
-- **P2 — Inbox & pipeline:** Gmail triage, pipeline dashboard, reply drafts, recruiter grading, calendar + interview prep.
-- **P3 — Reach:** outreach (contact finding + cold email), profile scanner + grade, visibility checklist.
-- **P4 — Growth & compounding:** growth tracker with balancing, skill-gap loop, outcome analytics, broader ATS coverage.
+- **P2 — Inbox & pipeline:** Gmail triage, Applications and Activity, reply drafts, recruiter grading, calendar, interview prep and weekly growth planning.
+- **P3 — Reach:** outreach planning, profile scanner and grade, visibility checklist, Career DNA and skill-gap suggestions.
+- **P4 — Growth & compounding:** outcome analytics, broader ATS coverage and potential public Career DNA access.
 
 ## Out of scope (for now)
 - Applying through LinkedIn Easy Apply via automation (account-ban risk; see ADR-0003).

@@ -4,6 +4,8 @@ Product owner (2026-11-24): *"There are a lot of moving parts and I don't want t
 
 Design stance: **every subsystem can fail on its own, and the rest of the system keeps working and tells you what broke.** Decisions: ADR-0007 (fault isolation) and ADR-0008 (observability stack).
 
+**Current deployment.** The beta uses the `pipeline` and `apply-browser` pools. The additional pools, recovery scenarios, alerts and service levels below are design targets. See [System design](../architecture/system-design.md) for the running components.
+
 ## 1. Fault isolation (bulkheads)
 
 | ID | Pri | Phase | Requirement |
@@ -13,10 +15,10 @@ Design stance: **every subsystem can fail on its own, and the rest of the system
 | RES-003 | M | P1 | **Per-source / per-adapter isolation.** A broken job-source plugin or ATS adapter is quarantined automatically after N consecutive failures (status `degraded`). Other sources and adapters keep running. Jobs needing a quarantined adapter fall back to **assisted apply** (human handoff). |
 | RES-004 | M | P1 | **Graceful degradation matrix** (below) is implemented and tested. The web app stays usable for reading and approving whenever Postgres and the API are up, even if every worker is down. |
 | RES-005 | M | P1 | **Timeouts everywhere.** Every external call and every LLM call has a timeout and a retry policy with jittered backoff. No unbounded waits. Temporal activity heartbeats for long browser sessions. |
-| RES-006 | M | P1 | **Idempotent side effects.** Every gateway call carries an idempotency key (`application:{id}:submit`, `email:{draftId}:send`). Retries after a crash never double-submit or double-send. |
-| RES-007 | M | P1 | **Dead-letter + needs-human.** Work that exhausts retries goes to a dead-letter view with full context and one-click *retry / skip / hand off*. It is never silently dropped (complements OBS-004). |
+| RES-006 | M | P1 | **Idempotent side effects.** Use stable keys for submissions, Gmail drafts and calendar writes. Retrying after an outage must never submit an application twice or create duplicate drafts or events. |
+| RES-007 | M | P1 | **Stopped work.** Show **Needs your attention** on Activity and **More → Status**. Link to the affected application or fix when available. Offer **Try again**, **Stop trying** and **I’ll do it myself** (OBS-004). |
 | RES-008 | M | P1 | **Kill switches / feature flags per subsystem** (auto-apply, outreach send, inbox auto-labeling, each source, each adapter, each agent). Flip from the UI, effective in ≤ 10 s, logged in the activity feed. |
-| RES-009 | M | P1 | **Backpressure and quotas.** Bounded concurrency per pool; per-day caps (applications, emails, LLM spend). When an LLM budget cap is hit, low-priority routes (nightly re-scoring) pause first and fresh-job routes keep running (freshness priority, SRC-013). |
+| RES-009 | M | P1 | **Backpressure and quotas.** Limit concurrency and daily work. For configured daily or monthly AI budgets, pause low-priority calls at 80%, normal calls at 100% and fresh calls at 125%. Per-route daily caps apply at 100% for every priority. See the [cost model](../cost-model.md). |
 | RES-010 | S | P2 | **LLM fallbacks.** Refusal / overload / timeout on a route → server-side fallback model or retry later. Deterministic code paths (dedupe, policy checks, provenance validation) never depend on an LLM being up. |
 | RES-011 | M | P1 | **Data safety.** Daily Postgres backups with restore tested monthly; object storage versioning; migrations are backward-compatible (expand → migrate → contract). |
 | RES-012 | S | P2 | **Chaos and fault-injection tests** in CI or staging: kill a worker pool, black-hole Gmail, return 429s from Claude, break an ATS page layout. Assert the degradation matrix holds. |
@@ -26,10 +28,10 @@ Design stance: **every subsystem can fail on its own, and the rest of the system
 | If this is down… | What still works | What the user sees |
 |---|---|---|
 | Claude API | Ingest, dedupe, approvals of already-built packages, submissions, pipeline, calendar | "Drafting paused: AI provider unavailable. 3 packages waiting." |
-| Gmail | Everything except inbox triage, replies, outreach send | Inbox section badge: "Paused, reconnect or wait" |
+| Gmail | Everything except Gmail reads, labels and draft writes | Inbox section badge: "Paused, reconnect or wait" |
 | One ATS adapter | All other adapters; that ATS falls back to assisted apply | Jobs show "1-click handoff" instead of auto-submit |
 | Playwright pool | Package building continues; submissions queue durably | "Submissions queued (12), browser workers restarting" |
-| A job source | All other sources | Source marked degraded on System Health |
+| A job source | All other sources | Source marked degraded on Status |
 | Temporal | Web app read-only plus approvals recorded (signals replayed when it's back) | Banner: "Automation paused, nothing lost" |
 | Postgres | Nothing (single point of truth). Mitigated by managed HA and backups | Maintenance page |
 

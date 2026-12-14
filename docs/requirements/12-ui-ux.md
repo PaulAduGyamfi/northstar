@@ -2,7 +2,7 @@
 
 Product owner (2026-11-24): the UI must be **easy to read, understand, navigate and use**, and **not boring at all**. A boring UI defeats the point: we are making applying less work and less tedious while getting better results than applying by hand.
 
-The current visual direction is [Daylight](../../DESIGN.md). Earlier visual decisions are historical.
+The current visual direction is [Daylight](../../DESIGN.md). This catalog includes targets such as a command palette and compact queue. See the [product tour](../../README.md#product-tour) for current screens and shortcuts.
 
 ## Process
 | ID | Pri | Phase | Requirement |
@@ -14,14 +14,14 @@ The current visual direction is [Daylight](../../DESIGN.md). Earlier visual deci
 ## Usability requirements
 | ID | Pri | Phase | Requirement |
 |---|---|---|---|
-| UX-010 | M | P1 | **Answer "what needs me right now?" in ≤ 3 seconds** from opening the app (Today view: approvals waiting, needs-human, interviews soon, follow-ups due, today's growth block). |
-| UX-011 | M | P1 | **≤ 1 click per application** in the common case: batch approve from Today or from a push notification. Keyboard: `A` approve, `E` edit, `S` skip, `J/K` navigate. |
+| UX-010 | M | P1 | **Answer “what needs me right now?” within three seconds** of opening Activity. Surface a priority action, handoffs and blocked work. Keep board checks on Jobs. |
+| UX-011 | M | P1 | **One click per application or fewer** for routine decisions. Batch eligible items in **More → To approve**. Use `J`/`K` to navigate, `A` to approve and `N` for **Not this one** on an eligible focused card. Use `U` when undo is available. Notifications open an individual request for review. |
 | UX-012 | M | P1 | **Command palette** (`Ctrl/⌘ K`) to jump anywhere or do anything (paste a job link, change a setting, pause auto-apply). |
 | UX-013 | M | P1 | **Navigation** with ≤ 8 top-level sections, consistent placement, readable labels (no unexplained jargon or icons without labels). |
 | UX-014 | M | P1 | **Explain-why everywhere:** every score, skip, grade and status has a one-click "why" with evidence (ties to OBS-003, MAT-002). |
 | UX-015 | M | P1 | **Live but calm:** real-time activity is visible (feed, progress, counters) without notification noise. Motion is purposeful and respects `prefers-reduced-motion`. |
 | UX-016 | M | P1 | **Undo over confirm:** reversible actions use undo toasts instead of confirmation dialogs. Irreversible ones (submit, send) use clear, specific confirmation or the approval queue. |
-| UX-017 | M | P1 | **Settings anywhere:** target roles, comp, locations, autonomy dial and caps are editable from Settings and inline where they matter (SRC-017). |
+| UX-017 | M | P1 | **Preferences.** Put target roles, compensation, locations and automatic approval rules in Account. Put operational pause controls in **More → Status**. Offer inline edits where useful (SRC-017). |
 | UX-018 | M | P1 | **Responsive PWA:** approve, edit an answer, and check status fully on mobile. |
 | UX-019 | M | P1 | **Accessibility:** WCAG 2.2 AA contrast, full keyboard support, visible focus, screen-reader labels, light and dark themes. |
 | UX-020 | M | P1 | **Status vocabulary** is consistent everywhere (one color and label per application state, matching the state machine in 03). The labels, in everyday words: Found, Getting ready, Waiting for your OK, Sending now, Submitted, Needs your hands, Interviewing, Offer, Closed (Paul, 2026-12-03, on #656: "Queued", "Awaiting you" and "Submitting" read as system words). |
@@ -39,9 +39,9 @@ The current visual direction is [Daylight](../../DESIGN.md). Earlier visual deci
 
 | ID | Pri | Phase | Requirement |
 |---|---|---|---|
-| UX-040 | M | P1 | Use the shared Daylight palette and components in docs/design/tokens.md. |
+| UX-040 | M | P1 | Use the shared [Daylight palette and components](../design/tokens.md). |
 | UX-041 | M | P1 | **Review lock:** cards with new narrative answers, below-line confidence, a first-time form, or any provenance warning **can't be swipe-approved**. A swipe opens the card for review instead. Only reused or high-confidence packages can be approved with one swipe or key. |
-| UX-042 | M | P1 | **Compact queue view:** a one-toggle dense list of the same queue for keyboard triage (J/K/A/S/E), for high-volume days. Remembers the last view. |
+| UX-042 | M | P1 | **Planned compact queue.** Offer a denser view of the same queue for high-volume days. Keep the keyboard controls in UX-011 and remember the last view. |
 | UX-043 | M | P1 | **Non-drag alternatives:** every swipe has a visible button and a key (WCAG 2.2 SC 2.5.7). Every journey move has a menu. |
 | UX-044 | M | P1 | Use brief feedback for milestones and quiet updates for routine work. |
 | UX-045 | M | P1 | **Forgiving progress:** weekly targets, rest days banked automatically (default 2/week), slow decay instead of resets, a "minimum viable day" (approve 1 thing or 15 min of growth). No loss or shame copy anywhere. |

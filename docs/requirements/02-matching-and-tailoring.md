@@ -1,6 +1,13 @@
 # 02 — Matching, Scoring & Resume Tailoring
 Covers user ask **#3** (fix up resume, tune it per position) and the scoring that gates auto-apply.
 
+**In the beta**, open a posting in **Jobs** to check its fit. When available, the
+explanation includes title, pay and location checks, how many must-have requirements
+match and up to five gaps. **More → Career DNA** summarizes coverage by role and
+compares requirements by posting. A score informs prioritization. Sending still
+requires an [effective approval](03-auto-apply.md). The audit and output formats
+below include future targets.
+
 ## Requirements
 
 ### Candidate Profile Graph (the source of truth)

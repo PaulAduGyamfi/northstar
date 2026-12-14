@@ -1,6 +1,6 @@
 # Daylight component rules
 
-Use [DESIGN.md](../../DESIGN.md) for flows and evidence. The shared CSS properties in `apps/web/app/globals.css` are the palette source for Tailwind and plain CSS. Default to light. The moon and sun control switches the entire document and native controls. A preference cookie remembers the choice.
+Use [DESIGN.md](../../DESIGN.md) for flows and evidence. The shared CSS properties in `apps/web/app/globals.css` are the palette source for Tailwind and plain CSS. Default to light. The moon and sun control switches the entire document and native controls. The `ns_theme` cookie remembers the choice.
 
 ## Night mode
 
@@ -23,11 +23,25 @@ Use #101627 behind #192239 surfaces, #F3F7FF primary text and #B5C5E0 metadata. 
 
 The ratios apply to flat fills. Inspect text over imagery and translucent surfaces at each crop. Keep navigation focus visible and pair all statuses with words.
 
+## Career DNA
+
+Use the `--dna-*` properties in [globals.css](../../apps/web/app/globals.css) for the report. Keep the page backdrop, chart discs and shadows local to Career DNA. The orb is decorative. The solid current outline and dashed previous outline must remain distinguishable without color.
+
+| Role | Light | Dark |
+| --- | --- | --- |
+| Report canvas | `#f5f5fe` | `#111426` |
+| Current report | `#5962ed` | `#929cff` |
+| Previous report | `#dc41ad` | `#ff83d6` |
+| Evidence action | `#5547d9` | `#6355e5` |
+
+Keep the evidence table reachable from the radar. The job chart uses a separate legend with matched counts above the baseline and missing counts below. Show the employer, role and counts in text for the selected job. Provide a keyboard control and previous and next buttons alongside pointer selection.
+
 ## Composition
 
 - Use locally bundled Plus Jakarta Sans for the wordmark and headings, Inter with tabular numbers for work. Use 15px body text, 13px secondary text and 12px minimum metadata. Section headings use 19px. Page titles use 23–26px and illustrated headers stay under 30px. Let long labels wrap.
 - Use 4px spacing increments. Group related rows on white, with light dividers and 20px outer corners. Use 30px corners for the sky scene. Reserve pills for actions, filters and states.
-- Use Lucide beside labels. A company logo has a monogram fallback. Keep the employer name in text. Use the Northstar SVG at the header and install surfaces. Give the mascot no operational meaning.
+- Use Lucide beside labels. Prefer an exact bundled employer logo, then the authenticated proxy, then an initial. Keep the employer name in text. Use the Northstar SVG at the header and install surfaces. Give the mascot no operational meaning.
 - Below 860px use a bottom dock with safe-area clearance. Above it keep the header sticky. At 320px verify all five labels fit and thumb targets remain reachable.
 - Share AppShell, StatusPill, RowList, ListRow, Monogram, SectionHeader, PillLink and Segmented. Scope special illustration crops to the welcome and Activity areas.
+- Use a filled `#ffdf00` star for a prioritized application and a circled minus for removal. Keep their accessible names, the star’s pressed state and the removal confirmation.
 - Keep feedback proportional. A routine update changes the status line. A completed milestone can have a brief acknowledgment. Do not use celebratory overlays for submissions. Respect reduced motion.
