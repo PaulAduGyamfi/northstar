@@ -337,13 +337,13 @@ describe("what pnpm start shows from the apps (NS-295 slice 2)", () => {
 
 describe("pnpm start's first run (#794)", () => {
   const OWNER = "POSTGRES_USER=northstar\nPOSTGRES_DB=northstar\n";
-  const APPS = (password: string) =>
+  const appEnvironment = (password: string) =>
     `DATABASE_URL=postgres://northstar_app:${password}@127.0.0.1:5432/northstar\n`;
   const MARKER = "# ===== Apps: copy everything below into .env.app =====\n";
   const LOGIN = "docker compose -f docker-compose.yml exec -T postgres psql";
 
   it("gives the app's database login its password right after the updates, before the full check", async () => {
-    const f = fakes({ files: { ".env": OWNER, ".env.app": APPS("abc123") } });
+    const f = fakes({ files: { ".env": OWNER, ".env.app": appEnvironment("abc123") } });
     const done = launch(f.ports);
     await f.readySeen;
     f.pressCtrlC();
@@ -357,7 +357,7 @@ describe("pnpm start's first run (#794)", () => {
   });
 
   it("gives a login that can already log in the new password when .env.app was made again (NS-430)", async () => {
-    const example = `${OWNER}${MARKER}${APPS("change-me")}`;
+    const example = `${OWNER}${MARKER}${appEnvironment("change-me")}`;
     const f = fakes({ files: { ".env.example": example, ".env": OWNER } });
     const done = launch(f.ports);
     await f.readySeen;
@@ -368,9 +368,9 @@ describe("pnpm start's first run (#794)", () => {
   });
 
   it("gives the login a fresh password when DATABASE_URL's was set back to the placeholder (NS-430)", async () => {
-    const example = `${OWNER}${MARKER}${APPS("change-me")}`;
+    const example = `${OWNER}${MARKER}${appEnvironment("change-me")}`;
     const f = fakes({
-      files: { ".env.example": example, ".env": OWNER, ".env.app": APPS("change-me") },
+      files: { ".env.example": example, ".env": OWNER, ".env.app": appEnvironment("change-me") },
     });
     const done = launch(f.ports);
     await f.readySeen;
@@ -381,7 +381,7 @@ describe("pnpm start's first run (#794)", () => {
   });
 
   it("keeps the login's own password when .env.app already had one (NS-430)", async () => {
-    const f = fakes({ files: { ".env": OWNER, ".env.app": APPS("abc123") } });
+    const f = fakes({ files: { ".env": OWNER, ".env.app": appEnvironment("abc123") } });
     const done = launch(f.ports);
     await f.readySeen;
     f.pressCtrlC();
@@ -391,7 +391,7 @@ describe("pnpm start's first run (#794)", () => {
   });
 
   it("asks nothing of the database while the app's password is still the placeholder", async () => {
-    const f = fakes({ files: { ".env": OWNER, ".env.app": APPS("change-me") } });
+    const f = fakes({ files: { ".env": OWNER, ".env.app": appEnvironment("change-me") } });
     const done = launch(f.ports);
     await f.readySeen;
     f.pressCtrlC();
@@ -401,7 +401,7 @@ describe("pnpm start's first run (#794)", () => {
 
   it("stops with one plain sentence when the database login can't be given its password", async () => {
     const f = fakes({
-      files: { ".env": OWNER, ".env.app": APPS("abc123") },
+      files: { ".env": OWNER, ".env.app": appEnvironment("abc123") },
       results: { "exec -T postgres": { code: 1 } },
     });
     expect([await launch(f.ports), f.printed.at(-1), f.children.length]).toEqual([
@@ -412,7 +412,7 @@ describe("pnpm start's first run (#794)", () => {
   });
 
   it("makes the settings files before the settings check reads them", async () => {
-    const example = `${OWNER}POSTGRES_PASSWORD=change-me\n${MARKER}${APPS("change-me")}NORTHSTAR_SIGNIN_KEY_SHA256=change-me\n`;
+    const example = `${OWNER}POSTGRES_PASSWORD=change-me\n${MARKER}${appEnvironment("change-me")}NORTHSTAR_SIGNIN_KEY_SHA256=change-me\n`;
     const f = fakes({ files: { ".env.example": example } });
     const done = launch(f.ports);
     await f.readySeen;
@@ -438,7 +438,7 @@ describe("pnpm start's first run (#794)", () => {
   });
 
   it("says nothing about a sign-in key when it made none", async () => {
-    const f = fakes({ files: { ".env": OWNER, ".env.app": APPS("abc123") } });
+    const f = fakes({ files: { ".env": OWNER, ".env.app": appEnvironment("abc123") } });
     const done = launch(f.ports);
     await f.readySeen;
     await tick();
