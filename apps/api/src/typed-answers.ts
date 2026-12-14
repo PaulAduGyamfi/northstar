@@ -30,9 +30,16 @@ export type TypedAnswerPorts = {
   // The known questions an answer for this application already waits on (not rejected or
   // withdrawn), by canonical id.
   waiting: (applicationId: string) => Promise<Set<string>>;
-  drafts?: (
-    id: string,
-  ) => Promise<{ canonicalId: string; requestId: string; text: string; approved: boolean }[]>;
+  drafts?: (id: string) => Promise<
+    {
+      canonicalId: string;
+      requestId: string;
+      text: string;
+      approved: boolean;
+      decisionId?: string | null;
+      effective?: boolean;
+    }[]
+  >;
   review?: (
     input: Parameters<TypedAnswerPorts["file"]>[0] & { requestId?: string | undefined },
   ) => Promise<boolean>;
@@ -64,6 +71,7 @@ const Question = z.object({
   maxLength: z.number().int().nullable(),
   waiting: z.boolean(),
   draft: z.object({ requestId: z.uuid(), text: z.string() }).optional(),
+  approval: z.object({ decisionId: z.uuid(), effective: z.boolean() }).optional(),
 });
 
 // Why a factual answer is missing (packages/pipeline's MissingSettingReason).
@@ -149,8 +157,14 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
                 question: shownQuestion(q),
                 maxLength: q.maxLength,
                 waiting: draft?.approved ?? waiting.has(q.canonicalId),
-                ...(draft && !draft.approved
-                  ? { draft: { requestId: draft.requestId, text: draft.text } }
+                ...(draft ? { draft: { requestId: draft.requestId, text: draft.text } } : {}),
+                ...(draft?.approved && draft.decisionId
+                  ? {
+                      approval: {
+                        decisionId: draft.decisionId,
+                        effective: draft.effective === true,
+                      },
+                    }
                   : {}),
                 ...(q.options === undefined
                   ? {}
@@ -187,7 +201,15 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
       approve: z.literal(true).optional(),
       requestId: z.uuid().optional(),
     }),
-    output: z.object({ status: z.literal("filed") }),
+    output: z.union([
+      z.object({ status: z.literal("filed") }),
+      z.object({
+        status: z.literal("approved"),
+        requestId: z.uuid(),
+        decisionId: z.uuid(),
+        effective: z.boolean(),
+      }),
+    ]),
     handler: async ({ applicationId, fieldName, text, choiceVersion, approve, requestId }) => {
       try {
         const question = answerable(await ports.questions(applicationId)).find(
@@ -235,7 +257,23 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
         if (approve) {
           if (!ports.review || !(await ports.review({ ...input, requestId })))
             return { ok: false, status: 409, error: "answer_changed" };
-          return { ok: true, body: { status: "filed" as const } };
+          const saved = (await ports.drafts?.(applicationId))?.find(
+            (d) =>
+              d.canonicalId === question.canonicalId &&
+              d.text === trimmed &&
+              d.approved &&
+              d.decisionId,
+          );
+          if (!saved?.decisionId) return unavailable;
+          return {
+            ok: true,
+            body: {
+              status: "approved" as const,
+              requestId: saved.requestId,
+              decisionId: saved.decisionId,
+              effective: saved.effective === true,
+            },
+          };
         }
         if ((await ports.waiting(applicationId)).has(question.canonicalId)) {
           return { ok: false, status: 409, error: "already_waiting" };

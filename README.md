@@ -69,6 +69,9 @@ Nothing goes out silently. Every tailored application package, new short-answer 
 
 ### 4. Live Application Pipeline & Specific Blocker Visibility
 
+Inline form answers show approval only from a saved decision. The answer stays marked as waiting
+for its two-minute undo window before Northstar can use it; refreshing checks the stored state.
+
 Never guess why an application hasn't gone out. The **Live** orbital radar shows what Northstar is actively filling right now alongside anything waiting on you. Every paused, held, or handed-off application names its exact reason in plain English — whether a form needs a human CAPTCHA check, Claude reworded your resume for review, or a site is cooling down — with one-click recovery and Chrome extension pre-fill.
 
 <img src="docs/screenshots/pipeline.png" alt="Northstar Live Applications view with orbital status radar and specific blocker visibility" width="100%" />

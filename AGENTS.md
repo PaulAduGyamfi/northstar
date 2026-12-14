@@ -4575,6 +4575,12 @@ OAuth client, the app's database URL; NS-235) hold secrets. Never read, print, c
 either. New settings go in `.env.example`, in its `.env` or "Apps" part, with a placeholder. Never put a token, key or
 password in code, tests, docs, commit messages or chat.
 
+## Inline answer state (NS-435)
+
+The questions API returns a draft plus a separate persisted approval decision and effective state.
+A waiting request alone is never approval. Inline saves re-read the matching decision; the browser
+reconciles success and lost responses against GET /applications/questions.
+
 ## Grow project removal (NS-438)
 
 `growth_ai_project_removal` (migration 0167) stores normalized URLs removed by the user.

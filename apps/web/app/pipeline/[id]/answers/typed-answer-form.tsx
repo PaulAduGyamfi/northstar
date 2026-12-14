@@ -1,12 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../../src/client-fetch";
 import {
+  AnswerSaveBody,
   answerLimit,
   answerProblem,
+  inlineApprovalWords,
   limitLine,
+  QuestionsBody,
   savedWords,
   TYPED_WORDS,
   type WaitingQuestion,
@@ -30,7 +33,33 @@ export function TypedAnswerForm({
   const [stale, setStale] = useState(false);
   const [text, setText] = useState(question.draft?.text ?? "");
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(question.waiting);
+  const [saved, setSaved] = useState(!inline && question.waiting);
+  const [current, setCurrent] = useState(question);
+  useEffect(() => {
+    setCurrent(question);
+    setText(question.draft?.text ?? "");
+    setSaved(!inline && question.waiting);
+  }, [question, inline]);
+  useEffect(() => {
+    if (!inline || !current.approval || current.approval.effective) return;
+    const timer = setInterval(() => router.refresh(), 5000);
+    return () => clearInterval(timer);
+  }, [inline, current.approval, router]);
+
+  async function reconcile() {
+    const res = await apiFetch(
+      `/api/applications/questions?id=${encodeURIComponent(applicationId)}`,
+    );
+    const parsed = QuestionsBody.safeParse(await res.json());
+    if (!res.ok || !parsed.success) return false;
+    const fresh = parsed.data.questions.find((q) => q.fieldName === question.fieldName);
+    if (!fresh) {
+      router.refresh();
+      return false;
+    }
+    setCurrent(fresh);
+    return Boolean(fresh.approval && fresh.draft?.text === text.trim());
+  }
   const [message, setMessage] = useState<string | null>(null);
   const boxId = `answer-${question.fieldName}`;
 
@@ -54,19 +83,36 @@ export function TypedAnswerForm({
           ...(inline ? { approve: true, requestId: question.draft?.requestId } : {}),
         }),
       });
-      const error = res.ok
-        ? null
-        : (((await res.json().catch(() => ({}))) as { error?: unknown }).error ?? null);
-      setMessage(
-        inline && res.status === 409
-          ? "This answer changed. Check the latest draft."
-          : inline && res.ok
-            ? null
-            : savedWords(res.status, typeof error === "string" ? error : null),
-      );
-      if (inline && res.status === 409) setStale(true);
-      if (res.ok || (!inline && res.status === 409)) setSaved(true);
+      const body: unknown = await res.json().catch(() => null);
+      const parsed = AnswerSaveBody.safeParse(body);
+      if (inline) {
+        const confirmed = await reconcile();
+        if (res.ok && parsed.success && parsed.data.status === "approved" && confirmed) {
+          setMessage(null);
+        } else {
+          setMessage(
+            confirmed
+              ? null
+              : "We could not confirm this answer was approved. Check for changes before trying again.",
+          );
+          setStale(!confirmed);
+        }
+        return;
+      }
+      const error = body && typeof body === "object" && "error" in body ? body.error : null;
+      setMessage(savedWords(res.status, typeof error === "string" ? error : null));
+      if ((res.ok && parsed.success && parsed.data.status === "filed") || res.status === 409)
+        setSaved(true);
+      else if (res.ok) setMessage("We could not confirm this answer was saved. Check for changes.");
     } catch (error) {
+      if (inline) {
+        const confirmed = await reconcile().catch(() => false);
+        if (confirmed) {
+          setMessage(null);
+          return;
+        }
+        setStale(true);
+      }
       setMessage(
         isTimeout(error)
           ? TIMED_OUT_MESSAGE
@@ -85,13 +131,11 @@ export function TypedAnswerForm({
       }}
     >
       {place ? <p className="eyebrow">{place}</p> : null}
-      {saved ? (
+      {(inline ? current.approval !== undefined : saved) ? (
         <>
           {/* No box once saved, so the question isn't a label for one. */}
           <p>{question.question}</p>
-          <p>
-            {inline ? "Approved. Northstar will use it on its next check." : TYPED_WORDS.waiting}
-          </p>
+          <p>{inline ? inlineApprovalWords(current.approval) : TYPED_WORDS.waiting}</p>
         </>
       ) : (
         <>
@@ -126,7 +170,14 @@ export function TypedAnswerForm({
       {/* One message area that stays mounted, so a save's words stay on screen. */}
       <p role="status">{message}</p>
       {stale ? (
-        <button type="button" className="secondary" onClick={() => router.refresh()}>
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            setStale(false);
+            router.refresh();
+          }}
+        >
           Check for changes
         </button>
       ) : null}
