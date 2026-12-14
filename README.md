@@ -173,6 +173,10 @@ Northstar is a strict TypeScript monorepo backed by **PostgreSQL** (append-only 
 
 ### Run Northstar locally
 
+`pnpm start` checks for an existing app listener first. It reports ready only after its own API,
+web app and worker announce startup and the web app answers without a server error. A failed
+launch stops only its own processes.
+
 Follow the full setup guide in **[docs/runbooks/beta.md](docs/runbooks/beta.md)**, or jump right in:
 
 1. **Prerequisites**: Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and **Node 24** (`nvm use && corepack enable pnpm`).

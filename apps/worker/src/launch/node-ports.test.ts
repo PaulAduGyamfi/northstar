@@ -1,9 +1,10 @@
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { findBrowser, settingsPorts } from "./node-ports.js";
+import { findBrowser, nodePorts, settingsPorts } from "./node-ports.js";
 
 // The first run's real file ports (#794) in a temp folder: never the repo's own files.
 
@@ -88,5 +89,32 @@ describe("settingsPorts (#794)", () => {
     const first = await ports().vaultKeyFile("FIRST\n");
     const second = await ports().vaultKeyFile("SECOND\n");
     expect([second, await readFile(first, "utf8")]).toEqual([first, "FIRST\n"]);
+  });
+});
+
+describe("local listener ownership", () => {
+  it("detects an occupied port without stopping its listener, then permits restart", async () => {
+    const listener = createServer();
+    await new Promise<void>((resolve) => listener.listen(0, "127.0.0.1", resolve));
+    const port = (listener.address() as AddressInfo).port;
+    const launcher = nodePorts({}, pathToFileURL(`${dir}/`));
+    try {
+      expect(await launcher.portAvailable(port)).toBe(false);
+      expect(listener.listening).toBe(true);
+    } finally {
+      await new Promise<void>((resolve) => listener.close(() => resolve()));
+    }
+    expect(await launcher.portAvailable(port)).toBe(true);
+  });
+  it("does not keep probing after this launch has stopped", async () => {
+    const launcher = nodePorts({}, pathToFileURL(`${dir}/`));
+    expect(
+      await launcher.waitFor(
+        "http://127.0.0.1:1/",
+        90000,
+        () => false,
+        () => true,
+      ),
+    ).toBe(false);
   });
 });

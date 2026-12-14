@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from "node:util";
 import {
   appLoginCommand,
   FIRST_RUN_WORDS,
@@ -46,7 +47,13 @@ export type LaunchPorts = {
   // Starts a long-running app; every output line goes to `onLine`.
   spawn: (command: Command, onLine: (line: string) => void) => Child;
   // Whether the address answers within `ms`.
-  waitFor: (url: string, ms: number) => Promise<boolean>;
+  waitFor: (
+    url: string,
+    ms: number,
+    ownsReady: () => boolean,
+    cancelled: () => boolean,
+  ) => Promise<boolean>;
+  portAvailable: (port: number) => Promise<boolean>;
   // Resolves after `ms`.
   sleep: (ms: number) => Promise<void>;
   // Calls `handler` once on Ctrl-C (SIGINT) or SIGTERM.
@@ -140,6 +147,8 @@ const SERVICE_WORDS: Record<ServiceName, string> = {
 
 export const WORDS = {
   starting: "Starting Northstar…",
+  portBusy:
+    "Port 3100 is already in use. If Northstar is open in another terminal, stop it there first. Otherwise close the app using that port, then run: pnpm start",
   stack: "Starting the database and services (the first time can take a few minutes)…",
   noDocker:
     "Northstar needs Docker to run its database. Install Docker Desktop, open it, then run: pnpm start",
@@ -166,6 +175,7 @@ export const WORDS = {
 export async function launch(ports: LaunchPorts): Promise<number> {
   const s = steps(ports.node);
   ports.print(WORDS.starting);
+  if (!(await ports.portAvailable(3100))) return fail(ports, WORDS.portBusy);
   const first = await prepareSettings(ports.settings);
   // The check prints its own plain lines; a failure there has said what to do.
   if (!ok(await ports.run(s.settings, true))) return 1;
@@ -201,19 +211,36 @@ async function runServices(ports: LaunchPorts, signinKeyMade: boolean): Promise<
       resolve("stop");
     }),
   );
+  const readyNames = new Set<ServiceName>();
+  let childEnded = false;
   const running = (Object.entries(services(ports.node)) as [ServiceName, Command][]).map(
     ([name, command]) => {
       const child = ports.spawn(command, (line) => {
+        if (readyLine(name, line)) readyNames.add(name);
         const shown = shownLine(name, line);
         if (shown !== null) ports.print(shown);
       });
-      return { name, child, exit: child.exited.then((exit) => ({ name, exit })) };
+      return {
+        name,
+        child,
+        exit: child.exited.then((exit) => {
+          childEnded = true;
+          return { name, exit };
+        }),
+      };
     },
   );
   const firstExit = Promise.race(running.map((r) => r.exit));
-  const ready = ports.waitFor(APP_READY_URL, READY_MS).then((answered) => ({ answered }));
+  const ready = ports
+    .waitFor(
+      APP_READY_URL,
+      READY_MS,
+      () => readyNames.size === 3 && !childEnded && !stopping,
+      () => childEnded || stopping,
+    )
+    .then((answered) => ({ answered }));
   const early = await Promise.race([ready, firstExit, stopRequested]);
-  if (typeof early === "object" && "answered" in early) {
+  if (typeof early === "object" && "answered" in early && !childEnded && !stopping) {
     ports.print(early.answered ? WORDS.open : WORDS.slow);
     if (signinKeyMade) ports.print(WORDS.signInAbove);
   }
@@ -259,4 +286,16 @@ const ok = (result: RunResult) => !("missing" in result) && result.code === 0;
 function fail(ports: Pick<LaunchPorts, "print">, words: string): number {
   ports.print(words);
   return 1;
+}
+
+// Only recognizable startup announcements on this child's pipe establish ownership.
+export function readyLine(service: ServiceName, line: string): boolean {
+  const text = stripVTControlCharacters(line).trim();
+  if (service === "app") return /^(?:✓|✔) Ready in \d+(?:\.\d+)?(?:ms|s)$/.test(text);
+  try {
+    const value = JSON.parse(text) as { msg?: unknown };
+    return value?.msg === (service === "server" ? "api listening" : "worker started");
+  } catch {
+    return false;
+  }
 }

@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { createServer as createSocketServer } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -67,18 +68,26 @@ export function nodePorts(env: Record<string, string | undefined>, root: URL): L
       };
       return { exited, stop: stopper };
     },
-    waitFor: async (url, ms) => {
+    portAvailable: (port) =>
+      new Promise<boolean>((resolve) => {
+        const socket = createSocketServer();
+        socket.once("error", () => resolve(false));
+        socket.listen({ port, host: "127.0.0.1", exclusive: true }, () =>
+          socket.close(() => resolve(true)),
+        );
+      }),
+    waitFor: async (url, ms, ownsReady, cancelled) => {
       const until = Date.now() + ms;
-      while (Date.now() < until) {
-        // Any answer counts (a redirect to sign-in included): the app is up.
+      while (Date.now() < until && !cancelled()) {
+        // A response alone may belong to an older process. Owned children must be ready too.
         const answered = await fetch(url, {
           redirect: "manual",
           signal: AbortSignal.timeout(PROBE_MS),
         }).then(
-          () => true,
+          (response) => response.status < 500,
           () => false,
         );
-        if (answered) return true;
+        if (answered && ownsReady()) return true;
         await new Promise((resolve) => setTimeout(resolve, PROBE_GAP_MS));
       }
       return false;
