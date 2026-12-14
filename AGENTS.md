@@ -4668,6 +4668,13 @@ the Next production Ready banner; it never accepts a foreign listener alone. Chi
 cancels readiness probing. Port preflight does not reserve the port: early child exit handles
 the race and stops only this launch's children. Tests include a real synthetic loopback listener.
 
+## NS-436 Ashby post-click evidence
+
+The Ashby browser regression covers preparation through proof and timeline on a routed synthetic
+SPA. `validation_failed` and `unconfirmed` are fixed diagnostic outcomes, not retry permission.
+Both preserve `no_confirmation` and the recorded press. Never infer submission from a network
+success, or clear the claim because a field is marked invalid. ADR-0059 and migration 0169 apply.
+
 ## NS-439 aged pending decisions
 
 `readPackageSignals` retains an old outcome beyond seven days only for the latest package of an

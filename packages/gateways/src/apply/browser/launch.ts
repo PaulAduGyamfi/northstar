@@ -570,6 +570,13 @@ export async function launchGenericDriver(
     launcher,
   );
   try {
+    // A routed real Chromium still exposes the event API. Lightweight unit-test pages do not.
+    // Launcher identity would silently omit attachment/submit evidence in browser regressions.
+    const eventPage = session.page as unknown as Partial<Pick<Page, "on" | "off" | "waitForEvent">>;
+    const observesRequests =
+      typeof eventPage.on === "function" &&
+      typeof eventPage.off === "function" &&
+      typeof eventPage.waitForEvent === "function";
     return createGenericDriver({
       page: session.page,
       context: session.context,
@@ -579,7 +586,7 @@ export async function launchGenericDriver(
       onClose: () => session.close(),
       accountPage: session.page,
       oraclePage: session.page as unknown as OraclePage,
-      ...(launcher === chromium && {
+      ...(observesRequests && {
         observeAshbyPosts: () => observeAshbyPosts(session.page as Page),
         waitForAshbyAttachment: (timeout) => waitForAshbyAttachment(session.page as Page, timeout),
       }),

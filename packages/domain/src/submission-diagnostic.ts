@@ -11,7 +11,16 @@ export type DiagnosticStep = (typeof DIAGNOSTIC_STEPS)[number];
 
 // How a step ended: it finished, the page showed a challenge or another form, it ran out of time,
 // or the driver failed (an error, a page that left its host).
-export const DIAGNOSTIC_OUTCOMES = ["done", "challenge", "changed", "timed_out", "failed"] as const;
+export const DIAGNOSTIC_OUTCOMES = [
+  "done",
+  "challenge",
+  "changed",
+  "timed_out",
+  "failed",
+  // Post-click evidence only, neither means that another submission is safe.
+  "validation_failed",
+  "unconfirmed",
+] as const;
 export type DiagnosticOutcome = (typeof DIAGNOSTIC_OUTCOMES)[number];
 
 // At most this many steps a trace: each step runs once, and a close can follow any of them.

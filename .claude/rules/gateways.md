@@ -450,3 +450,7 @@ For every gateway (the Apply Gateway now, the others when they land):
 - Job sources declare their terms status (`official-api`, `public-feed`, `user-session-capture`,
   `prohibited`). `prohibited` can't be enabled.
 - Tests run against recorded fixtures of ATS pages and APIs, never the live site.
+
+NS-436: Ashby's post-click `visibleInvalid` flag carries only a boolean for a visible invalid
+control. The gateway records `validation_failed` or `unconfirmed`, retaining `no_confirmation`
+and the press ledger. These diagnostics never authorize a second click or prove rejection.

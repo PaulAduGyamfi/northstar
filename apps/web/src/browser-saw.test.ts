@@ -86,6 +86,17 @@ describe("pngBytes", () => {
 });
 
 describe("BROWSER_SAW_WORDS", () => {
+  it("distinguishes a visible invalid field from an uncertain post-click page without promising a safe resend", () => {
+    expect(
+      stepLines("no_confirmation", [
+        { step: "submit", outcome: "validation_failed" },
+        { step: "submit", outcome: "unconfirmed" },
+      ]),
+    ).toEqual([
+      "The site marked an answer invalid after send. Review the highlighted field in the saved picture, and check the site or your email before sending again.",
+      "Northstar pressed send, but the site showed no clear receipt. Check the site or your email before sending again.",
+    ]);
+  });
   it("says the picture may show Paul's details and stays on his computer", () => {
     expect(BROWSER_SAW_WORDS.private).toBe(
       "The picture may show your details. It stays on this computer.",

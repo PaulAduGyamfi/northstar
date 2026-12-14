@@ -646,6 +646,16 @@ async function driveGeneric(
         mapLater === null ||
         pkg.laterPageValues.length === 0
       ) {
+        // A visible invalid control explains what to inspect; it does not prove that the
+        // employer received nothing. Preserve the press and handoff, never click again.
+        if (
+          host === "jobs.ashbyhq.com" &&
+          after.kind === "page" &&
+          genericHost(after.url) === host
+        ) {
+          const invalid = after.shown?.formGone === false && after.shown.visibleInvalid === true;
+          return await handoff("no_confirmation", invalid ? "validation_failed" : "unconfirmed");
+        }
         const formRemained =
           after.kind === "form" || (after.kind === "page" && after.shown?.formGone === false);
         return await handoff("no_confirmation", formRemained ? "changed" : "failed");

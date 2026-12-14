@@ -25,6 +25,8 @@ export type ShownPage = {
   visibleText: string;
   wordsBefore: string;
   formGone: boolean;
+  // Ashby only: a visible invalid control remained after the press. No employer text is kept.
+  visibleInvalid?: boolean;
 };
 
 // One approved value for one field, found by its locator. A choice field's value is picked by the

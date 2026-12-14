@@ -94,7 +94,9 @@ export function stubCareerSite() {
 // The real Chromium, its context answering the career site from the stub and aborting every
 // other request. Registered before the driver's guard, which runs its own checks first and then
 // falls back to this route.
-function routedChromium(site: ReturnType<typeof stubCareerSite>): GenericBrowserLauncher {
+type RoutedSite = Pick<ReturnType<typeof stubCareerSite>, "origin" | "browserRequests" | "dials">;
+
+function routedChromium(site: RoutedSite, host: string): GenericBrowserLauncher {
   return {
     async launch(options) {
       const browser = await chromium.launch(options);
@@ -105,7 +107,7 @@ function routedChromium(site: ReturnType<typeof stubCareerSite>): GenericBrowser
             const request = route.request();
             const url = new URL(request.url());
             site.browserRequests.push(`${url.protocol}//${url.host}`);
-            if (url.protocol !== "https:" || url.host !== CAREER_HOST) {
+            if (url.protocol !== "https:" || url.host !== host) {
               await route.abort();
               return;
             }
@@ -141,7 +143,8 @@ function routedChromium(site: ReturnType<typeof stubCareerSite>): GenericBrowser
 // stay in force (`isPublicAddress`, the terms rule), except that the career site's name answers as
 // public, as the fake ATS's `resolve` does for its hosts: DNS is the one stand-in.
 export function routedGenericLaunch(
-  site: ReturnType<typeof stubCareerSite>,
+  site: RoutedSite,
+  host = CAREER_HOST,
 ): typeof launchGenericDriver {
   return (options: GenericLaunchOptions) =>
     launchGenericDriver(
@@ -163,9 +166,9 @@ export function routedGenericLaunch(
         },
         checks: {
           ...options.checks,
-          resolvesPublic: async (host) => host === CAREER_HOST,
+          resolvesPublic: async (requested) => requested === host,
         },
       },
-      routedChromium(site),
+      routedChromium(site, host),
     );
 }

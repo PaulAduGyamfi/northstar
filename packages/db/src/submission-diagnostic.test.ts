@@ -104,6 +104,28 @@ async function stopped(reason: SubmissionTrace["reason"] = "captcha") {
 }
 
 describe("recordDiagnostic", () => {
+  it.each(["validation_failed", "unconfirmed"] as const)(
+    "stores post-click %s evidence without dropping the recorded press",
+    async (outcome) => {
+      const { applicationId, submissionId } = await claimed();
+      await recordSubmitPressed(db, candidateId, submissionId);
+      await recordNeedsHuman(db, candidateId, submissionId, "no_confirmation");
+      const steps = [{ step: "submit" as const, outcome }];
+      expect(
+        (
+          await recordDiagnostic(db, candidateId, submissionId, {
+            trace: { reason: "no_confirmation", steps },
+            screenshotPng: null,
+          })
+        ).ok,
+      ).toBe(true);
+      expect(await readDiagnostic(db, candidateId, applicationId)).toMatchObject({
+        reason: "no_confirmation",
+        steps,
+        pressed: true,
+      });
+    },
+  );
   it("stores the steps and the screenshot with its hash once the submission has stopped", async () => {
     const { submissionId } = await stopped();
     const stored = await recordDiagnostic(db, candidateId, submissionId, {

@@ -897,17 +897,23 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
           left !== null &&
           (left as { forms?: unknown }).forms === 0 &&
           (left as { buttons?: unknown }).buttons === 0;
+        let visibleInvalid = false;
         if (!formGone && page.url() === shownAt) {
           guard();
           const invalid = await page.evaluate(showAshbyValidation, null).catch(() => null);
           if (typeof invalid === "boolean") {
+            visibleInvalid = invalid;
             trace
               .getActiveSpan()
               ?.setAttribute("northstar.apply.ashby_visible_invalid_field", invalid);
           }
         }
         if (page.url() !== shownAt) return { kind: "page", url: page.url() };
-        return { kind: "page", url: shownAt, shown: { html, visibleText, wordsBefore, formGone } };
+        return {
+          kind: "page",
+          url: shownAt,
+          shown: { html, visibleText, wordsBefore, formGone, visibleInvalid },
+        };
       }
       const next = await read(true).catch(() => null);
       if (next === null || next.kind !== "form") {
