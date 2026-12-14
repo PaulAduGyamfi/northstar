@@ -573,6 +573,7 @@ describe("temporalPort", () => {
           workflowId: SWEEP_WORKFLOW_ID,
           args: [],
           workflowIdConflictPolicy: "USE_EXISTING",
+          workflowIdReusePolicy: "ALLOW_DUPLICATE",
         },
       },
     ]);

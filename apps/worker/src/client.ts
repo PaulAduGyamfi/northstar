@@ -169,11 +169,12 @@ export const pipelineWorkflowId = (applicationId: string, round: number, day: st
 const DAY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 
 // Starts the job pipeline for one queued application's round, once a day: a second start for the
-// same id starts nothing while Temporal keeps the run (its retention).
+// same id starts nothing while Temporal keeps the run (its retention). Explicit user retries
+// may restart a closed run while atomically sharing any active run under the same ID.
 export async function startJobPipeline(
   port: TemporalPort,
   input: PipelineInput,
-  at: { round: number; day: string; resumeKey?: string },
+  at: { round: number; day: string; resumeKey?: string; restartClosed?: boolean },
 ): Promise<Result<{ workflowId: string }, StartError>> {
   const problem = pipelineInputProblem(input);
   if (problem !== null) return err({ kind: "InvalidInput", problem });
@@ -187,7 +188,7 @@ export async function startJobPipeline(
     workflowId,
     // Exactly the two ids.
     args: [{ candidateId: input.candidateId, applicationId: input.applicationId }],
-    reuse: "reject",
+    reuse: at.restartClosed ? "existing" : "reject",
   });
   return started ? ok({ workflowId }) : err({ kind: "AlreadyStarted" });
 }
@@ -478,7 +479,10 @@ export function temporalPort(client: Client): TemporalPort {
                 workflowIdReusePolicy: WorkflowIdReusePolicy.REJECT_DUPLICATE,
                 workflowIdConflictPolicy: WorkflowIdConflictPolicy.FAIL,
               }
-            : { workflowIdConflictPolicy: WorkflowIdConflictPolicy.USE_EXISTING }),
+            : {
+                workflowIdConflictPolicy: WorkflowIdConflictPolicy.USE_EXISTING,
+                workflowIdReusePolicy: WorkflowIdReusePolicy.ALLOW_DUPLICATE,
+              }),
         });
         return { started: true };
       } catch (error) {
