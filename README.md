@@ -98,6 +98,7 @@ Job searches stall when applications eat all your study time. **Grow** plans a b
 - **Truth-anchored resume tailoring** — Builds a clean, single-page tailored PDF per role grounded strictly in your stored resume and stories.
 - **Reusable Answer Bank in your voice** — Drafts screening answers from your real stories; once you edit or approve an answer, Northstar remembers it and reuses it across future applications.
 - **Multi-ATS & general-form submission** — Deterministic ATS adapters plus a hardened general form filler isolated behind a local checking proxy (public-IP-only DNS verification, WebRTC leak guard, per-host circuit breakers).
+- **Approval backlog recovery** — Background delivery cycles through waiting decisions so older applications can keep moving even when many newer decisions have already finished.
 - **Immediate retry** — After supplying missing details, use **Try again now**. A completed attempt can restart that day, and repeated clicks share the active attempt. Northstar checks that the pipeline pool is running before reporting immediate work.
 - **Respectful human handoff** — When a site asks for a CAPTCHA, human check, or manual login, Northstar stops immediately, notifies you, and lets the Chrome extension pre-fill your approved answers with one click.
 

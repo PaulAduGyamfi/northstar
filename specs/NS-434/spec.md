@@ -1,6 +1,6 @@
 # NS-434: Keep older waiting approvals moving
 
-Status: in progress
+Status: implemented
 Requirements: APPLY-004, RES-006, RES-007, RES-009
 
 ## Why

@@ -1,6 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { CandidateId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { applicationPackage } from "./application-package-schema.js";
+import { approvalDecision, approvalRequest } from "./approval-schema.js";
 import {
   decideApprovals,
   requestApproval,
@@ -167,5 +169,70 @@ describe("readPackageSignals", () => {
       { kind: "approval", applicationId, packageSha256: sha("a"), decisionId },
       { kind: "withdrawn", applicationId, packageSha256: sha("b") },
     ]);
+  });
+  it("cycles through a backlog across reader restarts and revisits earlier pages", async () => {
+    // Bulk synthetic fixtures keep the backlog test focused on pagination, not 205 Gate calls.
+    const fixtures = Array.from({ length: 205 }, (_, i) => ({
+      id: randomUUID(),
+      hash: i.toString(16).padStart(8, "0") + "0".repeat(56),
+    }));
+    const expected = new Set(fixtures.map((row) => row.hash));
+    await db.insert(approvalRequest).values(
+      fixtures.map((row) => ({
+        id: row.id,
+        candidateId,
+        kind: "application_package",
+        subject: `application_package:${row.id}`,
+        contentSha256: row.hash,
+        actor: "system",
+        idempotencyKey: `backlog:${row.id}`,
+        requestedAt: T0,
+      })),
+    );
+    await db.insert(applicationPackage).values(
+      fixtures
+        .filter((_, i) => i % 2 === 0)
+        .map((row) => ({
+          candidateId,
+          requestId: row.id,
+          applicationId,
+          contentSha256: row.hash,
+          package: { synthetic: true } as never,
+        })),
+    );
+    await db.insert(genericApplicationPackage).values(
+      fixtures
+        .filter((_, i) => i % 2 === 1)
+        .map((row) => ({
+          candidateId,
+          requestId: row.id,
+          applicationId,
+          contentSha256: row.hash,
+          package: { ats: "generic" } as never,
+        })),
+    );
+    await db.insert(approvalDecision).values(
+      fixtures.map((row) => ({
+        candidateId,
+        requestId: row.id,
+        decision: "approved",
+        decidedBy: "user",
+        decidedAt: T0,
+        effectiveAt: minutes(2),
+      })),
+    );
+    await setGateClock(db, minutes(3));
+    const first = await readPackageSignals(db, candidateId);
+    expect(first).toHaveLength(200);
+    const other = await seedApplication(db, "awaiting_approval");
+    expect(await readPackageSignals(db, CandidateId.parse(other.candidateId))).toEqual([]);
+    // A fresh reader sees the durable database position, not a process-local offset.
+    const restartedReader = (id: CandidateId) => readPackageSignals(db, id);
+    const second = await restartedReader(candidateId);
+    expect(second).toHaveLength(5);
+    expect(new Set([...first, ...second].map((s) => s.packageSha256))).toEqual(expected);
+    // No delivery mark: a failed send or a workflow that starts late is seen again.
+    expect(await restartedReader(candidateId)).toEqual(first);
+    expect(await restartedReader(candidateId)).toEqual(second);
   });
 });

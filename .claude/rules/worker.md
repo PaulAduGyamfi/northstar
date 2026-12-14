@@ -345,3 +345,7 @@ Rules:
 NS-433: explicit preparation retries allow a closed pipeline ID to restart while sharing any
 active run atomically. The scheduled starter still rejects duplicate IDs. Wake requires a fresh
 enabled pipeline heartbeat before it reports immediate work.
+
+NS-434: decision reads cycle through bounded pages using durable per-candidate UUID cursors.
+A cursor records scheduling position, never successful delivery; wraparound revisits failed
+sends and workflows started after an earlier pass. Undo and withdrawal precedence are read anew.

@@ -4,7 +4,7 @@ import type { Db } from "./db.js";
 
 // The Gate's settled outcomes for application packages, for the worker's signal relay (NS-213
 // slice 2, #195 item 2): each package round's submission workflow waits for `approval` or
-// `withdrawn`. Read-only, ids and hashes only (never the package).
+// `withdrawn`. IDs and hashes only (never the package); the cursor is mutable scheduling state.
 //
 // Only outcomes that have taken effect, by the Gate's own clock (northstar_gate_now(), the one
 // that stamps effective_at): a run keeps the first decision it gets, so an approval relayed inside
@@ -12,9 +12,9 @@ import type { Db } from "./db.js";
 // id could never run again.
 
 // How far back a settled outcome is relayed again. Re-reading is what makes a missed pass (or a
-// worker that was down) harmless, without a cursor.
+// worker that was down) harmless. The cursor wraps so failed/late-started runs are revisited.
 export const RELAY_WINDOW_DAYS = 7;
-// At most this many rounds a pass, newest first.
+// At most this many rounds a pass; durable UUID pagination rotates through the window.
 export const RELAY_LIMIT = 200;
 
 export type PackageSignal =
@@ -23,6 +23,7 @@ export type PackageSignal =
   | { kind: "withdrawn"; applicationId: string; packageSha256: string };
 
 type Row = {
+  request_id: string;
   application_id: string;
   content_sha256: string;
   decision_id: string | null;
@@ -34,8 +35,16 @@ export async function readPackageSignals(
   db: Db,
   candidateId: CandidateId,
 ): Promise<PackageSignal[]> {
-  const result = (await db.execute(sql`
-    select p.application_id, p.content_sha256, d.id as decision_id, d.decision,
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`insert into package_signal_cursor (candidate_id) values (${candidateId}) on conflict do nothing`,
+    );
+    const cursor = (await tx.execute(
+      sql`select last_request_id from package_signal_cursor where candidate_id = ${candidateId} for update`,
+    )) as unknown as { rows: { last_request_id: string | null }[] };
+    const readPage = async (after: string | null) =>
+      (await tx.execute(sql`
+    select p.request_id, p.application_id, p.content_sha256, d.id as decision_id, d.decision,
            w.withdrawn_at is not null as withdrawn
     -- Both package tables (NS-316 slice 8c): a general filler round waits for its decision too.
     from (
@@ -66,17 +75,25 @@ export async function readPackageSignals(
     where p.candidate_id = ${candidateId}
       and greatest(w.withdrawn_at, d.effective_at)
           > northstar_gate_now() - make_interval(days => ${RELAY_WINDOW_DAYS})
-    order by greatest(w.withdrawn_at, d.effective_at) desc, p.request_id
+      and (${after}::uuid is null or p.request_id > ${after}::uuid)
+    order by p.request_id
     limit ${RELAY_LIMIT}
   `)) as unknown as { rows: Row[] };
-  return result.rows.map((row): PackageSignal => {
-    const round = { applicationId: row.application_id, packageSha256: row.content_sha256 };
-    // Withdrawn first: a closed request is never relayed as approved.
-    if (row.withdrawn === true || row.decision === "rejected")
-      return { kind: "withdrawn", ...round };
-    if (row.decision === "approved" && row.decision_id !== null) {
-      return { kind: "approval", ...round, decisionId: row.decision_id };
-    }
-    throw new Error(`unexpected approval decision: ${String(row.decision)}`);
+    let result = await readPage(cursor.rows[0]?.last_request_id ?? null);
+    if (result.rows.length === 0) result = await readPage(null);
+    const last = result.rows.at(-1)?.request_id ?? null;
+    await tx.execute(
+      sql`update package_signal_cursor set last_request_id = ${last} where candidate_id = ${candidateId}`,
+    );
+    return result.rows.map((row): PackageSignal => {
+      const round = { applicationId: row.application_id, packageSha256: row.content_sha256 };
+      // Withdrawn first: a closed request is never relayed as approved.
+      if (row.withdrawn === true || row.decision === "rejected")
+        return { kind: "withdrawn", ...round };
+      if (row.decision === "approved" && row.decision_id !== null) {
+        return { kind: "approval", ...round, decisionId: row.decision_id };
+      }
+      throw new Error(`unexpected approval decision: ${String(row.decision)}`);
+    });
   });
 }
