@@ -935,4 +935,50 @@ describe("submission stops and open failures on GET /applications and /applicati
       await new Promise<void>((done) => blockerServer.close(() => done()));
     }
   });
+
+  it("includes skipReason on withdrawn applications skipped because of a CAPTCHA", async () => {
+    const skipServer = createServer();
+    await new Promise<void>((done) => skipServer.listen(0, "127.0.0.1", done));
+    try {
+      const sessions = createSessions(() => 0);
+      const skipCookie = `ns_session=${sessions.open().token}`;
+      const config: ApiConfig = {
+        signinKeySha256: HASH,
+        port: portOf(skipServer),
+        webOrigin: WEB,
+      };
+      const skippedRow = { ...ROW, status: "withdrawn" as const };
+      skipServer.on(
+        "request",
+        createApi({
+          config,
+          sessions,
+          extra: pipelineEndpoints({
+            list: async () => [skippedRow],
+            timeline: async (id) => (id === A1 ? { application: skippedRow, items: [] } : null),
+            metrics: async () => pipelineMetrics([]),
+            skipReasons: async () => new Map([[A1, "captcha"]]),
+          }),
+        }),
+      );
+      const listRes = await send(skipServer, {
+        method: "GET",
+        path: "/applications",
+        headers: { cookie: skipCookie },
+      });
+      const tlRes = await send(skipServer, {
+        method: "GET",
+        path: `/applications/timeline?id=${A1}`,
+        headers: { cookie: skipCookie },
+      });
+      expect([
+        listRes.status,
+        JSON.parse(listRes.body).items[0].skipReason,
+        tlRes.status,
+        JSON.parse(tlRes.body).application.skipReason,
+      ]).toEqual([200, "captcha", 200, "captcha"]);
+    } finally {
+      await new Promise<void>((done) => skipServer.close(() => done()));
+    }
+  });
 });

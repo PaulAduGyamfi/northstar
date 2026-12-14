@@ -205,6 +205,10 @@ describe("the Sent, In queue and Needs you switch", () => {
           deadAt: "2026-12-09T00:00:00Z",
         },
       }),
+      rowDetail({
+        ...app("c", "withdrawn", "2026-12-09T00:00:00Z"),
+        skipReason: "captcha",
+      }),
     ]).toEqual([
       null,
       "Northstar needs you to add your phone number and answer 2 questions.",
@@ -213,7 +217,11 @@ describe("the Sent, In queue and Needs you switch", () => {
       "Northstar hasn't sent to this form before.",
       "The job site timed out while opening the form.",
       "Stopped: today's daily sending limit stayed full.",
+      "Skipped because the job site asked for a CAPTCHA.",
     ]);
+    expect(
+      rowPill({ ...app("c", "withdrawn", "2026-12-09T00:00:00Z"), skipReason: "captcha" }),
+    ).toEqual({ tone: "closed", words: "Skipped (CAPTCHA)" });
   });
 
   it("offers Show more with how many are left, and nothing once all show", () => {

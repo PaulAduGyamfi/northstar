@@ -226,7 +226,7 @@ async function submit(
   const id = submission.submissionId;
 
   // Moves the application, one key per submission and target, so a repeat writes one event.
-  const move = (from: ApplicationStatus, to: ApplicationStatus) =>
+  const move = (from: ApplicationStatus, to: ApplicationStatus, reasonCode?: "captcha_skipped") =>
     ports.transitionApplication({
       candidateId: input.candidateId,
       applicationId,
@@ -239,28 +239,40 @@ async function submit(
       idempotencyKey: applyMoveKey(applicationId, id, to),
       // How it went out (INB-007): the policy's decision is "auto", Paul's is "approved".
       submittedVia: verified.value.decidedBy === "policy" ? "auto" : "approved",
+      ...(reasonCode === undefined ? {} : { reasonCode }),
     });
-  const mustMove = async (from: ApplicationStatus, to: ApplicationStatus) => {
-    const moved = await move(from, to);
+  const mustMove = async (
+    from: ApplicationStatus,
+    to: ApplicationStatus,
+    reasonCode?: "captcha_skipped",
+  ) => {
+    const moved = await move(from, to, reasonCode);
     if (!moved.ok) throw new ApplyInvariantError(`move ${from} to ${to}: ${moved.error.kind}`);
   };
-  // The ledger first (it frees the ATS lane), then the application. The apply URL (its host
-  // already checked above) lets a challenge open a handoff Paul finishes by hand (NS-121).
+  // The ledger first (it frees the ATS lane), then the application. A CAPTCHA skips the
+  // application cleanly (withdrawn, no handoff card) rather than asking Paul to solve it; every
+  // other stop opens a handoff Paul finishes by hand (NS-121).
   const handOff = async (
     reason: NeedsHumanReason,
     from: ApplicationStatus | null,
     diagnostic: Diagnostic | null = null,
     missing?: string[],
   ) => {
+    const skipForCaptcha = reason === "captcha";
     const recorded = await ports.recordNeedsHuman(
       input.candidateId,
       id,
       reason,
-      pkg.applyUrl,
+      skipForCaptcha ? undefined : pkg.applyUrl,
       missing,
+      undefined,
+      skipForCaptcha ? false : undefined,
     );
     if (!recorded.ok) throw new ApplyInvariantError(`needs_human: ${recorded.error.kind}`);
-    if (from !== null) await mustMove(from, "needs_human");
+    if (from !== null) {
+      if (skipForCaptcha) await mustMove(from, "withdrawn", "captcha_skipped");
+      else await mustMove(from, "needs_human");
+    }
     // What the browser saw (NS-358), after the ending is recorded so it can never hold it up.
     if (diagnostic !== null) await keepDiagnostic(ports, input.candidateId, id, diagnostic, span);
     return ok({ outcome: "needs_human" as const, submissionId: id, reason, replayed: false });

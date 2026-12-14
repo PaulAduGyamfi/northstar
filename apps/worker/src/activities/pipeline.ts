@@ -263,6 +263,8 @@ export function packageStep(
         : { kind: "generic_filed", packageSha256: prepared.packageSha256 };
     case "needs_human":
       return { kind: "needs_human" };
+    case "skipped":
+      return { kind: "skipped", reason: prepared.reason };
     case "refused":
       return { kind: "skipped", reason: prepared.reason };
     case "file_refused":

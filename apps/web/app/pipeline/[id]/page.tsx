@@ -146,7 +146,10 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 {found.body.application.status === "awaiting_approval" &&
                 found.body.application.blocker?.stage === "approved_waiting"
                   ? "Approved, waiting"
-                  : STATUS_WORDS[found.body.application.status]}
+                  : found.body.application.status === "withdrawn" &&
+                      found.body.application.skipReason === "captcha"
+                    ? "Skipped (CAPTCHA)"
+                    : STATUS_WORDS[found.body.application.status]}
               </span>{" "}
               {handoffs
                 ? null
@@ -155,6 +158,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                     found.body.canPrepareAgain,
                     byHand !== null,
                     found.body.application.blocker,
+                    found.body.application.skipReason,
                   )}
             </p>
             {/* Where it is right now (NS-318 slice 2b): a sentence, then the steps it goes
@@ -444,8 +448,10 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               <PutBack applicationId={found.body.application.applicationId} line={REMOVED_LINE} />
             ) : null}
             {/* What the browser saw when Northstar's try stopped (NS-358): read only when Paul
-                asks, while the application waits for his hands. */}
-            {found.body.application.status === "needs_human" ? (
+                asks, while the application waits for his hands or was skipped for a CAPTCHA. */}
+            {found.body.application.status === "needs_human" ||
+            (found.body.application.status === "withdrawn" &&
+              found.body.application.skipReason === "captcha") ? (
               <BrowserSaw applicationId={found.body.application.applicationId} />
             ) : null}
             {/* What went out (NS-327): the proof when Northstar sent it; when Paul sent it

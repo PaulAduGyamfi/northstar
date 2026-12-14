@@ -854,13 +854,25 @@ describe("submitApplication with an account step", () => {
     expect((retryAt?.getTime() ?? 0) > Date.now()).toBe(true);
   });
 
-  it("hands a challenge on the account pages off with its own reason, before the form is opened", async () => {
+  it("skips a CAPTCHA on the account pages cleanly before the form is opened", async () => {
     const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
     const { result } = await submitWith(world, {
       run: async () => ({ kind: "needs_human", reason: "captcha" }),
     });
     expect([reason(result), world.generic.fills, world.status()]).toEqual([
       "captcha",
+      [],
+      "withdrawn",
+    ]);
+  });
+
+  it("hands a non-CAPTCHA challenge on the account pages off with its own reason, before the form is opened", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    const { result } = await submitWith(world, {
+      run: async () => ({ kind: "needs_human", reason: "mfa" }),
+    });
+    expect([reason(result), world.generic.fills, world.status()]).toEqual([
+      "mfa",
       [],
       "needs_human",
     ]);

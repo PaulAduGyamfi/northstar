@@ -96,7 +96,9 @@ async function finishHalfEnded(
   claim: HalfFinishedClaim,
 ): Promise<boolean> {
   const { submission, submittedVia } = claim;
-  const to: ApplicationStatus = submission.status === "submitted" ? "submitted" : "needs_human";
+  const skipForCaptcha = submission.status === "needs_human" && submission.reason === "captcha";
+  const to: ApplicationStatus =
+    submission.status === "submitted" ? "submitted" : skipForCaptcha ? "withdrawn" : "needs_human";
   const applicationId = ApplicationId.parse(submission.applicationId);
   const moved = await ports.transitionApplication({
     candidateId,
@@ -109,6 +111,7 @@ async function finishHalfEnded(
     links: [],
     idempotencyKey: applyMoveKey(applicationId, submission.submissionId, to),
     submittedVia,
+    ...(skipForCaptcha ? { reasonCode: "captcha_skipped" as const } : {}),
   });
   if (moved.ok) return !moved.value.replayed;
   if (moved.error.kind === "StaleStatus" && moved.error.actual !== "submitting") return false;

@@ -275,6 +275,15 @@ function PeekBody({
         </section>
       ) : null}
 
+      {app.status === "withdrawn" && app.skipReason === "captcha" ? (
+        <section className="flex flex-col gap-2 rounded-(--radius-card) border border-hairline bg-surface p-4">
+          <h3 className="m-0 text-sub font-semibold text-ink">Skipped because of a CAPTCHA</h3>
+          <p className="m-0 text-sub text-muted">
+            Northstar skipped this application because the job site asked for a CAPTCHA.
+          </p>
+        </section>
+      ) : null}
+
       {app.status === "needs_human" && app.stop ? (
         <section className="needs-box flex flex-col gap-2 rounded-(--radius-card) border border-needs bg-needs-wash p-4">
           <h3 className="m-0 text-sub font-semibold text-needs">

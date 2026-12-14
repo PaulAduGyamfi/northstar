@@ -23,6 +23,16 @@ export type DomElement = {
   getElementsByTagName?(name: string): ArrayLike<DomElement>;
   textContent?: string | null;
   parentElement?: DomElement | null;
+  // In-browser geometry, used to tell a visible reCAPTCHA challenge popup from a pre-mounted
+  // hidden or offscreen bframe.
+  getBoundingClientRect?(): {
+    width: number;
+    height: number;
+    top: number;
+    left: number;
+    right: number;
+    bottom: number;
+  };
 };
 // `getElementsByTagName` finds the form's descendants: the same buttons the driver's click locator
 // searches (a CSS search inside the form), which `elements` may not be (a `form="…"` attribute
@@ -130,6 +140,78 @@ export function collectPage(_arg: null, doc?: DomDocument): CollectedPage {
     } catch {
       return false;
     }
+  };
+  // Google reCAPTCHA's interactive challenge modal frame (bframe, never the invisible badge
+  // anchor frame), over https on Google's own reCAPTCHA hosts.
+  const isRecaptchaChallengeFrame = (src: string | null): boolean => {
+    if (!src) return false;
+    try {
+      const url = new URL(src, "https://page.invalid/");
+      const host = url.hostname.toLowerCase().replace(/\.$/, "");
+      return (
+        url.protocol === "https:" &&
+        (host === "www.google.com" ||
+          host === "google.com" ||
+          host === "www.recaptcha.net" ||
+          host === "recaptcha.net") &&
+        /^\/recaptcha\/(api2|enterprise)\/bframe(\/|$)/i.test(url.pathname)
+      );
+    } catch {
+      return false;
+    }
+  };
+  // Whether a challenge frame is actually shown to the user: invisible reCAPTCHA pre-mounts a
+  // hidden or offscreen bframe container on load and flips it visible only when challenging.
+  const isFrameVisible = (el: DomElement): boolean => {
+    const win =
+      typeof globalThis === "object" && globalThis !== null
+        ? (globalThis as {
+            getComputedStyle?: (node: unknown) => {
+              display?: string;
+              visibility?: string;
+              opacity?: string;
+            };
+            innerWidth?: number;
+            innerHeight?: number;
+          })
+        : null;
+    for (let cur: DomElement | null | undefined = el; cur; cur = cur.parentElement) {
+      if (isHidden(cur)) return false;
+      const style = clean(cur.getAttribute("style")).toLowerCase().replace(/\s/g, "");
+      if (/(?:^|;)opacity:0(?:[^.\d]|$)/.test(style)) return false;
+      if (typeof win?.getComputedStyle === "function") {
+        try {
+          const cs = win.getComputedStyle(cur);
+          if (
+            cs.display === "none" ||
+            cs.visibility === "hidden" ||
+            cs.visibility === "collapse" ||
+            Number.parseFloat(cs.opacity ?? "1") === 0
+          ) {
+            return false;
+          }
+        } catch {
+          // A plain test element isn't a real DOM Element; rely on attribute checks.
+        }
+      }
+    }
+    if (typeof el.getBoundingClientRect === "function") {
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return false;
+      if (
+        typeof win?.innerWidth === "number" &&
+        typeof win?.innerHeight === "number" &&
+        win.innerWidth > 0 &&
+        win.innerHeight > 0 &&
+        (rect.bottom <= 0 ||
+          rect.right <= 0 ||
+          rect.top >= win.innerHeight ||
+          rect.left >= win.innerWidth)
+      ) {
+        return false;
+      }
+    }
+    return true;
   };
   // Tied to a CAPTCHA: the word in its id, class or callback, or a site key.
   const isCaptcha = (el: DomElement): boolean =>
@@ -267,8 +349,11 @@ export function collectPage(_arg: null, doc?: DomDocument): CollectedPage {
     // challenge and device check show in a frame from captcha-delivery.com. Its script loads on
     // ordinary protected pages too, so only the frame counts, by its parsed host, never a substring.
     // A hidden frame counts too, on purpose (as hCaptcha does): a handoff is the safe side.
-    if (el.tagName.toLowerCase() === "iframe" && isBotCheckFrame(el.getAttribute("src"))) {
-      visibleCaptcha = true;
+    if (el.tagName.toLowerCase() === "iframe") {
+      const src = el.getAttribute("src");
+      if (isBotCheckFrame(src) || (isRecaptchaChallengeFrame(src) && isFrameVisible(el))) {
+        visibleCaptcha = true;
+      }
     }
     const id = el.getAttribute("id") ?? "";
     if (id === "challenge-form" || id === "cf-challenge-running") cloudflareInterstitial = true;

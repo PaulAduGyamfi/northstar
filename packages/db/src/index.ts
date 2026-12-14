@@ -784,11 +784,14 @@ export {
 } from "./passkey-write.js";
 // The pipeline board and application timeline (NS-168), read-only.
 export {
+  APPLICATION_SKIP_REASONS,
   type ApplicationFilter,
   type ApplicationRow,
+  type ApplicationSkipReason,
   listApplications,
   MAX_APPLICATIONS,
   readApplicationHistories,
+  readApplicationSkipReasons,
   readApplicationTimeline,
   type TimelineItem,
 } from "./pipeline-read.js";

@@ -405,6 +405,10 @@ const TEMPLATES: Record<string, Template> = {
     if (to === "withdrawn" && p.reasonCode === "posting_closed") {
       return "Application withdrawn: the job's posting closed";
     }
+    // A site asked for a CAPTCHA, so Northstar skipped the application cleanly.
+    if (to === "withdrawn" && p.reasonCode === "captcha_skipped") {
+      return "Application skipped: the job site asked for a CAPTCHA";
+    }
     // Paul's "Remove from queue" (NS-405): he took it out before it went out.
     if (to === "withdrawn" && p.reasonCode === "removed_by_you") {
       return "You removed a job from your queue";
@@ -489,6 +493,9 @@ const TEMPLATES: Record<string, Template> = {
   // a card says "Finish it yourself"; status_conflict opens none.
   "apply_submission.needs_human": (p) => {
     const reason = name(p, "reason");
+    if (reason === "captcha" && p.skipped === true) {
+      return "The job site asked for a CAPTCHA";
+    }
     // Own keys only: "constructor" or "toString" must not reach Object's prototype.
     const why =
       reason !== undefined && Object.hasOwn(HANDOFF_STOP_WORDS, reason)

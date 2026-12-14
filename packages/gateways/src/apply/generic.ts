@@ -213,7 +213,7 @@ export async function submitGeneric(
   // budget, so the whole run stays below the activity's 10 minutes and the claim's lease.
   const deadline = Date.now() + GENERIC_RUN_BUDGET_MS;
 
-  const move = (from: ApplicationStatus, to: ApplicationStatus) =>
+  const move = (from: ApplicationStatus, to: ApplicationStatus, reasonCode?: "captcha_skipped") =>
     ports.transitionApplication({
       candidateId: input.candidateId,
       applicationId,
@@ -227,6 +227,7 @@ export async function submitGeneric(
       // Whose OK sent it (INB-007): a policy decision gets here only under the built-in
       // "Your profile only" rule (above), and is recorded as sent by a rule, as submit.ts does.
       submittedVia: verified.value.decidedBy === "policy" ? "auto" : "approved",
+      ...(reasonCode === undefined ? {} : { reasonCode }),
     });
   const handOff = async (
     reason: NeedsHumanReason,
@@ -238,19 +239,22 @@ export async function submitGeneric(
     // A later page's required fields with no approved value (NS-162), on `unmapped_required` only.
     missing?: readonly string[],
   ) => {
+    const skipForCaptcha = reason === "captcha";
     const recorded = await ports.recordNeedsHuman(
       input.candidateId,
       id,
       reason,
-      pkg.applyUrl,
+      skipForCaptcha ? undefined : pkg.applyUrl,
       missing,
       stage,
+      skipForCaptcha ? false : undefined,
     );
     if (!recorded.ok) throw new ApplyInvariantError(`needs_human: ${recorded.error.kind}`);
     if (from !== null) {
-      const moved = await move(from, "needs_human");
+      const target = skipForCaptcha ? "withdrawn" : "needs_human";
+      const moved = await move(from, target, skipForCaptcha ? "captcha_skipped" : undefined);
       if (!moved.ok)
-        throw new ApplyInvariantError(`move ${from} to needs_human: ${moved.error.kind}`);
+        throw new ApplyInvariantError(`move ${from} to ${target}: ${moved.error.kind}`);
     }
     // What the browser saw (NS-358), after the ending is recorded so it can never hold it up.
     if (diagnostic !== null) await keepDiagnostic(ports, input.candidateId, id, diagnostic, span);

@@ -3,7 +3,11 @@ import { ApplicationId, CandidateId } from "@northstar/domain";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
-import { listApplications, readApplicationTimeline } from "./pipeline-read.js";
+import {
+  listApplications,
+  readApplicationSkipReasons,
+  readApplicationTimeline,
+} from "./pipeline-read.js";
 import { application, domainEvent, job, jobSource } from "./schema.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
 import { transitionApplication } from "./transition-application.js";
@@ -201,5 +205,40 @@ describe("readApplicationTimeline", () => {
     const other = await seedApplication(db, "queued");
     expect(await readApplicationTimeline(db, candidateId, other.applicationId)).toBeNull();
     expect(await readApplicationTimeline(db, candidateId, randomUUID())).toBeNull();
+  });
+
+  it("reads captcha skip reasons for withdrawn applications only for this candidate", async () => {
+    const second = await secondApplication();
+    const other = await seedApplication(db, "queued");
+    await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(applicationId),
+      from: "queued",
+      to: "withdrawn",
+      actor: "agent:apply",
+      reason: "",
+      inputsSummary: "",
+      links: [],
+      idempotencyKey: `skip:${applicationId}`,
+      reasonCode: "captcha_skipped",
+    });
+    await transitionApplication(db, {
+      candidateId,
+      applicationId: ApplicationId.parse(second),
+      from: "queued",
+      to: "withdrawn",
+      actor: "user",
+      reason: "",
+      inputsSummary: "",
+      links: [],
+      idempotencyKey: `remove:${second}`,
+      reasonCode: "removed_by_you",
+    });
+    const reasons = await readApplicationSkipReasons(db, candidateId, [
+      applicationId,
+      second,
+      other.applicationId,
+    ]);
+    expect([...reasons.entries()]).toEqual([[applicationId, "captcha"]]);
   });
 });

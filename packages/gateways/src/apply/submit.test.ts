@@ -508,7 +508,7 @@ describe("needs_human", () => {
       world.submissions[0]?.status,
       world.proofs.length,
       world.driverCalls.close,
-    ]).toEqual([reason, "needs_human", "needs_human", 0, 1]);
+    ]).toEqual([reason, reason === "captcha" ? "withdrawn" : "needs_human", "needs_human", 0, 1]);
   });
 
   it("passes the missing required fields' names to the handoff record (NS-361)", async () => {
@@ -729,7 +729,7 @@ describe("what the browser saw when a submission stopped (NS-358)", () => {
       world.status(),
       world.submissions.map((s) => s.reason),
       diagnosticAttrs(),
-    ]).toEqual(["needs_human", "needs_human", ["captcha"], ["failed", "TypeError"]]);
+    ]).toEqual(["needs_human", "withdrawn", ["captcha"], ["failed", "TypeError"]]);
   });
 
   it("says the store refused it, by its code, and still records the ending", async () => {
@@ -741,7 +741,7 @@ describe("what the browser saw when a submission stopped (NS-358)", () => {
     const result = await run(world);
     expect([result.ok && result.value.outcome, world.status(), diagnosticAttrs()]).toEqual([
       "needs_human",
-      "needs_human",
+      "withdrawn",
       ["failed", "NotEnded"],
     ]);
   });
@@ -759,7 +759,7 @@ describe("what the browser saw when a submission stopped (NS-358)", () => {
       diagnosticStore: "unbound",
     });
     await run(world);
-    expect([world.status(), diagnosticAttrs()]).toEqual(["needs_human", ["skipped", undefined]]);
+    expect([world.status(), diagnosticAttrs()]).toEqual(["withdrawn", ["skipped", undefined]]);
   });
 });
 

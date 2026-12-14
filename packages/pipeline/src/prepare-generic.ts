@@ -5,8 +5,10 @@ import {
   recordPackageNeedsHuman,
   requestGenericPackageApproval,
   saveJobForm,
+  transitionApplication,
 } from "@northstar/db";
 import {
+  ApplicationId,
   accountTenantOf,
   type CandidateId,
   coverLetterFileName,
@@ -48,7 +50,7 @@ import { ACCOUNT_WALL_FORMS_READY } from "./queue.js";
 // What the read answered, as the Apply Gateway's GenericRead gives it.
 export type GenericPageRead =
   | { kind: "form"; page: GenericFormPage }
-  | { kind: "challenge" }
+  | { kind: "challenge"; challenge?: "captcha" | "login" | "mfa" | "account" }
   | { kind: "not_a_form" }
   | { kind: "bad_url" }
   | { kind: "off"; what: string }
@@ -152,6 +154,23 @@ export async function prepareGenericPackage(
 
   const read = await readPage(applyUrl);
   if (read.kind === "held") return { kind: "held", retryAt: read.retryAt };
+  if (read.kind === "challenge" && read.challenge === "captcha") {
+    const from = inputs.application.status === "package_ready" ? "package_ready" : "queued";
+    const moved = await transitionApplication(db, {
+      candidateId: input.candidateId,
+      applicationId: ApplicationId.parse(inputs.application.id),
+      from,
+      to: "withdrawn",
+      actor: "agent:apply",
+      reason: "",
+      inputsSummary: "",
+      links: [],
+      idempotencyKey: `application:${inputs.application.id}:prepare:captcha_skipped`,
+      reasonCode: "captcha_skipped",
+    });
+    if (!moved.ok) return { kind: "move_refused", reason: moved.error.kind };
+    return { kind: "skipped", reason: "captcha" };
+  }
   if (read.kind !== "form") {
     add(read.kind === "off" ? offCode(read.what) : READ_CODES[read.kind]);
     return needsYou();
