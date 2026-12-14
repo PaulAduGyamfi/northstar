@@ -38,6 +38,9 @@
     "@northstar/api": "workspace:*",
     "@opentelemetry/sdk-trace-base": "2.12.1",
     "@temporalio/testing": "1.27.0",
-    "playwright-core": "1.65.1"
+    "playwright-core": "1.65.1",
+    "vite": "8.3.7",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   }
 }
