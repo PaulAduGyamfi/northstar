@@ -4703,6 +4703,18 @@ the Next production Ready banner; it never accepts a foreign listener alone. Chi
 cancels readiness probing. Port preflight does not reserve the port: early child exit handles
 the race and stops only this launch's children. Tests include a real synthetic loopback listener.
 
+## NS-121 live Ashby handoff
+
+For a supported check after the single approved Submit press, the signed-in user can complete
+a reCAPTCHA or email check in the app. The API and worker must share a trusted local OS user
+and temporary directory. The two checks share a two-minute deadline. Never log or save a code
+or puzzle image. Suppress the verification screenshot and retain only the receipt excerpt.
+Keep NS-436's receipt and press rules. On timeout, check the handoff before any retry.
+
+For a plain Yes/No office attendance question, the generic mapper and approval gate both use
+`officeAttendance` from the domain package. Hybrid and on-site support attendance only. They
+do not authorize a specific schedule, relocation or a different city.
+
 ## NS-436 Ashby post-click evidence
 
 The Ashby browser regression covers preparation through proof and timeline on a routed synthetic
@@ -4717,14 +4729,7 @@ success, or clear the claim because a field is marked invalid. ADR-0059 and migr
 and the cursor page bound stay intact. ADR-0057 records the narrow recovery exception; do not
 extend it to attempted submissions or manufacture approvals.
 
-## NS-121 live Ashby handoff
+## Source coverage (SRC-005, SRC-006, SRC-010)
 
-For a supported check after the single approved Submit press, the signed-in user can complete
-a reCAPTCHA or email check in the app. The API and worker must share a trusted local OS user
-and temporary directory. The two checks share a two-minute deadline. Never log or save a code
-or puzzle image. Suppress the verification screenshot and retain only the receipt excerpt.
-Keep NS-436's receipt and press rules. On timeout, check the handoff before any retry.
-
-For a plain Yes/No office attendance question, the generic mapper and approval gate both use
-`officeAttendance` from the domain package. Hybrid and on-site support attendance only. They
-do not authorize a specific schedule, relocation or a different city.
+See ADR-0060. Both board poll entry points record channel evidence even for known links.
+Keep the Jobs direct-only filter ahead of pagination and intersect it with open jobs.

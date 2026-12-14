@@ -1162,3 +1162,36 @@ describe("pollDue closes saved jobs a complete listing leaves out (NS-426)", () 
     expect([summary.failed, w.recorded[0]?.result.outcome]).toEqual([0, "ok"]);
   });
 });
+
+it.each([true, false])(
+  "tracks both channels for one requisition, feed first = %s",
+  async (first) => {
+    const url = "https://jobs.example.com/feed";
+    const watches = [watch({}), watch({ id: "feed", ats: "feed", board: url, url })];
+    const w = world(
+      {
+        [GH]: { body: { jobs: [ghJob(1)] } },
+        [url]: {
+          body: {
+            version: "https://jsonfeed.org/version/1",
+            items: [
+              {
+                title: "Engineer at Globex",
+                url: "https://job-boards.greenhouse.io/globex/jobs/1?utm_source=feed",
+              },
+            ],
+          },
+        },
+      },
+      first ? watches.reverse() : watches,
+    );
+    const seen: string[] = [];
+    w.deps.store.observe = async (channel, ids) => {
+      seen.push(...ids.map((id) => `${channel}:${id}`));
+    };
+    await pollDue(w.deps, T0);
+    await pollDue(w.deps, at(20));
+    expect(w.jobs).toHaveLength(1);
+    expect(seen.sort()).toEqual(["direct:job-1", "direct:job-1", "feed:job-1", "feed:job-1"]);
+  },
+);

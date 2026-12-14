@@ -100,6 +100,7 @@ beforeEach(async () => {
   scored = 0;
   scoreFail = false;
   const ports: JobsPorts = {
+    directOnly: async () => new Set(["direct", "closed"]),
     added: async () => {
       if (added === "throw") throw new Error("connection refused (secret detail)");
       return added;
@@ -229,6 +230,17 @@ describe("GET /jobs", () => {
       "good",
       "weak",
     ]);
+  });
+
+  it("filters direct-only matches before the page cap and still excludes closed jobs", async () => {
+    jobs = [
+      ...Array.from({ length: 101 }, (_, i) => job(`other-${i}`)),
+      job("direct"),
+      job("closed"),
+    ];
+    open = jobs.filter((j) => j.id !== "closed").map((j) => ({ id: j.id, remote: null }));
+    const res = await body("?strong=true&direct=true");
+    expect([res.jobs.map((j: { id: string }) => j.id), res.more]).toEqual([["direct"], false]);
   });
 
   it("returns only strong matches when the app asks for them", async () => {

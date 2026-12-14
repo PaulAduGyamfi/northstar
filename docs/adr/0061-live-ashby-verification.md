@@ -1,4 +1,4 @@
-# ADR-0060 — Human verification in the active Ashby session
+# ADR-0061 — Human verification in the active Ashby session
 
 Status — Proposed · NS-121 follow-up · APPLY-006, RES-006, NFR-TOS-002
 

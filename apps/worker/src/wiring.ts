@@ -61,6 +61,7 @@ import {
   recordDescriptionRead,
   recordDraftExtract,
   recordFreshAlert,
+  recordJobChannel,
   recordLoopPass,
   recordPostingCheck,
   recordRedrive,
@@ -1706,6 +1707,8 @@ export function boardPollPorts(
               release: (holder) => releasePollLease(db, candidateId, holder),
             },
             // A board's complete listing closes the saved jobs it no longer shows (NS-426).
+            observe: (channel, ids, expiry) =>
+              recordJobChannel(db, candidateId, channel, ids, expiry),
             listing: (w, input) =>
               recordBoardListing(db, {
                 candidateId,

@@ -23,6 +23,7 @@ export const WHY_MISSING_MAX = 5;
 type NotQueued = "cant_prepare" | "too_old" | "needs_google";
 
 export type JobsPorts = {
+  directOnly?: () => Promise<Set<string>>;
   // Every job with its newest fit score (listJobs).
   jobs: () => Promise<
     Pick<
@@ -328,14 +329,21 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
     // A direction's role, as /career-dna/directions shows it (postingText of a role family).
     input: z.object({
       role: z.string().min(1).max(POSTING_TEXT_MAX).optional(),
+      direct: z.enum(["true"]).optional(),
       strong: z.enum(["true"]).optional(),
     }),
     output: Output,
-    handler: async ({ role, strong }) => {
+    handler: async ({ role, strong, direct }) => {
+      let directIds: Set<string> | undefined;
       let all: Awaited<ReturnType<JobsPorts["jobs"]>>;
       let open: Awaited<ReturnType<JobsPorts["open"]>>;
       try {
-        [all, open] = await Promise.all([ports.jobs(), ports.open()]);
+        if (direct && !ports.directOnly) return { ok: false, status: 503, error: "unavailable" };
+        [all, open, directIds] = await Promise.all([
+          ports.jobs(),
+          ports.open(),
+          direct ? ports.directOnly?.() : undefined,
+        ]);
       } catch {
         // Postgres down: the page says the jobs can't be read, never that there are none.
         return { ok: false, status: 503, error: "unavailable" };
@@ -345,6 +353,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       const ranked = all
         // Ready and not closed: the jobs the queue would show.
         .filter((j) => j.status === "ready" && remoteOf.has(j.id))
+        .filter((j) => !directIds || directIds.has(j.id))
         .filter((j) => strong !== "true" || j.fit?.band === "queue")
         // The same family text the directions show, so a direction's link finds its own jobs.
         .filter((j) => {
