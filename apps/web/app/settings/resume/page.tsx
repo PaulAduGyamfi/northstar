@@ -34,8 +34,8 @@ export default async function ResumeSettingsPage() {
           ) : (
             <p className="muted">
               Northstar saves your PDF or Word document locally. It changes wording only when it can
-              verify the layout. Otherwise it sends the original file unchanged, including any
-              comments or metadata. Upload a clean copy once if you added your resume before this
+              verify the layout. If it can’t, it sends your file as is. This includes any comments
+              and hidden details. Upload a clean copy once if you added your resume before this
               feature. New applications use the latest upload.
             </p>
           )}

@@ -83,9 +83,9 @@ export function ResumePreview({
     return (
       <div className="resume-preview">
         {body.layout === "original" ? (
-          <p>Northstar will send your original file unchanged.</p>
+          <p>Northstar will send the file you uploaded as is.</p>
         ) : body.layout === "edited" ? (
-          <p>Northstar updated the wording and verified the layout against your original file.</p>
+          <p>Northstar changed the wording and checked that the layout stayed the same.</p>
         ) : null}
         {url !== null && body.format === "docx" ? (
           <a href={url} download="resume.docx">
