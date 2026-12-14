@@ -5,6 +5,8 @@ import { z } from "zod";
 
 export const ResumeBody = z.object({
   pdfBase64: z.string().nullable(),
+  format: z.literal("docx").optional(),
+  layout: z.enum(["original", "edited"]).optional(),
   changes: z
     .object({
       linesUsed: z.number().int().nonnegative(),
@@ -116,12 +118,13 @@ export function notClaimedLead(notClaimed: string[]): string {
 
 // The PDF's bytes from the API's base64, for a blob: URL (never a data: URL, storage or the page
 // URL). Null when it doesn't decode or isn't a PDF (its first bytes aren't "%PDF-").
-export function pdfBytes(base64: string): Uint8Array<ArrayBuffer> | null {
+export const WORD_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+export function pdfBytes(base64: string, docx = false): Uint8Array<ArrayBuffer> | null {
   try {
     const raw = atob(base64);
     const bytes = new Uint8Array(raw.length);
     for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-    return raw.startsWith("%PDF-") ? bytes : null;
+    return raw.startsWith(docx ? "PK\x03\x04" : "%PDF-") ? bytes : null;
   } catch {
     return null;
   }

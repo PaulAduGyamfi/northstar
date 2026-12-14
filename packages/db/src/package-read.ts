@@ -32,7 +32,7 @@ export type PackageInputs = {
   address: PostalAddress | null;
   // The job's usable tailored version (NS-403, readUsableTailoredResume): the newest from the
   // current resume import that passed its own check and has a PDF; null when there is none.
-  resume: { version: number; pdfSha256: string | null } | null;
+  resume: { format?: "docx"; version: number; pdfSha256: string | null } | null;
   // The job's newest tailoring was refused after every usable version (NS-403): resume is null,
   // and the package stops with invalid_resume rather than no_resume_file.
   resumeRefused: boolean;
@@ -90,7 +90,13 @@ export async function readPackageInputs(
 
   const usable = await readUsableTailoredResume(db, candidateId, jobId);
   const resume =
-    usable.kind === "usable" ? { version: usable.version, pdfSha256: usable.pdfSha256 } : null;
+    usable.kind === "usable"
+      ? {
+          version: usable.version,
+          pdfSha256: usable.pdfSha256,
+          ...(usable.format ? { format: usable.format } : {}),
+        }
+      : null;
 
   const [form] = await db
     .select({ ats: jobForm.ats, sha256: jobForm.sha256, questions: jobForm.questions })

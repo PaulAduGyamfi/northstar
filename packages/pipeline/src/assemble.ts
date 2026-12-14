@@ -3,6 +3,9 @@ import {
   type ApplyAts,
   adapterKindOf,
   askedAs,
+  type ContactKeyField,
+  contactFieldOf,
+  contactValue,
   err,
   fieldAnswerId,
   type InvalidPackage,
@@ -80,6 +83,7 @@ export type AssemblyInput = {
 
 // Where an answer came from, so Paul (and the Gate's policy) can trace every value.
 export type AnswerSource =
+  | { fieldName: string; from: "contact"; field: ContactKeyField }
   | { fieldName: string; from: "setting"; field: string; qualifier: string }
   // Paul approved this answer for this application's question only (NS-374 item 10).
   | { fieldName: string; from: "this_application"; answerId: string }
@@ -289,6 +293,25 @@ function answer(q: FormQuestion, input: AssemblyInput): Answer {
   // opposite of the question it seems to match. The Gate's own rule (NS-249); the producer has
   // applied it to the bank since NS-272, and to settings since NS-273. A model's pick too.
   if (isDisguisedLabel(q.label)) return { ok: false, reason: "not_matched" };
+  // Greenhouse can repeat a contact detail under a custom question id. Keep the
+  // application's tagged email and any answer approved for this exact question.
+  if (input.ats === "greenhouse" && q.required && q.choices === null) {
+    const field = contactFieldOf(q.label);
+    if (field !== null) {
+      const own = fieldAnswer(q, input);
+      if (own !== null) return own;
+      const value = contactValue(input.contact, field);
+      if (value === null || !value.trim()) return { ok: false, reason: "no_setting" };
+      if (q.maxLength !== null && value.length > q.maxLength)
+        return { ok: false, reason: "too_long" };
+      return {
+        ok: true,
+        value,
+        source: { fieldName: q.fieldName, from: "contact", field },
+        freeText: false,
+      };
+    }
+  }
   const factual = answerFactual(q.label, input.settings);
   if (factual.status === "answered") {
     const { field, qualifier } = factual.setting;
@@ -339,7 +362,7 @@ function pickChoice(choices: readonly string[], value: string): string | null {
 export function bankSource(source: AnswerSource): PackageFacts["answers"][number]["source"] {
   // Factual settings are marked for Paul's review (NS-141), so they never count as reuse; an
   // answer for this application only (NS-374 item 10) is never reuse either.
-  if (source.from === "setting" || source.from === "this_application") return "new";
+  if (source.from !== "bank") return "new";
   // The model chose the canonical question (NS-233): a mistaken or injected pick must never skip
   // Paul's review, whatever its confidence or wording.
   if (source.confirmedBy === "model") return "new";

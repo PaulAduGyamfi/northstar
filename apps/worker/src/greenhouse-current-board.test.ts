@@ -37,7 +37,7 @@ const withBrowser = it.runIf(CHROMIUM !== null || IN_CI);
 async function approvedRound() {
   if (CHROMIUM === null) throw new Error("no Chromium for the form driver: install it first");
   const candidateId = await seedCandidate(db);
-  const l = loop(db, candidateId, fakeAts(), {
+  const l = loop(db, candidateId, fakeAts("sponsorship", stub.fault.confirmEmail), {
     chromiumPath: CHROMIUM,
     launch: routedLaunch(stub, 10_000),
   });
@@ -108,6 +108,21 @@ withBrowser(
       handoffs: ["no_confirmation"],
       status: "needs_human",
     });
+  },
+  90_000,
+);
+
+withBrowser(
+  "a required custom email confirmation receives the same tagged address as the standard field",
+  async () => {
+    stub.fault.confirmEmail = true;
+    const { l, applicationId } = await approvedRound();
+    await l.submit(applicationId);
+    expect(stub.received).toHaveLength(1);
+    const body = stub.received[0];
+    const email = part(body, "email");
+    expect(email).toMatch(/^test\+ns-[a-z2-7]{6}@example\.com$/);
+    expect(part(body, "question_3")).toBe(email);
   },
   90_000,
 );

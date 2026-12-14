@@ -9,11 +9,12 @@ import { REWORDED_RESUME_KEY } from "@northstar/domain";
 import { type DraftedThesis, thesisProblems } from "../thesis-draft.js";
 import { applySkillToggles, diffResume, type ResumeDiff } from "./diff.js";
 import { type FittedResume, preSendScoreFromPdf, RESUME_MAX_PAGES, tailorToPages } from "./fit.js";
+import { preserveLayout } from "./layout.js";
 import { meaningChanges } from "./meaning.js";
 import { checkModelResume, type ModelTailorResult, unbackedWords } from "./model-tailor.js";
-import { type RenderedPdf, renderResumePdf } from "./pdf.js";
+import { pdfPageCount, type RenderedPdf, renderResumePdf } from "./pdf.js";
 import { contactLines } from "./render.js";
-import type { PreSendScore } from "./score.js";
+import { type PreSendScore, preSendScore } from "./score.js";
 import {
   type MasterResume,
   type MasterWork,
@@ -194,10 +195,19 @@ export async function tailorForJob(
     });
     return { kind: "invalid", failures: validation.failures };
   }
-  const score = await preSendScoreFromPdf({ master, job, resume, pdf: pdf.bytes });
+  const original = input.value.original;
+  const selected = original ? await preserveLayout(original, master, resume) : null;
+  const score = selected
+    ? preSendScore({ master, job, rendered: selected.expected, reparsed: selected.text })
+    : await preSendScoreFromPdf({ master, job, resume, pdf: pdf.bytes });
   // A page that would reach an employer broken (NS-424): never stored either, so no package, by
   // Paul or a rule, can send it. He can change its lines in "Change what goes on it" (NS-413).
-  const broken = renderFailures(pdf, score);
+  // The one-page budget applies only to generated documents. Reparse the
+  // selected document against its expected text, including the substitutions.
+  const broken = renderFailures(
+    selected ? { bytes: selected.bytes, pages: 0, lost: 0 } : pdf,
+    score,
+  );
   if (broken.length > 0) {
     await deps.refused?.({
       profileSourceId: input.value.profileSourceId,
@@ -206,13 +216,37 @@ export async function tailorForJob(
     });
     return { kind: "invalid", failures: broken };
   }
-  const diff = diffResume(master, resume);
-  const reworded = worded.outcome === "used" || worded.outcome === "reused";
+  // A template keeps all of its own lines, skills and sections. Do not report
+  // the intermediate one-page selection as the document the employer sees.
+  const actual: TailoredResume = selected
+    ? {
+        summary: [],
+        skills: master.skills.map((name) => ({ name, added: false, atomIds: [] })),
+        sections: [...new Set(master.atoms.map((a) => a.roleId))].map((roleId) => ({
+          roleId,
+          lines: master.atoms
+            .filter((a) => a.roleId === roleId)
+            .map((a) => ({
+              atomIds: [a.id],
+              text:
+                selected.edits.find(
+                  (e) => e.before === a.sourceQuote.trim().replace(/^[•▪◦*-]\s+/u, ""),
+                )?.after ?? a.sourceQuote,
+            })),
+        })),
+        notClaimed: [],
+      }
+    : resume;
+  const diff = diffResume(master, actual);
+  const reworded = selected
+    ? selected.edits.length > 0
+    : worded.outcome === "used" || worded.outcome === "reused";
+  const stored = selected ? { ...actual, layout: reworded ? "edited" : "original" } : actual;
   const { version, saved } = await deps.save({
     jobId: input.value.job.id,
     profileSourceId: input.value.profileSourceId,
     // A reworded page is stamped with its deterministic base, so the next run can reuse it.
-    resume: reworded ? { ...resume, [REWORDED_RESUME_KEY]: baseSha256(fitted.resume) } : resume,
+    resume: reworded ? { ...stored, [REWORDED_RESUME_KEY]: baseSha256(fitted.resume) } : stored,
     validation,
     score,
     droppedSkills: [...drop],
@@ -220,11 +254,12 @@ export async function tailorForJob(
     reword: worded.outcome,
     // The flag only when the model's lines went in, so the feed line says so (NS-187).
     summary: {
-      ...summarize(resume, validation, score, drop.length),
+      ...summarize(actual, validation, score, drop.length),
       ...(reworded ? { reworded: true } : {}),
     },
     // The PDF just scored: the one an application will send (NS-227).
-    pdf: pdf.bytes,
+    pdf: selected?.bytes ?? pdf.bytes,
+    ...(original ? { format: original.format } : {}),
     // The contact block's hash (NS-333), so a changed name, email or phone stores a new PDF
     // rather than keeping one with the old details. Absent without a contact.
     ...(contactBlock.length === 0
@@ -236,11 +271,15 @@ export async function tailorForJob(
   return {
     kind: "tailored",
     master,
-    resume,
+    resume: actual,
     validation,
     score,
     diff,
-    pages: pdf.pages,
+    pages: selected
+      ? original?.format === "pdf"
+        ? ((await pdfPageCount(selected.bytes)) ?? 0)
+        : 0
+      : pdf.pages,
     version,
     saved,
     reword: worded.outcome,

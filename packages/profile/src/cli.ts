@@ -39,10 +39,11 @@ export type CliDeps = {
   argv: string[];
   print: (line: string) => void;
   readText: (path: string) => Promise<string>;
+  readOriginal?: (path: string) => Promise<Uint8Array>;
   runImport: (
     fileName: string,
     text: string,
-    options: { reimport: boolean },
+    options: { reimport: boolean; original?: Uint8Array },
   ) => Promise<ImportResult>;
   readProfile: () => Promise<ProfileView | null>;
   // The guided story interview (NS-111), with Paul's terminal already wired in by bin.ts.
@@ -252,7 +253,14 @@ async function importCommand(deps: CliDeps, path: string, reimport: boolean): Pr
   const name = basename(path);
   let result: ImportResult;
   try {
-    result = await deps.runImport(name, await deps.readText(path), { reimport });
+    if (deps.readOriginal && /\.(pdf|docx)$/i.test(name)) {
+      const original = await deps.readOriginal(path);
+      const { resumeBytesToText } = await import("./text.js");
+      result = await deps.runImport(name, await resumeBytesToText(name, original), {
+        reimport,
+        original,
+      });
+    } else result = await deps.runImport(name, await deps.readText(path), { reimport });
   } catch (error) {
     if (error instanceof LlmTransportError) {
       deps.print(

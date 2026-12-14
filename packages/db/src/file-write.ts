@@ -15,7 +15,13 @@ export type StoredFileRef = { sha256: string; byteSize: number };
 // their hash. Throws, with no bytes in the message, on an empty or oversize file.
 export async function storeFileIn(
   tx: Pick<Db, "insert">,
-  input: { candidateId: CandidateId; bytes: Uint8Array; contentType: "application/pdf" },
+  input: {
+    candidateId: CandidateId;
+    bytes: Uint8Array;
+    contentType:
+      | "application/pdf"
+      | "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  },
 ): Promise<StoredFileRef> {
   const byteSize = input.bytes.byteLength;
   if (byteSize === 0 || byteSize > MAX_FILE_BYTES) throw new Error("stored_file size out of range");

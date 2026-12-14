@@ -64,7 +64,10 @@ export function byHandEndpoints(ports: ByHandPorts): AnyEndpoint[] {
         body: {
           pdfBase64: Buffer.from(pdf).toString("base64"),
           // Without stored contact details the employer would see no name: a plain one stands in.
-          fileName: fileName ?? "resume.pdf",
+          fileName:
+            pdf[0] === 80 && pdf[1] === 75
+              ? (fileName ?? "resume.pdf").replace(/\.pdf$/, ".docx")
+              : (fileName ?? "resume.pdf"),
         },
       };
     },

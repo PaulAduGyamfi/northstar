@@ -7,6 +7,7 @@ import {
   setFeatureSetting,
 } from "@northstar/db";
 import { createTestDb } from "@northstar/db/testing";
+import { renderResumeDocx } from "@northstar/profile";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { CHROMIUM, IN_CI } from "./test/ats-pages.js";
 import { CAREER_HOST, routedGenericLaunch, stubCareerSite } from "./test/career-pages.js";
@@ -62,9 +63,9 @@ function fileName(body: Buffer | undefined, name: string): string | null {
 
 // One job from the watched feed to an approved round whose run was signalled. Paul approves it
 // himself unless `profileRule` leaves ADR-0050's built-in rule on, which then approves it at filing.
-async function approvedRound(profileRule = false) {
+async function approvedRound(profileRule = false, word?: Uint8Array) {
   if (CHROMIUM === null) throw new Error("no Chromium for the general filler: install it first");
-  const candidateId = await seedCandidate(db, [], { profileRule });
+  const candidateId = await seedCandidate(db, [], { profileRule, ...(word ? { word } : {}) });
   await addWatch(db, {
     candidateId,
     now: new Date(Date.now() - 60 * 60_000),
@@ -178,4 +179,34 @@ withBrowser(
     });
   },
   120_000,
+);
+
+withBrowser(
+  "a Word resume reaches the employer with the original bytes and correct MIME type",
+  async () => {
+    const word = await renderResumeDocx(
+      {
+        summary: [
+          { text: "Built order services in TypeScript.", atomIds: ["a"] },
+          { text: "Ran the billing database on PostgreSQL.", atomIds: ["b"] },
+        ],
+        sections: [],
+        skills: [],
+        notClaimed: [],
+      },
+      { roles: [], education: [], skills: [], atoms: [] },
+    );
+    const { l, applicationId } = await approvedRound(false, new Uint8Array(word));
+    await l.submit(applicationId);
+    expect(site.received).toHaveLength(1);
+    const body = site.received[0];
+    expect(fileName(body, "cv")).toBe("Test-Person-resume.docx");
+    expect(
+      body?.includes(
+        "Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      ),
+    ).toBe(true);
+    expect(body?.includes(word)).toBe(true);
+  },
+  90000,
 );

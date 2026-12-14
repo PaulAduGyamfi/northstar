@@ -139,3 +139,12 @@ describe("sourceWords", () => {
     ]);
   });
 });
+
+it("decodes Word downloads only when the document is identified as Word", () => {
+  const word = btoa("PK\x03\x04");
+  expect([pdfBytes(word), pdfBytes(word, true), pdfBytes(btoa("%PDF-"), true)]).toEqual([
+    null,
+    new Uint8Array([80, 75, 3, 4]),
+    null,
+  ]);
+});

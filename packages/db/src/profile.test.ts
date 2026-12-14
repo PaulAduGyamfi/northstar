@@ -703,3 +703,16 @@ describe("readThesisProfile (NS-152)", () => {
     ]);
   });
 });
+
+it("keeps formatting-only changes and deduplicates the same original", async () => {
+  const original = new TextEncoder().encode("%PDF-1.7 layout A");
+  const changed = new TextEncoder().encode("%PDF-1.7 layout B");
+  const a = await writeProfileImport(db, { ...importInput(), original });
+  expect(await currentResumeHash(db, candidateId, original)).toEqual(SHA_A);
+  expect(await currentResumeHash(db, candidateId, changed)).toBeNull();
+  const b = await writeProfileImport(db, { ...importInput(), original: changed });
+  expect(b.sourceId).not.toBe(a.sourceId);
+  expect((await writeProfileImport(db, { ...importInput(), original: changed })).status).toBe(
+    "unchanged",
+  );
+});

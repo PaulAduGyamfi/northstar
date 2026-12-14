@@ -252,3 +252,15 @@ describe("GET /jobs/resume", () => {
     expect([(await getJob(`?jobId=${J1}`, {})).status, calls]).toEqual([401, []]);
   });
 });
+
+it("labels an unchanged DOCX without trying to count PDF pages", async () => {
+  const pdf = new Uint8Array([80, 75, 3, 4]);
+  stored = { ...STORED, pdf, resume: { ...STORED.resume, layout: "original" } };
+  const res = await get(`?requestId=${R1}`);
+  expect(JSON.parse(res.body)).toMatchObject({
+    layout: "original",
+    format: "docx",
+    pdfBase64: Buffer.from(pdf).toString("base64"),
+    checks: { onePage: null },
+  });
+});

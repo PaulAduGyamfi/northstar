@@ -155,7 +155,10 @@ export async function deriveGenericPackage(
       ? null
       : "package.firstPage.page.actionHost",
     sameContact(inputs.contact, pkg.contact, tag) ? null : "package.contact",
-    inputs.resume?.pdfSha256 === pkg.resume.sha256 ? null : "package.resume",
+    inputs.resume?.pdfSha256 === pkg.resume.sha256 &&
+    pkg.resume.fileName.endsWith(inputs.resume.format === "docx" ? ".docx" : ".pdf")
+      ? null
+      : "package.resume",
     // A cover letter only when it is the one the inputs give now (NS-390): Paul's current letter,
     // else the application's drafted one, read from storage; never the producer's word.
     // Named from Paul's name, as the gateway uploads it, so no producer text rides in the package.

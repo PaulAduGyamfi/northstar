@@ -1129,6 +1129,7 @@ export {
   pageSha256,
   readUsableTailoredResume,
   recordTailorRefused,
+  resumeLayoutCurrent,
   TAILOR_REFUSED,
   type TailorRefusal,
   type UsableResume,

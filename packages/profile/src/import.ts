@@ -29,7 +29,13 @@ export type ImportResult =
 // writes nothing. LlmTransportError (API down) is thrown to the caller.
 export async function importResume(
   deps: ImportDeps,
-  input: { candidateId: CandidateId; fileName: string; text: string; reimport?: boolean },
+  input: {
+    candidateId: CandidateId;
+    fileName: string;
+    text: string;
+    original?: Uint8Array;
+    reimport?: boolean;
+  },
 ): Promise<ImportResult> {
   return trace.getTracer("@northstar/profile").startActiveSpan("profile.import", async (span) => {
     try {
@@ -60,7 +66,13 @@ export async function importResume(
 
 async function run(
   deps: ImportDeps,
-  input: { candidateId: CandidateId; fileName: string; text: string; reimport?: boolean },
+  input: {
+    candidateId: CandidateId;
+    fileName: string;
+    text: string;
+    original?: Uint8Array;
+    reimport?: boolean;
+  },
   traceId: string | null,
 ): Promise<ImportResult> {
   const textSha256 = createHash("sha256").update(input.text).digest("hex");
@@ -79,6 +91,7 @@ async function run(
     candidateId: input.candidateId,
     fileName: input.fileName,
     textSha256,
+    ...(input.original ? { original: input.original } : {}),
     promptVersion: deps.route.prompt.version,
     model: outcome.record.modelServed,
     traceId,

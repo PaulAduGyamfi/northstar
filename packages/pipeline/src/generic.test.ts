@@ -1151,3 +1151,17 @@ describe("an approved answer to a question code reads as another one (NS-374 ite
     ]).toEqual([[[ASKED, true]], [[{ source: "this_application" }, "A migration."]]]);
   });
 });
+
+it("maps alternate contact labels without taking a referrer's number", () => {
+  const p = page(
+    field({ locator: "a", label: "Confirm e-mail address (required)" }),
+    field({ locator: "b", label: "Cellphone number" }),
+    field({ locator: "c", label: "Referrer cellphone number" }),
+  );
+  const mapped = checkFieldMap(p, codePicks(p, ctx()), ctx());
+  expect(mapped.fields.map((f) => [f.locator, f.value])).toEqual([
+    ["a", CONTACT.email],
+    ["b", CONTACT.phone],
+  ]);
+  expect(mapped.unmapped.map((f) => f.locator)).toEqual(["c"]);
+});

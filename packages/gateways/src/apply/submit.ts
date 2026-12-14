@@ -167,7 +167,12 @@ async function submit(
 
   // 2. The files Paul approved, by hash.
   const resume = await ports.readFile(pkg.resume.sha256);
-  if (resume === null || sha256(resume) !== pkg.resume.sha256) {
+  if (
+    resume === null ||
+    sha256(resume) !== pkg.resume.sha256 ||
+    (ports.resumeLayoutCurrent &&
+      !(await ports.resumeLayoutCurrent(input.candidateId, pkg.applicationId, pkg.resume.sha256)))
+  ) {
     return err({ kind: "FileChanged", file: "resume" });
   }
   let coverLetter: Uint8Array | null = null;

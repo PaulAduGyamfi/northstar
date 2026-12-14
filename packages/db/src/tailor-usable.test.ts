@@ -11,6 +11,7 @@ import {
   pageSha256,
   readUsableTailoredResume,
   recordTailorRefused,
+  resumeLayoutCurrent,
   TAILOR_REFUSED,
 } from "./tailor-usable.js";
 import { saveTailoredResume, type TailorSummary } from "./tailor-write.js";
@@ -24,10 +25,15 @@ let candidateId: CandidateId;
 let jobId: string;
 let applicationId: string;
 
-async function importResume(text: string): Promise<string> {
+async function importResume(
+  text: string,
+  fileName = "resume.txt",
+  original?: Uint8Array,
+): Promise<string> {
   await writeProfileImport(db, {
     candidateId,
-    fileName: "resume.txt",
+    fileName,
+    ...(original ? { original } : {}),
     textSha256: text.repeat(64),
     promptVersion: 1,
     model: "claude-opus-5-5",
@@ -259,4 +265,17 @@ describe("readers that send a tailored resume (NS-403)", () => {
     await save(source, false, 1);
     expect(await readApplicationResumePdf(db, candidateId, applicationId)).toBeNull();
   });
+});
+
+it("blocks a pending generated file after a new formatted upload and also blocks legacy imports", async () => {
+  const first = await importResume("a");
+  await save(first, true, 1);
+  const old = await readUsableTailoredResume(db, candidateId, jobId);
+  if (old.kind !== "usable") throw new Error("missing fixture");
+  const legacy = await importResume("b", "before.pdf");
+  await save(legacy, true, 2);
+  expect(await readUsableTailoredResume(db, candidateId, jobId)).toEqual({ kind: "none" });
+  expect(await resumeLayoutCurrent(db, candidateId, applicationId, old.pdfSha256)).toBe(false);
+  await importResume("b", "after.pdf", new TextEncoder().encode("%PDF-1.7 other"));
+  expect(await resumeLayoutCurrent(db, candidateId, applicationId, old.pdfSha256)).toBe(false);
 });

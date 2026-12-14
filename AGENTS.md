@@ -4716,3 +4716,7 @@ success, or clear the claim because a field is marked invalid. ADR-0059 and migr
 `awaiting_approval` application with no `apply_submission` history. Gate undo/withdrawal rules
 and the cursor page bound stay intact. ADR-0057 records the narrow recovery exception; do not
 extend it to attempted submissions or manufacture approvals.
+
+## Preserving imported résumé layouts (ADR-0060)
+
+For PDF and DOCX imports retain the candidate-scoped original via migration 0170. The existing pdfSha256 field can name a Word attachment. Carry the format through preparation, approval, previews and upload. The editor in packages/profile/src/tailor/layout.ts only accepts verified in-place changes. Otherwise submit the approved, untouched original. Require a fresh upload for legacy PDF and DOCX sources. Text and Markdown keep the generated PDF. Never expose document bytes or source text in logs or traces.

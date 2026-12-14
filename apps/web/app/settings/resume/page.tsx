@@ -33,8 +33,10 @@ export default async function ResumeSettingsPage() {
             <CantReach />
           ) : (
             <p className="muted">
-              Northstar builds every application from your resume. It only uses what your resume
-              says. Adding a newer one replaces the old one.
+              Northstar saves your PDF or Word document locally. It changes wording only when it can
+              verify the layout. Otherwise it sends the original file unchanged, including any
+              comments or metadata. Upload a clean copy once if you added your resume before this
+              feature. New applications use the latest upload.
             </p>
           )}
         </div>

@@ -9,9 +9,9 @@ import {
   ByHandResumeBody,
   DOWNLOAD_LABEL,
   downloadWords,
-  pdfBytes,
 } from "../../../src/by-hand";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetch";
+import { pdfBytes, WORD_MIME } from "../../../src/resume-preview";
 
 // A job Paul applies to himself (NS-393 slice 2): download the resume made for it, then say he
 // applied. The file is made into a blob: URL in this component only and revoked right after the
@@ -32,12 +32,15 @@ export function ByHandActions({ applicationId }: { applicationId: string }) {
       );
       const reply: unknown = await res.json().catch(() => null);
       const body = res.ok ? ByHandResumeBody.safeParse(reply) : null;
-      const bytes = body?.success ? pdfBytes(body.data.pdfBase64) : null;
+      const docx = body?.success && body.data.fileName.endsWith(".docx");
+      const bytes = body?.success ? pdfBytes(body.data.pdfBase64, docx) : null;
       if (!body?.success || bytes === null) {
         setMessage(downloadWords((reply as { error?: unknown } | null)?.error));
         return;
       }
-      const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+      const url = URL.createObjectURL(
+        new Blob([bytes], { type: docx ? WORD_MIME : "application/pdf" }),
+      );
       const link = document.createElement("a");
       link.href = url;
       link.download = body.data.fileName;

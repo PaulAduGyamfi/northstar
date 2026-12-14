@@ -62,13 +62,22 @@ export type FormQuestions = "sponsorship" | "none" | "project";
 // The narrative question in its canonical wording (`challenging-project`), so a banked answer
 // counts as reuse (NS-418).
 export const PROJECT_QUESTION = "Describe a challenging project you worked on.";
-const form = (questions: FormQuestions) => ({
+const form = (questions: FormQuestions, confirmEmail: boolean) => ({
   id: Number(POSTING_ID),
   questions: [
     { required: true, label: "First Name", fields: [{ name: "first_name", type: "input_text" }] },
     { required: true, label: "Last Name", fields: [{ name: "last_name", type: "input_text" }] },
     { required: true, label: "Email", fields: [{ name: "email", type: "input_text" }] },
     { required: true, label: "Resume/CV", fields: [{ name: "resume", type: "input_file" }] },
+    ...(confirmEmail
+      ? [
+          {
+            required: true,
+            label: "Confirm e-mail address",
+            fields: [{ name: "question_3", type: "input_text" }],
+          },
+        ]
+      : []),
     ...(questions === "sponsorship"
       ? [
           {
@@ -116,7 +125,7 @@ export type Fault = number | "no_answer";
 // The ATS's JSON APIs, with a fault per URL that a test sets and clears. Every board name answers
 // the same one posting, so several watched boards can fail in one pass. `questions` picks the
 // posting's form (the stub pages must show the same one).
-export function fakeAts(questions: FormQuestions = "sponsorship") {
+export function fakeAts(questions: FormQuestions = "sponsorship", confirmEmail = false) {
   const requests: string[] = [];
   const faults = new Map<string, Fault>();
   const deps: FetchDeps = {
@@ -135,7 +144,7 @@ export function fakeAts(questions: FormQuestions = "sponsorship") {
         url.endsWith("/jobs?content=true&pay_transparency=true")
           ? board()
           : url === FORM_URL
-            ? form(questions)
+            ? form(questions, confirmEmail)
             : null;
       return json === null
         ? new Response("not found", { status: 404 })
@@ -179,7 +188,7 @@ export function fakeTemporal() {
 export async function seedCandidate(
   db: Db,
   boards: string[] = ["globex"],
-  opts: { profileRule?: boolean } = {},
+  opts: { profileRule?: boolean; word?: Uint8Array } = {},
 ): Promise<CandidateId> {
   const [c] = await db
     .insert(schema.candidate)
@@ -189,7 +198,8 @@ export async function seedCandidate(
   const candidateId = CandidateId.parse(c.id);
   await writeProfileImport(db, {
     candidateId,
-    fileName: "resume.txt",
+    fileName: opts.word ? "resume.docx" : "resume.txt",
+    ...(opts.word ? { original: opts.word } : {}),
     textSha256: "e".repeat(64),
     promptVersion: 1,
     model: "claude-opus-5-5",

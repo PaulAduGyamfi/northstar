@@ -13,6 +13,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { storedFile } from "./file-schema.js";
 import { candidate } from "./schema.js";
 
 // The candidate profile graph (ADR-0004, CPG-001/002/004, NS-110). Every row names its candidate
@@ -40,12 +41,18 @@ export const profileSource = pgTable(
     candidateId: candidateId(),
     kind: text("kind").notNull(),
     fileName: text("file_name").notNull(),
+    originalSha256: text("original_sha256"),
     textSha256: text("text_sha256").notNull(),
     importedAt: timestamp("imported_at", { withTimezone: true }).notNull().defaultNow(),
     supersededAt: timestamp("superseded_at", { withTimezone: true }),
   },
   (t) => [
     // The resume, the LinkedIn export (NS-133) and the personal site (NS-209).
+    foreignKey({
+      name: "profile_source_original_fk",
+      columns: [t.candidateId, t.originalSha256],
+      foreignColumns: [storedFile.candidateId, storedFile.sha256],
+    }),
     check("profile_source_kind_valid", sql`${t.kind} in ('resume', 'linkedin', 'site')`),
     check("profile_source_sha_format", sql`${t.textSha256} ~ '^[0-9a-f]{64}$'`),
     unique("profile_source_id_candidate_unique").on(t.id, t.candidateId),

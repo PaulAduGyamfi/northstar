@@ -1187,16 +1187,16 @@ try {
   const resumeUpload = resumeUploadEndpoint({
     hasClaudeKey: isRealKey(process.env.ANTHROPIC_API_KEY),
     readText: resumeBytesToText,
-    runImport: async (fileName, text) => {
+    runImport: async (fileName, text, original) => {
       const owner = await candidateId();
       return importResume(
         {
           gateway: lazyGateway,
           route: profileExtractRoute(),
-          currentHash: () => currentResumeHash(db, owner),
+          currentHash: () => currentResumeHash(db, owner, original),
           store: (input) => writeProfileImport(db, input),
         },
-        { candidateId: owner, fileName, text },
+        { candidateId: owner, fileName, text, ...(original ? { original } : {}) },
       );
     },
     // The same rebuild `profile import-resume` runs after an import (NS-306, DNA-008), on the same
