@@ -1,6 +1,12 @@
 import type { PipelineWork } from "@northstar/db";
-import { connectDb, loadDbConfig, readPipelineWork, soleCandidate } from "@northstar/db";
-import type { CandidateId } from "@northstar/domain";
+import {
+  connectDb,
+  loadDbConfig,
+  readPipelineWork,
+  readWorkerHeartbeats,
+  soleCandidate,
+} from "@northstar/db";
+import { type CandidateId, WORKER_STALE_SECONDS } from "@northstar/domain";
 import { Client, Connection } from "@temporalio/client";
 import { startJobPipeline, type TemporalPort, temporalPort } from "./client.js";
 
@@ -17,12 +23,21 @@ export async function startQueuedApplication(
     port,
     { candidateId, applicationId },
     {
+      restartClosed: true,
       round: item.rounds,
       day: today,
       ...(item.resumeKey ? { resumeKey: item.resumeKey } : {}),
     },
   );
-  return started.ok || started.error.kind === "AlreadyStarted";
+  return started.ok;
+}
+
+export function pipelineReady(
+  heartbeats: { queue: string; enabled: boolean; secondsSinceSeen: number }[],
+): boolean {
+  return heartbeats.some(
+    (w) => w.queue === "pipeline" && w.enabled && w.secondsSinceSeen <= WORKER_STALE_SECONDS,
+  );
 }
 
 // A single signed-in handoff retry can start its queued application now. The normal starter
@@ -34,6 +49,7 @@ export async function wakeApplication(
   const { db, close } = connectDb(loadDbConfig(env));
   try {
     const candidateId = await soleCandidate(db);
+    if (!pipelineReady(await readWorkerHeartbeats(db, candidateId))) return false;
     const work = await readPipelineWork(db, candidateId, applicationId);
     if (!work.toPrepare.some((row) => row.applicationId === applicationId)) return false;
     const address = env.TEMPORAL_ADDRESS || "127.0.0.1:7233";

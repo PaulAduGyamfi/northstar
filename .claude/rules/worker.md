@@ -341,3 +341,7 @@ Rules:
   anything from being submitted. It also needs `WORKER_CHROMIUM_PATH`; without it the pool never
   starts. The Gate's checks and the `auto_apply` switch stay the immediate stop. A pool gets only
   its own activities (`workerActivities`).
+
+NS-433: explicit preparation retries allow a closed pipeline ID to restart while sharing any
+active run atomically. The scheduled starter still rejects duplicate IDs. Wake requires a fresh
+enabled pipeline heartbeat before it reports immediate work.

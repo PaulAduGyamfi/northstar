@@ -4551,6 +4551,12 @@ version on a release at least 14 days old (cooldown against hijacked releases) a
 - Logs are structured JSON with `trace_id` and entity IDs. Never log secrets, tokens, email
   bodies or resume text.
 
+## Immediate preparation retry (NS-433)
+
+Explicit wake requests use the existing pipeline ID with Temporal ALLOW_DUPLICATE and
+USE_EXISTING, so a closed attempt restarts and concurrent clicks share the active run. Scheduled
+starts retain REJECT_DUPLICATE. A fresh enabled pipeline heartbeat is required before wake.
+
 ## Tests and evals
 
 - Every behavior change comes with a test that fails without it. Test names are sentences.
