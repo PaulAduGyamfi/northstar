@@ -16,15 +16,12 @@ export const BAND_RING: Record<Band, number> = {
   high: 1,
 };
 
-// The drawing's own units (the SVG viewBox). Side labels sit beside their spoke, so the drawing is
-// wide enough for the longest rubric name ("Problem-solving") on either side of a small radar; on
-// a phone the chart uses the card's full width (globals.css), so labels stay readable.
+// The SVG crops the margin
+// around the labels and uses the same radius for the discs and the points.
 export const VIEW = { width: 420, height: 188 };
 const CENTRE = { x: VIEW.width / 2, y: VIEW.height / 2 };
-const RADIUS = 56;
-// The label size in drawing units (globals.css `.dna-label` uses `--text-md`, the same 18), and
-// how far past the outer ring a label sits.
-export const LABEL_SIZE = 18;
+export const RADIUS = 56;
+export const LABEL_SIZE = 9.1;
 const LABEL_GAP = 14;
 
 export type ChartPoint = {
@@ -46,6 +43,7 @@ export type Radar = {
   // The newest report's shape, and the previous version's faint outline (null without one).
   shape: string;
   outline: string | null;
+  previousPoints: { x: number; y: number }[];
   points: ChartPoint[];
 };
 
@@ -98,15 +96,14 @@ export function radar(
   const points = dimensions.map((d, i) => {
     const label = at(i, n, (RADIUS + LABEL_GAP) / RADIUS);
     const anchor = anchorOf(label.x);
-    // A top label sits on its line's baseline above the ring, a bottom one hangs below it, and a
-    // side label is centred on its spoke's height.
-    const dy = anchor !== "middle" ? LABEL_SIZE / 3 : label.y < CENTRE.y ? -4 : LABEL_SIZE - 2;
+    // Top and bottom labels need more height for the name and the level.
+    const labelY = at(i, n, anchor === "middle" ? 1.3 : 1.17).y;
     return {
       key: d.key,
       x: current[i]?.x ?? CENTRE.x,
       y: current[i]?.y ?? CENTRE.y,
       labelX: label.x,
-      labelY: round(label.y + dy),
+      labelY,
       anchor,
     };
   });
@@ -115,6 +112,7 @@ export function radar(
     spokes,
     shape: polygon(current),
     outline: before === null ? null : polygon(before),
+    previousPoints: before ?? [],
     points,
   };
 }

@@ -1,0 +1,181 @@
+.legend,
+.detail,
+.step,
+.legend span {
+  display: flex;
+  align-items: center;
+}
+.legend {
+  gap: 16px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+.legend span {
+  gap: 7px;
+}
+.job span {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  margin-top: 2px;
+}
+.legend span:last-child {
+  margin-left: auto;
+}
+.legend span:not(:last-child)::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--dna-pink);
+}
+.legend span:nth-child(2)::before {
+  background: var(--dna-blue);
+}
+.plot {
+  position: relative;
+  margin: 12px 0;
+  height: 136px;
+  background:
+    linear-gradient(
+      transparent calc(50% - 0.5px),
+      var(--line) calc(50% - 0.5px) calc(50% + 0.5px),
+      transparent calc(50% + 0.5px)
+    ),
+    repeating-linear-gradient(
+      to top,
+      transparent 0 calc(25% - 1px),
+      var(--hairline) calc(25% - 1px) 25%
+    );
+  border-bottom: 1px solid var(--hairline);
+}
+.plot svg {
+  display: block;
+  height: 100%;
+  width: 100%;
+}
+.bar {
+  opacity: 0.94;
+  transform-origin: center;
+}
+.bar[data-selected="true"] {
+  opacity: 1;
+  filter: drop-shadow(0 0 3px var(--dna-halo));
+}
+.bar[data-selected="true"] rect {
+  stroke: var(--ink);
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+.job svg {
+  vertical-align: middle;
+}
+.plot:has(input) svg {
+  cursor: crosshair;
+  touch-action: pan-y pinch-zoom;
+}
+.plot input[type="range"] {
+  appearance: none;
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  background: transparent;
+  margin: 0;
+  padding: 0;
+  border: none;
+  box-shadow: none;
+}
+.plot input[type="range"]:focus-visible {
+  outline: 2px solid var(--iris);
+  outline-offset: 3px;
+}
+.plot input::-webkit-slider-thumb {
+  appearance: none;
+  width: 1px;
+  opacity: 0;
+}
+.plot input::-moz-range-thumb {
+  opacity: 0;
+  width: 1px;
+}
+.detail {
+  gap: 12px;
+  min-height: 50px;
+}
+.job {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  flex: 1;
+  font-size: 14px;
+}
+.job a,
+.job strong {
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 600;
+}
+.job a:hover {
+  color: var(--iris);
+  text-decoration: underline;
+}
+.step {
+  gap: 4px;
+}
+.step .arrow {
+  min-width: var(--tap);
+  height: var(--tap);
+  border: 1px solid var(--hairline);
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink);
+}
+.step .arrow:disabled {
+  opacity: 0.45;
+}
+.step .arrow:hover:not(:disabled) {
+  background: var(--hover);
+}
+@media (max-width: 550px) {
+  .legend {
+    font-size: var(--text-xs);
+    gap: 8px;
+  }
+  .detail {
+    gap: 8px;
+  }
+  .job {
+    font-size: var(--text-sm);
+  }
+  .job a,
+  .job strong {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .job span {
+    font-size: var(--text-xs);
+  }
+  .step {
+    gap: 0;
+  }
+  .step .arrow {
+    border: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bar {
+    animation: grow 0.65s var(--ease-spring);
+  }
+  @keyframes grow {
+    from {
+      transform: scaleY(0);
+    }
+  }
+}

@@ -1,10 +1,16 @@
-import { type CareerDnaDimension, dimensionRow } from "../../src/career-dna";
-import { chartSummary, radar, rowId, VIEW } from "../../src/career-dna-chart";
+"use client";
 
-// The Career DNA chart (NS-130 slice 13): a radar of the newest report's bands, with the last
-// report as a faint outline behind it. Plain SVG drawn from `radar`'s numbers, colored only by
-// the page's tokens (globals.css), so it follows light and dark. Each point links to its row in
-// the strengths table, which is the text version a screen reader reads.
+import { Eye, EyeOff } from "lucide-react";
+import { useState } from "react";
+import { type CareerDnaDimension, dimensionRow } from "../../src/career-dna";
+import { chartSummary, RADIUS, radar, rowId, VIEW } from "../../src/career-dna-chart";
+import styles from "./radar.module.css";
+
+const cx = VIEW.width / 2;
+const cy = VIEW.height / 2;
+
+// Give each band a separate, softly raised disc. The geometry remains ordinal,
+// so evidence counts in the same band always land at the same distance.
 export function DnaChart({
   dimensions,
   previous,
@@ -12,56 +18,97 @@ export function DnaChart({
   dimensions: CareerDnaDimension[];
   previous: { key: string; band: CareerDnaDimension["band"] }[] | null;
 }) {
+  const [compare, setCompare] = useState(true);
+  const ToggleIcon = compare ? Eye : EyeOff;
   const chart = radar(dimensions, previous);
-  // Fewer than three dimensions make no shape: the table says it all.
-  if (chart === null) return null;
+  if (!chart) return null;
   const names = dimensions.map(dimensionRow);
+  const outline = compare ? chart.outline : null;
   return (
-    <figure className="dna-chart">
+    <figure className={styles.chart}>
       <svg
-        viewBox={`0 0 ${VIEW.width} ${VIEW.height}`}
-        // No image role: an image's children are hidden from screen readers, and these points
-        // are links. The SVG keeps its own role, with this name and description.
+        viewBox={`${cx - 120} ${cy - 88} 240 176`}
         aria-labelledby="dna-chart-title"
         aria-describedby="dna-chart-desc"
       >
         <title id="dna-chart-title">Your Career DNA</title>
-        <desc id="dna-chart-desc">{chartSummary(dimensions.length, chart.outline !== null)}</desc>
-        {chart.rings.map((ring) => (
-          <polygon key={ring} className="dna-ring" points={ring} />
+        <desc id="dna-chart-desc">{chartSummary(dimensions.length, outline !== null)}</desc>
+        <defs>
+          <linearGradient id="dna-disc" x1="0" x2=".3" y1="0" y2="1">
+            <stop stopColor="var(--dna-disc)" />
+            <stop offset="1" stopColor="var(--dna-disc-end)" />
+          </linearGradient>
+          <linearGradient id="dna-current" x1=".5" x2=".5" y1="0" y2="1">
+            <stop stopColor="var(--dna-blue)" stopOpacity=".22" />
+            <stop offset="1" stopColor="var(--dna-violet)" stopOpacity=".06" />
+          </linearGradient>
+          <linearGradient id="dna-previous" x1="0" x2="1" y1="0" y2="1">
+            <stop stopColor="var(--dna-pink)" stopOpacity=".18" />
+            <stop offset="1" stopColor="var(--dna-coral)" stopOpacity=".04" />
+          </linearGradient>
+        </defs>
+        {[1, 2 / 3, 1 / 3].map((f) => (
+          <circle key={f} cx={cx} cy={cy} r={RADIUS * f} className={styles.disc} />
         ))}
         {chart.spokes.map((s) => (
-          <line
-            key={`${s.x},${s.y}`}
-            className="dna-ring"
-            x1={VIEW.width / 2}
-            y1={VIEW.height / 2}
-            x2={s.x}
-            y2={s.y}
-          />
+          <line key={`${s.x},${s.y}`} x1={cx} y1={cy} x2={s.x} y2={s.y} className={styles.spoke} />
         ))}
-        {chart.outline === null ? null : <polygon className="dna-before" points={chart.outline} />}
-        <polygon className="dna-shape" points={chart.shape} />
-        {chart.points.map((p, i) => (
-          // A point is a link to its row, which says how much backs it. The larger clear circle
-          // is the part a finger can hit.
-          <a
-            key={p.key}
-            href={`#${rowId(p.key)}`}
-            aria-label={`${names[i]?.name ?? p.key}, ${names[i]?.band ?? ""}`}
-          >
-            <circle className="dna-hit" cx={p.x} cy={p.y} r={16} />
-            <circle className="dna-point" cx={p.x} cy={p.y} r={6} />
-            <text className="dna-label" x={p.labelX} y={p.labelY} textAnchor={p.anchor}>
-              {names[i]?.name}
-            </text>
-          </a>
-        ))}
+        <polygon className={styles.shape} points={chart.shape} />
+        {outline && (
+          <g className={styles.previous}>
+            <polygon className="dna-before" points={outline} />
+            {chart.previousPoints.map(({ x, y }, i) => {
+              return <circle key={chart.points[i]?.key} cx={x} cy={y} r={1.55} />;
+            })}
+          </g>
+        )}
+        {chart.points.map((p, i) => {
+          const name = names[i]?.name ?? p.key;
+          const band = names[i]?.band ?? "";
+          return (
+            <a
+              key={p.key}
+              href={`#${rowId(p.key)}`}
+              aria-label={`${name}, ${band}`}
+              className={styles.axis}
+            >
+              <circle fill="transparent" cx={p.x} cy={p.y} r={9} />
+              <circle className={styles.marker} cx={p.x} cy={p.y} r={2.35} />
+              <g
+                transform={`translate(${p.labelX} ${p.labelY})`}
+                textAnchor={p.anchor}
+                className={styles.label}
+                data-side={p.anchor}
+              >
+                <rect
+                  x={p.anchor === "middle" ? -28 : p.anchor === "end" ? -56 : 0}
+                  y="-11"
+                  width="56"
+                  height="22"
+                  fill="transparent"
+                />
+                <text y="-1" className={styles.name}>
+                  {name.length > 16 ? `${name.slice(0, 14)}…` : name}
+                </text>
+                <text y="7" className={styles.level}>
+                  {dimensions[i]?.band === "not_enough" ? "Unrated" : band}
+                </text>
+              </g>
+            </a>
+          );
+        })}
       </svg>
-      <figcaption className="dna-legend">
-        <span className="dna-key dna-key-now">Now</span>
-        {chart.outline === null ? null : (
-          <span className="dna-key dna-key-before">Your last report</span>
+      <figcaption>
+        <span className={styles.now}>Current report</span>
+        {chart.outline !== null && (
+          <button
+            className={styles.toggle}
+            type="button"
+            aria-pressed={compare}
+            onClick={() => setCompare(!compare)}
+          >
+            Your last report <ToggleIcon size={15} aria-hidden="true" />
+          </button>
         )}
       </figcaption>
     </figure>

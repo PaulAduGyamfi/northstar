@@ -1,0 +1,179 @@
+.chart {
+  container-type: inline-size;
+  width: 100%;
+  max-width: 540px;
+  margin: 0 auto;
+  position: relative;
+}
+.chart > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.disc {
+  fill: url(#dna-disc);
+  stroke: var(--dna-disc);
+  stroke-width: 0.65;
+  filter: drop-shadow(0 5px 4px var(--dna-shadow));
+}
+.spoke {
+  stroke: var(--dna-grid);
+  stroke-width: 0.48;
+  stroke-dasharray: 1.3 1.5;
+}
+.shape,
+.previous polygon {
+  stroke-linejoin: round;
+  stroke-width: 1.15;
+  stroke: var(--dna-blue);
+  fill: url(#dna-current);
+  filter: drop-shadow(0 1.3px 1.6px var(--dna-halo));
+  transform-origin: center;
+}
+.previous polygon {
+  stroke: var(--dna-pink);
+  stroke-width: 1;
+  fill: url(#dna-previous);
+  stroke-dasharray: 2.6 1.4;
+  filter: none;
+}
+.previous circle {
+  fill: var(--dna-disc);
+  stroke: var(--dna-pink);
+  stroke-width: 0.9;
+}
+.marker {
+  fill: var(--dna-blue);
+  stroke: var(--dna-disc);
+  stroke-width: 0.95;
+}
+.axis {
+  text-decoration: none;
+}
+.axis:hover .marker,
+.axis:focus-visible .marker {
+  r: 3.6px;
+}
+.name {
+  font-weight: 600;
+  fill: var(--ink);
+  font-size: 6.7px;
+  letter-spacing: -0.15px;
+}
+.level {
+  fill: var(--muted);
+  font-weight: 500;
+  font-size: 6px;
+}
+.axis:hover .name,
+.axis:focus-visible .name {
+  fill: var(--iris);
+  text-decoration: underline;
+}
+.chart figcaption,
+.chart .toggle,
+.now {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--muted);
+}
+.chart figcaption {
+  gap: 10px;
+}
+.chart .toggle {
+  border: none;
+  padding: 0 10px;
+  border-radius: 22px;
+  background: none;
+  box-shadow: none;
+}
+.chart .toggle:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+}
+.chart .toggle[aria-pressed="false"] {
+  text-decoration: line-through;
+}
+.chart .toggle[aria-pressed="false"]::before {
+  opacity: 0.35;
+}
+.now::before,
+.chart .toggle::before {
+  content: "";
+  width: 19px;
+  border-top: 3px solid var(--dna-blue);
+  border-radius: 2px;
+}
+.chart .toggle::before {
+  border: 0;
+  border-radius: 0;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--dna-pink) 0 5px, transparent 5px 7px);
+}
+@container (max-width: 445px) {
+  .name {
+    font-size: 7.5px;
+  }
+  .level {
+    font-size: 7px;
+  }
+  .label[data-side="start"] text {
+    translate: -3px 0;
+  }
+  .label[data-side="end"] text {
+    translate: 3px 0;
+  }
+}
+@container (max-width: 380px) {
+  .chart figcaption {
+    gap: 4px;
+  }
+  .chart .toggle {
+    padding: 0 5px;
+  }
+  .name {
+    font-size: 8.4px;
+    letter-spacing: -0.24px;
+  }
+  .level {
+    font-size: 8px;
+    translate: 0 1px;
+  }
+  .label[data-side="start"] text {
+    translate: -6px 0;
+  }
+  .label[data-side="end"] text {
+    translate: 6px 0;
+  }
+  .chart figcaption,
+  .chart .toggle,
+  .now {
+    font-size: var(--text-xs);
+  }
+}
+@container (max-width: 315px) {
+  .name {
+    font-size: 9.1px;
+  }
+  .level {
+    font-size: 9px;
+    translate: 0 2px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shape,
+  .previous polygon {
+    animation: unfold 0.65s var(--ease-spring);
+  }
+  @keyframes unfold {
+    from {
+      transform: scale(0.55);
+      opacity: 0;
+    }
+  }
+}
