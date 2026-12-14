@@ -1,8 +1,10 @@
 import {
+  APPLICATION_SKIP_REASONS,
   type ApplicationBlocker,
   type ApplicationFilter,
   type ApplicationProgressFacts,
   type ApplicationRow,
+  type ApplicationSkipReason,
   type ApplicationStopView,
   AUTO_SUBMIT_BLOCKER_CODES,
   type DeadLetterView,
@@ -81,6 +83,8 @@ export type PipelinePorts = {
   failures?: (applicationIds: string[]) => Promise<Map<string, DeadLetterView[]>>;
   // Non-failure blockers stopping an application at awaiting_approval from auto-submitting.
   blockers?: (applicationIds: string[]) => Promise<Map<string, ApplicationBlocker>>;
+  // Fixed reason when a withdrawn application was automatically skipped (e.g. CAPTCHA).
+  skipReasons?: (applicationIds: string[]) => Promise<Map<string, ApplicationSkipReason>>;
 };
 
 const Rate = z.object({
@@ -165,6 +169,8 @@ const Application = z.object({
   // Non-failure auto-submit blocker when status is awaiting_approval (approved but held, or waiting
   // for manual OK with specific reasons why it did not auto-send).
   blocker: AutoSubmitBlocker.optional(),
+  // Fixed reason when a withdrawn application was automatically skipped (e.g. CAPTCHA).
+  skipReason: z.enum(APPLICATION_SKIP_REASONS).optional(),
 });
 
 // A calendar day as YYYY-MM-DD that is a real date.
@@ -224,6 +230,7 @@ const toApplication = (
   stop?: ApplicationStopView,
   openFailure?: DeadLetterView,
   blocker?: ApplicationBlocker,
+  skipReason?: ApplicationSkipReason,
 ) => ({
   applicationId: a.applicationId,
   jobId: a.jobId,
@@ -258,6 +265,7 @@ const toApplication = (
         },
       }
     : {}),
+  ...(a.status === "withdrawn" && skipReason ? { skipReason } : {}),
 });
 
 export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
@@ -322,6 +330,19 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
     }
   };
 
+  // Automatic skip reasons (e.g. CAPTCHA) for withdrawn applications; fails small so the page still answers.
+  const skipReasonsOf = async (
+    rows: ApplicationRow[],
+  ): Promise<Map<string, ApplicationSkipReason>> => {
+    const ids = rows.filter((r) => r.status === "withdrawn").map((r) => r.applicationId);
+    if (!ports.skipReasons || ids.length === 0) return new Map();
+    try {
+      return await ports.skipReasons(ids);
+    } catch {
+      return new Map();
+    }
+  };
+
   const list = endpoint({
     method: "GET",
     path: "/applications",
@@ -344,12 +365,13 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
         return { ok: false, status: 503, error: "unavailable" };
       }
       const ids = rows.map((r) => r.applicationId);
-      const [progress, kept, stops, failures, blockers] = await Promise.all([
+      const [progress, kept, stops, failures, blockers, skipReasons] = await Promise.all([
         progressFor(rows),
         keptOf(ids),
         stopsOf(rows),
         failuresOf(ids),
         blockersOf(rows),
+        skipReasonsOf(rows),
       ]);
       return {
         ok: true,
@@ -362,6 +384,7 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
               stops.get(r.applicationId),
               failures.get(r.applicationId)?.[0],
               blockers.get(r.applicationId),
+              skipReasons.get(r.applicationId),
             ),
           ),
         },
@@ -396,13 +419,14 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
       }
       if (found === null) return { ok: false, status: 404, error: "not_found" };
       // A failed read only hides the button: the timeline still answers.
-      const [again, progress, kept, stops, failures, blockers] = await Promise.all([
+      const [again, progress, kept, stops, failures, blockers, skipReasons] = await Promise.all([
         (ports.canPrepareAgain?.(id) ?? Promise.resolve(false)).catch(() => false),
         progressFor([found.application]),
         keptOf([id]),
         stopsOf([found.application]),
         failuresOf([id]),
         blockersOf([found.application]),
+        skipReasonsOf([found.application]),
       ]);
       const appFailures = failures.get(id) ?? [];
       return {
@@ -415,6 +439,7 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
             stops.get(id),
             appFailures[0],
             blockers.get(id),
+            skipReasons.get(id),
           ),
           items: found.items.map((i) => ({
             occurredAt: i.occurredAt.toISOString(),

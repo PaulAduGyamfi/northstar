@@ -7,6 +7,7 @@ import {
 } from "@northstar/domain";
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { DriverError } from "./browser/driver.js";
+import type { Challenge } from "./driver.js";
 import { admit, genericDependency, genericExtraSwitches } from "./guard.js";
 import type { ApplyPorts } from "./ports.js";
 import { closeQuietly, OK, OPEN_TIMEOUT_MS, StepTimeout, within } from "./steps.js";
@@ -27,7 +28,7 @@ export type GenericRead =
   // The page's first form and the host it ended on (the driver keeps the session on the apply host).
   | { kind: "form"; page: GenericFormPage }
   // Something only Paul's hands may get past (a CAPTCHA, a sign-in, a code).
-  | { kind: "challenge" }
+  | { kind: "challenge"; challenge: Challenge }
   // A page with no form the filler can read.
   | { kind: "not_a_form" }
   // Not a URL the general filler may ever open (genericHost), or one the driver refused to open
@@ -102,7 +103,7 @@ async function readOnce(
     const state = await within(OPEN_TIMEOUT_MS, driver.open(input.applyUrl));
     // Any page the site served is the site working, form or not.
     await report(OK);
-    if (state.kind === "challenge") return { kind: "challenge" };
+    if (state.kind === "challenge") return { kind: "challenge", challenge: state.challenge };
     // A form on another host, or one that posts elsewhere, is no form this package may fill: the
     // Gate would refuse its action host, and Paul approves values for the apply host only.
     if (state.kind !== "form" || genericHost(state.url) !== host) return { kind: "not_a_form" };

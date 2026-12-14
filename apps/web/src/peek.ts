@@ -44,7 +44,10 @@ export function peekActions(app: ApplicationView, postingUrl: string | null): Pe
   if (app.progress?.step === "your_hands") {
     addPage("/#needs-your-hands", "Finish it yourself");
   }
-  if (app.status === "needs_human") {
+  if (
+    app.status === "needs_human" ||
+    (app.status === "withdrawn" && app.skipReason === "captcha")
+  ) {
     addPage(`${base}#${BROWSER_SAW_ID}`, "See what the browser saw");
   }
   // What else it needs, each linked to the page that fixes it; its questions are answered in the

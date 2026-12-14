@@ -11,7 +11,7 @@ import {
   type ResumeVariant,
   type SubmittedVia,
 } from "@northstar/domain";
-import { and, asc, desc, eq, gte, isNull, lt, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, or, type SQL, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { feedShown } from "./feed-read.js";
 import { fitScore } from "./fit-schema.js";
@@ -386,4 +386,47 @@ async function readResumeVariants(
     out.set(r.applicationId, r.edited ? "edited" : r.reworded ? "reworded" : "tailored");
   }
   return out;
+}
+
+export const APPLICATION_SKIP_REASONS = ["captcha"] as const;
+export type ApplicationSkipReason = (typeof APPLICATION_SKIP_REASONS)[number];
+
+const SKIP_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Why withdrawn applications were automatically skipped by Northstar (fixed code only, read from
+// the newest application.withdrawn event per application). Read-only, scoped to the candidate.
+export async function readApplicationSkipReasons(
+  db: Db,
+  candidateId: CandidateId,
+  applicationIds: readonly string[],
+): Promise<Map<string, ApplicationSkipReason>> {
+  const ids = [...new Set(applicationIds.filter((id) => SKIP_UUID.test(id)))].slice(
+    0,
+    MAX_APPLICATIONS,
+  );
+  const out = new Map<string, ApplicationSkipReason>();
+  if (ids.length === 0) return out;
+  const aggregates = ids.map((id) => `application:${id}`);
+  return inSpan("db.pipeline.skip_reasons", { "northstar.pipeline.apps": ids.length }, async () => {
+    const rows = await db
+      .selectDistinctOn([domainEvent.aggregate], {
+        aggregate: domainEvent.aggregate,
+        reasonCode: sql<string | null>`${domainEvent.payload}->>'reasonCode'`,
+      })
+      .from(domainEvent)
+      .where(
+        and(
+          eq(domainEvent.candidateId, candidateId),
+          eq(domainEvent.type, "application.withdrawn"),
+          inArray(domainEvent.aggregate, aggregates),
+        ),
+      )
+      .orderBy(domainEvent.aggregate, desc(domainEvent.position));
+    for (const r of rows) {
+      if (r.reasonCode === "captcha_skipped") {
+        out.set(r.aggregate.slice("application:".length), "captcha");
+      }
+    }
+    return out;
+  });
 }

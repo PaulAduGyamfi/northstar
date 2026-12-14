@@ -84,12 +84,15 @@ describe("readGenericPage", () => {
     expect([read, world.checks, world.driverCalls.open]).toEqual([{ kind: "bad_url" }, [], 0]);
   });
 
-  it("reads a challenge as one, so Paul gets past it himself", async () => {
+  it("reads a challenge as one with its challenge code", async () => {
     const world = fakeWorld({
       genericOpen: async () => ({ kind: "challenge" as const, challenge: "captcha" as const }),
     });
     const read = await readGenericPage(world.ports, { candidateId, applyUrl: URL });
-    expect([read, world.driverCalls.close]).toEqual([{ kind: "challenge" }, 1]);
+    expect([read, world.driverCalls.close]).toEqual([
+      { kind: "challenge", challenge: "captcha" },
+      1,
+    ]);
   });
 
   it("reads a form on another host, or one that posts elsewhere, as no form", async () => {

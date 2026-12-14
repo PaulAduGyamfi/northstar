@@ -157,6 +157,40 @@ describe("challenge signals from the page", () => {
     ]).toEqual([false, false, false, false]);
   });
 
+  it("reads a visible Google reCAPTCHA challenge bframe as a captcha, ignoring hidden or anchor frames", () => {
+    const bframeSrc = "https://www.google.com/recaptcha/api2/bframe?hl=en&k=test";
+    const enterpriseBframeSrc =
+      "https://www.recaptcha.net/recaptcha/enterprise/bframe?hl=en&k=test";
+    const visibleFrame = el("iframe", { src: bframeSrc });
+    const enterpriseFrame = el("iframe", { src: enterpriseBframeSrc });
+    const hiddenWrapper = el("div", { style: "visibility: hidden; opacity: 0; top: -10000px" });
+    const hiddenChild = { ...el("iframe", { src: bframeSrc }), parentElement: hiddenWrapper };
+    const zeroOpacityChild = {
+      ...el("iframe", { src: bframeSrc }),
+      parentElement: el("div", { style: "opacity: 0" }),
+    };
+    const zeroSizeFrame = {
+      ...el("iframe", { src: bframeSrc }),
+      getBoundingClientRect: () => ({ width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0 }),
+    };
+    const anchorFrame = el("iframe", {
+      src: "https://www.google.com/recaptcha/api2/anchor?hl=en&k=test",
+    });
+    const lookalikeFrame = el("iframe", {
+      src: "https://www.google.com.example.com/recaptcha/api2/bframe",
+    });
+
+    expect([
+      signals(doc([], { others: [visibleFrame] })).visibleCaptcha,
+      signals(doc([], { others: [enterpriseFrame] })).visibleCaptcha,
+      signals(doc([], { others: [hiddenWrapper, hiddenChild] })).visibleCaptcha,
+      signals(doc([], { others: [zeroOpacityChild] })).visibleCaptcha,
+      signals(doc([], { others: [zeroSizeFrame] })).visibleCaptcha,
+      signals(doc([], { others: [anchorFrame] })).visibleCaptcha,
+      signals(doc([], { others: [lookalikeFrame] })).visibleCaptcha,
+    ]).toEqual([true, true, false, false, false, false, false]);
+  });
+
   it("finds one-time code fields by autocomplete or name, not by a word that only contains otp", () => {
     expect([
       signals(doc([[el("input", { name: "code", autocomplete: "one-time-code" })]])).oneTimeCode,

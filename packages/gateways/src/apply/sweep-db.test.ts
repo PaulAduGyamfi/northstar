@@ -284,7 +284,7 @@ describe("sweepStaleClaims repairing a half-closed claim (NS-177)", () => {
 
 // A run recorded its ending (proof, or a stop after the browser opened), then crashed before
 // moving the application out of submitting (NS-376).
-async function halfEnded(ending: "submitted" | "captcha"): Promise<string> {
+async function halfEnded(ending: "submitted" | "captcha" | "login"): Promise<string> {
   const id = await deadRunClaim();
   const moved = await transitionApplication(db, {
     candidateId,
@@ -306,7 +306,7 @@ async function halfEnded(ending: "submitted" | "captcha"): Promise<string> {
           fieldValues: { first_name: "Ada" },
           resumeSha256: "a".repeat(64),
         })
-      : await recordNeedsHuman(db, candidateId, id, "captcha");
+      : await recordNeedsHuman(db, candidateId, id, ending);
   if (!recorded.ok) throw new Error(recorded.error.kind);
   return id;
 }
@@ -345,10 +345,16 @@ describe("sweepStaleClaims finishing a run that crashed after its ending (NS-376
     ]);
   });
 
-  it("moves a stop after the browser opened to needs_human", async () => {
-    const id = await halfEnded("captcha");
+  it("moves a non-CAPTCHA stop after the browser opened to needs_human", async () => {
+    const id = await halfEnded("login");
     const closed = await sweepStaleClaims(dbSweepPorts(db), candidateId);
     expect([closed, await applicationStatus()]).toEqual([[id], "needs_human"]);
+  });
+
+  it("moves a CAPTCHA stop after the browser opened to withdrawn", async () => {
+    const id = await halfEnded("captcha");
+    const closed = await sweepStaleClaims(dbSweepPorts(db), candidateId);
+    expect([closed, await applicationStatus()]).toEqual([[id], "withdrawn"]);
   });
 
   it("finishing twice writes the move's event once", async () => {

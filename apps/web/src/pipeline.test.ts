@@ -235,6 +235,33 @@ describe("tableRows (NS-207)", () => {
       ["Untitled job", "Unknown company", "Getting ready", "No match score", "changed 3 hours ago"],
     ]);
   });
+
+  it("shows Skipped (CAPTCHA) and the reason when withdrawn because of a CAPTCHA", () => {
+    expect(nextStep("withdrawn", undefined, false, undefined, "captcha")).toBe(
+      "Skipped because the job site asked for a CAPTCHA. Northstar never tries to pass these.",
+    );
+    const [row] = tableRows(
+      [
+        {
+          applicationId: "c1",
+          status: "withdrawn",
+          jobTitle: "Platform Engineer",
+          company: "Example Corp",
+          ats: "ashby",
+          fitScore: 90,
+          fitBand: "queue",
+          createdAt: "2026-11-25T09:00:00.000Z",
+          updatedAt: "2026-11-25T09:00:00.000Z",
+          skipReason: "captcha",
+        },
+      ],
+      Date.parse("2026-11-25T12:00:00.000Z"),
+    );
+    expect([row?.status, row?.now]).toEqual([
+      "Skipped (CAPTCHA)",
+      "The job site asked for a CAPTCHA.",
+    ]);
+  });
 });
 
 describe("Prepare it again (NS-293)", () => {

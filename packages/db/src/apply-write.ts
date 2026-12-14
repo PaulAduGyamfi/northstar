@@ -505,6 +505,9 @@ export async function recordNeedsHuman(
   // Where the run stopped (NS-322 slice 3d-2c): `account` only for an account step's stop, before
   // the application form was opened. It goes on the handoff and the event.
   stage: HandoffStage = "form",
+  // False when Northstar skips the application outright (e.g. a CAPTCHA) instead of opening a
+  // Finish it yourself handoff card.
+  openHandoffCard = true,
 ): Promise<Result<SubmissionView, NotInProgress>> {
   return inSpan("db.apply.needs_human", { "northstar.apply.reason": reason }, (span) =>
     db.transaction(async (tx) => {
@@ -535,19 +538,22 @@ export async function recordNeedsHuman(
             ? { missingFields: keptMissingFields(missingFields) }
             : {}),
           ...(stage === "account" ? { stage } : {}),
+          ...(openHandoffCard ? {} : { skipped: true }),
         },
         now,
       );
-      await openHandoff(tx, span, {
-        candidateId,
-        submissionId,
-        applicationId: row.applicationId,
-        ats: row.ats,
-        reason,
-        applyUrl,
-        stage,
-        now,
-      });
+      if (openHandoffCard) {
+        await openHandoff(tx, span, {
+          candidateId,
+          submissionId,
+          applicationId: row.applicationId,
+          ats: row.ats,
+          reason,
+          applyUrl,
+          stage,
+          now,
+        });
+      }
       return ok(toView(row));
     }),
   );

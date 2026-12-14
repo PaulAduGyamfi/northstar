@@ -35,7 +35,7 @@ export type PackageStep =
   // result recorded before 8c carries none, and such a run leaves the start to the starter.
   | { kind: "generic_filed"; packageSha256?: string }
   | { kind: "needs_human" }
-  | { kind: "skipped"; reason: "not_found" | "not_queued" }
+  | { kind: "skipped"; reason: "not_found" | "not_queued" | "captcha" }
   | { kind: "stopped"; reasonCode: string };
 
 // Starting the round's submission: started, or already started by an earlier run (its id).
@@ -49,7 +49,7 @@ export type PipelineResult =
   // before slice 8c (the starter starts its round on a later pass).
   | { kind: "generic_filed" }
   | { kind: "needs_human" }
-  | { kind: "skipped"; reason: "not_found" | "not_queued" };
+  | { kind: "skipped"; reason: "not_found" | "not_queued" | "captcha" };
 
 // The step whose activity failed all its attempts: its dead letter's reason code.
 export type PipelineStepName = "tailor" | "form" | "prepare" | "generic" | "start";

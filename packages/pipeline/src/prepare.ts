@@ -57,6 +57,8 @@ import { genericApplyUrl } from "./generic-source.js";
 
 export type PrepareResult =
   | { kind: "refused"; reason: "not_found" | "not_queued" }
+  // The job site asked for a CAPTCHA, so Northstar withdrew the application cleanly.
+  | { kind: "skipped"; reason: "captcha" }
   // A job with no job-site source but a page the general filler may open (NS-316 slice 8b): the
   // caller prepares it with prepareGenericPackage instead, in the browser pool. Nothing recorded.
   | { kind: "generic" }

@@ -55,6 +55,7 @@ import {
   readApplicationHistories,
   readApplicationProgress,
   readApplicationResumePdf,
+  readApplicationSkipReasons,
   readApplicationStops,
   readApplicationTimeline,
   readApprovalPolicies,
@@ -961,6 +962,7 @@ try {
     failures: async (ids) => readOpenApplicationDeadLetters(db, await candidateId(), ids),
     blockers: async (ids) =>
       readApplicationBlockers(db, await candidateId(), ids, featureEnvText(process.env)),
+    skipReasons: async (ids) => readApplicationSkipReasons(db, await candidateId(), ids),
     // The time-left estimate (NS-337 slice 2): when each step began, and the usual step times from
     // every application's moves, read at most every 10 minutes.
     stepStarts: async (ids) => readStepStartedAt(db, await candidateId(), ids),

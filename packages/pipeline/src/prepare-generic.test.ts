@@ -334,6 +334,16 @@ describe("prepareGenericPackage", () => {
     ]);
   });
 
+  it("skips and withdraws the application when the apply page shows a CAPTCHA", async () => {
+    await storeProfile();
+    const result = await prepare(reader({ kind: "challenge", challenge: "captcha" }).read);
+    expect([result, await needsHumanEvents(), await status()]).toEqual([
+      { kind: "skipped", reason: "captcha" },
+      [],
+      "withdrawn",
+    ]);
+  });
+
   it("counts each required field it can't fill under its code", async () => {
     await storeProfile();
     const page: GenericFormPage = {

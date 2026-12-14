@@ -223,7 +223,15 @@ function AppRow({ app, now, open }: { app: ApplicationView; now: number | null; 
           detail ? (
             <>
               {app.jobTitle ?? "Untitled job"}
-              <span className="block text-meta text-needs">{detail}</span>
+              <span
+                className={
+                  app.status === "withdrawn"
+                    ? "block text-meta text-muted"
+                    : "block text-meta text-needs"
+                }
+              >
+                {detail}
+              </span>
             </>
           ) : (
             (app.jobTitle ?? "Untitled job")

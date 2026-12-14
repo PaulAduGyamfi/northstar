@@ -64,6 +64,7 @@ export function nextStep(
   canPrepareAgain: boolean | undefined,
   byHand = false,
   blocker?: AutoSubmitBlockerView,
+  skipReason?: "captcha",
 ): string {
   if (byHand && (status === "queued" || status === "package_ready")) {
     return "You apply on this job site yourself. Your resume and saved answers are below.";
@@ -96,8 +97,12 @@ export function nextStep(
       return "You're interviewing for this job.";
     case "offer":
       return "You have an offer for this job.";
-    case "rejected":
     case "withdrawn":
+      if (skipReason === "captcha") {
+        return "Skipped because the job site asked for a CAPTCHA. Northstar never tries to pass these.";
+      }
+      return "This application is closed. There's nothing more to do.";
+    case "rejected":
     case "ghosted":
       return "This application is closed. There's nothing more to do.";
   }
@@ -144,6 +149,8 @@ const Application = z.object({
   openFailure: OpenFailure.optional(),
   // Why an application at awaiting_approval didn't auto-submit or is held from sending.
   blocker: AutoSubmitBlocker.optional(),
+  // Why a withdrawn application was automatically skipped (e.g. CAPTCHA).
+  skipReason: z.enum(["captcha"]).optional(),
 });
 export type ApplicationView = z.infer<typeof Application>;
 export const ApplicationsBody = z.object({ items: z.array(Application) });
@@ -361,9 +368,15 @@ export function tableRows(apps: ApplicationView[], nowMs: number): TableRow[] {
     applicationId: a.applicationId,
     title: a.jobTitle ?? "Untitled job",
     company: a.company ?? "Unknown company",
-    status: STATUS_WORDS[a.status],
+    status:
+      a.status === "withdrawn" && a.skipReason === "captcha"
+        ? "Skipped (CAPTCHA)"
+        : STATUS_WORDS[a.status],
     // Only a step that says more than the status word (cardStep).
-    now: cardStep(a.progress),
+    now:
+      a.status === "withdrawn" && a.skipReason === "captcha"
+        ? "The job site asked for a CAPTCHA."
+        : cardStep(a.progress),
     fit:
       a.fitScore === null || a.fitBand === null
         ? "No match score"

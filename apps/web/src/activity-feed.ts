@@ -78,7 +78,12 @@ export function segmentRows(apps: readonly ApplicationView[], key: SegmentKey): 
 // the step says more than "Getting ready" ("Tailoring your resume"), when the API sent one.
 export function rowPill(app: ApplicationView): { tone: Tone; words: string } {
   const segment = segmentOf(app);
-  if (segment === null) return { tone: "closed", words: STATUS_WORDS[app.status] };
+  if (segment === null) {
+    if (app.status === "withdrawn" && app.skipReason === "captcha") {
+      return { tone: "closed", words: "Skipped (CAPTCHA)" };
+    }
+    return { tone: "closed", words: STATUS_WORDS[app.status] };
+  }
   if (segment === "sent") return { tone: "sent", words: STATUS_WORDS[app.status] };
   if (segment === "needs") {
     if (app.status === "awaiting_approval" && app.blocker?.stage === "approved_waiting") {
@@ -107,6 +112,9 @@ export function rowPill(app: ApplicationView): { tone: Tone; words: string } {
 // One specific reason line for rows that failed, need details, or are held from auto-sending
 // (null otherwise), so list rows never stay vague ("Needs you" or "Waiting for your OK" alone).
 export function rowDetail(app: ApplicationView): string | null {
+  if (app.status === "withdrawn" && app.skipReason === "captcha") {
+    return "Skipped because the job site asked for a CAPTCHA.";
+  }
   if (app.openFailure) {
     const why = failureReasonWords(app.openFailure.reasonCode);
     return `Stopped: ${why}.`;

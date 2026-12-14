@@ -167,28 +167,30 @@ describe("submitApplication on the real write paths", () => {
     expect([submits, second.ok && second.value.replayed]).toEqual([1, true]);
   });
 
-  it("moves the application to needs_human on a CAPTCHA", async () => {
+  it("skips the application as withdrawn on a CAPTCHA without opening a handoff", async () => {
     const decisionId = await approve();
     const result = await submitApplication(
       ports(async () => ({ kind: "challenge", challenge: "captcha" })),
       { candidateId, decisionId, package: pkg },
     );
+    const open = await listOpenHandoffs(db, candidateId);
     expect([
       result.ok && result.value.outcome === "needs_human" && result.value.reason,
       await applicationStatus(),
       await ledger(),
-    ]).toEqual(["captcha", "needs_human", [{ status: "needs_human", reason: "captcha" }]]);
+      open,
+    ]).toEqual(["captcha", "withdrawn", [{ status: "needs_human", reason: "captcha" }], []]);
   });
 
-  it("opens a handoff with the package's apply URL when a CAPTCHA stops the form", async () => {
+  it("opens a handoff with the package's apply URL when a sign-in challenge stops the form", async () => {
     const decisionId = await approve();
     await submitApplication(
-      ports(async () => ({ kind: "challenge", challenge: "captcha" })),
+      ports(async () => ({ kind: "challenge", challenge: "login" })),
       { candidateId, decisionId, package: pkg },
     );
     const open = await listOpenHandoffs(db, candidateId);
     expect(open.map((h) => [h.applicationId, h.reason, h.applyUrl])).toEqual([
-      [pkg.applicationId, "captcha", pkg.applyUrl],
+      [pkg.applicationId, "login", pkg.applyUrl],
     ]);
   });
 
@@ -487,7 +489,7 @@ describe("submitApplication keeping its proof and its move after a failure (NS-3
     const decisionId = await approve();
     await expect(
       submitApplication(
-        crashingOn("needs_human")(async () => ({ kind: "challenge", challenge: "captcha" })),
+        crashingOn("needs_human")(async () => ({ kind: "challenge", challenge: "login" })),
         { candidateId, decisionId, package: pkg },
       ),
     ).rejects.toThrow("worker died");

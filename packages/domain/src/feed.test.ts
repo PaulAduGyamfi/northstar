@@ -485,6 +485,28 @@ describe("feedLine: applications and approvals", () => {
     ).toBe("Application withdrawn: the job's posting closed");
   });
 
+  it("says an application was skipped because the job site asked for a CAPTCHA", () => {
+    expect([
+      feedLine(
+        ev("application.withdrawn", {
+          from: "submitting",
+          to: "withdrawn",
+          reasonCode: "captcha_skipped",
+        }),
+      ),
+      feedLine(
+        ev("apply_submission.needs_human", {
+          ats: "generic",
+          reason: "captcha",
+          skipped: true,
+        }),
+      ),
+    ]).toEqual([
+      "Application skipped: the job site asked for a CAPTCHA",
+      "The job site asked for a CAPTCHA",
+    ]);
+  });
+
   it("says Paul removed a job from his queue (NS-405)", () => {
     expect(
       feedLine(

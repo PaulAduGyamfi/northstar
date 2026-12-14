@@ -142,4 +142,9 @@ describe("what comes after sending", () => {
   it("says nothing about getting ready once there is an offer", () => {
     expect(nextAfterSent(app("offer"))).toBe(null);
   });
+
+  it("offers See what the browser saw for an application skipped because of a CAPTCHA", () => {
+    const actions = peekActions({ ...app("withdrawn"), skipReason: "captcha" }, null);
+    expect(actions.map((a) => a.label)).toContain("See what the browser saw");
+  });
 });

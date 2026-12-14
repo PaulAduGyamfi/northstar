@@ -729,4 +729,38 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
     },
     TIMEOUT_MS,
   );
+
+  it(
+    "ignores a pre-mounted hidden reCAPTCHA bframe on open and reports captcha when it pops up after submit",
+    async () => {
+      const recaptchaScript = `
+        const box = document.createElement("div");
+        box.id = "recaptcha-challenge-box";
+        box.style.cssText = "position:fixed; top:-10000px; left:0; visibility:hidden; opacity:0; width:400px; height:580px;";
+        const frame = document.createElement("iframe");
+        frame.src = "https://www.google.com/recaptcha/api2/bframe?hl=en&k=test";
+        frame.style.cssText = "width:400px; height:580px;";
+        box.appendChild(frame);
+        document.body.appendChild(box);
+        document.querySelector(".ashby-application-form-submit-button").addEventListener("click", (e) => {
+          e.preventDefault();
+          box.style.top = "40px";
+          box.style.visibility = "visible";
+          box.style.opacity = "1";
+        });
+      `;
+      const driver = await driverOn(`${SCRIPT}\n${recaptchaScript}`);
+      const opened = await driver.open(URL_);
+      expect(opened.kind).toBe("form");
+      const yes: GenericFill = {
+        locator: "auth-box",
+        kind: "radio_group",
+        value: "Yes",
+        optionIndex: 0,
+      };
+      const after = await driver.fillAndSubmit([yes], RESUME);
+      expect(after).toEqual({ kind: "challenge", challenge: "captcha" });
+    },
+    TIMEOUT_MS,
+  );
 });

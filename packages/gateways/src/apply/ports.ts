@@ -82,6 +82,8 @@ export type ApplyPorts = {
     missingFields?: readonly string[],
     // `account` for an account step's stop, before the form opened (NS-322 slice 3d-2c).
     stage?: Parameters<typeof recordNeedsHuman>[6],
+    // False when Northstar skips the application (e.g. CAPTCHA) instead of opening a handoff card.
+    openHandoffCard?: Parameters<typeof recordNeedsHuman>[7],
   ) => ReturnType<typeof recordNeedsHuman>;
   transitionApplication: (
     input: Parameters<typeof transitionApplication>[1],
@@ -200,8 +202,8 @@ export function dbPorts(
     withdrawApproval: (input) => withdrawApproval(db, input),
     claimSubmission: (input) => claimSubmission(db, input, limits),
     recordSubmitted: (c, s, p) => recordSubmitted(db, c, s, p),
-    recordNeedsHuman: (c, s, r, url, missing, stage) =>
-      recordNeedsHuman(db, c, s, r, url, missing, stage),
+    recordNeedsHuman: (c, s, r, url, missing, stage, openHandoffCard) =>
+      recordNeedsHuman(db, c, s, r, url, missing, stage, openHandoffCard),
     recordDiagnostic: (c, s, d) => recordDiagnostic(db, c, s, d),
     transitionApplication: (input) => transitionApplication(db, input),
     recordSubmitPressed: (c, s) => recordSubmitPressed(db, c, s),

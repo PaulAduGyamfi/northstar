@@ -74,7 +74,10 @@ export type TransitionReasonCode =
   | "put_back"
   // NS-427: the company's own confirmation email cleared a pressed may-have-gone form handoff (the
   // only needs_human → submitted by `system`).
-  | "mail_confirmed_handoff";
+  | "mail_confirmed_handoff"
+  // The job site asked for a CAPTCHA, so Northstar skipped the application cleanly without
+  // opening a Finish it yourself handoff.
+  | "captcha_skipped";
 
 export type StaleStatus = {
   kind: "StaleStatus";
