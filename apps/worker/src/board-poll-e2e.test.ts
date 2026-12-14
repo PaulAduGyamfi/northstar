@@ -3,6 +3,7 @@ import {
   type Db,
   listJobs,
   listWatches,
+  readDirectOnly,
   schema,
   setFeatureSetting,
   setKillSwitch,
@@ -137,4 +138,37 @@ describe("the worker's board poll on the real write paths (NS-294)", () => {
     const on = await poll.pollBoards({ candidateId });
     expect([off, on.on, web.requests]).toEqual([{ on: false }, true, [BOARD_URL]]);
   });
+});
+
+it("removes a direct-only match when the next poll sees the same link in a feed", async () => {
+  const web = fakeWeb();
+  const url = "https://jobs.example.com/roles";
+  const original = web.deps.fetch;
+  web.deps.fetch = async (input, init) =>
+    String(input) === url
+      ? Response.json({
+          "@graph": [
+            {
+              "@type": "JobPosting",
+              title: "Backend Engineer",
+              hiringOrganization: { name: "Globex" },
+              url: "https://boards.greenhouse.io/globex/jobs/4012345",
+            },
+          ],
+        })
+      : original(input, init);
+  const poll = createBoardPollActivities(
+    boardPollPorts(db, { alerts: ALERTS, alertProblem: null }, { board_poll: "on" }, web.deps),
+  );
+  await poll.pollBoards({ candidateId });
+  const [job] = await listJobs(db, candidateId);
+  expect(await readDirectOnly(db, candidateId)).toEqual(new Set([job?.id]));
+  await addWatch(db, {
+    candidateId,
+    now: new Date(Date.now() - 3600000),
+    watch: { ats: "feed", board: url, url, tier: 1 },
+  });
+  await poll.pollBoards({ candidateId });
+  expect(await readDirectOnly(db, candidateId)).toEqual(new Set());
+  expect(await listJobs(db, candidateId)).toHaveLength(1);
 });

@@ -290,3 +290,24 @@ export const boardDiscovery = pgTable(
     check("board_discovery_board_shape", sql`char_length(${t.board}) between 1 and 200`),
   ],
 );
+
+// A channel is independent of the link. A feed can point straight at an ATS posting.
+export const jobChannel = pgTable(
+  "job_channel",
+  {
+    candidateId: uuid("candidate_id").notNull(),
+    jobId: uuid("job_id").notNull(),
+    channel: text("channel").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("job_channel_once").on(t.candidateId, t.jobId, t.channel),
+    check("job_channel_valid", sql`${t.channel} in ('direct','feed')`),
+    foreignKey({
+      name: "job_channel_same_candidate_fk",
+      columns: [t.jobId, t.candidateId],
+      foreignColumns: [job.id, job.candidateId],
+    }),
+  ],
+);

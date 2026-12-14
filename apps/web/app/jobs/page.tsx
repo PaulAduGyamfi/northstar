@@ -56,14 +56,19 @@ export default async function JobsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const raw = (await searchParams).role;
+  const params = await searchParams;
+  const direct = params.direct === "true";
+  const raw = params.role;
   const role = typeof raw === "string" && raw !== "" ? raw : null;
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
   const path =
     role === null ? "/jobs?strong=true" : `/jobs?role=${encodeURIComponent(role)}&strong=true`;
+  const toggle = new URLSearchParams();
+  if (role) toggle.set("role", role);
+  if (!direct) toggle.set("direct", "true");
   const [jobs, health, setup, dupes, loops] = await Promise.all([
-    readApi(deps, path, JobsBody),
+    readApi(deps, direct ? `${path}&direct=true` : path, JobsBody),
     readApi(deps, "/system/health", HealthBody),
     readApi(deps, "/setup", SetupBody),
     // Saved jobs that look alike (NS-284), read apart so it fails alone.
@@ -82,6 +87,17 @@ export default async function JobsPage({
       <ViewedJobs ids={list.flatMap((j) => (j.id ? [j.id] : []))} />
       <div className="workspace-heading">
         <h1>{role === null ? "Jobs" : roleHeading(role)}</h1>
+        <p>
+          <Link href={toggle.size ? `/jobs?${toggle}` : "/jobs"}>
+            {direct ? "Show all sources" : "Show direct only"}
+          </Link>
+        </p>
+        {direct ? (
+          <p className="muted">
+            Direct only includes jobs seen on employer boards that Northstar hasn’t seen in your
+            feeds. Other sites may also list them.
+          </p>
+        ) : null}
         {role === null ? null : (
           <p>
             <a href="/jobs">All jobs</a>
@@ -89,6 +105,8 @@ export default async function JobsPage({
         )}
         {jobs.kind !== "ok" ? (
           <Unreadable what="Your jobs" unreachable={jobs.kind === "unreachable"} />
+        ) : list.length === 0 && direct ? (
+          <p>No direct-only matches yet.</p>
         ) : list.length === 0 && role === null ? (
           <>
             <p>{NO_JOBS}</p>

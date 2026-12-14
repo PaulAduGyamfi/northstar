@@ -12,6 +12,7 @@ export type BoardPosting = {
   // The posting's canonical link, the same one `jobs add` would store for it.
   url: string;
   extraction: Extraction;
+  expiresAt?: Date;
   // Where its details are, for a listing that gives none (NS-374 item 30): read by the poll only
   // for a posting it is about to save. Built from the listing's own checked fields.
   detail?: PostingDetail;

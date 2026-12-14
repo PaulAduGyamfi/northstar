@@ -392,3 +392,23 @@ describe("reads", () => {
     expect(await sqlState(bad)).toBe(CHECK_VIOLATION);
   });
 });
+
+it("keeps direct evidence once and excludes jobs also observed in a feed", async () => {
+  const { recordJobChannel, readDirectOnly } = await import("./job-channel.js");
+  const { jobId } = await saveIngestedJob(db, { candidateId, fields, source, mergeInto: null });
+  expect(await readDirectOnly(db, candidateId)).toEqual(new Set());
+  for (let i = 0; i < 2; i++) await recordJobChannel(db, candidateId, "direct", [jobId]);
+  expect(await readDirectOnly(db, candidateId)).toEqual(new Set([jobId]));
+  await recordJobChannel(db, candidateId, "feed", [jobId]);
+  expect(await readDirectOnly(db, candidateId)).toEqual(new Set());
+});
+
+it("removes an expired feed-only listing from scoring but keeps an employer-confirmed job", async () => {
+  const { recordJobChannel } = await import("./job-channel.js");
+  const { readScorableJobs } = await import("./fit-write.js");
+  const { jobId } = await saveIngestedJob(db, { candidateId, fields, source, mergeInto: null });
+  await recordJobChannel(db, candidateId, "feed", [jobId], new Map([[jobId, new Date(0)]]));
+  expect(await readScorableJobs(db, candidateId)).toEqual([]);
+  await recordJobChannel(db, candidateId, "direct", [jobId]);
+  expect((await readScorableJobs(db, candidateId)).map((j) => j.id)).toEqual([jobId]);
+});

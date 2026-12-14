@@ -193,6 +193,29 @@ Follow the full setup guide in **[docs/runbooks/beta.md](docs/runbooks/beta.md)*
    ```
    Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select `apps/extension/dist`. Connect it with your local extension key to unlock 1-click job saving, form pre-fill, Udemy course sync, and Claude Artifact auto-sync.
 
+### Finding jobs on employer boards and feeds
+
+In **Jobs**, choose **Show direct only** to see strong matches observed on employer
+boards that Northstar has never seen in your feeds or Hacker News. The filter starts
+collecting evidence on the first poll after migration 0170. It cannot establish whether
+LinkedIn or Indeed carry a job. Those sites remain manual capture only.
+
+To add a permitted public feed, replace the example URL with its HTTPS address.
+Use a URL without credentials, since watch URLs are stored and displayed.
+
+```bash
+pnpm --filter @northstar/sources jobs watch add https://jobs.example.com/feed --feed --tier 3
+pnpm --filter @northstar/sources jobs poll
+```
+
+Tier 3 polls hourly. Each read processes one response, up to 2,000 entries.
+Alongside RSS, Atom and JSON Feed, Northstar accepts Arbeitnow job-board JSON
+(`data`) and schema.org JSON-LD (`@graph` containing `JobPosting` objects with
+`url`, `title` and `hiringOrganization`). Structured entries with explicit payment
+demands, expired deadlines or publication dates over 90 days old are skipped.
+USD hourly and monthly ranges use 2,080 hours or 12 months per year. Other
+currencies retain their published units. See [how coverage and expiry work](docs/adr/0060-job-channel.md).
+
 ### Developing & running checks
 
 ```bash
