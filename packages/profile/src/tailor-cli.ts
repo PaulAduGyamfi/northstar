@@ -40,7 +40,7 @@ export async function tailorCommand(
   const what = new Map(run.master.atoms.map((a) => [a.id, a.what]));
   const changed = run.diff.atoms.filter((a) => a.status !== "kept" || a.reworded);
   deps.print(
-    `Lines: ${run.diff.atoms.filter((a) => a.status !== "dropped").length} of ${run.diff.atoms.length} atoms, ${run.pages} page${run.pages === 1 ? "" : "s"}`,
+    `Lines: ${run.diff.atoms.filter((a) => a.status !== "dropped").length} of ${run.diff.atoms.length} atoms${run.pages ? `, ${run.pages} page${run.pages === 1 ? "" : "s"}` : ""}`,
   );
   for (const a of changed)
     deps.print(`  ${a.status}${a.reworded ? ", reworded" : ""}: ${what.get(a.atomId) ?? a.atomId}`);

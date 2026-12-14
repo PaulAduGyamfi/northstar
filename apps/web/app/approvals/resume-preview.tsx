@@ -10,6 +10,7 @@ import {
   ResumeBody,
   sectionHeading,
   sourceWords,
+  WORD_MIME,
 } from "../../src/resume-preview";
 
 // "Show the resume" for one application request (NS-318 slice 1b, APR-002): the PDF it sends,
@@ -42,13 +43,15 @@ export function ResumePreview({
 
   // One blob URL per shown PDF, revoked when it changes or the card unmounts.
   useEffect(() => {
-    const bytes = body?.pdfBase64 ? pdfBytes(body.pdfBase64) : null;
+    const bytes = body?.pdfBase64 ? pdfBytes(body.pdfBase64, body.format === "docx") : null;
     setUnreadable(Boolean(body?.pdfBase64) && bytes === null);
     if (bytes === null) {
       setUrl(null);
       return;
     }
-    const made = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+    const made = URL.createObjectURL(
+      new Blob([bytes], { type: body?.format === "docx" ? WORD_MIME : "application/pdf" }),
+    );
     setUrl(made);
     return () => URL.revokeObjectURL(made);
   }, [body]);
@@ -79,7 +82,16 @@ export function ResumePreview({
   if (body !== null) {
     return (
       <div className="resume-preview">
-        {url !== null ? (
+        {body.layout === "original" ? (
+          <p>Northstar will send the file you uploaded as is.</p>
+        ) : body.layout === "edited" ? (
+          <p>Northstar changed the wording and checked that the layout stayed the same.</p>
+        ) : null}
+        {url !== null && body.format === "docx" ? (
+          <a href={url} download="resume.docx">
+            Download the Word document for review
+          </a>
+        ) : url !== null ? (
           <>
             <iframe className="resume-frame" src={url} title={frameTitle} />
             <p>
@@ -107,24 +119,29 @@ export function ResumePreview({
             ))}
           </ul>
         ) : null}
-        <h3>What changed from your resume</h3>
-        <ul>
-          {changeLines(body.changes).map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-        <h3>Not on your resume</h3>
-        <p>{notClaimedLead(body.notClaimed)}</p>
-        {body.notClaimed.length > 0 ? (
-          <ul>
-            {body.notClaimed.map((req, i) => (
-              // Two requirements can read the same, so the position keeps keys unique.
-              // biome-ignore lint/suspicious/noArrayIndexKey: fixed order, see above
-              <li key={i}>{req}</li>
-            ))}
-          </ul>
-        ) : null}
-        {body.sections.length > 0 ? (
+        {!body.layout && (
+          <>
+            {" "}
+            <h3>What changed from your resume</h3>
+            <ul>
+              {changeLines(body.changes).map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+            <h3>Not on your resume</h3>
+            <p>{notClaimedLead(body.notClaimed)}</p>
+            {body.notClaimed.length > 0 ? (
+              <ul>
+                {body.notClaimed.map((req, i) => (
+                  // Two requirements can read the same, so the position keeps keys unique.
+                  // biome-ignore lint/suspicious/noArrayIndexKey: fixed order, see above
+                  <li key={i}>{req}</li>
+                ))}
+              </ul>
+            ) : null}
+          </>
+        )}
+        {body.sections.length > 0 && body.layout !== "original" ? (
           <details className="resume-sources">
             <summary>Where each line came from</summary>
             {body.sections.map((section, i) => (

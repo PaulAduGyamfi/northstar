@@ -7,7 +7,7 @@ import { type AnyEndpoint, endpoint } from "./endpoint.js";
 // POST /profile/resume (NS-299, CPG-001/002): "Add your resume" in Settings. The same import as
 // `profile import-resume` (the profile-extract route, its provenance check, one write), behind the
 // same switch, breaker and spend cap. The file is checked by name, size and its first bytes before
-// anything reads it, is held in memory for this request only and is never stored as a file. The
+// anything reads it, is retained locally after a successful PDF or DOCX import. The
 // answer is a fixed outcome and counts: never resume text, the file's name, an id or an error
 // message, since the resume is Paul's own data (NFR-SEC-004, OBS-001).
 
@@ -23,7 +23,7 @@ export type ResumeUploadPorts = {
   // Bytes to plain text (resumeBytesToText); throws on a file it can't read.
   readText: (fileName: string, bytes: Uint8Array) => Promise<string>;
   // The import (importResume); throws HeldBack when the switch, breaker or cap holds the call.
-  runImport: (fileName: string, text: string) => Promise<ImportResult>;
+  runImport: (fileName: string, text: string, original?: Uint8Array) => Promise<ImportResult>;
   // Rebuilds the Career DNA report after a new import, as `profile import-resume` does (NS-306,
   // DNA-008): true when it was rebuilt, found unchanged or had nothing to build from; false when
   // it was refused. Optional so a caller without it still imports.
@@ -149,7 +149,7 @@ export function resumeUploadEndpoint(ports: ResumeUploadPorts): AnyEndpoint {
       }
       let result: ImportResult;
       try {
-        result = await ports.runImport(name, text);
+        result = await ports.runImport(name, text, kind === "text" ? undefined : bytes);
       } catch (error) {
         // The switch, the breaker or the spend cap held the call: nothing was called or written.
         const held = error instanceof HeldBack;

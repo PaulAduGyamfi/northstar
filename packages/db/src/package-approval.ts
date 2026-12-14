@@ -173,7 +173,10 @@ export async function derivePackage(
       ? null
       : "package.postingId",
     sameContact(inputs.contact, pkg.contact, tag) ? null : "package.contact",
-    inputs.resume?.pdfSha256 === pkg.resume.sha256 ? null : "package.resume",
+    inputs.resume?.pdfSha256 === pkg.resume.sha256 &&
+    pkg.resume.fileName.endsWith(inputs.resume.format === "docx" ? ".docx" : ".pdf")
+      ? null
+      : "package.resume",
     // A cover letter only when it is Paul's own current one (NS-390 slice 2b), the file he added
     // in Settings: never a file the producer chose, and never his previous letter.
     pkg.coverLetter === null || pkg.coverLetter.sha256 === inputs.coverLetterSha256

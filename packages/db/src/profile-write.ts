@@ -1,7 +1,8 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { type CandidateId, err, ok, type Result } from "@northstar/domain";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
+import { storeFileIn } from "./file-write.js";
 import {
   certification,
   education,
@@ -28,6 +29,7 @@ export type ProfileImportInput = {
   kind?: ProfileSourceKind;
   fileName: string;
   textSha256: string;
+  original?: Uint8Array;
   promptVersion: number;
   model: string;
   // The active span's trace id and the gateway's call record (ids and numbers, no text), so the
@@ -110,7 +112,22 @@ export async function writeProfileImport(db: Db, input: ProfileImportInput): Pro
           isNull(profileSource.supersededAt),
         ),
       );
-    if (current && current.textSha256 === input.textSha256 && !input.force) {
+    const original =
+      kind === "resume" && input.original !== undefined
+        ? await storeFileIn(tx, {
+            candidateId: input.candidateId,
+            bytes: input.original,
+            contentType: input.fileName.toLowerCase().endsWith(".docx")
+              ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              : "application/pdf",
+          })
+        : null;
+    if (
+      current &&
+      current.originalSha256 === (original?.sha256 ?? null) &&
+      current.textSha256 === input.textSha256 &&
+      !input.force
+    ) {
       return { status: "unchanged", sourceId: current.id } as const;
     }
     if (current) {
@@ -127,6 +144,7 @@ export async function writeProfileImport(db: Db, input: ProfileImportInput): Pro
         kind,
         fileName: input.fileName,
         textSha256: input.textSha256,
+        originalSha256: original?.sha256 ?? null,
       })
       .returning();
     if (!source) throw new Error("profile_source insert returned no row");
@@ -284,9 +302,13 @@ export async function editLockedFact(
 
 // The text hash of the current resume source, or null. The importer checks it before calling
 // the model, so an unchanged resume costs no tokens.
-export async function currentResumeHash(db: Db, candidateId: CandidateId): Promise<string | null> {
+export async function currentResumeHash(
+  db: Db,
+  candidateId: CandidateId,
+  original?: Uint8Array,
+): Promise<string | null> {
   const [row] = await db
-    .select({ hash: profileSource.textSha256 })
+    .select({ hash: profileSource.textSha256, original: profileSource.originalSha256 })
     .from(profileSource)
     .where(
       and(
@@ -295,7 +317,8 @@ export async function currentResumeHash(db: Db, candidateId: CandidateId): Promi
         isNull(profileSource.supersededAt),
       ),
     );
-  return row?.hash ?? null;
+  const sha = original ? createHash("sha256").update(original).digest("hex") : null;
+  return row?.original === sha ? row.hash : null;
 }
 
 export type ProfileView = {
