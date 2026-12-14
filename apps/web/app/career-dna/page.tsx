@@ -1,8 +1,18 @@
+import {
+  ArrowDown,
+  ArrowUpRight,
+  CalendarDays,
+  ChevronRight,
+  FileText,
+  History,
+  Sprout,
+} from "lucide-react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
 import { Unreadable } from "../../src/cant-reach";
 import {
+  type CareerDirectionView,
   DirectionsBody,
   directionRow,
   gapLine,
@@ -10,11 +20,13 @@ import {
   NO_GAPS,
   NO_REPORT_GAPS,
   NO_RESUME_DIRECTIONS,
+  type ProofGap,
   trackFromGap,
 } from "../../src/career-directions";
 import {
   CAREER_DNA_INTRO,
   CareerDnaBody,
+  type CareerDnaDimension,
   changeSummary,
   type DirectionsRead,
   dimensionRow,
@@ -33,33 +45,133 @@ import {
   overlookedRow,
 } from "../../src/career-overlooked";
 import { webConfig } from "../../src/config";
-import { Icon } from "../../src/icons";
-import { jobsForRole } from "../../src/jobs";
+import { jobBars } from "../../src/dna-requirements";
+import { JobsBody, jobsForRole } from "../../src/jobs";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import styles from "./career-dna.module.css";
 import { DnaChart } from "./dna-chart";
 import { MakeTrack } from "./make-track";
 
-// Asked for on every request: a rebuilt report shows at once, and it depends on Paul's session.
+import { Orb } from "./orb";
+import { Requirements } from "./requirements";
+import { Sheet } from "./sheet";
+
 export const dynamic = "force-dynamic";
 
-// The Career DNA page (NS-130 slice 8, DNA-001/008), read-only: the newest stored report in words
-// (each dimension's band and how many items back it) and what changed since the last version.
-// Signed out redirects to sign-in; nothing renders without his session. Since slice 9 also the
-// directions Paul's work points to and the proof to build (DNA-004/006), read separately so a
-// failure there never hides the report. Since slice 13 the report is a chart in its own card, with
-// the last report as an outline, and the strengths are a table each chart point links to. There
-// is nothing to post or save it elsewhere (Paul, 2026-12-02).
+function highlight(dimensions: CareerDnaDimension[]) {
+  const strengths = dimensions
+    .filter((d) => d.band === "high")
+    .map((d) => dimensionRow(d).name.toLowerCase());
+  if (dimensions.every((d) => d.band === "not_enough"))
+    return "Add more examples from your work to see where your strengths lie.";
+  if (!strengths.length) return CAREER_DNA_INTRO;
+  return `Your work shows strong skills in ${new Intl.ListFormat("en").format(strengths)}.`;
+}
+
+function Role({ item }: { item: CareerDirectionView }) {
+  const d = directionRow(item);
+  return (
+    <li>
+      <Sheet
+        className={styles.row}
+        title={d.role}
+        trigger={
+          <>
+            <span className={styles.ring}>
+              <svg viewBox="0 0 48 48" aria-hidden="true">
+                <title>Requirements met</title>
+                <circle cx="24" cy="24" r="21" />
+                {item.coverage !== null && (
+                  <circle
+                    cx="24"
+                    cy="24"
+                    r="21"
+                    pathLength={100}
+                    strokeDasharray={`${item.coverage} 100`}
+                  />
+                )}
+              </svg>
+              {item.coverage === null ? "—" : `${item.coverage}%`}
+            </span>
+            <span className={styles.words}>
+              <strong>{d.role}</strong>
+              <span>
+                {item.jobCount} {item.jobCount === 1 ? "job" : "jobs"} · {item.freshJobs} new
+              </span>
+            </span>
+            <ChevronRight aria-hidden="true" size={17} />
+          </>
+        }
+      >
+        <p>
+          {d.coverage}. {d.evidence}. {d.fresh}.
+        </p>
+        {d.gaps.length > 0 && (
+          <>
+            <h3>Skills to show in your work</h3>
+            <ul>
+              {d.gaps.map((gap) => (
+                <li key={gap}>{gap}</li>
+              ))}
+            </ul>
+          </>
+        )}
+        <a href={jobsForRole(d.role)} className={styles.action}>
+          View jobs <ArrowUpRight aria-hidden="true" size={16} />
+        </a>
+      </Sheet>
+    </li>
+  );
+}
+
+function Proof({ gaps }: { gaps: ProofGap[] }) {
+  return (
+    <Sheet
+      className={styles.row}
+      title="What to build next"
+      trigger={
+        <>
+          <span className={styles.icon}>
+            <Sprout aria-hidden="true" size={22} />
+          </span>
+          <span className={styles.words}>
+            <strong>Build new skills</strong>
+            <span>
+              {gaps.length} {gaps.length === 1 ? "area" : "areas"} to work on
+            </span>
+          </span>
+          <ChevronRight aria-hidden="true" size={17} />
+        </>
+      }
+    >
+      <ul className={styles.list}>
+        {gaps.map((gap) => {
+          const g = gapLine(gap);
+          const track = trackFromGap(gap);
+          return (
+            <li key={g.key}>
+              <strong>{g.what}</strong>
+              <p>{g.why}.</p>
+              {track && <MakeTrack {...track} />}
+            </li>
+          );
+        })}
+      </ul>
+    </Sheet>
+  );
+}
+
+// Each read can fail independently. Keep the report available when jobs or suggestions are offline.
 export default async function CareerDnaPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [dna, directions, overlooked, health] = await Promise.all([
+  const [dna, directions, overlooked, health, jobs] = await Promise.all([
     readApi(deps, "/career-dna", CareerDnaBody),
     readApi(deps, "/career-dna/directions", DirectionsBody),
-    // Strengths the resume doesn't show yet (slice 15), read apart so it fails alone.
     readApi(deps, "/career-dna/overlooked", OverlookedBody),
     readApi(deps, "/system/health", HealthBody),
+    readApi(deps, "/jobs", JobsBody),
   ]);
   if (dna.kind === "signed_out") redirect("/sign-in");
   const report = dna.kind === "ok" ? dna.body.report : null;
@@ -68,190 +180,220 @@ export default async function CareerDnaPage() {
     directions.kind !== "ok" ? "unreadable" : where === null ? "no_resume" : "ok";
   const empty = emptyReport(read);
   const since = report === null ? null : sinceLine(report);
+  const rolesVisible = showDirections(dna.kind === "ok", report !== null, read);
   return (
-    <AppShell current="/career-dna" health={dotStatus(health)}>
-      <div className={styles.page}>
-        <div className={`card ${styles.hero}`}>
-          <div className={styles.summary}>
-            <div className={styles.heading}>
-              <span className="icon-chip">
-                <Icon name="sparkle" />
+    <AppShell current="/career-dna" health={dotStatus(health)} wide>
+      <div className={styles.page} data-view="career-dna">
+        <header className={styles.heading}>
+          <h1>Career DNA</h1>
+          {report && (
+            <>
+              <span className={styles.updated}>
+                <CalendarDays aria-hidden="true" size={15} />
+                {versionLine(report)}
               </span>
-              <h1>Career DNA</h1>
-            </div>
-            {dna.kind !== "ok" ? (
-              <Unreadable what="Your Career DNA report" unreachable={dna.kind === "unreachable"} />
-            ) : report === null ? (
-              <>
-                <p>{empty.text}</p>
-                {empty.link === null ? null : (
-                  <a className="primary" href={empty.link.href}>
-                    {empty.link.text}
-                  </a>
-                )}
-              </>
-            ) : (
-              <>
-                <p className="muted">{CAREER_DNA_INTRO}</p>
-                {report.label === null ? null : (
-                  <p className={`dna-archetype ${styles.archetype}`}>{report.label}</p>
-                )}
-                <p className={`muted ${styles.updated}`}>{versionLine(report)}</p>
-              </>
-            )}
-          </div>
-          {report === null ? null : (
-            <DnaChart
-              dimensions={report.dimensions}
-              previous={report.previous?.dimensions ?? null}
-            />
-          )}
-        </div>
-        {report === null ? null : (
-          <>
-            <section className="card" aria-labelledby="dimensions">
-              <div className={styles.heading}>
-                <span className="icon-chip">
-                  <Icon name="check" />
-                </span>
-                <h2 id="dimensions">Your strengths</h2>
-              </div>
-              <table
-                className={`stack-table dna-table ${styles.strengths}`}
-                aria-labelledby="dimensions"
+              <Sheet
+                className={styles.history}
+                title="What changed"
+                trigger={
+                  <>
+                    <History size={17} aria-hidden="true" />
+                    What changed
+                  </>
+                }
               >
-                <thead>
-                  <tr>
-                    <th scope="col">Strength</th>
-                    <th scope="col">Level</th>
-                    <th scope="col">Backed by</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {report.dimensions.map(dimensionRow).map((d) => (
-                    // The id each chart point links to.
-                    <tr key={d.key} id={rowId(d.key)}>
-                      <td data-label="Strength">{d.name}</td>
-                      <td data-label="Level">
-                        <span className="badge" data-tone="quiet">
-                          {d.band}
-                        </span>
-                      </td>
-                      <td data-label="Backed by">{d.evidence}</td>
-                    </tr>
+                {since && <p>{since}</p>}
+                <ul>
+                  {changeSummary(report).map((line) => (
+                    <li key={line}>{line}</li>
                   ))}
-                </tbody>
-              </table>
-            </section>
-            <section className="card" aria-labelledby="overlooked">
-              <div className={styles.heading}>
-                <span className="icon-chip">
-                  <Icon name="sparkle" />
-                </span>
-                <h2 id="overlooked">Strengths your resume doesn't show yet</h2>
-              </div>
-              {overlooked.kind !== "ok" ? (
-                <Unreadable what="This list" unreachable={overlooked.kind === "unreachable"} />
-              ) : overlooked.body.strengths.length === 0 ? (
-                <p className="muted">{NOTHING_OVERLOOKED}</p>
+                </ul>
+              </Sheet>
+            </>
+          )}
+        </header>
+
+        <div className={styles.dashboard}>
+          {!report ? (
+            <section className={styles.empty}>
+              <Orb />
+              {dna.kind !== "ok" ? (
+                <Unreadable
+                  what="Your Career DNA report"
+                  unreachable={dna.kind === "unreachable"}
+                />
               ) : (
                 <>
-                  <p className="muted">{OVERLOOKED_INTRO}</p>
-                  <ul className={styles.rows}>
-                    {overlooked.body.strengths.map(overlookedRow).map((r) => (
-                      <li key={r.key} className={styles.row}>
-                        <strong>{r.name}</strong>
-                        <p className="muted">{r.why}</p>
-                      </li>
-                    ))}
-                  </ul>
-                  <a className="link-arrow" href={OVERLOOKED_LINK.href}>
-                    {OVERLOOKED_LINK.text}
-                  </a>
+                  <p>{empty.text}</p>
+                  {empty.link && (
+                    <a className={styles.action} href={empty.link.href}>
+                      {empty.link.text}
+                    </a>
+                  )}
                 </>
               )}
             </section>
-            <section className="card" aria-labelledby="changes">
-              <div className={styles.heading}>
-                <span className="icon-chip">
-                  <Icon name="clock" />
-                </span>
-                <h2 id="changes">What changed</h2>
+          ) : (
+            <section className={styles.profile} aria-label="Strengths at a glance">
+              <div className={styles.summary}>
+                <Orb />
+                <div>
+                  <h2>{report.label || "Your strengths"}</h2>
+                  <p>{highlight(report.dimensions)}</p>
+                  {!!report.dimensions.length && (
+                    <a className={styles.action} href="#dimensions">
+                      View evidence <ArrowDown aria-hidden="true" size={16} />
+                    </a>
+                  )}
+                </div>
               </div>
-              {since === null ? null : <p className="muted">{since}</p>}
-              <ul className={styles.changes}>
-                {changeSummary(report).map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
+              <DnaChart
+                dimensions={report.dimensions}
+                previous={report.previous?.dimensions ?? null}
+              />
             </section>
-          </>
-        )}
-        {!showDirections(dna.kind === "ok", report !== null, read) ? null : (
-          <>
-            <section className="card" aria-labelledby="directions">
-              <div className={styles.heading}>
-                <span className="icon-chip">
-                  <Icon name="briefcase" />
-                </span>
-                <h2 id="directions">Roles your work points to</h2>
-              </div>
+          )}
+
+          {rolesVisible && (
+            <section className={styles.panel} aria-labelledby="directions">
+              <h2 id="directions">Top roles</h2>
               {directions.kind !== "ok" ? (
                 <Unreadable what="Directions" />
               ) : where === null ? (
-                <p className="muted">{NO_RESUME_DIRECTIONS}</p>
+                <p>{NO_RESUME_DIRECTIONS}</p>
               ) : where.list.length === 0 ? (
-                <p className="muted">{NO_DIRECTIONS}</p>
+                <p>{NO_DIRECTIONS}</p>
               ) : (
-                <ul className={styles.rows}>
-                  {topDirections(where.list)
-                    .map(directionRow)
-                    .map((d) => (
-                      <li key={d.key} className={styles.row}>
-                        <a href={jobsForRole(d.role)} className={`link-arrow ${styles.roleLink}`}>
-                          {d.role}
-                        </a>
-                        <p>
-                          {d.coverage}. {d.evidence}. {d.fresh}.
-                        </p>
-                        {d.gaps.length === 0 ? null : (
-                          <p className="muted">Asked for, not yet proven: {d.gaps.join(", ")}.</p>
-                        )}
-                      </li>
+                <>
+                  <p>Job requirements you meet</p>
+                  <ul className={styles.roles}>
+                    {topDirections(where.list).map((item) => (
+                      <Role key={item.rank} item={item} />
                     ))}
-                </ul>
+                  </ul>
+                </>
               )}
             </section>
-            {where === null ? null : (
-              <section className="card" aria-labelledby="proof">
-                <div className={styles.heading}>
-                  <span className="icon-chip">
-                    <Icon name="sparkle" />
-                  </span>
-                  <h2 id="proof">What to build next</h2>
-                </div>
-                {where.gaps.length === 0 ? (
-                  <p className="muted">{NO_GAPS}</p>
+          )}
+
+          {report && (
+            <section
+              className={`${styles.panel} ${styles.requirements}`}
+              aria-labelledby="requirements"
+            >
+              <h2 id="requirements">Job requirements</h2>
+              {jobs.kind === "ok" ? (
+                <Requirements bars={jobBars(jobs.body.jobs)} />
+              ) : (
+                <Unreadable what="Job requirements" unreachable={jobs.kind === "unreachable"} />
+              )}
+            </section>
+          )}
+
+          {(report || (rolesVisible && where)) && (
+            <section className={`${styles.panel} ${styles.steps}`} aria-labelledby="steps">
+              <h2 id="steps">Next steps</h2>
+              {where && (
+                <>
+                  {where.gaps.length > 0 ? (
+                    <Proof gaps={where.gaps} />
+                  ) : (
+                    where.hasReport && <p>{NO_GAPS}</p>
+                  )}
+                  {!where.hasReport && <p>{NO_REPORT_GAPS}</p>}
+                </>
+              )}
+              {report &&
+                (overlooked.kind !== "ok" ? (
+                  <Unreadable what="This list" unreachable={overlooked.kind === "unreachable"} />
                 ) : (
-                  <ul className={styles.rows}>
-                    {where.gaps.map((gap) => {
-                      const g = gapLine(gap);
-                      const track = trackFromGap(gap);
-                      return (
-                        <li key={g.key} className={styles.row}>
-                          <strong>{g.what}</strong>
-                          <p className="muted">{g.why}</p>
-                          {track === null ? null : <MakeTrack {...track} />}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-                {where.hasReport ? null : <p className="muted">{NO_REPORT_GAPS}</p>}
-              </section>
-            )}
-          </>
-        )}
+                  <Sheet
+                    className={styles.row}
+                    title="Strengths missing from your resume"
+                    trigger={
+                      <>
+                        <span className={`${styles.icon} ${styles.resume}`}>
+                          <FileText size={21} aria-hidden="true" />
+                        </span>
+                        <span className={styles.words}>
+                          <strong>Review your resume</strong>
+                          <span>
+                            {overlooked.body.strengths.length === 0
+                              ? "Check for missed strengths"
+                              : `${overlooked.body.strengths.length} ${overlooked.body.strengths.length === 1 ? "strength" : "strengths"} to add`}
+                          </span>
+                        </span>
+                        <ChevronRight size={17} aria-hidden="true" />
+                      </>
+                    }
+                  >
+                    {overlooked.body.strengths.length === 0 ? (
+                      <p>{NOTHING_OVERLOOKED}</p>
+                    ) : (
+                      <>
+                        <p>{OVERLOOKED_INTRO}</p>
+                        <ul className={styles.list}>
+                          {overlooked.body.strengths.map(overlookedRow).map((r) => (
+                            <li key={r.key}>
+                              <strong>{r.name}</strong>
+                              <p>{r.why}</p>
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
+                    <a className={styles.action} href={OVERLOOKED_LINK.href}>
+                      {OVERLOOKED_LINK.text} <ArrowUpRight aria-hidden="true" size={16} />
+                    </a>
+                  </Sheet>
+                ))}
+            </section>
+          )}
+
+          {report && report.dimensions.length > 0 && (
+            <section className={`${styles.panel} ${styles.evidence}`} aria-labelledby="dimensions">
+              <h2 id="dimensions">Strength breakdown</h2>
+              <p>Examples come from your resume and stories.</p>
+              <table className={`stack-table ${styles.strengths}`} aria-labelledby="dimensions">
+                <thead>
+                  <tr>
+                    <th scope="col">Strength</th>
+                    <th scope="col">Current level</th>
+                    {report.previous && <th scope="col">Last report</th>}
+                    <th scope="col">Evidence</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.dimensions.map((dimension) => {
+                    const d = dimensionRow(dimension);
+                    const before = report.previous?.dimensions.find((p) => p.key === d.key);
+                    return (
+                      <tr key={d.key} id={rowId(d.key)}>
+                        <td data-label="Strength">
+                          <strong>{d.name}</strong>
+                        </td>
+                        <td data-label="Current level">
+                          <span className={styles.band} data-level={dimension.band}>
+                            {d.band}
+                          </span>
+                        </td>
+                        {report.previous && (
+                          <td data-label="Last report">
+                            {before ? dimensionRow({ ...dimension, band: before.band }).band : "—"}
+                          </td>
+                        )}
+                        <td data-label="Evidence">
+                          {dimension.evidenceCount}{" "}
+                          {dimension.evidenceCount === 1 ? "example" : "examples"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </section>
+          )}
+        </div>
       </div>
     </AppShell>
   );

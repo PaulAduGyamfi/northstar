@@ -11,6 +11,14 @@ The main question on a phone is “Do I need to do anything?” At a desk it bec
 | Chat and shopping layouts | One prominent action per decision, inset secondary tools and short groups of related items. Keep blur on navigation and out of text-heavy content. |
 | Internship list | Place the employer above the prominent role title, then location, work arrangement and available posting age. Never infer missing pay, location or recency. |
 
+## Career DNA
+
+Give the report its own lilac backdrop. A slow-moving glass orb marks the profile. Its glow has no numerical meaning. Center the strength chart on the page, keeping the three levels equally spaced. Draw the current report in solid indigo and the previous report in dashed pink. Let readers turn the comparison off. Keep every level and its evidence count available in text.
+
+The role rings show the percentage of required skills covered across each role's jobs. A missing percentage appears as a dash. In the job chart each column represents a single posting in fit order. Use one scale for matched requirements above the line and missing requirements below. Show the selected employer, title and both counts together. Support touch, keyboard and previous or next controls.
+
+Open the full role, change history, growth ideas and resume suggestions on request. Keep the route useful with a first report, partial data or a failed read. On phones, put the profile above the radar and stack the remaining sections. Respect reduced motion throughout.
+
 ## Interaction plan
 
 1. **Enter.** Give a returning user a labeled key field and a passkey option where supported. Explain key handling. Keep validation close to the field.

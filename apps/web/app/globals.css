@@ -1,5 +1,19 @@
 /* Daylight. Default palette. Night mode overrides color roles only. */
 :root {
+  --dna-bg: #f5f5fe;
+  --dna-glow: #e7e3ff;
+  --dna-disc: #ffffff;
+  --dna-disc-end: #f7f6ff;
+  --dna-grid: #c3bce4;
+  --dna-shadow: #66559c38;
+  --dna-blue: #5962ed;
+  --dna-violet: #8646f4;
+  --dna-pink: #dc41ad;
+  --dna-coral: #ff796f;
+  --dna-halo: #7658ef54;
+  --dna-teal: #13b3a0;
+  --dna-orange: #ff994a;
+  --dna-action: #5547d9;
   --bg: #f4f8ff;
   --star-yellow: #ffdf00;
   --star-edge: #966600;
@@ -107,6 +121,20 @@
   --shadow-chrome: 0 12px 36px #18365e24;
 }
 :root[data-theme="dark"] {
+  --dna-bg: #111426;
+  --dna-glow: #29234a;
+  --dna-disc: #343653;
+  --dna-disc-end: #212443;
+  --dna-grid: #76779e;
+  --dna-shadow: #06072196;
+  --dna-blue: #929cff;
+  --dna-violet: #bc91ff;
+  --dna-pink: #ff83d6;
+  --dna-coral: #ff9989;
+  --dna-halo: #8067f560;
+  --dna-teal: #49d7bf;
+  --dna-orange: #ffb975;
+  --dna-action: #6355e5;
   color-scheme: dark;
   --star-edge: #ffdf00;
   --star-wash: #443b1e;
@@ -1369,96 +1397,21 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
   width: 100%;
 }
 
-/* Career DNA chart (NS-130 slice 13): a radar in tokens only, so light and dark both work. The
-   newest shape is the calm action blue; the last report is a faint dashed outline. */
-.dna-archetype {
-  font-size: var(--text-lg);
-  font-weight: 700;
-  margin: var(--space-2) 0;
+/* Give the report its own light field behind the raised chart. */
+body:has([data-view="career-dna"]) {
+  background-color: var(--dna-bg);
+  background-image:
+    radial-gradient(ellipse 37rem 29rem at 48% 24rem, var(--dna-glow), transparent),
+    radial-gradient(
+      ellipse 22rem 23rem at 9% 8rem,
+      color-mix(in srgb, var(--dna-disc) 65%, transparent),
+      transparent
+    );
 }
-.dna-chart {
-  margin: var(--space-3) auto 0;
-  max-width: 560px;
-}
-.dna-chart svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  overflow: visible;
-}
-/* --line alone is too faint on white; the muted ink at low strength reads in both themes. */
-.dna-ring {
-  fill: none;
-  stroke: var(--muted);
-  stroke-width: 1;
-  opacity: 0.45;
-}
-.dna-before {
-  fill: none;
-  stroke: var(--muted);
-  stroke-width: 2;
-  stroke-dasharray: 5 5;
-  opacity: 0.7;
-}
-.dna-shape {
-  fill: color-mix(in srgb, var(--action) 18%, transparent);
-  stroke: var(--action);
-  stroke-width: 3;
-  stroke-linejoin: round;
-}
-.dna-point {
-  fill: var(--action);
-  stroke: var(--surface);
-  stroke-width: 2;
-}
-/* The clear circle round each point is the part a finger hits. */
-.dna-hit {
-  fill: transparent;
-}
-/* In the drawing's units: the chart scales with the card, so this reads near 24px on a wide screen,
-   15px on a 390px phone and 12px on a 320px one (LABEL_SIZE in src/career-dna-chart.ts). The table
-   under the chart names every strength at full size. */
-.dna-label {
-  fill: var(--ink);
-  font-size: var(--text-md);
-  font-weight: 600;
-}
-.dna-chart a:focus-visible .dna-point {
-  stroke: var(--ink);
-  stroke-width: 3;
-}
-.dna-legend {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-3);
-  margin-top: var(--space-2);
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-.dna-key::before {
-  content: "";
-  display: inline-block;
-  width: 1.5em;
-  margin-right: var(--space-1);
-  vertical-align: middle;
-}
-/* The row a chart point linked to. */
-.dna-table tr:target {
-  background: color-mix(in srgb, var(--action) 12%, transparent);
-}
-.dna-key-now::before {
-  border-top: 3px solid var(--action);
-}
-.dna-key-before::before {
-  border-top: 2px dashed var(--muted);
-}
-/* On a phone the chart spans the card's padding too, the most room its labels can get. */
-@media (max-width: 640px) {
-  .dna-chart {
-    margin-left: -24px;
-    margin-right: -24px;
-  }
+
+.page-wide:has([data-view="career-dna"]) {
+  max-width: 1280px;
+  padding-top: 20px;
 }
 
 /* Live progress (NS-318 slice 2b): an application's step under its title, and on its own page
