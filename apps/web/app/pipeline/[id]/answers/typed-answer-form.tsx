@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../../src/client-fetch";
 import {
   AnswerSaveBody,
@@ -30,12 +30,14 @@ export function TypedAnswerForm({
   place?: string | null;
 }) {
   const router = useRouter();
+  const dirty = useRef(false);
   const [stale, setStale] = useState(false);
   const [text, setText] = useState(question.draft?.text ?? "");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(!inline && question.waiting);
   const [current, setCurrent] = useState(question);
   useEffect(() => {
+    if (dirty.current) return;
     setCurrent(question);
     setText(question.draft?.text ?? "");
     setSaved(!inline && question.waiting);
@@ -57,8 +59,12 @@ export function TypedAnswerForm({
       router.refresh();
       return false;
     }
-    setCurrent(fresh);
-    return Boolean(fresh.approval && fresh.draft?.text === text.trim());
+    const confirmed = Boolean(fresh.approval && fresh.draft?.text === text.trim());
+    if (confirmed) {
+      setCurrent(fresh);
+      dirty.current = false;
+    }
+    return confirmed;
   }
   const [message, setMessage] = useState<string | null>(null);
   const boxId = `answer-${question.fieldName}`;
@@ -141,7 +147,14 @@ export function TypedAnswerForm({
         <>
           <label htmlFor={boxId}>{question.question}</label>
           {question.options ? (
-            <select id={boxId} value={text} onChange={(e) => setText(e.target.value)}>
+            <select
+              id={boxId}
+              value={text}
+              onChange={(e) => {
+                dirty.current = true;
+                setText(e.target.value);
+              }}
+            >
               <option value="">Choose an answer</option>
               {question.options.map((option) => (
                 <option key={option} value={option}>
@@ -156,7 +169,10 @@ export function TypedAnswerForm({
                 value={text}
                 maxLength={answerLimit(question.maxLength)}
                 rows={5}
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => {
+                  dirty.current = true;
+                  setText(e.target.value);
+                }}
               />
               <p className="muted">{limitLine(question.maxLength)}</p>
             </>
@@ -175,10 +191,11 @@ export function TypedAnswerForm({
           className="secondary"
           onClick={() => {
             setStale(false);
+            dirty.current = false;
             router.refresh();
           }}
         >
-          Check for changes
+          Load latest answer
         </button>
       ) : null}
     </form>
