@@ -1,4 +1,4 @@
-# ADR-0058: Preserve Ashby post-click evidence
+# ADR-0059: Preserve Ashby post-click evidence
 
 Status: Accepted · Date: 2026-12-14 · Issue #1053
 Requirements: APPLY-006, APPLY-008, RES-006.
