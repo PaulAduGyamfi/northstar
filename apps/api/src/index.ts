@@ -28,3 +28,5 @@ export {
   THROTTLE_WINDOW_MS,
 } from "./sessions.js";
 export { systemEndpoints } from "./system.js";
+
+export { typedAnswerEndpoints } from "./typed-answers.js";
