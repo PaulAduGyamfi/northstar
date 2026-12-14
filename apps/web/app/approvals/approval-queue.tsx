@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { hasAnswerPreview } from "../../src/answer-draft";
@@ -62,6 +63,7 @@ import {
   waitedFor,
   whoFor,
 } from "../../src/approvals";
+import { celebrateClear } from "../../src/celebrate";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
 import { DRAFTED_LETTER, LETTER_CHANGED, SENDS_LETTER } from "../../src/cover-letter-preview";
 import { GenericPackageBody, genericLines, siteLines } from "../../src/generic-package";
@@ -145,6 +147,8 @@ export function ApprovalQueue({
   const [focusTarget, setFocusTarget] = useState<
     "next" | "reason" | { title: string; until: number } | null
   >(null);
+
+  const prevLiveRef = useRef<number | null>(null);
 
   // Tick once a second while any undo is open, so the countdown moves.
   useEffect(() => {
@@ -309,6 +313,18 @@ export function ApprovalQueue({
   // Everyday items go on the digest card (NS-353); the rest is one decision at a time (NS-296
   // slice 2): the card, then compact rows.
   const { oneByOne, digest } = splitRoutine(live, chosenId, focusId);
+  // Queue clear celebration (UX-031, UX-044): fires once when Paul finishes the last waiting item.
+  useEffect(() => {
+    if (
+      prevLiveRef.current !== null &&
+      prevLiveRef.current > 0 &&
+      live.length === 0 &&
+      decidedLast
+    ) {
+      celebrateClear();
+    }
+    prevLiveRef.current = live.length;
+  }, [live.length, decidedLast]);
   // The most urgent card takes the card first (NS-421); with none urgent, the same as before.
   const current = currentRequest(urgentFirst(oneByOne), chosenId, focusId);
   const currentChip = current ? urgencyChip(current, now) : null;
@@ -461,7 +477,15 @@ export function ApprovalQueue({
         onDecide={(ids, decision, reason) => void decide(ids, decision, reason)}
       />
       {current && card?.kind === "next" ? (
-        <section className="decision-card" aria-labelledby="decision-title">
+        <motion.section
+          key={`next-${current.requestId}`}
+          className="decision-card"
+          data-stack={rest.length > 0 ? "true" : "false"}
+          aria-labelledby="decision-title"
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ type: "spring", stiffness: 420, damping: 34 }}
+        >
           {card.line ? <p className="muted">{card.line}</p> : null}
           <div className="decision-head">
             {current.company ? (
@@ -486,13 +510,18 @@ export function ApprovalQueue({
               Show it
             </button>
           </div>
-        </section>
+        </motion.section>
       ) : current ? (
-        <section
+        <motion.section
+          key={current.requestId}
           className="decision-card"
+          data-stack={rest.length > 0 ? "true" : "false"}
           id={`request-${current.requestId}`}
           aria-current={current.requestId === focusId ? "true" : undefined}
           aria-labelledby="decision-title"
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ type: "spring", stiffness: 420, damping: 34 }}
         >
           <div className="decision-head">
             {current.company ? (
@@ -616,7 +645,7 @@ export function ApprovalQueue({
               </button>
             </div>
           )}
-        </section>
+        </motion.section>
       ) : null}
       {/* Said only while the card's choices are on screen, the one place the keys decide. */}
       {card?.kind === "deciding" ? <p className="muted queue-keys">{QUEUE_KEYS_HINT}</p> : null}

@@ -1,9 +1,12 @@
 "use client";
 
+import { motion } from "motion/react";
+import { useId } from "react";
+
 // The segmented control (NS-366, issue 746): a track of choices, the chosen one a raised pill
-// with white words. Each choice is a button with aria-pressed, so it works with the keyboard and
-// a screen reader hears which one is on. A count shows only when the page could read it: a
-// count it couldn't read is left out, never shown as 0.
+// that glides with spring physics. Each choice is a button with aria-pressed, so it works with
+// the keyboard and a screen reader hears which one is on. A count shows only when the page could
+// read it: a count it couldn't read is left out, never shown as 0.
 export type Segment<K extends string> = {
   key: K;
   label: string;
@@ -23,6 +26,7 @@ export function Segmented<K extends string>({
   value: K;
   onChange: (key: K) => void;
 }) {
+  const pillId = useId();
   return (
     // A fieldset groups the buttons under one name; min-w-0 lets it shrink on a 320px phone.
     <fieldset className="segmented m-0 flex min-w-0 gap-1 rounded-full border border-hairline bg-track p-1">
@@ -37,9 +41,17 @@ export function Segmented<K extends string>({
             onClick={() => onChange(s.key)}
             className={[
               "segment flex-1 gap-1.5 whitespace-nowrap rounded-full border-0 px-2 text-sub font-medium",
-              on ? "bg-raised text-ink" : "bg-transparent text-muted hover:text-ink",
+              on ? "text-ink" : "bg-transparent text-muted hover:text-ink",
             ].join(" ")}
           >
+            {on ? (
+              <motion.span
+                layoutId={pillId}
+                aria-hidden="true"
+                className="segment-pill"
+                transition={{ type: "spring", stiffness: 460, damping: 36 }}
+              />
+            ) : null}
             {s.label}
             {/* A space, so a screen reader reads "Needs you 2", not "Needs you2". */}
             {s.count !== null ? " " : null}

@@ -11,7 +11,9 @@
 
 .hero {
   min-width: 0;
-  background: linear-gradient(120deg, var(--hero-from), var(--hero-to));
+  border-color: var(--hairline);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
 }
 
 .heading {

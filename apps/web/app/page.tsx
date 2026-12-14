@@ -1,3 +1,4 @@
+import { Bell, Briefcase, Check, Clock } from "lucide-react";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -54,12 +55,14 @@ import { ListRow, Monogram, PillLink, RowList, SectionHeader } from "../src/ui";
 import { WaitingBody, waitingView } from "../src/waiting-to-send";
 import { ActivityFeed } from "./activity-feed";
 import { AutoApproved } from "./auto-approved";
+import { CommandTrigger } from "./command-palette";
 import { AddJobForm } from "./jobs/add-job-form";
 import { LiveFeed } from "./live-feed";
 import { NeedsYourHands } from "./needs-your-hands";
 import { Notifications } from "./notifications";
 import { ScanStatus } from "./scan-status";
 import { SuggestionSection } from "./settings/domains/suggestion-list";
+import { ThemeQuickButton } from "./theme-toggle";
 import { ThisWeek } from "./this-week";
 
 // Asked for on every request: the answer depends on Paul's session, never on a cached build.
@@ -220,52 +223,87 @@ export default async function ActivityPage() {
   const suggestions = activitySuggestions(domains.kind === "ok" ? domains.body.suggestions : null);
 
   return (
-    <AppShell current="/" health={dotStatus(health)}>
-      <header className="activity-command">
-        <div className="activity-command-title">
+    <AppShell current="/" health={dotStatus(health)} wide>
+      <header className="apple-header">
+        <div className="apple-header-title">
           <h1>Activity</h1>
-          <p className="activity-command-sub">{mode.label}</p>
+          <Link
+            href={
+              mode.label === "Sending paused" || mode.label === "Northstar is off"
+                ? "/health"
+                : "/settings/send-for-me"
+            }
+            className="apple-mode-inline"
+            data-live={mode.label === "Automatic sending on" ? "true" : "false"}
+          >
+            <span className="mode-dot" aria-hidden="true" />
+            <span>{mode.label}</span>
+          </Link>
         </div>
-        <Link
-          href="/pipeline?view=live"
-          className="live-chip inline-flex min-h-(--tap) shrink-0 items-center gap-2 rounded-full border border-hairline bg-track px-4 text-sub font-medium text-ink no-underline hover:bg-hover"
-          data-working={working ? "true" : "false"}
-        >
-          <span className="live-chip-dot size-2 rounded-full" aria-hidden="true" />
-          See progress
-        </Link>
+        <div className="activity-command-actions">
+          <CommandTrigger />
+          <ThemeQuickButton />
+          <Link
+            href="/pipeline?view=live"
+            className="live-chip inline-flex min-h-(--tap) shrink-0 items-center gap-2 rounded-full border border-hairline bg-surface px-4 text-sub font-medium text-ink no-underline hover:bg-hover"
+            data-working={working ? "true" : "false"}
+          >
+            <span className="live-chip-dot size-2 rounded-full" aria-hidden="true" />
+            See progress
+          </Link>
+        </div>
       </header>
 
-      <section className="kpi-grid" aria-label="At a glance">
-        <Link href="/jobs" className="kpi-card" data-accent="sky">
-          <span className="kpi-label">Strong matches</span>
-          <span className="kpi-value">{strongMatchCount ?? "—"}</span>
+      <section className="apple-widgets" aria-label="At a glance">
+        <Link href="/jobs" className="apple-widget" data-color="blue">
+          <span className="apple-widget-top">
+            <span className="apple-widget-icon" aria-hidden="true">
+              <Briefcase className="size-4" strokeWidth={2.1} />
+            </span>
+            <span className="apple-widget-value">{strongMatchCount ?? "—"}</span>
+          </span>
+          <span className="apple-widget-label">Strong matches</span>
         </Link>
-        <Link href="/pipeline?view=queue" className="kpi-card" data-accent="indigo">
-          <span className="kpi-label">In queue</span>
-          <span className="kpi-value">{appCounts ? appCounts.queue : "—"}</span>
+        <Link href="/pipeline?view=queue" className="apple-widget" data-color="indigo">
+          <span className="apple-widget-top">
+            <span className="apple-widget-icon" aria-hidden="true">
+              <Clock className="size-4" strokeWidth={2.1} />
+            </span>
+            <span className="apple-widget-value">{appCounts ? appCounts.queue : "—"}</span>
+          </span>
+          <span className="apple-widget-label">In queue</span>
         </Link>
-        <Link href="/pipeline?view=list" className="kpi-card" data-accent="success">
-          <span className="kpi-label">Sent</span>
-          <span className="kpi-value">{appCounts ? appCounts.sent : "—"}</span>
+        <Link href="/pipeline?view=list" className="apple-widget" data-color="green">
+          <span className="apple-widget-top">
+            <span className="apple-widget-icon" aria-hidden="true">
+              <Check className="size-4" strokeWidth={2.2} />
+            </span>
+            <span className="apple-widget-value">{appCounts ? appCounts.sent : "—"}</span>
+          </span>
+          <span className="apple-widget-label">Sent</span>
         </Link>
         <Link
           href="/approvals"
-          className="kpi-card"
-          data-accent="needs"
+          className="apple-widget"
+          data-color="orange"
           data-hot={needsYouCount !== null && needsYouCount > 0 ? "true" : "false"}
         >
-          <span className="kpi-label">Needs you</span>
-          <span className="kpi-value">{needsYouCount ?? "—"}</span>
+          <span className="apple-widget-top">
+            <span className="apple-widget-icon" aria-hidden="true">
+              <Bell className="size-4" strokeWidth={2.1} />
+            </span>
+            <span className="apple-widget-value">{needsYouCount ?? "—"}</span>
+          </span>
+          <span className="apple-widget-label">Needs you</span>
         </Link>
       </section>
 
       {/* The one next thing to do, when it isn't just finding jobs (NS-328), first so Paul sees
           it before anything else (#574 item 3). */}
       {main.href !== "/jobs" ? (
-        <section className="up-next-banner" aria-labelledby="up-next">
+        <section className="apple-up-next" aria-labelledby="up-next">
           <div className="up-next-copy">
-            <p className="up-next-eyebrow">Up next</p>
+            <p className="apple-up-next-kicker">Up next</p>
             <h2 id="up-next">{main.label}</h2>
             {mainNote(main, firstWaiting) ? (
               <p className="muted">{mainNote(main, firstWaiting)}</p>
@@ -277,215 +315,220 @@ export default async function ActivityPage() {
         </section>
       ) : null}
 
-      {/* What a rule approved, each with its two-minute Undo (NS-416); nothing while none. */}
-      <AutoApproved />
+      <div className="activity-workspace">
+        <div className="activity-main">
+          {/* What a rule approved, each with its two-minute Undo (NS-416); nothing while none. */}
+          <AutoApproved />
 
-      <ScanStatus initial={loops.kind === "ok" ? loops.body : null} />
+          <ScanStatus initial={loops.kind === "ok" ? loops.body : null} />
 
-      {waiting === null ? null : (
-        <div className={`card${main.href !== "/jobs" ? " mt-8" : ""}`} id="waiting-to-send">
-          <h2>{waiting.line}</h2>
-          {waiting.meaning === null ? null : <p className="muted">{waiting.meaning}</p>}
-          {waiting.link ? <PillLink href={waiting.link.href}>{waiting.link.text}</PillLink> : null}
-        </div>
-      )}
-
-      <section
-        className={`flex flex-col gap-3${main.href !== "/jobs" || waiting !== null ? " mt-8" : ""}`}
-        aria-labelledby="new-jobs"
-      >
-        <SectionHeader id="new-jobs">New jobs found for you</SectionHeader>
-        {jobs.kind !== "ok" ? (
-          <Unreadable what="New jobs" unreachable={jobs.kind === "unreachable"} />
-        ) : matches.length === 0 ? (
-          <p className="muted m-0">
-            {noMatchesLine(setupFacts.kind === "ok" ? setupFacts.body : null)}
-          </p>
-        ) : (
-          <RowList label="Newest matches">
-            {matches.map((job) => (
-              <li key={job.id ?? job.rank}>
-                {/* Each match opens its own page (the job queue, slice 1). */}
-                {job.id === undefined ? (
-                  <MatchRow job={job} />
-                ) : (
-                  <Link
-                    href={jobPage(job.id)}
-                    className="row-link block text-ink no-underline hover:bg-hover"
-                  >
-                    <MatchRow job={job} />
-                  </Link>
-                )}
-              </li>
-            ))}
-          </RowList>
-        )}
-        <PillLink href="/jobs">See all your jobs</PillLink>
-      </section>
-
-      <section className="mt-8 flex flex-col gap-3" aria-labelledby="your-applications">
-        {/* Visible, so "Needs you 2" reads as applications, apart from To approve's count (#574
-            item 2). */}
-        <SectionHeader id="your-applications">Your applications</SectionHeader>
-        <ActivityFeed initial={applications.kind === "ok" ? applications.body.items : null} />
-      </section>
-
-      {/* What Northstar did for Paul (NS-414): this week, the time saved (an estimate), who wrote
-          back by job site and by resume, and one next step. Never a .primary: Up next has it.
-          Hidden until the first application went out (NS-425). */}
-      {results.kind === "ok" && !showResults(results.body) ? null : (
-        <section className="mt-8 flex flex-col gap-3" aria-labelledby="your-results">
-          <SectionHeader id="your-results">{RESULTS_TITLE}</SectionHeader>
-          {results.kind !== "ok" ? (
-            <Unreadable what="Your results" unreachable={results.kind === "unreachable"} />
-          ) : (
-            <div className="card results-card">
-              {weekLines(results.body).map((line) => (
-                <p key={line} className="m-0">
-                  {line}
-                </p>
-              ))}
-              {savedLine(results.body) ? (
-                <p className="muted m-0">{savedLine(results.body)}</p>
-              ) : null}
-              <ResultTable
-                title="Who wrote back, by job site"
-                rows={resultRows(results.body.bySource, "source", replies)}
-              />
-              <ResultTable
-                title="Who wrote back, by what was sent"
-                rows={resultRows(results.body.byVariant, "variant", replies)}
-              />
-              {/* One step only: replies that can't be counted yet come before the usual one. */}
-              {note ? (
-                <>
-                  <p className="muted m-0">{note.line}</p>
-                  <PillLink href={note.href}>{note.label}</PillLink>
-                </>
-              ) : nextFromResults ? (
-                <PillLink href={nextFromResults.href}>{nextFromResults.label}</PillLink>
+          {waiting === null ? null : (
+            <div className="card" id="waiting-to-send">
+              <h2>{waiting.line}</h2>
+              {waiting.meaning === null ? null : <p className="muted">{waiting.meaning}</p>}
+              {waiting.link ? (
+                <PillLink href={waiting.link.href}>{waiting.link.text}</PillLink>
               ) : null}
             </div>
           )}
-        </section>
-      )}
 
-      {/* Always mounted (it draws nothing while empty), so its answer stays after the last one. */}
-      <SuggestionSection
-        suggestions={suggestions.shown}
-        more={
-          suggestions.more
-            ? { href: `${DOMAINS_HREF}#suggestions`, label: "See all suggested addresses" }
-            : null
-        }
-        className="mt-8 flex flex-col gap-3"
-        labelledBy="suggested-addresses"
-      >
-        <SectionHeader id="suggested-addresses">{SUGGESTIONS_TITLE}</SectionHeader>
-      </SuggestionSection>
-
-      {setup.kind === "unreadable" ? (
-        <div className="card mt-8">
-          <h2>Get started</h2>
-          <p className="muted">{setup.line}</p>
-          <p>
-            <TryAgain />
-          </p>
-        </div>
-      ) : setup.left.length > 0 || setup.optional.length > 0 ? (
-        <div className="card mt-8" id="get-started">
-          <h2>Get started</h2>
-          <p className="muted">
-            {setup.left.length === 0
-              ? "You're set up. These are optional."
-              : setup.left.length === 1
-                ? "One thing left to set up."
-                : `${setup.left.length} things left to set up, in this order.`}
-          </p>
-          {setup.left.length > 0 ? <SetupList items={setup.left} /> : null}
-          {setup.left.length > 0 && setup.optional.length > 0 ? (
-            <h3 className="mt-6">Optional</h3>
+          {/* A list that can't be read is said out loud, never left out (fail small). */}
+          {handoffs.kind === "ok" ? null : (
+            <div className="card">
+              <h2>Finish it yourself</h2>
+              <Unreadable
+                what="Applications to finish yourself"
+                unreachable={handoffs.kind === "unreachable"}
+              />
+            </div>
+          )}
+          {/* Shown only when a challenge stopped an application (NS-121). */}
+          {cards.length > 0 ? (
+            <div className="card" id="needs-your-hands">
+              <h2>Finish it yourself</h2>
+              <p className="muted">{handsIntro(cards)}</p>
+              <NeedsYourHands cards={cards} />
+            </div>
           ) : null}
-          {setup.optional.length > 0 ? <SetupList items={setup.optional} /> : null}
+
+          <section className="flex flex-col gap-3" aria-labelledby="new-jobs">
+            <SectionHeader id="new-jobs">New jobs found for you</SectionHeader>
+            {jobs.kind !== "ok" ? (
+              <Unreadable what="New jobs" unreachable={jobs.kind === "unreachable"} />
+            ) : matches.length === 0 ? (
+              <p className="muted m-0">
+                {noMatchesLine(setupFacts.kind === "ok" ? setupFacts.body : null)}
+              </p>
+            ) : (
+              <RowList label="Newest matches">
+                {matches.map((job) => (
+                  <li key={job.id ?? job.rank}>
+                    {/* Each match opens its own page (the job queue, slice 1). */}
+                    {job.id === undefined ? (
+                      <MatchRow job={job} />
+                    ) : (
+                      <Link
+                        href={jobPage(job.id)}
+                        className="row-link block text-ink no-underline hover:bg-hover"
+                      >
+                        <MatchRow job={job} />
+                      </Link>
+                    )}
+                  </li>
+                ))}
+              </RowList>
+            )}
+            <PillLink href="/jobs">See all your jobs</PillLink>
+          </section>
+
+          <section className="flex flex-col gap-3" aria-labelledby="your-applications">
+            {/* Visible, so "Needs you 2" reads as applications, apart from To approve's count (#574
+                item 2). */}
+            <SectionHeader id="your-applications">Your applications</SectionHeader>
+            <ActivityFeed initial={applications.kind === "ok" ? applications.body.items : null} />
+          </section>
+
+          {/* Nothing has happened yet: offer the quickest way to start (NS-323). */}
+          {feed.kind === "ok" && feed.body.items.length === 0 ? (
+            <div className="card">
+              <AddJobForm main={false} />
+            </div>
+          ) : null}
         </div>
-      ) : null}
 
-      {/* A list that can't be read is said out loud, never left out (fail small). */}
-      {handoffs.kind === "ok" ? null : (
-        <div className="card mt-8">
-          <h2>Finish it yourself</h2>
-          <Unreadable
-            what="Applications to finish yourself"
-            unreachable={handoffs.kind === "unreachable"}
-          />
-        </div>
-      )}
-      {/* Shown only when a challenge stopped an application (NS-121). */}
-      {cards.length > 0 ? (
-        <div className="card mt-8" id="needs-your-hands">
-          <h2>Finish it yourself</h2>
-          <p className="muted">{handsIntro(cards)}</p>
-          <NeedsYourHands cards={cards} />
-        </div>
-      ) : null}
+        <aside className="activity-rail" aria-label="Pulse and setup">
+          {/* What Northstar did for Paul (NS-414): this week, the time saved (an estimate), who wrote
+              back by job site and by resume, and one next step. Never a .primary: Up next has it.
+              Hidden until the first application went out (NS-425). */}
+          {results.kind === "ok" && !showResults(results.body) ? null : (
+            <section className="flex flex-col gap-3" aria-labelledby="your-results">
+              <SectionHeader id="your-results">{RESULTS_TITLE}</SectionHeader>
+              {results.kind !== "ok" ? (
+                <Unreadable what="Your results" unreachable={results.kind === "unreachable"} />
+              ) : (
+                <div className="card results-card">
+                  {weekLines(results.body).map((line) => (
+                    <p key={line} className="m-0">
+                      {line}
+                    </p>
+                  ))}
+                  {savedLine(results.body) ? (
+                    <p className="muted m-0">{savedLine(results.body)}</p>
+                  ) : null}
+                  <ResultTable
+                    title="Who wrote back, by job site"
+                    rows={resultRows(results.body.bySource, "source", replies)}
+                  />
+                  <ResultTable
+                    title="Who wrote back, by what was sent"
+                    rows={resultRows(results.body.byVariant, "variant", replies)}
+                  />
+                  {/* One step only: replies that can't be counted yet come before the usual one. */}
+                  {note ? (
+                    <>
+                      <p className="muted m-0">{note.line}</p>
+                      <PillLink href={note.href}>{note.label}</PillLink>
+                    </>
+                  ) : nextFromResults ? (
+                    <PillLink href={nextFromResults.href}>{nextFromResults.label}</PillLink>
+                  ) : null}
+                </div>
+              )}
+            </section>
+          )}
 
-      <section className="mt-8" aria-labelledby="how-sending-works">
-        <SectionHeader id="how-sending-works">How Northstar is running</SectionHeader>
-        <Link
-          href={
-            mode.label === "Sending paused" || mode.label === "Northstar is off"
-              ? "/health"
-              : "/settings/send-for-me"
-          }
-          className="mode-link"
-          data-live={mode.label === "Automatic sending on"}
-        >
-          <span className="mode-dot" aria-hidden="true" />
-          {mode.label}
-        </Link>
-        <p className="muted">{mode.detail}</p>
-        {problem ? (
-          <p>
-            {problem} <Link href="/health">See how Northstar is running</Link>
-          </p>
-        ) : null}
-      </section>
+          {/* Always mounted (it draws nothing while empty), so its answer stays after the last one. */}
+          <SuggestionSection
+            suggestions={suggestions.shown}
+            more={
+              suggestions.more
+                ? { href: `${DOMAINS_HREF}#suggestions`, label: "See all suggested addresses" }
+                : null
+            }
+            className="flex flex-col gap-3"
+            labelledBy="suggested-addresses"
+          >
+            <SectionHeader id="suggested-addresses">{SUGGESTIONS_TITLE}</SectionHeader>
+          </SuggestionSection>
 
-      {/* Nothing has happened yet: offer the quickest way to start (NS-323). */}
-      {feed.kind === "ok" && feed.body.items.length === 0 ? (
-        <div className="card mt-8">
-          <AddJobForm main={false} />
-        </div>
-      ) : null}
+          {setup.kind === "unreadable" ? (
+            <div className="card">
+              <h2>Get started</h2>
+              <p className="muted">{setup.line}</p>
+              <p>
+                <TryAgain />
+              </p>
+            </div>
+          ) : setup.left.length > 0 || setup.optional.length > 0 ? (
+            <div className="card" id="get-started">
+              <h2>Get started</h2>
+              <p className="muted">
+                {setup.left.length === 0
+                  ? "You're set up. These are optional."
+                  : setup.left.length === 1
+                    ? "One thing left to set up."
+                    : `${setup.left.length} things left to set up, in this order.`}
+              </p>
+              {setup.left.length > 0 ? <SetupList items={setup.left} /> : null}
+              {setup.left.length > 0 && setup.optional.length > 0 ? (
+                <h3 className="mt-6">Optional</h3>
+              ) : null}
+              {setup.optional.length > 0 ? <SetupList items={setup.optional} /> : null}
+            </div>
+          ) : null}
 
-      <section className="activity-section activity-feed mt-8" aria-labelledby="recent-activity">
-        <SectionHeader id="recent-activity">What happened</SectionHeader>
-        {feed.kind === "ok" ? null : (
-          <Unreadable what="Your activity" note="It fills in once it can." />
-        )}
-        {/* Always mounted, so polling picks the feed up once the API can read it again. */}
-        <LiveFeed
-          initial={feed.kind === "ok" ? feed.body.items : []}
-          readable={feed.kind === "ok"}
-        />
-      </section>
+          <section aria-labelledby="this-week">
+            <SectionHeader id="this-week">This week</SectionHeader>
+            {interviews.kind === "ok" ? (
+              <ThisWeek items={interviews.body.items} />
+            ) : (
+              <Unreadable what="Your interviews" />
+            )}
+          </section>
 
-      <section className="mt-8" aria-labelledby="this-week">
-        <SectionHeader id="this-week">This week</SectionHeader>
-        {interviews.kind === "ok" ? (
-          <ThisWeek items={interviews.body.items} />
-        ) : (
-          <Unreadable what="Your interviews" />
-        )}
-      </section>
+          <section aria-labelledby="how-sending-works">
+            <SectionHeader id="how-sending-works">How Northstar is running</SectionHeader>
+            <Link
+              href={
+                mode.label === "Sending paused" || mode.label === "Northstar is off"
+                  ? "/health"
+                  : "/settings/send-for-me"
+              }
+              className="mode-link"
+              data-live={mode.label === "Automatic sending on"}
+            >
+              <span className="mode-dot" aria-hidden="true" />
+              {mode.label}
+            </Link>
+            <p className="muted">{mode.detail}</p>
+            {problem ? (
+              <p>
+                {problem} <Link href="/health">See how Northstar is running</Link>
+              </p>
+            ) : null}
+          </section>
 
-      {/* Web push (NS-193). The setup checklist's "Turn on notifications" step links here once its keys are set. */}
-      <section className="mt-8" aria-labelledby="notifications-title">
-        <SectionHeader id="notifications-title">Notifications</SectionHeader>
-        <div id="notifications">
-          <Notifications />
-        </div>
-      </section>
+          <section className="activity-section activity-feed" aria-labelledby="recent-activity">
+            <SectionHeader id="recent-activity">What happened</SectionHeader>
+            {feed.kind === "ok" ? null : (
+              <Unreadable what="Your activity" note="It fills in once it can." />
+            )}
+            {/* Always mounted, so polling picks the feed up once the API can read it again. */}
+            <LiveFeed
+              initial={feed.kind === "ok" ? feed.body.items : []}
+              readable={feed.kind === "ok"}
+            />
+          </section>
+
+          {/* Web push (NS-193). The setup checklist's "Turn on notifications" step links here once its keys are set. */}
+          <section aria-labelledby="notifications-title">
+            <SectionHeader id="notifications-title">Notifications</SectionHeader>
+            <div id="notifications">
+              <Notifications />
+            </div>
+          </section>
+        </aside>
+      </div>
     </AppShell>
   );
 }

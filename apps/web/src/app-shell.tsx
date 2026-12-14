@@ -40,13 +40,16 @@ export function AppShell({
   );
 }
 
-// Northstar's mark: a four-pointed star on a violet tile (NS-340). The word beside it says
-// the name, so the picture is hidden from screen readers.
+// Northstar's app icon: a clean rounded squircle holding a crisp four-pointed star.
+// The word beside it says the name, so the picture is hidden from screen readers.
 function BrandMark() {
   return (
-    <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-      <rect width="32" height="32" rx="9" className="brand-tile" />
-      <path d="M16 5l2.6 8.4L27 16l-8.4 2.6L16 27l-2.6-8.4L5 16l8.4-2.6z" className="brand-star" />
+    <svg className="brand-mark" viewBox="0 0 36 36" aria-hidden="true" focusable="false">
+      <rect width="36" height="36" rx="9" className="brand-tile" />
+      <path
+        d="M18 7.5l2.4 8.1L28.5 18l-8.1 2.4L18 28.5l-2.4-8.1L7.5 18l8.1-2.4z"
+        className="brand-star"
+      />
     </svg>
   );
 }

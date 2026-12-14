@@ -1,7 +1,9 @@
 "use client";
 
+import { Search } from "lucide-react";
+import { motion } from "motion/react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { rowDetail, rowPill } from "../../src/activity-feed";
 import {
   afterPutBack,
@@ -67,6 +69,7 @@ export function ApplicationsView({
   const [peek, setPeek] = useState<string | null>(null);
   // Time words are worked out in the browser only.
   const [now, setNow] = useState<number | null>(null);
+  const viewPillId = useId();
 
   useEffect(() => {
     setNow(Date.now());
@@ -105,10 +108,18 @@ export function ApplicationsView({
               aria-pressed={view === key}
               onClick={() => setView(key)}
               className={[
-                "whitespace-nowrap rounded-full border-0 px-4 text-sub font-medium",
-                view === key ? "bg-raised text-ink" : "bg-transparent text-muted hover:text-ink",
+                "segment whitespace-nowrap rounded-full border-0 px-4 text-sub font-medium",
+                view === key ? "text-ink" : "bg-transparent text-muted hover:text-ink",
               ].join(" ")}
             >
+              {view === key ? (
+                <motion.span
+                  layoutId={viewPillId}
+                  aria-hidden="true"
+                  className="segment-pill"
+                  transition={{ type: "spring", stiffness: 460, damping: 36 }}
+                />
+              ) : null}
               {VIEW_WORDS[key]}
             </button>
           ))}
@@ -161,6 +172,7 @@ function ListView({
     <section className="flex flex-col gap-4" aria-label="Every application">
       <label className="register-search">
         <span className="visually-hidden">Search company or role</span>
+        <Search className="icon" aria-hidden="true" strokeWidth={1.8} />
         <input
           type="search"
           placeholder="Search company or role"
@@ -262,12 +274,17 @@ function LiveView({
   const waiting = waitingLine(apps);
   return (
     <section className="flex flex-col gap-6" aria-label="Live">
-      <div className="live-stage rounded-(--radius-hero) border border-hairline bg-surface p-4">
-        <div className="live-cluster" data-count={marks.length}>
+      <div className="live-stage rounded-(--radius-hero) border border-hairline bg-surface p-6">
+        <div
+          className="live-cluster"
+          data-count={marks.length}
+          data-working={count > 0 ? "true" : "false"}
+        >
+          <div className="live-sweep" aria-hidden="true" />
           <div className="live-centre" aria-live="polite">
-            <span className="text-meta font-semibold text-sent">Working on now</span>
-            <strong className="text-big font-semibold text-ink">{count}</strong>
-            <span className="text-meta text-muted">{workingWords(count)}</span>
+            <span className="live-centre-kicker text-meta font-semibold">Working on now</span>
+            <strong className="live-centre-count font-semibold">{count}</strong>
+            <span className="live-centre-words text-meta">{workingWords(count)}</span>
             {waiting ? <span className="text-meta text-needs">{waiting}</span> : null}
           </div>
           {marks.map((mark) => (

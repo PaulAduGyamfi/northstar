@@ -14,9 +14,12 @@
   --color-raised: var(--raised);
   --color-dock: var(--dock);
   --color-hairline: var(--hairline);
+  --color-line: var(--line);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-faint: var(--faint);
+  --color-gold: var(--accent-gold);
+  --color-gold-wash: var(--accent-gold-wash);
   --color-sent: var(--success-text);
   --color-sent-wash: var(--success-wash);
   --color-queue: var(--sky);
@@ -38,4 +41,5 @@
 
   --font-*: initial;
   --font-sans: var(--font-body);
+  --font-display: var(--font-display);
 }
