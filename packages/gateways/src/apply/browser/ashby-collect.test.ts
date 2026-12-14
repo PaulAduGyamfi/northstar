@@ -144,6 +144,79 @@ describe.runIf(RUNS)("collectAshbyPage on a page built like the recording", () =
   );
 
   it(
+    "leaves an optional checkbox survey with individually named controls blank",
+    async () => {
+      const group = (required: boolean) =>
+        `<fieldset class="${ASHBY.checkboxGroup}">${title("Voluntary question", required)}` +
+        `<input type="checkbox" name="Choice one"><input type="checkbox" name="Choice two"></fieldset>`;
+      const readGroup = async (required: boolean) =>
+        checkAshbyCollected(await read(pageHtml([...QUESTIONS, group(required)])), PAGE_URL);
+      expect(await readGroup(false)).toEqual(checkAshbyCollected(await read(pageHtml()), PAGE_URL));
+      expect(await readGroup(true)).toEqual({ ok: false, problem: "unreachable_field" });
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "keeps the application shape stable across regenerated optional survey names",
+    async () => {
+      const prefix = (n: string) => `${n.repeat(8)}-0000-4000-8000-000000000001`;
+      const group = (n: string, optional = true) =>
+        radios(
+          `${prefix(n)}_${prefix("c")}`,
+          "Voluntary Self-Identification",
+          ["A", "B"],
+          optional,
+        );
+      const collect = async (question: string) =>
+        checkAshbyCollected(await read(pageHtml([...QUESTIONS, question])), PAGE_URL);
+      const baseline = checkAshbyCollected(await read(pageHtml()), PAGE_URL);
+      expect(await collect(group("a"))).toEqual(baseline);
+      expect(await collect(group("b"))).toEqual(baseline);
+      expect(await collect(group("b", false))).not.toEqual(baseline);
+      expect(
+        await collect(group("b").replace('<input type="radio"', '<input checked type="radio"')),
+      ).not.toEqual(baseline);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "keeps the resume field stable when Ashby renders Replace and Remove buttons after attachment, and still refuses extra inputs",
+    async () => {
+      const baseline = checkAshbyCollected(await read(pageHtml()), PAGE_URL);
+      const attached = [
+        ...QUESTIONS.slice(0, 2),
+        entry(
+          "_systemfield_resume",
+          `${title("Resume", false, "_systemfield_resume")}` +
+            `<button>Remove</button>` +
+            `<input type="file" id="_systemfield_resume" tabindex="-1">` +
+            `<button class="ashby-application-form-input-file-dropzone-upload">Replace</button>`,
+        ),
+        ...QUESTIONS.slice(3),
+      ];
+      expect(checkAshbyCollected(await read(pageHtml(attached)), PAGE_URL)).toEqual(baseline);
+
+      const extraInput = [
+        ...QUESTIONS.slice(0, 2),
+        entry(
+          "_systemfield_resume",
+          `${title("Resume", false, "_systemfield_resume")}` +
+            `<input type="file" id="_systemfield_resume" tabindex="-1">` +
+            `<button>Replace</button><input type="text" name="unexpected">`,
+        ),
+        ...QUESTIONS.slice(3),
+      ];
+      expect(checkAshbyCollected(await read(pageHtml(extraInput)), PAGE_URL)).toEqual({
+        ok: false,
+        problem: "unreachable_field",
+      });
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
     "refuses the page when a control sits in the container outside any question",
     async () => {
       const html = pageHtml(QUESTIONS, { extraInContainer: `<input type="text" name="loose">` });

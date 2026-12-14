@@ -81,6 +81,18 @@ describe("answerFactual", () => {
     s("work_arrangement", "hybrid"),
   ];
 
+  it.each([
+    "Will you now or in the future require visa sponsorship to work in the United States?",
+    "Do you now or in the future require visa sponsorship to continue working in the United States?",
+  ])("reuses the sponsorship setting for %s", (question) => {
+    const setting = s("needs_sponsorship", "no");
+    expect(answerFactual(question, [setting])).toMatchObject({
+      status: "answered",
+      answer: "No",
+      setting,
+    });
+  });
+
   it("answers authorization for the stored country with Yes", () => {
     const a = answerFactual("Are you legally authorized to work in Canada?", settings);
     expect(a).toEqual({

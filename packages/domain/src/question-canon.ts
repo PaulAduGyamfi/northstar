@@ -143,7 +143,12 @@ export const CANONICAL_QUESTIONS = [
     kind: "factual",
     factualField: "needs_sponsorship",
     text: "Will you now or in the future require visa sponsorship?",
-    examples: ["Do you need sponsorship?", "Will you require sponsorship to work in {country}?"],
+    examples: [
+      "Do you need sponsorship?",
+      "Will you require sponsorship to work in {country}?",
+      "Will you now or in the future require visa sponsorship to work in the United States?",
+      "Do you now or in the future require visa sponsorship to continue working in the United States?",
+    ],
   },
   {
     id: "years-experience",
@@ -219,7 +224,7 @@ export const CANONICAL_QUESTIONS = [
     kind: "factual",
     factualField: "linkedin_url",
     text: "LinkedIn profile URL",
-    examples: ["Link to your LinkedIn"],
+    examples: ["Link to your LinkedIn", "LinkedIn Profile", "Linkedln Profile"],
   },
   {
     id: "portfolio-url",

@@ -26,6 +26,24 @@ export const GENERIC_FIELD_KINDS = [
   "combobox",
   "file",
 ] as const;
+
+// Ashby's city picker offers New York City for the Bronx. This value belongs in the package
+// review before any click; the candidate's stored borough and any address fields keep their value.
+export function ashbyCityPickerValue(
+  host: string | undefined,
+  field: { locator: string; kind: string | null } | undefined,
+  value: string,
+): string {
+  if (
+    host === "jobs.ashbyhq.com" &&
+    field?.locator === "path:_systemfield_location" &&
+    field.kind === "combobox" &&
+    /^bronx\s*,\s*(?:ny|new york)(?:\s*,\s*(?:us|usa|united states))?$/i.test(value.trim())
+  ) {
+    return "New York City, New York, United States";
+  }
+  return value;
+}
 export const GenericFieldKind = z.enum(GENERIC_FIELD_KINDS);
 // Kinds whose value is one of the field's own options, picked by index (item 4).
 const CHOICE_KINDS: ReadonlySet<string> = new Set([

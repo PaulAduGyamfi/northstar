@@ -100,9 +100,10 @@ export function deferredGenericDriver(launch: LaunchGenericDriver): GenericFormD
     async fillAndSubmit(
       fills: readonly GenericFill[],
       uploads: readonly GenericUpload[],
+      beforeClick?: () => Promise<void>,
     ): Promise<GenericPageState> {
       if (driver === null) throw new DriverError("no page is open");
-      return (await started()).fillAndSubmit(fills, uploads);
+      return (await started()).fillAndSubmit(fills, uploads, beforeClick);
     },
     // The account steps come first (NS-322 slice 3d-2b), so this may start the browser.
     async accountSite(input: { applyUrl: string; tenantKey: string }): Promise<AccountSite> {

@@ -17,6 +17,7 @@ import {
   type WorkdayLocator,
   type WorkdayPage,
 } from "../accounts/workday-site.js";
+import { ASHBY_CONFIRMATION_WORDS } from "../ashby-confirmation.js";
 import type {
   GenericFill,
   GenericFormDriver,
@@ -37,6 +38,7 @@ import {
   ashbyPlaceSettled,
   ashbyValueOf,
   sameWords,
+  showAshbyValidation,
 } from "./ashby-fill.js";
 import {
   challengeOf,
@@ -82,6 +84,9 @@ const SUBMIT_SELECTOR = 'button[type="submit"], input[type="submit"], button:not
 const DEFAULT_STEP_TIMEOUT_MS = 60_000;
 const ASHBY_RENDER_WAIT_MS = 5_000;
 const ASHBY_RENDER_POLL_MS = 250;
+// Short settle after Ashby's file-attachment mutation finishes so React commits its state update
+// before the final form recheck and submit click.
+const ASHBY_ATTACHMENT_SETTLE_MS = 150;
 // The most host names one session may have looked up; any further name is blocked.
 const MAX_NAMES = 500;
 const MIME: Readonly<Record<string, string>> = { pdf: "application/pdf" };
@@ -128,6 +133,8 @@ export type GenericDriverOptions = {
   // The same page as Oracle's views see it (NS-391 slice 3d), passed by the launcher too. Without
   // it the driver has no Oracle view.
   oraclePage?: OraclePage;
+  observeAshbyPosts?: () => { finish: () => void | Promise<void> };
+  waitForAshbyAttachment?: (timeoutMs: number) => Promise<boolean>;
 };
 
 // Oracle's view of the page, with the driver's own guard before every action, as for Workday's.
@@ -702,75 +709,166 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       return createOracleSite({ page: guardedOraclePage(oraclePage, guard), host });
     },
 
-    async fillAndSubmit(fills: readonly GenericFill[], uploads: readonly GenericUpload[]) {
-      guard();
-      if (form === null) throw new DriverError("no form is open");
-      const opened = form;
-      const sameForm = async (): Promise<GenericPageState | null> => {
-        const now = await read();
-        if (now.kind === "challenge") return now.state;
-        if (
-          now.kind !== "form" ||
-          now.index !== opened.index ||
-          now.count !== opened.count ||
-          fieldListSha256(now.page) !== fieldListSha256(opened.page)
-        ) {
-          throw new DriverError("the form changed since it was opened");
-        }
-        return null;
+    async fillAndSubmit(
+      fills: readonly GenericFill[],
+      uploads: readonly GenericUpload[],
+      beforeClick,
+    ) {
+      let stage = "open_check";
+      let detail = "none";
+      const recordPreClickStop = (error: unknown) => {
+        const errorClass = error instanceof Error ? error.name : "UnknownError";
+        const span = trace.getActiveSpan();
+        span?.setAttribute("northstar.apply.pre_click_stage", stage);
+        span?.setAttribute("northstar.apply.pre_click_detail", detail);
+        console.log(
+          JSON.stringify({
+            msg: "Generic pre-click stop",
+            hostKind: ashby ? "ashby" : "generic",
+            stage,
+            detail,
+            errorClass,
+          }),
+        );
       };
-      const before = await sameForm();
-      if (before !== null) {
-        form = null;
-        return before;
-      }
-      // From the first value typed, a get form's native submit (a page script can fire one from a
-      // click or input handler) would put the answers in the URL: such a navigation is aborted.
-      blockQueryNavigation = opened.getMethod;
-      for (const fill of fills) await fillOne(opened.index, opened.page, fill);
-      for (const upload of uploads) {
-        const field = opened.page.fields.find((f) => f.locator === upload.locator);
-        if (field?.kind !== "file")
-          throw new DriverError(`the form has no file field ${shown(upload.locator)}`);
-        const target = await targetOf(opened.index, upload.locator);
+      let submit: ReturnType<DriverPage["locator"]>;
+      let wordsBefore: string;
+      try {
         guard();
-        await target.setInputFiles([
-          {
-            name: upload.fileName,
-            mimeType:
-              MIME[upload.fileName.split(".").pop()?.toLowerCase() ?? ""] ??
-              "application/octet-stream",
-            buffer: Buffer.from(upload.bytes),
-          },
-        ]);
-      }
-      // The last checks before the one step that can't be taken back (NS-256): the page's own
-      // script may have changed the form or reset a value since it was typed.
-      const again = await sameForm();
-      if (again !== null) {
-        form = null;
-        return again;
-      }
-      for (const fill of fills) {
-        if (!holds(fill, await currentValue(opened.index, fill.locator))) {
-          throw new DriverError(`${shown(fill.locator)} doesn't hold its approved value`);
+        if (form === null) {
+          detail = "no_open_form";
+          throw new DriverError("no form is open");
         }
+        const opened = form;
+        const sameForm = async (): Promise<GenericPageState | null> => {
+          const now = await read();
+          if (now.kind === "challenge") return now.state;
+          if (now.kind !== "form") {
+            detail = now.ashbyProblem ?? "not_a_form";
+            throw new DriverError("the form changed since it was opened");
+          }
+          if (now.index !== opened.index || now.count !== opened.count) {
+            detail = "form_index_changed";
+            throw new DriverError("the form changed since it was opened");
+          }
+          if (fieldListSha256(now.page) !== fieldListSha256(opened.page)) {
+            detail = "field_hash_changed";
+            throw new DriverError("the form changed since it was opened");
+          }
+          return null;
+        };
+        stage = "precheck_form";
+        detail = "none";
+        const before = await sameForm();
+        if (before !== null) {
+          form = null;
+          return before;
+        }
+        // From the first value typed, a get form's native submit (a page script can fire one from a
+        // click or input handler) would put the answers in the URL: such a navigation is aborted.
+        blockQueryNavigation = opened.getMethod;
+        stage = "fill_fields";
+        for (const fill of fills) {
+          detail = fill.kind;
+          await fillOne(opened.index, opened.page, fill);
+        }
+        for (const upload of uploads) {
+          stage = "upload_setup";
+          detail = "file";
+          const field = opened.page.fields.find((f) => f.locator === upload.locator);
+          if (field?.kind !== "file") {
+            detail = "missing_file_field";
+            throw new DriverError(`the form has no file field ${shown(upload.locator)}`);
+          }
+          const target = await targetOf(opened.index, upload.locator);
+          guard();
+          // The file input changes before Ashby finishes attaching the upload to its form.
+          // Start listening first so a fast attachment response cannot slip through.
+          const attachment = ashby ? options.waitForAshbyAttachment?.(timeout) : undefined;
+          // Prevent unhandled rejection if setInputFiles throws before we await attachment.
+          attachment?.catch(() => false);
+          stage = "upload_set_files";
+          await target.setInputFiles([
+            {
+              name: upload.fileName,
+              mimeType:
+                MIME[upload.fileName.split(".").pop()?.toLowerCase() ?? ""] ??
+                "application/octet-stream",
+              buffer: Buffer.from(upload.bytes),
+            },
+          ]);
+          if (attachment) {
+            stage = "upload_attachment_wait";
+            if (!(await attachment)) {
+              detail = "attachment_unconfirmed";
+              throw new DriverError("Ashby did not confirm the file attachment");
+            }
+            guard();
+            await page.waitForTimeout(ASHBY_ATTACHMENT_SETTLE_MS);
+          }
+        }
+        // The last checks before the one step that can't be taken back (NS-256): the page's own
+        // script may have changed the form or reset a value since it was typed.
+        stage = "recheck_form";
+        detail = "none";
+        const again = await sameForm();
+        if (again !== null) {
+          form = null;
+          return again;
+        }
+        stage = "readback_values";
+        for (const fill of fills) {
+          detail = fill.kind;
+          if (!holds(fill, await currentValue(opened.index, fill.locator))) {
+            throw new DriverError(`${shown(fill.locator)} doesn't hold its approved value`);
+          }
+        }
+        stage = "submit_button";
+        detail = "none";
+        submit =
+          opened.index === NO_FORM
+            ? page.locator(`button.${ASHBY.submit}`)
+            : page.locator(FORMS).nth(opened.index).locator(SUBMIT_SELECTOR);
+        guard();
+        const buttons = await submit.count();
+        if (buttons !== 1) {
+          detail = buttons === 0 ? "submit_count_0" : "submit_count_many";
+          throw new DriverError(`the form has ${buttons} submit buttons, not one`);
+        }
+        // A page that already shows receipt words before the click (an employer's question might
+        // quote them) cannot prove submission afterwards, on Ashby or a generic site.
+        stage = "words_before";
+        guard();
+        wordsBefore = shownWords(await page.evaluate(readShownWords, null));
+        stage = "before_click";
+        await beforeClick?.();
+      } catch (error) {
+        recordPreClickStop(error);
+        throw error;
       }
-      const submit =
-        opened.index === NO_FORM
-          ? page.locator(`button.${ASHBY.submit}`)
-          : page.locator(FORMS).nth(opened.index).locator(SUBMIT_SELECTOR);
       guard();
-      const buttons = await submit.count();
-      if (buttons !== 1) throw new DriverError(`the form has ${buttons} submit buttons, not one`);
-      // A page that already shows receipt words before the click (an employer's question might
-      // quote them) cannot prove submission afterwards, on Ashby or a generic site.
-      guard();
-      const wordsBefore = shownWords(await page.evaluate(readShownWords, null));
-      guard();
-      await submit.click();
-      form = null;
-      await page.waitForLoadState("networkidle", { timeout }).catch(() => {});
+      const clickedAt = page.url();
+      const posts = ashby ? options.observeAshbyPosts?.() : undefined;
+      try {
+        await submit.click();
+        form = null;
+        await page.waitForLoadState("networkidle", { timeout }).catch(() => {});
+        // An SPA can already be network-idle while its receipt is still rendering.
+        if (ashby && !wordsBefore.toLowerCase().includes(ASHBY_CONFIRMATION_WORDS)) {
+          const until = Date.now() + ASHBY_RENDER_WAIT_MS;
+          while (page.url() === clickedAt) {
+            guard();
+            const words = shownWords(await page.evaluate(readShownWords, null));
+            if (words.toLowerCase().includes(ASHBY_CONFIRMATION_WORDS)) break;
+            const remaining = until - Date.now();
+            if (remaining <= 0) break;
+            guard();
+            await page.waitForTimeout(Math.min(ASHBY_RENDER_POLL_MS, remaining));
+          }
+        }
+      } finally {
+        await posts?.finish();
+      }
       // After submit the page is reported as it is: a challenge, a later form of the application
       // (ADR-0034 item 6, NS-162), read as `open` reads one and opened for the next press, or
       // another page. The gateway judges whether a shown receipt proves a send.
@@ -799,6 +897,15 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
           left !== null &&
           (left as { forms?: unknown }).forms === 0 &&
           (left as { buttons?: unknown }).buttons === 0;
+        if (!formGone && page.url() === shownAt) {
+          guard();
+          const invalid = await page.evaluate(showAshbyValidation, null).catch(() => null);
+          if (typeof invalid === "boolean") {
+            trace
+              .getActiveSpan()
+              ?.setAttribute("northstar.apply.ashby_visible_invalid_field", invalid);
+          }
+        }
         if (page.url() !== shownAt) return { kind: "page", url: page.url() };
         return { kind: "page", url: shownAt, shown: { html, visibleText, wordsBefore, formGone } };
       }

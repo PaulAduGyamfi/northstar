@@ -952,6 +952,16 @@ describe("a lookup box (NS-401)", () => {
   const box = (label: string) =>
     page(field({ locator: "path:_systemfield_location", kind: "combobox", label }));
 
+  it("puts the Bronx's city-level option in the review package only for Ashby's picker", () => {
+    const c = ctx({ settings: [{ field: "current_location", qualifier: "", value: "Bronx, NY" }] });
+    const p = box("Location");
+    const ashby = { ...p, actionHost: "jobs.ashbyhq.com" };
+    expect(checkFieldMap(ashby, codePicks(ashby, c), c).fields[0]?.value).toBe(
+      "New York City, New York, United States",
+    );
+    expect(checkFieldMap(p, codePicks(p, c), c).fields[0]?.value).toBe("Bronx, NY");
+  });
+
   it("takes the stored location as text, with no option to pick", () => {
     const p = box("Location");
     const c = ctx({ settings });

@@ -760,7 +760,7 @@ describe("what the browser saw when a general filler submission stopped (NS-358)
             steps: [
               { step: "open", outcome: "done" },
               { step: "fill", outcome: "done" },
-              { step: "submit", outcome: "done" },
+              { step: "submit", outcome: "failed" },
             ],
           },
           SHOT,

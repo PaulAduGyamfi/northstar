@@ -22,6 +22,38 @@ type AshbyNode = {
 };
 type AshbyDoc = { querySelectorAll(selector: string): ArrayLike<AshbyNode> };
 
+// Keep any visible invalid field in the existing local diagnostic screenshot. Return only a
+// boolean to the worker, since field names and messages may contain personal information.
+export function showAshbyValidation(_arg: null): boolean {
+  type Node = {
+    closest(selector: string): Node | null;
+    querySelectorAll(selector: string): ArrayLike<Node>;
+    getClientRects(): ArrayLike<unknown>;
+    scrollIntoView(options: { block: string; behavior: string }): void;
+  };
+  const browser = globalThis as unknown as {
+    document: Node;
+    getComputedStyle(node: Node): { visibility: string; opacity: string };
+  };
+  const apps = Array.from(
+    browser.document.querySelectorAll(".ashby-application-form-container"),
+  ).filter((app) => app.closest(".ashby-survey-form-container") === null);
+  if (apps.length !== 1) return false;
+  const invalid = Array.from(
+    apps[0]?.querySelectorAll(
+      `input:invalid, select:invalid, textarea:invalid, [aria-invalid="true"]`,
+    ) ?? [],
+  ).find((control) => {
+    const style = browser.getComputedStyle(control);
+    return (
+      control.getClientRects().length > 0 && style.visibility === "visible" && style.opacity !== "0"
+    );
+  });
+  if (!invalid) return false;
+  invalid.scrollIntoView({ block: "center", behavior: "instant" });
+  return true;
+}
+
 // What the control holds now: a text field's value, the places of a group's checked members, or
 // for a Yes/No pair the place of the one button pressed (0 Yes, 1 No).
 export function ashbyValueOf(arg: { locator: string }, d?: AshbyDoc): GenericValue {

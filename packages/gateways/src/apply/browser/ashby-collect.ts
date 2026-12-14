@@ -166,6 +166,19 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
   };
 
   const groupSelector = `fieldset.${C.radioGroup}, fieldset.${C.checkboxGroup}`;
+  const groupTitle = (group: AshbyElement): AshbyElement | null => {
+    const own = all(group, `.${C.title}`);
+    const parent = group.parentElement;
+    const beside = (s: string) =>
+      parent ? all(parent, s).filter((e) => e.parentElement === parent) : [];
+    const titles = beside(`.${C.title}`);
+    return (
+      group.querySelector("legend") ??
+      (own.length === 1 ? own[0] : null) ??
+      (titles.length === 1 && beside(groupSelector).length === 1 ? titles[0] : null) ??
+      null
+    );
+  };
   // One field entry as one field, or null when its controls aren't a shape the recordings show.
   const readEntry = (entry: AshbyElement, inside: AshbyElement[]): Raw | null => {
     const path = entry.getAttribute("data-field-path");
@@ -201,17 +214,20 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
       }
       return null;
     }
-    // The resume: one file input by its id, else its name, and its one dropzone button.
+    // The resume: one file input by its id, else its name, and its dropzone buttons (Upload before
+    // attaching; Replace plus optional Remove/Preview buttons once Ashby attaches the file).
+    const fileInputs = inside.filter((e) => tag(e) === "input" && type(e) === "file");
+    const buttons = inside.filter((e) => tag(e) === "button");
+    const fileInput = fileInputs[0];
     if (
-      inside.length === 2 &&
-      first &&
-      second &&
-      tag(first) === "input" &&
-      type(first) === "file" &&
-      tag(second) === "button"
+      fileInput &&
+      fileInputs.length === 1 &&
+      buttons.length >= 1 &&
+      buttons.length <= 3 &&
+      fileInputs.length + buttons.length === inside.length
     ) {
-      const id = first.getAttribute("id");
-      const name = first.getAttribute("name");
+      const id = fileInput.getAttribute("id");
+      const name = fileInput.getAttribute("name");
       const locator =
         usable(id) && ided(id) === 1 && named(id) === 0
           ? id
@@ -222,7 +238,7 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
       return {
         locator,
         kind: "file",
-        required: required(title, first.hasAttribute("required")),
+        required: required(title, fileInput.hasAttribute("required")),
         label,
         options: [],
         maxLength: null,
@@ -302,14 +318,7 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
     }
     // Its title: its own legend, else the one title beside it, only when its parent holds exactly
     // one title and one group (with two, which title is whose would be a guess).
-    const parent = group.parentElement;
-    const beside = (s: string) =>
-      parent ? all(parent, s).filter((e) => e.parentElement === parent) : [];
-    const titles = beside(`.${C.title}`);
-    const groups = beside(groupSelector);
-    const title =
-      group.querySelector("legend") ??
-      (titles.length === 1 && groups.length === 1 ? titles[0] : null);
+    const title = groupTitle(group);
     if (!title) return null;
     return {
       locator: name,
@@ -321,14 +330,50 @@ export function collectAshbyPage(_arg: null, d?: AshbyDocument): AshbyCollected 
     };
   };
 
+  const unchecked = (input: AshbyElement): boolean =>
+    !input.hasAttribute("required") &&
+    !input.hasAttribute("checked") &&
+    !(input as AshbyElement & { checked?: boolean }).checked;
+  // Ashby's optional survey radio names start with a per-render UUID. A blank group with this
+  // shape is left alone, so its unstable selector cannot invalidate the approved application.
+  const volatileSurveyName =
+    /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}_[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
   for (const q of all(app, `.${C.entry}, ${groupSelector}`)) {
     const isEntry = has(q, C.entry);
     // A question inside another question is a shape the recordings never showed.
     if (q.parentElement?.closest(`.${C.entry}, ${groupSelector}`)) continue;
     const inside = all(q, ANSWERABLE);
     const raw = isEntry ? readEntry(q, inside) : readGroup(q, inside);
-    if (raw === null) unreachable += Math.max(inside.length, 1);
-    else controls.push(raw);
+    if (
+      !isEntry &&
+      raw?.kind === "radio_group" &&
+      !raw.required &&
+      /\bvoluntary self-identification\b/i.test(raw.label) &&
+      volatileSurveyName.test(raw.locator) &&
+      inside.every(unchecked)
+    ) {
+      place(inside);
+      continue;
+    }
+    if (raw !== null) controls.push(raw);
+    else if (
+      isEntry ||
+      !has(q, C.checkboxGroup) ||
+      required(groupTitle(q), false) ||
+      inside.length === 0 ||
+      !inside.every((input) => {
+        const name = input.getAttribute("name");
+        return (
+          tag(input) === "input" &&
+          type(input) === "checkbox" &&
+          name !== null &&
+          name !== "" &&
+          named(name) === 1 &&
+          unchecked(input)
+        );
+      })
+    )
+      unreachable += Math.max(inside.length, 1);
     place(inside);
   }
   // Any control in the container outside a question, but the submit button, is one the filler

@@ -596,8 +596,7 @@ async function driveGeneric(
     // Recorded before the click and never cleared (NS-389): a crash mid-press still counts. The
     // budget is asked first, so a spent run records no press it won't make.
     const firstLimit = budget(SUBMIT_TIMEOUT_MS);
-    await press();
-    let after = await within(firstLimit, driver.fillAndSubmit(first.fills, first.uploads));
+    let after = await within(firstLimit, driver.fillAndSubmit(first.fills, first.uploads, press));
     pages = 1;
     // Each key's fields filled so far, by valueKeyId, page 1's included: item 6 limits a key per
     // application, not per later page (NS-162 slice 2).
@@ -643,7 +642,9 @@ async function driveGeneric(
         mapLater === null ||
         pkg.laterPageValues.length === 0
       ) {
-        return await handoff("no_confirmation", "done");
+        const formRemained =
+          after.kind === "form" || (after.kind === "page" && after.shown?.formGone === false);
+        return await handoff("no_confirmation", formRemained ? "changed" : "failed");
       }
       trace.end("done");
       trace.start("fill");
@@ -673,8 +674,7 @@ async function driveGeneric(
       trace.start("submit");
       const limit = budget(SUBMIT_TIMEOUT_MS);
       pressed.add(pageHash(laterPage));
-      await press();
-      after = await within(limit, driver.fillAndSubmit(next.fills, next.uploads));
+      after = await within(limit, driver.fillAndSubmit(next.fills, next.uploads, press));
       pages += 1;
     }
   } catch (error) {
