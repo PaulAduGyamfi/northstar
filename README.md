@@ -223,3 +223,8 @@ pnpm check                                 # Laptop-friendly concurrency (2 at a
 <div align="center">
   <sub>Built with care under the <a href="LICENSE">Apache-2.0 License</a>. Public repository — all screenshots and fixtures use 100% synthetic data.</sub>
 </div>
+
+Ashby submission diagnostics distinguish a visible invalid answer from an uncertain page after
+Submit. Both preserve the existing protection against duplicate submissions. Browser regressions
+exercise preparation, approval, resume attachment, delayed receipts and repeated workflow calls
+using synthetic data only.

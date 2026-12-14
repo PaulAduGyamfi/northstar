@@ -38,6 +38,16 @@ const OUTCOMES: Record<string, string> = {
 // for unanswered questions is said as that, never as a changed form.
 export function stepLines(reason: string, steps: BrowserSawBody["steps"]): string[] {
   return steps.flatMap((s) => {
+    if (s.step === "submit" && reason === "no_confirmation") {
+      if (s.outcome === "validation_failed")
+        return [
+          "The site marked an answer invalid after send. Review the highlighted field in the saved picture, and check the site or your email before sending again.",
+        ];
+      if (s.outcome === "unconfirmed")
+        return [
+          "Northstar pressed send, but the site showed no clear receipt. Check the site or your email before sending again.",
+        ];
+    }
     const words = Object.hasOwn(STEPS, s.step) ? STEPS[s.step] : undefined;
     if (words === undefined || !Object.hasOwn(OUTCOMES, s.outcome)) return [];
     if (s.outcome === "done") return [`${words.done}.`];

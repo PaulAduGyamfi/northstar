@@ -4676,3 +4676,10 @@ three own child processes and a successful web probe. `readyLine` matches API/wo
 the Next production Ready banner; it never accepts a foreign listener alone. Child exit/stop
 cancels readiness probing. Port preflight does not reserve the port: early child exit handles
 the race and stops only this launch's children. Tests include a real synthetic loopback listener.
+
+## NS-436 Ashby post-click evidence
+
+The Ashby browser regression covers preparation through proof and timeline on a routed synthetic
+SPA. `validation_failed` and `unconfirmed` are fixed diagnostic outcomes, not retry permission.
+Both preserve `no_confirmation` and the recorded press. Never infer submission from a network
+success, or clear the claim because a field is marked invalid. ADR-0058 and migration 0169 apply.
