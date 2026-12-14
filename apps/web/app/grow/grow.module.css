@@ -286,6 +286,44 @@
   gap: var(--space-2);
 }
 
+.projectForm {
+  margin-top: var(--space-4);
+  display: grid;
+  gap: var(--space-3);
+}
+
+.projectLinkRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.projectLinkField {
+  display: grid;
+  gap: var(--space-1);
+  flex: 1 1 18rem;
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.projectLinkField :global(.field) {
+  margin: 0;
+}
+
+.projectNotice {
+  margin: 0;
+}
+
+.projectControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
 @media (min-width: 700px) {
   .checkInFields {
     display: grid;

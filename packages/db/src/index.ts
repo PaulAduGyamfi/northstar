@@ -8,6 +8,16 @@ export {
 } from "./account-handoff-write.js";
 // Paul's postal address, for forms that ask for one (NS-391).
 export { type AddressRefusal, readAddress, setAddress } from "./address-write.js";
+// Tracked Claude Artifacts and AI project links in Grow (GRW-001, GRW-005).
+export * as aiProjectSchema from "./ai-project-schema.js";
+export {
+  addAiProject,
+  readAiProjects,
+  removeAiProject,
+  type StoredAiProject,
+  syncAiProject,
+  updateAiProject,
+} from "./ai-project-write.js";
 // Paul's fresh-job alert settings, stored over the ALERT_* defaults (NS-199 slice 2).
 export {
   type AlertSettingField,

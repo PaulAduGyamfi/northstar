@@ -15,7 +15,7 @@ describe("manifest.json", () => {
     expect(manifest.host_permissions).toEqual(["http://127.0.0.1/*"]);
   });
 
-  it("runs a content script only on Udemy course player pages and forwards via its service worker", () => {
+  it("scopes content scripts strictly to Udemy courses and Claude Artifacts and forwards via its service worker", () => {
     expect(manifest.background).toEqual({
       service_worker: "background.js",
       type: "module",
@@ -24,6 +24,16 @@ describe("manifest.json", () => {
       {
         matches: ["https://www.udemy.com/course/*/learn/*"],
         js: ["udemy-content.js"],
+        run_at: "document_idle",
+      },
+      {
+        matches: [
+          "https://claude.ai/artifact/*",
+          "https://*.claudeusercontent.com/*",
+          "https://*.claude.site/*",
+        ],
+        js: ["ai-project-content.js"],
+        all_frames: true,
         run_at: "document_idle",
       },
     ]);

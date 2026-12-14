@@ -1,202 +1,213 @@
-# Northstar — the agentic job search toolkit
+<div align="center">
 
-> Working name. Rename freely (see `docs/open-questions.md` Q-01).
+# Northstar
 
-One system that **finds jobs, applies to them, runs your inbox, and keeps your public profiles sharp** — so the human spends their time on skills, interviews and relationships instead of form-filling.
+### The local-first, glass-box agentic job search platform
 
-## The one-line contract
+**Find roles minutes after they go live. Tailor resumes grounded in your real work. Review and approve in one click. Track every application, inbox reply, interview, and skill milestone — all from one workspace you own.**
 
-> Applying is hands-free (≤ 1 click). Every agent action is visible. Nothing leaves my name without my approval unless I said it could. My skills grow on a schedule, not on leftover energy.
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-6366f1.svg)](LICENSE)
+[![Node 24](https://img.shields.io/badge/Node-24-38bdf8.svg)](.nvmrc)
+[![TypeScript](https://img.shields.io/badge/TypeScript-Strict-818cf8.svg)](tsconfig.base.json)
+[![Local-First](https://img.shields.io/badge/Architecture-Local--First-34d399.svg)](docs/architecture/system-design.md)
 
-## Repo map
+[Why Northstar](#why-northstar) · [Product Tour](#product-tour) · [Key Features](#key-features) · [How It Compares](#northstar-vs-typical-auto-apply-tools) · [Architecture](#architecture) · [Getting Started](#getting-started)
 
-| Path | What lives there |
-|---|---|
-| [docs/00-vision.md](docs/00-vision.md) | Problem, success metrics, principles, scope by phase |
-| [docs/requirements/](docs/requirements/) | Capability requirements with IDs, priorities and acceptance criteria |
-| [docs/architecture/system-design.md](docs/architecture/system-design.md) | Components, data model, workflows, sequence diagrams |
-| [docs/architecture/system-architecture.svg](docs/architecture/system-architecture.svg) | The one-picture view of the system |
-| [docs/adr/](docs/adr/) | Architecture Decision Records — the *why* behind the design |
-| [docs/differentiators.md](docs/differentiators.md) | Where we beat ApplyASAP & co. — up for discussion |
-| [docs/open-questions.md](docs/open-questions.md) | Decisions the product owner still has to make |
-| [docs/roadmap.md](docs/roadmap.md) | Phased delivery plan |
-| [docs/cost-model.md](docs/cost-model.md) | Estimated monthly running cost and cost levers |
-| [AGENTS.md](AGENTS.md) | Rules for any coding agent working in this repo |
-| [CLAUDE.md](CLAUDE.md) | Claude Code notes (imports AGENTS.md) |
-| [.claude/](.claude/) | Agent harness: settings, hooks (`bash .claude/hooks/test-hooks.sh`), reviewer subagents, `/ticket` `/verify` `/adr` skills, path rules |
-| [specs/](specs/) | Ticket specs (`NS-NNN`) and templates |
-| [apps/api/](apps/api/) | The local API the web app and extension talk to (127.0.0.1, Paul's sign-in and passkeys) |
-| [apps/web/](apps/web/) | The web app, in an obsidian dark look with a three-tab dock: Activity, Applications and Account, and under More: To approve (the Queue), Jobs, Inbox, Interviews, Grow, Career DNA, Status |
-| [apps/extension/](apps/extension/) | "Save to Northstar" Chrome extension: save a job page or every job on a list page, pre-fill a handed-off form or a form on a site you apply to yourself |
-| [apps/worker/](apps/worker/) | The worker process: Temporal workflows (the job pipeline and its starter, the board poll, submission, the stale-claim sweep, the decision relay) and their pools |
-| [packages/domain/](packages/domain/) | Pure rules: application states, approval policy, growth planner, interview prep, metrics |
-| [packages/db/](packages/db/) | Postgres schema, migrations and the append-only write paths |
-| [packages/llm/](packages/llm/) · [packages/prompts/](packages/prompts/) | The only LLM gateway, and versioned, hash-locked prompts |
-| [packages/sources/](packages/sources/) | Adding jobs from links, board polling (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Workday), fit scores, posting liveness, fresh-job alerts |
-| [packages/profile/](packages/profile/) | Resume import, stories, tailoring, audit, answers, replies, voice, Career DNA |
-| [packages/inbox/](packages/inbox/) | Read-only Gmail and Calendar, mail linking, verification codes, interview detection |
-| [packages/pipeline/](packages/pipeline/) | Assembling an application package for the Approval Gate |
-| [packages/gateways/](packages/gateways/) | The only code that acts outward: Apply Gateway, browser form driver, Gmail drafts, approved prep blocks on a Northstar calendar (`funnel prep`), vault |
-| [packages/funnel/](packages/funnel/) | The 9-month backfill and funnel report, and the one-shot calendar interview check (`funnel interviews`), job-mail check (`funnel inbox`), interview prep (`funnel prep`) and approved replies to Gmail drafts (`funnel drafts`) |
-| [evals/](evals/) | Eval sets per LLM route, replayed in CI |
+<br />
 
-## Requirement index (user's numbered asks → docs)
+<img src="docs/screenshots/activity.png" alt="Northstar Activity Command Center showing KPI cards, Up Next approvals, board scan status, and freshly matched jobs" width="100%" />
 
-| # | Ask | Requirement doc |
+</div>
+
+---
+
+## Why Northstar?
+
+A strong engineer's job search gets hijacked by low-leverage busywork: refreshing career pages, re-typing the same screening answers, tweaking resumes, sorting recruiter emails, and wondering why applications disappear into a void. That grind steals hours from the only things that actually land offers — **interview prep, portfolio projects, and skill growth**.
+
+Existing auto-apply services try to fix this with *volume* — opaque black boxes that blast generic applications under your name, hallucinate skills you don't have, lock your data on their servers, and leave you blind the moment a submission hits a wall.
+
+**Northstar flips the model:**
+
+> **The Northstar Contract**
+> Applying is hands-free (≤ 1 click). Every agent action is visible in plain English. Nothing leaves your name without your approval — or an explicit rule you set, with a 2-minute undo window. Your skills grow on a schedule, not on leftover energy.
+
+- **Be a first-hour applicant** — Polls company ATS boards directly (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Workday), Hacker News "Who is hiring?", RSS/Atom/JSON feeds, and Common Crawl discovery so strong matches surface within minutes of posting.
+- **Glass box, never a black box** — See every fit score breakdown, every resume citation, every live submission step, and the exact reason whenever an application pauses or needs you.
+- **Truth-anchored generation** — Every tailored resume bullet and drafted short answer is cited back to your real stored experience and stories. Uncited claims are blocked.
+- **You hold the trust dial** — Start in supervised mode where every application, answer, and email draft waits in your Approval Queue. As trust grows, turn on narrow rules (e.g., auto-send profile-only matches above your fit threshold) and pause anything in one click.
+- **100% local-first & privacy-first** — Runs on `127.0.0.1` with your own Postgres, Temporal workflows, and API keys. Your resume, inbox, credentials, and career history never sit on someone else's SaaS server.
+- **Closes the loop on skill growth** — Tracks your weekly focus tracks, automatically syncs Udemy course progress (unlocking completed section skills straight into job matching), and tracks live progress on Claude Artifacts and AI projects by link.
+
+---
+
+## Product Tour
+
+### 1. Activity Command Center
+
+Start every day with clarity instead of 40 browser tabs. The command center surfaces your four live momentum metrics (**Strong matches**, **In queue**, **Sent**, **Needs you**), highlights the single most important **Up Next** action, shows live board-scan freshness, and streams newly matched roles with company logos and real-time results.
+
+<img src="docs/screenshots/activity.png" alt="Northstar Activity Dashboard" width="100%" />
+
+---
+
+### 2. First-Hour Job Discovery & Transparent Fit Scoring
+
+Every role discovered from your watched boards, automatic ATS discovery, or the **Save to Northstar** Chrome extension is scored against your resume and search preferences. Expand **Why this match** to inspect exact title, pay, location, and must-have requirement coverage before preparing an application — or paste any job URL directly.
+
+<img src="docs/screenshots/jobs.png" alt="Northstar Jobs feed with company logos and fit score breakdowns" width="100%" />
+
+---
+
+### 3. One-Click Glass-Box Approval Queue
+
+Nothing goes out silently. Every tailored application package, new short-answer draft, recruiter reply, and interview prep plan lands in **Waiting for your OK**. Inspect the exact tailored resume and answers, see which host receives your details, and approve or decline with single-key shortcuts (`A` / `N` / `U`) and a 2-minute undo grace window.
+
+<img src="docs/screenshots/approvals.png" alt="Northstar Approval Queue with Show resume, Show answers, and one-click Approve" width="100%" />
+
+---
+
+### 4. Live Application Pipeline & Specific Blocker Visibility
+
+Never guess why an application hasn't gone out. The **Live** orbital radar shows what Northstar is actively filling right now alongside anything waiting on you. Every paused, held, or handed-off application names its exact reason in plain English — whether a form needs a human CAPTCHA check, Claude reworded your resume for review, or a site is cooling down — with one-click recovery and Chrome extension pre-fill.
+
+<img src="docs/screenshots/pipeline.png" alt="Northstar Live Applications view with orbital status radar and specific blocker visibility" width="100%" />
+
+---
+
+### 5. Automated Skill & Project Growth
+
+Job searches stall when applications eat all your study time. **Grow** plans a balanced weekly schedule around your active tracks and removes manual busywork:
+- **AI Projects & Claude Artifacts** — Paste any Claude Artifact, v0, Bolt, Lovable, Replit, or GitHub link. Northstar and the Chrome extension automatically sync the live project title and checklist progress (`9 of 12 items · 75%`) — read-only, no manual fudging.
+- **Udemy Course Sync & Skill Unlocking** — Watch courses normally in Chrome. Northstar tracks lectures watched and watch time, extracts newly learned skills as you finish sections, and lets you add them straight to your profile for better job matching.
+
+<img src="docs/screenshots/grow.png" alt="Northstar Grow hub with auto-synced Claude Artifact projects and Udemy unlocked skills" width="100%" />
+
+---
+
+## Key Features
+
+### Job Sourcing & Intelligence
+- **Direct ATS polling** across Greenhouse, Lever, Ashby, SmartRecruiters, Workable, and Workday on per-board schedules.
+- **Autonomous company discovery** from saved postings and Common Crawl's public web index, plus Hacker News "Who is hiring?" and RSS/Atom/JSON feeds.
+- **Save to Northstar Chrome Extension** — Save any single job posting or bulk-save an entire job list page in one click.
+- **Duplicate detection** — Embedding-assisted duplicate alerts flag the same role reposted across sources without silently merging data.
+- **Company logos & clean descriptions** — Session-proxied company marks and structured job descriptions built for fast scanning.
+
+### Tailoring, Answer Bank & Assisted Apply
+- **Truth-anchored resume tailoring** — Builds a clean, single-page tailored PDF per role grounded strictly in your stored resume and stories.
+- **Reusable Answer Bank in your voice** — Drafts screening answers from your real stories; once you edit or approve an answer, Northstar remembers it and reuses it across future applications.
+- **Multi-ATS & general-form submission** — Deterministic ATS adapters plus a hardened general form filler isolated behind a local checking proxy (public-IP-only DNS verification, WebRTC leak guard, per-host circuit breakers).
+- **Respectful human handoff** — When a site asks for a CAPTCHA, human check, or manual login, Northstar stops immediately, notifies you, and lets the Chrome extension pre-fill your approved answers with one click.
+
+### Inbox, Recruiter Concierge & Interviews
+- **Read-only Gmail & Calendar integration** — Links emails to applications via address tags, threads, and verified sender domains.
+- **Verified status transitions** — Automatically updates application statuses (confirmed, interviewing, offer, closed) only when sender domain and rule checks pass; uncertain emails ask you first.
+- **Recruiter email grading (A–F) & reply drafts** — Grades inbound recruiter notes, learns from your regrades, and prepares short replies and follow-up nudges directly into **Gmail Drafts** (Northstar never sends an email directly).
+- **Calendar interview detection & prep planning** — Detects upcoming interviews and proposes buffered study blocks on a dedicated Northstar calendar.
+
+### Safety, Reliability & Observability
+- **Durable Temporal workflows** — Surviving restarts with stale-claim sweeps, per-site pacing, and zero duplicate submissions.
+- **Instant kill switches** — Pause application sending, email status moves, notifications, or individual job sites from the **Status** page at any time.
+- **Zero-secret web push notifications** — Browser notifications alert you to fresh strong matches, waiting approvals, and handoffs using fixed copy with no sensitive data in payloads.
+- **Versioned prompts & CI evals** — Every LLM route runs through a single gateway with hash-locked prompts and automated evaluation suites.
+
+---
+
+## Northstar vs. Typical Auto-Apply Tools
+
+| Capability | Typical Auto-Apply SaaS | Northstar |
 |---|---|---|
-| 1 | Auto apply based on resume | [03-auto-apply](docs/requirements/03-auto-apply.md) |
-| 2 | Human-sounding answers, reuse repeated answers | [03-auto-apply](docs/requirements/03-auto-apply.md), [04-answer-bank-and-voice](docs/requirements/04-answer-bank-and-voice.md) |
-| 3 | Fix + tailor resume per role | [02-matching-and-tailoring](docs/requirements/02-matching-and-tailoring.md) |
-| 4 | Draft replies to follow-ups (approval required) | [05-inbox-and-pipeline](docs/requirements/05-inbox-and-pipeline.md) |
-| 5 | Paste any JD link → ingest → apply | [01-job-sourcing](docs/requirements/01-job-sourcing.md) |
-| 6 | Email categorization → pipeline dashboard | [05-inbox-and-pipeline](docs/requirements/05-inbox-and-pipeline.md), [10-dashboard-and-observability](docs/requirements/10-dashboard-and-observability.md) |
-| 7 | Short-answer drafting in my voice, saved for reuse | [04-answer-bank-and-voice](docs/requirements/04-answer-bank-and-voice.md) |
-| 8 | Web-wide job sourcing (ApplyASAP-style) | [01-job-sourcing](docs/requirements/01-job-sourcing.md) |
-| 9 | Cold email: find people + draft (approval required) | [06-outreach](docs/requirements/06-outreach.md) |
-| 10 | Profile scanner: GitHub, LinkedIn, website | [07-profile-optimization](docs/requirements/07-profile-optimization.md) |
-| 11 | Inbound recruiter email grading | [05-inbox-and-pipeline](docs/requirements/05-inbox-and-pipeline.md) |
-| 12 | Calendar: interviews, reminders, scheduled prep | [08-interviews-and-calendar](docs/requirements/08-interviews-and-calendar.md) |
-| 13 | Current profile grade | [07-profile-optimization](docs/requirements/07-profile-optimization.md) |
-| 14 | Every possible profile for visibility | [07-profile-optimization](docs/requirements/07-profile-optimization.md) |
-| 15 | Project / skill growth tracker with balancing | [09-growth-tracker](docs/requirements/09-growth-tracker.md) |
-| — | "I know what's happening behind the scenes" | [10-dashboard-and-observability](docs/requirements/10-dashboard-and-observability.md) |
-| — | Security, privacy, ToS, cost, reliability | [11-non-functional](docs/requirements/11-non-functional.md) |
-| — | Easy, not-boring UI; approve mockups before build | [12-ui-ux](docs/requirements/12-ui-ux.md), [docs/design/](docs/design/) |
-| — | "Why no offer after 9 months?" — funnel diagnosis | [13-search-diagnostics](docs/requirements/13-search-diagnostics.md) |
-| — | No single fault crashes the system; observability for handoff | [14-resilience-and-observability](docs/requirements/14-resilience-and-observability.md) |
-| — | Newly posted jobs first; preferences editable any time | [01-job-sourcing](docs/requirements/01-job-sourcing.md) (SRC-012…018) |
-| — | Effortless account-wall sites (Workday) and email verification codes | [15-accounts-and-verification](docs/requirements/15-accounts-and-verification.md), ADR-0010 |
-| — | Work tracking | GitHub Issues (`NS-NNN`), seeded from [docs/backlog.md](docs/backlog.md) |
+| **Speed to new postings** | Unstated / batch scraping | **First-hour polling** directly against company ATS boards |
+| **Transparency** | Black box ("applied" or silent fail) | **Glass box**: fit breakdown, live step progress, exact blocker reasons |
+| **Resume & answer truthfulness** | Generic or hallucinated claims | **Truth-anchored**: cited to your real experience & stories |
+| **Control over what sends** | All-or-nothing blasts | **Trust Dial**: 1-click approval queue, granular rules, 2-min undo, kill switches |
+| **Privacy & data ownership** | Cloud SaaS holding your resume & inbox | **100% local-first** (`127.0.0.1`), your Postgres, your API keys |
+| **Inbox & interview loop** | Rarely connected | **Gmail triage, A–F recruiter grading, Gmail draft replies, calendar prep** |
+| **Skill & portfolio growth** | None | **Weekly planner + auto-synced Udemy courses & Claude Artifact projects** |
+| **Anti-bot / CAPTCHA posture** | Brittle bypass hacks | **Plays by the rules**: clean handoff + Chrome extension pre-fill |
 
-## Status
+---
 
-Activity shows when watched boards and company discovery last ran, and whether either check is
-paused or failed. **Check now** starts one guarded poll of watched boards that are due; a board
-already being checked stays with the background worker. The panel reports when nothing was due
-and refreshes new matches after a completed manual pass. Status shows the full loop details.
-Activity and Jobs show strong matches first by fit score. A title, pay and location alone cannot
-make a job a strong match: the scorer also needs a requirement backed by the current resume.
-Jobs added by hand remain visible separately.
+## Architecture
 
-Phase 1 is being built ticket by ticket from the GitHub issues, mostly by agents working under
-ADR-0016 (the autonomous lane, see [docs/adr/](docs/adr/)). The building blocks exist and are
-tested on synthetic data. **Since NS-398 the background work is on from the first start**: checking
-for new jobs, preparing applications, sending the ones you approve, and grading, replying to and
-following up on job mail. Nothing goes out without an approval, yours or a rule's, and some
-rules are on from the start: "Your profile only" sends an application whose every answer is already
-in your profile (NS-407), and prep plans, follow-ups and recruiter replies have their own (NS-408);
-pause any of them on Status or in Settings → "Send applications for me". To start slowly, pick "Observe and draft" in Settings → "What Northstar does for you", or pause
-**Sending applications** on the Status page. The worker process exists
-(`pnpm --filter @northstar/worker start`, NS-225), runs the stale-claim sweep and the relay that passes your approval decisions to waiting
-submissions, and shows each pool
-on the Status page (More → Status; a stopped pool reads "Not running"). With the job pipeline on (on by
-default since NS-398; NS-280; turned off in Settings → "What Northstar does for you" since NS-319, else
-`WORKER_JOB_PIPELINE=off`) it also runs the job pipeline every 10 minutes: ready jobs whose newest Fit
-Score is in the queue band become queued applications (at most the page's daily limit, else `WORKER_QUEUE_DAILY_CAP`, a day,
-default 25, never over 25), and each one's resume is tailored, its Greenhouse form read, its
-package filed to your Queue (the **To approve** tab) and its submission run started, waiting for your approval (or one by
-an approval policy you set). Your approved one-line summary can open the tailored resume when its
-citations still match your current resume and it fits on one page, and Settings → "Your one-line
-summary" offers it as your LinkedIn headline to copy (Northstar never changes LinkedIn). To add a job you found, paste
-its link in "Add a job you found" on
-the Jobs page (NS-323); a sign-in site or a company's own page asks for the job description
-instead. You can also pick a job yourself: "Prepare an application" on the
-Jobs page (NS-293) adds it for the pipeline's next run (on unless you turned it off), outside the daily limit. An application whose package you turned down can be sent back with "Prepare it again" on
-its page in Applications; the new version always waits for your approval. A job that needs something from you (a missing setting, answer or
-file) says so on its timeline. Save common short answers ahead of time in Settings → Your answers;
-you can import a JSON draft there, review it, and save it to your own reusable answer bank.
-After supplying a missing answer, use **Try again now** on the handoff or application page to
-start its queued worker immediately. If the worker is unavailable, the regular sweep retries it.
-With
-answer drafts on too (Settings → "What Northstar does for you", or `WORKER_ANSWER_DRAFTS`; on by default since NS-398; NS-281, NS-319), a required question with no answer of yours
-in the bank gets a drafted answer from your approved stories and resume lines, sent to your Queue
-(about 10 a day); once you approve it, it is banked and the next package uses it. Off, nothing new is queued
-or started; runs already started finish (stop them in Temporal's UI if you need to), and the
-**Sending applications** switch (`auto_apply`) under **Pause or resume** on the Status page stops any submission at once. With "Check company job lists for new jobs" on
-in Settings → "What Northstar does for you" (on by default since NS-398; NS-294, in the app since NS-351, else
-`WORKER_BOARD_POLL`) the worker also checks your watched job boards for new jobs on their own
-schedule, scores them and sends fresh-job alerts, so you don't need `jobs run` open in a terminal;
-use one or the other (off, `jobs run` still works). Northstar also finds boards by itself (NS-317):
-when a saved posting links a Greenhouse, Lever, Ashby, SmartRecruiters, Workable or Workday board,
-it starts checking that board hourly (at most 10 new boards a day, never one it added that you removed); they
-show in Companies to watch, where you can remove them, see how many there are, and stop or
-start finding new ones (NS-330). Once a day the worker also finds boards through Common Crawl's
-public index (NS-330, in the worker since NS-382; on unless you turn off "Find new companies
-through a public web index" in Settings): it checks each new one once and adds up to 100 a day
-that have jobs matching your titles and places. `pnpm --filter @northstar/sources jobs discover`
-does the same once, with `DISCOVERY_SEED=on`. Boards Northstar found are checked after yours, at most 5 a minute, and keep
-only the jobs that match you. Once you connect Gmail and Calendar in Settings (NS-320, a
-read-only Google sign-in stored locked, its own OAuth client), the worker reads your inbox every 15
-minutes and your calendar hourly; until then no mail is polled automatically. Its browser pool
-is on by default too (since NS-398; Settings → "What Northstar does for you" → "Send applications you
-approved" turns it off, no restart; it also needs `WORKER_CHROMIUM_PATH`, which `pnpm start` fills in when
-a full Chromium is installed); while it is off, a submission waits in
-Temporal's queue (it isn't dropped) and still needs your approval when the pool comes on. Interviews on your calendar are found when you run `pnpm --filter @northstar/funnel funnel
-interviews` (Google consent each run, no stored token) and wait for you on the Interviews page;
-once Gmail and Calendar are connected, the worker runs the same detection every hour. New job mail is linked to your applications and sorted when
-you run `pnpm --filter @northstar/funnel funnel inbox` (Gmail consent each run, no stored token);
-it shows on the Inbox page. In the same run, an email that changes where an application stands
-moves it by itself when Northstar can prove who sent it and which application it is about (a
-rejection or an offer only when its rules, not the model, sorted the email); any other such email
-waits in the Inbox under "Did this email change anything?" for your yes or no (NS-321). Recruiter emails are graded A–F (nudged by what your regrades taught
-it, at most two points) in the same run while grading is on (Settings → "What Northstar does
-for you", or `RECRUITER_EXTRACT`; on by default since NS-398). With replies on (the same page, or
-`RECRUITER_REPLIES`; on by default), the same run
-also drafts a short reply to each graded recruiter email you haven't answered (interested,
-asking for more, or a polite no; nothing for an F). A built-in rule approves up to 10 a day
-(NS-408; pause it in Settings → "Send applications for me"), the rest wait in your Queue, and
-nothing is sent: an approved reply only goes into your Gmail drafts.
-With follow-ups on (the same page, or `FOLLOW_UP_NUDGES`; on by default), the same run also files a short follow-up (approved by a
-built-in rule, up to 10 a day, else waiting in your Queue) for each application that has gone quiet (7 days after applying, 5 in interviews, when the
-company's newest email left the next move to them); nothing is sent.
-Replies you approve in the Queue go into your Gmail drafts when you run
-`pnpm --filter @northstar/funnel funnel drafts` (Google consent for Gmail drafts only, each run,
-no stored token); it never sends, so you read and send each one from Gmail yourself.
-Prep for the interviews you confirmed is planned and sent to
-your Queue when you run `pnpm --filter @northstar/funnel funnel prep`, or, since NS-355 with
-`WORKER_PREP_PLAN=on`, by the worker on its own every hour (no Google consent: it plans around
-what Northstar already knows, not your own calendar); a `funnel prep` run adds the plans
-you approved to a Northstar calendar it creates (Google consent for that calendar only, each run,
-no stored token). The plan's blocks print in your terminal on the run that files it, and "Show the
-plan" on its Queue card lists them before you approve. It plans
-around your other interviews and their prep, and with `funnel prep --busy-from-calendar` around
-the other meetings on your calendar too (a second, read-only Google consent that run; an
-all-day event such as a day off counts as busy for that whole day). Each prep block keeps 15
-minutes clear of anything else on your calendar (`PREP_BUFFER_MINUTES`). `pnpm start` makes a VAPID key pair the first
-time (no account anywhere); once you turn on notifications from Today, the worker
-pushes each new "Finish it yourself" item, each request newly waiting in your Queue (filed in the last day; up to five
-alone at a time, then one "N more waiting" notification), and each fresh-job alert from the last
-hour (never one held for quiet hours), to your browsers once, in fixed words with no link, company
-or job title; tapping it opens Today, or the Queue with that request marked. A notification never
-approves anything. The **Notifications** switch (`push`) on the Status page stops it. Besides company boards, `jobs watch add` can now
-watch the monthly Hacker News "Who is hiring?" thread (read through HN's public API while `jobs
-run` polls; a post that doesn't follow HN's `Company | Role | Place` first line is saved as a draft
-for you to fill in), and any RSS, Atom or JSON Feed of job postings (`--feed`; an item whose title
-isn't "Role at Company" or "Company: Role" is saved as a draft). With "Spot the same job posted
-twice" on (Settings → "What Northstar does for you", or `JOB_EMBEDDINGS`; on by default, but nothing is sent
-until its threshold, "How alike two jobs must be", is measured), each `jobs` scoring pass, and since NS-355
-the worker's company checks when it has an OpenAI key, also sends changed
-jobs' titles, companies and requirements to OpenAI for embeddings and lists pairs that look like
-the same role in `jobs dupes`; nothing is merged. You can add your resume in the app, under
-Settings → Your resume (a PDF, Word or text file up to 5 MB, read the same way as
-`profile import-resume`). What each package does today is listed
-under "Layout" in [AGENTS.md](AGENTS.md).
+Northstar is a strict TypeScript monorepo backed by **PostgreSQL** (append-only domain events & state), **Temporal** (durable background workflows), **Next.js 16** (Obsidian Glass web app), **Playwright** (sandboxed browser submission behind a checking proxy), and a **Manifest V3 Chrome Extension**.
 
-## Getting started (local)
+<p align="center">
+  <img src="docs/architecture/system-architecture.svg" alt="Northstar System Architecture Diagram" width="100%" />
+</p>
 
-Follow **[docs/runbooks/beta.md](docs/runbooks/beta.md)**: install Docker Desktop and Node, then
-`pnpm start`, which sets itself up the first time (settings files, keys, database login, and a
-question for your Claude key), open the link it prints, sign in, and follow **Get started** on
-Activity: your resume, contact details and address, two form questions and the jobs you want.
-Everything else starts on.
+<details>
+<summary><strong>Monorepo package map (apps &amp; packages)</strong></summary>
 
-To work on the code:
+| Path | Responsibility |
+|---|---|
+| [apps/web/](apps/web/) | Next.js web workspace (Activity, Jobs, To Approve, Applications, Inbox, Interviews, Grow, Career DNA, Status, Settings) |
+| [apps/api/](apps/api/) | Local HTTP API (`127.0.0.1`), passkey/session auth, extension key auth, logo proxy, and safe link fetching |
+| [apps/worker/](apps/worker/) | Temporal worker running board polls, discovery, job pipeline, submissions, decision relay, inbox/calendar sync, and sweeps |
+| [apps/extension/](apps/extension/) | Chrome Extension (MV3): 1-click job saver, handoff form pre-filler, Udemy course & skill sync, Claude Artifact/AI project auto-sync |
+| [packages/domain/](packages/domain/) | Pure domain logic: application state machine, approval policies, growth planner, interview prep, metrics |
+| [packages/db/](packages/db/) | PostgreSQL schema, Drizzle migrations, row-locked transitions, and append-only write paths |
+| [packages/sources/](packages/sources/) | ATS board polling, Common Crawl discovery, HN/RSS feeds, fit scoring, liveness checks, SSRF-safe `safeFetch` |
+| [packages/profile/](packages/profile/) | Resume import, stories, citation-checked tailoring, answer bank, voice profile, Career DNA |
+| [packages/pipeline/](packages/pipeline/) | Application package assembly and Approval Gate integration |
+| [packages/gateways/](packages/gateways/) | Outbound boundary: Apply Gateway, browser form drivers, checking proxy, Gmail drafts, calendar prep, vault |
+| [packages/inbox/](packages/inbox/) | Read-only Gmail & Calendar readers, mail-to-application linking, verification codes, interview detection |
+| [packages/funnel/](packages/funnel/) | Funnel diagnostics, backfill reports, and one-shot CLI runners (`inbox`, `interviews`, `prep`, `drafts`) |
+| [packages/llm/](packages/llm/) · [packages/prompts/](packages/prompts/) | Single LLM gateway and hash-locked, versioned prompt templates |
+| [evals/](evals/) | Automated LLM evaluation suites replayed in CI |
+
+</details>
+
+---
+
+## Getting started
+
+### Run Northstar locally
+
+Follow the full setup guide in **[docs/runbooks/beta.md](docs/runbooks/beta.md)**, or jump right in:
+
+1. **Prerequisites**: Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and **Node 24** (`nvm use && corepack enable pnpm`).
+2. **Install & launch**:
+   ```bash
+   pnpm install --frozen-lockfile
+   pnpm start
+   ```
+   First run automatically initializes local Postgres, Temporal, VAPID push keys, and database credentials, and prompts for your Anthropic API key.
+3. **Complete onboarding in the app**: Open the local URL printed by `pnpm start`, sign in, and follow **Get started** on Activity (upload your resume, add contact details, set your target roles/locations, and pick your operating mode — choose **"Observe and draft"** if you want everything supervised from day one).
+4. **Optional — Load the Chrome Extension**:
+   ```bash
+   pnpm --filter @northstar/extension build
+   ```
+   Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select `apps/extension/dist`. Connect it with your local extension key to unlock 1-click job saving, form pre-fill, Udemy course sync, and Claude Artifact auto-sync.
+
+### Developing & running checks
 
 ```bash
-nvm use && corepack enable pnpm            # Node 24, pnpm from package.json
+nvm use && corepack enable pnpm            # Node 24 + pinned pnpm
 pnpm install --frozen-lockfile
-pnpm turbo run lint typecheck test build   # what CI runs
-pnpm check                                 # the same checks, two at a time (fits a laptop)
+pnpm turbo run lint typecheck test build   # Full CI suite
+pnpm check                                 # Laptop-friendly concurrency (2 at a time)
 ```
 
-Every command, and who may run it, is in [AGENTS.md](AGENTS.md)'s Commands table.
+---
+
+## Documentation
+
+| Document | What's inside |
+|---|---|
+| [docs/00-vision.md](docs/00-vision.md) | Vision, success criteria, and core product principles |
+| [docs/differentiators.md](docs/differentiators.md) | Product differentiators and strategic moat |
+| [docs/requirements/](docs/requirements/) | Numbered capability requirements (`SRC-*`, `MAT-*`, `APPLY-*`, `INB-*`, `GRW-*`, `UX-*`, `RES-*`) |
+| [docs/architecture/system-design.md](docs/architecture/system-design.md) | End-to-end architecture, workflows, data model, and sequence diagrams |
+| [docs/adr/](docs/adr/) | Architecture Decision Records explaining every lasting technical trade-off |
+| [docs/runbooks/beta.md](docs/runbooks/beta.md) | Day-to-day operator runbook, first-time setup, and troubleshooting |
+| [docs/cost-model.md](docs/cost-model.md) | Estimated monthly API & infrastructure running cost |
+| [docs/roadmap.md](docs/roadmap.md) | Phased delivery roadmap |
+| [AGENTS.md](AGENTS.md) | Coding-agent guide, architecture layout, and command reference |
+
+---
+
+<div align="center">
+  <sub>Built with care under the <a href="LICENSE">Apache-2.0 License</a>. Public repository — all screenshots and fixtures use 100% synthetic data.</sub>
+</div>

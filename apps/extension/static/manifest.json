@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Save to Northstar",
   "version": "0.1.0",
-  "description": "Save job postings and sync Udemy course progress to your own Northstar.",
+  "description": "Save job postings and sync Udemy courses and AI artifact projects to your own Northstar.",
   "permissions": ["activeTab", "scripting", "storage"],
   "host_permissions": ["http://127.0.0.1/*"],
   "background": {
@@ -13,6 +13,16 @@
     {
       "matches": ["https://www.udemy.com/course/*/learn/*"],
       "js": ["udemy-content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://claude.ai/artifact/*",
+        "https://*.claudeusercontent.com/*",
+        "https://*.claude.site/*"
+      ],
+      "js": ["ai-project-content.js"],
+      "all_frames": true,
       "run_at": "document_idle"
     }
   ],

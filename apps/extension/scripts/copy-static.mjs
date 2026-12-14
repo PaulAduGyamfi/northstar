@@ -8,7 +8,9 @@ await mkdir(to, { recursive: true });
 for (const name of await readdir(from)) await copyFile(new URL(name, from), new URL(name, to));
 
 // MV3 content scripts declared in manifest.json run as classic scripts, not ES modules.
-// Strip TypeScript's empty `export {};` footer from dist/udemy-content.js so Chrome loads it cleanly.
-const contentScript = new URL("udemy-content.js", to);
-const js = await readFile(contentScript, "utf8");
-await writeFile(contentScript, js.replace(/^export \{\};\r?\n?/m, ""));
+// Strip TypeScript's empty `export {};` footer from each content script so Chrome loads it cleanly.
+for (const name of ["udemy-content.js", "ai-project-content.js"]) {
+  const script = new URL(name, to);
+  const js = await readFile(script, "utf8");
+  await writeFile(script, js.replace(/^export \{\};\r?\n?/m, ""));
+}

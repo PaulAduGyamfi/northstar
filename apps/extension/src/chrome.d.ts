@@ -15,15 +15,15 @@ declare namespace chrome {
   }
   namespace scripting {
     function executeScript<T>(injection: {
-      target: { tabId: number };
+      target: { tabId: number; allFrames?: boolean; frameIds?: number[] };
       func: () => T;
-    }): Promise<{ result?: T }[]>;
+    }): Promise<{ frameId?: number; result?: T }[]>;
     // With arguments, into chosen frames (frame 0 is the tab's main frame).
     function executeScript<A extends unknown[], T>(injection: {
-      target: { tabId: number; frameIds?: number[] };
+      target: { tabId: number; allFrames?: boolean; frameIds?: number[] };
       func: (...args: A) => T;
       args: A;
-    }): Promise<{ result?: T }[]>;
+    }): Promise<{ frameId?: number; result?: T }[]>;
   }
   namespace runtime {
     type MessageSender = { tab?: tabs.Tab; url?: string };
