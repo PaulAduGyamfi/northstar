@@ -1,5 +1,7 @@
 "use client";
 
+import { AlertCircle, Ban, Hand, type LucideIcon, RotateCw } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
@@ -8,6 +10,7 @@ import {
   DEAD_LETTER_ACTIONS,
   type DeadLetterAction,
   type DeadLetterItem,
+  letterApplication,
   letterFix,
   letterLine,
   letterTarget,
@@ -16,11 +19,28 @@ import {
 } from "../../src/dead-letters";
 import { whenFull } from "../../src/feed-cards";
 import { REACH_FAILED } from "../../src/plain-words";
+import { Monogram } from "../../src/ui";
+
+const ACTION_ICONS: Record<DeadLetterAction, LucideIcon> = {
+  retry: RotateCw,
+  skip: Ban,
+  hand_off: Hand,
+};
 
 // Stuck work (NS-215, RES-007): each open dead letter with Try again, Stop trying and I'll do it
-// myself buttons (named so since NS-328). The API records the resolution as Paul's; the page says
-// what happens next, then reloads the list.
-export function StuckWork({ items }: { items: DeadLetterItem[] }) {
+// myself icon actions (named so since NS-328). The API records the resolution as Paul's; the page
+// says what happens next, then reloads the list.
+export function StuckWork({
+  items,
+  card = false,
+  hideWhenEmpty = false,
+  className,
+}: {
+  items: DeadLetterItem[];
+  card?: boolean;
+  hideWhenEmpty?: boolean;
+  className?: string;
+}) {
   const router = useRouter();
   // The browser's clock, set once it runs, so the server never words a time (web.md).
   const [now, setNow] = useState<Date | null>(null);
@@ -59,7 +79,9 @@ export function StuckWork({ items }: { items: DeadLetterItem[] }) {
     }
   }
 
-  return (
+  if (hideWhenEmpty && items.length === 0 && !message && !error) return null;
+
+  const content = (
     <>
       {message ? (
         <p className="muted" role="status">
@@ -74,47 +96,105 @@ export function StuckWork({ items }: { items: DeadLetterItem[] }) {
       {items.length === 0 ? (
         <p className="muted">Nothing is stuck.</p>
       ) : (
-        <ul className="status-list">
-          {items.map((item) => {
-            const line = letterLine(item);
-            const fix = letterFix(item.kind);
-            const target = letterTarget(item);
-            const fixHref = target?.href ?? fix?.href ?? null;
-            const fixLabel = target ? "Open the application" : (fix?.label ?? null);
-            return (
-              <li key={item.deadLetterId}>
-                <span className="status-label status-word">Stuck</span>
-                <strong>{target ? `${line.what}: ${target.title}` : line.what}</strong>
-                <span>{line.why}</span>
-                {/* When, in words, worked out in the browser only (web.md). */}
-                {now ? <span className="muted">{whenFull(item.deadAt, now)}</span> : null}
-                <span>
-                  {/* Its own step forward (NS-420), before the three choices. */}
-                  {fixHref && fixLabel ? (
-                    <>
-                      <a className="link-arrow" href={fixHref}>
-                        {fixLabel}
-                      </a>{" "}
-                    </>
-                  ) : null}
-                  {DEAD_LETTER_ACTIONS.map((action) => (
-                    <button
-                      key={action}
-                      type="button"
-                      className="secondary"
-                      disabled={busy}
-                      aria-label={`${ACTION_LABELS[action]}: ${line.what}`}
-                      onClick={() => void resolve(item, action)}
-                    >
-                      {ACTION_LABELS[action]}
-                    </button>
-                  ))}
+        <>
+          <div className="stuck-legend" aria-hidden="true">
+            {DEAD_LETTER_ACTIONS.map((action) => {
+              const Icon = ACTION_ICONS[action];
+              return (
+                <span key={action} className="stuck-legend-item">
+                  <Icon size={14} strokeWidth={1.9} />
+                  {ACTION_LABELS[action]}
                 </span>
-              </li>
-            );
-          })}
-        </ul>
+              );
+            })}
+          </div>
+          <ul className="stuck-list" aria-label="Needs your attention">
+            {items.map((item) => {
+              const line = letterLine(item);
+              const fix = letterFix(item.kind);
+              const app = letterApplication(item);
+              const target = letterTarget(item);
+              const fixHref = app?.href ?? fix?.href ?? null;
+              const fixLabel = app ? "Open the application" : (fix?.label ?? null);
+              const actionTarget = target ? target.title : line.what;
+              return (
+                <li key={item.deadLetterId} className="stuck-item">
+                  <div className="stuck-lead">
+                    {app ? (
+                      <Monogram name={app.company} size="md" />
+                    ) : (
+                      <span className="stuck-mark" aria-hidden="true">
+                        <AlertCircle size={19} strokeWidth={1.8} />
+                      </span>
+                    )}
+                  </div>
+                  <div className="stuck-body">
+                    {app ? (
+                      <>
+                        <div className="stuck-head">
+                          <Link href={app.href} className="stuck-title">
+                            {app.jobTitle}
+                          </Link>
+                          <span className="stuck-company">{app.company}</span>
+                        </div>
+                        <p className="stuck-what">{line.what}</p>
+                      </>
+                    ) : (
+                      <div className="stuck-head">
+                        <span className="stuck-title">{line.what}</span>
+                      </div>
+                    )}
+                    <p className="stuck-why">{line.why}</p>
+                    <div className="stuck-meta">
+                      {/* When, in words, worked out in the browser only (web.md). */}
+                      {now ? (
+                        <span className="stuck-when">{whenFull(item.deadAt, now)}</span>
+                      ) : null}
+                      {/* Its own step forward (NS-420), beside the timestamp. */}
+                      {fixHref && fixLabel ? (
+                        <Link className="link-arrow stuck-fix" href={fixHref}>
+                          {fixLabel}
+                        </Link>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="stuck-actions">
+                    {DEAD_LETTER_ACTIONS.map((action) => {
+                      const Icon = ACTION_ICONS[action];
+                      return (
+                        <button
+                          key={action}
+                          type="button"
+                          className={`stuck-icon stuck-icon-${action}`}
+                          disabled={busy}
+                          aria-label={`${ACTION_LABELS[action]}: ${actionTarget}`}
+                          title={ACTION_LABELS[action]}
+                          onClick={() => void resolve(item, action)}
+                        >
+                          <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
     </>
+  );
+
+  if (!card) return content;
+
+  return (
+    <div className={className ? `card ${className}` : "card"} id="needs-your-attention">
+      <h2>Needs your attention</h2>
+      <p className="muted">
+        Things Northstar tried several times and couldn't finish. Stopping deletes nothing, but
+        Northstar won't try it again.
+      </p>
+      {content}
+    </div>
   );
 }

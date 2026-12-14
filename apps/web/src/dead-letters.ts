@@ -513,12 +513,24 @@ function familyReason(code: string): string | undefined {
   return undefined;
 }
 
-// The specific application a stuck item belongs to, when the API named it.
-export function letterTarget(item: DeadLetterItem): { title: string; href: string } | null {
+// The specific application a stuck item belongs to, split into job title, company and link.
+export function letterApplication(
+  item: DeadLetterItem,
+): { jobTitle: string; company: string; href: string } | null {
   const app = item.application;
   if (!app) return null;
-  const title = `${app.jobTitle ?? "Untitled job"} at ${app.company ?? "Unknown company"}`;
-  return { title, href: `/pipeline/${encodeURIComponent(app.applicationId)}` };
+  return {
+    jobTitle: app.jobTitle ?? "Untitled job",
+    company: app.company ?? "Unknown company",
+    href: `/pipeline/${encodeURIComponent(app.applicationId)}`,
+  };
+}
+
+// The specific application a stuck item belongs to, when the API named it.
+export function letterTarget(item: DeadLetterItem): { title: string; href: string } | null {
+  const app = letterApplication(item);
+  if (!app) return null;
+  return { title: `${app.jobTitle} at ${app.company}`, href: app.href };
 }
 
 // Plain reason text alone (without the "It stopped after N tries:" wrapper), for compact summaries.

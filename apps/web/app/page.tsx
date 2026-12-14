@@ -38,7 +38,6 @@ import { ProposalsBody } from "../src/inbox";
 import { InterviewsBody } from "../src/interviews";
 import { jobPage } from "../src/job-page";
 import { JobsBody, type JobView, jobLocation } from "../src/jobs";
-import { LoopsBody } from "../src/loops";
 import { ApplicationsBody } from "../src/pipeline";
 import { isWorking } from "../src/progress";
 import { KeyBody as PushKeyBody } from "../src/push";
@@ -65,11 +64,11 @@ import { ListRow, Monogram, PillLink, RowList, SectionHeader } from "../src/ui";
 import { WaitingBody, waitingView } from "../src/waiting-to-send";
 import { ActivityFeed } from "./activity-feed";
 import { AutoApproved } from "./auto-approved";
+import { StuckWork } from "./health/stuck-work";
 import { AddJobForm } from "./jobs/add-job-form";
 import { LiveFeed } from "./live-feed";
 import { NeedsYourHands } from "./needs-your-hands";
 import { Notifications } from "./notifications";
-import { ScanStatus } from "./scan-status";
 import { SuggestionSection } from "./settings/domains/suggestion-list";
 import { ThisWeek } from "./this-week";
 
@@ -101,7 +100,6 @@ export default async function ActivityPage() {
     domains,
     results,
     proposals,
-    loops,
   ] = await Promise.all([
     readSession(deps),
     readApi(deps, "/system/health", HealthBody),
@@ -124,7 +122,6 @@ export default async function ActivityPage() {
     readApi(deps, "/pipeline/results", ResultsBody),
     // Emails that may change an application (NS-321), so "Heard back" says they wait (NS-425).
     readApi(deps, "/inbox/status-proposals", ProposalsBody),
-    readApi(deps, "/system/loops", LoopsBody),
   ]);
   const view = todayView(session);
   if ("redirect" in view) redirect(view.redirect);
@@ -322,7 +319,18 @@ export default async function ActivityPage() {
         </div>
       ) : null}
 
-      <ScanStatus initial={loops.kind === "ok" ? loops.body : null} />
+      {/* Stuck work surfaced right on Activity when anything needs Paul; hidden when clear. */}
+      {stuck.kind === "ok" ? (
+        <StuckWork items={stuck.body.items} card hideWhenEmpty className="mt-8" />
+      ) : (
+        <div className="card mt-8" id="needs-your-attention">
+          <h2>Needs your attention</h2>
+          <Unreadable
+            what="Items needing your attention"
+            unreachable={stuck.kind === "unreachable"}
+          />
+        </div>
+      )}
 
       {waiting === null ? null : (
         <div className={`card${main.href !== "/jobs" ? " mt-8" : ""}`} id="waiting-to-send">
@@ -333,7 +341,15 @@ export default async function ActivityPage() {
       )}
 
       <section
-        className={`flex flex-col gap-3${main.href !== "/jobs" || waiting !== null ? " mt-8" : ""}`}
+        className={`flex flex-col gap-3${
+          main.href !== "/jobs" ||
+          waiting !== null ||
+          cards.length > 0 ||
+          stuck.kind !== "ok" ||
+          stuck.body.items.length > 0
+            ? " mt-8"
+            : ""
+        }`}
         aria-labelledby="new-jobs"
       >
         <SectionHeader id="new-jobs">Fresh matches</SectionHeader>
