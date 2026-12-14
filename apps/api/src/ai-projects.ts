@@ -19,9 +19,10 @@ export type AiProjectPorts = {
   list: () => Promise<StoredAiProject[]>;
   sync: (
     snapshot: z.infer<typeof AiProjectSyncSnapshot>,
+    options?: { restoreRemoved: true },
   ) => Promise<
     | { ok: true; project: StoredAiProject; created: boolean }
-    | { ok: false; error: { kind: "InvalidUrl" } }
+    | { ok: false; error: { kind: "InvalidUrl" | "Removed" } }
   >;
   remove: (projectId: string) => Promise<{ ok: true } | { ok: false; error: { kind: "NotFound" } }>;
   fetchLink?: (url: string) => Promise<LinkSnapshot | null>;
@@ -89,15 +90,23 @@ export function aiProjectEndpoints(ports: AiProjectPorts): AnyEndpoint[] {
         const normalizedUrl = normalizeArtifactUrl(input.projectUrl);
         if (!normalizedUrl) return { ok: false, status: 400, error: "invalid_url" };
         const fetched = ports.fetchLink ? await ports.fetchLink(normalizedUrl) : null;
-        const r = await ports.sync({
-          projectUrl: normalizedUrl,
-          title: input.title ?? fetched?.title ?? null,
-          completedItems: fetched?.completedItems ?? null,
-          totalItems: fetched?.totalItems ?? null,
-          percent: fetched?.percent ?? null,
-          notes: input.notes ?? null,
-        });
-        if (!r.ok) return { ok: false, status: 400, error: "invalid_url" };
+        const r = await ports.sync(
+          {
+            projectUrl: normalizedUrl,
+            title: input.title ?? fetched?.title ?? null,
+            completedItems: fetched?.completedItems ?? null,
+            totalItems: fetched?.totalItems ?? null,
+            percent: fetched?.percent ?? null,
+            notes: input.notes ?? null,
+          },
+          { restoreRemoved: true },
+        );
+        if (!r.ok)
+          return {
+            ok: false,
+            status: r.error.kind === "Removed" ? 409 : 400,
+            error: r.error.kind === "Removed" ? "project_removed" : "invalid_url",
+          };
         const syncedFromLink = Boolean(
           fetched &&
             (fetched.title !== null || fetched.totalItems !== null || fetched.percent !== null),
@@ -139,7 +148,12 @@ export function aiProjectEndpoints(ports: AiProjectPorts): AnyEndpoint[] {
           totalItems: fetched.totalItems,
           percent: fetched.percent,
         });
-        if (!r.ok) return { ok: false, status: 400, error: "invalid_url" };
+        if (!r.ok)
+          return {
+            ok: false,
+            status: r.error.kind === "Removed" ? 409 : 400,
+            error: r.error.kind === "Removed" ? "project_removed" : "invalid_url",
+          };
         return {
           ok: true,
           body: { project: serialize(r.project), syncedFromLink: true },
@@ -159,7 +173,12 @@ export function aiProjectEndpoints(ports: AiProjectPorts): AnyEndpoint[] {
     handler: async (snapshot) => {
       try {
         const r = await ports.sync(snapshot);
-        if (!r.ok) return { ok: false, status: 400, error: "invalid_url" };
+        if (!r.ok)
+          return {
+            ok: false,
+            status: r.error.kind === "Removed" ? 409 : 400,
+            error: r.error.kind === "Removed" ? "project_removed" : "invalid_url",
+          };
         return {
           ok: true,
           body: {

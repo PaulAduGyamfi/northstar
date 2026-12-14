@@ -1172,6 +1172,13 @@
       "breakpoints": true
     },
     {
+      "idx": 167,
+      "version": "7",
+      "when": 1796953000000,
+      "tag": "0167_ai_project_removal",
+      "breakpoints": true
+    },
+    {
       "idx": 168,
       "version": "7",
       "when": 1797264000000,
