@@ -1,6 +1,8 @@
 import { XMLParser } from "fast-xml-parser";
+import { detectAts } from "../ats/detect.js";
 import { decodeEntities, type Extraction, emptyFields, remoteFrom } from "../extraction.js";
 import { BOARD_MAX_BYTES, canonicalUrl, type FetchDeps, safeFetch } from "../fetch.js";
+import { fromJobPosting } from "../jsonld.js";
 import { termsFor } from "../terms.js";
 import {
   cleanHtml,
@@ -31,7 +33,14 @@ const MAX_LINK = 2000;
 const EARLIEST = Date.UTC(2000, 0, 1);
 const CLOCK_SKEW_MS = 5 * 60_000;
 
-type Item = { link: string | null; title: string; date: string; html: string; text: string };
+type Item = {
+  structured?: Record<string, unknown>;
+  link: string | null;
+  title: string;
+  date: string;
+  html: string;
+  text: string;
+};
 
 export async function listFeed(deps: FetchDeps, board: string, now: Date): Promise<BoardPosting[]> {
   const res = await safeFetch(deps, board, { maxBytes: BOARD_MAX_BYTES });
@@ -63,6 +72,28 @@ function jsonFeed(body: string): Item[] {
     throw new BoardUnavailable("the feed isn't valid JSON");
   }
   const feed = record(doc);
+  // Schema.org JobPosting graphs and Arbeitnow's public job-board response.
+  const graph = feed["@graph"];
+  if (Array.isArray(graph) || Array.isArray(feed.data)) {
+    const rows = Array.isArray(graph) ? graph : (feed.data as unknown[]);
+    const jobs = rows.slice(0, MAX_POSTINGS).flatMap((raw) => {
+      const r = record(raw);
+      const p = Array.isArray(graph) ? (r["@type"] === "JobPosting" ? r : null) : arbeitnow(r);
+      if (!p) return [];
+      return [
+        {
+          structured: p,
+          link: str(p.url),
+          title: str(p.title),
+          date: str(p.datePosted),
+          html: str(p.description),
+          text: "",
+        },
+      ];
+    });
+    if (rows.length && !jobs.length) throw new BoardUnavailable("no recognizable job rows");
+    return jobs;
+  }
   if (
     !str(feed.version).startsWith("https://jsonfeed.org/version/1") ||
     !Array.isArray(feed.items)
@@ -165,16 +196,53 @@ export function postingFrom(item: Item, now: Date): BoardPosting | null {
   const url = postingUrl(item.link);
   if (url === null) return null;
   const title = cleanLine(item.title);
-  const fields = emptyFields();
-  const read = readTitle(title);
-  fields.title = read.title;
-  fields.company = read.company;
-  fields.remote = remoteFrom(title);
+  const target = detectAts(url);
+  const extraction: Extraction = item.structured
+    ? fromJobPosting(item.structured)
+    : { fields: emptyFields(), method: "text", ats: null, atsPostingId: null };
+  const fields = extraction.fields;
+  if (target) {
+    extraction.ats = fields.ats = target.ats;
+    extraction.atsPostingId = target.postingId;
+  }
+  if (item.structured) {
+    fields.title = title;
+    fields.company = cleanLine(fields.company ?? "");
+    if (!title || !fields.company) return null;
+    fields.applyUrl = url;
+    fields.location = cleanLine(fields.location ?? "") || null;
+    fields.remote = remoteFrom(title, fields.remote, fields.location);
+    fields.seniority ??=
+      title.match(/\b(intern|junior|senior|staff|principal|lead)\b/i)?.[1]?.toLowerCase() ?? null;
+    annualize(fields);
+  } else {
+    const read = readTitle(title);
+    fields.title = read.title;
+    fields.company = read.company;
+    fields.remote = remoteFrom(title);
+  }
   // JSON Feed's content_text is plain text: only invisible characters are removed.
   const description = item.html !== "" ? cleanHtml(item.html) : stripInvisible(item.text).trim();
   fields.description = description === "" ? null : description.slice(0, MAX_DESCRIPTION);
   fields.postedAt = postedAt(item.date, now);
-  const extraction: Extraction = { fields, method: "text", ats: null, atsPostingId: null };
+  if (item.structured) {
+    const staleAt = fields.postedAt ? fields.postedAt.getTime() + 90 * 86_400_000 : Infinity;
+    let expiresAt = staleAt;
+    const expiry = item.structured.validThrough;
+    if (expiry != null) {
+      const raw = str(expiry);
+      const until = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T23:59:59.999Z` : raw);
+      if (!Number.isFinite(until) || until <= now.getTime()) return null;
+      expiresAt = Math.min(expiresAt, until);
+    }
+    if (item.date && (!fields.postedAt || staleAt <= now.getTime())) return null;
+    if (demandsPayment(description)) return null;
+    return {
+      url,
+      extraction,
+      ...(Number.isFinite(expiresAt) ? { expiresAt: new Date(expiresAt) } : {}),
+    };
+  }
   return { url, extraction };
 }
 
@@ -188,7 +256,7 @@ function postingUrl(raw: string | null): string | null {
   } catch {
     return null;
   }
-  if (u.protocol !== "https:") return null;
+  if (u.protocol !== "https:" || u.username || u.password) return null;
   const url = canonicalUrl(u.toString());
   return termsFor(url).terms === "prohibited" ? null : url;
 }
@@ -264,3 +332,49 @@ const NOT_COMPANY =
 const record = (v: unknown): Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
+
+function arbeitnow(r: Record<string, unknown>): Record<string, unknown> | null {
+  if (!str(r.slug) || !str(r.company_name) || typeof r.created_at !== "number") return null;
+  const date = new Date(r.created_at * 1000);
+  if (!Number.isFinite(date.getTime())) return null;
+  return {
+    title: r.title,
+    hiringOrganization: r.company_name,
+    url: r.url,
+    description: r.description,
+    jobLocation: { name: r.location },
+    jobLocationType: r.remote === true ? "TELECOMMUTE" : null,
+    datePosted: date.toISOString(),
+  };
+}
+
+// US full-time equivalent. Keep other currencies in their published units.
+function annualize(fields: Extraction["fields"]) {
+  const { salaryPeriod: period, salaryMin: min, salaryMax: max } = fields;
+  fields.salaryCurrency = fields.salaryCurrency?.toUpperCase() ?? null;
+  const factor =
+    fields.salaryCurrency !== "USD" ? 1 : period === "hour" ? 2080 : period === "month" ? 12 : 1;
+  if (
+    (min !== null && max !== null && min > max) ||
+    Math.max(min ?? 0, max ?? 0) * factor > 2147483647
+  ) {
+    fields.salaryMin = fields.salaryMax = fields.salaryCurrency = fields.salaryPeriod = null;
+    return;
+  }
+  if (factor === 1) return;
+  if (min !== null) fields.salaryMin = min * factor;
+  if (max !== null) fields.salaryMax = max * factor;
+  fields.salaryPeriod = "year";
+}
+
+// Avoid discarding employers' warnings that applicants should never pay.
+function demandsPayment(description: string) {
+  return description
+    .split(/[.!?\n]/)
+    .some(
+      (sentence) =>
+        /\b(?:pay (?:an? |the )?(?:application|processing) fee|payment required to apply)\b/i.test(
+          sentence,
+        ) && !/\b(?:no|never|not|don't|won't|without)\b/i.test(sentence),
+    );
+}

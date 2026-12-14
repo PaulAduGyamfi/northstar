@@ -991,3 +991,6 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   (either table) sends: `edited`, `reworded` or `tailored`, codes only, never the package.
   Since NS-425 `edited` needs an edit in the chain that changed more than a generic package's
   `laterPageValues`: Paul's tick (`tickGenericLaterValues`) is no edit.
+
+- Migration 0170 stores job_channel observations through recordJobChannel. A single URL
+  can have both channels. Feed expiry filters scoring only without recording ATS closure.
