@@ -77,6 +77,7 @@ import {
   readCurrentThesis,
   readDedupeCandidates,
   readDiagnostic,
+  readDirectOnly,
   readDomainSuggestions,
   readDuplicatesOfApplied,
   readEmploymentFacts,
@@ -1273,6 +1274,7 @@ try {
   // The jobs page (NS-130 slice 10): every job with its newest fit score, and the open ones
   // (ready, posting not known closed) with their remote kind. Read-only.
   const jobsPage = jobsEndpoints({
+    directOnly: async () => readDirectOnly(db, await candidateId()),
     jobs: async () => listJobs(db, await candidateId()),
     open: async () => readScorableJobs(db, await candidateId()),
     why: async (jobIds) => readFitWhy(db, { candidateId: await candidateId(), jobIds }),

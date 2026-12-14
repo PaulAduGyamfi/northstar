@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { CandidateId } from "@northstar/domain";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { type FIT_BANDS, fitScore, searchPreference } from "./fit-schema.js";
 import { readClosedJobIds } from "./liveness-write.js";
 import { experienceAtom, profileSource, skill } from "./profile-schema.js";
-import { domainEvent, job } from "./schema.js";
+import { domainEvent, job, jobChannel } from "./schema.js";
 import { growthLearnedSkill } from "./udemy-schema.js";
 
 // The write path for search preferences and fit scores (NS-116). packages/sources decides what a
@@ -187,6 +187,15 @@ export type ScorableJob = {
 // to be closed (NS-173, SRC-010), oldest first.
 export async function readScorableJobs(db: Db, candidateId: CandidateId): Promise<ScorableJob[]> {
   const closed = await readClosedJobIds(db, candidateId);
+  // Suppress expired feed-only matches without manufacturing an ATS closure.
+  const expired = db
+    .select({ id: jobChannel.jobId })
+    .from(jobChannel)
+    .where(eq(jobChannel.candidateId, candidateId))
+    .groupBy(jobChannel.jobId)
+    .having(
+      sql`bool_and(${jobChannel.channel} = 'feed') and max(${jobChannel.expiresAt}) <= now()`,
+    );
   const rows = await db
     .select({
       id: job.id,
@@ -203,7 +212,9 @@ export async function readScorableJobs(db: Db, candidateId: CandidateId): Promis
       description: job.description,
     })
     .from(job)
-    .where(and(eq(job.candidateId, candidateId), eq(job.status, "ready")))
+    .where(
+      and(eq(job.candidateId, candidateId), eq(job.status, "ready"), notInArray(job.id, expired)),
+    )
     .orderBy(job.firstSeenAt);
   return rows
     .filter((r) => !closed.has(r.id))

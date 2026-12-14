@@ -415,3 +415,92 @@ describe("readTitle keeps NS-363's 'is hiring' reading (NS-410 review)", () => {
     ]);
   });
 });
+
+it("normalizes structured aggregator jobs and rejects expired, stale, scam and restricted rows", async () => {
+  const row = {
+    "@type": "JobPosting",
+    title: "Senior Engineer",
+    hiringOrganization: { name: "Globex" },
+    url: "https://example.com/job/1",
+    jobLocationType: "TELECOMMUTE",
+    datePosted: "2026-11-27",
+    baseSalary: { currency: "USD", value: { minValue: 50, maxValue: 60, unitText: "HOUR" } },
+  };
+  const deps = served(
+    {
+      "@graph": [
+        row,
+        { ...row, validThrough: "2026-11-27" },
+        { ...row, datePosted: "2025-01-01" },
+        { ...row, description: "Pay an application fee of $50" },
+        { ...row, url: "https://www.indeed.com/jobs/1" },
+      ],
+    },
+    "application/json",
+  );
+  const posts = await listBoard(deps, board, NOW);
+  expect(posts).toHaveLength(1);
+  expect(posts[0]?.extraction.fields).toMatchObject({
+    company: "Globex",
+    title: "Senior Engineer",
+    remote: "remote",
+    seniority: "senior",
+    salaryMin: 104000,
+    salaryMax: 124800,
+    salaryPeriod: "year",
+  });
+});
+
+it("reads an Arbeitnow jobs response without treating tags as qualifications", async () => {
+  const deps = served(
+    {
+      data: [
+        {
+          slug: "test",
+          title: "Engineer",
+          company_name: "Globex",
+          url: "https://example.com/1",
+          location: "Berlin",
+          remote: true,
+          created_at: NOW.getTime() / 1000,
+          description: "<p>Build apps</p>",
+          tags: ["Go"],
+        },
+      ],
+    },
+    "application/json",
+  );
+  expect((await listBoard(deps, board, NOW))[0]?.extraction.fields).toMatchObject({
+    company: "Globex",
+    location: "Berlin",
+    remote: "remote",
+    postedAt: NOW,
+    requirements: [],
+  });
+});
+
+it("keeps a fee disclaimer and honors the last day of an undated posting", async () => {
+  const deps = served(
+    {
+      "@graph": [
+        {
+          "@type": "JobPosting",
+          url: "https://example.com/role",
+          title: "Engineer",
+          hiringOrganization: "Globex",
+          description: "We never ask you to pay an application fee.",
+          validThrough: "2027-06-01",
+          baseSalary: { currency: "EUR", value: { value: 5000, unitText: "MONTH" } },
+        },
+      ],
+    },
+    "application/json",
+  );
+  const posts = await listBoard(deps, board, NOW);
+  expect(posts[0]?.expiresAt).toEqual(new Date("2027-06-01T23:59:59.999Z"));
+  expect(posts[0]?.extraction.fields).toMatchObject({
+    salaryPeriod: "month",
+    salaryMin: 5000,
+    salaryCurrency: "EUR",
+  });
+});

@@ -4716,3 +4716,8 @@ success, or clear the claim because a field is marked invalid. ADR-0059 and migr
 `awaiting_approval` application with no `apply_submission` history. Gate undo/withdrawal rules
 and the cursor page bound stay intact. ADR-0057 records the narrow recovery exception; do not
 extend it to attempted submissions or manufacture approvals.
+
+## Source coverage (SRC-005, SRC-006, SRC-010)
+
+See ADR-0060. Both board poll entry points record channel evidence even for known links.
+Keep the Jobs direct-only filter ahead of pagination and intersect it with open jobs.

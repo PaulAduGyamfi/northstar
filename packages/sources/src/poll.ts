@@ -65,6 +65,11 @@ export type PollDeps = FetchDeps & {
   // Automatic company discovery (NS-317): boards the saved postings name.
   discover?: DiscoverBoards;
   store: {
+    observe?: (
+      channel: "direct" | "feed",
+      ids: string[],
+      expiry: ReadonlyMap<string, Date>,
+    ) => Promise<void>;
     due: (now: Date) => Promise<Watch[]>;
     candidates: () => Promise<DedupeCandidate[]>;
     save: IngestDeps["store"]["save"];
@@ -421,14 +426,24 @@ function pollBoard(
           seen = postings.length;
           dropped = read.dropped;
           const { jobs: existing, known } = await candidates();
+          const observed = new Set<string>();
+          const expiry = new Map<string, Date>();
+          function observe(id: string, until?: Date) {
+            observed.add(id);
+            if (until && until.getTime() > (expiry.get(id)?.getTime() ?? 0)) expiry.set(id, until);
+          }
           let tried = 0;
           // Off once one details read fails: the board's other new postings this pass are saved
           // without one, so a broken details answer costs one try and never stops jobs being saved.
           let readDetails = true;
           for (const p of postings) {
             let x = p.extraction;
-            // Known by its ATS id or its link: nothing to read, nothing to change.
-            if (known.has(p.url, x)) continue;
+            // Even a known link can be new evidence of syndication.
+            const previous = known.get(p.url, x);
+            if (previous) {
+              observe(previous, p.expiresAt);
+              continue;
+            }
             if (keep !== null && !keep(x)) continue;
             if (p.detail && x.fields.description === null && readDetails) {
               if (detailsRead + detailsFailed >= MAX_DETAIL_READS) {
@@ -453,16 +468,21 @@ function pollBoard(
             tried++;
             try {
               const saved = await storeExtraction(deps, existing, p.url, x);
+              if ("jobId" in saved) observe(saved.jobId, p.expiresAt);
               if (saved.status === "created") added++;
               // So the next posting on this board is compared against this one too.
               if (saved.status === "created" || saved.status === "merged") {
                 remember(existing, saved.jobId, p.url, x);
-                known.add(p.url, x);
+                known.add(saved.jobId, p.url, x);
               }
             } catch (error) {
               failed++;
               lastError = errorName(error);
             }
+          }
+          if (observed.size && deps.store.observe) {
+            const channel = watch.ats === "feed" || watch.ats === "hn_hiring" ? "feed" : "direct";
+            await deps.store.observe(channel, [...observed], expiry);
           }
           // A complete read is the board's whole list: a saved job of this board it leaves out
           // has closed (NS-426). Never after a lost lease, whose pass stopped partway. A step that
@@ -502,22 +522,19 @@ type Stored = { jobs: DedupeCandidate[]; known: Known };
 
 // The links and ATS ids already stored, for a constant-time "seen before?" per posting.
 class Known {
-  private readonly keys = new Set<string>();
+  private readonly keys = new Map<string, string>();
   constructor(existing: DedupeCandidate[]) {
-    for (const j of existing) for (const s of j.sources) this.addKeys(s.url, s.ats, s.atsPostingId);
+    for (const j of existing) for (const s of j.sources) this.add(j.jobId, s.url, s);
   }
-  has(url: string, x: Extraction): boolean {
+  get(url: string, x: Extraction) {
     return (
-      this.keys.has(`url:${url}`) ||
-      (x.atsPostingId !== null && this.keys.has(`ats:${x.ats}:${x.atsPostingId}`))
+      this.keys.get(`url:${url}`) ??
+      (x.atsPostingId === null ? undefined : this.keys.get(`ats:${x.ats}:${x.atsPostingId}`))
     );
   }
-  add(url: string, x: Extraction): void {
-    this.addKeys(url, x.ats, x.atsPostingId);
-  }
-  private addKeys(url: string, ats: string | null, id: string | null): void {
-    this.keys.add(`url:${url}`);
-    if (id !== null) this.keys.add(`ats:${ats}:${id}`);
+  add(jobId: string, url: string, x: { ats: string | null; atsPostingId: string | null }) {
+    this.keys.set(`url:${url}`, jobId);
+    if (x.atsPostingId !== null) this.keys.set(`ats:${x.ats}:${x.atsPostingId}`, jobId);
   }
 }
 

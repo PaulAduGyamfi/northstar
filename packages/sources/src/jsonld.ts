@@ -78,7 +78,10 @@ const items = (v: unknown): string[] =>
 
 export function fromJsonLd(html: string): Extraction | null {
   const p = findJobPosting(html);
-  if (!p) return null;
+  return p ? fromJobPosting(p) : null;
+}
+
+export function fromJobPosting(p: Obj): Extraction {
   const org = isObj(p.hiringOrganization)
     ? str(p.hiringOrganization.name)
     : str(p.hiringOrganization);
