@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { CandidateId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { applicationPackage } from "./application-package-schema.js";
+import { applySubmission } from "./apply-schema.js";
 import { approvalDecision, approvalRequest } from "./approval-schema.js";
 import {
   decideApprovals,
@@ -36,7 +37,7 @@ afterEach(() => close());
 
 // One filed package round: the Gate request and its stored package, as requestPackageApproval
 // leaves them. Returns the request id.
-async function fileRound(hash: string, generic = false): Promise<string> {
+async function fileRound(hash: string, generic = false, createdAt?: Date): Promise<string> {
   const filed = await requestApproval(db, {
     candidateId,
     kind: "application_package",
@@ -53,6 +54,7 @@ async function fileRound(hash: string, generic = false): Promise<string> {
     requestId: filed.value.requestId,
     applicationId,
     contentSha256: hash,
+    ...(createdAt ? { createdAt } : {}),
     package: (generic ? { ats: "generic" } : { synthetic: true }) as never,
   });
   return filed.value.requestId;
@@ -126,7 +128,10 @@ describe("readPackageSignals", () => {
     expect(await readPackageSignals(db, candidateId)).toEqual([]);
   });
 
-  it("leaves out an outcome older than the window", async () => {
+  it("leaves out a completed application outcome older than the window", async () => {
+    const completed = await seedApplication(db, "submitted");
+    candidateId = CandidateId.parse(completed.candidateId);
+    applicationId = completed.applicationId;
     await decide(await fileRound(sha("f")), "approve");
     await setGateClock(db, minutes(8 * 24 * 60));
     expect(await readPackageSignals(db, candidateId)).toEqual([]);
@@ -235,4 +240,54 @@ describe("readPackageSignals", () => {
     expect(await restartedReader(candidateId)).toEqual(first);
     expect(await restartedReader(candidateId)).toEqual(second);
   });
+});
+
+describe("long outage recovery", () => {
+  it("retains an old active approval on every cycle until its workflow starts", async () => {
+    const decisionId = await decide(await fileRound(sha("7")), "approve");
+    await setGateClock(db, minutes(30 * 24 * 60));
+    const expected = [{ kind: "approval", applicationId, packageSha256: sha("7"), decisionId }];
+    expect(await readPackageSignals(db, candidateId)).toEqual(expected);
+    expect(await readPackageSignals(db, candidateId)).toEqual(expected);
+  });
+  it("does not revive an old round once a submission was claimed", async () => {
+    const decisionId = await decide(await fileRound(sha("8")), "approve");
+    await setGateClock(db, minutes(3));
+    await db.insert(applySubmission).values({
+      candidateId,
+      applicationId,
+      decisionId,
+      ats: "greenhouse",
+      requisitionKey: "greenhouse:example",
+      idempotencyKey: "example-submit",
+      status: "in_progress",
+      startedAt: minutes(3),
+    });
+    await setGateClock(db, minutes(30 * 24 * 60));
+    expect(await readPackageSignals(db, candidateId)).toEqual([]);
+  });
+  it("never relays an old undone approval and preserves withdrawal precedence", async () => {
+    const requestId = await fileRound(sha("6"));
+    const decisionId = await decide(requestId, "approve");
+    await undoDecision(db, { candidateId, decisionId });
+    await setGateClock(db, minutes(30 * 24 * 60));
+    expect(await readPackageSignals(db, candidateId)).toEqual([]);
+    await withdrawApproval(db, { candidateId, requestId, by: "user" });
+    await setGateClock(db, minutes(60 * 24 * 60));
+    expect(await readPackageSignals(db, candidateId)).toEqual([
+      { kind: "withdrawn", applicationId, packageSha256: sha("6") },
+    ]);
+  });
+});
+
+it("keeps an older superseded approval out even when the newer package uses another adapter", async () => {
+  await decide(await fileRound(sha("4"), false, T0), "approve");
+  const newest = await fileRound(sha("5"), true, minutes(1));
+  await setGateClock(db, minutes(30 * 24 * 60));
+  expect(await readPackageSignals(db, candidateId)).toEqual([]);
+  const decisionId = await decide(newest, "approve");
+  await setGateClock(db, minutes(60 * 24 * 60));
+  expect(await readPackageSignals(db, candidateId)).toEqual([
+    { kind: "approval", applicationId, packageSha256: sha("5"), decisionId },
+  ]);
 });

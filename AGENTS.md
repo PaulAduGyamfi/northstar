@@ -4683,3 +4683,10 @@ The Ashby browser regression covers preparation through proof and timeline on a 
 SPA. `validation_failed` and `unconfirmed` are fixed diagnostic outcomes, not retry permission.
 Both preserve `no_confirmation` and the recorded press. Never infer submission from a network
 success, or clear the claim because a field is marked invalid. ADR-0058 and migration 0169 apply.
+
+## NS-439 aged pending decisions
+
+`readPackageSignals` retains an old outcome beyond seven days only for the latest package of an
+`awaiting_approval` application with no `apply_submission` history. Gate undo/withdrawal rules
+and the cursor page bound stay intact. ADR-0057 records the narrow recovery exception; do not
+extend it to attempted submissions or manufacture approvals.

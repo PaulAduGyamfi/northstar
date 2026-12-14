@@ -228,3 +228,7 @@ Ashby submission diagnostics distinguish a visible invalid answer from an uncert
 Submit. Both preserve the existing protection against duplicate submissions. Browser regressions
 exercise preparation, approval, resume attachment, delayed receipts and repeated workflow calls
 using synthetic data only.
+
+Saved approvals for the latest package are still relayed after a long worker outage when the
+application is waiting and no submission has ever started. Older replaced packages and prior
+submission attempts do not receive this recovery path.
