@@ -1,6 +1,14 @@
 # 09 — Growth Tracker (Projects & Skills)
 Covers user ask **#15**: a separate section to track project / skill growth and **balance** work across many tracks, since not every track can be touched every day.
 
+**More → Grow** holds tracks, weekly plans and check-ins. Use **Plan my week** after
+setting available hours. A Career DNA suggestion becomes a track only on request.
+
+The extension can sync Udemy lessons and supported Claude artifact pages automatically.
+Use **Sync AI project** for other HTTPS project pages. Removing a project keeps past
+check-ins and blocks automatic restoration. To start a new track for the same link,
+paste it into Grow and choose **Track project** ([ADR-0055](../adr/0055-removed-project-sync.md)).
+
 ## Initial tracks (from product owner, 2026-11-24)
 
 | Track | Type | Status | Source / link | Notes |

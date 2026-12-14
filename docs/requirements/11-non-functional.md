@@ -1,11 +1,13 @@
 # 11 — Non-Functional Requirements
 
+These are delivery targets. In the local beta, provider keys can be stored in `.env.app`. Keep this file private and out of version control. See the [setup instructions](../runbooks/beta.md).
+
 ## Security & privacy
 | ID | Pri | Requirement |
 |---|---|---|
 | NFR-SEC-001 | M | OAuth tokens and provider API keys encrypted at rest (envelope encryption, KMS or libsodium sealed box locally); never logged; never included in prompts. |
-| NFR-SEC-002 | M | Least-privilege OAuth scopes; Gmail `send` capability isolated in a gateway that requires an approval record ID. |
-| NFR-SEC-003 | M | **Amended by ADR-0010:** ATS tenant passwords are stored only in the credential vault (envelope encryption, master key outside the DB, decrypt only in the Apply Gateway, audited; CRD-001…005). LinkedIn and other personal accounts are never stored; that browsing happens in the user's own browser via the extension. |
+| NFR-SEC-002 | M | Use least-privilege OAuth grants. Separate Google reads from approved draft and calendar writes. The Gmail gateway creates approved drafts only. The user sends from Gmail. |
+| NFR-SEC-003 | M | Store ATS tenant passwords in the encrypted vault with the master key outside the database. Limit decryption to audited gateway paths for automated use and [owner reveal](../adr/0024-revealing-a-vault-password-to-paul.md) after a fresh, tenant-bound passkey check. Keep personal account passwords out of Northstar (CRD-001…005). |
 | NFR-SEC-004 | M | Prompt-injection defense: content from job postings, emails and web pages is treated as untrusted data; agents that read untrusted content cannot directly trigger send/submit tools — they produce proposals that pass the Approval Gate and policy checks. |
 | NFR-SEC-005 | M | PII minimization: only job-related email is sent to an LLM; raw email bodies retained 90 days by default (configurable). Export & delete-all available. |
 | NFR-SEC-006 | S | Audit log of every outbound action (who/what approved it, when, payload hash). |
@@ -51,5 +53,5 @@
 ## Operability
 | ID | Pri | Requirement |
 |---|---|---|
-| NFR-OPS-001 | M | Single `docker compose up` for local; one-command deploy for hosted. |
+| NFR-OPS-001 | M | Start the local stack with `pnpm start` and stop it with `pnpm stop`. A hosted deployment command is a future target. |
 | NFR-OPS-002 | S | Structured logs + OpenTelemetry traces across API, workflows and agents. |

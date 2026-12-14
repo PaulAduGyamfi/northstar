@@ -1,219 +1,164 @@
 # System Design
 
-The one-picture view is [system-architecture.svg](system-architecture.svg). This document explains it.
+This page and its diagrams describe the local beta. The [original architecture sketch](system-architecture.svg) records an earlier proposal, including a realtime hub, webhook receivers and additional workflows. The [roadmap](../roadmap.md) separates longer-term goals from available features. For setup and recovery, see the [operator guide](../runbooks/beta.md).
 
 ## 1. Design in one paragraph
-A **TypeScript monorepo** with a Next.js web app (PWA) and a Chrome extension as clients, an API/BFF, and a fleet of **agent workers orchestrated by Temporal**. Agents *think* (Claude API) and *propose*; they never act on the outside world directly. All side effects — submitting an application, sending an email, writing to the calendar, opening a GitHub PR — go through **Action Gateways** that require an approval record or a matching auto-approve policy from the **Approval Gate**. Every step writes a domain event to a Postgres outbox that streams to the UI's **activity feed**. A **Candidate Profile Graph** (experience atoms, stories, voice profile, answer bank) is the single source of truth that every generator must cite.
+
+Northstar runs a Next.js web app, a local HTTP API and Temporal workers alongside PostgreSQL. The Chrome extension connects to the API for capture, assisted form filling and progress updates. The profile graph supplies evidence for generated text. Models propose content. Deterministic checks and the Approval Gate decide whether a package qualifies for a rule or needs review. A gateway checks authorization again before carrying out an action. Applications can be submitted, approved email replies become Gmail drafts, and approved interview preparation blocks go on a dedicated calendar. The user sends email in Gmail.
 
 ## 2. Layers & components
 
 ### Clients
+
 | Component | Responsibility |
 |---|---|
-| **Web app (Next.js PWA)** | Today view, approval queue, job feed, pipeline kanban, job inbox, growth tracker, profile grade, run inspector. Mobile push for 1-click approvals. |
-| **Browser extension (MV3)** | Capture JD from any page (SRC-002); read user's own LinkedIn profile for audit (PRF-002); **human-handoff** — open a pre-filled application in the user's own session when a CAPTCHA/login appears (APPLY-006); read course progress pages (GRW-005). |
+| [Web app](../../apps/web/) | Daylight navigation groups Activity, Jobs, Applications and Account with a More menu. Activity shows urgent work. Jobs owns board scan status and manual checks. More opens To approve, Inbox, Interviews, Grow, Career DNA and Status. |
+| [Browser extension](../../apps/extension/) | Capture a posting or visible job list on request, fill supported fields for a handoff and sync course or project progress. The extension leaves submission to the user. |
 
 ### Edge
-| Component | Responsibility |
-|---|---|
-| **API / BFF** | Auth (passkey, single user first), REST/tRPC for the app, webhook receivers (Gmail Pub/Sub push, GitHub), extension bridge. Starts/signals Temporal workflows. |
-| **Realtime hub** | Tails the event outbox and pushes to clients over SSE (OBS-002). |
+
+The [API](../../apps/api/) handles sign-in, sessions, extension keys and HTTP routes. The web server reads signed-in data with the session cookie. The [event feed](../../apps/web/app/live-feed.tsx) polls `/feed?after=` every three seconds and retains earlier results on a failed read. The [application feed](../../apps/web/app/activity-feed.tsx) refreshes separately. [Navigation alerts](../../apps/web/app/nav-status/route.ts) return flags and job IDs. Viewed job IDs stay in tab storage.
 
 ### Orchestration — Temporal (ADR-0001)
-Long-lived, durable workflows; agents run as **activities**. Human approvals are Temporal **signals**, so a workflow can wait days for the user without holding resources and resumes exactly where it left off.
 
-| Workflow | Trigger | Steps (activities) |
+The worker uses the `pipeline` and `apply-browser` task queues. Activities perform I/O. The [workflow registry](../../apps/worker/src/workflows/index.ts) lists the exported workflows.
+
+| Work | Workflows | Behavior |
 |---|---|---|
-| `SourcingWorkflow` | Cron (per watchlist tier) | poll ATS boards / feeds → normalize → dedupe → start `JobPipeline` per new job |
-| `JobPipelineWorkflow` | Per job (ingest or link paste) | extract → score → (skip \| queue) → tailor resume → answer questions → assemble package → **policy check** → auto-approve or **await approval signal** → submit via Apply Gateway → capture proof → `submitted` |
-| `InboxWorkflow` | Gmail push per message | pre-filter → classify → link to application → update status → (grade recruiter) → draft reply → **await approval** → send via Mail Gateway |
-| `FollowUpWorkflow` | Timer per application stage | wait N days → if no reply → draft nudge → await approval |
-| `OutreachWorkflow` | Per application (opt-in) | find people → find/verify emails → draft → await approval → send → sequence |
-| `InterviewWorkflow` | Interview detected | build prep brief → propose prep blocks → await approval → write calendar → reminders → post-interview review → thank-you draft |
-| `ProfileScanWorkflow` | Weekly cron / on demand | GitHub + site scan (server) + LinkedIn scan (extension) → grade → fix drafts → await approval (PRs) |
-| `GrowthPlanWorkflow` | Weekly cron | gather progress signals → plan week under capacity + balance rules → await approval → write calendar blocks |
+| Discovery | `discoverySeedWorkflow`, `boardPollWorkflow`, `postingCheckWorkflow` | Discover sources, check due boards and recheck postings. **Jobs → Check now** respects the board schedule. |
+| Preparation | `jobPipelineStarterWorkflow`, `jobPipelineWorkflow` | Start work on eligible jobs, prepare the resume and form data, then request a decision or surface missing details. |
+| Submission | `submissionWorkflow`, `packageSignalRelayWorkflow` | Wait for the relevant approval or withdrawal, relay saved decisions and submit eligible packages through the Apply Gateway. |
+| Recovery and notifications | `staleClaimSweepWorkflow`, `handoffNotifyWorkflow` | Reconcile stale claims and notify the user of work needing attention. |
+| Google and interviews | `googleReadsWorkflow`, `googleWritesWorkflow`, `prepPlanWorkflow` | With the appropriate settings and grants, check for mail and interviews, plan prep and deliver approved drafts and calendar blocks. |
 
-### Agents (Claude-powered activities)
-Each agent is a narrow, testable unit: typed input, typed (structured-output) result, a small tool set, a versioned prompt, and an eval suite. None holds credentials for outbound actions.
+### Model work and shared services
 
-| Agent | Model work | Tools (read-only unless noted) |
-|---|---|---|
-| **Extractor** | HTML/text → normalized `Job` | fetch page, ATS API clients |
-| **Scorer** | JD vs. profile graph → Fit Score + evidence | profile graph search |
-| **Tailor** | select/reword atoms → resume + provenance | profile graph, renderer, ATS-parse checker |
-| **Answerer** | canonical-question match, draft in voice | answer bank, story search, company research |
-| **Form Mapper** | unknown form DOM → field map | browser snapshot (no submit) |
-| **Inbox Triage** | classify + extract entities | pipeline lookup |
-| **Reply Drafter** | draft replies | calendar free/busy, thread history, answer bank |
-| **Recruiter Grader** | A–F with reasons | preferences, company data |
-| **Outreach** | pick people, draft emails | contact providers, public web research |
-| **Profile Auditor** | audit + grade + fix drafts | GitHub API, Lighthouse, site fetch, extension snapshot |
-| **Prep Coach** | briefs, mock interviews, review | company research, story bank |
-| **Growth Planner** | weekly plan, gap signals | tracks, progress signals, calendar free/busy |
-
-### Shared services
-| Service | Responsibility |
-|---|---|
-| **Approval Gate & Policy Engine** (ADR-0002) | Creates approval items, evaluates auto-approve policies, records immutable approvals, signals waiting workflows. |
-| **Action Gateways** | The *only* holders of side-effect capability: **Apply Gateway** (Playwright runner + ATS adapters), **Mail Gateway** (Gmail send/draft/label), **Calendar Gateway**, **GitHub Gateway**. Each refuses any call without a valid approval ID or policy decision ID. Enforce rate caps and idempotency keys. |
-| **LLM Gateway** | Wraps the Anthropic TypeScript SDK: prompt registry, model routing, prompt caching, structured outputs, cost metering, refusal handling, trace logging (ADR-0006). |
-| **Provenance Validator** | Deterministic check that every claim in generated text cites an atom/story ID that exists (ADR-0004). |
-| **Browser Runtime** | Pool of headless Playwright browsers for ATS adapters; human-paced; per-domain concurrency 1. Hands off to the extension on challenge. |
-| **Research Service** | Company snapshots (site, news, eng blog, funding), cached per company. |
-| **Credential Vault** (ADR-0010) | Per-tenant ATS passwords with envelope encryption; decrypted only inside the Apply Gateway; every decrypt audited; mirrored to the user's password manager. |
-| **Verification Catcher** (ADR-0010) | Session-bound windows that route matching verification emails (from Gmail push) to the waiting apply session; deterministic code and link extraction; allowlisted hosts only; codes never stored. |
-| **Tenant Registry** | One record per employer ATS tenant (Workday etc.): account status, linked applications, last sign-in. |
+- [Prompts](../../packages/prompts/prompts/) and the [LLM gateway](../../packages/llm/) define versioned model calls, structured outputs and spend accounting. See the [cost model](../cost-model.md) for the metered rates and optional embedding service.
+- [Profile](../../packages/profile/) imports experience, checks citations, prepares resumes and computes Career DNA. [Sources](../../packages/sources/) handles discovery, normalization, matching and deduplication. [Pipeline](../../packages/pipeline/) assembles application packages.
+- The [Approval Gate](../../packages/db/src/approval-write.ts) derives facts from storage and records decisions. [Domain policy code](../../packages/domain/src/approval.ts) evaluates saved rules and built-in rules. Approval and execution are separate steps.
+- [Gateways](../../packages/gateways/src/) implement application submission, Google access, drafts, calendar writes, push and vault operations. The browser worker uses Playwright. Challenges and uncertain outcomes can require human review.
 
 ### Data
-| Store | Holds |
+
+| Store | Responsibility |
 |---|---|
-| **Postgres** (+ **pgvector**) | All domain data, embeddings (JDs, questions, atoms, stories), event outbox, approval records. |
-| **Object storage** (S3 / SeaweedFS locally) | Resume versions (PDF/DOCX), submission screenshots/HTML, email attachments. |
-| **Secrets vault** | OAuth refresh tokens, provider API keys (encrypted; NFR-SEC-001). |
-| **Temporal persistence** | Workflow histories (its own Postgres schema). |
+| PostgreSQL with pgvector | Job, profile, application and approval records, domain events and optional job description embeddings. [Drizzle migrations](../../packages/db/migrations/) define the schema. |
+| Local Temporal data volume | The Compose dev server persists workflow history in `temporal.db`. |
+| Credential vault | Sealed tenant credentials with audited access. Stored Google grants for scheduled reads and writes are separate and optional. |
+| Local configuration | `.env` and `.env.app` hold private machine settings. Keep them out of source control. |
 
 ### External systems
-ATS public job-board APIs (Greenhouse, Lever, Ashby, SmartRecruiters, Workable) · ATS application forms · permissive job feeds · Gmail API + Pub/Sub · Google Calendar API · GitHub API · LinkedIn (only via the user's browser) · contact providers (Hunter/Apollo — TBD) · Claude API · Lighthouse/PageSpeed.
+
+Configured features can contact public job boards, career sites, Anthropic, Google, push services and optionally OpenAI for job embeddings. The user can review pause controls under **More → Status**. The [Google read decision](../adr/0040-stored-read-only-google-grant.md) and [write decision](../adr/0052-stored-google-write-grant-for-approved-drafts-and-prep-blocks.md) describe the separate grants.
 
 ## 3. Key flows
 
 ### 3.1 Job → submitted application (the core loop)
+
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant SRC as SourcingWorkflow / Link paste
-    participant JP as JobPipelineWorkflow
-    participant AG as Agents (Scorer, Tailor, Answerer)
-    participant PG as Approval Gate
-    participant U as User (PWA push)
-    participant AP as Apply Gateway (Playwright)
-    participant EV as Event outbox → Feed
-
-    SRC->>JP: start(jobId)
-    JP->>AG: score(job, profileGraph)
-    AG-->>JP: FitScore 91 + evidence
-    JP->>EV: job.scored
-    JP->>AG: tailorResume + answerQuestions
-    AG-->>JP: package (resume v3, 6 answers, provenance OK)
-    JP->>PG: requestApproval(package)
-    PG->>PG: evaluate auto-approve policy
-    alt policy allows
-        PG-->>JP: signal approved(policyDecisionId)
-    else needs human
-        PG->>U: push "10 applications ready"
-        U->>PG: approve batch (1 tap)
-        PG-->>JP: signal approved(approvalId)
+    participant Jobs as Jobs and sources
+    participant Worker as Pipeline worker
+    participant Gate as Approval Gate
+    participant User as Signed-in user
+    participant Apply as Apply Gateway
+    Jobs->>Worker: Eligible queued job
+    Worker->>Gate: File package for this application round
+    alt Eligible policy
+        Gate->>Gate: Record policy decision
+    else Needs review
+        Gate-->>User: Show request in To approve
+        User->>Gate: Review and decide
     end
-    JP->>AP: submit(package, approvalId)
-    alt CAPTCHA / login wall
-        AP-->>JP: needs_human
-        JP->>U: open pre-filled form in extension
-        U->>AP: completes challenge & submits
+    Gate-->>Worker: Relay current decision or withdrawal
+    alt Effective approval after undo window
+        Worker->>Apply: Recheck permission, limits and submission claim
+        alt Site confirms submission
+            Apply-->>Worker: Record receipt and submitted state
+        else Challenge or unclear receipt
+            Apply-->>User: Show next step and available evidence
+        end
+    else Declined, undone or withdrawn
+        Worker-->>User: No send for this decision
     end
-    AP-->>JP: confirmation proof
-    JP->>EV: application.submitted
 ```
+
+**Your profile only** is on by default for eligible packages based on the user's own stored or approved values. A new account, acceptance of terms or an unreviewed generated answer requires additional review. See [ADR-0050](../adr/0050-send-applications-built-only-from-pauls-own-details.md). Turning off that rule affects future decisions. **Sending applications** is the separate execution switch.
+
+The [decision relay](../adr/0056-cyclic-decision-relay.md) cycles through settled outcomes. [Outage recovery](../adr/0057-pending-decision-recovery.md) can reach an older decision only for the latest package of an application still awaiting approval with no previous submission claim. A recorded Submit press without a receipt stays uncertain. [Ashby diagnostics](../adr/0059-ashby-post-click-diagnostics.md) distinguish an invalid control from a page without clear evidence. Neither result authorizes a repeat press.
 
 ### 3.2 Email → pipeline update → drafted reply
+
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant G as Gmail (Pub/Sub push)
-    participant IW as InboxWorkflow
-    participant T as Inbox Triage / Grader / Drafter
-    participant DB as Pipeline (Postgres)
-    participant PG as Approval Gate
-    participant MG as Mail Gateway
-    G->>IW: new message id
-    IW->>IW: pre-filter (job-related?)
-    IW->>T: classify + extract
-    T-->>IW: interview_request, company=Acme, slots asked
-    IW->>DB: link to application, status=screen
-    IW->>T: draft reply (calendar free/busy)
-    T-->>IW: draft
-    IW->>MG: create Gmail draft (no send)
-    IW->>PG: requestApproval(draft)
-    PG-->>IW: approved (after user edit)
-    IW->>MG: send(draftId, approvalId)
+    participant Google as Gmail
+    participant Inbox as Inbox processing
+    participant Gate as Approval Gate
+    participant Writer as Draft writer
+    participant User as User
+    Inbox->>Google: Read with consent
+    Google-->>Inbox: Messages
+    Inbox->>Inbox: Filter, classify and match
+    alt Eligible status change
+        Inbox->>Inbox: Record supported change
+    else Needs confirmation
+        Inbox-->>User: Show proposal for review
+    end
+    opt Reply needed
+        Inbox->>Gate: File a reply draft
+        Gate-->>Writer: Effective approval from user or rule
+        Writer->>Google: Create draft with write permission
+        User->>Google: Review and send in Gmail
+    end
 ```
 
+With scheduled reads enabled, the worker checks mail every 15 minutes and interviews hourly by default. Approved writes are checked every five minutes with a separate grant. Manual runs remain available. [ADR-0053](../adr/0053-fixed-text-queue-kinds-approved-by-default.md) describes the default rules for prep plans, fixed follow-ups and recruiter replies. The [mail gateway](../adr/0025-gmail-drafts-with-gmail-compose.md) has no email send operation.
+
 ### 3.3 Learning loops
+
+The [Career DNA page](../../apps/web/app/career-dna/page.tsx) reads the report, role directions, overlooked strengths and ranked jobs independently. The radar compares evidence bands. A role percentage aggregates required skills across jobs. Each job column uses only that posting's matched and total must-haves. Missing data stays distinct from zero matches. The user can turn a suggestion into a growth track.
+
 ```mermaid
 flowchart LR
-    A[User edits & approvals] --> V[Voice profile]
-    A --> B[Answer bank]
-    A --> P[Preferences & policies]
-    O[Outcomes: replies, interviews, rejections] --> S[Score calibration]
-    O --> X[Variant analytics]
-    J[Unmatched JD requirements] --> G[Growth Tracker priorities]
-    I[Interview reviews] --> G
-    G --> W[Weekly plan → calendar]
-    W --> M[Milestones done]
-    M --> R[Resume atoms + profile updates]
-    R --> PR[Profile grade ↑ → inbound recruiters]
+    A[Resume and stories] --> R[Career DNA report]
+    R --> B[Strength levels and history]
+    R --> G[Evidence gaps]
+    J[Job requirements] --> G
+    J --> D[Role coverage and job chart]
+    G --> U[User chooses a track]
+    U --> W[Grow weekly plan]
+    C[Check-ins and extension progress] --> W
 ```
 
 ## 4. Data model (core entities)
+
+The diagram shows selected logical relationships. A single application may have multiple preparation rounds and each review applies to a particular package. See the [database package](../../packages/db/src/) for physical tables and constraints.
+
 ```mermaid
 erDiagram
     CANDIDATE ||--o{ EXPERIENCE_ATOM : has
     CANDIDATE ||--o{ STORY : has
-    CANDIDATE ||--|| VOICE_PROFILE : has
-    CANDIDATE ||--o{ PREFERENCE : sets
-    STORY }o--o{ EXPERIENCE_ATOM : cites
-    COMPANY ||--o{ JOB : posts
-    JOB ||--o{ JOB_SOURCE : "seen on"
-    JOB ||--o| FIT_SCORE : gets
-    JOB ||--o| APPLICATION : becomes
-    APPLICATION ||--|| PACKAGE : submits
-    PACKAGE ||--|| RESUME_VERSION : includes
-    PACKAGE ||--o{ ANSWER_USE : includes
-    ANSWER_USE }o--|| ANSWER : uses
-    ANSWER }o--|| CANONICAL_QUESTION : answers
-    ANSWER }o--o{ STORY : cites
-    APPLICATION ||--o{ EMAIL_THREAD : "linked to"
-    APPLICATION ||--o{ INTERVIEW : has
-    INTERVIEW ||--o| PREP_BRIEF : has
-    APPLICATION ||--o{ OUTREACH_MESSAGE : has
-    OUTREACH_MESSAGE }o--|| CONTACT : "sent to"
-    APPROVAL ||--o{ EVENT : authorizes
-    TRACK ||--o{ MILESTONE : has
-    TRACK ||--o{ WORK_SESSION : logs
-    PROFILE_SCAN ||--o{ PROFILE_FINDING : produces
+    CANDIDATE ||--o{ CAREER_DNA_REPORT : has
+    CANDIDATE ||--o{ GROWTH_TRACK : plans
+    GROWTH_TRACK ||--o{ CHECK_IN : records
+    JOB ||--o{ FIT_SCORE : receives
+    JOB ||--o{ APPLICATION : tracks
+    APPLICATION ||--o{ PACKAGE : prepares
+    PACKAGE ||--o{ APPROVAL_REQUEST : requires
+    APPROVAL_REQUEST ||--o| APPROVAL_DECISION : receives
 ```
-
-Notes:
-- `EVENT` is append-only (outbox) and keyed by aggregate (`application:123`); it powers the feed, the run inspector, and analytics.
-- `APPROVAL` is immutable; gateways store the approval ID on each outbound action.
-- Embeddings live beside rows (pgvector columns) for `JOB`, `CANONICAL_QUESTION`, `EXPERIENCE_ATOM`, `STORY`.
 
 ## 5. Trust boundaries & safety
-1. **Untrusted input zone:** job pages, emails, recruiter messages, web research. Agents reading these have no side-effect tools (prompt-injection containment, NFR-SEC-004).
-2. **Decision zone:** Approval Gate + Policy Engine — deterministic code, not an LLM, decides whether something may go out.
-3. **Action zone:** Gateways with credentials, rate caps, idempotency keys, audit log.
-4. **User's browser:** the only place third-party passwords and LinkedIn sessions exist.
+
+1. Treat job postings, pages and email as untrusted inputs. Models reading these inputs have no tools that can submit, send or write to external accounts. Validate their output before use.
+2. Keep pending decisions, effective approvals and actual submissions distinct. Opening an approval notification starts the review flow. It cannot record a decision by itself. See [ADR-0041](../adr/0041-approve-an-application-from-its-notification.md).
+3. Keep ATS tenant passwords encrypted under the [vault rules](../requirements/15-accounts-and-verification.md). The [user reveal flow](../adr/0024-revealing-a-vault-password-to-paul.md) requires a fresh passkey assertion for one tenant. The app masks the password after 30 seconds. The proposed 1Password mirror remains deferred.
+4. Use the [extension handoff](../adr/0029-extension-reads-a-handoffs-approved-package.md) for supported fields. Personal sign-in and human checks remain with the user.
 
 ## 6. Deployment
-- **Local (P1):** `docker compose` — Postgres+pgvector, Temporal (dev server), SeaweedFS, Grafana LGTM + OTel Collector (NS-104); API, workers, web arrive with their tickets. Extension loaded unpacked.
-- **Hosted (P2+):** Web/API on Vercel or Fly; workers + Playwright on Fly/Railway/ECS; Temporal Cloud or self-hosted; managed Postgres (Neon/RDS); S3. Gmail push needs a public HTTPS endpoint (hosted) or polling (local).
 
-## 7. Monorepo layout (proposed)
-```
-apps/
-  web/            Next.js PWA
-  api/            BFF, webhooks, extension bridge
-  worker/         Temporal workers (workflows + activities)
-  extension/      Chrome MV3 extension
-packages/
-  domain/         entities, state machines, events
-  db/             schema + migrations (Drizzle)
-  agents/         one folder per agent (prompt, schema, tools, evals)
-  prompts/        versioned prompt files
-  llm/            LLM Gateway over @anthropic-ai/sdk
-  gateways/       apply, mail, calendar, github
-  ats-adapters/   greenhouse, lever, ashby, workday, generic
-  sources/        job source plugins (with ToS status)
-  ui/             shared components
-evals/            per-feature eval sets
-docs/             this documentation
-```
+Run `pnpm start` from the repository root after the [first-time setup](../runbooks/beta.md#the-first-time). [Compose](../../docker-compose.yml) defines Postgres, Temporal, SeaweedFS and Grafana LGTM. The launcher starts the API, web app and worker locally. A hosted deployment and multi-tenant access remain separate product decisions.
+
+## 7. Monorepo layout
+
+See the [package map](../../README.md#architecture) for the four apps, ten workspace packages and evaluation suite. UI components live in [apps/web](../../apps/web/), browser adapters in [packages/gateways](../../packages/gateways/src/apply/) and workflow orchestration in [apps/worker](../../apps/worker/src/workflows/).

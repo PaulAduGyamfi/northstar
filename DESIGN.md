@@ -1,6 +1,6 @@
 # Northstar Daylight
 
-The main question on a phone is “Do I need to do anything?” At a desk it becomes “Why this job, and what will be sent?” Keep those questions visible through the same navigation and vocabulary. Daylight replaces the earlier visual directions. Historical screenshots and ADRs document previous decisions.
+The main question on a phone is “Do I need to do anything?” At a desk it becomes “Why this job, and what will be sent?” Keep those questions visible through the same navigation and vocabulary. Daylight replaces the earlier visual directions. See [ADR-0058](docs/adr/0058-daylight.md) for the change from the earlier interface.
 
 ## From the reference board
 
@@ -15,24 +15,25 @@ The main question on a phone is “Do I need to do anything?” At a desk it bec
 
 Give the report its own lilac backdrop. A slow-moving glass orb marks the profile. Its glow has no numerical meaning. Center the strength chart on the page, keeping the three levels equally spaced. Draw the current report in solid indigo and the previous report in dashed pink. Let readers turn the comparison off. Keep every level and its evidence count available in text.
 
-The role rings show the percentage of required skills covered across each role's jobs. A missing percentage appears as a dash. In the job chart each column represents a single posting in fit order. Use one scale for matched requirements above the line and missing requirements below. Show the selected employer, title and both counts together. Support touch, keyboard and previous or next controls.
+The role rings show the percentage of must-have requirements covered across each role's jobs. A missing percentage appears as a dash. In the job chart each column represents a single posting in fit order. Include only jobs with a positive requirement total and a valid matched count. Use one scale for matched requirements above the line and missing requirements below. Show the selected employer, title and both counts together. Support touch, keyboard and previous or next controls.
 
 Open the full role, change history, growth ideas and resume suggestions on request. Keep the route useful with a first report, partial data or a failed read. On phones, put the profile above the radar and stack the remaining sections. Respect reduced motion throughout.
 
 ## Interaction plan
 
 1. **Enter.** Give a returning user a labeled key field and a passkey option where supported. Explain key handling. Keep validation close to the field.
-2. **Orient.** Activity states the sending mode. Show separate links for strong matches, queued work, sent work and decisions. Keep a missing count distinct from zero. Keep review or setup prompts ahead of discoveries. The scan line reports observed checks and offers a manual check.
-3. **Discover.** Show up to three matches ranked by fit, then freshness. Let the user continue to Jobs, inspect fit evidence and open the original posting. Keep an explicit route to add a posting.
+2. **Orient.** Activity states the sending mode. Show separate links for strong matches, queued work, sent work and decisions. Keep a missing count distinct from zero. Keep review or setup prompts ahead of discoveries.
+3. **Discover.** Show up to three matches ranked by fit, then freshness. Let the user continue to Jobs, inspect fit evidence and open the original posting. Keep an explicit route to add a posting. Put scan status, **Check now** for boards due and **Scan details** on Jobs.
 4. **Review.** Applications supports search, counted filters and detail inspection. Preserve keyboard focus, review locks, undo windows, approvals and the user's sending rules. Never turn opening a row into a decision.
 5. **Manage.** Account groups personal information and automation controls. More reaches approvals, inbox, interviews, growth, Career DNA and status. Keep the same route order across the floating mobile dock and desktop header.
 
 ## Progressive disclosure and feedback
 
-- Activity opens with the current mode, shortcuts, urgent tasks, scan status and three matches. Expand one group at a time for applications, weekly results, history or setup. Keep pending decisions and time-limited undo outside the folds.
+- Activity opens with the current mode, shortcuts, urgent tasks and up to three fresh matches. Expand one group at a time for applications, weekly results, history or setup. Keep pending decisions and time-limited undo outside the folds.
+- Use the same **Needs your attention** list on Activity and Status. Hide the empty list on Activity. Pair a linked application or fix with named actions for retry, stopping and taking over. Keep the icon legend and accessible names.
 - Give the employer mark a permanent slot on both themes. Use the exact locally available publisher icon first, the session-only company logo proxy next and an initial if neither succeeds. Never pick a similar-looking company by fuzzy name.
 - The queue uses a bright yellow (#FFDF00) filled star as its only priority marker and a circled minus to request removal. Use 44px targets and accessible names. Keep confirmation and undo in words.
-- The small red dot means unseen matches in this tab or a current need for attention. Opening Jobs marks the returned IDs seen. Pending work stays flagged until the source changes. More identifies the affected destination inside its menu.
+- The small red dot means unseen matches in this tab or a current need for attention. Applications covers handoffs and applications needing action. More covers pending approvals, inbox proposals and Status warnings. Opening Jobs marks the returned IDs seen. Pending work stays flagged until the source changes. More identifies the affected destination inside its menu.
 - Show the star over a page skeleton while loading. Delay the compact indicator for slow actions by 450ms. Background polling remains quiet. Reduce motion to static feedback when requested.
 
 ## Why these choices

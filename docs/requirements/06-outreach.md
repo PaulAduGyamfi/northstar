@@ -1,6 +1,8 @@
 # 06 — Outreach (Cold & Warm Email)
 Covers user ask **#9** (find emails to the right people at companies I apply to, draft helpful emails, human approval before send).
 
+**Future scope.** The outreach and sending requirements below are proposals. The beta has no direct email sender. Adding one would require a separate gateway decision.
+
 ## Requirements
 
 | ID | Pri | Phase | Requirement |
@@ -15,5 +17,5 @@ Covers user ask **#9** (find emails to the right people at companies I apply to,
 | OUT-008 | S | P3 | Compliance: honor opt-outs, include no deceptive subject lines, store only professional contact data with source and date. |
 
 ## Acceptance criteria (selected)
-- **OUT-005:** Outreach drafts appear in the shared approval queue; sending without approval is impossible (same gateway as RPL-002).
+- **OUT-005:** A future send operation must verify explicit approval. The current [reply workflow](05-inbox-and-pipeline.md) ends at Gmail Drafts and cannot authorize or send outreach.
 - **OUT-006:** A reply from a contact cancels all pending follow-ups to everyone at that company within 5 min.
