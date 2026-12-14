@@ -131,19 +131,16 @@ export default async function HealthPage() {
           </details>
         )}
       </div>
-      {/* What waits on Paul comes first: the one thing to do on this page (#493). */}
-      <div className="card" id="needs-your-attention">
-        <h2>Needs your attention</h2>
-        <p className="muted">
-          Things Northstar tried several times and couldn't finish. Try again, stop trying, or do it
-          yourself. Stopping deletes nothing, but Northstar won't try it again.
-        </p>
-        {letters.kind === "ok" ? (
-          <StuckWork items={letters.body.items} />
-        ) : (
+      {/* What waits on Paul comes first when anything is stuck (#493); hidden when clear so Status
+          stays focused on health and controls. */}
+      {letters.kind === "ok" ? (
+        <StuckWork items={letters.body.items} card hideWhenEmpty />
+      ) : (
+        <div className="card" id="needs-your-attention">
+          <h2>Needs your attention</h2>
           <Unreadable what="This list" />
-        )}
-      </div>
+        </div>
+      )}
       <div className="card" id="pause-or-resume">
         <h2>Pause or resume</h2>
         <p className="muted">

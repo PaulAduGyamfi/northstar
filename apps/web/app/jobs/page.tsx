@@ -29,11 +29,13 @@ import {
   WATCH_COMPANIES,
   WATCH_COMPANIES_LINK,
 } from "../../src/jobs";
+import { LoopsBody } from "../../src/loops";
 import { ViewedJobs } from "../../src/nav-alerts";
 import { SESSION_COOKIE } from "../../src/session";
 import { SetupBody } from "../../src/setup";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { Monogram, StatusPill } from "../../src/ui";
+import { ScanStatus } from "../scan-status";
 import { AddJobForm } from "./add-job-form";
 import { FillDraftForm } from "./fill-draft-form";
 import { NotSameButton } from "./not-same-button";
@@ -60,12 +62,13 @@ export default async function JobsPage({
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
   const path =
     role === null ? "/jobs?strong=true" : `/jobs?role=${encodeURIComponent(role)}&strong=true`;
-  const [jobs, health, setup, dupes] = await Promise.all([
+  const [jobs, health, setup, dupes, loops] = await Promise.all([
     readApi(deps, path, JobsBody),
     readApi(deps, "/system/health", HealthBody),
     readApi(deps, "/setup", SetupBody),
     // Saved jobs that look alike (NS-284), read apart so it fails alone.
     readApi(deps, "/jobs/duplicates", DuplicatesBody),
+    readApi(deps, "/system/loops", LoopsBody),
   ]);
   if (jobs.kind === "signed_out") redirect("/sign-in");
   const list = jobs.kind === "ok" ? jobs.body.jobs.filter((job) => job.fit?.band === "queue") : [];
@@ -110,6 +113,7 @@ export default async function JobsPage({
           </>
         )}
       </div>
+      <ScanStatus initial={loops.kind === "ok" ? loops.body : null} />
       {jobs.kind === "ok" ? (
         <details className="job-intake">
           <summary>Add a job by link</summary>
