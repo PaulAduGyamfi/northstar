@@ -28,7 +28,7 @@ const CONTACT_LABELS: Record<ContactKeyField, readonly string[]> = {
   lastName: ["last name", "surname", "family name"],
   // Paul's first and last name joined (NS-401): Ashby's one "Name" box. "Your name" and "Legal
   // name" read as "name"; a preferred name is a nickname, so it never takes this (below).
-  fullName: ["name", "full name"],
+  fullName: ["name", "full name", "full legal name"],
   email: [
     "email",
     "e-mail",
@@ -40,6 +40,8 @@ const CONTACT_LABELS: Record<ContactKeyField, readonly string[]> = {
   phone: [
     "phone",
     "phone number",
+    "primary phone",
+    "primary phone number",
     "contact number",
     "mobile",
     "mobile phone",

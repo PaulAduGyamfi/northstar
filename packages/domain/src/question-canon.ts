@@ -146,8 +146,10 @@ export const CANONICAL_QUESTIONS = [
     examples: [
       "Do you need sponsorship?",
       "Will you require sponsorship to work in {country}?",
-      "Will you now or in the future require visa sponsorship to work in the United States?",
-      "Do you now or in the future require visa sponsorship to continue working in the United States?",
+      "Will you now or in the future require visa sponsorship to work in {country}?",
+      "Do you now or in the future require visa sponsorship to continue working in {country}?",
+      "Will you now or in the future require sponsorship to legally work in {country}?",
+      "Do you now or will you in the future require work sponsorship to work full-time in {country}?",
     ],
   },
   {
@@ -209,7 +211,12 @@ export const CANONICAL_QUESTIONS = [
     kind: "factual",
     factualField: "referral_source",
     text: "How did you hear about this role?",
-    examples: ["How did you find this job?", "Who referred you?"],
+    examples: [
+      "How did you find this job?",
+      "Who referred you?",
+      "How did you hear about {company}?",
+      "How did you hear about us?",
+    ],
   },
   {
     id: "previously-employed",
@@ -231,7 +238,12 @@ export const CANONICAL_QUESTIONS = [
     kind: "factual",
     factualField: "portfolio_url",
     text: "Portfolio or personal website",
-    examples: ["Link to your GitHub or portfolio", "Website"],
+    examples: [
+      "Link to your GitHub or portfolio",
+      "Link to your GitHub or other portfolio of past work",
+      "GitHub Profile",
+      "Website",
+    ],
   },
   {
     id: "age-18",
