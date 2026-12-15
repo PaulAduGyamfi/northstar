@@ -6,6 +6,7 @@ import { AppShell } from "../../src/app-shell";
 import { ApplicationRow } from "../../src/application-row";
 import { CHIPS, type ChipKey, liveMarks } from "../../src/applications";
 import { QueueBody } from "../../src/approvals";
+import { undoDeadline } from "../../src/auto-submit-blockers";
 import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import { JobGrade } from "../../src/job-grade";
@@ -201,7 +202,10 @@ export default async function PipelinePage({
       )}
       {!showsView &&
       apps.kind === "ok" &&
-      apps.body.items.some((item) => item.pickup || isWorking(item.progress)) ? (
+      apps.body.items.some((item) => {
+        const until = undoDeadline(item.blocker);
+        return item.pickup || isWorking(item.progress) || (until && Date.parse(until) > now);
+      }) ? (
         <RefreshWhileWorking />
       ) : null}
       {!register && apps.kind === "ok" && view === "table" && apps.body.items.length > 0 ? (

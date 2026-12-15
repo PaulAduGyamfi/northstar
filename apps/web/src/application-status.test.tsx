@@ -1,10 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { rowPill, segmentOf } from "./activity-feed";
+import { rowDetail, rowPill, segmentOf } from "./activity-feed";
 import { ApplicationHistory } from "./application-history";
 import { ApplicationProgress } from "./application-progress";
 import { ApplicationRow } from "./application-row";
 import { liveMarks, liveRows, liveTone, workingCount } from "./applications";
+import { secondsLeft, undoTime } from "./approvals";
 import { JobGrade } from "./job-grade";
 import { pickupClock } from "./pickup-time";
 import { ApplicationsBody, type ApplicationView } from "./pipeline";
@@ -51,6 +52,41 @@ describe("application status and timing", () => {
     expect(
       renderToStaticMarkup(<ApplicationProgress app={{ ...approved, pickup: undefined }} />),
     ).toContain("Pickup time pending");
+  });
+
+  it("shows one timer in a row or the progress strip, keeping any other reason visible", () => {
+    const waiting: ApplicationView = {
+      ...queued,
+      status: "awaiting_approval",
+      pickup: undefined,
+      blocker: { stage: "approved_waiting", reasons: ["undo_window_open"], retryAt: at },
+    };
+    expect(rowDetail(waiting)).toBeNull();
+    for (const view of [
+      <ApplicationProgress key="progress" app={waiting} />,
+      <ApplicationRow key="row" app={waiting} />,
+    ]) {
+      const html = renderToStaticMarkup(view);
+      expect(html.match(/role="timer"/g)).toHaveLength(1);
+      expect(html).not.toContain("Pickup time pending");
+      expect(html).not.toContain(at);
+    }
+    const paused: ApplicationView = {
+      ...waiting,
+      blocker: {
+        stage: "approved_waiting",
+        reasons: ["undo_window_open", "sending_paused"],
+        retryAt: at,
+      },
+    };
+    expect(rowDetail(paused)).toBe("Sending applications is paused.");
+  });
+
+  it("counts toward the same deadline after a late open or a hidden tab", () => {
+    const end = Date.parse(at);
+    expect(
+      [120_000, 61_000, 1, 0, -10_000].map((offset) => undoTime(secondsLeft(at, end - offset))),
+    ).toEqual(["2:00", "1:01", "0:01", "0:00", "0:00"]);
   });
 
   it("retains the application if its time is absent or unreadable, and never advances expired checks", () => {

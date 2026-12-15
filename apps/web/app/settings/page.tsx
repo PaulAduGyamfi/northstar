@@ -33,6 +33,7 @@ import { ListRow, SectionHeader } from "../../src/ui";
 import { AddPasskey } from "../add-passkey";
 import { Notifications } from "../notifications";
 import { SignOutButton } from "../sign-out-button";
+import styles from "./career-links.module.css";
 
 // Asked for on every request: it needs Paul's session.
 export const dynamic = "force-dynamic";
@@ -78,15 +79,23 @@ export default async function AccountPage() {
 
   return (
     <AppShell current="/settings" health={dotStatus(health)}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1>Account</h1>
-        <Link
-          href="/career-dna"
-          className="inline-flex min-h-(--tap) items-center gap-1 rounded-full bg-surface px-4 text-sub font-semibold text-ink no-underline hover:bg-hover"
-        >
-          Career DNA <ChevronRight aria-hidden="true" size={16} />
+      <h1>Account</h1>
+      <nav aria-label="Career tools" className={styles.career}>
+        <Link href="/career-dna">
+          <span>
+            <strong>Career DNA</strong>
+            <small>Strengths and career paths</small>
+          </span>
+          <ChevronRight aria-hidden="true" size={28} />
         </Link>
-      </div>
+        <Link href="/grow">
+          <span>
+            <strong>Grow</strong>
+            <small>Skills and weekly goals</small>
+          </span>
+          <ChevronRight aria-hidden="true" size={28} />
+        </Link>
+      </nav>
       <section className="mt-6 flex flex-col gap-2" aria-labelledby="your-agent">
         <SectionHeader id="your-agent">Shortcuts</SectionHeader>
         {someUnread ? <Unreadable what="Some of these settings" /> : null}

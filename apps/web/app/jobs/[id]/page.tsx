@@ -111,7 +111,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                         {app && status ? (
                           <div className="application-info">
                             <StatusPill tone={status.tone}>{status.words}</StatusPill>
-                            <PickupTime app={app} />
+                            <PickupTime app={app} refreshAfterUndo />
                           </div>
                         ) : (
                           <span>{job.application.words} </span>

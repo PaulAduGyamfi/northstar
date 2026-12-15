@@ -67,8 +67,7 @@ export function PrepareNow({
         <>
           <h2>Ready to try again?</h2>
           <p className="m-0">
-            Save your missing details, then try again here. If you just approved a short answer,
-            wait two minutes for the undo time to end.
+            Save your missing details, then try again when your answers are ready.
           </p>
         </>
       )}

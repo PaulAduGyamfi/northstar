@@ -11,6 +11,24 @@ export const AutoSubmitBlocker = z.object({
 });
 export type AutoSubmitBlockerView = z.infer<typeof AutoSubmitBlocker>;
 
+// The database assigns retryAt to the approval deadline before considering other
+// holds. A pacing or cooldown time on its own is never an undo deadline.
+const deadline = z.iso.datetime({ offset: true });
+export function undoDeadline(blocker: AutoSubmitBlockerView | undefined): string | null {
+  if (blocker?.stage !== "approved_waiting" || !blocker.reasons.includes("undo_window_open"))
+    return null;
+  return deadline.safeParse(blocker.retryAt).data ?? null;
+}
+
+// The timer sits beside the status. Keep all other holds and their actions, but
+// never describe the same timestamp as a retry or a promise to submit.
+export function remainingBlocker(blocker: AutoSubmitBlockerView | undefined) {
+  if (!blocker?.reasons.includes("undo_window_open")) return blocker;
+  if (!undoDeadline(blocker)) return { ...blocker, retryAt: null };
+  const reasons = blocker.reasons.filter((reason) => reason !== "undo_window_open");
+  return reasons.length ? { ...blocker, reasons, retryAt: null } : undefined;
+}
+
 export type BlockerLink = { href: string; label: string };
 export type BlockerLine = { code: string; text: string; link?: BlockerLink };
 
@@ -26,7 +44,7 @@ const LINKS = {
 // (checked by auto-submit-blockers.test.ts).
 const BLOCKER_WORDS: Record<string, { text: string; link?: BlockerLink }> = {
   // Approved, waiting to send:
-  undo_window_open: { text: "Waiting for the 2-minute undo time to end." },
+  undo_window_open: { text: "We can’t tell how much time is left to undo." },
   posting_closed: { text: "This job posting closed, so Northstar won't send it." },
   sending_paused: {
     text: "Sending applications is paused.",
@@ -149,7 +167,7 @@ export function blockerSummary(blocker: AutoSubmitBlockerView): string {
   return first ? first.text : "";
 }
 
-// Relative wait words for a retry/undo time, calculated against a client or request clock so raw
+// Relative wait words for a retry time, calculated against a client or request clock so raw
 // ISO timestamps never reach the screen.
 export function retryInWords(
   retryAt: string | null | undefined,

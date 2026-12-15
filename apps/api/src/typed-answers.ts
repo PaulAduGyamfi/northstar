@@ -58,6 +58,7 @@ export type TypedAnswerPorts = {
       approved: boolean;
       decisionId?: string | null;
       effective?: boolean;
+      effectiveAt?: Date | null;
     }[]
   >;
   review?: (
@@ -90,6 +91,11 @@ const SavedAnswerShape = z.object({
   question: z.string(),
   text: z.string(),
 });
+const AnswerApproval = z.object({
+  decisionId: z.uuid(),
+  effective: z.boolean(),
+  effectiveAt: z.iso.datetime().optional(),
+});
 const Question = z.object({
   fieldName: z.string(),
   options: z.array(z.string()).optional(),
@@ -100,7 +106,7 @@ const Question = z.object({
   maxLength: z.number().int().nullable(),
   waiting: z.boolean(),
   draft: z.object({ requestId: z.uuid(), text: z.string() }).optional(),
-  approval: z.object({ decisionId: z.uuid(), effective: z.boolean() }).optional(),
+  approval: AnswerApproval.optional(),
 });
 
 // Why a factual answer is missing (packages/pipeline's MissingSettingReason).
@@ -204,6 +210,7 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
                       approval: {
                         decisionId: draft.decisionId,
                         effective: draft.effective === true,
+                        effectiveAt: draft.effectiveAt?.toISOString(),
                       },
                     }
                   : {}),
@@ -250,12 +257,7 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
     output: z.union([
       z.object({ status: z.literal("saved"), answer: SavedAnswerShape, startedNow: z.boolean() }),
       z.object({ status: z.literal("filed") }),
-      z.object({
-        status: z.literal("approved"),
-        requestId: z.uuid(),
-        decisionId: z.uuid(),
-        effective: z.boolean(),
-      }),
+      AnswerApproval.extend({ status: z.literal("approved"), requestId: z.uuid() }),
     ]),
     handler: async ({
       applicationId,
@@ -348,6 +350,7 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
               requestId: saved.requestId,
               decisionId: saved.decisionId,
               effective: saved.effective === true,
+              effectiveAt: saved.effectiveAt?.toISOString(),
             },
           };
         }

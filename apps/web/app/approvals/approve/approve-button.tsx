@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { secondsLeft, undoErrorWords, undoLabel } from "../../../src/approvals";
-import { APPROVED_LINE, approveErrorWords, UNDONE_LINE } from "../../../src/approve-one";
+import { approvalStatus, approveErrorWords, UNDONE_LINE } from "../../../src/approve-one";
+import { watchUndoClock } from "../../../src/auto-approved";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetch";
 import { REACH_FAILED } from "../../../src/plain-words";
 
@@ -17,11 +18,9 @@ export function ApproveButton({ requestId, label }: { requestId: string; label: 
   const [approved, setApproved] = useState<z.infer<typeof Approved> | null>(null);
   const [undone, setUndone] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (approved === null) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [approved]);
+  const left = approved ? secondsLeft(approved.effectiveAt, now) : 0;
+  const counting = left > 0;
+  useEffect(() => watchUndoClock(counting, setNow), [counting]);
 
   async function post(path: string, body: unknown): Promise<Response> {
     return apiFetch(path, {
@@ -38,8 +37,10 @@ export function ApproveButton({ requestId, label }: { requestId: string; label: 
       const res = await post("/api/approvals/approve", { requestId });
       const json: unknown = await res.json().catch(() => null);
       const ok = res.ok ? Approved.safeParse(json) : null;
-      if (ok?.success) setApproved(ok.data);
-      else setMessage(approveErrorWords(res.status, (json as { error?: unknown } | null)?.error));
+      if (ok?.success) {
+        setNow(Date.now());
+        setApproved(ok.data);
+      } else setMessage(approveErrorWords(res.status, (json as { error?: unknown } | null)?.error));
     } catch (e) {
       // A POST that timed out may still have gone through.
       setMessage(isTimeout(e) ? TIMED_OUT_MESSAGE : REACH_FAILED);
@@ -69,16 +70,15 @@ export function ApproveButton({ requestId, label }: { requestId: string; label: 
 
   if (undone) return <p role="status">{UNDONE_LINE}</p>;
   if (approved !== null) {
-    const left = secondsLeft(approved.effectiveAt, now);
     return (
-      <div role="status">
-        <p>{APPROVED_LINE}</p>
-        {left > 0 ? (
+      <div>
+        <p role="status">{approvalStatus(left)}</p>
+        {counting ? (
           <button type="button" className="secondary" onClick={() => void undo()} disabled={busy}>
             {undoLabel(left)}
           </button>
         ) : null}
-        {message ? <p>{message}</p> : null}
+        {message ? <p role="status">{message}</p> : null}
       </div>
     );
   }

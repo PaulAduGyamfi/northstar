@@ -285,7 +285,7 @@ it("shows open submission failures and diagnostic timeout details on the applica
   expect(html).toContain('href="/health#needs-your-attention"');
 });
 
-it("shows why an approved application is held from sending instead of asking to approve again", async () => {
+it.each([true, false])("keeps pauses visible alongside an undo wait (%s)", async (undo) => {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
@@ -305,8 +305,12 @@ it("shows why an approved application is held from sending instead of asking to 
               progress: { step: "waiting", needs: null },
               blocker: {
                 stage: "approved_waiting",
-                reasons: ["sending_paused", "site_cooling_down"],
-                retryAt: null,
+                reasons: [
+                  ...(undo ? ["undo_window_open"] : []),
+                  "sending_paused",
+                  "site_cooling_down",
+                ],
+                retryAt: undo ? now : null,
               },
             },
             items: [],
@@ -318,6 +322,9 @@ it("shows why an approved application is held from sending instead of asking to 
     }),
   );
   const html = renderToStaticMarkup(await ApplicationPage({ params: Promise.resolve({ id }) }));
+  expect(html.match(/role="timer"/g) ?? []).toHaveLength(undo ? 1 : 0);
+  expect(html).not.toContain("Ready to try again now.");
+  expect(html).not.toContain("Tries again in about");
   expect(html).toContain("Approved, waiting");
   expect(html).toContain("Approved, waiting to send");
   expect(html).toContain("Sending applications is paused.");

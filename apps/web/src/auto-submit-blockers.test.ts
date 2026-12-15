@@ -8,7 +8,9 @@ import {
   blockerLinks,
   blockerSummary,
   isTemporaryHold,
+  remainingBlocker,
   retryInWords,
+  undoDeadline,
 } from "./auto-submit-blockers";
 import { sentencesOf, tooHard } from "./readability";
 
@@ -77,6 +79,31 @@ describe("auto-submit blockers parity and readability", () => {
     expect(blockerSummary({ stage: "needs_approval", reasons: ["unknown_future_code"] })).toBe(
       "Waiting for your OK in Review.",
     );
+  });
+
+  it("uses a retry timestamp for undo only when the approval is explicitly held for undo", () => {
+    const until = "2026-12-01T12:01:13Z";
+    const hold = {
+      stage: "approved_waiting" as const,
+      reasons: ["undo_window_open"],
+      retryAt: until,
+    };
+    expect(undoDeadline(hold)).toBe(until);
+    expect(remainingBlocker(hold)).toBeUndefined();
+    for (const retryAt of [undefined, null, "bad", "2026-01-01"]) {
+      const invalid = { ...hold, retryAt };
+      expect(undoDeadline(invalid)).toBeNull();
+      expect(remainingBlocker(invalid)).toEqual({ ...hold, retryAt: null });
+    }
+    const other = { ...hold, reasons: ["pacing_wait"] };
+    expect(undoDeadline(other)).toBeNull();
+    expect(remainingBlocker(other)).toBe(other);
+    expect(undoDeadline({ ...hold, stage: "needs_approval" })).toBeNull();
+    expect(remainingBlocker({ ...hold, reasons: ["sending_paused", "undo_window_open"] })).toEqual({
+      stage: "approved_waiting",
+      reasons: ["sending_paused"],
+      retryAt: null,
+    });
   });
 
   it("formats retry times in relative words without raw dates", () => {

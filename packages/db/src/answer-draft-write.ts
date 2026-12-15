@@ -494,7 +494,8 @@ export async function readApplicationAnswerDrafts(db: Db, candidateId: Candidate
   const result = (await db.execute(sql`
     select distinct on (ad.canonical_id) ad.canonical_id as "canonicalId",
       ad.request_id as "requestId", ad.short_text as text, (d.id is not null) as approved,
-      d.id as "decisionId", coalesce(d.effective_at <= northstar_gate_now(), false) as effective
+      d.id as "decisionId", d.effective_at as "effectiveAt",
+      coalesce(d.effective_at <= northstar_gate_now(), false) as effective
     from answer_draft ad
     left join approval_decision d on d.request_id = ad.request_id
       and not exists (select 1 from approval_undo u where u.decision_id = d.id)
@@ -509,10 +510,14 @@ export async function readApplicationAnswerDrafts(db: Db, candidateId: Candidate
       text: string;
       approved: boolean;
       decisionId: string | null;
+      effectiveAt: Date | string | null;
       effective: boolean;
     }[];
   };
-  return result.rows;
+  return result.rows.map((draft) => ({
+    ...draft,
+    effectiveAt: draft.effectiveAt === null ? null : new Date(draft.effectiveAt),
+  }));
 }
 
 class AnswerReviewConflict extends Error {}

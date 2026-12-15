@@ -373,6 +373,7 @@ describe("typed answers for this application only (NS-374 item 10)", () => {
 const REQUEST = "00000000-0000-4000-8000-0000000000b1";
 const DECISION = "00000000-0000-4000-8000-0000000000c1";
 it("reports approval only after reading the matching saved decision", async () => {
+  const effectiveAt = new Date("2026-11-28T07:03:14.789Z");
   drafts = [
     { canonicalId: WHY.canonicalId, requestId: REQUEST, text: "My answer", approved: false },
   ];
@@ -388,7 +389,7 @@ it("reports approval only after reading the matching saved decision", async () =
   review = async () => {
     const draft = drafts[0];
     if (!draft) throw new Error("missing fixture");
-    drafts[0] = { ...draft, approved: true, decisionId: DECISION, effective: false };
+    drafts[0] = { ...draft, approved: true, decisionId: DECISION, effective: false, effectiveAt };
     return true;
   };
   const saved = await save(input);
@@ -398,10 +399,12 @@ it("reports approval only after reading the matching saved decision", async () =
     requestId: REQUEST,
     decisionId: DECISION,
     effective: false,
+    effectiveAt: effectiveAt.toISOString(),
   });
   expect(JSON.parse((await get()).body).questions[0].approval).toEqual({
     decisionId: DECISION,
     effective: false,
+    effectiveAt: effectiveAt.toISOString(),
   });
   const approved = drafts[0];
   if (!approved) throw new Error("missing fixture");

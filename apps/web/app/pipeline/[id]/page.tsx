@@ -14,6 +14,7 @@ import {
   blockerHeading,
   blockerLines,
   isTemporaryHold,
+  remainingBlocker,
   retryInWords,
 } from "../../../src/auto-submit-blockers";
 import { leadLine, stepLines } from "../../../src/browser-saw";
@@ -40,7 +41,12 @@ import { inQueue, mayStar, REMOVED_LINE } from "../../../src/queue-actions";
 import { noCopyLine, SentBody } from "../../../src/sent";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
-import { blockedFieldWords, QuestionsBody, questionPlace } from "../../../src/typed-answer";
+import {
+  blockedFieldWords,
+  hasPendingApproval,
+  QuestionsBody,
+  questionPlace,
+} from "../../../src/typed-answer";
 import { Monogram } from "../../../src/ui";
 import { ResumePreview } from "../../approvals/resume-preview";
 import { NeedsYourHands } from "../../needs-your-hands";
@@ -85,6 +91,12 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
   ]);
   if (found.kind === "signed_out") redirect("/sign-in");
   const application = found.kind === "ok" ? found.body.application : null;
+  const working =
+    found.kind === "ok" &&
+    found.body.canPrepareAgain !== true &&
+    (isWorking(found.body.application.progress) || found.body.application.pickup);
+  const blocker = remainingBlocker(application?.blocker);
+  const retryLine = retryInWords(blocker?.retryAt, now.getTime());
   const handoffs =
     application?.status === "needs_human" ? await readApi(deps, "/handoffs", HandoffsBody) : null;
   const cards =
@@ -176,16 +188,15 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               <ApplicationProgress
                 app={found.body.application}
                 hideSteps={found.body.canPrepareAgain === true}
+                refreshAfterUndo={questions === null}
               />
             </div>
-            {found.body.canPrepareAgain !== true &&
-            (isWorking(found.body.application.progress) || found.body.application.pickup) ? (
-              <>
-                {found.body.application.pickup ? null : (
-                  <ProgressBar progress={found.body.application.progress} />
-                )}
-                <RefreshWhileWorking />
-              </>
+            {working && !found.body.application.pickup ? (
+              <ProgressBar progress={found.body.application.progress} />
+            ) : null}
+            {working ||
+            (questions?.kind === "ok" && hasPendingApproval(questions.body.questions)) ? (
+              <RefreshWhileWorking />
             ) : null}
             {!handoffs &&
             !canRetry &&
@@ -236,17 +247,17 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             {found.body.application.status === "awaiting_approval" &&
             found.body.canPrepareAgain !== true &&
             !found.body.application.pickup &&
-            found.body.application.blocker ? (
+            blocker ? (
               <section
                 className={
-                  isTemporaryHold(found.body.application.blocker)
+                  isTemporaryHold(blocker)
                     ? "flex flex-col gap-2 rounded-(--radius-card) border border-hairline bg-surface p-4"
                     : "needs-box"
                 }
               >
-                <h2>{blockerHeading(found.body.application.blocker)}</h2>
+                <h2>{blockerHeading(blocker)}</h2>
                 <ul>
-                  {blockerLines(found.body.application.blocker).map((line) => (
+                  {blockerLines(blocker).map((line) => (
                     <li key={line.code}>
                       {line.text}
                       {line.link ? (
@@ -258,11 +269,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                     </li>
                   ))}
                 </ul>
-                {retryInWords(found.body.application.blocker.retryAt, now.getTime()) ? (
-                  <p className="muted">
-                    {retryInWords(found.body.application.blocker.retryAt, now.getTime())}
-                  </p>
-                ) : null}
+                {retryLine ? <p className="muted">{retryLine}</p> : null}
               </section>
             ) : null}
             {found.body.openFailures && found.body.openFailures.length > 0 ? (

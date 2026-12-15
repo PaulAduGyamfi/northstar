@@ -10,7 +10,9 @@ import {
   blockerHeading,
   blockerLines,
   isTemporaryHold,
+  remainingBlocker,
   retryInWords,
+  undoDeadline,
 } from "../src/auto-submit-blockers";
 import { leadLine, stepLines } from "../src/browser-saw";
 import { Unreadable } from "../src/cant-reach";
@@ -98,10 +100,12 @@ export function PeekDrawer({
     void load(applicationId).then((result) => {
       if (!current) return;
       setLoaded(result);
-      // Refresh once after a projected pass. Never poll over an answer form
+      // Refresh once after undo or a projected pass. Never poll over an answer form
       // or discard the existing snapshot on a failed background read.
-      if (result.kind !== "ok" || !result.application.pickup || result.questions?.length) return;
-      const delay = Date.parse(result.application.pickup.at) - Date.now();
+      if (result.kind !== "ok" || result.questions?.length) return;
+      const at = undoDeadline(result.application.blocker) ?? result.application.pickup?.at;
+      if (!at) return;
+      const delay = Date.parse(at) - Date.now();
       if (delay <= 0) return;
       timer = window.setTimeout(async () => {
         const update = await load(applicationId);
@@ -195,7 +199,7 @@ function PeekBody({
     !app.pickup && (app.progress?.step === "not_started" || app.progress?.step === "not_running")
       ? progressLine(app.progress)
       : null;
-  const blocker = app.status === "awaiting_approval" ? app.blocker : undefined;
+  const blocker = app.status === "awaiting_approval" ? remainingBlocker(app.blocker) : undefined;
   const retryLine = blocker ? retryInWords(blocker.retryAt, now) : null;
   const missingSettings = missingAnswerRows(settings);
   const stopSteps =

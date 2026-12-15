@@ -29,7 +29,11 @@ it("keeps all settings and sign-in actions reachable when summaries are unavaila
   });
   const html = renderToStaticMarkup(await AccountPage());
   const [shortcuts, directory] = html.split('id="all-settings"');
-  expect(shortcuts).toContain('href="/career-dna"');
+  const [career] = html.split('id="your-agent"');
+  expect(career).toContain('aria-label="Career tools"');
+  expect(career).toContain('href="/career-dna"');
+  expect(career).toContain('href="/grow"');
+  expect(career).toContain(">Grow</strong>");
   expect(shortcuts).toContain("Not known right now");
   for (const item of ACCOUNT_SHORTCUTS) expect(shortcuts).toContain(`href="${item.href}"`);
   for (const group of SETTINGS_GROUPS) {

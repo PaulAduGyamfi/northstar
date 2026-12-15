@@ -1299,6 +1299,7 @@ it("reads the exact answer decision separately from its undo window", async () =
     requestId: filed.value.requestId,
     approved: false,
     decisionId: null,
+    effectiveAt: null,
     effective: false,
   });
   expect(
@@ -1312,6 +1313,7 @@ it("reads the exact answer decision separately from its undo window", async () =
   expect(saved).toMatchObject({
     requestId: filed.value.requestId,
     approved: true,
+    effectiveAt: new Date(T0.getTime() + 120_000),
     effective: false,
   });
   expect(saved?.decisionId).toBeTruthy();
@@ -1320,5 +1322,6 @@ it("reads the exact answer decision separately from its undo window", async () =
     requestId: filed.value.requestId,
     decisionId: saved?.decisionId,
     effective: true,
+    effectiveAt: saved?.effectiveAt,
   });
 });

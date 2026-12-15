@@ -1,0 +1,87 @@
+.career {
+  --wave-width: clamp(90px, 31%, 132px);
+  display: grid;
+  position: relative;
+  grid-template-columns: var(--wave-width) minmax(0, 1fr);
+  align-items: stretch;
+  overflow: hidden;
+  margin-top: var(--space-4);
+  border-radius: var(--radius-card);
+  color: white;
+  background:
+    radial-gradient(ellipse 220px 180px at 6% 90%, #303172, transparent),
+    linear-gradient(115deg, #090d27, #191335 55%, #101632);
+  box-shadow:
+    var(--shadow-card),
+    inset 0 0 0 1px rgb(184 181 255 / 24%);
+}
+.career::before {
+  content: "";
+  grid-row: 1 / 3;
+}
+.career a:first-child::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--wave-width);
+  background: url("/career-wave.svg") center / contain no-repeat;
+}
+.career a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--tap);
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-2);
+  color: inherit;
+  text-decoration: none;
+}
+.career a + a {
+  border-block-start: 1px solid rgb(226 222 255 / 18%);
+}
+.career a:is(:hover, :focus-visible) {
+  background: rgb(174 180 255 / 12%);
+  color: white;
+}
+.career a:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -5px;
+  border-radius: var(--radius-card);
+}
+.career strong {
+  font: 700 var(--text-lg) / 1.3 var(--font-display);
+  letter-spacing: -0.025em;
+}
+.career small {
+  display: block;
+  color: #d0cef0;
+  margin-top: 2px;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+.career svg {
+  flex: none;
+  color: #f4f2ff;
+  background: rgb(205 209 255 / 12%);
+  border-radius: 50%;
+  padding: 5px;
+}
+@media (min-width: 640px) {
+  .career {
+    --wave-width: 130px;
+    grid-template-columns: var(--wave-width) 1fr 1fr;
+    min-height: 126px;
+  }
+  .career::before {
+    grid-row: 1;
+  }
+  .career a {
+    padding-inline: var(--space-5);
+  }
+  .career a + a {
+    border-block-start: 0;
+    border-inline-start: 1px solid rgb(226 222 255 / 18%);
+  }
+}
