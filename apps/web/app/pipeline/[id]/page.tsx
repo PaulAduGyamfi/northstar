@@ -332,7 +332,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               <section>
                 <h2>Answers this job needs</h2>
                 <p>
-                  Review each draft or add your own answer. Save it by choosing Approve this answer.
+                  Review each draft or add your own answer, then choose Save and use this answer.
                 </p>
                 <p>Where the company name goes, use {"{company}"}.</p>
                 <ul className="typed-answers">

@@ -449,6 +449,7 @@ export function genericDraftable(
         canonicalId: key.code,
         confidence: match.confidence,
         question: genericWording(canonical.text),
+        sourceQuestion: askedAs(label),
         maxLength: field.maxLength,
       });
       continue;

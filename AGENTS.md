@@ -4604,8 +4604,9 @@ password in code, tests, docs, commit messages or chat.
 ## Inline answer state (NS-435)
 
 The questions API returns a draft plus a separate persisted approval decision and effective state.
-A waiting request alone is never approval. Inline saves re-read the matching decision; the browser
-reconciles success and lost responses against GET /applications/questions.
+A waiting request alone is never approval. Legacy approval saves re-read the matching decision;
+NS-446 confirmed local input has a separate persisted savedAnswer. The browser reconciles success
+and lost responses against GET /applications/questions.
 
 ## Grow project removal (NS-438)
 
@@ -4743,6 +4744,16 @@ For PDF and DOCX imports retain the candidate-scoped original via migration 0171
 See ADR-0063. Scheduled Gmail reads and the manual inbox command import alert leads
 separately from application mail. Use synthetic fixtures only. Never follow alert
 links. Only matched employer jobs receive feed evidence.
+
+## Confirmed application input (NS-446)
+
+`application_answer` (migration 0173, ADR-0064) stores a session user's confirmed exact field input
+for one application. `saveApplicationAnswer` withdraws a superseded pending answer request and
+retains its id for provenance, never calling generated text user-authored. `readFieldAnswers`
+reads these immediately; assembly still checks exact question/choices and length. The web's
+Save and use this answer requests preparation after durable save. A failed wake does not lose
+input. Form handoffs use `retryHandoff` with `notSent: false`; an ambiguous submission never
+retries automatically. Final immutable package approval, undo and gateway checks stay unchanged.
 
 ## NS-442 document readiness
 

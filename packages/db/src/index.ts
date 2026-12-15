@@ -1,3 +1,8 @@
+export {
+  readSavedApplicationAnswers,
+  type SavedApplicationAnswer,
+  saveApplicationAnswer,
+} from "./application-answer-write.js";
 // Public entry of @northstar/db: the schema, the status-change write path and the event reader.
 
 // Paul's "I'm done" on an account step's handoff (NS-322 slice 3d-2c, ADR-0039 item 7).

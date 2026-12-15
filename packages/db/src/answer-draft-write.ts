@@ -13,6 +13,7 @@ import { z } from "zod";
 import { answerDraft } from "./answer-draft-schema.js";
 import { type BankKind, type DraftKind, FIELD_ANSWER_ID } from "./answer-schema.js";
 import { answerContentSha256, type SaveAnswerError, saveApprovedAnswer } from "./answer-write.js";
+import { readSavedApplicationAnswers } from "./application-answer-write.js";
 import { approvalRequest } from "./approval-schema.js";
 import {
   decideApprovals,
@@ -754,13 +755,19 @@ export async function readFieldAnswers(
       answer_id: string;
     }[];
   };
-  return result.rows.map((row) => ({
-    fieldName: row.field_name,
-    canonicalId: row.canonical_id,
-    question: row.question,
-    text: row.short_text,
-    answerId: row.answer_id,
-  }));
+  const saved = await readSavedApplicationAnswers(db, candidateId, applicationId);
+  return [
+    ...saved,
+    ...result.rows
+      .filter((row) => !saved.some((a) => a.fieldName === row.field_name))
+      .map((row) => ({
+        fieldName: row.field_name,
+        canonicalId: row.canonical_id,
+        question: row.question,
+        text: row.short_text,
+        answerId: row.answer_id,
+      })),
+  ];
 }
 
 // NotBankable: an answer for one application only (NS-374 item 10), which is never banked.

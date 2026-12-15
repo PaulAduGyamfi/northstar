@@ -13,6 +13,7 @@ import {
   requestApproval,
   requestGenericPackageApproval,
   reviewApplicationAnswer,
+  saveApplicationAnswer,
   saveApprovedAnswer,
   saveTailoredResume,
   schema,
@@ -757,6 +758,57 @@ describe("a built package at the Gate", () => {
       db,
       new Date(Date.parse("2026-12-02T12:00:00Z") + 2 * UNDO_WINDOW_MS + 120_000),
     );
+    const inputs = await readPackageInputs(db, candidateId, seeded.applicationId);
+    const built = build(p, {
+      packageId: randomUUID(),
+      applicationId: seeded.applicationId,
+      contact: { ...CONTACT, phone: null },
+      resume: { ...RESUME, sha256: pdf },
+      fieldAnswers: new Map(inputs?.fieldAnswers.map((a) => [a.fieldName, a])),
+    });
+    if (!built.ok) throw new Error("approved choice package could not be built");
+    const request = (value: typeof built.value.package) =>
+      requestGenericPackageApproval(db, {
+        candidateId,
+        package: value,
+        actor: "system",
+        idempotencyKey: randomUUID(),
+      });
+    const altered = await request({
+      ...built.value.package,
+      firstPage: {
+        page: p,
+        fields: built.value.package.firstPage.fields.map((f) =>
+          f.locator === "onsite" ? { ...f, optionIndex: 1, value: "No" } : f,
+        ),
+      },
+    });
+    expect(altered).toMatchObject({ ok: false, error: { kind: "InvalidRequest" } });
+    const filed = await request(built.value.package);
+    expect(filed.ok && filed.value.decision).toBe(null);
+  });
+  it("files a freshly confirmed choice immediately from storage while final approval is still pending", async () => {
+    const p = page(
+      field({ locator: "cv", kind: "file", label: "Resume" }),
+      field({
+        locator: "onsite",
+        kind: "radio_group",
+        label: "Can you work in person five days a week?",
+        options: ["Yes", "No"],
+      }),
+    );
+    const [q] = genericDraftable(p, ctx(), true);
+    if (!q) throw new Error("missing question");
+    const saved = await saveApplicationAnswer(db, {
+      candidateId,
+      applicationId: seeded.applicationId,
+      fieldName: q.fieldName,
+      canonicalId: q.canonicalId,
+      draftCanonicalId: q.canonicalId,
+      question: q.question,
+      text: "Yes",
+    });
+    expect(saved).not.toBeNull();
     const inputs = await readPackageInputs(db, candidateId, seeded.applicationId);
     const built = build(p, {
       packageId: randomUUID(),

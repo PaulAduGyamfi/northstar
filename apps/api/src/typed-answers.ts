@@ -1,3 +1,4 @@
+import { fieldAnswerId } from "@northstar/domain";
 import { z } from "zod";
 import { unhiddenText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
@@ -15,6 +16,7 @@ export type WaitingQuestion = {
   canonicalId: string;
   // The known question's own wording.
   question: string;
+  sourceQuestion?: string;
   maxLength: number | null;
   confidence: number;
   // reusable_narrative or company_specific (narrativeKindOf); null leaves it out. Since NS-374
@@ -23,7 +25,25 @@ export type WaitingQuestion = {
   kind: "reusable_narrative" | "company_specific" | "this_application" | null;
 };
 
+type SavedAnswer = {
+  answerId: string;
+  fieldName: string;
+  canonicalId: string;
+  question: string;
+  text: string;
+};
 export type TypedAnswerPorts = {
+  saved?: (applicationId: string) => Promise<SavedAnswer[]>;
+  saveNow?: (input: {
+    applicationId: string;
+    fieldName: string;
+    canonicalId: string;
+    question: string;
+    text: string;
+    draftCanonicalId: string;
+    requestId?: string | undefined;
+  }) => Promise<SavedAnswer | null>;
+  wake?: (applicationId: string) => Promise<boolean>;
   // The questions the application is waiting on that Paul can answer, or [] when none (or it
   // isn't his, or it isn't waiting any more).
   questions: (applicationId: string) => Promise<WaitingQuestion[]>;
@@ -63,10 +83,19 @@ export type TypedAnswerPorts = {
 // The bank's own bound (answer_draft.short_text).
 export const MAX_ANSWER_CHARS = 5000;
 
+const SavedAnswerShape = z.object({
+  answerId: z.uuid(),
+  fieldName: z.string(),
+  canonicalId: z.string(),
+  question: z.string(),
+  text: z.string(),
+});
 const Question = z.object({
   fieldName: z.string(),
   options: z.array(z.string()).optional(),
   choiceVersion: z.string().optional(),
+  confirmationVersion: z.string().optional(),
+  savedAnswer: SavedAnswerShape.optional(),
   question: z.string(),
   maxLength: z.number().int().nullable(),
   waiting: z.boolean(),
@@ -83,6 +112,8 @@ const MissingSetting = z.object({
   reason: z.enum(MISSING_REASONS),
 });
 
+const confirmationVersion = (q: WaitingQuestion) =>
+  q.options ? q.canonicalId : fieldAnswerId(q.fieldName, q.sourceQuestion ?? q.question);
 const unavailable = { ok: false, status: 503, error: "unavailable" } as const;
 
 // Only the questions with a known kind: the bank stores no other.
@@ -92,9 +123,11 @@ const answerable = (qs: WaitingQuestion[]) =>
 // What the page shows as the question: the known question's wording, or for an answer for this
 // application only (NS-374 item 10) the employer's own words with hidden characters removed.
 const shownQuestion = (q: WaitingQuestion) =>
-  q.kind === "this_application" || q.unavailableReason !== undefined
-    ? Array.from(unhiddenText(q.question)).slice(0, 1000).join("").trim()
-    : q.question;
+  q.sourceQuestion !== undefined
+    ? Array.from(unhiddenText(q.sourceQuestion)).slice(0, 1000).join("").trim()
+    : q.kind === "this_application" || q.unavailableReason !== undefined
+      ? Array.from(unhiddenText(q.question)).slice(0, 1000).join("").trim()
+      : q.question;
 
 // Whether the answer names the company itself (any case, as a whole word or phrase). An approved
 // answer is banked for its question and reused on later applications to other companies (the
@@ -122,6 +155,7 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
     input: z.object({ id: z.uuid() }),
     output: z.object({
       questions: z.array(Question),
+      saved: z.array(SavedAnswerShape).optional(),
       settings: z.array(MissingSetting).optional(),
       blockedFields: z
         .array(z.object({ fieldName: z.string(), question: z.string(), reason: z.string() }))
@@ -129,11 +163,12 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
     }),
     handler: async ({ id }) => {
       try {
-        const [qs, waiting, drafts, settings] = await Promise.all([
+        const [qs, waiting, drafts, settings, saved] = await Promise.all([
           ports.questions(id),
           ports.waiting(id),
           ports.drafts?.(id) ?? [],
           ports.settings?.(id) ?? [],
+          ports.saved?.(id) ?? [],
         ]);
         const byQuestion = new Map(drafts.map((draft) => [draft.canonicalId, draft]));
         const blockedFields = qs.flatMap((q) =>
@@ -150,10 +185,16 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
         return {
           ok: true,
           body: {
+            saved,
             questions: answerable(qs).map((q) => {
               const draft = byQuestion.get(q.canonicalId);
+              const savedAnswer = saved.find(
+                (a) => a.fieldName === q.fieldName && a.canonicalId === confirmationVersion(q),
+              );
               return {
                 fieldName: q.fieldName,
+                confirmationVersion: confirmationVersion(q),
+                ...(savedAnswer ? { savedAnswer } : {}),
                 question: shownQuestion(q),
                 maxLength: q.maxLength,
                 waiting: draft?.approved ?? waiting.has(q.canonicalId),
@@ -199,9 +240,15 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
     auth: "session",
     input: answerInput.extend({
       approve: z.literal(true).optional(),
+      saveNow: z.literal(true).optional(),
+      confirmationVersion: z
+        .string()
+        .regex(/^field-[a-f0-9]{16}$/)
+        .optional(),
       requestId: z.uuid().optional(),
     }),
     output: z.union([
+      z.object({ status: z.literal("saved"), answer: SavedAnswerShape, startedNow: z.boolean() }),
       z.object({ status: z.literal("filed") }),
       z.object({
         status: z.literal("approved"),
@@ -210,7 +257,16 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
         effective: z.boolean(),
       }),
     ]),
-    handler: async ({ applicationId, fieldName, text, choiceVersion, approve, requestId }) => {
+    handler: async ({
+      applicationId,
+      fieldName,
+      text,
+      choiceVersion,
+      approve,
+      requestId,
+      saveNow,
+      confirmationVersion: version,
+    }) => {
       try {
         const question = answerable(await ports.questions(applicationId)).find(
           (q) => q.fieldName === fieldName,
@@ -238,6 +294,7 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
         // The company's name matters only for an answer reused on other applications; an answer for
         // this application only is never banked, so it may name the company (NS-374 item 10).
         if (
+          !saveNow &&
           question.kind !== "this_application" &&
           draft?.text !== trimmed &&
           namesCompany(trimmed, await ports.company(applicationId))
@@ -254,6 +311,25 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
           confidence: question.confidence,
           text: trimmed,
         };
+        if (saveNow) {
+          if (!ports.saveNow || version !== confirmationVersion(question))
+            return { ok: false, status: 409, error: "question_changed" };
+          const answer = await ports.saveNow({
+            applicationId,
+            fieldName,
+            canonicalId: version,
+            question: question.sourceQuestion ?? question.question,
+            text: trimmed,
+            draftCanonicalId: question.canonicalId,
+            requestId,
+          });
+          if (!answer) return { ok: false, status: 409, error: "answer_changed" };
+          const startedNow = await ports.wake?.(applicationId).catch(() => false);
+          return {
+            ok: true,
+            body: { status: "saved" as const, answer, startedNow: startedNow === true },
+          };
+        }
         if (approve) {
           if (!ports.review || !(await ports.review({ ...input, requestId })))
             return { ok: false, status: 409, error: "answer_changed" };

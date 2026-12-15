@@ -32,14 +32,16 @@ export function TypedAnswerForm({
   const router = useRouter();
   const dirty = useRef(false);
   const [stale, setStale] = useState(false);
-  const [text, setText] = useState(question.draft?.text ?? "");
+  const [text, setText] = useState(question.savedAnswer?.text ?? question.draft?.text ?? "");
   const [busy, setBusy] = useState(false);
+  const [confirmedSaved, setConfirmedSaved] = useState(question.savedAnswer !== undefined);
   const [saved, setSaved] = useState(!inline && question.waiting);
   const [current, setCurrent] = useState(question);
   useEffect(() => {
     if (dirty.current) return;
     setCurrent(question);
-    setText(question.draft?.text ?? "");
+    setText(question.savedAnswer?.text ?? question.draft?.text ?? "");
+    setConfirmedSaved(question.savedAnswer !== undefined);
     setSaved(!inline && question.waiting);
   }, [question, inline]);
   useEffect(() => {
@@ -54,6 +56,17 @@ export function TypedAnswerForm({
     );
     const parsed = QuestionsBody.safeParse(await res.json());
     if (!res.ok || !parsed.success) return false;
+    const stored = parsed.data.saved?.find(
+      (a) =>
+        a.fieldName === question.fieldName &&
+        a.canonicalId === question.confirmationVersion &&
+        a.text === text.trim(),
+    );
+    if (stored) {
+      setConfirmedSaved(true);
+      dirty.current = false;
+      return true;
+    }
     const fresh = parsed.data.questions.find((q) => q.fieldName === question.fieldName);
     if (!fresh) {
       router.refresh();
@@ -86,20 +99,43 @@ export function TypedAnswerForm({
           fieldName: question.fieldName,
           text,
           choiceVersion: question.choiceVersion,
-          ...(inline ? { approve: true, requestId: question.draft?.requestId } : {}),
+          ...(inline
+            ? {
+                saveNow: true,
+                confirmationVersion: question.confirmationVersion,
+                requestId: question.draft?.requestId,
+              }
+            : {}),
         }),
       });
       const body: unknown = await res.json().catch(() => null);
       const parsed = AnswerSaveBody.safeParse(body);
       if (inline) {
+        if (
+          res.ok &&
+          parsed.success &&
+          parsed.data.status === "saved" &&
+          parsed.data.answer.canonicalId === question.confirmationVersion &&
+          parsed.data.answer.fieldName === question.fieldName &&
+          parsed.data.answer.text === text.trim()
+        ) {
+          setConfirmedSaved(true);
+          dirty.current = false;
+          setMessage(
+            parsed.data.startedNow
+              ? "Saved. Northstar was asked to try this job again now."
+              : "Saved. Northstar could not start this job now. Check the job's status and try again.",
+          );
+          return;
+        }
         const confirmed = await reconcile();
-        if (res.ok && parsed.success && parsed.data.status === "approved" && confirmed) {
+        if (confirmed) {
           setMessage(null);
         } else {
           setMessage(
             confirmed
               ? null
-              : "We could not confirm this answer was approved. Check for changes before trying again.",
+              : "We could not confirm this answer was saved. Check for changes before trying again.",
           );
           setStale(!confirmed);
         }
@@ -137,11 +173,17 @@ export function TypedAnswerForm({
       }}
     >
       {place ? <p className="eyebrow">{place}</p> : null}
-      {(inline ? current.approval !== undefined : saved) ? (
+      {(inline ? confirmedSaved || current.approval !== undefined : saved) ? (
         <>
           {/* No box once saved, so the question isn't a label for one. */}
           <p>{question.question}</p>
-          <p>{inline ? inlineApprovalWords(current.approval) : TYPED_WORDS.waiting}</p>
+          <p>
+            {inline
+              ? confirmedSaved
+                ? "Saved for this job. Northstar can use this answer now."
+                : inlineApprovalWords(current.approval)
+              : TYPED_WORDS.waiting}
+          </p>
         </>
       ) : (
         <>
@@ -177,9 +219,15 @@ export function TypedAnswerForm({
               <p className="muted">{limitLine(question.maxLength)}</p>
             </>
           )}
+          {inline ? (
+            <p className="muted">
+              Saving confirms this answer for this job. Northstar will try to get it ready now.
+              Sending still follows your application approval rules.
+            </p>
+          ) : null}
           {/* Outlined: one of several saves on the page, so none is the main button (#574). */}
           <button type="submit" className="secondary" disabled={busy || stale}>
-            {inline ? "Approve this answer" : TYPED_WORDS.save}
+            {inline ? "Save and use this answer" : TYPED_WORDS.save}
           </button>
         </>
       )}

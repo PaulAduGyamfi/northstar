@@ -77,7 +77,7 @@ it("shows fixes for missing details and required fields on the same application"
   expect(html).toContain('href="/settings/contact"');
   expect(html).toContain("Why do you want this job?");
   expect(html).toContain("I build tools that help teams work together.");
-  expect(html).toContain("Approve this answer");
+  expect(html).toContain("Save and use this answer");
   expect(html).not.toContain(`href="${postingUrl}"`);
 });
 
@@ -101,7 +101,7 @@ it("shows an inline dropdown when the only stop is an unmapped required field", 
   expect(html).toContain('for="answer-onsite"');
   expect(html).toContain("Can you work on site?");
   expect(html).toContain('<option value="No">No</option>');
-  expect(html).toContain("Approve this answer");
+  expect(html).toContain("Save and use this answer");
 });
 
 // Robustness pass 2026-12-10 (#794): a question Northstar can't fix now has a way out.

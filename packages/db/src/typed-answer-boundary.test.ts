@@ -32,7 +32,7 @@ async function sources(dir: string): Promise<string[]> {
   return out;
 }
 
-const NAMES_IT = /fileTypedAnswer|requestTypedAnswer/;
+const NAMES_IT = /fileTypedAnswer|requestTypedAnswer|saveApplicationAnswer/;
 
 // Its definitions, the package entry, their tests and the one caller: the API's session route,
 // bound in its bin.
@@ -41,6 +41,9 @@ const ALLOWED = new Set([
   "packages/db/src/answer-draft-write.ts",
   "packages/db/src/index.ts",
   "packages/db/src/answer-draft.test.ts",
+  "packages/db/src/application-answer-write.ts",
+  "packages/db/src/application-answer.test.ts",
+  "packages/pipeline/src/generic.test.ts",
   "packages/db/src/typed-answer-boundary.test.ts",
   "apps/api/src/bin.ts",
   // The API's port test, which files one to read it back.

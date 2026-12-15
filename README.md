@@ -19,7 +19,7 @@
 
 ## Why Northstar?
 
-Follow a job from discovery to submission and see where it needs your help. Northstar checks company boards, scores jobs against your preferences, and prepares applications using your resume, stories and saved answers. When a form needs a new answer or a site asks you to take over, the app shows the next step.
+Follow a job from discovery to submission and see where it needs your help. Northstar checks company boards, scores jobs against your preferences, and prepares applications using your resume, stories and saved answers. When a form needs a new answer or a site asks you to take over, the app shows the next step. **Save and use this answer** stores confirmed input for that job immediately and requests preparation; sending still follows your application approval rules.
 
 **Before adding your details**, decide whether Northstar may send applications. The built-in **Your profile only** rule is on by default. To explore without sending, open **More → Status → Pause or resume** and pause **Sending applications**. See [Automation and privacy](#automation-and-privacy) for the difference between pausing a rule and pausing sending.
 

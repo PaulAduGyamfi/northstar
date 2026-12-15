@@ -189,6 +189,7 @@ export type DraftableQuestion = {
   canonicalId: string;
   confidence: number;
   question: string;
+  sourceQuestion?: string;
   maxLength: number | null;
   // An unmatched question asked in the employer's own words (NS-374 item 10): its answer is for
   // this application only, never banked, and `question` is untrusted text from the form.
@@ -247,6 +248,7 @@ export function draftableQuestions(
       canonicalId: narrative.match.canonical.id,
       confidence: narrative.match.confidence,
       question: genericWording(narrative.match.canonical.text),
+      sourceQuestion: askedAs(q.label),
       maxLength: q.maxLength,
     });
   }
@@ -324,6 +326,8 @@ function answer(q: FormQuestion, input: AssemblyInput): Answer {
   }
   // A factual question whose setting is missing or doesn't fit: never drafted around.
   if (factual.reason !== "not_factual") return { ok: false, reason: factual.reason };
+  const own = fieldAnswer(q, input);
+  if (own !== null) return own;
   const narrative = narrativeMatch(q, input);
   if (narrative === null) return fieldAnswer(q, input) ?? { ok: false, reason: "not_matched" };
   const { match, confirmedBy } = narrative;
