@@ -6,10 +6,14 @@ describe("public GitHub project identity", () => {
     expect(
       githubRepository("https://github.com/Example/Project/tree/main?token=discard#readme"),
     ).toEqual({ owner: "example", repo: "project", url: "https://github.com/example/project" });
+    // Build synthetic URL authority fields directly; no real address or credential fixture.
+    const withCredentials = new URL("https://github.com/a/b");
+    withCredentials.username = "test-user";
+    withCredentials.password = "test-password";
+    expect(githubRepository(withCredentials.href)).toBeNull();
     for (const value of [
       "http://github.com/a/b",
       "https://github.com.evil.example/a/b",
-      "https://name:secret@github.com/a/b",
       "https://github.com/a",
       "https://github.com:444/a/b",
     ])

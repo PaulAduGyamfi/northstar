@@ -27,10 +27,12 @@ describe("explicit public GitHub sync", () => {
     expect(new Headers(request?.init.headers).get("authorization")).toBe(
       `Bearer ${settings.token}`,
     );
+    const withCredentials = new URL("https://github.com/a/b");
+    withCredentials.username = "test-user";
+    expect(githubProjectRequest(settings, withCredentials.href, "coder")).toBeNull();
     for (const url of [
       "http://github.com/a/b",
       "https://github.com.evil.test/a/b",
-      "https://key@github.com/a/b",
       "https://github.com:444/a/b",
       "https://github.com/settings",
     ])
