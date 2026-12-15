@@ -1,9 +1,9 @@
 import {
   type AiProjectFrame,
   aiProjectFingerprint,
-  aiProjectSyncRequest,
   isAutoSyncAiProjectUrl,
   mergeAiProjectFrames,
+  saveProjectSnapshot,
 } from "./ai-project.js";
 import { checkSettings, DEFAULT_API_ORIGIN } from "./settings.js";
 import {
@@ -55,7 +55,7 @@ async function handleAiProjectFrame(
   tabId: number,
   tabUrl: string,
   frame: AiProjectFrame,
-): Promise<void> {
+): Promise<boolean | undefined> {
   const prev = framesByTab.get(tabId);
   const entry = prev && prev.url === tabUrl ? prev : { url: tabUrl };
   if (frame.isTop) {
@@ -72,16 +72,14 @@ async function handleAiProjectFrame(
 
   const checked = await readSavedSettings();
   if (!checked.ok) return;
-  const { url, init } = aiProjectSyncRequest(checked.settings, merged);
-  try {
-    const res = await fetch(url, init);
-    if (res.ok) lastSentByProject.set(merged.projectUrl, fp);
-  } catch {
-    // Local server not running; next update will retry.
-  }
+  const { status, body } = await saveProjectSnapshot(checked.settings, merged);
+  if (status === 200 && body?.synced === true) lastSentByProject.set(merged.projectUrl, fp);
+  // Signal transient failures so an unchanged tab can send the next polling
+  // snapshot. A removal or a rejected key must never trigger repeated writes.
+  return status === 0 || status === 503;
 }
 
-chrome.runtime.onMessage.addListener((raw, sender) => {
+chrome.runtime.onMessage.addListener((raw, sender, reply) => {
   const msg = raw as BackgroundMessage | null;
   if (msg?.type === "udemy_progress") {
     if (!isUdemyCourseUrl(sender.tab?.url)) return undefined;
@@ -96,8 +94,11 @@ chrome.runtime.onMessage.addListener((raw, sender) => {
     if (tabId === undefined || !tabUrl || !isAutoSyncAiProjectUrl(tabUrl)) return undefined;
     const frame = msg.frame as AiProjectFrame | undefined;
     if (!frame || typeof frame.isTop !== "boolean") return undefined;
-    void handleAiProjectFrame(tabId, tabUrl, frame);
-    return undefined;
+    void handleAiProjectFrame(tabId, tabUrl, frame).then(
+      (retry) => reply({ retry: retry === true }),
+      () => reply({ retry: false }),
+    );
+    return true;
   }
   return undefined;
 });

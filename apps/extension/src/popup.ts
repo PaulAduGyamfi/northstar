@@ -1,9 +1,10 @@
 import {
   type AiProjectFrame,
   aiProjectResultMessage,
-  aiProjectSyncRequest,
   cleanProjectUrl,
   mergeAiProjectFrames,
+  projectRecoveryLink,
+  saveProjectSnapshot,
 } from "./ai-project.js";
 import { fillByLabel, type LabelFillResult } from "./by-hand.js";
 import { captureRequest, type Page, pageCapture, resultMessage } from "./capture.js";
@@ -562,7 +563,10 @@ function readAiProjectFrame(): AiProjectFrame {
 const aiProjectButton = document.getElementById("sync-ai-project") as HTMLButtonElement;
 const aiProjectStatus = document.getElementById("ai-project-status") as HTMLParagraphElement;
 
+const projectRecovery = document.getElementById("project-recovery") as HTMLAnchorElement;
 async function syncAiProject(): Promise<void> {
+  projectRecovery.hidden = true;
+  projectRecovery.removeAttribute("href");
   const checked = await readSettings();
   if (!checked.ok) {
     aiProjectStatus.textContent = `${checked.message} Open the extension's options.`;
@@ -592,15 +596,11 @@ async function syncAiProject(): Promise<void> {
     aiProjectStatus.textContent = "Open a valid https project page first.";
     return;
   }
-  const { url, init } = aiProjectSyncRequest(checked.settings, merged);
-  try {
-    const res = await fetch(url, init);
-    aiProjectStatus.textContent = aiProjectResultMessage(
-      res.status,
-      await res.json().catch(() => null),
-    );
-  } catch {
-    aiProjectStatus.textContent = aiProjectResultMessage(0, null);
+  const { status, body } = await saveProjectSnapshot(checked.settings, merged);
+  aiProjectStatus.textContent = aiProjectResultMessage(status, body);
+  if (status === 409 || status === 503 || status === 404 || status === 405) {
+    projectRecovery.href = projectRecoveryLink(merged.projectUrl);
+    projectRecovery.hidden = false;
   }
 }
 
@@ -609,7 +609,8 @@ aiProjectButton.addEventListener("click", () => {
   aiProjectStatus.textContent = "Syncing project…";
   void syncAiProject()
     .catch(() => {
-      aiProjectStatus.textContent = "Northstar couldn't save this project right now.";
+      aiProjectStatus.textContent =
+        "Couldn’t read the project tab or extension settings. Reload the tab and try again.";
     })
     .finally(() => {
       aiProjectButton.disabled = false;

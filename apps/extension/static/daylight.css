@@ -165,3 +165,8 @@ label {
 label:first-child {
   margin-top: 0;
 }
+
+#project-recovery {
+  color: var(--accent);
+  font-weight: 600;
+}
