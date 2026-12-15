@@ -385,6 +385,7 @@ const REASONS: Record<string, string> = {
   inbox_status_stopped: "updating applications from your email stopped partway",
   inbox_grade_stopped: "grading recruiter emails stopped partway",
   inbox_reply_stopped: "drafting replies to recruiters stopped partway",
+  inbox_alerts_stopped: "reading LinkedIn job alerts stopped partway",
   inbox_nudge_stopped: "drafting follow-up emails stopped partway",
   interviews_pass_failed: "none of the tries at reading your Calendar worked",
   // Robustness pass 2026-12-10 (#794): interview detection stopped partway. One a day.

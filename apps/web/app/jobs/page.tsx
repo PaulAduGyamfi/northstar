@@ -76,6 +76,7 @@ export default async function JobsPage({
     readApi(deps, "/system/loops", LoopsBody),
   ]);
   if (jobs.kind === "signed_out") redirect("/sign-in");
+  const alerts = jobs.kind === "ok" ? jobs.body.linkedin : undefined;
   const list = jobs.kind === "ok" ? jobs.body.jobs.filter((job) => job.fit?.band === "queue") : [];
   // Jobs Paul added himself (NS-338): undefined from an older API, null when unreadable.
   const added = jobs.kind === "ok" ? jobs.body.added : undefined;
@@ -92,10 +93,31 @@ export default async function JobsPage({
             {direct ? "Show all sources" : "Show direct only"}
           </Link>
         </p>
+        {alerts ? (
+          <details className="job-intake">
+            <summary>
+              LinkedIn alerts · {alerts.unique} unique{" "}
+              {alerts.unique === 1 ? "listing" : "listings"} in 30 days
+            </summary>
+            <p>
+              Across all roles, Northstar read {alerts.messages}{" "}
+              {alerts.messages === 1 ? "email" : "emails"} and skipped {alerts.duplicates}{" "}
+              {alerts.duplicates === 1 ? "repeat" : "repeats"}.
+            </p>
+            <p>
+              We found {alerts.matched} open {alerts.matched === 1 ? "job" : "jobs"} on employer
+              sites. Strong matches account for {alerts.strong} of those jobs.
+            </p>
+            <p className="muted">
+              We score a job once we find it on the employer’s site. Other alerts help us choose
+              which firms to check first.
+            </p>
+          </details>
+        ) : null}
         {direct ? (
           <p className="muted">
             Direct only includes jobs seen on employer boards that Northstar hasn’t seen in your
-            feeds. Other sites may also list them.
+            feeds or LinkedIn alerts. Other sites may also list them.
           </p>
         ) : null}
         {role === null ? null : (

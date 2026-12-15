@@ -23,6 +23,9 @@ export const WHY_MISSING_MAX = 5;
 type NotQueued = "cant_prepare" | "too_old" | "needs_google";
 
 export type JobsPorts = {
+  alertCoverage?: () => Promise<
+    { messages: number; unique: number; duplicates: number; jobIds: Set<string> } | undefined
+  >;
   directOnly?: () => Promise<Set<string>>;
   // Every job with its newest fit score (listJobs).
   jobs: () => Promise<
@@ -177,6 +180,15 @@ const Added = z.object({
 });
 
 const Output = z.object({
+  linkedin: z
+    .object({
+      messages: z.number().int().nonnegative(),
+      unique: z.number().int().nonnegative(),
+      duplicates: z.number().int().nonnegative(),
+      matched: z.number().int().nonnegative(),
+      strong: z.number().int().nonnegative(),
+    })
+    .optional(),
   role: z.string().nullable(),
   jobs: z.array(Job),
   more: z.boolean(),
@@ -460,9 +472,25 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       } catch {
         added = null;
       }
+      // Counts cover the whole inbox, independent of role, source and page filters.
+      const coverage = await ports.alertCoverage?.().catch(() => undefined);
+      const matched = coverage
+        ? all.filter((j) => remoteOf.has(j.id) && coverage.jobIds.has(j.id))
+        : [];
       return {
         ok: true,
         body: {
+          ...(coverage?.messages
+            ? {
+                linkedin: {
+                  messages: coverage.messages,
+                  unique: coverage.unique,
+                  duplicates: coverage.duplicates,
+                  matched: matched.length,
+                  strong: matched.filter((j) => j.fit?.band === "queue").length,
+                },
+              }
+            : {}),
           role: role ?? null,
           jobs: shown.map(({ j, age }, i) => ({
             rank: i + 1,

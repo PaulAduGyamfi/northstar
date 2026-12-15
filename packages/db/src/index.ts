@@ -655,6 +655,15 @@ export {
   type SetKillSwitchResult,
   setKillSwitch,
 } from "./kill-switch-write.js";
+export {
+  alertCoverage,
+  alertReceipts,
+  alertSince,
+  alertTargets,
+  linkAlert,
+  pendingAlerts,
+  saveAlert,
+} from "./linkedin-alerts.js";
 // Posting liveness (NS-173 slice 2, SRC-010).
 export * as livenessSchema from "./liveness-schema.js";
 export {

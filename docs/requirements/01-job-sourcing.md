@@ -58,3 +58,10 @@ Newly posted jobs are **the** priority. Every design trade-off in sourcing favor
 ## Open points
 - Which aggregators are acceptable under their terms → Q-05.
 - LinkedIn/Indeed: capture-only via extension (user's own session, user-initiated). No background scraping (ADR-0003).
+
+### LinkedIn email alerts (SRC-004–006)
+
+The site access rule in ADR-0003 still applies. [ADR-0063](../adr/0063-linkedin-email-alerts.md)
+covers the separate Gmail input. Authenticated alerts prioritize indexed employers.
+Only a unique open employer match contributes feed evidence. Jobs reports aggregate
+coverage without exposing Gmail contents.

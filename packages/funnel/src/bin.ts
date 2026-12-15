@@ -257,7 +257,7 @@ try {
       // fails, stops the run before Google is asked anything; nothing ever counts as on by error.
       const steps = await loadInboxSteps(process.env, () => readFeatureSettings(db, candidateId));
       const access = await gmailAccess();
-      return runInboxWith({ db, candidateId, guard, gateway, access, steps });
+      return runInboxWith({ db, candidateId, guard, gateway, access, steps, linkedinAlerts: true });
     },
     // pnpm runs scripts from the package folder; resolve the path from where Paul ran pnpm.
     readText: (path) => readFile(resolve(process.env.INIT_CWD ?? process.cwd(), path), "utf8"),

@@ -194,6 +194,35 @@ You can also pause individual job boards there. Turn off other features under **
 **How much Northstar does** or, for file-only options, set their lines in `.env.app` to `off`
 and restart.
 
+### LinkedIn job alerts
+
+Use the Gmail account that receives your LinkedIn alerts in step 5 above. If
+it's already connected, keep your existing alerts. After the usual startup
+applies migration 0172, the next scheduled inbox check searches the last 30 days.
+Each check processes up to 20 unseen messages. A large backlog takes several
+15-minute checks. The manual inbox command below also runs one batch.
+
+On **Jobs**, expand **LinkedIn alerts**. The counts cover all roles over 30 days,
+even when the list is filtered. Repeats count the same posting ID in additional
+emails. Several IDs may point to a single employer job. Strong matches count
+open matched employer jobs in the strong fit band.
+
+- **No alert summary yet** — Check the connected account, scheduled Google reads
+  and the job feeds switch. Look for an inbox alert error on **Status**.
+  Only LinkedIn Job Alerts delivered directly to your mailbox
+  and authenticated by Gmail qualify. Forwarded copies may fail these checks.
+- **Emails but no listings** — The parser expects English plain-text cards with
+  a View job link. Other formats may be skipped.
+- **Listings but no matches** — Keep board polling and company discovery on.
+  Discovery prioritizes employer names among indexed boards and still checks
+  your search preferences. You can also add an employer's board manually.
+  A later inbox pass checks for a unique employer, role and location match.
+  Only the employer posting enters the existing scoring and approval process.
+
+Pausing job feeds also pauses alert imports. Pausing scheduled Google reads
+stops automatic inbox checks. Neither action changes your LinkedIn subscription
+or erases earlier matches. [Data handling and matching details](../adr/0063-linkedin-email-alerts.md).
+
 ## Steps you run yourself
 
 If you connected Google in step 5, Northstar checks Gmail and Calendar automatically.
@@ -206,7 +235,7 @@ Keep the secret there and never paste it into a chat or message.
 ### Check your inbox
 
 This checks for job emails since the last check, or the last seven days on the first run.
-It sends job-related email text to Claude for sorting. It only reads Gmail.
+It can send application-related email text to Claude for sorting. LinkedIn alerts use a separate 30-day search and a local parser. This command only reads Gmail.
 
 ```bash
 pnpm --filter @northstar/funnel funnel inbox

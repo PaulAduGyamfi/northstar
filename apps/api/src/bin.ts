@@ -8,6 +8,7 @@ import {
   abandonInterview,
   acquireCall,
   addWatch,
+  alertCoverage,
   answerDomainSuggestion,
   canPrepareAgain,
   connectDb,
@@ -1288,6 +1289,7 @@ try {
   // The jobs page (NS-130 slice 10): every job with its newest fit score, and the open ones
   // (ready, posting not known closed) with their remote kind. Read-only.
   const jobsPage = jobsEndpoints({
+    alertCoverage: async () => alertCoverage(db, await candidateId(), new Date()),
     directOnly: async () => readDirectOnly(db, await candidateId()),
     jobs: async () => listJobs(db, await candidateId()),
     open: async () => readScorableJobs(db, await candidateId()),

@@ -1,5 +1,6 @@
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import type { MessageHeaders } from "../gmail.js";
+import { isAlertSender } from "../prefilter.js";
 import { type VerificationWindow, windowMatches } from "../verify/catcher.js";
 import { hasVerificationSubject } from "../verify/detect.js";
 import {
@@ -71,7 +72,12 @@ export type LinkStepDeps = {
   suggest?: (input: { applicationId: string; domain: string }) => Promise<unknown>;
 };
 
-export type SkipReason = "spam" | "unstamped" | "verification_window" | "verification";
+export type SkipReason =
+  | "job_alert"
+  | "spam"
+  | "unstamped"
+  | "verification_window"
+  | "verification";
 
 export type StepResult =
   | { kind: "skipped"; reason: SkipReason }
@@ -184,6 +190,7 @@ async function decideAndRecord(
     return { kind: "skipped", reason: "spam" };
   }
   if (!isStampedDelivery(mail, deps.mailbox)) return { kind: "skipped", reason: "unstamped" };
+  if (isAlertSender(mail.from)) return { kind: "skipped", reason: "job_alert" };
   // The Catcher first (INB-012): mail an open window is waiting for is its own, never linked.
   const windows = await deps.openWindows();
   if (windows.some((w) => windowMatches(w.window, mail))) {

@@ -707,3 +707,6 @@ are CSS variables in `apps/web/app/globals.css`.
 
 - Jobs uses direct=true for observed employer-only matches (ADR-0060). Keep role
   and strong filters when querying, and explain the limits of configured feed coverage.
+
+- Jobs shows optional LinkedIn alert counts across all roles for 30 days.
+  Keep message IDs, alert cards and tracking URLs out of the API response.

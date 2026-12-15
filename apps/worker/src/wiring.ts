@@ -17,6 +17,7 @@ import {
   markGoogleGrantBroken,
   markGoogleWriteGrantBroken,
   pageSha256,
+  pendingAlerts,
   readAlertCandidates,
   readAlertSettings,
   readAnswerDraftKeys,
@@ -1463,6 +1464,7 @@ export function googleReadsPorts(
         guard,
         gateway: client === null ? null : () => gatewayFor(candidateId),
         access: new GmailAccess(token.value()),
+        linkedinAlerts: reads !== null,
         steps,
       });
       return inboxStops(report);
@@ -1773,6 +1775,10 @@ export function discoverySeedPorts(
         now: () => new Date(),
         sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
         known: () => readKnownBoards(db, candidateId),
+        alertCompanies: async () =>
+          (await isSubsystemOn(db, candidateId, "source:feed"))
+            ? (await pendingAlerts(db, candidateId, new Date())).map((l) => l.company)
+            : [],
         preferences: () => readPreferences(db, candidateId),
         // Paul's setting asked again before each board, so turning it off stops a run under way.
         stillOn: async () =>

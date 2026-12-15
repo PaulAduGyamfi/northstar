@@ -4737,3 +4737,9 @@ Keep the Jobs direct-only filter ahead of pagination and intersect it with open 
 ## Preserving imported résumé layouts (ADR-0062)
 
 For PDF and DOCX imports retain the candidate-scoped original via migration 0171. The existing pdfSha256 field can name a Word attachment. Carry the format through preparation, approval, previews and upload. The editor in packages/profile/src/tailor/layout.ts only accepts verified in-place changes. Otherwise submit the approved, untouched original. Require a fresh upload for legacy PDF and DOCX sources. Text and Markdown keep the generated PDF. Never expose document bytes or source text in logs or traces.
+
+## LinkedIn job alerts (SRC-004–006, INB-001–002)
+
+See ADR-0063. Scheduled Gmail reads and the manual inbox command import alert leads
+separately from application mail. Use synthetic fixtures only. Never follow alert
+links. Only matched employer jobs receive feed evidence.

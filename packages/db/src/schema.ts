@@ -311,3 +311,40 @@ export const jobChannel = pgTable(
     }),
   ],
 );
+
+// One receipt per delivered alert and one lead per distinct posting, scoped to the owner.
+export const alertReceipt = pgTable(
+  "linkedin_alert_receipt",
+  {
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidate.id),
+    digest: text("digest").notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
+    cards: integer("cards").notNull(),
+  },
+  (t) => [unique("linkedin_receipt_once").on(t.candidateId, t.digest)],
+);
+
+export const alertLead = pgTable(
+  "linkedin_alert_lead",
+  {
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidate.id),
+    postingId: text("posting_id").notNull(),
+    title: text("title").notNull(),
+    company: text("company").notNull(),
+    location: text("location").notNull(),
+    lastSeen: timestamp("last_seen", { withTimezone: true }).notNull(),
+    jobId: uuid("job_id"),
+  },
+  (t) => [
+    unique("linkedin_lead_once").on(t.candidateId, t.postingId),
+    foreignKey({
+      name: "linkedin_lead_owner_fk",
+      columns: [t.jobId, t.candidateId],
+      foreignColumns: [job.id, job.candidateId],
+    }),
+  ],
+);

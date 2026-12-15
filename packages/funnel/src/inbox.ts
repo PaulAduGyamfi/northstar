@@ -116,6 +116,7 @@ export type InboxRunDeps = {
 };
 
 export type InboxRunReport = {
+  alertsStoppedBy?: string;
   polls: number;
   listed: number;
   linked: number;
@@ -567,6 +568,10 @@ export async function inboxCommand(deps: InboxDeps): Promise<number> {
       );
     }
     if (r.moreToNudge) deps.print("More applications are due a follow-up; run it again later.");
+  }
+  if (r.alertsStoppedBy) {
+    deps.print(`Reading LinkedIn alerts stopped early. ${stopWords(r.alertsStoppedBy)}.`);
+    code = 1;
   }
   if (r.nudgeStoppedBy !== null) {
     deps.print(`Preparing follow-ups stopped early: ${stopWords(r.nudgeStoppedBy)}.`);
