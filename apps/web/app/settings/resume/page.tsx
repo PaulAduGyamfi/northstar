@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { AppShell } from "../../../src/app-shell";
 import { CantReach } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
+import { DocumentReadiness } from "../../../src/document-readiness";
 import { Icon } from "../../../src/icons";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
@@ -42,6 +43,7 @@ export default async function ResumeSettingsPage() {
         </div>
         {health.kind === "unreachable" ? null : (
           <div className={`card ${styles.panel} ${styles.resume}`}>
+            <DocumentReadiness />
             <ResumeUpload />
           </div>
         )}

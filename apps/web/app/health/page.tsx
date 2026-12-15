@@ -5,6 +5,7 @@ import { AppShell } from "../../src/app-shell";
 import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import { DeadLettersBody } from "../../src/dead-letters";
+import { DocumentReadiness } from "../../src/document-readiness";
 import { shortTime, statusView } from "../../src/health";
 import { ProposalsBody } from "../../src/inbox";
 import { type LoopRow, LoopsBody, loopRows, neverStarted } from "../../src/loops";
@@ -50,6 +51,7 @@ export default async function HealthPage() {
             note={`Nothing is lost. If it keeps happening, ${inGuide("stuck")} says what to do.`}
           />
         </div>
+        <DocumentReadiness />
       </AppShell>
     );
   }
@@ -168,6 +170,7 @@ export default async function HealthPage() {
           <Unreadable what="Costs" />
         )}
       </details>
+      <DocumentReadiness />
     </AppShell>
   );
 }

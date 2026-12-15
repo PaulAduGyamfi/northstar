@@ -3,8 +3,10 @@
 import { useRef, useState } from "react";
 import { apiFetch, isTimeout } from "../../../src/client-fetch";
 import {
+  DocumentInspectionBody,
   dataUrlBase64,
   fileProblem,
+  needsFileReview,
   READING,
   RESUME_ACCEPT,
   RESUME_TIMED_OUT,
@@ -19,6 +21,7 @@ import {
 // sent; nothing is kept in the browser.
 export function ResumeUpload() {
   const input = useRef<HTMLInputElement>(null);
+  const [reviewed, setReviewed] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -35,6 +38,35 @@ export function ResumeUpload() {
       if (content === null) {
         setMessage(resumeResultWords(200, { outcome: "unreadable" }));
         return;
+      }
+      if (reviewed !== file && !/\.(txt|md)$/i.test(file.name)) {
+        const checked = await apiFetch("/api/profile/resume-inspect", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ fileName: file.name, contentBase64: content }),
+        });
+        const parsed = DocumentInspectionBody.safeParse(await checked.json());
+        if (!checked.ok || !parsed.success) {
+          setMessage("Could not check this file. Try again.");
+          return;
+        }
+        const info = parsed.data;
+        if (needsFileReview(file.name, info)) {
+          const flags = [
+            info.comments && "comments",
+            info.hiddenText && "hidden text",
+            info.metadata && "file details such as author names",
+          ].filter(Boolean);
+          setMessage(
+            info.checked
+              ? flags.length
+                ? `This file may include ${flags.join(", ")}. These can travel with your resume. Choose a clean copy, or add this file after you check it.`
+                : "No flagged Word content was found. This is not a full privacy check. Check your file, then add it."
+              : "This file has not been checked for hidden content. Check it for comments and private details, then add it.",
+          );
+          setReviewed(file);
+          return;
+        }
       }
       const res = await apiFetch(
         "/api/profile/resume",
@@ -74,10 +106,20 @@ export function ResumeUpload() {
     >
       <label>
         Your resume (PDF, Word or text, up to 5 MB){" "}
-        <input ref={input} type="file" accept={RESUME_ACCEPT} disabled={busy} required />
+        <input
+          ref={input}
+          type="file"
+          accept={RESUME_ACCEPT}
+          disabled={busy}
+          onChange={() => {
+            setReviewed(null);
+            setMessage(null);
+          }}
+          required
+        />
       </label>{" "}
       <button type="submit" className="primary" disabled={busy}>
-        Add
+        {reviewed ? "Add reviewed file" : "Add"}
       </button>
       {/* One message area that stays mounted, so a screen reader hears each change. */}
       <p role="status" aria-live="polite">
