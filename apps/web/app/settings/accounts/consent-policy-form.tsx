@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CONSENT_POLICIES, type ConsentPolicy, POLICY_WORDS } from "../../../src/accounts";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetch";
+import styles from "../profile-settings.module.css";
 
 // The consent policy choice (ACC-008): two radio buttons and a Save button, by keyboard as well as
 // pointer. It goes only through the API's session endpoint; the change shows in the feed.
@@ -38,7 +39,7 @@ export function ConsentPolicyForm({ current }: { current: ConsentPolicy }) {
         void save();
       }}
     >
-      <fieldset>
+      <fieldset className={styles.choices}>
         <legend>When a job site shows its terms or privacy notice</legend>
         {CONSENT_POLICIES.map((p) => (
           <label key={p}>

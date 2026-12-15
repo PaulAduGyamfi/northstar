@@ -100,7 +100,22 @@
 }
 html {
   scrollbar-color: var(--line-strong) var(--bg);
-  scroll-padding-block: var(--space-6) 120px;
+  scroll-padding-block: var(--space-6);
+}
+/* Keep hash targets and keyboard focus clear of the sticky header and phone dock. */
+html:has(.top-bar) {
+  scroll-padding-block: 96px var(--space-6);
+}
+@media (max-width: 859px) {
+  html:has(.top-bar) {
+    scroll-padding-block: 84px calc(100px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 859px), (pointer: coarse) {
+  /* Avoid focus zoom on phone browsers, including fields inside compact lists. */
+  body :is(input:not([type="checkbox"], [type="radio"], [type="file"]), textarea, select) {
+    font-size: max(1rem, 16px);
+  }
 }
 input,
 textarea {
@@ -196,6 +211,8 @@ textarea {
   display: inline-flex;
   align-items: center;
   min-height: var(--tap);
+  min-width: var(--tap);
+  justify-content: center;
   color: var(--muted);
   font-size: var(--text-sm);
   text-decoration: none;
@@ -209,12 +226,19 @@ textarea {
 .workspace-heading > .activity-heading + .fold {
   margin-top: var(--space-2);
 }
-.workspace-heading > .fold > summary {
+.workspace-heading > :where(.fold) > summary {
   padding-inline: 0;
   border: 0;
   background: transparent;
   color: var(--action);
   font-size: var(--text-sm);
+  font-weight: 600;
+}
+.filters a {
+  display: inline-flex;
+  min-height: var(--tap);
+  min-width: var(--tap);
+  align-items: center;
 }
 .register-search {
   position: relative;
@@ -251,13 +275,74 @@ textarea {
   font-size: var(--text-lg);
   margin-right: var(--space-2);
 }
+.jobs-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.job-tools {
+  display: flex;
+  border: 1px solid var(--chrome-edge);
+  border-radius: var(--radius-tile);
+  background: var(--surface);
+  box-shadow: var(--shadow-press);
+}
+.job-tools a {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--tap);
+  padding: var(--space-2) var(--space-3);
+  border-radius: inherit;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+}
+.job-tools a + a::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  height: var(--space-5);
+  border-left: 1px solid var(--line);
+}
+.job-tools svg,
+.job-intake > summary svg {
+  color: var(--iris);
+  flex: none;
+}
+.job-tools a:where(:hover, [data-direct="true"]) {
+  background: var(--nav-active);
+  color: var(--on-accent);
+}
 .job-intake {
-  margin-bottom: var(--space-4);
+  margin-block: var(--space-3);
+  padding-inline: var(--space-4);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-tile);
+  background: var(--surface);
 }
 .job-intake[open] {
-  padding: var(--space-5);
-  border-radius: var(--radius-card);
-  background: var(--surface);
+  padding-bottom: var(--space-4);
+}
+.job-intake > summary,
+.job-list-why > summary {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.job-list-why > summary {
+  color: var(--iris);
+}
+.job-list-why > summary:where(:hover),
+.job-intake > summary:where(:hover) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .card.job-panel {
   margin-top: var(--space-6);
@@ -760,10 +845,11 @@ progress::-moz-progress-bar {
 .job-fit-chevron {
   margin-left: auto;
 }
-.job-fit-evidence[open] .job-fit-chevron {
+[open] > summary .job-fit-chevron,
+.job-list-why:where([open]) > summary svg {
   transform: rotate(180deg);
 }
-details.job-fit-evidence:not(.fold) > summary::before {
+details:is(.job-fit-evidence, .job-list-why, .job-intake):not(.fold) > summary::before {
   content: none;
 }
 .job-facts-grid {
@@ -904,7 +990,7 @@ details.job-fit-evidence:not(.fold) > summary::before {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 .job-list-top {
   --grade-size: clamp(42px, 14vw, 54px);
@@ -924,11 +1010,24 @@ details.job-fit-evidence:not(.fold) > summary::before {
 }
 .job-list-title {
   display: inline-block;
+  line-height: 1.35;
   font-size: 16px;
   font-weight: 600;
   color: var(--ink);
   text-decoration: none;
   overflow-wrap: anywhere;
+}
+/* Extend the link over its open space without making the metadata look interactive. */
+a.job-list-title {
+  position: relative;
+}
+a.job-list-title::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  height: var(--tap);
+  transform: translateY(-50%);
 }
 .job-list-title:hover,
 .job-list-title:focus-visible {
@@ -956,14 +1055,33 @@ details.job-fit-evidence:not(.fold) > summary::before {
   gap: var(--space-2) var(--space-4);
   margin-top: var(--space-1);
 }
-.job-list-why {
-  margin-top: var(--space-1);
+.job-list-footer:empty {
+  display: none;
+}
+.job-list-why .job-why-list {
+  margin-block: 0 var(--space-2);
+}
+.job-list-why:last-child,
+.job-list-why:has(+ .job-list-footer:empty) {
+  margin-bottom: calc(-1 * var(--space-2));
+}
+@media (max-width: 359px) {
+  .job-tools svg {
+    display: none;
+  }
 }
 @media (max-width: 520px) {
+  .job-tools {
+    width: 100%;
+  }
+  .job-tools a {
+    padding-inline: var(--space-1);
+  }
   .detail-header {
     gap: var(--space-3);
   }
   .job-list-item {
+    padding: var(--space-3) var(--space-2);
     gap: var(--space-3);
   }
 }
@@ -1577,20 +1695,30 @@ details.home-group:not(.fold) > summary::before {
 .home-group .row-list > li {
   padding-inline: 0;
 }
+.home-group .row-link {
+  margin-inline: 0;
+  padding-inline: 0;
+}
+/* Stack counts when all three labels and counts cannot fit in a single line. */
+.activity-feed-body {
+  container-type: inline-size;
+}
+@container (max-width: 330px) {
+  .activity-feed-body .segment {
+    flex-direction: column;
+    padding: var(--space-1);
+    gap: 2px;
+    font-size: var(--text-xs);
+    white-space: normal;
+  }
+  .activity-feed-body .segment span {
+    min-height: var(--space-6);
+    display: grid;
+    place-items: center;
+  }
+}
 .home-group[open] > summary + * {
   margin-top: 10px;
-}
-.home-group > section,
-.home-group > .card {
-  scroll-margin-block-start: 94px;
-}
-#notifications,
-#application-steps,
-#get-started,
-#pause-or-resume,
-#needs-your-hands,
-#needs-your-attention {
-  scroll-margin-top: 98px;
 }
 .queue-actions-row:has(.queue-icon) {
   justify-content: flex-end;
@@ -2061,6 +2189,35 @@ body:has(.page-fallback) > .top-bar {
   gap: var(--space-2);
   flex-wrap: wrap;
 }
+@media (max-width: 520px) {
+  .up-next-banner {
+    padding: var(--space-4);
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+  }
+  .activity-shortcuts {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.2fr;
+    gap: var(--space-1);
+    background: var(--surface);
+    border-radius: var(--radius-card);
+    padding: var(--space-1);
+    box-shadow: var(--shadow-press);
+  }
+  .activity-shortcuts a {
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-2) 0;
+    font-size: var(--text-xs);
+    border: 0;
+    border-radius: var(--radius-tile);
+    text-align: center;
+    line-height: 1.3;
+  }
+  .activity-shortcuts svg {
+    color: var(--iris);
+  }
+}
 .pill-nav .review-count {
   display: inline-grid;
   place-items: center;
@@ -2085,9 +2242,6 @@ body:has(.page-fallback) > .top-bar {
   font-weight: 700;
   line-height: 1;
 }
-.pill-nav a[href="/jobs"] .alert-dot {
-  background: var(--action);
-}
 
 @media (max-width: 859px) {
   .pill-nav .review-count {
@@ -2100,6 +2254,14 @@ body:has(.page-fallback) > .top-bar {
     top: 0;
     z-index: 20;
     background: var(--bg);
+  }
+}
+@media (max-height: 480px) and (max-width: 859px) {
+  .top-bar {
+    position: relative;
+  }
+  html:has(.top-bar) {
+    scroll-padding-top: var(--space-3);
   }
 }
 @media (max-width: 440px), (min-width: 860px) and (max-width: 960px) {
@@ -2135,17 +2297,19 @@ body:has(.page-fallback) > .top-bar {
 }
 
 .queue-page .write-hold {
-  margin-block: var(--space-4);
-}
-#background-work {
-  scroll-margin-top: 9rem;
+  margin-block: 0 var(--space-5);
+  padding-block: var(--space-3);
 }
 .write-hold {
   border-inline-start: 4px solid var(--accent-indigo);
   background: color-mix(in srgb, var(--accent-indigo) 7%, var(--surface));
 }
 .write-hold p {
-  margin-block: var(--space-2);
+  margin-block: var(--space-1);
+}
+.write-hold .link-arrow,
+.card[aria-label="Google access"] .link-arrow {
+  font-size: var(--text-sm);
 }
 
 /* Keep the Review link reachable beside a separate, keyboard-accessible help button. */

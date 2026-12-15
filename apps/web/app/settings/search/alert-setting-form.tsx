@@ -94,7 +94,7 @@ export function AlertSettingForm({
             />
           </label>{" "}
           <label>
-            to{" "}
+            To{" "}
             <input
               type="time"
               value={end}

@@ -116,6 +116,7 @@ function FileRow({
   const input = useRef<HTMLInputElement>(null);
   return (
     <form
+      className="application-answer"
       onSubmit={(e) => {
         e.preventDefault();
         const file = input.current?.files?.[0];

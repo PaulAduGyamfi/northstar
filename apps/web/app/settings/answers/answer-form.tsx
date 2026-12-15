@@ -16,6 +16,7 @@ import {
   valueWords,
 } from "../../../src/answers";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetch";
+import styles from "../profile-settings.module.css";
 
 type Drafts = Partial<Record<AnswerField, Draft>>;
 type Notes = Partial<Record<AnswerField, string>>;
@@ -221,7 +222,7 @@ function ValueInput({
   if (info.input === "yes_no" || info.input === "arrangement")
     return (
       // The question's fieldset already names this group, so it isn't labelled twice.
-      <div role="radiogroup">
+      <div role="radiogroup" className={styles.inlineChoices}>
         {CHOICES[info.input].map((c) => (
           <label key={c.value}>
             <input

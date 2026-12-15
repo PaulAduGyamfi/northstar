@@ -125,6 +125,28 @@
   }
 }
 
+.application-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  overflow-wrap: anywhere;
+}
+.application-page > :is(section, p, ul, .preview-actions),
+.application-page > section > :is(h2, h3, p, ul, ol, dl, blockquote, .preview-actions),
+.by-hand-actions > :is(p, .preview-actions) {
+  margin-block: 0;
+}
+.application-page > :where(section:not([class]), .sent),
+.by-hand-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.application-page > section > :is(ul, ol):not([class]) {
+  display: grid;
+  gap: var(--space-1);
+  padding-inline-start: var(--space-5);
+}
 .application-overview {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -210,6 +232,10 @@
   white-space: nowrap;
 }
 @media (min-width: 641px) {
+  .stack-table :is(.pickup-time, .pickup-unknown) {
+    display: flex;
+    margin-top: var(--space-1);
+  }
   .queue-row .queue-actions-row:has(.queue-icon) {
     min-width: calc(2 * var(--tap) + 6px);
   }
@@ -225,6 +251,15 @@
   }
 }
 @media (max-width: 640px) {
+  .application-header h1 {
+    font-size: var(--text-lg);
+    line-height: 1.25;
+  }
+  .by-hand-actions .preview-actions button {
+    flex: 1 0 auto;
+    max-width: 100%;
+    text-wrap: balance;
+  }
   .application-row {
     --grade-size: 48px;
     column-gap: 10px;
@@ -307,9 +342,12 @@ dialog.peek {
   display: flex;
   justify-content: end;
   height: 0;
-  position: sticky;
-  top: -12px;
-  z-index: 2;
+  /* Scroll with the heading so the button never covers an answer or action. */
+  position: relative;
+  z-index: 1;
+}
+.peek-toolbar + [id] {
+  padding-inline-end: calc(var(--tap) + var(--space-2));
 }
 .peek-toolbar .peek-close {
   display: grid;
@@ -364,6 +402,9 @@ dialog.peek {
   }
   .peek-sheet .application-fit:has(.job-grade[data-view="gauge"]) {
     padding-top: var(--space-5);
+  }
+  .peek-header:has(+ .application-fit .job-grade[data-view="gauge"]) {
+    padding-right: 0;
   }
 }
 .peek-progress {
@@ -480,6 +521,49 @@ dialog.peek {
 .needs-box .preview-actions button {
   min-inline-size: min(100%, 9.5rem);
 }
+/* The question number is already in the form. Give its fields the entire
+   column, including the width that a second list marker would occupy. */
+.typed-answers {
+  list-style: none;
+  padding: 0;
+}
+.application-answer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--space-2);
+}
+.typed-answers > :where(li) + li,
+.application-answer + .application-answer {
+  padding-block-start: var(--space-4);
+  margin-block-start: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+.application-answer > :is(p, label) {
+  margin: 0;
+}
+.application-answer label {
+  max-width: 100%;
+  font-weight: 600;
+}
+.application-answer :is(select, textarea, input[type="file"]) {
+  width: 100%;
+  max-width: 100%;
+}
+.application-answer input[type="file"] {
+  display: block;
+  margin-block-start: var(--space-2);
+}
+.application-answer textarea {
+  resize: vertical;
+}
+.application-answer .muted {
+  font-size: var(--text-sm);
+}
+/* Leave the live region mounted for screen readers without an empty row. */
+:is(.application-answer, .needs-box) > [role="status"]:empty {
+  position: absolute;
+}
 .peek-actions {
   gap: 6px;
 }
@@ -518,9 +602,6 @@ dialog.peek {
   border-radius: var(--radius-tile);
   margin: 0;
   padding: 0;
-}
-.card > .application-history {
-  margin-top: var(--space-5);
 }
 .application-history > summary {
   display: flex;

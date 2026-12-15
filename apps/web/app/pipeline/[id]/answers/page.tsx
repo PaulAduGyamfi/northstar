@@ -32,9 +32,9 @@ export default async function TypedAnswersPage({ params }: { params: Promise<{ i
   if (found.kind === "signed_out") redirect("/sign-in");
   return (
     <AppShell current="/pipeline" health={dotStatus(health)}>
-      <p>
-        <Link href={`/pipeline/${encodeURIComponent(id)}`}>{TYPED_WORDS.back}</Link>
-      </p>
+      <Link href={`/pipeline/${encodeURIComponent(id)}`} className="settings-back">
+        {TYPED_WORDS.back}
+      </Link>
       <div className="card">
         <h1>{TYPED_WORDS.title}</h1>
         {found.kind === "unreachable" ? (

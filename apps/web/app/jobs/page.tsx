@@ -1,4 +1,4 @@
-import { ArrowDown } from "lucide-react";
+import { ArrowDown, ChevronDown, Link2, ListFilter, SlidersHorizontal } from "lucide-react";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -89,20 +89,25 @@ export default async function JobsPage({
     <AppShell current="/jobs" health={dotStatus(health)} wide>
       <ViewedJobs ids={list.flatMap((j) => (j.id ? [j.id] : []))} />
       <div className="workspace-heading">
-        <h1>{role === null ? (fresh ? "Fresh matches" : "Jobs") : roleHeading(role)}</h1>
-        <p>
-          <Link href={toggle.size ? `/jobs?${toggle}` : "/jobs"}>
-            {direct ? "Show all sources" : "Show direct only"}
-          </Link>
-        </p>
-        <Link href="/settings/jobs" className="link-arrow">
-          Job preferences
-        </Link>
+        <div className="jobs-heading">
+          <h1>{role === null ? (fresh ? "Fresh matches" : "Jobs") : roleHeading(role)}</h1>
+          <div className="job-tools">
+            <Link href={toggle.size ? `/jobs?${toggle}` : "/jobs"} data-direct={direct}>
+              <ListFilter size={16} aria-hidden="true" />
+              {direct ? "Show all sources" : "Show direct only"}
+            </Link>
+            <Link href="/settings/jobs">
+              <SlidersHorizontal size={16} aria-hidden="true" />
+              Job preferences
+            </Link>
+          </div>
+        </div>
         {alerts ? (
           <details className="job-intake">
             <summary>
               LinkedIn alerts · {alerts.unique} unique{" "}
               {alerts.unique === 1 ? "listing" : "listings"} in 30 days
+              <ChevronDown size={16} className="job-fit-chevron" aria-hidden="true" />
             </summary>
             <p>
               Across all roles, Northstar read {alerts.messages}{" "}
@@ -166,7 +171,11 @@ export default async function JobsPage({
       />
       {jobs.kind === "ok" ? (
         <details className="job-intake">
-          <summary>Add a job by link</summary>
+          <summary>
+            <Link2 size={18} aria-hidden="true" />
+            Add a job by link
+            <ChevronDown size={16} className="job-fit-chevron" aria-hidden="true" />
+          </summary>
           <AddJobForm main={false} />
         </details>
       ) : null}
@@ -212,7 +221,10 @@ export default async function JobsPage({
                     {/* Why it matched matters once Paul is deciding, not at a glance (NS-301). */}
                     {j.why.length === 0 ? null : (
                       <details className="job-list-why">
-                        <summary>Why this match</summary>
+                        <summary>
+                          Why this match
+                          <ChevronDown size={16} aria-hidden="true" />
+                        </summary>
                         <ul className="job-why-list" aria-label="Why this score">
                           {j.why.map((line, i) => (
                             // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list that never reorders.

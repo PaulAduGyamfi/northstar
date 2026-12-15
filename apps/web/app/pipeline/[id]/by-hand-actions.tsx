@@ -81,7 +81,7 @@ export function ByHandActions({ applicationId }: { applicationId: string }) {
   }
 
   return (
-    <div>
+    <div className="by-hand-actions">
       <p>{BY_HAND_HINT}</p>
       <div className="preview-actions">
         <button type="button" disabled={busy} onClick={download}>

@@ -109,6 +109,12 @@ describe("tables on a phone", () => {
       phone.includes("content: attr(data-label)"),
     ]).toEqual([true, true, true]);
   });
+
+  it("a second status line stays under the status and out of the label column", () => {
+    const phone = mediaBlock("max-width: 640px", ".stack-table");
+    expect(phone).toMatch(/\.stack-table td > \*\s*\{[^}]*grid-column: 2;/);
+    expect(phone).toMatch(/\.stack-table td::before\s*\{[^}]*grid-column: 1;/);
+  });
 });
 
 describe("filters and the nav on a phone", () => {

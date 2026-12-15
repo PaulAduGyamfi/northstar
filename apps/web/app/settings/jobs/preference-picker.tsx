@@ -124,7 +124,7 @@ export function PreferencePicker({
             aria-describedby={`${id}-hint ${id}-feedback`}
             autoComplete="off"
             value={query}
-            placeholder="Type to search or add your own"
+            placeholder="Search or add"
             onFocus={() => setOpen(true)}
             onBlur={() => {
               setOpen(false);

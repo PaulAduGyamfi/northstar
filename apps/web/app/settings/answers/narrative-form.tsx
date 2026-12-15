@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { apiFetch } from "../../../src/client-fetch";
 import { importedAnswers, type ProfileAnswer } from "../../../src/profile-answers";
+import styles from "../profile-settings.module.css";
 
 export function NarrativeForm({ items }: { items: ProfileAnswer[] }) {
   const [drafts, setDrafts] = useState<Record<string, string>>(() =>
@@ -59,7 +60,7 @@ export function NarrativeForm({ items }: { items: ProfileAnswer[] }) {
   }
 
   return (
-    <section className="card" aria-labelledby="short-answers-heading">
+    <section className={`card ${styles.panel}`} aria-labelledby="short-answers-heading">
       <h2 id="short-answers-heading">Short answers to prepare</h2>
       <p className="muted">
         Write answers once for common application questions. Northstar reuses your words when a form
@@ -82,6 +83,7 @@ export function NarrativeForm({ items }: { items: ProfileAnswer[] }) {
           <div className="answer" key={item.canonicalId}>
             <label htmlFor={`narrative-${item.canonicalId}`}>{item.question}</label>
             <textarea
+              className="field"
               id={`narrative-${item.canonicalId}`}
               rows={4}
               maxLength={5000}

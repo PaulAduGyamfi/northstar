@@ -266,6 +266,12 @@ a {
   text-underline-offset: 0.22em;
   text-decoration-color: color-mix(in srgb, currentColor 30%, transparent);
 }
+/* Standalone actions have the same hit area as buttons. Keep links in prose inline. */
+:where(.status-list li, .switch-list li, .job-fact dd, .stack-table td) > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
 a:hover,
 a:focus-visible {
   text-decoration-color: currentColor;
@@ -290,18 +296,21 @@ h1,
 h2 {
   font-family: var(--font-display);
   letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 h1 {
   font-weight: 700;
   font-size: var(--text-display);
-  line-height: 1.12;
+  line-height: 1.2;
   margin: 0 0 var(--space-2);
 }
 
 h2 {
   font-weight: 600;
   font-size: var(--text-lg);
+  line-height: 1.3;
   margin: 0 0 var(--space-3);
 }
 
@@ -322,6 +331,12 @@ h2 {
   box-shadow: var(--shadow-card);
   padding: var(--space-6);
   border: 1px solid var(--hairline);
+}
+
+@media (max-width: 520px) {
+  .card {
+    padding: var(--space-4);
+  }
 }
 
 .muted {
@@ -588,17 +603,25 @@ td {
   }
   .stack-table td {
     display: grid;
-    grid-template-columns: 7.5em 1fr;
-    gap: var(--space-2);
+    grid-template-columns: min(35%, 7.5em) minmax(0, 1fr);
+    gap: var(--space-1) var(--space-2);
+    overflow-wrap: anywhere;
     padding: var(--space-1) 0;
     border-top: none;
   }
-  /* A pill or link keeps its own width instead of filling the value column. */
+  .stack-table td:has(> a) {
+    align-items: center;
+  }
+  /* A pickup time or progress note belongs below the status, never in the label column. */
   .stack-table td > * {
+    grid-column: 2;
     justify-self: start;
+    min-width: 0;
   }
   .stack-table td::before {
     content: attr(data-label);
+    grid-column: 1;
+    font-size: var(--text-sm);
     font-weight: 600;
     color: var(--ink);
   }
@@ -659,21 +682,29 @@ a.primary {
 }
 .fold > summary {
   display: inline-flex;
+  gap: var(--space-2);
   list-style: none;
   cursor: pointer;
   padding: var(--space-2) var(--space-4);
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
 }
-/* The pill drops the browser's own triangle, so it shows open or closed itself. */
+/* Keep the disclosure marker aligned with the label, including multi-line labels. */
 .fold > summary::-webkit-details-marker {
   display: none;
 }
 .fold > summary::after {
-  content: " ▸";
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-inline: 2px;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: translateY(-2px) rotate(45deg);
 }
 .fold[open] > summary::after {
-  content: " ▾";
+  transform: translateY(2px) rotate(225deg);
 }
 .fold[open] > summary {
   margin-bottom: var(--space-3);
@@ -749,6 +780,29 @@ select.field {
 
 .switch-list form {
   flex-basis: 100%;
+}
+
+.system-switches li > span:first-child {
+  flex: 1 1 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  overflow-wrap: anywhere;
+}
+.system-switches li > button {
+  min-width: 6rem;
+}
+.system-switches form .field {
+  width: 100%;
+  margin-block: var(--space-2) var(--space-3);
+}
+@media (max-width: 520px) {
+  .system-switches li > span:first-child {
+    flex-direction: column;
+    align-items: start;
+    font-size: var(--text-sm);
+  }
 }
 
 /* The questions a handoff's form still needs (NS-361): a plain list under the card's title, not
@@ -945,13 +999,21 @@ samp {
   align-items: center;
   gap: var(--space-3);
 }
-.page-title h1 {
+.page-title :is(h1, h2) {
   margin: 0;
 }
 
 /* The Queue's page: its title and the request's card straight on the page (NS-340). */
-.queue-page {
-  padding-top: var(--space-2);
+.queue-page > .page-title:first-child {
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  margin-bottom: var(--space-3);
+}
+:where(.queue-page) .page-title + .muted {
+  margin-block: var(--space-2) var(--space-4);
+}
+:where(.queue-page) .page-title a {
+  font-size: var(--text-sm);
 }
 
 /* The Queue (NS-296 slice 2): one request on a card, its two choices side by side. */
@@ -974,9 +1036,6 @@ samp {
 .decision-head .job-grade {
   margin-inline-start: auto;
 }
-.decision-head h2 {
-  margin: 0;
-}
 .decision-wait {
   margin: 0;
   font-size: var(--text-sm);
@@ -998,9 +1057,9 @@ samp {
 .empty-line {
   margin: 0;
 }
-.decision-card h2 {
-  margin: var(--space-1) 0 var(--space-2);
-  font-size: var(--text-xl);
+.decision-head h2 {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-lg);
 }
 .decision-actions {
   display: flex;
@@ -1057,8 +1116,26 @@ samp {
 }
 /* Who the request is for, as the card's headline. */
 .decision-card .who-for {
+  line-height: 1.4;
+}
+.decision-head + .who-for {
   font-size: var(--text-lg);
-  font-weight: 700;
+  font-weight: 600;
+}
+@media (max-width: 520px) {
+  .decision-card {
+    padding: var(--space-4);
+  }
+  .decision-head {
+    gap: var(--space-3);
+  }
+  .decision-head + .who-for {
+    font-size: var(--text-md);
+  }
+  .approve-means {
+    font-size: var(--text-sm);
+    padding: var(--space-3);
+  }
 }
 
 /* Every "Show the …" view on a Queue card (NS-296 slice 3): its buttons in one row, in the same
@@ -1545,6 +1622,9 @@ button[aria-busy="true"] .progress-spinner {
   align-items: center;
   gap: var(--space-1);
   font-weight: 600;
+}
+a.link-arrow {
+  min-height: var(--tap);
 }
 .link-arrow::after {
   content: "→";
