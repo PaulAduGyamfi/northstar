@@ -637,8 +637,10 @@ export function ashbyVerification(
       if (changed === frame || changed === page.mainFrame()) moved = true;
     };
     page.on("framenavigated", navigation);
+    const currentFrame = () => live() && !moved && !frame.isDetached();
     const visible = async () => {
-      if (!live() || moved || frames()[0] !== frame || frame.isDetached()) return false;
+      const candidates = frames();
+      if (!currentFrame() || candidates.length !== 1 || candidates[0] !== frame) return false;
       return element.evaluate((node) => {
         type Ancestor = { parentElement: Ancestor | null };
         const { innerWidth, innerHeight, document, getComputedStyle } = globalThis as unknown as {
@@ -717,7 +719,18 @@ export function ashbyVerification(
           return snapshot(bytes);
         },
       );
-      while (await visible()) await page.waitForTimeout(400);
+      // A brief overlay transition can fail the hit test without ending the
+      // challenge. Keep the offer while it settles, with each read and click
+      // still subject to the same visibility checks.
+      let hiddenSince: number | undefined;
+      while (currentFrame()) {
+        if (await visible()) hiddenSince = undefined;
+        else {
+          hiddenSince ??= Date.now();
+          if (Date.now() - hiddenSince >= 1200) break;
+        }
+        await page.waitForTimeout(200);
+      }
     } finally {
       moved = true;
       close?.();

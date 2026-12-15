@@ -815,6 +815,23 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
       );
       if (!entry) throw Error("missing challenge");
       expect(await listVerifications(`${candidate}-other`)).toEqual([]);
+      // A temporary overlay transition interrupts captures but keeps this offer open.
+      await tab.evaluate(`(() => {
+        const frame = document.querySelector('iframe');
+        frame.style.opacity = '0.9';
+        setTimeout(() => { frame.style.opacity = '1'; }, 650);
+      })()`);
+      expect(
+        await verificationAction(candidate, entry.id, "session", { action: "view" }),
+      ).toBeNull();
+      await vi.waitFor(
+        async () => {
+          expect(
+            await verificationAction(candidate, entry.id, "session", { action: "view" }),
+          ).toMatchObject({ ticket: expect.any(String) });
+        },
+        { timeout: 2500, interval: 100 },
+      );
       const view = await verificationAction(candidate, entry.id, "session", { action: "view" });
       expect(view).toMatchObject({
         image: expect.stringMatching(/^\/9j/),
