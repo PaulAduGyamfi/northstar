@@ -3,7 +3,7 @@
 import { ArrowUpRight, BriefcaseBusiness, ChevronDown, CircleAlert, ScanEye } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useReducer, useState } from "react";
 import { stepLines } from "../src/browser-saw";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../src/client-fetch";
 import {
@@ -14,8 +14,10 @@ import {
   cardSteps,
   FORWARD_WORDS,
   type HandoffCard,
+  handoffPending,
   MISSING_WORDS,
   OTHER_OPTIONS,
+  type PendingAction,
   retryMessage,
 } from "../src/handoffs";
 import { JobGrade } from "../src/job-grade";
@@ -42,12 +44,12 @@ export function NeedsYourHands({
 }) {
   const router = useRouter();
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [busy, setBusy] = useState<{ id: string; retry: boolean } | null>(null);
+  const [busy, setBusy] = useReducer(handoffPending, new Map<string, PendingAction>());
   // A refusal shows on the card it is about (#794 click-through), never above every card.
   const [error, setErrorFor] = useState<{ handoffId: string; text: string } | null>(null);
 
   async function resolve(handoffId: string, outcome: Outcome) {
-    setBusy({ id: handoffId, retry: false });
+    setBusy({ id: handoffId, action: "other" });
     setErrorFor(null);
     try {
       const res = await apiFetch("/api/handoffs/resolve", {
@@ -74,7 +76,7 @@ export function NeedsYourHands({
     } catch (error) {
       setErrorFor({ handoffId, text: isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED });
     } finally {
-      setBusy(null);
+      setBusy({ id: handoffId, action: null });
     }
   }
 
@@ -89,7 +91,7 @@ export function NeedsYourHands({
     body: Record<string, unknown>,
     words: (status: number, code: string | null) => string,
   ) {
-    setBusy({ id: handoffId, retry: path === RETRY_PATH });
+    setBusy({ id: handoffId, action: path === RETRY_PATH ? "retry" : "other" });
     setErrorFor(null);
     setConfirming(null);
     try {
@@ -115,7 +117,7 @@ export function NeedsYourHands({
     } catch (error) {
       setErrorFor({ handoffId, text: isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED });
     } finally {
-      setBusy(null);
+      setBusy({ id: handoffId, action: null });
     }
   }
 
@@ -164,7 +166,7 @@ export function NeedsYourHands({
         </a>
       );
     }
-    const retrying = action.kind === "retry" && busy?.id === id && busy.retry;
+    const retrying = action.kind === "retry" && busy.get(id) === "retry";
     return (
       <button
         type="button"
@@ -172,7 +174,7 @@ export function NeedsYourHands({
         className={className}
         aria-label={retrying ? `Starting… ${label}` : label}
         aria-busy={retrying}
-        disabled={busy?.id === id}
+        disabled={busy.has(id)}
         onClick={() => {
           if (action.kind === "submitted") void resolve(id, "submitted");
           else if (action.kind === "account_done") void accountDone(id);
@@ -294,7 +296,7 @@ export function NeedsYourHands({
                 <button
                   type="button"
                   className={styles.primary}
-                  disabled={busy?.id === id}
+                  disabled={busy.has(id)}
                   onClick={() => void retry(id, true)}
                 >
                   {FORWARD_WORDS.confirm}
@@ -316,7 +318,7 @@ export function NeedsYourHands({
               <button
                 type="button"
                 className={styles.secondary}
-                disabled={busy?.id === id}
+                disabled={busy.has(id)}
                 onClick={() => void resolve(id, "gave_up")}
               >
                 I gave up
