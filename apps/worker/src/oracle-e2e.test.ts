@@ -295,6 +295,19 @@ const missingFields = async () =>
 
 describe.runIf(RUNS)("an Oracle application in real Chromium (NS-391)", () => {
   it(
+    "keeps proof and never repeats a confirmed Oracle submission",
+    async () => {
+      const { traffic, run } = await approvedRun("confirmed");
+      await run();
+      expect(await status()).toBe("submitted");
+      await run();
+      expect(traffic.submits).toBe(1);
+      expect(await handoffReasons()).toEqual([]);
+      expect(await db.select().from(applySchema.submissionProof)).toHaveLength(1);
+    },
+    TIMEOUT_MS,
+  );
+  it(
     "signs in with the emailed code, fills every section, presses Submit once and hands off for Paul",
     async () => {
       const { traffic, run } = await approvedRun("plain");

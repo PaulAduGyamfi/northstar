@@ -16,8 +16,10 @@ import {
   type GenericFormPage,
   genericPackageSha256,
   ok,
+  POSTAL_ADDRESS_FIELDS,
   parseGenericPackage,
   resumeFileName,
+  workdayApplication,
 } from "@northstar/domain";
 import { buildGenericPackage, type GenericBuildInput } from "./generic.js";
 import { ACCOUNT_NEEDS_YOU, accountPartFor } from "./generic-account.js";
@@ -50,7 +52,11 @@ import { ACCOUNT_WALL_FORMS_READY } from "./queue.js";
 // What the read answered, as the Apply Gateway's GenericRead gives it.
 export type GenericPageRead =
   | { kind: "form"; page: GenericFormPage }
-  | { kind: "challenge"; challenge?: "captcha" | "login" | "mfa" | "account" }
+  | {
+      kind: "challenge";
+      portal?: "create" | "login";
+      challenge?: "captcha" | "login" | "mfa" | "account";
+    }
   | { kind: "not_a_form" }
   | { kind: "bad_url" }
   | { kind: "off"; what: string }
@@ -82,9 +88,8 @@ export async function prepareGenericPackage(
   db: Db,
   input: { candidateId: CandidateId; applicationId: string },
   readPage: (applyUrl: string) => Promise<GenericPageRead>,
-  // Whether forms behind an account wall can be filled (ACCOUNT_WALL_FORMS_READY); tests pass true
-  // to drive the account part before Workday's pages after sign-in are recorded.
-  options: { accountWallsReady?: boolean } = {},
+  // Only a worker with the vault and email reads can prepare deferred account steps.
+  options: { accountWallsReady?: boolean; accountStepsReady?: boolean } = {},
 ): Promise<PrepareResult> {
   const inputs = await readPackageInputs(db, input.candidateId, input.applicationId);
   if (!inputs) return { kind: "refused", reason: "not_found" };
@@ -120,7 +125,9 @@ export async function prepareGenericPackage(
     return { kind: "needs_human", reasons, recorded: recorded.value.recorded };
   };
 
-  const applyUrl = genericApplyUrl(inputs.sources);
+  const source = genericApplyUrl(inputs.sources);
+  const workday = source && options.accountStepsReady ? workdayApplication(source) : null;
+  const applyUrl = workday ?? source;
   const contact = inputs.contact;
   const pdf = inputs.resume?.pdfSha256 ?? null;
   if (applyUrl === null) add("no_apply_page");
@@ -133,6 +140,7 @@ export async function prepareGenericPackage(
   // sign-in aren't recorded): Paul's own "Prepare an application" stops here with its own words,
   // registering nothing and opening nothing (reviewer).
   if (
+    !workday &&
     !(options.accountWallsReady ?? ACCOUNT_WALL_FORMS_READY) &&
     accountTenantOf(applyUrl) !== null
   ) {
@@ -142,17 +150,30 @@ export async function prepareGenericPackage(
 
   // A job site behind an account wall (ADR-0039 item 1): the tenant is registered with its own
   // address before the page is read, and a tenant Northstar can't use stops here, unopened.
+  const publicRead = workday || accountTenantOf(applyUrl) ? null : await readPage(applyUrl);
+  const portal =
+    options.accountStepsReady &&
+    publicRead?.kind === "challenge" &&
+    (publicRead.challenge === "account" || publicRead.challenge === "login")
+      ? publicRead.portal
+      : undefined;
   const accountPart = await accountPartFor(db, {
     candidateId: input.candidateId,
     applyUrl,
     contact,
+    ...(portal ? { portal } : {}),
   });
   if (accountPart.kind === "needs_you") {
     add(ACCOUNT_NEEDS_YOU);
     return needsYou();
   }
 
-  const read = await readPage(applyUrl);
+  // The authenticated application has no public first page. Approval covers
+  // account creation/sign-in and the exact values available after that step.
+  const read: GenericPageRead =
+    (workday || portal) && accountPart.kind === "account"
+      ? { kind: "form", page: { actionHost: new URL(applyUrl).host, method: "post", fields: [] } }
+      : (publicRead ?? (await readPage(applyUrl)));
   if (read.kind === "held") return { kind: "held", retryAt: read.retryAt };
   if (read.kind === "challenge" && read.challenge === "captcha") {
     const from = inputs.application.status === "package_ready" ? "package_ready" : "queued";
@@ -180,12 +201,13 @@ export async function prepareGenericPackage(
   // which open no browser, find the questions it leaves for Paul. The same page stores nothing. A
   // read page is always within the store's bounds (the reader's own limits are lower: 200 fields,
   // 200 characters, 100 options), so the save is never refused.
-  await saveJobForm(db, {
-    candidateId: input.candidateId,
-    jobId: inputs.application.jobId,
-    ats: GENERIC_FORM_ATS,
-    questions: pageQuestions(read.page),
-  });
+  if (!workday && !portal)
+    await saveJobForm(db, {
+      candidateId: input.candidateId,
+      jobId: inputs.application.jobId,
+      ats: GENERIC_FORM_ATS,
+      questions: pageQuestions(read.page),
+    });
 
   // The application's tagged address, kept for good once assigned, so a rerun builds the same
   // package (NS-248), as the deterministic producer does.
@@ -216,6 +238,35 @@ export async function prepareGenericPackage(
       fieldAnswers: fieldAnswersOf(inputs),
       account: accountPart.kind === "account" ? accountPart.account : null,
     };
+    if ((workday || portal) && buildInput.account) {
+      const later = laterPageValuesFor(inputs.settings, []);
+      for (const field of ["firstName", "lastName", "email", "phone"] as const) {
+        const value = formContact[field];
+        if (value) later.push({ key: { source: "contact", field }, value, maxUses: 1 });
+      }
+      for (const field of POSTAL_ADDRESS_FIELDS) {
+        const value = inputs.address?.[field];
+        if (value) later.push({ key: { source: "address", field }, value, maxUses: 1 });
+      }
+      later.push({
+        key: { source: "file", file: "resume" },
+        value: buildInput.resume.fileName,
+        maxUses: 1,
+      });
+      const parsed = parseGenericPackage({
+        packageId,
+        applicationId: inputs.application.id,
+        ats: "generic",
+        applyUrl,
+        contact: formContact,
+        resume: buildInput.resume,
+        account: buildInput.account,
+        firstPage: { page: read.page, fields: [] },
+        laterPageValues: later,
+      });
+      if (!parsed.ok) return parsed;
+      return ok({ package: parsed.value, sha256: genericPackageSha256(parsed.value) });
+    }
     const built = buildGenericPackage(buildInput);
     if (!built.ok) return built;
     // The later-page list (NS-162 slice 2): Paul's plain settings page 1 didn't use, so the same

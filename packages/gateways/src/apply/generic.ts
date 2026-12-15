@@ -22,6 +22,7 @@ import {
   parseGenericPackage,
   type Result,
   resumeFileName,
+  sameWorkdayJob,
   traceRecorder,
   valueKeyId,
 } from "@northstar/domain";
@@ -299,14 +300,44 @@ export async function submitGeneric(
   const started = await move("awaiting_approval", "submitting");
   if (!started.ok) return handOff("status_conflict", null);
 
+  const recordConfirmation = async (driven: {
+    html: string;
+    screenshotPng: Uint8Array;
+    fieldValues: Record<string, string>;
+  }) => {
+    // Proof, then the status, as the deterministic path keeps them. Only this run holds a live
+    // claim, so the ledger refusing here means the invariant broke.
+    const recorded = await keepProof(
+      ports,
+      input.candidateId,
+      id,
+      {
+        confirmationHtml: driven.html,
+        screenshotPng: driven.screenshotPng,
+        fieldValues: driven.fieldValues,
+        resumeSha256: pkg.resume.sha256,
+      },
+      span,
+    );
+    if (!recorded.ok) throw new ApplyInvariantError(`submitted: ${recorded.error.kind}`);
+    const moved = await move("submitting", "submitted");
+    if (!moved.ok)
+      throw new ApplyInvariantError(`move submitting to submitted: ${moved.error.kind}`);
+    return ok({
+      outcome: "submitted" as const,
+      submissionId: id,
+      proofId: recorded.value.proof.proofId,
+      replayed: false,
+    });
+  };
+
   // 8. The browser: one session on the apply host alone, closed whatever happens.
   const driver = openDriver(host, applicationId);
 
   // 8a'. An Oracle package's own run (NS-391 slice 3d): the emailed-code sign-in, the sections from
   // the approved values only, then Submit once. Its email step's Next acts on the employer's site,
   // so the run counts toward the daily cap and the gap from here (NS-389); a record that fails
-  // presses nothing. Every ending is Paul's handoff, at the form stage: no account was made, so
-  // there is nothing for "My account is ready" to finish.
+  // presses nothing. Only the posting's confirmed receipt can finish the submission.
   if (oracle !== null && oracleSteps !== null) {
     try {
       await pressRecorder(ports, input.candidateId, id)();
@@ -330,6 +361,12 @@ export async function submitGeneric(
     span.setAttribute("northstar.apply.oracle_pressed", driven.pressed);
     await closeQuietly(driver);
     if (driven.ats !== "unknown") await report(driven.ats);
+    if ("receipt" in driven)
+      return recordConfirmation({
+        html: `<h1>${driven.receipt}</h1>`,
+        screenshotPng: driven.screenshotPng,
+        fieldValues: { "primary-email": pkg.contact.email },
+      });
     return handOff(driven.reason, "submitting", driven.diagnostic, "form", driven.missing);
   }
 
@@ -400,30 +437,7 @@ export async function submitGeneric(
   if (driven.kind === "handoff") {
     return handOff(driven.reason, "submitting", driven.diagnostic, "form", driven.missing);
   }
-  // 9. The job site confirmed it (NS-401 slice 3: only Ashby's page, by isAshbyConfirmation).
-  // Proof, then the status, as the deterministic path keeps them. Only this run holds a live
-  // claim, so the ledger refusing here means the invariant broke.
-  const recorded = await keepProof(
-    ports,
-    input.candidateId,
-    id,
-    {
-      confirmationHtml: driven.html,
-      screenshotPng: driven.screenshotPng,
-      fieldValues: driven.fieldValues,
-      resumeSha256: pkg.resume.sha256,
-    },
-    span,
-  );
-  if (!recorded.ok) throw new ApplyInvariantError(`submitted: ${recorded.error.kind}`);
-  const moved = await move("submitting", "submitted");
-  if (!moved.ok) throw new ApplyInvariantError(`move submitting to submitted: ${moved.error.kind}`);
-  return ok({
-    outcome: "submitted" as const,
-    submissionId: id,
-    proofId: recorded.value.proof.proofId,
-    replayed: false,
-  });
+  return recordConfirmation(driven);
 }
 
 type DrivenGeneric =
@@ -604,12 +618,34 @@ async function driveGeneric(
     if (page.kind !== "form" || genericHost(page.url) !== host) {
       return await handoff("form_changed", "changed");
     }
-    if (!sameFieldList(page.page, pkg.firstPage.page, pkg.firstPage.fields, host)) {
+    let firstFields: MapLaterFields = pkg.firstPage.fields;
+    if (pkg.account && pkg.firstPage.page.fields.length === 0) {
+      // Only the account was visible before approval. Validate the first real
+      // page with the same approved-list and required-field rules as later pages.
+      if (
+        !mapLater ||
+        (page.url !== pkg.applyUrl && !sameWorkdayJob(pkg.applyUrl, page.url)) ||
+        page.page.actionHost !== host ||
+        page.page.method !== "post"
+      )
+        return await handoff("form_changed", "changed");
+      const mapped = await within(budget(OPEN_TIMEOUT_MS), mapLater(page.page, new Map()));
+      if (mapped.missing.length)
+        return await handoff("unmapped_required", "changed", mapped.missing);
+      if (
+        !mapped.fields.length ||
+        laterMapProblem(page.page, mapped.fields, pkg.laterPageValues, new Map()) !== null
+      )
+        return await handoff("form_changed", "changed");
+      firstFields = mapped.fields;
+      pressed.add(pageHash(page.page));
+      for (const field of page.page.fields) firstLocators.add(field.locator);
+    } else if (!sameFieldList(page.page, pkg.firstPage.page, pkg.firstPage.fields, host)) {
       return await handoff("form_changed", "changed");
     }
     trace.end("done");
     trace.start("fill");
-    const first = toFills(pkg.firstPage.page, pkg.firstPage.fields);
+    const first = toFills(page.page, firstFields);
     if (first === null) return await handoff("form_changed", "changed");
     trace.end("done");
     step("submit");
@@ -622,7 +658,7 @@ async function driveGeneric(
     // Each key's fields filled so far, by valueKeyId, page 1's included: item 6 limits a key per
     // application, not per later page (NS-162 slice 2).
     const used = new Map<string, number>();
-    for (const f of pkg.firstPage.fields) {
+    for (const f of firstFields) {
       const id = valueKeyId(f.key);
       used.set(id, (used.get(id) ?? 0) + 1);
     }
@@ -637,7 +673,7 @@ async function driveGeneric(
       ) {
         trace.end("done");
         const fieldValues: Record<string, string> = {};
-        for (const f of pkg.firstPage.fields) {
+        for (const f of firstFields) {
           fieldValues[f.locator] = f.key.source === "file" ? fileNameOf(f.key, pkg) : f.value;
         }
         return {
@@ -655,6 +691,7 @@ async function driveGeneric(
       if (
         after.kind !== "form" ||
         genericHost(after.url) !== host ||
+        (pkg.account && after.url !== pkg.applyUrl && !sameWorkdayJob(pkg.applyUrl, after.url)) ||
         // A later form must post to the apply host too (ADR-0034 item 7), as page 1 must.
         after.page.actionHost !== host ||
         pressed.has(pageHash(after.page)) ||

@@ -106,7 +106,7 @@ export function accountRows(items: AccountView[]): AccountRow[] {
 // only sends the link to the API's session endpoint; it never opens it.
 export const YOUR_OWN_WORDS = "Your own account. Northstar won't make one here.";
 export const MARK_INTRO =
-  "Do you already have an account on a Workday job site? Paste a link to that site. Northstar will never make a second account there.";
+  "Already have an account? Paste a Workday or Oracle job link, or a link to an employer site listed above. Northstar will leave that account to you.";
 export const MARK_LIMIT = 2000;
 
 // Each answer of POST /accounts/mine in words. The API's codes never show; an unknown one reads

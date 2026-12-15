@@ -1,3 +1,4 @@
+import { workdayApplication } from "./account-tenant.js";
 import { byHandSite } from "./by-hand-site.js";
 import { genericHost } from "./generic-package.js";
 import { oracleTenantOf } from "./oracle-tenant.js";
@@ -95,6 +96,11 @@ export function genericApplyUrlOf(sources: readonly PreparableSource[]): string 
   // reads it with Ashby's own reader (NS-373, NS-401).
   const ashby = ashbyPageOf(sources);
   if (ashby !== null) return ashby;
+  const workday = sources.filter((s) => s.ats === "workday");
+  if (workday.length && sources.every((s) => s.ats === null || s.ats === "workday")) {
+    const pages = new Set(workday.map((s) => workdayApplication(s.url)));
+    return pages.size === 1 ? ([...pages][0] ?? null) : null;
+  }
   if (sources.length === 0 || sources.some((s) => s.ats !== null)) return null;
   if (byHandUrlOf(sources) !== null) return null;
   // An Oracle posting has its own producer and is never opened before approval (NS-391 slice 4b).

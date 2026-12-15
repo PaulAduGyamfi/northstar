@@ -1,10 +1,20 @@
 import {
+  assignTag,
   type Db,
   readPackageInputs,
   recordPackageNeedsHuman,
   requestGenericPackageApproval,
 } from "@northstar/db";
-import { CandidateId, oracleApplyUrlOf, resumeFileName, type ValueKey } from "@northstar/domain";
+import {
+  CandidateId,
+  generateMailTag,
+  isTaggableAddress,
+  oracleApplyUrlOf,
+  oracleTenantOf,
+  resumeFileName,
+  taggedAddress,
+  type ValueKey,
+} from "@northstar/domain";
 import { buildOraclePackage, keyForOracleQuestion, type OracleBuildInput } from "./oracle.js";
 import {
   basisOf,
@@ -14,7 +24,6 @@ import {
   READY_TO_PREPARE,
   resumeFiledRound,
   resumeStop,
-  withTag,
 } from "./prepare.js";
 
 // The Oracle Recruiting Cloud producer (NS-391 slice 4): for a queued application whose job's
@@ -66,13 +75,19 @@ export async function prepareOraclePackage(
   if (!pdf) add(resumeStop(inputs));
   if (applyUrl === null || !contact || !address || !pdf) return needsYou();
 
-  // The application's tagged address, kept for good once assigned, so a rerun builds the same
-  // package (NS-248), as the other producers do.
-  const formContact = await withTag(
-    db,
-    { candidateId: input.candidateId, applicationId: inputs.application.id },
-    contact,
-  );
+  // Oracle uses the email itself as the account id. Giving the next job a
+  // different alias conflicts with the first job's registry entry.
+  const tenant = oracleTenantOf(applyUrl);
+  if (!tenant) return { kind: "refused", reason: "not_found" };
+  const formContact = { ...contact };
+  if (isTaggableAddress(contact.email)) {
+    const { tag } = await assignTag(db, {
+      candidateId: input.candidateId,
+      target: { tenantKey: tenant.tenantKey },
+      newTag: generateMailTag,
+    });
+    formContact.email = taggedAddress(contact.email, tag);
+  }
   const build = (packageId: string) => {
     const buildInput: OracleBuildInput = {
       packageId,

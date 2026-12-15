@@ -63,6 +63,8 @@ export type Notice = {
 export type AccountSite = {
   // Where a verification email may come from and a link may point to. No sender domains means
   // nobody has seen one yet (ADR-0039 open question 1): verification is Paul's.
+  // These adapters must see the authenticated application after verification.
+  confirmSession?: boolean;
   senderDomains: readonly string[];
   linkHosts: readonly string[];
   // Plain labels for the verification window.
@@ -75,7 +77,7 @@ export type AccountSite = {
     email: string;
     password: VaultSecret;
     tick: readonly string[];
-  }): Promise<SiteStep<"sent" | "exists">>;
+  }): Promise<SiteStep<"sent" | "exists" | "signed_in">>;
   signIn(input: {
     email: string;
     password: VaultSecret;
@@ -340,9 +342,15 @@ async function createAccount(ports: AccountPorts, input: AccountInput): Promise<
     if (!sent.ok) return siteStop(sent);
     if (sent.value === "exists") return stop("account_exists");
     if (!(await ports.move("creating", "verifying", "signed_up"))) return stop("account_changed");
-    const verified = await verify(ports, input, window);
+    const verified = sent.value === "signed_in" ? null : await verify(ports, input, window);
     if (verified) return verified;
+    if (ports.site.confirmSession && sent.value !== "signed_in") {
+      const session = await ports.site.signIn({ email: input.account.email, password });
+      if (!session.ok) return siteStop(session);
+      if (session.value !== "signed_in") return stop("verify_email");
+    }
     if (!(await ports.move("verifying", "active", "verified"))) return stop("account_changed");
+    if (ports.site.confirmSession || sent.value === "signed_in") return READY;
     return null;
   });
   if (decided) {

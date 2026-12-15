@@ -56,6 +56,7 @@ export interface OraclePage {
 
 export type OracleSiteOptions = {
   page: OraclePage;
+  postingUrl?: string;
   // The tenant's own host (`acme.fa.us2.oraclecloud.com`): the page must stay on it.
   host: string;
 };
@@ -133,9 +134,21 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
   // The notice `readTerms` handed the engine: the box is ticked only after it was read.
   let termsRead = false;
 
+  const posting =
+    options.postingUrl &&
+    new URL(options.postingUrl).pathname.replace(/\/$/, "").replace(/\/apply(?:\/email)?$/, "");
   const onHost = (): boolean => {
     try {
-      return new URL(page.url()).host === host;
+      const url = new URL(page.url());
+      if (
+        posting &&
+        /\/job\/[a-zA-Z0-9_-]+$/.test(posting) &&
+        url.pathname.replace(/\/$/, "") !== posting &&
+        !url.pathname.startsWith(`${posting}/apply/`) &&
+        url.pathname !== `${posting}/apply`
+      )
+        return false;
+      return url.protocol === "https:" && url.host === host && !url.username && !url.password;
     } catch {
       return false;
     }
@@ -378,8 +391,35 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
     return true;
   };
 
+  // Candidate Experience loads its posting asynchronously. Open only the approved
+  // job's own Apply Now action, once, after the registry check. A direct email
+  // page needs no press. Never treat a different job on the same host as ours.
+  let opened = false;
+  let submittedFrom: string | null = null;
+  const receiptWords =
+    /^(?:thank you for applying|your application (?:has been|was) (?:successfully )?(?:submitted|received)|we (?:have )?received your application)[.!]?$/i;
   return {
-    view,
+    async view() {
+      if (!posting || opened || !/\/job\/[a-zA-Z0-9_-]+$/.test(posting)) return view();
+      for (let i = 0; i < VIEW_TRIES; i++) {
+        if (i) await page.waitForTimeout(VIEW_WAIT_MS);
+        if (!onHost()) return UNKNOWN;
+        const path = new URL(page.url()).pathname.replace(/\/$/, "");
+        if (![posting, `${posting}/apply`, `${posting}/apply/email`].includes(path)) return UNKNOWN;
+        const now = await view().catch((): View => UNKNOWN);
+        if (now.ok || "challenge" in now) return now;
+        if (opened || path !== posting) continue;
+        const button = await only("button.apply-now-button:visible:enabled");
+        if (!button || (await button.getAttribute("aria-disabled")) === "true") continue;
+        // biome-ignore lint/performance/useDomNodeTextContent: match the visible action only.
+        if (!/^apply now$/i.test((await button.innerText()).trim())) return UNKNOWN;
+        if (!onHost() || new URL(page.url()).pathname.replace(/\/$/, "") !== posting)
+          return UNKNOWN;
+        opened = true;
+        await button.press("Enter");
+      }
+      return UNKNOWN;
+    },
 
     async readTerms() {
       const now = await view();
@@ -527,6 +567,31 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
       return (await holds(actions)) ? { ok: true, value: "filled" } : UNKNOWN;
     },
 
+    async receipt() {
+      if (!submittedFrom || !posting || !onHost()) return null;
+      const at = page.url();
+      const path = new URL(at).pathname.replace(/\/$/, "");
+      if (
+        path === submittedFrom ||
+        !["confirmation", "thank-you", "thankyou", "success"].some(
+          (end) => path === `${posting}/apply/${end}`,
+        )
+      )
+        return null;
+      if (
+        await page
+          .locator(
+            "form.apply-flow__content-form,input[type=password],input[autocomplete=one-time-code],iframe",
+          )
+          .count()
+      )
+        return null;
+      const heading = await only("h1:visible");
+      if (!heading) return null;
+      // biome-ignore lint/performance/useDomNodeTextContent: only visible confirmation words count.
+      const words = (await heading.innerText()).trim();
+      return page.url() === at && receiptWords.test(words) ? words : null;
+    },
     async submit(actions) {
       // Read again right before the press (NS-256), on the last section only.
       const before = await readSection();
@@ -534,7 +599,8 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
       if (!before.last || before.shape !== planned) return UNKNOWN;
       if (!(await holds(actions)) || !(await honeypotEmpty())) return UNKNOWN;
       const button = await only(S.sectionSubmit);
-      if (!button) return UNKNOWN;
+      if (!button || submittedFrom || !onHost()) return UNKNOWN;
+      submittedFrom = new URL(page.url()).pathname.replace(/\/$/, "");
       await button.press("Enter");
       // Once pressed it is never pressed again: the page either leaves the section or keeps it.
       // A challenge shown after the press is a page it left to (the security review on 3d-1): the

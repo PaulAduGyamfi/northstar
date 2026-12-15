@@ -1,3 +1,4 @@
+import { sameWorkdayJob } from "@northstar/domain";
 import type { VaultSecret } from "../../vault/secret.js";
 import type { AccountSite, Notice, SiteStep } from "./run.js";
 import {
@@ -19,12 +20,6 @@ import {
 // never presses the hidden submit, never ticks a box the check didn't answer, and never signs in
 // through a third party (ACC-010).
 //
-// What a Workday page shows after a press (signed in, a wrong password, a lock, "check your
-// email", "this account exists") isn't recorded yet: only the views before any press are
-// (`specs/NS-322/recorded-workday.md`). So every press answers `unknown`, which the engine hands to
-// Paul, and the steps that need an unrecorded page (finishing a reset, typing a code, resending)
-// act on nothing. Recording those pages is open question 4.
-
 // The members of Playwright's Locator and Page this uses; a real Page satisfies them.
 export interface WorkdayLocator {
   count(): Promise<number>;
@@ -51,6 +46,7 @@ export type WorkdaySiteOptions = {
   host: string;
   // A plain label for the verification window ("Acme").
   tenantLabel: string;
+  application?: { url: string; navigate: (url: string) => Promise<void> };
 };
 
 // How long a view may take to show after a press: VIEW_TRIES reads, VIEW_WAIT_MS apart.
@@ -65,18 +61,52 @@ type Failed = Exclude<SiteStep<never>, { ok: true }>;
 const UNKNOWN: Failed = { ok: false, unknown: true };
 const CAPTCHA: Failed = { ok: false, challenge: "captcha" };
 
-const inDialog = (marker: string) => `[role="dialog"] [data-automation-id="${marker}"]`;
+const inline = '[data-automation-id="applyFlowPage"] [data-automation-id="signInContent"]';
 const anywhere = (marker: string) => `[data-automation-id="${marker}"]`;
 
-// The one Workday account flow (ADR-0039 item 2). Its verification sender domains aren't
-// recorded yet (open question 1), so it names none and every email check is Paul's.
+// Follow only this exact employer site's activation path. Never use a
+// redirect supplied by an email. Resume the approved job from the package.
+export function activationUrl(application: string, link: string): string | null {
+  try {
+    const expected = new URL(application);
+    const target = new URL(link);
+    const site = expected.pathname.replace(/^\/[a-z]{2}-[A-Z]{2}\//, "/").split("/")[1];
+    const match =
+      /^\/(?:[a-z]{2}-[A-Z]{2}\/)?([\w.-]+)\/activate\/[A-Za-z0-9._~-]{16,1024}\/?$/.exec(
+        target.pathname,
+      );
+    if (
+      target.origin !== expected.origin ||
+      target.protocol !== "https:" ||
+      target.username ||
+      target.password ||
+      !match ||
+      match[1] !== site
+    )
+      return null;
+    return target.origin + target.pathname;
+  } catch {
+    return null;
+  }
+}
 export function createWorkdaySite(options: WorkdaySiteOptions): AccountSite {
-  const { page, host } = options;
+  const { page, host, application } = options;
+  const inDialog = (marker: string) =>
+    application
+      ? `:is([role="dialog"], ${inline}) ${anywhere(marker)}`
+      : `[role="dialog"] ${anywhere(marker)}`;
 
   // The page is still on the tenant's own host.
   const onHost = (): boolean => {
     try {
-      return new URL(page.url()).host === host;
+      const url = new URL(page.url());
+      return (
+        url.protocol === "https:" &&
+        url.host === host &&
+        !url.username &&
+        !url.password &&
+        (!application || sameWorkdayJob(application.url, page.url()))
+      );
     } catch {
       return false;
     }
@@ -128,10 +158,65 @@ export function createWorkdaySite(options: WorkdaySiteOptions): AccountSite {
     return false;
   };
 
+  // The choice of application method is a separate page. Never choose
+  // third-party sign-in, reuse an old application or open a different job.
+  const applicationReady = async () => {
+    let pressed = false;
+    for (let i = 0; i < 80 && onHost(); i++) {
+      if (
+        (await page.locator(inline).count()) === 1 ||
+        (await signedIn()) ||
+        (await page.locator('[role="dialog"] [data-automation-id="email"]').count()) === 1
+      )
+        return true;
+      const manual = await only(
+        '[data-automation-id="applyAdventurePage"] [data-automation-id="applyManually"]:visible',
+      );
+      if (!pressed && manual && onHost()) {
+        pressed = true;
+        await manual.click();
+      }
+      await page.waitForTimeout(250);
+    }
+    return false;
+  };
+  const signedIn = async () =>
+    onHost() &&
+    (await page
+      .locator(
+        '[data-automation-id="applyFlowPage"] [data-automation-id="bottom-navigation-next-button"]:visible',
+      )
+      .count()) === 1 &&
+    (await page
+      .locator('[data-automation-id="signInContent"],input[type="password"],[role="dialog"]')
+      .count()) === 0;
+  const outcome = async () => {
+    if (!application) return "unknown";
+    for (let i = 0; i < 60 && onHost(); i++) {
+      await page.waitForTimeout(250);
+      if (await signedIn()) return "signed_in";
+      if (challenged(await read())) return "captcha";
+      const notice = await only('[data-automation-id="applyFlowPage"]');
+      if (!notice) continue;
+      // biome-ignore lint/performance/useDomNodeTextContent: only visible confirmation text counts.
+      const words = await notice.innerText();
+      if (/account (?:already )?exists|email (?:address )?is already in use/i.test(words))
+        return "exists";
+      if (
+        /check your (?:e-?mail|inbox)|verify your (?:candidate account|e-?mail)|verification (?:link|e-?mail) (?:was|has been) sent/i.test(
+          words,
+        )
+      )
+        return "verify";
+    }
+    return "unknown";
+  };
+
   // Opens the dialog to the wanted view through the recorded openers, and checks it.
   const openTo = async (
     view: WorkdayView,
   ): Promise<{ ok: true; check: Extract<ViewCheck, { ok: true }>; answer: unknown } | Failed> => {
+    if (application && !(await applicationReady())) return UNKNOWN;
     for (let pressed = 0; ; pressed++) {
       const answer = await read();
       if (!onHost()) return UNKNOWN;
@@ -163,20 +248,20 @@ export function createWorkdaySite(options: WorkdaySiteOptions): AccountSite {
     return (await field.inputValue()) === value;
   };
 
-  // Reads the view again (NS-256), then presses its one shown target. Nothing after a press is
-  // recorded, so the answer is always `unknown` for the engine to hand to Paul.
-  const press = async (view: WorkdayView): Promise<Failed> => {
+  // Read again before pressing. Only a click that actually ran can be followed by a status check.
+  const press = async (view: WorkdayView): Promise<Failed | null> => {
     const again = checkWorkdayView(await read(), view);
     if (!again.ok) return again.problem === "challenge" ? CAPTCHA : UNKNOWN;
     const target = await only(inDialog(again.press));
     if (!target || !onHost()) return UNKNOWN;
     await target.click();
-    return UNKNOWN;
+    return null;
   };
 
   return {
-    senderDomains: [],
-    linkHosts: [],
+    confirmSession: Boolean(application),
+    senderDomains: application ? ["myworkday.com"] : [],
+    linkHosts: application ? [host] : [],
     tenantLabel: options.tenantLabel,
     ats: "Workday",
 
@@ -186,8 +271,16 @@ export function createWorkdaySite(options: WorkdaySiteOptions): AccountSite {
       const { check } = opened;
       if (check.consent === null || check.notice === null) return UNKNOWN;
       // The notice is the `richText` at the place the check answered, never the first one.
+      if (application) {
+        const expand = await only(inDialog("createAccountExpandButton"));
+        if (expand) {
+          // biome-ignore lint/performance/useDomNodeTextContent: read only the visible toggle.
+          if (/^read more$/i.test((await expand.innerText()).trim())) await expand.click();
+          if (!checkWorkdayView(await read(), "create_account").ok) return UNKNOWN;
+        }
+      }
       const text = await noticeText(opened.answer, check.notice);
-      if (text === null) return UNKNOWN;
+      if (text === null || (application && noticeKind(text) !== "terms")) return UNKNOWN;
       shownNotice = text;
       const notice: Notice = {
         id: check.consent,
@@ -226,35 +319,64 @@ export function createWorkdaySite(options: WorkdaySiteOptions): AccountSite {
       }
       // Read the view again right before the press (NS-256), with the box as this step left it: a
       // page that answered the tick with a new box or field is sent nothing.
-      const last = checkWorkdayView(await read(), "create_account", { ticked });
+      const lastAnswer = await read();
+      const last = checkWorkdayView(lastAnswer, "create_account", { ticked });
       if (!last.ok) return last.problem === "challenge" ? CAPTCHA : UNKNOWN;
+      if (
+        application &&
+        (!ticked ||
+          last.notice === null ||
+          !shownNotice ||
+          (await noticeText(lastAnswer, last.notice)) !== shownNotice)
+      )
+        return UNKNOWN;
       const target = await only(inDialog(last.press));
       if (!target || !onHost()) return UNKNOWN;
       await target.click();
-      return UNKNOWN;
+      const state = await outcome();
+      if (state === "verify") return { ok: true, value: "sent" };
+      if (state === "signed_in") return { ok: true, value: "signed_in" };
+      if (state === "exists") return { ok: true, value: "exists" };
+      return state === "captcha" ? CAPTCHA : UNKNOWN;
     },
 
     async signIn({ email, password }) {
+      if (application && (await signedIn())) return { ok: true, value: "signed_in" };
       const opened = await openTo("sign_in");
       if (!opened.ok) return opened;
       if (!(await typeAll((m, v) => type("sign_in", m, v), opened.check, email, password, false)))
         return UNKNOWN;
-      return press("sign_in");
+      const result = await press("sign_in");
+      if (result || !application) return result ?? UNKNOWN;
+      const state = await outcome();
+      if (state === "signed_in" || state === "verify") return { ok: true, value: state };
+      return state === "captcha" ? CAPTCHA : UNKNOWN;
     },
 
     async requestReset(email) {
       const opened = await openTo("forgot_password");
       if (!opened.ok) return opened;
       if (!(await type("forgot_password", WORKDAY_MARKERS.email, email))) return UNKNOWN;
-      return press("forgot_password");
+      return (await press("forgot_password")) ?? UNKNOWN;
     },
 
     // Not recorded yet: nothing is typed or opened.
     async finishReset() {
       return UNKNOWN;
     },
-    async enterVerification() {
-      return UNKNOWN;
+    async enterVerification({ secret, kind }) {
+      if (!application || kind !== "link" || !onHost()) return UNKNOWN;
+      const target = activationUrl(application.url, secret.reveal());
+      if (!target) return UNKNOWN;
+      await application.navigate(target);
+      if (new URL(page.url()).origin !== new URL(application.url).origin) return UNKNOWN;
+      await application.navigate(application.url);
+      if (!(await applicationReady())) return UNKNOWN;
+      // Some career sites return to the registration panel after activation.
+      // Open its sign-in panel; never send a second registration.
+      if (await signedIn()) return { ok: true, value: "done" };
+      const login = await openTo("sign_in");
+      return login.ok ? { ok: true, value: "done" } : login;
     },
     async resend() {
       return UNKNOWN;

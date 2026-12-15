@@ -35,3 +35,26 @@ export function accountTenantOf(link: string): AccountTenant | null {
   if (!workday || (workday[1]?.length ?? 0) > 63) return null;
   return { tenantKey: `workday:${workday[1]}`, tenantUrl: `https://${host}/` };
 }
+
+// Only an individual job can start a Workday account flow. Drop tracking
+// parameters and keep the approved career site and requisition together.
+export function workdayApplication(link: string): string | null {
+  if (!accountTenantOf(link)) return null;
+  const url = new URL(link);
+  const path = url.pathname.replace(/\/$/, "").replace(/\/apply(?:\/applyManually)?$/, "");
+  if (
+    !/^\/(?:[a-z]{2}-[A-Z]{2}\/)?[\w.-]+\/job\/(?:[\w.%,()+-]+\/)?[\w.%,()+-]+_[\w-]+$/.test(
+      path,
+    ) ||
+    /%(?:2f|5c|25|00)/i.test(path)
+  )
+    return null;
+  return `${url.origin + path}/apply`;
+}
+
+export function sameWorkdayJob(approved: string, current: string): boolean {
+  const canonical = (url: string) =>
+    workdayApplication(url)?.replace(/\.com\/[a-z]{2}-[A-Z]{2}\//, ".com/");
+  const target = canonical(approved);
+  return target !== undefined && target === canonical(current);
+}

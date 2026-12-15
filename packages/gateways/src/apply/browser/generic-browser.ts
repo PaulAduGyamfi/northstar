@@ -6,11 +6,15 @@ import {
   type GenericFormPage,
   genericHost,
   oracleTenantOf,
+  portalTenant,
+  sameWorkdayJob,
+  workdayApplication,
 } from "@northstar/domain";
 import { trace } from "@opentelemetry/api";
 import type { OracleSignInSite } from "../accounts/oracle-run.js";
 import type { OracleSectionSite } from "../accounts/oracle-sections.js";
 import { createOracleSite, type OracleLocator, type OraclePage } from "../accounts/oracle-site.js";
+import { portalSite } from "../accounts/portal-site.js";
 import type { AccountSite } from "../accounts/run.js";
 import {
   createWorkdaySite,
@@ -19,6 +23,7 @@ import {
 } from "../accounts/workday-site.js";
 import { shownText } from "../adapters/adapter.js";
 import { ASHBY_CONFIRMATION_WORDS } from "../ashby-confirmation.js";
+import { hasApplicationReceipt } from "../generic-confirmation.js";
 import type {
   GenericFill,
   GenericFormDriver,
@@ -57,6 +62,13 @@ import {
   shownWords,
 } from "./driver.js";
 import { checkGenericCollected, collectGenericPage } from "./generic-collect.js";
+import {
+  checkedStep,
+  WORKDAY_FLOW,
+  WORKDAY_NEXT,
+  workdayStep,
+  workdayValue,
+} from "./workday-application.js";
 
 // The general form filler's browser driver (NS-316 slice 7b, ADR-0034 items 5 and 7):
 // `GenericFormDriver` over one browser page, bound to the apply URL's host alone. Like the
@@ -80,6 +92,7 @@ const FORM_PROBLEM = "northstar.apply.form_problem";
 // `collectAshbyPage`, fields are found page-wide (the reader checked each locator names exactly its
 // own control in the application container), and the one submit button is Ashby's own class.
 const NO_FORM = -1;
+const WORKDAY_STEP = -2;
 const FORMS = "xpath=//form";
 const SUBMIT_SELECTOR = 'button[type="submit"], input[type="submit"], button:not([type])';
 const DEFAULT_STEP_TIMEOUT_MS = 60_000;
@@ -365,6 +378,11 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
   // already under way runs on, so the gateway takes no picture after a timeout.
   let stopped = false;
   let privateVerification = false;
+  const reviewValues: { label: string; value: string }[] = [];
+  let workdaySubmitted = false;
+  let accountJob: string | undefined;
+  const onAccountJob = () =>
+    !accountJob || accountJob === page.url() || sameWorkdayJob(accountJob, page.url());
   let approvedPage: string | null = null;
   let routed = false;
   let blockQueryNavigation = false;
@@ -459,6 +477,11 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       }
       return { kind: "form", index: NO_FORM, count: 0, page: read.page, getMethod: false };
     }
+    if (accountJob && workdayApplication(accountJob)) {
+      const step = checkedStep(await page.evaluate(workdayStep, null), host);
+      if (!step || !onAccountJob() || workdaySubmitted) return { kind: "other" };
+      return { kind: "form", index: WORKDAY_STEP, count: 1, page: step, getMethod: true };
+    }
     const generic = checkGenericCollected(
       await page.evaluate(collectGenericPage, null),
       page.url(),
@@ -500,6 +523,13 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
   async function targetOf(index: number, locator: string) {
     // On Ashby's page there is no form: the page is the scope, and the one match must be the only
     // one in the whole page (the value read back also checks it sits in the application container).
+    if (index === WORKDAY_STEP) {
+      if (!onAccountJob() || !/^[\w:.-]{1,150}$/.test(locator))
+        throw new DriverError("the application field changed");
+      const target = page.locator(`${WORKDAY_FLOW} [id="${locator}"]`);
+      if ((await target.count()) !== 1) throw new DriverError("the application field changed");
+      return target;
+    }
     const scope = index === NO_FORM ? page.locator(":root") : page.locator(FORMS).nth(index);
     if (/[\p{Cc}"\\]/u.test(locator))
       throw new DriverError("a locator has a character it can't use");
@@ -515,6 +545,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
 
   async function currentValue(index: number, locator: string): Promise<GenericValue> {
     guard();
+    if (index === WORKDAY_STEP) return page.evaluate(workdayValue, locator);
     if (index === NO_FORM) return page.evaluate(ashbyValueOf, { locator });
     return page.evaluate(genericValueOf, { formIndex: index, locator });
   }
@@ -604,6 +635,15 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     }
     const option = fill.optionIndex === null ? undefined : field.options[fill.optionIndex];
     if (option === undefined) throw new DriverError(`${shown(fill.locator)} has no such option`);
+    if (index === WORKDAY_STEP && fill.kind === "radio_group" && fill.optionIndex !== null) {
+      const group = await targetOf(index, fill.locator);
+      const radios = group.locator("input[type=radio]");
+      if ((await radios.count()) !== field.options.length || !onAccountJob())
+        throw new DriverError("the choice list changed");
+      guard();
+      await radios.nth(fill.optionIndex).click();
+      return;
+    }
     if (fill.kind === "select") {
       const target = await targetOf(index, fill.locator);
       guard();
@@ -655,7 +695,9 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
 
   return {
     async open(url) {
-      await reach(url);
+      // Keep the authenticated tab and the selected application method.
+      if (accountJob === undefined) await reach(url);
+      else if (accountJob !== url || !onAccountJob()) return { kind: "page", url: page.url() };
       const formUrl = page.url();
       const onRequestedPosting = ashby && new URL(formUrl).pathname === new URL(url).pathname;
       let now = await read(ashby);
@@ -672,6 +714,17 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
           if (page.url() !== formUrl) break;
           now = await read(true);
         }
+      }
+      if (
+        now.kind === "challenge" &&
+        now.state.kind === "challenge" &&
+        options.accountPage &&
+        (now.state.challenge === "login" || now.state.challenge === "account") &&
+        url === page.url() &&
+        portalTenant(url)
+      ) {
+        const portal = await portalSite(guardedPage(options.accountPage, guard), url).entry();
+        if (portal === "create" || portal === "login") return { ...now.state, portal };
       }
       if (now.kind === "challenge") return now.state;
       // A same-host navigation during a DOM read can land on another employer's posting.
@@ -695,12 +748,20 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       guard();
       const accountPage = options.accountPage;
       if (accountPage === undefined) throw new DriverError("the driver has no account view");
+      if (portalTenant(input.applyUrl)?.tenantKey === input.tenantKey) {
+        await reach(input.applyUrl);
+        accountJob = input.applyUrl;
+        return portalSite(guardedPage(accountPage, guard), input.applyUrl).site;
+      }
       const tenant = accountTenantOf(input.applyUrl);
       if (tenant === null || tenant.tenantKey !== input.tenantKey) {
         throw new DriverError("the apply URL isn't the account's site");
       }
       await reach(input.applyUrl);
+      const application = workdayApplication(input.applyUrl);
+      if (application) accountJob = input.applyUrl;
       return createWorkdaySite({
+        ...(application ? { application: { url: application, navigate: reach } } : {}),
         page: guardedPage(accountPage, guard),
         host,
         tenantLabel: tenant.tenantKey.slice("workday:".length),
@@ -721,7 +782,11 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         throw new DriverError("the apply URL isn't the package's Oracle site");
       }
       await reach(input.applyUrl);
-      return createOracleSite({ page: guardedOraclePage(oraclePage, guard), host });
+      return createOracleSite({
+        page: guardedOraclePage(oraclePage, guard),
+        host,
+        postingUrl: input.applyUrl,
+      });
     },
 
     async fillAndSubmit(
@@ -757,6 +822,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         const opened = form;
         const sameForm = async (): Promise<GenericPageState | null> => {
           const now = await read();
+          if (!onAccountJob()) throw new DriverError("the application page changed");
           if (now.kind === "challenge") return now.state;
           if (now.kind !== "form") {
             detail = now.ashbyProblem ?? "not_a_form";
@@ -838,12 +904,28 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
             throw new DriverError(`${shown(fill.locator)} doesn't hold its approved value`);
           }
         }
+        if (opened.index === WORKDAY_STEP) {
+          for (const file of uploads) {
+            if ((await currentValue(opened.index, file.locator)).text !== file.fileName)
+              throw new DriverError("the attachment changed");
+          }
+          for (const answer of [...fills, ...uploads]) {
+            const label = opened.page.fields.find((f) => f.locator === answer.locator)?.label;
+            if (!label) throw new DriverError("the application label changed");
+            reviewValues.push({
+              label: label.replace(/[\s*:]+$/, ""),
+              value: "value" in answer ? answer.value : answer.fileName,
+            });
+          }
+        }
         stage = "submit_button";
         detail = "none";
         submit =
-          opened.index === NO_FORM
-            ? page.locator(`button.${ASHBY.submit}`)
-            : page.locator(FORMS).nth(opened.index).locator(SUBMIT_SELECTOR);
+          opened.index === WORKDAY_STEP
+            ? page.locator(WORKDAY_NEXT)
+            : opened.index === NO_FORM
+              ? page.locator(`button.${ASHBY.submit}`)
+              : page.locator(FORMS).nth(opened.index).locator(SUBMIT_SELECTOR);
         guard();
         const buttons = await submit.count();
         if (buttons !== 1) {
@@ -863,16 +945,94 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       }
       guard();
       const clickedAt = page.url();
-      if (ashby && clickedAt !== approvedPage)
+      if ((ashby && clickedAt !== approvedPage) || !onAccountJob())
         throw new DriverError("the application page changed");
+      if (form?.index === WORKDAY_STEP) {
+        const latest = checkedStep(await page.evaluate(workdayStep, null), host);
+        if (
+          !latest ||
+          !form ||
+          fieldListSha256(latest) !== fieldListSha256(form.page) ||
+          !onAccountJob()
+        )
+          throw new DriverError("the application changed before continuing");
+      }
       const posts = ashby ? options.observeAshbyPosts?.() : undefined;
       try {
+        const latestWorkday = form?.index === WORKDAY_STEP ? form.page : null;
         await submit.click();
         form = null;
+        if (latestWorkday) {
+          // A review is never an entry point. Only submit after a checked
+          // continuation, with the approved answers visible and no new inputs.
+          for (let i = 0; i < 24; i++) {
+            guard();
+            await page.waitForTimeout(250);
+            if (!onAccountJob()) break;
+            const state = await page.evaluate(workdayStep, null);
+            if (state?.kind === "fields") {
+              const next = checkedStep(state, host);
+              if (next && fieldListSha256(next) !== fieldListSha256(latestWorkday)) break;
+              continue;
+            }
+            if (state?.kind !== "review") continue;
+            // A common answer such as "No" elsewhere on the review is
+            // not evidence that the corresponding question was answered.
+            const words = state.words
+              .split(/\n+/)
+              .map((row) => row.trim().replace(/\s+/g, " "))
+              .filter(Boolean);
+            if (
+              workdaySubmitted ||
+              !reviewValues.length ||
+              !reviewValues.every(({ label, value }) => {
+                const name = label.replace(/\s+/g, " ");
+                const answer = value.trim().replace(/\s+/g, " ");
+                return (
+                  name &&
+                  answer &&
+                  words.filter(
+                    (line, i) =>
+                      line === `${name}: ${answer}` ||
+                      line === `${name} ${answer}` ||
+                      (line.replace(/[\s*:]+$/, "") === name && words[i + 1] === answer),
+                  ).length === 1
+                );
+              })
+            )
+              return { kind: "page", url: page.url() };
+            if (challengeOf(checkCollected(await page.evaluate(collectPage, null)).signals)) break;
+            await beforeClick?.();
+            const final = await page.evaluate(workdayStep, null);
+            guard();
+            if (final?.kind !== "review" || final.words !== state.words || !onAccountJob())
+              return { kind: "page", url: page.url() };
+            wordsBefore = state.words;
+            workdaySubmitted = true;
+            await page.locator(WORKDAY_NEXT).click();
+            break;
+          }
+        }
         // A busy Ashby page can keep making requests throughout the challenge.
         // Start checking for a visible prompt while the user still has time.
-        const settleMs = ashby && options.verifyChallenge ? Math.min(timeout, 2000) : timeout;
+        const settleMs =
+          workdaySubmitted || (ashby && options.verifyChallenge)
+            ? Math.min(timeout, 2000)
+            : timeout;
         await page.waitForLoadState("networkidle", { timeout: settleMs }).catch(() => {});
+        if (workdaySubmitted) {
+          // The SPA can be network-idle before the receipt renders. Only
+          // observe here, even if the previous button stays on screen.
+          for (let i = 0; i < 24 && onAccountJob(); i++) {
+            guard();
+            if (
+              !(await page.locator(WORKDAY_NEXT).count()) &&
+              hasApplicationReceipt(shownWords(await page.evaluate(readShownWords, null)))
+            )
+              break;
+            await page.waitForTimeout(250);
+          }
+        }
         // An SPA can already be network-idle while its receipt is still rendering.
         if (ashby && !shownText(wordsBefore).includes(ASHBY_CONFIRMATION_WORDS)) {
           let until = Date.now() + ASHBY_RENDER_WAIT_MS;
@@ -966,8 +1126,12 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
           shown: { html, visibleText, wordsBefore, formGone, visibleInvalid },
         };
       }
+      if (accountJob && workdayApplication(accountJob) && !workdaySubmitted && !onAccountJob())
+        return { kind: "page", url: page.url() };
       const next = await read(true).catch(() => null);
       if (next === null || next.kind !== "form") {
+        if (accountJob && workdayApplication(accountJob) && !workdaySubmitted)
+          return { kind: "page", url: page.url() };
         const shownAt = page.url();
         guard();
         const html = await page.content();
@@ -975,10 +1139,21 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         const visibleText = shownWords(await page.evaluate(readShownWords, null));
         guard();
         const formGone =
+          (!workdaySubmitted || !(await page.locator(WORKDAY_NEXT).count())) &&
           (await page.locator(FORMS).count()) === 0 &&
           (await page.locator(SUBMIT_SELECTOR).count()) === 0;
         if (page.url() !== shownAt) return { kind: "page", url: page.url() };
-        return { kind: "page", url: shownAt, shown: { html, visibleText, wordsBefore, formGone } };
+        return {
+          kind: "page",
+          url: shownAt,
+          shown: {
+            html,
+            visibleText,
+            wordsBefore,
+            formGone,
+            ...(workdaySubmitted ? { workdaySubmitted: true } : {}),
+          },
+        };
       }
       form = { index: next.index, count: next.count, page: next.page, getMethod: next.getMethod };
       return { kind: "form", url: page.url(), page: next.page };

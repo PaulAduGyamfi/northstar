@@ -111,6 +111,24 @@ async function open(html: string) {
 const sent = () => tab.evaluate("window.__sent ?? null");
 
 describe.runIf(RUNS)("createOracleSite on a flow built like the recording", () => {
+  it("opens an asynchronously rendered Apply Now once, on the approved posting only", async () => {
+    const postingUrl = URL_.replace("/apply/email", "");
+    served = `<button class="apply-now-button" disabled>Apply Now</button><script>
+      const button=document.querySelector("button");
+      setTimeout(()=>button.disabled=false,100);
+      button.onclick=()=>{
+        history.pushState(null,"",location.pathname+"/apply/email");
+        document.body.innerHTML=${JSON.stringify(bodyOf(emailView()))};
+      };
+    </script>`;
+    await tab.goto(postingUrl);
+    const create = (url: string) =>
+      createOracleSite({ page: tab as unknown as OraclePage, host: HOST, postingUrl: url });
+    expect(await create(`${postingUrl}2`).view()).toEqual({ ok: false, unknown: true });
+    expect(tab.url()).toBe(postingUrl);
+    expect(await create(postingUrl).view()).toEqual({ ok: true, view: "email" });
+    expect(tab.url()).toBe(URL_);
+  });
   it(
     "reads the notice, sends the email with the box ticked, then types the code into section 1",
     async () => {

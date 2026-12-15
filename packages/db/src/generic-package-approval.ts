@@ -1,5 +1,6 @@
 import {
   ASHBY_HOST,
+  accountTenantOf,
   adapterKindOf,
   answerFactual,
   ashbyCityPickerValue,
@@ -11,6 +12,7 @@ import {
   coverLetterFileName,
   fieldAnswerId,
   type GenericApplicationPackage,
+  genericApplyUrlOf,
   genericChoiceAnswerId,
   genericHost,
   genericPackageSha256,
@@ -27,8 +29,10 @@ import {
   oracleTenantOf,
   type PackageFacts,
   parseGenericPackage,
+  portalTenant,
   postalAddressFieldOf,
   type ValueKey,
+  workdayApplication,
   yesNoOption,
 } from "@northstar/domain";
 import {
@@ -38,7 +42,7 @@ import {
 } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
-import { readApplicationTag } from "./mail-link-write.js";
+import { readApplicationTag, readTenantTag } from "./mail-link-write.js";
 import { fill, ruleBankedAnswerIds, sameContact } from "./package-approval.js";
 import { type PackageInputs, readPackageInputs } from "./package-read.js";
 import { isQualifiedField } from "./settings-write.js";
@@ -143,10 +147,20 @@ export async function deriveGenericPackage(
     return { ok: false, error: { kind: "InvalidRequest", fields: ["package.applicationId"] } };
   }
   const tag = await readApplicationTag(db, candidateId, pkg.applicationId);
+  const oracleTenant = oracleTenantOf(pkg.applyUrl);
+  const tenantTag =
+    oracleTenant && oracleTenant.tenantKey === pkg.oracle?.tenantKey
+      ? await readTenantTag(db, candidateId, oracleTenant.tenantKey)
+      : null;
   const mismatched = [
     // The apply URL is on a host one of the job's own stored sources is on: a package can't send
     // Paul's details to a site the job never named.
-    sameHostAsSource(pkg.applyUrl, inputs.sources) ? null : "package.applyUrl",
+    sameHostAsSource(pkg.applyUrl, inputs.sources) &&
+    (!pkg.account?.tenantKey.startsWith("portal:") ||
+      (portalTenant(pkg.applyUrl)?.tenantKey === pkg.account.tenantKey &&
+        genericApplyUrlOf(inputs.sources) === pkg.applyUrl))
+      ? null
+      : "package.applyUrl",
     // The form posts to the apply URL's own host: a page whose form sends elsewhere would hand
     // Paul's answers to a host the approval never names (ADR-0034 item 7; a fixed per-platform
     // extra host comes with the slice that needs one).
@@ -155,7 +169,10 @@ export async function deriveGenericPackage(
     pkg.firstPage.page.actionHost === exactHost(pkg.applyUrl)
       ? null
       : "package.firstPage.page.actionHost",
-    sameContact(inputs.contact, pkg.contact, tag) ? null : "package.contact",
+    sameContact(inputs.contact, pkg.contact, tag) ||
+    (tenantTag && sameContact(inputs.contact, pkg.contact, tenantTag))
+      ? null
+      : "package.contact",
     inputs.resume?.pdfSha256 === pkg.resume.sha256 &&
     pkg.resume.fileName.endsWith(inputs.resume.format === "docx" ? ".docx" : ".pdf")
       ? null
@@ -442,7 +459,16 @@ function resolves(
     case "address": {
       // Oracle packages can use approved section values. Other sites can use address parts only
       // in an exact-labelled first-page text field that Paul gets to review.
-      if (pkg.oracle === undefined && field?.kind !== "text") return false;
+      if (
+        pkg.oracle === undefined &&
+        !(
+          pkg.account &&
+          pkg.firstPage.page.fields.length === 0 &&
+          (accountTenantOf(pkg.applyUrl) || portalTenant(pkg.applyUrl))
+        ) &&
+        field?.kind !== "text"
+      )
+        return false;
       const stored = inputs.address?.[key.field] ?? null;
       return stored !== null && stored === value;
     }
@@ -487,6 +513,10 @@ function sameHostAsSource(applyUrl: string, sources: PackageInputs["sources"]): 
   if (host === null) return false;
   // An Ashby posting (NS-401): Ashby's host is every company's, so only the exact application page
   // of one of this job's own Ashby sources, and only for a job whose every ATS source is Ashby.
+  if (workdayApplication(applyUrl)) {
+    const source = genericApplyUrlOf(sources);
+    return source !== null && workdayApplication(source) === workdayApplication(applyUrl);
+  }
   const ashby = ashbyPageOf(sources);
   if (ashby !== null) return applyUrl === ashby;
   // Ashby's host is every company's: only an Ashby source's own posting page goes there.

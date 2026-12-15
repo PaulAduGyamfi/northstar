@@ -5,7 +5,12 @@ import {
   queueKey,
   readQueuePass,
 } from "@northstar/db";
-import { accountTenantOf, type CandidateId, oracleTenantOf } from "@northstar/domain";
+import {
+  accountTenantOf,
+  type CandidateId,
+  oracleTenantOf,
+  workdayApplication,
+} from "@northstar/domain";
 
 // The queueing rule (NS-280 slice 1, MAT-003, APPLY-001): plain code, no model or network. A ready
 // job whose newest Fit Score is in the queue band, with no application and an open posting,
@@ -58,18 +63,16 @@ const codeOf = (error: unknown): unknown =>
 // in packages/db since NS-293, so Paul's own "Prepare an application" shares it.
 export { queueKey };
 
-// Whether Northstar can fill a job site's form behind its account wall (ADR-0039 item 2). Not yet:
-// Workday's pages after sign-in aren't recorded (NS-322 open question 4, Paul's to record), so a
-// job whose page is on a Workday career site would read no form and stop for Paul after using a
-// day's slot. The rule leaves them out until then; Paul can still prepare one himself.
+// Unknown account walls remain off. Only individual Workday applications
+// with the caller's site policy bound may enter the approved account flow.
 export const ACCOUNT_WALL_FORMS_READY = false;
 
-// The page the general filler or Oracle's producer may open for the queue: the caller's own
-// check, and never an account-wall site while its forms aren't ready. Oracle sites are queued
-// since NS-391 slice 4c, which chooses in their address boxes.
 export function queueMayOpen(mayOpen?: (url: string) => boolean): (url: string) => boolean {
   return (url) =>
-    (ACCOUNT_WALL_FORMS_READY || accountTenantOf(url) === null) && (mayOpen?.(url) ?? true);
+    (ACCOUNT_WALL_FORMS_READY ||
+      accountTenantOf(url) === null ||
+      (mayOpen !== undefined && workdayApplication(url) !== null)) &&
+    (mayOpen?.(url) ?? true);
 }
 
 // An Oracle posting's code sign-in needs the stored Google reads (NS-423): without them the
@@ -79,7 +82,8 @@ export function oracleWaitsForReads(
   mayOpen: (url: string) => boolean,
   readsReady: boolean,
 ): (url: string) => boolean {
-  return (url) => mayOpen(url) && (readsReady || oracleTenantOf(url) === null);
+  return (url) =>
+    mayOpen(url) && (readsReady || (oracleTenantOf(url) === null && accountTenantOf(url) === null));
 }
 
 export async function queueReadyJobs(

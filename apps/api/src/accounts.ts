@@ -1,5 +1,5 @@
 import type { TenantView } from "@northstar/db";
-import { ACCOUNT_STATUSES, accountTenantOf } from "@northstar/domain";
+import { ACCOUNT_STATUSES, accountTenantOf, oracleTenantOf, portalTenant } from "@northstar/domain";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
@@ -88,10 +88,18 @@ export function accountsEndpoints(ports: AccountsPorts): AnyEndpoint[] {
     output: Marked,
     handler: async ({ link }) => {
       // Only a site Northstar knows has accounts; the link itself is never fetched or kept.
-      const tenant = accountTenantOf(link);
-      if (!tenant) return { ok: false, status: 400, error: "not_an_account_site" };
+      const oracle = oracleTenantOf(link);
+      let tenant =
+        accountTenantOf(link) ??
+        (oracle ? { tenantKey: oracle.tenantKey, tenantUrl: oracle.siteUrl } : null);
       let result: MarkResult;
       try {
+        if (!tenant) {
+          const portal = portalTenant(link);
+          if (portal && (await ports.listTenants()).some((t) => t.tenantKey === portal.tenantKey))
+            tenant = portal;
+        }
+        if (!tenant) return { ok: false, status: 400, error: "not_an_account_site" };
         result = await ports.markPaulOwned(tenant);
       } catch {
         return { ok: false, status: 503, error: "unavailable" };

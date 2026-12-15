@@ -8,9 +8,11 @@ import type {
 } from "@northstar/domain";
 import { oracleTenantOf, traceRecorder } from "@northstar/domain";
 import type { Span } from "@opentelemetry/api";
+import { offerVerification } from "../verification.js";
 import { OracleStepFailed, type OracleStopReason, runOracleSignIn } from "./accounts/oracle-run.js";
 import { fillOracleSections } from "./accounts/oracle-sections.js";
 import type { VerificationPort, WaitResult } from "./accounts/verification.js";
+import { ORACLE_PIN_LENGTH } from "./browser/oracle-collect.js";
 import { type Diagnostic, lastScreenshot } from "./diagnostic.js";
 import type { GenericFormDriver } from "./generic-driver.js";
 import type { ApplyPorts } from "./ports.js";
@@ -18,25 +20,26 @@ import { OK } from "./steps.js";
 
 // An Oracle Recruiting Cloud package's run (NS-391 slice 3d), after the gateway's own checks, its
 // claim and the press record: the emailed-code sign-in (3b), the sections filled from the approved
-// package only (3c), then Submit pressed once. Every ending is a handoff for Paul, as for every
-// general filler package: no confirmation page is recognized yet, so even a pressed Submit is
-// `no_confirmation`, and he checks the site. Nothing here sees a value but through the approved
+// package only (3c), then Submit pressed once. A press without a recognized receipt
+// remains `no_confirmation`. Nothing here sees a value but through the approved
 // package, and no error past it carries one (each step rethrows its class only).
 //
 // It keeps to the run's budget (`deadline`, set at the claim): no step starts once it is spent, so
 // nothing is typed or pressed after the stale sweep could close the claim.
 
-export type OracleDriven = {
-  reason: NeedsHumanReason;
-  // The required fields nothing approved fills, by locator, on `unmapped_required` only.
-  missing?: string[];
-  // Whether Submit may have been pressed: then the form may have gone out.
-  pressed: boolean;
-  // What the site's answers say about its breaker: a page it served is it working, one of its own
-  // timeouts a failure; anything else (our budget, a refused view) says nothing.
-  ats: CallOutcome | "unknown";
-  diagnostic: Diagnostic;
-};
+export type OracleDriven =
+  | { receipt: string; pressed: true; ats: CallOutcome | "unknown"; screenshotPng: Uint8Array }
+  | {
+      reason: NeedsHumanReason;
+      // The required fields nothing approved fills, by locator, on `unmapped_required` only.
+      missing?: string[];
+      // Whether Submit may have been pressed: then the form may have gone out.
+      pressed: boolean;
+      // What the site's answers say about its breaker: a page it served is it working, one of its own
+      // timeouts a failure; anything else (our budget, a refused view) says nothing.
+      ats: CallOutcome | "unknown";
+      diagnostic: Diagnostic;
+    };
 
 // A sign-in stop as the handoff's reason: a challenge is its own; any other is the site's account
 // step (nothing of the application was sent).
@@ -71,6 +74,52 @@ export function capped(port: VerificationPort, deadline: number): VerificationPo
       }
     },
   };
+}
+
+// If there is no trusted employer domain, keep the same tab alive for a
+// user-entered code. Do not widen Gmail matching or persist a code.
+export async function oracleCodePrompt(
+  candidateId: string,
+  applicationId: string,
+  deadline: number,
+) {
+  const expiresAt = Math.min(deadline, Date.now() + 120000);
+  if (Date.now() >= expiresAt) return null;
+  let resolve!: (value: string | null) => void;
+  const pending = new Promise<string | null>((done) => {
+    resolve = done;
+  });
+  let used = false;
+  const close = await offerVerification(
+    candidateId,
+    { kind: "code", applicationId, expiresAt },
+    async () =>
+      used
+        ? null
+        : {
+            digits: ORACLE_PIN_LENGTH,
+            verify: async (code) => {
+              if (
+                used ||
+                Date.now() >= expiresAt ||
+                code.length !== ORACLE_PIN_LENGTH ||
+                !/^\d+$/.test(code)
+              )
+                return false;
+              used = true;
+              resolve(code);
+              return true;
+            },
+          },
+  );
+  const timer = setTimeout(() => resolve(null), Math.max(0, expiresAt - Date.now()));
+  try {
+    const code = await pending;
+    return code && Date.now() < deadline ? { reveal: () => code } : null;
+  } finally {
+    clearTimeout(timer);
+    close();
+  }
 }
 
 export async function driveOracle(input: {
@@ -140,9 +189,11 @@ export async function driveOracle(input: {
         candidateId,
         email: pkg.contact.email,
         tenantLabel: oracle.tenantKey.slice("oracle:".length),
+        manualCode: () => oracleCodePrompt(candidateId, pkg.applicationId, deadline),
       },
     );
     if (signedIn.kind === "needs_human") {
+      span.setAttribute("northstar.apply.oracle_sign_in_stop", signedIn.reason);
       const reason = signInReason(signedIn.reason);
       return ending(reason, reason === "account" ? "changed" : "challenge");
     }
@@ -180,7 +231,19 @@ export async function driveOracle(input: {
         ? ending(pressed.challenge, "challenge")
         : ending("form_changed", "changed");
     }
-    // Pressed once: whatever the site shows next, Paul checks it (no confirmation is recognized).
+    // An unknown page after the press is never a reason to press again.
+    if (pressed.value === "left" && site.receipt && timeLeft()) {
+      const receipt = await site.receipt();
+      if (receipt) {
+        trace.end("done");
+        return {
+          receipt,
+          pressed: true,
+          ats,
+          screenshotPng: (await lastScreenshot(driver)) ?? new Uint8Array(),
+        };
+      }
+    }
     span.setAttribute("northstar.apply.oracle_submit", pressed.value);
     return ending("no_confirmation", "done", { pressed: true });
   } catch (error) {

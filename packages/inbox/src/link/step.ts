@@ -35,6 +35,7 @@ export const ATS_SENDER_DOMAINS: Readonly<Record<string, readonly string[]>> = O
 
 // What the database gives for an application mail can be linked to (readLinkCandidates).
 export type CandidateRow = {
+  tenantKey?: string;
   applicationId: string;
   createdAt: Date;
   ats: readonly string[];
@@ -138,11 +139,11 @@ export function isStampedDelivery(mail: MessageHeaders, mailbox: string): boolea
 }
 
 // A database row as matchMail's candidate. Company domains come from Paul's stored list (NS-252);
-// no tenant is stored yet, so a tenant tag narrows to nothing (#224 slice 1).
+// the filed account key only narrows a match. A thread or verified sender still has to identify it.
 export function toLinkCandidate(row: CandidateRow, threadIds: readonly string[]): LinkCandidate {
   return {
     applicationId: row.applicationId,
-    tenantKey: null,
+    tenantKey: row.tenantKey ?? null,
     threadIds,
     companyDomains: [...(row.companyDomains ?? [])],
     atsDomains: [...new Set(row.ats.flatMap((name) => ATS_SENDER_DOMAINS[name] ?? []))],

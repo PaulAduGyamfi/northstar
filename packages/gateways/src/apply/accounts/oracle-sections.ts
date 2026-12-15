@@ -24,6 +24,8 @@ export const MAX_SECTION_PASSES = 3;
 
 // The page's side (`createOracleSite`'s section methods).
 export type OracleSectionSite = {
+  // Only explicit receipt words on this posting's confirmation page.
+  receipt?(): Promise<string | null>;
   // The section the page shows now, with its fields as `checkOracleView` checked them.
   section(): Promise<SiteStep<{ last: boolean; fields: OracleField[]; savedItems: number }>>;
   // Carries out a plan on the section `section` last read (another one is unknown) and reads

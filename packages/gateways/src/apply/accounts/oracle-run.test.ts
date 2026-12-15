@@ -108,6 +108,22 @@ describe("runOracleSignIn", () => {
     ]);
   });
 
+  it("keeps the form live for manual entry when no employer sender is known", async () => {
+    const w = world({ domains: [] });
+    const result = await runOracleSignIn(ports(w), {
+      ...INPUT,
+      manualCode: async () => ({ reveal: () => "123456" }),
+    });
+    expect(result.kind).toBe("signed_in");
+    expect(w.log).toEqual([
+      "site.view",
+      "site.readTerms",
+      "recordConsent:terms",
+      "site.submitEmail:true",
+      "site.enterCode:123456",
+    ]);
+  });
+
   it("opens the window for the company's own domains, sign-in only and no link hosts", async () => {
     const w = world();
     await runOracleSignIn(ports(w), INPUT);
