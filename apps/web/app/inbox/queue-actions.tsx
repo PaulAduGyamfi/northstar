@@ -10,6 +10,7 @@ import {
   type LinkTargetView,
   type QueueChoice,
 } from "../../src/inbox";
+import { JobGrade } from "../../src/job-grade";
 import { REACH_FAILED } from "../../src/plain-words";
 
 // Link and Dismiss for one thread in the confirm queue (NS-262). The API records the choice as
@@ -30,6 +31,7 @@ export function QueueActions({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const selected = targets.find((target) => target.applicationId === applicationId);
 
   async function decide(choice: QueueChoice) {
     setBusy(true);
@@ -66,18 +68,27 @@ export function QueueActions({
     <span>
       {targets.length > 0 ? (
         <>
-          <select
-            aria-label={`Application for ${label}`}
-            value={applicationId}
-            disabled={busy}
-            onChange={(e) => setApplicationId(e.target.value)}
-          >
-            {targets.map((t) => (
-              <option key={t.applicationId} value={t.applicationId}>
-                {applicationTitle(t)} · {t.fit ? `Fit ${t.fit.score}` : "Not scored yet"}
-              </option>
-            ))}
-          </select>
+          <span className="application-picker">
+            <select
+              aria-label={`Application for ${label}`}
+              value={applicationId}
+              disabled={busy}
+              onChange={(e) => setApplicationId(e.target.value)}
+            >
+              {targets.map((t) => (
+                <option key={t.applicationId} value={t.applicationId}>
+                  {applicationTitle(t)} · {t.fit ? `Fit ${t.fit.score}` : "Not scored yet"}
+                </option>
+              ))}
+            </select>
+            {/* A native option only accepts text. Keep that score in the menu
+              and show the selected application's ring beside the picker. */}
+            {selected?.fit && (
+              <span aria-hidden="true">
+                <JobGrade score={selected.fit.score} band={selected.fit.band} />
+              </span>
+            )}
+          </span>
           <button
             type="button"
             className="secondary"

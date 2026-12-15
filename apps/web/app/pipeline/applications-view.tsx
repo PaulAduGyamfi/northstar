@@ -301,10 +301,9 @@ function LiveOrb({ mark, open }: { mark: LiveMark; open: Open }) {
       <span className="live-mark-letter" aria-hidden="true">
         <Monogram name={app.company ?? app.jobTitle ?? ""} />
       </span>
-      <JobGrade compact score={app.fitScore} />
+      <JobGrade compact score={app.fitScore} band={app.fitBand} />
       <span className="visually-hidden">
-        <JobGrade score={app.fitScore} band={app.fitBand} /> {app.company ?? "Unknown company"},{" "}
-        {app.jobTitle ?? "Untitled job"}: {pill.words}
+        {app.company ?? "Unknown company"}, {app.jobTitle ?? "Untitled job"}: {pill.words}
       </span>
     </Link>
   );

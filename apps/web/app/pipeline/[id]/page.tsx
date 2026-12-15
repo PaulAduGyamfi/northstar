@@ -125,38 +125,45 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
       <div className="card">
         {found.kind === "ok" ? (
           <>
-            <header className="detail-header application-header">
-              <Monogram
-                name={found.body.application.company ?? found.body.application.jobTitle ?? ""}
-                size="lg"
-              />
-              <div className="detail-header-text">
-                <h1>{found.body.application.jobTitle ?? "Untitled job"}</h1>
-                <p className="detail-header-meta">
-                  {found.body.application.company ?? "Unknown company"}
-                </p>
+            <div className="application-overview">
+              <header className="detail-header application-header">
+                <Monogram
+                  name={found.body.application.company ?? found.body.application.jobTitle ?? ""}
+                  size="lg"
+                />
+                <div className="detail-header-text">
+                  <h1>{found.body.application.jobTitle ?? "Untitled job"}</h1>
+                  <p className="detail-header-meta">
+                    {found.body.application.company ?? "Unknown company"}
+                  </p>
+                </div>
+                {/* Star it or take it out of the queue while it hasn't gone out (NS-405). */}
+                {inQueue(found.body.application.status) ? (
+                  <QueueActions
+                    applicationId={found.body.application.applicationId}
+                    showKept={false}
+                    kept={found.body.application.kept === true}
+                    canStar={mayStar(found.body.application.status)}
+                  />
+                ) : found.body.canPutBack === true ? (
+                  <PutBack
+                    applicationId={found.body.application.applicationId}
+                    line={REMOVED_LINE}
+                  />
+                ) : null}
+              </header>
+              <div className="application-fit">
                 <JobGrade
                   expanded
                   score={found.body.application.fitScore}
                   band={found.body.application.fitBand}
                 />
               </div>
-              {/* Star it or take it out of the queue while it hasn't gone out (NS-405). */}
-              {inQueue(found.body.application.status) ? (
-                <QueueActions
-                  applicationId={found.body.application.applicationId}
-                  showKept={false}
-                  kept={found.body.application.kept === true}
-                  canStar={mayStar(found.body.application.status)}
-                />
-              ) : found.body.canPutBack === true ? (
-                <PutBack applicationId={found.body.application.applicationId} line={REMOVED_LINE} />
-              ) : null}
-            </header>
-            <ApplicationProgress
-              app={found.body.application}
-              hideSteps={found.body.canPrepareAgain === true}
-            />
+              <ApplicationProgress
+                app={found.body.application}
+                hideSteps={found.body.canPrepareAgain === true}
+              />
+            </div>
             {found.body.canPrepareAgain !== true &&
             (isWorking(found.body.application.progress) || found.body.application.pickup) ? (
               <>

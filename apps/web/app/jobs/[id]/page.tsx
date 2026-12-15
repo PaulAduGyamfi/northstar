@@ -1,3 +1,4 @@
+import { ChartNoAxesColumn, ChevronDown } from "lucide-react";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -16,7 +17,7 @@ import {
   OPEN_POSTING,
   SEE_APPLICATION,
 } from "../../../src/job-page";
-import { SEE_THAT_APPLICATION } from "../../../src/jobs";
+import { fitNote, SEE_THAT_APPLICATION } from "../../../src/jobs";
 import { PickupTime } from "../../../src/pickup-time";
 import { TimelineBody } from "../../../src/pipeline";
 import { REMOVED_LINE } from "../../../src/queue-actions";
@@ -62,6 +63,9 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   const job = found.kind === "ok" ? jobPageView(found.body) : null;
   const companyName = found.kind === "ok" ? (found.body.company ?? found.body.title ?? "") : "";
   const fit = found.kind === "ok" ? found.body.fit : null;
+  const evidence = found.kind === "ok" ? found.body.why : null;
+  const note = fitNote(fit, evidence);
+  const skills = evidence?.mustHave;
   // Opening a queued job from Applications should retain the current step and check time.
   // Do not request individual timelines for the jobs list.
   const timeline =
@@ -82,51 +86,72 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
       <div className="card job-page">
         {job !== null ? (
           <>
-            <header className="detail-header">
-              <Monogram name={companyName} size="lg" />
-              <div className="detail-header-text">
-                <h1>{job.title}</h1>
-                <p className="detail-header-meta">
-                  {job.where} · {job.posted}
-                </p>
+            <div className="job-overview">
+              <div>
+                <header className="detail-header">
+                  <Monogram name={companyName} size="lg" />
+                  <div className="detail-header-text">
+                    <h1>{job.title}</h1>
+                    <p className="detail-header-meta">
+                      {job.where} · {job.posted}
+                    </p>
+                  </div>
+                </header>
+                {job.state === null ? null : <p className="muted">{job.state}</p>}
+                <dl className="job-facts-grid">
+                  <div className="job-fact">
+                    <dt>Pay</dt>
+                    <dd>{job.pay}</dd>
+                  </div>
+                  {job.application !== null ? (
+                    <div className="job-fact">
+                      <dt>Application</dt>
+                      <dd>
+                        {app && status ? (
+                          <div className="application-info">
+                            <StatusPill tone={status.tone}>{status.words}</StatusPill>
+                            <PickupTime app={app} />
+                          </div>
+                        ) : (
+                          <span>{job.application.words} </span>
+                        )}
+                        <Link href={job.application.href}>{SEE_APPLICATION}</Link>
+                      </dd>
+                    </div>
+                  ) : null}
+                </dl>
               </div>
-            </header>
-            {job.state === null ? null : <p className="muted">{job.state}</p>}
-            <dl className="job-facts-grid">
-              <div className="job-fact">
-                <dt>Pay</dt>
-                <dd>{job.pay}</dd>
+              <div className="job-fit">
+                <JobGrade expanded score={fit?.score} band={fit?.band} words={job.fit} />
+                {skills &&
+                  skills.total > 0 &&
+                  skills.matched >= 0 &&
+                  skills.matched <= skills.total && (
+                    <p>
+                      Your experience covers {skills.matched} of {skills.total} must-haves.
+                    </p>
+                  )}
+                {note && (
+                  <p className="job-fit-note" aria-hidden="true">
+                    {note}
+                  </p>
+                )}
               </div>
-              <div className="job-fact">
-                <dt className="visually-hidden">Fit</dt>
-                <dd>
-                  <JobGrade score={fit?.score} band={fit?.band} words={job.fit} />
-                </dd>
-              </div>
-              {job.application !== null ? (
-                <div className="job-fact">
-                  <dt>Application</dt>
-                  <dd>
-                    {app && status ? (
-                      <div className="application-info">
-                        <StatusPill tone={status.tone}>{status.words}</StatusPill>
-                        <PickupTime app={app} />
-                      </div>
-                    ) : (
-                      <span>{job.application.words} </span>
-                    )}
-                    <Link href={job.application.href}>{SEE_APPLICATION}</Link>
-                  </dd>
-                </div>
-              ) : null}
-            </dl>
+            </div>
             {job.why.length === 0 ? null : (
-              <ul className="job-why-list" aria-label="Why this score">
-                {job.why.map((line, i) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list that never reorders.
-                  <li key={i}>{line}</li>
-                ))}
-              </ul>
+              <details className="job-fit-evidence">
+                <summary className="job-fit-toggle">
+                  <ChartNoAxesColumn className="job-fit-icon" size={17} aria-hidden="true" />
+                  Why this score
+                  <ChevronDown className="job-fit-chevron" size={17} aria-hidden="true" />
+                </summary>
+                <ul className="job-why-list">
+                  {job.why.map((line, i) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list that never reorders.
+                    <li key={i}>{line}</li>
+                  ))}
+                </ul>
+              </details>
             )}
             <div className="job-actions-bar">
               {job.queue !== null ? (

@@ -1,5 +1,38 @@
 /* Daylight. Default palette. Night mode overrides color roles only. */
 :root {
+  /* Job fit gradients are decorative. The numbers use ink in both themes. */
+  --grade-track: #eef0f8;
+  --fit-emerald-deep: #03ae63;
+  --fit-emerald-mid: #40dfa0;
+  --fit-emerald-core: #20db82;
+  --fit-emerald-light: #86f6b8;
+  --fit-emerald-glint: #b5ffdf;
+  --fit-mint-deep: #11beb1;
+  --fit-mint-mid: #7cecc4;
+  --fit-mint-core: #4bdfbf;
+  --fit-mint-light: #8cf9ce;
+  --fit-mint-glint: #b8fff4;
+  --fit-lime-deep: #9bcf25;
+  --fit-lime-mid: #c5e454;
+  --fit-lime-core: #ffda3f;
+  --fit-lime-light: #e6fa71;
+  --fit-lime-glint: #fff5ab;
+  --fit-honey-deep: #fc9e19;
+  --fit-honey-mid: #ffd247;
+  --fit-honey-core: #ffc837;
+  --fit-honey-light: #ffdf67;
+  --fit-honey-glint: #fff29a;
+  --fit-peach-deep: #ff715c;
+  --fit-peach-mid: #ff9e71;
+  --fit-peach-core: #ff886c;
+  --fit-peach-light: #ffba86;
+  --fit-peach-glint: #ffd7aa;
+  --fit-rose-deep: #fa3266;
+  --fit-rose-mid: #ff7b93;
+  --fit-rose-core: #ff576d;
+  --fit-rose-light: #ff8992;
+  --fit-rose-glint: #ffb4c2;
+
   --signal-send: #00e49a;
   --signal-prepare: #00b7ff;
   --signal-needs: #ff9616;
@@ -130,6 +163,7 @@
   --shadow-chrome: 0 12px 36px #18365e24;
 }
 :root[data-theme="dark"] {
+  --grade-track: #34415d;
   --sending-ink: #3ef9b5;
   --preparing-ink: #5edaff;
   --needs-ink: #ffb137;
@@ -1019,6 +1053,10 @@ samp {
   align-items: center;
   gap: var(--space-4);
   margin-bottom: var(--space-3);
+  overflow-wrap: anywhere;
+}
+.decision-head .job-grade {
+  margin-inline-start: auto;
 }
 .decision-head h2 {
   margin: 0;

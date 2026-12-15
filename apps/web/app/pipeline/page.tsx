@@ -236,11 +236,7 @@ export default async function PipelinePage({
                       ) : null}
                     </td>
                     <td data-label="Fit">
-                      <JobGrade
-                        score={r.application.fitScore}
-                        band={r.application.fitBand}
-                        expanded
-                      />
+                      <JobGrade score={r.application.fitScore} band={r.application.fitBand} />
                     </td>
                     <td data-label="Last change" className="muted">
                       {r.changed}
