@@ -1,0 +1,129 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { rowPill, segmentOf } from "./activity-feed";
+import { ApplicationHistory } from "./application-history";
+import { ApplicationProgress } from "./application-progress";
+import { ApplicationRow } from "./application-row";
+import { liveMarks, liveRows, liveTone, workingCount } from "./applications";
+import { JobGrade } from "./job-grade";
+import { pickupClock } from "./pickup-time";
+import { ApplicationsBody, type ApplicationView } from "./pipeline";
+
+const at = "2026-12-11T15:18:39.000Z";
+const queued: ApplicationView = {
+  applicationId: "one",
+  jobTitle: "Designer",
+  company: "Example Studio",
+  status: "queued",
+  ats: null,
+  fitScore: 86,
+  fitBand: "queue",
+  createdAt: at,
+  updatedAt: at,
+  pickup: { kind: "estimated", at },
+  progress: { step: "tailoring", needs: null },
+};
+
+describe("application status and timing", () => {
+  it("doesn't label a queued application as active or count it twice", () => {
+    const active = { ...queued, applicationId: "two", pickup: undefined };
+    expect(workingCount([queued, active])).toBe(1);
+    expect(liveTone(queued)).toBe("waiting");
+    expect(rowPill(queued).words).toBe("Waiting for pickup");
+    const row = renderToStaticMarkup(<ApplicationRow app={queued} />);
+    expect(row).toContain("Fit 86");
+    expect(row).toContain("Waiting for pickup");
+    expect(row).not.toContain("Tailoring");
+  });
+
+  it("keeps a person’s approval separate from a wait for pickup", () => {
+    const approved: ApplicationView = {
+      ...queued,
+      status: "awaiting_approval",
+      progress: { step: "waiting", needs: null },
+      blocker: { stage: "approved_waiting", reasons: ["approved_queued"] },
+    };
+    expect(segmentOf(approved)).toBe("queue");
+    const strip = renderToStaticMarkup(<ApplicationProgress app={approved} />);
+    expect(strip).toContain("Approved");
+    expect(strip).not.toContain("Waiting for your OK");
+    expect(segmentOf({ ...approved, pickup: undefined, blocker: undefined })).toBe("needs");
+    expect(
+      renderToStaticMarkup(<ApplicationProgress app={{ ...approved, pickup: undefined }} />),
+    ).toContain("Pickup time pending");
+  });
+
+  it("retains the application if its time is absent or unreadable, and never advances expired checks", () => {
+    const list = ApplicationsBody.parse({
+      items: [
+        { ...queued, pickup: { at: "bad", kind: "estimated" } },
+        { ...queued, pickup: undefined },
+      ],
+    });
+    expect(list.items.map((app) => app.pickup)).toEqual([undefined, undefined]);
+    const start = Date.parse(at);
+    expect(pickupClock(at, start - 1000)).toBe(
+      new Date(at).toLocaleString(undefined, {
+        hour: "numeric",
+        minute: "2-digit",
+        second: "2-digit",
+      }),
+    );
+    expect(pickupClock(at, start)).toBeNull();
+    expect(pickupClock("bad", start)).toBeNull();
+  });
+
+  it("identifies a manual stop without implying the application is being sent", () => {
+    const stopped: ApplicationView = {
+      ...queued,
+      pickup: undefined,
+      status: "needs_human",
+      progress: { step: "your_hands", needs: null },
+    };
+    const html = renderToStaticMarkup(<ApplicationProgress app={stopped} />);
+    expect(html).toContain("Finish it yourself");
+    expect(html).toContain('aria-hidden="true">Needs you</span>');
+    expect(html).not.toContain('aria-hidden="true">Sending</span>');
+  });
+
+  it("limits the orbit without dropping the remaining graded rows", () => {
+    const apps = Array.from({ length: 13 }, (_, index) => ({
+      ...queued,
+      applicationId: String(index),
+    }));
+    expect(liveMarks(apps)).toHaveLength(10);
+    expect(liveRows(apps)).toHaveLength(13);
+  });
+
+  it("keeps the real score, its supplied band, and caveats, including at zero", () => {
+    const html = renderToStaticMarkup(<JobGrade score={0} band="skip" expanded />);
+    expect(html).toContain("Fit 0");
+    expect(html).toContain("Weak match");
+    expect(renderToStaticMarkup(<JobGrade score={null} />)).toContain("Not scored yet");
+    expect(renderToStaticMarkup(<JobGrade score={92} words="Fit 92 · a stretch" />)).toContain(
+      "Fit 92 · a stretch",
+    );
+  });
+
+  it("starts history collapsed and keeps the event sequence and precise times without duplicate claims", () => {
+    const items = [
+      "application.created",
+      "apply_submission.claimed",
+      "application.transitioned",
+    ].map((type, i) => ({
+      type,
+      occurredAt: at,
+      actor: "system",
+      line: ["Added to queue", "Claimed", "Sending the application"][i] ?? "",
+    }));
+    const history = renderToStaticMarkup(<ApplicationHistory items={items} now={Date.parse(at)} />);
+    expect(history).toContain('<details class="application-history"><summary>');
+    expect(history).toContain("2 events");
+    expect(history).not.toContain("Claimed");
+    expect(history).toContain("<ol>");
+    expect(history.match(/<time /g)).toHaveLength(2);
+    expect(history.indexOf("Added to queue")).toBeLessThan(
+      history.indexOf("Sending the application"),
+    );
+  });
+});

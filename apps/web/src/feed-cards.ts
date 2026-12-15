@@ -1,4 +1,5 @@
 import { foldTitle, jobCardTitle, SETTINGS_TYPES, STANDS_ALONE } from "./feed-progress";
+import type { FeedLine } from "./system";
 
 // The activity feed and an application's timeline as a few friendly cards (NS-328 slice 2, issue
 // 574): grouped by day, with repeats of the same kind of event folded into one card ("Northstar
@@ -15,6 +16,7 @@ export type FeedItem = {
   line: string;
   // "Title at Company", or null.
   subject?: string | null;
+  fit?: FeedLine["fit"];
   // The job the line is about, as the API's key (NS-318 slice 2a): never shown, only gathered on.
   jobKey?: string | null;
 };

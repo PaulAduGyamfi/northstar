@@ -1,10 +1,12 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { rowPill } from "../../../src/activity-feed";
 import { AppShell } from "../../../src/app-shell";
 import { Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { parseJobDescription, type TextSegment } from "../../../src/job-description";
+import { JobGrade } from "../../../src/job-grade";
 import {
   BACK_TO_JOBS,
   DESCRIPTION_HEADING,
@@ -15,10 +17,12 @@ import {
   SEE_APPLICATION,
 } from "../../../src/job-page";
 import { SEE_THAT_APPLICATION } from "../../../src/jobs";
+import { PickupTime } from "../../../src/pickup-time";
+import { TimelineBody } from "../../../src/pipeline";
 import { REMOVED_LINE } from "../../../src/queue-actions";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
-import { Monogram, StatusPill, type Tone } from "../../../src/ui";
+import { Monogram, StatusPill } from "../../../src/ui";
 import { PutBack, QueueActions } from "../../queue-actions";
 import { QueueButton } from "../queue-button";
 import { JobResume } from "./job-resume";
@@ -27,12 +31,6 @@ import { JobResume } from "./job-resume";
 export const dynamic = "force-dynamic";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-function fitTone(band: "queue" | "suggest" | "skip" | undefined): Tone {
-  if (band === "queue") return "sent";
-  if (band === "suggest") return "queue";
-  return "closed";
-}
 
 function renderSegments(segments: readonly TextSegment[]) {
   return segments.map((seg, i) =>
@@ -63,7 +61,18 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   if (found.kind === "signed_out") redirect("/sign-in");
   const job = found.kind === "ok" ? jobPageView(found.body) : null;
   const companyName = found.kind === "ok" ? (found.body.company ?? found.body.title ?? "") : "";
-  const fitBand = found.kind === "ok" ? found.body.fit?.band : undefined;
+  const fit = found.kind === "ok" ? found.body.fit : null;
+  // Opening a queued job from Applications should retain the current step and check time.
+  // Do not request individual timelines for the jobs list.
+  const timeline =
+    job?.queue && UUID.test(job.queue.applicationId)
+      ? await readApi(deps, `/applications/timeline?id=${job.queue.applicationId}`, TimelineBody)
+      : null;
+  const app =
+    timeline?.kind === "ok" && timeline.body.application.applicationId === job?.queue?.applicationId
+      ? timeline.body.application
+      : null;
+  const status = app && rowPill(app);
   const blocks = job ? parseJobDescription(job.description) : [];
   return (
     <AppShell current="/jobs" health={dotStatus(health)}>
@@ -89,16 +98,23 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                 <dd>{job.pay}</dd>
               </div>
               <div className="job-fact">
-                <dt>Fit</dt>
+                <dt className="visually-hidden">Fit</dt>
                 <dd>
-                  <StatusPill tone={fitTone(fitBand)}>{job.fit}</StatusPill>
+                  <JobGrade score={fit?.score} band={fit?.band} words={job.fit} />
                 </dd>
               </div>
               {job.application !== null ? (
                 <div className="job-fact">
                   <dt>Application</dt>
                   <dd>
-                    <span className="status-label status-word">{job.application.words}</span>{" "}
+                    {app && status ? (
+                      <div className="application-info">
+                        <StatusPill tone={status.tone}>{status.words}</StatusPill>
+                        <PickupTime app={app} />
+                      </div>
+                    ) : (
+                      <span>{job.application.words} </span>
+                    )}
                     <Link href={job.application.href}>{SEE_APPLICATION}</Link>
                   </dd>
                 </div>

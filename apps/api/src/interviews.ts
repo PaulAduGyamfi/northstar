@@ -2,6 +2,7 @@ import type { FeedNames, InterviewDecisionKind, StoredInterview } from "@northst
 import { INTERVIEW_FORMATS } from "@northstar/domain";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
+import { JobFit } from "./job-fit.js";
 
 // Detected interviews and Paul's confirm step (NS-240 slice 5, CAL-002), behind his session.
 // A detection comes from a calendar invite, which isn't authenticated, so it is a proposal: Paul
@@ -35,6 +36,7 @@ const Interview = z.object({
   end: z.string(),
   interviewerCount: z.number(),
   decision: z.enum(DECISIONS).nullable(),
+  fit: JobFit,
   jobTitle: z.string().nullable(),
   company: z.string().nullable(),
 });
@@ -69,6 +71,7 @@ export function interviewEndpoints(ports: InterviewPorts): AnyEndpoint[] {
                 end: i.end.toISOString(),
                 interviewerCount: i.interviewerCount,
                 decision: i.decision,
+                fit: n?.fit,
                 jobTitle: n?.jobTitle ?? null,
                 company: n?.company ?? null,
               };

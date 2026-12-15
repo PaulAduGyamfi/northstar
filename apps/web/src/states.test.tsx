@@ -40,6 +40,34 @@ describe("the app's states", () => {
     expect(html).toContain('<a href="/">Go to Activity</a>');
   });
 
+  it("shows a score only for job subjects in the initial activity feed", () => {
+    const line = {
+      position: "2",
+      occurredAt: "2026-11-01T00:00:00Z",
+      actor: "system",
+      type: "job.scored",
+      line: "Scored a job",
+      jobTitle: "Engineer",
+      company: null,
+    };
+    const html = renderToStaticMarkup(
+      <LiveFeed
+        initial={[
+          { ...line, fit: { score: 86, band: "queue" } },
+          {
+            ...line,
+            position: "1",
+            type: "preferences.changed",
+            line: "Settings changed",
+            jobTitle: null,
+          },
+        ]}
+      />,
+    );
+    expect(html).toContain("Fit 86");
+    expect(html).not.toContain("Not scored yet");
+  });
+
   it("says nothing has happened yet only once the feed was read (#574's walkthrough)", () => {
     const unread = renderToStaticMarkup(<LiveFeed initial={[]} readable={false} />);
     const read = renderToStaticMarkup(<LiveFeed initial={[]} />);

@@ -1,7 +1,8 @@
-import type { DeadLetterView } from "@northstar/db";
+import type { DeadLetterView, FeedNames } from "@northstar/db";
 import { z } from "zod";
 import { postingText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
+import { JobFit } from "./job-fit.js";
 
 // The dead-letter view (NS-215, RES-007): work that exhausted its retries, behind Paul's session,
 // and his retry, skip or hand-off. A letter's subject is left out: it names a row, which the page
@@ -13,9 +14,7 @@ export type DeadLetterPorts = {
   list: () => Promise<DeadLetterView[]>;
   // Resolves application subjects (`application:<uuid>`) to job title and company, so Status can
   // name which job stopped and link to it without exposing raw subjects.
-  names?: (
-    subjects: string[],
-  ) => Promise<Map<string, { jobTitle: string | null; company: string | null }>>;
+  names?: (subjects: string[]) => Promise<Map<string, FeedNames>>;
   resolve: (input: {
     deadLetterId: string;
     action: (typeof ACTIONS)[number];
@@ -38,6 +37,7 @@ const Letter = z.object({
   application: z
     .object({
       applicationId: z.string(),
+      fit: JobFit,
       jobTitle: z.string().nullable(),
       company: z.string().nullable(),
     })
@@ -62,7 +62,7 @@ export function deadLetterEndpoints(ports: DeadLetterPorts): AnyEndpoint[] {
         const appSubjects = letters
           .map((l) => l.subject)
           .filter((subject) => APP_SUBJECT.test(subject));
-        let named = new Map<string, { jobTitle: string | null; company: string | null }>();
+        let named = new Map<string, FeedNames>();
         if (ports.names && appSubjects.length > 0) {
           try {
             named = await ports.names(appSubjects);
@@ -87,6 +87,7 @@ export function deadLetterEndpoints(ports: DeadLetterPorts): AnyEndpoint[] {
                   ? {
                       application: {
                         applicationId: match[1],
+                        fit: info.fit,
                         jobTitle:
                           info.jobTitle === null ? null : postingText(info.jobTitle) || null,
                         company: info.company === null ? null : postingText(info.company) || null,

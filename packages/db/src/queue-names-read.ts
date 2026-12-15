@@ -116,11 +116,17 @@ export async function readQueueNames(
       db,
       candidateId,
       [...new Set(applicationOf.values())].map((id) => `application:${id}`),
+      true,
     );
     for (const [requestId, applicationId] of applicationOf) {
       const found = byApplication.get(`application:${applicationId}`);
-      // The names only: the job key the feed's reader adds (NS-318) isn't the Queue's.
-      if (found) names.set(requestId, { jobTitle: found.jobTitle, company: found.company });
+      // Only names and display fit: the job key the feed's reader adds (NS-318) isn't the Queue's.
+      if (found)
+        names.set(requestId, {
+          jobTitle: found.jobTitle,
+          company: found.company,
+          ...(found.fit ? { fit: found.fit } : {}),
+        });
     }
     // Counts only: never a name in a span.
     span.setAttribute("northstar.approvals.asked", ids.length);

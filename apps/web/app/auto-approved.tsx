@@ -11,6 +11,7 @@ import {
   autoLine,
 } from "../src/auto-approved";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../src/client-fetch";
+import { JobGrade } from "../src/job-grade";
 import { REACH_FAILED } from "../src/plain-words";
 
 // How often Activity asks again what is going out by itself.
@@ -89,6 +90,7 @@ export function AutoApproved() {
       {open.map((item) => (
         <div key={item.decisionId} className="preview-actions">
           <p>{autoLine(item)}</p>
+          <JobGrade score={item.fit?.score} band={item.fit?.band} />
           <button
             type="button"
             className="secondary"

@@ -1,5 +1,6 @@
 import { APPLICATION_STATUSES, type CandidateId, isTerminal, type Result } from "@northstar/domain";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { applicationFit, type JobFit } from "./application-fit.js";
 import type { Db } from "./db.js";
 import { mailLinkDecision } from "./mail-link-decision-schema.js";
 import { mailLink } from "./mail-link-schema.js";
@@ -121,7 +122,12 @@ export async function decideQueuedThread(
   );
 }
 
-export type LinkTarget = { applicationId: string; jobTitle: string | null; company: string | null };
+export type LinkTarget = {
+  fit?: JobFit | null;
+  applicationId: string;
+  jobTitle: string | null;
+  company: string | null;
+};
 
 // More than this is cut, newest kept: far above the applications open at once.
 export const MAX_LINK_TARGETS = 200;
@@ -129,7 +135,12 @@ export const MAX_LINK_TARGETS = 200;
 // The open applications Paul can link a queued thread to, newest first. Read-only.
 export async function readLinkTargets(db: Db, candidateId: CandidateId): Promise<LinkTarget[]> {
   return db
-    .select({ applicationId: application.id, jobTitle: job.title, company: company.name })
+    .select({
+      applicationId: application.id,
+      jobTitle: job.title,
+      company: company.name,
+      fit: applicationFit,
+    })
     .from(application)
     .innerJoin(job, and(eq(job.id, application.jobId), eq(job.candidateId, candidateId)))
     .leftJoin(company, and(eq(company.id, job.companyId), eq(company.candidateId, candidateId)))

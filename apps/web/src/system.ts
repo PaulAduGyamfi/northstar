@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { JobFit } from "./job-fit";
 import { SESSION_COOKIE } from "./session";
 
 // The System Health page, the health dot and the live feed (NS-153): the API's answers and the
@@ -30,6 +31,7 @@ const Line = z.object({
   actor: z.string(),
   line: z.string(),
   // The job the line is about (NS-189), from the API's join; null when it names none.
+  fit: JobFit,
   jobTitle: z.string().nullable(),
   company: z.string().nullable(),
   // The job's key (NS-318 slice 2a), only for gathering a job's lines into one card; never shown.

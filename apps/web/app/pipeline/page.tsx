@@ -1,17 +1,19 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { rowPill } from "../../src/activity-feed";
 import { AppShell } from "../../src/app-shell";
+import { ApplicationRow } from "../../src/application-row";
 import { CHIPS, type ChipKey, liveMarks } from "../../src/applications";
 import { QueueBody } from "../../src/approvals";
 import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
+import { JobGrade } from "../../src/job-grade";
+import { PickupTime } from "../../src/pickup-time";
 import {
   ApplicationsBody,
   BAND_WORDS,
   boardColumns,
-  cardTitle,
-  changedAgo,
   FIT_BANDS,
   filterQuery,
   type PageAction,
@@ -23,9 +25,10 @@ import {
   sourceWords,
   tableRows,
 } from "../../src/pipeline";
-import { cardStep, isWorking } from "../../src/progress";
+import { isWorking } from "../../src/progress";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
+import { StatusPill } from "../../src/ui";
 import { ProgressBar } from "../progress-bar";
 import { RefreshWhileWorking } from "../refresh-while-working";
 import { ApplicationsView } from "./applications-view";
@@ -198,7 +201,7 @@ export default async function PipelinePage({
       )}
       {!showsView &&
       apps.kind === "ok" &&
-      apps.body.items.some((item) => isWorking(item.progress)) ? (
+      apps.body.items.some((item) => item.pickup || isWorking(item.progress)) ? (
         <RefreshWhileWorking />
       ) : null}
       {!register && apps.kind === "ok" && view === "table" && apps.body.items.length > 0 ? (
@@ -214,22 +217,37 @@ export default async function PipelinePage({
               </tr>
             </thead>
             <tbody>
-              {tableRows(apps.body.items, now).map((r) => (
-                <tr key={r.applicationId}>
-                  <td data-label="Job">
-                    <Link href={`/pipeline/${r.applicationId}`}>{r.title}</Link>
-                  </td>
-                  <td data-label="Company">{r.company}</td>
-                  <td data-label="Status">
-                    <span className="status-label status-word">{r.status}</span>
-                    {r.now ? <span className="progress-now">{r.now}</span> : null}
-                  </td>
-                  <td data-label="Fit">{r.fit}</td>
-                  <td data-label="Last change" className="muted">
-                    {r.changed}
-                  </td>
-                </tr>
-              ))}
+              {tableRows(apps.body.items, now).map((r) => {
+                const status = rowPill(r.application);
+                return (
+                  <tr key={r.applicationId}>
+                    <td data-label="Job">
+                      <Link href={`/pipeline/${r.applicationId}`}>{r.title}</Link>
+                    </td>
+                    <td data-label="Company">{r.company}</td>
+                    <td data-label="Status">
+                      <StatusPill tone={status.tone}>{status.words}</StatusPill>
+                      <PickupTime app={r.application} />
+                      {r.now &&
+                      r.now !== status.words &&
+                      !r.application.pickup &&
+                      !r.application.blocker ? (
+                        <span className="progress-now">{r.now}</span>
+                      ) : null}
+                    </td>
+                    <td data-label="Fit">
+                      <JobGrade
+                        score={r.application.fitScore}
+                        band={r.application.fitBand}
+                        expanded
+                      />
+                    </td>
+                    <td data-label="Last change" className="muted">
+                      {r.changed}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -238,21 +256,23 @@ export default async function PipelinePage({
         ? boardColumns(apps.body.items).map((column) => (
             <div className="card" key={column.word}>
               <h2>
-                <span className="status-label status-word">{column.word}</span>{" "}
-                {column.items.length}
+                {column.items.some((a) => a.blocker?.stage === "approved_waiting")
+                  ? "Approval"
+                  : column.word}{" "}
+                ({column.items.length})
               </h2>
-              <ul className="switch-list">
+              <ul className="row-list m-0 list-none p-0">
                 {column.items.map((a) => (
                   <li key={a.applicationId}>
-                    <Link href={`/pipeline/${a.applicationId}`}>{cardTitle(a)}</Link>
-                    {/* Where it is right now (NS-318 slice 2b), only where it says more than
-                        the column's status word (cardStep). */}
-                    {cardStep(a.progress) ? (
-                      <span className="progress-now">{cardStep(a.progress)}</span>
+                    <Link
+                      className="row-link block text-ink no-underline hover:bg-hover"
+                      href={`/pipeline/${a.applicationId}`}
+                    >
+                      <ApplicationRow app={a} now={now} />
+                    </Link>
+                    {isWorking(a.progress) && !a.pickup ? (
+                      <ProgressBar progress={a.progress} />
                     ) : null}
-                    {/* Moving while Northstar works on it (NS-337); a still card has no bar. */}
-                    {isWorking(a.progress) ? <ProgressBar progress={a.progress} /> : null}
-                    <span className="muted">{changedAgo(a.updatedAt, now)}</span>
                   </li>
                 ))}
               </ul>

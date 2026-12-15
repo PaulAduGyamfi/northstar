@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { safeHref } from "./handoffs";
+import type { ApplicationView } from "./pipeline";
 
 // Live progress in words (NS-318 slice 2b-2): where each application is right now, from the API's
 // `progress` (a step code and, for a stop, reason codes; `apps/api/src/progress.ts`). Plain code
@@ -274,6 +275,17 @@ export function journeySteps(progress: ProgressView | null | undefined): Journey
     label: i === index && off ? off.label : (STEP_WORDS[s] ?? s),
     state: i < index ? "done" : i === index ? "now" : "next",
   }));
+}
+
+// Before the first worker pass the step describes future work. An already approved
+// application likewise needs no second OK, even while it is being held.
+export function applicationSteps(app: ApplicationView): JourneyStep[] | null {
+  const steps = journeySteps(app.progress);
+  const approved = app.status === "awaiting_approval" && app.blocker?.stage === "approved_waiting";
+  if (!steps || (!approved && !app.pickup)) return steps;
+  return steps.map((step) =>
+    step.state === "now" ? { ...step, label: approved ? "Approved" : "Waiting for pickup" } : step,
+  );
 }
 
 // How far along the journey an application is (NS-337), as a whole percentage: the place of the

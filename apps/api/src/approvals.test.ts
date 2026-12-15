@@ -299,8 +299,20 @@ describe("GET /approvals", () => {
 
   it("says who each request is for, in words cleaned like posting text (NS-296 slice 2b)", async () => {
     ports.names = async (ids) =>
-      new Map([[ids[0] ?? "", { jobTitle: "Backend\u200b Engineer", company: "Example Corp" }]]);
+      new Map([
+        [
+          ids[0] ?? "",
+          {
+            jobTitle: "Backend\u200b Engineer",
+            company: "Example Corp",
+            jobId: "private",
+            fit: { score: 87, band: "queue" },
+          },
+        ],
+      ]);
     const item = JSON.parse((await get("/approvals")).body).items[0];
+    expect(item.fit).toEqual({ score: 87, band: "queue" });
+    expect(item).not.toHaveProperty("jobId");
     expect([item.jobTitle, item.company]).toEqual(["Backend Engineer", "Example Corp"]);
   });
 

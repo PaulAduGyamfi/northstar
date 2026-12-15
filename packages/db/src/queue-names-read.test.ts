@@ -150,7 +150,9 @@ describe("readQueueNames (NS-296 slice 2b)", () => {
     const filed = await fixture.file({});
     if (!filed.ok) throw new Error(filed.error.kind);
     const names = await readQueueNames(db, candidateId, [filed.value.requestId]);
-    expect([...names]).toEqual([[filed.value.requestId, BACKEND]]);
+    expect([...names]).toEqual([
+      [filed.value.requestId, { ...BACKEND, fit: { score: 92, band: "suggest" } }],
+    ]);
   });
 
   it("names a general filler package by its application's job and company (#794 click-through)", async () => {

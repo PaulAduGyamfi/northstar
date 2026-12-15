@@ -8,6 +8,8 @@ import {
 } from "../../../src/answers";
 import { AppShell } from "../../../src/app-shell";
 import { FilesView } from "../../../src/application-files";
+import { ApplicationHistory } from "../../../src/application-history";
+import { ApplicationProgress } from "../../../src/application-progress";
 import {
   blockerHeading,
   blockerLines,
@@ -18,17 +20,9 @@ import { leadLine, stepLines } from "../../../src/browser-saw";
 import { Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { letterLine } from "../../../src/dead-letters";
-import { feedDays, whenWords } from "../../../src/feed-cards";
 import { HandoffsBody, handoffCards, stopReasonSummary } from "../../../src/handoffs";
-import {
-  cardTitle,
-  detailAction,
-  latestStopLine,
-  nextStep,
-  STATUS_WORDS,
-  TimelineBody,
-  timelineItems,
-} from "../../../src/pipeline";
+import { JobGrade } from "../../../src/job-grade";
+import { detailAction, latestStopLine, nextStep, TimelineBody } from "../../../src/pipeline";
 import {
   ALL_QUESTION_CODES,
   APPLY_YOURSELF_HEADING,
@@ -38,7 +32,6 @@ import {
   fallbackLink,
   hasUnsupportedNeeds,
   isWorking,
-  journeySteps,
   needsLinks,
   progressLine,
   stoppedOnQuestions,
@@ -98,6 +91,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
       ? handoffCards(
           handoffs.body.items.filter((item) => item.applicationId === id),
           handoffs.body.extensionReady === true,
+          application ? [application] : [],
         )
       : [];
   const stopLine =
@@ -131,39 +125,64 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
       <div className="card">
         {found.kind === "ok" ? (
           <>
-            <header className="detail-header">
+            <header className="detail-header application-header">
               <Monogram
                 name={found.body.application.company ?? found.body.application.jobTitle ?? ""}
                 size="lg"
               />
               <div className="detail-header-text">
-                <h1>{cardTitle(found.body.application)}</h1>
+                <h1>{found.body.application.jobTitle ?? "Untitled job"}</h1>
+                <p className="detail-header-meta">
+                  {found.body.application.company ?? "Unknown company"}
+                </p>
+                <JobGrade
+                  expanded
+                  score={found.body.application.fitScore}
+                  band={found.body.application.fitBand}
+                />
               </div>
+              {/* Star it or take it out of the queue while it hasn't gone out (NS-405). */}
+              {inQueue(found.body.application.status) ? (
+                <QueueActions
+                  applicationId={found.body.application.applicationId}
+                  showKept={false}
+                  kept={found.body.application.kept === true}
+                  canStar={mayStar(found.body.application.status)}
+                />
+              ) : found.body.canPutBack === true ? (
+                <PutBack applicationId={found.body.application.applicationId} line={REMOVED_LINE} />
+              ) : null}
             </header>
-            {/* Its status, then what happens next in a plain sentence (NS-312). */}
-            <p>
-              <span className="status-label status-word">
-                {found.body.application.status === "awaiting_approval" &&
-                found.body.application.blocker?.stage === "approved_waiting"
-                  ? "Approved, waiting"
-                  : found.body.application.status === "withdrawn" &&
-                      found.body.application.skipReason === "captcha"
-                    ? "Skipped (CAPTCHA)"
-                    : STATUS_WORDS[found.body.application.status]}
-              </span>{" "}
-              {handoffs
-                ? null
-                : nextStep(
-                    found.body.application.status,
-                    found.body.canPrepareAgain,
-                    byHand !== null,
-                    found.body.application.blocker,
-                    found.body.application.skipReason,
-                  )}
-            </p>
+            <ApplicationProgress
+              app={found.body.application}
+              hideSteps={found.body.canPrepareAgain === true}
+            />
+            {found.body.canPrepareAgain !== true &&
+            (isWorking(found.body.application.progress) || found.body.application.pickup) ? (
+              <>
+                {found.body.application.pickup ? null : (
+                  <ProgressBar progress={found.body.application.progress} />
+                )}
+                <RefreshWhileWorking />
+              </>
+            ) : null}
+            {!handoffs && !found.body.application.pickup && !found.body.application.blocker ? (
+              <p>
+                {nextStep(
+                  found.body.application.status,
+                  found.body.canPrepareAgain,
+                  byHand !== null,
+                  found.body.application.blocker,
+                  found.body.application.skipReason,
+                )}
+              </p>
+            ) : null}
             {/* Where it is right now (NS-318 slice 2b): a sentence, then the steps it goes
                 through with this one marked. Nothing when the API couldn't say. */}
-            {!handoffs && progressLine(found.body.application.progress) ? (
+            {!handoffs &&
+            !found.body.application.pickup &&
+            !found.body.application.blocker &&
+            progressLine(found.body.application.progress) ? (
               <p>
                 {progressLine(found.body.application.progress)}
                 {found.body.application.progress?.step === "not_started" ? (
@@ -181,6 +200,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             ) : null}
             {found.body.application.status === "awaiting_approval" &&
             found.body.canPrepareAgain !== true &&
+            !found.body.application.pickup &&
             found.body.application.blocker ? (
               <section
                 className={
@@ -379,46 +399,12 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 unreachable={handoffs.kind === "unreachable"}
               />
             ) : cards.length > 0 ? (
-              <NeedsYourHands cards={cards} />
+              <NeedsYourHands cards={cards} onApplicationPage />
             ) : handoffs ? (
               <p className="muted">
                 There is no open step for this job. See What the browser saw below.
               </p>
             ) : null}
-            {(() => {
-              // A turned-down application isn't waiting for an OK: its sentence above says so,
-              // and a journey marking "Waiting for your OK" would contradict it.
-              const steps =
-                found.body.canPrepareAgain === true
-                  ? null
-                  : journeySteps(found.body.application.progress);
-              const progress = found.body.application.progress;
-              return steps ? (
-                <>
-                  {/* How far along, moving while Northstar works on it (NS-337), and the page
-                      asked for again every 5 seconds meanwhile so the next step shows. */}
-                  <ProgressBar progress={progress} />
-                  {isWorking(progress) ? <RefreshWhileWorking /> : null}
-                  <ol
-                    className={isWorking(progress) ? "journey journey-working" : "journey"}
-                    aria-label="Where this application is"
-                  >
-                    {steps.map((s) => (
-                      <li
-                        key={s.label}
-                        className={`journey-step journey-${s.state}`}
-                        aria-current={s.state === "now" ? "step" : undefined}
-                      >
-                        {s.label}
-                        {s.state === "done" ? (
-                          <span className="visually-hidden"> (done)</span>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ol>
-                </>
-              ) : null;
-            })()}
             {(() => {
               // Its one main action while it waits for Paul (NS-301).
               const action = detailAction(
@@ -436,16 +422,6 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             })()}
             {found.body.canPrepareAgain === true ? (
               <PrepareAgain applicationId={found.body.application.applicationId} />
-            ) : null}
-            {/* Star it or take it out of the queue while it hasn't gone out (NS-405). */}
-            {inQueue(found.body.application.status) ? (
-              <QueueActions
-                applicationId={found.body.application.applicationId}
-                kept={found.body.application.kept === true}
-                canStar={mayStar(found.body.application.status)}
-              />
-            ) : found.body.canPutBack === true ? (
-              <PutBack applicationId={found.body.application.applicationId} line={REMOVED_LINE} />
             ) : null}
             {/* What the browser saw when Northstar's try stopped (NS-358): read only when Paul
                 asks, while the application waits for his hands or was skipped for a CAPTCHA. */}
@@ -468,48 +444,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             ) : (
               <Unreadable what="What was sent" unreachable={sent.kind === "unreachable"} />
             )}
-            <section className="detail-section">
-              <h2>What happened</h2>
-              {found.body.items.length === 0 ? (
-                <p className="muted">Nothing has happened to it yet.</p>
-              ) : (
-                // By day, oldest first, with repeats folded and times in words (NS-328 slice 2).
-                feedDays(
-                  timelineItems(found.body.items).map((i, n) => ({ ...i, position: `${n}` })),
-                  now,
-                ).map((day) => (
-                  <section key={day.key} className="feed-day">
-                    <h3>{day.label}</h3>
-                    <ul className="feed">
-                      {day.cards.map((card) => (
-                        <li key={card.key}>
-                          <p className="feed-title">{card.title}</p>
-                          {card.items.length === 1 && card.items[0] ? (
-                            <p className="muted feed-when">
-                              {whenWords(card.items[0].occurredAt, now)}
-                            </p>
-                          ) : (
-                            <details>
-                              <summary>Show all {card.items.length}</summary>
-                              <ul className="feed">
-                                {card.items.map((item) => (
-                                  <li key={item.position}>
-                                    <p className="feed-title">{item.line}</p>
-                                    <p className="muted feed-when">
-                                      {whenWords(item.occurredAt, now)}
-                                    </p>
-                                  </li>
-                                ))}
-                              </ul>
-                            </details>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ))
-              )}
-            </section>
+            <ApplicationHistory items={found.body.items} now={now.getTime()} />
           </>
         ) : found.kind === "error" && found.status === 404 ? (
           <p className="muted">That application doesn't exist.</p>

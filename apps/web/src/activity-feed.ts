@@ -85,13 +85,18 @@ export function rowPill(app: ApplicationView): { tone: Tone; words: string } {
     return { tone: "closed", words: STATUS_WORDS[app.status] };
   }
   if (segment === "sent") return { tone: "sent", words: STATUS_WORDS[app.status] };
+  if (
+    app.pickup ||
+    (isTemporaryHold(app.blocker) && app.blocker?.reasons.includes("approved_queued"))
+  )
+    return { tone: "waiting", words: "Waiting for pickup" };
+  if (app.status === "awaiting_approval" && app.blocker?.stage === "approved_waiting") {
+    return {
+      tone: isTemporaryHold(app.blocker) ? "queue" : "needs",
+      words: "Approved, waiting",
+    };
+  }
   if (segment === "needs") {
-    if (app.status === "awaiting_approval" && app.blocker?.stage === "approved_waiting") {
-      return {
-        tone: isTemporaryHold(app.blocker) ? "queue" : "needs",
-        words: "Approved, waiting",
-      };
-    }
     const step = app.progress?.step;
     const words =
       app.status === "awaiting_approval"

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
 import { hasBrief } from "../../src/interview-brief";
 import {
@@ -13,6 +13,7 @@ import {
   interviewRow,
   waitingFirst,
 } from "../../src/interviews";
+import { JobGrade } from "../../src/job-grade";
 import { REACH_FAILED } from "../../src/plain-words";
 import { BriefPreview } from "./brief-preview";
 
@@ -24,6 +25,9 @@ const CHOICES: readonly InterviewDecision[] = ["confirmed", "dismissed"];
 // means and reloads the list.
 export function Interviews({ items }: { items: InterviewItem[] }) {
   const router = useRouter();
+  // Hydrate the server's UTC time before switching to the reader's calendar.
+  const [zone, setZone] = useState("UTC");
+  useEffect(() => setZone(Intl.DateTimeFormat().resolvedOptions().timeZone), []);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -59,13 +63,15 @@ export function Interviews({ items }: { items: InterviewItem[] }) {
   const list = (rows: InterviewItem[]) => (
     <ul className="status-list">
       {rows.map((item) => {
-        const row = interviewRow(item);
+        const row = interviewRow(item, zone);
         return (
           <li key={item.detectionId}>
             <span className="status-label">{row.status}</span>
             <strong>{row.what}</strong>
+            <JobGrade score={item.fit?.score} band={item.fit?.band} />
             <span className="muted">
-              {row.when} · {row.who}
+              {row.when}
+              {zone === "UTC" ? " UTC" : ""} · {row.who}
             </span>
             {item.decision === null ? (
               <span>

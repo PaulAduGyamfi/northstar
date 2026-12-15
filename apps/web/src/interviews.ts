@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { JobFit } from "./job-fit";
 
 // Detected interviews (NS-240 slice 5, CAL-002): the API's list and the plain words the confirm
 // page shows. A detection comes from a calendar invite, which isn't authenticated, so it waits for
@@ -26,6 +27,7 @@ export const InterviewsBody = z.object({
       end: z.string(),
       interviewerCount: z.number(),
       decision: z.enum(DECISIONS).nullable(),
+      fit: JobFit,
       jobTitle: z.string().nullable(),
       company: z.string().nullable(),
     }),

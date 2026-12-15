@@ -17,6 +17,7 @@ import {
 } from "@northstar/domain";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
+import { JobFit } from "./job-fit.js";
 
 // The unified job inbox (NS-165, INB-006): Paul's linked job-mail threads grouped by application,
 // and the threads waiting for him to link them. Session only. Gmail ids, steps, flags, counts and
@@ -115,6 +116,7 @@ const Thread = z.object({
 const Application = z.object({
   // A database id, checked because the page puts it into a link to the application.
   applicationId: z.uuid(),
+  fit: JobFit,
   jobTitle: z.string().nullable(),
   company: z.string().nullable(),
   status: z.enum(APPLICATION_STATUSES),
@@ -133,6 +135,7 @@ const Queued = z.object({
 });
 
 const Target = z.object({
+  fit: JobFit,
   // A database id, checked because the page sends it back as the link's application.
   applicationId: z.uuid(),
   jobTitle: z.string().nullable(),
@@ -157,6 +160,7 @@ const Proposal = z.object({
   // Only when its thread is known and the id is a plain Gmail id.
   gmailUrl: z.url({ protocol: /^https$/ }).nullable(),
   applicationId: z.uuid(),
+  fit: JobFit,
   jobTitle: z.string().nullable(),
   company: z.string().nullable(),
   kind: z.enum(MAIL_STATUS_KINDS),
@@ -186,6 +190,7 @@ export function inboxEndpoints(ports: InboxPorts): AnyEndpoint[] {
       // Built field by field, so nothing the read adds later leaks out.
       const applications = inbox.applications.map((a) => ({
         applicationId: a.applicationId,
+        fit: a.fit,
         jobTitle: a.jobTitle,
         company: a.company,
         status: a.status,
@@ -235,6 +240,7 @@ export function inboxEndpoints(ports: InboxPorts): AnyEndpoint[] {
       // Field by field, so nothing the read adds later leaks out.
       const items = rows.map((t) => ({
         applicationId: t.applicationId,
+        ...(t.fit ? { fit: t.fit } : {}),
         jobTitle: t.jobTitle,
         company: t.company,
       }));
@@ -325,6 +331,7 @@ export function inboxEndpoints(ports: InboxPorts): AnyEndpoint[] {
               ? gmailUrl(r.gmailThreadId)
               : null,
           applicationId: r.applicationId,
+          fit: r.fit,
           jobTitle: r.jobTitle,
           company: r.company,
           kind: r.kind,

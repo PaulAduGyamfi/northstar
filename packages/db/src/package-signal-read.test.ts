@@ -12,7 +12,10 @@ import {
 } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
+import { workerLoopPass } from "./loop-pass-schema.js";
 import { readPackageSignals } from "./package-signal-read.js";
+import { packageSignalCursor } from "./package-signal-schema.js";
+import { readApplicationPickups } from "./pickup-read.js";
 import { createTestDb, seedApplication, setGateClock } from "./test/pglite.js";
 
 // The relay's read of settled package outcomes (NS-213 slice 2), on PGlite. Synthetic ids only.
@@ -73,6 +76,32 @@ async function decide(requestId: string, decision: "approve" | "reject"): Promis
 }
 
 describe("readPackageSignals", () => {
+  it("previews only a newly effective approval without advancing the worker's cursor", async () => {
+    const now = Date.now();
+    const pass = new Date(now - 25_000);
+    const preview = () =>
+      readApplicationPickups(db, candidateId, { queued: [], approved: [applicationId] });
+    await db.insert(workerLoopPass).values({
+      candidateId,
+      loop: "decision_relay",
+      outcome: "ran",
+      lastPassAt: pass,
+    });
+    // The two-minute undo window ends ten seconds after the last relay.
+    await setGateClock(db, new Date(pass.getTime() - 110_000));
+    const request = await fileRound(sha("e"), true);
+    await decide(request, "approve");
+    expect(await preview()).toEqual(new Map());
+    await setGateClock(db, new Date(now));
+    expect(await preview()).toEqual(new Map([[applicationId, new Date(pass.getTime() + 60_000)]]));
+    expect(await db.select().from(packageSignalCursor)).toEqual([]);
+    expect(await readPackageSignals(db, candidateId)).toHaveLength(1);
+    // Later passes can see the same approval but it may already have reached the workflow.
+    await db.update(workerLoopPass).set({ lastPassAt: new Date(now) });
+    expect(await preview()).toEqual(new Map());
+    expect((await db.select().from(packageSignalCursor))[0]?.lastRequestId).toBe(request);
+  });
+
   it("leaves out a decision inside its undo window, then relays the approval once it takes effect", async () => {
     const requestId = await fileRound(sha("a"));
     const decisionId = await decide(requestId, "approve");

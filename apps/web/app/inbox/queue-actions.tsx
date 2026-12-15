@@ -74,7 +74,7 @@ export function QueueActions({
           >
             {targets.map((t) => (
               <option key={t.applicationId} value={t.applicationId}>
-                {applicationTitle(t)}
+                {applicationTitle(t)} · {t.fit ? `Fit ${t.fit.score}` : "Not scored yet"}
               </option>
             ))}
           </select>

@@ -46,8 +46,8 @@ const isClosed = (answers: readonly string[]) =>
 async function readChecks(
   db: Pick<Db, "select">,
   candidateId: CandidateId,
-  // One job's id, or a query of job ids (a board's jobs, NS-426), or every job when absent.
-  jobs?: string | SQLWrapper,
+  // One id, a list, a query of ids (a board's jobs, NS-426), or every job when absent.
+  jobs?: string | readonly string[] | SQLWrapper,
 ): Promise<Map<string, JobChecks>> {
   // Only what decides a job's state (NS-426): its newest attempt of any kind and its two newest
   // answers, ranked in the database, so a pass never pulls every check ever stored.
@@ -389,8 +389,10 @@ export async function isJobPostingClosed(
 export async function readClosedJobIds(
   db: Pick<Db, "select">,
   candidateId: CandidateId,
+  jobIds?: readonly string[],
 ): Promise<Set<string>> {
-  const checks = await readChecks(db, candidateId);
+  if (jobIds?.length === 0) return new Set();
+  const checks = await readChecks(db, candidateId, jobIds);
   return new Set([...checks].filter(([, c]) => isClosed(c.answers)).map(([id]) => id));
 }
 

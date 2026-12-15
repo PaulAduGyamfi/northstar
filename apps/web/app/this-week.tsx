@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { dayChip } from "../src/dashboard";
 import { type InterviewItem, interviewRow } from "../src/interviews";
+import { JobGrade } from "../src/job-grade";
 import { scheduleDay } from "../src/today";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -50,7 +51,7 @@ export function ThisWeek({ items }: { items: InterviewItem[] }) {
               <span className="muted">{time}</span>
             </span>
             <span className="schedule-what">
-              {row.what}
+              {row.what} <JobGrade score={item.fit?.score} band={item.fit?.band} />
               {item.decision === null ? (
                 <Link href="/interviews" className="status-label status-word">
                   Not verified yet

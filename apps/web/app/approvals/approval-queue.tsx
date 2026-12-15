@@ -73,6 +73,7 @@ import { AnswerPreview } from "./answer-preview";
 import { CoverLetterPreview } from "./cover-letter-preview";
 import { DigestCard } from "./digest-card";
 import { LaterTicks } from "./later-ticks";
+import { RequestGrade } from "./request-grade";
 
 // After "Add them and approve" on a package whose answers or letter must be read first (NS-416).
 const READ_THEN_APPROVE = "Show it again and read it, then approve it.";
@@ -476,6 +477,7 @@ export function ApprovalQueue({
             </h2>
           </div>
           {whoFor(current) ? <p className="who-for">For {whoFor(current)}</p> : null}
+          <RequestGrade item={current} />
           <div className="decision-actions">
             <button
               id="show-next"
@@ -514,6 +516,7 @@ export function ApprovalQueue({
             </div>
           </div>
           {whoFor(current) ? <p className="who-for">For {whoFor(current)}</p> : null}
+          <RequestGrade item={current} />
           {/* Why it needs Paul and how much is at stake (NS-419), in words. */}
           {needLine(current) ? (
             <p className="who-for">
@@ -656,6 +659,7 @@ export function ApprovalQueue({
                       <span className="queue-rest-text">
                         <strong>{KIND_WORDS[item.kind]}</strong>
                         {whoFor(item) ? <> for {whoFor(item)}</> : null}{" "}
+                        <RequestGrade item={item} />{" "}
                         <span className="muted">waiting {waitedFor(item.requestedAt, now)}</span>
                         {item.edited ? <span className="muted"> · {EDITED_MARK}</span> : null}{" "}
                         <span className="badge">{RISK_WORDS[riskOf(item)]}</span>
@@ -695,6 +699,8 @@ export function ApprovalQueue({
                     onChange={() => toggle(item.requestId)}
                   />{" "}
                   <strong>{KIND_WORDS[item.kind]}</strong>{" "}
+                  {whoFor(item) ? <>for {whoFor(item)} </> : null}
+                  <RequestGrade item={item} />{" "}
                   <span className="muted">waiting {waitedFor(item.requestedAt, now)}</span>
                 </label>
               </li>

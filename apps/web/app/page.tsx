@@ -36,6 +36,7 @@ import { HandoffsBody, handoffCards } from "../src/handoffs";
 import { statusView } from "../src/health";
 import { ProposalsBody } from "../src/inbox";
 import { InterviewsBody } from "../src/interviews";
+import { JobGrade } from "../src/job-grade";
 import { jobPage } from "../src/job-page";
 import { JobsBody, type JobView, jobLocation } from "../src/jobs";
 import { ApplicationsBody } from "../src/pipeline";
@@ -63,11 +64,13 @@ import { TryAgain } from "../src/try-again";
 import { ListRow, Monogram, PillLink, RowList, SectionHeader } from "../src/ui";
 import { WaitingBody, waitingView } from "../src/waiting-to-send";
 import { ActivityFeed } from "./activity-feed";
+import { RequestGrade } from "./approvals/request-grade";
 import { AutoApproved } from "./auto-approved";
 import { StuckWork } from "./health/stuck-work";
 import { AddJobForm } from "./jobs/add-job-form";
 import { LiveFeed } from "./live-feed";
 import { NeedsYourHands } from "./needs-your-hands";
+import hands from "./needs-your-hands.module.css";
 import { Notifications } from "./notifications";
 import { SuggestionSection } from "./settings/domains/suggestion-list";
 import { ThisWeek } from "./this-week";
@@ -138,7 +141,11 @@ export default async function ActivityPage() {
 
   const cards =
     handoffs.kind === "ok"
-      ? handoffCards(handoffs.body.items, handoffs.body.extensionReady === true)
+      ? handoffCards(
+          handoffs.body.items,
+          handoffs.body.extensionReady === true,
+          applications.kind === "ok" ? applications.body.items : [],
+        )
       : [];
   // What's left to set up (NS-296, from NS-297's GET /setup).
   const setup = todaySetup(
@@ -185,7 +192,7 @@ export default async function ActivityPage() {
   // The Live chip's dot is green only while the API says Northstar is moving an application.
   const working =
     applications.kind === "ok" &&
-    applications.body.items.some((a) => a.progress && isWorking(a.progress));
+    applications.body.items.some((a) => !a.pickup && isWorking(a.progress));
   const matches = jobs.kind === "ok" ? newestMatches(jobs.body.jobs, 3) : [];
   const strongMatchCount =
     jobs.kind === "ok"
@@ -288,11 +295,19 @@ export default async function ActivityPage() {
             <p className="up-next-eyebrow">Up next</p>
             <h2 id="up-next">{main.label}</h2>
             {mainNote(main, firstWaiting) ? (
-              <p className="muted">{mainNote(main, firstWaiting)}</p>
+              <p className="muted">
+                {mainNote(main, firstWaiting)}{" "}
+                {main.href === "/approvals" &&
+                firstWaiting &&
+                approvals.kind === "ok" &&
+                approvals.body.items[0] ? (
+                  <RequestGrade item={approvals.body.items[0]} />
+                ) : null}
+              </p>
             ) : null}
           </div>
           <Link href={main.href} className="primary up-next-action">
-            {main.label}
+            {main.href === "#needs-your-hands" ? "Review steps" : main.label}
           </Link>
         </section>
       ) : null}
@@ -310,13 +325,19 @@ export default async function ActivityPage() {
           />
         </div>
       )}
-      {/* Shown only when a challenge stopped an application (NS-121). */}
+      {/* Keep unresolved steps visible even when application details could not be read. */}
       {cards.length > 0 ? (
-        <div className="card mt-8" id="needs-your-hands">
-          <h2>Finish it yourself</h2>
-          <p className="muted">{handsIntro(cards)}</p>
+        <section
+          className={`card mt-8 ${hands.section}`}
+          id="needs-your-hands"
+          aria-labelledby="finish-title"
+        >
+          <h2 id="finish-title">
+            Finish it yourself <span className={hands.count}>{cards.length}</span>
+          </h2>
+          <p className={hands.intro}>{handsIntro(cards)}</p>
           <NeedsYourHands cards={cards} />
-        </div>
+        </section>
       ) : null}
 
       {/* Stuck work surfaced right on Activity when anything needs Paul; hidden when clear. */}
@@ -561,10 +582,13 @@ function MatchRow({ job }: { job: JobView }) {
       }
       subtitle={jobLocation(job)}
       trailing={
-        <span className="posting-age">
-          {postedAgo(job.ageHours)}
-          {job.id && <ChevronRight size={17} aria-hidden="true" />}
-        </span>
+        <>
+          <JobGrade score={job.fit?.score} band={job.fit?.band} />
+          <span className="posting-age">
+            {postedAgo(job.ageHours)}
+            {job.id && <ChevronRight size={17} aria-hidden="true" />}
+          </span>
+        </>
       }
     />
   );

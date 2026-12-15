@@ -216,6 +216,17 @@ describe("recordPostingCheck", () => {
 });
 
 describe("closed jobs", () => {
+  it("checks only requested postings when given a subset, including an empty selection", async () => {
+    const other = await addJob();
+    for (const id of [jobId, other]) {
+      await record("closed", id);
+      await record("closed", id);
+    }
+    expect(await readClosedJobIds(db, candidateId)).toEqual(new Set([jobId, other]));
+    expect(await readClosedJobIds(db, candidateId, [other])).toEqual(new Set([other]));
+    expect(await readClosedJobIds(db, candidateId, [])).toEqual(new Set());
+  });
+
   it("stay scorable after one closed answer", async () => {
     await record("closed");
     expect([

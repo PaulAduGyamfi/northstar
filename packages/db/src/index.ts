@@ -797,6 +797,7 @@ export {
   type StoredPasskey,
   savePasskey,
 } from "./passkey-write.js";
+export { type PickupCandidates, readApplicationPickups } from "./pickup-read.js";
 // The pipeline board and application timeline (NS-168), read-only.
 export {
   APPLICATION_SKIP_REASONS,

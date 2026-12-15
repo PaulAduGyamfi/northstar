@@ -15,7 +15,7 @@
 .legend span {
   gap: 7px;
 }
-.job span {
+.counts {
   display: block;
   font-size: var(--text-sm);
   color: var(--muted);
@@ -159,7 +159,7 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-  .job span {
+  .counts {
     font-size: var(--text-xs);
   }
   .step {

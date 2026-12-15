@@ -125,6 +125,11 @@ const OpenFailure = z.object({
 export type OpenFailureView = z.infer<typeof OpenFailure>;
 
 const Application = z.object({
+  // A best-effort check time from the worker. Older servers may omit it.
+  pickup: z
+    .object({ at: z.string().datetime({ offset: true }), kind: z.enum(["estimated", "scheduled"]) })
+    .optional()
+    .catch(undefined),
   applicationId: z.string(),
   // The job it is for, so it links to the job's own page (the job queue, slice 1). Absent from an
   // API served before it.
@@ -352,6 +357,7 @@ export function filterQuery(filters: Filters, view?: "board" | "table"): string 
 }
 
 export type TableRow = {
+  application: ApplicationView;
   applicationId: string;
   title: string;
   company: string;
@@ -365,6 +371,7 @@ export type TableRow = {
 // The table view's rows, in the API's order (newest change first). Status in words (UX-020).
 export function tableRows(apps: ApplicationView[], nowMs: number): TableRow[] {
   return apps.map((a) => ({
+    application: a,
     applicationId: a.applicationId,
     title: a.jobTitle ?? "Untitled job",
     company: a.company ?? "Unknown company",

@@ -107,6 +107,14 @@ export const PIPELINE_WORK_LIMIT = 50;
 // How long after its approval took effect a round still counts as open (see above).
 export const OPEN_ROUND_APPROVED_HOURS = 1;
 
+// The starter and its read-only preview must agree even on a filtered list or one timeline.
+// Starred first, then freshest, so blocked applications can't crowd out new ones.
+export const preparationOrder = () => [
+  desc(isKept(application.candidateId, application.id)),
+  desc(application.createdAt),
+  desc(application.id),
+];
+
 export async function readPipelineWork(
   db: Db,
   candidateId: CandidateId,
@@ -189,13 +197,7 @@ export async function readPipelineWork(
         ...(applicationId === undefined ? [] : [eq(application.id, applicationId)]),
       ),
     )
-    // Starred by Paul first (NS-405, "Keep"), then freshest first, so applications stuck waiting
-    // for Paul can't crowd out new ones.
-    .orderBy(
-      desc(isKept(application.candidateId, application.id)),
-      desc(application.createdAt),
-      desc(application.id),
-    )
+    .orderBy(...preparationOrder())
     .limit(PIPELINE_WORK_LIMIT);
   const toPrepare: PipelineWork["toPrepare"] = [];
   for (const row of prepareRows) {

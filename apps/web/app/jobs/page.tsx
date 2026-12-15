@@ -10,6 +10,7 @@ import {
   DuplicatesBody,
   pairRow,
 } from "../../src/duplicates";
+import { JobGrade } from "../../src/job-grade";
 import { OPEN_POSTING } from "../../src/job-page";
 import {
   ADDED_HEADING,
@@ -186,9 +187,7 @@ export default async function JobsPage({
                           {[jobLocation(job), j.posted].filter(Boolean).join(" · ")}
                         </p>
                       </div>
-                      <StatusPill tone={job.fit?.band === "queue" ? "sent" : "queue"}>
-                        {j.fit}
-                      </StatusPill>
+                      <JobGrade score={job.fit?.score} band={job.fit?.band} words={j.fit} />
                     </div>
                     {/* Why it matched matters once Paul is deciding, not at a glance (NS-301). */}
                     {j.why.length === 0 ? null : (
@@ -252,22 +251,21 @@ export default async function JobsPage({
                     <div className="job-list-body">
                       <div className="job-list-top">
                         <div className="job-list-heading">
+                          <span className="employer">{a.where}</span>
                           <Link href={a.page} className="job-list-title">
                             {a.title}
                           </Link>
-                          <p className="job-list-meta">{a.where}</p>
                         </div>
-                        <StatusPill
-                          tone={
-                            raw.state === "closed"
-                              ? "closed"
-                              : raw.fit?.band === "queue"
-                                ? "sent"
-                                : "queue"
-                          }
-                        >
-                          {a.state}
-                        </StatusPill>
+                        {raw.state === "ready" ? (
+                          <JobGrade score={raw.fit?.score} band={raw.fit?.band} words={a.state} />
+                        ) : (
+                          <div className="flex flex-col gap-1">
+                            <JobGrade score={raw.fit?.score} band={raw.fit?.band} />
+                            <StatusPill tone={raw.state === "closed" ? "closed" : "queue"}>
+                              {a.state}
+                            </StatusPill>
+                          </div>
+                        )}
                       </div>
                       {a.duplicate || a.sameCompany || a.notQueued ? (
                         <div className="job-list-notes">

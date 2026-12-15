@@ -1,3 +1,4 @@
+import { isTemporaryHold } from "./auto-submit-blockers";
 import type { ApplicationView } from "./pipeline";
 
 export const APPLICATION_LANES = [
@@ -26,6 +27,7 @@ export function applicationLane(app: ApplicationView): (typeof APPLICATION_LANES
     case "offer":
       return "sent";
     case "awaiting_approval":
+      return isTemporaryHold(app.blocker) ? "queue" : "attention";
     case "needs_human":
       return "attention";
     default:

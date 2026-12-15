@@ -158,6 +158,9 @@ beforeEach(async () => {
           if (requeueAnswer === "throw") throw new Error("connection refused (secret detail)");
           return requeueAnswer;
         },
+        blockers: async (ids) => ports.blockers?.(ids) ?? new Map(),
+        failures: async (ids) => ports.failures?.(ids) ?? new Map(),
+        pickups: async (eligible) => ports.pickups?.(eligible) ?? new Map(),
         progress: async (ids) => {
           progressCalls.push(ids);
           if (facts === "throw") throw new Error("connection refused (secret detail)");
@@ -777,6 +780,102 @@ describe("the time-left estimate on GET /applications (NS-337 slice 2)", () => {
     starts = "throw";
     usual = "throw";
     expect(await progressOf()).toEqual({ step: "sending", needs: null });
+  });
+});
+
+describe("estimated worker pickup on the application list and timeline", () => {
+  const at = new Date(T.getTime() + 45_000);
+  const pickup = { at: at.toISOString(), kind: "estimated" };
+  const listRow = async () => JSON.parse((await get("/applications")).body).items[0];
+  const timelineRow = async () =>
+    JSON.parse((await get(`/applications/timeline?id=${A1}`)).body).application;
+
+  beforeEach(() => {
+    row = { ...ROW, status: "awaiting_approval" };
+    ports.timeline = async () => ({ application: row, items: [] });
+    ports.blockers = async () =>
+      new Map([
+        [
+          A1,
+          {
+            stage: "approved_waiting",
+            reasons: ["approved_queued"],
+            retryAt: null,
+          },
+        ],
+      ]);
+    ports.pickups = async () => new Map([[A1, at]]);
+  });
+
+  it("includes an estimated first relay check for a ready approval on both routes", async () => {
+    expect((await listRow()).pickup).toEqual(pickup);
+    expect((await timelineRow()).pickup).toEqual(pickup);
+  });
+
+  it("omits timing after any stop, a lost heartbeat, a failed read or a hold", async () => {
+    running = false;
+    expect((await listRow()).pickup).toBeUndefined();
+    running = true;
+    ports.failures = async () =>
+      new Map([
+        [
+          A1,
+          [
+            {
+              deadLetterId: "stopped",
+              kind: "apply.submission",
+              reasonCode: "gave_up_paced",
+              subject: `application:${A1}`,
+              attempts: 1,
+              deadAt: T,
+            },
+          ],
+        ],
+      ]);
+    expect((await timelineRow()).pickup).toBeUndefined();
+    ports.failures = async () => {
+      throw new Error("unavailable");
+    };
+    expect((await listRow()).pickup).toBeUndefined();
+    ports.failures = async () => new Map();
+    ports.blockers = async () =>
+      new Map([
+        [
+          A1,
+          {
+            stage: "approved_waiting",
+            reasons: ["sending_paused", "undo_window_open"],
+            retryAt: at,
+          },
+        ],
+      ]);
+    expect((await listRow()).pickup).toBeUndefined();
+    expect((await timelineRow()).blocker.retryAt).toBe(at.toISOString());
+  });
+
+  it("only estimates untouched preparation, without also showing elapsed work", async () => {
+    row = { ...ROW, status: "queued" };
+    facts = new Map([[A1, { tailored: false, needs: null }]]);
+    starts = new Map([[A1, T]]);
+    expect((await listRow()).pickup).toEqual(pickup);
+    expect((await timelineRow()).progress).toEqual({ step: "tailoring", needs: null });
+    preparing = false;
+    expect((await listRow()).pickup).toBeUndefined();
+    preparing = true;
+    facts.set(A1, { tailored: true, needs: null });
+    expect((await listRow()).pickup).toBeUndefined();
+    facts.set(A1, { tailored: false, needs: { no_contact: 1 } });
+    expect((await listRow()).pickup).toBeUndefined();
+  });
+
+  it("keeps both responses readable when timing fails", async () => {
+    ports.pickups = async () => {
+      throw new Error("timing unavailable");
+    };
+    for (const item of [await listRow(), await timelineRow()]) {
+      expect(item.pickup).toBeUndefined();
+      expect(item.blocker.reasons).toEqual(["approved_queued"]);
+    }
   });
 });
 
