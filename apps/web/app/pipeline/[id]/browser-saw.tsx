@@ -11,7 +11,6 @@ import {
 } from "../../../src/browser-saw";
 import { apiFetch, isTimeout } from "../../../src/client-fetch";
 import { BROWSER_SAW_ID } from "../../../src/handoffs";
-import previewStyles from "../../approvals/resume-preview.module.css";
 import styles from "./browser-saw.module.css";
 
 // "What the browser saw" (NS-358): fetched only when Paul asks. The picture is shown from a blob:
@@ -69,7 +68,7 @@ export function BrowserSaw({ applicationId }: { applicationId: string }) {
       <button
         ref={trigger}
         type="button"
-        className={previewStyles.card}
+        className={`secondary ${styles.trigger}`}
         aria-haspopup="dialog"
         aria-label={BROWSER_SAW_WORDS.show}
         onClick={() => {
@@ -77,15 +76,8 @@ export function BrowserSaw({ applicationId }: { applicationId: string }) {
           void show();
         }}
       >
-        <span className={previewStyles.thumbnail} aria-hidden="true">
-          <span className={styles.thumbnail}>
-            <ScanEye size={32} />
-          </span>
-        </span>
-        <span className={previewStyles.details}>
-          <span className={previewStyles.label}>Browser preview</span>
-          <span className={previewStyles.action}>{BROWSER_SAW_WORDS.show}</span>
-        </span>
+        <ScanEye size={18} aria-hidden="true" />
+        {BROWSER_SAW_WORDS.show}
       </button>
       <dialog
         ref={dialog}
