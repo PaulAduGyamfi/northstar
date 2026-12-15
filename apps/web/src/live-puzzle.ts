@@ -52,6 +52,7 @@ export function livePuzzle({ canvas, expiresAt, send, status, display, pendingPi
     pending = true;
     clearTimeout(timer);
     let delay = 350;
+    let clickInFlight = false;
     try {
       let nextView: Picture | undefined;
       const tap = queue[0];
@@ -67,7 +68,9 @@ export function livePuzzle({ canvas, expiresAt, send, status, display, pendingPi
           queue.shift();
           status(changed);
         } else {
+          clickInFlight = true;
           const result = await send({ action: "click", ticket, x: tap.x, y: tap.y, refresh: true });
+          clickInFlight = false;
           if (!active()) return;
           nextView = result.next;
           if (result.clicked === true) {
@@ -115,7 +118,7 @@ export function livePuzzle({ canvas, expiresAt, send, status, display, pendingPi
     } catch {
       // The site may have received an in-flight click. Only retry reads.
       ticket = undefined;
-      queue.length = 0;
+      if (clickInFlight) queue.length = 0;
       if (active()) mark();
       settlingUntil = 0;
       fastRefreshUntil = 0;
@@ -124,7 +127,7 @@ export function livePuzzle({ canvas, expiresAt, send, status, display, pendingPi
       if (active()) status("Trying to load the puzzle again…");
     } finally {
       pending = false;
-      if (active()) timer = setTimeout(refresh, queue.length ? 0 : delay);
+      if (active()) timer = setTimeout(refresh, ticket && queue.length ? 0 : delay);
     }
   };
   void refresh();

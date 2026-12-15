@@ -138,6 +138,17 @@ it("drops queued taps and ignores a late response on close", async () => {
   expect(f.drawn()).toBe("abc");
 });
 
+it("keeps a queued tap through a failed view and checks it against the recovered frame", async () => {
+  const f = fixture();
+  await tick(410);
+  f.fail(1);
+  f.session.tap({ x: 0.5, y: 0.5 });
+  await tick(800);
+  expect(f.clicks).toEqual([0.5]);
+  expect(f.marks.at(-1)).toBe(0);
+  f.session.close();
+});
+
 it("marks rapid taps instantly and keeps an undispatched pick through an unrelated animation", async () => {
   const f = fixture(["Ybc", "Zbc"]);
   await tick(55);
