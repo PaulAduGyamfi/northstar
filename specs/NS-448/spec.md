@@ -15,3 +15,9 @@ and to role/skill matching, but does not automatically add engineering points or
 Manual project evidence is preserved/merged. A failed report refresh returns `careerDnaLater` after
 a durable save; the extension states that the report has not updated. An interrupted response
 says the save is uncertain and directs the user to Career DNA before retrying.
+
+## User-selected work samples (DNA-001, GRW-005, GRW-009)
+
+- Offer a session-only way to select an exact GitHub commit or pull request, including one outside the recent sync window. Accept portfolios, case studies, writing and other work samples with the same contribution and skill fields. A description without a link supports private work.
+- Treat every entry as self-reported. Never fetch the URL or read private repositories. Keep links out of report text. Existing public GitHub attribution remains a separate source.
+- Add or retire a sample through append-only candidate-scoped storage. Prevent duplicate active links, keep stable citation IDs and refresh the report after changes. Preserve prior reports. Never promote samples into resume facts or approvals.

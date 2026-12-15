@@ -53,14 +53,15 @@ import { MotionSurface } from "../../src/motion-surface";
 import { SectionNav } from "../../src/section-nav";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
+import { WorkSamplesBody } from "../../src/work-samples";
 import styles from "./career-dna.module.css";
 import { DnaChart } from "./dna-chart";
 import { GitHubProjects } from "./github-projects";
 import { MakeTrack } from "./make-track";
-
 import { Orb } from "./orb";
 import { Requirements } from "./requirements";
 import { Sheet } from "./sheet";
+import { WorkSamples } from "./work-samples";
 
 export const dynamic = "force-dynamic";
 
@@ -171,7 +172,7 @@ function Proof({ gaps }: { gaps: ProofGap[] }) {
 export default async function CareerDnaPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [dna, directions, overlooked, health, jobs, growth, github] = await Promise.all([
+  const [dna, directions, overlooked, health, jobs, growth, github, samples] = await Promise.all([
     readApi(deps, "/career-dna", CareerDnaBody),
     readApi(deps, "/career-dna/directions", DirectionsBody),
     readApi(deps, "/career-dna/overlooked", OverlookedBody),
@@ -179,6 +180,7 @@ export default async function CareerDnaPage() {
     readApi(deps, "/jobs", JobsBody),
     readApi(deps, "/career-dna/growth", CareerDnaGrowthBody),
     readApi(deps, "/growth/github", GitHubProjectsBody),
+    readApi(deps, "/growth/work-samples", WorkSamplesBody),
   ]);
   if (dna.kind === "signed_out") redirect("/sign-in");
   const report = dna.kind === "ok" ? dna.body.report : null;
@@ -358,6 +360,16 @@ export default async function CareerDnaPage() {
             </section>
           )}
 
+          <section className={`${styles.panel} ${styles.growth}`} aria-labelledby="work-samples">
+            {samples.kind === "ok" ? (
+              <WorkSamples items={samples.body.items} />
+            ) : (
+              <>
+                <h2 id="work-samples">Work samples</h2>
+                <Unreadable what="Your work samples" unreachable={samples.kind === "unreachable"} />
+              </>
+            )}
+          </section>
           <section className={`${styles.panel} ${styles.growth}`} aria-labelledby="from-github">
             <h2 id="from-github">GitHub projects</h2>
             {github.kind === "ok" ? (

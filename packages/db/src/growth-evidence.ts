@@ -5,6 +5,7 @@ import type { Db } from "./db.js";
 import { githubProjectEvidence, readGitHubProjects } from "./github-project-write.js";
 import { growthMilestone, growthTrack, growthTrackSet } from "./growth-schema.js";
 import { growthCourse, growthCourseSection, growthLearnedSkill } from "./udemy-schema.js";
+import { readWorkSamples } from "./work-samples.js";
 
 // Read-only growth evidence for Career DNA and directions (DNA-001, DNA-004, GRW-005, GRW-009).
 // Turns confirmed course skills, completed course sections, progressed AI projects, completed
@@ -33,72 +34,74 @@ export async function readGrowthEvidence(
   candidateId: CandidateId,
 ): Promise<GrowthEvidenceAtom[]> {
   return guarded("growth.evidence_read", async () => {
-    const [addedSkills, completedSections, projects, [latestSet], github] = await Promise.all([
-      db
-        .select({
-          id: growthLearnedSkill.id,
-          name: growthLearnedSkill.name,
-          sectionTitle: growthLearnedSkill.sectionTitle,
-          courseTitle: growthCourse.title,
-        })
-        .from(growthLearnedSkill)
-        .innerJoin(
-          growthCourse,
-          and(
-            eq(growthCourse.id, growthLearnedSkill.courseId),
-            eq(growthCourse.candidateId, candidateId),
-          ),
-        )
-        .where(
-          and(
-            eq(growthLearnedSkill.candidateId, candidateId),
-            eq(growthLearnedSkill.status, "added"),
-          ),
-        )
-        .orderBy(asc(growthLearnedSkill.createdAt), asc(growthLearnedSkill.id)),
-      db
-        .select({
-          id: growthCourseSection.id,
-          sectionTitle: growthCourseSection.title,
-          courseTitle: growthCourse.title,
-        })
-        .from(growthCourseSection)
-        .innerJoin(
-          growthCourse,
-          and(
-            eq(growthCourse.id, growthCourseSection.courseId),
-            eq(growthCourse.candidateId, candidateId),
-          ),
-        )
-        .where(
-          and(
-            eq(growthCourseSection.candidateId, candidateId),
-            isNotNull(growthCourseSection.completedAt),
-          ),
-        )
-        .orderBy(asc(growthCourseSection.courseId), asc(growthCourseSection.position)),
-      db
-        .select({
-          id: growthAiProject.id,
-          title: growthAiProject.title,
-          notes: growthAiProject.notes,
-        })
-        .from(growthAiProject)
-        .where(
-          and(
-            eq(growthAiProject.candidateId, candidateId),
-            or(eq(growthAiProject.status, "done"), gt(growthAiProject.percent, 0)),
-          ),
-        )
-        .orderBy(asc(growthAiProject.createdAt), asc(growthAiProject.id)),
-      db
-        .select({ id: growthTrackSet.id })
-        .from(growthTrackSet)
-        .where(eq(growthTrackSet.candidateId, candidateId))
-        .orderBy(desc(growthTrackSet.version))
-        .limit(1),
-      readGitHubProjects(db, candidateId),
-    ]);
+    const [addedSkills, completedSections, projects, [latestSet], github, samples] =
+      await Promise.all([
+        db
+          .select({
+            id: growthLearnedSkill.id,
+            name: growthLearnedSkill.name,
+            sectionTitle: growthLearnedSkill.sectionTitle,
+            courseTitle: growthCourse.title,
+          })
+          .from(growthLearnedSkill)
+          .innerJoin(
+            growthCourse,
+            and(
+              eq(growthCourse.id, growthLearnedSkill.courseId),
+              eq(growthCourse.candidateId, candidateId),
+            ),
+          )
+          .where(
+            and(
+              eq(growthLearnedSkill.candidateId, candidateId),
+              eq(growthLearnedSkill.status, "added"),
+            ),
+          )
+          .orderBy(asc(growthLearnedSkill.createdAt), asc(growthLearnedSkill.id)),
+        db
+          .select({
+            id: growthCourseSection.id,
+            sectionTitle: growthCourseSection.title,
+            courseTitle: growthCourse.title,
+          })
+          .from(growthCourseSection)
+          .innerJoin(
+            growthCourse,
+            and(
+              eq(growthCourse.id, growthCourseSection.courseId),
+              eq(growthCourse.candidateId, candidateId),
+            ),
+          )
+          .where(
+            and(
+              eq(growthCourseSection.candidateId, candidateId),
+              isNotNull(growthCourseSection.completedAt),
+            ),
+          )
+          .orderBy(asc(growthCourseSection.courseId), asc(growthCourseSection.position)),
+        db
+          .select({
+            id: growthAiProject.id,
+            title: growthAiProject.title,
+            notes: growthAiProject.notes,
+          })
+          .from(growthAiProject)
+          .where(
+            and(
+              eq(growthAiProject.candidateId, candidateId),
+              or(eq(growthAiProject.status, "done"), gt(growthAiProject.percent, 0)),
+            ),
+          )
+          .orderBy(asc(growthAiProject.createdAt), asc(growthAiProject.id)),
+        db
+          .select({ id: growthTrackSet.id })
+          .from(growthTrackSet)
+          .where(eq(growthTrackSet.candidateId, candidateId))
+          .orderBy(desc(growthTrackSet.version))
+          .limit(1),
+        readGitHubProjects(db, candidateId),
+        readWorkSamples(db, candidateId),
+      ]);
 
     const out: GrowthEvidenceAtom[] = [];
 
@@ -119,6 +122,18 @@ export async function readGrowthEvidence(
         what: `${sec.courseTitle}: ${sec.sectionTitle}`,
         how: [],
         quote: `${sec.sectionTitle} (${sec.courseTitle})`,
+      });
+    }
+
+    // Use the user's own contribution, never a page title or inferred progress.
+    // URLs stay in the user's evidence list, out of report text and skills.
+    for (const { id, sample } of samples) {
+      out.push({
+        id,
+        kind: "project",
+        what: sample.title,
+        how: sample.skills,
+        quote: `Self-reported work — ${sample.title}. ${sample.contribution}`,
       });
     }
 

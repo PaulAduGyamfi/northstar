@@ -10,7 +10,8 @@ export function GitHubProjects({ projects }: { projects: GitHubProject[] }) {
       </p>
       <p>
         We check up to two recent changes linked to your GitHub name. Stars and the full project
-        language mix are stats, not skill ratings.
+        language mix are stats, not skill ratings. To pick a specific commit or pull request,{" "}
+        <a href="#work-samples">add a work sample</a>.
       </p>
       {projects.length === 0 ? (
         <p>No GitHub projects synced yet.</p>

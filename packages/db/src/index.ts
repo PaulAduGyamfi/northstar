@@ -1313,6 +1313,7 @@ export {
   type WatchInput,
   type WatchStatus,
 } from "./watch-write.js";
+export { changeWorkSample, readWorkSamples } from "./work-samples.js";
 // The worker process's heartbeats (NS-225 slice 3), shown on Health.
 export * as workerHealthSchema from "./worker-health-schema.js";
 export {

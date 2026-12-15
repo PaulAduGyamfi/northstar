@@ -11,6 +11,7 @@ import {
   alertCoverage,
   answerDomainSuggestion,
   canPrepareAgain,
+  changeWorkSample,
   confirmDuplicateSuggestion,
   connectDb,
   countLivePushSubscriptions,
@@ -151,6 +152,7 @@ import {
   readWeekPlan,
   readWeekReview,
   readWorkerHeartbeats,
+  readWorkSamples,
   recordAnswer,
   recordByHandPrefill,
   recordCallOutcome,
@@ -374,6 +376,7 @@ import { verificationEndpoints } from "./verification.js";
 import { voiceEndpoints } from "./voice.js";
 import { waitingToSendEndpoints } from "./waiting-to-send.js";
 import { watchEndpoints } from "./watches.js";
+import { workSampleEndpoints } from "./work-samples.js";
 
 // Entry point for `pnpm --filter @northstar/api start`. The only place in this app that reads
 // process.env. Listens on loopback only: Northstar is local first (NS-156, ADR-0018).
@@ -1605,6 +1608,11 @@ try {
         ...(process.env.ANTHROPIC_API_KEY ? { llm: lazyGateway } : {}),
       }),
       ...githubProjects,
+      ...workSampleEndpoints({
+        list: async () => readWorkSamples(db, await candidateId()),
+        change: async (input) => changeWorkSample(db, await candidateId(), input),
+        refresh: refreshOwnerCareerDna,
+      }),
       ...aiProjectEndpoints({
         list: async () => readAiProjects(db, await candidateId()),
         sync: async (snapshot, options) =>
