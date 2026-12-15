@@ -251,3 +251,12 @@ describe("Oracle postings (NS-391 slice 4b)", () => {
     expect(preparableKind([oracle], { mayOpen: () => false })).toBeNull();
   });
 });
+
+it("keeps a Workday requisition on its approved site and removes referral parameters", () => {
+  const url =
+    "https://acme.wd5.myworkdayjobs.com/en-US/External/job/US---City/Engineer_REF123/apply";
+  const source = { ats: "workday", postingId: "REF123", url: `${url}?share_id=example` };
+  expect(genericApplyUrlOf([source])).toBe(url);
+  expect(genericApplyUrlOf([source, { ...source, url: url.replace("acme", "other") }])).toBeNull();
+  expect(genericApplyUrlOf([source, { ...source, url: url.replace("123", "124") }])).toBeNull();
+});

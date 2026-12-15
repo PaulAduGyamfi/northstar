@@ -2,6 +2,7 @@ import { APPLICATION_STATUSES, type CandidateId, isTerminal } from "@northstar/d
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { readCompanyDomains } from "./company-domain-write.js";
 import type { Db } from "./db.js";
+import { genericApplicationPackage } from "./generic-package-schema.js";
 import { mailLinkDecision } from "./mail-link-decision-schema.js";
 import { type MATCH_STEPS, mailLink, mailTag, type QUEUE_REASONS } from "./mail-link-schema.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
@@ -109,6 +110,15 @@ export async function readApplicationTag(
   return (await existingTag(db, candidateId, { applicationId })) ?? null;
 }
 
+// The account address is stable across applications to the same employer.
+export async function readTenantTag(
+  db: Db,
+  candidateId: CandidateId,
+  tenantKey: string,
+): Promise<string | null> {
+  return (await existingTag(db, candidateId, { tenantKey })) ?? null;
+}
+
 // Every tag of this candidate, for matchMail.
 export async function readTags(db: Db, candidateId: CandidateId): Promise<TagView[]> {
   return db
@@ -142,6 +152,7 @@ export async function readLinkedThreads(
 }
 
 export type LinkCandidateRow = {
+  tenantKey?: string;
   applicationId: string;
   // When it was started: mail about it can arrive from then on.
   createdAt: Date;
@@ -194,15 +205,39 @@ export async function readLinkCandidates(
         isNotNull(jobSource.ats),
       ),
     );
+  // Read only the account key, never contact data. If the filed rounds
+  // disagree, no tenant alias can narrow the inbox to this application.
+  const pkg = genericApplicationPackage;
+  const keys = await db
+    .selectDistinct({
+      id: pkg.applicationId,
+      key: sql<
+        string | null
+      >`coalesce(${pkg.package}->'account'->>'tenantKey', ${pkg.package}->'oracle'->>'tenantKey')`,
+    })
+    .from(pkg)
+    .where(
+      and(
+        eq(pkg.candidateId, candidateId),
+        inArray(
+          pkg.applicationId,
+          apps.map((a) => a.applicationId),
+        ),
+      ),
+    );
+  const tenants = new Map<string, string | null>();
+  for (const { id, key } of keys) tenants.set(id, tenants.has(id) ? null : key);
   const domains = new Map(
     (await readCompanyDomains(db, candidateId)).map((c) => [c.companyId, c.domains]),
   );
   return apps.map((a) => {
+    const tenantKey = tenants.get(a.applicationId);
     const names = new Set<string>();
     if (a.jobAts !== null) names.add(a.jobAts);
     for (const s of sources) if (s.jobId === a.jobId && s.ats !== null) names.add(s.ats);
     return {
       applicationId: a.applicationId,
+      ...(tenantKey ? { tenantKey } : {}),
       createdAt: a.createdAt,
       // The CHECK constraints allow only these names; sorted so the order never depends on rows.
       ats: [...names].sort() as LinkCandidateRow["ats"],

@@ -1,8 +1,10 @@
 import {
+  assignTag,
   type Db,
   genericPackageSchema,
   listPendingApprovals,
   profileSchema,
+  readLinkCandidates,
   readPackageInputs,
   readPipelineState,
   saveTailoredResume,
@@ -19,7 +21,7 @@ import {
   setGateClock,
   withTriggersOff,
 } from "@northstar/db/testing";
-import { CandidateId, type GenericApplicationPackage } from "@northstar/domain";
+import { CandidateId, type GenericApplicationPackage, taggedAddress } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { preparePackage } from "./prepare.js";
 import { prepareApplication } from "./prepare-application.js";
@@ -133,6 +135,21 @@ async function storedPackage(): Promise<GenericApplicationPackage | undefined> {
 }
 
 describe("prepareOraclePackage", () => {
+  it("uses the existing tenant alias even if this job already has its own mail tag", async () => {
+    await storeProfile();
+    const { tag } = await assignTag(db, {
+      candidateId,
+      target: { tenantKey: "oracle:acme" },
+      newTag: () => "abcdef",
+    });
+    await assignTag(db, { candidateId, target: { applicationId }, newTag: () => "ghijkl" });
+    expect((await prepare()).kind).toBe("filed");
+    expect(
+      (await readLinkCandidates(db, candidateId)).find((row) => row.applicationId === applicationId)
+        ?.tenantKey,
+    ).toBe("oracle:acme");
+    expect((await storedPackage())?.contact.email).toBe(taggedAddress(CONTACT.email, tag));
+  });
   it("files the email step and the sections' values, and waits for Paul", async () => {
     await storeProfile();
     const result = await prepare();

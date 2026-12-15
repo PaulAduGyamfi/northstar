@@ -12,6 +12,7 @@ import {
   generateMailTag,
   isTaggableAddress,
   type PackageAccount,
+  portalTenant,
   taggedAddress,
 } from "@northstar/domain";
 
@@ -35,13 +36,19 @@ export const ACCOUNT_NEEDS_YOU = "account_needs_you";
 
 export async function accountPartFor(
   db: Db,
-  input: { candidateId: CandidateId; applyUrl: string; contact: ContactDetails },
+  input: {
+    candidateId: CandidateId;
+    applyUrl: string;
+    contact: ContactDetails;
+    portal?: "create" | "login";
+  },
 ): Promise<AccountPart> {
-  const tenant = accountTenantOf(input.applyUrl);
+  const tenant = input.portal ? portalTenant(input.applyUrl) : accountTenantOf(input.applyUrl);
   if (tenant === null) return { kind: "none" };
   // The registry first: a tenant registered earlier keeps its own address and site.
   let view = await readAccountTenant(db, input.candidateId, tenant.tenantKey);
   if (view === null) {
+    if (input.portal === "login") return { kind: "needs_you" };
     // An address that can't take a tag (it already has its own `+` part) would make Paul's own
     // address the account's for good, and he may have an account there he never marked:
     // Northstar would sign up beside it (ADR-0039 item 3). So it waits for Paul (security review).
@@ -71,6 +78,7 @@ export async function accountPartFor(
   // first seen on another of Workday's data-centre hosts waits for Paul here, not as a refused
   // filing every run (reviewer).
   if (hostOf(view.tenantUrl) !== hostOf(input.applyUrl)) return { kind: "needs_you" };
+  if (input.portal === "login" && view.status === "none") return { kind: "needs_you" };
   const mode = view.status === "active" ? "sign_in" : "create";
   // Until notices are checked one by one (ADR-0039 item 5), only the `auto` policy lets Northstar
   // make an account; under "ask per site" a sign-up waits for Paul, as the Gate requires.

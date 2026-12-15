@@ -859,6 +859,38 @@ describe("submitApplication with an account step", () => {
   const reason = (r: Awaited<ReturnType<typeof submitWith>>["result"]) =>
     r.ok && r.value.outcome === "needs_human" ? r.value.reason : null;
 
+  it("maps the first authenticated application page from approved values only", async () => {
+    const host = "acme.wd5.myworkdayjobs.com";
+    const applyUrl = `https://${host}/Jobs/job/Town/Engineer_123/apply`;
+    const p = pkg({
+      applyUrl,
+      account: { ...ACCOUNT, tenantKey: "workday:acme" },
+      firstPage: { page: { actionHost: host, method: "post", fields: [] }, fields: [] },
+      laterPageValues: [
+        { key: { source: "contact", field: "firstName" }, value: "Ada", maxUses: 1 },
+        { key: { source: "contact", field: "lastName" }, value: "Example", maxUses: 1 },
+        { key: { source: "contact", field: "email" }, value: "ada@example.com", maxUses: 1 },
+        { key: { source: "file", file: "resume" }, value: "anything.pdf", maxUses: 1 },
+      ],
+    });
+    const world = fakeWorld({
+      genericOpen: async () => ({
+        kind: "form",
+        url: `${applyUrl}/applyManually`,
+        page: { ...PAGE, actionHost: host, fields: PAGE.fields.slice(0, 1) },
+      }),
+      genericSubmit: thanks,
+    });
+    const result = await submitApplication(
+      {
+        ...withSteps(world, {}),
+        mapLaterPage: async () => ({ fields: pkg().firstPage.fields.slice(0, 1), missing: [] }),
+      },
+      { candidateId, decisionId: world.approveGeneric(p), package: p },
+    );
+    expect(reasonOf(result)).toBe("no_confirmation");
+    expect(world.generic.fills).toHaveLength(1);
+  });
   it("runs the account steps under this run's claim on the same browser session, then fills the form", async () => {
     const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
     const { result, seen } = await submitWith(world, {});

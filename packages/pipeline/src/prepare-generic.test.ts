@@ -162,6 +162,19 @@ async function needsHumanEvents() {
 }
 
 describe("prepareGenericPackage", () => {
+  it("proposes a recognized employer account, with explicit approval before creation", async () => {
+    await storeProfile();
+    const result = await prepareGenericPackage(
+      db,
+      { candidateId, applicationId },
+      async () => ({ kind: "challenge", challenge: "account", portal: "create" }),
+      { accountStepsReady: true },
+    );
+    expect(result.kind).toBe("filed");
+    expect(await listPendingApprovals(db, candidateId)).toHaveLength(1);
+    const [stored] = await db.select().from(genericPackageSchema.genericApplicationPackage);
+    expect(stored?.package.account).toMatchObject({ mode: "create", tenantKey: `portal:${HOST}` });
+  });
   it("files the package read from the job's own apply page and waits for Paul", async () => {
     await storeProfile();
     const page = reader({ kind: "form", page: PAGE });
@@ -518,6 +531,26 @@ describe("prepareGenericPackage on a job site with an account wall (NS-322)", ()
   const storedAccount = async () =>
     (await db.select().from(genericPackageSchema.genericApplicationPackage))[0]?.package.account;
 
+  it("files a manual approval for a Workday application without reading protected fields", async () => {
+    await storeProfile();
+    await sourceAt(`${WD_POSTING}/apply?share_id=posting`);
+    const result = await prepareGenericPackage(
+      db,
+      { candidateId, applicationId },
+      async () => {
+        throw new Error("premature read");
+      },
+      { accountStepsReady: true },
+    );
+    expect(result.kind).toBe("filed");
+    const [stored] = await db.select().from(genericPackageSchema.genericApplicationPackage);
+    expect(stored?.package).toMatchObject({
+      applyUrl: `${WD_POSTING}/apply`,
+      account: { mode: "create", tenantKey: "workday:acme" },
+      firstPage: { fields: [] },
+    });
+    expect(stored?.package.laterPageValues.some((v) => v.key.source === "file")).toBe(true);
+  });
   it("registers the site's account under its own tagged address and files a sign-up for Paul's OK", async () => {
     await storeProfile();
     const result = await prepareReady(reader({ kind: "form", page: WD_PAGE }).read);

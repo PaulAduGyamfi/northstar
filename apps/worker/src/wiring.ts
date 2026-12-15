@@ -467,21 +467,25 @@ export function workerActivities(
     // this candidate's switches, the apply host's breaker and the same checked browser.
     ...createGenericPrepareActivities({
       prepare: (candidateId, applicationId) =>
-        prepareGenericPackage(db, { candidateId, applicationId }, (applyUrl) =>
-          readGenericPage(
-            dbPorts(
-              db,
-              browserPorts(candidateId, chromium, {
-                readFile: (c, sha256) => readStoredFile(db, c, sha256),
-                launch,
-                launchGeneric,
-                checks: genericAddressChecks(caresResolve),
-                onLeftRunning: leftRunning,
-              }),
-              config.applyLimits,
+        prepareGenericPackage(
+          db,
+          { candidateId, applicationId },
+          (applyUrl) =>
+            readGenericPage(
+              dbPorts(
+                db,
+                browserPorts(candidateId, chromium, {
+                  readFile: (c, sha256) => readStoredFile(db, c, sha256),
+                  launch,
+                  launchGeneric,
+                  checks: genericAddressChecks(caresResolve),
+                  onLeftRunning: leftRunning,
+                }),
+                config.applyLimits,
+              ),
+              { candidateId, applyUrl },
             ),
-            { candidateId, applyUrl },
-          ),
+          { accountStepsReady: accountSteps !== undefined },
         ),
     }),
   };

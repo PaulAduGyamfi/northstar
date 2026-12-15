@@ -12,7 +12,7 @@ import type { HeldSecret, VerificationPort } from "./verification.js";
 //    checks don't know).
 // 2. The code email comes from the employer's own mail domain (Paul's example came from a
 //    subdomain of it), so the window takes the company domains Paul entered, subdomains matching
-//    too (`underDomain`). With none entered, nothing is typed: the code step is Paul's.
+//    too (`underDomain`). With none entered, only the signed-in app can supply the code.
 // 3. The terms notice is read as a person sees it, decided by Paul's consent policy, and kept by
 //    `recordConsent` before its box is ticked (ACC-008). Under "ask me per site" it stops: an
 //    Oracle package pins no notice yet.
@@ -73,6 +73,8 @@ export type OracleSignInInput = {
   email: string;
   // A plain label for the verification window ("Acme").
   tenantLabel: string;
+  // The signed-in app can collect a code without trusting an unknown sender.
+  manualCode?: () => Promise<HeldSecret | null>;
 };
 
 export type OracleStopReason =
@@ -167,7 +169,7 @@ export async function runOracleSignIn(
     (await step("sender", async () => {
       domains = await ports.senderDomains();
       // Nothing is typed before the email could be read: Next is what sends it.
-      return domains.length === 0 ? stop("no_sender_domain") : null;
+      return domains.length === 0 && !input.manualCode ? stop("no_sender_domain") : null;
     })) ??
     (await step("terms", async () => {
       const read = await ports.site.readTerms();
@@ -180,6 +182,7 @@ export async function runOracleSignIn(
       return null;
     })) ??
     (await step("window", async () => {
+      if (!domains.length) return null;
       const opened = await ports.verification.open(input.candidateId, {
         tenant: input.tenantLabel,
         ats: ORACLE_ATS,
@@ -199,7 +202,12 @@ export async function runOracleSignIn(
       return sent.ok ? null : siteStop(sent);
     })) ??
     (await step("code", async () => {
-      if (windowId === null) return stop("verify_email");
+      if (windowId === null) {
+        const secret = await input.manualCode?.();
+        if (!secret) return stop("verify_email");
+        const result = await ports.site.enterCode(secret);
+        return result.ok ? null : siteStop(result);
+      }
       const waited = await ports.verification.wait(input.candidateId, windowId);
       // Only a code is typed. A link, a second email (no resend is recorded) or a wait that
       // couldn't read is Paul's.

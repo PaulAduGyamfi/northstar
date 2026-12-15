@@ -35,7 +35,11 @@ export function MarkMineForm() {
           : body && typeof body === "object" && "error" in body
             ? String(body.error)
             : "";
-      setMessage(markWords(code));
+      setMessage(
+        code === "not_an_account_site"
+          ? "Use a Workday or Oracle job link, or a link to an employer site listed above."
+          : markWords(code),
+      );
       if (res.ok) {
         setLink("");
         router.refresh();

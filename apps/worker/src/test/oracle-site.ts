@@ -149,8 +149,9 @@ const SIGNATURE = form(
     submit,
 );
 
-export type OracleWalk = "plain" | "question" | "saved";
+export type OracleWalk = "confirmed" | "plain" | "question" | "saved";
 const WALKS: Record<OracleWalk, string[]> = {
+  confirmed: [SECTION_ONE, EMPTY_TILES, SIGNATURE],
   plain: [SECTION_ONE, EMPTY_TILES, SIGNATURE],
   question: [SECTION_ONE, EMPTY_TILES, QUESTION, SIGNATURE],
   saved: [SECTION_ONE, SAVED_TILES, SIGNATURE],
@@ -220,7 +221,10 @@ export function oraclePage(walk: OracleWalk): string {
       } else if (t.closest(".apply-flow-pagination__submit-button")) {
         keep(document.getElementById("flow"));
         fetch("/apply/submit", { method: "POST", body: JSON.stringify(sent) }).then(() => {
-          document.getElementById("flow").innerHTML = "<p>Thank you for applying.</p>";
+          if(${walk === "confirmed"}){
+            history.pushState(null,"",location.pathname+"/apply/confirmation");
+            document.getElementById("flow").innerHTML="<h1>Your application has been submitted.</h1>";
+          }else document.getElementById("flow").innerHTML = "<p>Thank you for applying.</p>";
         });
       }
     });

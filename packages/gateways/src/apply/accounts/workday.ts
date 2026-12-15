@@ -5,7 +5,7 @@
 // so they are never markers. Nothing here presses or types: the run's account steps (slice 3) do,
 // only on what `checkWorkdayView` answered.
 
-// Every account view opens in one `role="dialog"` on the career site's own URL.
+// Workday shows account controls in a dialog or inline on the application page.
 export const WORKDAY_MARKERS = {
   // Openers. The page's "Sign In" opens a choice; only email sign-in is ours (ACC-010: never a
   // third-party sign-in).
@@ -108,7 +108,13 @@ export const ACTED_ON = [
 // `checkVisibility` (opacity and visibility included) where it has one, and the element's hiding
 // attributes either way.
 export function collectWorkdayView(root: WorkdayRoot): ViewAnswer | null {
-  const dialogs = root.querySelectorAll('[role="dialog"]');
+  const modal = root.querySelectorAll('[role="dialog"]');
+  const dialogs =
+    modal.length === 0
+      ? root.querySelectorAll(
+          '[data-automation-id="applyFlowPage"] [data-automation-id="signInContent"]',
+        )
+      : modal;
   if (dialogs.length !== 1) return null;
   const dialog = dialogs[0] as WorkdayElement;
   const found = dialog.querySelectorAll(
@@ -128,6 +134,25 @@ export function collectWorkdayView(root: WorkdayRoot): ViewAnswer | null {
       attr("aria-hidden") === "true" ||
       attr("type").toLowerCase() === "hidden" ||
       attr("style").replace(/\s/g, "").includes("display:none");
+    // Workday draws the checkbox over an opacity-zero native input. Require
+    // one visible associated consent label and a real, laid-out click target.
+    const input = el as unknown as {
+      labels?: ArrayLike<{ innerText: string; checkVisibility(options: object): boolean }>;
+      getBoundingClientRect(): { width: number; height: number };
+      checkVisibility(options: object): boolean;
+    };
+    const label = input.labels?.[0];
+    const labelledConsent =
+      modal.length === 0 &&
+      attr("data-automation-id") === "createAccountCheckbox" &&
+      attr("type") === "checkbox" &&
+      input.labels?.length === 1 &&
+      input.getBoundingClientRect().width > 0 &&
+      input.getBoundingClientRect().height > 0 &&
+      input.checkVisibility({ visibilityProperty: true }) &&
+      label?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+      // biome-ignore lint/performance/useDomNodeTextContent: visible consent label only.
+      /^I (agree|consent) to the above[.]?$/i.test(label.innerText.trim());
     items.push({
       tag: el.tagName.toLowerCase().slice(0, 200),
       type: attr("type").toLowerCase(),
@@ -137,7 +162,7 @@ export function collectWorkdayView(root: WorkdayRoot): ViewAnswer | null {
       required: el.hasAttribute("required") || attr("aria-required") === "true",
       checked: el.checked === true || attr("aria-checked") === "true",
       editable: el.hasAttribute("contenteditable") && attr("contenteditable") !== "false",
-      visible: shown && !hidden,
+      visible: (shown || Boolean(labelledConsent)) && !hidden,
     });
   }
   const pageCounts: Record<string, number> = {};
@@ -150,9 +175,26 @@ export function collectWorkdayView(root: WorkdayRoot): ViewAnswer | null {
   ]) {
     pageCounts[m] = root.querySelectorAll(`[data-automation-id="${m}"]`).length;
   }
-  const challenge =
-    dialog.querySelectorAll('[data-automation-id="noCaptchaWrapper"] *').length +
-    dialog.querySelectorAll("iframe").length;
+  // On inline forms Workday wraps its two ordinary submit controls in
+  // noCaptchaWrapper. Exempt only this exact structure, never embedded widgets.
+  const wrapped = dialog.querySelectorAll('[data-automation-id="noCaptchaWrapper"] *');
+  const controls =
+    modal.length === 0 &&
+    wrapped.length === 4 &&
+    Array.from(wrapped).every(
+      (el, i) =>
+        el.tagName === (i === 3 ? "BUTTON" : "DIV") &&
+        !el.hasAttribute("contenteditable") &&
+        !el.hasAttribute("data-sitekey") &&
+        (i < 2
+          ? !el.hasAttribute("role") && !el.hasAttribute("data-automation-id")
+          : i === 2
+            ? el.getAttribute("data-automation-id") === "click_filter"
+            : ["signInSubmitButton", "createAccountSubmitButton"].includes(
+                el.getAttribute("data-automation-id") ?? "",
+              )),
+    );
+  const challenge = (controls ? 0 : wrapped.length) + dialog.querySelectorAll("iframe").length;
   return { items, pageCounts, challenge };
 }
 

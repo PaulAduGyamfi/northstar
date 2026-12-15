@@ -12,7 +12,7 @@ export type GenericPageState =
   // A form, read as the general filler's page shape, and the URL it is on after any redirects.
   | { kind: "form"; url: string; page: GenericFormPage }
   // Something only Paul's hands may get past.
-  | { kind: "challenge"; challenge: Challenge }
+  | { kind: "challenge"; portal?: "create" | "login"; challenge: Challenge }
   // Any other page. `shown` is what an Ashby page showed after its press (NS-401 slice 3), for
   // isAshbyConfirmation; no other site's page carries it.
   | { kind: "page"; url: string; shown?: ShownPage };
@@ -27,6 +27,7 @@ export type ShownPage = {
   formGone: boolean;
   // Ashby only: a visible invalid control remained after the press. No employer text is kept.
   visibleInvalid?: boolean;
+  workdaySubmitted?: boolean;
 };
 
 // One approved value for one field, found by its locator. A choice field's value is picked by the

@@ -1,4 +1,4 @@
-import { ASHBY_HOST, genericHost } from "@northstar/domain";
+import { ASHBY_HOST, genericHost, sameWorkdayJob, workdayApplication } from "@northstar/domain";
 import { shownText } from "./adapters/adapter.js";
 import type { GenericPageState } from "./generic-driver.js";
 
@@ -6,6 +6,10 @@ import type { GenericPageState } from "./generic-driver.js";
 // the approved host, after the application form disappears. Ashby has its own in-place rule.
 const RECEIPT =
   /\b(?:thank you for applying|thanks for applying|we (?:have )?received your application|your application (?:was|has been) (?:successfully )?(?:received|submitted))\b/;
+
+export function hasApplicationReceipt(text: string): boolean {
+  return RECEIPT.test(shownText(text));
+}
 
 export function isGenericConfirmation(applyUrl: string, after: GenericPageState): boolean {
   if (after.kind !== "page" || after.shown === undefined || !after.shown.formGone) return false;
@@ -19,7 +23,11 @@ export function isGenericConfirmation(applyUrl: string, after: GenericPageState)
   } catch {
     return false;
   }
-  if (before.pathname === now.pathname) return false;
-  const visible = shownText(after.shown.visibleText);
-  return RECEIPT.test(visible) && !RECEIPT.test(shownText(after.shown.wordsBefore));
+  if (workdayApplication(applyUrl)) {
+    if (!after.shown.workdaySubmitted || !sameWorkdayJob(applyUrl, after.url)) return false;
+  } else if (before.pathname === now.pathname) return false;
+  return (
+    hasApplicationReceipt(after.shown.visibleText) &&
+    !hasApplicationReceipt(after.shown.wordsBefore)
+  );
 }

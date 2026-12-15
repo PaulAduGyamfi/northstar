@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { accountTenantOf, workdayApplication } from "./account-tenant.js";
 import { ContactDetails, PackageFile } from "./apply-package.js";
 import { canonicalJson } from "./canonical-json.js";
 import type { Setting } from "./factual-answer.js";
@@ -7,6 +8,22 @@ import { PackageAccount } from "./package-account.js";
 import { POSTAL_ADDRESS_FIELDS } from "./postal-address.js";
 import { CANONICAL_QUESTIONS, FACTUAL_FIELDS, KNOWN_WORDING_FIELDS } from "./question-canon.js";
 import { err, ok, type Result } from "./result.js";
+
+// A host alone never opts a site into registration. This key is used only
+// after the reader recognized a candidate portal on the exact job URL.
+export function portalTenant(url: string) {
+  const host = genericHost(url);
+  if (
+    !host ||
+    host.length > 180 ||
+    !/^[a-z0-9]+(?:[.-][a-z0-9]+)+$/.test(host) ||
+    /(?:^|\.)(?:myworkdayjobs|oraclecloud|ashbyhq|greenhouse|lever|workable|smartrecruiters|google|deloitte)\.(?:com|io)$/.test(
+      host,
+    )
+  )
+    return null;
+  return { tenantKey: `portal:${host}`, tenantUrl: `https://${host}/` };
+}
 
 // The general form filler's package (ADR-0034, NS-316 slice 4): what Paul approves before Northstar
 // fills a form on a site with no deterministic adapter. Plain data only; nothing files, reads or
@@ -549,9 +566,22 @@ export const GenericApplicationPackage = z
     }
     // An Oracle package's first page is the recorded email step, never an application form by
     // itself: what makes it one is the list of values its sections may take.
+    // A form behind a candidate account cannot be seen before sign-in. An empty first page
+    // means the user approves only the explicit list, never invented fields.
+    const deferred =
+      pkg.account &&
+      pkg.firstPage.page.fields.length === 0 &&
+      pkg.firstPage.page.method === "post" &&
+      ((workdayApplication(pkg.applyUrl) === pkg.applyUrl &&
+        accountTenantOf(pkg.applyUrl)?.tenantKey === pkg.account.tenantKey) ||
+        portalTenant(pkg.applyUrl)?.tenantKey === pkg.account.tenantKey) &&
+      pkg.laterPageValues.some((v) => v.key.source === "file" && v.key.file === "resume") &&
+      ["firstName", "lastName", "email"].every((field) =>
+        pkg.laterPageValues.some((v) => v.key.source === "contact" && v.key.field === field),
+      );
     const shaped =
       pkg.oracle === undefined
-        ? isApplicationShaped(pkg.firstPage.fields)
+        ? deferred || isApplicationShaped(pkg.firstPage.fields)
         : oracleShapeProblems(pkg).length === 0;
     if (!shaped) {
       ctx.addIssue({

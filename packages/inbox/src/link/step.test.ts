@@ -300,6 +300,12 @@ describe("mailboxKey for domains where dots don't count", () => {
 });
 
 describe("toLinkCandidate", () => {
+  it("keeps the account key for tenant-tag narrowing", () => {
+    expect(
+      toLinkCandidate({ applicationId: APP, createdAt: AT, ats: [], tenantKey: "oracle:acme" }, [])
+        .tenantKey,
+    ).toBe("oracle:acme");
+  });
   it("gives each ATS's sender domains once, no company domains and no tenant", () => {
     const row = { applicationId: APP, createdAt: AT, ats: ["greenhouse", "workday", "unknown"] };
     expect(toLinkCandidate(row, ["t1"])).toEqual({

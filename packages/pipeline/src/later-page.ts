@@ -93,6 +93,7 @@ export async function mapStoredLaterPage(
   }
   return mapLaterPage(input.page, input.values, input.used, {
     contact: input.contact,
+    address: inputs.address,
     resume: input.resume,
     settings: inputs.settings,
     bank: bankByCanonical(inputs),
