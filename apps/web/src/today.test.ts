@@ -38,7 +38,7 @@ describe("a broken Gmail and Calendar sign-in on Today (NS-360)", () => {
   it("keeps Finish setting up when something else is left first", () => {
     expect(todayMain(2, 0, 0, "resume")).toEqual({
       label: "Finish setting up",
-      href: "#get-started",
+      href: "/settings/resume",
     });
   });
 
@@ -59,7 +59,7 @@ describe("sending with no browser on Today (NS-360 slice 2)", () => {
       todayMain(0, 2, 3, null, false),
     ]).toEqual([
       { label: "Set up sending", href: "/health" },
-      { label: "Finish setting up", href: "#get-started" },
+      { label: "Finish setting up", href: "/settings/resume" },
       { label: "Finish 2 applications yourself", href: "#needs-your-hands" },
     ]);
   });

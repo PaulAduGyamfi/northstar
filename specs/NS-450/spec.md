@@ -12,7 +12,7 @@ open the first unfinished form directly, for a professional in any industry.
 
 ## Behavior
 Use the existing ordered setup checklist as the destination source. Keep the
-Reconnect Gmail and Calendar label. Open required setup help by default so a
+Reconnect Gmail and Calendar label. Keep required setup help outside collapsed sections so a
 note-only step (Claude key) has visible instructions and a reachable fragment.
 Server setup facts remain authoritative; saving a form and returning to Activity
 advances the action to the next unfinished item. No local completion flags.
@@ -27,7 +27,7 @@ advances the action to the next unfinished item. No local completion flags.
 
 ## Plan and scope
 Update src/setup.ts and src/today.ts to reuse canonical destinations; update
-Activity's setup disclosure to expose required help. Add focused routing/state
+Activity's setup layout to expose required help. Update the README and web rules to document it. Add focused routing/state
 and rendered-page regression tests. No changes to preference form implementation,
 API schemas, persistence, approval rules, submission, or credentials.
 

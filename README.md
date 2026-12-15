@@ -29,7 +29,7 @@ These screenshots show the [Daylight interface](DESIGN.md) with sample jobs, mes
 
 ### 1. Activity
 
-Start with **Strong matches**, **In queue**, **Sent** and **Needs you**. **Up next** points to a priority action when there is one. Check **Finish it yourself** for handoffs and **Needs your attention** for work that stopped. Open a linked application or fix, then choose **Try again**, **Stop trying** or **I'll do it myself** as appropriate. The same attention list is available under **More → Status**.
+Start with **Strong matches**, **In queue**, **Sent** and **Needs you**. **Up next** points to a priority action when there is one. **Finish setting up** opens the first unfinished profile step; required setup instructions stay visible on Activity. Check **Finish it yourself** for handoffs and **Needs your attention** for work that stopped. Open a linked application or fix, then choose **Try again**, **Stop trying** or **I'll do it myself** as appropriate. The same attention list is available under **More → Status**.
 
 **Fresh matches** shows up to three strong matches without an application, ordered by fit and then recency. The red dot on Jobs marks matches you haven't viewed in this tab. Use the moon or sun in the header to change themes.
 

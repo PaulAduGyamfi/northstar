@@ -486,6 +486,26 @@ export default async function ActivityPage() {
           />
         </section>
       </details>
+      {/* Required help stays visible: a note-only setup action must never target a closed panel. */}
+      {setup.kind === "unreadable" ? (
+        <div className="card mt-8">
+          <h2>Get started</h2>
+          <p className="muted">{setup.line}</p>
+          <p>
+            <TryAgain />
+          </p>
+        </div>
+      ) : setup.left.length > 0 ? (
+        <div className="card mt-8" id="get-started">
+          <h2>Get started</h2>
+          <p className="muted">
+            {setup.left.length === 1
+              ? "One thing left to set up."
+              : `${setup.left.length} things left to set up, in this order.`}
+          </p>
+          <SetupList items={setup.left} />
+        </div>
+      ) : null}
       <details className="home-group" name="home-panel">
         <summary>
           <SlidersHorizontal aria-hidden="true" size={19} />
@@ -505,29 +525,10 @@ export default async function ActivityPage() {
         >
           <SectionHeader id="suggested-addresses">{SUGGESTIONS_TITLE}</SectionHeader>
         </SuggestionSection>
-        {setup.kind === "unreadable" ? (
+        {setup.kind === "read" && setup.optional.length > 0 ? (
           <div className="card mt-8">
-            <h2>Get started</h2>
-            <p className="muted">{setup.line}</p>
-            <p>
-              <TryAgain />
-            </p>
-          </div>
-        ) : setup.left.length > 0 || setup.optional.length > 0 ? (
-          <div className="card mt-8" id="get-started">
-            <h2>Get started</h2>
-            <p className="muted">
-              {setup.left.length === 0
-                ? "You're set up. These are optional."
-                : setup.left.length === 1
-                  ? "One thing left to set up."
-                  : `${setup.left.length} things left to set up, in this order.`}
-            </p>
-            {setup.left.length > 0 ? <SetupList items={setup.left} /> : null}
-            {setup.left.length > 0 && setup.optional.length > 0 ? (
-              <h3 className="mt-6">Optional</h3>
-            ) : null}
-            {setup.optional.length > 0 ? <SetupList items={setup.optional} /> : null}
+            <h2>Optional setup</h2>
+            <SetupList items={setup.optional} />
           </div>
         ) : null}
         <section className="mt-8" aria-labelledby="how-sending-works">
