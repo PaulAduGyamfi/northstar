@@ -111,6 +111,7 @@ export {
 // `jobs prefs set`'s own check of one field (NS-116), for the "What jobs you want" page (NS-298).
 export {
   applyPreference,
+  applyPreferenceItems,
   PREFERENCE_FIELDS,
   type PreferenceError,
   type PreferenceField,

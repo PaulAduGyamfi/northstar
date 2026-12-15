@@ -1,10 +1,10 @@
 # 00 — Vision
 
 ## Problem
-A strong engineer's job search is dominated by low-leverage work: finding postings, re-typing the same answers, tailoring resumes, triaging email, chasing follow-ups. That work crowds out the things that actually move outcomes — skill growth, interview prep, and relationships. Existing auto-apply tools (e.g. ApplyASAP) solve *submission volume* but are opaque, don't learn your voice, don't close the loop with your inbox or your skill development, and do nothing for inbound visibility.
+A professional's job search is dominated by low-leverage work: finding postings, re-typing the same answers, tailoring resumes, triaging email, chasing follow-ups. That work crowds out the things that actually move outcomes — skill growth, interview prep, and relationships. Existing auto-apply tools (e.g. ApplyASAP) solve *submission volume* but are opaque, don't learn your voice, don't close the loop with your inbox or your skill development, and do nothing for inbound visibility.
 
 ## Primary user
-One person: a full-stack SWE (4+ YOE, ex-Mastercard) running an active search while building side projects and studying for certifications. Single-tenant first; multi-tenant is a later decision (open question Q-02).
+Professionals across industries, in technical and nontechnical roles, running an active job search. The initial local pilot was a software engineer; that starting point does not limit the product audience. Single-tenant first; multi-tenant is a later decision (open question Q-02).
 
 ## Success criteria (from the product owner)
 

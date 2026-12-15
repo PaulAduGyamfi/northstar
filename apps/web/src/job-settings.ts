@@ -2,7 +2,7 @@ import { z } from "zod";
 
 // "What jobs you want" on Settings (NS-298 slice 2): the search preferences as the API answers
 // them, the form, the body it sends, and every answer in plain words. The API checks each field
-// with the same function as `jobs prefs set`; nothing here decides what is valid.
+// with shared preference limits; list entries retain literal commas.
 
 const Remote = z.enum(["onsite", "hybrid", "remote"]);
 export type RemoteKind = z.infer<typeof Remote>;
@@ -25,8 +25,8 @@ export type JobPreferences = z.infer<typeof JobPreferencesBody>["values"];
 // The ways of working, in the page's words and order.
 export const REMOTE_CHOICES: { value: RemoteKind; label: string }[] = [
   { value: "remote", label: "Remote" },
-  { value: "hybrid", label: "Hybrid (some days in the office)" },
-  { value: "onsite", label: "In the office" },
+  { value: "hybrid", label: "Hybrid (some days on site)" },
+  { value: "onsite", label: "On site" },
 ];
 
 // Each list is a box with one item per line; pay is typed as digits.
@@ -81,12 +81,11 @@ export function jobBody(form: JobForm): string {
 
 // What to fix for each field the API refused, in the page's own words.
 const FIX: Record<string, string> = {
-  titles: "Job titles: one per line, no commas, at most 50, each up to 100 characters.",
-  seniority: "Level: one per line, no commas, at most 50, each up to 100 characters.",
-  locations: "Places: one per line, no commas, at most 50, each up to 100 characters.",
+  titles: "Job titles: up to 50 choices, each up to 100 characters.",
+  seniority: "Level: one per line, at most 50, each up to 100 characters.",
+  locations: "Places: up to 50 choices, each up to 100 characters.",
   remote: "Ways of working: choose from the three boxes.",
-  dealbreakers:
-    "Words that rule a job out: one per line, no commas, at most 50, each up to 100 characters.",
+  dealbreakers: "Words that rule a job out: one per line, at most 50, each up to 100 characters.",
   currency: "Currency: three letters, like USD or EUR.",
   compFloor: "Lowest pay: a whole number per year, like 90000, or leave it empty.",
   compTarget:

@@ -16,11 +16,11 @@ remain unchanged. Places retain geographic context, separate from remote/hybrid/
 Saving is explicit with progress, result and failure feedback; failures retain the entered choices.
 
 ## Acceptance criteria
-- [ ] Broad industry titles and custom roles can be added, searched and removed.
-- [ ] Places retain their full meaning; saved selections are not silently broadened.
-- [ ] Keyboard arrows, Enter, Escape and Tab work; input composition does not select early.
-- [ ] Touch targets work at mobile widths; long labels wrap without overflow.
-- [ ] Saving and failure are visible; saved values survive reload and failed attempts retain edits.
+- [x] Broad industry titles and custom roles can be added, searched and removed.
+- [x] Places retain their full meaning; saved selections are not silently broadened.
+- [x] Keyboard arrows, Enter, Escape and Tab work; input composition does not select early.
+- [x] Touch targets work at mobile widths; long labels wrap without overflow.
+- [x] Saving and failure are visible; saved values survive reload and failed attempts retain edits.
 - [ ] Targeted tests and full checks pass; independent review and green pinned merge.
 
 ## Plan and files
@@ -41,4 +41,16 @@ New geocoding providers, automated preference guesses, matching/scoring algorith
 resume/profile claims, setup CTA (NS-450), or external actions.
 
 ## Open questions
-Array handling for comma-bearing places is under coordinating-agent review before implementation.
+Coordinating review approved shared array validation in packages/sources and apps/api so commas
+remain literal. CLI parsing, DB schema and the matcher stay unchanged. The old API comma-refusal
+test now verifies preservation and roundtrip. The plain-words test has a narrow catalog-only
+exception for the occupational title Social Worker. Browser regression lives in apps/worker,
+using its existing Vite/Chromium tools and real session API with synthetic PGlite storage.
+No new dependencies. Requirement vision wording now says professional rather than engineer.
+
+## Verification
+
+Targeted: web 26 tests; sources 60 tests; API 18 tests; real-browser persistence regression passed.
+Targeted Turbo typecheck: 15 successful tasks. Hook self-tests: all passed.
+Full workspace lint/typecheck/test/build and eval replay run in PR CI before merge.
+Independent coordinating and peer code/security review: no blockers; browser screenshots checked.

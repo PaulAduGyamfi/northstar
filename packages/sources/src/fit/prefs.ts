@@ -42,6 +42,35 @@ function list(raw: string): string[] {
   return out;
 }
 
+// Web arrays are already separated: a comma inside a place or title is literal text.
+// Keep the CLI comma syntax separate so it cannot silently broaden a selected place.
+export function applyPreferenceItems(
+  current: PreferenceValues,
+  field: "titles" | "seniority" | "locations" | "dealbreakers",
+  raw: readonly string[],
+): Result<PreferenceValues, PreferenceError> {
+  const seen = new Set<string>();
+  const items = raw
+    .map((item) => item.trim())
+    .filter((item) => {
+      if (!item || seen.has(item.toLowerCase())) return false;
+      seen.add(item.toLowerCase());
+      return true;
+    });
+  const why =
+    items.length > MAX_ITEMS
+      ? `at most ${MAX_ITEMS} items`
+      : items.some(
+            (item) =>
+              item.length > MAX_ITEM_LENGTH ||
+              item === "-" ||
+              [...item].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127),
+          )
+        ? "each item must be plain text of up to 100 characters"
+        : null;
+  return why ? err({ kind: "BadValue", field, why }) : ok({ ...current, [field]: items });
+}
+
 export function applyPreference(
   current: PreferenceValues,
   field: string,

@@ -160,3 +160,9 @@ These issues were finished by work that didn't close them. The PR that added eac
 | Issue | Scope | Requirements |
 |---|---|---|
 | #1093 NS-448 | Explicit public GitHub sync, attributed code-change sources, separate repository stats in Career DNA | DNA-001, DNA-004, GRW-005, GRW-009 |
+
+## Pilot preference entry
+
+| Issue | Scope | Requirements |
+|---|---|---|
+| #1099 NS-451 | Searchable title and place choices for all professions, keyboard/touch chips, literal place persistence | UX-017, UX-018, UX-019, SRC-017, MAT-001 |
