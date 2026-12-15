@@ -5,7 +5,6 @@ import { AppShell } from "../../src/app-shell";
 import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import { GoogleBody } from "../../src/google-connect";
-import { GoogleIntegration } from "../../src/google-integration";
 import { Icon } from "../../src/icons";
 import {
   applicationTitle,
@@ -30,6 +29,7 @@ import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { Monogram } from "../../src/ui";
 import { WaitingWrites } from "../../src/waiting-writes";
+import { GoogleAccess } from "./google-access";
 import styles from "./inbox.module.css";
 import { ProposalActions } from "./proposal-actions";
 import { QueueActions } from "./queue-actions";
@@ -87,7 +87,7 @@ export default async function InboxPage() {
           )}
         </div>
         <WaitingWrites context="mail" health={health} writes={googleWrites} loops={loops} />
-        <GoogleIntegration
+        <GoogleAccess
           state={google.kind === "ok" ? google.body : null}
           writes={googleWrites.kind === "ok" ? googleWrites.body : null}
           health={health.kind === "ok" ? health.body : null}
@@ -183,8 +183,15 @@ export default async function InboxPage() {
                     </span>
                   )}
                   <h2>
-                    <Link href={`/pipeline/${a.applicationId}`} className="link-arrow">
-                      {applicationTitle(a)}
+                    <Link
+                      href={`/pipeline/${a.applicationId}`}
+                      className={styles.job}
+                      aria-label={applicationTitle(a)}
+                    >
+                      {a.company ? <span className={styles.company}>{a.company}</span> : null}
+                      <span className="link-arrow">
+                        {applicationTitle({ jobTitle: a.jobTitle, company: null })}
+                      </span>
                     </Link>
                   </h2>
                 </div>

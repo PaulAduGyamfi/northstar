@@ -15,6 +15,8 @@ import {
 } from "../../src/interviews";
 import { JobGrade } from "../../src/job-grade";
 import { REACH_FAILED } from "../../src/plain-words";
+import { Monogram } from "../../src/ui";
+import styles from "../inbox/inbox.module.css";
 import { BriefPreview } from "./brief-preview";
 
 const CHOICES: readonly InterviewDecision[] = ["confirmed", "dismissed"];
@@ -61,20 +63,25 @@ export function Interviews({ items }: { items: InterviewItem[] }) {
   }
 
   const list = (rows: InterviewItem[]) => (
-    <ul className="status-list">
+    <ul className={styles.rows}>
       {rows.map((item) => {
         const row = interviewRow(item, zone);
         return (
-          <li key={item.detectionId}>
-            <span className="status-label">{row.status}</span>
-            <strong>{row.what}</strong>
-            <JobGrade score={item.fit?.score} band={item.fit?.band} />
+          <li className={styles.invite} key={item.detectionId}>
+            <div className={styles.status}>
+              <span className="status-label">{row.status}</span>
+              <JobGrade score={item.fit?.score} band={item.fit?.band} />
+            </div>
+            <div className={styles.heading}>
+              {item.company ? <Monogram name={item.company} /> : null}
+              <strong>{row.what}</strong>
+            </div>
             <span className="muted">
               {row.when}
               {zone === "UTC" ? " UTC" : ""} · {row.who}
             </span>
             {item.decision === null ? (
-              <span>
+              <span className={styles.actions}>
                 {CHOICES.map((decision) => (
                   <button
                     key={decision}

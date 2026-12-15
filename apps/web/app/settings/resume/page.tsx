@@ -41,10 +41,12 @@ export default async function ResumeSettingsPage() {
           )}
         </div>
         {health.kind === "unreachable" ? null : (
-          <div className={`card ${styles.panel} ${styles.resume}`}>
-            <ResumeUpload />
+          <>
+            <div className={`card ${styles.panel} ${styles.resume}`}>
+              <ResumeUpload />
+            </div>
             <DocumentReadiness />
-          </div>
+          </>
         )}
       </div>
     </AppShell>

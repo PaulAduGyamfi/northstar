@@ -12,12 +12,12 @@ import {
   REMOTE_CHOICES,
   type RemoteKind,
 } from "../../../src/job-settings";
-
 import {
   addPreference,
   preferenceItems,
   preferenceProblem,
 } from "../../../src/preference-suggestions";
+import styles from "../profile-settings.module.css";
 import { PreferencePicker } from "./preference-picker";
 
 // The "What jobs you want" form: searchable title/place choices, the ways
@@ -114,7 +114,7 @@ export function JobForm({ values }: { values: JobPreferences }) {
         void save();
       }}
     >
-      <fieldset disabled={busy} className="preference-fields">
+      <fieldset disabled={busy} className={`preference-fields ${styles.preferences}`}>
         <legend className="visually-hidden">Your job preferences</legend>
         <PreferencePicker
           id="jobs-titles"
@@ -152,7 +152,7 @@ export function JobForm({ values }: { values: JobPreferences }) {
           }}
           onChange={(values) => changed({ ...form, locations: values.join("\n") })}
         />
-        <fieldset>
+        <fieldset className={styles.choices}>
           <legend>Ways of working you'd take</legend>
           {REMOTE_CHOICES.map((c) => (
             <label key={c.value}>
@@ -165,34 +165,39 @@ export function JobForm({ values }: { values: JobPreferences }) {
             </label>
           ))}
         </fieldset>
-        <label htmlFor="jobs-floor">
-          Lowest pay you'd take, per year (you can leave this empty)
-        </label>
-        <input
-          id="jobs-floor"
-          className="field"
-          inputMode="numeric"
-          value={form.compFloor}
-          onChange={setText("compFloor")}
-        />
-        <label htmlFor="jobs-target">
-          Pay you're aiming for, per year (you can leave this empty)
-        </label>
-        <input
-          id="jobs-target"
-          className="field"
-          inputMode="numeric"
-          value={form.compTarget}
-          onChange={setText("compTarget")}
-        />
-        <label htmlFor="jobs-currency">Currency, like USD or EUR</label>
-        <input
-          id="jobs-currency"
-          className="field"
-          maxLength={3}
-          value={form.currency}
-          onChange={setText("currency")}
-        />
+        <div className={styles.pay}>
+          <div>
+            <label htmlFor="jobs-floor">Minimum annual pay (optional)</label>
+            <input
+              id="jobs-floor"
+              className="field"
+              inputMode="numeric"
+              value={form.compFloor}
+              onChange={setText("compFloor")}
+            />
+          </div>
+          <div>
+            <label htmlFor="jobs-target">Target annual pay (optional)</label>
+            <input
+              id="jobs-target"
+              className="field"
+              inputMode="numeric"
+              value={form.compTarget}
+              onChange={setText("compTarget")}
+            />
+          </div>
+          <div>
+            <label htmlFor="jobs-currency">Currency</label>
+            <input
+              id="jobs-currency"
+              className="field"
+              maxLength={3}
+              placeholder="USD or EUR"
+              value={form.currency}
+              onChange={setText("currency")}
+            />
+          </div>
+        </div>
         <label htmlFor="jobs-dealbreakers">Words that rule a job out (one per line)</label>
         <textarea
           id="jobs-dealbreakers"

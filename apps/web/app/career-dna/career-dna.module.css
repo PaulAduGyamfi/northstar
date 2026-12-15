@@ -174,9 +174,8 @@
 .words strong {
   display: block;
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
 }
 .words span {
   display: block;
@@ -632,7 +631,7 @@
 }
 .growthItems {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 14px;
   list-style: none;
   margin: 0;
@@ -649,7 +648,7 @@
 }
 .milestoneList {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 10px;
   list-style: none;
   margin: 0;

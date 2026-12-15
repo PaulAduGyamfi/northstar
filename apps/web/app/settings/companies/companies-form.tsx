@@ -17,6 +17,7 @@ import {
   watchLines,
   watchName,
 } from "../../../src/company-watch";
+import styles from "../profile-settings.module.css";
 
 const REACH = "Couldn't reach Northstar. Nothing changed.";
 
@@ -64,7 +65,7 @@ export function AddCompany() {
         className="field"
         type="url"
         inputMode="url"
-        placeholder="https://boards.greenhouse.io/acme"
+        placeholder="https://jobs.lever.co/acme"
         value={url}
         onChange={(e) => setUrl(e.target.value)}
       />
@@ -148,12 +149,14 @@ function WatchItems({
           const name = watchName(w);
           return (
             <li key={w.id}>
-              <span>{name}</span>
-              <span className="status-label" data-on={w.status === "ok" ? "true" : "false"}>
-                {lines.status}
-              </span>
-              <span className="muted">{lines.detail}</span>
-              {found ? <span className="muted">{found}</span> : null}
+              <div className={styles.rowDetails}>
+                <strong>{name}</strong>
+                <span className="status-label" data-on={w.status === "ok" ? "true" : "false"}>
+                  {lines.status}
+                </span>
+                <span className="muted">{lines.detail}</span>
+                {found ? <span className="muted">{found}</span> : null}
+              </div>
               <span>
                 {w.status === "quarantined" ? (
                   <>

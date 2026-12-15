@@ -173,6 +173,7 @@ export function TypedAnswerForm({
 
   return (
     <form
+      className="application-answer"
       onSubmit={(e) => {
         e.preventDefault();
         void save();

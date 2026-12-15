@@ -14,6 +14,7 @@ import { webConfig } from "../../../src/config";
 import { accountName } from "../../../src/plain-words";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
+import styles from "../profile-settings.module.css";
 import { ConsentPolicyForm } from "./consent-policy-form";
 import { MarkMineForm } from "./mark-mine-form";
 import { NoticeText } from "./notice-text";
@@ -69,9 +70,11 @@ export default async function AccountsPage() {
           <ul className="switch-list">
             {rows.map((r) => (
               <li key={r.key}>
-                <span>{accountName(r.key)}</span>
-                <span className="status-label">{r.status}</span>
-                <span className="muted">{r.mine ? r.added : `${r.added}, ${r.changed}`}</span>
+                <div className={styles.rowDetails}>
+                  <strong>{accountName(r.key)}</strong>
+                  <span className="status-label">{r.status}</span>
+                  <span className="muted">{r.mine ? r.added : `${r.added}, ${r.changed}`}</span>
+                </div>
                 {r.reveal ? <RevealButton tenantKey={r.key} /> : null}
               </li>
             ))}

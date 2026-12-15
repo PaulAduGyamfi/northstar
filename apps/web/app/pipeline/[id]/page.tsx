@@ -148,7 +148,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
       <Link href="/pipeline" className="settings-back">
         Back to Applications
       </Link>
-      <div className="card">
+      <div className="card application-page">
         {found.kind === "ok" ? (
           <>
             <div className="application-overview">
@@ -362,7 +362,12 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 <p>{APPLY_YOURSELF_HINT}</p>
                 {yourself ? (
                   <p>
-                    <a href={yourself.href} target="_blank" rel="noopener noreferrer">
+                    <a
+                      className="inline-flex min-h-(--tap) items-center"
+                      href={yourself.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
                       {yourself.label}
                     </a>
                   </p>

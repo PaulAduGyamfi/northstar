@@ -55,7 +55,7 @@ export function KillSwitches({ items }: { items: SwitchItem[] }) {
   }
 
   return (
-    <ul className="switch-list">
+    <ul className="switch-list system-switches">
       {items.map((item) => (
         <li key={item.subsystem}>
           <span>

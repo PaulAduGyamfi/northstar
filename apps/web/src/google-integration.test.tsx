@@ -1,9 +1,58 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { GoogleAccess } from "../app/inbox/google-access";
 import type { GoogleState } from "./google-connect";
 import { GoogleIntegration, googleAccessLabel } from "./google-integration";
 
 const connected: GoogleState = { canConnect: true, status: "connected", connectedAt: null };
+const writes: GoogleState = { ...connected, waiting: { replies: 0, plans: 0 } };
+const healthy = { overall: "healthy" as const, subsystems: [] };
+
+describe("access details on Inbox and Interviews", () => {
+  it.each(["mail", "calendar"] as const)(
+    "keeps both access links in one disclosure on %s",
+    (context) => {
+      const html = renderToStaticMarkup(
+        <GoogleAccess state={connected} writes={writes} health={healthy} context={context} />,
+      );
+      expect(html).toContain("<details");
+      expect(html).toContain("<summary>");
+      expect(html).toContain("/settings/google#google-reads");
+      expect(html).toContain("/settings/google#google-writes");
+    },
+  );
+
+  it("leaves missing permissions, unreadable counts and paused saves in view", () => {
+    const defaults = { state: connected, writes, health: healthy };
+    for (const props of [
+      { ...defaults, state: null },
+      { ...defaults, writes: { ...writes, status: "broken" as const } },
+      { ...defaults, writes: connected },
+      { ...defaults, health: null },
+      { ...defaults, health: { ...healthy, overall: "degraded" as const } },
+      {
+        ...defaults,
+        health: {
+          ...healthy,
+          subsystems: [
+            {
+              kind: "switch" as const,
+              subsystem: "google_writes",
+              health: "down" as const,
+              reason: "paused",
+              retryAt: null,
+            },
+          ],
+        },
+      },
+    ]) {
+      const html = renderToStaticMarkup(<GoogleAccess {...props} context="mail" />);
+      expect(html).not.toContain("<details");
+      expect(html).toContain("Google access");
+    }
+  });
+});
+
 describe("Google access beside daily work", () => {
   it("keeps read permission distinct from missing write permission", () => {
     const html = renderToStaticMarkup(

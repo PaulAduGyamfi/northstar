@@ -36,6 +36,20 @@
   min-width: 0;
 }
 
+.rowDetails {
+  flex: 1 1 20rem;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.rowDetails > :global(.muted) {
+  flex-basis: 100%;
+  font-size: var(--text-sm);
+}
+
 .panel label {
   font-weight: 600;
 }
@@ -44,6 +58,25 @@
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2) var(--space-5);
+}
+
+.thesis input,
+.choices input,
+.inlineChoices input {
+  flex-shrink: 0;
+}
+
+.answer > p {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-tile);
+  background: var(--surface-2);
 }
 
 .facts fieldset {
@@ -77,7 +110,7 @@
   display: block;
 }
 
-.resume input[type="file"] {
+.panel input[type="file"] {
   display: block;
   width: 100%;
   margin: var(--space-2) 0 var(--space-4);
@@ -88,7 +121,7 @@
   color: var(--ink);
 }
 
-.resume input[type="file"]::file-selector-button {
+.panel input[type="file"]::file-selector-button {
   margin-inline-end: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line-strong);
@@ -128,13 +161,11 @@
   font-weight: 600;
 }
 
-.answer > p {
-  margin: var(--space-3) 0 0;
-  padding: var(--space-3);
-  border-radius: var(--radius-tile);
-  background: var(--surface-2);
+.thesis form > section {
+  margin-bottom: var(--space-4);
 }
 
+.choices,
 .thesis fieldset,
 .work fieldset {
   min-width: 0;
@@ -146,6 +177,7 @@
   box-shadow: none;
 }
 
+.choices legend,
 .thesis legend,
 .work legend {
   max-width: 100%;
@@ -153,8 +185,33 @@
   font-weight: 700;
 }
 
+.preferences label {
+  font-weight: 600;
+}
+
+.choices label,
 .thesis fieldset label {
   font-weight: 400;
+}
+
+.inlineChoices {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-5);
+}
+
+@media (min-width: 760px) {
+  .preferences .choices {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .pay {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.65fr);
+    align-items: end;
+    gap: var(--space-4);
+  }
 }
 
 .voiceGuide fieldset {

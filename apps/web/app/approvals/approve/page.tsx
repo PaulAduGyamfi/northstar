@@ -80,9 +80,9 @@ export default async function ApprovePage({
               missing="The resume file for this application isn't saved, so it can't be shown."
             />
             <ApproveButton requestId={item.requestId} label={approveButtonLabel(item)} />
-            <p>
-              <Link href={`/approvals?request=${item.requestId}`}>See its answers in Review</Link>
-            </p>
+            <Link className="link-arrow mt-2" href={`/approvals?request=${item.requestId}`}>
+              See its answers in Review
+            </Link>
           </>
         )}
       </div>
