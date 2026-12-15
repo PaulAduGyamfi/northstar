@@ -143,8 +143,11 @@ are CSS variables in `apps/web/app/globals.css`.
   answers as text only (never HTML), a warning only when another resume went out, and the resume
   behind "Open the resume" (the Queue's `ResumePreview`). The card says "The resume we sent"
   only when `sameResume` is true. Otherwise it labels the file "The approved resume".
-  A `404` reads "Northstar has no copy"
-  only for a status reached once it went out (`noCopyLine`), never who sent it; before that, nothing.
+  Show the receipt's card before the confirmation and answers. Without a readable receipt,
+  show "Current resume for this job" below progress when the timeline includes a job ID.
+  Read that file through `GET /jobs/resume` only on click and keep it outside "What was sent".
+  Preserve receipt errors. A `404` reads "Northstar has no copy" only for a status reached
+  once it went out (`noCopyLine`), without guessing who sent it.
 - "What the browser saw" (NS-358, `app/pipeline/[id]/browser-saw.tsx`, words in
   `src/browser-saw.ts`) shows on an application waiting for Paul's hands, read only when he asks
   from `GET /applications/diagnostic`: the steps in words (`stepLines`; an unknown code is left

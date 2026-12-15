@@ -42,6 +42,7 @@ import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import { blockedFieldWords, QuestionsBody, questionPlace } from "../../../src/typed-answer";
 import { Monogram } from "../../../src/ui";
+import { ResumePreview } from "../../approvals/resume-preview";
 import { NeedsYourHands } from "../../needs-your-hands";
 import { ByHandCode } from "../../prefill-code";
 import { ProgressBar } from "../../progress-bar";
@@ -220,6 +221,17 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                   </>
                 ) : null}
               </p>
+            ) : null}
+            {/* A receipt has its own fixed copy. The job's current file can change
+                after approval, so keep it separate from proof of submission. */}
+            {sent.kind !== "ok" && found.body.application.jobId ? (
+              <ResumePreview
+                key={found.body.application.jobId}
+                jobId={found.body.application.jobId}
+                jobTitle={found.body.application.jobTitle}
+                onApplicationPage
+                missing="There's no resume for this job yet."
+              />
             ) : null}
             {found.body.application.status === "awaiting_approval" &&
             found.body.canPrepareAgain !== true &&

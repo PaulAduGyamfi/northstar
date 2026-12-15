@@ -24,6 +24,16 @@ export function WhatWasSent({
   return (
     <section className="sent" id="what-was-sent">
       <h2>What was sent</h2>
+      <h3 className="visually-hidden">Your resume</h3>
+      {warning ? <p className="sent-warning">{warning}</p> : null}
+      <ResumePreview
+        key={body.requestId}
+        requestId={body.requestId}
+        missing="The resume file for this application isn't saved, so it can't be shown."
+        jobTitle={jobTitle}
+        sameResume={body.sameResume}
+      />
+      <h3 className="visually-hidden">Submission details</h3>
       <p>{sentLine(body, now)}</p>
       <p>{approvedLine(body)}</p>
       <p>{confirmationLead(body)}</p>
@@ -45,14 +55,6 @@ export function WhatWasSent({
           ))}
         </dl>
       )}
-      <h3 className="visually-hidden">Your resume</h3>
-      {warning ? <p className="sent-warning">{warning}</p> : null}
-      <ResumePreview
-        requestId={body.requestId}
-        missing="The resume file for this application isn't saved, so it can't be shown."
-        jobTitle={jobTitle}
-        sameResume={body.sameResume}
-      />
     </section>
   );
 }

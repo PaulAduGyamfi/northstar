@@ -2621,7 +2621,8 @@ Exists now:
   words in `src/sent.ts`): when and where, whose OK, the job site's last page and the answers as
   text, a warning when another resume went out, and "Open the resume" (the Queue's preview); a sent
   status with no copy says Northstar has none (never who sent it: a handoff Northstar filled may
-  have gone out from Northstar too).
+  have gone out from Northstar too). When no receipt is available, the full application page
+  offers the job's current resume separately, using the timeline's job ID only on request.
   Since slice 2b-2 the web app words progress in `apps/web/src/progress.ts`. An Applications
   board card shows its step where it says more than the status (`cardStep`). The application
   page shows a sentence (`progressLine`) and marks its step in the journey (`journeySteps`).
