@@ -604,7 +604,7 @@ async function driveGeneric(
     if (page.kind !== "form" || genericHost(page.url) !== host) {
       return await handoff("form_changed", "changed");
     }
-    if (!sameFieldList(page.page, pkg.firstPage.page)) {
+    if (!sameFieldList(page.page, pkg.firstPage.page, pkg.firstPage.fields, host)) {
       return await handoff("form_changed", "changed");
     }
     trace.end("done");
@@ -783,9 +783,38 @@ function pageHash(page: GenericFormPage): string {
 
 // The page the driver read hashes like the approved first page; a page that doesn't parse is a
 // changed form, never an error.
-function sameFieldList(read: GenericFormPage, approved: GenericFormPage): boolean {
+const ASHBY_RECORDING_CONSENT_LOCATOR =
+  /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}__systemfield_recording_consent$/i;
+
+function sameFieldList(
+  read: GenericFormPage,
+  approved: GenericFormPage,
+  mapped: MapLaterFields,
+  host: string,
+): boolean {
   try {
-    return fieldListSha256(read) === fieldListSha256(approved);
+    const approvedHash = fieldListSha256(approved);
+    if (fieldListSha256(read) === approvedHash) return true;
+    if (host !== ASHBY_APPLY_HOST || read.actionHost !== ASHBY_APPLY_HOST) return false;
+
+    // Ashby prefixes this consent control with a new form-render UUID. Compare everything
+    // except that prefix when the approved package has no answer mapped to the control.
+    const fields = read.fields.map((field, index) => {
+      const prior = approved.fields[index];
+      if (
+        prior?.kind === "radio_group" &&
+        !prior.required &&
+        ASHBY_RECORDING_CONSENT_LOCATOR.test(prior.locator) &&
+        ASHBY_RECORDING_CONSENT_LOCATOR.test(field.locator) &&
+        !mapped.some(
+          (answer) => answer.locator === prior.locator || answer.locator === field.locator,
+        )
+      ) {
+        return { ...field, locator: prior.locator };
+      }
+      return field;
+    });
+    return fieldListSha256({ ...read, fields }) === approvedHash;
   } catch {
     return false;
   }
