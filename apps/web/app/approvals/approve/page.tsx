@@ -64,7 +64,7 @@ export default async function ApprovePage({
           <>
             <p>{NOT_WAITING}</p>
             <p>
-              <Link href="/approvals">Open To approve</Link>
+              <Link href="/approvals">Open Review</Link>
             </p>
           </>
         ) : (
@@ -81,9 +81,7 @@ export default async function ApprovePage({
             />
             <ApproveButton requestId={item.requestId} label={approveButtonLabel(item)} />
             <p>
-              <Link href={`/approvals?request=${item.requestId}`}>
-                See its answers in To approve
-              </Link>
+              <Link href={`/approvals?request=${item.requestId}`}>See its answers in Review</Link>
             </p>
           </>
         )}

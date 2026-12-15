@@ -1,8 +1,8 @@
 import {
   ChevronRight,
   FileText,
+  ListChecks,
   type LucideIcon,
-  Send,
   SlidersHorizontal,
   Target,
 } from "lucide-react";
@@ -10,12 +10,12 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
-  AGENT_ROWS,
-  type AgentRowKey,
+  ACCOUNT_SHORTCUTS,
+  answersSummary,
   jobsSummary,
-  otherSettings,
   presetSummary,
   resumeSummary,
+  type ShortcutKey,
   sendSummary,
 } from "../../src/account";
 import { AppShell } from "../../src/app-shell";
@@ -25,17 +25,19 @@ import { FeaturesBody } from "../../src/feature-settings";
 import { JobPreferencesBody } from "../../src/job-settings";
 import { SendForMeBody } from "../../src/send-for-me";
 import { SESSION_COOKIE } from "../../src/session";
+import { SETTINGS_GROUPS } from "../../src/settings-index";
 import { SetupBody } from "../../src/setup";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
+import { ThemeSwitch } from "../../src/theme-switch";
 import { ListRow, SectionHeader } from "../../src/ui";
+import { AddPasskey } from "../add-passkey";
+import { Notifications } from "../notifications";
+import { SignOutButton } from "../sign-out-button";
 
 // Asked for on every request: it needs Paul's session.
 export const dynamic = "force-dynamic";
 
-// Account (NS-366, issue 746; Settings since NS-292): Paul's agent settings in one place, each row
-// saying where it stands now and opening the page that changes it, then every other Settings page
-// in its group (`SETTINGS_GROUPS`, NS-303). Nothing is changed on this page. Signed out redirects
-// to sign-in; an unreachable API shows nothing else (web.md). Each read fails alone.
+// Each summary can fail independently. No settings are shown without a session.
 export default async function AccountPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
@@ -46,40 +48,50 @@ export default async function AccountPage() {
     readApi(deps, "/settings/jobs", JobPreferencesBody),
     readApi(deps, "/setup", SetupBody),
   ]);
-  if (health.kind === "signed_out") redirect("/sign-in");
-  if (health.kind === "unreachable") {
+  if ([health, features, sending, jobs, setup].some((read) => read.kind === "signed_out"))
+    redirect("/sign-in");
+  if (health.kind !== "ok") {
     return (
       <AppShell current="/settings">
         <h1>Account</h1>
         <CantReach />
+        <SignOutButton />
       </AppShell>
     );
   }
   const feats = features.kind === "ok" ? features.body : null;
-  // Each row's icon (decoration) and where it stands now, by its key in AGENT_ROWS.
-  const icons: Record<AgentRowKey, LucideIcon> = {
+  const icons: Record<ShortcutKey, LucideIcon> = {
     preset: SlidersHorizontal,
-    send: Send,
+    answers: ListChecks,
     jobs: Target,
     resume: FileText,
   };
-  const now: Record<AgentRowKey, string> = {
+  const now: Record<ShortcutKey, string> = {
     preset: presetSummary(feats),
-    send: sendSummary(sending.kind === "ok" ? sending.body : null, feats),
+    answers: answersSummary(setup.kind === "ok" ? setup.body.factualAnswers : null),
     jobs: jobsSummary(jobs.kind === "ok" ? jobs.body : null),
     resume: resumeSummary(setup.kind === "ok" ? setup.body.resume : null),
   };
+  const rule = sendSummary(sending.kind === "ok" ? sending.body : null, feats);
   // A read that failed: say so once, with Try again, never a dead end (NS-328 slice 4c).
   const someUnread = [features, sending, jobs, setup].some((read) => read.kind !== "ok");
 
   return (
     <AppShell current="/settings" health={dotStatus(health)}>
-      <h1>Account</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1>Account</h1>
+        <Link
+          href="/career-dna"
+          className="inline-flex min-h-(--tap) items-center gap-1 rounded-full bg-surface px-4 text-sub font-semibold text-ink no-underline hover:bg-hover"
+        >
+          Career DNA <ChevronRight aria-hidden="true" size={16} />
+        </Link>
+      </div>
       <section className="mt-6 flex flex-col gap-2" aria-labelledby="your-agent">
-        <SectionHeader id="your-agent">What Northstar does for you</SectionHeader>
+        <SectionHeader id="your-agent">Shortcuts</SectionHeader>
         {someUnread ? <Unreadable what="Some of these settings" /> : null}
-        <ul className="row-list m-0 list-none p-0">
-          {AGENT_ROWS.map((row) => (
+        <ul className="row-list m-0 grid list-none grid-cols-1 p-0 sm:grid-cols-2 sm:[&>li:nth-last-child(2)_.list-row-body]:border-b-0">
+          {ACCOUNT_SHORTCUTS.map((row) => (
             <li key={row.key}>
               <SettingRow
                 href={row.href}
@@ -91,21 +103,70 @@ export default async function AccountPage() {
           ))}
         </ul>
       </section>
-      {otherSettings().map((group) => (
-        <details key={group.heading} name="account-pages" className="home-group">
-          <summary>
-            {group.heading}
-            <ChevronRight aria-hidden="true" size={17} />
-          </summary>
-          <ul className="row-list m-0 list-none p-0">
-            {group.pages.map((page) => (
-              <li key={page.href}>
-                <SettingRow href={page.href} title={page.title} subtitle={page.line} />
-              </li>
-            ))}
-          </ul>
-        </details>
-      ))}
+      <section className="mt-6" aria-labelledby="all-settings">
+        <SectionHeader id="all-settings">All settings</SectionHeader>
+        {SETTINGS_GROUPS.map((group) => {
+          if (group.key === "security") {
+            return (
+              <section className="home-group pb-4" key={group.key}>
+                <h3 className="my-3 text-row">{group.heading}</h3>
+                <div className="account-actions">
+                  <AddPasskey />
+                  <SignOutButton />
+                </div>
+              </section>
+            );
+          }
+          const rows = (
+            <ul className="row-list m-0 list-none p-0">
+              {group.pages.map((page) => (
+                <li key={page.href}>
+                  <SettingRow
+                    href={page.href}
+                    title={page.title}
+                    subtitle={page.href === "/settings/send-for-me" ? rule : page.line}
+                  />
+                </li>
+              ))}
+            </ul>
+          );
+          if (group.key === "notifications") {
+            return (
+              <section className="home-group pb-4" id="notifications" key={group.key}>
+                <h3 className="my-3 text-row">{group.heading}</h3>
+                {rows}
+                <Notifications />
+                <div className="mt-3 flex items-center justify-between gap-3">
+                  <span className="text-row font-semibold">Light or dark mode</span>
+                  <ThemeSwitch />
+                </div>
+              </section>
+            );
+          }
+          // Avoid a two-click path to a group containing just one form.
+          const single = group.pages.length === 1 ? group.pages[0] : null;
+          if (single)
+            return (
+              <Link
+                key={group.key}
+                className="home-group flex min-h-11 items-center justify-between gap-3 text-row font-semibold text-ink no-underline hover:bg-hover"
+                href={single.href}
+              >
+                {group.heading}
+                <ChevronRight aria-hidden="true" size={17} className="text-muted" />
+              </Link>
+            );
+          return (
+            <details key={group.key} name="account-pages" className="home-group">
+              <summary>
+                {group.heading}
+                <ChevronRight aria-hidden="true" size={17} />
+              </summary>
+              {rows}
+            </details>
+          );
+        })}
+      </section>
     </AppShell>
   );
 }

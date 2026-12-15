@@ -176,7 +176,7 @@ export function resultsNext(
     return { label: "Finish the applications waiting for you", href: "#needs-your-hands" };
   }
   if (waiting.approvals !== null && waiting.approvals > 0) {
-    return { label: "Look at what's waiting in To approve", href: "/approvals" };
+    return { label: "Look at what's waiting in Review", href: "/approvals" };
   }
   if (r.bySource.length === 0) return { label: "Find jobs to apply to", href: "/jobs" };
   if (r.week.sent === 0) return { label: "See what's in your queue", href: "/pipeline?view=queue" };

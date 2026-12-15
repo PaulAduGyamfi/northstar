@@ -23,9 +23,9 @@ Open the full role, change history, growth ideas and resume suggestions on reque
 
 1. **Enter.** Give a returning user a labeled key field and a passkey option where supported. Explain key handling. Keep validation close to the field.
 2. **Orient.** Activity states the sending mode. Show separate links for strong matches, queued work, sent work and decisions. Keep a missing count distinct from zero. Keep review or setup prompts ahead of discoveries.
-3. **Discover.** Show up to three matches ranked by fit, then freshness. Let the user continue to Jobs, inspect fit evidence and open the original posting. Keep an explicit route to add a posting. Put scan status, **Check now** for boards due and **Scan details** on Jobs.
+3. **Discover.** Show up to three matches ranked by fit, then freshness. Let the user continue to Jobs, inspect fit evidence and open the original posting. Keep an explicit route to add a posting. Put scan status, **Check now** for boards due and **Scan details** on Jobs and Activity.
 4. **Review.** Applications supports search, counted filters and detail inspection. Preserve keyboard focus, review locks, undo windows, approvals and the user's sending rules. Never turn opening a row into a decision.
-5. **Manage.** Account groups personal information and automation controls. More reaches approvals, inbox, interviews, growth, Career DNA and status. Keep the same route order across the floating mobile dock and desktop header.
+5. **Manage.** Account groups personal information and automation controls. Keep Activity, Jobs, Applications, Review and Inbox in that order across the mobile dock and desktop header. Put Account and system status in the header. Pair Interviews with Messages and Growth plan with Career DNA.
 
 ## Progressive disclosure and feedback
 
@@ -36,7 +36,7 @@ Open the full role, change history, growth ideas and resume suggestions on reque
 - Use a small colored Northstar beside the written application state. Show the estimated next check in local time only when the scheduler can support it. Waiting for pickup counts as queued work.
 - Application details open in a centered dialog with actions beside the main content on desktop and a bottom sheet on phones. Close with the close control, Escape or the backdrop. Keep the chronological **What happened** list collapsed initially. Keep required answers, warnings and the primary handoff action visible.
 - The queue uses a bright yellow (#FFDF00) filled star as its only priority marker and a circled minus to request removal. Use 44px targets and accessible names. Keep confirmation and undo in words.
-- The small red dot means unseen matches in this tab or a current need for attention. Applications covers handoffs and applications needing action. More covers pending approvals, inbox proposals and Status warnings. Opening Jobs marks the returned IDs seen. Pending work stays flagged until the source changes. More identifies the affected destination inside its menu.
+- The Review badge counts pending requests, site steps and other blocked applications. Show an unknown count when a read fails. The Jobs dot marks unseen matches in this tab. The Inbox dot signals a proposed status change. Keep system status in words.
 - Show the star over a page skeleton while loading. Delay the compact indicator for slow actions by 450ms. Background polling remains quiet. Reduce motion to static feedback when requested.
 - On Jobs, show the smiling Northstar and a 4.8-second radar sweep only during a confirmed scan. The logos come from the current results and illustrate the search. Keep status in words, let people pause the artwork independently and return to a compact summary when the check ends.
 - Start score and chart animations when they first enter view. Pause offscreen and hidden-tab motion, then resume from the same position. Keep the final numbers and chart values readable with reduced motion.

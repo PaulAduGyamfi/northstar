@@ -70,7 +70,7 @@ describe("send applications for me", () => {
       saveWords(503, true),
     ]).toEqual([
       "Saved. From now on, applications that meet these rules go out by themselves.",
-      "Saved. Every application will wait for you.",
+      "Saved. This rule is off. Other sending rules may still apply.",
       "That did not save. Pick each choice again, then save.",
       "That did not save. Try again in a minute.",
     ]);

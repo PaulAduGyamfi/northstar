@@ -269,7 +269,7 @@ export function pushWords(payload: PushPayload): PushWords {
     const n = payload.count;
     return {
       title: "Quick items to approve",
-      body: `${n} quick ${n === 1 ? "item is" : "items are"} waiting. Open To approve to look at them.`,
+      body: `${n} quick ${n === 1 ? "item is" : "items are"} waiting. Open Review.`,
       // One tag for every day's push: a newer one replaces the older instead of stacking.
       tag: "quick_items",
     };

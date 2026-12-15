@@ -58,6 +58,10 @@ const Job = z.object({
 });
 export type JobView = z.infer<typeof Job>;
 
+export function freshMatch(job: JobView) {
+  return job.fit?.band === "queue" && !job.application;
+}
+
 // A job Paul added himself (NS-338): shown whatever its state, so a job he added never vanishes.
 const AddedJob = z.object({
   id: z.string(),

@@ -9,14 +9,13 @@ paths:
 Use [Daylight](../../DESIGN.md) and [its tokens](../../docs/design/tokens.md) for all new work. They replace earlier visual guidance. Use the shared shell, local fonts, Lucide and Tailwind with the semantic palette. Keep the illustrated star on welcome and Activity, with its compact mark in the header. Preserve approval logic and accessibility.
 
 `apps/web` has used a Next.js shell since NS-156. Activity (formerly Today) is at `/`,
-Status at `/health` (NS-153), To approve (the Queue) at `/approvals` (NS-139) and Applications
+Status at `/health` (NS-153), Review (the Queue) at `/approvals` (NS-139) and Applications
 at `/pipeline` (NS-168, formerly "the Pipeline" and then "My applications").
 Account includes Job site accounts at `/settings/accounts` (NS-198), Fresh-job alerts at `/settings/search`
 (NS-199) and, since NS-298, contact details, job preferences, companies and form answers
 at `/settings/contact`, `/settings/jobs`, `/settings/companies` and `/settings/answers`.
 `SETTINGS_GROUPS` (`src/settings-index.ts`, NS-303) is checked for missing settings pages.
-Account (`/settings`) shows the four `AGENT_ROWS` first, then folds the remaining pages under
-"Your details" and "How Northstar works" (`otherSettings` in `src/account.ts`). Since NS-328 slice 4h the alert time zone is picked from a fixed list of places (`ZONE_PLACES`,
+Account (`/settings`) shows four `ACCOUNT_SHORTCUTS` followed by seven task groups. Since NS-328 slice 4h the alert time zone is picked from a fixed list of places (`ZONE_PLACES`,
 `src/search-settings.ts`) and shown as a place (`zoneWords`), never a zone code to type. Since NS-319 "What Northstar does for you", `/settings/features`, `src/feature-settings.ts`:
 a big switch or picker per feature the server lists, each saying what it does, what it costs and
 what it never does; its key list is a copy of `LIVE_FEATURES`, and an unknown key is left off; since NS-351 slice 2 it opens with "How much Northstar does for you", three autonomy presets (`PresetPicker`, `PRESETS` a copy of `AUTONOMY_PRESETS` held by the parity test) chosen only through `POST /settings/features/preset`, and an unknown preset name reads as Custom. A setup page saves
@@ -37,30 +36,27 @@ are CSS variables in `apps/web/app/globals.css`.
 - A status is always shown in words as well as color (`.status-label`), never color alone.
 - Bundle Inter and Plus Jakarta Sans locally through `app/fonts.ts`. The build runs offline in CI.
   Daylight (NS-440) defaults to light. `app/layout.tsx` reads the `ns_theme` cookie for
-  `data-theme` and browser colors. Use `ThemeSwitch` on sign-in and in the shared header.
+  `data-theme` and browser colors. Use `ThemeSwitch` on sign-in and in Account.
   Check both palettes for WCAG 2.2 AA contrast.
 - Every signed-in page renders through `AppShell` (`src/app-shell.tsx`, NS-292). Since NS-340
-  `header.top-bar` contains the brand, navigation and account menu (Add a passkey, Sign out).
-  The theme switch sits beside that menu. Pass `wide` for a wider `main.page`. Never render
+  `header.top-bar` contains the brand, navigation, status label and Account link.
+  Account includes Security (Add a passkey, Sign out). Pass `wide` for a wider `main.page`. Never render
   `PillNav` or a signed-in page's own `<main>` directly.
 - Use the tokens and components in `docs/design/tokens.md`. Keep palette values in the theme
   blocks in `app/globals.css`. Use semantic colors, spacing, type, radius and motion tokens in
   `app/workspace.css` and component styles. No inline `style={…}`. Keep a visible keyboard
   focus ring. `src/shell.test.tsx` checks shared tokens, contrast pairs and shell markup.
 - Navigation (NS-292 slice 2, NS-366, NS-440, UX-013) uses Activity, Jobs, Applications
-  (`/pipeline`) and Account, then More for To approve, Inbox, Interviews, Grow, Career DNA
-  and Status. Keep "Pipeline" off screen. Pass each page's path as `current` so `sectionOf`
+  (`/pipeline`), Review and Inbox. Status and Account live in the header. Keep "Pipeline" off screen. Pass each page's path as `current` so `sectionOf`
   in `src/pill-nav.tsx` marks its section. `src/nav.test.tsx` checks route coverage.
-  Below 860px use the bottom dock. From 860px use the header. From 1000px show the separate
-  health link with status words when health is supplied. Status stays in More at every width.
+  Below 860px use the bottom dock. From 860px use the header.
   Use the theme's `--action` for the page's one `.primary` (navy in light, pale blue in dark,
   at least 7:1 contrast per ADR-0038, never amber or coral).
 - `src/nav-alerts.tsx` checks `GET /nav-status` on entry, after successful writes, on return
   to the tab and every 90 seconds while visible. Skip overlapping reads. The route uses the
-  session APIs and returns only flags and job IDs with private, no-store caching. Preserve prior
-  flags on unknown reads. Applications clears only when both handoffs and applications confirm
-  no work needs attention. To approve and Inbox reflect pending approvals and status proposals.
-  More includes these alerts and degraded or down health supplied by the page. The Jobs dot
+  session APIs and returns status, count, flags and job IDs with private, no-store caching.
+  `reviewWork` counts requests, handoffs and blocked applications once. Treat an incomplete
+  count as unknown. Inbox marks proposed status changes. The Jobs dot
   marks unseen strong matches without applications. `ViewedJobs` remembers only IDs returned
   in the displayed Jobs list, including role filters, in this tab (`sessionStorage`).
 - Phone width (NS-292 slice 5): no page scrolls sideways at 390 or 320 wide. A table is a
@@ -468,7 +464,7 @@ are CSS variables in `apps/web/app/globals.css`.
 - Pipeline metrics (NS-208, `/pipeline/metrics`, `src/metrics.ts`): every rate shows its count,
   and one with too few data points reads "3 of 5, too few yet for a percentage", never a
   percentage (DX-003, NS-312).
-- Grow under More (NS-214, `/grow`, `src/grow.ts`) shows each track's figures through `trackCard`
+- Growth plan under Career DNA (NS-214, `/grow`, `src/grow.ts`) shows each track's figures through `trackCard`
   and a review through `reviewLines`, every status in words and no guilt copy (UX-032: never
   "missed", "behind" or a broken streak). A check-in form keeps one idempotency key until a save
   succeeds, so a double submit stores one.
@@ -640,7 +636,7 @@ are CSS variables in `apps/web/app/globals.css`.
   (`cardSteps`). Its stop words (`REASONS`) are a copy of the feed's
   `HANDOFF_STOP_WORDS`, held by `handoff-words-parity.test.ts`. A fit with checks it couldn't
   make says how many (`fitWords`' `why`), never a bare 100. `new_form` is medium risk.
-- Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, in the nav's "More") shows each
+- Interviews (NS-240 slice 5, `/interviews`, `src/interviews.ts`, under Inbox) shows each
   detection in words (`interviewRow`): the format, the job's own title and company, the time and
   an interviewer count, never an invite's title, an address or a name. A waiting one reads "Not
   verified" (an invite isn't authenticated) with Confirm and Dismiss through

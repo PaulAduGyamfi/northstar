@@ -103,10 +103,12 @@ type Batch = {
 export function ApprovalQueue({
   items,
   focusId = null,
+  onlyApprovals = true,
 }: {
   items: QueueItem[];
   // A request a notification opened (NS-204): shown on the card behind "Show it", never decided.
   focusId?: string | null;
+  onlyApprovals?: boolean;
 }) {
   const router = useRouter();
   // "Decide several at once" starts with nothing ticked: a notification never pre-selects (NS-296).
@@ -357,6 +359,8 @@ export function ApprovalQueue({
   const onKey = useRef<(event: KeyboardEvent) => void>(() => {});
   onKey.current = (event) => {
     const target = event.target instanceof HTMLElement ? event.target : null;
+    // The Review page also holds unrelated site actions. A key there must never decide a package.
+    if (target?.closest("#application-steps, header.top-bar, .verification-panel")) return;
     const action = queueKey(
       {
         key: event.key,
@@ -405,14 +409,14 @@ export function ApprovalQueue({
 
   return (
     <>
-      <div className="page-title">
-        <h1>Waiting for your OK</h1>
-        {live.length > 0 ? (
+      {live.length > 0 ? (
+        <div className="page-title">
+          <h2>Approvals</h2>
           <span className="badge" data-tone="info">
             {live.length} waiting
           </span>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
       {live.length > 0 ? (
         <p className="muted">
           These items wait for your OK. You can undo a choice for two minutes.
@@ -444,7 +448,11 @@ export function ApprovalQueue({
           ))}
         </p>
       ) : null}
-      {live.length === 0 ? (
+      {live.length === 0 && !onlyApprovals ? (
+        <p className="muted" role="status" id="queue-empty" tabIndex={-1}>
+          {notificationLine ?? "No approvals pending."}
+        </p>
+      ) : live.length === 0 ? (
         // Nothing waits (or Paul just decided the last one): calm, and focusable after a decision.
         <div className="empty-state">
           <span className="icon-chip" data-tone="good">

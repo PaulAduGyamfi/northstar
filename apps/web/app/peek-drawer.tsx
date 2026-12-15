@@ -343,7 +343,7 @@ function PeekBody({
               <h3 className="m-0 text-sub font-semibold">Northstar needs your answer</h3>
               {needsLine ? <p className="m-0 text-sub text-ink">{needsLine}</p> : null}
               <p className="m-0 text-sub text-ink">
-                Your answer goes to To approve. Nothing is sent until you say yes there.
+                Your answer goes to Review. Nothing is sent until you say yes there.
               </p>
               {questions.map((q, i) => (
                 <TypedAnswerForm

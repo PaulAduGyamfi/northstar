@@ -33,7 +33,7 @@ export function autoLine(item: AutoApprovedItem): string {
     : `${job}. It meets your own rule.`;
 }
 
-export const AUTO_UNDONE = "Stopped. It now waits for you under To approve.";
+export const AUTO_UNDONE = "Stopped. It now waits for you under Review.";
 
 // A hidden tab can outlast the entire undo window. Recheck the wall clock as soon
 // as the tab returns, even if the next poll fails.

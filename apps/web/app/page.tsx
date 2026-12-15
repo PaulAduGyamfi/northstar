@@ -38,8 +38,10 @@ import { ProposalsBody } from "../src/inbox";
 import { InterviewsBody } from "../src/interviews";
 import { JobGrade } from "../src/job-grade";
 import { jobPage } from "../src/job-page";
-import { JobsBody, type JobView, jobLocation } from "../src/jobs";
+import { freshMatch, JobsBody, type JobView, jobLocation } from "../src/jobs";
+import { LoopsBody } from "../src/loops";
 import { MotionSurface } from "../src/motion-surface";
+import { reviewWork } from "../src/nav-status";
 import { ApplicationsBody } from "../src/pipeline";
 import { isWorking } from "../src/progress";
 import { KeyBody as PushKeyBody } from "../src/push";
@@ -56,6 +58,7 @@ import {
   showResults,
   weekLines,
 } from "../src/results";
+import { radarCompanies } from "../src/scanning";
 import { profileSendOn, SendForMeBody } from "../src/send-for-me";
 import { readSession, SESSION_COOKIE, todayView } from "../src/session";
 import { mainSetup, SetupBody, type SetupItem, todaySetup } from "../src/setup";
@@ -72,7 +75,7 @@ import { AddJobForm } from "./jobs/add-job-form";
 import { LiveFeed } from "./live-feed";
 import { NeedsYourHands } from "./needs-your-hands";
 import hands from "./needs-your-hands.module.css";
-import { Notifications } from "./notifications";
+import { ScanStatus } from "./scan-status";
 import { SuggestionSection } from "./settings/domains/suggestion-list";
 import { ThisWeek } from "./this-week";
 
@@ -104,6 +107,7 @@ export default async function ActivityPage() {
     domains,
     results,
     proposals,
+    loops,
   ] = await Promise.all([
     readSession(deps),
     readApi(deps, "/system/health", HealthBody),
@@ -126,6 +130,7 @@ export default async function ActivityPage() {
     readApi(deps, "/pipeline/results", ResultsBody),
     // Emails that may change an application (NS-321), so "Heard back" says they wait (NS-425).
     readApi(deps, "/inbox/status-proposals", ProposalsBody),
+    readApi(deps, "/system/loops", LoopsBody),
   ]);
   const view = todayView(session);
   if ("redirect" in view) redirect(view.redirect);
@@ -195,19 +200,9 @@ export default async function ActivityPage() {
     applications.kind === "ok" &&
     applications.body.items.some((a) => !a.pickup && isWorking(a.progress));
   const matches = jobs.kind === "ok" ? newestMatches(jobs.body.jobs, 3) : [];
-  const strongMatchCount =
-    jobs.kind === "ok"
-      ? jobs.body.jobs.filter((job) => job.fit?.band === "queue" && !job.application).length
-      : null;
+  const strongMatchCount = jobs.kind === "ok" ? jobs.body.jobs.filter(freshMatch).length : null;
   const appCounts = applications.kind === "ok" ? segmentCounts(applications.body.items) : null;
-  const needsYouCount =
-    approvals.kind === "ok" && handoffs.kind === "ok"
-      ? approvals.body.items.length + handoffs.body.items.length
-      : approvals.kind === "ok"
-        ? approvals.body.items.length
-        : handoffs.kind === "ok"
-          ? handoffs.body.items.length
-          : null;
+  const needsYouCount = reviewWork(approvals, handoffs, applications).count;
   // Approved applications that can't go out now (NS-384 slice 2), shown before the job list.
   const waiting = waitingView(waitingRead);
   // The one step "Your results" points to (NS-414); a rule it can't read is never suggested.
@@ -253,21 +248,21 @@ export default async function ActivityPage() {
       </MotionSurface>
 
       <section className="kpi-grid" aria-label="At a glance">
-        <Link href="/jobs" className="kpi-card" data-accent="sky">
+        <Link href="/jobs?fresh=true" className="kpi-card" data-accent="sky">
           <span className="shortcut">
             <Sparkles aria-hidden="true" size={21} />
           </span>
           <span className="kpi-label">Strong matches</span>
           <span className="kpi-value">{strongMatchCount ?? "—"}</span>
         </Link>
-        <Link href="/pipeline?view=queue" className="kpi-card" data-accent="indigo">
+        <Link href="/pipeline?view=list&lane=queue" className="kpi-card" data-accent="indigo">
           <span className="shortcut">
             <Layers aria-hidden="true" size={21} />
           </span>
           <span className="kpi-label">In queue</span>
           <span className="kpi-value">{appCounts ? appCounts.queue : "—"}</span>
         </Link>
-        <Link href="/pipeline?view=list" className="kpi-card" data-accent="success">
+        <Link href="/pipeline?view=list&lane=sent" className="kpi-card" data-accent="success">
           <span className="shortcut">
             <Send aria-hidden="true" size={21} />
           </span>
@@ -283,7 +278,7 @@ export default async function ActivityPage() {
           <span className="shortcut">
             <Hand aria-hidden="true" size={21} />
           </span>
-          <span className="kpi-label">Needs you</span>
+          <span className="kpi-label">Needs review</span>
           <span className="kpi-value">{needsYouCount ?? "—"}</span>
         </Link>
       </section>
@@ -315,6 +310,27 @@ export default async function ActivityPage() {
 
       {/* What a rule approved, each with its two-minute Undo (NS-416); nothing while none. */}
       <AutoApproved />
+
+      <div className="mt-5">
+        <ScanStatus
+          initial={loops.kind === "ok" ? loops.body : null}
+          companies={radarCompanies(jobs.kind === "ok" ? jobs.body.jobs : [])}
+        />
+      </div>
+      <div className="activity-shortcuts">
+        <Link href="/interviews">
+          <CalendarDays size={17} aria-hidden="true" />
+          Interviews
+        </Link>
+        <Link href="/career-dna">
+          <Sparkles size={17} aria-hidden="true" />
+          Career DNA
+        </Link>
+        <Link href="/health#pause-or-resume">
+          <SlidersHorizontal size={17} aria-hidden="true" />
+          Pause or resume
+        </Link>
+      </div>
 
       {/* A list that can't be read is said out loud, never left out (fail small). */}
       {handoffs.kind === "ok" ? null : (
@@ -410,7 +426,7 @@ export default async function ActivityPage() {
           <ChevronRight aria-hidden="true" size={17} />
         </summary>{" "}
         <section className="flex flex-col gap-3" aria-label="Your applications">
-          {/* Visible, so "Needs you 2" reads as applications, apart from To approve's count (#574
+          {/* Visible, so "Needs you 2" reads as applications, apart from Review's count (#574
             item 2). */}
 
           <ActivityFeed initial={applications.kind === "ok" ? applications.body.items : null} />
@@ -510,7 +526,7 @@ export default async function ActivityPage() {
       <details className="home-group" name="home-panel">
         <summary>
           <SlidersHorizontal aria-hidden="true" size={19} />
-          Setup & notifications
+          Setup & automation
           <ChevronRight aria-hidden="true" size={17} />
         </summary>{" "}
         {/* Always mounted (it draws nothing while empty), so its answer stays after the last one. */}
@@ -559,13 +575,6 @@ export default async function ActivityPage() {
             <AddJobForm main={false} />
           </div>
         ) : null}
-        {/* Web push (NS-193). The setup checklist's "Turn on notifications" step links here once its keys are set. */}
-        <section className="mt-8" aria-labelledby="notifications-title">
-          <SectionHeader id="notifications-title">Notifications</SectionHeader>
-          <div id="notifications">
-            <Notifications />
-          </div>
-        </section>
       </details>
     </AppShell>
   );

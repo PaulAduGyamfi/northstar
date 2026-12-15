@@ -45,6 +45,7 @@ function useScan(initial: Loops | null) {
         if (!current()) return;
         if (result?.success) {
           const next = scanPhase(checking.current, result.data.state);
+          if (checking.current && next !== "running") window.dispatchEvent(new Event("ns:changed"));
           if (checking.current && next === "done") router.refresh();
           checking.current = next === "running";
           setPhase(next);

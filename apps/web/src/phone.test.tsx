@@ -124,7 +124,7 @@ describe("filters and the nav on a phone", () => {
     ]);
   });
 
-  it("the bottom bar's items get tighter at 360px, so all six fit a 320px phone", () => {
+  it("the bottom bar's items get tighter at 360px, so all five fit a 320px phone", () => {
     expect(mediaBlock("max-width: 360px", ".pill-nav > a")).toContain("font-size: var(--text-xs)");
   });
 
@@ -143,10 +143,10 @@ describe("filters and the nav on a phone", () => {
     ]).toEqual([true, true, true]);
   });
 
-  // NS-296: the setup checklist's "Turn on notifications" step links to `/#notifications`.
-  it("Today keeps the notifications control under the id the setup step links to", () => {
-    const today = TSX.find(({ f }) => f === join(APP, "page.tsx"));
-    expect(today?.text).toContain('id="notifications"');
+  // NS-296: the setup checklist's "Turn on notifications" step links to `/settings#notifications`.
+  it("Account keeps the notifications control under the id the setup step links to", () => {
+    const account = TSX.find(({ f }) => f === join(APP, "settings", "page.tsx"));
+    expect(account?.text).toContain('id="notifications"');
   });
 
   it("the pipeline's filters use the wrapping layout", () => {

@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
-  AGENT_PAGES,
-  AGENT_ROWS,
+  ACCOUNT_SHORTCUTS,
+  answersSummary,
   CANT_READ,
   jobsSummary,
-  otherSettings,
   presetSummary,
   resumeSummary,
   sendSummary,
 } from "./account";
+import { SETTINGS_GROUPS } from "./settings-index";
 
 // Account's row summaries (NS-366). Synthetic values only.
 
@@ -46,9 +46,9 @@ describe("Account's rows", () => {
       sendSummary(null, feats),
       sendSummary(null, { features: [] }),
     ]).toEqual([
-      "Off: each one waits for your OK. Gets up to 10 ready a day.",
-      "On: sends up to 5 a day. Gets up to 10 ready a day. Open it to turn it off.",
-      "On: sends what your rule allows. Open it to turn it off.",
+      "Strong matches rule off. Other rules may still send. Gets up to 10 ready a day.",
+      "Strong matches rule sends up to 5 a day. Gets up to 10 ready a day. Open it to turn it off.",
+      "Strong matches rule on. Open it to turn it off.",
       "Gets up to 10 ready a day.",
       CANT_READ,
     ]);
@@ -74,14 +74,31 @@ describe("Account's rows", () => {
     ]);
   });
 
-  it("lists the rest of Settings without the pages the agent rows open", () => {
-    const hrefs = otherSettings().flatMap((g) => g.pages.map((p) => p.href));
-    expect(hrefs.filter((h) => AGENT_PAGES.includes(h))).toEqual([]);
+  it("links the four shortcuts directly to their forms in task order", () => {
+    expect(ACCOUNT_SHORTCUTS.map((row) => row.href)).toEqual([
+      "/settings/resume",
+      "/settings/jobs",
+      "/settings/answers",
+      "/settings/features",
+    ]);
+    const pages = SETTINGS_GROUPS.flatMap((group) => group.pages.map((page) => page.href));
+    for (const shortcut of ACCOUNT_SHORTCUTS) expect(pages).toContain(shortcut.href);
+  });
+
+  it("distinguishes saved work eligibility from other answers and unknown reads", () => {
+    expect([answersSummary(true), answersSummary(false), answersSummary(null)]).toEqual([
+      "Work and visa answers saved",
+      "Add work and visa answers",
+      CANT_READ,
+    ]);
   });
 });
 
 describe("one meaning per word (NS-432)", () => {
   it("calls the sending rule's row Sending without asking, never Sending applications", () => {
-    expect(AGENT_ROWS.find((r) => r.key === "send")?.title).toBe("Sending without asking");
+    const rows = SETTINGS_GROUPS.find((group) => group.key === "automation")?.pages;
+    expect(rows?.find((r) => r.href === "/settings/send-for-me")?.title).toBe(
+      "Sending without asking",
+    );
   });
 });

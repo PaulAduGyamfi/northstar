@@ -56,11 +56,11 @@ export const TYPED_WORDS = {
   intro:
     "The job's form asks these questions, and you have no saved answer for them yet. Type each in your own words.",
   after:
-    "Each answer goes to To approve first. Once you approve it, Northstar uses it for this question on this and later applications.",
+    "Each answer goes to Review first. Once you approve it, Northstar uses it for this question on this and later applications.",
   company:
     "Write {company} where a company's name goes. Northstar puts in the right name for each job.",
   none: "This application isn't waiting on any question you can answer here.",
-  waiting: "Your answer is waiting for your OK in To approve.",
+  waiting: "Your answer is waiting for your OK in Review.",
   save: "Save my answer",
   back: "Back to the application",
 } as const;
@@ -82,8 +82,8 @@ export function answerProblem(text: string, maxLength: number | null): string | 
 
 // A save's answer, in words. Codes never show.
 export function savedWords(status: number, error: string | null): string {
-  if (status === 200) return "Saved. It is waiting for your OK in To approve.";
-  if (status === 409) return "An answer for this question is already waiting in To approve.";
+  if (status === 200) return "Saved. It is waiting for your OK in Review.";
+  if (status === 409) return "An answer for this question is already waiting in Review.";
   if (status === 404) return "This application isn't waiting on that question any more.";
   if (status === 400 && error === "invalid:too_long")
     return "That answer is too long for the form.";

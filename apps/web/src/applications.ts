@@ -31,6 +31,7 @@ export function chipOf(app: ApplicationView): Exclude<ChipKey, "all" | "confirme
 // company wrote to say it got (#794).
 export function inChip(app: ApplicationView, chip: ChipKey): boolean {
   if (chip === "all") return true;
+  if (chip === "sent") return segmentOf(app) === "sent";
   if (chip === "confirmed") return app.status === "confirmed";
   return chipOf(app) === chip;
 }
@@ -46,7 +47,9 @@ export function chipCounts(apps: readonly ApplicationView[]): Record<ChipKey, nu
     closed: 0,
   };
   for (const app of apps) {
-    counts[chipOf(app)] += 1;
+    const lane = chipOf(app);
+    counts[lane] += 1;
+    if (lane === "interview") counts.sent += 1;
     if (app.status === "confirmed") counts.confirmed += 1;
   }
   return counts;

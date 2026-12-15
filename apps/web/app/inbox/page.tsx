@@ -24,6 +24,7 @@ import {
   threadRows,
 } from "../../src/inbox";
 import { JobGrade } from "../../src/job-grade";
+import { SectionNav } from "../../src/section-nav";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { Monogram } from "../../src/ui";
@@ -60,6 +61,7 @@ export default async function InboxPage() {
     inbox.kind === "ok" && inbox.body.applications.length === 0 && inbox.body.queued.length === 0;
   return (
     <AppShell current="/inbox" health={dotStatus(health)}>
+      <SectionNav current="/inbox" />
       <div className={styles.inbox}>
         <div className={`card ${styles.intro}`}>
           <div className={styles.heading}>

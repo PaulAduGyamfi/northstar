@@ -11,6 +11,7 @@ import {
   ADDED_HEADING,
   addedRow,
   fitNote,
+  freshMatch,
   JOBS_INTRO,
   JobsBody,
   jobLocation,
@@ -55,6 +56,7 @@ export default async function JobsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
+  const fresh = params.fresh === "true";
   const direct = params.direct === "true";
   const raw = params.role;
   const role = typeof raw === "string" && raw !== "" ? raw : null;
@@ -63,6 +65,7 @@ export default async function JobsPage({
   const path =
     role === null ? "/jobs?strong=true" : `/jobs?role=${encodeURIComponent(role)}&strong=true`;
   const toggle = new URLSearchParams();
+  if (fresh) toggle.set("fresh", "true");
   if (role) toggle.set("role", role);
   if (!direct) toggle.set("direct", "true");
   const [jobs, health, setup, loops] = await Promise.all([
@@ -73,7 +76,10 @@ export default async function JobsPage({
   ]);
   if (jobs.kind === "signed_out") redirect("/sign-in");
   const alerts = jobs.kind === "ok" ? jobs.body.linkedin : undefined;
-  const list = jobs.kind === "ok" ? jobs.body.jobs.filter((job) => job.fit?.band === "queue") : [];
+  const list =
+    jobs.kind === "ok"
+      ? jobs.body.jobs.filter(fresh ? freshMatch : (job) => job.fit?.band === "queue")
+      : [];
   // Jobs Paul added himself (NS-338): undefined from an older API, null when unreadable.
   const added = jobs.kind === "ok" ? jobs.body.added : undefined;
   // Unreadable setup blocks nothing, so an unknown never asks for what Paul added (NS-312).
@@ -83,12 +89,15 @@ export default async function JobsPage({
     <AppShell current="/jobs" health={dotStatus(health)} wide>
       <ViewedJobs ids={list.flatMap((j) => (j.id ? [j.id] : []))} />
       <div className="workspace-heading">
-        <h1>{role === null ? "Jobs" : roleHeading(role)}</h1>
+        <h1>{role === null ? (fresh ? "Fresh matches" : "Jobs") : roleHeading(role)}</h1>
         <p>
           <Link href={toggle.size ? `/jobs?${toggle}` : "/jobs"}>
             {direct ? "Show all sources" : "Show direct only"}
           </Link>
         </p>
+        <Link href="/settings/jobs" className="link-arrow">
+          Job preferences
+        </Link>
         {alerts ? (
           <details className="job-intake">
             <summary>
@@ -116,13 +125,15 @@ export default async function JobsPage({
             feeds or LinkedIn alerts. Other sites may also list them.
           </p>
         ) : null}
-        {role === null ? null : (
+        {!fresh && role === null ? null : (
           <p>
             <a href="/jobs">All jobs</a>
           </p>
         )}
         {jobs.kind !== "ok" ? (
           <Unreadable what="Your jobs" unreachable={jobs.kind === "unreachable"} />
+        ) : list.length === 0 && fresh ? (
+          <p>No fresh matches in this view.</p>
         ) : list.length === 0 && direct ? (
           <p>No direct-only matches yet.</p>
         ) : list.length === 0 && role === null ? (

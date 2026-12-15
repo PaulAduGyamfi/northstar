@@ -1,105 +1,131 @@
 import { DOMAINS_HREF } from "./company-domains";
 
-// The Settings index (NS-303): every Settings page, in two groups a first-time user can scan, each
-// with one line on what it is for. A test checks every page under app/settings is listed once.
-
+// The directory lists every Settings page once. Browser and security controls live on
+// Account itself and don't need their own routes.
 export type SettingsPage = { href: string; title: string; line: string };
-export type SettingsGroup = { heading: string; pages: SettingsPage[] };
+type SettingsGroup = { key: string; heading: string; pages: SettingsPage[] };
 
-export const SETTINGS_GROUPS: SettingsGroup[] = [
+export const SETTINGS_GROUPS = [
   {
-    heading: "Your details",
+    key: "profile",
+    heading: "Profile & documents",
     pages: [
       {
         href: "/settings/resume",
-        title: "Your resume",
-        line: "Northstar builds every application from it.",
-      },
-      {
-        href: "/settings/cover-letter",
-        title: "Your cover letter",
-        line: "Your own letter, for job forms that ask for one.",
+        title: "Resume and tailoring",
+        line: "Upload a resume and choose whether to use it as is.",
       },
       {
         href: "/settings/contact",
-        title: "Your contact details",
-        line: "Your name, email and phone, for application forms.",
-      },
-      {
-        href: "/settings/thesis",
-        title: "Your one-line summary",
-        line: "One sentence on who you are, backed by lines from your resume.",
+        title: "Contact details",
+        line: "Your name, email, phone and address.",
       },
       {
         href: "/settings/facts",
-        title: "Your past jobs",
-        line: "Each company, job title and dates, as your employer's records show them.",
+        title: "Work history",
+        line: "Employers, job titles and dates for application forms.",
+      },
+      {
+        href: "/settings/cover-letter",
+        title: "Cover letter",
+        line: "Your own letter for jobs that ask for one.",
+      },
+      {
+        href: "/settings/thesis",
+        title: "Professional summary",
+        line: "One sentence about your work, backed by your resume.",
       },
       {
         href: "/settings/work",
-        title: "Work since your last job",
-        line: "Projects and courses since then, for your resume and interviews.",
+        title: "Projects and courses",
+        line: "Work you’ve done since your last job.",
       },
       {
         href: "/settings/stories",
-        title: "Your stories",
-        line: "Short stories about your work, told in your own words.",
+        title: "Work stories",
+        line: "Examples of your work in your own words.",
       },
       {
         href: "/settings/voice",
-        title: "How you write",
-        line: "A few things you wrote, so Northstar's drafts sound like you.",
-      },
-      {
-        href: "/settings/jobs",
-        title: "What jobs you want",
-        line: "Job titles, places, pay and what rules a job out.",
-      },
-      {
-        href: "/settings/answers",
-        title: "Answers for application forms",
-        line: "Whether you can work in a country, need a visa sponsor, and more.",
+        title: "Writing style",
+        line: "Samples that help drafts sound like you.",
       },
     ],
   },
   {
-    heading: "How Northstar works",
+    key: "jobs",
+    heading: "Job preferences",
     pages: [
       {
-        href: "/settings/features",
-        title: "What Northstar does for you",
-        line: "Choose what Northstar does for you, like getting applications ready.",
-      },
-      {
-        href: "/settings/send-for-me",
-        title: "Send applications for me",
-        line: "Let strong matches go out without asking you first.",
-      },
-      {
-        href: "/settings/google",
-        title: "Gmail and Calendar",
-        line: "Connect once, so Northstar reads job email and invites by itself.",
+        href: "/settings/jobs",
+        title: "Roles, locations and pay",
+        line: "Choose what makes a good match and what rules a job out.",
       },
       {
         href: "/settings/companies",
         title: "Companies to watch",
-        line: "The companies Northstar checks for new jobs.",
+        line: "Employers Northstar checks for new jobs.",
+      },
+    ],
+  },
+  {
+    key: "answers",
+    heading: "Application answers",
+    pages: [
+      {
+        href: "/settings/answers",
+        title: "Saved answers",
+        line: "Work permits, visa sponsors and other form questions.",
+      },
+    ],
+  },
+  {
+    key: "automation",
+    heading: "Automation",
+    pages: [
+      {
+        href: "/settings/features",
+        title: "Tasks and daily limits",
+        line: "Choose what Northstar does and how many applications it prepares.",
       },
       {
-        href: DOMAINS_HREF,
-        title: "Company web addresses",
-        line: "Each company's own web address, so Northstar can read its website and trust its email.",
+        href: "/settings/send-for-me",
+        title: "Sending without asking",
+        line: "Check when applications can go out without your approval.",
       },
+    ],
+  },
+  {
+    key: "connections",
+    heading: "Connections",
+    pages: [
       {
-        href: "/settings/search",
-        title: "Fresh-job alerts",
-        line: "When Northstar may tell you about a new job, and your time zone.",
+        href: "/settings/google",
+        title: "Gmail and Calendar",
+        line: "Manage access to your job email and interviews.",
       },
       {
         href: "/settings/accounts",
         title: "Job site accounts",
-        line: "Accounts Northstar made for you on job sites, and the terms you agreed to.",
+        line: "Accounts Northstar made for you and the terms you agreed to.",
+      },
+      {
+        href: DOMAINS_HREF,
+        title: "Company web addresses",
+        line: "Choose which sites and email addresses to trust.",
       },
     ],
   },
-];
+  {
+    key: "notifications",
+    heading: "Notifications & display",
+    pages: [
+      {
+        href: "/settings/search",
+        title: "Job alerts and time zone",
+        line: "When Northstar may tell you about new matches.",
+      },
+    ],
+  },
+  { key: "security", heading: "Security", pages: [] },
+] satisfies SettingsGroup[];

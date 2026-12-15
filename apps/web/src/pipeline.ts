@@ -46,7 +46,7 @@ export const STATUS_WORDS: Record<ApplicationStatus, string> = {
   submitting: "Sending now",
   needs_human: "Finish it yourself",
   submitted: "Submitted",
-  confirmed: "Submitted",
+  confirmed: "Confirmed",
   in_process: "Interviewing",
   offer: "Offer",
   rejected: "Closed",
@@ -85,14 +85,15 @@ export function nextStep(
       if (blocker?.stage === "approved_waiting") {
         return blockerSummary(blocker);
       }
-      return "It waits for your OK in To approve. Once it's approved, Northstar sends it.";
+      return "It waits for your OK in Review. Once it's approved, Northstar sends it.";
     case "submitting":
       return "Northstar is sending the application now.";
     case "needs_human":
       return "Northstar needs you to finish this one yourself.";
     case "submitted":
-    case "confirmed":
       return "Sent. Replies about it show up in your Inbox.";
+    case "confirmed":
+      return "The employer confirmed receipt. Check your Inbox for updates.";
     case "in_process":
       return "You're interviewing for this job.";
     case "offer":
@@ -276,7 +277,7 @@ export function detailAction(
   return status === "awaiting_approval" &&
     canPrepareAgain !== true &&
     blocker?.stage !== "approved_waiting"
-    ? { href: "/approvals", label: "Review it in To approve" }
+    ? { href: "/approvals", label: "Open for review" }
     : null;
 }
 

@@ -83,7 +83,7 @@ export function addedView(a: Added): AddedView {
       if (a.applied) lines.push("This job already has an application. See it in Applications.");
       if (a.prepares) {
         lines.push(
-          "Northstar will prepare an application soon, within your daily limit. It will wait under To approve.",
+          "Northstar will prepare an application soon, within your daily limit. It will wait under Review.",
         );
       }
       // A strong match that can still get an application while preparing is off: offer the button.

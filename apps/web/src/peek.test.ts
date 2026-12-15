@@ -38,14 +38,14 @@ describe("the peek drawer's actions", () => {
     expect(labels(app("submitted"), "javascript:alert(1)")).not.toContain("Open the job posting");
   });
 
-  it("sends an application waiting for Paul's OK to To approve, approving nothing itself", () => {
+  it("sends an application waiting for Paul's OK to Review, approving nothing itself", () => {
     expect(labels(app("awaiting_approval", { step: "waiting", needs: null }))).toEqual([
-      "Approve it in To approve",
+      "Approve it in Review",
       "Open the full page",
     ]);
   });
 
-  it("replaces To approve with the unblock link when already approved and held", () => {
+  it("replaces Review with the unblock link when already approved and held", () => {
     expect(
       labels({
         ...app("awaiting_approval", { step: "waiting", needs: null }),
@@ -130,8 +130,13 @@ describe("what comes after sending", () => {
   });
 
   it("points an application in its interviews to getting ready", () => {
+    expect(peekActions(app("in_process"), null)).toContainEqual({
+      kind: "page",
+      href: "/interviews",
+      label: "View interviews",
+    });
     expect(nextAfterSent(app("in_process"))).toBe(
-      "Next: get ready for the interview. Interviews are under More.",
+      "Next: get ready for the interview. Open Interviews in Inbox.",
     );
   });
 

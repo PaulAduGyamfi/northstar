@@ -323,7 +323,7 @@ it("shows why an approved application is held from sending instead of asking to 
   expect(html).toContain("Sending applications is paused.");
   expect(html).toContain("This job site had recent errors, so Northstar is waiting.");
   expect(html).toContain('href="/health#pause-or-resume"');
-  expect(html).not.toContain("Review it in To approve");
+  expect(html).not.toContain("Open for review");
 });
 
 it("shows why an application waiting for OK did not auto-submit", async () => {
@@ -363,5 +363,5 @@ it("shows why an application waiting for OK did not auto-submit", async () => {
   expect(html).toContain("Its match score is below your auto-send rule.");
   expect(html).toContain("Claude reworded your resume for this job.");
   expect(html).toContain('href="/settings/send-for-me"');
-  expect(html).toContain("Review it in To approve");
+  expect(html).toContain("Open for review");
 });

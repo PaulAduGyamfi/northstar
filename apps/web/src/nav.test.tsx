@@ -2,8 +2,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { AccountMenu, SIGN_IN_WORD } from "./account-menu";
-import { DOT_WORD, MORE, PillNav, sectionOf, TABS } from "./pill-nav";
+
+import { PillNav, ReviewCount, sectionOf, TABS, TOOLS } from "./pill-nav";
 
 // Navigation (NS-292 slice 2, UX-013): every page can be reached from the nav, and each page
 // marks the one place it lives.
@@ -34,13 +34,13 @@ function currents(file: string): string[] {
 
 describe("the nav", () => {
   it("links only to pages that exist", () => {
-    for (const item of [...TABS, ...MORE]) {
+    for (const item of [...TABS, ...TOOLS]) {
       const dir = item.href === "/" ? APP : join(APP, ...item.href.slice(1).split("/"));
       expect(existsSync(join(dir, "page.tsx")), item.href).toBe(true);
     }
   });
 
-  it("reaches every signed-in page through a tab or More", () => {
+  it("reaches every signed-in page through a tab or header link", () => {
     for (const { route } of PAGES.filter((p) => !NO_NAV.includes(p.route))) {
       expect(sectionOf(route), route).not.toBeNull();
     }
@@ -59,30 +59,18 @@ describe("the nav", () => {
     }
   });
 
-  it("lights More only when the page lives inside it", () => {
-    const lit = (current: string) =>
-      renderToStaticMarkup(<PillNav current={current} />).includes('data-active="true"');
-    expect(lit("/grow")).toBe(true);
-    expect(lit("/settings/search")).toBe(false);
-    expect(lit("/inbox")).toBe(true);
-    expect(lit("/jobs")).toBe(false);
-    expect(lit("/settings")).toBe(false);
-    expect(lit("/pipeline/metrics")).toBe(false);
-    expect(lit("/")).toBe(false);
-  });
-
-  it("tells a screen reader which More page it is on, since the menu starts closed", () => {
-    expect(renderToStaticMarkup(<PillNav current="/interviews" />)).toContain(
-      '<span class="visually-hidden">, you are on Interviews</span>',
-    );
-    expect(renderToStaticMarkup(<PillNav current="/pipeline" />)).not.toContain("you are on");
-  });
-
-  it("puts Paul's four tabs on the dock, with every other page under More", () => {
-    expect([TABS.map((t) => t.label), MORE.map((m) => m.label)]).toEqual([
-      ["Activity", "Jobs", "Applications", "Account"],
-      ["To approve", "Inbox", "Interviews", "Grow", "Career DNA", "Status"],
+  it("keeps daily destinations in one order and groups related sections", () => {
+    expect(TABS.map((t) => t.label)).toEqual([
+      "Activity",
+      "Jobs",
+      "Applications",
+      "Review",
+      "Inbox",
     ]);
+    expect(sectionOf("/interviews")?.label).toBe("Inbox");
+    expect(sectionOf("/grow/tracks")?.label).toBe("Activity");
+    expect(sectionOf("/career-dna")?.label).toBe("Activity");
+    expect(sectionOf("/approvals/approve")?.label).toBe("Review");
   });
 
   it("files a path under its own section only, never one that merely starts the same way", () => {
@@ -94,19 +82,17 @@ describe("the nav", () => {
   });
 });
 
-describe("the dock's health dot and the sign-in menu (issue 574, items 17 and 18)", () => {
-  it("puts the dot's state in words beside it, keeping its label for screen readers", () => {
-    const html = renderToStaticMarkup(<PillNav current="/" health="degraded" />);
-    expect(html).toContain('aria-label="Status: something needs a look"');
-    expect(html).toContain(
-      `<span class="health-name" aria-hidden="true">${DOT_WORD.degraded}</span>`,
-    );
-    expect(Object.values(DOT_WORD)).toEqual(["All working", "Needs a look", "Can't check"]);
-  });
+it("puts named Status and Account links outside the dock, even if status is unavailable", () => {
+  const html = renderToStaticMarkup(<PillNav current="/" />);
+  expect(html.split("</nav>")[1]).toContain('href="/settings"');
+  expect(html.split("</nav>")[1]).toContain('href="/health"');
+  expect(html).not.toContain("<details");
+});
 
-  it("names the sign-in menu and leaves Account to the dock", () => {
-    const html = renderToStaticMarkup(<AccountMenu />);
-    expect(html).toContain(`<span class="account-menu-word">${SIGN_IN_WORD}</span>`);
-    expect(html).not.toContain('href="/settings"');
-  });
+it("hides zero, distinguishes an unavailable total and reads the full count to screen readers", () => {
+  const render = (count: number | null) => renderToStaticMarkup(<ReviewCount count={count} />);
+  expect(render(0)).toBe("");
+  expect(render(null)).toContain("count unavailable");
+  expect(render(123)).toContain("99+");
+  expect(render(123)).toContain("123 open tasks");
 });

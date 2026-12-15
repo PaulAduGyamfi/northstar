@@ -38,15 +38,13 @@ export default async function GrowTracksPage() {
           {tracks.kind !== "ok" ? (
             <Unreadable what="Your skills" unreachable={tracks.kind === "unreachable"} />
           ) : (
-            <>
-              <p className="muted">
-                Add what you want to get better at. Northstar plans time for each one every week.
-              </p>
-              <Link href="/grow" className={styles.link}>
-                Back to Grow
-              </Link>
-            </>
+            <p className="muted">
+              Add what you want to get better at. Northstar plans time for each one every week.
+            </p>
           )}
+          <Link href="/grow" className={styles.link}>
+            Back to Growth plan
+          </Link>
         </div>
         {tracks.kind === "ok" ? (
           <>

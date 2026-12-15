@@ -2,7 +2,7 @@ import { applicationLane } from "./activity";
 import { blockerSummary, isTemporaryHold } from "./auto-submit-blockers";
 import { failureReasonWords } from "./dead-letters";
 import { type HandoffKind, stopReasonSummary } from "./handoffs";
-import type { JobView } from "./jobs";
+import { freshMatch, type JobView } from "./jobs";
 import { type ApplicationView, STATUS_WORDS } from "./pipeline";
 import { progressLine, stepLabel } from "./progress";
 import type { Tone } from "./ui";
@@ -16,7 +16,7 @@ import type { Tone } from "./ui";
 // an application isn't new (NS-425): it shows under "Your applications".
 export function newestMatches(jobs: readonly JobView[], limit = 5): JobView[] {
   return jobs
-    .filter((job) => job.fit?.band === "queue" && !job.application)
+    .filter(freshMatch)
     .map((job, at) => ({ job, at }))
     .sort(
       (a, b) =>

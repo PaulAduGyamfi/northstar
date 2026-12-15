@@ -26,7 +26,7 @@ export const NOT_WAITING =
   "This application isn't waiting for your OK any more. It may already be decided.";
 export const APPROVED_LINE =
   "Approved. Northstar sends it once the undo time is up. You can still undo it now.";
-export const UNDONE_LINE = "Undone. It's back in To approve, waiting for you.";
+export const UNDONE_LINE = "Undone. It's back in Review, waiting for you.";
 
 // What an approve's refusal means, in words (the API's codes for POST /approvals/approve).
 export function approveErrorWords(status: number, code: unknown): string {
@@ -35,9 +35,9 @@ export function approveErrorWords(status: number, code: unknown): string {
   if (code === "not_pending") return NOT_WAITING;
   if (code === "missing_package")
     return "This application can't be shown, so it can't be approved here.";
-  // Some applications are approved only in To approve: one for a job site's own form (the card
+  // Some applications are approved only in Review: one for a job site's own form (the card
   // names the site), or one with an answer no one has read (NS-365: the card shows the answers).
   if (code === "approve_in_queue")
-    return "Approve this one in To approve. There you can see where it goes and read its answers first.";
+    return "Approve this one in Review. There you can see where it goes and read its answers first.";
   return "That didn't go through. Nothing was approved. Try again.";
 }

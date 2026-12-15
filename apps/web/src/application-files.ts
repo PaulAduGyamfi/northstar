@@ -83,7 +83,7 @@ export function fileResultWords(
   return UNAVAILABLE;
 }
 
-// Said on a To approve card whose package sends files Paul added.
+// Said on a Review card whose package sends files Paul added.
 export function sendsFilesLine(labels: readonly string[]): string {
   const names = labels.join(", ");
   return labels.length === 1

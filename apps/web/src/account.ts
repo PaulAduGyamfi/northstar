@@ -2,13 +2,9 @@ import type { z } from "zod";
 import { type FeaturesBody, PRESET_WORDS, presetInUse } from "./feature-settings";
 import type { JobPreferencesBody } from "./job-settings";
 import type { SendForMeBody } from "./send-for-me";
-import { SETTINGS_GROUPS, type SettingsPage } from "./settings-index";
 
-// Account (NS-366, issue 746): Paul's agent settings in one place, each row saying where it stands
-// now (from the API) and linking to the page that changes it, then the rest of Settings. Nothing
-// is changed here. A setting that couldn't be read says so (null in, CANT_READ out), never a guess;
-// the page then shows the shared `Unreadable` notice with Try again (NS-328 slice 4c).
-
+// Account shortcuts and their read-only summaries. A missing read gets a neutral label
+// and the page offers Try again. A missing answer never implies that a rule is off.
 export const CANT_READ = "Not known right now";
 
 type Features = z.infer<typeof FeaturesBody>;
@@ -31,10 +27,10 @@ export function sendSummary(send: SendForMe | null, features: Features | null): 
   if (!send) return ready ?? CANT_READ;
   const max = send.rule?.maxPerDay ?? null;
   const sending = !send.on
-    ? "Off: each one waits for your OK."
+    ? "Strong matches rule off. Other rules may still send."
     : max === null
-      ? "On: sends what your rule allows."
-      : `On: sends up to ${max} a day.`;
+      ? "Strong matches rule on."
+      : `Strong matches rule sends up to ${max} a day.`;
   // Said last, so the way to stop it is the line's last word.
   const stop = send.on ? "Open it to turn it off." : null;
   return [sending, ready, stop].filter((part): part is string => part !== null).join(" ");
@@ -61,22 +57,16 @@ export function resumeSummary(added: boolean | null): string {
   return added ? "Added" : "Not added yet";
 }
 
-// The agent rows, in order: the page each opens and its name. The page draws them with their
-// icons and summaries; "Everything else" leaves these pages out, so each is listed once.
-export const AGENT_ROWS = [
-  { key: "preset", href: "/settings/features", title: "How much Northstar does" },
-  // "Sending applications" is only the auto_apply switch's name (NS-432): this row is the rule.
-  { key: "send", href: "/settings/send-for-me", title: "Sending without asking" },
-  { key: "jobs", href: "/settings/jobs", title: "What jobs you want" },
-  { key: "resume", href: "/settings/resume", title: "Your resume" },
-] as const;
-export type AgentRowKey = (typeof AGENT_ROWS)[number]["key"];
-export const AGENT_PAGES: readonly string[] = [...new Set(AGENT_ROWS.map((r) => r.href))];
-
-// The rest of Settings, in its own groups, without the pages the agent rows already open.
-export function otherSettings(): { heading: string; pages: SettingsPage[] }[] {
-  return SETTINGS_GROUPS.map((group) => ({
-    heading: group.heading,
-    pages: group.pages.filter((p) => !AGENT_PAGES.includes(p.href)),
-  })).filter((group) => group.pages.length > 0);
+// This flag covers the two work eligibility questions, not every saved form answer.
+export function answersSummary(saved: boolean | null): string {
+  if (saved === null) return CANT_READ;
+  return saved ? "Work and visa answers saved" : "Add work and visa answers";
 }
+
+export const ACCOUNT_SHORTCUTS = [
+  { key: "resume", href: "/settings/resume", title: "Resume" },
+  { key: "jobs", href: "/settings/jobs", title: "Job preferences" },
+  { key: "answers", href: "/settings/answers", title: "Application answers" },
+  { key: "preset", href: "/settings/features", title: "Automation" },
+] as const;
+export type ShortcutKey = (typeof ACCOUNT_SHORTCUTS)[number]["key"];

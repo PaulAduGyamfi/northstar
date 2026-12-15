@@ -23,7 +23,7 @@ describe("addedView", () => {
       lines: [
         "Added: Platform Engineer at Globex.",
         "It is a strong match: 88 out of 100.",
-        "Northstar will prepare an application soon, within your daily limit. It will wait under To approve.",
+        "Northstar will prepare an application soon, within your daily limit. It will wait under Review.",
       ],
       offerPrepare: false,
       jobId: "job-1",

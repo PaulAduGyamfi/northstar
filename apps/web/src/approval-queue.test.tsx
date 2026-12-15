@@ -260,3 +260,9 @@ describe("answer-bank review context", () => {
     expect(bankReviewState(item("ordinary", "application_package"), true)).toBeNull();
   });
 });
+
+it("does not claim everything is clear when other Review sections have work or could not load", () => {
+  const html = renderToStaticMarkup(<ApprovalQueue items={[]} onlyApprovals={false} />);
+  expect(html).toContain("No approvals pending.");
+  expect(html).not.toContain("Nothing is waiting for you.");
+});

@@ -104,7 +104,7 @@ describe("featureBody and countChoices", () => {
 describe("featureSaveWords", () => {
   it("says when turning on takes effect and where new applications wait", () => {
     expect(featureSaveWords(200, true, { key: "job_pipeline", on: true })).toBe(
-      "Saved. While Northstar is running, it will start within 10 minutes. New applications will wait for you under To approve.",
+      "Saved. While Northstar is running, it will start within 10 minutes. New applications will wait for you under Review.",
     );
   });
 
@@ -132,7 +132,7 @@ describe("featureSaveWords", () => {
       featureSaveWords(200, true, { key: "cover_letters", on: false }),
     ]).toEqual([
       "Saved. The next time a form needs a cover letter you don't have, Northstar will write one for you to check.",
-      "Saved. Northstar will not write new cover letters. Letters already waiting stay under To approve.",
+      "Saved. Northstar will not write new cover letters. Letters already waiting stay under Review.",
     ]);
   });
 
@@ -142,7 +142,7 @@ describe("featureSaveWords", () => {
       featureSaveWords(200, true, { key: "answer_drafts", on: false }),
     ]).toEqual([
       "Saved. The next time a form asks something new, Northstar will draft an answer for you to check.",
-      "Saved. Northstar will not draft new answers. Drafts already waiting stay under To approve.",
+      "Saved. Northstar will not draft new answers. Drafts already waiting stay under Review.",
     ]);
   });
 
@@ -163,7 +163,7 @@ describe("featureSaveWords", () => {
       "Saved. It starts the next time Northstar reads your email.",
       "Saved. It stops the next time Northstar reads your email.",
       "Saved. Follow ups start the next time Northstar reads your email.",
-      "Saved. Northstar will not write new follow ups. Ones already waiting stay under To approve.",
+      "Saved. Northstar will not write new follow ups. Ones already waiting stay under Review.",
     ]);
   });
 

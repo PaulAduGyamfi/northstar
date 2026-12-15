@@ -33,7 +33,7 @@ describe("applications stopped for Paul", () => {
     expect(stoppedForYou(apps)).toBe(2);
   });
 
-  it("counts a stop for his hands, never ones waiting in To approve, in the queue or sent", () => {
+  it("counts a stop for his hands, never ones waiting in Review, in the queue or sent", () => {
     const apps = [
       app("a", "needs_human"),
       app("b", "awaiting_approval"),

@@ -233,7 +233,7 @@ function words(data) {
     const n = data.count;
     return {
       title: "Quick items to approve",
-      body: `${n} quick ${n === 1 ? "item is" : "items are"} waiting. Open To approve to look at them.`,
+      body: `${n} quick ${n === 1 ? "item is" : "items are"} waiting. Open Review.`,
       tag: "quick_items",
     };
   }
