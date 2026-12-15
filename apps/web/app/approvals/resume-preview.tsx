@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Eye, EyeOff, Maximize, Minimize } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { apiFetch, isTimeout } from "../../src/client-fetch";
 import {
   changeLines,
@@ -12,51 +13,83 @@ import {
   sourceWords,
   WORD_MIME,
 } from "../../src/resume-preview";
+import styles from "./resume-preview.module.css";
 
-// "Show the resume" for one application request (NS-318 slice 1b, APR-002): the PDF it sends,
-// what changed from Paul's resume, and the job's requirements it doesn't claim. Fetched only when
-// he asks. The PDF is shown from a blob: URL kept in this component only and revoked when it is
-// hidden or the card goes; never a data: URL, storage or the page's URL. Read-only: approving or
-// turning it down stays the queue's own buttons.
-// `missing` is what to say when no resume is stored for the request: the Queue's words by default,
-// or the application page's own (NS-327), where there is nothing to clear.
-// Since NS-413 it also shows a badge for each check the resume passed and, under "Where each line
-// came from", every line with the lines of Paul's resume it came from. With `jobId` (and no
-// `requestId`) it reads the resume a job sends now, for the job's own page.
-// Exactly one of the two: a waiting request's resume, or the one a job sends now.
-type Target = { requestId: string; jobId?: never } | { jobId: string; requestId?: never };
+// The application receipt can confirm whether the approved file was the one sent.
+// Before submission there is no receipt. A null comparison is an unverified copy.
+type Target =
+  | { requestId: string; jobId?: never; sameResume?: boolean | null }
+  | { jobId: string; requestId?: never; sameResume?: never };
+
+function thumbnailLabel(jobId: string | undefined, sameResume: boolean | null | undefined) {
+  if (jobId !== undefined) return "Your resume for this job";
+  if (sameResume === undefined) return "Resume for review";
+  return sameResume ? "The resume we sent" : "The approved resume";
+}
+
+// A decorative page uses only the title already present on the screen. Reading
+// a file or personal details for the miniature would defeat on-demand access.
+function ResumeThumbnail({ title, open }: { title: string; open: boolean }) {
+  const Icon = open ? Minimize : Maximize;
+  return (
+    <span className={styles.thumbnail} aria-hidden="true">
+      <span className={styles.paper}>
+        <span className={styles.heading}>Resume</span>
+        <span className={styles.subject}>{title}</span>
+        <svg viewBox="0 0 84 92" fill="none" aria-hidden="true">
+          <path d="M0 1H84" stroke="var(--line)" />
+          <rect y="6" width="84" height="19" rx="4" fill="var(--nav-active)" />
+          <g strokeLinecap="round">
+            <path
+              d="M4 10H80M4 15.5H80M4 21H63"
+              stroke="var(--iris)"
+              opacity=".4"
+              strokeWidth="1.8"
+            />
+            <path d="M1 32H27M1 71H24" stroke="var(--muted)" opacity=".65" strokeWidth="2" />
+            <path
+              d="M1 38H83M1 44H80M1 50H73M1 56H83M1 62H58M1 77H83M1 83H78M1 89H66"
+              stroke="var(--muted)"
+              opacity=".28"
+              strokeWidth="1.6"
+            />
+          </g>
+        </svg>
+      </span>
+      <span className={styles.expand}>
+        <Icon aria-hidden="true" />
+      </span>
+    </span>
+  );
+}
 
 export function ResumePreview({
   requestId,
   jobId,
+  jobTitle,
+  sameResume,
   missing = "This application's resume wasn't saved. Choose \"Not this one\" to clear it.",
-  frameTitle = "The resume this application sends",
 }: Target & {
+  jobTitle: string | null | undefined;
   missing?: string;
-  frameTitle?: string;
 }) {
   const [body, setBody] = useState<ResumeBody | null>(null);
-  const [url, setUrl] = useState<string | null>(null);
-  // The PDF came back but isn't one Northstar can show (it doesn't decode as a PDF).
-  const [unreadable, setUnreadable] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  const title = jobTitle?.trim() ?? "";
+  const label = thumbnailLabel(jobId, sameResume);
+  const open = body !== null;
 
-  // One blob URL per shown PDF, revoked when it changes or the card unmounts.
-  useEffect(() => {
-    const bytes = body?.pdfBase64 ? pdfBytes(body.pdfBase64, body.format === "docx") : null;
-    setUnreadable(Boolean(body?.pdfBase64) && bytes === null);
-    if (bytes === null) {
-      setUrl(null);
-      return;
-    }
-    const made = URL.createObjectURL(
-      new Blob([bytes], { type: body?.format === "docx" ? WORD_MIME : "application/pdf" }),
-    );
-    setUrl(made);
-    return () => URL.revokeObjectURL(made);
-  }, [body]);
+  function hide() {
+    setBody(null);
+    trigger.current?.focus();
+  }
 
   async function show() {
+    if (loading) return;
+    setLoading(true);
     setError(null);
     try {
       const path =
@@ -76,120 +109,188 @@ export function ResumePreview({
       setBody(parsed.data);
     } catch (e) {
       setError(isTimeout(e) ? "No answer in time. Try again." : "Couldn't reach Northstar.");
+    } finally {
+      setLoading(false);
     }
   }
 
-  if (body !== null) {
-    return (
-      <div className="resume-preview">
-        {body.layout === "original" ? (
-          <p>Northstar will send the file you uploaded as is.</p>
-        ) : body.layout === "edited" ? (
-          <p>Northstar changed the wording and checked that the layout stayed the same.</p>
-        ) : null}
-        {body.layout === "original" || body.layout === "edited" ? (
+  return (
+    <>
+      <div className="preview-actions">
+        <button
+          type="button"
+          ref={trigger}
+          className={styles.card}
+          aria-expanded={open}
+          aria-controls={id}
+          aria-disabled={loading || undefined}
+          aria-labelledby={`${id}-action`}
+          aria-describedby={`${id}-title`}
+          onClick={open ? hide : show}
+        >
+          <ResumeThumbnail title={title} open={open} />
+          <span className={styles.details}>
+            <span id={`${id}-title`} className={styles.description}>
+              <span className={styles.label}>{label}</span>
+              {title && <strong className={styles.role}>{title}</strong>}
+            </span>
+            <span id={`${id}-action`} className={styles.action}>
+              {open ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+              {open ? "Hide the resume" : loading ? "Opening…" : "Open the resume"}
+            </span>
+          </span>
+        </button>
+        {error ? <span role="status">{error}</span> : null}
+      </div>
+      <div id={id} hidden={!open}>
+        {open && (
+          <ResumeDocument
+            body={body}
+            frameTitle={label}
+            historical={sameResume !== undefined}
+            onHide={hide}
+          />
+        )}
+      </div>
+    </>
+  );
+}
+
+// Keep each blob URL local to the open document and revoke it on hide or unmount.
+function ResumeDocument({
+  body,
+  frameTitle,
+  historical,
+  onHide,
+}: {
+  body: ResumeBody;
+  frameTitle: string;
+  historical: boolean;
+  onHide: () => void;
+}) {
+  const [url, setUrl] = useState<string | null>(null);
+  // The PDF came back but isn't one Northstar can show (it doesn't decode as a PDF).
+  const [unreadable, setUnreadable] = useState(false);
+
+  // One blob URL per shown PDF, revoked when it changes or the card unmounts.
+  useEffect(() => {
+    const bytes = body.pdfBase64 ? pdfBytes(body.pdfBase64, body.format === "docx") : null;
+    setUnreadable(Boolean(body.pdfBase64) && bytes === null);
+    if (bytes === null) {
+      setUrl(null);
+      return;
+    }
+    const made = URL.createObjectURL(
+      new Blob([bytes], { type: body.format === "docx" ? WORD_MIME : "application/pdf" }),
+    );
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [body]);
+
+  return (
+    <div className="resume-preview">
+      {body.layout === "original" ? (
+        <p>
+          {historical
+            ? "This is the file you uploaded, with no changes."
+            : "Northstar will send the file you uploaded as is."}
+        </p>
+      ) : body.layout === "edited" ? (
+        <p>Northstar changed the wording and checked that the layout stayed the same.</p>
+      ) : null}
+      {body.layout === "original" || body.layout === "edited" ? (
+        <p>
+          {!historical && "Check your file for comments and hidden text before you approve. "}File
+          checks do not prove it is free of private content.
+        </p>
+      ) : null}
+      {url !== null && body.format === "docx" ? (
+        <a href={url} download="resume.docx">
+          Download the Word document for review
+        </a>
+      ) : url !== null ? (
+        <>
+          <iframe className="resume-frame" src={url} title={frameTitle} />
           <p>
-            Check your file for comments and hidden text before you approve. File checks do not
-            prove it is free of private content.
+            <a href={url} target="_blank" rel="noopener noreferrer">
+              Open the resume in a new tab
+            </a>
           </p>
-        ) : null}
-        {url !== null && body.format === "docx" ? (
-          <a href={url} download="resume.docx">
-            Download the Word document for review
-          </a>
-        ) : url !== null ? (
-          <>
-            <iframe className="resume-frame" src={url} title={frameTitle} />
-            <p>
-              <a href={url} target="_blank" rel="noopener noreferrer">
-                Open the resume in a new tab
-              </a>
-            </p>
-          </>
-        ) : null}
-        {/* Only what is true: no file saved, or one that can't be shown. Nothing while the frame
+        </>
+      ) : null}
+      {/* Only what is true: no file saved, or one that can't be shown. Nothing while the frame
             is being made, so no wrong line flashes first. */}
-        {body.pdfBase64 === null ? (
-          <p className="muted">
-            The resume file for this application isn't saved, so it can't be shown.
-          </p>
-        ) : unreadable ? (
-          <p className="muted">The resume file couldn't be shown. Try again.</p>
-        ) : null}
-        {checkBadges(body.checks).length > 0 ? (
-          <ul className="resume-checks" aria-label="Checks this resume passed">
-            {checkBadges(body.checks).map((badge) => (
-              <li key={badge} className="badge" data-tone="good">
-                {badge}
-              </li>
+      {body.pdfBase64 === null ? (
+        <p className="muted">
+          The resume file for this application isn't saved, so it can't be shown.
+        </p>
+      ) : unreadable ? (
+        <p className="muted">The resume file couldn't be shown. Try again.</p>
+      ) : null}
+      {checkBadges(body.checks).length > 0 ? (
+        <ul className="resume-checks" aria-label="Checks this resume passed">
+          {checkBadges(body.checks).map((badge) => (
+            <li key={badge} className="badge" data-tone="good">
+              {badge}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {!body.layout && (
+        <>
+          <h3>What changed from your resume</h3>
+          <ul>
+            {changeLines(body.changes).map((line) => (
+              <li key={line}>{line}</li>
             ))}
           </ul>
-        ) : null}
-        {!body.layout && (
-          <>
-            {" "}
-            <h3>What changed from your resume</h3>
+          <h3>Not on your resume</h3>
+          <p>{notClaimedLead(body.notClaimed)}</p>
+          {body.notClaimed.length > 0 ? (
             <ul>
-              {changeLines(body.changes).map((line) => (
-                <li key={line}>{line}</li>
+              {body.notClaimed.map((req, i) => (
+                // Two requirements can read the same, so the position keeps keys unique.
+                // biome-ignore lint/suspicious/noArrayIndexKey: fixed order, see above
+                <li key={i}>{req}</li>
               ))}
             </ul>
-            <h3>Not on your resume</h3>
-            <p>{notClaimedLead(body.notClaimed)}</p>
-            {body.notClaimed.length > 0 ? (
+          ) : null}
+        </>
+      )}
+      {body.sections.length > 0 && body.layout !== "original" ? (
+        <details className="resume-sources">
+          <summary>Where each line came from</summary>
+          {body.sections.map((section, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the resume's sections, in order.
+            <section key={i}>
+              <h4>{sectionHeading(section)}</h4>
               <ul>
-                {body.notClaimed.map((req, i) => (
-                  // Two requirements can read the same, so the position keeps keys unique.
-                  // biome-ignore lint/suspicious/noArrayIndexKey: fixed order, see above
-                  <li key={i}>{req}</li>
-                ))}
+                {section.lines.map((line, j) => {
+                  const source = sourceWords(section.kind, line.from);
+                  return (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: the section's lines, in order.
+                    <li key={j} className="resume-line">
+                      <p>{line.text}</p>
+                      <p className="muted">{source.lead}</p>
+                      {source.lines.map((from, k) => (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: its sources, in order.
+                        <blockquote key={k} className="muted">
+                          {from}
+                        </blockquote>
+                      ))}
+                    </li>
+                  );
+                })}
               </ul>
-            ) : null}
-          </>
-        )}
-        {body.sections.length > 0 && body.layout !== "original" ? (
-          <details className="resume-sources">
-            <summary>Where each line came from</summary>
-            {body.sections.map((section, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: the resume's sections, in order.
-              <section key={i}>
-                <h4>{sectionHeading(section)}</h4>
-                <ul>
-                  {section.lines.map((line, j) => {
-                    const source = sourceWords(section.kind, line.from);
-                    return (
-                      // biome-ignore lint/suspicious/noArrayIndexKey: the section's lines, in order.
-                      <li key={j} className="resume-line">
-                        <p>{line.text}</p>
-                        <p className="muted">{source.lead}</p>
-                        {source.lines.map((from, k) => (
-                          // biome-ignore lint/suspicious/noArrayIndexKey: its sources, in order.
-                          <blockquote key={k} className="muted">
-                            {from}
-                          </blockquote>
-                        ))}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ))}
-          </details>
-        ) : null}
-        <div className="preview-actions">
-          <button type="button" className="secondary" onClick={() => setBody(null)}>
-            Hide the resume
-          </button>
-        </div>
+            </section>
+          ))}
+        </details>
+      ) : null}
+      <div className="preview-actions">
+        <button type="button" className="secondary" onClick={onHide}>
+          Hide the resume
+        </button>
       </div>
-    );
-  }
-  return (
-    <div className="preview-actions">
-      <button type="button" className="secondary" onClick={() => void show()}>
-        Show the resume
-      </button>
-      {error ? <span role="status">{error}</span> : null}
     </div>
   );
 }

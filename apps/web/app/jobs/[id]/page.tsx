@@ -185,8 +185,10 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
             {job.notQueued === null ? null : <p className="muted">{job.notQueued}</p>}
             {/* NS-413: the resume this job sends now, where each line came from, and Paul's choices. */}
             <section className="detail-section" aria-labelledby="resume-for-job">
-              <h2 id="resume-for-job">Your resume for this job</h2>
-              <JobResume jobId={id} />
+              <h2 id="resume-for-job" className="visually-hidden">
+                Your resume for this job
+              </h2>
+              <JobResume jobId={id} jobTitle={job.title} />
             </section>
             <section className="detail-section" aria-labelledby="about-the-job">
               <h2 id="about-the-job">{DESCRIPTION_HEADING}</h2>

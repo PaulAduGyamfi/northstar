@@ -10,8 +10,16 @@ import { ResumePreview } from "../../approvals/resume-preview";
 
 // "What was sent" on an application's page (NS-327 slice 2, APPLY-008): when and where it went,
 // whose OK it went out on, what the job site said back, the answers as typed and the resume behind
-// "Show the resume". The employer's words come from the API as plain text and are shown as text.
-export function WhatWasSent({ body, now }: { body: SentBody; now: Date }) {
+// "Open the resume". The employer's words come from the API as plain text and are shown as text.
+export function WhatWasSent({
+  body,
+  now,
+  jobTitle,
+}: {
+  body: SentBody;
+  now: Date;
+  jobTitle: string | null;
+}) {
   const warning = resumeWarning(body);
   return (
     <section className="sent" id="what-was-sent">
@@ -37,12 +45,13 @@ export function WhatWasSent({ body, now }: { body: SentBody; now: Date }) {
           ))}
         </dl>
       )}
-      <h3>Your resume</h3>
+      <h3 className="visually-hidden">Your resume</h3>
       {warning ? <p className="sent-warning">{warning}</p> : null}
       <ResumePreview
         requestId={body.requestId}
         missing="The resume file for this application isn't saved, so it can't be shown."
-        frameTitle="The resume Northstar sent"
+        jobTitle={jobTitle}
+        sameResume={body.sameResume}
       />
     </section>
   );

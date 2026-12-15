@@ -140,7 +140,9 @@ are CSS variables in `apps/web/app/globals.css`.
   words in `src/sent.ts`) from the API's `GET /applications/sent`, read apart so it fails alone:
   when and on which site (`sentLine`), whose OK (`approvedLine`), the job site's last page and the
   answers as text only (never HTML), a warning only when another resume went out, and the resume
-  behind "Show the resume" (the Queue's `ResumePreview`). A `404` reads "Northstar has no copy"
+  behind "Open the resume" (the Queue's `ResumePreview`). The card says "The resume we sent"
+  only when `sameResume` is true. Otherwise it labels the file "The approved resume".
+  A `404` reads "Northstar has no copy"
   only for a status reached once it went out (`noCopyLine`), never who sent it; before that, nothing.
 - "What the browser saw" (NS-358, `app/pipeline/[id]/browser-saw.tsx`, words in
   `src/browser-saw.ts`) shows on an application waiting for Paul's hands, read only when he asks
@@ -336,8 +338,10 @@ are CSS variables in `apps/web/app/globals.css`.
   (a choice field says it isn't editable here), sends only the changed ones (`changedAnswers`)
   through `POST /approvals/edit-package` after `packageEditProblem`, and words the result with
   `packageEditResultWords`; the edited package then counts every answer as new.
-  Since NS-318 it also shows the resume it sends, before its answers, only when Paul asks ("Show
-  the resume", `app/approvals/resume-preview.tsx`, the API's `GET /approvals/resume`): the PDF in
+  Since NS-318 it also shows the resume it sends, before its answers, only when Paul asks ("Open
+  the resume", `app/approvals/resume-preview.tsx`, the API's `GET /approvals/resume`). The card
+  illustrates a page using the job title and decorative lines without reading the file or personal
+  details. Opening the card shows the PDF in
   a frame from a `blob:` URL of type `application/pdf`, made in that component and revoked on hide
   or unmount, never a `data:` URL, storage or the page URL; a link to open it in a new tab; and
   `changeLines` and `notClaimedLead` (`src/resume-preview.ts`) in words. Since NS-413 it also shows a
@@ -375,7 +379,7 @@ are CSS variables in `apps/web/app/globals.css`.
   the site's terms accepted, the password kept safe (seen under Job site accounts), or a sign-in.
 - The approve page (NS-325, ADR-0041 as Paul accepted it; `app/approvals/approve/`, words in
   `src/approve-one.ts`) never acts on load: any link can open it. It shows the job, what approving
-  does and "Show the resume", then one `.primary` naming the job, which approves only through
+  does and "Open the resume", then one `.primary` naming the job, which approves only through
   `POST /approvals/approve`. Signed out it asks for the existing passkey sign-in, which approves
   nothing. Only an `application_package` push gets "Approve" and "See it" (`pushActions`).
   An any-career-site application (NS-336) is never approved there: the page doesn't name its site,

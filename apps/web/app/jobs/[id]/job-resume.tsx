@@ -22,8 +22,8 @@ import { ResumePreview } from "../../approvals/resume-preview";
 const SAVE_TIMEOUT_MS = 90_000;
 
 // The job page's resume (NS-413): the preview, and Paul's choices for it (slice 2). A save makes
-// the preview start over, so "Show the resume" reads the new one.
-export function JobResume({ jobId }: { jobId: string }) {
+// the preview start over, so "Open the resume" reads the new one.
+export function JobResume({ jobId, jobTitle }: { jobId: string; jobTitle: string }) {
   const [version, setVersion] = useState(0);
   return (
     <>
@@ -31,7 +31,7 @@ export function JobResume({ jobId }: { jobId: string }) {
         key={version}
         jobId={jobId}
         missing="Northstar hasn't made a resume for this job yet."
-        frameTitle="Your resume for this job"
+        jobTitle={jobTitle}
       />
       <ResumeChoices jobId={jobId} onSaved={() => setVersion((v) => v + 1)} />
     </>

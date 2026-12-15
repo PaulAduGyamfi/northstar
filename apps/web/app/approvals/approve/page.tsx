@@ -75,6 +75,7 @@ export default async function ApprovePage({
             </div>
             <p>{APPROVE_MEANS.application_package}</p>
             <ResumePreview
+              jobTitle={item.jobTitle}
               requestId={item.requestId}
               missing="The resume file for this application isn't saved, so it can't be shown."
             />
