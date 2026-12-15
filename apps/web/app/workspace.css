@@ -415,18 +415,6 @@ progress::-moz-progress-bar {
   color: var(--ink);
   background: color-mix(in srgb, var(--hover) 70%, transparent);
 }
-.pill-nav > a[aria-current="page"] {
-  color: var(--ink);
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--accent-indigo) 30%, var(--nav-active)),
-    color-mix(in srgb, var(--accent-violet) 16%, var(--nav-active))
-  );
-  box-shadow:
-    inset 0 1px 0 var(--hairline),
-    0 0 0 1px var(--chrome-edge);
-}
-/* On mobile the dock sits at the bottom, so More's list opens upward, on the right. */
 .top-bar + .page {
   padding-top: var(--space-5);
   padding-inline: var(--space-5);
@@ -454,9 +442,9 @@ progress::-moz-progress-bar {
     max-width: none;
     margin: 0;
     padding: var(--space-1);
-    background: color-mix(in srgb, var(--surface) 78%, transparent);
-    border: 1px solid var(--chrome-edge);
-    box-shadow: inset 0 1px 0 var(--hairline);
+    background: transparent;
+    border: 0;
+    box-shadow: none;
     backdrop-filter: none;
   }
   .pill-nav > a {
@@ -2040,8 +2028,33 @@ body:has(.page-fallback) > .top-bar {
 .activity-shortcuts a:hover {
   background: var(--hover);
 }
-.user-tools [aria-current="page"] {
-  box-shadow: 0 0 0 2px var(--action);
+@media (max-width: 859px) {
+  .user-tools [aria-current="page"] {
+    box-shadow: 0 0 0 2px var(--action);
+  }
+}
+@media (min-width: 860px) {
+  .system-link,
+  .account-link .avatar-me {
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+  .user-tools [aria-current="page"] {
+    background: var(--nav-active);
+    color: var(--on-accent);
+  }
+  .account-link .avatar-me {
+    color: inherit;
+  }
+  .account-link {
+    gap: 0;
+  }
+}
+@media (min-width: 1151px) {
+  .account-link {
+    padding-right: var(--space-3);
+  }
 }
 .activity-shortcuts {
   display: flex;
