@@ -49,7 +49,7 @@ services:
 
   # S3-compatible object storage (ADR-0005; SeaweedFS because MinIO stopped publishing images).
   storage:
-    image: chrislusf/seaweedfs:4.55@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9
+    image: chrislusf/seaweedfs:4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d
     command: ["server", "-dir=/data", "-s3", "-s3.port=8333"]
     environment:
       # SeaweedFS creates an S3 admin identity from these.
@@ -71,7 +71,7 @@ services:
   # Grafana keeps the image's default local login. Accepted for local use only: it is bound to
   # 127.0.0.1 and holds no data beyond local telemetry (spec NS-104). Same for Temporal's dev UI.
   lgtm:
-    image: grafana/otel-lgtm:0.41.1@sha256:1b852b77d7bcadb7699bfe7c78a51d059dff85168de674728cf7abf4474645e5
+    image: grafana/otel-lgtm:0.41.2@sha256:79dbbe04d810bfe93fd0310610a1643ba4ed420e7432143a810e71e9cba2541e
     ports:
       - "127.0.0.1:${GRAFANA_PORT:?set GRAFANA_PORT in .env}:3000"
       - "127.0.0.1:${OTLP_GRPC_PORT:?set OTLP_GRPC_PORT in .env}:4317"
