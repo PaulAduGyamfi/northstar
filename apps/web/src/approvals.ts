@@ -108,7 +108,7 @@ export type QueueItem = z.infer<typeof Item>;
 
 // Said on the card of a package sending an answer a rule banked (NS-365, ADR-0043 as amended).
 export const READ_ANSWERS_FIRST =
-  "Northstar saved one of these answers by itself, and no one has read it yet. Show the answers and read them before you approve.";
+  "Northstar saved one of these answers by a rule. Read the answers for this job before you approve.";
 
 // Storage by a rule is not proof that a person checked the answer's meaning.
 export function bankReviewState(item: QueueItem, opened: boolean) {
