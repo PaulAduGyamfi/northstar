@@ -151,6 +151,17 @@ it("marks rapid taps instantly and keeps an undispatched pick through an unrelat
   expect(f.requests.filter((r) => r === "view")).toHaveLength(1);
   f.session.close();
 });
+it("keeps a later pick when only an earlier target was replaced", async () => {
+  const f = fixture(["Ydc"]);
+  await tick(55);
+  f.session.tap({ x: 0.1, y: 0.3 });
+  f.session.tap({ x: 0.5, y: 0.3 });
+  f.session.tap({ x: 0.85, y: 0.3 });
+  await tick(450);
+  expect(f.clicks).toEqual([0.1, 0.85]);
+  expect(f.marks.at(-1)).toBe(0);
+  f.session.close();
+});
 it.each([{ frames: ["Ydc"] }, { frames: ["Sbc"] }, { frames: Array<string>(15).fill("Ybc") }])(
   "drops changed or persistently unstable targets",
   async ({ frames }) => {
