@@ -118,6 +118,11 @@ export {
   validateCoverLetter,
 } from "./cover-letter/validate.js";
 export {
+  type DocumentInspection,
+  docxLayoutAvailable,
+  inspectDocument,
+} from "./document-readiness.js";
+export {
   blocksAutoSubmit,
   type Claim,
   type ClaimSource,

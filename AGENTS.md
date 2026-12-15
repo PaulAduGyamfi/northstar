@@ -4743,3 +4743,11 @@ For PDF and DOCX imports retain the candidate-scoped original via migration 0171
 See ADR-0063. Scheduled Gmail reads and the manual inbox command import alert leads
 separately from application mail. Use synthetic fixtures only. Never follow alert
 links. Only matched employer jobs receive feed evidence.
+
+## NS-442 document readiness
+
+`document-readiness.ts` checks DOCX archives through `zipWithinLimit` before JSZip, returns flags
+only, and never returns metadata values. Other formats and unreadable archives are unchecked,
+not clean. The bounded `soffice --version` probe is cached for one minute in the API process; it
+establishes tool availability, not successful verification of any specific file. Settings upload
+preflight is advisory; original-file retention and the existing approval checks stay unchanged.

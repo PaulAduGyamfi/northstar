@@ -261,3 +261,8 @@ CI also runs repository scans, boundary and parity tests, replay evaluations and
 <div align="center">
   <sub>Built with care under the <a href="LICENSE">Apache-2.0 License</a>. Public repository — all screenshots and fixtures use 100% synthetic data.</sub>
 </div>
+
+Settings → Your resume and Status show whether LibreOffice can run locally. Uploading a resume
+first checks Word files for comments, hidden text markers and document properties. Review the
+flags before adding the file; PDFs and files that cannot be inspected are explicitly unchecked.
+This is not a complete privacy audit. The approval preview reminds you to review the exact file.
