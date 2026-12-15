@@ -268,6 +268,11 @@ describe("answer-bank review context", () => {
     );
     expect(html).toContain("Verified for batch review");
     expect(html).toContain("Verified answers");
+    const grouped = renderToStaticMarkup(
+      <ApprovalQueue items={[verified, { ...verified, requestId: "second" }]} />,
+    );
+    expect(grouped.split('class="fold queue-batch"')[0]).toContain("Verified answers");
+    expect(grouped).toContain("Approve all in this group (1)");
   });
   it("opening answers changes the context without making the package batchable", () => {
     expect(bankReviewState(ruleItem, true)?.status).toBe("Answers opened");
