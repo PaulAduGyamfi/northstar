@@ -114,3 +114,10 @@ export function needsFileReview(
   if (/\.(txt|md)$/i.test(name)) return false;
   return !info.checked || info.comments || info.hiddenText || info.metadata;
 }
+
+export const savedResumeBody = z.object({
+  resume: z.object({ sourceId: z.uuid(), fileName: z.string() }).nullable(),
+});
+export function resumeSaved(status: number, body: ResumeResult | null): boolean {
+  return status === 200 && (body?.outcome === "added" || body?.outcome === "unchanged");
+}

@@ -5,7 +5,7 @@ import { readApplicationResumePdf } from "./by-hand-write.js";
 import type { Db } from "./db.js";
 import { readPackageInputs } from "./package-read.js";
 import { profileSource } from "./profile-schema.js";
-import { writeProfileImport } from "./profile-write.js";
+import { removeActiveResume, writeProfileImport } from "./profile-write.js";
 import { domainEvent } from "./schema.js";
 import {
   pageSha256,
@@ -130,6 +130,12 @@ beforeEach(async () => {
 afterEach(() => close());
 
 describe("readUsableTailoredResume", () => {
+  it("stops using a removed active resume without deleting its saved version", async () => {
+    const source = await importResume("a");
+    await save(source, true, 1);
+    expect(await removeActiveResume(db, { candidateId, sourceId: source })).toBe("removed");
+    expect(await readUsableTailoredResume(db, candidateId, jobId)).toEqual({ kind: "none" });
+  });
   it("gives the newest version that passed its check, from the current import", async () => {
     const source = await importResume("a");
     await save(source, true, 1);

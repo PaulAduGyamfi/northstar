@@ -16,10 +16,12 @@ import {
   currentResumeHash,
   editLockedFact,
   type ProfileImportInput,
+  readActiveResume,
   readProfile,
   readSourceAtoms,
   readSourceRoles,
   readThesisProfile,
+  removeActiveResume,
   writeProfileImport,
 } from "./profile-write.js";
 import { candidate, domainEvent } from "./schema.js";
@@ -715,4 +717,40 @@ it("keeps formatting-only changes and deduplicates the same original", async () 
   expect((await writeProfileImport(db, { ...importInput(), original: changed })).status).toBe(
     "unchanged",
   );
+});
+
+describe("removeActiveResume", () => {
+  it("retires active facts, keeps history, is idempotent, and permits reupload", async () => {
+    const saved = await writeProfileImport(db, importInput());
+    expect((await readActiveResume(db, candidateId))?.sourceId).toBe(saved.sourceId);
+    expect(await removeActiveResume(db, { candidateId, sourceId: saved.sourceId })).toBe("removed");
+    expect(await readActiveResume(db, candidateId)).toBeNull();
+    expect(await readProfile(db, candidateId)).toBeNull();
+    expect(await currentResumeHash(db, candidateId)).toBeNull();
+    expect(await readScoringProfile(db, candidateId)).toBeNull();
+    expect(await db.select().from(experienceAtom)).toHaveLength(1);
+    expect(await removeActiveResume(db, { candidateId, sourceId: saved.sourceId })).toBe("already");
+    const events = await db
+      .select()
+      .from(domainEvent)
+      .where(eq(domainEvent.type, "profile.resume_removed"));
+    expect(events).toHaveLength(1);
+    expect(events[0]?.payload).toEqual({ sourceId: saved.sourceId });
+    const next = await writeProfileImport(db, importInput());
+    expect(next.status).toBe("imported");
+    expect(next.sourceId).not.toBe(saved.sourceId);
+  });
+  it("refuses another candidate and a stale source without removing a new upload", async () => {
+    const old = await writeProfileImport(db, importInput());
+    const [other] = await db.insert(candidate).values({ displayName: "Other Example" }).returning();
+    expect(
+      await removeActiveResume(db, {
+        candidateId: CandidateId.parse(other?.id),
+        sourceId: old.sourceId,
+      }),
+    ).toBe("not_found");
+    const next = await writeProfileImport(db, importInput(SHA_B));
+    expect(await removeActiveResume(db, { candidateId, sourceId: old.sourceId })).toBe("changed");
+    expect((await readActiveResume(db, candidateId))?.sourceId).toBe(next.sourceId);
+  });
 });
