@@ -106,7 +106,6 @@ import {
   readJobApplications,
   readJobDetail,
   readJobResume,
-  readJobsAddedByUser,
   readJobsAtAppliedCompanies,
   readKept,
   readLastBoardScan,
@@ -131,6 +130,7 @@ import {
   readResumeChoices,
   readRun,
   readSavedApplicationAnswers,
+  readSavedJobs,
   readScorableJobs,
   readScoreKeys,
   readScoringProfile,
@@ -167,6 +167,7 @@ import {
   removeCoverLetter,
   removeFromQueue,
   removePushSubscription,
+  removeSavedJob,
   removeWatch,
   requeueTurnedDown,
   resolveDeadLetter,
@@ -472,9 +473,15 @@ try {
       save: (input) => saveFitScore(db, { ...input, candidateId: owner, now: new Date() }),
     });
   };
+  // Extension clicks are explicit saves too, including a previously removed link.
+  const rememberCapture = async (result: Awaited<ReturnType<typeof ingestUrl>>) => {
+    if ("jobId" in result)
+      await recordJobAddedByUser(db, { candidateId: await candidateId(), jobId: result.jobId });
+    return result;
+  };
   const capture = captureEndpoint({
-    byUrl: (url) => ingestUrl(ingest, url),
-    byText: (url, text) => ingestText(ingest, url, text),
+    byUrl: (url) => ingestUrl(ingest, url).then(rememberCapture),
+    byText: (url, text) => ingestText(ingest, url, text).then(rememberCapture),
     score: scoreAll,
   });
   // "Paste a job link" in the app (NS-323): the same ingest paths, behind Paul's session. Only a
@@ -515,8 +522,8 @@ try {
   });
   // "Save every job on this page" (NS-329): the same ingest paths, one scoring pass per list.
   const captureList = captureListEndpoint({
-    byUrl: (url) => ingestUrl(ingest, url),
-    byText: (url, text) => ingestText(ingest, url, text),
+    byUrl: (url) => ingestUrl(ingest, url).then(rememberCapture),
+    byText: (url, text) => ingestText(ingest, url, text).then(rememberCapture),
     score: scoreAll,
   });
   // System Health, the feed and kill switches (NS-153), on packages/db's read paths and its one
@@ -1349,7 +1356,8 @@ try {
     why: async (jobIds) => readFitWhy(db, { candidateId: await candidateId(), jobIds }),
     now: () => new Date(),
     // The jobs Paul added on "Add a job you found" (NS-338), whatever their status or score.
-    added: async () => readJobsAddedByUser(db, await candidateId()),
+    saved: async () => readSavedJobs(db, await candidateId()),
+    removeSaved: async (jobId) => removeSavedJob(db, { candidateId: await candidateId(), jobId }),
     // Jobs at a company Paul already applied to (NS-354): the queue skips them; the page says so.
     appliedCompanies: async () => readJobsAtAppliedCompanies(db, await candidateId()),
     duplicates: async () => readDuplicatesOfApplied(db, await candidateId()),

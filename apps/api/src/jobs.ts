@@ -50,8 +50,8 @@ export type JobsPorts = {
   // Jobs that already have their one application, and whether it is still open (NS-293,
   // readJobApplications). Absent: every job shows as not applied to.
   applications?: () => Promise<{ jobId: string; applicationId: string; open: boolean }[]>;
-  // readJobsAddedByUser (NS-338): the jobs Paul added himself, newest first.
-  added?: () => Promise<{ jobId: string; addedAt: Date }[]>;
+  saved?: () => Promise<{ added: { jobId: string }[]; removed: Set<string> }>;
+  removeSaved?: (jobId: string) => Promise<"exists" | "recorded" | "not_found">;
   // Paul's own "Queue it" (NS-293, queueJobForUser). Absent: POST /jobs/queue answers 503.
   queue?: (jobId: string) => Promise<QueueAnswer>;
   // Jobs at a company with an open application for another job (NS-354, readJobsAtAppliedCompanies).
@@ -446,10 +446,13 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       // Saved jobs plus incomplete source drafts; never invent missing employer fields.
       let added: z.infer<typeof Added>[] | null = null;
       try {
-        const mine = (await ports.added?.()) ?? [];
+        const { added: mine, removed } = (await ports.saved?.()) ?? {
+          added: [],
+          removed: new Set<string>(),
+        };
         const byId = new Map(all.map((j) => [j.id, j]));
         const drafts = all
-          .filter((j) => j.status === "draft")
+          .filter((j) => j.status === "draft" && !removed.has(j.id))
           .sort(
             (a, b) => b.firstSeenAt.getTime() - a.firstSeenAt.getTime() || a.id.localeCompare(b.id),
           )
@@ -705,5 +708,22 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       };
     },
   });
-  return [list, queue, fill, detail];
+  const remove = endpoint({
+    method: "POST",
+    path: "/jobs/remove-saved",
+    auth: "session",
+    input: z.object({ jobId: z.uuid() }),
+    output: z.object({ removed: z.literal(true) }),
+    handler: async ({ jobId }) => {
+      if (!ports.removeSaved) return { ok: false, status: 503, error: "unavailable" };
+      try {
+        if ((await ports.removeSaved(jobId)) === "not_found")
+          return { ok: false, status: 404, error: "not_found" };
+        return { ok: true, body: { removed: true as const } };
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+    },
+  });
+  return [list, queue, fill, detail, remove];
 }

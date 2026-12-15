@@ -140,10 +140,10 @@ export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
   },
   job_embeddings: {
     title: "Spot the same job posted twice",
-    does: "Northstar compares the jobs you saved. When two look like the same role, it tells you, so you can check them.",
+    does: "Northstar checks for repeat postings in the background. This helps keep the same job out of your queue twice.",
     costs:
       "It uses paid AI from OpenAI, for up to 64 new or changed jobs at a time. Your daily AI spending limit applies if you set one.",
-    never: "It never merges or deletes a job. It only points out pairs for you to check.",
+    never: "It never merges or deletes a job.",
     needs:
       "It also needs access to OpenAI, an AI helper, and the setting below. This page can't set up the access, so ask for help with it. Once it is set up, it runs each time Northstar checks the companies you watch.",
   },

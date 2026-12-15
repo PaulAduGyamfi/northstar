@@ -23,9 +23,6 @@ export const DuplicatesBody = z.object({
 });
 export type DuplicatesBody = z.infer<typeof DuplicatesBody>;
 
-export const DUPLICATES_HEADING = "These look like the same job";
-export const DUPLICATES_INTRO =
-  "Check both listings, then mark matching roles as the same job. Northstar keeps both records and avoids adding the same role to its queue twice. Existing applications stay as they are.";
 export const NOT_SAME_BUTTON = "Not the same job";
 
 export type PairRow = {

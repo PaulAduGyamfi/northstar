@@ -586,6 +586,8 @@ const TEMPLATES: Record<string, Template> = {
 export const FEED_TYPES: readonly string[] = Object.keys(TEMPLATES);
 
 export function feedLine(event: FeedEvent): string {
+  if (event.type === "job.duplicate_suggested")
+    return "Northstar spotted a possible repeat posting";
   const template =
     TEMPLATES[event.type] ??
     (event.type.startsWith("application.") ? TEMPLATES["application.*"] : undefined);

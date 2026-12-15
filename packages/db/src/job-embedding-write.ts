@@ -158,7 +158,7 @@ export async function findSimilarJobs(
 }
 
 // The feed line: fixed words, never a title, company or similarity.
-export const DUPLICATE_SUGGESTED_REASON = "Two saved jobs look like the same role: check them";
+export const DUPLICATE_SUGGESTED_REASON = "Northstar spotted a possible repeat posting";
 
 // Stores one suggestion for a pair of the candidate's jobs, with a `job.duplicate_suggested`
 // event. The pair is stored in one order, so suggesting it again (either way round) stores nothing.

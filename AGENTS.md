@@ -504,7 +504,7 @@ Exists now:
   `readEmbeddingHashes`), `findSimilarJobs` (cosine over each other ready, open job's newest
   vector, by pgvector's `<=>`; nothing for a closed job) and `job_duplicate_suggestion` (one per pair, stored in one order;
   `recordDuplicateSuggestion` with `job.duplicate_suggested` by `system`, ids and the similarity,
-  feed "Two saved jobs look like the same role: check them"). `suggestDuplicates`
+  feed "Northstar spotted a possible repeat posting"). `suggestDuplicates`
   (`packages/sources`, `dupes.ts`) stores at most 5 per job at a threshold its caller passes.
   Since slice 3 the `jobs` CLI runs `embedPass` (`embed-pass.ts`) after every scoring pass while
   embeddings are on (since NS-319 slice 5 Paul's setting in the app, else `JOB_EMBEDDINGS=on`,
@@ -523,8 +523,7 @@ Exists now:
   one per suggestion, an insert trigger keeping it the candidate's own; `job.duplicate_dismissed`
   by `user`, ids only), left out of `listDuplicateSuggestions`, through `jobs dupes dismiss
   <job-id> <job-id>`, the API's `GET /jobs/duplicates` and `POST /jobs/duplicates/dismiss`
-  (session only, `apps/api/src/duplicates.ts`) and Jobs' "These look like the same job" with
-  "Not the same job" (`apps/web/src/duplicates.ts`). An embedding never merges a job.
+  (session only, `apps/api/src/duplicates.ts`) for explicit corrections. Jobs no longer requests a pair review. An embedding never merges a job.
 - `evals/` (NS-106): the eval harness and CLI. One folder per route arrives with that route
   (`cases.jsonl`, `baseline.json`, `fixtures/`). Real-mail cases go in `evals/**/private/`
   (gitignored). A route's eval only reads the public `cases.jsonl`. CI runs
@@ -3795,13 +3794,13 @@ Exists now:
   the description when told to and offers "Prepare an application" for a strong match while
   preparing is off.
   Since NS-338 (slice 1) a saved or already saved job is remembered as Paul's own: one
-  `job.added_by_you` event per job (`recordJobAddedByUser`, `packages/db`, `job-added-write.ts`;
+  `job.added_by_you` event per save cycle (`recordJobAddedByUser`, `packages/db`, `job-added-write.ts`;
   ids only, keyed per job, feed "You added a job"; a failed record never fails the save), and the
   answer says `draft: true` for a job saved without its title or company. `GET /jobs` answers
-  `added`: the jobs he added (`readJobsAddedByUser`, newest first, at most 50) whatever their
+  `added`: the jobs he added (`readSavedJobs`, newest first, at most 50) whatever their
   status, score or place in the ranking, each with `state` (`ready`, `draft` or `closed`), its fit
   or null, its application and link (null when the list can't be read). Since slice 2 Jobs shows
-  them under "Added by you" after "Jobs found for you" (`addedRow`, `addedStateWords`,
+  them under "Saved jobs" after "Jobs found for you" (`addedRow`, `addedStateWords`,
   `src/jobs.ts`: its score, "Not scored yet", "Northstar couldn't read its title or company"
   or "The job posting has closed"),
   each row anchored `job-<id>` (`jobAnchor`, safe characters only) and outlined when opened on it
@@ -4833,3 +4832,7 @@ The signed-in resume preference uses append-only `profile.resume_mode_changed` e
 In original-only mode require retained PDF/DOCX bytes, the imported text hash and raw
 source lines. Skip fitting and rewording. Check the current attachment hash again in
 preparation and at the gateway. Never change an existing approval's attachment.
+
+Saved jobs (NS-338): POST /jobs/remove-saved changes list membership only. Read the latest
+save/removal by event position before limiting the list. Omit removed drafts until explicitly
+saved again. Neither removal nor a possible duplicate changes an existing application.
