@@ -69,8 +69,10 @@ export default async function ApprovePage({
           </>
         ) : (
           <>
-            {whoFor(item) ? <p className="who-for">For {whoFor(item)}</p> : null}
-            <RequestGrade item={item} />
+            <div className="decision-head">
+              {whoFor(item) ? <p className="who-for">For {whoFor(item)}</p> : null}
+              <RequestGrade item={item} />
+            </div>
             <p>{APPROVE_MEANS.application_package}</p>
             <ResumePreview
               requestId={item.requestId}

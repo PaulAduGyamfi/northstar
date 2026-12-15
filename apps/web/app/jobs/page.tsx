@@ -1,3 +1,4 @@
+import { ArrowDown } from "lucide-react";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -15,6 +16,7 @@ import { OPEN_POSTING } from "../../src/job-page";
 import {
   ADDED_HEADING,
   addedRow,
+  fitNote,
   JOBS_INTRO,
   JobsBody,
   jobLocation,
@@ -164,10 +166,16 @@ export default async function JobsPage({
       ) : null}
       {list.length === 0 ? null : (
         <section className="card job-panel" aria-labelledby="matched-jobs">
-          <h2 id="matched-jobs">Jobs found for you</h2>
+          <header className="job-list-header">
+            <h2 id="matched-jobs">Jobs found for you</h2>
+            <span>
+              Fit score <ArrowDown size={14} aria-hidden="true" />
+            </span>
+          </header>
           <ul className="job-list">
             {list.map((job) => {
               const j = jobRow(job, block);
+              const note = fitNote(job.fit, job.why);
               return (
                 <li key={j.key} className="job-list-item">
                   <Monogram name={job.company ?? job.title ?? ""} />
@@ -190,6 +198,11 @@ export default async function JobsPage({
                       </div>
                       <JobGrade score={job.fit?.score} band={job.fit?.band} words={j.fit} />
                     </div>
+                    {note && (
+                      <p className="job-fit-note" aria-hidden="true">
+                        {note}
+                      </p>
+                    )}
                     {/* Why it matched matters once Paul is deciding, not at a glance (NS-301). */}
                     {j.why.length === 0 ? null : (
                       <details className="job-list-why">
@@ -238,7 +251,10 @@ export default async function JobsPage({
       {/* Every job Paul added, whatever its state, so one he added never vanishes (NS-338). */}
       {added === undefined || (added !== null && added.length === 0) ? null : (
         <section className="card job-panel" aria-labelledby="added-by-you">
-          <h2 id="added-by-you">{ADDED_HEADING}</h2>
+          <header className="job-list-header">
+            <h2 id="added-by-you">{ADDED_HEADING}</h2>
+            {added !== null && <span>Fit score</span>}
+          </header>
           <p className="muted">
             Jobs you saved and up to 50 recent postings with missing details appear here. Check the
             source posting before filling anything in.
@@ -261,17 +277,17 @@ export default async function JobsPage({
                             {a.title}
                           </Link>
                         </div>
-                        {raw.state === "ready" ? (
-                          <JobGrade score={raw.fit?.score} band={raw.fit?.band} words={a.state} />
-                        ) : (
-                          <div className="flex flex-col gap-1">
-                            <JobGrade score={raw.fit?.score} band={raw.fit?.band} />
-                            <StatusPill tone={raw.state === "closed" ? "closed" : "queue"}>
-                              {a.state}
-                            </StatusPill>
-                          </div>
-                        )}
+                        <JobGrade
+                          score={raw.fit?.score}
+                          band={raw.fit?.band}
+                          words={raw.state === "ready" ? a.state : undefined}
+                        />
                       </div>
+                      {raw.state !== "ready" && (
+                        <StatusPill tone={raw.state === "closed" ? "closed" : "queue"}>
+                          {a.state}
+                        </StatusPill>
+                      )}
                       {a.duplicate || a.sameCompany || a.notQueued ? (
                         <div className="job-list-notes">
                           {a.duplicate === null ? null : (

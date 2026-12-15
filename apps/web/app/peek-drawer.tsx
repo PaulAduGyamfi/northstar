@@ -204,16 +204,19 @@ function PeekBody({
       : [];
   return (
     <>
-      <header className="peek-header">
-        <Monogram name={app.company ?? app.jobTitle ?? ""} size="lg" />
-        <div>
-          <h2 id={titleId}>{app.jobTitle ?? "Untitled job"}</h2>
-          <p>{app.company ?? "Unknown company"}</p>
+      <div className="application-overview">
+        <header className="peek-header">
+          <Monogram name={app.company ?? app.jobTitle ?? ""} size="lg" />
+          <div>
+            <h2 id={titleId}>{app.jobTitle ?? "Untitled job"}</h2>
+            <p>{app.company ?? "Unknown company"}</p>
+          </div>
+        </header>
+        <div className="application-fit">
+          <JobGrade expanded score={app.fitScore} band={app.fitBand} />
         </div>
-        <JobGrade expanded score={app.fitScore} band={app.fitBand} />
-      </header>
-
-      <ApplicationProgress app={app} hideSteps={loaded.turnedDown} />
+        <ApplicationProgress app={app} hideSteps={loaded.turnedDown} />
+      </div>
       <div className="peek-content">
         <div className="peek-main">
           {next ? <p className="m-0 text-sub text-muted">{next}</p> : null}

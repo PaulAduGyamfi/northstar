@@ -125,6 +125,19 @@ export function unknownChecks(why: JobView["why"] | undefined): number {
   return [why.title, why.pay, why.place].filter((c) => c === "unknown").length;
 }
 
+// A ring only has room for the number. Keep any limits on the score in sight,
+// using the same checks and reasons as the full description in fitWords.
+export function fitNote(fit: JobView["fit"], why?: JobView["why"]): string | null {
+  if (!fit) return null;
+  const unknown = unknownChecks(why);
+  const notes = [
+    unknown ? `${unknown} ${unknown === 1 ? "check" : "checks"} unknown` : null,
+    fit.stretch ? "a stretch" : null,
+    reasonWords(fit.reason),
+  ];
+  return notes.filter(Boolean).join(" · ") || null;
+}
+
 export function fitWords(
   fit: JobView["fit"],
   block: ScoreBlock = null,

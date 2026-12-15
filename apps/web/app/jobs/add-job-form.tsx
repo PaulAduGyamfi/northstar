@@ -6,8 +6,8 @@ import {
   ADD_BUTTON,
   ADD_JOB_HEADING,
   ADD_JOB_TIMEOUT_MS,
+  type Added,
   AddedBody,
-  type AddedView,
   addBody,
   addedView,
   addFailedWords,
@@ -17,6 +17,7 @@ import {
   TEXT_LABEL,
 } from "../../src/add-job";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
+import { JobGrade } from "../../src/job-grade";
 import { QueueButton } from "./queue-button";
 
 // "Paste a job link" (NS-323): one box for the link and one button. When the server asks for the
@@ -28,14 +29,15 @@ export function AddJobForm({ main }: { main: boolean }) {
   const [url, setUrl] = useState("");
   const [text, setText] = useState("");
   const [askText, setAskText] = useState<string | null>(null);
-  const [view, setView] = useState<AddedView | null>(null);
+  const [result, setResult] = useState<Added | null>(null);
+  const view = result && addedView(result);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function add() {
     setBusy(true);
     setProblem(null);
-    setView(null);
+    setResult(null);
     try {
       const res = await apiFetch(
         "/api/jobs/add",
@@ -61,7 +63,7 @@ export function AddJobForm({ main }: { main: boolean }) {
         setAskText(next.line);
         return;
       }
-      setView(next);
+      setResult(parsed.data);
       if (next.kind === "saved") {
         // Ready for the next one; the list below picks the new job up.
         setUrl("");
@@ -121,9 +123,18 @@ export function AddJobForm({ main }: { main: boolean }) {
           <p>{view.line}</p>
         ) : view.kind === "saved" ? (
           <>
-            {view.lines.map((line) => (
-              <p key={line}>{line}</p>
-            ))}
+            <div className="added-summary">
+              <div>
+                {view.lines.map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+              </div>
+              {result?.fit && !result.draft && (
+                <span aria-hidden="true">
+                  <JobGrade score={result.fit.score} band={result.fit.band} />
+                </span>
+              )}
+            </div>
             {/* Where the job went (NS-338): its own row in Jobs, opened and marked there. */}
             {view.seeIt === null ? null : (
               <p>

@@ -7,6 +7,7 @@ import {
   duplicateLine,
   fillProblem,
   fillResultWords,
+  fitNote,
   fitWords,
   type JobView,
   jobAnchor,
@@ -40,6 +41,26 @@ describe("postedWords", () => {
 });
 
 describe("fitWords", () => {
+  it("keeps caveats visible beside a numeric grade and skips routine matches", () => {
+    const fit = { score: 100, band: "queue", reason: "ok", stretch: false } as const;
+    const evidence = {
+      title: "exact",
+      pay: "unknown",
+      place: "unknown",
+      mustHave: { matched: 1, total: 1 },
+      levelMismatch: false,
+      missing: [],
+      dealbreaker: false,
+    };
+    expect(fitNote(fit, evidence)).toBe("2 checks unknown");
+    expect(fitNote(fit, { ...evidence, place: "ok" })).toBe("1 check unknown");
+    expect(fitNote({ ...fit, stretch: true, reason: "below_comp_floor" })).toBe(
+      "a stretch · pay is below your floor",
+    );
+    expect(fitNote(fit)).toBeNull();
+    expect(fitNote(null, evidence)).toBeNull();
+  });
+
   it("says the score and band in words, a stretch, or that a score is coming", () => {
     expect([
       fitWords({ score: 88, band: "queue", reason: "ok", stretch: false }),

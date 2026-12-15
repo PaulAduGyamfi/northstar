@@ -476,9 +476,9 @@ export function ApprovalQueue({
             <h2 id="decision-title" tabIndex={-1}>
               Next up: {KIND_WORDS[current.kind]}
             </h2>
+            <RequestGrade item={current} />
           </div>
           {whoFor(current) ? <p className="who-for">For {whoFor(current)}</p> : null}
-          <RequestGrade item={current} />
           <div className="decision-actions">
             <button
               id="show-next"
@@ -515,9 +515,9 @@ export function ApprovalQueue({
                 {KIND_WORDS[current.kind]}
               </h2>
             </div>
+            <RequestGrade item={current} />
           </div>
           {whoFor(current) ? <p className="who-for">For {whoFor(current)}</p> : null}
-          <RequestGrade item={current} />
           {/* Why it needs Paul and how much is at stake (NS-419), in words. */}
           {needLine(current) ? (
             <p className="who-for">

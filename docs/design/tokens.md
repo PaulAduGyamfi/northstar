@@ -23,6 +23,12 @@ Use #101627 behind #192239 surfaces, #F3F7FF primary text and #B5C5E0 metadata. 
 
 The ratios apply to flat fills. Inspect text over imagery and translucent surfaces at each crop. Keep navigation focus visible and pair all statuses with words.
 
+## Job fit
+
+Use `JobGrade` for a single job's fit. The ring and gauge share six gradients from the `--fit-*` tokens. Use rose below 40, peach from 40, honey from 60, lime from 70, mint from 80 and emerald from 90. These ranges only control presentation. Preserve the scorer's assessment when a preference, missing check or dealbreaker changes the result.
+
+Keep the number in `--ink` and provide a spoken description. Show zero on an empty track and use words for a missing score. The ring fills clockwise, and the gauge needle follows its arc over 890 ms. With reduced motion, show the final state immediately.
+
 ## Application status
 
 Use bright fills for the small Northstar and orbit outline. Pair each with written status in the corresponding text color. Keep the brief tilt and bounce off when reduced motion is enabled. The yellow priority star stays distinct.

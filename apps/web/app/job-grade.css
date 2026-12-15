@@ -1,0 +1,210 @@
+.job-grade[data-tone="emerald"] {
+  --grade-deep: var(--fit-emerald-deep);
+  --grade-mid: var(--fit-emerald-mid);
+  --grade-core: var(--fit-emerald-core);
+  --grade-light: var(--fit-emerald-light);
+  --grade-glint: var(--fit-emerald-glint);
+}
+.job-grade[data-tone="mint"] {
+  --grade-deep: var(--fit-mint-deep);
+  --grade-mid: var(--fit-mint-mid);
+  --grade-core: var(--fit-mint-core);
+  --grade-light: var(--fit-mint-light);
+  --grade-glint: var(--fit-mint-glint);
+}
+.job-grade[data-tone="lime"] {
+  --grade-deep: var(--fit-lime-deep);
+  --grade-mid: var(--fit-lime-mid);
+  --grade-core: var(--fit-lime-core);
+  --grade-light: var(--fit-lime-light);
+  --grade-glint: var(--fit-lime-glint);
+}
+.job-grade[data-tone="honey"] {
+  --grade-deep: var(--fit-honey-deep);
+  --grade-mid: var(--fit-honey-mid);
+  --grade-core: var(--fit-honey-core);
+  --grade-light: var(--fit-honey-light);
+  --grade-glint: var(--fit-honey-glint);
+}
+.job-grade[data-tone="peach"] {
+  --grade-deep: var(--fit-peach-deep);
+  --grade-mid: var(--fit-peach-mid);
+  --grade-core: var(--fit-peach-core);
+  --grade-light: var(--fit-peach-light);
+  --grade-glint: var(--fit-peach-glint);
+}
+.job-grade[data-tone="rose"] {
+  --grade-deep: var(--fit-rose-deep);
+  --grade-mid: var(--fit-rose-mid);
+  --grade-core: var(--fit-rose-core);
+  --grade-light: var(--fit-rose-light);
+  --grade-glint: var(--fit-rose-glint);
+}
+
+.job-grade {
+  display: inline-flex;
+  flex: none;
+  vertical-align: middle;
+  align-items: center;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+.job-grade[data-view="empty"] {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  flex-shrink: 1;
+  overflow-wrap: anywhere;
+}
+.job-grade[data-view="ring"] {
+  width: var(--grade-size, 42px);
+  height: var(--grade-size, 42px);
+}
+.job-grade svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  font-family: inherit;
+}
+.grade-ring text {
+  letter-spacing: -0.045em;
+  font-weight: 665;
+}
+.grade-ring .grade-fill {
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--grade-mid) 52%, transparent));
+}
+.job-grade[data-view="gauge"] {
+  flex-direction: column;
+  width: 100%;
+  max-width: 300px;
+  gap: var(--space-1);
+  text-align: center;
+}
+.grade-arc {
+  /* Include the full stroke and its glow, even above the path's bounding box. */
+  mask-image: linear-gradient(black 70%, transparent 94%);
+  mask-origin: view-box;
+  mask-clip: view-box;
+  mask-repeat: no-repeat;
+  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--grade-core) 26%, transparent));
+}
+.grade-gauge text {
+  font-weight: 560;
+  letter-spacing: -0.015em;
+}
+.grade-gauge text:first-of-type {
+  font-weight: 570;
+  letter-spacing: -0.065em;
+}
+.grade-description {
+  font-family: var(--font-display);
+  font-size: 18px;
+  line-height: 1.3;
+  font-weight: 670;
+  letter-spacing: -0.04em;
+}
+.grade-shimmer {
+  opacity: 0;
+}
+.grade-stars {
+  opacity: 0.85;
+}
+:root[data-theme="dark"] .grade-arc {
+  mask-image: linear-gradient(black 65%, transparent 95%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Both paths use a normalized length of 100. The needle and fill share
+     the same easing, including when a detail is opened from a list. */
+  .job-grade {
+    --grade-motion: 890ms cubic-bezier(0.333, 1, 0.667, 1) var(--grade-delay, 0ms) both;
+  }
+  .grade-fill {
+    animation: grade-fill var(--grade-motion);
+  }
+  .grade-needle {
+    animation: grade-turn var(--grade-motion);
+  }
+  .grade-ring .grade-shimmer {
+    animation: grade-shine 840ms ease-out calc(500ms + var(--grade-delay, 0ms)) both;
+  }
+  .grade-gauge .grade-shimmer {
+    animation: grade-sheen 668ms linear 222ms both;
+  }
+  .grade-stars {
+    animation: grade-stars 254ms linear 374ms both;
+  }
+  .grade-ring {
+    transition: transform 260ms;
+  }
+  :is(.job-list-item, .row-link, .live-mark):hover .grade-ring {
+    transform: scale(1.045);
+  }
+  :is(.job-list-item, .row-list > li, .stack-table tbody > tr, .live-mark):nth-child(2) {
+    --grade-delay: 58ms;
+  }
+  :is(.job-list-item, .row-list > li, .stack-table tbody > tr, .live-mark):nth-child(3) {
+    --grade-delay: 116ms;
+  }
+  :is(.job-list-item, .row-list > li, .stack-table tbody > tr, .live-mark):nth-child(4) {
+    --grade-delay: 174ms;
+  }
+  :is(.job-list-item, .row-list > li, .stack-table tbody > tr, .live-mark):nth-child(5) {
+    --grade-delay: 232ms;
+  }
+  :is(.job-list-item, .row-list > li, .stack-table tbody > tr, .live-mark):nth-child(n + 6) {
+    --grade-delay: 290ms;
+  }
+}
+@keyframes grade-fill {
+  from {
+    stroke-dasharray: 0 100;
+  }
+}
+@keyframes grade-turn {
+  from {
+    transform: rotate(0deg);
+  }
+}
+@keyframes grade-shine {
+  from {
+    stroke-dashoffset: 5;
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.65;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes grade-sheen {
+  from {
+    stroke-dashoffset: 5;
+  }
+  50% {
+    opacity: 0.38;
+  }
+}
+@keyframes grade-stars {
+  from {
+    opacity: 0;
+  }
+}
+.orbit-grade .grade-ring text {
+  font-weight: 760;
+}
+.orbit-grade .grade-ring text[font-size="18"] {
+  font-size: 20px;
+}
+.added-summary,
+.application-picker {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--space-2);
+  vertical-align: middle;
+}
+.application-picker select {
+  min-width: 0;
+}
