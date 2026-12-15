@@ -284,6 +284,10 @@ async function importCommand(deps: CliDeps, path: string, reimport: boolean): Pr
       deps.print(
         `Model ${r.modelServed}, prompt v${r.promptVersion}, ${r.inputTokens} in / ${r.outputTokens} out tokens, ${r.costUsd === null ? "cost unknown" : `$${r.costUsd}`}.`,
       );
+      if (result.skippedLinks)
+        deps.print(
+          `Skipped ${result.skippedLinks} link fields without an explicit http:// or https:// in the resume.`,
+        );
       deps.print("Run `show` to read it back.");
       // A new import changes the Career DNA report's atoms (DNA-008).
       await refreshAfterChange(deps);

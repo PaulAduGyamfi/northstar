@@ -47,13 +47,31 @@ const Uploaded = z.discriminatedUnion("outcome", [
     // Roles in the resume, and its lines of experience (atoms).
     jobs: z.number().int().nonnegative(),
     lines: z.number().int().nonnegative(),
+    skippedLinks: z.number().int().positive().optional(),
     // Set when the Career DNA report couldn't be rebuilt now (NS-306); the import still stands.
     careerDnaLater: z.literal(true).optional(),
   }),
   // The same resume again: nothing new is stored, but Career DNA is rebuilt, so adding it again
   // brings back a report an earlier rebuild missed (NS-306).
   z.object({ outcome: z.literal("unchanged"), careerDnaLater: z.literal(true).optional() }),
-  z.object({ outcome: z.enum(["unreadable", "not_matched"]) }),
+  z.object({ outcome: z.literal("unreadable") }),
+  z.object({
+    outcome: z.literal("not_matched"),
+    reason: z
+      .enum([
+        "role",
+        "education",
+        "atom",
+        "skill",
+        "certification",
+        "link",
+        "refused",
+        "truncated",
+        "invalid_output",
+      ])
+      .optional(),
+    itemNumber: z.number().int().positive().optional(),
+  }),
 ]);
 type Uploaded = z.infer<typeof Uploaded>;
 
@@ -139,10 +157,30 @@ function prepareUpload(
   return { ok: true, body: { name, kind, bytes } };
 }
 
+// Only a fixed section and its one-based position may leave the import. An evidence
+// link belongs to an experience entry, so its index is not a position in the links list.
+function mismatch(result: Extract<ImportResult, { kind: "rejected" | "model" }>): Uploaded {
+  if (result.kind === "model") {
+    const reasons = {
+      Refused: "refused",
+      Truncated: "truncated",
+      InvalidOutput: "invalid_output",
+    } as const;
+    return { outcome: "not_matched", reason: reasons[result.outcome] };
+  }
+  const first = result.failures[0];
+  if (!first) return { outcome: "not_matched" };
+  if (first.item === "atom" && first.problem === "link_not_in_resume") {
+    return { outcome: "not_matched", reason: "link" };
+  }
+  return { outcome: "not_matched", reason: first.item, itemNumber: first.index + 1 };
+}
+
 async function importPrepared(
   { name, kind, bytes }: PreparedUpload,
   ports: ResumeUploadPorts,
   span: Span,
+  mode: "background" | "immediate",
 ): Promise<Result<Uploaded>> {
   const answer = (body: Uploaded) => {
     span.setAttribute("northstar.resume.outcome", body.outcome);
@@ -157,7 +195,18 @@ async function importPrepared(
   }
   let result: ImportResult;
   try {
-    result = await ports.runImport(name, text, kind === "text" ? undefined : bytes);
+    const run = () => ports.runImport(name, text, kind === "text" ? undefined : bytes);
+    result = await run();
+    // Only these outcomes prove no write was attempted. The second pass rechecks
+    // the current hash, gateway limits and provenance, and can never start a third.
+    if (
+      mode === "background" &&
+      (result.kind === "rejected" ||
+        (result.kind === "model" && result.outcome === "InvalidOutput"))
+    ) {
+      span.setAttribute("northstar.resume.retry", result.kind);
+      result = await run();
+    }
   } catch (error) {
     // The switch, the breaker or the spend cap held the call: nothing was called or written.
     const held = error instanceof HeldBack;
@@ -172,6 +221,7 @@ async function importPrepared(
         outcome: "added" as const,
         jobs: result.counts.roles,
         lines: result.counts.atoms,
+        ...(result.skippedLinks ? { skippedLinks: result.skippedLinks } : {}),
       };
       const later = !(await refreshed(ports, span));
       return answer(later ? { ...added, careerDnaLater: true } : added);
@@ -186,7 +236,7 @@ async function importPrepared(
     // The provenance check refused the extraction, or the model's answer wasn't usable.
     case "rejected":
     case "model":
-      return answer({ outcome: "not_matched" });
+      return answer(mode === "background" ? mismatch(result) : { outcome: "not_matched" });
   }
 }
 
@@ -230,7 +280,7 @@ export function resumeUploadEndpoints(ports: ResumeUploadPorts, now = Date.now):
     setImmediate(() => {
       void tracer.startActiveSpan("resume.import", async (span) => {
         try {
-          const result = await importPrepared(file, ports, span);
+          const result = await importPrepared(file, ports, span, "background");
           task.progress = result.ok
             ? { state: "done", result: result.body }
             : {
@@ -264,7 +314,7 @@ export function resumeUploadEndpoints(ports: ResumeUploadPorts, now = Date.now):
         if (!file.ok) return file;
         busy = true;
         try {
-          return await importPrepared(file.body, ports, span);
+          return await importPrepared(file.body, ports, span, "immediate");
         } finally {
           busy = false;
         }

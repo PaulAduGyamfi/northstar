@@ -15,7 +15,13 @@ export type ImportDeps = {
 };
 
 export type ImportResult =
-  | { kind: "imported"; sourceId: string; counts: ProfileCounts; record: CallRecord }
+  | {
+      kind: "imported";
+      skippedLinks?: number;
+      sourceId: string;
+      counts: ProfileCounts;
+      record: CallRecord;
+    }
   | { kind: "unchanged" }
   | { kind: "rejected"; failures: ProvenanceFailure[]; record: CallRecord }
   | {
@@ -44,6 +50,8 @@ export async function importResume(
       const result = await run(deps, input, traceId);
       span.setAttribute("northstar.profile.outcome", result.kind);
       if (result.kind === "imported") {
+        if (result.skippedLinks)
+          span.setAttribute("northstar.profile.skipped_links", result.skippedLinks);
         for (const [kind, n] of Object.entries(result.counts)) {
           span.setAttribute(`northstar.profile.count.${kind}`, n);
         }
@@ -83,9 +91,22 @@ async function run(
   if (outcome.kind !== "Ok")
     return { kind: "model", outcome: outcome.kind, record: outcome.record };
 
-  const provenance = validateProvenance(outcome.output, input.text);
-  if (!provenance.ok)
-    return { kind: "rejected", failures: provenance.failures, record: outcome.record };
+  let extract = outcome.output;
+  // An empty object of lists passes the schema and has no claims to reject.
+  // It must never supersede the active resume, even on a recovery attempt.
+  if (Object.values(extract).every((items) => items.length === 0)) {
+    return { kind: "model", outcome: "InvalidOutput", record: outcome.record };
+  }
+  let skippedLinks = 0;
+  const provenance = validateProvenance(extract, input.text);
+  if (!provenance.ok) {
+    const candidate = withoutAddedSchemes(extract, input.text, provenance.failures);
+    if (!candidate || !validateProvenance(candidate, input.text).ok) {
+      return { kind: "rejected", failures: provenance.failures, record: outcome.record };
+    }
+    extract = candidate;
+    skippedLinks = provenance.failures.length;
+  }
 
   const report = await deps.store({
     candidateId: input.candidateId,
@@ -98,13 +119,62 @@ async function run(
     // Ids, versions and numbers only (no text): what the feed and run inspector need.
     call: { ...outcome.record },
     ...(input.reimport ? { force: true } : {}),
-    extract: outcome.output,
+    extract,
   });
   if (report.status === "unchanged") return { kind: "unchanged" };
   return {
     kind: "imported",
     sourceId: report.sourceId,
+    ...(skippedLinks ? { skippedLinks } : {}),
     counts: report.counts,
     record: outcome.record,
+  };
+}
+
+// The schema only accepts HTTP(S) URLs. When the model supplied a scheme that
+// isn't on the page, try a new candidate without that optional field. Never
+// assert a protocol, repair a path, or edit the source used for verification.
+function withoutAddedSchemes(
+  extract: ProfileExtract,
+  text: string,
+  failures: readonly ProvenanceFailure[],
+): ProfileExtract | null {
+  if (
+    !extract.roles.length &&
+    !extract.atoms.length &&
+    !extract.education.length &&
+    !extract.certifications.length
+  )
+    return null;
+  const omit = new Set<number>();
+  const unlink = new Set<number>();
+  const missing = new Set<string>();
+  for (const { item, index, problem } of failures) {
+    let url: string | null | undefined;
+    if (item === "link" && problem === "not_in_resume") {
+      url = extract.links[index]?.url;
+      omit.add(index);
+    } else if (item === "atom" && problem === "link_not_in_resume") {
+      url = extract.atoms[index]?.evidenceLink;
+      unlink.add(index);
+    } else return null;
+    const bare = url?.replace(/^https?:\/\//, "");
+    if (!bare || bare === url || !/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s]*)?$/i.test(bare))
+      return null;
+    missing.add(bare);
+  }
+  // Match full tokens only. A longer URL or an address embedded in an email
+  // cannot establish that the model just added a scheme.
+  for (const token of text.matchAll(/\S+/gu)) {
+    missing.delete(token[0]);
+    if (missing.size === 0) break;
+  }
+  if (missing.size) return null;
+  return {
+    ...extract,
+    links: extract.links.filter((_, index) => !omit.has(index)),
+    atoms: extract.atoms.map((atom, index) =>
+      unlink.has(index) ? { ...atom, evidenceLink: null } : atom,
+    ),
   };
 }
