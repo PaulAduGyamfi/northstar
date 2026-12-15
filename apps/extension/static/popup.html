@@ -2,90 +2,51 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Save to Northstar</title>
-    <style>
-      /* B · Momentum colors (docs/design/tokens.md). */
-      body {
-        width: 280px;
-        margin: 0;
-        padding: 16px;
-        background: #fff8f0;
-        color: #1b1530;
-        font: 14px "DM Sans", system-ui, sans-serif;
-      }
-      button {
-        width: 100%;
-        padding: 10px 16px;
-        border: 0;
-        border-radius: 999px;
-        background: #ff5a4e;
-        color: #1b1530;
-        font: inherit;
-        font-weight: 700;
-        cursor: pointer;
-      }
-      button:disabled {
-        opacity: 0.6;
-      }
-      p {
-        margin: 12px 0 0;
-        color: #6c6580;
-      }
-      hr {
-        margin: 16px 0;
-        border: 0;
-        border-top: 1px solid #e8dfd3;
-      }
-      label {
-        display: block;
-        margin-bottom: 6px;
-        font-weight: 700;
-      }
-      input {
-        box-sizing: border-box;
-        width: 100%;
-        margin-bottom: 8px;
-        padding: 8px;
-        border: 1px solid #c9bfb2;
-        border-radius: 8px;
-        font: 12px ui-monospace, monospace;
-      }
-    </style>
+    <title>Northstar</title>
+    <link rel="stylesheet" href="daylight.css" />
   </head>
   <body>
-    <button id="save" type="button">Save to Northstar</button>
-    <p id="status" role="status" aria-live="polite">Saves the job posting on this page.</p>
-    <hr />
-    <button id="save-list" type="button">Save every job on this page</button>
-    <p id="list-status" role="status" aria-live="polite">
-      On a page that lists jobs, saves each job you can see.
-    </p>
-    <hr />
-    <label for="code">Code from Northstar</label>
-    <input id="code" type="password" autocomplete="off" spellcheck="false" />
-    <button id="fill" type="button">Fill this form</button>
-    <p id="fill-status" role="status" aria-live="polite">
-      On the application's page, paste the code you get from Pre-fill on Northstar's Today page.
-      You submit the form yourself.
-    </p>
-    <hr />
-    <button id="sync-udemy" type="button">Sync Udemy course</button>
-    <p id="udemy-status" role="status" aria-live="polite">
-      On a Udemy course page, updates your progress and pulls skills from finished sections.
-    </p>
-    <hr />
-    <button id="sync-ai-project" type="button">Sync AI project</button>
-    <p id="ai-project-status" role="status" aria-live="polite">
-      On a Claude artifact or AI project page, syncs its name and progress to Grow.
-    </p>
-    <hr />
-    <label for="github-name">Your GitHub name</label>
-    <input id="github-name" type="text" maxlength="39" autocomplete="off" spellcheck="false" />
-    <button id="sync-github" type="button">Sync GitHub project</button>
-    <p id="github-status" role="status" aria-live="polite">
-      Open a public GitHub project. Sync checks recent code changes linked to your name.
-      Private projects are not read. Stars and language shares are not skill ratings.
-    </p>
+    <header>
+      <img src="northstar.svg" alt="" width="40" height="40" />Northstar
+      <button id="settings" aria-label="Extension settings" title="Extension settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>
+      </button>
+    </header>
+    <main>
+      <div class="context">
+        <span class="badge">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path id="symbol" d="M3 6h18v15H3zM8 6V3h8v3M3 11q9 5 18 0M12 12v3"/>
+          </svg>
+        </span>
+        <div><small id="source">Current tab</small><h1 id="title">Reading this tab…</h1></div>
+      </div>
+      <section id="github" hidden>
+        <button class="primary" id="sync-github">Sync GitHub project</button>
+        <p id="github-status" role="status"></p>
+      </section>
+      <section id="udemy" hidden>
+        <button class="primary" id="sync-udemy">Sync Udemy course</button>
+        <p id="udemy-status" role="status"></p>
+      </section>
+      <section id="project" hidden>
+        <button class="primary" id="sync-ai-project">Sync AI project</button>
+        <p id="ai-project-status" role="status"></p>
+      </section>
+      <section id="jobs" hidden>
+        <button class="primary" id="save">Save this job</button>
+        <p id="status" role="status"></p>
+        <button id="save-list">Save jobs on this page</button>
+        <p id="list-status" role="status"></p>
+        <details>
+          <summary>More actions</summary>
+          <label for="code">One-time code for manual fill</label>
+          <input id="code" type="password" autocomplete="off" spellcheck="false" />
+          <button id="fill">Fill this form</button>
+          <p id="fill-status" role="status"></p>
+        </details>
+      </section>
+    </main>
     <script type="module" src="popup.js"></script>
   </body>
 </html>

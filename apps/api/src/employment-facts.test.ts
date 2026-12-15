@@ -45,6 +45,16 @@ beforeEach(async () => {
   failWrites = false;
   failReads = false;
   const ports: EmploymentFactsPorts = {
+    resumeRoles: async () => [
+      {
+        employer: "Initech",
+        title: "Engineer",
+        startMonth: "2022-02",
+        endMonth: null,
+        current: true,
+      },
+      { employer: "Globex", title: "Clerk", startMonth: null, endMonth: null, current: false },
+    ],
     facts: async () => {
       if (failReads) throw new Error("database down: Initech");
       return stored;
@@ -101,6 +111,18 @@ describe("who may call them", () => {
 });
 
 describe("GET /profile/facts", () => {
+  it("offers editable resume roles without saving them or guessing missing dates", async () => {
+    stored = [];
+    expect(JSON.parse((await get("/profile/facts")).body)).toEqual({
+      positions: [],
+      resumeDraft: [
+        { employer: "Initech", title: "Engineer", start: "2022-02", end: null },
+        { employer: "Globex", title: "Clerk", start: "", end: "" },
+      ],
+    });
+    expect(saved).toEqual([]);
+  });
+
   it("gives each stored position, a current one with no end", async () => {
     const res = await get("/profile/facts");
     expect([res.status, JSON.parse(res.body)]).toEqual([200, { positions: [NOW_JOB, OLD_JOB] }]);

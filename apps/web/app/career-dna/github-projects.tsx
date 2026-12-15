@@ -5,7 +5,8 @@ export function GitHubProjects({ projects }: { projects: GitHubProject[] }) {
   return (
     <>
       <p>
-        Use Sync GitHub project in the extension on a public project page. Only public data is read.
+        Open a public project on GitHub. Click Sync GitHub project in the extension. To link your
+        work, open your own GitHub profile and choose it in the extension.
       </p>
       <p>
         We check up to two recent changes linked to your GitHub name. Stars and the full project

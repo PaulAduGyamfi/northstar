@@ -1295,6 +1295,7 @@ export {
   type NextState,
   type PollResult,
   readKnownBoards,
+  readLastBoardScan,
   removeWatch,
   retryWatch,
   savePollResult,

@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Save to Northstar",
-  "version": "0.1.0",
-  "description": "Save job postings and sync Udemy courses and AI artifact projects to your own Northstar.",
+  "name": "Northstar",
+  "version": "0.3.0",
+  "icons": { "128": "apple-touch-icon.png" },
+  "description": "Save job postings and sync public GitHub projects, Udemy courses and AI projects to your own Northstar.",
   "permissions": ["activeTab", "scripting", "storage"],
   "host_permissions": ["http://127.0.0.1/*"],
   "background": {
@@ -27,7 +28,7 @@
     }
   ],
   "action": {
-    "default_title": "Save to Northstar",
+    "default_title": "Northstar",
     "default_popup": "popup.html"
   },
   "options_ui": {

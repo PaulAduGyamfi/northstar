@@ -37,14 +37,19 @@ export default async function FactsSettingsPage() {
             <Unreadable what="Your past jobs" unreachable={facts.kind === "unreachable"} />
           ) : (
             <p className="muted">
-              Add each job the way your employer's records show it. Northstar checks your resume
-              against this list, and never changes it.
+              {facts.body.resumeDraft?.length
+                ? "We filled in your jobs from your resume. Edit or remove any job, then save the list."
+                : "Save your job titles and dates as your employers recorded them. Uploading a resume keeps your saved list."}
             </p>
           )}
         </div>
         {facts.kind !== "ok" ? null : (
           <div className={`card ${styles.panel} ${styles.facts}`}>
-            <FactsForm positions={facts.body.positions} />
+            <FactsForm
+              positions={
+                facts.body.positions.length ? facts.body.positions : (facts.body.resumeDraft ?? [])
+              }
+            />
           </div>
         )}
       </div>

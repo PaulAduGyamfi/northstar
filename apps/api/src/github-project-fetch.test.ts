@@ -71,6 +71,15 @@ function fixture(
   return { reader, calls };
 }
 describe("bounded public GitHub metadata and attribution", () => {
+  it("syncs stats without crediting a repository owner or fetching commits", async () => {
+    const { reader, calls } = fixture();
+    expect(await reader(URL, null)).toMatchObject({
+      ok: true,
+      snapshot: { username: null, commits: [], attribution: "none", stars: 12 },
+    });
+    expect(calls).toHaveLength(2);
+    expect(await reader(URL, "coder")).toMatchObject({ snapshot: { attribution: "matched" } });
+  });
   it("uses real attributed changed files and keeps repository language mix separate", async () => {
     const { reader, calls } = fixture();
     const result = await reader(URL, "coder");

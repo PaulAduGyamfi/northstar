@@ -9,7 +9,7 @@ export const GitHubProjectsBody = z.object({
         snapshotId: z.uuid(),
         savedAt: z.string().datetime(),
         repositoryUrl: RepositoryUrl,
-        username: z.string().max(39),
+        username: z.string().max(39).nullable(),
         fork: z.boolean(),
         stars: z.number().int().nonnegative(),
         forks: z.number().int().nonnegative(),
@@ -34,6 +34,8 @@ export type GitHubProject = z.infer<typeof GitHubProjectsBody>["projects"][numbe
 export function githubEvidenceLine(project: GitHubProject): string {
   if (project.fork || project.attribution === "fork")
     return "Fork: stats only. No skill evidence added.";
+  if (!project.username)
+    return "Public stats only. Choose your own GitHub profile in the extension to link your work.";
   if (project.attribution === "unavailable")
     return "Stats saved. We could not check your code changes. Sync again later.";
   if (project.attribution === "none")

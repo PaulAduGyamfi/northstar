@@ -19,6 +19,7 @@ import {
   readJobCards,
   SAVING_WORDS,
 } from "./cards.js";
+import { currentPage } from "./current-page.js";
 import { githubProjectRequest, githubProjectResult } from "./github-project.js";
 import { type FillResult, fillForm } from "./prefill.js";
 import { runPrefill } from "./prefill-run.js";
@@ -573,7 +574,7 @@ async function syncAiProject(): Promise<void> {
     return;
   }
   if (new URL(tab.url ?? "").hostname === "github.com") {
-    aiProjectStatus.textContent = "Use Sync GitHub project below to read public project data.";
+    aiProjectStatus.textContent = "Use Sync GitHub project to read public project data.";
     return;
   }
   let frames: (AiProjectFrame | undefined)[] = [];
@@ -617,41 +618,100 @@ aiProjectButton.addEventListener("click", () => {
 
 const githubButton = document.getElementById("sync-github") as HTMLButtonElement;
 const githubStatus = document.getElementById("github-status") as HTMLParagraphElement;
-const githubName = document.getElementById("github-name") as HTMLInputElement;
-void chrome.storage.local
-  .get(["githubUsername"])
-  .then((value) => {
-    if (typeof value.githubUsername === "string") githubName.value = value.githubUsername;
-  })
-  .catch(() => {});
-githubButton.addEventListener("click", () => {
-  githubButton.disabled = true;
-  githubName.disabled = true;
-  const username = githubName.value.trim();
-  githubStatus.textContent = "Checking public GitHub data…";
-  void (async () => {
-    const settings = await readSettings();
-    if (!settings.ok) {
-      githubStatus.textContent = settings.message;
-      return;
+document
+  .getElementById("settings")
+  ?.addEventListener("click", () => void chrome.runtime.openOptionsPage());
+
+async function showPage() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const page = currentPage(tab?.url);
+  const source = document.querySelector("small");
+  const title = document.querySelector("h1");
+  if (source && title) {
+    source.textContent = page.source;
+    title.textContent = page.title;
+  }
+  if (page.kind === "none") return;
+  const section = document.getElementById(page.kind === "profile" ? "github" : page.kind);
+  if (section) section.hidden = false;
+  if (page.kind === "jobs") {
+    if (tab?.url?.startsWith("https://")) {
+      const project = document.getElementById("project");
+      if (project) {
+        project.hidden = false;
+        aiProjectButton.classList.remove("primary");
+        document.querySelector("summary")?.after(project);
+      }
     }
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const request = githubProjectRequest(settings.settings, tab?.url, username);
-    if (!request) {
-      githubStatus.textContent = "Open a public GitHub project and enter your GitHub name.";
-      return;
-    }
-    const response = await fetch(request.url, request.init);
-    const body: unknown = await response.json().catch(() => null);
-    githubStatus.textContent = githubProjectResult(response.status, body);
-    if (response.ok && body && typeof body === "object" && "synced" in body && body.synced === true)
-      await chrome.storage.local.set({ githubUsername: username });
-  })()
-    .catch(() => {
-      githubStatus.textContent = githubProjectResult(0, null);
-    })
-    .finally(() => {
-      githubButton.disabled = false;
-      githubName.disabled = false;
-    });
+    return;
+  }
+  const symbol = document.getElementById("symbol");
+  symbol?.setAttribute(
+    "d",
+    page.kind === "udemy"
+      ? "M2 8l10-5 10 5-10 5zM6 10v7q6 5 12 0v-7M22 8v9"
+      : page.kind === "project"
+        ? "M12 2q1 9 10 10-9 1-10 10Q11 13 2 12 11 11 12 2Z"
+        : "M6 8v8m0-8a3 3 0 1 0 0-6 3 3 0 1 0 0 6m0 8a3 3 0 1 0 0 6 3 3 0 1 0 0-6m0 0q12 0 12-8m0 0a3 3 0 1 0 0-6 3 3 0 1 0 0 6",
+  );
+  if (page.owner) {
+    const githubUsername = page.owner;
+    githubButton.textContent = "Use this as my GitHub profile";
+    githubButton.onclick = () => {
+      void chrome.storage.local
+        .set({ githubUsername })
+        .then(() => {
+          githubStatus.textContent = "Saved. Sync a public project to check your changes.";
+        })
+        .catch(() => {
+          githubStatus.textContent = "Couldn’t save your choice. Try again.";
+        });
+    };
+    return;
+  }
+  if (page.kind !== "github") return;
+  githubButton.onclick = () => {
+    githubButton.disabled = true;
+    githubStatus.textContent = "Syncing with Career DNA…";
+    void syncGithub(tab?.url)
+      .catch(() => {
+        githubStatus.textContent = githubProjectResult(0, null);
+      })
+      .finally(() => {
+        githubButton.disabled = false;
+      });
+  };
+}
+
+async function syncGithub(url: string | undefined) {
+  const settings = await readSettings();
+  if (!settings.ok) {
+    githubStatus.textContent = `${settings.message} Open extension settings.`;
+    return;
+  }
+  const { githubUsername } = await chrome.storage.local.get(["githubUsername"]);
+  const request = githubProjectRequest(
+    settings.settings,
+    url,
+    typeof githubUsername === "string" ? githubUsername : undefined,
+  );
+  if (!request) {
+    githubStatus.textContent = "Open a public GitHub project first.";
+    return;
+  }
+  const response = await fetch(request.url, request.init);
+  if (response.status === 400 && !githubUsername) {
+    githubStatus.textContent =
+      "Open your own GitHub profile and choose it in Northstar, then sync again.";
+    return;
+  }
+  githubStatus.textContent = githubProjectResult(
+    response.status,
+    await response.json().catch(() => null),
+  );
+}
+
+void showPage().catch(() => {
+  const title = document.querySelector("h1");
+  if (title) title.textContent = "Reopen Northstar on the page you want to sync.";
 });

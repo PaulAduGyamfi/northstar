@@ -1,4 +1,4 @@
-import type { OfficialPosition, SetFactsResult } from "@northstar/db";
+import type { OfficialPosition, SetFactsResult, SourceRole } from "@northstar/db";
 import { formatOfficialRecord, parseOfficialRecord, unwritablePosition } from "@northstar/profile";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
@@ -12,6 +12,7 @@ import { errorClassOf } from "./prefill.js";
 
 export type EmploymentFactsPorts = {
   facts: () => Promise<OfficialPosition[]>;
+  resumeRoles: () => Promise<SourceRole[] | null>;
   setFacts: (positions: OfficialPosition[]) => Promise<SetFactsResult>;
 };
 
@@ -82,10 +83,24 @@ export function employmentFactsEndpoints(ports: EmploymentFactsPorts): AnyEndpoi
     path: "/profile/facts",
     auth: "session",
     input: z.object({}),
-    output: z.object({ positions: z.array(StoredPosition) }),
+    output: z.object({
+      positions: z.array(StoredPosition),
+      resumeDraft: z.array(StoredPosition).optional(),
+    }),
     handler: async (_input, { span }) => {
       try {
-        return { ok: true, body: { positions: (await ports.facts()).map(fromOfficial) } };
+        const positions = (await ports.facts()).map(fromOfficial);
+        if (positions.length) return { ok: true, body: { positions } };
+        // Keep extracted roles separate from the confirmed record. A missing end
+        // month is blank, since null would mark the job as current.
+        const roles = await ports.resumeRoles();
+        const resumeDraft = roles?.map((role) => ({
+          employer: role.employer,
+          title: role.title,
+          start: role.startMonth ?? "",
+          end: role.current ? null : (role.endMonth ?? ""),
+        }));
+        return { ok: true, body: { positions, ...(resumeDraft?.length ? { resumeDraft } : {}) } };
       } catch (error) {
         // The class only: a database error's text can quote Paul's facts.
         span.setAttribute("facts.error", errorClassOf(error));

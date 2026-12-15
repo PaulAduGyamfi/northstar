@@ -109,6 +109,7 @@ import {
   readJobsAddedByUser,
   readJobsAtAppliedCompanies,
   readKept,
+  readLastBoardScan,
   readLinkTargets,
   readLlmSpendByRoute,
   readLoopPasses,
@@ -139,6 +140,7 @@ import {
   readSetupFacts,
   readSnapshotJobs,
   readSourceAtoms,
+  readSourceRoles,
   readStepStartedAt,
   readStories,
   readSystemHealth,
@@ -670,6 +672,7 @@ try {
   const loops = loopsEndpoints({
     envText: featureEnvText(process.env),
     readFeatures: async () => readFeatureSettings(db, await candidateId()),
+    readLastBoardScan: async () => readLastBoardScan(db, await candidateId()),
     readPasses: async () => readLoopPasses(db, await candidateId()),
   });
   // A manual pass is a separate short CLI process. Its poll takes the normal board lease, so it
@@ -1217,6 +1220,7 @@ try {
   // The official employment record in the app (NS-324 slice 2b): the command's own parser, the
   // same write path as `profile facts set`.
   const employmentFacts = employmentFactsEndpoints({
+    resumeRoles: async () => readSourceRoles(db, await candidateId(), "resume"),
     facts: async () => readEmploymentFacts(db, await candidateId()),
     setFacts: async (positions) =>
       setEmploymentFacts(db, { candidateId: await candidateId(), positions }),

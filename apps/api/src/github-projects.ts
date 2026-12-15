@@ -6,7 +6,7 @@ import type { GitHubRead } from "./github-project-fetch.js";
 
 export type GitHubProjectPorts = {
   list: () => Promise<StoredGitHubProject[]>;
-  read: (url: string, username: string) => Promise<GitHubRead>;
+  read: (url: string, username: string | null) => Promise<GitHubRead>;
   save: (
     snapshot: GitHubSnapshot,
   ) => Promise<
@@ -23,7 +23,7 @@ export function githubProjectEndpoints(ports: GitHubProjectPorts): AnyEndpoint[]
       input: z.object({}),
       output: z.object({
         projects: z.array(
-          GitHubSnapshot.extend({
+          GitHubSnapshot.safeExtend({
             projectId: z.uuid(),
             snapshotId: z.uuid(),
             savedAt: z.string().datetime(),
@@ -47,10 +47,11 @@ export function githubProjectEndpoints(ports: GitHubProjectPorts): AnyEndpoint[]
           .string()
           .max(500)
           .refine((s) => githubRepository(s) !== null),
-        username: GitHubUsername,
+        username: GitHubUsername.optional(),
       }),
       output: z.object({
         synced: z.literal(true),
+        statsOnly: z.boolean(),
         projectId: z.uuid(),
         attribution: GitHubSnapshot.shape.attribution,
         commits: z.number().int(),
@@ -60,7 +61,20 @@ export function githubProjectEndpoints(ports: GitHubProjectPorts): AnyEndpoint[]
       }),
       handler: async ({ repositoryUrl, username }) => {
         try {
-          const read = await ports.read(repositoryUrl, username);
+          // A new installation can reuse a previously selected login. Never
+          // infer authorship from the owner of the repository being viewed.
+          let login = username ?? null;
+          if (!login) {
+            const projects = await ports.list();
+            const names = new Set(
+              projects.flatMap((p) => (p.username ? [p.username.toLowerCase()] : [])),
+            );
+            const repo = githubRepository(repositoryUrl)?.url;
+            login =
+              projects.find((p) => p.repositoryUrl === repo)?.username ??
+              (names.size === 1 ? ([...names][0] ?? null) : null);
+          }
+          const read = await ports.read(repositoryUrl, login);
           if (!read.ok)
             return {
               ok: false,
@@ -86,6 +100,7 @@ export function githubProjectEndpoints(ports: GitHubProjectPorts): AnyEndpoint[]
             ok: true,
             body: {
               synced: true as const,
+              statsOnly: read.snapshot.username === null,
               projectId: saved.projectId,
               attribution: read.snapshot.attribution,
               commits: read.snapshot.commits.length,
