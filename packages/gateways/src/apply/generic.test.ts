@@ -354,6 +354,50 @@ describe("submitApplication with a general filler package", () => {
       url: applyUrl,
       page: { ...PAGE, actionHost: ashbyHost },
     });
+    it.each(["locator", "required", "options"] as const)(
+      "only tolerates a regenerated blank recording consent locator, checking %s",
+      async (change) => {
+        const consent = {
+          locator: "00000000-0000-4000-8000-000000000001__systemfield_recording_consent",
+          kind: "radio_group" as const,
+          label: "Interview Recording Consent",
+          required: false,
+          options: ["Yes, I consent to be recorded", "Opt out of recording"],
+          maxLength: null,
+        };
+        const base = ashbyPkg();
+        const approved = { ...base.firstPage.page, fields: [...PAGE.fields, consent] };
+        const live = {
+          ...consent,
+          locator: "00000000-0000-4000-8000-000000000002__systemfield_recording_consent",
+          required: change === "required",
+          options: change === "options" ? [...consent.options].reverse() : consent.options,
+        };
+        const p = { ...base, firstPage: { ...base.firstPage, page: approved } };
+        const world = fakeWorld({
+          genericOpen: async () => ({
+            kind: "form",
+            url: applyUrl,
+            page: { ...approved, fields: [...PAGE.fields, live] },
+          }),
+          genericSubmit: async () => ({ kind: "page", url: applyUrl }),
+        });
+        const result = await submitApplication(world.ports, {
+          candidateId,
+          decisionId: world.approveGeneric(p),
+          package: p,
+        });
+        expect(result.ok && result.value.outcome === "needs_human" && result.value.reason).toBe(
+          change === "locator" ? "no_confirmation" : "form_changed",
+        );
+        expect(world.driverCalls.submit).toBe(change === "locator" ? 1 : 0);
+        expect(
+          world.generic.fills.some(
+            (fill) => fill.locator === consent.locator || fill.locator === live.locator,
+          ),
+        ).toBe(false);
+      },
+    );
     const shownAfter =
       (over: { url?: string; formGone?: boolean; visibleText?: string } = {}) =>
       async () => ({
