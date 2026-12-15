@@ -2,7 +2,13 @@ import { CandidateId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
 import { readFeed } from "./feed-read.js";
-import { readJobsAddedByUser, recordJobAddedByUser } from "./job-added-write.js";
+import {
+  readJobsAddedByUser,
+  readSavedJobs,
+  recordJobAddedByUser,
+  removeSavedJob,
+} from "./job-added-write.js";
+import { readJobDetail } from "./job-detail-read.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
 
 // Jobs Paul added himself (NS-338), on PGlite. Synthetic ids only.
@@ -45,5 +51,23 @@ describe("jobs Paul added", () => {
 
   it("lists nothing before Paul adds a job", async () => {
     expect(await readJobsAddedByUser(db, candidateId)).toEqual([]);
+  });
+});
+
+it("removes a save once, keeps the submitted application and lets an explicit save restore it", async () => {
+  const input = { candidateId, jobId, now: new Date("2026-12-03T12:00:00Z") };
+  await recordJobAddedByUser(db, input);
+  const other = await seedApplication(db, "queued");
+  expect(
+    await removeSavedJob(db, { ...input, candidateId: CandidateId.parse(other.candidateId) }),
+  ).toBe("not_found");
+  expect(await removeSavedJob(db, input)).toBe("recorded");
+  expect(await removeSavedJob(db, input)).toBe("exists");
+  expect((await readJobDetail(db, candidateId, jobId))?.application?.status).toBe("submitted");
+  expect(await readSavedJobs(db, candidateId)).toEqual({ added: [], removed: new Set([jobId]) });
+  expect(await recordJobAddedByUser(db, input)).toBe("recorded");
+  expect(await readSavedJobs(db, candidateId)).toEqual({
+    added: [{ jobId, addedAt: input.now }],
+    removed: new Set(),
   });
 });

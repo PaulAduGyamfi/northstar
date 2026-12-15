@@ -63,6 +63,7 @@ let fillAnswer: FillAnswer | "throw";
 let filled: unknown[];
 let scored: number;
 let scoreFail: boolean;
+let removed: Set<string>;
 let added: { jobId: string; addedAt: Date }[] | "throw";
 let cantPrepare: Set<string> | "throw";
 // Held only until the stored Google reads are set up (NS-423).
@@ -87,6 +88,7 @@ beforeEach(async () => {
   queueAnswer = { kind: "added", applicationId: APP };
   queued = [];
   added = [];
+  removed = new Set();
   appliedAt = new Set();
   twins = new Map();
   cantPrepare = new Set();
@@ -104,9 +106,13 @@ beforeEach(async () => {
   const ports: JobsPorts = {
     alertCoverage: async () => coverage,
     directOnly: async () => new Set(["direct", "closed"]),
-    added: async () => {
+    saved: async () => {
       if (added === "throw") throw new Error("connection refused (secret detail)");
-      return added;
+      return { added, removed };
+    },
+    removeSaved: async (id) => {
+      removed.add(id);
+      return "recorded";
     },
     applications: async () => {
       if (appliedFail) throw new Error("connection refused (secret detail)");
@@ -1033,4 +1039,20 @@ describe("statedPay", () => {
       { min: null, max: 70_000, currency: "USD", period: "year" },
     ]);
   });
+});
+
+it("removes a source draft only for a signed-in user and keeps it out on refresh", async () => {
+  jobs = [job(JOB, { status: "draft", fit: null })];
+  const remove = (signedIn: boolean) =>
+    send(server, {
+      method: "POST",
+      path: "/jobs/remove-saved",
+      headers: { ...(signedIn ? { cookie } : {}), origin: WEB, "content-type": "application/json" },
+      body: JSON.stringify({ jobId: JOB }),
+    });
+  expect((await remove(false)).status).toBe(401);
+  expect((await body()).added).toHaveLength(1);
+  expect((await remove(true)).status).toBe(200);
+  expect((await body()).added).toEqual([]);
+  expect(queued).toEqual([]);
 });

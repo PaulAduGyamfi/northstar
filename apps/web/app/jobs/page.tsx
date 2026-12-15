@@ -5,12 +5,6 @@ import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
 import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
-import {
-  DUPLICATES_HEADING,
-  DUPLICATES_INTRO,
-  DuplicatesBody,
-  pairRow,
-} from "../../src/duplicates";
 import { JobGrade } from "../../src/job-grade";
 import { OPEN_POSTING } from "../../src/job-page";
 import {
@@ -34,7 +28,6 @@ import {
 } from "../../src/jobs";
 import { LoopsBody } from "../../src/loops";
 import { ViewedJobs } from "../../src/nav-alerts";
-import { STATUS_WORDS } from "../../src/pipeline";
 import { radarCompanies } from "../../src/scanning";
 import { SESSION_COOKIE } from "../../src/session";
 import { SetupBody } from "../../src/setup";
@@ -43,8 +36,8 @@ import { Monogram, StatusPill } from "../../src/ui";
 import { ScanStatus } from "../scan-status";
 import { AddJobForm } from "./add-job-form";
 import { FillDraftForm } from "./fill-draft-form";
-import { NotSameButton } from "./not-same-button";
 import { QueueButton } from "./queue-button";
+import { RemoveSavedJob } from "./remove-saved-job";
 
 // Asked for on every request: a new or re-scored strong match shows at once, behind Paul's session.
 export const dynamic = "force-dynamic";
@@ -72,12 +65,10 @@ export default async function JobsPage({
   const toggle = new URLSearchParams();
   if (role) toggle.set("role", role);
   if (!direct) toggle.set("direct", "true");
-  const [jobs, health, setup, dupes, loops] = await Promise.all([
+  const [jobs, health, setup, loops] = await Promise.all([
     readApi(deps, direct ? `${path}&direct=true` : path, JobsBody),
     readApi(deps, "/system/health", HealthBody),
     readApi(deps, "/setup", SetupBody),
-    // Saved jobs that look alike (NS-284), read apart so it fails alone.
-    readApi(deps, "/jobs/duplicates", DuplicatesBody),
     readApi(deps, "/system/loops", LoopsBody),
   ]);
   if (jobs.kind === "signed_out") redirect("/sign-in");
@@ -252,7 +243,7 @@ export default async function JobsPage({
           </ul>
         </section>
       )}
-      {/* Every job Paul added, whatever its state, so one he added never vanishes (NS-338). */}
+      {/* Saved jobs and source drafts, excluding explicit removals. */}
       {added === undefined || (added !== null && added.length === 0) ? null : (
         <section className="card job-panel" aria-labelledby="added-by-you">
           <header className="job-list-header">
@@ -312,6 +303,7 @@ export default async function JobsPage({
                         ) : a.queueId !== null ? (
                           <QueueButton jobId={a.queueId} label={a.title} />
                         ) : null}
+                        <RemoveSavedJob jobId={raw.id} label={a.title} />
                         {a.link === null ? null : (
                           <a href={a.link} target="_blank" rel="noopener noreferrer">
                             {OPEN_POSTING}
@@ -325,45 +317,6 @@ export default async function JobsPage({
               })}
             </ul>
           )}
-        </section>
-      )}
-      {/* Pairs that look like one job posted twice (NS-284): only on the full list. */}
-      {role !== null || jobs.kind !== "ok" ? null : dupes.kind !== "ok" ? (
-        <section className="card job-panel" aria-labelledby="look-alike">
-          <h2 id="look-alike">{DUPLICATES_HEADING}</h2>
-          <Unreadable what="Jobs that look alike" unreachable={dupes.kind === "unreachable"} />
-        </section>
-      ) : dupes.body.pairs.length === 0 ? null : (
-        <section className="card job-panel" aria-labelledby="look-alike">
-          <h2 id="look-alike">{DUPLICATES_HEADING}</h2>
-          <p className="muted">{DUPLICATES_INTRO}</p>
-          <ul className="mail-list">
-            {dupes.body.pairs.map(pairRow).map((p) => (
-              <li key={p.key}>
-                {p.jobs.map((job, index) => (
-                  <div key={job.jobId}>
-                    <a href={`/jobs/${encodeURIComponent(job.jobId)}`}>
-                      <strong>{index === 0 ? p.first : p.second}</strong>
-                    </a>
-                    {job.application ? (
-                      <a href={`/pipeline/${encodeURIComponent(job.application.id)}`}>
-                        {(STATUS_WORDS as Record<string, string>)[job.application.status] ??
-                          "View application"}
-                      </a>
-                    ) : (
-                      <span className="muted">
-                        {job.application === null
-                          ? "No application yet"
-                          : "Open the job to check its status"}
-                      </span>
-                    )}
-                  </div>
-                ))}
-                <span className="muted">{p.alike}</span>
-                <NotSameButton suggestionId={p.suggestionId} label={p.first} />
-              </li>
-            ))}
-          </ul>
         </section>
       )}
     </AppShell>

@@ -459,10 +459,14 @@ browser saw (**What the browser saw** on the application's page); none sends any
 - **Another kind of Oracle link.** Only links shaped `<company>.fa.<region>.oraclecloud.com`
   are read as Oracle. Others go to the general filler, which stops for you.
 
-**Same job twice.** With **Spot the same job posted twice** on, **How alike two jobs must be**
-chosen in **Account** → **How much Northstar does** and an OpenAI key in `.env.app`, Jobs
-shows **These look like the same job** for pairs that read alike. Choose
-**Not the same job** to hide a pair. Nothing is ever merged.
+**Saved jobs.** Choose **Remove** on a saved job or draft and confirm. This clears it
+from Saved jobs. It can still appear in matches. Applications and their history stay in
+place. Save the link again in the app or extension to put it back.
+
+**Same job twice.** Northstar checks for repeat postings in the background. To compare
+similar wording too, turn on **Spot the same job posted twice**, set **How alike two jobs
+must be** in **Account** → **How much Northstar does** and add an OpenAI key to `.env.app`.
+The queue uses likely matches to avoid repeat applications. You don't need to review pairs.
 
 Browser notifications include **Application sent** and **A company wrote back**.
 Open **More** → **Status** to check what's paused, broken or still to set up.

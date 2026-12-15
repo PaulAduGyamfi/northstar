@@ -604,7 +604,9 @@ export {
   JOB_ADDED_BY_YOU,
   MAX_ADDED_BY_YOU,
   readJobsAddedByUser,
+  readSavedJobs,
   recordJobAddedByUser,
+  removeSavedJob,
 } from "./job-added-write.js";
 export { readDirectOnly, recordJobChannel } from "./job-channel.js";
 export { type JobDetail, readJobDetail } from "./job-detail-read.js";
