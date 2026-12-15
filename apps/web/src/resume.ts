@@ -9,17 +9,26 @@ export const RESUME_ACCEPT = ".pdf,.docx,.txt,.md";
 export const MAX_RESUME_BYTES = 5 * 1024 * 1024;
 export const READING = "Reading your resume…";
 
-// The API's answer for a file it read: a fixed outcome and counts, nothing else.
+// Only fixed categories and counts cross the boundary, never the text that failed a check.
+const Section = z.enum(["role", "education", "atom", "skill", "certification", "link"]);
+const Mismatch = z.object({
+  outcome: z.literal("not_matched"),
+  reason: Section.or(z.enum(["refused", "truncated", "invalid_output"])).optional(),
+  itemNumber: z.number().int().positive().optional(),
+});
+
 export const ResumeResult = z.discriminatedUnion("outcome", [
   z.object({
     outcome: z.literal("added"),
     jobs: z.number().int().nonnegative(),
     lines: z.number().int().nonnegative(),
+    skippedLinks: z.number().int().positive().optional(),
     // The Career DNA report couldn't be rebuilt now (NS-306); the resume was still added.
     careerDnaLater: z.literal(true).optional(),
   }),
   z.object({ outcome: z.literal("unchanged"), careerDnaLater: z.literal(true).optional() }),
-  z.object({ outcome: z.enum(["unreadable", "not_matched"]) }),
+  z.object({ outcome: z.literal("unreadable") }),
+  Mismatch,
 ]);
 export type ResumeResult = z.infer<typeof ResumeResult>;
 
@@ -52,6 +61,31 @@ export function fileProblem(file: { name: string; size: number }): string | null
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+// The number refers to an entry the reader found, never a page or line in the original file.
+function mismatchWords({ reason, itemNumber }: z.infer<typeof Mismatch>): string {
+  switch (reason) {
+    case "refused":
+      return "The resume reader declined this file. Check that the file contains only your resume and try again.";
+    case "truncated":
+      return "The resume reader stopped before it finished. Try a shorter copy with your most relevant work.";
+    case "invalid_output":
+      return "Northstar read the file but couldn't use the result. Try again with a simple, single-column copy.";
+    case undefined:
+      return "Northstar read the file but couldn't verify all the details. Check the names, dates and links, then try again.";
+  }
+  const fixes = {
+    role: ["job", "Keep the job title, employer and dates together."],
+    education: ["school entry", "Keep the school, degree and dates together."],
+    atom: ["work example", "Keep the task and its results together in one bullet."],
+    skill: ["skill", "Spell out the skill in your resume."],
+    certification: ["certificate", "Keep the full name and date together."],
+    link: ["link", "Use https:// at the start of the full web address."],
+  } as const;
+  const [label, fix] = fixes[reason];
+  const item = itemNumber ? `${label} ${itemNumber}` : `a ${label}`;
+  return `Northstar read the file but couldn't verify ${item}. ${fix} Then try again.`;
+}
+
 // The API's answer in words: its status and, for a file it read, the parsed body.
 export function resumeResultWords(
   status: number,
@@ -62,7 +96,10 @@ export function resumeResultWords(
     switch (body.outcome) {
       case "added": {
         const added = `Added: ${plural(body.jobs, "job", "jobs")} and ${plural(body.lines, "line", "lines")} of experience.`;
-        return body.careerDnaLater ? `${added} ${CAREER_DNA_LATER}` : added;
+        const skipped = body.skippedLinks
+          ? ` Northstar skipped ${plural(body.skippedLinks, "link entry", "link entries")} with no full web address. Your file is unchanged. To include a link, use its full address starting with https:// and upload again.`
+          : "";
+        return added + skipped + (body.careerDnaLater ? ` ${CAREER_DNA_LATER}` : "");
       }
       case "unchanged": {
         const same = "This is the resume you already added. Nothing changed.";
@@ -71,7 +108,7 @@ export function resumeResultWords(
       case "unreadable":
         return UNREADABLE;
       case "not_matched":
-        return "Northstar couldn't match everything it read to your file. Try saving it as a PDF, or try again.";
+        return mismatchWords(body);
     }
   }
   if (status === 401) return SIGNED_OUT;

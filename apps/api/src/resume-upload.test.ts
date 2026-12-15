@@ -43,8 +43,21 @@ const record: CallRecord = {
   refusalCategory: null,
   fallbackUsed: false,
 };
-// An extraction that claims nothing, so the provenance check passes it.
+// Empty extraction is invalid. The default successful result has a role from the fixture.
 const EMPTY = { roles: [], education: [], atoms: [], skills: [], certifications: [], links: [] };
+const VERIFIED = {
+  ...EMPTY,
+  roles: [
+    {
+      key: "r1",
+      title: "Senior Software Engineer",
+      employer: "Example Payments",
+      startMonth: null,
+      endMonth: null,
+      current: false,
+    },
+  ],
+};
 
 let removalResult: "removed" | "already" | "changed" | "not_found" = "removed";
 let removals = 0;
@@ -54,6 +67,8 @@ let otherCookie: string;
 let clock: number;
 let reads: string[];
 let modelCalls: number;
+let firstReply: LlmOutcome<unknown> | undefined;
+let failAfterStore: boolean;
 let outcome: LlmOutcome<unknown> | Error;
 let readText: ResumeUploadPorts["readText"];
 let stored: ProfileImportInput[];
@@ -67,14 +82,17 @@ beforeEach(async () => {
   hasKey = undefined;
   reads = [];
   modelCalls = 0;
+  firstReply = undefined;
+  failAfterStore = false;
   stored = [];
   refreshes = 0;
   refresh = async () => true;
-  outcome = { kind: "Ok", output: EMPTY, record };
+  outcome = { kind: "Ok", output: VERIFIED, record };
   readText = async (_name, bytes) => new TextDecoder().decode(bytes);
   const gateway: LlmGateway = {
     async call<_I, O>(): Promise<LlmOutcome<O>> {
       modelCalls++;
+      if (modelCalls === 1 && firstReply) return firstReply as LlmOutcome<O>;
       if (outcome instanceof Error) throw outcome;
       return outcome as LlmOutcome<O>;
     },
@@ -119,6 +137,7 @@ beforeEach(async () => {
                   currentHash: async () => stored.at(-1)?.textSha256 ?? null,
                   store: async (input) => {
                     stored.push(input);
+                    if (failAfterStore) throw new Error("private store failure");
                     return {
                       status: "imported",
                       sourceId: "22222222-2222-4222-8222-222222222222",
@@ -245,6 +264,7 @@ describe("POST /profile/resume (NS-299)", () => {
 
   it("takes a file of exactly 5 MiB", async () => {
     const most = new Uint8Array(MAX_RESUME_BYTES).fill(0x41);
+    most.set(new TextEncoder().encode(RESUME));
     expect((await upload({ fileName: "resume.txt", contentBase64: b64(most) })).status).toBe(200);
   });
 
@@ -302,7 +322,7 @@ describe("POST /profile/resume (NS-299)", () => {
       200,
       { outcome: "not_matched" },
     ]);
-    expect(stored.length).toBe(0);
+    expect([stored.length, modelCalls]).toEqual([0, 1]);
   });
 
   it("says it couldn't match what it read when the extraction claims a line the resume doesn't have", async () => {
@@ -311,7 +331,7 @@ describe("POST /profile/resume (NS-299)", () => {
       200,
       { outcome: "not_matched" },
     ]);
-    expect(stored.length).toBe(0);
+    expect([stored.length, modelCalls]).toEqual([0, 1]);
   });
 
   it("rebuilds the Career DNA report once after a resume is added, as the command line does", async () => {
@@ -477,15 +497,126 @@ describe("background resume import (NS-452)", () => {
       200,
       { state: "failed", status: 503, error: "unavailable" },
     ]);
-    expect(stored.length).toBe(0);
+    expect([stored.length, modelCalls]).toEqual([0, 2]);
   });
 
-  it("does not report a successful save when reading or provenance checks fail", async () => {
-    outcome = { kind: "Ok", output: { ...EMPTY, skills: ["Invented"] }, record };
+  const invalid: LlmOutcome<unknown> = {
+    kind: "InvalidOutput",
+    reason: "schema",
+    fields: ["private field"],
+    record,
+  };
+  const badSkill = {
+    kind: "Ok",
+    output: { ...EMPTY, skills: ["Senior", "Invented", "Another"] },
+    record,
+  } as const;
+  for (const first of [invalid, badSkill]) {
+    it(`makes one fresh import after ${first.kind === "Ok" ? "a failed check" : "malformed output"} and writes once`, async () => {
+      firstReply = first;
+      expect(await parsed(start())).toEqual(working);
+      expect(await parsed(status())).toEqual(done);
+      expect(await parsed(start())).toEqual(working);
+      expect(await parsed(status())).toEqual(done);
+      expect([reads.length, modelCalls, stored.length, refreshes]).toEqual([1, 2, 1, 1]);
+    });
+  }
+
+  it("keeps refusal and truncation final and shares only a fixed reason", async () => {
+    outcome = { kind: "Refused", category: "private category", record };
     expect(await parsed(start())).toEqual(working);
     expect(await parsed(status())).toEqual([
       200,
-      { state: "done", result: { outcome: "not_matched" } },
+      { state: "done", result: { outcome: "not_matched", reason: "refused" } },
+    ]);
+    expect(modelCalls).toBe(1);
+    outcome = { kind: "Truncated", record };
+    expect(await parsed(start(second))).toEqual(working);
+    expect(await parsed(status(second))).toEqual([
+      200,
+      { state: "done", result: { outcome: "not_matched", reason: "truncated" } },
+    ]);
+    expect([modelCalls, stored.length, refreshes]).toEqual([2, 0, 0]);
+  });
+
+  it("returns only the last failure after one retry even when the first attempt had several mismatches", async () => {
+    firstReply = badSkill;
+    outcome = invalid;
+    expect(await parsed(start())).toEqual(working);
+    expect(await parsed(status())).toEqual([
+      200,
+      { state: "done", result: { outcome: "not_matched", reason: "invalid_output" } },
+    ]);
+    expect([modelCalls, stored.length, refreshes]).toEqual([2, 0, 0]);
+  });
+
+  it("never stores an empty second extraction after a failed verification", async () => {
+    firstReply = badSkill;
+    outcome = { kind: "Ok", output: EMPTY, record };
+    expect(await parsed(start())).toEqual(working);
+    expect(await parsed(status())).toEqual([
+      200,
+      { state: "done", result: { outcome: "not_matched", reason: "invalid_output" } },
+    ]);
+    expect([modelCalls, stored.length, refreshes]).toEqual([2, 0, 0]);
+  });
+
+  it("does not retry after an ambiguous store failure", async () => {
+    failAfterStore = true;
+    expect(await parsed(start())).toEqual(working);
+    expect(await parsed(status())).toEqual([
+      200,
+      { state: "failed", status: 503, error: "unavailable" },
+    ]);
+    expect([modelCalls, stored.length, refreshes]).toEqual([1, 1, 0]);
+  });
+
+  const atom = {
+    roleKey: null,
+    what: "Senior Software Engineer",
+    how: [],
+    impact: null,
+    scope: null,
+    startMonth: null,
+    endMonth: null,
+    sourceQuote: "Senior Software Engineer",
+    evidenceLink: null,
+  };
+  const url = "https://portfolio.example.com";
+  it("explains an unverifiable experience link without using the experience position as a link number", async () => {
+    outcome = { kind: "Ok", output: { ...EMPTY, atoms: [{ ...atom, evidenceLink: url }] }, record };
+    expect(await parsed(start())).toEqual(working);
+    expect(await parsed(status())).toEqual([
+      200,
+      { state: "done", result: { outcome: "not_matched", reason: "link" } },
+    ]);
+    expect([modelCalls, stored.length]).toEqual([2, 0]);
+  });
+
+  it("reports omitted links through both paths after full verification without retrying the model", async () => {
+    outcome = {
+      kind: "Ok",
+      output: { ...EMPTY, atoms: [atom], links: [{ label: "Profile", url }] },
+      record,
+    };
+    const content = `${RESUME}portfolio.example.com`;
+    const added = { outcome: "added", jobs: 4, lines: 37, skippedLinks: 1 };
+    expect(await parsed(start(id, { ...file, contentBase64: b64(content) }))).toEqual(working);
+    expect(await parsed(status())).toEqual([200, { state: "done", result: added }]);
+    expect(await parsed(upload({ ...file, contentBase64: b64(`${content}\n`) }))).toEqual([
+      200,
+      added,
+    ]);
+    expect([modelCalls, stored.length, refreshes]).toEqual([2, 2, 2]);
+    expect(stored.map((s) => s.extract.links)).toEqual([[], []]);
+  });
+
+  it("does not report a successful save when reading or provenance checks fail", async () => {
+    outcome = badSkill;
+    expect(await parsed(start())).toEqual(working);
+    expect(await parsed(status())).toEqual([
+      200,
+      { state: "done", result: { outcome: "not_matched", reason: "skill", itemNumber: 2 } },
     ]);
     readText = async () => {
       throw new Error("private text");
@@ -495,7 +626,7 @@ describe("background resume import (NS-452)", () => {
       200,
       { state: "done", result: { outcome: "unreadable" } },
     ]);
-    expect([stored.length, refreshes]).toEqual([0, 0]);
+    expect([stored.length, refreshes, modelCalls]).toEqual([0, 0, 2]);
   });
 });
 

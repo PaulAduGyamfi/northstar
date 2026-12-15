@@ -7,7 +7,7 @@ import {
   needsFileReview,
   READING,
   RESUME_TIMED_OUT,
-  type ResumeResult,
+  ResumeResult,
   resumeResultWords,
   resumeSaved,
   SIGNED_OUT,
@@ -69,8 +69,74 @@ describe("resumeResultWords", () => {
       "Northstar couldn't read that file. Try saving it as a PDF.",
     );
     expect(ok({ outcome: "not_matched" })).toBe(
-      "Northstar couldn't match everything it read to your file. Try saving it as a PDF, or try again.",
+      "Northstar read the file but couldn't verify all the details. Check the names, dates and links, then try again.",
     );
+  });
+
+  it.each([
+    ["role", "job", "job title, employer and dates"],
+    ["education", "school entry", "school, degree and dates"],
+    ["atom", "work example", "task and its results"],
+    ["skill", "skill", "Spell out the skill"],
+    ["certification", "certificate", "full name and date"],
+    ["link", "link", "https://"],
+  ])(
+    "identifies the %s entry and suggests a specific fix without repeating private text",
+    (reason, label, tip) => {
+      const result = ResumeResult.parse({
+        outcome: "not_matched",
+        reason,
+        itemNumber: 2,
+        text: "Synthetic detail",
+      });
+      expect(result).toEqual({ outcome: "not_matched", reason, itemNumber: 2 });
+      expect(resumeSaved(200, result)).toBe(false);
+      const words = ok(result);
+      expect(words).toContain(`couldn't verify ${label} 2.`);
+      expect(words).toContain(tip);
+      expect(words).not.toMatch(/PDF|Synthetic detail/i);
+    },
+  );
+
+  it("does not invent an item number when the reader supplied only a section", () => {
+    expect(ok({ outcome: "not_matched", reason: "skill" })).toContain("couldn't verify a skill.");
+  });
+
+  it.each([
+    ["refused", "declined this file", "contains only your resume"],
+    ["truncated", "stopped before it finished", "shorter copy"],
+    ["invalid_output", "couldn't use the result", "single-column copy"],
+  ])("explains a %s result separately from file verification", (reason, problem, fix) => {
+    const words = ok(ResumeResult.parse({ outcome: "not_matched", reason }));
+    expect(words).toContain(problem);
+    expect(words).toContain(fix);
+    expect(words).not.toMatch(/verify|PDF/);
+  });
+
+  it("keeps the saved outcome, link count and any Career DNA notice together", () => {
+    const result = ResumeResult.parse({
+      outcome: "added",
+      jobs: 1,
+      lines: 2,
+      skippedLinks: 1,
+      careerDnaLater: true,
+    });
+    expect(resumeSaved(200, result)).toBe(true);
+    expect(ok(result)).toBe(
+      "Added: 1 job and 2 lines of experience. Northstar skipped 1 link entry with no full web address. Your file is unchanged. To include a link, use its full address starting with https:// and upload again. Your Career DNA will update the next time you add your resume.",
+    );
+    expect(ok({ outcome: "added", jobs: 1, lines: 2, skippedLinks: 3 })).toContain(
+      "skipped 3 link entries",
+    );
+  });
+
+  it("rejects free text in place of a reason and invalid counts", () => {
+    for (const result of [
+      { outcome: "not_matched", reason: "Synthetic detail" },
+      { outcome: "not_matched", reason: "link", itemNumber: 0 },
+      { outcome: "added", jobs: 1, lines: 2, skippedLinks: 1.5 },
+    ])
+      expect(ResumeResult.safeParse(result).success).toBe(false);
   });
 
   it("says the Claude key is missing, and how to give it, when the server has none", () => {

@@ -723,3 +723,9 @@ Save includes pending input and freezes fields while waiting; failure keeps edit
 Arrays reach `applyPreferenceItems` without comma splitting; scalar fields retain CLI validation.
 A place is a literal phrase, never separate city/region/country matches. Workplace and geography
 remain the scorer's existing alternatives; do not imply a new geographic restriction.
+
+## Resume feedback (NS-453)
+
+Describe a failed resume check using only the fixed category and optional item number.
+Keep skipped link counts and deferred Career DNA status visible together. A successful
+file read alone is insufficient for a saved message.

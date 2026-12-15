@@ -12,7 +12,7 @@ rejects an invented URL. A generic mismatch also masks model failures.
   problems are optional link fields with added schemes, construct a second candidate
   omitting those links. Require exact bare address tokens and substantive profile
   content. Check the entire new candidate against the original text before writing.
-  Keep the file unchanged. Preserve all other refusals and successful links.
+  Reject an entirely empty extraction even on retry. Keep the file unchanged. Preserve all other refusals and successful links.
 - In apps/api, expose a fixed failure category and item number where available.
   Never include private text. Report skipped link fields on successful recovery.
   For a failed verification or malformed extraction, allow a single fresh background

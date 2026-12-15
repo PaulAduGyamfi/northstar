@@ -4811,3 +4811,13 @@ model controls, provenance checks and Career DNA handling intact. The API keeps 
 status records in memory, expiring completed results after 30 minutes. A restart loses
 pending work and status. Only the saved profile establishes what was imported. A missed
 response is never a reason to report success or automatically submit the file again.
+
+## NS-453 resume recovery
+
+Use the original text for every provenance check. If the only failures are optional
+links where the model added an HTTP(S) scheme to an exact standalone bare address,
+a new candidate may omit those fields and must pass the full check before storage.
+Report the omission count. Never store a completely empty extraction. The background
+route allows one extra guarded attempt after a rejected extraction or invalid model
+output. Never retry a refusal, a pause or an uncertain write. Report only fixed
+failure categories and item numbers.

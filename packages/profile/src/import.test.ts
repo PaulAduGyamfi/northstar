@@ -125,6 +125,21 @@ describe("importResume", () => {
     expect(store.stored).toHaveLength(0);
   });
 
+  it("does not replace an existing profile with an empty extraction", async () => {
+    const output: ProfileExtract = {
+      roles: [],
+      atoms: [],
+      education: [],
+      certifications: [],
+      skills: [],
+      links: [],
+    };
+    const { gateway } = gatewayAnswering({ kind: "Ok", output, record });
+    const store = storeSpy("previous");
+    expect(await run(gateway, store)).toEqual({ kind: "model", outcome: "InvalidOutput", record });
+    expect(store.stored).toEqual([]);
+  });
+
   it("writes nothing when the model refuses, truncates or returns the wrong shape", async () => {
     for (const outcome of [
       { kind: "Refused", category: null, record },
@@ -148,5 +163,72 @@ describe("profileExtractRoute", () => {
     expect(rendered.stable).toEqual([]);
     expect(rendered.volatile).toContain('<untrusted_data kind="resume">');
     expect(rendered.volatile).toContain("Alex Example");
+  });
+});
+
+describe("resume links printed without a scheme", () => {
+  const bare = "projects.example.com/field-guide";
+  const url = `https://${bare}`;
+  const original = new TextEncoder().encode("%PDF-1.7 synthetic original");
+  async function attempt(output: ProfileExtract, address: string) {
+    const { gateway, calls } = gatewayAnswering({ kind: "Ok", output, record });
+    const store = storeSpy();
+    const result = await importResume(
+      { gateway, route, currentHash: store.currentHash, store: store.store },
+      { candidateId, fileName: "resume.pdf", original, text: `${SAMPLE_RESUME}\n${address}` },
+    );
+    return { result, calls, stored: store.stored };
+  }
+
+  it("keeps the original and all verified fields, with no extra extraction or guessed protocol", async () => {
+    const output = sampleExtract();
+    output.links.push({ label: "Field guide", url });
+    const first = output.atoms[0];
+    if (!first) throw new Error("missing fixture");
+    first.evidenceLink = url;
+    const { result, calls, stored } = await attempt(output, bare);
+    expect(result).toMatchObject({ kind: "imported", skippedLinks: 2 });
+    expect(calls).toHaveLength(1);
+    expect(stored).toHaveLength(1);
+    expect(stored[0]?.original).toEqual(original);
+    expect(stored[0]?.extract).toEqual(sampleExtract());
+    expect(first.evidenceLink).toBe(url);
+  });
+
+  it("still rejects changed paths, partial matches, and unrelated links", async () => {
+    for (const address of [
+      `${bare}-other`,
+      `other.${bare}`,
+      `http://${bare}`,
+      `mail@${bare}`,
+      "different.example.com",
+    ]) {
+      const output = sampleExtract();
+      output.links.push({ label: "Field guide", url });
+      const { result, stored } = await attempt(output, address);
+      expect(result.kind).toBe("rejected");
+      expect(stored).toHaveLength(0);
+    }
+  });
+
+  it("never drops a bad claim alongside a link or imports an empty replacement", async () => {
+    for (const output of [
+      sampleExtract(),
+      {
+        roles: [],
+        education: [],
+        certifications: [],
+        atoms: [],
+        skills: [],
+        links: [],
+      } as ProfileExtract,
+    ]) {
+      output.links.push({ label: "Field guide", url });
+      const first = output.atoms[0];
+      if (first) first.impact = "Cut costs by 79%";
+      const { result, stored } = await attempt(output, bare);
+      expect(result.kind).toBe("rejected");
+      expect(stored).toHaveLength(0);
+    }
   });
 });
