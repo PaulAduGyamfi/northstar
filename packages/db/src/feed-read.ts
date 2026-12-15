@@ -1,6 +1,7 @@
 import { type CandidateId, FEED_HIDDEN_TYPES, feedLine } from "@northstar/domain";
 import { and, asc, desc, eq, gt, inArray, lt, notInArray, type SQL } from "drizzle-orm";
 import { answerDraft } from "./answer-draft-schema.js";
+import { applicationFit, type JobFit, jobFit } from "./application-fit.js";
 import { applicationPackage } from "./application-package-schema.js";
 import { applySubmission } from "./apply-schema.js";
 import type { Db } from "./db.js";
@@ -108,7 +109,12 @@ export async function readFeedAfter(
 // The job a feed line is about, shown next to the line (NS-189). Null while a draft job lacks it.
 // `jobId` lets the app gather one job's lines into one card (NS-318 slice 2a); it is a key only,
 // never shown.
-export type FeedNames = { jobTitle: string | null; company: string | null; jobId?: string };
+export type FeedNames = {
+  jobTitle: string | null;
+  company: string | null;
+  jobId?: string;
+  fit?: JobFit;
+};
 
 const UUID_RE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 // The aggregate ids that name a job: a job, an application, and since NS-318 slice 2a a submission
@@ -124,6 +130,7 @@ export async function readFeedNames(
   db: Db,
   candidateId: CandidateId,
   aggregates: readonly string[],
+  includeFit = false,
 ): Promise<Map<string, FeedNames>> {
   const ids: Record<string, Set<string>> = {
     job: new Set(),
@@ -180,12 +187,22 @@ export async function readFeedNames(
     const jobIds = [...(ids.job ?? [])];
     if (jobIds.length > 0) {
       const rows = await db
-        .select({ id: job.id, jobTitle: job.title, company: company.name })
+        .select({
+          id: job.id,
+          jobTitle: job.title,
+          company: company.name,
+          ...(includeFit ? { fit: jobFit } : {}),
+        })
         .from(job)
         .leftJoin(company, eq(company.id, job.companyId))
         .where(and(eq(job.candidateId, candidateId), inArray(job.id, jobIds)));
       for (const r of rows) {
-        names.set(`job:${r.id}`, { jobTitle: r.jobTitle, company: r.company, jobId: r.id });
+        names.set(`job:${r.id}`, {
+          jobTitle: r.jobTitle,
+          company: r.company,
+          jobId: r.id,
+          ...(r.fit ? { fit: r.fit } : {}),
+        });
       }
     }
     const applicationIds = [...new Set([...(ids.application ?? []), ...viaApplication.values()])];
@@ -194,6 +211,7 @@ export async function readFeedNames(
         .select({
           id: application.id,
           jobId: job.id,
+          ...(includeFit ? { fit: applicationFit } : {}),
           jobTitle: job.title,
           company: company.name,
         })
@@ -204,7 +222,15 @@ export async function readFeedNames(
           and(eq(application.candidateId, candidateId), inArray(application.id, applicationIds)),
         );
       const byApplication = new Map(
-        rows.map((r) => [r.id, { jobTitle: r.jobTitle, company: r.company, jobId: r.jobId }]),
+        rows.map((r) => [
+          r.id,
+          {
+            jobTitle: r.jobTitle,
+            company: r.company,
+            jobId: r.jobId,
+            ...(r.fit ? { fit: r.fit } : {}),
+          },
+        ]),
       );
       for (const id of ids.application ?? []) {
         const name = byApplication.get(id);

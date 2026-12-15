@@ -12,20 +12,21 @@ export { monogramLetter };
 // a pulse, as its Live dot; Paul, 2026-12-09), in the queue (cyan, with a pulse), needs you
 // (amber) and closed (grey). A tone is never shown
 // alone: the pill always carries words (web.md, a status in words as well as color).
-export type Tone = "sent" | "sending" | "queue" | "needs" | "closed";
+export type Tone = "sent" | "sending" | "queue" | "needs" | "waiting" | "closed";
 
 const PILL_COLORS: Record<Tone, string> = {
   sent: "text-sent bg-sent-wash",
   sending: "text-sent bg-sent-wash",
   queue: "text-queue bg-queue-wash",
   needs: "text-needs bg-needs-wash",
+  waiting: "text-muted",
   closed: "text-closed bg-closed-wash",
 };
 
 export function StatusPill({ tone, children }: { tone: Tone; children: ReactNode }) {
   return (
     <span
-      // `.status-label` gives the pill its shape and dot; these set its size and Paul's colors.
+      // `.status-label` pairs a small Northstar mark with the written status.
       className={["status-pill status-label text-meta font-medium", PILL_COLORS[tone]].join(" ")}
       data-tone={tone}
     >

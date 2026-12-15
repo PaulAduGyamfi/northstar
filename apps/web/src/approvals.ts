@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { IconName } from "./icons";
+import { JobFit } from "./job-fit";
 import { feedSubject } from "./system";
 
 // The approval queue page (NS-139, APR-001…003): the API's answers and the plain decisions made
@@ -52,6 +53,7 @@ const Item = z.object({
   edited: z.boolean(),
   // Who it is for (NS-296 slice 2b): the job posting's words, or null when unknown. Optional, so
   // a page served before the API has them still reads the queue.
+  fit: JobFit,
   jobTitle: z.string().nullable().optional(),
   company: z.string().nullable().optional(),
   // An application for any career site (NS-336, ADR-0034 item 5): the site that gets Paul's

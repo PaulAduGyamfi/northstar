@@ -18,6 +18,7 @@ import {
   resolveMessage,
 } from "../../src/dead-letters";
 import { whenFull } from "../../src/feed-cards";
+import { JobGrade } from "../../src/job-grade";
 import { REACH_FAILED } from "../../src/plain-words";
 import { Monogram } from "../../src/ui";
 
@@ -136,6 +137,10 @@ export function StuckWork({
                             {app.jobTitle}
                           </Link>
                           <span className="stuck-company">{app.company}</span>
+                          <JobGrade
+                            score={item.application?.fit?.score}
+                            band={item.application?.fit?.band}
+                          />
                         </div>
                         <p className="stuck-what">{line.what}</p>
                       </>

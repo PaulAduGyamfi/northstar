@@ -1,6 +1,7 @@
 import type { CandidateId } from "@northstar/domain";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
+import { packageSignalCursor } from "./package-signal-schema.js";
 
 // The Gate's settled outcomes for application packages, for the worker's signal relay (NS-213
 // slice 2, #195 item 2): each package round's submission workflow waits for `approval` or
@@ -28,24 +29,17 @@ type Row = {
   application_id: string;
   content_sha256: string;
   decision_id: string | null;
+  effective_at: Date | string | null;
   decision: string | null;
   withdrawn: boolean;
 };
 
-export async function readPackageSignals(
-  db: Db,
-  candidateId: CandidateId,
-): Promise<PackageSignal[]> {
-  return db.transaction(async (tx) => {
-    await tx.execute(
-      sql`insert into package_signal_cursor (candidate_id) values (${candidateId}) on conflict do nothing`,
-    );
-    const cursor = (await tx.execute(
-      sql`select last_request_id from package_signal_cursor where candidate_id = ${candidateId} for update`,
-    )) as unknown as { rows: { last_request_id: string | null }[] };
-    const readPage = async (after: string | null) =>
-      (await tx.execute(sql`
-    select p.request_id, p.application_id, p.content_sha256, d.id as decision_id, d.decision,
+// The same bounded page for the relay and its read-only preview. Only the relay advances the
+// cursor. When the current page ends, the next pass wraps to the first page.
+async function nextPage(db: Db, candidateId: CandidateId, cursor: string | null): Promise<Row[]> {
+  const readPage = async (after: string | null) =>
+    (await db.execute(sql`
+    select p.request_id, p.application_id, p.content_sha256, d.id as decision_id, d.decision, d.effective_at,
            w.withdrawn_at is not null as withdrawn
     -- Both package tables (NS-316 slice 8c): a general filler round waits for its decision too.
     from (
@@ -99,13 +93,48 @@ export async function readPackageSignals(
     order by p.request_id
     limit ${RELAY_LIMIT}
   `)) as unknown as { rows: Row[] };
-    let result = await readPage(cursor.rows[0]?.last_request_id ?? null);
-    if (result.rows.length === 0) result = await readPage(null);
-    const last = result.rows.at(-1)?.request_id ?? null;
+  const page = await readPage(cursor);
+  return page.rows.length === 0 ? (await readPage(null)).rows : page.rows;
+}
+
+// Estimate only a first pickup. Once a pass could have delivered the decision, the workflow
+// may be in the browser pool or on a private retry timer and another relay is not its ETA.
+export async function upcomingApprovals(db: Db, candidateId: CandidateId, lastPass: Date) {
+  const [cursor] = await db
+    .select({ after: packageSignalCursor.lastRequestId })
+    .from(packageSignalCursor)
+    .where(eq(packageSignalCursor.candidateId, candidateId));
+  const rows = await nextPage(db, candidateId, cursor?.after ?? null);
+  return new Set(
+    rows
+      .filter(
+        (r) =>
+          !r.withdrawn &&
+          r.decision === "approved" &&
+          r.effective_at !== null &&
+          new Date(r.effective_at) > lastPass,
+      )
+      .map((r) => r.application_id),
+  );
+}
+
+export async function readPackageSignals(
+  db: Db,
+  candidateId: CandidateId,
+): Promise<PackageSignal[]> {
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`insert into package_signal_cursor (candidate_id) values (${candidateId}) on conflict do nothing`,
+    );
+    const cursor = (await tx.execute(
+      sql`select last_request_id from package_signal_cursor where candidate_id = ${candidateId} for update`,
+    )) as unknown as { rows: { last_request_id: string | null }[] };
+    const rows = await nextPage(tx, candidateId, cursor.rows[0]?.last_request_id ?? null);
+    const last = rows.at(-1)?.request_id ?? null;
     await tx.execute(
       sql`update package_signal_cursor set last_request_id = ${last} where candidate_id = ${candidateId}`,
     );
-    return result.rows.map((row): PackageSignal => {
+    return rows.map((row): PackageSignal => {
       const round = { applicationId: row.application_id, packageSha256: row.content_sha256 };
       // Withdrawn first: a closed request is never relayed as approved.
       if (row.withdrawn === true || row.decision === "rejected")

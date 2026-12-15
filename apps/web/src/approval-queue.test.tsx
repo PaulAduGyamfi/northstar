@@ -73,6 +73,16 @@ describe("the Queue's card (NS-296 slice 2)", () => {
 });
 
 describe("who each request is for (NS-296 slice 2b)", () => {
+  it("keeps the stored grade with its request and leaves unrelated requests alone", () => {
+    const scored = { ...item("one", "application_package"), fit: { score: 0, band: "skip" } };
+    const html = renderToStaticMarkup(
+      <ApprovalQueue items={[scored, item("two", "vault_reveal")]} />,
+    );
+    expect(html).toContain("Fit 0");
+    expect(html).toContain('data-band="skip"');
+    expect(html).not.toContain("Not scored yet");
+  });
+
   it("names the job on the card and on each row, as text", () => {
     const named = items.map((i, n) => ({
       ...i,

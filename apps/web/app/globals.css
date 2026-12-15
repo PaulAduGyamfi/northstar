@@ -1,5 +1,14 @@
 /* Daylight. Default palette. Night mode overrides color roles only. */
 :root {
+  --signal-send: #00e49a;
+  --signal-prepare: #00b7ff;
+  --signal-needs: #ff9616;
+  --signal-wait: #a176ff;
+  --signal-face: #101d42;
+  --sending-ink: #00734d;
+  --preparing-ink: #0759cb;
+  --needs-ink: #ad4200;
+  --waiting-ink: #6833c9;
   --dna-bg: #f5f5fe;
   --dna-glow: #e7e3ff;
   --dna-disc: #ffffff;
@@ -121,6 +130,10 @@
   --shadow-chrome: 0 12px 36px #18365e24;
 }
 :root[data-theme="dark"] {
+  --sending-ink: #3ef9b5;
+  --preparing-ink: #5edaff;
+  --needs-ink: #ffb137;
+  --waiting-ink: #c9aaff;
   --dna-bg: #111426;
   --dna-glow: #29234a;
   --dna-disc: #343653;
@@ -1904,6 +1917,8 @@ input[type="radio"] {
 }
 @keyframes pulse-dot {
   50% {
+    rotate: -12deg;
+    scale: 1.12;
     box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 30%, transparent);
   }
 }

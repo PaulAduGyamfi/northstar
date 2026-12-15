@@ -340,6 +340,18 @@ describe("GET /feed", () => {
     ]);
   });
 
+  it("returns fit as display data without changing historical lines", async () => {
+    page = [item(9n, "Scored a job 91", JOB)];
+    const fit = { score: 86, band: "queue", evidence: "private" };
+    feedNames = async () => new Map([[JOB, { jobTitle: "Engineer", company: null, fit }]]);
+    const res = await get("/feed");
+    expect(JSON.parse(res.body).items[0]).toMatchObject({
+      line: "Scored a job 91",
+      fit: { score: 86, band: "queue" },
+    });
+    expect(res.body).not.toContain("private");
+  });
+
   it("never returns the aggregate id itself", async () => {
     page = [item(9n, "Scored a job 91", JOB)];
     const res = await get("/feed");

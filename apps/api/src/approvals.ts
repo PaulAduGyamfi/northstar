@@ -3,6 +3,7 @@ import type {
   EditAnswerError,
   EditError,
   EditResult,
+  FeedNames,
   GenericPackageView,
   PackageAnswer,
   PackageLetter,
@@ -23,6 +24,7 @@ import { approvalNeeds, NEED_CODES } from "./approval-needs.js";
 import { URGENCY_REASONS, type UrgencyFacts, urgencyOf } from "./approval-urgency.js";
 import { postingText, unhiddenText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
+import { JobFit } from "./job-fit.js";
 import { createReadMarks, type ReadMarks } from "./read-marks.js";
 import { answerLimit, MAX_ANSWER_CHARS, namesCompany } from "./typed-answers.js";
 
@@ -42,9 +44,7 @@ export type ApprovalPorts = {
   list: (kind: ApprovalKind | undefined) => Promise<PendingApproval[]>;
   // Who each listed request is for (NS-296 slice 2b): the job title and company of its
   // application, read-only. Required, so a wiring can't quietly leave the Queue nameless.
-  names: (
-    requestIds: string[],
-  ) => Promise<Map<string, { jobTitle: string | null; company: string | null }>>;
+  names: (requestIds: string[]) => Promise<Map<string, FeedNames>>;
   // Which listed requests are routine (NS-353): the digest card's, decided together.
   routine: (requestIds: string[]) => Promise<string[]>;
   decide: (input: {
@@ -288,6 +288,7 @@ const Queue = z.object({
       // The request replaced one Paul edited (NS-203 slice 3).
       edited: z.boolean(),
       // Who it is for (NS-296 slice 2b): words from the job posting, or null when unknown.
+      fit: JobFit,
       jobTitle: z.string().nullable(),
       company: z.string().nullable(),
       // An application for any career site (NS-336, ADR-0034 item 5): the site that gets Paul's
@@ -475,7 +476,7 @@ export function approvalEndpoints(
         return { ok: false, status: 503, error: "unavailable" };
       }
       // Names never fail the queue: when they can't be read, every request shows without one.
-      let names = new Map<string, { jobTitle: string | null; company: string | null }>();
+      let names = new Map<string, FeedNames>();
       try {
         names = await ports.names(pending.map((p) => p.requestId));
       } catch (error) {
@@ -632,6 +633,7 @@ export function approvalEndpoints(
             subject: p.subject,
             requestedAt: p.requestedAt.toISOString(),
             edited: p.edited,
+            fit: names.get(p.requestId)?.fit,
             jobTitle: shown(names.get(p.requestId)?.jobTitle),
             company: shown(names.get(p.requestId)?.company),
             site: sites.get(p.requestId) ?? null,
@@ -1154,6 +1156,7 @@ export function approvalEndpoints(
           decisionId: z.string(),
           byProfileRule: z.boolean(),
           effectiveAt: z.string(),
+          fit: JobFit,
           jobTitle: z.string().nullable(),
           company: z.string().nullable(),
         }),
@@ -1179,6 +1182,7 @@ export function approvalEndpoints(
             // Which rule: the built-in one, or one Paul saved (never his rule's name, his words).
             byProfileRule: f.ruleName === PROFILE_RULE_NAME,
             effectiveAt: f.effectiveAt.toISOString(),
+            fit: names.get(f.requestId)?.fit,
             jobTitle: shown(names.get(f.requestId)?.jobTitle),
             company: shown(names.get(f.requestId)?.company),
           })),

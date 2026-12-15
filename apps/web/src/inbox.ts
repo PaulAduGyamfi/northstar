@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { waitedFor } from "./approvals";
 import { safeHref } from "./handoffs";
+import { JobFit } from "./job-fit";
 import { APPLICATION_STATUSES, STATUS_WORDS } from "./pipeline";
 
 // The unified job inbox (NS-165, INB-006): the API's answer and the plain words the page shows.
@@ -31,6 +32,7 @@ const Thread = z.object({
 
 const Application = z.object({
   applicationId: z.uuid(),
+  fit: JobFit,
   jobTitle: z.string().nullable(),
   company: z.string().nullable(),
   status: z.enum(APPLICATION_STATUSES),
@@ -259,6 +261,7 @@ export const statusWord = (a: Pick<InboxApplicationView, "status">) => STATUS_WO
 export const LinkTargetsBody = z.object({
   items: z.array(
     z.object({
+      fit: JobFit,
       applicationId: z.uuid(),
       jobTitle: z.string().nullable(),
       company: z.string().nullable(),
@@ -313,6 +316,7 @@ export const ProposalsBody = z.object({
       gmailMessageId: z.string().regex(/^[0-9a-f]{1,32}$/),
       gmailUrl: z.string().nullable(),
       applicationId: z.uuid(),
+      fit: JobFit,
       jobTitle: z.string().nullable(),
       company: z.string().nullable(),
       kind: z.string(),
@@ -350,6 +354,7 @@ const WHY: Record<string, string> = {
 };
 
 export type ProposalRow = {
+  fit: ProposalView["fit"];
   key: string;
   href: string | null;
   // The status the page shows; a "Yes" sends it, so nothing moves if it changed since.
@@ -368,6 +373,7 @@ export function proposalRows(items: ProposalView[], nowMs: number): ProposalRow[
     const waited = waitedFor(p.proposedAt, nowMs);
     return {
       key: p.gmailMessageId,
+      fit: p.fit,
       href: p.gmailUrl === null ? null : gmailHref(p.gmailUrl),
       status: p.status,
       title: applicationTitle(p),

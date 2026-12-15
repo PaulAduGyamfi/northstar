@@ -15,6 +15,7 @@ import {
 } from "../../src/approvals";
 import { Icon } from "../../src/icons";
 import { AnswerPreview } from "./answer-preview";
+import { RequestGrade } from "./request-grade";
 
 // The daily digest (NS-353): quick items on one card, approved or turned down together through the
 // Queue's own batch decide (the same undo window), each still open-able on its own. It decides
@@ -51,7 +52,7 @@ export function DigestCard({
             </span>
             <span className="queue-rest-text">
               <strong>{KIND_WORDS[item.kind]}</strong>
-              {whoFor(item) ? <> for {whoFor(item)}</> : null}{" "}
+              {whoFor(item) ? <> for {whoFor(item)}</> : null} <RequestGrade item={item} />{" "}
               <span className="muted">waiting {waitedFor(item.requestedAt, now)}</span>
             </span>
             {/* One way in per row (#574 item 9c): an answer shows itself, the rest open alone. */}

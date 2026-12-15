@@ -3,7 +3,8 @@
 import { Search } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { rowDetail, rowPill } from "../../src/activity-feed";
+import { rowPill } from "../../src/activity-feed";
+import { ApplicationRow } from "../../src/application-row";
 import {
   afterPutBack,
   CHIPS,
@@ -13,6 +14,7 @@ import {
   type LiveMark,
   listRows,
   liveMarks,
+  liveRows,
   MARKS_LINE,
   QUEUE_EMPTY,
   QUEUE_FILTERED,
@@ -24,13 +26,13 @@ import {
   workingCount,
   workingWords,
 } from "../../src/applications";
-import { waitedFor } from "../../src/approvals";
 import { apiFetch } from "../../src/client-fetch";
+import { JobGrade } from "../../src/job-grade";
 import { jobPage } from "../../src/jobs";
 import { opensPeek } from "../../src/peek";
 import type { ApplicationView } from "../../src/pipeline";
 import { inQueue, mayStar } from "../../src/queue-actions";
-import { ListRow, Monogram, StatusPill } from "../../src/ui";
+import { Monogram } from "../../src/ui";
 import { applicationsPoller } from "../../src/working-now-poll";
 import { PeekDrawer } from "../peek-drawer";
 import { PutBack, QueueActions } from "../queue-actions";
@@ -207,44 +209,15 @@ function ListView({
   );
 }
 
-// One application as a row: company over role, its status pill over the time.
+// One application as a row: company over role, with grade, status and timing.
 function AppRow({ app, now, open }: { app: ApplicationView; now: number | null; open: Open }) {
-  const pill = rowPill(app);
-  const detail = rowDetail(app);
   return (
     <Link
       href={`/pipeline/${encodeURIComponent(app.applicationId)}`}
       className="row-link block text-ink no-underline hover:bg-hover"
       onClick={open(app.applicationId)}
     >
-      <ListRow
-        lead={<Monogram name={app.company ?? app.jobTitle ?? ""} />}
-        title={app.company ?? "Unknown company"}
-        subtitle={
-          detail ? (
-            <>
-              {app.jobTitle ?? "Untitled job"}
-              <span
-                className={
-                  app.status === "withdrawn"
-                    ? "block text-meta text-muted"
-                    : "block text-meta text-needs"
-                }
-              >
-                {detail}
-              </span>
-            </>
-          ) : (
-            (app.jobTitle ?? "Untitled job")
-          )
-        }
-        trailing={
-          <>
-            <StatusPill tone={pill.tone}>{pill.words}</StatusPill>
-            {now === null ? null : <span>{agoWords(app.updatedAt, now)}</span>}
-          </>
-        }
-      />
+      <ApplicationRow app={app} now={now} />
     </Link>
   );
 }
@@ -259,6 +232,10 @@ function LiveView({
   open: Open;
 }) {
   const marks = liveMarks(apps);
+  const rows = liveRows(apps);
+  const legend = rows.some((row) => row.tone === "waiting")
+    ? [...LIVE_LEGEND, { tone: "waiting", label: "Waiting for pickup" }]
+    : LIVE_LEGEND;
   const count = workingCount(apps);
   const waiting = waitingLine(apps);
   return (
@@ -279,13 +256,9 @@ function LiveView({
           <p className="m-0 mt-4 text-center text-meta text-muted">{MARKS_LINE}</p>
         ) : null}
         <ul className="m-0 mt-4 flex list-none flex-wrap justify-center gap-4 p-0 text-meta text-muted">
-          {LIVE_LEGEND.map((item) => (
+          {legend.map((item) => (
             <li key={item.tone} className="flex items-center gap-2">
-              <span
-                className="live-dot-key size-2 rounded-full"
-                data-tone={item.tone}
-                aria-hidden="true"
-              />
+              <span className="live-dot-key" data-tone={item.tone} aria-hidden="true" />
               {item.label}
             </li>
           ))}
@@ -293,13 +266,13 @@ function LiveView({
       </div>
       <section aria-labelledby="live-rows">
         <h2 id="live-rows" className="mb-2 text-sub font-semibold text-muted">
-          Being worked on, or waiting for you
+          Active and waiting applications
         </h2>
         {marks.length === 0 ? (
           <p className="muted m-0">Northstar isn't working on any application right now.</p>
         ) : (
           <ul className="row-list m-0 list-none p-0">
-            {marks.map((mark) => (
+            {rows.map((mark) => (
               <li key={mark.application.applicationId}>
                 <AppRow app={mark.application} now={now} open={open} />
               </li>
@@ -311,7 +284,7 @@ function LiveView({
   );
 }
 
-// One round mark in the cluster: the company's first letter with a dot of its color, floating
+// One round mark in the cluster: the company mark with its status and fit, floating
 // gently (only for people who haven't asked for less motion). Its words are for screen readers.
 function LiveOrb({ mark, open }: { mark: LiveMark; open: Open }) {
   const app = mark.application;
@@ -328,17 +301,13 @@ function LiveOrb({ mark, open }: { mark: LiveMark; open: Open }) {
       <span className="live-mark-letter" aria-hidden="true">
         <Monogram name={app.company ?? app.jobTitle ?? ""} />
       </span>
+      <JobGrade compact score={app.fitScore} />
       <span className="visually-hidden">
-        {app.company ?? "Unknown company"}, {app.jobTitle ?? "Untitled job"}: {pill.words}
+        <JobGrade score={app.fitScore} band={app.fitBand} /> {app.company ?? "Unknown company"},{" "}
+        {app.jobTitle ?? "Untitled job"}: {pill.words}
       </span>
     </Link>
   );
-}
-
-// "2 hours ago", or "Just now".
-function agoWords(at: string, now: number): string {
-  const waited = waitedFor(at, now);
-  return waited === "just now" ? "Just now" : `${waited} ago`;
 }
 
 // The Queue view (NS-405 slice 3; Paul: "inspect those jobs … remove it from the queue, or … keep
@@ -395,8 +364,6 @@ function QueueView({ apps, filtered }: { apps: ApplicationView[]; filtered: bool
               </h2>
               <ol className="row-list m-0 list-none p-0">
                 {part.rows.map((app, i) => {
-                  const pill = rowPill(app);
-                  const detail = rowDetail(app);
                   return (
                     <li key={app.applicationId} className="queue-row">
                       <Link
@@ -407,22 +374,9 @@ function QueueView({ apps, filtered }: { apps: ApplicationView[]; filtered: bool
                         }
                         className="row-link block text-ink no-underline hover:bg-hover"
                       >
-                        <ListRow
-                          lead={<Monogram name={app.company ?? app.jobTitle ?? ""} />}
-                          // Only In queue is a line Northstar works down, and a filtered list's
-                          // places aren't the real line, so neither shows a place then.
-                          title={`${filtered || part.key !== "queue" ? "" : `${i + 1}. `}${app.company ?? "Unknown company"}`}
-                          subtitle={
-                            detail ? (
-                              <>
-                                {app.jobTitle ?? "Untitled job"}
-                                <span className="block text-meta text-needs">{detail}</span>
-                              </>
-                            ) : (
-                              (app.jobTitle ?? "Untitled job")
-                            )
-                          }
-                          trailing={<StatusPill tone={pill.tone}>{pill.words}</StatusPill>}
+                        <ApplicationRow
+                          app={app}
+                          position={filtered || part.key !== "queue" ? undefined : i + 1}
                         />
                       </Link>
                       {/* A stop on the job site isn't in the queue: its card is under

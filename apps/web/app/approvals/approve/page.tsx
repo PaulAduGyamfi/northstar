@@ -13,6 +13,7 @@ import { Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
+import { RequestGrade } from "../request-grade";
 import { ResumePreview } from "../resume-preview";
 import { ApproveButton } from "./approve-button";
 import { PasskeyFirst } from "./passkey-first";
@@ -69,6 +70,7 @@ export default async function ApprovePage({
         ) : (
           <>
             {whoFor(item) ? <p className="who-for">For {whoFor(item)}</p> : null}
+            <RequestGrade item={item} />
             <p>{APPROVE_MEANS.application_package}</p>
             <ResumePreview
               requestId={item.requestId}

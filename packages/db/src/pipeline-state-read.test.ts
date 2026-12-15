@@ -4,7 +4,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { requestApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
+import { recordPostingCheck } from "./liveness-write.js";
+import { workerLoopPass } from "./loop-pass-schema.js";
+import { readApplicationPickups } from "./pickup-read.js";
 import { readPipelineState, readPipelineWork } from "./pipeline-state-read.js";
+import { setKept } from "./queue-actions-write.js";
 import * as schema from "./schema.js";
 import { packageFixture } from "./test/package-fixture.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
@@ -71,6 +75,82 @@ describe("readPipelineState (NS-280 slice 2)", () => {
       ],
       openRounds: [],
     });
+  });
+
+  it("uses the exact starter pass time, never extrapolating from a stale or failed pass", async () => {
+    const seeded = await seedApplication(db, "queued");
+    const other = await seedApplication(db, "queued");
+    const candidateId = CandidateId.parse(seeded.candidateId);
+    const eligible = { queued: [seeded.applicationId, other.applicationId], approved: [] };
+    const preview = () => readApplicationPickups(db, candidateId, eligible);
+    expect(await preview()).toEqual(new Map());
+    const pass = new Date(Date.now() - 123_456);
+    await db.insert(workerLoopPass).values({
+      candidateId,
+      loop: "job_pipeline",
+      outcome: "ran",
+      lastPassAt: pass,
+    });
+    expect(await preview()).toEqual(
+      new Map([[seeded.applicationId, new Date(pass.getTime() + 600_000)]]),
+    );
+    for (const outcome of ["failed", "off"]) {
+      await db.update(workerLoopPass).set({ outcome });
+      expect(await preview()).toEqual(new Map());
+    }
+    for (const lastPassAt of [
+      new Date(Date.now() - 600_000),
+      new Date(),
+      new Date(Date.now() + 60_000),
+    ]) {
+      await db.update(workerLoopPass).set({ outcome: "ran", lastPassAt });
+      expect(await preview()).toEqual(new Map());
+    }
+  });
+
+  it("ranks a single timeline against the whole queue, including stars and partially filed work", async () => {
+    const {
+      candidateId: raw,
+      applicationId,
+      companyId,
+      jobId,
+    } = await seedApplication(db, "queued");
+    const candidateId = CandidateId.parse(raw);
+    const preview = () =>
+      readApplicationPickups(db, candidateId, { queued: [applicationId], approved: [] });
+    await db.insert(workerLoopPass).values({
+      candidateId,
+      loop: "job_pipeline",
+      outcome: "ran",
+      lastPassAt: new Date(Date.now() - 60_000),
+    });
+    const jobs = await db
+      .insert(schema.job)
+      .values(
+        Array.from({ length: 10 }, (_, i) => ({
+          candidateId,
+          companyId,
+          title: "Example role",
+          url: `https://jobs.example.com/${i}`,
+        })),
+      )
+      .returning();
+    await db.insert(schema.application).values(
+      jobs.map(({ id }, i) => ({
+        candidateId,
+        jobId: id,
+        status: i === 0 ? "package_ready" : "queued",
+      })),
+    );
+    expect(await preview()).toEqual(new Map());
+    await setKept(db, candidateId, applicationId, true);
+    expect((await preview()).has(applicationId)).toBe(true);
+    const closed = () =>
+      recordPostingCheck(db, { candidateId, jobId, ats: null, outcome: "closed" });
+    await closed();
+    expect((await preview()).has(applicationId)).toBe(true);
+    await closed();
+    expect(await preview()).toEqual(new Map());
   });
 
   it("starts the newer general filler round, never the older round behind it (NS-316 slice 8c)", async () => {

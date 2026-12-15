@@ -1,5 +1,6 @@
 import type { ApplicationStatus, CandidateId } from "@northstar/domain";
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { applicationFit, type JobFit } from "./application-fit.js";
 import type { Db } from "./db.js";
 import { mailClassification } from "./mail-classification-schema.js";
 import { mailLinkDecision } from "./mail-link-decision-schema.js";
@@ -50,6 +51,7 @@ export type ThreadGrade = {
 };
 
 export type InboxApplication = {
+  fit?: JobFit;
   applicationId: string;
   jobTitle: string | null;
   company: string | null;
@@ -101,6 +103,7 @@ export async function readInboxThreads(db: Db, candidateId: CandidateId): Promis
         vouchedBy: sql<
           "company" | "ats" | null
         >`case when bool_or(${mailLink.verifiedBy} = 'company') then 'company' when bool_or(${mailLink.verifiedBy} = 'ats') then 'ats' end`,
+        fit: applicationFit,
         jobTitle: job.title,
         company: company.name,
         status: application.status,
@@ -114,7 +117,15 @@ export async function readInboxThreads(db: Db, candidateId: CandidateId): Promis
       .innerJoin(job, eq(job.id, application.jobId))
       .leftJoin(company, eq(company.id, job.companyId))
       .where(eq(mailLink.candidateId, candidateId))
-      .groupBy(linkedTo, mailLink.gmailThreadId, job.title, company.name, application.status)
+      .groupBy(
+        linkedTo,
+        mailLink.gmailThreadId,
+        job.id,
+        job.title,
+        company.name,
+        application.status,
+        application.candidateId,
+      )
       .orderBy(desc(lastReceived), mailLink.gmailThreadId)
       .limit(MAX_INBOX_THREADS);
     const queued = await db
@@ -243,6 +254,7 @@ export async function readInboxThreads(db: Db, candidateId: CandidateId): Promis
       if (!app) {
         app = {
           applicationId: id,
+          ...(r.fit ? { fit: r.fit } : {}),
           jobTitle: r.jobTitle,
           company: r.company,
           status: r.status as ApplicationStatus,

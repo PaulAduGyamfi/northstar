@@ -3,6 +3,7 @@ import type { FeedItem, FeedNames, SetKillSwitchResult } from "@northstar/db";
 import { POOL_STOP_CAUSES, type SystemHealth } from "@northstar/domain";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
+import { JobFit } from "./job-fit.js";
 import { errorClassOf } from "./prefill.js";
 
 // The System Health page, the activity feed and the kill switches (NS-153: RES-013, OBS-002,
@@ -76,6 +77,7 @@ const Feed = z.object({
       actor: z.string(),
       line: z.string(),
       // Shown next to the line, never inside it (NS-189). Null when the event names no job.
+      fit: JobFit,
       jobTitle: z.string().nullable(),
       company: z.string().nullable(),
       // A key for the job, so the page can gather one job's lines into one card (NS-318 slice 2a):
@@ -207,6 +209,7 @@ export function systemEndpoints(ports: SystemPorts): AnyEndpoint[] {
             type: i.type,
             actor: i.actor,
             line: i.line,
+            fit: names.get(i.aggregate)?.fit,
             jobTitle: names.get(i.aggregate)?.jobTitle ?? null,
             company: names.get(i.aggregate)?.company ?? null,
             jobKey: jobKeyOf(names.get(i.aggregate)?.jobId),

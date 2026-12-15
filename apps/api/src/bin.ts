@@ -54,6 +54,7 @@ import {
   readApplicationBlockers,
   readApplicationFileView,
   readApplicationHistories,
+  readApplicationPickups,
   readApplicationProgress,
   readApplicationResumePdf,
   readApplicationSkipReasons,
@@ -509,7 +510,7 @@ try {
     feedBefore: async (before, limit) => readFeed(db, await candidateId(), { before, limit }),
     feedAfter: async (after, limit) => readFeedAfter(db, await candidateId(), { after, limit }),
     // Names from Paul's own job rows only, read per page and never stored (NS-189).
-    feedNames: async (aggregates) => readFeedNames(db, await candidateId(), aggregates),
+    feedNames: async (aggregates) => readFeedNames(db, await candidateId(), aggregates, true),
     // system.ts sets the actor to Paul; the candidate is always the server's own.
     setSwitch: async (input) => setKillSwitch(db, { ...input, candidateId: await candidateId() }),
   });
@@ -965,6 +966,7 @@ try {
     putBackable: async (ids) => readPutBackable(db, await candidateId(), ids),
     // Live progress (NS-318 slice 2b): stored facts, and the job pipeline's effective setting.
     progress: async (ids) => readApplicationProgress(db, await candidateId(), ids),
+    pickups: async (eligible) => readApplicationPickups(db, await candidateId(), eligible),
     stops: async (ids) => readApplicationStops(db, await candidateId(), ids),
     failures: async (ids) => readOpenApplicationDeadLetters(db, await candidateId(), ids),
     blockers: async (ids) =>
@@ -1001,7 +1003,7 @@ try {
   // Dead letters (NS-215, RES-007): stuck work, and Paul's retry, skip or hand-off.
   const deadLetters = deadLetterEndpoints({
     list: async () => listOpenDeadLetters(db, await candidateId()),
-    names: async (subjects) => readFeedNames(db, await candidateId(), subjects),
+    names: async (subjects) => readFeedNames(db, await candidateId(), subjects, true),
     resolve: async (input) => resolveDeadLetter(db, { candidateId: await candidateId(), ...input }),
   });
   // Web push subscriptions (NS-193 slice 2, ADR-0032): Paul's browsers, behind his session.
@@ -1015,7 +1017,7 @@ try {
   // Detected interviews and Paul's confirm step (NS-240 slice 5): never moves a status.
   const interviews = interviewEndpoints({
     list: async () => listInterviews(db, await candidateId()),
-    names: async (aggregates) => readFeedNames(db, await candidateId(), aggregates),
+    names: async (aggregates) => readFeedNames(db, await candidateId(), aggregates, true),
     decide: async (input) => decideInterview(db, { candidateId: await candidateId(), ...input }),
   });
   // The interview brief (NS-283 slice 3a): read-only, built and checked from stored rows.

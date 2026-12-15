@@ -5,6 +5,7 @@ import { ActionProgress } from "../src/loading-wire";
 import { inter, jakarta } from "./fonts";
 import "./globals.css";
 import "./workspace.css";
+import "./applications.css";
 // Tailwind's utilities come last, so a utility on an element wins over the base rules (NS-366).
 import "./tailwind.css";
 

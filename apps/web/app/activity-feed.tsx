@@ -5,21 +5,18 @@ import { useEffect, useState } from "react";
 import {
   FIRST_ROWS,
   MORE_ROWS,
-  rowDetail,
-  rowPill,
   SEGMENTS,
   type SegmentKey,
   segmentCounts,
   segmentRows,
   showMoreLabel,
 } from "../src/activity-feed";
-import { waitedFor } from "../src/approvals";
+import { ApplicationRow } from "../src/application-row";
 import { Unreadable } from "../src/cant-reach";
 import { apiFetch } from "../src/client-fetch";
 import { opensPeek } from "../src/peek";
 import type { ApplicationView } from "../src/pipeline";
 import { Segmented } from "../src/segmented";
-import { ListRow, Monogram, StatusPill } from "../src/ui";
 import { applicationsPoller } from "../src/working-now-poll";
 import { PeekDrawer } from "./peek-drawer";
 
@@ -84,8 +81,6 @@ export function ActivityFeed({ initial }: { initial: ApplicationView[] | null })
       ) : (
         <ul className="row-list m-0 list-none p-0">
           {rows.slice(0, shown).map((app) => {
-            const pill = rowPill(app);
-            const detail = rowDetail(app);
             return (
               <li key={app.applicationId}>
                 <Link
@@ -95,26 +90,7 @@ export function ActivityFeed({ initial }: { initial: ApplicationView[] | null })
                     if (opensPeek(event)) setPeek(app.applicationId);
                   }}
                 >
-                  <ListRow
-                    lead={<Monogram name={app.company ?? app.jobTitle ?? ""} />}
-                    title={app.company ?? "Unknown company"}
-                    subtitle={
-                      detail ? (
-                        <>
-                          {app.jobTitle ?? "Untitled job"}
-                          <span className="block text-meta text-needs">{detail}</span>
-                        </>
-                      ) : (
-                        (app.jobTitle ?? "Untitled job")
-                      )
-                    }
-                    trailing={
-                      <>
-                        <StatusPill tone={pill.tone}>{pill.words}</StatusPill>
-                        {now === null ? null : <span>{agoWords(app.updatedAt, now)}</span>}
-                      </>
-                    }
-                  />
+                  <ApplicationRow app={app} now={now} />
                 </Link>
               </li>
             );
@@ -146,10 +122,4 @@ const EMPTY: Record<SegmentKey, string> = {
 function firstSegment(apps: ApplicationView[] | null): SegmentKey {
   if (apps && segmentCounts(apps).needs > 0) return "needs";
   return "sent";
-}
-
-// "2 hours ago", or "Just now".
-function agoWords(at: string, now: number): string {
-  const waited = waitedFor(at, now);
-  return waited === "just now" ? "Just now" : `${waited} ago`;
 }

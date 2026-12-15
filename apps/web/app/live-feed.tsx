@@ -5,6 +5,7 @@ import { apiFetch } from "../src/client-fetch";
 import { kindIcon } from "../src/dashboard";
 import { type FeedItem, feedDays, whenWords } from "../src/feed-cards";
 import { Icon } from "../src/icons";
+import { JobGrade } from "../src/job-grade";
 import { FeedBody, type FeedLine, feedSubject, mergeFeed } from "../src/system";
 import { RunDetails } from "./run-details";
 
@@ -78,6 +79,7 @@ export function LiveFeed({
     line: l.line,
     // The job's name as plain text beside the line, never inside it (NS-189).
     subject: feedSubject(l),
+    fit: l.fit,
     jobKey: l.jobKey ?? null,
   }));
   // Until the browser's clock is known: the lines alone, newest first, with no day or time words.
@@ -87,7 +89,11 @@ export function LiveFeed({
         {items.map((item) => (
           <li key={item.position}>
             <p className="feed-title">{item.line}</p>
-            {item.subject ? <p className="muted feed-when">{item.subject}</p> : null}
+            {item.subject || item.jobKey ? (
+              <p className="muted feed-when">
+                <FeedSubject item={item} />
+              </p>
+            ) : null}
           </li>
         ))}
       </ul>
@@ -120,7 +126,15 @@ export function LiveFeed({
                     // that line itself: a tap to see the same thing again said little (#574
                     // item 23).
                     <>
-                      <p className="feed-title">{card.title}</p>
+                      <p className="feed-title">
+                        {card.title}{" "}
+                        {card.group === "job" && (
+                          <JobGrade
+                            score={card.items[0]?.fit?.score}
+                            band={card.items[0]?.fit?.band}
+                          />
+                        )}
+                      </p>
                       <p className="muted feed-when">
                         <time dateTime={card.items[0]?.occurredAt}>
                           {card.items[0] ? whenWords(card.items[0].occurredAt, now) : null}
@@ -179,13 +193,25 @@ export function showAllLabel(group: keyof typeof NOUNS, n: number): string {
   return n === 1 ? `Show the ${one}` : `Show all ${n} ${many}`;
 }
 
+function FeedSubject({ item }: { item: FeedItem }) {
+  return (
+    <>
+      {item.subject} <JobGrade score={item.fit?.score} band={item.fit?.band} />
+    </>
+  );
+}
+
 // One thing that happened: what, which job, when in words, and its details on request.
 function FeedEntry({ item, now }: { item: FeedItem; now: Date }) {
   return (
     <>
       <p className="feed-title">{item.line}</p>
       <p className="muted feed-when">
-        {item.subject ? `${item.subject} · ` : null}
+        {item.subject || item.jobKey ? (
+          <>
+            <FeedSubject item={item} /> ·{" "}
+          </>
+        ) : null}
         <time dateTime={item.occurredAt}>{whenWords(item.occurredAt, now)}</time>
       </p>
       {/* The steps behind the line, on request (NS-154). */}

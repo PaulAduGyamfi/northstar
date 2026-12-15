@@ -26,6 +26,11 @@ function job(rank: number, matched: number, total: number): JobView {
 }
 
 describe("jobBars", () => {
+  it("keeps fit separate from required-skill coverage and omits the scoring reason", () => {
+    const fit = { score: 76, band: "suggest" as const, reason: "test", stretch: false };
+    const bars = jobBars([job(1, 0, 0), { ...job(2, 2, 2), fit }]);
+    expect(bars[0]?.fit).toEqual({ score: 76, band: "suggest" });
+  });
   it("pairs counts from each job in input order, including no matches and full matches", () => {
     const bars = jobBars([job(4, 2, 5), job(1, 0, 2), job(3, 1, 1)]);
     expect(bars).toEqual([

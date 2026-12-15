@@ -1,5 +1,7 @@
 "use client";
 
+import { ArrowUpRight, BriefcaseBusiness, ChevronDown, CircleAlert, ScanEye } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { stepLines } from "../src/browser-saw";
@@ -16,7 +18,10 @@ import {
   OTHER_OPTIONS,
   retryMessage,
 } from "../src/handoffs";
+import { JobGrade } from "../src/job-grade";
 import { REACH_FAILED } from "../src/plain-words";
+import { Monogram } from "../src/ui";
+import styles from "./needs-your-hands.module.css";
 import { PrefillCode } from "./prefill-code";
 
 type Outcome = "submitted" | "gave_up";
@@ -26,8 +31,15 @@ type Outcome = "submitted" | "gave_up";
 // "I gave up" only closes the handoff. A second click is safe: the API stores the first answer.
 // "Pre-fill" (NS-192 slice 4) gives a one-time code for the extension to fill the form with; since
 // NS-411 on a job site the general filler opened too, filled by the approved answers' labels.
-export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
+export function NeedsYourHands({
+  cards,
+  onApplicationPage = false,
+}: {
+  cards: HandoffCard[];
+  onApplicationPage?: boolean;
+}) {
   const router = useRouter();
+  const [expanded, setExpanded] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   // A refusal shows on the card it is about (#794 click-through), never above every card.
   const [error, setErrorFor] = useState<{ handoffId: string; text: string } | null>(null);
@@ -110,201 +122,211 @@ export function NeedsYourHands({ cards }: { cards: HandoffCard[] }) {
   const retry = (handoffId: string, notSent: boolean) =>
     post(handoffId, "/api/handoffs/retry", { notSent }, retryMessage);
 
-  // The pages Paul checks before choosing: the job site's own page, where no step already opens
-  // it, and what the browser saw.
+  // Keep both ways to check a possible submission beside the decision.
   function checkLinks(card: HandoffCard) {
     return (
       <>
         {card.actions.some((a) => a.kind === "link" && a.href === card.href) ? null : card.href ? (
-          <>
-            <a href={card.href} target="_blank" rel="noopener noreferrer">
-              Open the page
-            </a>{" "}
-          </>
+          <a href={card.href} target="_blank" rel="noopener noreferrer">
+            Open the page <ArrowUpRight size={15} aria-hidden="true" />
+          </a>
         ) : (
-          <>
-            <span className="muted">No safe link to open</span>{" "}
-          </>
+          <span className="muted">No safe link to open</span>
         )}
-        <a className="link-arrow" href={card.sawHref}>
-          See what the browser saw
-        </a>{" "}
+        <a href={card.sawHref}>
+          <ScanEye size={16} aria-hidden="true" /> See what the browser saw
+        </a>
       </>
     );
   }
 
-  // One step forward, as its kind says.
-  function actionControl(card: HandoffCard, action: CardAction) {
+  function actionControl(card: HandoffCard, action: CardAction, primary = false) {
     const id = card.handoffId;
-    switch (action.kind) {
-      case "link":
-        // The job site opens in a new tab; the answers page is Northstar's own.
-        return action.href.startsWith("/") ? (
-          <a className="link-arrow" href={action.href}>
-            {action.label}
-          </a>
-        ) : (
-          <a href={action.href} target="_blank" rel="noopener noreferrer">
-            {action.label}
-          </a>
-        );
-      case "submitted":
-        return (
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy === id}
-            onClick={() => void resolve(id, "submitted")}
-          >
-            {action.label}
-          </button>
-        );
-      case "account_done":
-        return (
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy === id}
-            onClick={() => void accountDone(id)}
-          >
-            {action.label}
-          </button>
-        );
-      case "retry":
-        // "It didn't go through" asks once more first: if Paul is wrong, it applies twice.
-        return (
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy === id}
-            onClick={() => (action.notSent ? setConfirming(id) : void retry(id, false))}
-          >
-            {action.label}
-          </button>
-        );
+    const className = primary ? styles.primary : styles.secondary;
+    const label = card.jobLabel ? `${action.label}: ${card.jobLabel}` : action.label;
+    if (action.kind === "link") {
+      return action.href.startsWith("/") ? (
+        <Link key={action.label} className={className} href={action.href} aria-label={label}>
+          {action.label}
+        </Link>
+      ) : (
+        <a
+          key={action.label}
+          className={className}
+          href={action.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={label}
+        >
+          {action.label} <ArrowUpRight size={16} aria-hidden="true" />
+        </a>
+      );
     }
+    return (
+      <button
+        type="button"
+        key={action.label}
+        className={className}
+        aria-label={label}
+        disabled={busy === id}
+        onClick={() => {
+          if (action.kind === "submitted") void resolve(id, "submitted");
+          else if (action.kind === "account_done") void accountDone(id);
+          // A retry after a press needs a second, explicit decision (NS-420).
+          else if (action.notSent) setConfirming(id);
+          else void retry(id, false);
+        }}
+      >
+        {action.label}
+      </button>
+    );
   }
 
   return (
-    <>
-      <ul className="switch-list">
-        {cards.map((card) => {
-          const trace =
-            card.reason && card.diagnosticSteps ? stepLines(card.reason, card.diagnosticSteps) : [];
-          return (
-            <li key={card.handoffId}>
-              <span>
-                {card.jobLabel ? <span className="muted">{card.jobLabel} · </span> : null}
-                <strong>{card.title}</strong>{" "}
-                {card.checkSubmission ? (
-                  <span className="muted">
-                    Check the site or your email before you send it again.{" "}
+    <ul className={styles.list}>
+      {cards.map((card) => {
+        const { handoffId: id, job } = card;
+        const { main, others, checkFirst } = cardSteps(card);
+        const trace =
+          card.reason && card.diagnosticSteps ? stepLines(card.reason, card.diagnosticSteps) : [];
+        const open = expanded === id;
+        const optionsId = `finish-options-${encodeURIComponent(id)}`;
+        const needsWarning = main.some((a) => a.kind === "retry" && a.notSent);
+        return (
+          <li
+            key={id}
+            className={styles.row}
+            data-detail={onApplicationPage}
+            aria-label={card.jobLabel}
+          >
+            {onApplicationPage ? (
+              <h2 className={styles.heading}>Finish it yourself</h2>
+            ) : (
+              <div className={styles.identity}>
+                {job?.company && job.company !== "Unknown company" ? (
+                  <Monogram name={job.company} />
+                ) : (
+                  <span className={styles.placeholder}>
+                    <BriefcaseBusiness size={19} aria-hidden="true" />
                   </span>
-                ) : null}
-                <span className="status-label" data-on={false}>
-                  Finish it yourself
-                </span>
-                {/* What kind of stop it is, and what to do next (NS-411). */}
-                {card.lead ? <span className="muted"> {card.lead}</span> : null}
-                {trace.length > 0 ? (
-                  <span className="muted"> How far it got: {trace.at(-1)}</span>
-                ) : null}
-                {card.account ? (
-                  <span className="muted">
-                    {ACCOUNT_WORDS.lead} {ACCOUNT_WORDS.after}{" "}
-                    <a className="link-arrow" href={ACCOUNT_WORDS.passwordHref}>
-                      {ACCOUNT_WORDS.password}
-                    </a>
-                  </span>
-                ) : null}
-                {card.missing ? (
-                  <span className="handoff-missing">
-                    {card.missing.labels.length > 0 ? (
-                      <>
-                        <span>{MISSING_WORDS.lead}</span>
-                        <ul>
-                          {card.missing.labels.map((label) => (
-                            <li key={label}>{label}</li>
-                          ))}
-                        </ul>
-                      </>
-                    ) : null}
-                    {card.missing.more ? <span>{card.missing.more}</span> : null}
-                    <span className="muted">{MISSING_WORDS.none}</span>
-                    <a className="link-arrow" href={ANSWERS_HREF}>
-                      {MISSING_WORDS.save}
-                    </a>
-                  </span>
-                ) : null}
-              </span>
-              {/* One main step (NS-432): the first that moves the card forward; the rest are folded.
-                A card that may have gone out keeps every step and the pages to check in view. */}
-              {cardSteps(card).main.length > 0 ? (
-                <span>
-                  {cardSteps(card).main.map((action) => (
-                    <span key={`${action.kind}:${action.label}`}>
-                      {actionControl(card, action)}{" "}
-                    </span>
-                  ))}
-                  {cardSteps(card).checkFirst ? checkLinks(card) : null}
-                </span>
+                )}
+                {job ? (
+                  <>
+                    <Link className={styles.job} href={job.href}>
+                      <span>{job.company}</span>
+                      <strong>{job.jobTitle}</strong>
+                    </Link>
+                    <JobGrade
+                      score={job.fit?.score}
+                      band={job.fit?.band}
+                      words={job.fit ? undefined : "Fit unavailable"}
+                    />
+                  </>
+                ) : (
+                  <strong>{card.title}</strong>
+                )}
+              </div>
+            )}
+            <div className={styles.context}>
+              {job || onApplicationPage ? (
+                <strong className={styles.reason}>{card.title}</strong>
               ) : null}
-              <details className="fold">
-                <summary>{OTHER_OPTIONS}</summary>
-                <span>
-                  {cardSteps(card).others.map((action) => (
-                    <span key={`${action.kind}:${action.label}`}>
-                      {actionControl(card, action)}{" "}
-                    </span>
-                  ))}
-                  {cardSteps(card).checkFirst ? null : checkLinks(card)}
-                  {card.prefill ? (
+              {card.checkSubmission ? (
+                <p>Check the site or your email before you send it again.</p>
+              ) : null}
+              {card.lead ? <p>{card.lead}</p> : null}
+              {card.account ? (
+                <p>
+                  {ACCOUNT_WORDS.lead} {ACCOUNT_WORDS.after}{" "}
+                  <Link href={ACCOUNT_WORDS.passwordHref}>{ACCOUNT_WORDS.password}</Link>
+                </p>
+              ) : null}
+              {card.missing ? (
+                <div className={styles.questions}>
+                  {card.missing.labels.length > 0 ? (
                     <>
-                      <PrefillCode handoffId={card.handoffId} />{" "}
+                      <p>{MISSING_WORDS.lead}</p>
+                      <ul>
+                        {card.missing.labels.map((label) => (
+                          <li key={label}>{label}</li>
+                        ))}
+                      </ul>
                     </>
                   ) : null}
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={busy === card.handoffId}
-                    onClick={() => void resolve(card.handoffId, "gave_up")}
-                  >
-                    I gave up
-                  </button>
-                </span>
-              </details>
-              {/* After "Prepare it again" the next round always waits for Paul's OK (NS-420). */}
-              {card.actions.some((a) => a.kind === "retry") ? (
-                <p className="muted">{FORWARD_WORDS.retryAfter}</p>
+                  {card.missing.more ? <p>{card.missing.more}</p> : null}
+                  <p>
+                    {MISSING_WORDS.none} <Link href={ANSWERS_HREF}>{MISSING_WORDS.save}</Link>
+                  </p>
+                </div>
               ) : null}
-              {card.actions.some((a) => a.kind === "retry" && a.notSent) ? (
-                <p className="muted">{FORWARD_WORDS.notSentWarning}</p>
-              ) : null}
-              {confirming === card.handoffId ? (
-                <p role="alert">
-                  {FORWARD_WORDS.notSentWarning}{" "}
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={busy === card.handoffId}
-                    onClick={() => void retry(card.handoffId, true)}
-                  >
-                    {FORWARD_WORDS.confirm}
-                  </button>{" "}
-                  <button type="button" className="secondary" onClick={() => setConfirming(null)}>
-                    {FORWARD_WORDS.cancel}
-                  </button>
+              {checkFirst ? <div className={styles.checks}>{checkLinks(card)}</div> : null}
+              {needsWarning ? (
+                <p className={styles.warning}>
+                  <CircleAlert aria-hidden="true" size={16} /> {FORWARD_WORDS.notSentWarning}
                 </p>
               ) : null}
-              {error?.handoffId === card.handoffId ? (
-                <p className="error" role="alert">
-                  {error.text}
-                </p>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-    </>
+            </div>
+            <div className={styles.actions} data-many={main.length > 1}>
+              {main.map((action, index) =>
+                actionControl(card, action, index === 0 && !needsWarning),
+              )}
+              <button
+                type="button"
+                className={styles.toggle}
+                aria-expanded={open}
+                aria-controls={optionsId}
+                onClick={() => setExpanded(open ? null : id)}
+              >
+                {OTHER_OPTIONS}
+                <ChevronDown size={15} aria-hidden="true" />
+              </button>
+            </div>
+            {main.some((a) => a.kind === "retry") ? (
+              <p className={styles.note}>{FORWARD_WORDS.retryAfter}</p>
+            ) : null}
+            {confirming === id ? (
+              <div className={styles.confirm} role="alert">
+                <p>{FORWARD_WORDS.notSentWarning}</p>
+                <button
+                  type="button"
+                  className={styles.primary}
+                  disabled={busy === id}
+                  onClick={() => void retry(id, true)}
+                >
+                  {FORWARD_WORDS.confirm}
+                </button>
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={() => setConfirming(null)}
+                >
+                  {FORWARD_WORDS.cancel}
+                </button>
+              </div>
+            ) : null}
+            <div id={optionsId} className={styles.options} hidden={!open}>
+              {trace.length ? <p>How far it got: {trace.at(-1)}</p> : null}
+              {checkFirst ? null : checkLinks(card)}
+              {others.map((action) => actionControl(card, action))}
+              {card.prefill ? <PrefillCode handoffId={id} /> : null}
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={busy === id}
+                onClick={() => void resolve(id, "gave_up")}
+              >
+                I gave up
+              </button>
+              {others.some((a) => a.kind === "retry") ? <p>{FORWARD_WORDS.retryAfter}</p> : null}
+            </div>
+            {error?.handoffId === id ? (
+              <p className="error" role="alert">
+                {error.text}
+              </p>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

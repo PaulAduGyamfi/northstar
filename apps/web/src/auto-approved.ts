@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { JobFit } from "./job-fit";
 
 // What a rule approved that Paul can still stop (NS-416, ADR-0050), from the API's
 // GET /approvals/auto-approved: each with its job and when its two minutes end. Undoing one is the
@@ -11,6 +12,7 @@ export const AutoApprovedBody = z.object({
       decisionId: z.string(),
       byProfileRule: z.boolean(),
       effectiveAt: z.string(),
+      fit: JobFit,
       jobTitle: z.string().nullable(),
       company: z.string().nullable(),
     }),

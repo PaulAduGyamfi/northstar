@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ApplicationView } from "./pipeline";
 
 // "Finish it yourself" ("Needs your hands" before NS-328 slice 4l) on Activity (NS-121, APPLY-006,
 // ACC-007): the applications a CAPTCHA, sign-in or verification step stopped, and since NS-383 any
@@ -40,6 +41,12 @@ export type HandoffCard = {
   title: string;
   // The job and company when provided, so Activity cards say which job stopped.
   jobLabel?: string;
+  job?: {
+    jobTitle: string;
+    company: string;
+    href: string;
+    fit?: { score: number | null; band: ApplicationView["fitBand"] };
+  };
   // Raw stop reason and diagnostic step codes, so the card can show where the browser stopped.
   reason?: string;
   diagnosticSteps?: { step: string; outcome: string }[];
@@ -352,7 +359,16 @@ export function stopReasonSummary(
 
 // `extensionReady` (NS-432): the API's yes or no, whether an extension key is set. Pre-fill shows
 // only then. Required, so a page that forgets to pass it doesn't compile.
-export function handoffCards(items: HandoffItem[], extensionReady: boolean): HandoffCard[] {
+export function handoffCards(
+  items: HandoffItem[],
+  extensionReady: boolean,
+  applications: readonly Pick<
+    ApplicationView,
+    "applicationId" | "company" | "jobTitle" | "fitBand" | "fitScore"
+  >[] = [],
+): HandoffCard[] {
+  // Activity already reads these. Keep every stop visible even if that read failed.
+  const byId = new Map(applications.map((app) => [app.applicationId, app]));
   return items.map((h) => {
     // A job site the general filler opened (NS-316 slice 6) has no product name to show.
     const form =
@@ -372,14 +388,24 @@ export function handoffCards(items: HandoffItem[], extensionReady: boolean): Han
     const href = safeHref(h.applyUrl);
     // An older server that doesn't say reads as pressed, so the warning is never lost.
     const pressed = h.pressed !== false;
-    const jobLabel =
-      h.jobTitle || h.company
-        ? `${h.jobTitle ?? "Untitled job"} at ${h.company ?? "Unknown company"}`
-        : undefined;
+    const application = byId.get(h.applicationId);
+    const jobTitle = h.jobTitle?.trim() || application?.jobTitle?.trim();
+    const company = h.company?.trim() || application?.company?.trim();
+    const job =
+      jobTitle || company
+        ? {
+            jobTitle: jobTitle || "Untitled job",
+            company: company || "Unknown company",
+            href: `/pipeline/${encodeURIComponent(h.applicationId)}`,
+            ...(application
+              ? { fit: { score: application.fitScore, band: application.fitBand } }
+              : {}),
+          }
+        : null;
     return {
       handoffId: h.handoffId,
       title: `${form} form: ${detail.why}`,
-      ...(jobLabel ? { jobLabel } : {}),
+      ...(job ? { job, jobLabel: `${job.jobTitle} at ${job.company}` } : {}),
       ...(h.diagnosticSteps && h.diagnosticSteps.length > 0
         ? { reason: h.reason, diagnosticSteps: h.diagnosticSteps }
         : {}),

@@ -92,6 +92,13 @@ describe("readFeedNames for a submission and an approval (NS-318 slice 2a)", () 
     return { fixture, requestId: result.value.requestId };
   }
 
+  it("returns the same display fit for job and application events when requested", async () => {
+    const { fixture } = await filed();
+    const keys = [`job:${fixture.jobId}`, `application:${fixture.applicationId}`];
+    const names = await readFeedNames(db, candidateId, keys, true);
+    for (const key of keys) expect(names.get(key)?.fit).toEqual({ score: 92, band: "suggest" });
+  });
+
   it("names an approval request through the application its package is for", async () => {
     const { fixture, requestId } = await filed();
     const names = await readFeedNames(db, candidateId, [`approval:${requestId}`]);

@@ -8,6 +8,7 @@ import {
   type ApplicationStopView,
   AUTO_SUBMIT_BLOCKER_CODES,
   type DeadLetterView,
+  type PickupCandidates,
   type TimelineItem,
 } from "@northstar/db";
 import {
@@ -62,6 +63,8 @@ export type PipelinePorts = {
   // long each stretch usually takes. Absent or failing: no estimate, everything else as before.
   stepStarts?: (applicationIds: string[]) => Promise<Map<string, Date>>;
   usualMinutes?: () => Promise<Record<StepStretch, { minutes: number; measured: boolean }>>;
+  // Next worker checks for eligible applications, never a submission deadline.
+  pickups?: (eligible: PickupCandidates) => Promise<Map<string, Date>>;
   // Paul's queue actions (NS-405 slice 2): "Remove from queue" (removeFromQueue) and "Keep"
   // (setKept), and which applications he starred (readKept). Absent: the routes answer 503, and
   // every application reads as not starred.
@@ -160,6 +163,7 @@ const Application = z.object({
   updatedAt: z.string(),
   // Where it is right now (NS-318 slice 2b); null when that couldn't be read.
   progress: Progress.nullable(),
+  pickup: z.object({ at: z.iso.datetime(), kind: z.enum(["estimated", "scheduled"]) }).optional(),
   // Paul starred it to keep it in his queue (NS-405 slice 2); false when that couldn't be read.
   kept: z.boolean(),
   // Specific submission stop codes when status is needs_human, so rows and drawers say why.
@@ -231,6 +235,7 @@ const toApplication = (
   openFailure?: DeadLetterView,
   blocker?: ApplicationBlocker,
   skipReason?: ApplicationSkipReason,
+  pickupAt?: Date,
 ) => ({
   applicationId: a.applicationId,
   jobId: a.jobId,
@@ -242,7 +247,9 @@ const toApplication = (
   fitBand: a.fitBand,
   createdAt: a.createdAt.toISOString(),
   updatedAt: a.updatedAt.toISOString(),
-  progress,
+  // A predicted first pickup and elapsed work describe different things.
+  progress: pickupAt && progress ? { step: progress.step, needs: progress.needs } : progress,
+  ...(pickupAt ? { pickup: { at: pickupAt.toISOString(), kind: "estimated" as const } } : {}),
   kept,
   ...(a.status === "needs_human" && stop
     ? {
@@ -280,13 +287,14 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
       (ports.stepStarts?.(ids) ?? Promise.resolve(null)).catch(() => null),
       (ports.usualMinutes?.() ?? Promise.resolve(null)).catch(() => null),
     ]);
-    return (r: ApplicationRow): ProgressView | null => {
+    const viewFor = (r: ApplicationRow): ProgressView | null => {
       if (facts === null) return null;
       const view = progressOf(r.status, facts.get(r.applicationId), preparing, running);
       if (view === null) return null;
       const estimate = estimateOf(view, r.status, starts?.get(r.applicationId), usual);
       return estimate === undefined ? view : { ...view, estimate };
     };
+    return { viewFor, running: ports.running !== undefined && running === true };
   };
 
   // Which of these Paul starred (NS-405); a failed read stars none, and the page still answers.
@@ -310,12 +318,13 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
   };
 
   // Open dead letters tied to these applications; fails small so the page still answers.
-  const failuresOf = async (ids: string[]): Promise<Map<string, DeadLetterView[]>> => {
-    if (!ports.failures || ids.length === 0) return new Map();
+  const failuresOf = async (ids: string[]): Promise<Map<string, DeadLetterView[]> | null> => {
+    if (!ports.failures || ids.length === 0) return null;
     try {
       return await ports.failures(ids);
     } catch {
-      return new Map();
+      // We can't rule out an open failure, so omit pickup estimates too.
+      return null;
     }
   };
 
@@ -343,6 +352,57 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
     }
   };
 
+  // One projection for the list and timeline. Estimate only the first worker check while all
+  // the relevant reads are healthy. A timer for a blocker is not a worker appointment.
+  const applicationViews = async (rows: ApplicationRow[]) => {
+    const ids = rows.map((r) => r.applicationId);
+    const [{ viewFor, running }, kept, stops, failures, blockers, skipReasons] = await Promise.all([
+      progressFor(rows),
+      keptOf(ids),
+      stopsOf(rows),
+      failuresOf(ids),
+      blockersOf(rows),
+      skipReasonsOf(rows),
+    ]);
+    const progress = rows.map(viewFor);
+    const eligible: PickupCandidates = { queued: [], approved: [] };
+    if (running && failures && ports.pickups) {
+      rows.forEach(({ applicationId: id, status }, index) => {
+        if (failures.get(id)?.length) return;
+        const step = progress[index]?.step;
+        if (status === "queued" && step === "tailoring") eligible.queued.push(id);
+        const blocker = blockers.get(id);
+        if (
+          status === "awaiting_approval" &&
+          step === "waiting" &&
+          blocker?.stage === "approved_waiting" &&
+          blocker.reasons.length === 1 &&
+          blocker.reasons[0] === "approved_queued" &&
+          !blocker.retryAt
+        )
+          eligible.approved.push(id);
+      });
+    }
+    const pickups =
+      eligible.queued.length || eligible.approved.length
+        ? await ports.pickups?.(eligible).catch(() => null)
+        : null;
+    const items = rows.map((r, index) => {
+      const id = r.applicationId;
+      return toApplication(
+        r,
+        progress[index] ?? null,
+        kept.has(id),
+        stops.get(id),
+        failures?.get(id)?.[0],
+        blockers.get(id),
+        skipReasons.get(id),
+        pickups?.get(id),
+      );
+    });
+    return { items, failures };
+  };
+
   const list = endpoint({
     method: "GET",
     path: "/applications",
@@ -364,31 +424,8 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
         // The pipeline can't be read (Postgres down): the page says so.
         return { ok: false, status: 503, error: "unavailable" };
       }
-      const ids = rows.map((r) => r.applicationId);
-      const [progress, kept, stops, failures, blockers, skipReasons] = await Promise.all([
-        progressFor(rows),
-        keptOf(ids),
-        stopsOf(rows),
-        failuresOf(ids),
-        blockersOf(rows),
-        skipReasonsOf(rows),
-      ]);
-      return {
-        ok: true,
-        body: {
-          items: rows.map((r) =>
-            toApplication(
-              r,
-              progress(r),
-              kept.has(r.applicationId),
-              stops.get(r.applicationId),
-              failures.get(r.applicationId)?.[0],
-              blockers.get(r.applicationId),
-              skipReasons.get(r.applicationId),
-            ),
-          ),
-        },
-      };
+      const { items } = await applicationViews(rows);
+      return { ok: true, body: { items } };
     },
   });
 
@@ -419,28 +456,17 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
       }
       if (found === null) return { ok: false, status: 404, error: "not_found" };
       // A failed read only hides the button: the timeline still answers.
-      const [again, progress, kept, stops, failures, blockers, skipReasons] = await Promise.all([
+      const [again, { items, failures }] = await Promise.all([
         (ports.canPrepareAgain?.(id) ?? Promise.resolve(false)).catch(() => false),
-        progressFor([found.application]),
-        keptOf([id]),
-        stopsOf([found.application]),
-        failuresOf([id]),
-        blockersOf([found.application]),
-        skipReasonsOf([found.application]),
+        applicationViews([found.application]),
       ]);
-      const appFailures = failures.get(id) ?? [];
+      const appFailures = failures?.get(id) ?? [];
+      const [application] = items;
+      if (!application) return { ok: false, status: 503, error: "unavailable" };
       return {
         ok: true,
         body: {
-          application: toApplication(
-            found.application,
-            progress(found.application),
-            kept.has(id),
-            stops.get(id),
-            appFailures[0],
-            blockers.get(id),
-            skipReasons.get(id),
-          ),
+          application,
           items: found.items.map((i) => ({
             occurredAt: i.occurredAt.toISOString(),
             type: i.type,

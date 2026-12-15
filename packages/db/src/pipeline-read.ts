@@ -12,9 +12,9 @@ import {
   type SubmittedVia,
 } from "@northstar/domain";
 import { and, asc, desc, eq, gte, inArray, isNull, lt, or, type SQL, sql } from "drizzle-orm";
+import { latestFit } from "./application-fit.js";
 import type { Db } from "./db.js";
 import { feedShown } from "./feed-read.js";
-import { fitScore } from "./fit-schema.js";
 import type { FitBand } from "./fit-write.js";
 import { inSpan } from "./resilience-event.js";
 import { application, company, domainEvent, job, jobSource } from "./schema.js";
@@ -57,11 +57,6 @@ export type TimelineItem = { occurredAt: Date; type: string; actor: string; line
 export const MAX_APPLICATIONS = 500;
 // One application's timeline holds at most this many events.
 const MAX_TIMELINE = 500;
-
-// The job's newest score row, by when it was scored (any preference or resume version: the
-// newest is what Paul last saw). Built from column references, so Drizzle names the tables.
-const latestFit = (column: "score" | "band") =>
-  sql`(select ${fitScore[column]} from ${fitScore} where ${fitScore.jobId} = ${job.id} and ${fitScore.candidateId} = ${application.candidateId} order by ${fitScore.scoredAt} desc, ${fitScore.id} limit 1)`;
 
 const columns = {
   applicationId: application.id,

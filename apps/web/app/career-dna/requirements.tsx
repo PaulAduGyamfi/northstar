@@ -4,6 +4,7 @@ import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import type { JobBar } from "../../src/dna-requirements";
+import { JobGrade } from "../../src/job-grade";
 import { jobPage } from "../../src/jobs";
 import { Monogram } from "../../src/ui";
 import styles from "./requirements.module.css";
@@ -125,7 +126,8 @@ export function Requirements({ bars }: { bars: JobBar[] }) {
               {company} · {title}
             </strong>
           )}
-          <span>{summary}</span>
+          <span className={styles.counts}>{summary}</span>
+          <JobGrade score={job.fit?.score} band={job.fit?.band} />
         </div>
         {bars.length > 1 && (
           <div className={styles.step}>

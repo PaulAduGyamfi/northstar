@@ -23,6 +23,7 @@ import {
   statusWord,
   threadRows,
 } from "../../src/inbox";
+import { JobGrade } from "../../src/job-grade";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { Monogram } from "../../src/ui";
@@ -94,6 +95,9 @@ export default async function InboxPage() {
                 <li key={p.key} className={styles.row}>
                   <div className={styles.message}>
                     <strong>{p.title}</strong>
+                    <div>
+                      <JobGrade score={p.fit?.score} band={p.fit?.band} />
+                    </div>
                     <span>
                       {p.kind}. {p.means}
                     </span>
@@ -173,6 +177,7 @@ export default async function InboxPage() {
                   </h2>
                 </div>
                 <p className={styles.status}>
+                  <JobGrade score={a.fit?.score} band={a.fit?.band} />
                   <span className="badge" data-tone="info">
                     {statusWord(a)}
                   </span>

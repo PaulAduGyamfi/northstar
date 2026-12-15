@@ -278,20 +278,6 @@ textarea {
     var(--shadow-press),
     0 0 0 1px var(--chrome-edge);
 }
-/* Luminous status pills with tone-matched glass rims. */
-.status-pill[data-tone="sent"],
-.status-pill[data-tone="sending"] {
-  border-color: color-mix(in srgb, var(--success) 34%, transparent);
-}
-.status-pill[data-tone="queue"] {
-  border-color: color-mix(in srgb, var(--sky) 34%, transparent);
-}
-.status-pill[data-tone="needs"] {
-  border-color: color-mix(in srgb, var(--coral) 36%, transparent);
-}
-.status-pill[data-tone="closed"] {
-  border-color: var(--hairline);
-}
 /* Sleek custom progress bars across Grow and Udemy courses. */
 progress {
   appearance: none;
@@ -571,37 +557,6 @@ progress::-moz-progress-bar {
   background: var(--success);
 }
 
-/* The peek drawer (NS-366, app/peek-drawer.tsx): a sheet from the bottom on a phone, centred
-   lower on a wide screen, over the page dimmed and blurred. */
-.peek {
-  position: fixed;
-  inset: auto 0 0;
-  width: 100%;
-  max-width: 560px;
-  max-height: 88vh;
-  margin: 0 auto;
-  padding: 0;
-  overflow-y: auto;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--hairline);
-  border-bottom: 0;
-  border-radius: var(--radius-hero) var(--radius-hero) 0 0;
-  box-shadow: var(--shadow-hero);
-}
-.peek::backdrop {
-  background: color-mix(in srgb, var(--bg) 70%, transparent);
-  backdrop-filter: blur(6px);
-}
-.peek-sheet {
-  padding-bottom: calc(var(--space-5) + env(safe-area-inset-bottom));
-}
-.peek-steps [data-state="done"] .peek-step-dot {
-  background: var(--success);
-}
-.peek-steps [data-state="now"] .peek-step-dot {
-  background: var(--sky);
-}
 /* The answer form in the drawer: the question over a full-width box. */
 .needs-box label {
   display: block;
@@ -610,29 +565,6 @@ progress::-moz-progress-bar {
 .needs-box textarea {
   width: 100%;
 }
-.peek-steps [data-state="next"] .peek-step-dot {
-  background: var(--line-strong);
-}
-.peek-steps[data-needs="true"] [data-state="now"] .peek-step-dot {
-  background: var(--coral);
-}
-.peek-action {
-  display: flex;
-  align-items: center;
-  min-height: var(--tap);
-  padding: 0 var(--space-4);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-pill);
-  background: var(--surface-2);
-  color: var(--ink);
-  font-size: var(--text-sm);
-  font-weight: 500;
-  text-decoration: none;
-}
-.peek-action:hover {
-  background: var(--hover);
-}
-
 /* The Live view (NS-366, app/pipeline/applications-view.tsx): round marks on ten fixed places
    round a centre that counts what Northstar is working on now. */
 .live-cluster {
@@ -679,30 +611,6 @@ progress::-moz-progress-bar {
 .live-mark[data-size="sm"] {
   width: 48px;
   height: 48px;
-}
-/* The status dot on the mark's shoulder, in its color: green sending, cyan preparing, amber
-   needs you. The mark's words (for screen readers) say the same. */
-.live-mark::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--surface);
-  border-radius: 50%;
-}
-.live-mark[data-tone="sending"]::after,
-.live-dot-key[data-tone="sending"] {
-  background: var(--success);
-}
-.live-mark[data-tone="preparing"]::after,
-.live-dot-key[data-tone="preparing"] {
-  background: var(--sky);
-}
-.live-mark[data-tone="needs"]::after,
-.live-dot-key[data-tone="needs"] {
-  background: var(--coral);
 }
 .live-mark[data-slot="0"] {
   left: 50.0%;
@@ -1023,7 +931,7 @@ progress::-moz-progress-bar {
   display: none;
 }
 .live-chip[data-working="true"] .live-chip-dot {
-  background: var(--success-wash);
+  background: var(--signal-send);
 }
 .kpi-grid {
   position: relative;
@@ -1062,16 +970,28 @@ progress::-moz-progress-bar {
     0 3px 7px var(--shimmer);
 }
 [data-accent="indigo"] .shortcut {
-  color: var(--accent-violet);
-  background: var(--accent-indigo-wash);
+  color: var(--signal-face);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--signal-prepare) 48%, var(--logo-paper)),
+    var(--signal-prepare) 85%
+  );
 }
 [data-accent="success"] .shortcut {
-  color: var(--success);
-  background: var(--success-wash);
+  color: var(--signal-face);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--signal-send) 48%, var(--logo-paper)),
+    var(--signal-send) 85%
+  );
 }
 [data-accent="needs"] .shortcut {
-  color: var(--coral);
-  background: var(--coral-wash);
+  color: var(--signal-face);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--signal-needs) 48%, var(--logo-paper)),
+    var(--signal-needs) 85%
+  );
 }
 .kpi-label {
   font-size: var(--text-sm);

@@ -1,4 +1,5 @@
 import { segmentOf } from "./activity-feed";
+import { isTemporaryHold } from "./auto-submit-blockers";
 import type { ApplicationView } from "./pipeline";
 import { isWorking } from "./progress";
 
@@ -69,9 +70,8 @@ export function listRows(
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
 }
 
-// The Live view's three colors: being sent (green), being prepared (cyan: tailoring or filling
-// in the form) and stopped for Paul (amber).
-export type LiveTone = "sending" | "preparing" | "needs";
+// Always explain active and attention states. A violet key appears while jobs await pickup.
+export type LiveTone = "sending" | "preparing" | "needs" | "waiting";
 export const LIVE_LEGEND: readonly { tone: LiveTone; label: string }[] = [
   { tone: "sending", label: "Sending" },
   { tone: "preparing", label: "Preparing" },
@@ -82,6 +82,8 @@ export const LIVE_LEGEND: readonly { tone: LiveTone; label: string }[] = [
 // moving it and it doesn't need Paul. "Needs you" is Activity's own bucket (`segmentOf`, NS-431),
 // so the Live count, the chip and Activity agree: waiting for his OK needs him too.
 export function liveTone(app: ApplicationView): LiveTone | null {
+  if (app.pickup || (app.status === "awaiting_approval" && isTemporaryHold(app.blocker)))
+    return "waiting";
   if (app.progress?.step === "sending") return "sending";
   if (isWorking(app.progress)) return "preparing";
   if (segmentOf(app) === "needs") return "needs";
@@ -102,17 +104,20 @@ export type LiveMark = {
 
 // The cluster: what Northstar is working on first, then what waits for Paul, each the most
 // recently changed first, spread evenly over the fixed places.
-export function liveMarks(apps: readonly ApplicationView[]): LiveMark[] {
-  const order: Record<LiveTone, number> = { sending: 0, preparing: 0, needs: 1 };
-  const live = apps
+export function liveRows(apps: readonly ApplicationView[]) {
+  const order: Record<LiveTone, number> = { sending: 0, preparing: 0, needs: 1, waiting: 2 };
+  return apps
     .map((application) => ({ application, tone: liveTone(application) }))
     .filter((m): m is { application: ApplicationView; tone: LiveTone } => m.tone !== null)
     .sort(
       (a, b) =>
         order[a.tone] - order[b.tone] ||
         Date.parse(b.application.updatedAt) - Date.parse(a.application.updatedAt),
-    )
-    .slice(0, MAX_MARKS);
+    );
+}
+
+export function liveMarks(apps: readonly ApplicationView[]): LiveMark[] {
+  const live = liveRows(apps).slice(0, MAX_MARKS);
   return live.map((m, i) => {
     const slot = Math.floor((i * MAX_MARKS) / live.length);
     return { ...m, slot, size: SIZES[slot] ?? "md" };
@@ -121,7 +126,7 @@ export function liveMarks(apps: readonly ApplicationView[]): LiveMark[] {
 
 // The centre's count: how many Northstar is moving right now (never the ones waiting for Paul).
 export function workingCount(apps: readonly ApplicationView[]): number {
-  return apps.filter((app) => isWorking(app.progress)).length;
+  return apps.filter((app) => !app.pickup && isWorking(app.progress)).length;
 }
 
 // What the centre says under the number.
@@ -136,8 +141,8 @@ export function waitingLine(apps: readonly ApplicationView[]): string | null {
   return n === 0 ? null : `and ${n} ${n === 1 ? "needs" : "need"} you`;
 }
 
-// Under the marks: what a mark is, since each shows only the company's first letter.
-export const MARKS_LINE = "Each circle is one application. Tap one to see it.";
+// The legend explains the state. The number on each mark is the job fit.
+export const MARKS_LINE = "Each circle shows a job’s fit out of 100. Tap to see the application.";
 
 // The Queue view (NS-405 slice 3): applications that haven't gone out, in the order they'll go.
 // Being prepared first, starred ones before the rest and then the freshest, as the starter takes

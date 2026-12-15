@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { JobFit } from "./job-fit";
 import { inGuide } from "./setup-guide";
 
 // Stuck work (NS-215, RES-007): the API's open dead letters and the plain words they are shown in,
@@ -15,6 +16,7 @@ export const DeadLettersBody = z.object({
       application: z
         .object({
           applicationId: z.string(),
+          fit: JobFit,
           jobTitle: z.string().nullable(),
           company: z.string().nullable(),
         })

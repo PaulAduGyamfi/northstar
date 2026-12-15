@@ -13,6 +13,7 @@ import {
   type Result,
 } from "@northstar/domain";
 import { and, asc, desc, eq, gte, inArray, or, sql } from "drizzle-orm";
+import { applicationFit, type JobFit } from "./application-fit.js";
 import type { Db } from "./db.js";
 import { MAY_HAVE_GONE_REASONS } from "./handoff-write.js";
 import { mailClassification } from "./mail-classification-schema.js";
@@ -400,6 +401,7 @@ export async function moveByMail(
 export const MAX_OPEN_PROPOSALS = 50;
 
 export type OpenStatusProposal = {
+  fit?: JobFit;
   gmailMessageId: string;
   // The email's thread, for its "Open in Gmail" link; null when its link row can't be found.
   gmailThreadId: string | null;
@@ -437,6 +439,7 @@ export async function readOpenStatusProposals(
         payload: domainEvent.payload,
         proposedAt: domainEvent.occurredAt,
         status: application.status,
+        fit: applicationFit,
         jobTitle: job.title,
         company: company.name,
         gmailThreadId: mailLink.gmailThreadId,
@@ -504,6 +507,7 @@ export async function readOpenStatusProposals(
         gmailMessageId,
         gmailThreadId: r.gmailThreadId,
         applicationId,
+        ...(r.fit ? { fit: r.fit } : {}),
         jobTitle: r.jobTitle,
         company: r.company,
         kind,

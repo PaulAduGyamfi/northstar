@@ -23,6 +23,17 @@ Use #101627 behind #192239 surfaces, #F3F7FF primary text and #B5C5E0 metadata. 
 
 The ratios apply to flat fills. Inspect text over imagery and translucent surfaces at each crop. Keep navigation focus visible and pair all statuses with words.
 
+## Application status
+
+Use bright fills for the small Northstar and orbit outline. Pair each with written status in the corresponding text color. Keep the brief tilt and bounce off when reduced motion is enabled. The yellow priority star stays distinct.
+
+| State | Mark | Light text | Dark text |
+| --- | --- | --- | --- |
+| Sending | `#00e49a` | `#00734d` | `#3ef9b5` |
+| Preparing | `#00b7ff` | `#0759cb` | `#5edaff` |
+| Needs you | `#ff9616` | `#ad4200` | `#ffb137` |
+| Waiting for pickup | `#a176ff` | `#6833c9` | `#c9aaff` |
+
 ## Career DNA
 
 Use the `--dna-*` properties in [globals.css](../../apps/web/app/globals.css) for the report. Keep the page backdrop, chart discs and shadows local to Career DNA. The orb is decorative. The solid current outline and dashed previous outline must remain distinguishable without color.
@@ -39,7 +50,7 @@ Keep the evidence table reachable from the radar. The job chart uses a separate 
 ## Composition
 
 - Use locally bundled Plus Jakarta Sans for the wordmark and headings, Inter with tabular numbers for work. Use 15px body text, 13px secondary text and 12px minimum metadata. Section headings use 19px. Page titles use 23–26px and illustrated headers stay under 30px. Let long labels wrap.
-- Use 4px spacing increments. Group related rows on white, with light dividers and 20px outer corners. Use 30px corners for the sky scene. Reserve pills for actions, filters and states.
+- Use 4px spacing increments. Group related rows on white, with light dividers and 20px outer corners. Use 30px corners for the sky scene. Reserve pills for actions and filters. Give status and fit independent space.
 - Use Lucide beside labels. Prefer an exact bundled employer logo, then the authenticated proxy, then an initial. Keep the employer name in text. Use the Northstar SVG at the header and install surfaces. Give the mascot no operational meaning.
 - Below 860px use a bottom dock with safe-area clearance. Above it keep the header sticky. At 320px verify all five labels fit and thumb targets remain reachable.
 - Share AppShell, StatusPill, RowList, ListRow, Monogram, SectionHeader, PillLink and Segmented. Scope special illustration crops to the welcome and Activity areas.
