@@ -228,8 +228,8 @@ function PeekBody({
             </p>
           ) : null}
           {openFailures.length > 0 ? (
-            <section className="needs-box flex flex-col gap-2 rounded-(--radius-card) border border-needs bg-needs-wash p-4">
-              <h3 className="m-0 text-sub font-semibold text-needs">Why this stopped</h3>
+            <section className="needs-box">
+              <h3 className="m-0 text-sub font-semibold">Why this stopped</h3>
               {openFailures.map((failure) => {
                 const line = letterLine(failure);
                 return (
@@ -249,18 +249,10 @@ function PeekBody({
               className={
                 isTemporaryHold(blocker)
                   ? "flex flex-col gap-2 rounded-(--radius-card) border border-hairline bg-surface p-4"
-                  : "needs-box flex flex-col gap-2 rounded-(--radius-card) border border-needs bg-needs-wash p-4"
+                  : "needs-box"
               }
             >
-              <h3
-                className={
-                  isTemporaryHold(blocker)
-                    ? "m-0 text-sub font-semibold text-ink"
-                    : "m-0 text-sub font-semibold text-needs"
-                }
-              >
-                {blockerHeading(blocker)}
-              </h3>
+              <h3 className="m-0 text-sub font-semibold">{blockerHeading(blocker)}</h3>
               <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sub text-ink">
                 {blockerLines(blocker).map((line) => (
                   <li key={line.code}>
@@ -281,8 +273,8 @@ function PeekBody({
           ) : null}
 
           {prepBlocker ? (
-            <section className="needs-box flex flex-col gap-2 rounded-(--radius-card) border border-needs bg-needs-wash p-4">
-              <h3 className="m-0 text-sub font-semibold text-needs">Why this hasn't started</h3>
+            <section className="needs-box">
+              <h3 className="m-0 text-sub font-semibold">Why this hasn't started</h3>
               <p className="m-0 text-sub text-ink">{prepBlocker}</p>
             </section>
           ) : null}
@@ -297,8 +289,8 @@ function PeekBody({
           ) : null}
 
           {app.status === "needs_human" && app.stop ? (
-            <section className="needs-box flex flex-col gap-2 rounded-(--radius-card) border border-needs bg-needs-wash p-4">
-              <h3 className="m-0 text-sub font-semibold text-needs">
+            <section className="needs-box">
+              <h3 className="m-0 text-sub font-semibold">
                 {stopReasonSummary(app.stop.reason, app.stop.steps)}
               </h3>
               <p className="m-0 text-sub text-ink">{leadLine(app.stop.reason, app.stop.pressed)}</p>
@@ -314,8 +306,8 @@ function PeekBody({
           ) : null}
 
           {needsLine && !(questions && questions.length > 0) ? (
-            <section className="needs-box flex flex-col gap-2 rounded-(--radius-card) border border-needs bg-needs-wash p-4">
-              <h3 className="m-0 text-sub font-semibold text-needs">What is missing</h3>
+            <section className="needs-box">
+              <h3 className="m-0 text-sub font-semibold">What is missing</h3>
               <p className="m-0 text-sub text-ink">{needsLine}</p>
               {missingSettings.length > 0 ? (
                 <>
@@ -347,8 +339,8 @@ function PeekBody({
           ) : null}
 
           {questions && questions.length > 0 ? (
-            <section className="needs-box flex flex-col gap-3 rounded-(--radius-card) border border-needs bg-needs-wash p-4">
-              <h3 className="m-0 text-sub font-semibold text-needs">Northstar needs your answer</h3>
+            <section className="needs-box gap-3">
+              <h3 className="m-0 text-sub font-semibold">Northstar needs your answer</h3>
               {needsLine ? <p className="m-0 text-sub text-ink">{needsLine}</p> : null}
               <p className="m-0 text-sub text-ink">
                 Your answer goes to To approve. Nothing is sent until you say yes there.

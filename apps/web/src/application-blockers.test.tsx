@@ -22,6 +22,7 @@ async function page(
   settings?: { field: string; reason: string }[],
   timeline: unknown[] = [],
   questions?: unknown[],
+  posting: string | null = postingUrl,
 ) {
   vi.stubGlobal(
     "fetch",
@@ -42,7 +43,7 @@ async function page(
               progress,
             },
             items: timeline,
-            postingUrl,
+            postingUrl: posting,
           });
         case "/applications/questions":
           return Response.json({
@@ -67,6 +68,45 @@ async function page(
   return renderToStaticMarkup(await ApplicationPage({ params: Promise.resolve({ id }) }));
 }
 
+it.each(["not_a_form", "no_form", "no_apply_page"])(
+  "offers a posting check and a retry for %s",
+  async (code) => {
+    const html = await page("queued", { step: "needs_you", needs: { [code]: 1 } });
+    expect(html).toContain(`href="${postingUrl}" target="_blank" rel="noopener noreferrer"`);
+    expect(html).toContain("Open the job posting");
+    expect(html).toContain("remove this job from your queue first");
+    expect(html).toContain("Try again now");
+    expect(html).not.toContain("Save your missing details");
+    expect(html).not.toContain("Northstar prepares the application next");
+    expect(html).not.toContain("Some steps on this form");
+    expect(html).not.toContain("I applied");
+  },
+);
+
+it.each([null, "http://jobs.example.com/job", "javascript:alert(1)"])(
+  "keeps a retry without an unsafe or missing posting link (%s)",
+  async (posting) => {
+    const html = await page(
+      "package_ready",
+      { step: "needs_you", needs: { not_a_form: 1 } },
+      [],
+      undefined,
+      [],
+      undefined,
+      posting,
+    );
+    expect(html).not.toContain("Open the job posting");
+    expect(html).toContain("Try again now");
+    expect(html).toContain("careers page");
+  },
+);
+
+it("does not ask Northstar to retry a site where the user must apply by hand", async () => {
+  const html = await page("queued", { step: "needs_you", needs: { apply_by_hand: 1 } });
+  expect(html).toContain("I applied");
+  expect(html).not.toContain("Try again now");
+});
+
 it("shows fixes for missing details and required fields on the same application", async () => {
   const html = await page("queued", {
     step: "needs_you",
@@ -78,6 +118,7 @@ it("shows fixes for missing details and required fields on the same application"
   expect(html).toContain("Why do you want this job?");
   expect(html).toContain("I build tools that help teams work together.");
   expect(html).toContain("Save and use this answer");
+  expect(html).toContain("Try again now");
   expect(html).not.toContain(`href="${postingUrl}"`);
 });
 

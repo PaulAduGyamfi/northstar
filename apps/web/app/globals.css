@@ -527,6 +527,11 @@ button:disabled {
   cursor: not-allowed;
   opacity: 0.6;
 }
+/* A pending action stays readable while its button blocks a second click. */
+button:disabled[aria-busy="true"] {
+  cursor: progress;
+  opacity: 1;
+}
 
 /* A dropdown, file picker or text field sizes itself to its longest option, the browser's own
    button or its default width, so on a phone it can be wider than the screen (NS-328 slice 4e).
@@ -1560,6 +1565,10 @@ body {
   height: var(--space-4);
   border-radius: var(--radius-pill);
   background: url("/northstar.svg") center / contain no-repeat;
+}
+button[aria-busy="true"] .progress-spinner {
+  width: 1.4em;
+  height: 1.4em;
 }
 /* On a My applications card the bar takes its own line, the card's full width. */
 .switch-list .progress {
