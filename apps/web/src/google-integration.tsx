@@ -1,35 +1,80 @@
 import Link from "next/link";
-import { GoogleControls } from "../app/settings/google/google-controls";
 import type { GoogleState } from "./google-connect";
+import type { HealthView } from "./system";
 
-// Keep the connection beside the mail and interview views it powers. The same read grant
-// serves both; a disconnected or broken grant can be fixed here without hunting in Account.
+// The server grants exactly the read pair or the draft/prep pair (ADR-0040/0052).
+// Permission is separate from worker activity, pauses and approval of each write.
+export function googleAccessLabel(state: GoogleState | null): string {
+  if (!state) return "Could not read access";
+  if (state.status === "connected") return "Allowed";
+  if (state.status === "broken") return "Reconnect needed";
+  return state.canConnect ? "Not allowed yet" : "Setup needed";
+}
+
 export function GoogleIntegration({
   state,
+  writes,
+  health,
   context,
 }: {
-  state: GoogleState;
-  context: "mail" | "calendar";
+  state: GoogleState | null;
+  writes: GoogleState | null;
+  health: HealthView | null;
+  context: "mail" | "calendar" | "all";
 }) {
-  const connected = state.status === "connected";
+  const paused = (key: string) =>
+    health?.subsystems.some(
+      (s) => s.kind === "switch" && s.subsystem === key && s.health === "down",
+    ) === true;
   return (
-    <section className="card" aria-label="Google connection">
-      <h2>{context === "mail" ? "Gmail connection" : "Calendar connection"}</h2>
-      {connected ? (
-        <p className="muted">
-          Google is connected for {context === "mail" ? "job email" : "interview invites"}.
-          Northstar checks for updates while it is running.
+    <section className="card" aria-label="Google access">
+      <h2>Gmail and Calendar access</h2>
+      <p>
+        Read job mail and interview invites: <strong>{googleAccessLabel(state)}</strong>.
+      </p>
+      <Link href="/settings/google#google-reads" className="link-arrow">
+        {state?.status === "connected" ? "Manage read access" : "Check read access"}
+      </Link>
+      {context !== "calendar" ? (
+        <p>
+          Save approved replies to Gmail Drafts: <strong>{googleAccessLabel(writes)}</strong>.
+          {paused("gmail_drafts") ? " Saving drafts is paused." : ""}
+        </p>
+      ) : null}
+      {context !== "mail" ? (
+        <p>
+          Add approved prep time to Northstar’s calendar:{" "}
+          <strong>{googleAccessLabel(writes)}</strong>.
+          {paused("calendar_writes") ? " Adding prep time is paused." : ""}
+        </p>
+      ) : null}
+      <p className="muted">
+        Drafts and prep time share a separate Google sign-in. Northstar never sends email. You send
+        each draft yourself in Gmail.
+      </p>
+      <Link href="/settings/google#google-writes" className="link-arrow">
+        {writes?.status === "connected"
+          ? "Manage draft and prep access"
+          : "Check draft and prep access"}
+      </Link>
+      {writes?.waiting ? (
+        <p>
+          Approved work waiting to be saved: {writes.waiting.replies}{" "}
+          {writes.waiting.replies === 1 ? "reply" : "replies"} and {writes.waiting.plans}{" "}
+          {writes.waiting.plans === 1 ? "prep plan" : "prep plans"}.
         </p>
       ) : (
-        <>
-          <GoogleControls state={state} />
-          {!state.canConnect ? (
-            <p className="muted">Google sign-in needs to be set up on this computer.</p>
-          ) : null}
-        </>
+        <p className="muted">Could not count approved work waiting to be saved.</p>
       )}
-      <Link href="/settings/google" className="link-arrow">
-        Manage Gmail and Calendar
+      <p className="muted">
+        Allowed access does not mean work is running. Work still follows your approvals and pause
+        controls.
+      </p>
+      {health === null ? (
+        <p>Could not read pause status. Check Status before expecting work to run.</p>
+      ) : null}
+      <Link href="/health" className="link-arrow">
+        Check run status and pauses
       </Link>
     </section>
   );

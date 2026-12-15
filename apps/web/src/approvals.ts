@@ -108,7 +108,19 @@ export type QueueItem = z.infer<typeof Item>;
 
 // Said on the card of a package sending an answer a rule banked (NS-365, ADR-0043 as amended).
 export const READ_ANSWERS_FIRST =
-  "Northstar saved one of these answers by itself, and no one has read it yet. Show the answers and read them before you approve.";
+  "Northstar saved one of these answers by a rule. Show the answers and read them for this job before you approve.";
+
+// Storage by a rule is not proof that a person checked the answer's meaning.
+export function bankReviewState(item: QueueItem, opened: boolean) {
+  if (item.kind !== "application_package" || item.readAnswersFirst !== true) return null;
+  return {
+    badge: "Saved by a rule",
+    status: opened ? "Answers opened" : "Needs your review",
+    detail: opened
+      ? "Check the answers for this job, then approve this application on its own."
+      : READ_ANSWERS_FIRST,
+  };
+}
 
 // Said on an answer's card until its text was shown (#794 audit M1): the API approves an answer
 // only once it served the text.
