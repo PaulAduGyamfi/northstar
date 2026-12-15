@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { livePuzzle, type Point } from "./live-puzzle";
+import { livePuzzle, type PendingPick, type Point } from "./live-puzzle";
 
 type Pending = { id: string; applicationId: string; kind: "captcha" | "code"; expiresAt: number };
 type View = { ticket: string; digits?: number };
@@ -129,6 +129,7 @@ function Panel({ item, live, close }: { item: Pending; live: boolean; close: () 
 
   const canvas = useRef<HTMLCanvasElement>(null);
   const puzzle = useRef<ReturnType<typeof livePuzzle> | null>(null);
+  const [picks, setPicks] = useState<PendingPick[]>([]);
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     if (!active || code || !canvas.current) return;
@@ -137,6 +138,7 @@ function Panel({ item, live, close }: { item: Pending; live: boolean; close: () 
       expiresAt: item.expiresAt,
       send: (data) => postVerification(item.id, data),
       status: setMessage,
+      pendingPicks: setPicks,
       display: () => setVisible(true),
     });
     puzzle.current = session;
@@ -242,6 +244,14 @@ function Panel({ item, live, close }: { item: Pending; live: boolean; close: () 
               }}
             >
               <canvas ref={canvas} aria-label="Ashby verification challenge" />
+              {picks.map((pick) => (
+                <span
+                  key={pick.id}
+                  className="verification-pending"
+                  aria-hidden="true"
+                  style={{ left: `${pick.x * 100}%`, top: `${pick.y * 100}%` }}
+                />
+              ))}
               {cursor && <span style={{ left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%` }} />}
             </button>
           )}

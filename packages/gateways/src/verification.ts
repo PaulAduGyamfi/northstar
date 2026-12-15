@@ -23,10 +23,10 @@ async function directory(candidate: string) {
 export type VerificationAction =
   | { action: "code"; ticket: string; code: string }
   | { action: "view" }
-  | { action: "click"; ticket: string; x: number; y: number };
-type Snapshot =
-  | { digits?: number; verify: (code: string) => Promise<boolean> }
-  | { image: string; click: (x: number, y: number) => Promise<boolean> };
+  | { action: "click"; ticket: string; x: number; y: number; refresh?: true };
+// A replacement picture means the pixel check stopped us BEFORE any browser input.
+export type Puzzle = { image: string; click: (x: number, y: number) => Promise<boolean | Puzzle> };
+type Snapshot = { digits?: number; verify: (code: string) => Promise<boolean> } | Puzzle;
 type Info = { kind: "captcha" | "code"; applicationId: string; expiresAt: number };
 const fraction = (n: unknown): n is number => typeof n === "number" && n >= 0 && n < 1;
 
@@ -40,11 +40,26 @@ export async function offerVerification(
   let busy = false;
   const tickets = new Map<string, { owner: string; until: number; shot: Snapshot }>();
   const live = () => active && Date.now() < info.expiresAt;
+  function issue(owner: string, shot: Snapshot | null) {
+    if (!shot || !live() || ("image" in shot && shot.image.length > 1_500_000)) return null;
+    for (const [key, value] of tickets)
+      if (value.until <= Date.now() || value.owner === owner) tickets.delete(key);
+    if (tickets.size >= 8) return null;
+    const key = randomUUID();
+    tickets.set(key, {
+      owner,
+      until: "verify" in shot ? info.expiresAt : Date.now() + 15000,
+      shot,
+    });
+    return "image" in shot
+      ? { ticket: key, image: shot.image }
+      : { ticket: key, kind: "code", digits: shot.digits };
+  }
   async function handle(raw: string) {
     if (!live()) return null;
     if (raw === "info") return info;
     if (busy) return null;
-    const { owner, action, ticket, x, y, code } = JSON.parse(raw);
+    const { owner, action, ticket, x, y, code, refresh } = JSON.parse(raw);
     if (typeof owner !== "string" || !/^[a-f0-9]{64}$/.test(owner)) return null;
     busy = true;
     try {
@@ -52,8 +67,20 @@ export async function offerVerification(
         const grant = tickets.get(ticket);
         if (!grant || grant.owner !== owner || grant.until <= Date.now()) return null;
         tickets.clear();
-        if (action === "click" && "click" in grant.shot && fraction(x) && fraction(y))
-          return { clicked: await grant.shot.click(x, y) };
+        if (action === "click" && "click" in grant.shot && fraction(x) && fraction(y)) {
+          const start = performance.now();
+          const outcome = await grant.shot.click(x, y);
+          const clicked = outcome === true;
+          if (refresh !== true || !live() || outcome === false) return { clicked };
+          // Leave room for the 1.8s screenshot within the 4s socket deadline.
+          // After a slow click acknowledge first and let the client read separately.
+          if (clicked && performance.now() - start >= 1800) return { clicked };
+          // Hold the same lock until the next view has its ticket. A failed
+          // read must never turn an acknowledged click into a second click.
+          const next = issue(owner, clicked ? await capture().catch(() => null) : outcome);
+          if (!next || !("image" in next)) return { clicked };
+          return clicked ? { clicked, next } : { clicked, changed: true, next };
+        }
         if (
           action === "code" &&
           "verify" in grant.shot &&
@@ -64,20 +91,7 @@ export async function offerVerification(
         return null;
       }
       if (action !== "view") return null;
-      const shot = await capture();
-      if (!shot || !live() || ("image" in shot && shot.image.length > 1_500_000)) return null;
-      for (const [key, value] of tickets)
-        if (value.until <= Date.now() || value.owner === owner) tickets.delete(key);
-      if (tickets.size >= 8) return null;
-      const key = randomUUID();
-      tickets.set(key, {
-        owner,
-        until: "verify" in shot ? info.expiresAt : Date.now() + 15000,
-        shot,
-      });
-      return "image" in shot
-        ? { ticket: key, image: shot.image }
-        : { ticket: key, kind: "code", digits: shot.digits };
+      return issue(owner, await capture());
     } finally {
       busy = false;
     }
@@ -95,8 +109,10 @@ export async function offerVerification(
         .then((value) => {
           // A successful action can close the dialog before Playwright returns.
           // Acknowledge that action, but never serve a closed view or ticket.
-          const ack = value && ("clicked" in value || "entered" in value);
-          socket.end(JSON.stringify(live() || ack ? value : null));
+          if (live()) socket.end(JSON.stringify(value));
+          else if (value && "clicked" in value)
+            socket.end(JSON.stringify({ clicked: value.clicked }));
+          else socket.end(JSON.stringify(value && "entered" in value ? value : null));
         })
         .catch(() => socket.destroy());
     });

@@ -11,6 +11,13 @@ const pending = z.array(
     expiresAt: z.number().int(),
   }),
 );
+const picture = z.object({
+  ticket: id,
+  image: z
+    .string()
+    .max(1500000)
+    .regex(/^[a-zA-Z0-9+/]+=*$/),
+});
 const result = z.union([
   z.object({
     ticket: id,
@@ -18,14 +25,8 @@ const result = z.union([
     digits: z.number().int().min(4).max(8).optional(),
   }),
   z.object({ entered: z.boolean() }),
-  z.object({
-    ticket: id,
-    image: z
-      .string()
-      .max(1500000)
-      .regex(/^[a-zA-Z0-9+/]+=*$/),
-  }),
-  z.object({ clicked: z.boolean() }),
+  picture,
+  z.object({ clicked: z.boolean(), changed: z.literal(true).optional(), next: picture.optional() }),
 ]);
 const unavailable = { ok: false, status: 503, error: "unavailable" } as const;
 
@@ -39,7 +40,16 @@ const command = z.discriminatedUnion("action", [
       code: z.string().regex(/^[0-9]{4,8}$/),
     })
     .strict(),
-  z.object({ id, action: z.literal("click"), ticket: id, x: coordinate, y: coordinate }).strict(),
+  z
+    .object({
+      id,
+      action: z.literal("click"),
+      ticket: id,
+      x: coordinate,
+      y: coordinate,
+      refresh: z.literal(true).optional(),
+    })
+    .strict(),
 ]);
 export function verificationEndpoints(ports: {
   list: () => Promise<unknown>;

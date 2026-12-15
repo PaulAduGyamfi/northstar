@@ -18,7 +18,13 @@ it("requires a session and refuses invalid coordinates, codes and targets", asyn
     createApi({
       sessions,
       config: { port: portOf(server), webOrigin: origin, signinKeySha256: "test" },
-      extra: verificationEndpoints({ list: async () => [], act: async () => null }),
+      extra: verificationEndpoints({
+        list: async () => [],
+        act: async (_, input) =>
+          input.action === "click" && input.refresh
+            ? { clicked: true, next: { ticket: id, image: "YWJj" } }
+            : null,
+      }),
     }),
   );
   try {
@@ -34,7 +40,13 @@ it("requires a session and refuses invalid coordinates, codes and targets", asyn
       });
     expect((await post({ id, action: "view" }, false)).status).toBe(401);
     expect((await post({ id, action: "view" })).status).toBe(409);
+    const pick = { id, action: "click", x: 0.1, y: 0.2, ticket: id, refresh: true };
+    expect(JSON.parse((await post(pick)).body)).toEqual({
+      clicked: true,
+      next: { ticket: id, image: "YWJj" },
+    });
     for (const value of [
+      { ...pick, refresh: "true" },
       { id: "../", action: "view" },
       { id, action: "click", x: 1, y: 0, ticket: id },
       { id, action: "code", ticket: id, code: "bad" },
