@@ -1,0 +1,78 @@
+.mark {
+  display: block;
+  flex: none;
+  width: var(--orb-size, 162px);
+  aspect-ratio: 1;
+  margin-inline: var(--mark-margin, 0);
+  background: center / contain no-repeat;
+}
+.dna {
+  background-image: url("/career-wave.svg");
+}
+.growth {
+  background-image: url("/growth-ascent.svg");
+}
+.growth svg {
+  width: 100%;
+  display: block;
+}
+.trail {
+  stroke-dasharray: 6 110;
+  stroke-dashoffset: 7;
+  filter: drop-shadow(0 0 5px white);
+}
+.star {
+  transform-origin: 101px 43px;
+  filter: drop-shadow(0 0 5px #fffacf);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dna {
+    animation: drift 24s linear infinite;
+  }
+  .trail {
+    animation: climb 5s ease-in-out infinite;
+  }
+  .star {
+    animation: shine 5s ease-in-out infinite;
+  }
+  .mark:not([data-motion="running"]),
+  .mark:not([data-motion="running"]) :is(.trail, .star) {
+    animation-play-state: paused;
+  }
+}
+@keyframes drift {
+  0% {
+    transform: rotate(0) scale(0.96);
+  }
+  25% {
+    transform: rotate(90deg) scale(1.04);
+  }
+  50% {
+    transform: rotate(180deg) scale(0.96);
+  }
+  75% {
+    transform: rotate(270deg) scale(1.04);
+  }
+  100% {
+    transform: rotate(360deg) scale(0.96);
+  }
+}
+@keyframes climb {
+  0% {
+    stroke-dashoffset: 7;
+  }
+  75%,
+  100% {
+    stroke-dashoffset: -108;
+  }
+}
+@keyframes shine {
+  0%,
+  55%,
+  100% {
+    transform: scale(0.84);
+  }
+  74% {
+    transform: scale(1.21);
+  }
+}

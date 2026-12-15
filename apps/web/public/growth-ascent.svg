@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <defs>
+    <radialGradient id="sky" cx=".48" cy=".26" r=".76">
+      <stop stop-color="#ffdeae"/>
+      <stop offset=".2" stop-color="#ea8ae6"/>
+      <stop offset=".5" stop-color="#7853da"/>
+      <stop offset=".82" stop-color="#272162"/>
+      <stop offset="1" stop-color="#ea7cff"/>
+    </radialGradient>
+    <linearGradient id="hill" x1=".18" y1=".22" x2=".75" y2=".92">
+      <stop stop-color="#fffbd8"/>
+      <stop offset=".22" stop-color="#83e4fc"/>
+      <stop offset=".47" stop-color="#5088ec"/>
+      <stop offset=".78" stop-color="#373291"/>
+      <stop offset="1" stop-color="#a05ce8"/>
+    </linearGradient>
+    <linearGradient id="path" x2=".22" y2="1">
+      <stop stop-color="white"/>
+      <stop offset=".4" stop-color="#bcffff"/>
+      <stop offset=".63" stop-color="#fff6d8"/>
+      <stop offset=".85" stop-color="#ffb6ee"/>
+      <stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+    <radialGradient id="glass">
+      <stop offset=".72" stop-color="#19114f" stop-opacity="0"/>
+      <stop offset=".88" stop-color="#391c9b" stop-opacity=".3"/>
+      <stop offset=".96" stop-color="#ff9afa" stop-opacity=".58"/>
+      <stop offset="1" stop-color="white" stop-opacity=".95"/>
+    </radialGradient>
+    <linearGradient id="rim" x2=".8" y2=".55">
+      <stop stop-color="#59cfff"/>
+      <stop offset=".28" stop-color="white"/>
+      <stop offset=".56" stop-color="#8b68ff"/>
+      <stop offset=".88" stop-color="#ff99d8"/>
+      <stop offset="1" stop-color="#cffaff"/>
+    </linearGradient>
+    <filter id="blur" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+    <clipPath id="sphere"><circle cx="100" cy="100" r="84"/></clipPath>
+  </defs>
+  <circle cx="100" cy="100" r="85" fill="url(#rim)" filter="url(#blur)" opacity=".76"/>
+  <g clip-path="url(#sphere)">
+    <circle cx="100" cy="100" r="84" fill="url(#sky)"/>
+    <path d="M10 142C50 115 51 76 101 49C142 69 151 119 192 129V188H10Z" fill="url(#hill)"/>
+    <path d="M101 49C126 85 172 83 119 114S71 155 135 176L196 139C150 126 148 70 101 49" fill="#211768" opacity=".45" filter="url(#blur)"/>
+    <path d="M101 50C107 72 38 81 101 106C150 125 -7 141 107 193L152 178C31 142 201 121 111 96C53 79 113 78 101 50" fill="url(#path)"/>
+    <circle cx="100" cy="100" r="84" fill="url(#glass)" stroke="url(#rim)" stroke-width="6"/>
+    <path d="M25 101Q36 29 104 22Q31 20 25 101M173 128Q153 171 100 178Q156 176 173 128" fill="#fff" opacity=".78"/>
+  </g>
+</svg>
