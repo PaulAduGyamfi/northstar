@@ -665,6 +665,8 @@ export function ApprovalQueue({
                         void decide(
                           approvable.map((i) => i.requestId),
                           "approve",
+                          undefined,
+                          true,
                         )
                       }
                     >
@@ -685,6 +687,9 @@ export function ApprovalQueue({
                         <span className="muted">waiting {waitedFor(item.requestedAt, now)}</span>
                         {item.edited ? <span className="muted"> · {EDITED_MARK}</span> : null}{" "}
                         <span className="badge">{RISK_WORDS[riskOf(item)]}</span>
+                        {item.verifiedForBatch ? (
+                          <span className="badge">Verified answers</span>
+                        ) : null}
                         {urgencyChip(item, now) ? (
                           <>
                             {" "}

@@ -1021,6 +1021,8 @@ samp {
 }
 .queue-rest li {
   display: flex;
+  /* Keep the text basis horizontal even when an Applications queue style also matches. */
+  flex-direction: row;
   flex-wrap: wrap;
   gap: var(--space-3);
   align-items: center;
