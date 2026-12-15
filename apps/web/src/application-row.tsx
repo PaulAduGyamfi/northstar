@@ -31,8 +31,10 @@ export function ApplicationRow({
       <div className="application-info">
         <StatusPill tone={status.tone}>{status.words}</StatusPill>
         <PickupTime app={app} />
-        {age && !app.pickup ? (
-          <span className="application-age">{age === "just now" ? "Just now" : `${age} ago`}</span>
+        {age ? (
+          <time className="application-age" dateTime={app.updatedAt}>
+            Updated {age === "just now" ? age : `${age} ago`}
+          </time>
         ) : null}
       </div>
       {detail && !app.pickup ? <span className="application-detail">{detail}</span> : null}

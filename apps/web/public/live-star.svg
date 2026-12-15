@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-128 -128 256 256" fill="none">
+  <!-- The rounded four points of northstar.svg, drawn as Career DNA's layered threads. -->
+  <defs>
+    <linearGradient id="silk" x1=".2" x2=".75" y2="1">
+      <stop stop-color="#419aff"/>
+      <stop offset=".19" stop-color="#63eaff"/>
+      <stop offset=".36" stop-color="#5e82ff"/>
+      <stop offset=".57" stop-color="#8e4dff"/>
+      <stop offset=".76" stop-color="#fb82ef"/>
+      <stop offset=".9" stop-color="#9a68ff"/>
+      <stop offset="1" stop-color="#7171ff"/>
+    </linearGradient>
+    <linearGradient id="gleam" x2=".84" y2=".38">
+      <stop stop-color="#58c8ff"/>
+      <stop offset=".24" stop-color="#c9ffff"/>
+      <stop offset=".49" stop-color="#7476ff"/>
+      <stop offset=".7" stop-color="#ffd6ff"/>
+      <stop offset="1" stop-color="#fe84ff"/>
+    </linearGradient>
+    <path id="star" d="M-24 -98Q0 -138 24 -98C41 -68 53 -46 98 -24Q138 0 98 24C53 46 41 68 24 98Q0 138 -24 98C-41 68 -53 46 -98 24Q-138 0 -98 -24C-53 -46 -41 -68 -24 -98Z"/>
+    <g id="thread">
+      <use href="#star"/>
+      <use href="#star" transform="rotate(2) scale(.989)"/>
+      <use href="#star" transform="rotate(4) scale(.978)"/>
+      <use href="#star" transform="rotate(6) scale(.967)"/>
+      <use href="#star" transform="rotate(8) scale(.956)"/>
+      <use href="#star" transform="rotate(10) scale(.945)"/>
+    </g>
+    <g id="ribbon">
+      <use href="#thread"/>
+      <use href="#thread" transform="rotate(12) scale(.933)"/>
+      <use href="#thread" transform="rotate(24) scale(.866)"/>
+      <use href="#thread" transform="rotate(36) scale(.799)"/>
+      <use href="#thread" transform="rotate(48) scale(.732)"/>
+      <use href="#thread" transform="rotate(60) scale(.665)"/>
+    </g>
+    <filter id="bloom" x="-40%" width="180%" y="-40%" height="180%">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+  </defs>
+  <g stroke="url(#silk)">
+    <use href="#star" transform="rotate(13) scale(.9)" stroke-width="22" filter="url(#bloom)" opacity=".65"/>
+    <use href="#ribbon" transform="rotate(-4)" stroke-width="1.6"/>
+    <use href="#ribbon" transform="rotate(27) scale(1 -1)" stroke-width="1.2" stroke-dasharray=".8 1.5"/>
+  </g>
+  <g stroke="url(#gleam)">
+    <use href="#star" transform="rotate(13) scale(.92)" stroke-width="3"/>
+    <use href="#thread" transform="rotate(9) scale(.88)" stroke-width=".9"/>
+    <use href="#star" transform="rotate(4) scale(.84)" stroke-width="2.5"/>
+  </g>
+</svg>

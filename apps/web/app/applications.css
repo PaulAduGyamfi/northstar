@@ -31,9 +31,7 @@
   font-weight: 650;
   text-align: start;
 }
-.status-label.status-pill::before,
-.live-dot-key,
-.live-mark::after {
+.status-label.status-pill::before {
   content: "";
   display: inline-block;
   width: 23px;
@@ -53,24 +51,209 @@
     );
   box-shadow: none;
 }
-.live-mark::after {
-  position: absolute;
-  top: -7px;
-  right: -7px;
-  width: 26px;
-  height: 26px;
+/* Live uses the Northstar silhouette and Career DNA threads. Keep all text
+   independent of the artwork, with the same status tokens on the key and marks. */
+.live-stage {
+  --mist: #eff1ff;
+  --orbit: #8284e2;
+  display: grid;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 400px);
+  background:
+    radial-gradient(ellipse 320px 270px at 50% 36%, var(--mist), transparent), var(--surface);
+}
+:root[data-theme="dark"] .live-stage {
+  --mist: #161741;
+  --orbit: #999eff;
+}
+.live-cluster {
+  container-type: inline-size;
+  max-width: 392px;
 }
 .live-cluster::before {
   content: "";
   position: absolute;
   inset: 12%;
-  border: 1px dashed var(--line);
   border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--orbit) 35%, transparent);
+  box-shadow: 0 0 36px color-mix(in srgb, var(--orbit) 10%, transparent);
+}
+.live-cluster[data-count="0"]::before {
+  display: none;
+}
+.live-centre {
+  width: 51%;
+  isolation: isolate;
+  color: var(--ink);
+}
+.live-centre::before,
+.live-centre::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+.live-centre::before {
+  inset: 0;
+  background: url("/live-star.svg") center / contain no-repeat;
+  filter: drop-shadow(0 0 8px #7c67ff6b);
+  z-index: -2;
+}
+.live-centre::after {
+  inset: 10%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--surface) 12%, var(--mist) 52%, transparent 80%);
+  z-index: -1;
+}
+.live-label {
+  font-size: clamp(11px, 3.45cqi, 14px);
+  font-weight: 600;
+}
+.live-total {
+  font-size: clamp(32px, 12cqi, 48px);
+  letter-spacing: -0.045em;
+  font-weight: 650;
+  line-height: 1.06;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .live-stage[data-motion] .live-centre::before {
+    animation: live-drift 4.8s ease-in-out;
+  }
+  .live-stage[data-motion="paused"] .live-centre::before {
+    animation-play-state: paused;
+  }
+}
+@keyframes live-drift {
+  50% {
+    transform: rotate(14deg) scale(1.035);
+  }
 }
 .live-cluster .live-mark {
+  border-radius: 50%;
   border: 2px solid var(--signal);
   background: var(--surface);
-  box-shadow: 0 5px 18px color-mix(in srgb, var(--signal) 24%, transparent);
+  box-shadow:
+    inset 0 0 8px color-mix(in srgb, var(--signal) 20%, transparent),
+    0 0 0 3px var(--surface),
+    0 5px 14px #1715491a;
+}
+.live-mark-letter {
+  display: grid;
+  place-items: center;
+}
+.live-mark-letter .monogram {
+  width: clamp(34px, 12cqi, 46px);
+  height: clamp(34px, 12cqi, 46px);
+  border: 0;
+}
+.live-mark-letter .monogram-letter {
+  background: transparent;
+  color: var(--ink);
+  font-size: clamp(16px, 5.5cqi, 22px);
+}
+.live-mark:is(:hover, :focus-visible) {
+  z-index: 1;
+  outline: 2px solid var(--iris);
+  outline-offset: 3px;
+}
+.live-summary {
+  display: grid;
+  gap: 12px;
+}
+.live-key {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: 0;
+  list-style: none;
+  margin: 0;
+}
+.live-key li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+  color: var(--ink);
+  font-weight: 500;
+  padding-block: 8px;
+}
+.live-key strong {
+  margin-left: auto;
+  font-size: var(--text-md);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.live-dot-key {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--signal);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--signal) 14%, transparent);
+}
+@media (max-width: 799px) {
+  .live-key li {
+    flex-wrap: wrap;
+    align-content: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: clamp(11px, 3vw, 13px);
+    padding: 0;
+  }
+  .live-key strong {
+    margin: 0;
+    font-size: 21px;
+    line-height: 1.15;
+  }
+  .live-key .live-status {
+    order: 1;
+    width: 100%;
+    text-align: center;
+  }
+  .live-key li + li {
+    border-left: 1px solid var(--hairline);
+  }
+  .live-dot-key {
+    width: 7px;
+    height: 7px;
+  }
+  .live-key .pickup-label {
+    display: none;
+  }
+}
+.live-summary p {
+  text-align: center;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+@media (min-width: 800px) {
+  .live-stage {
+    grid-template-columns: minmax(0, 380px) minmax(220px, 310px);
+    gap: clamp(36px, 7vw, 120px);
+    background-position: 20% 50%;
+    background-size: 62% 100%;
+    background-repeat: no-repeat;
+  }
+  .live-key {
+    grid-auto-flow: row;
+  }
+  .live-key li {
+    font-size: var(--text-md);
+    padding-block: 12px;
+    gap: 14px;
+  }
+  .live-key li + li {
+    border-top: 1px solid var(--hairline);
+  }
+  .live-key strong {
+    font-size: 20px;
+  }
+  .live-summary p {
+    text-align: left;
+  }
 }
 .orbit-grade {
   --grade-size: 26px;
@@ -84,26 +267,22 @@
   border-radius: 50%;
   background: var(--surface);
 }
-/* Face the scores outwards, leaving room for both adjacent companies and
-   the status star on each logo's upper right. */
+.live-mark:not(:hover, :focus-visible) .orbit-grade {
+  opacity: 0;
+  pointer-events: none;
+}
+/* Face the scores outwards, leaving room for adjacent companies. */
 .live-mark:is([data-slot="9"], [data-slot="0"], [data-slot="1"]) .orbit-grade {
   bottom: auto;
   top: var(--offset);
-  translate: -6px;
 }
 .live-mark:is([data-slot="2"], [data-slot="3"]) .orbit-grade {
   bottom: auto;
   right: var(--offset);
-  translate: 0 8px;
 }
 .live-mark:is([data-slot="7"], [data-slot="8"]) .orbit-grade {
   bottom: auto;
   left: var(--offset);
-}
-.live-stage li:where(:has(.live-dot-key)) {
-  font-size: var(--text-sm);
-  color: var(--ink);
-  font-weight: 600;
 }
 @media (prefers-reduced-motion: no-preference) {
   .live-stage:where([data-motion]) .live-dot-key,
@@ -277,31 +456,6 @@
   }
   .queue-row .application-row {
     padding-bottom: 4px;
-  }
-  .live-stage ul:has(.live-dot-key) {
-    gap: 8px 14px;
-  }
-  .live-cluster .live-mark {
-    scale: 0.9;
-    transform-origin: top left;
-  }
-}
-
-@media (max-width: 365px) {
-  .live-cluster .live-mark[data-size] {
-    width: 48px;
-    height: 48px;
-    scale: 1;
-  }
-  .live-cluster .live-mark[data-size] .monogram {
-    height: 32px;
-    width: 32px;
-  }
-  .live-cluster .live-mark::after {
-    width: 20px;
-    height: 20px;
-    top: -5px;
-    right: -5px;
   }
   .orbit-grade {
     --grade-size: 24px;

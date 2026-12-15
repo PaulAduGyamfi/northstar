@@ -660,7 +660,6 @@ progress::-moz-progress-bar {
 .live-cluster {
   position: relative;
   width: 100%;
-  max-width: 360px;
   aspect-ratio: 1;
   margin: 0 auto;
 }
@@ -672,13 +671,9 @@ progress::-moz-progress-bar {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 38%;
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
-  border: 1px solid color-mix(in srgb, var(--success) 35%, transparent);
   border-radius: 50%;
-  background: var(--bg);
-  box-shadow: 0 0 48px color-mix(in srgb, var(--success) 22%, transparent);
   text-align: center;
   line-height: 1.2;
 }
@@ -686,21 +681,9 @@ progress::-moz-progress-bar {
   position: absolute;
   display: grid;
   place-items: center;
-  width: 58px;
-  height: 58px;
+  width: clamp(46px, 16cqi, 60px);
+  aspect-ratio: 1;
   transform: translate(-50%, -50%);
-  border: 1px solid var(--hairline);
-  border-radius: 50%;
-  background: var(--surface-2);
-  box-shadow: var(--shadow-lift);
-}
-.live-mark[data-size="lg"] {
-  width: 68px;
-  height: 68px;
-}
-.live-mark[data-size="sm"] {
-  width: 48px;
-  height: 48px;
 }
 .live-mark[data-slot="0"] {
   left: 50.0%;
@@ -775,19 +758,6 @@ progress::-moz-progress-bar {
   object-fit: contain;
   border-radius: var(--radius-pill);
 }
-.live-mark-letter .monogram {
-  width: 36px;
-  height: 36px;
-}
-.live-mark[data-size="lg"] .live-mark-letter .monogram {
-  width: 44px;
-  height: 44px;
-}
-.live-mark[data-size="sm"] .live-mark-letter .monogram {
-  width: 30px;
-  height: 30px;
-}
-
 /* Shared detail page header (Job page & Application page): company logo beside title and meta. */
 .detail-header {
   display: flex;

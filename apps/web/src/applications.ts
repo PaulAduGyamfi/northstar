@@ -55,6 +55,10 @@ export function chipCounts(apps: readonly ApplicationView[]): Record<ChipKey, nu
   return counts;
 }
 
+function newestUpdate(a: ApplicationView, b: ApplicationView) {
+  return Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+}
+
 // The List: one chip's applications whose company or role holds the search words, the most
 // recently changed first.
 export function listRows(
@@ -70,16 +74,27 @@ export function listRows(
         words === "" ||
         [app.company, app.jobTitle].some((part) => part?.toLocaleLowerCase("en").includes(words)),
     )
-    .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+    .sort(newestUpdate);
 }
 
 // Always explain active and attention states. A violet key appears while jobs await pickup.
 export type LiveTone = "sending" | "preparing" | "needs" | "waiting";
-export const LIVE_LEGEND: readonly { tone: LiveTone; label: string }[] = [
+const LIVE_LEGEND: readonly { tone: LiveTone; label: string }[] = [
   { tone: "sending", label: "Sending" },
   { tone: "preparing", label: "Preparing" },
   { tone: "needs", label: "Needs you" },
+  { tone: "waiting", label: "Waiting" },
 ];
+
+// Count the full list, including companies beyond the ten visible places.
+export function liveLegend(rows: readonly Pick<LiveMark, "tone">[]) {
+  const counts: Record<LiveTone, number> = { sending: 0, preparing: 0, needs: 0, waiting: 0 };
+  for (const row of rows) counts[row.tone]++;
+  return LIVE_LEGEND.filter(({ tone }) => tone !== "waiting" || counts.waiting > 0).map((item) => ({
+    ...item,
+    count: counts[item.tone],
+  }));
+}
 
 // Where an application is in the Live view, from the API's step: null when Northstar isn't
 // moving it and it doesn't need Paul. "Needs you" is Activity's own bucket (`segmentOf`, NS-431),
@@ -95,35 +110,32 @@ export function liveTone(app: ApplicationView): LiveTone | null {
 
 // The most marks the cluster draws; the rows under it list every one.
 export const MAX_MARKS = 10;
-const SIZES = ["lg", "md", "sm", "md", "lg", "sm", "md", "lg", "sm", "md"] as const;
 
 export type LiveMark = {
   application: ApplicationView;
   tone: LiveTone;
   // One of MAX_MARKS fixed places round the centre (CSS `.live-mark[data-slot]`), spread evenly.
   slot: number;
-  size: (typeof SIZES)[number];
 };
 
-// The cluster: what Northstar is working on first, then what waits for Paul, each the most
-// recently changed first, spread evenly over the fixed places.
+// Live and List both follow the last update, even when a newer job is waiting.
 export function liveRows(apps: readonly ApplicationView[]) {
-  const order: Record<LiveTone, number> = { sending: 0, preparing: 0, needs: 1, waiting: 2 };
   return apps
     .map((application) => ({ application, tone: liveTone(application) }))
     .filter((m): m is { application: ApplicationView; tone: LiveTone } => m.tone !== null)
-    .sort(
-      (a, b) =>
-        order[a.tone] - order[b.tone] ||
-        Date.parse(b.application.updatedAt) - Date.parse(a.application.updatedAt),
-    );
+    .sort((a, b) => newestUpdate(a.application, b.application));
 }
 
+// Only the diagram prioritizes active work, so waiting jobs cannot crowd it out.
+// A stable sort preserves recency inside each group.
 export function liveMarks(apps: readonly ApplicationView[]): LiveMark[] {
-  const live = liveRows(apps).slice(0, MAX_MARKS);
+  const order: Record<LiveTone, number> = { sending: 0, preparing: 0, needs: 1, waiting: 2 };
+  const live = liveRows(apps)
+    .sort((a, b) => order[a.tone] - order[b.tone])
+    .slice(0, MAX_MARKS);
   return live.map((m, i) => {
     const slot = Math.floor((i * MAX_MARKS) / live.length);
-    return { ...m, slot, size: SIZES[slot] ?? "md" };
+    return { ...m, slot };
   });
 }
 
@@ -132,20 +144,19 @@ export function workingCount(apps: readonly ApplicationView[]): number {
   return apps.filter((app) => !app.pickup && isWorking(app.progress)).length;
 }
 
-// What the centre says under the number.
+// The count read out by the live region.
 export function workingWords(count: number): string {
   return count === 1 ? "application" : "applications";
 }
 
-// Under the centre's count: the marks that wait for Paul, which the count leaves out, so three
-// marks never sit beside a "2" with nothing said (#574 item 13). Nothing when none waits.
+// Announce the Needs you total alongside the active count (#574 item 13).
 export function waitingLine(apps: readonly ApplicationView[]): string | null {
   const n = apps.filter((app) => liveTone(app) === "needs").length;
-  return n === 0 ? null : `and ${n} ${n === 1 ? "needs" : "need"} you`;
+  return n === 0 ? null : `${n} ${n === 1 ? "needs" : "need"} you`;
 }
 
-// The legend explains the state. The number on each mark is the job fit.
-export const MARKS_LINE = "Each circle shows a job’s fit out of 100. Tap to see the application.";
+// The company links open the same application as the list rows.
+export const MARKS_LINE = "Select a company to view its application.";
 
 // The Queue view (NS-405 slice 3): applications that haven't gone out, in the order they'll go.
 // Being prepared first, starred ones before the rest and then the freshest, as the starter takes
@@ -172,22 +183,21 @@ export function queueRows(apps: readonly ApplicationView[]): ApplicationView[] {
 
 // The Queue view's two parts (NS-431): In queue, in the order Northstar works on them, then every
 // application that needs Paul (an answer, his OK, a stop on the job site, the newest change
-// first after those still in line). Each part is exactly its chip's bucket (`segmentOf`), so the
+// first). Each part is exactly its chip's bucket (`segmentOf`), so the
 // Needs you heading's count is the chip's, and In queue's is too while nothing is being sent.
 export type QueueSection = { key: "queue" | "needs"; label: string; rows: ApplicationView[] };
 export function queueSections(apps: readonly ApplicationView[]): QueueSection[] {
   const rows = queueRows(apps);
+  // Keep the numbered queue in processing order. Sort all requests for help
+  // together, using the same tie order as before for simultaneous updates.
   const listed = new Set(rows.map((a) => a.applicationId));
-  // Stopped on the job site (needs_human): not in the starter's line, so after it, newest first.
-  const stopped = apps
-    .filter((a) => !listed.has(a.applicationId) && segmentOf(a) === "needs")
-    .sort((x, y) => y.updatedAt.localeCompare(x.updatedAt));
+  const stopped = apps.filter((a) => !listed.has(a.applicationId) && segmentOf(a) === "needs");
   return [
     { key: "queue", label: "In queue", rows: rows.filter((a) => segmentOf(a) === "queue") },
     {
       key: "needs",
       label: "Needs you",
-      rows: [...rows.filter((a) => segmentOf(a) === "needs"), ...stopped],
+      rows: [...rows.filter((a) => segmentOf(a) === "needs"), ...stopped].sort(newestUpdate),
     },
   ];
 }
