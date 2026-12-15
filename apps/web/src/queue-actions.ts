@@ -50,6 +50,8 @@ export function putBackWords(code: unknown): string {
   switch (code) {
     case "put_back":
       return "Back in your queue. Northstar will prepare it again.";
+    case "linked_application":
+      return "This role already has a linked application. Check Applications for its progress.";
     case "not_removed":
       return "It can't be put back. Something else happened to it since.";
     case "posting_closed":

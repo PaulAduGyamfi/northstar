@@ -134,7 +134,7 @@ export type JobPageView = {
   // Why Northstar won't prepare it by itself, said beside that button (as on Jobs).
   sameCompany: string | null;
   // The same role as a job he already applied to (NS-409), with a link to that application.
-  duplicate: { words: string; link: string } | null;
+  duplicate: ReturnType<typeof duplicateLine>;
   notQueued: string | null;
 };
 
@@ -174,7 +174,8 @@ export function jobPageView(j: JobDetailView): JobPageView {
           }
         : null,
     putBack: j.application?.canPutBack === true ? j.application.id : null,
-    queueId: j.application === null && j.state === "ready" ? j.id : null,
+    queueId:
+      j.application === null && j.state === "ready" && !j.duplicateOf?.confirmed ? j.id : null,
     sameCompany: j.state === "ready" ? sameCompanyLine(j) : null,
     duplicate: j.state === "ready" ? duplicateLine(j) : null,
     notQueued: j.state === "ready" ? notQueuedLine(j) : null,

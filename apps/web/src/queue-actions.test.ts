@@ -47,6 +47,9 @@ describe("keepWords", () => {
 });
 
 describe("putBackWords (NS-417)", () => {
+  it("points a stale restore to the linked application", () => {
+    expect(putBackWords("linked_application")).toContain("Check Applications");
+  });
   it("says what putting a job back did, and why it couldn't", () => {
     expect(
       ["put_back", "not_removed", "posting_closed", "not_found", "made_up"].map(putBackWords),

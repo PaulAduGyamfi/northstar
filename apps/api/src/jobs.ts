@@ -1,4 +1,12 @@
-import type { FitWhy, JobDetail, JobListItem, ScorableJob } from "@northstar/db";
+import type {
+  AppliedTwin,
+  DuplicateContext,
+  FitWhy,
+  JobDetail,
+  JobListItem,
+  ScorableJob,
+} from "@northstar/db";
+import { siteName } from "@northstar/domain";
 import { MAX_QUEUE_AGE_DAYS } from "@northstar/pipeline";
 import { INVISIBLE_IN_WORK } from "@northstar/profile";
 import { ageHours, roleFamily } from "@northstar/sources";
@@ -18,6 +26,8 @@ import { type AnyEndpoint, endpoint } from "./endpoint.js";
 export const JOBS_PAGE_MAX = 100;
 // A job's why lists at most this many unmatched must-haves: the first ones the posting names.
 export const WHY_MISSING_MAX = 5;
+
+type JobTwin = AppliedTwin | DuplicateContext;
 
 // Why a strong match isn't queued (NS-374 finding 6; `needs_google` since NS-423).
 type NotQueued = "cant_prepare" | "too_old" | "needs_google";
@@ -49,7 +59,9 @@ export type JobsPorts = {
   now: () => Date;
   // Jobs that already have their one application, and whether it is still open (NS-293,
   // readJobApplications). Absent: every job shows as not applied to.
-  applications?: () => Promise<{ jobId: string; applicationId: string; open: boolean }[]>;
+  applications?: () => Promise<
+    { jobId: string; applicationId: string; open: boolean; status?: string; ats?: string | null }[]
+  >;
   saved?: () => Promise<{ added: { jobId: string }[]; removed: Set<string> }>;
   removeSaved?: (jobId: string) => Promise<"exists" | "recorded" | "not_found">;
   // Paul's own "Queue it" (NS-293, queueJobForUser). Absent: POST /jobs/queue answers 503.
@@ -71,8 +83,8 @@ export type JobsPorts = {
   // Absent: GET /jobs/detail answers 503.
   detail?: (jobId: string) => Promise<JobDetail | null>;
   // Jobs a stored duplicate suggestion pairs with a job Paul already applied to (NS-409,
-  // readDuplicatesOfApplied): that job and its application. Absent, or a failed read: none.
-  duplicates?: () => Promise<Map<string, { jobId: string; applicationId: string }>>;
+  // readDuplicateContext): that job and its application. Absent, or a failed read: none.
+  duplicates?: () => Promise<Map<string, JobTwin>>;
   // Which applications Paul starred (NS-405 slice 2, readKept). Absent or failing: none.
   kept?: (applicationIds: string[]) => Promise<Set<string>>;
   // Which removed applications Paul may put back (NS-417, readPutBackable).
@@ -97,7 +109,7 @@ const FieldText = z
 export type QueueAnswer =
   | { kind: "added"; applicationId: string }
   | { kind: "already_added"; applicationId: string }
-  | { kind: "already_applied" | "not_found" | "draft" | "posting_closed" };
+  | { kind: "linked_application" | "already_applied" | "not_found" | "draft" | "posting_closed" };
 
 // A link the page may show: https only, so a stored `javascript:` or `http:` link never renders.
 // Normalized (`href`), the same form the page's safeHref gives, and never with a user name or
@@ -111,13 +123,19 @@ export function postingLink(url: string): string | null {
   }
 }
 
+const ExistingApplication = z.object({
+  id: z.string().min(1),
+  open: z.boolean(),
+  status: z.string().optional(),
+  source: z.string().nullable().optional(),
+});
 const Job = z.object({
   // Its place in the queue, 1 first: also the page's row key.
   rank: z.number().int(),
   // The job's id, for "Apply to this job" only (NS-293); the page never shows it.
   id: z.string().min(1),
   // Its one application, if it has one: still in the pipeline (`open`) or finished.
-  application: z.object({ id: z.string().min(1), open: z.boolean() }).nullable(),
+  application: ExistingApplication.nullable(),
   // No application of its own, but an open one at the same company (NS-354): Northstar won't queue
   // it, and Paul's "Prepare an application" still can.
   appliedAtCompany: z.boolean(),
@@ -128,6 +146,10 @@ const Job = z.object({
       title: z.string().nullable(),
       company: z.string().nullable(),
       applicationId: z.string().min(1),
+      status: z.string().optional(),
+      source: z.string().nullable().optional(),
+      confirmed: z.boolean().optional(),
+      suggestionId: z.uuid().optional(),
     })
     .nullable(),
   // Why the queue leaves out this strong match (NS-374 finding 6), or null.
@@ -169,7 +191,7 @@ const Job = z.object({
 const Added = z.object({
   id: z.string().min(1),
   state: z.enum(["ready", "draft", "closed"]),
-  application: z.object({ id: z.string().min(1), open: z.boolean() }).nullable(),
+  application: ExistingApplication.nullable(),
   appliedAtCompany: z.boolean(),
   duplicateOf: Job.shape.duplicateOf,
   notQueued: z.enum(["cant_prepare", "too_old", "needs_google"]).nullable(),
@@ -315,13 +337,20 @@ const Detail = z.object({
 
 type DuplicateOf = z.infer<typeof Job.shape.duplicateOf>;
 
+// The posting's board or hostname. Never expose credentials, paths or query strings.
+function postingSource(ats: string | null | undefined, url: string | undefined) {
+  if (ats) return siteName(ats);
+  const link = url && postingLink(url);
+  return link ? new URL(link).hostname : null;
+}
+
 // A job's duplicate line (NS-409): the twin's own title and company, cleaned like any posting
 // field, and its application. Null for a job with its own application or no twin.
 function duplicateOf(
   jobId: string,
   hasOwn: boolean,
-  twins: Map<string, { jobId: string; applicationId: string }>,
-  named: Map<string, { title: string | null; company: string | null }>,
+  twins: Map<string, JobTwin>,
+  named: Map<string, { title: string | null; company: string | null; url: string }>,
 ): DuplicateOf {
   const twin = twins.get(jobId);
   if (hasOwn || twin === undefined) return null;
@@ -330,6 +359,14 @@ function duplicateOf(
     title: text(n?.title ?? null),
     company: text(n?.company ?? null),
     applicationId: twin.applicationId,
+    ...("suggestionId" in twin
+      ? {
+          suggestionId: twin.suggestionId,
+          confirmed: twin.confirmed,
+          status: twin.status,
+          source: postingSource(twin.ats, n?.url),
+        }
+      : {}),
   };
 }
 
@@ -384,10 +421,22 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       // score's why for that request only; the next load reads them together again.
       // Which jobs already have an application. A failed read leaves every job without one, so
       // the button still shows; the queue route refuses a second application anyway.
-      let applied = new Map<string, { id: string; open: boolean }>();
+      const named = new Map(all.map((j) => [j.id, j]));
+      let applied = new Map<string, z.infer<typeof ExistingApplication>>();
       try {
         const rows = (await ports.applications?.()) ?? [];
-        applied = new Map(rows.map((r) => [r.jobId, { id: r.applicationId, open: r.open }]));
+        applied = new Map(
+          rows.map((r) => [
+            r.jobId,
+            {
+              id: r.applicationId,
+              open: r.open,
+              ...(r.status
+                ? { status: r.status, source: postingSource(r.ats, named.get(r.jobId)?.url) }
+                : {}),
+            },
+          ]),
+        );
       } catch {
         applied = new Map();
       }
@@ -397,13 +446,12 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       } catch {
         appliedAt = new Set();
       }
-      let twins = new Map<string, { jobId: string; applicationId: string }>();
+      let twins = new Map<string, JobTwin>();
       try {
         twins = (await ports.duplicates?.()) ?? new Map();
       } catch {
         twins = new Map();
       }
-      const named = new Map(all.map((j) => [j.id, { title: j.title, company: j.company }]));
       // Why the queue leaves out a strong match with no application (NS-374 finding 6): the
       // queueing rule's own checks, age first as the pass checks it. A job at a company Paul
       // already applied to has its own line (NS-354), so it gets none here.
@@ -645,7 +693,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
         const twins = (await ports.duplicates?.()) ?? new Map();
         if (job.application === null && twins.has(id)) {
           const all = await ports.jobs();
-          const named = new Map(all.map((j) => [j.id, { title: j.title, company: j.company }]));
+          const named = new Map(all.map((j) => [j.id, j]));
           duplicate = duplicateOf(id, false, twins, named);
         }
       } catch {

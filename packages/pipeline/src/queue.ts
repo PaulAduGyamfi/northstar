@@ -133,6 +133,10 @@ export async function queueReadyJobs(
       continue;
     }
     if (!created.ok) {
+      if (created.error.kind === "LinkedApplication") {
+        result.duplicate++;
+        continue;
+      }
       // JobNotFound only: the key is per job and the status an entry one, so the others can't
       // happen here.
       result.missing++;

@@ -18,6 +18,7 @@ import { application, job } from "./schema.js";
 
 export type QueueRefusal =
   | { kind: "JobNotFound" }
+  | { kind: "LinkedApplication" }
   // A draft has no title or company yet: there is nothing to apply to.
   | { kind: "JobNotReady" }
   // Two closed answers in a row from the ATS (the liveness rule, SRC-010).
@@ -88,6 +89,7 @@ export async function queueJobForUser(
     throw error;
   }
   if (created.ok) return ok(created.value);
+  if (created.error.kind === "LinkedApplication") return err(created.error);
   if (created.error.kind === "JobNotFound") return err({ kind: "JobNotFound" });
   // The key embeds the job, and the start is a legal one: neither refusal can happen here.
   throw new Error(`queueing a job was refused: ${created.error.kind}`);
@@ -95,18 +97,22 @@ export async function queueJobForUser(
 
 // Each of the candidate's jobs that has its one application, and whether that application is
 // still in the pipeline: the jobs page shows "Prepare an application" only where there is none.
-// Read-only; ids and a flag.
-export async function readJobApplications(
-  db: Db,
-  candidateId: CandidateId,
-): Promise<{ jobId: string; applicationId: string; open: boolean }[]> {
+// Jobs also needs the current stage and posting board for exact repeats merged at ingest.
+export async function readJobApplications(db: Db, candidateId: CandidateId, includeStage = false) {
   const rows = await db
-    .select({ jobId: application.jobId, id: application.id, status: application.status })
+    .select({
+      jobId: application.jobId,
+      id: application.id,
+      status: application.status,
+      ats: job.ats,
+    })
     .from(application)
+    .innerJoin(job, eq(job.id, application.jobId))
     .where(eq(application.candidateId, candidateId));
   return rows.map((r) => ({
     jobId: r.jobId,
     applicationId: r.id,
+    ...(includeStage ? { status: r.status, ats: r.ats } : {}),
     open: !isApplicationStatus(r.status) || !isTerminal(r.status),
   }));
 }

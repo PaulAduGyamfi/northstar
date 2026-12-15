@@ -21,7 +21,6 @@ import {
   NO_ROLE_JOBS,
   roleHeading,
   SEE_IN_PIPELINE,
-  SEE_THAT_APPLICATION,
   scoreBlock,
   scoreHelp,
   WATCH_COMPANIES,
@@ -36,6 +35,7 @@ import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { Monogram, StatusPill } from "../../src/ui";
 import { ScanStatus } from "../scan-status";
 import { AddJobForm } from "./add-job-form";
+import { DuplicateNotice } from "./duplicate-notice";
 import { FillDraftForm } from "./fill-draft-form";
 import { QueueButton } from "./queue-button";
 import { RemoveSavedJob } from "./remove-saved-job";
@@ -223,12 +223,7 @@ export default async function JobsPage({
                     )}
                     {j.duplicate || j.sameCompany || j.notQueued ? (
                       <div className="job-list-notes">
-                        {j.duplicate === null ? null : (
-                          <p className="muted">
-                            {j.duplicate.words}{" "}
-                            <a href={j.duplicate.link}>{SEE_THAT_APPLICATION}</a>
-                          </p>
-                        )}
+                        <DuplicateNotice match={j.duplicate} label={j.title} />
                         {j.sameCompany === null ? null : <p className="muted">{j.sameCompany}</p>}
                         {j.notQueued === null ? null : <p className="muted">{j.notQueued}</p>}
                       </div>
@@ -296,12 +291,7 @@ export default async function JobsPage({
                       )}
                       {a.duplicate || a.sameCompany || a.notQueued ? (
                         <div className="job-list-notes">
-                          {a.duplicate === null ? null : (
-                            <p className="muted">
-                              {a.duplicate.words}{" "}
-                              <a href={a.duplicate.link}>{SEE_THAT_APPLICATION}</a>
-                            </p>
-                          )}
+                          <DuplicateNotice match={a.duplicate} label={a.title} />
                           {a.sameCompany === null ? null : <p className="muted">{a.sameCompany}</p>}
                           {a.notQueued === null ? null : <p className="muted">{a.notQueued}</p>}
                         </div>

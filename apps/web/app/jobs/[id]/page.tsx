@@ -17,7 +17,7 @@ import {
   OPEN_POSTING,
   SEE_APPLICATION,
 } from "../../../src/job-page";
-import { fitNote, SEE_THAT_APPLICATION } from "../../../src/jobs";
+import { fitNote } from "../../../src/jobs";
 import { PickupTime } from "../../../src/pickup-time";
 import { TimelineBody } from "../../../src/pipeline";
 import { REMOVED_LINE } from "../../../src/queue-actions";
@@ -25,6 +25,7 @@ import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import { Monogram, StatusPill } from "../../../src/ui";
 import { PutBack, QueueActions } from "../../queue-actions";
+import { DuplicateNotice } from "../duplicate-notice";
 import { QueueButton } from "../queue-button";
 import { JobResume } from "./job-resume";
 
@@ -176,11 +177,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                 </a>
               )}
             </div>
-            {job.duplicate === null ? null : (
-              <p className="muted">
-                {job.duplicate.words} <a href={job.duplicate.link}>{SEE_THAT_APPLICATION}</a>
-              </p>
-            )}
+            <DuplicateNotice match={job.duplicate} label={job.title} />
             {job.sameCompany === null ? null : <p className="muted">{job.sameCompany}</p>}
             {job.notQueued === null ? null : <p className="muted">{job.notQueued}</p>}
             {/* NS-413: the resume this job sends now, where each line came from, and Paul's choices. */}

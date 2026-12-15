@@ -32,7 +32,8 @@ export function QueueButton({ jobId, label }: { jobId: string; label: string }) 
         : (reply as { error?: unknown } | null)?.error;
       setMessage(queueResultWords(code));
       if (res.ok) setAdded(true);
-      else if (code === "already_applied" || code === "not_found") router.refresh();
+      else if (code === "linked_application" || code === "already_applied" || code === "not_found")
+        router.refresh();
     } catch (caught) {
       setMessage(isTimeout(caught) ? TIMED_OUT_MESSAGE : queueResultWords(null));
     } finally {
