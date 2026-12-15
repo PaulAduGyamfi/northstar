@@ -114,6 +114,18 @@ describe("scoreJob (MAT-001, MAT-003)", () => {
     expect(scoreJob(job, prefs, PROFILE).evidence.place).toEqual({ status: "ok" });
   });
 
+  it("keeps a selected city and region together without matching its namesake", () => {
+    const prefs = { ...PREFS, remote: [], locations: ["Portland, OR"] };
+    expect(
+      scoreJob({ ...JOB, location: "Portland, OR", remote: "onsite" }, prefs, PROFILE).evidence
+        .place.status,
+    ).toBe("ok");
+    expect(
+      scoreJob({ ...JOB, location: "Portland, ME", remote: "onsite" }, prefs, PROFILE).evidence
+        .place.status,
+    ).toBe("mismatch");
+  });
+
   it("finds a place mismatch when neither the remote policy nor the location fits", () => {
     const job = { ...JOB, remote: "onsite" as const, location: "Denver, CO" };
     const prefs = { ...PREFS, locations: ["Austin"] };

@@ -4,17 +4,15 @@ import {
   type PreferenceValues,
   type SavePreferencesResult,
 } from "@northstar/db";
-import { applyPreference, type PreferenceField } from "@northstar/sources";
+import { applyPreference, applyPreferenceItems, type PreferenceField } from "@northstar/sources";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 import { errorClassOf } from "./prefill.js";
 
 // "What jobs you want" on Settings (NS-298 slice 2, MAT-001/MAT-003, SRC-017): job titles,
-// seniority, places, remote or not, pay and deal-breakers. Session only, and a change is always
-// Paul's. Each field is checked by `applyPreference`, the same function as `jobs prefs set`, so
-// the page can store nothing the CLI would refuse, and a saved change re-scores every open job at
-// once, as the CLI does. The two score thresholds stay with `jobs prefs set`: the page keeps them
-// as they are. bin.ts wires packages/db, tests fake it.
+// seniority, places, remote or not, pay and deal-breakers. Session only. List arrays keep literal
+// commas via applyPreferenceItems; scalar fields retain CLI checks. A saved change re-scores
+// open jobs. The CLI's score thresholds stay unchanged. bin.ts wires storage; tests fake it.
 
 export type JobPreferencePorts = {
   read: () => Promise<Preferences | null>;
@@ -63,10 +61,8 @@ const Input = z.object({
 });
 type Input = z.infer<typeof Input>;
 
-// One field as `jobs prefs set` takes it: a list joined by commas (the CLI's own separator), and
-// "-" for an empty one, which clears it. A line holding a comma would be split into two choices
-// Paul never typed ("Austin, TX" as "Austin" and "TX"), and a line of only "-" would clear the
-// whole list, so either refuses the field (null) instead.
+// Scalars and workplace options retain CLI parsing. Text list arrays bypass this function:
+// their entries have already been separated and a comma inside one must stay literal.
 function rawOf(input: Input, field: (typeof PAGE_FIELDS)[number]): string | null {
   const value = input[field];
   if (Array.isArray(value)) {
@@ -77,7 +73,7 @@ function rawOf(input: Input, field: (typeof PAGE_FIELDS)[number]): string | null
   return value.trim() === "" && field !== "currency" ? "-" : value;
 }
 
-// Every page field applied in turn to the current preferences through `applyPreference`. The pay
+// Every page field is validated before saving any preferences. The pay
 // is cleared first, so the old target never blocks a new, higher lowest pay. Every refused field
 // is named, in the page's order.
 export function applyPage(
@@ -87,8 +83,16 @@ export function applyPage(
   let values: PreferenceValues = { ...current, compFloor: null, compTarget: null };
   const refused: string[] = [];
   for (const field of PAGE_FIELDS) {
-    const raw = rawOf(input, field);
-    const next = raw === null ? null : applyPreference(values, field, raw);
+    const raw = Array.isArray(input[field]) && field !== "remote" ? null : rawOf(input, field);
+    const next =
+      field === "titles" ||
+      field === "locations" ||
+      field === "seniority" ||
+      field === "dealbreakers"
+        ? applyPreferenceItems(values, field, input[field])
+        : raw === null
+          ? null
+          : applyPreference(values, field, raw);
     if (next?.ok) values = next.value;
     else refused.push(field);
   }

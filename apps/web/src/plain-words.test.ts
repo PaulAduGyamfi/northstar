@@ -174,6 +174,9 @@ describe("plain words", () => {
     const hits: string[] = [];
     for (const file of [...filesUnder(join(ROOT, "app")), ...filesUnder(join(ROOT, "src"))]) {
       for (const text of visibleText(readFileSync(file, "utf8"))) {
+        // Occupational titles are user vocabulary, not infrastructure jargon (NS-451).
+        if (relative(ROOT, file) === "src/preference-suggestions.ts" && text === "Social Worker")
+          continue;
         if (BANNED_RE.test(text)) hits.push(`${relative(ROOT, file)}: ${text}`);
       }
     }

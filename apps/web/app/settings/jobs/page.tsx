@@ -12,7 +12,7 @@ import { JobForm } from "./job-form";
 export const dynamic = "force-dynamic";
 
 // "What jobs you want" on Settings (NS-298 slice 2, MAT-001/MAT-003): the search preferences that
-// decide which jobs fit, saved through the same checks as `jobs prefs set`. Signed out redirects
+// decide which jobs fit. Text arrays keep literal commas; scalar checks match the CLI. Signed out redirects
 // to sign-in.
 export default async function JobSettingsPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;

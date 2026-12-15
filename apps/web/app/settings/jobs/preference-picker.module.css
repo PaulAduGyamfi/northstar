@@ -1,0 +1,93 @@
+.picker {
+  margin-block: 20px;
+  min-width: 0;
+}
+.picker > p {
+  margin-block: 6px 12px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+}
+.chips li {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  padding-left: 14px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--surface-2);
+}
+.chips li > span {
+  overflow-wrap: anywhere;
+}
+.remove {
+  flex: 0 0 44px;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 24px;
+}
+.entry {
+  position: relative;
+}
+.inputRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.inputRow input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.inputRow button {
+  min-height: 44px;
+  margin: 0;
+}
+.options {
+  position: relative;
+  z-index: 2;
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 4px;
+  max-height: 280px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.option {
+  cursor: pointer;
+  width: 100%;
+  margin: 0;
+  border: 0;
+  text-align: left;
+  align-items: flex-start;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.option[aria-selected="true"],
+.option:hover {
+  background: var(--nav-active);
+}
+.options small {
+  color: var(--muted);
+}
+.feedback {
+  color: var(--muted);
+  font-size: 13px;
+}

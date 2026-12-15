@@ -227,13 +227,22 @@ describe("saving what jobs Paul wants (NS-298)", () => {
     }
   });
 
-  it("refuses a place with a comma in it, rather than saving it as two places", async () => {
-    const res = await post({ ...FORM, locations: ["Austin, TX"] });
-    expect([res.status, res.body, saves]).toEqual([
-      400,
-      JSON.stringify({ error: "invalid:locations" }),
-      [],
-    ]);
+  it("stores and reads a comma-bearing place as one literal choice", async () => {
+    const res = await post({
+      ...FORM,
+      locations: ["Portland, OR", "Portland, ME"],
+      titles: ["Nurse, Emergency Department"],
+    });
+    expect(res.status).toBe(200);
+    expect(saves[0]?.locations).toEqual(["Portland, OR", "Portland, ME"]);
+    const saved = JSON.parse((await get()).body);
+    expect(saved.values.locations).toEqual(["Portland, OR", "Portland, ME"]);
+    expect(saved.values.titles).toEqual(["Nurse, Emergency Department"]);
+  });
+
+  it("rejects control characters in array choices without saving any field", async () => {
+    const res = await post({ ...FORM, locations: ["Berlin\nGermany"] });
+    expect([res.status, saves]).toEqual([400, []]);
   });
 
   it("refuses a line of only a dash, rather than clearing the whole list", async () => {

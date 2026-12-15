@@ -16,6 +16,8 @@ export {
 // Paul's "I submitted it" on a handoff: its key and its move, for the fault-injection test (NS-372).
 export { markHandoffSubmitted } from "./handoff-ports.js";
 export { handoffSubmittedKey } from "./handoffs.js";
+// Preference entry browser regression uses the same session endpoints as bin.ts.
+export { jobPreferenceEndpoints } from "./job-preferences.js";
 export { packageResumeEndpoints } from "./package-resume.js";
 export { pipelineEndpoints } from "./pipeline.js";
 export { createApi, MAX_BODY_BYTES } from "./server.js";
@@ -28,5 +30,4 @@ export {
   THROTTLE_WINDOW_MS,
 } from "./sessions.js";
 export { systemEndpoints } from "./system.js";
-
 export { typedAnswerEndpoints } from "./typed-answers.js";

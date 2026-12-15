@@ -1,6 +1,6 @@
 import { PREFERENCE_DEFAULTS } from "@northstar/db";
 import { describe, expect, it } from "vitest";
-import { applyPreference, showPreference } from "./prefs.js";
+import { applyPreference, applyPreferenceItems, showPreference } from "./prefs.js";
 
 const D = PREFERENCE_DEFAULTS;
 
@@ -93,5 +93,23 @@ describe("showPreference", () => {
 
   it("shows a list comma-separated", () => {
     expect(showPreference({ ...D, remote: ["remote", "hybrid"] }, "remote")).toBe("remote, hybrid");
+  });
+});
+
+describe("applyPreferenceItems", () => {
+  it("keeps comma-bearing places and titles as single literal entries", () => {
+    const result = applyPreferenceItems(D, "locations", ["Portland, OR", "Portland, ME"]);
+    expect(result.ok && result.value.locations).toEqual(["Portland, OR", "Portland, ME"]);
+  });
+  it("enforces count and length limits and refuses controls and a clearing sentinel", () => {
+    for (const items of [
+      ["x".repeat(101)],
+      ["-"],
+      ["A\tB"],
+      Array.from({ length: 51 }, (_, i) => `Place ${i}`),
+    ]) {
+      expect(applyPreferenceItems(D, "locations", items).ok).toBe(false);
+    }
+    expect(applyPreferenceItems(D, "locations", []).ok).toBe(true);
   });
 });

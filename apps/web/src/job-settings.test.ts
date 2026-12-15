@@ -68,7 +68,7 @@ describe("jobFixLines (NS-298)", () => {
 
   it("leaves out a field it doesn't know, never showing it raw", () => {
     expect(jobFixLines("invalid:queueAt,titles")).toEqual([
-      "Job titles: one per line, no commas, at most 50, each up to 100 characters.",
+      "Job titles: up to 50 choices, each up to 100 characters.",
     ]);
   });
 });

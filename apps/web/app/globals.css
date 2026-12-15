@@ -2424,3 +2424,11 @@ button.quiet:hover:not(:disabled) {
 .verification-status {
   min-height: 1.5em;
 }
+
+/* Job preference groups keep their nested workplace legend without a second frame. */
+.preference-fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}

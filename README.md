@@ -101,6 +101,7 @@ Under **Next steps**, review strengths missing from your resume or turn a sugges
 ## Key Features
 
 ### Job Sourcing & Intelligence
+- **Job preferences for every profession** — Search title and place hints, add your own, and remove choices as chips in Account → What jobs you want. Place names stay together (for example, Portland, OR); choose remote, hybrid or on-site separately. Save choices also includes text still in the search boxes.
 - **Direct ATS polling** across Greenhouse, Lever, Ashby, SmartRecruiters, Workable, and Workday on per-board schedules.
 - **Autonomous company discovery** from saved postings and Common Crawl's public web index, plus Hacker News "Who is hiring?" and RSS/Atom/JSON feeds.
 - **Save to Northstar for Chrome** lets you save a single posting or review and save up to 50 detected job cards on the current page.

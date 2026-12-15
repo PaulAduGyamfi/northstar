@@ -710,3 +710,13 @@ are CSS variables in `apps/web/app/globals.css`.
 
 - Jobs shows optional LinkedIn alert counts across all roles for 30 days.
   Keep message IDs, alert cards and tracking URLs out of the API response.
+
+## NS-451 preference choices
+
+`/settings/jobs` uses `PreferencePicker` for titles and places: local, non-exhaustive hints across
+professions, removable chips and custom input. Preserve saved text; suggestions never select
+themselves. Keyboard focus stays on the combobox, with active options scrolled into view.
+Save includes pending input and freezes fields while waiting; failure keeps edits on the page.
+Arrays reach `applyPreferenceItems` without comma splitting; scalar fields retain CLI validation.
+A place is a literal phrase, never separate city/region/country matches. Workplace and geography
+remain the scorer's existing alternatives; do not imply a new geographic restriction.
