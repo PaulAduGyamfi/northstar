@@ -45,3 +45,25 @@ export function headerStatus(
   if (health.body.overall === "degraded") return "degraded";
   return scanning ? "scanning" : "healthy";
 }
+
+// Describe the first missing part without forwarding a response body or error.
+export function reviewProblem(
+  queue: ApiResult<unknown>,
+  hands: ApiResult<unknown>,
+  apps: ApiResult<unknown>,
+): string | null {
+  if ([queue, hands, apps].some((r) => r.kind === "signed_out"))
+    return "Sign in again to check your review count.";
+  for (const [name, result] of [
+    ["Approvals", queue],
+    ["Job site steps", hands],
+    ["Applications", apps],
+  ] as const) {
+    if (result.kind === "error") return `${name} couldn’t be loaded right now.`;
+    if (result.kind !== "unreachable") continue;
+    if (result.reason === "timeout") return `${name} took too long to load.`;
+    if (result.reason === "invalid") return `${name} returned data Northstar couldn’t read.`;
+    return "Northstar couldn’t reach the local service. Check that it’s running.";
+  }
+  return null;
+}

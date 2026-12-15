@@ -292,16 +292,16 @@ textarea {
   border: 1px solid var(--chrome-edge);
   box-shadow: var(--shadow-press);
 }
-.pill-nav > a {
+:is(.pill-nav, .review-tab) > a {
   gap: var(--space-2);
   font-weight: 500;
   color: var(--muted);
 }
-.pill-nav > a[aria-current="page"] {
+:is(.pill-nav, .review-tab) > a[aria-current="page"] {
   color: var(--action);
   background: var(--nav-active);
 }
-.pill-nav > a > .icon {
+:is(.pill-nav, .review-tab) > a > .icon {
   width: var(--space-5);
   height: var(--space-5);
   flex: none;
@@ -400,7 +400,7 @@ progress::-moz-progress-bar {
   box-shadow: var(--shadow-chrome);
   backdrop-filter: blur(24px) saturate(1.6);
 }
-.pill-nav > a {
+:is(.pill-nav, .review-tab) > a {
   flex-direction: column;
   justify-content: center;
   gap: var(--space-1);
@@ -411,7 +411,7 @@ progress::-moz-progress-bar {
   border-radius: var(--radius-pill);
   text-align: center;
 }
-.pill-nav > a:hover {
+:is(.pill-nav, .review-tab) > a:hover {
   color: var(--ink);
   background: color-mix(in srgb, var(--hover) 70%, transparent);
 }
@@ -447,7 +447,7 @@ progress::-moz-progress-bar {
     box-shadow: none;
     backdrop-filter: none;
   }
-  .pill-nav > a {
+  :is(.pill-nav, .review-tab) > a {
     flex-direction: row;
     gap: var(--space-2);
     padding: 0 var(--space-4);
@@ -455,7 +455,7 @@ progress::-moz-progress-bar {
     min-height: var(--tap);
     white-space: nowrap;
   }
-  .pill-nav > a > .icon {
+  :is(.pill-nav, .review-tab) > a > .icon {
     width: var(--space-4);
     height: var(--space-4);
   }
@@ -1354,14 +1354,14 @@ li:nth-child(3n) .monogram-letter {
   align-items: center;
   gap: 8px;
 }
-.pill-nav > a[aria-current="page"] {
+:is(.pill-nav, .review-tab) > a[aria-current="page"] {
   background: var(--nav-active);
   color: var(--on-accent);
   font-weight: 650;
   box-shadow: none;
 }
 @media (min-width: 860px) and (max-width: 1100px) {
-  .pill-nav > a {
+  :is(.pill-nav, .review-tab) > a {
     padding-inline: 10px;
   }
 }
@@ -1500,7 +1500,7 @@ button.theme-switch:hover {
 :root[data-theme="dark"] .live-chip[data-working="true"] .live-chip-dot {
   background: var(--success-wash);
 }
-.pill-nav > a {
+:is(.pill-nav, .review-tab) > a {
   position: relative;
 }
 .pill-nav .alert-dot {
@@ -1515,7 +1515,7 @@ button.theme-switch:hover {
   box-shadow: 0 0 0 2px var(--surface);
 }
 @media (max-width: 859px) {
-  .pill-nav > a .alert-dot {
+  :is(.pill-nav, .review-tab) > a .alert-dot {
     right: calc(50% - 15px);
     top: 6px;
   }
@@ -1536,7 +1536,7 @@ button.theme-switch:hover {
   .top-bar {
     padding-inline: 16px;
   }
-  .pill-nav > a {
+  :is(.pill-nav, .review-tab) > a {
     padding-inline: 10px;
     gap: 5px;
   }
@@ -2131,5 +2131,75 @@ body:has(.page-fallback) > .top-bar {
   }
   .top-bar .pill-nav {
     bottom: env(safe-area-inset-bottom);
+  }
+}
+
+.queue-page .write-hold {
+  margin-block: var(--space-4);
+}
+#background-work {
+  scroll-margin-top: 9rem;
+}
+.write-hold {
+  border-inline-start: 4px solid var(--accent-indigo);
+  background: color-mix(in srgb, var(--accent-indigo) 7%, var(--surface));
+}
+.write-hold p {
+  margin-block: var(--space-2);
+}
+
+/* Keep the Review link reachable beside a separate, keyboard-accessible help button. */
+.review-tab {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  position: relative;
+}
+.pill-nav .review-info {
+  position: absolute;
+  top: -6px;
+  right: -4px;
+  min-height: 28px;
+  min-width: 28px;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.review-info .review-count[data-unknown="true"] {
+  position: static;
+  line-height: 1;
+  min-width: 21px;
+  height: 21px;
+}
+.review-explanation {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  width: min(280px, 80vw);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: var(--space-4);
+  border-radius: var(--radius-tile);
+  box-shadow: var(--shadow-chrome);
+  z-index: 2;
+  font-size: var(--text-sm);
+}
+.review-explanation p {
+  margin: 0 0 var(--space-3);
+}
+@media (max-width: 859px) {
+  .pill-nav .review-info {
+    top: -2px;
+    right: auto;
+    left: 50%;
+  }
+  .review-explanation {
+    top: auto;
+    bottom: 100%;
+    right: -12vw;
   }
 }

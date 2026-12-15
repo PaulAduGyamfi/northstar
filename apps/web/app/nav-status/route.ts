@@ -5,7 +5,7 @@ import { webConfig } from "../../src/config";
 import { HandoffsBody } from "../../src/handoffs";
 import { ProposalsBody } from "../../src/inbox";
 import { freshMatch, JobsBody } from "../../src/jobs";
-import { headerStatus, reviewWork } from "../../src/nav-status";
+import { headerStatus, reviewProblem, reviewWork } from "../../src/nav-status";
 import { ApplicationsBody } from "../../src/pipeline";
 import { SESSION_COOKIE } from "../../src/session";
 import { HealthBody, readApi } from "../../src/system";
@@ -18,11 +18,11 @@ export async function GET() {
     fetch,
   };
   const [approvals, hands, inbox, jobs, apps, health, scan] = await Promise.all([
-    readApi(deps, "/approvals", QueueBody),
-    readApi(deps, "/handoffs", HandoffsBody),
+    readApi(deps, "/approvals", QueueBody, true),
+    readApi(deps, "/handoffs", HandoffsBody, true),
     readApi(deps, "/inbox/status-proposals", ProposalsBody),
     readApi(deps, "/jobs?strong=true", JobsBody),
-    readApi(deps, "/applications", ApplicationsBody),
+    readApi(deps, "/applications", ApplicationsBody, true),
     readApi(deps, "/system/health", HealthBody),
     readApi(deps, "/system/manual-scan", z.object({ state: z.string() })),
   ]);
@@ -33,6 +33,7 @@ export async function GET() {
   return Response.json(
     {
       review: reviewWork(approvals, hands, apps).count,
+      reviewProblem: reviewProblem(approvals, hands, apps),
       status: headerStatus(health, scan.kind === "ok" && scan.body.state === "running"),
       inbox: inbox.kind === "ok" ? inbox.body.items.length > 0 : null,
       jobIds,

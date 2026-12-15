@@ -38,14 +38,16 @@ export function GoogleIntegration({
       {context !== "calendar" ? (
         <p>
           Save approved replies to Gmail Drafts: <strong>{googleAccessLabel(writes)}</strong>.
-          {paused("gmail_drafts") ? " Saving drafts is paused." : ""}
+          {paused("google_writes") || paused("gmail_drafts") ? " Saving drafts is paused." : ""}
         </p>
       ) : null}
       {context !== "mail" ? (
         <p>
           Add approved prep time to Northstar’s calendar:{" "}
           <strong>{googleAccessLabel(writes)}</strong>.
-          {paused("calendar_writes") ? " Adding prep time is paused." : ""}
+          {paused("google_writes") || paused("calendar_writes")
+            ? " Adding prep time is paused."
+            : ""}
         </p>
       ) : null}
       <p className="muted">
@@ -66,16 +68,20 @@ export function GoogleIntegration({
       ) : (
         <p className="muted">Could not count approved work waiting to be saved.</p>
       )}
-      <p className="muted">
-        Allowed access does not mean work is running. Work still follows your approvals and pause
-        controls.
-      </p>
-      {health === null ? (
-        <p>Could not read pause status. Check Status before expecting work to run.</p>
+      {!writes?.waiting || context === "all" ? (
+        <>
+          <p className="muted">
+            Allowed access does not mean work is running. Work still follows your approvals and
+            pause controls.
+          </p>
+          {health === null ? (
+            <p>Could not read pause status. Check Status before expecting work to run.</p>
+          ) : null}
+          <Link href="/health" className="link-arrow">
+            Check run status and pauses
+          </Link>
+        </>
       ) : null}
-      <Link href="/health" className="link-arrow">
-        Check run status and pauses
-      </Link>
     </section>
   );
 }

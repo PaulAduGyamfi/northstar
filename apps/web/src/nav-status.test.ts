@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { headerStatus, reviewWork } from "./nav-status";
+import { headerStatus, reviewProblem, reviewWork } from "./nav-status";
 import type { ApplicationView } from "./pipeline";
 
 function ok<T>(items: T[]) {
@@ -97,4 +97,16 @@ it("never claims scanning from a completed check or hides a sending pause", () =
       true,
     ),
   ).toBe("paused");
+});
+
+it("reports the missing source and safe reason without exposing a response body", () => {
+  expect(reviewProblem(ok([]), ok([]), ok([]))).toBeNull();
+  expect(reviewProblem(ok([]), { kind: "unreachable", reason: "timeout" }, ok([]))).toContain(
+    "Job site steps took too long",
+  );
+  expect(reviewProblem({ kind: "unreachable" }, ok([]), ok([]))).toContain("local service");
+  expect(reviewProblem(ok([]), ok([]), { kind: "error", status: 503 })).toContain("Applications");
+  expect(reviewProblem({ kind: "unreachable" }, ok([]), { kind: "signed_out" })).toContain(
+    "Sign in",
+  );
 });

@@ -157,12 +157,12 @@ export default async function HealthPage() {
       </div>
       <details className="card">
         <summary>What runs in the background</summary>
-        <p className="muted">
+        <p id="background-work" className="muted">
           Northstar repeats these steps on its own. Your settings turn some of them on or off.
         </p>
         {/* Read apart (NS-351 slice 3): an unreadable list says so, never that a step is off. */}
         {loops.kind === "ok" ? (
-          <LoopList rows={loopRows(loops.body)} />
+          <LoopList rows={loopRows(loops.body, health)} />
         ) : (
           <Unreadable what="This list" />
         )}

@@ -24,10 +24,12 @@ import {
   threadRows,
 } from "../../src/inbox";
 import { JobGrade } from "../../src/job-grade";
+import { LoopsBody } from "../../src/loops";
 import { SectionNav } from "../../src/section-nav";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { Monogram } from "../../src/ui";
+import { WaitingWrites } from "../../src/waiting-writes";
 import styles from "./inbox.module.css";
 import { ProposalActions } from "./proposal-actions";
 import { QueueActions } from "./queue-actions";
@@ -43,7 +45,7 @@ export const dynamic = "force-dynamic";
 export default async function InboxPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [inbox, health, targets, proposals, google, googleWrites] = await Promise.all([
+  const [inbox, health, targets, proposals, google, googleWrites, loops] = await Promise.all([
     readApi(deps, "/inbox", InboxBody),
     readApi(deps, "/system/health", HealthBody),
     readApi(deps, "/inbox/link-targets", LinkTargetsBody),
@@ -52,6 +54,7 @@ export default async function InboxPage() {
     readApi(deps, "/inbox/status-proposals", ProposalsBody),
     readApi(deps, "/settings/google", GoogleBody),
     readApi(deps, "/settings/google/writes", GoogleBody),
+    readApi(deps, "/system/loops", LoopsBody),
   ]);
   // No targets read means no Link choice, never a guess: Dismiss still works.
   const linkTargets = targets.kind === "ok" ? targets.body.items : [];
@@ -83,6 +86,7 @@ export default async function InboxPage() {
             <p className="muted">{INBOX_INTRO}</p>
           )}
         </div>
+        <WaitingWrites context="mail" health={health} writes={googleWrites} loops={loops} />
         <GoogleIntegration
           state={google.kind === "ok" ? google.body : null}
           writes={googleWrites.kind === "ok" ? googleWrites.body : null}
