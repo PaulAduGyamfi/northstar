@@ -1,0 +1,19 @@
+# ADR-0065: Public GitHub contribution evidence from an explicit extension sync
+
+Status: Accepted (delegated under ADR-0016, NS-448)
+
+## Context
+
+The user requested GitHub project sync through the extension to enrich Career DNA with skills and useful stats. Repository language shares, stars and ownership alone do not prove an individual's contribution or proficiency. The existing generic project scraper could also mistake a GitHub percentage or README checklist for completion.
+
+## Decision
+
+Add an explicit public-repository sync using the active tab URL and a GitHub name entered by the user, retained in extension-local settings. Do not extend the extension token to read private Northstar profile data or request additional Chrome permissions. The new extension-authenticated POST `/growth/github-sync` keeps the API's default 16 KiB body limit. Saved project reads at `/growth/github` require the user's session. No background GitHub scan, private-repository token, source DOM scrape, source patch storage, or external write is added.
+
+Read only public `api.github.com` responses through fixed-host DNS/IP-checked fetching, without credentials. Bound response size to 512 KiB, each fetch to five seconds (DNS has its existing five-second bound), successful cache to five minutes, failed cache to one minute, cache keys to 100 and network requests to 40/hour. Read at most two recent commits filtered by the supplied username and require matching author login and detail SHA. Exclude merge commits, fork attribution, generated/vendor files and removed-only edits. A source-file extension in an attributed change supplies language activity evidence. This remains GitHub's attribution, not verified human authorship, completion or a skill rating.
+
+Store append-only snapshots with provenance in migration 0175. Join active Grow projects for current reads and stable citation IDs. Preserve existing manual project titles, notes and completion, merging evidence under one citation when needed. User-removed projects stay removed. Stats-only sync creates no skill evidence. The existing Career DNA rubric remains unchanged: attributed language activity reaches its evidence reader and role/skill matching, without manufacturing engineering points through stronger prose. Report refresh failure is reported separately from successful durable storage.
+
+## Consequences
+
+Public sync is useful without another secret or surprise consent prompt. Private repos, full commit history, pull-request review evidence and authenticated identity verification remain outside this slice. A user-entered name is not independently verified; every displayed contribution is explicitly attributed to that name. GitHub rate limits or large commit responses can leave stats saved with a visible incomplete attribution check. Repeat sync is idempotent and can retry a report refresh. No resume fact or approval gate changes.

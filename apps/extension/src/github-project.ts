@@ -1,0 +1,110 @@
+import type { Settings } from "./settings.js";
+// No page scraping: send only the public project URL and the name the user explicitly entered.
+export function githubProjectRequest(
+  settings: Settings,
+  rawUrl: string | undefined,
+  rawUsername: string,
+): { url: string; init: RequestInit } | null {
+  try {
+    const url = new URL(rawUrl ?? "");
+    const [owner, rawRepo] = url.pathname.split("/").filter(Boolean);
+    const repo = rawRepo?.replace(/\.git$/i, "");
+    const username = rawUsername.trim();
+    const login = /^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/i;
+    if (
+      url.protocol !== "https:" ||
+      url.hostname !== "github.com" ||
+      url.port ||
+      url.username ||
+      url.password ||
+      !owner ||
+      !login.test(owner) ||
+      !repo ||
+      !/^[a-z\d_.-]{1,100}$/i.test(repo) ||
+      repo === "." ||
+      repo === ".." ||
+      !login.test(username)
+    )
+      return null;
+    return {
+      url: `${settings.apiOrigin}/growth/github-sync`,
+      init: {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${settings.token}` },
+        body: JSON.stringify({
+          repositoryUrl: `https://github.com/${owner.toLowerCase()}/${repo.toLowerCase()}`,
+          username,
+        }),
+        signal: AbortSignal.timeout(35_000),
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+export function githubProjectResult(status: number, body: unknown): string {
+  const message = syncResult(status, body);
+  return status === 200 &&
+    message.startsWith("Saved") &&
+    body &&
+    typeof body === "object" &&
+    "careerDnaLater" in body &&
+    body.careerDnaLater === true
+    ? `${message} Your Career DNA report has not updated yet. Sync again to retry.`
+    : message;
+}
+function syncResult(status: number, body: unknown): string {
+  if (status === 401 || status === 403)
+    return "Your extension key was not accepted. Check Options.";
+  if (status === 404) return "This project is not public or could not be found.";
+  if (status === 409)
+    return "You removed this project in Northstar. Add it again in Grow before syncing.";
+  if (status === 429) return "GitHub's read limit was reached. Try again in an hour.";
+  if (status === 0)
+    return "Could not confirm the save. It may have saved; check Career DNA before trying again.";
+  if (
+    status !== 200 ||
+    !body ||
+    typeof body !== "object" ||
+    !("synced" in body) ||
+    body.synced !== true
+  )
+    return "Could not confirm the sync. Try again.";
+  const result = body as {
+    attribution?: unknown;
+    commits?: unknown;
+    languages?: unknown;
+    projectId?: unknown;
+    cached?: unknown;
+    careerDnaLater?: unknown;
+  };
+  if (
+    typeof result.projectId !== "string" ||
+    !/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(result.projectId) ||
+    typeof result.cached !== "boolean" ||
+    typeof result.careerDnaLater !== "boolean" ||
+    typeof result.commits !== "number" ||
+    !Number.isInteger(result.commits) ||
+    result.commits < 0 ||
+    result.commits > 2 ||
+    !Array.isArray(result.languages) ||
+    result.languages.length > 20 ||
+    !result.languages.every((l) => typeof l === "string" && l.length > 0 && l.length <= 80)
+  )
+    return "Could not confirm the sync. Try again.";
+  if (result.attribution === "fork")
+    return "Saved public project stats. Forks do not add skill evidence.";
+  if (result.attribution === "unavailable")
+    return "Saved public project stats. Your code changes could not be checked. Try again later.";
+  if (result.attribution === "none")
+    return "Saved public project stats. No recent code changes were linked to your GitHub name.";
+  if (
+    result.attribution !== "matched" ||
+    !Number.isInteger(result.commits) ||
+    !Array.isArray(result.languages)
+  )
+    return "Could not confirm the sync. Try again.";
+  return result.languages.length > 0
+    ? "Saved code-change evidence. Open Career DNA to see the sources and project stats."
+    : "Saved public project stats. The checked changes gave no language evidence.";
+}

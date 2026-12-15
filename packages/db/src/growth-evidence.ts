@@ -2,6 +2,7 @@ import type { CandidateId } from "@northstar/domain";
 import { and, asc, desc, eq, gt, isNotNull, or } from "drizzle-orm";
 import { growthAiProject } from "./ai-project-schema.js";
 import type { Db } from "./db.js";
+import { githubProjectEvidence, readGitHubProjects } from "./github-project-write.js";
 import { growthMilestone, growthTrack, growthTrackSet } from "./growth-schema.js";
 import { growthCourse, growthCourseSection, growthLearnedSkill } from "./udemy-schema.js";
 
@@ -32,7 +33,7 @@ export async function readGrowthEvidence(
   candidateId: CandidateId,
 ): Promise<GrowthEvidenceAtom[]> {
   return guarded("growth.evidence_read", async () => {
-    const [addedSkills, completedSections, projects, [latestSet]] = await Promise.all([
+    const [addedSkills, completedSections, projects, [latestSet], github] = await Promise.all([
       db
         .select({
           id: growthLearnedSkill.id,
@@ -96,6 +97,7 @@ export async function readGrowthEvidence(
         .where(eq(growthTrackSet.candidateId, candidateId))
         .orderBy(desc(growthTrackSet.version))
         .limit(1),
+      readGitHubProjects(db, candidateId),
     ]);
 
     const out: GrowthEvidenceAtom[] = [];
@@ -120,7 +122,25 @@ export async function readGrowthEvidence(
       });
     }
 
+    const githubIds = new Set<string>();
+    for (const project of github) {
+      const evidence = githubProjectEvidence(project);
+      if (evidence) {
+        githubIds.add(project.projectId);
+        const manual = projects.find((p) => p.id === project.projectId);
+        out.push(
+          manual
+            ? {
+                ...evidence,
+                what: `${manual.title}; ${evidence.what}`,
+                quote: `${manual.title}${manual.notes ? ` — ${manual.notes}` : ""}. ${evidence.quote}`,
+              }
+            : evidence,
+        );
+      }
+    }
     for (const p of projects) {
+      if (githubIds.has(p.id)) continue;
       out.push({
         id: p.id,
         kind: "project",

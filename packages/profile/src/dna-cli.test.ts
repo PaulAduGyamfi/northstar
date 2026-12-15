@@ -1,5 +1,6 @@
 import type { CareerDnaSnapshot, StoredCareerDna, StoryView } from "@northstar/db";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { checkCareerDna } from "./career-dna/report.js";
 import { type DnaCliDeps, dnaCommand, refreshAfterChange } from "./dna-cli.js";
 
 // `profile dna` (NS-130 slice 5) on an in-memory store. Synthetic atoms and stories only.
@@ -278,4 +279,24 @@ describe("refreshing after a profile change", () => {
     await refreshAfterChange(h.deps);
     expect(h.lines).toEqual(["Career DNA not refreshed: run profile dna to try again."]);
   });
+});
+
+it("accepts cited GitHub language activity without inventing a stronger DNA score", async () => {
+  const project = "11111111-1111-4111-8111-111111111111";
+  const check = vi.fn(checkCareerDna);
+  const h = harness({
+    checkReport: check,
+    readGrowthAtoms: async () => [
+      {
+        id: project,
+        what: "GitHub source changes: TypeScript",
+        how: ["TypeScript"],
+        quote:
+          "GitHub links TypeScript source changes to coder: https://github.com/example/project/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. This is activity evidence, not a skill rating.",
+      },
+    ],
+  });
+  expect(await dnaCommand(h.deps, [])).toBe(0);
+  expect(check.mock.calls[0]?.[1].atomIds).toContain(project);
+  expect(h.lines).toContain("Engineering: low confidence, 3 pieces of evidence.");
 });

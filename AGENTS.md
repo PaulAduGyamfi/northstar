@@ -596,7 +596,7 @@ Exists now:
   Since NS-209 also Paul's personal site, from a file he saves himself (`site.ts`, plain code, no
   fetch): `## Project` headings, an optional `Link: https://…` line, and one atom per other line,
   verbatim, with no role and the link as evidence, stored as its own `profile_source` of kind
-  `site`. Resume readers ignore it too. No GitHub import or reconciling across sources yet.
+  `site`. Resume readers ignore it too. No GitHub profile-source import or reconciling across sources. NS-448 adds separate public GitHub growth evidence below.
   Since NS-111 also the guided story interview: a fixed STAR script per atom, the `story-draft`
   route, and a provenance check that every story part quotes Paul's answers verbatim (whole words
   and whole numbers, `quotedIn`, NS-184/NS-200), with its numbers, number words and capitalised
@@ -4780,3 +4780,24 @@ review; confirmed pairs still feed the existing duplicate queue holds. Never can
 existing applications when resolving a pair. Jobs includes at most 50 recent sourced drafts
 alongside manually saved jobs, names missing title/company, and uses the existing guarded fill
 path. Source evidence remains unchanged; missing posting fields are never invented.
+
+## NS-448 public GitHub growth evidence
+
+See ADR-0065.
+
+Extension `github-project.ts` sends only a public repo URL and the user-entered GitHub name on
+an explicit click. No page DOM, private token, extra host permission, or extension-key profile
+read. `/growth/github-sync` fetches bounded unauthenticated data from `api.github.com` only;
+`GET /growth/github` is session-only. Forks and whole-repo language shares/stars are stats, not
+skills. At most two recent commits are checked against GitHub's author identity and detail SHA;
+merge commits, generated/vendor files and removed-only edits contribute no language evidence.
+No source patches, commit messages, real names or emails are stored/logged. This is attributed
+activity, not proven authorship, proficiency, or resume facts.
+
+Migration 0175 holds append-only snapshots. Active Grow project IDs are stable evidence citation
+IDs; removed projects never sync back automatically. Stats-only sync retains manual project
+names, notes and completion; attributed evidence merges with manual evidence under the same ID.
+`readGrowthEvidence` supplies real Career DNA/direction readers and sync requests a report refresh.
+Career DNA displays source links, latest stored stats, and explicit partial-read states. Generic
+GitHub percentages and README checkboxes never imply completion. Public sync has a 40-request/hour
+budget, bounded cache, 512 KiB response cap and per-read deadline; tests use synthetic network data.

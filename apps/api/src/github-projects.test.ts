@@ -1,0 +1,186 @@
+import { createHash } from "node:crypto";
+import { createServer, type Server } from "node:http";
+import type { GitHubSnapshot } from "@northstar/domain";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { type GitHubProjectPorts, githubProjectEndpoints } from "./github-projects.js";
+import { createApi } from "./server.js";
+import { createSessions } from "./sessions.js";
+import { portOf, send } from "./test/http.js";
+
+const TOKEN = "k".repeat(32),
+  ORIGIN = "chrome-extension://abcdefghijklmnopabcdefghijklmnop",
+  WEB = "http://northstar.localhost:3100";
+const ID = "11111111-1111-4111-8111-111111111111";
+const snapshot: GitHubSnapshot = {
+  repositoryUrl: "https://github.com/example/project",
+  username: "coder",
+  fork: false,
+  stars: 12,
+  forks: 3,
+  pushedAt: null,
+  languages: [{ name: "Python", bytes: 100 }],
+  commits: [{ sha: "a".repeat(40), languages: ["TypeScript"] }],
+  attribution: "matched",
+};
+let server: Server;
+let cookie: string;
+const ports = (): GitHubProjectPorts => ({
+  list: vi
+    .fn()
+    .mockResolvedValue([
+      { ...snapshot, projectId: ID, snapshotId: ID, savedAt: "2026-12-15T10:00:00Z" },
+    ]),
+  read: vi.fn().mockResolvedValue({ ok: true, snapshot, cached: false }),
+  save: vi.fn().mockResolvedValue({ ok: true, projectId: ID, saved: true }),
+  refresh: vi.fn().mockResolvedValue(true),
+});
+async function start(p: GitHubProjectPorts) {
+  const sessions = createSessions(() => 0);
+  cookie = `ns_session=${sessions.open().token}`;
+  server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  server.on(
+    "request",
+    createApi({
+      config: {
+        signinKeySha256: "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef",
+        port: portOf(server),
+        webOrigin: WEB,
+      },
+      sessions,
+      extensionTokenSha256: createHash("sha256").update(TOKEN).digest("hex"),
+      extra: githubProjectEndpoints(p),
+    }),
+  );
+}
+afterEach(async () => {
+  if (server) await new Promise<void>((done) => server.close(() => done()));
+});
+const ext = {
+  origin: ORIGIN,
+  authorization: `Bearer ${TOKEN}`,
+  "content-type": "application/json",
+};
+const body = () => JSON.stringify({ repositoryUrl: snapshot.repositoryUrl, username: "coder" });
+describe("GitHub project endpoints", () => {
+  it("keeps profile reads session-only and public sync extension-only without trusting supplied evidence", async () => {
+    const p = ports();
+    await start(p);
+    expect(
+      (await send(server, { method: "GET", path: "/growth/github", headers: ext })).status,
+    ).toBe(401);
+    expect(p.list).not.toHaveBeenCalled();
+    expect(
+      (await send(server, { method: "GET", path: "/growth/github", headers: { cookie } })).status,
+    ).toBe(200);
+    expect(
+      (
+        await send(server, {
+          method: "POST",
+          path: "/growth/github-sync",
+          headers: { cookie, origin: WEB, "content-type": "application/json" },
+          body: body(),
+        })
+      ).status,
+    ).toBe(403);
+    expect(p.read).not.toHaveBeenCalled();
+    const result = await send(server, {
+      method: "POST",
+      path: "/growth/github-sync",
+      headers: ext,
+      body: JSON.stringify({ ...JSON.parse(body()), snapshot: { ...snapshot, stars: 99999 } }),
+    });
+    expect(result.status).toBe(200);
+    expect(p.read).toHaveBeenCalledWith(snapshot.repositoryUrl, "coder");
+    expect(p.save).toHaveBeenCalledWith(snapshot);
+    expect(JSON.parse(result.body)).toMatchObject({
+      synced: true,
+      attribution: "matched",
+      languages: ["TypeScript"],
+    });
+    expect(p.refresh).toHaveBeenCalledOnce();
+  });
+  it("rejects invalid hosts and names before reading or saving", async () => {
+    const p = ports();
+    await start(p);
+    for (const input of [
+      { repositoryUrl: "https://evil.example/a/b", username: "coder" },
+      { repositoryUrl: snapshot.repositoryUrl, username: "../admin" },
+    ]) {
+      expect(
+        (
+          await send(server, {
+            method: "POST",
+            path: "/growth/github-sync",
+            headers: ext,
+            body: JSON.stringify(input),
+          })
+        ).status,
+      ).toBe(400);
+    }
+    expect(p.read).not.toHaveBeenCalled();
+    expect(p.save).not.toHaveBeenCalled();
+  });
+  it("does not resurrect removed projects or hide reader failures", async () => {
+    const p = ports();
+    await start(p);
+    vi.mocked(p.read).mockResolvedValueOnce({ ok: false, reason: "rate_limit" });
+    expect(
+      (
+        await send(server, {
+          method: "POST",
+          path: "/growth/github-sync",
+          headers: ext,
+          body: body(),
+        })
+      ).status,
+    ).toBe(429);
+    expect(p.save).not.toHaveBeenCalled();
+    vi.mocked(p.save).mockResolvedValueOnce({ ok: false, reason: "removed" });
+    expect(
+      (
+        await send(server, {
+          method: "POST",
+          path: "/growth/github-sync",
+          headers: ext,
+          body: body(),
+        })
+      ).status,
+    ).toBe(409);
+    expect(p.refresh).not.toHaveBeenCalled();
+  });
+  it("keeps durable metadata saved when attribution or DNA refresh is unavailable", async () => {
+    const p = ports();
+    await start(p);
+    vi.mocked(p.read).mockResolvedValue({
+      ok: true,
+      snapshot: { ...snapshot, attribution: "unavailable", commits: [] },
+      cached: false,
+    });
+    vi.mocked(p.refresh).mockRejectedValue(new Error("offline"));
+    const result = await send(server, {
+      method: "POST",
+      path: "/growth/github-sync",
+      headers: ext,
+      body: body(),
+    });
+    expect(result.status).toBe(200);
+    expect(JSON.parse(result.body)).toMatchObject({
+      synced: true,
+      attribution: "unavailable",
+      commits: 0,
+      languages: [],
+      careerDnaLater: true,
+    });
+    expect(result.body).not.toContain("offline");
+    expect(p.save).toHaveBeenCalledOnce();
+    vi.mocked(p.refresh).mockResolvedValue(false);
+    const later = await send(server, {
+      method: "POST",
+      path: "/growth/github-sync",
+      headers: ext,
+      body: body(),
+    });
+    expect(JSON.parse(later.body)).toMatchObject({ synced: true, careerDnaLater: true });
+  });
+});

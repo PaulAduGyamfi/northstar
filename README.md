@@ -89,7 +89,7 @@ Open **More → Career DNA** after adding a resume. The solid radar shows your c
   <img src="docs/screenshots/career-dna.png" width="100%" alt="Career DNA compares six strengths with the previous report, ranks four roles and charts matched and missing requirements for 46 jobs.">
 </picture>
 
-Under **Next steps**, review strengths missing from your resume or turn a suggestion into a growth track. **More → Grow** brings tracks, weekly plans and check-ins together. The extension can sync supported project and Udemy progress. Removing a project link keeps its past check-ins and stops updates from restoring it. Paste the link again and choose **Track project** to restore it.
+Under **Next steps**, review strengths missing from your resume or turn a suggestion into a growth track. **More → Grow** brings tracks, weekly plans and check-ins together. The extension can sync supported project and Udemy progress. On a public GitHub project, enter your GitHub name and click **Sync GitHub project**. Career DNA shows linked code changes and source links beside project stats. It checks up to two recent commits; stars, forks and whole-project language shares are not skill ratings. Private projects are not read. Removing a project link keeps its past check-ins and stops updates from restoring it. Paste the link again and choose **Track project** to restore it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/grow-dark.png">

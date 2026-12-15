@@ -78,6 +78,14 @@
     <p id="ai-project-status" role="status" aria-live="polite">
       On a Claude artifact or AI project page, syncs its name and progress to Grow.
     </p>
+    <hr />
+    <label for="github-name">Your GitHub name</label>
+    <input id="github-name" type="text" maxlength="39" autocomplete="off" spellcheck="false" />
+    <button id="sync-github" type="button">Sync GitHub project</button>
+    <p id="github-status" role="status" aria-live="polite">
+      Open a public GitHub project. Sync checks recent code changes linked to your name.
+      Private projects are not read. Stars and language shares are not skill ratings.
+    </p>
     <script type="module" src="popup.js"></script>
   </body>
 </html>

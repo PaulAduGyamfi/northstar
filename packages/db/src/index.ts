@@ -470,6 +470,12 @@ export {
 } from "./generic-package-read.js";
 export * as genericPackageSchema from "./generic-package-schema.js";
 export { readGenericTickContext, tickGenericLaterValues } from "./generic-package-tick.js";
+export {
+  githubProjectEvidence,
+  readGitHubProjects,
+  type StoredGitHubProject,
+  saveGitHubProject,
+} from "./github-project-write.js";
 // The stored read-only Google grant (NS-320, ADR-0040).
 export * as googleGrantSchema from "./google-grant-schema.js";
 export {

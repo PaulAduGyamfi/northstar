@@ -90,6 +90,7 @@ import {
   readFeedAfter,
   readFeedNames,
   readFitWhy,
+  readGitHubProjects,
   readGoogleGrantStatus,
   readGoogleWriteGrantStatus,
   readGrowthEvidence,
@@ -177,6 +178,7 @@ import {
   saveCareerDnaReport,
   saveCompanySnapshot,
   saveFitScore,
+  saveGitHubProject,
   saveGoogleGrant,
   saveGoogleWriteGrant,
   saveIngestedJob,
@@ -313,6 +315,8 @@ import { diagnosticEndpoints } from "./diagnostic.js";
 import { duplicateEndpoints } from "./duplicates.js";
 import { employmentFactsEndpoints } from "./employment-facts.js";
 import { featureSettingsEndpoints } from "./feature-settings.js";
+import { createGitHubReader } from "./github-project-fetch.js";
+import { githubProjectEndpoints } from "./github-projects.js";
 import {
   CALLBACK_PATH,
   createPendingConsents,
@@ -1099,6 +1103,17 @@ try {
     return result.ok || result.error.kind === "NoProfile";
   };
 
+  const githubReader = createGitHubReader({
+    resolve: async (host) => (await lookup(host, { all: true })).map((a) => a.address),
+    fetch,
+  });
+  const githubProjects = githubProjectEndpoints({
+    list: async () => readGitHubProjects(db, await candidateId()),
+    read: githubReader,
+    save: async (snapshot) => saveGitHubProject(db, { candidateId: await candidateId(), snapshot }),
+    refresh: refreshOwnerCareerDna,
+  });
+
   const growth = growthEndpoints({
     now: () => new Date(),
     tracks: async () => readGrowthTracks(db, await candidateId()),
@@ -1571,6 +1586,7 @@ try {
         refreshCareerDna: refreshOwnerCareerDna,
         ...(process.env.ANTHROPIC_API_KEY ? { llm: lazyGateway } : {}),
       }),
+      ...githubProjects,
       ...aiProjectEndpoints({
         list: async () => readAiProjects(db, await candidateId()),
         sync: async (snapshot, options) =>
