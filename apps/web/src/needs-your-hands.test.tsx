@@ -55,6 +55,8 @@ describe("Finish it yourself", () => {
     const [visible] = html.split('id="finish-options-stop-1"');
     expect(visible).toContain('aria-haspopup="dialog" aria-label="See what the browser saw"');
     expect(html.match(/aria-label="See what the browser saw"/g)).toHaveLength(1);
+    expect(visible).toContain("See what the browser saw</button>");
+    expect(visible).not.toContain("Browser preview</span>");
     expect(html).toContain("<dialog");
   });
   it("shows the matching application’s grade, employer and title with its main step", () => {
