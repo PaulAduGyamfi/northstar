@@ -153,6 +153,30 @@ describe("saveIngestedJob", () => {
 });
 
 describe("fillDraftJob (NS-338 slice 3)", () => {
+  it("completes a source text draft without a manual-add event and preserves source evidence", async () => {
+    const result = await saveIngestedJob(db, {
+      candidateId,
+      mergeInto: null,
+      fields: { ...fields, title: null, company: null, ats: null, applyUrl: null },
+      source: {
+        url: "https://news.example.com/item/1",
+        method: "text",
+        ats: null,
+        atsPostingId: null,
+      },
+    });
+    const before = await db.select().from(jobSource);
+    expect(
+      await fillDraftJob(db, {
+        candidateId,
+        jobId: result.jobId,
+        title: "Platform Engineer",
+        company: "Example Labs",
+      }),
+    ).toEqual({ ok: true, value: { status: "ready" } });
+    expect(await db.select().from(jobSource)).toEqual(before);
+    expect((await events()).some((event) => event.type === "job.added_by_user")).toBe(false);
+  });
   const draft = async () =>
     (
       await saveIngestedJob(db, {

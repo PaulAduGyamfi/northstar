@@ -706,7 +706,27 @@ describe("why a strong match wasn't queued (NS-374 finding 6)", () => {
 });
 
 describe("jobs Paul added (NS-338)", () => {
+  it("shows source drafts without a manual-add event, once, with no invented details", async () => {
+    jobs = [job("1", { status: "draft", title: null, company: null, fit: null })];
+    added = [];
+    expect((await body()).added).toMatchObject([
+      { id: "1", state: "draft", title: null, company: null },
+    ]);
+    added = [{ jobId: "1", addedAt: NOW }];
+    expect((await body()).added).toHaveLength(1);
+  });
   const mine = (...ids: string[]) => ids.map((jobId) => ({ jobId, addedAt: NOW }));
+
+  it("bounds newly surfaced source drafts to the50 freshest", async () => {
+    jobs = Array.from({ length: 60 }, (_, i) =>
+      job(String(i), { status: "draft", title: null, firstSeenAt: hoursAgo(i) }),
+    );
+    added = [];
+    const shown = (await body()).added;
+    expect(shown).toHaveLength(50);
+    expect(shown[0].id).toBe("0");
+    expect(shown.at(-1).id).toBe("49");
+  });
 
   it("lists a ready, scored job he added with its score", async () => {
     jobs = [job("1")];

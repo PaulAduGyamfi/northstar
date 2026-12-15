@@ -12,21 +12,33 @@ export function NotSameButton({ suggestionId, label }: { suggestionId: string; l
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
 
-  async function dismiss() {
+  async function decide(same: boolean) {
     setBusy(true);
     setMessage(null);
     try {
-      const res = await apiFetch("/api/jobs/duplicates/dismiss", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ suggestionId }),
-      });
+      const res = await apiFetch(
+        same ? "/api/jobs/duplicates/confirm" : "/api/jobs/duplicates/dismiss",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ suggestionId }),
+        },
+      );
       const reply: unknown = await res.json().catch(() => null);
       const code = res.ok
         ? (reply as { result?: unknown } | null)?.result
         : (reply as { error?: unknown } | null)?.error;
-      setMessage(notSameWords(code));
-      if (res.ok) setDone(true);
+      const saved =
+        res.ok &&
+        (same
+          ? code === "confirmed" || code === "already"
+          : code === "dismissed" || code === "already");
+      setMessage(
+        saved && same
+          ? "Linked as the same role. Both records are kept; existing applications are unchanged."
+          : notSameWords(code),
+      );
+      if (saved) setDone(true);
     } catch (caught) {
       setMessage(isTimeout(caught) ? TIMED_OUT_MESSAGE : notSameWords(null));
     } finally {
@@ -39,8 +51,16 @@ export function NotSameButton({ suggestionId, label }: { suggestionId: string; l
       <button
         type="button"
         disabled={busy || done}
+        aria-label={`Mark same role: ${label}`}
+        onClick={() => void decide(true)}
+      >
+        Mark same role
+      </button>
+      <button
+        type="button"
+        disabled={busy || done}
         aria-label={`${NOT_SAME_BUTTON}: ${label}`}
-        onClick={dismiss}
+        onClick={() => void decide(false)}
       >
         {NOT_SAME_BUTTON}
       </button>

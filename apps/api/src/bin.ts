@@ -11,6 +11,7 @@ import {
   alertCoverage,
   answerDomainSuggestion,
   canPrepareAgain,
+  confirmDuplicateSuggestion,
   connectDb,
   countLivePushSubscriptions,
   countOpenDeadLetters,
@@ -1600,6 +1601,8 @@ try {
       // Saved jobs that look like the same role, and "Not the same job" (NS-284).
       ...duplicateEndpoints({
         list: async () => listDuplicateSuggestions(db, await candidateId()),
+        confirm: async (suggestionId) =>
+          confirmDuplicateSuggestion(db, { candidateId: await candidateId(), suggestionId }),
         dismiss: async (suggestionId) =>
           dismissDuplicateSuggestion(db, { candidateId: await candidateId(), suggestionId }),
       }),

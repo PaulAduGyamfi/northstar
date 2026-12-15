@@ -13,7 +13,7 @@ import {
   fillResultWords,
 } from "../../src/jobs";
 
-// "Add its title and company" on a draft Paul added (NS-338 slice 3). The API fills them through
+// "Add its title and company" on a saved or sourced draft (NS-338/444). The API fills them through
 // the `jobs set` write path, then scores the job; the page reloads to show where it stands.
 export function FillDraftForm({
   jobId,

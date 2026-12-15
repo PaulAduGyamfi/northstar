@@ -1,5 +1,5 @@
 import { createServer, type Server } from "node:http";
-import type { DismissResult, DuplicateSuggestionItem } from "@northstar/db";
+import type { ConfirmDuplicateResult, DismissResult, DuplicateSuggestionItem } from "@northstar/db";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
 import { duplicateEndpoints } from "./duplicates.js";
@@ -18,6 +18,7 @@ let cookie: string;
 let items: DuplicateSuggestionItem[] | "throw";
 let answer: DismissResult | "throw";
 let dismissed: string[];
+let confirmation: ConfirmDuplicateResult = { ok: true, status: "confirmed" };
 
 const item = (over: Partial<DuplicateSuggestionItem> = {}): DuplicateSuggestionItem => ({
   suggestionId: SUGGESTION,
@@ -49,6 +50,7 @@ beforeEach(async () => {
           if (items === "throw") throw new Error("connection refused (secret detail)");
           return items;
         },
+        confirm: async () => confirmation,
         dismiss: async (id) => {
           dismissed.push(id);
           if (answer === "throw") throw new Error("connection refused (secret detail)");
@@ -159,5 +161,38 @@ describe("POST /jobs/duplicates/dismiss (NS-284)", () => {
     answer = "throw";
     const res = await dismiss({ suggestionId: SUGGESTION });
     expect([res.status, res.body.includes("secret")]).toEqual([503, false]);
+  });
+});
+
+describe("POST /jobs/duplicates/confirm", () => {
+  const confirm = (authenticated = true) =>
+    send(server, {
+      method: "POST",
+      path: "/jobs/duplicates/confirm",
+      headers: {
+        origin: WEB,
+        "content-type": "application/json",
+        ...(authenticated ? { cookie } : {}),
+      },
+      body: JSON.stringify({ suggestionId: SUGGESTION }),
+    });
+  it("requires a session and reports explicit success or conflicting resolution", async () => {
+    expect((await confirm(false)).status).toBe(401);
+    confirmation = { ok: true, status: "confirmed" };
+    expect(JSON.parse((await confirm()).body)).toEqual({ result: "confirmed" });
+    confirmation = { ok: false, error: { kind: "AlreadyResolved" } };
+    expect((await confirm()).status).toBe(409);
+    answer = { ok: false, error: { kind: "AlreadyResolved" } };
+    expect((await dismiss({ suggestionId: SUGGESTION })).status).toBe(409);
+  });
+  it("shows existing application context without changing either application", async () => {
+    items = [item()];
+    const pair = item();
+    pair.jobs[0].application = { id: "app", status: "submitted" };
+    items = [pair];
+    expect(JSON.parse((await list()).body).pairs[0].jobs[0].application).toEqual({
+      id: "app",
+      status: "submitted",
+    });
   });
 });

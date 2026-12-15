@@ -15,6 +15,10 @@ describe("pairRow", () => {
         ],
       }),
     ).toEqual({
+      jobs: [
+        { jobId: "a", title: "Backend Engineer", company: "Initech" },
+        { jobId: "b", title: null, company: null },
+      ],
       key: "s1",
       suggestionId: "s1",
       first: "Backend Engineer at Initech",

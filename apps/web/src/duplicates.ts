@@ -9,6 +9,7 @@ const PairJob = z.object({
   jobId: z.string(),
   title: z.string().nullable(),
   company: z.string().nullable(),
+  application: z.object({ id: z.string(), status: z.string() }).nullable().optional(),
 });
 
 export const DuplicatesBody = z.object({
@@ -24,7 +25,7 @@ export type DuplicatesBody = z.infer<typeof DuplicatesBody>;
 
 export const DUPLICATES_HEADING = "These look like the same job";
 export const DUPLICATES_INTRO =
-  "Northstar thinks each pair below is one job posted twice. Nothing was merged.";
+  "Check both listings, then mark matching roles as the same job. Northstar keeps both records and avoids adding the same role to its queue twice. Existing applications stay as they are.";
 export const NOT_SAME_BUTTON = "Not the same job";
 
 export type PairRow = {
@@ -33,6 +34,7 @@ export type PairRow = {
   first: string;
   second: string;
   alike: string;
+  jobs: DuplicatesBody["pairs"][number]["jobs"];
 };
 
 // One job as a line: its title, then its company when known.
@@ -44,6 +46,7 @@ function jobWords(j: z.infer<typeof PairJob>): string {
 export function pairRow(pair: DuplicatesBody["pairs"][number]): PairRow {
   return {
     key: pair.suggestionId,
+    jobs: pair.jobs,
     suggestionId: pair.suggestionId,
     first: jobWords(pair.jobs[0]),
     second: jobWords(pair.jobs[1]),
@@ -56,6 +59,8 @@ export function notSameWords(code: unknown): string {
   if (code === "dismissed" || code === "already") {
     return "Got it. Northstar won't show this pair again.";
   }
+  if (code === "already_resolved")
+    return "This pair was already resolved. Reload to see its current state.";
   if (code === "not_found") return "Northstar can't find this pair now.";
   return "Northstar couldn't save that. Try again.";
 }

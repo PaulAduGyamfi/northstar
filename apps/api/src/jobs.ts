@@ -443,12 +443,19 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
         // The list still answers; each job shows its score without a why.
         whys = new Map();
       }
-      // Jobs Paul added, read apart so a failure leaves the ranked list as it is.
+      // Saved jobs plus incomplete source drafts; never invent missing employer fields.
       let added: z.infer<typeof Added>[] | null = null;
       try {
         const mine = (await ports.added?.()) ?? [];
         const byId = new Map(all.map((j) => [j.id, j]));
-        added = mine.flatMap(({ jobId }) => {
+        const drafts = all
+          .filter((j) => j.status === "draft")
+          .sort(
+            (a, b) => b.firstSeenAt.getTime() - a.firstSeenAt.getTime() || a.id.localeCompare(b.id),
+          )
+          .slice(0, 50);
+        const ids = [...new Set([...drafts.map((j) => j.id), ...mine.map((j) => j.jobId)])];
+        added = ids.flatMap((jobId) => {
           const j = byId.get(jobId);
           if (!j) return [];
           // A job is a draft or ready (job_status_valid); a status this list doesn't know is left out.
