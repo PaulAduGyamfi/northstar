@@ -13,7 +13,7 @@ The main question on a phone is “Do I need to do anything?” At a desk it bec
 
 ## Career DNA
 
-Give the report its own lilac backdrop. A slow-moving glass orb marks the profile. Its glow has no numerical meaning. Center the strength chart on the page, keeping the three levels equally spaced. Draw the current report in solid indigo and the previous report in dashed pink. Let readers turn the comparison off. Keep every level and its evidence count available in text.
+Use Career DNA's lilac backdrop across all pages, with its matching dark-theme tint. Keep cards and state colors distinct from this shared field. A slow-moving glass orb marks the profile. Its glow has no numerical meaning. Center the strength chart on the page, keeping the three levels equally spaced. Draw the current report in solid indigo and the previous report in dashed pink. Let readers turn the comparison off. Keep every level and its evidence count available in text.
 
 The role rings show the percentage of must-have requirements covered across each role's jobs. A missing percentage appears as a dash. In the job chart each column represents a single posting in fit order. Include only jobs with a positive requirement total and a valid matched count. Use one scale for matched requirements above the line and missing requirements below. Show the selected employer, title and both counts together. Support touch, keyboard and previous or next controls.
 

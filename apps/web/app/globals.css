@@ -1410,8 +1410,8 @@ details[open]:not(.fold):not(.more-menu) > summary::before {
   width: 100%;
 }
 
-/* Give the report its own light field behind the raised chart. */
-body:has([data-view="career-dna"]) {
+/* Share Career DNA's theme-aware lilac field across every page. */
+body {
   background-color: var(--dna-bg);
   background-image:
     radial-gradient(ellipse 37rem 29rem at 48% 24rem, var(--dna-glow), transparent),
