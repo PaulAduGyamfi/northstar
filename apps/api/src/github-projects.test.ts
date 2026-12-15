@@ -197,3 +197,21 @@ describe("GitHub project endpoints", () => {
     expect(JSON.parse(later.body)).toMatchObject({ synced: true, careerDnaLater: true });
   });
 });
+
+it.each([
+  ["list", "project_history"],
+  ["read", "github_read"],
+  ["save", "project_save"],
+] as const)("identifies a %s failure without exposing exception text", async (method, code) => {
+  const p = ports();
+  await start(p);
+  vi.mocked(p[method]).mockRejectedValueOnce(new Error("private detail"));
+  const result = await send(server, {
+    method: "POST",
+    path: "/growth/github-sync",
+    headers: ext,
+    body: JSON.stringify({ repositoryUrl: snapshot.repositoryUrl }),
+  });
+  expect([result.status, JSON.parse(result.body)]).toEqual([503, { error: code }]);
+  expect(p.refresh).not.toHaveBeenCalled();
+});

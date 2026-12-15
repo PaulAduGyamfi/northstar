@@ -1,17 +1,25 @@
+import { lookup } from "node:dns/promises";
 import {
   changedLanguage,
   GitHubSnapshot,
   GitHubUsername,
   githubRepository,
 } from "@northstar/domain";
-import { type FetchDeps, safeFetch } from "@northstar/sources";
+import { type FetchDeps, FetchRefused, safeFetch } from "@northstar/sources";
 import { z } from "zod";
 
+type ReadError =
+  | "not_public"
+  | "rate_limit"
+  | "unavailable"
+  | "github_network"
+  | "github_busy"
+  | "github_response";
 export type GitHubRead =
   | { ok: true; snapshot: GitHubSnapshot; cached: boolean }
-  | { ok: false; reason: "invalid" | "not_public" | "rate_limit" | "unavailable" };
+  | { ok: false; reason: "invalid" | ReadError };
 class ReadFailure extends Error {
-  constructor(readonly reason: "not_public" | "rate_limit" | "unavailable") {
+  constructor(readonly reason: ReadError) {
     super(reason);
   }
 }
@@ -32,6 +40,26 @@ const Details = Commit.extend({
     .max(300),
 });
 
+// Some resolvers stall on combined A/AAAA queries. Keep both families and let
+// safeFetch validate all returned addresses under its existing DNS deadline.
+export async function resolveGitHubHost(
+  host: string,
+  query: (host: string, family: 4 | 6) => Promise<{ address: string }[]> = (name, family) =>
+    lookup(name, { all: true, family }),
+) {
+  const addresses = await Promise.all(
+    ([4, 6] as const).map(async (family) => {
+      try {
+        return await query(host, family);
+      } catch (error) {
+        if (error instanceof Error && "code" in error && error.code === "ENOTFOUND") return [];
+        throw error;
+      }
+    }),
+  );
+  return addresses.flat().map((a) => a.address);
+}
+
 // Public reads only. The local extension key, cookies and private page content never enter this
 // reader. All redirect hops still pass safeFetch's DNS/IP checks and this fixed-host check.
 export function createGitHubReader(deps: FetchDeps, now: () => number = Date.now) {
@@ -39,7 +67,8 @@ export function createGitHubReader(deps: FetchDeps, now: () => number = Date.now
   const requests: number[] = [];
   const publicDeps: FetchDeps = {
     resolve: async (host) => {
-      if (host !== "api.github.com") throw new ReadFailure("unavailable");
+      // Empty addresses make safeFetch reject foreign redirects without retrying DNS.
+      if (host !== "api.github.com") return [];
       return deps.resolve(host);
     },
     fetch: async (input, init) => {
@@ -69,12 +98,13 @@ export function createGitHubReader(deps: FetchDeps, now: () => number = Date.now
       });
     },
   };
-  async function json(path: string): Promise<unknown> {
+  async function request(path: string): Promise<unknown> {
     const res = await safeFetch(publicDeps, `https://api.github.com${path}`, {
       maxBytes: 512 * 1024,
     });
     if (res.status === 403 || res.status === 429) throw new ReadFailure("rate_limit");
     if (res.status === 404 || res.status === 401) throw new ReadFailure("not_public");
+    if (res.status >= 500) throw new ReadFailure("github_busy");
     if (res.status !== 200) throw new ReadFailure("unavailable");
     return JSON.parse(res.body) as unknown;
   }
@@ -83,6 +113,29 @@ export function createGitHubReader(deps: FetchDeps, now: () => number = Date.now
     if (!repository || (username !== null && !GitHubUsername.safeParse(username).success))
       return { ok: false, reason: "invalid" };
     const base = `/repos/${repository.owner}/${repository.repo}`;
+    // One retry per sync, sharing the same public request budget. A retry
+    // rechecks DNS and redirects and only repeats the failed GET.
+    let retried = false;
+    const started = now();
+    async function json(path: string): Promise<unknown> {
+      try {
+        return await request(path);
+      } catch (error) {
+        const transient =
+          error instanceof FetchRefused
+            ? error.code === "not_found"
+            : error instanceof ReadFailure
+              ? error.reason === "github_busy"
+              : error instanceof TypeError ||
+                (error instanceof Error && error.name === "TimeoutError");
+        if (!transient) throw error;
+        if (retried || now() - started >= 15000) {
+          throw error instanceof ReadFailure ? error : new ReadFailure("github_network");
+        }
+        retried = true;
+        return json(path);
+      }
+    }
     try {
       const metadata = Metadata.parse(await json(base));
       const canonical = githubRepository(`https://github.com/${metadata.full_name}`);
@@ -147,7 +200,15 @@ export function createGitHubReader(deps: FetchDeps, now: () => number = Date.now
       });
       return { ok: true, snapshot, cached: false };
     } catch (error) {
-      return { ok: false, reason: error instanceof ReadFailure ? error.reason : "unavailable" };
+      return {
+        ok: false,
+        reason:
+          error instanceof ReadFailure
+            ? error.reason
+            : error instanceof SyntaxError || error instanceof z.ZodError
+              ? "github_response"
+              : "unavailable",
+      };
     }
   }
   return async (url: string, username: string | null): Promise<GitHubRead> => {
@@ -165,7 +226,15 @@ export function createGitHubReader(deps: FetchDeps, now: () => number = Date.now
     const entry = { until: now() + 300_000, value: load(repo.url, username) };
     cache.set(key, entry);
     const result = await entry.value;
-    if (!result.ok) entry.until = now() + 60_000;
+    if (!result.ok && (result.reason === "rate_limit" || result.reason === "not_public")) {
+      entry.until = now() + 60_000;
+    } else if (
+      (!result.ok || result.snapshot.attribution === "unavailable") &&
+      cache.get(key) === entry
+    ) {
+      // Don't replay transient errors or incomplete attribution on a manual retry.
+      cache.delete(key);
+    }
     return result;
   };
 }

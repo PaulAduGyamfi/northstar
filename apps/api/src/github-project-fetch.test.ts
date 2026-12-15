@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createGitHubReader } from "./github-project-fetch.js";
+import { createGitHubReader, resolveGitHubHost } from "./github-project-fetch.js";
 
 const URL = "https://github.com/example/project";
 const SHA = "a".repeat(40);
@@ -9,6 +9,7 @@ function fixture(
     author?: string;
     merge?: boolean;
     missing?: boolean;
+    failures?: number;
     redirect?: boolean;
     oversized?: boolean;
     mismatch?: boolean;
@@ -26,6 +27,7 @@ function fixture(
       fetch: async (input, init) => {
         const url = new globalThis.URL(String(input));
         calls.push(url.pathname + url.search);
+        if (calls.length <= (over.failures ?? 0)) return new Response("busy", { status: 503 });
         expect(url.hostname).toBe("api.github.com");
         expect(new Headers(init?.headers).get("authorization")).toBeNull();
         expect(init?.credentials).toBe("omit");
@@ -164,4 +166,27 @@ describe("GitHub reader limits and partial failure", () => {
       snapshot: { stars: 12, commits: [], attribution: "unavailable" },
     });
   });
+});
+
+it("uses both families and tolerates an absent record without ignoring resolver errors", async () => {
+  const results = await resolveGitHubHost("api.github.com", async (_, family) => [
+    { address: family === 4 ? "93.184.216.34" : "::1" },
+  ]);
+  expect(results).toEqual(["93.184.216.34", "::1"]);
+  const resolve = (code: string) =>
+    resolveGitHubHost("api.github.com", async (_, family) => {
+      if (family === 6) throw Object.assign(new Error(), { code });
+      return [{ address: "93.184.216.34" }];
+    });
+  expect(await resolve("ENOTFOUND")).toEqual(["93.184.216.34"]);
+  await expect(resolve("EAI_AGAIN")).rejects.toThrow();
+});
+it("retries a transient error once and allows a fresh click immediately", async () => {
+  const once = fixture({ failures: 1 });
+  expect(await once.reader(URL, null)).toMatchObject({ ok: true });
+  expect(once.calls).toHaveLength(3);
+  const twice = fixture({ failures: 2 });
+  expect(await twice.reader(URL, null)).toEqual({ ok: false, reason: "github_busy" });
+  expect(twice.calls).toHaveLength(2);
+  expect(await twice.reader(URL, null)).toMatchObject({ ok: true, cached: false });
 });

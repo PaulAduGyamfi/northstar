@@ -59,7 +59,8 @@ export function githubProjectEndpoints(ports: GitHubProjectPorts): AnyEndpoint[]
         cached: z.boolean(),
         careerDnaLater: z.boolean(),
       }),
-      handler: async ({ repositoryUrl, username }) => {
+      handler: async ({ repositoryUrl, username }, { span }) => {
+        let stage = "project_history";
         try {
           // A new installation can reuse a previously selected login. Never
           // infer authorship from the owner of the repository being viewed.
@@ -74,6 +75,7 @@ export function githubProjectEndpoints(ports: GitHubProjectPorts): AnyEndpoint[]
               projects.find((p) => p.repositoryUrl === repo)?.username ??
               (names.size === 1 ? ([...names][0] ?? null) : null);
           }
+          stage = "github_read";
           const read = await ports.read(repositoryUrl, login);
           if (!read.ok)
             return {
@@ -86,8 +88,9 @@ export function githubProjectEndpoints(ports: GitHubProjectPorts): AnyEndpoint[]
                     : read.reason === "invalid"
                       ? 400
                       : 503,
-              error: read.reason,
+              error: read.reason === "unavailable" ? stage : read.reason,
             };
+          stage = "project_save";
           const saved = await ports.save(read.snapshot);
           if (!saved.ok)
             return {
@@ -110,7 +113,8 @@ export function githubProjectEndpoints(ports: GitHubProjectPorts): AnyEndpoint[]
             },
           };
         } catch {
-          return { ok: false, status: 503, error: "unavailable" };
+          span.setAttribute("github.failure_stage", stage);
+          return { ok: false, status: 503, error: stage };
         }
       },
     }),
