@@ -9,6 +9,7 @@ import {
   RESUME_TIMED_OUT,
   type ResumeResult,
   resumeResultWords,
+  resumeSaved,
   SIGNED_OUT,
   UNREACHABLE,
 } from "./resume";
@@ -193,4 +194,15 @@ it("only asks for another click when the document has flags or was not checked",
   expect(needsFileReview("resume.pdf", { ...clean, checked: false })).toBe(true);
   expect(needsFileReview("resume.txt", { ...clean, checked: false })).toBe(false);
   expect(needsFileReview("resume.md", { ...clean, checked: false })).toBe(false);
+});
+
+describe("saved upload result", () => {
+  it("clears selection only for a confirmed import or unchanged resume", () => {
+    expect(resumeSaved(200, { outcome: "added", jobs: 0, lines: 0 })).toBe(true);
+    expect(resumeSaved(200, { outcome: "unchanged" })).toBe(true);
+    expect(resumeSaved(200, { outcome: "unreadable" })).toBe(false);
+    expect(resumeSaved(200, { outcome: "not_matched" })).toBe(false);
+    expect(resumeSaved(200, null)).toBe(false);
+    expect(resumeSaved(503, { outcome: "unchanged" })).toBe(false);
+  });
 });

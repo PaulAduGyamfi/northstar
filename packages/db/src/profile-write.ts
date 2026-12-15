@@ -12,7 +12,8 @@ import {
   role,
   skill,
 } from "./profile-schema.js";
-import { domainEvent } from "./schema.js";
+import { appendEvent, inSpan } from "./resilience-event.js";
+import { candidate, domainEvent } from "./schema.js";
 
 type Month = string | null;
 
@@ -102,6 +103,12 @@ export async function writeProfileImport(db: Db, input: ProfileImportInput): Pro
 
   const kind = input.kind ?? "resume";
   return db.transaction(async (tx) => {
+    // Serialize import and removal, including when no current source exists.
+    await tx
+      .select({ id: candidate.id })
+      .from(candidate)
+      .where(eq(candidate.id, input.candidateId))
+      .for("no key update");
     const [current] = await tx
       .select()
       .from(profileSource)
@@ -507,4 +514,75 @@ export async function readSourceAtoms(
     .from(experienceAtom)
     .where(and(eq(experienceAtom.candidateId, candidateId), eq(experienceAtom.sourceId, source.id)))
     .orderBy(experienceAtom.position);
+}
+
+// Current upload only; historical sources and approved package bytes remain available.
+export async function readActiveResume(db: Db, candidateId: CandidateId) {
+  const [row] = await db
+    .select({ sourceId: profileSource.id, fileName: profileSource.fileName })
+    .from(profileSource)
+    .where(
+      and(
+        eq(profileSource.candidateId, candidateId),
+        eq(profileSource.kind, "resume"),
+        isNull(profileSource.supersededAt),
+      ),
+    )
+    .limit(1);
+  return row ?? null;
+}
+
+export async function removeActiveResume(
+  db: Db,
+  input: { candidateId: CandidateId; sourceId: string },
+): Promise<"removed" | "already" | "changed" | "not_found"> {
+  return inSpan("profile.resume_remove", {}, (span) =>
+    db.transaction(async (tx) => {
+      await tx
+        .select({ id: candidate.id })
+        .from(candidate)
+        .where(eq(candidate.id, input.candidateId))
+        .for("no key update");
+      const [source] = await tx
+        .select()
+        .from(profileSource)
+        .where(
+          and(
+            eq(profileSource.id, input.sourceId),
+            eq(profileSource.candidateId, input.candidateId),
+            eq(profileSource.kind, "resume"),
+          ),
+        );
+      if (!source) return "not_found";
+      if (source.supersededAt !== null) {
+        const [current] = await tx
+          .select({ id: profileSource.id })
+          .from(profileSource)
+          .where(
+            and(
+              eq(profileSource.candidateId, input.candidateId),
+              eq(profileSource.kind, "resume"),
+              isNull(profileSource.supersededAt),
+            ),
+          );
+        return current ? "changed" : "already";
+      }
+      const at = new Date();
+      await tx
+        .update(profileSource)
+        .set({ supersededAt: at })
+        .where(eq(profileSource.id, source.id));
+      await appendEvent(tx, span, {
+        candidateId: input.candidateId,
+        aggregate: `profile:${input.candidateId}`,
+        type: "profile.resume_removed",
+        actor: "user",
+        reason: "Removed the active resume from the profile",
+        payload: { sourceId: source.id },
+        idempotencyKey: `profile-resume-remove:${source.id}`,
+        at,
+      });
+      return "removed";
+    }),
+  );
 }

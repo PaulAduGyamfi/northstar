@@ -10,6 +10,7 @@ import {
 import type { Db } from "./db.js";
 import { readJobResume, readPackageResume } from "./package-resume-read.js";
 import { experienceAtom, profileSource, role } from "./profile-schema.js";
+import { removeActiveResume } from "./profile-write.js";
 import { candidate } from "./schema.js";
 import { recordTailorRefused } from "./tailor-usable.js";
 import { saveTailoredResume } from "./tailor-write.js";
@@ -165,6 +166,15 @@ describe("a resume's sources", () => {
       roles: { [roleId]: { title: "Engineer", employer: "Example Co" } },
       validationOk: true,
     });
+  });
+
+  it("keeps historical package bytes and facts after active resume removal", async () => {
+    const requestId = await filed();
+    const sourceId = await resumeImport();
+    await withLines(sourceId);
+    const before = await readPackageResume(db, candidateId, requestId);
+    expect(await removeActiveResume(db, { candidateId, sourceId })).toBe("removed");
+    expect(await readPackageResume(db, candidateId, requestId)).toEqual(before);
   });
 
   // An accepted line edit for the atom, made at `at` (NS-190's tables, filled directly).

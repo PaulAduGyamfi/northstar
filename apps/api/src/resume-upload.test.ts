@@ -9,6 +9,7 @@ import type { ApiConfig } from "./config.js";
 import {
   MAX_RESUME_BYTES,
   type ResumeUploadPorts,
+  resumeManagementEndpoints,
   resumeReadinessEndpoints,
   resumeUploadEndpoint,
 } from "./resume-upload.js";
@@ -45,6 +46,8 @@ const record: CallRecord = {
 // An extraction that claims nothing, so the provenance check passes it.
 const EMPTY = { roles: [], education: [], atoms: [], skills: [], certifications: [], links: [] };
 
+let removalResult: "removed" | "already" | "changed" | "not_found" = "removed";
+let removals = 0;
 let server: Server;
 let cookie: string;
 let reads: string[];
@@ -87,6 +90,13 @@ beforeEach(async () => {
       extensionTokenSha256: EXT_HASH,
       extra: [
         ...resumeReadinessEndpoints(),
+        ...resumeManagementEndpoints({
+          current: async () => ({ sourceId: candidateId, fileName: "example.docx" }),
+          remove: async () => {
+            removals++;
+            return removalResult;
+          },
+        }),
         resumeUploadEndpoint({
           // Read per request, so a test can set it after the server starts.
           get hasClaudeKey() {
@@ -372,5 +382,43 @@ describe("resume inspection", () => {
       '"checked":false',
     );
     expect(modelCalls).toBe(0);
+  });
+});
+
+describe("saved resume management", () => {
+  const remove = (headers: Record<string, string> = { cookie }) =>
+    send(server, {
+      method: "POST",
+      path: "/profile/resume/remove",
+      headers: { origin: WEB, "content-type": "application/json", ...headers },
+      body: JSON.stringify({ sourceId: candidateId }),
+    });
+  it("requires a session for read and removal, rejecting extension tokens", async () => {
+    removals = 0;
+    expect((await send(server, { method: "GET", path: "/profile/resume" })).status).toBe(401);
+    expect((await remove({})).status).toBe(401);
+    expect((await remove({ authorization: "Bearer test-extension-token" })).status).toBe(401);
+    expect(removals).toBe(0);
+    const current = await send(server, {
+      method: "GET",
+      path: "/profile/resume",
+      headers: { cookie },
+    });
+    expect(JSON.parse(current.body)).toEqual({
+      resume: { sourceId: candidateId, fileName: "example.docx" },
+    });
+  });
+  it("distinguishes removed, already, changed and missing without leaking storage errors", async () => {
+    for (const [result, status] of [
+      ["removed", 200],
+      ["already", 200],
+      ["changed", 409],
+      ["not_found", 404],
+    ] as const) {
+      removalResult = result;
+      const response = await remove();
+      expect(response.status).toBe(status);
+      expect(JSON.parse(response.body)).toEqual(status === 200 ? { result } : { error: result });
+    }
   });
 });
