@@ -29,6 +29,13 @@ describe("the app's states", () => {
     expect(html).toContain("Getting your page ready");
   });
 
+  it("keeps the illustrated labels decorative and reserves 404 for missing pages", () => {
+    const missing = renderToStaticMarkup(<NotFound />);
+    const failed = renderToStaticMarkup(<ErrorPage error={new Error("x")} retry={() => {}} />);
+    expect(missing).toContain('aria-hidden="true">404</div>');
+    expect(failed).toContain('aria-hidden="true">Oops</div>');
+  });
+
   it("says a missing page doesn't exist and links back to Activity", () => {
     const html = renderToStaticMarkup(<NotFound />);
     expect(html).toContain("<h1>Page not found</h1>");

@@ -109,6 +109,7 @@
   --shadow-action: 0 5px 14px #16368225;
   --glow-focus: 0 0 0 4px #818cf844;
   --hero-from: #ffffff;
+  --fallback-sky: #69b4ea;
   --hero-to: #eaf3ff;
   --hero-glow: #c5eaff88;
   --bg-glow-1: #cfe7ffbc;
@@ -187,6 +188,7 @@
   --on-action: #101e39;
   --action-hover: #d1e3ff;
   --hero-from: #1c2843;
+  --fallback-sky: #234781;
   --hero-to: #212c49;
   --hero-glow: #4872c035;
   --bg-glow-1: #233e7066;
