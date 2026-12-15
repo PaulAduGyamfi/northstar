@@ -89,7 +89,7 @@ it("separates GitHub connection and local storage failures using fixed messages"
 });
 
 it.each([
-  ["project_schema", "pnpm start"],
+  ["project_schema", "missing a database update"],
   ["project_access", "permissions"],
   ["project_disk", "disk space"],
   ["project_busy", "Wait a few seconds"],

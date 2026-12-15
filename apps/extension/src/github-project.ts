@@ -62,9 +62,9 @@ function syncResult(status: number, body: unknown): string {
     const code = body && typeof body === "object" && "error" in body ? body.error : null;
     switch (code) {
       case "project_schema":
-        return "Northstar is missing a database update. Stop Northstar and run pnpm start from its folder to apply updates, then sync again.";
+        return "Northstar is missing a database update. Restart Northstar on your computer to apply it, then sync again.";
       case "project_access":
-        return "The database denied access to project data. Check the northstar_app permissions on the computer running Northstar, then sync again.";
+        return "Northstar was denied access to project data. Check the database permissions on the computer running Northstar, then sync again.";
       case "project_disk":
         return "The database is out of space. Free up disk space on the computer running Northstar, then sync again.";
       case "project_busy":
