@@ -3,12 +3,13 @@
 export type Point = { x: number; y: number };
 export type PendingPick = Point & { id: number };
 type Tap = PendingPick & {
-  checks: number;
   at: number;
   width: number;
   height: number;
   patch: Uint8ClampedArray;
 };
+const PICK_LIFETIME_MS = 4500;
+const CHANGED_FRAME_RETRY_MS = 100;
 type Picture = { ticket: string; image: string };
 type Reply = Partial<Picture> & { clicked?: boolean; changed?: boolean; next?: Picture };
 type Options = {
@@ -36,7 +37,6 @@ export function livePuzzle({ canvas, expiresAt, send, status, display, pendingPi
   if (!ctx) throw Error("Canvas unavailable");
   const queue: Tap[] = [];
   let sequence = 0;
-  let settlingUntil = 0;
   let fastRefreshUntil = 0;
   const mark = () => pendingPicks?.(queue.map(({ id, x, y }) => ({ id, x, y })));
   let ticket: string | undefined;
@@ -52,6 +52,7 @@ export function livePuzzle({ canvas, expiresAt, send, status, display, pendingPi
     pending = true;
     clearTimeout(timer);
     let delay = 350;
+    let queuedDelay = 0;
     let clickInFlight = false;
     try {
       let nextView: Picture | undefined;
@@ -59,8 +60,7 @@ export function livePuzzle({ canvas, expiresAt, send, status, display, pendingPi
       if (tap && ticket) {
         const current = patch(ctx, tap);
         if (
-          Date.now() - tap.at > 3000 ||
-          (tap.checks > 0 && Date.now() >= settlingUntil) ||
+          Date.now() - tap.at >= PICK_LIFETIME_MS ||
           tap.width !== canvas.width ||
           tap.height !== canvas.height ||
           !tap.patch.every((byte, i) => byte === current[i])
@@ -75,19 +75,12 @@ export function livePuzzle({ canvas, expiresAt, send, status, display, pendingPi
           nextView = result.next;
           if (result.clicked === true) {
             queue.shift();
-            settlingUntil = Date.now() + 800;
             // The provider can replace a tile well after its initial fade.
             fastRefreshUntil = Date.now() + 3000;
-          } else if (
-            result.clicked === false &&
-            result.changed &&
-            nextView &&
-            Date.now() < settlingUntil &&
-            tap.checks < 4
-          ) {
-            // No click was dispatched. Keep the original tap through a short animation
-            // elsewhere. Recheck its pixels against this new view on the next turn.
-            tap.checks++;
+          } else if (result.clicked === false) {
+            // The worker says it did not dispatch this pick. Let the provider's
+            // frame settle, then check the original target against the new view.
+            queuedDelay = CHANGED_FRAME_RETRY_MS;
           } else {
             queue.length = 0;
             status(changed);
@@ -120,21 +113,20 @@ export function livePuzzle({ canvas, expiresAt, send, status, display, pendingPi
       ticket = undefined;
       if (clickInFlight) queue.length = 0;
       if (active()) mark();
-      settlingUntil = 0;
       fastRefreshUntil = 0;
       disconnected = true;
       delay = 650;
       if (active()) status("Trying to load the puzzle again…");
     } finally {
       pending = false;
-      if (active()) timer = setTimeout(refresh, ticket && queue.length ? 0 : delay);
+      if (active()) timer = setTimeout(refresh, ticket && queue.length ? queuedDelay : delay);
     }
   };
   void refresh();
   return {
     refresh,
     tap(point: Point) {
-      if (!active() || !ticket || !(point.x >= 0 && point.x < 1 && point.y >= 0 && point.y < 1))
+      if (!active() || !image || !(point.x >= 0 && point.x < 1 && point.y >= 0 && point.y < 1))
         return;
       if (queue.length >= 8) {
         status("Wait for your picks to appear.");
@@ -143,7 +135,6 @@ export function livePuzzle({ canvas, expiresAt, send, status, display, pendingPi
       queue.push({
         ...point,
         id: ++sequence,
-        checks: 0,
         at: Date.now(),
         width: canvas.width,
         height: canvas.height,
