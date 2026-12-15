@@ -199,15 +199,19 @@ and restart.
 Use the Gmail account that receives your LinkedIn alerts in step 5 above. If
 it's already connected, keep your existing alerts. After the usual startup
 applies migration 0172, the next scheduled inbox check searches the last 30 days.
-Each check processes up to 20 unseen messages. A large backlog takes several
+Each check processes up to 20 messages. New deliveries come first. After the
+parser update the inbox also checks earlier receipts in that window once to
+recover missed listings, including messages that imported only some jobs. A large backlog takes several
 15-minute checks. The manual inbox command below also runs one batch.
 
 On **Jobs**, expand **LinkedIn alerts**. The counts cover all roles over 30 days,
 even when the list is filtered. Repeats count the same posting ID in additional
 emails. Several IDs may point to a single employer job. Strong matches count
-open matched employer jobs in the strong fit band.
+open matched employer jobs in the strong fit band. Browse 20 listings per page.
+The dates here refer to email delivery. Follow a matched job to its employer
+details or open the listing on LinkedIn yourself. Northstar never visits it on its own.
 
-- **No alert summary yet** — Check the connected account, scheduled Google reads
+- **No listings yet** — Check the connected account, scheduled Google reads
   and the job feeds switch. Look for an inbox alert error on **Status**.
   Only LinkedIn Job Alerts delivered directly to your mailbox
   and authenticated by Gmail qualify. Forwarded copies may fail these checks.

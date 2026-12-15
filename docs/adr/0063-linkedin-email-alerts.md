@@ -6,14 +6,19 @@ Proposed for SRC-004–006, SRC-010 and INB-001–002, INB-011.
 
 Use the Gmail reader from ADR-0040 and the channel observations from ADR-0060.
 The scheduled inbox pass and manual inbox command run a separate search for
-the alert sender over the last 30 days. A pass examines up to 20 unseen messages.
+the alert sender over the last 30 days. A pass examines up to 20 messages,
+giving new deliveries priority over previously missed cards.
 This search has its own receipts and leaves the application-mail cursor alone.
 
 Check the exact sender address, Gmail authentication for linkedin.com, delivery
 to the connected mailbox, labels and receive time before reading the body. Repeat
 these checks on the full message. The ordinary mail linker skips this sender even
 if the subject sounds like a status change. Parse the English plain-text cards
-locally. Never dereference a link, submit a form or send alert content to a model.
+locally, allowing recognized hiring badges after the location. The alert reader
+accepts Gmail's quoted eight-character base64 signature prefix only as the final
+`header.b` property of a DKIM pass. It still rejects quoted envelope addresses
+and requires an authenticated domain. Never dereference a link, submit a form
+or send alert content to a model.
 
 Migration 0172 stores a candidate-scoped SHA-256 digest of each message ID, time
 and card count. A negative count marks an ignored delivery and zero means a
@@ -22,6 +27,14 @@ and its leads. Store each numeric posting ID once per candidate with its title,
 company, location, latest observation and optional employer job reference.
 No Gmail body, address, subject, tracking URL or token goes into either table.
 The 30 days limit search and reporting. Older records stay in the local database.
+
+The current reader hashes the original digest again with a version prefix.
+Within the same 30-day search, it rechecks each old receipt once, including
+ignored deliveries and partially parsed messages. Both header and full-message
+checks apply again. The transaction replaces the previous digest in place and
+records recovered cards without counting a message twice or changing the
+original observation time. A failed transaction leaves the old receipt available
+for the next pass.
 
 ## Discovery and matching
 
@@ -37,10 +50,17 @@ leaves the job, fit score and application untouched. This is a heuristic.
 Two otherwise identical openings stay unresolved if both are present. No email
 alone can establish employer evidence, change liveness or initiate an application.
 
+The signed-in Jobs page lists these leads separately from scored employer
+jobs. It labels the date as the alert's arrival time. For an unresolved lead,
+the user can choose to open a canonical LinkedIn posting URL built from the
+numeric ID. No tracking link from the email is used and the worker never
+visits LinkedIn.
+
 ## Failure and recovery
 
 Pause job feeds to stop new alert reads and discovery prioritization. Pausing
 scheduled Google reads stops the worker's Gmail access. Incomplete imports
 retry on later passes. The worker reports failures under the alerts step of
-Google reads. Unrecognized cards are skipped. To roll back, revert the code
-and retain the additive tables. Historical feed evidence remains.
+Google reads. Unrecognized cards are skipped. For a rollback, pause job feeds
+before reverting the reader. A reader that only knows the old digests could
+count the same messages again. Historical feed evidence remains.
