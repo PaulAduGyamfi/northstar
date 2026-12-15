@@ -114,12 +114,20 @@ it.runIf(CHROMIUM !== null || IN_CI)(
       const contents: string[] = [];
       let complete = false;
       let offline = false;
+      let originalOnly = false;
+      let loseSave = false;
       await page.route("**/*", async (route) => {
         const request = route.request();
         const url = new URL(request.url());
         if (url.origin !== app.origin) return route.abort();
         if (!url.pathname.startsWith("/api/")) return route.continue();
         switch (url.pathname) {
+          case "/api/profile/resume/mode":
+            if (request.method() === "POST") {
+              originalOnly = request.postDataJSON().originalOnly;
+              if (loseSave) return route.abort();
+            }
+            return route.fulfill({ json: { originalOnly } });
           case "/api/profile/resume":
             if (request.method() === "GET") return route.fulfill({ json: { resume: null } });
             break;
@@ -146,7 +154,10 @@ it.runIf(CHROMIUM !== null || IN_CI)(
               });
             return route.fulfill({
               json: complete
-                ? { state: "done", result: { outcome: "added", jobs: 1, lines: 2 } }
+                ? {
+                    state: "done",
+                    result: { outcome: "added", jobs: 1, lines: 2, skippedDetails: 1 },
+                  }
                 : { state: "working" },
             });
           }
@@ -156,6 +167,10 @@ it.runIf(CHROMIUM !== null || IN_CI)(
       await page.goto(`${app.origin}/settings/resume`);
       const button = (name: string) => page.getByRole("button", { name, exact: true });
       const status = (hasText: RegExp) => page.getByRole("status").filter({ hasText }).first();
+      const toggle = page.getByRole("switch", { name: "Use my file without tailoring" });
+      await toggle.check();
+      await status(/Tailoring is off/).waitFor();
+      expect(originalOnly).toBe(true);
       await page.locator('input[type="file"]').setInputFiles(file);
       await button("Add").click();
       await button("Browse jobs").click();
@@ -169,6 +184,11 @@ it.runIf(CHROMIUM !== null || IN_CI)(
       expect(uploads).toEqual([]);
       expect(await search.inputValue()).toBe("Teacher");
       await button("Open settings").click();
+      expect(await toggle.isChecked()).toBe(true);
+      loseSave = true;
+      await toggle.click();
+      await button("Reload preference").click();
+      expect(await toggle.isChecked()).toBe(false);
       await button("Add reviewed file").click();
       await button("Try again").waitFor();
       await status(/resume upload needs attention/i).waitFor();
@@ -193,6 +213,7 @@ it.runIf(CHROMIUM !== null || IN_CI)(
       offline = false;
       complete = true;
       await status(/resume saved/i).waitFor();
+      await status(/details it couldn’t verify from 1 entry/).waitFor();
       expect(await search.inputValue()).toBe("Nurse");
       expect(await page.evaluate("Object.keys(sessionStorage)")).toEqual([]);
       expect(uploads).toHaveLength(2);

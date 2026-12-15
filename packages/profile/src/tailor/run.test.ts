@@ -1,7 +1,10 @@
-import type { SaveTailoredInput } from "@northstar/db";
+import { createHash } from "node:crypto";
+import type { SaveTailoredInput, TailorInput } from "@northstar/db";
 import { type CallRecord, HeldBack } from "@northstar/llm";
+import { Document, Packer, Paragraph, TextRun } from "docx";
+import { PDFDocument } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
-import { pdfToText } from "../text.js";
+import { pdfToText, resumeBytesToText } from "../text.js";
 import { renderResumePdf } from "./pdf.js";
 import { skillSha256, type TailorRunDeps, tailorForJob } from "./run.js";
 import { tailorResume } from "./tailor.js";
@@ -37,6 +40,114 @@ function fake(read: Awaited<ReturnType<TailorRunDeps["readInput"]>> | null = nul
   };
   return { deps, saved };
 }
+
+describe("original file only", () => {
+  const title = "Clinic Manager";
+  const quote = "- Managed scheduling for 4 clinics.";
+  const input: TailorInput = {
+    originalOnly: true,
+    profileSourceId: "source-1",
+    master: {
+      roles: [],
+      atoms: [{ id: "one", roleId: null, what: "Managed scheduling", how: [], sourceQuote: quote }],
+      skills: ["scheduling"],
+      education: [],
+    },
+    job: { id: JOB_ID, title, requirements: ["Scheduling", "Billing"], niceToHaves: [] },
+  };
+
+  async function file(format: "pdf" | "docx") {
+    if (format === "docx") {
+      const doc = new Document({
+        sections: [
+          {
+            children: [
+              new Paragraph({ children: [new TextRun({ text: title, bold: true })] }),
+              new Paragraph(quote),
+            ],
+          },
+        ],
+      });
+      return new Uint8Array(await Packer.toBuffer(doc));
+    }
+    const doc = await PDFDocument.create();
+    doc.addPage([500, 300]).drawText(title, { x: 100, y: 80 });
+    doc.addPage([400, 600]).drawText(quote, { x: 40, y: 120, size: 11 });
+    return doc.save();
+  }
+
+  it.each(["pdf", "docx"] as const)(
+    "saves the unchanged %s without fitting or rewording",
+    async (format) => {
+      const bytes = await file(format);
+      const expected = bytes.slice();
+      const text = await resumeBytesToText(`resume.${format}`, bytes);
+      const originalTextSha256 = createHash("sha256").update(text).digest("hex");
+      const { deps, saved } = fake({
+        ok: true,
+        value: { ...input, original: { bytes, format }, originalTextSha256 },
+      });
+      const unexpected = vi.fn(async (): Promise<never> => {
+        throw new Error("unexpected tailoring");
+      });
+      vi.mocked(renderResumePdf).mockClear();
+      const run = await tailorForJob(
+        {
+          ...deps,
+          reword: unexpected,
+          readLatest: unexpected,
+          readThesis: unexpected,
+          readChoices: unexpected,
+          readWork: unexpected,
+          readContact: unexpected,
+        },
+        JOB_ID,
+        [],
+      );
+      expect(unexpected).not.toHaveBeenCalled();
+      expect(renderResumePdf).not.toHaveBeenCalled();
+      expect(run).toMatchObject({
+        kind: "tailored",
+        reword: "not_asked",
+        pages: format === "pdf" ? 2 : 0,
+        diff: { atoms: [{ atomId: "one", status: "kept", reworded: false }] },
+        score: { title: "exact", keywords: { covered: 1, total: 2 }, ats: { pass: true } },
+      });
+      expect(saved).toHaveLength(1);
+      expect(saved[0]).toMatchObject({
+        format,
+        resume: { layout: "original", summary: [], notClaimed: [] },
+        summary: { lines: 1, addedSkills: 0, droppedSkills: 0, valid: true },
+      });
+      expect(saved[0]?.pdf).toEqual(expected);
+    },
+  );
+
+  it("never substitutes a generated page for a missing upload", async () => {
+    const { deps, saved } = fake({ ok: true, value: input });
+    expect(await tailorForJob(deps, JOB_ID, [])).toEqual({ kind: "refused", reason: "NoProfile" });
+    expect(saved).toEqual([]);
+  });
+
+  it("rejects skill edits and refuses an attachment that no longer matches the import", async () => {
+    const { deps, saved } = fake({
+      ok: true,
+      value: {
+        ...input,
+        original: { bytes: await file("docx"), format: "docx" },
+        originalTextSha256: "0".repeat(64),
+      },
+    });
+    deps.refused = vi.fn(async () => {});
+    expect(await tailorForJob(deps, JOB_ID, ["Billing"])).toEqual({
+      kind: "bad_toggle",
+      names: ["Billing"],
+    });
+    expect(await tailorForJob(deps, JOB_ID, [])).toMatchObject({ kind: "invalid" });
+    expect(deps.refused).toHaveBeenCalledOnce();
+    expect(saved).toEqual([]);
+  });
+});
 
 describe("tailorForJob", () => {
   it("tailors, validates, scores and saves a one-page resume", async () => {

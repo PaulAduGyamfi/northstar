@@ -39,6 +39,7 @@ export function JobResume({ jobId }: { jobId: string }) {
 }
 
 function ResumeChoices({ jobId, onSaved }: { jobId: string; onSaved: () => void }) {
+  const [originalOnly, setOriginalOnly] = useState(false);
   const [body, setBody] = useState<ChoicesBody | null>(null);
   const [lines, setLines] = useState<Record<string, LineState>>({});
   const [off, setOff] = useState<Record<string, boolean>>({});
@@ -53,6 +54,10 @@ function ResumeChoices({ jobId, onSaved }: { jobId: string; onSaved: () => void 
       const res = await apiFetch(`/api/jobs/resume/choices?jobId=${encodeURIComponent(jobId)}`, {
         showProgress: true,
       });
+      if (res.status === 409) {
+        setOriginalOnly(true);
+        return;
+      }
       if (res.status === 404) {
         setMessage("Northstar hasn't made a resume for this job yet.");
         return;
@@ -97,7 +102,12 @@ function ResumeChoices({ jobId, onSaved }: { jobId: string; onSaved: () => void 
         fetch,
         SAVE_TIMEOUT_MS,
       );
-      setMessage(resultWords(parseSaveReply(await res.json().catch(() => null))));
+      const reply = parseSaveReply(await res.json().catch(() => null));
+      if (reply && "error" in reply && reply.error === "original_only") {
+        setOriginalOnly(true);
+        return;
+      }
+      setMessage(resultWords(reply));
       if (res.ok) onSaved();
     } catch (e) {
       setMessage(isTimeout(e) ? TIMED_OUT_MESSAGE : resultWords(null));
@@ -106,6 +116,13 @@ function ResumeChoices({ jobId, onSaved }: { jobId: string; onSaved: () => void 
     }
   }
 
+  if (originalOnly)
+    return (
+      <p>
+        Tailoring is off. Northstar uses your file as is.{" "}
+        <a href="/settings/resume">Change resume settings</a>
+      </p>
+    );
   return (
     <details
       className="resume-choices"

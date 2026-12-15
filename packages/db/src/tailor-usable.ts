@@ -4,6 +4,7 @@ import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { profileSource } from "./profile-schema.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
+import { readOriginalOnly } from "./resume-mode.js";
 import { application, domainEvent } from "./schema.js";
 import { tailoredResume } from "./tailor-schema.js";
 
@@ -85,10 +86,17 @@ export async function readUsableTailoredResume(
   if (!options.evenIfRefused && refusal !== undefined && Number(refusal.after) >= usableVersion) {
     return { kind: "refused" };
   }
-  if (row?.pdfSha256 == null) return { kind: "none" };
+  if (!current || row?.pdfSha256 == null) return { kind: "none" };
+  // Do not fall back to an older version or substitute a different file.
+  if (
+    (row.pdfSha256 !== current.original || !/\.(pdf|docx)$/i.test(current.name)) &&
+    (await readOriginalOnly(db, candidateId))
+  ) {
+    return { kind: "none" };
+  }
   return {
     kind: "usable",
-    ...(current && /\.docx$/i.test(current.name) ? { format: "docx" as const } : {}),
+    ...(/\.docx$/i.test(current.name) ? { format: "docx" as const } : {}),
     version: row.version,
     pdfSha256: row.pdfSha256,
   };
@@ -203,11 +211,17 @@ export async function resumeLayoutCurrent(
         isNull(profileSource.supersededAt),
       ),
     );
-  if (!source || !/\.(pdf|docx)$/i.test(source.name)) return true;
+  if (!source || !/\.(pdf|docx)$/i.test(source.name))
+    return !(await readOriginalOnly(db, candidateId));
   if (!source.original) return false;
+  if (sha !== source.original && (await readOriginalOnly(db, candidateId))) return false;
   const [version] = await db
     .select({ id: tailoredResume.id })
     .from(tailoredResume)
+    .innerJoin(
+      profileSource,
+      and(eq(profileSource.id, tailoredResume.profileSourceId), isNull(profileSource.supersededAt)),
+    )
     .innerJoin(
       application,
       and(

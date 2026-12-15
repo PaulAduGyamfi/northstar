@@ -6,9 +6,11 @@ import type { Db } from "./db.js";
 import { genericApplicationPackage } from "./generic-package-schema.js";
 import { recordPostingCheck } from "./liveness-write.js";
 import { workerLoopPass } from "./loop-pass-schema.js";
+import { recordPackageNeedsHuman } from "./package-write.js";
 import { readApplicationPickups } from "./pickup-read.js";
 import { readPipelineState, readPipelineWork } from "./pipeline-state-read.js";
 import { setKept } from "./queue-actions-write.js";
+import { setOriginalOnly } from "./resume-mode.js";
 import * as schema from "./schema.js";
 import { packageFixture } from "./test/package-fixture.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
@@ -185,4 +187,23 @@ describe("readPipelineState (NS-280 slice 2)", () => {
       [{ applicationId: fx.applicationId, packageSha256: sha }],
     ]);
   });
+});
+
+it("wakes a stopped application once when resume mode changes", async () => {
+  const seeded = await seedApplication(db, "queued");
+  const candidateId = CandidateId.parse(seeded.candidateId);
+  const key = async () => (await readPipelineWork(db, candidateId)).toPrepare[0]?.resumeKey;
+  await setOriginalOnly(db, candidateId, true);
+  await recordPackageNeedsHuman(db, {
+    candidateId,
+    applicationId: seeded.applicationId,
+    reasons: { no_resume_file: 1 },
+    basis: "a".repeat(64),
+  });
+  expect(await key()).toBeUndefined();
+  await setOriginalOnly(db, candidateId, false);
+  const wake = await key();
+  expect(wake).toBeTruthy();
+  await setOriginalOnly(db, candidateId, false);
+  expect(await key()).toBe(wake);
 });

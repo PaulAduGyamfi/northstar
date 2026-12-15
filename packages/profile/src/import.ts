@@ -3,10 +3,13 @@ import type { ImportReport, ProfileCounts, ProfileImportInput } from "@northstar
 import type { CandidateId } from "@northstar/domain";
 import type { CallRecord, LlmGateway, LlmOutcome, Route } from "@northstar/llm";
 import { isSpanContextValid, SpanStatusCode, trace } from "@opentelemetry/api";
+import { verifiedSubset } from "./recover.js";
 import type { ProfileExtract } from "./schema.js";
 import { type ProvenanceFailure, validateProvenance } from "./validate.js";
 
 export type ImportDeps = {
+  // The background uploader can explain partial results. CLI imports stay strict.
+  recoverVerified?: boolean;
   gateway: LlmGateway;
   route: Route<{ text: string }, ProfileExtract>;
   // The current resume source's text hash, so an unchanged resume costs no tokens.
@@ -18,6 +21,7 @@ export type ImportResult =
   | {
       kind: "imported";
       skippedLinks?: number;
+      skippedDetails?: number;
       sourceId: string;
       counts: ProfileCounts;
       record: CallRecord;
@@ -50,6 +54,8 @@ export async function importResume(
       const result = await run(deps, input, traceId);
       span.setAttribute("northstar.profile.outcome", result.kind);
       if (result.kind === "imported") {
+        if (result.skippedDetails)
+          span.setAttribute("northstar.profile.skipped_details", result.skippedDetails);
         if (result.skippedLinks)
           span.setAttribute("northstar.profile.skipped_links", result.skippedLinks);
         for (const [kind, n] of Object.entries(result.counts)) {
@@ -98,14 +104,19 @@ async function run(
     return { kind: "model", outcome: "InvalidOutput", record: outcome.record };
   }
   let skippedLinks = 0;
+  let skippedDetails = 0;
   const provenance = validateProvenance(extract, input.text);
   if (!provenance.ok) {
     const candidate = withoutAddedSchemes(extract, input.text, provenance.failures);
-    if (!candidate || !validateProvenance(candidate, input.text).ok) {
+    const recovered =
+      !candidate && deps.recoverVerified ? verifiedSubset(extract, provenance.failures) : null;
+    const checked = candidate ?? recovered?.extract;
+    if (!checked || !validateProvenance(checked, input.text).ok) {
       return { kind: "rejected", failures: provenance.failures, record: outcome.record };
     }
-    extract = candidate;
-    skippedLinks = provenance.failures.length;
+    extract = checked;
+    if (candidate) skippedLinks = provenance.failures.length;
+    else skippedDetails = recovered?.skippedDetails ?? 0;
   }
 
   const report = await deps.store({
@@ -126,6 +137,7 @@ async function run(
     kind: "imported",
     sourceId: report.sourceId,
     ...(skippedLinks ? { skippedLinks } : {}),
+    ...(skippedDetails ? { skippedDetails } : {}),
     counts: report.counts,
     record: outcome.record,
   };

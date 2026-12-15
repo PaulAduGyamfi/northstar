@@ -22,6 +22,7 @@ export const ResumeResult = z.discriminatedUnion("outcome", [
     outcome: z.literal("added"),
     jobs: z.number().int().nonnegative(),
     lines: z.number().int().nonnegative(),
+    skippedDetails: z.number().int().positive().optional(),
     skippedLinks: z.number().int().positive().optional(),
     // The Career DNA report couldn't be rebuilt now (NS-306); the resume was still added.
     careerDnaLater: z.literal(true).optional(),
@@ -36,7 +37,8 @@ export type ResumeResult = z.infer<typeof ResumeResult>;
 export const CAREER_DNA_LATER = "Your Career DNA will update the next time you add your resume.";
 const TYPE_FIX = "Northstar reads PDF, Word (.docx) and plain text files. Try saving it as a PDF.";
 const SIZE_FIX = "That file is bigger than 5 MB. Try saving it as a PDF without pictures.";
-const UNREADABLE = "Northstar couldn't read that file. Try saving it as a PDF.";
+const UNREADABLE =
+  "Northstar couldn’t read any text. Try an unlocked file where you can copy the text. For a scan, save a searchable copy first.";
 const PAUSED = "Northstar is paused; try again later.";
 // The same words as the setup checklist's Claude key step: `pnpm start` asks for the key.
 export const NO_KEY =
@@ -76,7 +78,10 @@ function mismatchWords({ reason, itemNumber }: z.infer<typeof Mismatch>): string
   const fixes = {
     role: ["job", "Keep the job title, employer and dates together."],
     education: ["school entry", "Keep the school, degree and dates together."],
-    atom: ["work example", "Keep the task and its results together in one bullet."],
+    atom: [
+      "work example",
+      "The reader couldn’t match enough of the extracted details to the file. Your saved profile is unchanged.",
+    ],
     skill: ["skill", "Spell out the skill in your resume."],
     certification: ["certificate", "Keep the full name and date together."],
     link: ["link", "Use https:// at the start of the full web address."],
@@ -99,7 +104,10 @@ export function resumeResultWords(
         const skipped = body.skippedLinks
           ? ` Northstar skipped ${plural(body.skippedLinks, "link entry", "link entries")} with no full web address. Your file is unchanged. To include a link, use its full address starting with https:// and upload again.`
           : "";
-        return added + skipped + (body.careerDnaLater ? ` ${CAREER_DNA_LATER}` : "");
+        const partial = body.skippedDetails
+          ? ` Northstar left out details it couldn’t verify from ${plural(body.skippedDetails, "entry", "entries")} in your profile. Your file is unchanged.`
+          : "";
+        return added + partial + skipped + (body.careerDnaLater ? ` ${CAREER_DNA_LATER}` : "");
       }
       case "unchanged": {
         const same = "This is the resume you already added. Nothing changed.";

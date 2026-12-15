@@ -34,17 +34,16 @@ export default async function ResumeSettingsPage() {
             <CantReach />
           ) : (
             <p className="muted">
-              Northstar saves your PDF or Word document locally. It changes wording only when it can
-              verify the layout. If it can’t, it sends your file as is. This includes any comments
-              and hidden details. Upload a clean copy once if you added your resume before this
-              feature. New applications use the latest upload.
+              Northstar reads your resume to build your profile. It keeps your PDF or Word file
+              locally, including comments and hidden details. Choose a clean copy you’d share with
+              an employer.
             </p>
           )}
         </div>
         {health.kind === "unreachable" ? null : (
           <div className={`card ${styles.panel} ${styles.resume}`}>
-            <DocumentReadiness />
             <ResumeUpload />
+            <DocumentReadiness />
           </div>
         )}
       </div>

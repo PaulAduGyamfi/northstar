@@ -6,6 +6,8 @@ import { apiFetch } from "../../../src/client-fetch";
 import { RESUME_ACCEPT, savedResumeBody } from "../../../src/resume";
 import { useResumeUpload } from "../../../src/resume-background";
 
+import { ResumeMode } from "./resume-mode";
+
 export function ResumeUpload() {
   const {
     selected,
@@ -22,6 +24,7 @@ export function ResumeUpload() {
   const [removed, setRemoved] = useState(false);
   return (
     <>
+      <ResumeMode />
       <SavedResume
         refresh={refresh}
         disabled={busy}

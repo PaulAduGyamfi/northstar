@@ -1078,6 +1078,7 @@ export {
   readResumeChoices,
   setResumeChoices,
 } from "./resume-choices-write.js";
+export { readOriginalOnly, setOriginalOnly } from "./resume-mode.js";
 export { rewordedPackageRequests } from "./reworded-resume-read.js";
 // Which waiting requests To approve gathers into its daily digest (NS-353).
 export { routineRequests } from "./routine-read.js";

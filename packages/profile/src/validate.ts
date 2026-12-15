@@ -1,4 +1,4 @@
-import { hasWhole, normalize, numbers } from "@northstar/domain";
+import { hasWhole, normalize, numbers, quotedIn } from "@northstar/domain";
 import type { ProfileExtract } from "./schema.js";
 
 // The deterministic provenance check (ADR-0004, NFR-AIQ-002): plain code, no model. An extraction
@@ -98,7 +98,9 @@ export function validateProvenance(extract: ProfileExtract, resumeText: string):
 
   extract.atoms.forEach((atom, i) => {
     if (atom.roleKey !== null && !keys.has(atom.roleKey)) fail("atom", i, "unknown_role_key");
-    if (!has(atom.sourceQuote)) {
+    // A recovered quote can stand on its own as the work example. It must
+    // never start partway through a decimal or lose a minus sign.
+    if (!quotedIn(text, normalize(atom.sourceQuote))) {
       fail("atom", i, "quote_not_in_resume");
       return;
     }

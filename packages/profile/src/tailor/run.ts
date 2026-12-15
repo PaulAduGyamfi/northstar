@@ -6,6 +6,7 @@ import type {
   TailorSummary,
 } from "@northstar/db";
 import { REWORDED_RESUME_KEY } from "@northstar/domain";
+import { resumeBytesToText } from "../text.js";
 import { type DraftedThesis, thesisProblems } from "../thesis-draft.js";
 import { applySkillToggles, diffResume, type ResumeDiff } from "./diff.js";
 import { type FittedResume, preSendScoreFromPdf, RESUME_MAX_PAGES, tailorToPages } from "./fit.js";
@@ -15,6 +16,7 @@ import { checkModelResume, type ModelTailorResult, unbackedWords } from "./model
 import { pdfPageCount, type RenderedPdf, renderResumePdf } from "./pdf.js";
 import { contactLines } from "./render.js";
 import { type PreSendScore, preSendScore } from "./score.js";
+import { lineText } from "./tailor.js";
 import {
   type MasterResume,
   type MasterWork,
@@ -143,6 +145,10 @@ export async function tailorForJob(
   });
   const input = await deps.readInput(jobId);
   if (!input.ok) return { kind: "refused", reason: input.error.kind };
+  if (input.value.originalOnly) {
+    if (drop.length) return { kind: "bad_toggle", names: drop };
+    return saveOriginal(deps, input.value);
+  }
   const work = deps.readWork === undefined ? null : await deps.readWork();
   const contact = deps.readContact === undefined ? null : await deps.readContact();
   const master: MasterResume = { ...input.value.master, independentWork: work, contact };
@@ -283,6 +289,66 @@ export async function tailorForJob(
     version,
     saved,
     reword: worded.outcome,
+  };
+}
+
+// NS-454. The unchanged attachment has no page budget, added skills, or profile edits.
+// Its structured view describes the verified subset of the upload, in source order.
+async function saveOriginal(deps: TailorRunDeps, input: TailorInput): Promise<TailorRun> {
+  const { original, originalTextSha256, master, job, profileSourceId } = input;
+  if (!original || !originalTextSha256) return { kind: "refused", reason: "NoProfile" };
+  const { bytes, format } = original;
+  const roles = new Set([...master.roles.map((r) => r.id), ...master.atoms.map((a) => a.roleId)]);
+  const resume: TailoredResume = {
+    summary: [],
+    sections: [...roles].map((roleId) => ({
+      roleId,
+      lines: master.atoms
+        .filter((a) => a.roleId === roleId)
+        .map((a) => ({ atomIds: [a.id], text: lineText(a) })),
+    })),
+    skills: master.skills.map((name) => ({ name, added: false, atomIds: [] })),
+    notClaimed: [],
+  };
+  const invalid = async (failures: TailorFailure[]): Promise<TailorRun> => {
+    await deps.refused?.({ profileSourceId, page: resume, failures: failures.length });
+    return { kind: "invalid", failures };
+  };
+  const validation = validateTailoredResume(resume, master, job);
+  if (!validation.ok) return invalid(validation.failures);
+  const text = await resumeBytesToText(`resume.${format}`, bytes).catch(() => null);
+  if (!text || createHash("sha256").update(text).digest("hex") !== originalTextSha256) {
+    return invalid([{ item: format, problem: "could not recover the text of the uploaded file" }]);
+  }
+  // The digest proves the fresh parse recovered the exact import text, including
+  // any sections outside the structured view. Score the whole document.
+  const score = preSendScore({ master, job, rendered: text, reparsed: text });
+  const broken = renderFailures({ bytes, pages: 0, lost: 0 }, score);
+  if (broken.length) return invalid(broken);
+  const pages = format === "pdf" ? ((await pdfPageCount(bytes)) ?? 0) : 0;
+  const { version, saved } = await deps.save({
+    jobId: job.id,
+    profileSourceId,
+    resume: { ...resume, layout: "original" },
+    validation,
+    score,
+    droppedSkills: [],
+    reword: "not_asked",
+    summary: summarize(resume, validation, score, 0),
+    pdf: bytes,
+    format,
+  });
+  return {
+    kind: "tailored",
+    master,
+    resume,
+    validation,
+    score,
+    diff: diffResume(master, resume),
+    pages,
+    version,
+    saved,
+    reword: "not_asked",
   };
 }
 

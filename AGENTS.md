@@ -4821,3 +4821,14 @@ Report the omission count. Never store a completely empty extraction. The backgr
 route allows one extra guarded attempt after a rejected extraction or invalid model
 output. Never retry a refusal, a pause or an uncertain write. Report only fixed
 failure categories and item numbers.
+
+## NS-454 verified resume details and original attachments
+
+Only the background upload enables `recoverVerified`. Discard the rejected candidate
+and check the full replacement against the same source before writing. Never infer
+a relationship for an ambiguous key, promote a numeric fragment, or replace a profile
+with an empty recovery. Report affected entry counts only. Keep CLI imports strict.
+The signed-in resume preference uses append-only `profile.resume_mode_changed` events.
+In original-only mode require retained PDF/DOCX bytes, the imported text hash and raw
+source lines. Skip fitting and rewording. Check the current attachment hash again in
+preparation and at the gateway. Never change an existing approval's attachment.

@@ -134,8 +134,17 @@ export function sectionsOf(found: PackageResume): View["sections"] {
   const parsed = Stored.safeParse(found.resume);
   if (!parsed.success) return [];
   const r = parsed.data;
+  // Older unchanged attachments can carry line edits in their structured view.
+  // The original file contains only the imported quotes.
+  const original = found.resume?.layout === "original";
   const sourced = (line: z.infer<typeof StoredLine>) => ({
-    text: plain(line.text),
+    text: plain(
+      original
+        ? line.atomIds.length === 1 && line.atomIds[0]
+          ? (found.sourceLines[line.atomIds[0]] ?? "")
+          : ""
+        : line.text,
+    ),
     from: line.atomIds
       .map((id) => found.sourceLines[id])
       .filter((s): s is string => s !== undefined)
@@ -143,7 +152,7 @@ export function sectionsOf(found: PackageResume): View["sections"] {
       .filter((s) => s.length > 0),
   });
   const sections: View["sections"] = [];
-  const summary = (r.summary ?? []).map(sourced).filter((l) => l.text.length > 0);
+  const summary = (original ? [] : (r.summary ?? [])).map(sourced).filter((l) => l.text.length > 0);
   if (summary.length > 0)
     sections.push({ kind: "summary", title: null, employer: null, lines: summary });
   for (const section of r.sections) {
@@ -157,7 +166,7 @@ export function sectionsOf(found: PackageResume): View["sections"] {
       lines,
     });
   }
-  for (const entry of r.independentWork?.entries ?? []) {
+  for (const entry of original ? [] : (r.independentWork?.entries ?? [])) {
     const lines = entry.lines
       .map((l) => plain(l.text))
       .filter((t) => t.length > 0)

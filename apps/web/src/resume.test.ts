@@ -66,7 +66,7 @@ describe("resumeResultWords", () => {
 
   it("gives a fix to try when the file couldn't be read or matched", () => {
     expect(ok({ outcome: "unreadable" })).toBe(
-      "Northstar couldn't read that file. Try saving it as a PDF.",
+      "Northstar couldn’t read any text. Try an unlocked file where you can copy the text. For a scan, save a searchable copy first.",
     );
     expect(ok({ outcome: "not_matched" })).toBe(
       "Northstar read the file but couldn't verify all the details. Check the names, dates and links, then try again.",
@@ -76,7 +76,7 @@ describe("resumeResultWords", () => {
   it.each([
     ["role", "job", "job title, employer and dates"],
     ["education", "school entry", "school, degree and dates"],
-    ["atom", "work example", "task and its results"],
+    ["atom", "work example", "Your saved profile is unchanged"],
     ["skill", "skill", "Spell out the skill"],
     ["certification", "certificate", "full name and date"],
     ["link", "link", "https://"],
@@ -181,7 +181,7 @@ describe("resumeResultWords", () => {
       "Northstar reads PDF, Word (.docx) and plain text files. Try saving it as a PDF.",
       "That file is bigger than 5 MB. Try saving it as a PDF without pictures.",
       "That file is bigger than 5 MB. Try saving it as a PDF without pictures.",
-      "Northstar couldn't read that file. Try saving it as a PDF.",
+      "Northstar couldn’t read any text. Try an unlocked file where you can copy the text. For a scan, save a searchable copy first.",
       SIGNED_OUT,
     ]);
   });
@@ -203,7 +203,7 @@ describe("fileProblem", () => {
     ]).toEqual([
       "Northstar reads PDF, Word (.docx) and plain text files. Try saving it as a PDF.",
       "Northstar reads PDF, Word (.docx) and plain text files. Try saving it as a PDF.",
-      "Northstar couldn't read that file. Try saving it as a PDF.",
+      "Northstar couldn’t read any text. Try an unlocked file where you can copy the text. For a scan, save a searchable copy first.",
       "That file is bigger than 5 MB. Try saving it as a PDF without pictures.",
     ]);
   });
@@ -271,4 +271,19 @@ describe("saved upload result", () => {
     expect(resumeSaved(200, null)).toBe(false);
     expect(resumeSaved(503, { outcome: "unchanged" })).toBe(false);
   });
+});
+
+it("reports a partial import as saved without asking for a rewrite", () => {
+  const result = ResumeResult.parse({
+    outcome: "added",
+    jobs: 2,
+    lines: 9,
+    skippedDetails: 1,
+    careerDnaLater: true,
+  });
+  expect(resumeSaved(200, result)).toBe(true);
+  expect(ok(result)).toContain("details it couldn’t verify from 1 entry");
+  expect(ok(result)).toContain("Your file is unchanged.");
+  expect(ok(result)).toContain("Career DNA");
+  expect(ok(result)).not.toMatch(/try again|bullet/i);
 });
