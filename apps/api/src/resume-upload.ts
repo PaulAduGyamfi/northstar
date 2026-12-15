@@ -247,3 +247,45 @@ export function resumeReadinessEndpoints(): AnyEndpoint[] {
     }),
   ];
 }
+
+// Retirement changes future profile/tailoring reads, never historical attachments.
+export function resumeManagementEndpoints(ports: {
+  current: () => Promise<{ sourceId: string; fileName: string } | null>;
+  remove: (sourceId: string) => Promise<"removed" | "already" | "changed" | "not_found">;
+}): AnyEndpoint[] {
+  return [
+    endpoint({
+      method: "GET",
+      path: "/profile/resume",
+      auth: "session",
+      input: z.object({}),
+      output: z.object({
+        resume: z.object({ sourceId: z.uuid(), fileName: z.string() }).nullable(),
+      }),
+      handler: async () => {
+        try {
+          return { ok: true, body: { resume: await ports.current() } };
+        } catch {
+          return { ok: false, status: 503, error: "unavailable" };
+        }
+      },
+    }),
+    endpoint({
+      method: "POST",
+      path: "/profile/resume/remove",
+      auth: "session",
+      input: z.object({ sourceId: z.uuid() }),
+      output: z.object({ result: z.enum(["removed", "already"]) }),
+      handler: async ({ sourceId }) => {
+        try {
+          const result = await ports.remove(sourceId);
+          if (result === "changed") return { ok: false, status: 409, error: "changed" };
+          if (result === "not_found") return { ok: false, status: 404, error: "not_found" };
+          return { ok: true, body: { result } };
+        } catch {
+          return { ok: false, status: 503, error: "unavailable" };
+        }
+      },
+    }),
+  ];
+}

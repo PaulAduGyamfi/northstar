@@ -4751,3 +4751,12 @@ only, and never returns metadata values. Other formats and unreadable archives a
 not clean. The bounded `soffice --version` probe is cached for one minute in the API process; it
 establishes tool availability, not successful verification of any specific file. Settings upload
 preflight is advisory; original-file retention and the existing approval checks stay unchanged.
+
+## NS-447 active resume removal
+
+Session-only `/profile/resume/remove` retires only the displayed current resume source; imports
+and retirement serialize on the candidate row. A stale source cannot remove its replacement.
+Current profile and usable-tailor readers exclude retired sources, but historical facts, files,
+reports and approved package attachments stay intact. Never implement this as hard deletion.
+The upload form clears a file only after confirmed added/unchanged, and local selection removal
+never calls the retirement endpoint. No new approval or sending permissions are granted.

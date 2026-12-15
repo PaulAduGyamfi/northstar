@@ -266,3 +266,5 @@ Settings → Your resume and Status show whether LibreOffice can run locally. Up
 first checks Word files for comments, hidden text markers and document properties. Review the
 flags before adding the file; PDFs and files that cannot be inspected are explicitly unchecked.
 This is not a complete privacy audit. The approval preview reminds you to review the exact file.
+
+Resume settings lists PDF (.pdf), Word (.docx), text (.txt) and Markdown (.md), up to 5 MB. Upload progress and results stay visible. **Remove selection** clears only the picked file. **Remove saved resume** asks for confirmation and retires the active resume from future preparation; existing application attachments and history remain. Add a new upload to resume preparation.

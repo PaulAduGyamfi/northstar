@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { Check, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { apiFetch, isTimeout } from "../../../src/client-fetch";
 import {
   DocumentInspectionBody,
@@ -13,6 +14,8 @@ import {
   RESUME_TIMEOUT_MS,
   ResumeResult,
   resumeResultWords,
+  resumeSaved,
+  savedResumeBody,
   UNREACHABLE,
 } from "../../../src/resume";
 
@@ -21,25 +24,34 @@ import {
 // sent; nothing is kept in the browser.
 export function ResumeUpload() {
   const input = useRef<HTMLInputElement>(null);
+  const [selected, setSelected] = useState<File | null>(null);
+  const [refresh, setRefresh] = useState(0);
+  const [tone, setTone] = useState<"idle" | "working" | "review" | "success" | "error">("idle");
   const [reviewed, setReviewed] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const [removingSaved, setRemovingSaved] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   async function send(file: File) {
+    if (busy || removingSaved) return;
     const problem = fileProblem(file);
     if (problem !== null) {
+      setTone("error");
       setMessage(problem);
       return;
     }
     setBusy(true);
+    setTone("working");
     setMessage(READING);
     try {
       const content = dataUrlBase64(await readAsDataUrl(file));
       if (content === null) {
+        setTone("error");
         setMessage(resumeResultWords(200, { outcome: "unreadable" }));
         return;
       }
       if (reviewed !== file && !/\.(txt|md)$/i.test(file.name)) {
+        setMessage("Checking your file…");
         const checked = await apiFetch("/api/profile/resume-inspect", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -47,6 +59,7 @@ export function ResumeUpload() {
         });
         const parsed = DocumentInspectionBody.safeParse(await checked.json());
         if (!checked.ok || !parsed.success) {
+          setTone("error");
           setMessage("Could not check this file. Try again.");
           return;
         }
@@ -64,10 +77,12 @@ export function ResumeUpload() {
                 : "No flagged Word content was found. This is not a full privacy check. Check your file, then add it."
               : "This file has not been checked for hidden content. Check it for comments and private details, then add it.",
           );
+          setTone("review");
           setReviewed(file);
           return;
         }
       }
+      setMessage("Uploading and reading your resume… This can take a few minutes.");
       const res = await apiFetch(
         "/api/profile/resume",
         {
@@ -88,8 +103,16 @@ export function ResumeUpload() {
           typeof error === "string" ? error : undefined,
         ),
       );
-      if (input.current) input.current.value = "";
+      const saved = resumeSaved(res.status, body?.success ? body.data : null);
+      setTone(saved ? "success" : "error");
+      if (saved) {
+        if (input.current) input.current.value = "";
+        setSelected(null);
+        setReviewed(null);
+        setRefresh((n) => n + 1);
+      }
     } catch (error) {
+      setTone("error");
       setMessage(isTimeout(error) ? RESUME_TIMED_OUT : UNREACHABLE);
     } finally {
       setBusy(false);
@@ -97,35 +120,74 @@ export function ResumeUpload() {
   }
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        const file = input.current?.files?.[0];
-        if (file) void send(file);
-      }}
-    >
-      <label>
-        Your resume (PDF, Word or text, up to 5 MB){" "}
-        <input
-          ref={input}
-          type="file"
-          accept={RESUME_ACCEPT}
-          disabled={busy}
-          onChange={() => {
-            setReviewed(null);
-            setMessage(null);
-          }}
-          required
-        />
-      </label>{" "}
-      <button type="submit" className="primary" disabled={busy}>
-        {reviewed ? "Add reviewed file" : "Add"}
-      </button>
-      {/* One message area that stays mounted, so a screen reader hears each change. */}
-      <p role="status" aria-live="polite">
-        {message ?? ""}
-      </p>
-    </form>
+    <>
+      <SavedResume refresh={refresh} disabled={busy} onRemovingChange={setRemovingSaved} />
+      <form
+        aria-busy={busy}
+        onSubmit={(e) => {
+          e.preventDefault();
+          const file = input.current?.files?.[0];
+          if (file) void send(file);
+        }}
+      >
+        <label>
+          Choose your resume{" "}
+          <input
+            ref={input}
+            type="file"
+            accept={RESUME_ACCEPT}
+            disabled={busy || removingSaved}
+            aria-describedby="resume-formats"
+            onChange={(event) => {
+              setSelected(event.currentTarget.files?.[0] ?? null);
+              setTone("idle");
+              setReviewed(null);
+              setMessage(null);
+            }}
+            required
+          />
+        </label>
+        <p id="resume-formats" className="muted">
+          PDF (.pdf), Word (.docx), text (.txt), or Markdown (.md). Up to 5 MB.
+        </p>
+        {selected && (
+          <button
+            type="button"
+            disabled={busy || removingSaved}
+            aria-label="Remove selected file"
+            title="Remove selected file"
+            onClick={() => {
+              if (input.current) input.current.value = "";
+              setSelected(null);
+              setReviewed(null);
+              setTone("idle");
+              setMessage("Selection removed. Your saved resume is unchanged.");
+            }}
+          >
+            <X size={18} aria-hidden="true" /> Remove selection
+          </button>
+        )}
+        <button type="submit" className="primary" disabled={busy || removingSaved || !selected}>
+          {busy ? (
+            <>
+              <span className="progress-spinner" aria-hidden="true" /> Working…
+            </>
+          ) : reviewed ? (
+            "Add reviewed file"
+          ) : tone === "error" ? (
+            "Try again"
+          ) : (
+            "Add"
+          )}
+        </button>
+        {/* One message area that stays mounted, so a screen reader hears each change. */}
+        <p role="status" aria-live="polite" data-state={tone}>
+          {tone === "success" && <Check size={18} aria-hidden="true" />}
+          {tone === "error" && "Could not complete upload. "}
+          {message ?? ""}
+        </p>
+      </form>
+    </>
   );
 }
 
@@ -136,4 +198,116 @@ function readAsDataUrl(file: File): Promise<string> {
     reader.onerror = () => reject(reader.error ?? new Error("read failed"));
     reader.readAsDataURL(file);
   });
+}
+
+function SavedResume({
+  refresh,
+  disabled,
+  onRemovingChange,
+}: {
+  refresh: number;
+  disabled: boolean;
+  onRemovingChange: (value: boolean) => void;
+}) {
+  const [saved, setSaved] = useState<{ sourceId: string; fileName: string } | null>(null);
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [confirm, setConfirm] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [reload, setReload] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refresh after upload or an explicit reload.
+  useEffect(() => {
+    let active = true;
+    setState("loading");
+    setConfirm(false);
+    setMessage("");
+    void apiFetch("/api/profile/resume")
+      .then(async (res) => {
+        const parsed = savedResumeBody.safeParse(await res.json());
+        if (!res.ok || !parsed.success) throw new Error("unavailable");
+        if (active) {
+          setSaved(parsed.data.resume);
+          setState("ready");
+        }
+      })
+      .catch(() => {
+        if (active) setState("error");
+      });
+    return () => {
+      active = false;
+    };
+  }, [refresh, reload]);
+  async function remove() {
+    if (!saved || removing || disabled) return;
+    onRemovingChange(true);
+    setRemoving(true);
+    setMessage("Removing saved resume…");
+    try {
+      const res = await apiFetch("/api/profile/resume/remove", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sourceId: saved.sourceId }),
+      });
+      const body: unknown = await res.json().catch(() => null);
+      const result = (body as { result?: unknown } | null)?.result;
+      if (res.ok && (result === "removed" || result === "already")) {
+        setSaved(null);
+        setConfirm(false);
+        setMessage(
+          "Saved resume removed. Add a resume before preparing new applications. Existing application attachments and history are kept.",
+        );
+      } else if (res.status === 409) {
+        setState("error");
+        setConfirm(false);
+        setMessage("Your saved resume changed. Reload it before removing anything.");
+      } else {
+        setMessage("Could not remove your saved resume. Try again.");
+      }
+    } catch {
+      setMessage("Could not confirm removal. Reload to check your saved resume.");
+    } finally {
+      setRemoving(false);
+      onRemovingChange(false);
+    }
+  }
+  return (
+    <section aria-label="Saved resume">
+      <h2>Saved resume</h2>
+      {state === "loading" ? (
+        <p role="status">Loading saved resume…</p>
+      ) : state === "error" ? (
+        <p>
+          Could not load your saved resume.{" "}
+          <button type="button" onClick={() => setReload((n) => n + 1)}>
+            Reload
+          </button>
+        </p>
+      ) : saved ? (
+        <>
+          <p>{saved.fileName}</p>
+          {confirm ? (
+            <>
+              <p>
+                Remove this resume from your active profile? Future applications need a new upload.
+                Existing application attachments and history are kept.
+              </p>
+              <button type="button" disabled={disabled || removing} onClick={() => void remove()}>
+                {removing ? "Removing…" : "Remove saved resume"}
+              </button>
+              <button type="button" disabled={removing} onClick={() => setConfirm(false)}>
+                Keep resume
+              </button>
+            </>
+          ) : (
+            <button type="button" disabled={disabled} onClick={() => setConfirm(true)}>
+              <X size={18} aria-hidden="true" /> Remove saved resume
+            </button>
+          )}
+        </>
+      ) : (
+        <p>No active resume saved.</p>
+      )}
+      <p role="status">{message}</p>
+    </section>
+  );
 }
