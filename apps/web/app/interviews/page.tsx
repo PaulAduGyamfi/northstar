@@ -20,10 +20,11 @@ export const dynamic = "force-dynamic";
 export default async function InterviewsPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [interviews, health, google] = await Promise.all([
+  const [interviews, health, google, googleWrites] = await Promise.all([
     readApi(deps, "/interviews", InterviewsBody),
     readApi(deps, "/system/health", HealthBody),
     readApi(deps, "/settings/google", GoogleBody),
+    readApi(deps, "/settings/google/writes", GoogleBody),
   ]);
   if (interviews.kind === "signed_out") redirect("/sign-in");
   const items = interviews.kind === "ok" ? interviews.body.items : [];
@@ -39,7 +40,12 @@ export default async function InterviewsPage() {
           <p className="muted">{INTERVIEWS_INTRO}</p>
         )}
       </div>
-      {google.kind === "ok" ? <GoogleIntegration state={google.body} context="calendar" /> : null}
+      <GoogleIntegration
+        state={google.kind === "ok" ? google.body : null}
+        writes={googleWrites.kind === "ok" ? googleWrites.body : null}
+        health={health.kind === "ok" ? health.body : null}
+        context="calendar"
+      />
       {items.length === 0 ? null : <Interviews items={items} />}
     </AppShell>
   );

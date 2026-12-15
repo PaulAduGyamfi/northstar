@@ -5,6 +5,8 @@ import { AppShell } from "../../src/app-shell";
 import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import { DeadLettersBody } from "../../src/dead-letters";
+import { GoogleBody } from "../../src/google-connect";
+import { GoogleIntegration } from "../../src/google-integration";
 import { shortTime, statusView } from "../../src/health";
 import { ProposalsBody } from "../../src/inbox";
 import { type LoopRow, LoopsBody, loopRows, neverStarted } from "../../src/loops";
@@ -26,17 +28,20 @@ export const dynamic = "force-dynamic";
 export default async function HealthPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [result, letters, spend, loops, waitingRead, apps, proposals] = await Promise.all([
-    readApi(deps, "/system/health", HealthBody),
-    readApi(deps, "/dead-letters", DeadLettersBody),
-    readApi(deps, "/system/spend", SpendBody),
-    readApi(deps, "/system/loops", LoopsBody),
-    readApi(deps, "/system/waiting-to-send", WaitingBody),
-    // What the "needs your attention" push also counts but other pages decide (#794): each read
-    // apart, and one that fails adds no line.
-    readApi(deps, "/applications", ApplicationsBody),
-    readApi(deps, "/inbox/status-proposals", ProposalsBody),
-  ]);
+  const [result, letters, spend, loops, waitingRead, apps, proposals, google, googleWrites] =
+    await Promise.all([
+      readApi(deps, "/system/health", HealthBody),
+      readApi(deps, "/dead-letters", DeadLettersBody),
+      readApi(deps, "/system/spend", SpendBody),
+      readApi(deps, "/system/loops", LoopsBody),
+      readApi(deps, "/system/waiting-to-send", WaitingBody),
+      // What the "needs your attention" push also counts but other pages decide (#794): each read
+      // apart, and one that fails adds no line.
+      readApi(deps, "/applications", ApplicationsBody),
+      readApi(deps, "/inbox/status-proposals", ProposalsBody),
+      readApi(deps, "/settings/google", GoogleBody),
+      readApi(deps, "/settings/google/writes", GoogleBody),
+    ]);
   if (result.kind === "signed_out") redirect("/sign-in");
   if (result.kind !== "ok") {
     // The API answered 503 (state unreadable) or not at all: the whole system counts as down.
@@ -168,6 +173,12 @@ export default async function HealthPage() {
           <Unreadable what="Costs" />
         )}
       </details>
+      <GoogleIntegration
+        state={google.kind === "ok" ? google.body : null}
+        writes={googleWrites.kind === "ok" ? googleWrites.body : null}
+        health={health}
+        context="all"
+      />
     </AppShell>
   );
 }
