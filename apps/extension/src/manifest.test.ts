@@ -43,3 +43,15 @@ describe("manifest.json", () => {
     expect(manifest.manifest_version).toBe(3);
   });
 });
+
+it("uses transparent PNG exports of the app mark for Chrome and the toolbar", () => {
+  for (const icons of [manifest.icons, manifest.action.default_icon]) {
+    expect(icons["16"]).toBeDefined();
+    for (const [size, name] of Object.entries(icons)) {
+      const png = readFileSync(new URL(`../static/${name}`, import.meta.url));
+      expect(png.readUInt32BE(16)).toBe(Number(size));
+      expect(png.readUInt32BE(20)).toBe(Number(size));
+      expect(png[25]).toBe(6); // PNG truecolor with alpha
+    }
+  }
+});

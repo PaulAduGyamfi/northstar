@@ -18,7 +18,6 @@ for (const name of ["udemy-content.js", "ai-project-content.js"]) {
 // Share the app's mark, variable fonts and their licences without remote assets.
 for (const asset of [
   "public/northstar.svg",
-  "public/apple-touch-icon.png",
   "app/fonts/inter-latin-wght-normal.woff2",
   "app/fonts/jakarta.woff2",
   "app/fonts/OFL.txt",
