@@ -5,6 +5,7 @@ import {
   chipOf,
   listRows,
   liveMarks,
+  liveRows,
   liveTone,
   MAX_MARKS,
   queueRows,
@@ -99,6 +100,24 @@ describe("the status chips", () => {
   });
 });
 
+it("puts the newest change first across states, including after a refresh and search", () => {
+  const active = app("working", "queued", "tailoring", "2026-12-09T09:00:00Z");
+  const needs = app("needs", "needs_human", "your_hands", "2026-12-09T11:00:00Z");
+  const waiting = app("approval", "awaiting_approval", "waiting", "2026-12-09T05:00:00-05:00");
+  const apps = [active, needs, waiting];
+  const expected = ["needs", "approval", "working"];
+  expect(liveRows(apps).map((row) => row.application.applicationId)).toEqual(expected);
+  expect(listRows(apps, "all", "glo").map((row) => row.applicationId)).toEqual(expected);
+  expect(queueSections(apps)[1]?.rows.map((row) => row.applicationId)).toEqual([
+    "needs",
+    "approval",
+  ]);
+  const refreshed = [needs, waiting, { ...active, updatedAt: "2026-12-09T12:00:00Z" }];
+  expect(liveRows(refreshed)[0]?.application.applicationId).toBe("working");
+  expect(listRows(refreshed, "all", "")[0]?.applicationId).toBe("working");
+  expect(apps[0]).toBe(active);
+});
+
 describe("the Live view", () => {
   it("colors sending green, preparing cyan and anything needing Paul amber, and leaves the rest out", () => {
     expect(
@@ -149,7 +168,7 @@ describe("the Live view's other count", () => {
       waitingLine([working, waits]),
       waitingLine([working, waits, app("d", "needs_human", "your_hands")]),
       waitingLine([working]),
-    ]).toEqual(["and 1 needs you", "and 2 need you", null]);
+    ]).toEqual(["1 needs you", "2 need you", null]);
   });
 });
 
@@ -215,7 +234,7 @@ describe("one bucket on every view (NS-431)", () => {
   });
 
   it("says under the Live count as many need Paul as the chip does", () => {
-    expect(waitingLine(apps)).toBe(`and ${chipCounts(apps).needs} need you`);
+    expect(waitingLine(apps)).toBe(`${chipCounts(apps).needs} need you`);
   });
 
   it("splits the Queue view into the In queue bucket and the whole Needs you bucket", () => {

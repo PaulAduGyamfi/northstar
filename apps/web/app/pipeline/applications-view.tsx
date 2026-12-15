@@ -120,7 +120,7 @@ export function ApplicationsView({
       {view === "live" ? (
         <LiveView apps={apps} now={now} open={open} />
       ) : view === "queue" ? (
-        <QueueView apps={apps} filtered={filtered} />
+        <QueueView apps={apps} filtered={filtered} now={now} />
       ) : (
         <ListView
           apps={apps}
@@ -247,10 +247,11 @@ function LiveView({
       >
         <div className="live-cluster" data-count={marks.length}>
           <div className="live-centre" aria-live="polite">
-            <span className="text-meta font-semibold text-sent">Working on now</span>
-            <strong className="text-big font-semibold text-ink">{count}</strong>
-            <span className="text-meta text-muted">{workingWords(count)}</span>
-            {waiting ? <span className="text-meta text-needs">{waiting}</span> : null}
+            <span className="live-eyes" aria-hidden="true" />
+            <strong className="live-total">{count}</strong>
+            <span className="visually-hidden">{workingWords(count)}</span>
+            <span className="live-label">In progress</span>
+            {waiting ? <span className="live-label">{waiting}</span> : null}
           </div>
           {marks.map((mark) => (
             <LiveOrb key={mark.application.applicationId} mark={mark} open={open} />
@@ -297,6 +298,7 @@ function LiveOrb({ mark, open }: { mark: LiveMark; open: Open }) {
     <Link
       href={`/pipeline/${encodeURIComponent(app.applicationId)}`}
       className="live-mark no-underline"
+      title={`${app.company ?? app.jobTitle ?? "Application"} · ${pill.words}`}
       data-slot={mark.slot}
       data-size={mark.size}
       data-tone={mark.tone}
@@ -316,7 +318,15 @@ function LiveOrb({ mark, open }: { mark: LiveMark; open: Open }) {
 // The Queue view (NS-405 slice 3; Paul: "inspect those jobs … remove it from the queue, or … keep
 // it"): each application not yet sent, in the order it will go, linked to its job's own page, with
 // "Star it" and "Remove from queue" under it.
-function QueueView({ apps, filtered }: { apps: ApplicationView[]; filtered: boolean }) {
+function QueueView({
+  apps,
+  filtered,
+  now,
+}: {
+  apps: ApplicationView[];
+  filtered: boolean;
+  now: number | null;
+}) {
   // What the last action said (NS-431): a removal's words with its "Put it back", or Put it back's
   // own answer in their place, so the two never stand together.
   const [notice, setNotice] = useState<QueueNotice>(null);
@@ -379,6 +389,7 @@ function QueueView({ apps, filtered }: { apps: ApplicationView[]; filtered: bool
                       >
                         <ApplicationRow
                           app={app}
+                          now={now}
                           position={filtered || part.key !== "queue" ? undefined : i + 1}
                         />
                       </Link>

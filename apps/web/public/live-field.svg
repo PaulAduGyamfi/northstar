@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-540 -240 1080 480" fill="none" stroke="#9794ff">
+  <defs>
+    <path id="arc" d="M-550 -80C-256 -295 -206 -16 -65 0S178 256 550 35"/>
+    <g id="fan">
+      <use href="#arc"/>
+      <use href="#arc" transform="rotate(6)"/>
+      <use href="#arc" transform="rotate(12)"/>
+      <use href="#arc" transform="rotate(18)"/>
+      <use href="#arc" transform="rotate(24)"/>
+      <use href="#arc" transform="rotate(30)"/>
+    </g>
+  </defs>
+  <use href="#fan"/>
+  <use href="#fan" transform="rotate(36)"/>
+  <use href="#fan" transform="scale(1 -1)"/>
+  <use href="#fan" transform="scale(1 -1) rotate(36)"/>
+</svg>

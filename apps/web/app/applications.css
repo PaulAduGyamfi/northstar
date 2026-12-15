@@ -31,9 +31,7 @@
   font-weight: 650;
   text-align: start;
 }
-.status-label.status-pill::before,
-.live-dot-key,
-.live-mark::after {
+.status-label.status-pill::before {
   content: "";
   display: inline-block;
   width: 23px;
@@ -53,24 +51,150 @@
     );
   box-shadow: none;
 }
-.live-mark::after {
+/* Applications Live. Reflect light at the edges so the number and the logos
+   sit on a quiet centre. The same four status colors drive the orbs and key. */
+.live-stage {
+  position: relative;
+  isolation: isolate;
+  --glass: #e5e3ff;
+  --glint: white;
+  --bloom: #989eff;
+  background:
+    radial-gradient(ellipse 360px 310px at 50% 42%, var(--glass), transparent), var(--surface);
+}
+:root[data-theme="dark"] .live-stage {
+  --glass: #080a35;
+  --glint: #cbdfff;
+  --bloom: #5c4af1;
+}
+.live-stage::before {
+  content: "";
   position: absolute;
-  top: -7px;
-  right: -7px;
-  width: 26px;
-  height: 26px;
+  pointer-events: none;
+  z-index: -1;
+  inset: 0 0 12%;
+  background: url("/live-field.svg") center / auto 100% no-repeat;
+  mask: radial-gradient(ellipse closest-side, black 25%, transparent);
+  opacity: 0.24;
+}
+.live-cluster {
+  container-type: inline-size;
+  max-width: 402px;
+  margin-block: var(--space-2);
 }
 .live-cluster::before {
   content: "";
   position: absolute;
   inset: 12%;
-  border: 1px dashed var(--line);
   border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--bloom) 40%, transparent);
+  box-shadow: 0 0 30px color-mix(in srgb, var(--bloom) 12%, transparent);
 }
-.live-cluster .live-mark {
-  border: 2px solid var(--signal);
-  background: var(--surface);
-  box-shadow: 0 5px 18px color-mix(in srgb, var(--signal) 24%, transparent);
+.live-cluster[data-count="0"]::before {
+  display: none;
+}
+.live-centre {
+  width: 43%;
+  isolation: isolate;
+  background: radial-gradient(closest-side, #341285 82%, #7145ff 94%, transparent);
+  box-shadow:
+    0 0 6px #9efaff,
+    0 0 16px 4px #7664ffcc,
+    0 0 38px 12px #573aff55;
+  color: white;
+  text-shadow: 0 1px 4px #220857;
+}
+.live-centre::before,
+.live-centre::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+.live-centre::before {
+  z-index: -1;
+  inset: -1%;
+  background: url("/live-core.svg") center / contain no-repeat;
+}
+.live-centre::after {
+  z-index: -2;
+  inset: -16%;
+  background: url("/live-ripple.svg") center / contain no-repeat;
+}
+.live-eyes {
+  display: flex;
+  justify-content: space-between;
+  width: 25%;
+  height: 11%;
+  margin-bottom: 2%;
+}
+.live-eyes::before,
+.live-eyes::after {
+  content: "";
+  width: 27%;
+  border-radius: 50% 50% 24% 24% / 80% 80% 20% 20%;
+  background: white;
+  box-shadow:
+    0 0 3px 1px #ccffff,
+    0 0 9px 2px #62eaff,
+    0 0 16px 4px #817dff;
+}
+.live-label {
+  font-size: clamp(11px, 3.5cqi, 14px);
+  font-weight: 600;
+}
+.live-total {
+  font-size: clamp(27px, 10cqi, 42px);
+  font-weight: 700;
+  line-height: 1.12;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .live-stage[data-motion] .live-centre::after {
+    animation: live-ripple 4.8s ease-in-out;
+  }
+  .live-stage[data-motion="paused"] .live-centre::after {
+    animation-play-state: paused;
+  }
+}
+@keyframes live-ripple {
+  50% {
+    transform: rotate(65deg) scale(1.045);
+  }
+}
+.live-cluster .live-mark,
+.live-dot-key {
+  --tint: color-mix(in srgb, var(--signal) 22%, var(--surface));
+  background:
+    radial-gradient(ellipse 23% 9% at 34% 12%, white, transparent),
+    radial-gradient(ellipse 22% 7% at 65% 89%, #fffc, transparent),
+    radial-gradient(circle at 48% 41%, var(--surface) 5%, var(--tint) 45%, var(--signal) 75%);
+  border: 1px solid color-mix(in srgb, var(--signal) 74%, var(--glint));
+  border-radius: 50%;
+  box-shadow:
+    inset 0 1px 2px white,
+    inset 1px -2px 4px color-mix(in srgb, var(--signal) 70%, transparent),
+    0 0 0 2px var(--surface),
+    0 4px 12px color-mix(in srgb, var(--signal) 38%, transparent);
+}
+.live-dot-key {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  --tint: var(--signal);
+}
+.live-mark-letter {
+  display: grid;
+  place-items: center;
+}
+.live-mark-letter .monogram-letter {
+  background: transparent;
+  color: var(--ink);
+  font-size: clamp(16px, 5.5cqi, 22px);
+}
+.live-mark:is(:hover, :focus-visible) {
+  z-index: 1;
+  outline: 2px solid var(--iris);
+  outline-offset: 3px;
 }
 .orbit-grade {
   --grade-size: 26px;
@@ -84,17 +208,14 @@
   border-radius: 50%;
   background: var(--surface);
 }
-/* Face the scores outwards, leaving room for both adjacent companies and
-   the status star on each logo's upper right. */
+/* Face the scores outwards, leaving room for adjacent companies. */
 .live-mark:is([data-slot="9"], [data-slot="0"], [data-slot="1"]) .orbit-grade {
   bottom: auto;
   top: var(--offset);
-  translate: -6px;
 }
 .live-mark:is([data-slot="2"], [data-slot="3"]) .orbit-grade {
   bottom: auto;
   right: var(--offset);
-  translate: 0 8px;
 }
 .live-mark:is([data-slot="7"], [data-slot="8"]) .orbit-grade {
   bottom: auto;
@@ -296,12 +417,6 @@
   .live-cluster .live-mark[data-size] .monogram {
     height: 32px;
     width: 32px;
-  }
-  .live-cluster .live-mark::after {
-    width: 20px;
-    height: 20px;
-    top: -5px;
-    right: -5px;
   }
   .orbit-grade {
     --grade-size: 24px;

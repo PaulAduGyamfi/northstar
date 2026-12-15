@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <defs>
+    <radialGradient id="body" cx=".49" cy=".52" r=".52">
+      <stop stop-color="#21105e"/>
+      <stop offset=".44" stop-color="#402092"/>
+      <stop offset=".72" stop-color="#6429d1"/>
+      <stop offset=".87" stop-color="#844aee"/>
+      <stop offset=".97" stop-color="#baa2ff"/>
+      <stop offset="1" stop-color="#faefff"/>
+    </radialGradient>
+    <linearGradient id="wave" x2=".85" y2=".8">
+      <stop stop-color="#dbfaff"/>
+      <stop offset=".26" stop-color="#a7aaff"/>
+      <stop offset=".68" stop-color="#fa86ff"/>
+      <stop offset="1" stop-color="#a83af6"/>
+    </linearGradient>
+    <linearGradient id="edge" x2=".36" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".29" stop-color="#78f5ff"/>
+      <stop offset=".55" stop-color="#8361ff"/>
+      <stop offset=".8" stop-color="#ffe0ff"/>
+      <stop offset="1" stop-color="#8dffff"/>
+    </linearGradient>
+    <radialGradient id="depth">
+      <stop stop-color="#2b156f" stop-opacity=".94"/>
+      <stop offset=".57" stop-color="#301382" stop-opacity=".74"/>
+      <stop offset="1" stop-color="#5214be" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft"><feGaussianBlur stdDeviation="4"/></filter>
+    <path id="shell" d="M98 4C143 -4 182 27 192 70S198 131 177 157 129 195 95 197 38 177 18 148 -1 77 16 49 62 10 98 4Z"/>
+    <clipPath id="clip"><use href="#shell"/></clipPath>
+  </defs>
+  <use href="#shell" fill="url(#body)"/>
+  <g clip-path="url(#clip)">
+    <path fill="url(#wave)" d="M33 18C130 -22 183 21 172 69S207 93 190 135 139 187 99 191C237 113 7 73 112 22Q81 11 33 18"/>
+    <path fill="#4017c5" d="M32 43C130 97 -13 138 114 193 58 177 -5 119 32 43"/>
+    <path fill="url(#wave)" filter="url(#soft)" d="M45 176C-23 117 40 12 111 36 1 41 50 151 86 192Z" opacity=".6"/>
+    <path fill="#f673ff" filter="url(#soft)" d="M17 81C9 160 97 210 164 161 75 260 -15 146 17 81"/>
+    <ellipse cx="100" cy="103" rx="92" ry="91" fill="url(#depth)"/>
+    <g fill="none" stroke-linecap="round">
+      <use href="#shell" stroke="url(#edge)" stroke-width="15" filter="url(#soft)"/>
+      <use href="#shell" stroke="url(#edge)" stroke-width="5"/>
+      <path stroke="#fff" stroke-width="5" filter="url(#soft)" d="M10 122Q-6 45 63 15M133 11Q182 26 191 80M92 192Q163 196 187 132"/>
+      <path stroke="#fff" stroke-width="2.4" d="M10 122Q-6 45 63 15M133 11Q182 26 191 80M92 192Q163 196 187 132"/>
+      <path stroke="#fff" opacity=".76" d="M49 26Q119 -10 163 45M24 60Q30 46 49 34M22 139Q40 182 88 186M160 154Q181 131 181 99"/>
+    </g>
+  </g>
+</svg>
