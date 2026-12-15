@@ -12,6 +12,7 @@ import { type AnyColumn, and, desc, eq, inArray, sql } from "drizzle-orm";
 import { answerDraft } from "./answer-draft-schema.js";
 import { withdrawApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
+import { CLOSED_FOR_DUPLICATES } from "./duplicate-hold-read.js";
 import { isPostingClosed, openPackageRequestIds } from "./liveness-write.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
 import { application, domainEvent } from "./schema.js";
@@ -193,6 +194,7 @@ async function closeRequests(
 // one can't be the put-back is refused (`StillClosing`). Nothing new can be filed meanwhile: the
 // Gate refuses a withdrawn application's filings under its row lock.
 export type PutBackRefusal =
+  | { kind: "LinkedApplication" }
   | { kind: "NotFound" }
   // It wasn't removed by Paul, or something else happened to it since.
   | { kind: "NotRemoved" }
@@ -235,6 +237,7 @@ export async function putBackInQueue(
       idempotencyKey: putBackKey(applicationId, done + 1),
     });
     if (moved.ok) return ok({ replayed: moved.value.replayed });
+    if (moved.error.kind === "LinkedApplication") return err(moved.error);
     // Closed some other way, or it moved meanwhile.
     if (moved.error.kind === "NotPutBack" || moved.error.kind === "StaleStatus") {
       return err({ kind: "NotRemoved" });
@@ -245,7 +248,7 @@ export async function putBackInQueue(
 
 // Which of these applications Paul may put back now (NS-417): still withdrawn, the newest status
 // move is his own `removed_by_you` removal (the rule `transitionApplication` checks again), and its
-// job's posting isn't known closed. Ids only.
+// posting is open with no linked role already active. Ids only.
 export async function readPutBackable(
   db: Pick<Db, "execute" | "select">,
   candidateId: CandidateId,
@@ -258,6 +261,17 @@ export async function readPutBackable(
     from application a
     where a.candidate_id = ${candidateId}
       and a.status = 'withdrawn'
+      and not exists (
+        select 1 from job_duplicate_suggestion p
+        join job_duplicate_confirmation c on c.suggestion_id = p.id
+        join application twin on twin.job_id in (p.job_a, p.job_b)
+        where p.candidate_id = a.candidate_id and twin.candidate_id = a.candidate_id
+          and a.job_id in (p.job_a, p.job_b) and twin.job_id <> a.job_id
+          and twin.status not in (${sql.join(
+            CLOSED_FOR_DUPLICATES.map((status) => sql`${status}`),
+            sql`, `,
+          )})
+      )
       and a.id::text in (${sql.join(
         ids.map((id) => sql`${id}`),
         sql`, `,

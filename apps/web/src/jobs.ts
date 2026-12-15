@@ -12,8 +12,18 @@ export const DuplicateOf = z.object({
   title: z.string().nullable(),
   company: z.string().nullable(),
   applicationId: z.string().min(1),
+  suggestionId: z.uuid().optional(),
+  status: z.string().optional(),
+  source: z.string().nullable().optional(),
+  confirmed: z.boolean().optional(),
 });
 
+const ExistingApplication = z.object({
+  id: z.string(),
+  open: z.boolean(),
+  status: z.string().optional(),
+  source: z.string().nullable().optional(),
+});
 const Job = z.object({
   // Its place in the queue, 1 first: the row key.
   rank: z.number(),
@@ -48,7 +58,7 @@ const Job = z.object({
   // The job's id, for "Prepare an application" only (NS-293), and its one application if it has
   // one. Optional so a page served before the API's NS-293 still reads (no button then).
   id: z.string().optional(),
-  application: z.object({ id: z.string(), open: z.boolean() }).nullable().optional(),
+  application: ExistingApplication.nullable().optional(),
   // An open application at the same company (NS-354). Optional: an older API sends none.
   appliedAtCompany: z.boolean().optional(),
   // The same role as a job Paul already applied to (NS-409). Optional: an older API sends none.
@@ -59,14 +69,14 @@ const Job = z.object({
 export type JobView = z.infer<typeof Job>;
 
 export function freshMatch(job: JobView) {
-  return job.fit?.band === "queue" && !job.application;
+  return job.fit?.band === "queue" && !job.application && !job.duplicateOf?.confirmed;
 }
 
 // A job Paul added himself (NS-338): shown whatever its state, so a job he added never vanishes.
 const AddedJob = z.object({
   id: z.string(),
   state: z.enum(["ready", "draft", "closed"]),
-  application: z.object({ id: z.string(), open: z.boolean() }).nullable(),
+  application: ExistingApplication.nullable(),
   appliedAtCompany: z.boolean().optional(),
   duplicateOf: DuplicateOf.nullable().optional(),
   notQueued: z.enum(["cant_prepare", "too_old", "needs_google"]).nullable().optional(),
@@ -250,7 +260,7 @@ export type JobRow = {
   // NS-354: Paul already applied to this company, so Northstar won't prepare this job by itself.
   sameCompany: string | null;
   // NS-409: the same role as a job he already applied to, with a link to that application.
-  duplicate: { words: string; link: string } | null;
+  duplicate: ReturnType<typeof duplicateLine>;
   // NS-374 finding 6: why Northstar won't prepare this strong match by itself.
   notQueued: string | null;
 };
@@ -271,19 +281,66 @@ export const sameCompanyLine = (j: {
     ? APPLIED_AT_COMPANY
     : null;
 
+function applicationStage(status: string, source?: string | null) {
+  let stage: string;
+  switch (status) {
+    case "submitted":
+    case "confirmed":
+    case "in_process":
+    case "offer":
+    case "ghosted":
+      stage = "Already applied";
+      break;
+    case "needs_human":
+      stage = "Needs you";
+      break;
+    case "submitting":
+      stage = "Submission in progress";
+      break;
+    case "awaiting_approval":
+      stage = "Waiting for approval";
+      break;
+    case "withdrawn":
+      stage = "Withdrawn";
+      break;
+    case "rejected":
+      stage = "Rejected";
+      break;
+    case "queued":
+    case "package_ready":
+      stage = "Already queued";
+      break;
+    default:
+      stage = "In Applications";
+  }
+  return source ? `${stage} via ${source}.` : `${stage}.`;
+}
+
+function applicationWords(a: z.infer<typeof ExistingApplication>) {
+  return a.status ? applicationStage(a.status, a.source) : a.open ? APPLYING : APPLIED_BEFORE;
+}
+
 // "Looks like the same role as …" (NS-409): a stored duplicate pairs this job with one Paul already
-// applied to, so Northstar won't prepare it by itself; "Prepare an application" still does. The
+// applied to. A confirmed match also blocks manual preparation while its twin is active. The
 // link opens that application. Names are the API's cleaned text; a missing one reads plainly.
 export const SEE_THAT_APPLICATION = "See that application";
 export function duplicateLine(j: {
   application?: unknown;
   duplicateOf?: z.infer<typeof DuplicateOf> | null;
-}): { words: string; link: string } | null {
+}): { words: string; link: string; suggestionId?: string } | null {
   const d = j.duplicateOf;
   if (d === null || d === undefined) return null;
   if (j.application !== null && j.application !== undefined) return null;
   const role = d.title ?? "a job";
   const at = d.company === null ? "" : ` at ${d.company}`;
+  if (d.status) {
+    const match = d.confirmed ? "Linked role" : "Possible duplicate";
+    return {
+      words: `${match} · ${role}${at}. ${applicationStage(d.status, d.source)}`,
+      link: `/pipeline/${encodeURIComponent(d.applicationId)}`,
+      ...(!d.confirmed && d.suggestionId ? { suggestionId: d.suggestionId } : {}),
+    };
+  }
   return {
     words: `Looks like the same role as ${role}${at}, which you already applied to.`,
     link: `/pipeline/${encodeURIComponent(d.applicationId)}`,
@@ -328,10 +385,11 @@ export function jobRow(j: JobView, block: ScoreBlock = null): JobRow {
     why: whyLines(j.why),
     link: safeLink(j.url),
     page: j.id === undefined ? null : jobPage(j.id),
-    queueId: j.id !== undefined && j.application === null ? j.id : null,
+    queueId:
+      j.id !== undefined && j.application === null && !j.duplicateOf?.confirmed ? j.id : null,
     application: j.application
       ? {
-          words: j.application.open ? APPLYING : APPLIED_BEFORE,
+          words: applicationWords(j.application),
           link: `/pipeline/${encodeURIComponent(j.application.id)}`,
         }
       : null,
@@ -354,6 +412,8 @@ export function queueResultWords(code: unknown): string {
       return "Added to your list. Nothing is sent until you approve it.";
     case "already_added":
       return "Already added. Northstar is preparing this application.";
+    case "linked_application":
+      return "This role already has a linked application. Check Applications for its progress.";
     case "already_applied":
       return "You already applied to this job.";
     case "posting_closed":
@@ -426,7 +486,7 @@ export type AddedRow = {
   queueId: string | null;
   application: { words: string; link: string } | null;
   sameCompany: string | null;
-  duplicate: { words: string; link: string } | null;
+  duplicate: ReturnType<typeof duplicateLine>;
   notQueued: string | null;
   // A draft: Paul fills in its title and company here (NS-338 slice 3), starting from what it has.
   fill: { jobId: string; title: string; company: string } | null;
@@ -443,10 +503,11 @@ export function addedRow(a: AddedJobView): AddedRow {
     link: safeLink(a.url),
     page: jobPage(a.id),
     // Only a ready job can be prepared; a draft or closed posting can't get an application.
-    queueId: a.state === "ready" && a.application === null ? a.id : null,
+    queueId:
+      a.state === "ready" && a.application === null && !a.duplicateOf?.confirmed ? a.id : null,
     application: a.application
       ? {
-          words: a.application.open ? APPLYING : APPLIED_BEFORE,
+          words: applicationWords(a.application),
           link: `/pipeline/${encodeURIComponent(a.application.id)}`,
         }
       : null,

@@ -381,6 +381,8 @@ export {
 export {
   type AppliedTwin,
   CLOSED_FOR_DUPLICATES,
+  type DuplicateContext,
+  readDuplicateContext,
   readDuplicatePairs,
   readDuplicatesOfApplied,
 } from "./duplicate-hold-read.js";

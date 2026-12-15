@@ -58,7 +58,7 @@ let appliedFail: boolean;
 let queueAnswer: QueueAnswer | "throw";
 let queued: string[];
 let appliedAt: Set<string> | "throw";
-let twins: Map<string, { jobId: string; applicationId: string }> | "throw";
+let twins: Awaited<ReturnType<NonNullable<JobsPorts["duplicates"]>>> | "throw";
 let fillAnswer: FillAnswer | "throw";
 let filled: unknown[];
 let scored: number;
@@ -529,6 +529,14 @@ describe("POST /jobs/queue (NS-293)", () => {
     });
   });
 
+  it("refuses a stale queue request after the same role has been linked", async () => {
+    queueAnswer = { kind: "linked_application" };
+    expect(await answer({ jobId: JOB })).toEqual({
+      status: 409,
+      body: { error: "linked_application" },
+    });
+  });
+
   it("answers each refusal with its own code", async () => {
     const codes: [QueueAnswer["kind"], number][] = [];
     for (const kind of ["not_found", "draft", "posting_closed", "already_applied"] as const) {
@@ -602,6 +610,42 @@ describe("the same role as a job Paul already applied to (NS-409)", () => {
     expect([dupOf("1"), dupOf("2"), res.added[0].duplicateOf]).toEqual([null, named, named]);
   });
 
+  it("includes the stage, decision and posting source without passing along private query parameters", async () => {
+    detailRow = detailOf({ application: null });
+    jobs = [job("1", { url: "https://hiring.example.com/jobs/1?token=secret" })];
+    const context = {
+      jobId: "1",
+      applicationId: APP,
+      ats: null,
+      status: "queued",
+      suggestionId: JOB,
+      confirmed: false,
+    };
+    twins = new Map([[JOB, context]]);
+    const info = JSON.parse((await detail()).body).duplicateOf;
+    expect(info).toMatchObject({
+      source: "hiring.example.com",
+      status: "queued",
+      suggestionId: JOB,
+      confirmed: false,
+    });
+    twins = new Map([[JOB, { ...context, ats: "lever", confirmed: true }]]);
+    expect(JSON.parse((await detail()).body).duplicateOf).toMatchObject({
+      source: "Lever",
+      confirmed: true,
+    });
+  });
+  it("shows stage and site on a posting merged at ingest too", async () => {
+    jobs = [job("2")];
+    open = [{ id: "2", remote: null }];
+    applied = [{ jobId: "2", applicationId: APP, open: true, status: "submitted", ats: "ashby" }];
+    expect((await body()).jobs[0].application).toEqual({
+      id: APP,
+      open: true,
+      status: "submitted",
+      source: "Ashby",
+    });
+  });
   it("gives no reason for leaving a duplicate out of the queue but the duplicate line", async () => {
     jobs = [job("2")];
     open = [{ id: "2", remote: null }];

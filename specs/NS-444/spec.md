@@ -15,3 +15,11 @@ DB integration: confirmation idempotency, conflicting choices via writes and raw
 
 ## Limits
 Confirmation resolves the review and records a verified relation; it does not retroactively cancel existing applications. Existing duplicate queue rules still choose one role when neither has an application. Non-standard source drafts still need accurate user input when a title/company cannot be read; this slice makes that gap visible without guessing.
+
+### Follow-up • Inline duplicate controls (SRC-006, APPLY-001)
+
+On Jobs, Saved and job details, name the existing application, its stage and its posting source.
+Offer linking and skipping or dismissing an uncertain match in place. A confirmed pair with a
+standing application blocks another queue entry, including stale or racing manual requests.
+Preserve the existing automatic holds on suggestions, allow false-match correction and never
+cancel or rewrite an existing application. Test the queue race, API response and page actions.

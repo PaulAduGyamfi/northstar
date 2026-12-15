@@ -14,6 +14,7 @@ import {
 } from "@northstar/domain";
 import { and, eq, inArray, isNotNull, like, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
+import { hasLinkedApplication } from "./duplicate-hold-read.js";
 import { mailClassification } from "./mail-classification-schema.js";
 import { mailLinkDecision } from "./mail-link-decision-schema.js";
 import { mailLink } from "./mail-link-schema.js";
@@ -59,7 +60,11 @@ type CreateInput = {
   actor?: "system" | "user";
 };
 type Created = { applicationId: string; replayed: boolean };
-type CreateError = JobNotFound | IdempotencyKeyReused | InvalidStart;
+type CreateError =
+  | JobNotFound
+  | IdempotencyKeyReused
+  | InvalidStart
+  | { kind: "LinkedApplication" };
 
 // The application an earlier call with this key created, if the key names exactly that.
 async function replayOf(
@@ -112,6 +117,13 @@ export async function createApplication(
             .from(job)
             .where(and(eq(job.id, input.jobId), eq(job.candidateId, input.candidateId)));
           if (!owned) return err({ kind: "JobNotFound" });
+          if (
+            input.status === "queued" &&
+            input.startedBy === "northstar" &&
+            (await hasLinkedApplication(tx, input.candidateId, input.jobId))
+          ) {
+            return err({ kind: "LinkedApplication" });
+          }
           const [row] = await tx
             .insert(application)
             .values({ candidateId: input.candidateId, jobId: input.jobId, status: input.status })

@@ -83,7 +83,7 @@ import {
   readDiagnostic,
   readDirectOnly,
   readDomainSuggestions,
-  readDuplicatesOfApplied,
+  readDuplicateContext,
   readEmploymentFacts,
   readFeatureSettings,
   readFeed,
@@ -1006,6 +1006,7 @@ try {
       // A request it couldn't close yet: the route answers 503, and a later try closes it.
       if (r.error.kind === "StillClosing") throw new Error("still closing");
       if (r.error.kind === "PostingClosed") return "posting_closed";
+      if (r.error.kind === "LinkedApplication") return "linked_application";
       return r.error.kind === "NotFound" ? "not_found" : "not_removed";
     },
     putBackable: async (ids) => readPutBackable(db, await candidateId(), ids),
@@ -1360,7 +1361,7 @@ try {
     removeSaved: async (jobId) => removeSavedJob(db, { candidateId: await candidateId(), jobId }),
     // Jobs at a company Paul already applied to (NS-354): the queue skips them; the page says so.
     appliedCompanies: async () => readJobsAtAppliedCompanies(db, await candidateId()),
-    duplicates: async () => readDuplicatesOfApplied(db, await candidateId()),
+    duplicates: async () => readDuplicateContext(db, await candidateId()),
     // The queue's own `mayOpen`: `queueMayOpen` over the `termsFor` check the worker's starter
     // passes, so an account-wall site (Workday) and a prohibited site read alike here and there.
     cantPrepare: async (jobIds) =>
@@ -1378,7 +1379,7 @@ try {
             ),
           }),
     // "Apply to this job" (NS-293): only Paul's signed-in path reaches it, so the event is his.
-    applications: async () => readJobApplications(db, await candidateId()),
+    applications: async () => readJobApplications(db, await candidateId(), true),
     // One job for its own page (the job queue, slice 1): read-only.
     detail: async (jobId) => readJobDetail(db, await candidateId(), jobId),
     kept: async (ids) => readKept(db, await candidateId(), ids),
@@ -1394,6 +1395,7 @@ try {
           ? { kind: "already_added", applicationId: r.error.applicationId }
           : { kind: "already_applied" };
       }
+      if (r.error.kind === "LinkedApplication") return { kind: "linked_application" };
       if (r.error.kind === "JobNotReady") return { kind: "draft" };
       if (r.error.kind === "PostingClosed") return { kind: "posting_closed" };
       return { kind: "not_found" };

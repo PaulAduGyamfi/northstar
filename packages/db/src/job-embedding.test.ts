@@ -2,7 +2,11 @@ import { CandidateId } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
-import { readDuplicatePairs, readDuplicatesOfApplied } from "./duplicate-hold-read.js";
+import {
+  readDuplicateContext,
+  readDuplicatePairs,
+  readDuplicatesOfApplied,
+} from "./duplicate-hold-read.js";
 import {
   jobDuplicateConfirmation,
   jobDuplicateDismissal,
@@ -22,6 +26,8 @@ import {
   saveJobEmbedding,
 } from "./job-embedding-write.js";
 import { postingCheck } from "./liveness-schema.js";
+import { putBackInQueue, readPutBackable, removeFromQueue } from "./queue-actions-write.js";
+import { queueJobForUser } from "./queue-write.js";
 import { application, domainEvent, job } from "./schema.js";
 import { createTestDb, seedApplication, sqlState } from "./test/pglite.js";
 
@@ -498,6 +504,73 @@ describe("confirmDuplicateSuggestion", () => {
     if (!found) throw new Error("fixture missing");
     return { other, suggestionId: found.suggestionId };
   }
+  it("keeps suggestions actionable, but blocks stale manual preparation after linking", async () => {
+    const { other, suggestionId } = await pair();
+    const match = async () => (await readDuplicateContext(db, candidateId)).get(other);
+    expect(await match()).toMatchObject({
+      jobId,
+      suggestionId,
+      confirmed: false,
+      status: "queued",
+    });
+    await confirmDuplicateSuggestion(db, { candidateId, suggestionId });
+    expect(await match()).toMatchObject({ jobId, suggestionId, confirmed: true, status: "queued" });
+    expect(await queueJobForUser(db, candidateId, other)).toEqual({
+      ok: false,
+      error: { kind: "LinkedApplication" },
+    });
+    expect(await db.select().from(application)).toHaveLength(1);
+  });
+  async function removedLinkedPair() {
+    const { other, suggestionId } = await pair();
+    await confirmDuplicateSuggestion(db, { candidateId, suggestionId });
+    const [app] = await db
+      .select({ id: application.id })
+      .from(application)
+      .where(eq(application.jobId, jobId));
+    if (!app) throw Error("missing application");
+    expect((await removeFromQueue(db, candidateId, app.id)).ok).toBe(true);
+    return { other, id: app.id };
+  }
+  it("keeps a removed copy out of the queue while its linked job is active", async () => {
+    const { other, id } = await removedLinkedPair();
+    const available = async () => (await readPutBackable(db, candidateId, [id])).has(id);
+    expect(await available()).toBe(true);
+    const twin = await queueJobForUser(db, candidateId, other);
+    if (!twin.ok) throw Error(twin.error.kind);
+    expect(await available()).toBe(false);
+    expect(await putBackInQueue(db, candidateId, id)).toEqual({
+      ok: false,
+      error: { kind: "LinkedApplication" },
+    });
+    expect((await removeFromQueue(db, candidateId, twin.value.applicationId)).ok).toBe(true);
+    expect(await available()).toBe(true);
+    expect((await putBackInQueue(db, candidateId, id)).ok).toBe(true);
+  });
+  it("allows only one winner when restoring a removed copy and queueing its twin race", async () => {
+    const { other, id } = await removedLinkedPair();
+    const results = await Promise.all([
+      putBackInQueue(db, candidateId, id),
+      queueJobForUser(db, candidateId, other),
+    ]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results).toContainEqual({ ok: false, error: { kind: "LinkedApplication" } });
+  });
+  it("serializes concurrent queue requests on a linked pair", async () => {
+    const a = await addJob("Nurse");
+    const b = await addJob("Staff Nurse");
+    await recordDuplicateSuggestion(db, { candidateId, jobIds: [a, b], similarity: 0.9 });
+    const [pair] = await listDuplicateSuggestions(db, candidateId);
+    if (!pair) throw Error("missing pair");
+    await confirmDuplicateSuggestion(db, { candidateId, suggestionId: pair.suggestionId });
+    const results = await Promise.all([a, b].map((id) => queueJobForUser(db, candidateId, id)));
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results).toContainEqual({ ok: false, error: { kind: "LinkedApplication" } });
+  });
+  it("preserves a manual queue choice for an unconfirmed match", async () => {
+    const { other } = await pair();
+    expect((await queueJobForUser(db, candidateId, other)).ok).toBe(true);
+  });
   it("resolves review once, preserves applications and duplicate queue holds", async () => {
     const { other, suggestionId } = await pair();
     const before = await db.select().from(application);

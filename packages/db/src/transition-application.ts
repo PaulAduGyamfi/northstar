@@ -20,6 +20,7 @@ import {
 import { isSpanContextValid, type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
+import { hasLinkedApplication } from "./duplicate-hold-read.js";
 import { rowToStoredEvent, type StoredEvent } from "./events.js";
 import { application, domainEvent } from "./schema.js";
 
@@ -116,7 +117,8 @@ export type TransitionError =
   | NotAppliedByHand
   | NotMailConfirmed
   | NotRequeueable
-  | NotPutBack;
+  | NotPutBack
+  | { kind: "LinkedApplication" };
 
 export type TransitionResult = StoredEvent & { replayed: boolean };
 
@@ -288,8 +290,21 @@ async function transition(
       // 3e. withdrawn → queued only while the application's newest status move is Paul's own
       //     `removed_by_you` removal, and only under its key's round (NS-417): never a job
       //     closed another way.
-      if (putBack && !(await removedByPaulLast(tx, input))) {
-        throw new Rollback({ kind: "NotPutBack" });
+      if (putBack) {
+        if (!(await removedByPaulLast(tx, input))) throw new Rollback({ kind: "NotPutBack" });
+        const [row] = await tx
+          .select({ jobId: application.jobId })
+          .from(application)
+          .where(
+            and(
+              eq(application.id, input.applicationId),
+              eq(application.candidateId, input.candidateId),
+            ),
+          );
+        // Serialize restores with new queue entries for the same linked role.
+        if (row && (await hasLinkedApplication(tx, input.candidateId, row.jobId))) {
+          throw new Rollback({ kind: "LinkedApplication" });
+        }
       }
 
       // 4. Conditional update: only succeeds if the status is still `from`, so of two racing

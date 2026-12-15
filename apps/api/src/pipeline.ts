@@ -78,7 +78,7 @@ export type PipelinePorts = {
   // (readPutBackable). Absent: the route answers 503, and nothing offers it.
   putBack?: (
     applicationId: string,
-  ) => Promise<"put_back" | "not_found" | "not_removed" | "posting_closed">;
+  ) => Promise<"put_back" | "not_found" | "not_removed" | "posting_closed" | "linked_application">;
   putBackable?: (applicationIds: string[]) => Promise<Set<string>>;
   // The newest needs_human submission stop per application (fixed reason/step codes only).
   stops?: (applicationIds: string[]) => Promise<Map<string, ApplicationStopView>>;
@@ -602,6 +602,7 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
       if (answer === "put_back") return { ok: true, body: { result: "put_back" } };
       if (answer === "not_found") return { ok: false, status: 404, error: "not_found" };
       if (answer === "posting_closed") return { ok: false, status: 409, error: "posting_closed" };
+      if (answer === "linked_application") return { ok: false, status: 409, error: answer };
       return { ok: false, status: 409, error: "not_removed" };
     },
   });

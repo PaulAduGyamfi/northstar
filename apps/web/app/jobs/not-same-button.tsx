@@ -1,13 +1,14 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
 import { NOT_SAME_BUTTON, notSameWords } from "../../src/duplicates";
 
-// "Not the same job" on one pair (NS-284): the API stores Paul's word, and the pair leaves the
-// list for good. Nothing is merged, edited or deleted. The button stays down once it is saved;
-// the next visit leaves the pair out.
+// Resolve exactly the displayed suggestion. Re-read both Jobs lists in place so
+// they cannot keep offering a stale decision after a link or dismissal.
 export function NotSameButton({ suggestionId, label }: { suggestionId: string; label: string }) {
+  const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -35,10 +36,11 @@ export function NotSameButton({ suggestionId, label }: { suggestionId: string; l
           : code === "dismissed" || code === "already");
       setMessage(
         saved && same
-          ? "Linked as the same role. Both records are kept; existing applications are unchanged."
+          ? "Linked. Northstar will skip this copy and keep both records."
           : notSameWords(code),
       );
       if (saved) setDone(true);
+      if (saved || code === "already_resolved") router.refresh();
     } catch (caught) {
       setMessage(isTimeout(caught) ? TIMED_OUT_MESSAGE : notSameWords(null));
     } finally {
@@ -47,14 +49,14 @@ export function NotSameButton({ suggestionId, label }: { suggestionId: string; l
   }
 
   return (
-    <span>
+    <span className="job-list-footer">
       <button
         type="button"
         disabled={busy || done}
-        aria-label={`Mark same role: ${label}`}
+        aria-label={`Link and skip: ${label}`}
         onClick={() => void decide(true)}
       >
-        Mark same role
+        Link and skip
       </button>
       <button
         type="button"

@@ -9,6 +9,7 @@ import {
   fillResultWords,
   fitNote,
   fitWords,
+  freshMatch,
   type JobView,
   jobAnchor,
   jobRow,
@@ -522,6 +523,43 @@ describe("the same role as a job Paul already applied to (NS-409)", () => {
     url: null,
   };
 
+  it("distinguishes queued, unsent and sent matches and lets people link or dismiss suggestions", () => {
+    const duplicate = {
+      ...twin,
+      status: "queued",
+      source: "Greenhouse",
+      confirmed: false,
+      suggestionId: "pair",
+    };
+    expect(freshMatch({ ...ranked, duplicateOf: duplicate })).toBe(true);
+    expect(freshMatch({ ...ranked, duplicateOf: { ...duplicate, confirmed: true } })).toBe(false);
+    const row = jobRow({ ...ranked, duplicateOf: duplicate });
+    expect(row.duplicate).toMatchObject({
+      words: expect.stringContaining("Already queued via Greenhouse"),
+      suggestionId: "pair",
+    });
+    expect(row.queueId).toBe(ranked.id);
+    const linked = jobRow({
+      ...ranked,
+      duplicateOf: { ...duplicate, confirmed: true, status: "submitted" },
+    });
+    expect(linked.queueId).toBeNull();
+    expect(linked.duplicate?.words).toContain("Already applied via Greenhouse");
+    expect(linked.duplicate?.suggestionId).toBeUndefined();
+    expect(
+      duplicateLine({ duplicateOf: { ...duplicate, status: "needs_human" } })?.words,
+    ).toContain("Needs you");
+  });
+
+  it("shows the existing stage and source when both postings already resolve to one job", () => {
+    const row = jobRow({
+      ...ranked,
+      application: { id: "a1", open: true, status: "submitted", source: "Ashby" },
+    });
+    expect(row.application?.words).toBe("Already applied via Ashby.");
+    expect(row.queueId).toBeNull();
+    expect(row.duplicate).toBeNull();
+  });
   it("names the job applied to, links to its application and still offers to prepare this one", () => {
     const row = jobRow(ranked);
     expect([row.duplicate, row.sameCompany, row.queueId]).toEqual([

@@ -1,12 +1,28 @@
 import type { ApplicationStatus, CandidateId } from "@northstar/domain";
-import { and, desc, eq, inArray, notExists, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  notExists,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { Db } from "./db.js";
-import { jobDuplicateDismissal, jobDuplicateSuggestion } from "./job-embedding-schema.js";
-import { application } from "./schema.js";
+import {
+  jobDuplicateConfirmation,
+  jobDuplicateDismissal,
+  jobDuplicateSuggestion,
+} from "./job-embedding-schema.js";
+import { application, job } from "./schema.js";
 
 // Duplicates do no repeated work (NS-409, #980, SRC-006): which of the candidate's jobs a stored
 // duplicate suggestion (NS-129) pairs with a job he already applied to. The queueing rule leaves
-// them out, and Jobs names the job applied to. Read-only, ids only, never a title or company.
+// them out. Jobs uses the application stage and posting board to explain why.
 
 // An application that ended this way no longer stands for the role: rejected or withdrawn (Paul's
 // or a closed posting's), the state machine's terminal statuses (`isTerminal`), as NS-354's
@@ -84,4 +100,93 @@ export async function readDuplicatesOfApplied(
     if (app !== null) out.set(job, { jobId: twin, applicationId: app.id });
   }
   return out;
+}
+
+export type DuplicateContext = AppliedTwin & {
+  suggestionId: string;
+  confirmed: boolean;
+  status: string;
+  ats: string | null;
+};
+
+// Jobs needs a specific decision, not just a warning. Prefer a verified link over
+// a newer uncertain match, then use the newest standing application, as the queue does.
+export async function readDuplicateContext(db: Pick<Db, "select">, candidateId: CandidateId) {
+  const pair = jobDuplicateSuggestion;
+  const rows = await db
+    .select({
+      a: pair.jobA,
+      b: pair.jobB,
+      suggestionId: pair.id,
+      confirmation: jobDuplicateConfirmation.id,
+      applicationId: application.id,
+      jobId: application.jobId,
+      status: application.status,
+      ats: job.ats,
+    })
+    .from(pair)
+    .innerJoin(
+      application,
+      and(
+        eq(application.candidateId, candidateId),
+        or(eq(application.jobId, pair.jobA), eq(application.jobId, pair.jobB)),
+      ),
+    )
+    .innerJoin(job, eq(job.id, application.jobId))
+    .leftJoin(jobDuplicateConfirmation, eq(jobDuplicateConfirmation.suggestionId, pair.id))
+    .leftJoin(jobDuplicateDismissal, eq(jobDuplicateDismissal.suggestionId, pair.id))
+    .where(
+      and(
+        eq(pair.candidateId, candidateId),
+        isNull(jobDuplicateDismissal.id),
+        notInArray(application.status, [...CLOSED_FOR_DUPLICATES]),
+      ),
+    )
+    .orderBy(
+      desc(isNotNull(jobDuplicateConfirmation.id)),
+      desc(application.createdAt),
+      desc(application.id),
+    );
+  const out = new Map<string, DuplicateContext>();
+  for (const { a, b, confirmation, ...row } of rows) {
+    const other = row.jobId === a ? b : a;
+    if (!out.has(other)) out.set(other, { ...row, confirmed: confirmation !== null });
+  }
+  return out;
+}
+
+// Serialize both sides of a queue race on the same suggestion rows, in order.
+// Confirmation and dismissal lock these same rows. Check the standing applications
+// in a separate statement after locking so that a concurrent winner is visible.
+export async function hasLinkedApplication(
+  tx: Pick<Db, "select">,
+  candidateId: CandidateId,
+  jobId: string,
+) {
+  const pair = jobDuplicateSuggestion;
+  const pairs = await tx
+    .select({ id: pair.id })
+    .from(pair)
+    .where(and(eq(pair.candidateId, candidateId), or(eq(pair.jobA, jobId), eq(pair.jobB, jobId))))
+    .orderBy(pair.id)
+    .for("update");
+  if (!pairs.length) return false;
+  const [linked] = await tx
+    .select({ id: application.id })
+    .from(pair)
+    .innerJoin(jobDuplicateConfirmation, eq(jobDuplicateConfirmation.suggestionId, pair.id))
+    .innerJoin(application, or(eq(application.jobId, pair.jobA), eq(application.jobId, pair.jobB)))
+    .where(
+      and(
+        inArray(
+          pair.id,
+          pairs.map((p) => p.id),
+        ),
+        eq(application.candidateId, candidateId),
+        ne(application.jobId, jobId),
+        notInArray(application.status, [...CLOSED_FOR_DUPLICATES]),
+      ),
+    )
+    .limit(1);
+  return linked !== undefined;
 }

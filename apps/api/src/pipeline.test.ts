@@ -44,7 +44,13 @@ let removeAnswer: "removed" | "not_found" | "not_in_queue" | "throw";
 let resultsAnswer: Results | "throw";
 let keepAnswer: "changed" | "unchanged" | "not_found" | "not_in_queue" | "throw";
 // "Put it back" (NS-417): what the port answers, and which applications may be put back.
-let putBackAnswer: "put_back" | "not_found" | "not_removed" | "posting_closed" | "throw";
+let putBackAnswer:
+  | "put_back"
+  | "not_found"
+  | "not_removed"
+  | "posting_closed"
+  | "linked_application"
+  | "throw";
 let putBackableIds: Set<string> | "throw";
 let keptIds: Set<string> | "throw";
 // Live progress (NS-318 slice 2b): the stored facts and the job pipeline's setting, or a failure.
@@ -681,6 +687,12 @@ describe("POST /applications/put-back (NS-417)", () => {
     putBackAnswer = "not_removed";
     const res = await postTo("/applications/put-back", { applicationId: A1 });
     expect([res.status, JSON.parse(res.body)]).toEqual([409, { error: "not_removed" }]);
+  });
+
+  it("explains why restoring a linked copy would queue a second application", async () => {
+    putBackAnswer = "linked_application";
+    const res = await postTo("/applications/put-back", { applicationId: A1 });
+    expect([res.status, JSON.parse(res.body)]).toEqual([409, { error: "linked_application" }]);
   });
 
   it("answers a job whose posting closed since with 409", async () => {
