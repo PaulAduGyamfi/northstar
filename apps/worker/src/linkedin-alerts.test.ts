@@ -1,4 +1,4 @@
-import { alertCoverage, schema, setKillSwitch } from "@northstar/db";
+import { alertCoverage, readAlertPage, schema, setKillSwitch } from "@northstar/db";
 import { createTestDb } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
 import { GoogleReadToken } from "@northstar/gateways";
@@ -56,7 +56,8 @@ it("reads alert MIME through guarded Gmail only, once, and honors the feed switc
           { name: "Subject", value: "Job offer engineer" },
           {
             name: "Authentication-Results",
-            value: "mx.google.com; dmarc=pass header.from=linkedin.com",
+            value:
+              'mx.google.com; dkim=pass header.i=@linkedin.com header.s=example header.b="abC1/2+d"; dmarc=pass header.from=linkedin.com',
           },
         ],
         parts: full
@@ -65,7 +66,7 @@ it("reads alert MIME through guarded Gmail only, once, and honors the feed switc
                 mimeType: "text/plain",
                 body: {
                   data: Buffer.from(
-                    "Backend Engineer\nGlobex\nBoston, MA\nView job: https://www.linkedin.com/comm/jobs/view/1234?tracking=private",
+                    "Backend Engineer\nGlobex\nBoston, MA\n3 connections\nThis company is actively hiring\nView job: https://www.linkedin.com/comm/jobs/view/1234?tracking=private",
                   ).toString("base64url"),
                 },
               },
@@ -89,5 +90,10 @@ it("reads alert MIME through guarded Gmail only, once, and honors the feed switc
   expect(bodies).toEqual([id]);
   expect(hosts).toEqual(new Set(["gmail.googleapis.com"]));
   expect((await alertCoverage(db, owner, new Date())).unique).toBe(1);
+  const page = await readAlertPage(db, owner, new Date(), 1);
+  expect(page.jobs).toMatchObject([
+    { postingId: "1234", company: "Globex", location: "Boston, MA", jobId: null },
+  ]);
+  expect(JSON.stringify(page)).not.toContain("tracking");
   expect(await db.select().from(schema.job)).toEqual([]);
 });

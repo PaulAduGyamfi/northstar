@@ -450,8 +450,8 @@ are CSS variables in `apps/web/app/globals.css`.
   approved work waiting to send outside the folds. Give an unreadable handoff list its
   own card. "Finish it yourself" (formerly "Needs your hands") uses `handsIntro` (NS-431)
   to distinguish person checks and warn when an application may have gone out.
-  "Fresh matches" shows up to three strong matches without applications, best fit first,
-  newest on ties (`newestMatches` in `src/activity-feed.ts`), then "See all your jobs".
+  "Fresh matches" shows up to three strong matches from the last 30 days without applications,
+  in freshness × fit order (`newestMatches` in `src/activity-feed.ts`), then "See all your jobs".
   Keep the NS-366 application segments (Sent, In queue, Needs you) in Applications. The
   other expandable groups are "This week & results" (`ThisWeek` uses the browser's clock),
   "Activity history" and "Setup & notifications". Only one group opens at a time.
@@ -565,7 +565,9 @@ are CSS variables in `apps/web/app/globals.css`.
   `POST /system/manual-scan`. A 409 means a manual check is already running. Show the
   radar during a confirmed run and let people pause the animation without interrupting
   the check. Refresh Jobs on the transition from running to done. "Scan details" opens Status.
-  Show strong matches through `jobRow`. Use only `safeHref` for posting links (new tab,
+  Show recent strong matches through `jobRow`. Apply age, role, source and fit filters before
+  pagination. Only show older strong jobs or related suggestions in their explicit views. When
+  the posting has no date, label the fallback age as "First seen". Use only `safeHref` for posting links (new tab,
   `noopener noreferrer`). Give the fit reason in words through `reasonWords` (UX-014; an unknown code is left out, never shown raw). The order and
   the role filter are the API's (`GET /jobs`), never the browser's. Titles, companies and places
   come from postings: text only. Since slice 11 each job's why shows under its score through
@@ -719,8 +721,9 @@ are CSS variables in `apps/web/app/globals.css`.
 - Jobs uses direct=true for observed employer-only matches (ADR-0060). Keep role
   and strong filters when querying, and explain the limits of configured feed coverage.
 
-- Jobs shows optional LinkedIn alert counts across all roles for 30 days.
-  Keep message IDs, alert cards and tracking URLs out of the API response.
+- Jobs shows 30-day LinkedIn counts. Only the session-only /jobs/linkedin view may
+  return normalized listings for the owner. Keep message IDs, raw cards, mail headers,
+  bodies and tracking URLs out of API responses. Never prefetch external postings.
 
 ## NS-451 preference choices
 

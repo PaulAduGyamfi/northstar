@@ -21,7 +21,7 @@ export async function GET() {
     readApi(deps, "/approvals", QueueBody, true),
     readApi(deps, "/handoffs", HandoffsBody, true),
     readApi(deps, "/inbox/status-proposals", ProposalsBody),
-    readApi(deps, "/jobs?strong=true", JobsBody),
+    readApi(deps, "/jobs?view=fresh", JobsBody),
     readApi(deps, "/applications", ApplicationsBody, true),
     readApi(deps, "/system/health", HealthBody),
     readApi(deps, "/system/manual-scan", z.object({ state: z.string() })),
@@ -37,6 +37,9 @@ export async function GET() {
       status: headerStatus(health, scan.kind === "ok" && scan.body.state === "running"),
       inbox: inbox.kind === "ok" ? inbox.body.items.length > 0 : null,
       jobIds,
+      jobCount: jobs.kind === "ok" ? jobs.body.pagination?.total : undefined,
+      alertCount: jobs.kind === "ok" ? jobs.body.linkedin?.unique : undefined,
+      matchedAlerts: jobs.kind === "ok" ? jobs.body.linkedin?.matched : undefined,
     },
     { headers: { "Cache-Control": "private, no-store" } },
   );

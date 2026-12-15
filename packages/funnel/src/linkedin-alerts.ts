@@ -64,15 +64,24 @@ export async function importAlerts(
   const since = alertSince(now);
   const trusted = (m: MessageHeaders) =>
     trustedAlert(m, mailbox) && m.receivedAt >= since && m.receivedAt <= now;
-  const seen = new Set((await alertReceipts(db, owner, now)).map((r) => r.digest));
+  const receipts = new Set((await alertReceipts(db, owner, now)).map((r) => r.digest));
   const ids = await gmail.listIds(`from:${ALERT_SENDER} newer_than:30d -in:spam -in:trash`);
-  let processed = 0;
+  // The old parser dropped whole cards, including some in otherwise successful
+  // messages. Check old receipts once, including former DKIM misses. Reverify
+  // each delivery from headers first. New mail gets first use of the same cap.
+  type Delivery = { id: string; digest: string; previousDigest?: string };
+  const fresh: Delivery[] = [];
+  const recheck: Delivery[] = [];
   for (const { id } of ids) {
-    const digest = createHash("sha256").update(owner).update(":").update(id).digest("hex");
-    if (seen.has(digest)) continue;
-    if (processed >= LIMIT) break;
-    processed++;
-    seen.add(digest);
+    const previousDigest = createHash("sha256").update(owner).update(":").update(id).digest("hex");
+    const digest = createHash("sha256").update("alerts:v2:").update(previousDigest).digest("hex");
+    if (receipts.has(digest)) continue;
+    receipts.add(digest);
+    if (!receipts.has(previousDigest)) fresh.push({ id, digest });
+    else if (recheck.length < LIMIT) recheck.push({ id, digest, previousDigest });
+    if (fresh.length >= LIMIT) break;
+  }
+  for (const { id, digest, previousDigest } of [...fresh, ...recheck].slice(0, LIMIT)) {
     // Check metadata before reading any body. A deleted message or an untrusted
     // delivery must not keep the next batch of older messages waiting forever.
     try {
@@ -81,14 +90,21 @@ export async function importAlerts(
       if (headers.id === id && trusted(headers)) {
         const mail = await gmail.getFull(id);
         if (mail.id === id && trusted(mail)) {
-          await saveAlert(db, owner, digest, mail.receivedAt, alertCards(mail.body));
+          await saveAlert(
+            db,
+            owner,
+            digest,
+            mail.receivedAt,
+            alertCards(mail.body),
+            previousDigest,
+          );
           continue;
         }
       }
     } catch (error) {
       if (!(error instanceof GmailError && error.status === 404)) throw error;
     }
-    await saveAlert(db, owner, digest, now, null);
+    await saveAlert(db, owner, digest, now, null, previousDigest);
   }
   // Even without new mail, the board poll may have found a match since last time.
   await reconcile(db, owner, now);

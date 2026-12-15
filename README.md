@@ -31,7 +31,7 @@ These screenshots show the [Daylight interface](DESIGN.md) with sample jobs, mes
 
 Start with **Strong matches**, **In queue**, **Sent** and **Needs review**. **Up next** points to a priority action when there is one. **Finish setting up** opens the first unfinished profile step; required setup instructions stay visible on Activity. Check **Finish it yourself** for handoffs and **Needs your attention** for work that stopped. Open a linked application or fix, then choose **Try again**, **Stop trying** or **I'll do it myself** as appropriate. The same attention list is available under **Status**.
 
-**Fresh matches** shows up to three strong matches without an application, ordered by fit and then recency. The dot on Jobs marks matches you haven't viewed in this tab. Open the account icon and go to **Notifications & display** to change themes.
+**Fresh matches** shows up to three strong matches from the last 30 days without an application, ranked by freshness and fit. The dot on Jobs marks matches you haven't viewed in this tab. Open the account icon and go to **Notifications & display** to change themes.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/activity-dark.png">
@@ -39,6 +39,8 @@ Start with **Strong matches**, **In queue**, **Sent** and **Needs review**. **Up
 </picture>
 
 ### 2. Jobs
+
+**Recent** shows strong matches from the last 30 days in pages of 25. **Not applied** hides jobs with applications and confirmed duplicates. **Worth a look** shows other recent jobs with a résumé match. **Older** keeps strong matches beyond 30 days available. When the employer gives no date, **First seen** tells you when Northstar found the job.
 
 **Check now** checks watched boards that are due. **Scan details** opens Status. Review the employer, role, location and fit, then open the listing for more detail. You can also add a job link or save a posting from the Chrome extension.
 
@@ -208,8 +210,9 @@ LinkedIn alerts. Other sites may still carry those jobs.
 
 If you already receive **LinkedIn Job Alerts** in your connected Gmail account,
 the inbox worker checks the last 30 days in batches of 20 messages. Expand
-**LinkedIn alerts** on Jobs for unique listings, repeats, open employer matches
-and strong matches. Unmatched employers get priority during daily discovery.
+**LinkedIn alerts** on Jobs to browse the listings, newest email first. Open
+the employer match or visit LinkedIn yourself. The first checks after an update
+also recover listings missed by the old reader. Unmatched employers get priority during daily discovery.
 Northstar never opens LinkedIn links in the background. See the
 [operator guide](docs/runbooks/beta.md#linkedin-job-alerts) for setup and limits.
 

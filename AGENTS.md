@@ -3842,8 +3842,8 @@ Exists now:
   finishing an application or reviewing an item in Review (`/approvals`, NS-139). When
   only finding jobs remains, hide the banner. `problemLine` combines Status (`/health`, NS-153)
   and stuck work. Keep urgent items, handoffs (`handsIntro`) and undo controls visible.
-  "Fresh matches" shows up to three strong matches without an application, best fit first,
-  newest on a tie (`GET /jobs`, `newestMatches` in `src/activity-feed.ts`). Put secondary
+  "Fresh matches" shows up to three strong matches from the past 30 days without an application
+  in freshness × fit order (`GET /jobs?view=fresh`, `newestMatches` in `src/activity-feed.ts`). Put secondary
   details in the collapsible sections. Applications polls every five seconds
   (`app/activity-feed.tsx`). This week & results, Activity history and Setup & automation
   each open separately.

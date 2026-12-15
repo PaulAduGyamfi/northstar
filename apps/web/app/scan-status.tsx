@@ -25,6 +25,12 @@ function useScan(initial: Loops | null) {
   const starting = phase === "starting";
 
   useEffect(() => {
+    const reload = () => router.refresh();
+    window.addEventListener("ns:jobs-changed", reload);
+    return () => window.removeEventListener("ns:jobs-changed", reload);
+  }, [router]);
+
+  useEffect(() => {
     if (starting) return;
     let alive = true;
     let pending = false;

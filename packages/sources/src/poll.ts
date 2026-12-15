@@ -154,12 +154,12 @@ async function pollHeld(deps: PollDeps, now: Date, holder: string): Promise<Pass
   );
   // Paul's own boards first, then at most FOUND_POLLS_PER_PASS of the ones Northstar found.
   const found = all.filter((w) => w.origin === "northstar");
-  const due = [
-    ...all.filter((w) => w.origin !== "northstar"),
-    ...found.slice(0, FOUND_POLLS_PER_PASS),
-  ];
+  const due = [...all.filter((w) => w.origin !== "northstar"), ...found];
   const summary: PassSummary = { boards: due.length, added: 0, failed: 0, quarantined: 0 };
-  if (found.length > FOUND_POLLS_PER_PASS) summary.deferred = found.length - FOUND_POLLS_PER_PASS;
+  // Only an admitted read spends a found-board slot. Otherwise five overdue
+  // boards on one paused source can block every other source indefinitely.
+  let admitted = 0;
+  const held = new Set<Watch["ats"]>();
   // The stored jobs dedupe compares against and their seen-before index (NS-426): read once a
   // pass, when the first board answers, and kept current as the pass saves, so a posting on a
   // later board is compared with one an earlier board saved. A read that fails fails that board,
@@ -183,6 +183,19 @@ async function pollHeld(deps: PollDeps, now: Date, holder: string): Promise<Pass
   };
   // One board at a time: a pass is small, and it keeps each ATS at one request at a time.
   for (const [i, watch] of due.entries()) {
+    if (watch.origin === "northstar") {
+      if (admitted >= FOUND_POLLS_PER_PASS) {
+        summary.deferred = due.length - i;
+        summary.boards = i;
+        break;
+      }
+      // Every found board on this ATS shares its switch and breaker. Do
+      // not hit the database once per board during an outage.
+      if (held.has(watch.ats)) {
+        summary.paused = (summary.paused ?? 0) + 1;
+        continue;
+      }
+    }
     // Renewed before each board after the first, so a long pass keeps its lease, and a pass whose
     // lease lapsed and was taken by another stops instead of reading beside it.
     if (i > 0 && !(await deps.store.lease.take(holder))) {
@@ -196,9 +209,11 @@ async function pollHeld(deps: PollDeps, now: Date, holder: string): Promise<Pass
       // Not read and not recorded: the board stays due, its own backoff untouched, and it is
       // read on the first pass after the switch is back on or the breaker lets calls through.
       pausedSpan(watch, admission);
+      if (watch.origin === "northstar") held.add(watch.ats);
       summary.paused = (summary.paused ?? 0) + 1;
       continue;
     }
+    if (watch.origin === "northstar") admitted++;
     const keep =
       watch.origin === "northstar"
         ? await (async () => {

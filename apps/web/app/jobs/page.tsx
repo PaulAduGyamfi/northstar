@@ -1,4 +1,11 @@
-import { ArrowDown, ChevronDown, Link2, ListFilter, SlidersHorizontal } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Link2,
+  ListFilter,
+  SlidersHorizontal,
+} from "lucide-react";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -11,12 +18,14 @@ import {
   ADDED_HEADING,
   addedRow,
   fitNote,
-  freshMatch,
+  JOB_VIEWS,
   JOBS_INTRO,
   JobsBody,
+  type JobsView,
   jobLocation,
   jobRow,
-  MORE_JOBS,
+  jobSearch,
+  matchesView,
   NO_JOBS,
   NO_ROLE_JOBS,
   roleHeading,
@@ -37,13 +46,14 @@ import { ScanStatus } from "../scan-status";
 import { AddJobForm } from "./add-job-form";
 import { DuplicateNotice } from "./duplicate-notice";
 import { FillDraftForm } from "./fill-draft-form";
+import { LinkedInAlerts } from "./linkedin-alerts";
 import { QueueButton } from "./queue-button";
 import { RemoveSavedJob } from "./remove-saved-job";
 
 // Asked for on every request: a new or re-scored strong match shows at once, behind Paul's session.
 export const dynamic = "force-dynamic";
 
-// The jobs page (NS-130 slice 10, SRC-013): strong matches, best-fitting first,
+// The jobs page (NS-130 slice 10, SRC-013): recent strong matches first,
 // each with where it is, how fresh, how well it fits and a link to the posting.
 // `?role=` narrows it to one role family; each direction on /career-dna links here. Read-only.
 // Since slice 11 each job lists why it scored as it did (UX-014), under its score.
@@ -55,31 +65,23 @@ export default async function JobsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const params = await searchParams;
-  const fresh = params.fresh === "true";
-  const direct = params.direct === "true";
-  const raw = params.role;
-  const role = typeof raw === "string" && raw !== "" ? raw : null;
+  const { view, role, direct, href, path } = jobSearch(await searchParams);
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const path =
-    role === null ? "/jobs?strong=true" : `/jobs?role=${encodeURIComponent(role)}&strong=true`;
-  const toggle = new URLSearchParams();
-  if (fresh) toggle.set("fresh", "true");
-  if (role) toggle.set("role", role);
-  if (!direct) toggle.set("direct", "true");
   const [jobs, health, setup, loops] = await Promise.all([
-    readApi(deps, direct ? `${path}&direct=true` : path, JobsBody),
+    readApi(deps, path, JobsBody),
     readApi(deps, "/system/health", HealthBody),
     readApi(deps, "/setup", SetupBody),
     readApi(deps, "/system/loops", LoopsBody),
   ]);
   if (jobs.kind === "signed_out") redirect("/sign-in");
-  const alerts = jobs.kind === "ok" ? jobs.body.linkedin : undefined;
+  const pagination = jobs.kind === "ok" ? jobs.body.pagination : undefined;
   const list =
-    jobs.kind === "ok"
-      ? jobs.body.jobs.filter(fresh ? freshMatch : (job) => job.fit?.band === "queue")
-      : [];
+    jobs.kind !== "ok"
+      ? []
+      : pagination
+        ? jobs.body.jobs
+        : jobs.body.jobs.filter((job) => matchesView(job, view));
   // Jobs Paul added himself (NS-338): undefined from an older API, null when unreadable.
   const added = jobs.kind === "ok" ? jobs.body.added : undefined;
   // Unreadable setup blocks nothing, so an unknown never asks for what Paul added (NS-312).
@@ -90,9 +92,11 @@ export default async function JobsPage({
       <ViewedJobs ids={list.flatMap((j) => (j.id ? [j.id] : []))} />
       <div className="workspace-heading">
         <div className="jobs-heading">
-          <h1>{role === null ? (fresh ? "Fresh matches" : "Jobs") : roleHeading(role)}</h1>
+          <h1>
+            {role === null ? (view === "fresh" ? "Fresh matches" : "Jobs") : roleHeading(role)}
+          </h1>
           <div className="job-tools">
-            <Link href={toggle.size ? `/jobs?${toggle}` : "/jobs"} data-direct={direct}>
+            <Link href={href({ direct: !direct })} data-direct={direct}>
               <ListFilter size={16} aria-hidden="true" />
               {direct ? "Show all sources" : "Show direct only"}
             </Link>
@@ -102,48 +106,47 @@ export default async function JobsPage({
             </Link>
           </div>
         </div>
-        {alerts ? (
-          <details className="job-intake">
-            <summary>
-              LinkedIn alerts · {alerts.unique} unique{" "}
-              {alerts.unique === 1 ? "listing" : "listings"} in 30 days
-              <ChevronDown size={16} className="job-fit-chevron" aria-hidden="true" />
-            </summary>
-            <p>
-              Across all roles, Northstar read {alerts.messages}{" "}
-              {alerts.messages === 1 ? "email" : "emails"} and skipped {alerts.duplicates}{" "}
-              {alerts.duplicates === 1 ? "repeat" : "repeats"}.
-            </p>
-            <p>
-              We found {alerts.matched} open {alerts.matched === 1 ? "job" : "jobs"} on employer
-              sites. Strong matches account for {alerts.strong} of those jobs.
-            </p>
-            <p className="muted">
-              We score a job once we find it on the employer’s site. Other alerts help us choose
-              which firms to check first.
-            </p>
-          </details>
-        ) : null}
+        <LinkedInAlerts coverage={jobs.kind === "ok" ? jobs.body.linkedin : undefined} />
+        <nav aria-label="Job matches" className="mt-3 grid grid-cols-2 gap-1 sm:flex sm:flex-wrap">
+          {JOB_VIEWS.map(([key, label]) => (
+            <Link
+              key={key}
+              href={href({ view: key })}
+              prefetch={false}
+              aria-current={key === view ? "page" : undefined}
+              className="inline-flex min-h-(--tap) items-center justify-center rounded-full px-3 text-sub font-semibold text-ink no-underline hover:bg-hover aria-[current=page]:bg-action aria-[current=page]:text-on-action"
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+        <p className="muted">{JOBS_INTRO[view]}</p>
         {direct ? (
           <p className="muted">
             Direct only includes jobs seen on employer boards that Northstar hasn’t seen in your
             feeds or LinkedIn alerts. Other sites may also list them.
           </p>
         ) : null}
-        {!fresh && role === null ? null : (
+        {role === null ? null : (
           <p>
             <a href="/jobs">All jobs</a>
           </p>
         )}
         {jobs.kind !== "ok" ? (
           <Unreadable what="Your jobs" unreachable={jobs.kind === "unreachable"} />
-        ) : list.length === 0 && fresh ? (
+        ) : list.length === 0 && view === "fresh" ? (
           <p>No fresh matches in this view.</p>
+        ) : list.length === 0 && view === "older" ? (
+          <p>No older matches in this view.</p>
+        ) : list.length === 0 && view === "suggested" ? (
+          <p>No other matches in this view.</p>
         ) : list.length === 0 && direct ? (
           <p>No direct-only matches yet.</p>
         ) : list.length === 0 && role === null ? (
           <>
-            <p>{NO_JOBS}</p>
+            <p>
+              {NO_JOBS} <Link href={href({ view: "suggested" })}>See other recent matches</Link>
+            </p>
             <p>
               <a className="primary" href={WATCH_COMPANIES_LINK}>
                 {WATCH_COMPANIES}
@@ -152,18 +155,11 @@ export default async function JobsPage({
           </>
         ) : list.length === 0 ? (
           <p className="muted">{NO_ROLE_JOBS}</p>
-        ) : (
-          <>
-            <p className="muted">{JOBS_INTRO}</p>
-            {help ? (
-              // No job can get a match score until this is added: say so once, as a link.
-              <p>
-                <a href={help.href}>{help.text}</a>
-              </p>
-            ) : null}
-            {jobs.body.more ? <p className="muted">{MORE_JOBS}</p> : null}
-          </>
-        )}
+        ) : help ? (
+          <p>
+            <a href={help.href}>{help.text}</a>
+          </p>
+        ) : null}
       </div>
       <ScanStatus
         initial={loops.kind === "ok" ? loops.body : null}
@@ -183,16 +179,19 @@ export default async function JobsPage({
         <section className="card job-panel" aria-labelledby="matched-jobs">
           <header className="job-list-header">
             <h2 id="matched-jobs">Jobs found for you</h2>
-            <span>
-              Fit score <ArrowDown size={14} aria-hidden="true" />
-            </span>
+            {pagination && (
+              <span>
+                {pagination.total} {pagination.total === 1 ? "match" : "matches"}
+              </span>
+            )}
           </header>
+          <JobPages pagination={pagination} href={href} />
           <ul className="job-list">
             {list.map((job) => {
               const j = jobRow(job, block);
               const note = fitNote(job.fit, job.why);
               return (
-                <li key={j.key} className="job-list-item">
+                <li key={job.id ?? j.key} className="job-list-item">
                   <Monogram name={job.company ?? job.title ?? ""} />
                   <div className="job-list-body">
                     <div className="job-list-top">
@@ -259,6 +258,7 @@ export default async function JobsPage({
               );
             })}
           </ul>
+          <JobPages pagination={pagination} href={href} />
         </section>
       )}
       {/* Saved jobs and source drafts, excluding explicit removals. */}
@@ -333,5 +333,37 @@ export default async function JobsPage({
         </section>
       )}
     </AppShell>
+  );
+}
+
+function JobPages({
+  pagination,
+  href,
+}: {
+  pagination: JobsView["pagination"];
+  href: ReturnType<typeof jobSearch>["href"];
+}) {
+  if (!pagination || pagination.pages < 2) return null;
+  const { page, pages } = pagination;
+  const style = "inline-flex min-h-(--tap) items-center gap-1 font-semibold no-underline";
+  return (
+    <nav
+      aria-label="Job pages"
+      className="flex flex-wrap items-center justify-between gap-2 text-sub"
+    >
+      {page > 1 ? (
+        <Link className={style} href={href({ page: page - 1 })} prefetch={false} rel="prev">
+          <ChevronLeft size={16} aria-hidden="true" /> Previous
+        </Link>
+      ) : null}
+      <span className="muted">
+        Page {page} of {pages}
+      </span>
+      {page < pages ? (
+        <Link className={style} href={href({ page: page + 1 })} prefetch={false} rel="next">
+          Next <ChevronRight size={16} aria-hidden="true" />
+        </Link>
+      ) : null}
+    </nav>
   );
 }

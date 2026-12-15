@@ -32,6 +32,7 @@ const Job = z.object({
   location: z.string().nullable(),
   remote: z.enum(["remote", "hybrid", "onsite"]).nullable(),
   ageHours: z.number(),
+  firstSeenOnly: z.boolean().optional(),
   fit: z
     .object({
       score: z.number(),
@@ -68,8 +69,14 @@ const Job = z.object({
 });
 export type JobView = z.infer<typeof Job>;
 
+const RECENT_HOURS = 30 * 24;
 export function freshMatch(job: JobView) {
-  return job.fit?.band === "queue" && !job.application && !job.duplicateOf?.confirmed;
+  return (
+    job.fit?.band === "queue" &&
+    job.ageHours <= RECENT_HOURS &&
+    !job.application &&
+    !job.duplicateOf?.confirmed
+  );
 }
 
 // A job Paul added himself (NS-338): shown whatever its state, so a job he added never vanishes.
@@ -100,17 +107,26 @@ export const JobsBody = z.object({
   role: z.string().nullable(),
   jobs: z.array(Job),
   more: z.boolean(),
+  pagination: z
+    .object({
+      page: z.number().int().positive(),
+      pages: z.number().int().nonnegative(),
+      total: z.number().int().nonnegative(),
+    })
+    .optional(),
   // Null when the API couldn't read them; missing from an API served before NS-338.
   added: z.array(AddedJob).nullable().optional(),
 });
 export type JobsView = z.infer<typeof JobsBody>;
 
 // How long ago it was posted, in the feed's own style ("Posted 12 min ago" is too fine here).
-export function postedWords(hours: number): string {
-  if (hours < 1) return "Posted in the last hour";
-  if (hours < 24) return hours === 1 ? "Posted 1 hour ago" : `Posted ${hours} hours ago`;
+export function postedWords(age: number | Pick<JobView, "ageHours" | "firstSeenOnly">): string {
+  const hours = typeof age === "number" ? age : age.ageHours;
+  const label = typeof age !== "number" && age.firstSeenOnly ? "First seen" : "Posted";
+  if (hours < 1) return `${label} in the last hour`;
+  if (hours < 24) return hours === 1 ? `${label} 1 hour ago` : `${label} ${hours} hours ago`;
   const days = Math.floor(hours / 24);
-  return days === 1 ? "Posted yesterday" : `Posted ${days} days ago`;
+  return days === 1 ? `${label} yesterday` : `${label} ${days} days ago`;
 }
 
 // The MAT-003 band in Paul's words.
@@ -380,7 +396,7 @@ export function jobRow(j: JobView, block: ScoreBlock = null): JobRow {
     key: String(j.rank),
     title: j.title ?? "Untitled job",
     where: place.length === 0 ? "Company and place unknown" : place.join(" · "),
-    posted: postedWords(j.ageHours),
+    posted: postedWords(j),
     fit: fitWords(j.fit, block, j.why),
     why: whyLines(j.why),
     link: safeLink(j.url),
@@ -437,9 +453,59 @@ export const NO_JOBS =
   "No strong matches yet. Northstar shows jobs here when they fit your resume and search. Choose companies to watch for more.";
 export const WATCH_COMPANIES = "Choose companies to watch";
 export const WATCH_COMPANIES_LINK = "/settings/companies";
-// The page's intro once there are jobs.
-export const JOBS_INTRO =
-  "Strong matches for your resume and search, best fit first. Open a job to see the posting.";
+export const JOB_VIEWS = [
+  ["recent", "Recent"],
+  ["fresh", "Not applied"],
+  ["suggested", "Worth a look"],
+  ["older", "Older"],
+] as const;
+type MatchView = (typeof JOB_VIEWS)[number][0];
+
+// Guard against an older API that ignores the view and returns all fit bands.
+export function matchesView(job: JobView, view: MatchView) {
+  if (view === "fresh") return freshMatch(job);
+  if (view === "suggested")
+    return job.ageHours <= RECENT_HOURS && job.fit?.band === "suggest" && job.fit.reason === "ok";
+  if (job.fit?.band !== "queue") return false;
+  return view === "older" ? job.ageHours > RECENT_HOURS : job.ageHours <= RECENT_HOURS;
+}
+
+export const JOBS_INTRO: Record<MatchView, string> = {
+  recent: "Strong matches from the last 30 days, ranked by recency and fit.",
+  fresh: "Strong matches from the last 30 days without an application.",
+  suggested:
+    "Jobs from the last 30 days that match some of your experience but scored below a strong match.",
+  older: "Strong matches over 30 days old. Northstar won’t queue them on its own.",
+};
+
+// Only forward known filters. Changing a filter starts at page one. Preserve the
+// existing ?fresh=true links from Activity, bookmarks and notifications.
+export function jobSearch(params: Record<string, string | string[] | undefined>) {
+  const view: MatchView =
+    params.fresh === "true"
+      ? "fresh"
+      : params.view === "suggested" || params.view === "older"
+        ? params.view
+        : "recent";
+  const role = typeof params.role === "string" && params.role ? params.role : null;
+  const direct = params.direct === "true";
+  const page =
+    typeof params.page === "string" && /^[1-9]\d{0,7}$/.test(params.page) ? Number(params.page) : 1;
+  function href(next: { view?: MatchView; direct?: boolean; page?: number } = {}) {
+    const query = new URLSearchParams();
+    const selected = next.view ?? view;
+    if (role) query.set("role", role);
+    if (next.direct ?? direct) query.set("direct", "true");
+    if (selected === "fresh") query.set("fresh", "true");
+    else if (selected !== "recent") query.set("view", selected);
+    if (next.page && next.page > 1) query.set("page", String(next.page));
+    return query.size ? `/jobs?${query}` : "/jobs";
+  }
+  const query = new URLSearchParams({ view, page: String(page) });
+  if (role) query.set("role", role);
+  if (direct) query.set("direct", "true");
+  return { view, role, direct, href, path: `/jobs?${query}` };
+}
 export const NO_ROLE_JOBS = "No strong matches in this role right now.";
 // The page's one line when no job can get a score until Paul adds something (NS-312): the
 // sentence itself is the link, so its words aren't said twice.
@@ -453,7 +519,6 @@ const SCORE_HELP: Record<"resume" | "preferences", ScoreHelp> = {
 };
 export const scoreHelp = (jobs: readonly JobView[], block: ScoreBlock): ScoreHelp | null =>
   block !== null && jobs.some((j) => j.fit === null) ? SCORE_HELP[block] : null;
-export const MORE_JOBS = "Showing the first 100: the freshest and best-fitting.";
 
 // Saved jobs (NS-338/444): manual additions and recent incomplete source postings.
 export const ADDED_HEADING = "Saved jobs";

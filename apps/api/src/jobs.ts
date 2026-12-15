@@ -9,21 +9,22 @@ import type {
 import { siteName } from "@northstar/domain";
 import { MAX_QUEUE_AGE_DAYS } from "@northstar/pipeline";
 import { INVISIBLE_IN_WORK } from "@northstar/profile";
-import { ageHours, roleFamily } from "@northstar/sources";
+import { ageHours, freshness, queueScore, roleFamily } from "@northstar/sources";
 import { z } from "zod";
 import { POSTING_TEXT_MAX, postingText, unhiddenText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
 // The jobs page (NS-130 slice 10, DNA-004, SRC-013), behind Paul's session. Read-only and plain
-// code: ready jobs whose posting isn't known to be closed, ordered by fit with freshness breaking
-// ties, each with what the page shows and no more. bin.ts wires the readers; tests fake them.
+// code: recent job views use the queue's freshness × fit order. Keep the unfiltered
+// Career DNA requirements read in fit order. bin.ts wires the readers; tests fake them.
 // Titles, companies and places come from postings (untrusted): they pass postingText. No
 // description or atom leaves the API. Since slice 11 each job's `why` (UX-014) adds check codes,
 // must-have counts and at most WHY_MISSING_MAX unmatched must-haves, in the posting's own words
 // through postingText; never a matched requirement, an atom id or text, or Paul's dealbreaker.
 
-// The page lists at most this many jobs: the freshest, best-fitting first.
+// Keep the existing 100-row response for Career DNA. The Jobs views page through all matches.
 export const JOBS_PAGE_MAX = 100;
+export const JOBS_PAGE_SIZE = 25;
 // A job's why lists at most this many unmatched must-haves: the first ones the posting names.
 export const WHY_MISSING_MAX = 5;
 
@@ -160,6 +161,7 @@ const Job = z.object({
   remote: z.enum(["remote", "hybrid", "onsite"]).nullable(),
   // Whole hours since it was posted, or first seen when the posting has no date.
   ageHours: z.number().int(),
+  firstSeenOnly: z.literal(true).optional(),
   fit: z
     .object({
       score: z.number().int(),
@@ -214,6 +216,13 @@ const Output = z.object({
   role: z.string().nullable(),
   jobs: z.array(Job),
   more: z.boolean(),
+  pagination: z
+    .object({
+      page: z.number().int().positive(),
+      pages: z.number().int().nonnegative(),
+      total: z.number().int().nonnegative(),
+    })
+    .optional(),
   // Null when the list of added jobs couldn't be read: the rest of the page still shows.
   added: z.array(Added).nullable(),
 });
@@ -313,6 +322,7 @@ const Detail = z.object({
     })
     .nullable(),
   ageHours: z.number().int(),
+  firstSeenOnly: z.literal(true).optional(),
   description: z.array(z.string()),
   fit: Job.shape.fit,
   why: Job.shape.why,
@@ -380,9 +390,14 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       role: z.string().min(1).max(POSTING_TEXT_MAX).optional(),
       direct: z.enum(["true"]).optional(),
       strong: z.enum(["true"]).optional(),
+      view: z.enum(["recent", "fresh", "suggested", "older"]).optional(),
+      page: z
+        .string()
+        .regex(/^[1-9]\d{0,7}$/)
+        .optional(),
     }),
     output: Output,
-    handler: async ({ role, strong, direct }) => {
+    handler: async ({ role, strong, direct, view, page }) => {
       let directIds: Set<string> | undefined;
       let all: Awaited<ReturnType<JobsPorts["jobs"]>>;
       let open: Awaited<ReturnType<JobsPorts["open"]>>;
@@ -399,26 +414,6 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       }
       const remoteOf = new Map(open.map((j) => [j.id, j.remote]));
       const now = ports.now();
-      const ranked = all
-        // Ready and not closed: the jobs the queue would show.
-        .filter((j) => j.status === "ready" && remoteOf.has(j.id))
-        .filter((j) => !directIds || directIds.has(j.id))
-        .filter((j) => strong !== "true" || j.fit?.band === "queue")
-        // The same family text the directions show, so a direction's link finds its own jobs.
-        .filter((j) => {
-          if (role === undefined) return true;
-          const family = roleFamily(j.title);
-          return family !== null && postingText(family) === role;
-        })
-        .map((j) => {
-          const age = ageHours(j.postedAt, j.firstSeenAt, now);
-          return { j, age };
-        })
-        // Best fit first. Unscored jobs stay last until Northstar can judge them.
-        .sort((a, b) => (b.j.fit?.score ?? -1) - (a.j.fit?.score ?? -1) || a.age - b.age);
-      const shown = ranked.slice(0, JOBS_PAGE_MAX);
-      // A separate read from listJobs: a rescore in between can pair one score with the next
-      // score's why for that request only; the next load reads them together again.
       // Which jobs already have an application. A failed read leaves every job without one, so
       // the button still shows; the queue route refuses a second application anyway.
       const named = new Map(all.map((j) => [j.id, j]));
@@ -452,11 +447,52 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       } catch {
         twins = new Map();
       }
+      // Every filter runs before pagination. Otherwise one page of old, high-scoring
+      // or already applied jobs can hide every fresh match, including on Activity.
+      const ranked = all
+        .filter((j) => j.status === "ready" && remoteOf.has(j.id))
+        .filter((j) => !directIds || directIds.has(j.id))
+        .filter((j) => {
+          if (view === "suggested") return j.fit?.band === "suggest" && j.fit.reason === "ok";
+          return (!view && !strong) || j.fit?.band === "queue";
+        })
+        .filter((j) => {
+          if (view !== "fresh") return true;
+          const twin = twins.get(j.id);
+          return !applied.has(j.id) && !(twin && "confirmed" in twin && twin.confirmed);
+        })
+        .filter((j) => {
+          if (role === undefined) return true;
+          const family = roleFamily(j.title);
+          return family !== null && postingText(family) === role;
+        })
+        .map((j) => {
+          const age = ageHours(j.postedAt, j.firstSeenAt, now);
+          const score = j.fit?.score ?? -1;
+          const priority = view ? queueScore(freshness(age), score / 100) : score;
+          return { j, age, priority };
+        })
+        .filter(({ age }) => {
+          if (!view) return true;
+          const recent = age <= MAX_QUEUE_AGE_DAYS * 24;
+          return view === "older" ? !recent : recent;
+        })
+        .sort((a, b) => b.priority - a.priority || a.age - b.age || a.j.id.localeCompare(b.j.id));
+      const size = view || page ? JOBS_PAGE_SIZE : JOBS_PAGE_MAX;
+      const pages = Math.ceil(ranked.length / size);
+      // A scan can close the last positions while the user is looking at them.
+      const current = Math.min(Number(page ?? 1), pages || 1);
+      const offset = (current - 1) * size;
+      const shown = ranked.slice(offset, offset + size);
+      const saved = await ports.saved?.().catch(() => null);
+      const visible = new Set(shown.map(({ j }) => j.id));
+      for (const entry of saved?.added ?? []) visible.add(entry.jobId);
       // Why the queue leaves out a strong match with no application (NS-374 finding 6): the
       // queueing rule's own checks, age first as the pass checks it. A job at a company Paul
       // already applied to has its own line (NS-354), so it gets none here.
       const queueBand = all.filter(
         (j) =>
+          visible.has(j.id) &&
           j.status === "ready" &&
           remoteOf.has(j.id) &&
           j.fit?.band === "queue" &&
@@ -493,12 +529,11 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       }
       // Saved jobs plus incomplete source drafts; never invent missing employer fields.
       let added: z.infer<typeof Added>[] | null = null;
-      try {
-        const { added: mine, removed } = (await ports.saved?.()) ?? {
+      if (saved !== null) {
+        const { added: mine, removed } = saved ?? {
           added: [],
           removed: new Set<string>(),
         };
-        const byId = new Map(all.map((j) => [j.id, j]));
         const drafts = all
           .filter((j) => j.status === "draft" && !removed.has(j.id))
           .sort(
@@ -507,7 +542,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
           .slice(0, 50);
         const ids = [...new Set([...drafts.map((j) => j.id), ...mine.map((j) => j.jobId)])];
         added = ids.flatMap((jobId) => {
-          const j = byId.get(jobId);
+          const j = named.get(jobId);
           if (!j) return [];
           // A job is a draft or ready (job_status_valid); a status this list doesn't know is left out.
           if (j.status !== "ready" && j.status !== "draft") return [];
@@ -527,8 +562,6 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
             },
           ];
         });
-      } catch {
-        added = null;
       }
       // Counts cover the whole inbox, independent of role, source and page filters.
       const coverage = await ports.alertCoverage?.().catch(() => undefined);
@@ -551,7 +584,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
             : {}),
           role: role ?? null,
           jobs: shown.map(({ j, age }, i) => ({
-            rank: i + 1,
+            rank: offset + i + 1,
             id: j.id,
             application: applied.get(j.id) ?? null,
             appliedAtCompany: appliedAt.has(j.id),
@@ -563,6 +596,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
             remote: remoteOf.get(j.id) ?? null,
             // A posting dated in the future counts as just posted.
             ageHours: Math.max(0, Math.floor(age)),
+            ...(j.postedAt === null ? { firstSeenOnly: true as const } : {}),
             fit: j.fit
               ? {
                   score: Math.round(j.fit.score),
@@ -574,7 +608,8 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
             url: postingLink(j.url),
             why: j.fit ? jobWhy(whys.get(j.id)) : null,
           })),
-          more: ranked.length > JOBS_PAGE_MAX,
+          more: current < pages,
+          ...(view || page ? { pagination: { page: current, pages, total: ranked.length } } : {}),
           added,
         },
       };
@@ -729,6 +764,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
           remote: job.remote,
           pay: statedPay(job.salary),
           ageHours: Math.max(0, Math.floor(age)),
+          ...(job.postedAt === null ? { firstSeenOnly: true as const } : {}),
           description: descriptionLines(job.description),
           fit: job.fit
             ? {

@@ -35,6 +35,7 @@ export const JobDetailBody = z.object({
     })
     .nullable(),
   ageHours: z.number(),
+  firstSeenOnly: z.boolean().optional(),
   description: z.array(z.string()),
   fit: z
     .object({
@@ -148,7 +149,7 @@ export function jobPageView(j: JobDetailView): JobPageView {
   return {
     title: j.title ?? "Untitled job",
     where: place.length === 0 ? "Company and place unknown" : place.join(" · "),
-    posted: postedWords(j.ageHours),
+    posted: postedWords(j),
     pay: payWords(j.pay) ?? NO_PAY,
     fit: fitWords(j.fit, null, j.why),
     why: whyLines(j.why),

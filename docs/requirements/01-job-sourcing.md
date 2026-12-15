@@ -3,7 +3,7 @@ Covers user asks **#5** (paste a link from anywhere) and **#8** (web-wide sourci
 
 Priority key: **M** must, **S** should, **C** could. Phase in brackets.
 
-**In the beta**, open **Jobs → Check now** to check watched boards that are due. **Scan details** opens Status. **Activity → Fresh matches** shows up to three strong matches without an application, ordered by fit and then recency. The source lists and timing targets below describe the wider roadmap.
+**In the beta**, open **Jobs → Check now** to check watched boards that are due. **Scan details** opens Status. **Activity → Fresh matches** shows up to three strong matches from the last 30 days without an application, ranked by freshness and fit. The source lists and timing targets below describe the wider roadmap.
 
 ## Context: what ApplyASAP does (researched 2026-11-24)
 - User sets titles, locations, pay floor, job type, hard requirements; system finds "fresh openings."
@@ -64,4 +64,6 @@ Newly posted jobs are **the** priority. Every design trade-off in sourcing favor
 The site access rule in ADR-0003 still applies. [ADR-0063](../adr/0063-linkedin-email-alerts.md)
 covers the separate Gmail input. Authenticated alerts prioritize indexed employers.
 Only a unique open employer match contributes feed evidence. Jobs reports aggregate
-coverage without exposing Gmail contents.
+coverage and shows normalized listings in an owner-only view. Display the date
+as the alert date. Only a user click can open a canonical LinkedIn posting.
+Never expose email bodies, message IDs or tracking links.

@@ -51,6 +51,7 @@ import {
   readActiveResume,
   readAddress,
   readAiProjects,
+  readAlertPage,
   readAlertSettings,
   readAnswerDraftKeys,
   readApplicationAnswerDrafts,
@@ -341,6 +342,7 @@ import { interviewBriefEndpoints } from "./interview-brief.js";
 import { interviewEndpoints } from "./interviews.js";
 import { jobPreferenceEndpoints } from "./job-preferences.js";
 import { jobsEndpoints } from "./jobs.js";
+import { linkedInJobs } from "./linkedin-jobs.js";
 import { logoEndpoints } from "./logos.js";
 import { loopsEndpoints } from "./loops.js";
 import { manualScanEndpoints } from "./manual-scan.js";
@@ -1640,6 +1642,27 @@ try {
       ...careerDirections,
       ...careerOverlooked,
       ...jobsPage,
+      linkedInJobs(async (page) => {
+        const owner = await candidateId();
+        const [result, grant, reads, feeds] = await Promise.all([
+          readAlertPage(db, owner, new Date(), page),
+          readGoogleGrantStatus(db, owner),
+          isSubsystemOn(db, owner, "google_reads"),
+          isSubsystemOn(db, owner, "source:feed"),
+        ]);
+        const state = !feeds
+          ? "feeds_paused"
+          : !reads
+            ? "reads_paused"
+            : !googleReadsReady
+              ? "setup"
+              : !grant.connected
+                ? "connect"
+                : grant.broken
+                  ? "reconnect"
+                  : "connected";
+        return { ...result, state };
+      }),
       // Saved jobs that look like the same role, and "Not the same job" (NS-284).
       ...duplicateEndpoints({
         list: async () => listDuplicateSuggestions(db, await candidateId()),
