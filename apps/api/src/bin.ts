@@ -350,7 +350,7 @@ import { resumeChoicesEndpoints } from "./resume-choices.js";
 import {
   resumeManagementEndpoints,
   resumeReadinessEndpoints,
-  resumeUploadEndpoint,
+  resumeUploadEndpoints,
 } from "./resume-upload.js";
 import { runEndpoints } from "./run.js";
 import { sendForMeEndpoints } from "./send-for-me.js";
@@ -1241,7 +1241,7 @@ try {
   // "Add your resume" in Settings (NS-299): the same reader and import as `profile import-resume`,
   // through the same gateway as capture, so the agent:profile-extract switch, the anthropic breaker
   // and the spend cap hold it the same way.
-  const resumeUpload = resumeUploadEndpoint({
+  const resumeUpload = resumeUploadEndpoints({
     hasClaudeKey: isRealKey(process.env.ANTHROPIC_API_KEY),
     readText: resumeBytesToText,
     runImport: async (fileName, text, original) => {
@@ -1634,7 +1634,7 @@ try {
       ...spend,
       ...setup,
       ...waitingToSend,
-      resumeUpload,
+      ...resumeUpload,
       ...resumeReadinessEndpoints(),
       ...resumeManagementEndpoints({
         current: async () => readActiveResume(db, await candidateId()),

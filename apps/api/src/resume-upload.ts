@@ -1,8 +1,9 @@
+import { createHash } from "node:crypto";
 import { HeldBack } from "@northstar/llm";
 import { docxLayoutAvailable, type ImportResult, inspectDocument } from "@northstar/profile";
-import type { Span } from "@opentelemetry/api";
+import { type Span, trace } from "@opentelemetry/api";
 import { z } from "zod";
-import { type AnyEndpoint, endpoint } from "./endpoint.js";
+import { type AnyEndpoint, endpoint, type Result } from "./endpoint.js";
 
 // POST /profile/resume (NS-299, CPG-001/002): "Add your resume" in Settings. The same import as
 // `profile import-resume` (the profile-extract route, its provenance check, one write), behind the
@@ -107,82 +108,218 @@ export function looksLike(kind: Kind, bytes: Uint8Array): boolean {
   }
 }
 
-export function resumeUploadEndpoint(ports: ResumeUploadPorts): AnyEndpoint {
-  return endpoint({
-    method: "POST",
-    path: "/profile/resume",
-    auth: "session",
-    maxBodyBytes: RESUME_MAX_BODY,
-    input: Upload,
-    output: Uploaded,
-    handler: async ({ fileName, contentBase64 }, { span }) => {
-      const refuse = (error: string) => {
-        span.setAttribute("northstar.resume.outcome", error);
-        return { ok: false as const, status: 400 as const, error };
-      };
-      const name = uploadName(fileName);
-      if (name === null) return refuse("file_name");
-      const kind = kindOf(name);
-      if (kind === null) return refuse("file_type");
-      if (!isBase64(contentBase64)) return refuse("file_type");
-      const size = decodedSize(contentBase64);
-      if (size === 0) return refuse("empty");
-      if (size > MAX_RESUME_BYTES) return refuse("too_large");
-      const bytes = new Uint8Array(Buffer.from(contentBase64, "base64"));
-      if (!looksLike(kind, bytes)) return refuse("file_type");
+type PreparedUpload = { name: string; kind: Kind; bytes: Uint8Array };
 
-      // Reading a resume needs Claude; without a key the call would fail later with no reason.
-      if (ports.hasClaudeKey === false) {
-        span.setAttribute("northstar.resume.outcome", "no_key");
-        return { ok: false, status: 503, error: "no_key" };
-      }
-      const answer = (body: Uploaded) => {
-        span.setAttribute("northstar.resume.outcome", body.outcome);
-        return { ok: true as const, body };
+// Validate before accepting the work. Neither entry point starts a reader on a rejected file.
+function prepareUpload(
+  { fileName, contentBase64 }: z.infer<typeof Upload>,
+  ports: ResumeUploadPorts,
+  span: Span,
+): Result<PreparedUpload> {
+  const refuse = (error: string) => {
+    span.setAttribute("northstar.resume.outcome", error);
+    return { ok: false as const, status: 400 as const, error };
+  };
+  const name = uploadName(fileName);
+  if (name === null) return refuse("file_name");
+  const kind = kindOf(name);
+  if (kind === null) return refuse("file_type");
+  if (!isBase64(contentBase64)) return refuse("file_type");
+  const size = decodedSize(contentBase64);
+  if (size === 0) return refuse("empty");
+  if (size > MAX_RESUME_BYTES) return refuse("too_large");
+  const bytes = new Uint8Array(Buffer.from(contentBase64, "base64"));
+  if (!looksLike(kind, bytes)) return refuse("file_type");
+
+  // Reading a resume needs Claude; without a key the call would fail later with no reason.
+  if (ports.hasClaudeKey === false) {
+    span.setAttribute("northstar.resume.outcome", "no_key");
+    return { ok: false, status: 503, error: "no_key" };
+  }
+  return { ok: true, body: { name, kind, bytes } };
+}
+
+async function importPrepared(
+  { name, kind, bytes }: PreparedUpload,
+  ports: ResumeUploadPorts,
+  span: Span,
+): Promise<Result<Uploaded>> {
+  const answer = (body: Uploaded) => {
+    span.setAttribute("northstar.resume.outcome", body.outcome);
+    return { ok: true as const, body };
+  };
+  let text: string;
+  try {
+    text = await ports.readText(name, bytes);
+  } catch {
+    // No text found, or the reader failed: its message names the file, so it isn't passed on.
+    return answer({ outcome: "unreadable" });
+  }
+  let result: ImportResult;
+  try {
+    result = await ports.runImport(name, text, kind === "text" ? undefined : bytes);
+  } catch (error) {
+    // The switch, the breaker or the spend cap held the call: nothing was called or written.
+    const held = error instanceof HeldBack;
+    span.setAttribute("northstar.resume.outcome", held ? "paused" : "unavailable");
+    // The error's class only: a database error's message can quote resume text.
+    if (!held && error instanceof Error) span.setAttribute("northstar.resume.error", error.name);
+    return { ok: false, status: 503, error: held ? "paused" : "unavailable" };
+  }
+  switch (result.kind) {
+    case "imported": {
+      const added = {
+        outcome: "added" as const,
+        jobs: result.counts.roles,
+        lines: result.counts.atoms,
       };
-      let text: string;
-      try {
-        text = await ports.readText(name, bytes);
-      } catch {
-        // No text found, or the reader failed: its message names the file, so it isn't passed on.
-        return answer({ outcome: "unreadable" });
-      }
-      let result: ImportResult;
-      try {
-        result = await ports.runImport(name, text, kind === "text" ? undefined : bytes);
-      } catch (error) {
-        // The switch, the breaker or the spend cap held the call: nothing was called or written.
-        const held = error instanceof HeldBack;
-        span.setAttribute("northstar.resume.outcome", held ? "paused" : "unavailable");
-        // The error's class only: a database error's message can quote resume text.
-        if (!held && error instanceof Error)
-          span.setAttribute("northstar.resume.error", error.name);
-        return { ok: false, status: 503, error: held ? "paused" : "unavailable" };
-      }
-      switch (result.kind) {
-        case "imported": {
-          const added = {
-            outcome: "added" as const,
-            jobs: result.counts.roles,
-            lines: result.counts.atoms,
-          };
-          const later = !(await refreshed(ports, span));
-          return answer(later ? { ...added, careerDnaLater: true } : added);
+      const later = !(await refreshed(ports, span));
+      return answer(later ? { ...added, careerDnaLater: true } : added);
+    }
+    case "unchanged": {
+      // A rebuild that finds nothing new stores nothing, so it is safe to run again.
+      const later = !(await refreshed(ports, span));
+      return answer(
+        later ? { outcome: "unchanged", careerDnaLater: true } : { outcome: "unchanged" },
+      );
+    }
+    // The provenance check refused the extraction, or the model's answer wasn't usable.
+    case "rejected":
+    case "model":
+      return answer({ outcome: "not_matched" });
+  }
+}
+
+const Working = z.object({ state: z.literal("working") });
+const Progress = z.discriminatedUnion("state", [
+  Working,
+  z.object({ state: z.literal("done"), result: Uploaded }),
+  z.object({
+    state: z.literal("failed"),
+    error: z.enum(["paused", "unavailable"]),
+    status: z.literal(503),
+  }),
+]);
+type Progress = z.infer<typeof Progress>;
+type Task = { fingerprint: string; progress: Progress; expiresAt: number };
+const ACCEPTED = { ok: true, body: { state: "working" } } as const;
+const BUSY = { ok: false, status: 409, error: "busy" } as const;
+const UNKNOWN = { ok: false, status: 404, error: "not_found" } as const;
+const RESULT_TTL_MS = 30 * 60_000;
+const MAX_RESULTS = 32;
+
+// The session cookie never enters the task store. An upload ID alone grants no access.
+const taskKey = (session: string, uploadId: string) =>
+  createHash("sha256").update(session).update(uploadId).digest("hex");
+
+// One local profile per API process (ADR-0018). Both upload routes share one slot, so
+// a second tab cannot start an import that would race the first to replace the profile.
+export function resumeUploadEndpoints(ports: ResumeUploadPorts, now = Date.now): AnyEndpoint[] {
+  let busy = false;
+  const tasks = new Map<string, Task>();
+  const tracer = trace.getTracer("@northstar/api");
+  function lookup(key: string) {
+    const time = now();
+    for (const [id, task] of tasks) if (task.expiresAt <= time) tasks.delete(id);
+    return tasks.get(key);
+  }
+
+  // Only the running operation holds the file. The short-lived record contains fixed
+  // outcomes, counts and a digest used to reject the same ID with different content.
+  function schedule(task: Task, file: PreparedUpload) {
+    setImmediate(() => {
+      void tracer.startActiveSpan("resume.import", async (span) => {
+        try {
+          const result = await importPrepared(file, ports, span);
+          task.progress = result.ok
+            ? { state: "done", result: result.body }
+            : {
+                state: "failed",
+                status: 503,
+                error: result.error === "paused" ? "paused" : "unavailable",
+              };
+        } catch {
+          span.setAttribute("northstar.resume.outcome", "unavailable");
+          task.progress = { state: "failed", status: 503, error: "unavailable" };
+        } finally {
+          task.expiresAt = now() + RESULT_TTL_MS;
+          busy = false;
+          span.end();
         }
-        case "unchanged": {
-          // A rebuild that finds nothing new stores nothing, so it is safe to run again.
-          const later = !(await refreshed(ports, span));
-          return answer(
-            later ? { outcome: "unchanged", careerDnaLater: true } : { outcome: "unchanged" },
-          );
+      });
+    });
+  }
+
+  return [
+    endpoint({
+      method: "POST",
+      path: "/profile/resume",
+      auth: "session",
+      maxBodyBytes: RESUME_MAX_BODY,
+      input: Upload,
+      output: Uploaded,
+      handler: async (input, { span }) => {
+        if (busy) return BUSY;
+        const file = prepareUpload(input, ports, span);
+        if (!file.ok) return file;
+        busy = true;
+        try {
+          return await importPrepared(file.body, ports, span);
+        } finally {
+          busy = false;
         }
-        // The provenance check refused the extraction, or the model's answer wasn't usable.
-        case "rejected":
-        case "model":
-          return answer({ outcome: "not_matched" });
-      }
-    },
-  });
+      },
+    }),
+    endpoint({
+      method: "POST",
+      path: "/profile/resume-start",
+      auth: "session",
+      maxBodyBytes: RESUME_MAX_BODY,
+      input: Upload.extend({ uploadId: z.uuid() }),
+      output: Working,
+      handler: async (input, { session, span }) => {
+        if (!session) return UNKNOWN;
+        const key = taskKey(session, input.uploadId);
+        const previous = lookup(key);
+        if (!previous && busy) return BUSY;
+        const file = prepareUpload(input, ports, span);
+        if (!file.ok) return file;
+        const fingerprint = createHash("sha256")
+          .update(file.body.name)
+          .update("\0")
+          .update(file.body.bytes)
+          .digest("hex");
+        // Repeat the acknowledgement even when the original response was lost. The
+        // status endpoint remains the sole source of the final result.
+        if (previous) {
+          return previous.fingerprint === fingerprint
+            ? ACCEPTED
+            : { ok: false, status: 409, error: "conflict" };
+        }
+        if (tasks.size >= MAX_RESULTS) {
+          const oldest = tasks.keys().next().value;
+          if (oldest !== undefined) tasks.delete(oldest);
+        }
+        const task: Task = { fingerprint, progress: ACCEPTED.body, expiresAt: Infinity };
+        tasks.set(key, task);
+        busy = true;
+        schedule(task, file.body);
+        span.setAttribute("northstar.resume.outcome", "accepted");
+        return ACCEPTED;
+      },
+    }),
+    endpoint({
+      method: "GET",
+      path: "/profile/resume-status",
+      auth: "session",
+      input: z.object({ uploadId: z.uuid() }),
+      output: Progress,
+      handler: async ({ uploadId }, { session }) => {
+        const task = session && lookup(taskKey(session, uploadId));
+        return task ? { ok: true, body: task.progress } : UNKNOWN;
+      },
+    }),
+  ];
 }
 
 // Runs the Career DNA refresh after a new import. The import is already stored, so a refusal or a

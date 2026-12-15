@@ -287,14 +287,13 @@ are CSS variables in `apps/web/app/globals.css`.
   one always asks for the sign-in key again; the key form stays on the sign-in page.
 - Browser calls to the app's own API (`/api/*`) go through `apiFetch` (`src/client-fetch.ts`,
   NS-176): a 15 s limit. A POST that timed out may still have been applied, so its message is
-  `TIMED_OUT_MESSAGE` ("may have gone through"), never "nothing was done". A call that waits on
-  the model passes its own longer limit (adding a resume, NS-299: `RESUME_TIMEOUT_MS`, 4 minutes,
-  with `next.config.ts`'s `proxyTimeout` to match).
-- Account → Your resume (NS-299, `/settings/resume`, `src/resume.ts`) checks the file's type and
-  size in the browser (`fileProblem`), sends it once to `POST /profile/resume` and words the
-  answer with `resumeResultWords`: counts only, never the resume's text or the file's name; since
-  NS-306 an added resume whose Career DNA couldn't be rebuilt adds `CAREER_DNA_LATER`. The
-  file is held in the page's memory only while it is sent.
+  `TIMED_OUT_MESSAGE` ("may have gone through"), never "nothing was done". Resume imports use short status reads after acceptance.
+- Account → Your resume (NS-452, `/settings/resume`) uses the root ResumeUploadProvider
+  to keep progress and the in-memory selection across page navigation. Preserve document review
+  before `POST /profile/resume-start`. Remember only a random upload ID in tab storage. Check
+  `GET /profile/resume-status` after acceptance, a lost acknowledgement or a reload. Only a
+  confirmed added or unchanged result means success. Recheck a broken connection without
+  replaying the upload. No file content, names or results in browser storage.
 - Account → Your details → "Your cover letter" (NS-390 slice 2a, `/settings/cover-letter`,
   `src/cover-letter.ts`) checks the file is a PDF under 5 MB in the browser (`letterProblem`),
   sends it once to `POST /profile/cover-letter`, words the answer (`letterResultWords`), and reads

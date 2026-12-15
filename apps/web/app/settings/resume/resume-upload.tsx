@@ -1,204 +1,102 @@
 "use client";
 
-import { Check, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { apiFetch, isTimeout } from "../../../src/client-fetch";
-import { watchMotion } from "../../../src/motion-visibility";
-import {
-  DocumentInspectionBody,
-  dataUrlBase64,
-  fileProblem,
-  needsFileReview,
-  READING,
-  RESUME_ACCEPT,
-  RESUME_TIMED_OUT,
-  RESUME_TIMEOUT_MS,
-  ResumeResult,
-  resumeResultWords,
-  resumeSaved,
-  savedResumeBody,
-  UNREACHABLE,
-} from "../../../src/resume";
+import { X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { apiFetch } from "../../../src/client-fetch";
+import { RESUME_ACCEPT, savedResumeBody } from "../../../src/resume";
+import { useResumeUpload } from "../../../src/resume-background";
 
-// "Add your resume" (NS-299): pick a file, check it here, send it to the API's session endpoint
-// and say what happened in plain words. The file stays in this page's memory only while it is
-// sent; nothing is kept in the browser.
 export function ResumeUpload() {
-  const input = useRef<HTMLInputElement>(null);
-  const [selected, setSelected] = useState<File | null>(null);
-  const [refresh, setRefresh] = useState(0);
-  const [tone, setTone] = useState<"idle" | "working" | "review" | "success" | "error">("idle");
-  const [reviewed, setReviewed] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [removingSaved, setRemovingSaved] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-
-  async function send(file: File) {
-    if (busy || removingSaved) return;
-    const problem = fileProblem(file);
-    if (problem !== null) {
-      setTone("error");
-      setMessage(problem);
-      return;
-    }
-    setBusy(true);
-    setTone("working");
-    setMessage(READING);
-    try {
-      const content = dataUrlBase64(await readAsDataUrl(file));
-      if (content === null) {
-        setTone("error");
-        setMessage(resumeResultWords(200, { outcome: "unreadable" }));
-        return;
-      }
-      if (reviewed !== file && !/\.(txt|md)$/i.test(file.name)) {
-        setMessage("Checking your file…");
-        const checked = await apiFetch("/api/profile/resume-inspect", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ fileName: file.name, contentBase64: content }),
-        });
-        const parsed = DocumentInspectionBody.safeParse(await checked.json());
-        if (!checked.ok || !parsed.success) {
-          setTone("error");
-          setMessage("Could not check this file. Try again.");
-          return;
-        }
-        const info = parsed.data;
-        if (needsFileReview(file.name, info)) {
-          const flags = [
-            info.comments && "comments",
-            info.hiddenText && "hidden text",
-            info.metadata && "file details such as author names",
-          ].filter(Boolean);
-          setMessage(
-            info.checked
-              ? flags.length
-                ? `This file may include ${flags.join(", ")}. These can travel with your resume. Choose a clean copy, or add this file after you check it.`
-                : "No flagged Word content was found. This is not a full privacy check. Check your file, then add it."
-              : "This file has not been checked for hidden content. Check it for comments and private details, then add it.",
-          );
-          setTone("review");
-          setReviewed(file);
-          return;
-        }
-      }
-      setMessage("Uploading and reading your resume… This can take a few minutes.");
-      const res = await apiFetch(
-        "/api/profile/resume",
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ fileName: file.name, contentBase64: content }),
-        },
-        fetch,
-        RESUME_TIMEOUT_MS,
-      );
-      const json: unknown = await res.json().catch(() => null);
-      const body = res.ok ? ResumeResult.safeParse(json) : null;
-      const error = (json as { error?: unknown } | null)?.error;
-      setMessage(
-        resumeResultWords(
-          res.status,
-          body?.success ? body.data : null,
-          typeof error === "string" ? error : undefined,
-        ),
-      );
-      const saved = resumeSaved(res.status, body?.success ? body.data : null);
-      setTone(saved ? "success" : "error");
-      if (saved) {
-        if (input.current) input.current.value = "";
-        setSelected(null);
-        setReviewed(null);
-        setRefresh((n) => n + 1);
-      }
-    } catch (error) {
-      setTone("error");
-      setMessage(isTimeout(error) ? RESUME_TIMED_OUT : UNREACHABLE);
-    } finally {
-      setBusy(false);
-    }
-  }
-
+  const {
+    selected,
+    select,
+    send,
+    notice,
+    busy,
+    refresh,
+    removingSaved,
+    setRemovingSaved,
+    dismiss,
+  } = useResumeUpload();
+  const { tone, message } = notice;
+  const [removed, setRemoved] = useState(false);
   return (
     <>
-      <SavedResume refresh={refresh} disabled={busy} onRemovingChange={setRemovingSaved} />
+      <SavedResume
+        refresh={refresh}
+        disabled={busy}
+        onRemovingChange={(value) => {
+          if (value && tone === "success") dismiss();
+          setRemovingSaved(value);
+        }}
+      />
       <form
         aria-busy={busy}
-        onSubmit={(e) => {
-          e.preventDefault();
-          const file = input.current?.files?.[0];
-          if (file) void send(file);
+        onSubmit={(event) => {
+          event.preventDefault();
+          void send();
         }}
       >
-        <label>
-          Choose your resume{" "}
-          <input
-            ref={input}
-            type="file"
-            accept={RESUME_ACCEPT}
-            disabled={busy || removingSaved}
-            aria-describedby="resume-formats"
-            onChange={(event) => {
-              setSelected(event.currentTarget.files?.[0] ?? null);
-              setTone("idle");
-              setReviewed(null);
-              setMessage(null);
-            }}
-            required
-          />
-        </label>
+        {!selected && (
+          <label>
+            Choose your resume{" "}
+            <input
+              type="file"
+              accept={RESUME_ACCEPT}
+              disabled={busy || removingSaved}
+              aria-describedby="resume-formats"
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                if (file) {
+                  select(file);
+                  setRemoved(false);
+                }
+              }}
+            />
+          </label>
+        )}
         <p id="resume-formats" className="muted">
-          PDF (.pdf), Word (.docx), text (.txt), or Markdown (.md). Up to 5 MB.
+          PDF (.pdf), Word (.docx), text (.txt), or Markdown (.md). Up to 5 MB. After you choose
+          Add, you can keep working on other pages.
         </p>
         {selected && (
-          <button
-            type="button"
-            disabled={busy || removingSaved}
-            aria-label="Remove selected file"
-            title="Remove selected file"
-            onClick={() => {
-              if (input.current) input.current.value = "";
-              setSelected(null);
-              setReviewed(null);
-              setTone("idle");
-              setMessage("Selection removed. Your saved resume is unchanged.");
-            }}
-          >
-            <X size={18} aria-hidden="true" /> Remove selection
-          </button>
+          <div className="resume-selection">
+            <span>{selected.name}</span>
+            <button
+              type="button"
+              disabled={busy || removingSaved}
+              aria-label="Remove selected file"
+              title="Remove selected file"
+              onClick={() => {
+                select(null);
+                setRemoved(true);
+              }}
+            >
+              <X size={18} aria-hidden="true" /> Remove selection
+            </button>
+          </div>
         )}
         <button type="submit" className="primary" disabled={busy || removingSaved || !selected}>
-          {busy ? (
-            <>
-              <span ref={watchMotion} className="progress-spinner" aria-hidden="true" /> Working…
-            </>
-          ) : reviewed ? (
-            "Add reviewed file"
-          ) : tone === "error" ? (
-            "Try again"
-          ) : (
-            "Add"
-          )}
+          {busy
+            ? tone === "error"
+              ? "Waiting for status"
+              : "Working…"
+            : tone === "review"
+              ? "Add reviewed file"
+              : tone === "error" && selected
+                ? "Try again"
+                : "Add"}
         </button>
-        {/* One message area that stays mounted, so a screen reader hears each change. */}
         <p role="status" aria-live="polite" data-state={tone}>
-          {tone === "success" && <Check size={18} aria-hidden="true" />}
-          {tone === "error" && "Could not complete upload. "}
-          {message ?? ""}
+          {(tone === "error" && !busy) || tone === "review"
+            ? message
+            : removed
+              ? "Selection removed. Your saved resume is unchanged."
+              : ""}
         </p>
       </form>
     </>
   );
-}
-
-function readAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error ?? new Error("read failed"));
-    reader.readAsDataURL(file);
-  });
 }
 
 function SavedResume({
