@@ -54,7 +54,7 @@ export type ApiResult<T> =
   // The API answered, but not with the page: 503 means it couldn't read the state.
   | { kind: "error"; status: number }
   // The API is down or answered something off-schema.
-  | { kind: "unreachable" };
+  | { kind: "unreachable"; reason?: "timeout" | "invalid" };
 
 // The API's token shape (src/session.ts): anything else is never forwarded.
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -65,19 +65,26 @@ export async function readApi<T>(
   deps: { apiOrigin: string; token: string | undefined; fetch: typeof fetch },
   path: string,
   schema: z.ZodType<T>,
+  explainFailure = false,
 ): Promise<ApiResult<T>> {
   if (deps.token === undefined || !TOKEN.test(deps.token)) return { kind: "signed_out" };
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
   try {
     const res = await deps.fetch(`${deps.apiOrigin}${path}`, {
       headers: { cookie: `${SESSION_COOKIE}=${deps.token}` },
       cache: "no-store",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal,
     });
     if (res.status === 401) return { kind: "signed_out" };
     if (res.status !== 200) return { kind: "error", status: res.status };
     const body = schema.safeParse(await res.json());
-    return body.success ? { kind: "ok", body: body.data } : { kind: "unreachable" };
-  } catch {
+    if (body.success) return { kind: "ok", body: body.data };
+    return explainFailure ? { kind: "unreachable", reason: "invalid" } : { kind: "unreachable" };
+  } catch (error) {
+    if (signal.aborted || (error instanceof Error && error.name === "TimeoutError"))
+      return { kind: "unreachable", reason: "timeout" };
+    if (explainFailure && error instanceof SyntaxError)
+      return { kind: "unreachable", reason: "invalid" };
     return { kind: "unreachable" };
   }
 }

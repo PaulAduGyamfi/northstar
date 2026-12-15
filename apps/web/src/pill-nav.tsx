@@ -9,6 +9,7 @@ import {
   User,
 } from "lucide-react";
 import Link from "next/link";
+import { type ReactNode, useRef, useState } from "react";
 import { AlertDot, useNavAlerts } from "./nav-alerts";
 import type { DotStatus } from "./system";
 
@@ -55,6 +56,67 @@ export function ReviewCount({ count }: { count: number | null }) {
   );
 }
 
+function ReviewIssue({
+  children,
+  alerts,
+}: {
+  children: ReactNode;
+  alerts: ReturnType<typeof useNavAlerts>;
+}) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const reason = alerts.reviewProblem ?? "Northstar couldn’t read the review count.";
+  return (
+    <fieldset
+      className="review-tab"
+      aria-label="Review"
+      onPointerLeave={(e) => {
+        if (e.pointerType === "mouse" && !e.currentTarget.contains(document.activeElement))
+          setOpen(false);
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={(e) => {
+        if (open && e.key === "Escape") {
+          trigger.current?.focus();
+          setOpen(false);
+        }
+      }}
+    >
+      {children}
+      <button
+        ref={trigger}
+        type="button"
+        className="review-info"
+        aria-label={`Review count unavailable. ${reason}`}
+        aria-expanded={open}
+        onPointerEnter={(e) => {
+          if (e.pointerType === "mouse") setOpen(true);
+        }}
+        onClick={() => setOpen(true)}
+      >
+        <ReviewCount count={null} />
+      </button>
+      {open && (
+        <div className="review-explanation">
+          <p role="status">{reason}</p>
+          <button
+            type="button"
+            className="secondary"
+            aria-disabled={alerts.checking}
+            onClick={() => {
+              if (!alerts.checking) alerts.retry();
+            }}
+          >
+            {alerts.checking ? "Checking…" : "Retry count"}
+          </button>
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
 export function PillNav({ current, health }: { current: string; health?: DotStatus | null }) {
   const alerts = useNavAlerts(current);
   const active = sectionOf(current);
@@ -63,21 +125,33 @@ export function PillNav({ current, health }: { current: string; health?: DotStat
   return (
     <>
       <nav className="pill-nav" aria-label="Main">
-        {TABS.map(({ icon: Glyph, ...tab }) => (
-          <Link
-            key={tab.href}
-            href={tab.href}
-            aria-current={tab.href === active?.href ? "page" : undefined}
-          >
-            <Glyph className="icon" aria-hidden="true" focusable="false" strokeWidth={1.8} />
-            {tab.label}
-            {tab.href === "/jobs" && alerts.jobs && <AlertDot label="New matches" />}
-            {tab.href === "/approvals" && alerts.review !== undefined && (
-              <ReviewCount count={alerts.review} />
-            )}
-            {tab.href === "/inbox" && alerts.inbox && <AlertDot label="Suggested status changes" />}
-          </Link>
-        ))}
+        {TABS.map(({ icon: Glyph, ...tab }) => {
+          const issue = tab.href === "/approvals" && alerts.review === null;
+          const link = (
+            <Link
+              key={tab.href}
+              href={tab.href}
+              aria-current={tab.href === active?.href ? "page" : undefined}
+            >
+              <Glyph className="icon" aria-hidden="true" focusable="false" strokeWidth={1.8} />
+              {tab.label}
+              {tab.href === "/jobs" && alerts.jobs && <AlertDot label="New matches" />}
+              {tab.href === "/approvals" && alerts.review != null && (
+                <ReviewCount count={alerts.review} />
+              )}
+              {tab.href === "/inbox" && alerts.inbox && (
+                <AlertDot label="Suggested status changes" />
+              )}
+            </Link>
+          );
+          return issue ? (
+            <ReviewIssue key={tab.href} alerts={alerts}>
+              {link}
+            </ReviewIssue>
+          ) : (
+            link
+          );
+        })}
       </nav>
       <div className="user-tools">
         <Link

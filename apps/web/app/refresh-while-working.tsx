@@ -23,7 +23,7 @@ export function refreshTick(
   return hidden || busy ? "skip" : "ask";
 }
 
-export function RefreshWhileWorking() {
+export function RefreshWhileWorking({ intervalMs = REFRESH_MS }: { intervalMs?: number } = {}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   // Read inside the timer, so a tick sees the latest pending flag without restarting the timer.
@@ -38,8 +38,8 @@ export function RefreshWhileWorking() {
       if (choice !== "ask") return;
       asked += 1;
       startTransition(() => router.refresh());
-    }, REFRESH_MS);
+    }, intervalMs);
     return () => clearInterval(timer);
-  }, [router]);
+  }, [router, intervalMs]);
   return null;
 }

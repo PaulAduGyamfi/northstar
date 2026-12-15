@@ -6,9 +6,11 @@ import { webConfig } from "../../src/config";
 import { GoogleBody } from "../../src/google-connect";
 import { GoogleIntegration } from "../../src/google-integration";
 import { INTERVIEWS_INTRO, InterviewsBody, NO_INTERVIEWS } from "../../src/interviews";
+import { LoopsBody } from "../../src/loops";
 import { SectionNav } from "../../src/section-nav";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
+import { WaitingWrites } from "../../src/waiting-writes";
 import { Interviews } from "./interview-list";
 
 // Asked for on every request: a new detection or decision shows at once, behind Paul's session.
@@ -20,11 +22,12 @@ export const dynamic = "force-dynamic";
 export default async function InterviewsPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [interviews, health, google, googleWrites] = await Promise.all([
+  const [interviews, health, google, googleWrites, loops] = await Promise.all([
     readApi(deps, "/interviews", InterviewsBody),
     readApi(deps, "/system/health", HealthBody),
     readApi(deps, "/settings/google", GoogleBody),
     readApi(deps, "/settings/google/writes", GoogleBody),
+    readApi(deps, "/system/loops", LoopsBody),
   ]);
   if (interviews.kind === "signed_out") redirect("/sign-in");
   const items = interviews.kind === "ok" ? interviews.body.items : [];
@@ -41,6 +44,7 @@ export default async function InterviewsPage() {
           <p className="muted">{INTERVIEWS_INTRO}</p>
         )}
       </div>
+      <WaitingWrites context="calendar" health={health} writes={googleWrites} loops={loops} />
       <GoogleIntegration
         state={google.kind === "ok" ? google.body : null}
         writes={googleWrites.kind === "ok" ? googleWrites.body : null}

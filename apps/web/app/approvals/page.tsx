@@ -6,11 +6,14 @@ import { ApplicationRow } from "../../src/application-row";
 import { focusRequestId, QueueBody } from "../../src/approvals";
 import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
+import { GoogleBody } from "../../src/google-connect";
 import { HandoffsBody, handoffCards } from "../../src/handoffs";
+import { LoopsBody } from "../../src/loops";
 import { reviewWork } from "../../src/nav-status";
 import { ApplicationsBody } from "../../src/pipeline";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
+import { WaitingWrites } from "../../src/waiting-writes";
 import { NeedsYourHands } from "../needs-your-hands";
 import hands from "../needs-your-hands.module.css";
 import { ApprovalQueue } from "./approval-queue";
@@ -29,11 +32,13 @@ export default async function ApprovalsPage({
   const focusId = focusRequestId((await searchParams).request);
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [queue, health, handoffs, applications] = await Promise.all([
+  const [queue, health, handoffs, applications, googleWrites, loops] = await Promise.all([
     readApi(deps, "/approvals", QueueBody),
     readApi(deps, "/system/health", HealthBody),
     readApi(deps, "/handoffs", HandoffsBody),
     readApi(deps, "/applications", ApplicationsBody),
+    readApi(deps, "/settings/google/writes", GoogleBody),
+    readApi(deps, "/system/loops", LoopsBody),
   ]);
   if ([queue, health, handoffs, applications].some((r) => r.kind === "signed_out"))
     redirect("/sign-in");
@@ -55,6 +60,7 @@ export default async function ApprovalsPage({
             </a>
           ) : null}
         </div>
+        <WaitingWrites context="all" health={health} writes={googleWrites} loops={loops} />
         {queue.kind !== "ok" ? (
           <Unreadable
             what="Approvals"

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { apiFetch } from "./client-fetch";
+import { apiFetch, isTimeout } from "./client-fetch";
 import type { headerStatus } from "./nav-status";
 
 const key = "ns.viewed-jobs";
@@ -32,6 +32,7 @@ function viewed() {
 
 type Flags = {
   review?: number | null;
+  reviewProblem?: string | null;
   status?: ReturnType<typeof headerStatus>;
   inbox: boolean | null;
   jobIds: string[] | null;
@@ -41,6 +42,7 @@ export function useNavAlerts(current: string) {
     inbox: null,
     jobIds: null,
   });
+  const [checking, setChecking] = useState(false);
   const [jobs, setJobs] = useState(false);
   useEffect(() => {
     if (!current) return;
@@ -54,15 +56,26 @@ export function useNavAlerts(current: string) {
         return;
       }
       pending = true;
+      setChecking(true);
       try {
         const response = await apiFetch("/nav-status", { cache: "no-store" });
         if (!response.ok) throw new Error("Navigation unavailable");
         const next: Flags = await response.json();
         if (live) setFlags(next);
-      } catch {
-        if (live) setFlags({ review: null, status: "unavailable", inbox: null, jobIds: null });
+      } catch (error) {
+        if (live)
+          setFlags({
+            review: null,
+            reviewProblem: isTimeout(error)
+              ? "The review count took too long to load."
+              : "Northstar couldn’t check the review count. Check your connection.",
+            status: "unavailable",
+            inbox: null,
+            jobIds: null,
+          });
       } finally {
         pending = false;
+        if (live) setChecking(false);
         if (live && changed) {
           changed = false;
           void refresh();
@@ -92,6 +105,9 @@ export function useNavAlerts(current: string) {
   return {
     jobs,
     review: flags.review,
+    reviewProblem: flags.reviewProblem,
+    checking,
+    retry: () => window.dispatchEvent(new Event("ns:changed")),
     inbox: flags.inbox,
     status: flags.status,
   };

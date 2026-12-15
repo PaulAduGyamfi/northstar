@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { inGuide } from "./setup-guide";
+import type { HealthView } from "./system";
 
 // "What runs in the background" on Status (NS-351 slice 3): each of Northstar's loops from the
 // API's GET /system/loops, in words. A loop the page doesn't know, or an outcome it can't name,
@@ -100,7 +101,7 @@ export function neverStarted(body: Loops): boolean {
 }
 
 // One row per loop the page knows, in the API's order.
-export function loopRows(body: Loops): LoopRow[] {
+export function loopRows(body: Loops, health?: HealthView): LoopRow[] {
   const rows: LoopRow[] = [];
   for (const loop of body.loops) {
     const name = LOOP_NAMES[loop.key];
@@ -108,6 +109,37 @@ export function loopRows(body: Loops): LoopRow[] {
     const every = everyWords(loop.everyMinutes);
     const settingOff = loop.setting !== null && !loop.setting.on;
     const pass = loop.lastPass;
+    const control =
+      loop.key === "gmail_drafts"
+        ? "gmail_drafts"
+        : loop.key === "prep_writes"
+          ? "calendar_writes"
+          : null;
+    if (control && health) {
+      const stopped = health.subsystems.some(
+        (s) => s.kind === "worker" && s.subsystem === "worker:pipeline" && s.health === "down",
+      );
+      const paused = health.subsystems.some(
+        (s) =>
+          s.kind === "switch" &&
+          (s.subsystem === "google_writes" || s.subsystem === control) &&
+          s.health === "down",
+      );
+      if (stopped || paused) {
+        rows.push({
+          key: loop.key,
+          name,
+          label: stopped ? "Stopped" : "Paused",
+          health: stopped ? "degraded" : "off",
+          lines: [
+            every,
+            ...(stopped ? ["Restart Northstar on your computer."] : []),
+            ...(paused ? ["Saving is paused. Resume it in the controls above."] : []),
+          ],
+        });
+        continue;
+      }
+    }
     if (pass === null) {
       rows.push({
         key: loop.key,
@@ -145,6 +177,14 @@ export function loopRows(body: Loops): LoopRow[] {
           (outcome.data === "off" && !settingOff ? LOOP_OFF_WORDS[loop.key]?.(ago) : undefined) ??
             `Off or not set up yet. It last checked ${ago}.`,
         ],
+      });
+    } else if (control && pass.minutesAgo > loop.everyMinutes * 2) {
+      rows.push({
+        key: loop.key,
+        name,
+        label: "Overdue",
+        health: "degraded",
+        lines: [every, `Last ran ${ago}.`],
       });
     } else {
       rows.push({

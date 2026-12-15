@@ -351,3 +351,15 @@ describe("HealthBody", () => {
     expect(HealthBody.safeParse(body).success).toBe(true);
   });
 });
+
+it("distinguishes timed out and invalid reads when explaining the review total", async () => {
+  for (const [value, reason] of [
+    [new DOMException("private details", "TimeoutError"), "timeout"],
+    [json(200, {}), "invalid"],
+  ] as const) {
+    const { fn } = fakeFetch(value);
+    expect(
+      await readApi({ apiOrigin: API, token: TOKEN, fetch: fn }, "/x", HealthBody, true),
+    ).toEqual({ kind: "unreachable", reason });
+  }
+});
