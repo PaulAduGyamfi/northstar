@@ -1,8 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Northstar",
-  "version": "0.3.0",
-  "icons": { "128": "apple-touch-icon.png" },
+  "version": "0.3.1",
+  "icons": {
+    "16": "northstar-16.png",
+    "24": "northstar-24.png",
+    "32": "northstar-32.png",
+    "48": "northstar-48.png",
+    "128": "northstar-128.png"
+  },
   "description": "Save job postings and sync public GitHub projects, Udemy courses and AI projects to your own Northstar.",
   "permissions": ["activeTab", "scripting", "storage"],
   "host_permissions": ["http://127.0.0.1/*"],
@@ -29,7 +35,13 @@
   ],
   "action": {
     "default_title": "Northstar",
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "northstar-16.png",
+      "24": "northstar-24.png",
+      "32": "northstar-32.png",
+      "48": "northstar-48.png"
+    }
   },
   "options_ui": {
     "page": "options.html",
