@@ -10,6 +10,9 @@ import {
 import { readSavedApplicationAnswers, saveApplicationAnswer } from "./application-answer-write.js";
 import { listPendingApprovals } from "./approval-write.js";
 import type { Db } from "./db.js";
+import { recordPackageNeedsHuman } from "./package-write.js";
+import { readPipelineWork } from "./pipeline-state-read.js";
+import * as schema from "./schema.js";
 import { createTestDb, seedApplication, sqlState } from "./test/pglite.js";
 
 let db: Db;
@@ -104,6 +107,36 @@ describe("confirmed local application answers", () => {
         applicationId: filed.applicationId,
       }),
     ).toBeNull();
+  });
+
+  it("wakes only the application this saved input belongs to", async () => {
+    const [company] = await db.select({ id: schema.company.id }).from(schema.company).limit(1);
+    const [job] = await db
+      .insert(schema.job)
+      .values({
+        candidateId,
+        companyId: company?.id ?? null,
+        title: "Test engineer",
+        url: "https://jobs.example.com/other",
+      })
+      .returning();
+    if (!job) throw new Error("fixture job missing");
+    const [other] = await db
+      .insert(schema.application)
+      .values({ candidateId, jobId: job.id, status: "queued" })
+      .returning();
+    if (!other) throw new Error("fixture application missing");
+    for (const id of [applicationId, other.id])
+      await recordPackageNeedsHuman(db, {
+        candidateId,
+        applicationId: id,
+        reasons: { no_bank_answer: 1 },
+        basis: "a".repeat(64),
+      });
+    await saveApplicationAnswer(db, input());
+    const work = await readPipelineWork(db, candidateId);
+    expect(work.toPrepare.find((a) => a.applicationId === applicationId)?.resumeKey).toBeTruthy();
+    expect(work.toPrepare.find((a) => a.applicationId === other.id)?.resumeKey).toBeUndefined();
   });
 
   it("keeps append-only history and the latest exact question identity", async () => {

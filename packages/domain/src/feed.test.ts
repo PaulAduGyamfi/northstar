@@ -918,3 +918,10 @@ describe("a refused tailoring in the feed (NS-403)", () => {
     );
   });
 });
+
+it("keeps a saved application answer distinct from reusable bank approval", () => {
+  expect(feedLine(ev("answer.approved", { scope: "application" }))).toBe(
+    "You saved an answer for this job",
+  );
+  expect(feedLine(ev("answer.approved"))).toBe("You approved an answer to reuse on applications");
+});

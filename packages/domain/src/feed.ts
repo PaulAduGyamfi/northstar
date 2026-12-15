@@ -556,7 +556,10 @@ const TEMPLATES: Record<string, Template> = {
       ? `Check this application for ${details.join(", ")}`
       : "Open the application to see what stopped";
   },
-  "answer.approved": () => "You approved an answer to reuse on applications",
+  "answer.approved": (p) =>
+    p.scope === "application"
+      ? "You saved an answer for this job"
+      : "You approved an answer to reuse on applications",
   "profile.setting_set": () => "You updated your answers for application forms",
   "answer.factual_used": () =>
     "Answered an application question from your saved answers, for you to check",

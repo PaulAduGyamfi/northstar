@@ -83,7 +83,7 @@ export async function saveApplicationAnswer(
       inputsSummary: "",
       links: [],
       traceId: null,
-      payload: { answerId, applicationId: input.applicationId },
+      payload: { answerId, applicationId: input.applicationId, scope: "application" },
       idempotencyKey: `application-answer:${answerId}`,
       occurredAt: new Date(),
     });
