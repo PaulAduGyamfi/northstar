@@ -35,9 +35,7 @@ function compatible(a: string, b: string | null) {
   return trimCountry(x) === trimCountry(y);
 }
 
-async function reconcile(db: Db, owner: CandidateId, now: Date) {
-  const pending = await pendingAlerts(db, owner, now);
-  if (!pending.length) return;
+async function employerIndex(db: Db, owner: CandidateId) {
   const targets = await alertTargets(db, owner);
   const roles = new Map<string, typeof targets>();
   for (const row of targets) {
@@ -46,6 +44,17 @@ async function reconcile(db: Db, owner: CandidateId, now: Date) {
     group.push(row);
     roles.set(key, group);
   }
+  return roles;
+}
+
+type EmployerIndex = Awaited<ReturnType<typeof employerIndex>>;
+
+async function linkMatches(
+  db: Db,
+  owner: CandidateId,
+  pending: Awaited<ReturnType<typeof pendingAlerts>>,
+  roles: EmployerIndex,
+) {
   for (const lead of pending) {
     const hits = roles
       .get(roleKey(lead.company, lead.title))
@@ -104,7 +113,7 @@ export async function importAlerts(
       if (headers.id === id && trusted(headers)) {
         const mail = await gmail.getFull(id);
         if (mail.id === id && trusted(mail)) {
-          await saveAlert(
+          return saveAlert(
             db,
             owner,
             digest,
@@ -112,7 +121,6 @@ export async function importAlerts(
             alertCards(mail.body),
             previousDigest,
           );
-          return;
         }
       }
     } catch (error) {
@@ -122,14 +130,27 @@ export async function importAlerts(
   }
   // Keep Gmail reads sequential and credit each delivery only after its
   // transaction finishes. New mail still gets the scheduled budget first.
+  let roles: EmployerIndex | undefined;
+  let matchLive = options.manual;
   options.onProgress?.({ checked, total });
   for (const delivery of [...fresh, ...recheck].slice(0, limit)) {
-    await read(delivery);
+    const cards = await read(delivery);
+    if (matchLive && cards?.length) {
+      try {
+        roles ??= await employerIndex(db, owner);
+        await linkMatches(db, owner, cards, roles);
+      } catch {
+        // The receipt is committed. Keep importing mail and retry any
+        // unresolved cards with a fresh board snapshot at the end.
+        matchLive = false;
+      }
+    }
     checked++;
     options.onProgress?.({ checked, total });
   }
   // Even without new mail, the board poll may have found a match since last time.
-  await reconcile(db, owner, now);
+  const pending = await pendingAlerts(db, owner, now);
+  if (pending.length) await linkMatches(db, owner, pending, await employerIndex(db, owner));
   const { unique } = await alertCoverage(db, owner, now);
   return { checked, total, listings: unique };
 }

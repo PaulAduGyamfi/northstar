@@ -31,15 +31,46 @@ export function scanPhase(wasRunning: boolean, next: ManualStatus["state"]): Sca
   return wasRunning || next === "running" ? next : "idle";
 }
 
-export function scanUpdate(wasRunning: boolean, status: ManualStatus) {
+export function scanUpdate(wasRunning: boolean, status: ManualStatus, previous?: AlertScan) {
   const phase = scanPhase(wasRunning, status.state);
+  let linkedin = phase === "idle" ? undefined : status.linkedin;
+  // A count read can lag the worker. Keep the last available count during
+  // this pass so a temporary miss doesn't hide the link while it has focus.
+  if (
+    wasRunning &&
+    previous?.state === "running" &&
+    previous.listings !== undefined &&
+    linkedin?.state === "running" &&
+    linkedin.listings === undefined &&
+    linkedin.total === previous.total &&
+    linkedin.checked !== undefined &&
+    linkedin.checked >= (previous.checked ?? 0)
+  ) {
+    linkedin = { ...linkedin, listings: previous.listings };
+  }
   return {
     phase,
-    linkedin: phase === "idle" ? undefined : status.linkedin,
+    linkedin,
     // The Gmail import can succeed even when no boards were checked.
     finished: wasRunning && phase !== "running",
   };
 }
+
+// A duplicate posting can move to the top without changing the total.
+// A finished Gmail pass can also resolve links while boards are still running.
+export function alertPageChanged(previous: AlertScan | undefined, next: AlertScan) {
+  if (next.state !== "running") {
+    return (
+      previous?.state !== next.state && (previous?.state === "running" || next.state === "done")
+    );
+  }
+  return (
+    (next.checked !== undefined && next.checked > 0 && next.checked !== previous?.checked) ||
+    (next.listings !== undefined && next.listings !== previous?.listings)
+  );
+}
+
+export const ALERTS_HREF = "/jobs#matched-jobs";
 
 type Detail = { detail: string; link?: { href: string; label: string } };
 const settings = { href: "/settings/google", label: "Google settings" };
@@ -60,6 +91,12 @@ export function alertMessage({ state, checked, total, listings }: AlertScan): De
           checked !== undefined && total
             ? `Gmail · ${checked} of ${total} LinkedIn emails checked`
             : "Checking Gmail for LinkedIn alerts from the past 30 days.",
+        link: listings
+          ? {
+              href: ALERTS_HREF,
+              label: `View ${listings} ${listings === 1 ? "listing" : "listings"}`,
+            }
+          : undefined,
       };
     case "done":
       if (total === 0 && !listings) {
@@ -70,6 +107,7 @@ export function alertMessage({ state, checked, total, listings }: AlertScan): De
       }
       return {
         detail: `Gmail · ${total} LinkedIn ${total === 1 ? "email" : "emails"} checked · ${listings} ${listings === 1 ? "listing" : "listings"} in 30 days`,
+        link: listings ? { href: ALERTS_HREF, label: "View listings" } : undefined,
       };
     case "failed":
       return {

@@ -12,6 +12,11 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
   local API, any port). `manifest.test.ts` pins them; any new permission needs a reason in the plan.
 - Capture is user-initiated: no background page, no content scripts, no crawling of LinkedIn or
   Indeed (ADR-0003). The page is read only when Paul clicks.
+- On **Save this job**, use a visible, unambiguous **Apply on company website**
+  action for the selected posting. Unwrap LinkedIn safety links locally. Keep
+  `src/employer-url.ts` in sync with the domain helper and its parity test.
+  Never visit LinkedIn to find a missing link. For bulk saves on supported sites,
+  associate the action with its own card only. Keep prohibited list pages blocked.
 - Never store third-party passwords. The handoff opens a pre-filled form in Paul's own session.
 - Talks only to the Northstar API on 127.0.0.1, with its own scoped token (`auth: "extension"`,
   ADR-0019). Page content sent to the API is untrusted data.

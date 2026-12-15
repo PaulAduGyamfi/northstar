@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { expect, it, vi } from "vitest";
-import { linkedInJobs } from "./linkedin-jobs.js";
+import { alertCompanyLink, linkedInJobs } from "./linkedin-jobs.js";
 import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
 import { portOf, send } from "./test/http.js";
@@ -48,6 +48,53 @@ it("serves job fields only to the session owner and refuses malformed pages", as
     const failed = await get("1", cookie);
     expect(failed.status).toBe(503);
     expect(failed.body).not.toContain("private");
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+it("saves only the employer URL for an explicitly selected alert behind the session", async () => {
+  const sessions = createSessions(() => 0);
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const config = {
+    signinKeySha256: "a".repeat(64),
+    webOrigin: "http://northstar.localhost:3100",
+    port: portOf(server),
+  };
+  const save = vi.fn(async (_postingId: string, _url: string) => true);
+  server.on("request", createApi({ config, sessions, extra: [alertCompanyLink(save)] }));
+  try {
+    const cookie = `ns_session=${sessions.open().token}`;
+    const post = (url: string, signedIn = true, postingId = "123") =>
+      send(server, {
+        method: "POST",
+        path: "/jobs/linkedin/company-link",
+        headers: {
+          origin: config.webOrigin,
+          "content-type": "application/json",
+          ...(signedIn ? { cookie } : {}),
+        },
+        body: JSON.stringify({ postingId, url }),
+      });
+    const url = "https://jobs.example.com/en_US/careers/JobDetail?jobId=123&source=SN_LinkedIn";
+    expect((await post(url, false)).status).toBe(401);
+    expect((await post(url, true, "123?tracking")).status).toBe(400);
+    expect((await post("https://www.linkedin.com/jobs/view/123")).status).toBe(400);
+    expect(
+      (await post("https://www.linkedin.com/safety/go/?url=https%3A%2F%2Flocalhost%2Ftest")).status,
+    ).toBe(400);
+    expect(save).not.toHaveBeenCalled();
+    const response = await post(
+      `https://www.linkedin.com/safety/go/?url=${encodeURIComponent(url)}&amp;mt=hidden`,
+    );
+    expect(response.status).toBe(200);
+    expect(JSON.parse(response.body)).toEqual({ url });
+    expect(save).toHaveBeenCalledWith("123", url);
+    save.mockResolvedValueOnce(false);
+    expect((await post(url)).status).toBe(404);
+    save.mockRejectedValueOnce(new Error("private"));
+    expect((await post(url)).body).not.toContain("private");
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

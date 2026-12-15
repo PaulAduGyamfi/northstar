@@ -996,4 +996,6 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   can have both channels. Feed expiry filters scoring only without recording ATS closure.
 
 - Migration 0172 adds owner-scoped LinkedIn alert receipts and leads. Use
-  linkedin-alerts.ts for atomic receipts and feed attribution. Store no mail bodies or URLs.
+  linkedin-alerts.ts for atomic receipts and feed attribution. Store no mail bodies or URLs
+  from email. Migration 0177 reserves employer_url for a validated user paste or capture.
+  Select the four card fields explicitly in the mail writer.

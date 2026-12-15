@@ -27,6 +27,13 @@ const ExistingApplication = z.object({
 const Job = z.object({
   // Its place in the queue, 1 first: the row key.
   rank: z.number(),
+  alert: z
+    .object({
+      postingId: z.string().regex(/^[1-9]\d{0,19}$/),
+      seen: z.iso.datetime(),
+      capturedDraft: z.literal(true).optional(),
+    })
+    .optional(),
   title: z.string().nullable(),
   company: z.string().nullable(),
   location: z.string().nullable(),
@@ -95,6 +102,7 @@ const AddedJob = z.object({
 export type AddedJobView = z.infer<typeof AddedJob>;
 
 export const JobsBody = z.object({
+  alertsUnavailable: z.literal(true).optional(),
   linkedin: z
     .object({
       messages: z.number().int().nonnegative(),
@@ -120,9 +128,16 @@ export const JobsBody = z.object({
 export type JobsView = z.infer<typeof JobsBody>;
 
 // How long ago it was posted, in the feed's own style ("Posted 12 min ago" is too fine here).
-export function postedWords(age: number | Pick<JobView, "ageHours" | "firstSeenOnly">): string {
+export function postedWords(
+  age: number | Pick<JobView, "ageHours" | "firstSeenOnly" | "alert" | "id">,
+): string {
   const hours = typeof age === "number" ? age : age.ageHours;
-  const label = typeof age !== "number" && age.firstSeenOnly ? "First seen" : "Posted";
+  const label =
+    typeof age !== "number" && age.alert && !age.id
+      ? "Received"
+      : typeof age !== "number" && age.firstSeenOnly
+        ? "First seen"
+        : "Posted";
   if (hours < 1) return `${label} in the last hour`;
   if (hours < 24) return hours === 1 ? `${label} 1 hour ago` : `${label} ${hours} hours ago`;
   const days = Math.floor(hours / 24);
@@ -397,7 +412,7 @@ export function jobRow(j: JobView, block: ScoreBlock = null): JobRow {
     title: j.title ?? "Untitled job",
     where: place.length === 0 ? "Company and place unknown" : place.join(" · "),
     posted: postedWords(j),
-    fit: fitWords(j.fit, block, j.why),
+    fit: j.alert && !j.id ? "Not scored yet" : fitWords(j.fit, block, j.why),
     why: whyLines(j.why),
     link: safeLink(j.url),
     page: j.id === undefined ? null : jobPage(j.id),
@@ -463,6 +478,7 @@ type MatchView = (typeof JOB_VIEWS)[number][0];
 
 // Guard against an older API that ignores the view and returns all fit bands.
 export function matchesView(job: JobView, view: MatchView) {
+  if (view === "recent" && job.alert) return true;
   if (view === "fresh") return freshMatch(job);
   if (view === "suggested")
     return job.ageHours <= RECENT_HOURS && job.fit?.band === "suggest" && job.fit.reason === "ok";
@@ -482,7 +498,7 @@ export const JOBS_INTRO: Record<MatchView, string> = {
 // existing ?fresh=true links from Activity, bookmarks and notifications.
 export function jobSearch(params: Record<string, string | string[] | undefined>) {
   const view: MatchView =
-    params.fresh === "true"
+    params.fresh === "true" || params.view === "fresh"
       ? "fresh"
       : params.view === "suggested" || params.view === "older"
         ? params.view
@@ -518,7 +534,9 @@ const SCORE_HELP: Record<"resume" | "preferences", ScoreHelp> = {
   },
 };
 export const scoreHelp = (jobs: readonly JobView[], block: ScoreBlock): ScoreHelp | null =>
-  block !== null && jobs.some((j) => j.fit === null) ? SCORE_HELP[block] : null;
+  block !== null && jobs.some((j) => j.fit === null && (!j.alert || j.id))
+    ? SCORE_HELP[block]
+    : null;
 
 // Saved jobs (NS-338/444): manual additions and recent incomplete source postings.
 export const ADDED_HEADING = "Saved jobs";

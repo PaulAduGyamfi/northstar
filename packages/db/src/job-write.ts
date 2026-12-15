@@ -3,6 +3,7 @@ import { type CandidateId, err, ok, type Result } from "@northstar/domain";
 import { and, desc, eq, or, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { fitScore } from "./fit-schema.js";
+import { linkedInSources, postingUrl } from "./job-posting-link.js";
 import { type ATS_KINDS, company, domainEvent, job, jobSource } from "./schema.js";
 
 // The job write path (NS-114, SRC-001/006/009). packages/sources decides what a posting says and
@@ -350,7 +351,7 @@ export type JobListItem = {
   location: string | null;
   postedAt: Date | null;
   firstSeenAt: Date;
-  // The job's canonical link, as stored (NS-130 slice 10: the jobs page links to it).
+  // Display link. A merged employer posting can supersede the original LinkedIn link.
   url: string;
   sources: number;
   missingFields: string[];
@@ -375,6 +376,7 @@ export async function listJobs(db: Db, candidateId: CandidateId): Promise<JobLis
       postedAt: job.postedAt,
       firstSeenAt: job.firstSeenAt,
       url: job.url,
+      linkedInSources,
       missingFields: job.missingFields,
       sources: sql<number>`(select count(*)::int from ${jobSource} where ${jobSource.jobId} = ${job.id})`,
       fit: sql<
@@ -385,7 +387,11 @@ export async function listJobs(db: Db, candidateId: CandidateId): Promise<JobLis
     .leftJoin(company, eq(company.id, job.companyId))
     .where(eq(job.candidateId, candidateId))
     .orderBy(desc(sql`coalesce(${job.postedAt}, ${job.firstSeenAt})`));
-  return rows.map((r) => ({ ...r, status: r.status as "draft" | "ready" }));
+  return rows.map(({ linkedInSources: links, ...r }) => ({
+    ...r,
+    url: postingUrl(r.url, links),
+    status: r.status as "draft" | "ready",
+  }));
 }
 
 async function insertEvent(

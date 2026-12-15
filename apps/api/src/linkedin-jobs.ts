@@ -1,4 +1,5 @@
 import type { readAlertPage } from "@northstar/db";
+import { employerJobUrl } from "@northstar/domain";
 import { z } from "zod";
 import { postingText } from "./career-directions.js";
 import { endpoint } from "./endpoint.js";
@@ -59,6 +60,31 @@ export function linkedInJobs(
             })),
           },
         };
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+    },
+  });
+}
+
+// This is a user bookmark only. Never fetch it or treat it as an employer match.
+export function alertCompanyLink(save: (postingId: string, url: string) => Promise<boolean>) {
+  return endpoint({
+    method: "POST",
+    path: "/jobs/linkedin/company-link",
+    auth: "session",
+    input: z.object({
+      postingId: z.string().regex(/^[1-9]\d{0,19}$/),
+      url: z.string().trim().max(8192),
+    }),
+    output: z.object({ url: z.string().max(2048) }),
+    handler: async ({ postingId, url }) => {
+      const companyUrl = employerJobUrl(url);
+      if (!companyUrl) return { ok: false, status: 400, error: "invalid_company_link" };
+      try {
+        if (!(await save(postingId, companyUrl)))
+          return { ok: false, status: 404, error: "not_found" };
+        return { ok: true, body: { url: companyUrl } };
       } catch {
         return { ok: false, status: 503, error: "unavailable" };
       }

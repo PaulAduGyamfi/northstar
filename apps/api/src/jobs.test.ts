@@ -44,6 +44,7 @@ const job = (id: string, over: Partial<Row> = {}): Row => ({
   ...over,
 });
 
+let coverageFailed = false;
 let coverage: Awaited<ReturnType<NonNullable<JobsPorts["alertCoverage"]>>> | undefined;
 let server: Server;
 let cookie: string;
@@ -104,8 +105,12 @@ beforeEach(async () => {
   scored = 0;
   scoreFail = false;
   coverage = undefined;
+  coverageFailed = false;
   const ports: JobsPorts = {
-    alertCoverage: async () => coverage,
+    alertCoverage: async () => {
+      if (coverageFailed) throw new Error("private");
+      return coverage;
+    },
     directOnly: async () => new Set(["direct", "closed"]),
     saved: async () => {
       if (added === "throw") throw new Error("connection refused (secret detail)");
@@ -321,6 +326,91 @@ describe("GET /jobs", () => {
     expect((await body("?view=suggested")).jobs.map((j: Row) => j.id)).toEqual(["ok"]);
   });
 
+  it("mixes saved alerts and matched employer jobs before paging without duplicate matches", async () => {
+    jobs = [job("board"), job("matched"), job("closed"), job("draft", { status: "draft" })];
+    open = [
+      { id: "board", remote: null },
+      { id: "matched", remote: null },
+    ];
+    const lead = (
+      postingId: string,
+      jobId: string | null = null,
+      employerUrl: string | null = null,
+    ) => ({
+      postingId,
+      jobId,
+      employerUrl,
+      title: "  Support   Specialist  ",
+      company: "Example",
+      location: "Boston",
+      seen: hoursAgo(Number(postingId)),
+    });
+    coverage = {
+      messages: 5,
+      unique: 29,
+      duplicates: 1,
+      jobIds: new Set(["matched", "closed", "draft"]),
+      listings: [
+        lead("1", null, "https://www.linkedin.com/jobs/view/1/"),
+        lead("2", "matched", "https://jobs.example.com/job?jobId=15&source=SN_LinkedIn"),
+        lead("3", "matched"),
+        lead("4", "closed"),
+        lead("5", "draft", "https://jobs.example.com/4"),
+        ...Array.from({ length: 24 }, (_, i) => lead(String(i + 6))),
+      ],
+    };
+    const first = await body("?view=recent&page=1");
+    const second = await body("?view=recent&page=2");
+    expect(first.pagination).toEqual({ page: 1, pages: 2, total: 28 });
+    expect(first.jobs).toHaveLength(25);
+    expect(second.jobs).toHaveLength(3);
+    expect(first.jobs[0].id).toBe("board");
+    expect(first.jobs[1]).toMatchObject({
+      title: "Support Specialist",
+      alert: { postingId: "1", seen: hoursAgo(1).toISOString() },
+      fit: null,
+      url: null,
+      application: null,
+    });
+    expect(first.jobs[1]).not.toHaveProperty("id");
+    expect(first.jobs[2]).toMatchObject({
+      id: "matched",
+      fit: { score: 80 },
+      alert: { postingId: "2" },
+      url: "https://jobs.example.com/job?jobId=15&source=SN_LinkedIn",
+    });
+    expect(first.jobs[3]).toMatchObject({
+      alert: { postingId: "5", capturedDraft: true },
+      url: "https://jobs.example.com/4",
+    });
+    expect(first.jobs[3]).not.toHaveProperty("id");
+    expect(whyAsked).toEqual([["board", "matched"], []]);
+    expect([...first.jobs, ...second.jobs].filter((j) => j.id)).toHaveLength(2);
+    expect((await body("?view=recent&role=Other")).jobs).toEqual([]);
+    for (const query of [
+      "?view=recent&direct=true",
+      "?view=fresh",
+      "?view=suggested",
+      "?view=older",
+      "?strong=true",
+      "",
+    ]) {
+      expect((await body(query)).jobs.some((j: { alert?: unknown }) => j.alert)).toBe(false);
+    }
+  });
+
+  it("marks a partial Recent response so a refresh keeps the last good page", async () => {
+    jobs = [job("board")];
+    open = [{ id: "board", remote: null }];
+    coverageFailed = true;
+    const partial = await body("?view=recent");
+    expect(partial.alertsUnavailable).toBe(true);
+    expect(partial.jobs[0].id).toBe("board");
+    expect(await body("?view=fresh")).not.toHaveProperty("alertsUnavailable");
+    coverageFailed = false;
+    expect(await body("?view=recent")).not.toHaveProperty("alertsUnavailable");
+  });
+
   it("counts only open strong employer matches and sends no alert IDs", async () => {
     coverage = {
       messages: 3,
@@ -439,6 +529,16 @@ describe("GET /jobs", () => {
 });
 
 describe("postingLink", () => {
+  it("offers a company URL and never the LinkedIn interstitial or a LinkedIn-only posting", () => {
+    const target = "https://jobs.example.com/careers/JobDetail?jobId=15&source=SN_LinkedIn";
+    expect(
+      postingLink(
+        `https://www.linkedin.com/safety/go/?url=${encodeURIComponent(target)}&mt=example`,
+      ),
+    ).toBe(target);
+    expect(postingLink("https://www.linkedin.com/jobs/view/123")).toBeNull();
+    expect(postingLink("https://lnkd.in/xyz")).toBeNull();
+  });
   it("keeps https links and drops every other kind", () => {
     expect([
       postingLink("https://jobs.example.com/1"),

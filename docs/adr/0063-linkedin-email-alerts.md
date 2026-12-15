@@ -50,11 +50,28 @@ leaves the job, fit score and application untouched. This is a heuristic.
 Two otherwise identical openings stay unresolved if both are present. No email
 alone can establish employer evidence, change liveness or initiate an application.
 
-The signed-in Jobs page lists these leads separately from scored employer
-jobs. It labels the date as the alert's arrival time. For an unresolved lead,
-the user can choose to open a canonical LinkedIn posting URL built from the
-numeric ID. No tracking link from the email is used and the worker never
-visits LinkedIn.
+## Live results and employer links
+
+The manual scan checks each newly saved card against an index of open employer
+jobs and reconciles again at the end. The existing two-second status check
+includes a count of the owner's saved 30-day listings. The signed-in Recent
+view reads its current page on progress. It interleaves alerts in order of
+receipt with ranked employer jobs before pagination. A linked job appears
+once. Email-only rows have no application action or grade. The direct-only
+and scored views keep their existing filters.
+
+A user can save a destination with **Add company link** or capture it with
+**Save this job**. Migration 0177 adds a nullable `employer_url` for this
+explicit input. The mail writer selects only the four normalized card fields.
+A user-pasted destination is a bookmark. Only a successful job capture or a
+unique employer match can link an alert to a job.
+
+Use the visible, unambiguous **Apply on company website** action on the selected
+posting. Decode the destination of a LinkedIn safety link once and discard the
+wrapper. Validate the HTTPS destination in the extension and API. Never load
+a LinkedIn page automatically. Ordinary capture rules still govern public
+job-site reads. For historical LinkedIn jobs, one unambiguous company source
+can replace the displayed link while preserving the original stored identity.
 
 ## Failure and recovery
 

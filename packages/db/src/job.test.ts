@@ -2,6 +2,7 @@ import { CandidateId } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
+import { readJobDetail } from "./job-detail-read.js";
 import {
   fillDraftJob,
   type JobFields,
@@ -149,6 +150,55 @@ describe("saveIngestedJob", () => {
     const text = JSON.stringify([event?.payload, event?.reason, event?.inputsSummary]);
     for (const value of ["Backend", "Globex", "payment", "boards.example.com"])
       expect(text).not.toContain(value);
+  });
+});
+
+describe("posting links on the jobs list and detail page", () => {
+  const linkedIn = "https://www.linkedin.com/jobs/view/456";
+  const employer = "https://careers.example.com/role?jobId=42&source=SN_LinkedIn";
+  const wrapper = `https://www.linkedin.com/safety/go/?url=${encodeURIComponent(employer)}&urlhash=example`;
+  const add = (url: string, mergeInto: string | null = null) =>
+    saveIngestedJob(db, {
+      candidateId,
+      fields: { ...fields, ats: null, applyUrl: null },
+      source: { url, method: "text", ats: null, atsPostingId: null },
+      mergeInto,
+    });
+
+  async function links(jobId: string) {
+    const [row] = await listJobs(db, candidateId);
+    const detail = await readJobDetail(db, candidateId, jobId);
+    return [row?.url, detail?.url];
+  }
+
+  it("prefers a unique external source after an extension capture merges into a LinkedIn job", async () => {
+    const { jobId } = await add(linkedIn);
+    await add("https://lnkd.in/short", jobId);
+    await add("https://localhost/job", jobId);
+    expect(await links(jobId)).toEqual([linkedIn, linkedIn]);
+    await add(employer, jobId);
+    expect(await links(jobId)).toEqual([employer, employer]);
+    await add(wrapper, jobId);
+    expect(await links(jobId)).toEqual([employer, employer]);
+    expect((await listJobs(db, candidateId))[0]?.sources).toBe(5);
+    expect((await db.select().from(job))[0]?.url).toBe(linkedIn);
+    expect((await readDedupeCandidates(db, candidateId))[0]?.sources.map((s) => s.url)).toEqual(
+      expect.arrayContaining([linkedIn, employer, wrapper]),
+    );
+    await add("https://other.example.com/careers/99", jobId);
+    expect(await links(jobId)).toEqual([linkedIn, linkedIn]);
+  });
+
+  it("unwraps a historical LinkedIn redirect with no other source", async () => {
+    const { jobId } = await add(wrapper);
+    expect(await links(jobId)).toEqual([employer, employer]);
+  });
+
+  it("leaves the original posting alone for a different host", async () => {
+    const canonical = "https://linkedin.com.example.com/role?utm_source=example";
+    const { jobId } = await add(canonical);
+    await add(employer, jobId);
+    expect(await links(jobId)).toEqual([canonical, canonical]);
   });
 });
 

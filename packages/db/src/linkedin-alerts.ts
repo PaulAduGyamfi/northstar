@@ -1,10 +1,16 @@
-import type { CandidateId } from "@northstar/domain";
-import { and, eq, gte, isNull, sql } from "drizzle-orm";
+import { type CandidateId, employerJobUrl } from "@northstar/domain";
+import { and, desc, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { readClosedJobIds } from "./liveness-write.js";
 import { alertLead, alertReceipt, company, job, jobChannel } from "./schema.js";
 
 type Card = Pick<typeof alertLead.$inferSelect, "postingId" | "company" | "title" | "location">;
+const cardFields = {
+  postingId: alertLead.postingId,
+  company: alertLead.company,
+  title: alertLead.title,
+  location: alertLead.location,
+};
 export const alertSince = (now: Date) => new Date(now.getTime() - 30 * 86_400_000);
 
 export async function alertReceipts(db: Db, owner: CandidateId, now: Date) {
@@ -45,26 +51,33 @@ export async function saveAlert(
           .values({ candidateId, digest, receivedAt, cards: count })
           .onConflictDoNothing()
           .returning({ digest: alertReceipt.digest });
-    if (!written.length || !cards?.length) return;
-    await tx
+    if (!written.length || !cards?.length) return [];
+    // A repeat can extend lastSeen but cannot replace the stored employer
+    // or title. Match only the winning transaction's committed card details.
+    return tx
       .insert(alertLead)
-      .values(cards.map((c) => ({ ...c, candidateId, lastSeen: receivedAt })))
+      .values(
+        cards.map(({ postingId, company, title, location }) => ({
+          postingId,
+          company,
+          title,
+          location,
+          candidateId,
+          lastSeen: receivedAt,
+        })),
+      )
       .onConflictDoUpdate({
         target: [alertLead.candidateId, alertLead.postingId],
         set: { lastSeen: sql`excluded.last_seen` },
         setWhere: sql`excluded.last_seen > ${alertLead.lastSeen}`,
-      });
+      })
+      .returning(cardFields);
   });
 }
 
 export function pendingAlerts(db: Db, owner: CandidateId, now: Date) {
   return db
-    .select({
-      postingId: alertLead.postingId,
-      company: alertLead.company,
-      title: alertLead.title,
-      location: alertLead.location,
-    })
+    .select(cardFields)
     .from(alertLead)
     .where(
       and(
@@ -94,11 +107,15 @@ export async function linkAlert(
   candidateId: CandidateId,
   postingId: string,
   jobId: string,
+  capturedUrl?: string,
 ) {
+  // A user capture may supply a company destination. An automated match
+  // must leave any explicitly pasted link intact.
+  const employerUrl = capturedUrl ? (employerJobUrl(capturedUrl) ?? undefined) : undefined;
   await db.transaction(async (tx) => {
     const linked = await tx
       .update(alertLead)
-      .set({ jobId })
+      .set({ jobId, employerUrl })
       .where(
         and(
           eq(alertLead.candidateId, candidateId),
@@ -115,11 +132,38 @@ export async function linkAlert(
   });
 }
 
-export async function alertCoverage(db: Db, owner: CandidateId, now: Date) {
-  const leads = await db
-    .select({ jobId: alertLead.jobId })
-    .from(alertLead)
-    .where(and(eq(alertLead.candidateId, owner), gte(alertLead.lastSeen, alertSince(now))));
+export function visibleListings(owner: CandidateId, now: Date) {
+  return and(
+    eq(alertLead.candidateId, owner),
+    gte(alertLead.lastSeen, alertSince(now)),
+    lte(alertLead.lastSeen, now),
+    sql`${alertLead.postingId} ~ '^[1-9][0-9]{0,19}$'`,
+  );
+}
+
+// Only the signed-in Recent view needs the card fields. Progress and
+// scheduled imports continue to read IDs and counts alone.
+export async function alertCoverage(
+  db: Db,
+  owner: CandidateId,
+  now: Date,
+  includeListings = false,
+) {
+  const where = visibleListings(owner, now);
+  const listings = includeListings
+    ? await db
+        .select({
+          jobId: alertLead.jobId,
+          ...cardFields,
+          seen: alertLead.lastSeen,
+          employerUrl: alertLead.employerUrl,
+        })
+        .from(alertLead)
+        .where(where)
+        .orderBy(desc(alertLead.lastSeen), desc(alertLead.postingId))
+    : undefined;
+  const leads =
+    listings ?? (await db.select({ jobId: alertLead.jobId }).from(alertLead).where(where));
   // Read receipts second. A concurrent committed batch can only increase the total.
   const [counts] = await db
     .select({
@@ -140,5 +184,6 @@ export async function alertCoverage(db: Db, owner: CandidateId, now: Date) {
     unique: leads.length,
     duplicates: (counts?.cards ?? 0) - leads.length,
     jobIds,
+    ...(listings ? { listings } : {}),
   };
 }

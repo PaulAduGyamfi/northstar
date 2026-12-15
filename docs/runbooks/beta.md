@@ -200,8 +200,9 @@ and restart.
 Use the Gmail account that receives your LinkedIn alerts in step 5 above.
 Select **Check now** on **Jobs** or **Activity** to search the past 30 days,
 even when no employer boards are due. The first check can take several minutes.
-Watch the email count advance. When the scan finishes, the listings and counts
-refresh automatically. The listing total includes previously saved jobs.
+Select **View listings** on the radar as soon as results are available.
+The count covers the last 30 days, including previously saved listings.
+While the page is visible, progress is checked every two seconds.
 
 **Check now** uses your read-only connection. It reuses successfully imported
 messages and retries alerts that yielded no listings. If the check stops, select
@@ -209,12 +210,25 @@ messages and retries alerts that yielded no listings. If the check stops, select
 still processes up to 20 messages every 15 minutes, with new mail first. The
 manual inbox command below also runs one batch.
 
-On **Jobs**, expand **LinkedIn alerts**. The counts cover all roles over 30 days,
-even when the list is filtered. Repeats count the same posting ID in additional
-emails. Several IDs may point to a single employer job. Strong matches count
-open matched employer jobs in the strong fit band. Browse 20 listings per page.
-The dates here refer to email delivery. Follow a matched job to its employer
-details or open the listing on LinkedIn yourself. Northstar never visits it on its own.
+On **Jobs → Recent**, look under **Jobs found for you**. Each page mixes strong
+matches with recent alerts, up to 25 jobs in total. New alerts appear as the
+scan runs. The list keeps your place when it refreshes. For an email-only
+listing, **Received** refers to the email date. Matching employer jobs show
+their own age and grade. Several alerts can lead to the same job, and closed
+employer jobs stay hidden. The radar count can therefore differ from the list.
+Select **Show all sources** if you previously chose **Show direct only**.
+
+**Open company posting** goes straight to the employer. If there’s no employer
+link yet, use **Add company link**. Paste a direct job link or copy the link
+from **Apply on company website** on LinkedIn. Northstar extracts the employer
+URL without opening the LinkedIn redirect. A pasted link alone never starts
+an application or changes the grade.
+
+To save a job in the Chrome extension, open the specific posting, then click
+**Save this job**. If the page shows a single clear **Apply on company website**
+destination, the extension uses it. For Easy Apply or missing links, save
+from the employer's job page if one exists. After updating an unpacked
+extension, rebuild it and click **Reload** in `chrome://extensions`.
 
 - **No alerts found** — Confirm that the connected Gmail account has recent
   messages from LinkedIn Job Alerts outside Spam and Trash.

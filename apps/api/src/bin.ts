@@ -14,6 +14,7 @@ import {
   changeWorkSample,
   confirmDuplicateSuggestion,
   connectDb,
+  countAlertListings,
   countLivePushSubscriptions,
   countOpenDeadLetters,
   currentResumeHash,
@@ -30,6 +31,7 @@ import {
   finishAccountHandoff,
   hasTenantSecret,
   isSubsystemOn,
+  linkAlert,
   listApplications,
   listConsentRecords,
   listDuplicateSuggestions,
@@ -197,6 +199,7 @@ import {
   saveWeekPlan,
   saveWeekReview,
   setAddress,
+  setAlertEmployerUrl,
   setAlertSettings,
   setApplicationFile,
   setApprovalPolicies,
@@ -342,7 +345,7 @@ import { interviewBriefEndpoints } from "./interview-brief.js";
 import { interviewEndpoints } from "./interviews.js";
 import { jobPreferenceEndpoints } from "./job-preferences.js";
 import { jobsEndpoints } from "./jobs.js";
-import { linkedInJobs } from "./linkedin-jobs.js";
+import { alertCompanyLink, linkedInJobs } from "./linkedin-jobs.js";
 import { logoEndpoints } from "./logos.js";
 import { loopsEndpoints } from "./loops.js";
 import { createManualScan, manualScanEndpoints } from "./manual-scan.js";
@@ -486,6 +489,8 @@ try {
     return result;
   };
   const capture = captureEndpoint({
+    linkAlert: async (postingId, jobId, employerUrl) =>
+      linkAlert(db, await candidateId(), postingId, jobId, employerUrl),
     byUrl: (url) => ingestUrl(ingest, url).then(rememberCapture),
     byText: (url, text) => ingestText(ingest, url, text).then(rememberCapture),
     score: scoreAll,
@@ -688,7 +693,9 @@ try {
     readLastBoardScan: async () => readLastBoardScan(db, await candidateId()),
     readPasses: async () => readLoopPasses(db, await candidateId()),
   });
-  const manualScan = manualScanEndpoints(createManualScan(pollBoards, scanAlerts));
+  const manualScan = manualScanEndpoints(createManualScan(pollBoards, scanAlerts), async () =>
+    countAlertListings(db, await candidateId(), new Date()),
+  );
   const featureSettings = featureSettingsEndpoints({
     envText: featureEnvText(process.env),
     read: async () => readFeatureSettings(db, await candidateId()),
@@ -1318,7 +1325,7 @@ try {
   // The jobs page (NS-130 slice 10): every job with its newest fit score, and the open ones
   // (ready, posting not known closed) with their remote kind. Read-only.
   const jobsPage = jobsEndpoints({
-    alertCoverage: async () => alertCoverage(db, await candidateId(), new Date()),
+    alertCoverage: async (include) => alertCoverage(db, await candidateId(), new Date(), include),
     directOnly: async () => readDirectOnly(db, await candidateId()),
     jobs: async () => listJobs(db, await candidateId()),
     open: async () => readScorableJobs(db, await candidateId()),
@@ -1605,6 +1612,9 @@ try {
       ...careerDirections,
       ...careerOverlooked,
       ...jobsPage,
+      alertCompanyLink(async (postingId, url) =>
+        setAlertEmployerUrl(db, await candidateId(), postingId, url, new Date()),
+      ),
       linkedInJobs(async (page) => {
         const owner = await candidateId();
         const [result, grant, reads, feeds] = await Promise.all([
