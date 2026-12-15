@@ -123,8 +123,8 @@ export function TypedAnswerForm({
           dirty.current = false;
           setMessage(
             parsed.data.startedNow
-              ? "Saved. Preparation has been requested now."
-              : "Saved. Preparation could not start now. Check the application status and try again.",
+              ? "Saved. Northstar was asked to try this job again now."
+              : "Saved. Northstar could not start this job now. Check the job's status and try again.",
           );
           return;
         }
@@ -221,8 +221,8 @@ export function TypedAnswerForm({
           )}
           {inline ? (
             <p className="muted">
-              Saving confirms the answer shown for this job and requests preparation now. Sending
-              still follows your application approval rules.
+              Saving confirms this answer for this job. Northstar will try to get it ready now.
+              Sending still follows your application approval rules.
             </p>
           ) : null}
           {/* Outlined: one of several saves on the page, so none is the main button (#574). */}
