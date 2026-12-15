@@ -70,6 +70,7 @@ import { REACH_FAILED } from "../../src/plain-words";
 import { hasPlanPreview } from "../../src/prep-plan";
 import { Monogram } from "../../src/ui";
 import { AnswerPreview } from "./answer-preview";
+import { BatchLock } from "./batch-lock";
 import { CoverLetterPreview } from "./cover-letter-preview";
 import { DigestCard } from "./digest-card";
 import { LaterTicks } from "./later-ticks";
@@ -130,7 +131,7 @@ export function ApprovalQueue({
   const [seenId, setSeenId] = useState<string | null>(() => firstSeen(items, focusId));
   const [decidedLast, setDecidedLast] = useState(false);
   // Packages whose answers Paul has shown on the card (NS-365): one with a rule-banked answer is
-  // approved only after that.
+  // approved on its own card only after that. Batch review checks exact locks separately.
   const [answersShown, setAnswersShown] = useState<ReadonlySet<string>>(() => new Set());
   // Packages whose drafted cover letter Paul has shown on the card (NS-390 slice 3).
   const [lettersShown, setLettersShown] = useState<ReadonlySet<string>>(() => new Set());
@@ -157,6 +158,13 @@ export function ApprovalQueue({
   }, [batches.length]);
 
   const open = batches.filter((b) => secondsLeft(b.effectiveAt, now) > 0);
+  // The writers can see approvals only once their undo window has closed.
+  const effective = batches.filter(
+    (b) => b.decision === "approved" && secondsLeft(b.effectiveAt, now) === 0,
+  ).length;
+  useEffect(() => {
+    if (effective > 0) router.refresh();
+  }, [effective, router]);
 
   function toggle(id: string) {
     setSelected((s) => {
@@ -304,8 +312,7 @@ export function ApprovalQueue({
   // What still waits: the list less what Paul just decided here.
   const live = items.filter((i) => !decidedIds.has(i.requestId));
   const notificationLine = focusLine(live, focusId);
-  // "Decide several at once" never lists a package sending a rule-banked answer (NS-365): it is
-  // approved only on its own card, its answers shown.
+  // The API rechecks every lock and existing restriction at decision time.
   const batchable = batchItems(live);
   const ids = batchable.map((i) => i.requestId);
   const chosen = ids.filter((id) => selected.has(id));
@@ -707,10 +714,10 @@ export function ApprovalQueue({
           <p className="muted">
             {batchable.length} {batchable.length === 1 ? "item" : "items"} can be reviewed together.
           </p>
-          {live.some((item) => item.readAnswersFirst === true) ? (
+          {live.some((item) => item.readAnswersFirst === true && !item.verifiedForBatch) ? (
             <p className="muted">
-              Applications with answers saved by a rule are not in this list. Open each one and read
-              its answers before approving it.
+              Applications with answers saved by a rule are not in this list unless you verified
+              every matching answer. Open an application and choose Show the answers to check them.
             </p>
           ) : null}
           {batchable.length === 0 ? <p>Open an item above to review it on its own.</p> : null}
@@ -726,6 +733,7 @@ export function ApprovalQueue({
                   <strong>{KIND_WORDS[item.kind]}</strong>{" "}
                   {whoFor(item) ? <>for {whoFor(item)} </> : null}
                   <RequestGrade item={item} />{" "}
+                  {item.verifiedForBatch ? <span className="badge">Verified answers</span> : null}
                   <span className="muted">waiting {waitedFor(item.requestedAt, now)}</span>
                 </label>
               </li>
@@ -1164,11 +1172,13 @@ function PackagePreview({
     return (
       <div className="muted">
         {lines.map((line, i) => (
-          // Lines are in a fixed order and never reorder, so the index is a stable key.
-          // biome-ignore lint/suspicious/noArrayIndexKey: fixed order, see above
-          <p key={i} className="pre-wrap">
-            {line}
-          </p>
+          // biome-ignore lint/suspicious/noArrayIndexKey: immutable answer lines in field order
+          <div key={i}>
+            <p className="pre-wrap">{line}</p>
+            {answers[i]?.lock ? (
+              <BatchLock key={answers[i].lock.revision} lock={answers[i].lock} onChange={show} />
+            ) : null}
+          </div>
         ))}
         <div className="preview-actions">
           <button type="button" className="secondary" onClick={() => setAnswers(null)}>

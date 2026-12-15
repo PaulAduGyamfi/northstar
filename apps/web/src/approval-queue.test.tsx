@@ -252,6 +252,23 @@ describe("answer-bank review context", () => {
     expect(html).toContain("Applications with answers saved by a rule are not in this list");
     expect(html).not.toContain("verified in bank");
   });
+  it("lists verified packages without lifting the other approval holds", () => {
+    const verified = { ...ruleItem, verifiedForBatch: true as const };
+    expect(
+      batchItems([
+        verified,
+        { ...verified, byHandOffered: true },
+        { ...verified, coverLetter: "current" },
+        { ...verified, extraFiles: ["Sample"] },
+      ]),
+    ).toEqual([verified]);
+    expect(mayApprove(verified, new Set())).toBe(false);
+    const html = renderToStaticMarkup(
+      <ApprovalQueue items={[verified, item("reply", "email_reply")]} />,
+    );
+    expect(html).toContain("Verified for batch review");
+    expect(html).toContain("Verified answers");
+  });
   it("opening answers changes the context without making the package batchable", () => {
     expect(bankReviewState(ruleItem, true)?.status).toBe("Answers opened");
     expect(mayApprove(ruleItem, new Set())).toBe(false);

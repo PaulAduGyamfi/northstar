@@ -23,6 +23,7 @@ const R1 = "0b6f3f8e-6a55-4c7e-9a52-5d6b2f8a1c01";
 const R2 = "7a2c9e41-1d3b-4f6a-8e5c-2b9d0f1a3c55";
 const D1 = "5c1e2a7d-3b4f-4e8a-9c6d-7f0a1b2c3d4e";
 
+const unverified = (requestId: string) => ({ requestId, offers: [], verified: false });
 let server: Server;
 let cookie: string;
 let calls: unknown[];
@@ -119,6 +120,8 @@ beforeEach(async () => {
     readGenericPackage: async () => null,
     sites: async () => [],
     ruleBankedAnswers: async () => [],
+    answerLocks: async () => [],
+    setAnswerLock: async () => false,
     // NS-390: no package sends a cover letter unless a test says so.
     coverLetters: async () => [],
     // NS-162 slice 3: R1 offers one sponsorship value to tick; ticking it files R2.
@@ -187,6 +190,8 @@ beforeEach(async () => {
           sites: (ids) => ports.sites(ids),
           editPackage: (input) => ports.editPackage(input),
           ruleBankedAnswers: (ids) => ports.ruleBankedAnswers(ids),
+          answerLocks: () => ports.answerLocks(),
+          setAnswerLock: (i) => ports.setAnswerLock(i),
           coverLetters: (ids) => ports.coverLetters(ids),
           tickableLater: (id) => ports.tickableLater(id),
           tickLater: (input) => ports.tickLater(input),
@@ -699,7 +704,7 @@ describe("any-career-site packages in the queue (NS-336)", () => {
   });
 
   it("marks a package sending a rule-banked answer, to be read before approving (NS-365)", async () => {
-    ports.ruleBankedAnswers = async (ids) => ids.filter((id) => id === R1);
+    ports.ruleBankedAnswers = async (ids) => ids.filter((id) => id === R1).map(unverified);
     const res = await get("/approvals");
     expect(JSON.parse(res.body).items[0].readAnswersFirst).toBe(true);
   });
@@ -882,7 +887,7 @@ describe("any-career-site packages in the queue (NS-336)", () => {
   });
 
   it("approves a package sending a rule-banked answer only on its own, never in a batch (NS-365)", async () => {
-    ports.ruleBankedAnswers = async (ids) => ids.filter((id) => id === R2);
+    ports.ruleBankedAnswers = async (ids) => ids.filter((id) => id === R2).map(unverified);
     const batch = await post("/approvals/decide", { requestIds: [R1, R2], decision: "approve" });
     const outcomes = (
       JSON.parse(batch.body) as { outcomes: { requestId: string; outcome: string }[] }
@@ -891,8 +896,47 @@ describe("any-career-site packages in the queue (NS-336)", () => {
     expect(calls).toContainEqual(["decide", { requestIds: [R1], decision: "approve" }]);
   });
 
+  it("grants batch eligibility only after showing the exact answer and rechecks on revoke", async () => {
+    const question = "Tell us about yourself.";
+    const text = "I manage a clinic.";
+    let locked = false;
+    ports.readPackage = async () => [
+      { fieldName: "intro", label: question, value: text, editable: true },
+    ];
+    ports.ruleBankedAnswers = async () => [
+      {
+        requestId: R1,
+        verified: locked,
+        offers: [
+          { fieldName: "intro", question, text, key: NO_SHA, revision: locked ? R2 : null, locked },
+        ],
+      },
+    ];
+    ports.setAnswerLock = async (i) => {
+      locked = i.locked;
+      return true;
+    };
+    const set = (locked: boolean) =>
+      post("/approvals/answer-locks", { locked, key: NO_SHA, revision: null });
+    expect((await set(true)).status).toBe(409);
+    const view = await get(`/approvals/package?requestId=${R1}`);
+    expect(JSON.parse(view.body).answers[0].lock.locked).toBe(false);
+    expect((await set(true)).status).toBe(200);
+    expect(calls.some((c) => Array.isArray(c) && c[0] === "decide")).toBe(false);
+    expect(JSON.parse((await get("/approvals")).body).items[0].verifiedForBatch).toBe(true);
+    const batch = () =>
+      post("/approvals/decide", { requestIds: [R1], decision: "approve", batch: true });
+    expect(JSON.parse((await batch()).body).outcomes[0].outcome).toBe("approved");
+    expect(calls).toContainEqual([
+      "decide",
+      { requestIds: [R1], decision: "approve", batchRevisions: new Map([[R1, [R2]]]) },
+    ]);
+    expect((await set(false)).status).toBe(200);
+    expect(JSON.parse((await batch()).body).outcomes[0].outcome).toBe("approve_alone_answers");
+  });
+
   it("approves such a package alone only once its answers were served (NS-365)", async () => {
-    ports.ruleBankedAnswers = async (ids) => ids.filter((id) => id === R1);
+    ports.ruleBankedAnswers = async (ids) => ids.filter((id) => id === R1).map(unverified);
     ports.readPackage = async () => [
       { fieldName: "question_1", label: "Why us?", value: "I like it.", editable: true },
     ];
@@ -906,7 +950,7 @@ describe("any-career-site packages in the queue (NS-336)", () => {
   });
 
   it("still turns down such a package without its answers read (NS-365)", async () => {
-    ports.ruleBankedAnswers = async () => [R1];
+    ports.ruleBankedAnswers = async () => [unverified(R1)];
     await post("/approvals/decide", { requestIds: [R1], decision: "reject", reason: "no" });
     expect(calls).toContainEqual([
       "decide",
@@ -1253,7 +1297,7 @@ describe("POST /approvals/approve", () => {
   });
 
   it("sends a package with a rule-banked answer to To approve, which shows its answers, deciding nothing (NS-365)", async () => {
-    ports.ruleBankedAnswers = async () => [R1];
+    ports.ruleBankedAnswers = async () => [unverified(R1)];
     const res = await post("/approvals/approve", { requestId: R1 });
     expect([res.status, JSON.parse(res.body).error, decides().length]).toEqual([
       409,

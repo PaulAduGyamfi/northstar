@@ -71,6 +71,8 @@ export {
   type TypedAnswerError,
   type TypedAnswerInput,
 } from "./answer-draft-write.js";
+// Manual batch locks never change policy approval or notification rules (ADR-0067).
+export { type AnswerLock, batchAnswers, setAnswerLock } from "./answer-locks.js";
 export * as answerSchema from "./answer-schema.js";
 export {
   BANK_KINDS,
@@ -1084,8 +1086,11 @@ export { readOriginalOnly, setOriginalOnly } from "./resume-mode.js";
 export { rewordedPackageRequests } from "./reworded-resume-read.js";
 // Which waiting requests To approve gathers into its daily digest (NS-353).
 export { routineRequests } from "./routine-read.js";
-// Waiting packages that send an answer a rule banked (NS-365, ADR-0043 as amended): alone only.
-export { ruleBankedAnswerPackages } from "./rule-answer-read.js";
+export {
+  type RuleAnswerReview,
+  ruleAnswerReview,
+  ruleBankedAnswerPackages,
+} from "./rule-answer-read.js";
 export {
   MAX_RUN_STEPS,
   type RunCall,

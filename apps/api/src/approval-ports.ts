@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   answerRequestIds,
+  batchAnswers,
   type Db,
   decideApprovals,
   editAnswerDraft,
@@ -27,7 +28,8 @@ import {
   readUndoableAutoApprovals,
   rewordedPackageRequests,
   routineRequests,
-  ruleBankedAnswerPackages,
+  ruleAnswerReview,
+  setAnswerLock,
   tickGenericLaterValues,
   undoDecision,
 } from "@northstar/db";
@@ -125,8 +127,9 @@ export function dbApprovalPorts(db: Db, candidateId: () => Promise<CandidateId>)
     sites: async (requestIds) => genericPackageSites(db, await candidateId(), requestIds),
     // The server's candidate comes last here too.
     editPackage: async (input) => editPackage(db, { ...input, candidateId: await candidateId() }),
-    ruleBankedAnswers: async (requestIds) =>
-      ruleBankedAnswerPackages(db, await candidateId(), requestIds),
+    ruleBankedAnswers: async (requestIds) => ruleAnswerReview(db, await candidateId(), requestIds),
+    answerLocks: async () => (await batchAnswers(db, await candidateId())).filter((o) => o.locked),
+    setAnswerLock: async (input) => setAnswerLock(db, await candidateId(), input),
     coverLetters: async (requestIds) =>
       packagesWithCoverLetter(db, await candidateId(), requestIds),
     tickableLater: async (requestId) =>

@@ -2,11 +2,13 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AnswersBody, MAIN_QUESTIONS, OTHER_QUESTIONS } from "../../../src/answers";
 import { AppShell } from "../../../src/app-shell";
+import { AnswerLocksBody } from "../../../src/approvals";
 import { CantReach, Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { ProfileAnswersBody } from "../../../src/profile-answers";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
+import { BatchLock } from "../../approvals/batch-lock";
 import { AnswersForm } from "./answer-form";
 import { NarrativeForm } from "./narrative-form";
 
@@ -18,10 +20,11 @@ export const dynamic = "force-dynamic";
 export default async function AnswersSettingsPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [answers, health, narrative] = await Promise.all([
+  const [answers, health, narrative, locks] = await Promise.all([
     readApi(deps, "/settings/answers", AnswersBody),
     readApi(deps, "/system/health", HealthBody),
     readApi(deps, "/profile/answers", ProfileAnswersBody),
+    readApi(deps, "/approvals/answer-locks", AnswerLocksBody),
   ]);
   if (answers.kind === "signed_out") redirect("/sign-in");
   return (
@@ -47,6 +50,25 @@ export default async function AnswersSettingsPage() {
           </>
         )}
       </div>
+      {locks.kind === "ok" ? (
+        locks.body.items.length > 0 ? (
+          <section className="card">
+            <h2>Verified for batch review</h2>
+            <p>
+              These exact matches can be reviewed together. Removing a lock keeps your saved answer.
+            </p>
+            {locks.body.items.map((item) => (
+              <div key={item.key}>
+                <h3>{item.question}</h3>
+                <p className="pre-wrap">{item.text}</p>
+                <BatchLock lock={item} />
+              </div>
+            ))}
+          </section>
+        ) : null
+      ) : answers.kind === "ok" ? (
+        <Unreadable what="Batch review settings" />
+      ) : null}
       {narrative.kind === "ok" ? <NarrativeForm items={narrative.body.items} /> : null}
     </AppShell>
   );
