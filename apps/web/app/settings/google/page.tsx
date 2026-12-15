@@ -70,7 +70,9 @@ export default async function GoogleSettingsPage({
                 {result.line}
               </p>
             ) : null}
-            <GoogleControls state={google.body} />
+            <div id="google-reads">
+              <GoogleControls state={google.body} />
+            </div>
             {!google.body.canConnect && google.body.status !== "connected" ? (
               <div className={`muted ${googleStyles.setup}`}>
                 {NOT_SET_UP_LINES.map((line) => (
@@ -99,7 +101,7 @@ export default async function GoogleSettingsPage({
         </section>
         {google.kind === "ok" ? (
           <div className={`card ${styles.panel} ${googleStyles.connection}`}>
-            <h2>Drafts and prep time</h2>
+            <h2 id="google-writes">Drafts and prep time</h2>
             {writes.kind !== "ok" ? (
               <Unreadable what="This sign-in" />
             ) : (

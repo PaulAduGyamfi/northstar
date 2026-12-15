@@ -42,7 +42,7 @@ export const dynamic = "force-dynamic";
 export default async function InboxPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [inbox, health, targets, proposals, google] = await Promise.all([
+  const [inbox, health, targets, proposals, google, googleWrites] = await Promise.all([
     readApi(deps, "/inbox", InboxBody),
     readApi(deps, "/system/health", HealthBody),
     readApi(deps, "/inbox/link-targets", LinkTargetsBody),
@@ -50,6 +50,7 @@ export default async function InboxPage() {
     // part can fail alone.
     readApi(deps, "/inbox/status-proposals", ProposalsBody),
     readApi(deps, "/settings/google", GoogleBody),
+    readApi(deps, "/settings/google/writes", GoogleBody),
   ]);
   // No targets read means no Link choice, never a guess: Dismiss still works.
   const linkTargets = targets.kind === "ok" ? targets.body.items : [];
@@ -80,7 +81,12 @@ export default async function InboxPage() {
             <p className="muted">{INBOX_INTRO}</p>
           )}
         </div>
-        {google.kind === "ok" ? <GoogleIntegration state={google.body} context="mail" /> : null}
+        <GoogleIntegration
+          state={google.kind === "ok" ? google.body : null}
+          writes={googleWrites.kind === "ok" ? googleWrites.body : null}
+          health={health.kind === "ok" ? health.body : null}
+          context="mail"
+        />
         {proposals.kind === "ok" && proposals.body.items.length > 0 ? (
           <section className={`card ${styles.section}`} aria-labelledby="status-proposals">
             <div className={styles.heading}>
