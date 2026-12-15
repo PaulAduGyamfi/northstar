@@ -1,17 +1,24 @@
 import { cookies } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
+import { ApplicationRow } from "../../src/application-row";
 import { focusRequestId, QueueBody } from "../../src/approvals";
 import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
+import { HandoffsBody, handoffCards } from "../../src/handoffs";
+import { reviewWork } from "../../src/nav-status";
+import { ApplicationsBody } from "../../src/pipeline";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
+import { NeedsYourHands } from "../needs-your-hands";
+import hands from "../needs-your-hands.module.css";
 import { ApprovalQueue } from "./approval-queue";
 
 // Asked for on every request: the queue changes as agents file requests and depends on Paul's session.
 export const dynamic = "force-dynamic";
 
-// The approval queue (NS-139, APR-001): everything waiting for Paul, oldest first. Signed out
+// The approval queue (NS-139, APR-001): decisions, site steps and blocked forms. Signed out
 // redirects to sign-in; nothing renders without his session.
 // `?request=<id>` comes from a notification (NS-204): that request is selected and marked.
 export default async function ApprovalsPage({
@@ -22,29 +29,87 @@ export default async function ApprovalsPage({
   const focusId = focusRequestId((await searchParams).request);
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [queue, health] = await Promise.all([
+  const [queue, health, handoffs, applications] = await Promise.all([
     readApi(deps, "/approvals", QueueBody),
     readApi(deps, "/system/health", HealthBody),
+    readApi(deps, "/handoffs", HandoffsBody),
+    readApi(deps, "/applications", ApplicationsBody),
   ]);
-  if (queue.kind === "signed_out") redirect("/sign-in");
+  if ([queue, health, handoffs, applications].some((r) => r.kind === "signed_out"))
+    redirect("/sign-in");
+  const work = reviewWork(queue, handoffs, applications);
+  const cards = handoffCards(
+    work.handoffs,
+    handoffs.kind === "ok" && handoffs.body.extensionReady === true,
+    applications.kind === "ok" ? applications.body.items : [],
+  );
+  const steps = cards.length + work.blocked.length;
   return (
     <AppShell current="/approvals" health={dotStatus(health)}>
-      {/* No outer card: the request's own card stands on the page (NS-340). */}
       <div className="queue-page">
+        <div className="page-title">
+          <h1>Review</h1>
+          {steps > 0 && work.requests.length > 0 ? (
+            <a className="link-arrow" href="#application-steps">
+              {steps} application {steps === 1 ? "step" : "steps"} below
+            </a>
+          ) : null}
+        </div>
         {queue.kind !== "ok" ? (
-          <>
-            <div className="page-title">
-              <h1>Waiting for your OK</h1>
-            </div>
-            <Unreadable
-              what="This list"
-              unreachable={queue.kind === "unreachable"}
-              note="Nothing has been decided."
-            />
-          </>
+          <Unreadable
+            what="Approvals"
+            unreachable={queue.kind === "unreachable"}
+            note="Nothing has been decided."
+          />
         ) : (
-          <ApprovalQueue items={queue.body.items} focusId={focusId} />
+          <ApprovalQueue
+            items={work.requests}
+            focusId={focusId}
+            onlyApprovals={steps === 0 && work.count !== null}
+          />
         )}
+        <div id="application-steps">
+          {handoffs.kind !== "ok" ? (
+            <Unreadable what="Job site steps" unreachable={handoffs.kind === "unreachable"} />
+          ) : null}
+          {cards.length > 0 ? (
+            <section className={`card mt-6 ${hands.section}`} aria-labelledby="site-steps">
+              <h2 id="site-steps">
+                Finish on the job site <span className={hands.count}>{cards.length}</span>
+              </h2>
+              <NeedsYourHands cards={cards} />
+            </section>
+          ) : null}
+          {applications.kind !== "ok" ? (
+            <Unreadable
+              what="Applications needing input"
+              unreachable={applications.kind === "unreachable"}
+            />
+          ) : null}
+          {work.blocked.length > 0 ? (
+            <section className="mt-6" aria-labelledby="application-input">
+              <h2 id="application-input">
+                Applications needing input{" "}
+                <span className={hands.count}>{work.blocked.length}</span>
+              </h2>
+              <p className="muted">
+                Open an application to see what’s missing and take the next step.
+              </p>
+              <ul className="row-list m-0 list-none p-0">
+                {work.blocked.map((app) => (
+                  <li key={app.applicationId}>
+                    <Link
+                      href={`/pipeline/${encodeURIComponent(app.applicationId)}`}
+                      className="row-link block text-ink no-underline hover:bg-hover"
+                    >
+                      <ApplicationRow app={app} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </div>
       </div>
     </AppShell>
   );

@@ -98,7 +98,7 @@ export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
   },
   answer_drafts: {
     title: "Draft answers to new questions",
-    does: "Some forms ask things you have not answered yet. Northstar writes a draft from your own stories and resume, and you check it under To approve.",
+    does: "Some forms ask things you have not answered yet. Northstar writes a draft from your own stories and resume, and you check it under Review.",
     costs:
       "It uses paid AI, for about 10 drafts a day. Your daily AI spending limit applies if you set one.",
     never: "It never sends an answer you did not approve. It never makes up facts about you.",
@@ -107,7 +107,7 @@ export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
   },
   cover_letters: {
     title: "Write cover letters",
-    does: "Some forms need a cover letter, and you have not added your own. Northstar writes one from your own stories and resume, and you check it under To approve.",
+    does: "Some forms need a cover letter, and you have not added your own. Northstar writes one from your own stories and resume, and you check it under Review.",
     costs:
       "It uses paid AI, for up to 3 letters a day. Your daily AI spending limit applies if you set one.",
     never:
@@ -125,7 +125,7 @@ export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
   },
   recruiter_replies: {
     title: "Draft replies to recruiters",
-    does: "For recruiter emails you have not answered, Northstar writes a short reply that fits the grade. It writes none for an F. You check each one under To approve.",
+    does: "For recruiter emails you have not answered, Northstar writes a short reply that fits the grade. It writes none for an F. You check each one under Review.",
     costs: "It costs nothing. It does not use paid AI.",
     never: `It never sends a reply. To put the ones you approve in Gmail drafts, see ${inGuide("drafts")}. You send them yourself.`,
     needs:
@@ -133,7 +133,7 @@ export const FEATURE_WORDS: Record<FeatureKey, FeatureWords> = {
   },
   follow_up_nudges: {
     title: "Follow up when a company goes quiet",
-    does: "Sometimes a company owes you a reply and stays quiet for a week. Then Northstar writes a short, polite follow up. Once you are interviewing, it waits 5 days. You check each one under To approve.",
+    does: "Sometimes a company owes you a reply and stays quiet for a week. Then Northstar writes a short, polite follow up. Once you are interviewing, it waits 5 days. You check each one under Review.",
     costs: "It costs nothing. It does not use paid AI.",
     never: `It never sends a follow up. To put the ones you approve in Gmail drafts, see ${inGuide("drafts")}. You send them yourself.`,
     needs: "It reads your email once you connect Gmail in Settings, Gmail and Calendar.",
@@ -218,7 +218,7 @@ export function featureSaveWords(
       return "Saved. Northstar will stop checking company job lists. The jobs it saved stay under Jobs.";
     }
     if (after?.key === "job_pipeline" && after.on === true) {
-      return "Saved. While Northstar is running, it will start within 10 minutes. New applications will wait for you under To approve.";
+      return "Saved. While Northstar is running, it will start within 10 minutes. New applications will wait for you under Review.";
     }
     if (after?.key === "job_pipeline" && after.on === false) {
       return "Saved. Northstar will not get new applications ready. Ones already started will still finish.";
@@ -227,13 +227,13 @@ export function featureSaveWords(
       return "Saved. The next time a form asks something new, Northstar will draft an answer for you to check.";
     }
     if (after?.key === "answer_drafts" && after.on === false) {
-      return "Saved. Northstar will not draft new answers. Drafts already waiting stay under To approve.";
+      return "Saved. Northstar will not draft new answers. Drafts already waiting stay under Review.";
     }
     if (after?.key === "cover_letters" && after.on === true) {
       return "Saved. The next time a form needs a cover letter you don't have, Northstar will write one for you to check.";
     }
     if (after?.key === "cover_letters" && after.on === false) {
-      return "Saved. Northstar will not write new cover letters. Letters already waiting stay under To approve.";
+      return "Saved. Northstar will not write new cover letters. Letters already waiting stay under Review.";
     }
     if (after?.key === "recruiter_extract" || after?.key === "recruiter_replies") {
       return after.on === true
@@ -243,7 +243,7 @@ export function featureSaveWords(
     if (after?.key === "follow_up_nudges") {
       return after.on === true
         ? "Saved. Follow ups start the next time Northstar reads your email."
-        : "Saved. Northstar will not write new follow ups. Ones already waiting stay under To approve.";
+        : "Saved. Northstar will not write new follow ups. Ones already waiting stay under Review.";
     }
     if (after?.key === "job_embeddings") {
       return after.on === true

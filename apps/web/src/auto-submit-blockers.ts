@@ -127,7 +127,7 @@ export function blockerLines(blocker: AutoSubmitBlockerView): BlockerLine[] {
       text:
         blocker.stage === "approved_waiting"
           ? "Approved and waiting to send."
-          : "Waiting for your OK in To approve.",
+          : "Waiting for your OK in Review.",
     });
   }
   return lines;

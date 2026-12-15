@@ -40,7 +40,7 @@ describe("autoLine", () => {
 
 describe("AUTO_UNDONE", () => {
   it("says where the stopped application waits", () => {
-    expect(AUTO_UNDONE).toBe("Stopped. It now waits for you under To approve.");
+    expect(AUTO_UNDONE).toBe("Stopped. It now waits for you under Review.");
   });
 });
 

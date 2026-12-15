@@ -6,6 +6,7 @@ import { webConfig } from "../../src/config";
 import { GoogleBody } from "../../src/google-connect";
 import { GoogleIntegration } from "../../src/google-integration";
 import { INTERVIEWS_INTRO, InterviewsBody, NO_INTERVIEWS } from "../../src/interviews";
+import { SectionNav } from "../../src/section-nav";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { Interviews } from "./interview-list";
@@ -15,8 +16,7 @@ export const dynamic = "force-dynamic";
 
 // Interviews found on Paul's calendar (NS-240 slice 5, CAL-002). An invite isn't authenticated,
 // so each one is "not verified" until he confirms or dismisses it, and neither choice moves an
-// application's status. Signed out redirects to sign-in. No nav link: the nav's five tabs are
-// fixed; Today links here.
+// application's status. Signed out redirects to sign-in.
 export default async function InterviewsPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
@@ -30,6 +30,7 @@ export default async function InterviewsPage() {
   const items = interviews.kind === "ok" ? interviews.body.items : [];
   return (
     <AppShell current="/interviews" health={dotStatus(health)}>
+      <SectionNav current="/interviews" />
       <div className="card">
         <h1>Interviews</h1>
         {interviews.kind !== "ok" ? (

@@ -33,8 +33,8 @@ describe("typed answers", () => {
       savedWords(400, "invalid:names_company"),
       savedWords(503, "unavailable"),
     ]).toEqual([
-      "Saved. It is waiting for your OK in To approve.",
-      "An answer for this question is already waiting in To approve.",
+      "Saved. It is waiting for your OK in Review.",
+      "An answer for this question is already waiting in Review.",
       "This application isn't waiting on that question any more.",
       "That answer is too long for the form.",
       "Write {company} instead of the company's name, so the answer fits other jobs too.",

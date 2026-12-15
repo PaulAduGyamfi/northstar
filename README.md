@@ -21,7 +21,7 @@
 
 Follow a job from discovery to submission and see where it needs your help. Northstar checks company boards, scores jobs against your preferences, and prepares applications using your resume, stories and saved answers. When a form needs a new answer or a site asks you to take over, the app shows the next step. **Save and use this answer** stores confirmed input for that job immediately and requests preparation; sending still follows your application approval rules.
 
-**Before adding your details**, decide whether Northstar may send applications. The built-in **Your profile only** rule is on by default. To explore without sending, open **More → Status → Pause or resume** and pause **Sending applications**. See [Automation and privacy](#automation-and-privacy) for the difference between pausing a rule and pausing sending.
+**Before adding your details**, decide whether Northstar may send applications. The built-in **Your profile only** rule is on by default. To explore without sending, open **Status → Pause or resume** and pause **Sending applications**. See [Automation and privacy](#automation-and-privacy) for the difference between pausing a rule and pausing sending.
 
 ## Product tour
 
@@ -29,9 +29,9 @@ These screenshots show the [Daylight interface](DESIGN.md) with sample jobs, mes
 
 ### 1. Activity
 
-Start with **Strong matches**, **In queue**, **Sent** and **Needs you**. **Up next** points to a priority action when there is one. **Finish setting up** opens the first unfinished profile step; required setup instructions stay visible on Activity. Check **Finish it yourself** for handoffs and **Needs your attention** for work that stopped. Open a linked application or fix, then choose **Try again**, **Stop trying** or **I'll do it myself** as appropriate. The same attention list is available under **More → Status**.
+Start with **Strong matches**, **In queue**, **Sent** and **Needs review**. **Up next** points to a priority action when there is one. **Finish setting up** opens the first unfinished profile step; required setup instructions stay visible on Activity. Check **Finish it yourself** for handoffs and **Needs your attention** for work that stopped. Open a linked application or fix, then choose **Try again**, **Stop trying** or **I'll do it myself** as appropriate. The same attention list is available under **Status**.
 
-**Fresh matches** shows up to three strong matches without an application, ordered by fit and then recency. The red dot on Jobs marks matches you haven't viewed in this tab. Use the moon or sun in the header to change themes.
+**Fresh matches** shows up to three strong matches without an application, ordered by fit and then recency. The dot on Jobs marks matches you haven't viewed in this tab. Open the account icon and go to **Notifications & display** to change themes.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/activity-dark.png">
@@ -56,7 +56,7 @@ Use **Applications** to search and filter your records or follow work in progres
   <img src="docs/screenshots/pipeline.png" width="100%" alt="Applications queue with a starred Affirm role first, four other queued jobs and two applications that need a decision.">
 </picture>
 
-Open **More → To approve** to review waiting decisions. Check the resume, answers and destination when reviewing an application. Use `J` and `K` to move between rows. On a focused card ready for a decision, `A` approves and `N` selects **Not this one**. Use `U` while undo is available. An approval notification opens the request for review in the signed-in app. Packages that use a rule-banked answer show **Saved by a rule**. Open **Show the answers**, check the text for that job, and approve the application on its own. **Answers opened** records that the text was shown; it does not mean the facts were verified. The batch list explains which items still need this review.
+Open **Review** for pending decisions, missing application details and steps on employer sites. The badge counts each pending task once. A question mark means the count could not be read. Check the resume, answers and destination when reviewing an application. Use `J` and `K` to move between rows. On a focused card ready for a decision, `A` approves and `N` selects **Not this one**. Use `U` while undo is available. An approval notification opens the request for review in the signed-in app. Packages that use a rule-banked answer show **Saved by a rule**. Open **Show the answers**, check the text for that job, and approve the application on its own. **Answers opened** records that the text was shown; it does not mean the facts were verified. The batch list explains which items still need this review.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/approvals-dark.png">
@@ -65,7 +65,7 @@ Open **More → To approve** to review waiting decisions. Check the resume, answ
 
 ### 4. Inbox and interviews
 
-**More → Inbox** connects job-related messages to applications and shows recruiter grades and reply drafts. **More → Interviews** lets you check upcoming interviews and preparation. With separate Google permissions, approved replies go to Gmail Drafts and approved prep blocks go to Northstar's calendar. You send the email yourself in Gmail. Status, Inbox and Interviews show read access separately from draft and prep access, including reconnect needs and approved work waiting to be saved. Allowed access does not mean a worker is running; check Status for pauses and stopped work.
+**Inbox** connects job-related messages to applications and shows recruiter grades and reply drafts. **Inbox → Interviews** lets you check upcoming interviews and preparation. With separate Google permissions, approved replies go to Gmail Drafts and approved prep blocks go to Northstar's calendar. You send the email yourself in Gmail. Status, Inbox and Interviews show read access separately from draft and prep access, including reconnect needs and approved work waiting to be saved. Allowed access does not mean a worker is running; check Status for pauses and stopped work.
 
 <p align="center">
   <picture>
@@ -80,7 +80,7 @@ Open **More → To approve** to review waiting decisions. Check the resume, answ
 
 ### 5. Career DNA and Grow
 
-Open **More → Career DNA** after adding a resume. The solid radar shows your current levels. Toggle **Your last report** to compare the dashed outline when a previous report exists. Select a strength to see how many examples support it. **What changed** summarizes the latest report.
+Open **Activity → Career DNA** after adding a resume. The solid radar shows your current levels. Toggle **Your last report** to compare the dashed outline when a previous report exists. Select a strength to see how many examples support it. **What changed** summarizes the latest report.
 
 **Top roles** shows the percentage of requirements your work covers across a role's jobs. In **Job requirements**, select a column to inspect a single employer and opening. The bars show matched requirements above the line and missing ones below it. Only jobs with usable counts appear. Use the arrow buttons or keyboard to move between jobs.
 
@@ -89,7 +89,7 @@ Open **More → Career DNA** after adding a resume. The solid radar shows your c
   <img src="docs/screenshots/career-dna.png" width="100%" alt="Career DNA compares six strengths with the previous report, ranks four roles and charts matched and missing requirements for 46 jobs.">
 </picture>
 
-Under **Next steps**, review strengths missing from your resume or turn a suggestion into a growth track. **More → Grow** brings tracks, weekly plans and check-ins together. The extension can sync supported project and Udemy progress. On a public GitHub project, enter your GitHub name and click **Sync GitHub project**. Career DNA shows linked code changes and source links beside project stats. It checks up to two recent commits; stars, forks and whole-project language shares are not skill ratings. Private projects are not read. Removing a project link keeps its past check-ins and stops updates from restoring it. Paste the link again and choose **Track project** to restore it.
+Under **Next steps**, review strengths missing from your resume or turn a suggestion into a growth track. **Career DNA → Growth plan** brings tracks, weekly plans and check-ins together. The extension can sync supported project and Udemy progress. On a public GitHub project, enter your GitHub name and click **Sync GitHub project**. Career DNA shows linked code changes and source links beside project stats. It checks up to two recent commits; stars, forks and whole-project language shares are not skill ratings. Private projects are not read. Removing a project link keeps its past check-ins and stops updates from restoring it. Paste the link again and choose **Track project** to restore it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/grow-dark.png">
@@ -101,7 +101,7 @@ Under **Next steps**, review strengths missing from your resume or turn a sugges
 ## Key Features
 
 ### Job Sourcing & Intelligence
-- **Job preferences for every profession** — Search title and place hints, add your own, and remove choices as chips in Account → What jobs you want. Place names stay together (for example, Portland, OR); choose remote, hybrid or on-site separately. Save choices also includes text still in the search boxes.
+- **Job preferences for every profession** — Search title and place hints, add your own, and remove choices as chips in Account → Job preferences. Place names stay together (for example, Portland, OR); choose remote, hybrid or on-site separately. Save choices also includes text still in the search boxes.
 - **Direct ATS polling** across Greenhouse, Lever, Ashby, SmartRecruiters, Workable, and Workday on per-board schedules.
 - **Autonomous company discovery** from saved postings and Common Crawl's public web index, plus Hacker News "Who is hiring?" and RSS/Atom/JSON feeds.
 - **Save to Northstar for Chrome** lets you save a single posting or review and save up to 50 detected job cards on the current page.
@@ -127,7 +127,7 @@ Under **Next steps**, review strengths missing from your resume or turn a sugges
 ### Safety, Reliability & Observability
 - **Durable Temporal workflows** use stale-claim sweeps, per-site pacing and recorded submission attempts. After a worker outage, recovery checks the latest approved package and skips replaced packages or applications where submission already started.
 - **Unconfirmed submissions** keep their recorded Submit press. On Ashby, the app distinguishes a visible invalid field from a page with no clear receipt. Check for confirmation before retrying either case.
-- **Pause controls** — From **More → Status**, pause sending, email status updates, notifications or polling by ATS. Changes take effect at the next step.
+- **Pause controls** — From **Status**, pause sending, email status updates, notifications or polling by ATS. Changes take effect at the next step.
 - **Browser notifications** use fixed messages for strong matches, waiting approvals and handoffs to keep sensitive details out of notification text.
 - **Versioned prompts** — The shared LLM gateway uses versioned prompts with integrity checks and automated evaluations.
 
@@ -158,7 +158,7 @@ See [System design](docs/architecture/system-design.md#3-key-flows) for the curr
 
 | Path | Responsibility |
 |---|---|
-| [apps/web/](apps/web/) | Next.js web workspace (Activity, Jobs, Applications, Account, To approve, Inbox, Interviews, Grow, Career DNA and Status) |
+| [apps/web/](apps/web/) | Next.js web workspace (Activity, Jobs, Applications, Review and Inbox, plus Account, Interviews, Growth plan, Career DNA and Status) |
 | [apps/api/](apps/api/) | Local HTTP API (`127.0.0.1`), passkey/session auth, extension key auth, logo proxy, and safe link fetching |
 | [apps/worker/](apps/worker/) | Temporal worker running board polls, discovery, job pipeline, submissions, decision relay, inbox/calendar sync, and sweeps |
 | [apps/extension/](apps/extension/) | Chrome Extension (MV3): single and bulk job saving, handoff form prefilling, Udemy course progress, automatic Claude Artifact updates and manual sync for other project pages |

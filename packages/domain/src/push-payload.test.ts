@@ -276,10 +276,10 @@ describe("the quick-items push (NS-353)", () => {
       '{"v":1,"kind":"quick_items","count":4}',
       {
         title: "Quick items to approve",
-        body: "1 quick item is waiting. Open To approve to look at them.",
+        body: "1 quick item is waiting. Open Review.",
         tag: "quick_items",
       },
-      "4 quick items are waiting. Open To approve to look at them.",
+      "4 quick items are waiting. Open Review.",
       "/approvals",
       [],
     ]);

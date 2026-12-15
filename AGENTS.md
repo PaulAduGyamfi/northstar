@@ -451,7 +451,7 @@ Exists now:
   Google grant that isn't broken), never a
   value, id or count. The API's `GET /setup` (session only, `apps/api/src/setup.ts`) serves them,
   and `todaySetup` (`apps/web/src/setup.ts`) groups what's left through `setupChecklist` and
-  `optionalSteps`. Activity shows "Get started" under "Setup & notifications" when either list
+  `optionalSteps`. Activity shows "Get started" under "Setup & automation" when either list
   has items (NS-296 slice 1). A failed read shows an explanation and Try again while the rest
   of Activity remains available. "How Northstar is running" shows the operating mode.
   Since NS-377 the checklist isn't complete while nothing can go out: `readSetupFacts` also says
@@ -3028,7 +3028,7 @@ Exists now:
   `apps/api/src/push.ts`). It reads only `PUSH_VAPID_PUBLIC_KEY` through `loadPushPublicKey`.
   The web app's service worker (`apps/web/public/sw.js`) uses a known push's fixed words or a
   generic line, never a push's text. The tap destination follows `pushPath` with Activity as
-  the fallback. Activity offers "Turn on notifications" under "Setup & notifications"
+  the fallback. Account offers "Turn on notifications" under "Notifications & display"
   (`app/notifications.tsx`, `src/push.ts`). A test in `packages/domain` runs the service worker's
   words against `pushWords`.
   Since slice 3 the worker pushes each new open handoff (issue #162, APPLY-006, APR-003):
@@ -3790,7 +3790,7 @@ Exists now:
   `prepares` (queue band and the job pipeline on, NS-319). A held-back model is `503 paused`; the
   ingest step's own reason never reaches the browser. The web app's "Add a job you found"
   (`app/jobs/add-job-form.tsx`, words in `src/add-job.ts`) is under "Add a job by link" on Jobs.
-  It also appears in Activity's "Setup & notifications" when the feed is empty. It asks for
+  It also appears in Activity's "Setup & automation" when the feed is empty. It asks for
   the description when told to and offers "Prepare an application" for a strong match while
   preparing is off.
   Since NS-338 (slice 1) a saved or already saved job is remembered as Paul's own: one
@@ -3820,10 +3820,11 @@ Exists now:
   `public/companies/`, then the authenticated logo proxy and finally a letter or dot.
   Use `LoadingWire` and `ActionProgress` (`src/loading-wire.tsx`) for the spinning mark over
   a wireframe. Keep Undo reachable and respect reduced motion.
-  Red navigation dots signal unseen strong matches, applications needing help, approvals,
-  inbox proposals and health issues. `app/nav-status/route.ts` returns flags and job ids only.
-  `src/nav-alerts.tsx` remembers viewed job ids per tab and keeps known flags on failed reads.
-  Activity, Jobs, Applications and Account sit beside More. The function `sectionOf` in
+  Activity, Jobs, Applications, Review and Inbox are the five tabs. Status and Account are
+  header links. The Jobs dot marks unseen strong matches per tab. Inbox marks status proposals.
+  `reviewWork` shares the count of decisions, site steps and blocked applications across
+  Activity, Review and `app/nav-status/route.ts`. An incomplete read gives an unknown count.
+  The function `sectionOf` in
   `src/pill-nav.tsx` marks where each page lives, and `src/nav.test.tsx` checks every page is
   reachable; since slice 3 root `loading.tsx`, `error.tsx` and `not-found.tsx`, and one
   "can't reach Northstar" line, `src/cant-reach.tsx`; since slice 4 every visible string in plain
@@ -3836,16 +3837,16 @@ Exists now:
   `stack-table`s that turn into labelled cards under 640px, filters wrap, held by
   `src/phone.test.tsx`.
   Activity (`/`, formerly Today, NS-366 #746) opens with Strong matches, In queue, Sent and
-  Needs you. "Up next" uses `todayMain` (`src/today.ts`, NS-328) for setup, blocked sending,
-  finishing an application or reviewing an item in To approve (`/approvals`, NS-139). When
+  Needs review. "Up next" uses `todayMain` (`src/today.ts`, NS-328) for setup, blocked sending,
+  finishing an application or reviewing an item in Review (`/approvals`, NS-139). When
   only finding jobs remains, hide the banner. `problemLine` combines Status (`/health`, NS-153)
   and stuck work. Keep urgent items, handoffs (`handsIntro`) and undo controls visible.
   "Fresh matches" shows up to three strong matches without an application, best fit first,
   newest on a tie (`GET /jobs`, `newestMatches` in `src/activity-feed.ts`). Put secondary
   details in the collapsible sections. Applications polls every five seconds
-  (`app/activity-feed.tsx`). This week & results, Activity history and Setup & notifications
+  (`app/activity-feed.tsx`). This week & results, Activity history and Setup & automation
   each open separately.
-  The scan lives on Jobs (`/jobs`, #1067). `ScanStatus` (`app/scan-status.tsx`) shows progress,
+  The scan lives on Activity and Jobs (`/jobs`, #1067). `ScanStatus` (`app/scan-status.tsx`) shows progress,
   offers "Check now" through `/api/system/manual-scan` and links "Scan details" to Status.
   Applications (`/pipeline`, NS-168) has Live, Queue and List views
   (`app/pipeline/applications-view.tsx`, `src/applications.ts`). Live marks and List rows open
@@ -3854,15 +3855,15 @@ Exists now:
   URL filters by company, fit band, source and creation day (NS-207, `listApplications`).
   `/pipeline/<id>` shows the timeline from `readApplicationTimeline`. The API serves both
   reads through `GET /applications` and `GET /applications/timeline`.
-  Account (`/settings`, `src/account.ts`) shows the preset, sending rule, jobs wanted and
-  resume before the other account settings. More includes Grow (NS-214, `/grow`, `src/grow.ts`),
+  Account (`/settings`, `src/account.ts`) shows resume, job preferences, answers and
+  automation shortcuts. Career DNA links to Growth plan (NS-214, `/grow`, `src/grow.ts`),
   with each track's week in words, a check-in form and last week's review.
   Since NS-208 also `/pipeline/metrics`: the funnel (found →
   applied → heard back → interviewing → offer), median days to apply and to the first reply, and
   reply rates by source, fit band and time from posting to applying, each with its count and a
   Wilson interval, or "too few yet for a percentage" under 20 (`pipelineMetrics` in `packages/domain`,
   over `readApplicationHistories`; the API's `GET /pipeline/metrics`). `wilson` lives in
-  `packages/domain` (`stats.ts`); `packages/funnel` re-exports it. More also includes Inbox
+  `packages/domain` (`stats.ts`); `packages/funnel` re-exports it. Inbox includes Interviews
   (NS-165, `/inbox`, INB-006): linked job-mail threads grouped by application with each one's origin badge
   (INB-008), how each thread was linked, a warning unless the company's own domain vouched for a
   sender (since NS-345 `vouchedBy`: `company`, `ats` with its own words, or null) and an "Open in

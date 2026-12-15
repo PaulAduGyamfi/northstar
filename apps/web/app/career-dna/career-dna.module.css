@@ -594,10 +594,6 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.growthEmpty {
-  margin-top: 12px;
-  font-size: var(--text-sm);
-}
 .growthContent {
   display: grid;
   gap: 20px;

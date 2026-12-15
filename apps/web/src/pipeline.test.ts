@@ -94,7 +94,7 @@ describe("nextStep", () => {
     ).toEqual([
       "Northstar found this job and hasn't started preparing the application yet.",
       "Northstar prepares the application next. If it needs something from you, it says so below.",
-      "It waits for your OK in To approve. Once it's approved, Northstar sends it.",
+      "It waits for your OK in Review. Once it's approved, Northstar sends it.",
       "Northstar is sending the application now.",
       "Northstar needs you to finish this one yourself.",
     ]);
@@ -103,7 +103,7 @@ describe("nextStep", () => {
         nextStep(s as (typeof APPLICATION_STATUSES)[number], undefined),
       ),
     ).toEqual([
-      "Sent. Replies about it show up in your Inbox.",
+      "The employer confirmed receipt. Check your Inbox for updates.",
       "You're interviewing for this job.",
       "You have an offer for this job.",
       "This application is closed. There's nothing more to do.",
@@ -116,7 +116,7 @@ describe("nextStep", () => {
     );
   });
 
-  it("explains the hold reason instead of To approve when already approved and waiting", () => {
+  it("explains the hold reason instead of Review when already approved and waiting", () => {
     const blocker = { stage: "approved_waiting" as const, reasons: ["sending_paused"] };
     expect([
       nextStep("awaiting_approval", false, false, blocker),
@@ -321,8 +321,8 @@ describe("pipelineAction and detailAction (NS-301)", () => {
       detailAction("awaiting_approval", true),
       detailAction("in_process", false),
     ]).toEqual([
-      { href: "/approvals", label: "Review it in To approve" },
-      { href: "/approvals", label: "Review it in To approve" },
+      { href: "/approvals", label: "Open for review" },
+      { href: "/approvals", label: "Open for review" },
       null,
       null,
     ]);

@@ -1,6 +1,6 @@
 import { batchItems, type QueueItem } from "./approvals";
 
-// Why each card in To approve needs Paul (NS-419), in words, with a risk level and a group. The
+// Why each card in Review needs Paul (NS-419), in words, with a risk level and a group. The
 // reasons are the API's codes (`approvalNeeds`, apps/api/src/approval-needs.ts), worked out by
 // plain code from stored facts; this file only words, ranks and groups them. An unknown code is
 // left out, never shown raw.

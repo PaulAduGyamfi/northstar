@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { visibleText } from "./plain-words.test";
 import { SETTINGS_GROUPS } from "./settings-index";
 
-// The Settings index (NS-303): every Settings page listed once, in two groups, each with its own
+// The Settings index (NS-303): every Settings page listed once, in task order, each with its own
 // line.
 
 const pages = SETTINGS_GROUPS.flatMap((g) => g.pages);
@@ -19,8 +19,16 @@ describe("SETTINGS_GROUPS (NS-303)", () => {
     expect(pages.map((p) => p.href).sort()).toEqual(onDisk);
   });
 
-  it("puts your own details first, then how Northstar works", () => {
-    expect(SETTINGS_GROUPS.map((g) => g.heading)).toEqual(["Your details", "How Northstar works"]);
+  it("groups settings in task order with account access last", () => {
+    expect(SETTINGS_GROUPS.map((g) => g.heading)).toEqual([
+      "Profile & documents",
+      "Job preferences",
+      "Application answers",
+      "Automation",
+      "Connections",
+      "Notifications & display",
+      "Security",
+    ]);
   });
 
   it("gives each page its own one-line reason", () => {

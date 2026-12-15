@@ -7,6 +7,7 @@ import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import { GROW_EMPTY, GrowBody, reviewLines, trackCard, weekDay, weekLine } from "../../src/grow";
 import { Icon } from "../../src/icons";
+import { SectionNav } from "../../src/section-nav";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import { UdemyCoursesBody } from "../../src/udemy";
@@ -19,7 +20,7 @@ import { UdemyCourses } from "./udemy-courses";
 // Asked for on every request: progress and tracked items show at once, behind Paul's session.
 export const dynamic = "force-dynamic";
 
-// The Grow tab (NS-214, GRW-005…009): Udemy courses, tracked AI artifact projects, each track's
+// The growth plan (NS-214, GRW-005…009): Udemy courses, tracked AI artifact projects, each track's
 // week in words, and last week's review. Signed out redirects to sign-in; nothing renders without
 // his session. Progress is counted, never shamed (UX-032).
 export default async function GrowPage() {
@@ -35,13 +36,14 @@ export default async function GrowPage() {
   const nowIso = new Date().toISOString();
   return (
     <AppShell current="/grow" health={dotStatus(health)}>
+      <SectionNav current="/grow" />
       <div className={styles.page}>
         <div className={`card ${styles.hero}`}>
           <div className={styles.heading}>
             <span className="icon-chip">
               <Icon name="sparkle" />
             </span>
-            <h1>Grow</h1>
+            <h1>Growth plan</h1>
           </div>
           {grow.kind !== "ok" ? (
             <Unreadable what="Your skills" unreachable={grow.kind === "unreachable"} />
@@ -106,7 +108,7 @@ export default async function GrowPage() {
           </div>
         ) : null}
         {/* Last week matters once there is something to look back on (NS-301): no skills and no
-          review means a newcomer sees only what Grow is for. */}
+          review means a newcomer sees only what the growth plan is for. */}
         {grow.kind === "ok" &&
         (grow.body.tracks.length > 0 || grow.body.lastWeek.review !== null) ? (
           <section className="card" aria-labelledby="review">

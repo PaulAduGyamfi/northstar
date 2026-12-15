@@ -60,9 +60,9 @@ describe("approveErrorWords", () => {
     ]);
   });
 
-  it("sends an application for a site's own form to To approve, where the site is named", () => {
+  it("sends an application for a site's own form to Review, where the site is named", () => {
     expect(approveErrorWords(409, "approve_in_queue")).toBe(
-      "Approve this one in To approve. There you can see where it goes and read its answers first.",
+      "Approve this one in Review. There you can see where it goes and read its answers first.",
     );
   });
 });

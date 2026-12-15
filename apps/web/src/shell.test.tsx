@@ -49,14 +49,14 @@ function token(theme: Map<string, string>, name: string): string {
 }
 
 describe("the page shell", () => {
-  it("renders the top bar with the brand, the nav and the account menu before one main element holding the page", () => {
+  it("renders the top bar with the brand, the nav and the account link before one main element holding the page", () => {
     const html = renderToStaticMarkup(
       <AppShell current="/grow" health="healthy">
         Body
       </AppShell>,
     );
     expect(html).toMatch(
-      /^<header class="top-bar"><a class="brand" href="\/">[\s\S]*<span>Northstar<\/span><\/a><nav class="pill-nav"[\s\S]*<\/nav><div class="user-tools">[\s\S]*<details class="account-menu">[\s\S]*<\/details><\/div><\/header><main class="page">Body<\/main>$/,
+      /^<header class="top-bar"><a class="brand" href="\/">[\s\S]*<span>Northstar<\/span><\/a><nav class="pill-nav"[\s\S]*<\/nav><div class="user-tools">[\s\S]*class="account-link"[\s\S]*<\/a><\/div><\/header><main class="page">Body<\/main>$/,
     );
   });
 
@@ -152,8 +152,6 @@ describe("the design tokens", () => {
     ".field",
     ".fold > summary",
     ".pill-nav a",
-    ".pill-nav summary",
-    ".pill-nav .more-menu ul a",
   ];
 
   it("make every button, field, menu item and folded section at least the tap size", () => {
@@ -192,8 +190,7 @@ describe("the design tokens", () => {
 
   it("make every other show-more summary a full tap tall", () => {
     const rule =
-      blocks.find((b) => b.selectors.includes("details:not(.fold):not(.more-menu) > summary"))
-        ?.body ?? "";
+      blocks.find((b) => b.selectors.includes("details:not(.fold) > summary"))?.body ?? "";
     expect(/min-height:\s*var\(--tap\)/.test(rule)).toBe(true);
   });
 

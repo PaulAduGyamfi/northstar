@@ -51,20 +51,20 @@ Then:
    have.
 
 3. Open the link it prints (`http://northstar.localhost:3100`) and sign in with your key.
-   Open the **Sign out** menu in the top bar and choose **Add a passkey** if your browser
+   Open **Account** → **Security** and choose **Add a passkey** if your browser
    supports it. You'll need the key again to add the passkey.
 
-   **Before you explore**, open **More** → **Status** → **Pause or resume** and pause
+   **Before you explore**, open **Status** → **Pause or resume** and pause
    **Sending applications** if you want to prevent live submissions. Leave it paused until
    you're ready, even if setup suggests resuming it.
 
    By default, **Applications made only from your details** can send strong matches using
    your saved details and approved answers, up to 25 a day. Review this switch and any
-   separate rule you set under **Account** → **Sending without asking**. Built-in rules can
+   separate rule you set under **Account** → **Automation** → **Sending without asking**. Built-in rules can
    also approve interview prep, follow-ups and recruiter replies. You send emails yourself
-   from Gmail. Review items waiting for your OK under **More** → **To approve**.
+   from Gmail. Review items waiting for your OK under **Review**.
 
-4. Open **Activity** → **Setup & notifications** → **Get started**. Follow the links for
+4. Open **Activity** → **Get started**. Follow the links for
    missing details.
 
    - **Your resume**: pick the file (PDF, Word or text, up to 5 MB) and press Add. Northstar sends
@@ -73,9 +73,9 @@ Then:
    - **Your contact details** and **your postal address**, on one page.
    - **Two questions every form asks**: whether you can work in the country, and whether you need a
      visa sponsor.
-   - **What jobs you want**: the job titles and places. Northstar finds companies hiring for them
+   - **Job preferences**: the job titles and places. Northstar finds companies hiring for them
      on its own, so you don't have to name any. To watch a company yourself as well, paste the
-     link to its job list under **Account** → **How Northstar works** → **Companies to watch**.
+     link to its job list under **Account** → **Job preferences** → **Companies to watch**.
 
    **Get started** also points out switches that are off or services that need setup.
 
@@ -92,13 +92,13 @@ Then:
 pnpm start
 ```
 
-Open `http://northstar.localhost:3100`. The moon or sun in the top bar switches between dark
-and light mode. A red dot in the navigation marks new matches or something that needs you.
+Open `http://northstar.localhost:3100`. The account icon opens **Account**. Change the theme
+under **Notifications & display**. The status label opens system details and pause controls.
 Company logos help identify employers. If a logo is unavailable, look for the initial.
 
 - **Activity** shows new matches and work that needs you. **See progress** opens the live
   view. For applications a rule approved, look under **Going out by themselves** and choose
-  **Undo** within two minutes of approval to return one to **To approve**. Expand **This week
+  **Undo** within two minutes of approval to return one to **Review**. Expand **This week
   & results** for interviews and outcomes or **Activity history** for recent events.
 - **Jobs** shows scan progress and the full list of matches. **Check now** checks watched
   boards that are due. **Scan details** opens Status. Expand **Why this match** for the
@@ -108,11 +108,11 @@ Company logos help identify employers. If a logo is unavailable, look for the in
   clear it. The star disappears once the application is waiting for approval.
   To remove a job, select the circled minus and confirm **Yes, remove it**. Use **Put it back**
   to return a removed job to the queue while its posting is still open.
-- **Account** holds your preferences, resume and sending rules. Expand **Your details** for
-  contact information, stories and form answers, or **How Northstar works** for watched
-  companies, job site accounts and Google connections.
-- **More** opens **To approve**, **Inbox**, **Interviews**, **Grow**, **Career DNA** and
-  **Status**.
+- **Review** combines approvals, steps on job sites and applications needing input.
+  A question mark means a count is unavailable. The tasks that could be read are still shown.
+- **Inbox** includes **Messages** and **Interviews**. A dot signals suggested status changes.
+- Open **Account** for resume, job preferences, application answers and automation shortcuts.
+  Open **Career DNA** from Account or Activity, then choose **Growth plan**.
 
 **Stopping and troubleshooting**
 
@@ -129,7 +129,7 @@ Company logos help identify employers. If a logo is unavailable, look for the in
 
 ## Turning things on
 
-Open **Account** → **How much Northstar does**. The switches on **What Northstar does for you**
+Open **Account** → **Automation**. The switches on **What Northstar does for you**
 start on. You can turn them off and enable one at a time. Changes here take effect without a
 restart and override `.env.app`. To start a switch off from the file, use `off`. An empty value
 uses the default. After editing `.env.app`, stop Northstar with Ctrl-C and run `pnpm start` again.
@@ -146,15 +146,15 @@ finish. See [AI costs and limits](../cost-model.md) for details.
 2. **Preparing applications.** Turn on **Get applications ready for good jobs**. Within 10
    minutes Northstar starts preparing strong matches. It tailors your resume and fills in the
    application. Set the daily preparation limit on this page. Applications that no rule approves
-   wait in **More** → **To approve**. `WORKER_JOB_PIPELINE=off` starts preparation off.
+   wait in **Review**. `WORKER_JOB_PIPELINE=off` starts preparation off.
 3. **Drafting answers.** Turn on **Draft answers to new questions** to draft from your
    resume and stories. This uses paid AI for about 10 drafts a day and needs your Claude key
-   in `ANTHROPIC_API_KEY`. Review the drafts in **More** → **To approve**. Check **Grounded
-   answers** under **Account** → **Sending without asking** if you've enabled automatic
+   in `ANTHROPIC_API_KEY`. Review the drafts in **Review**. Check **Grounded
+   answers** under **Account** → **Automation** → **Sending without asking** if you've enabled automatic
    approval for some answers. `WORKER_ANSWER_DRAFTS=off` starts drafting off.
 4. **Sending applications.** Turn on **Send applications you approved**. Within a minute,
    Northstar can send applications approved by you or by a rule if **Sending applications**
-   is active under **More** → **Status** → **Pause or resume**. It needs `WORKER_CHROMIUM_PATH`
+   is active under **Status** → **Pause or resume**. It needs `WORKER_CHROMIUM_PATH`
    in `.env.app`. `pnpm start` fills it in when it finds Chromium or Chrome. If it found none,
    ask for help setting the path to full Chromium. Playwright's smaller headless shell sends
    on known sites but can't fill forms on other career sites. Status shows **Needs setting up**
@@ -169,7 +169,7 @@ finish. See [AI costs and limits](../cost-model.md) for details.
    securely. This key protects saved sign-ins and `pnpm start` sets `VAULT_MASTER_KEY_FILE`
    to its path.
 
-   Restart, then open **Account** → **How Northstar works** → **Gmail and Calendar** and choose
+   Restart, then open **Account** → **Connections** → **Gmail and Calendar** and choose
    **Connect Gmail and Calendar**. This connection is read-only. Sorting email also needs
    `ANTHROPIC_API_KEY`. To stop reads, choose **Disconnect** or pause **Reading your Gmail and
    Calendar on its own** on Status. If Activity or `pnpm beta:check` says **Reconnect Gmail
@@ -185,13 +185,13 @@ finish. See [AI costs and limits](../cost-model.md) for details.
 6. **Planning interview prep.** Once you confirm an interview, Northstar can plan prep time
    for it each hour. To enable planning, set `WORKER_PREP_PLAN=on` and your time zone in
    `PREP_TIME_ZONE` (or `ALERT_TIME_ZONE`) in `.env.app`, then restart. To review each plan in
-   **To approve**, turn off **Interview prep time** under **Account** → **Sending without asking**.
+   **Review**, turn off **Interview prep time** under **Account** → **Automation** → **Sending without asking**.
    Approved plans reach Northstar's calendar through **Drafts and prep time** or `funnel prep`.
 
-**To stop sending**, pause **Sending applications** under **More** → **Status** → **Pause or
+**To stop sending**, pause **Sending applications** under **Status** → **Pause or
 resume**. The pause applies from the next step, without a restart. It can't recall submissions.
 You can also pause individual job boards there. Turn off other features under **Account** →
-**How much Northstar does** or, for file-only options, set their lines in `.env.app` to `off`
+**Automation** or, for file-only options, set their lines in `.env.app` to `off`
 and restart.
 
 ### LinkedIn job alerts
@@ -241,13 +241,13 @@ It can send application-related email text to Claude for sorting. LinkedIn alert
 pnpm --filter @northstar/funnel funnel inbox
 ```
 
-Open **More** → **Inbox** for the results. The same check can grade recruiter emails
+Open **Inbox** for the results. The same check can grade recruiter emails
 (paid AI, up to 10 per check), draft replies and prepare follow-ups. Change these switches in
-**Account** → **How much Northstar does** before the next check.
+**Account** → **Automation** before the next check.
 
 Built-in rules can approve replies to recruiters graded A to D and follow-ups, up to 10 of
-each per day by default. Change those rules in **Account** → **Sending without asking**.
-Review other drafts under **More** → **To approve**.
+each per day by default. Change those rules in **Account** → **Automation** → **Sending without asking**.
+Review other drafts under **Review**.
 
 ### Put approved replies in Gmail drafts
 
@@ -265,10 +265,10 @@ Status page. Ask for help with that the first time.
 ### Check your calendar for interviews
 
 Looks at the next 30 days of your Google Calendar for interviews with companies you've applied to,
-and lists them under **More** → **Interviews** for you to confirm. It only reads your calendar.
+and lists them under **Inbox** → **Interviews** for you to confirm. It only reads your calendar.
 
 Add the company's email domain (the part after `@`, such as `example.com`) under **Account** →
-**How Northstar works** → **Company web addresses**. You can also list companies and add a
+**Connections** → **Company web addresses**. You can also list companies and add a
 domain by ID in the terminal.
 
 ```bash
@@ -284,7 +284,7 @@ pnpm --filter @northstar/funnel funnel interviews
 
 ### Add the skills you're building
 
-Open **More** → **Career DNA** after adding your resume. Adding it again updates the report.
+Open **Activity** → **Career DNA** after adding your resume. Adding it again updates the report.
 Select a strength on the chart to jump to its evidence count in **Strength breakdown**.
 When available, turn on **Your last report** to compare levels or open **What changed**.
 Select a role in **Top roles** to see skill gaps and **View jobs**. In **Job requirements**,
@@ -292,7 +292,7 @@ use the arrows to compare matched and missing requirements for each posting. Und
 steps**, look for strengths missing from your resume or open **Build new skills** and choose
 **Make it a growth track** to save a suggestion in Grow.
 
-**Grow** (under **More**) tracks time on the skills you're building. Open **Grow**, then **Add
+**Growth plan** (under **Career DNA**) tracks time on the skills you're building. Open **Growth plan**, then **Add
 your skills and projects** (or **Change your skills and projects** once you have some). Give each
 one a name, say what it is and how much it matters, and add a next step, a goal and steps along
 the way if you like. Press **Save**. Below the list, **How much time you have** sets the hours you
@@ -321,7 +321,7 @@ line, as `profile growth tracks set` describes) with
 ### Turn on notifications
 
 Notifications tell your browser on this computer when something needs you. `pnpm start` makes
-the keys they need the first time. Open **Activity** → **Setup & notifications** → **Notifications**.
+the keys they need the first time. Open **Account** → **Notifications & display**.
 Choose **Turn on notifications** and allow them when the browser asks.
 If you set `PUSH_VAPID_PUBLIC_KEY` empty in `.env.app` yourself, they stay
 off: put back a key pair (the line under "Web push" in `.env.example` makes one), then stop
@@ -335,8 +335,7 @@ without asking** and turn off both **Applications made only from your details** 
 rule you set under **Your own rule**. Check for previously approved applications before
 resuming.
 
-**Fill these in first.** Open **Account**. Expand **Your details** for contact information, answers
-and a cover letter, or **How Northstar works** for company and Google settings.
+**Fill these in first.** Open **Account**. Find contact details and a cover letter under **Profile & documents**. Use **Application answers** for saved answers and **Connections** for Google and job sites.
 
 - **Your resume.** Northstar tailors it for each job.
 - **Your contact details.** Your name, email and phone. The same page has **Your postal address**;
@@ -349,11 +348,11 @@ and a cover letter, or **How Northstar works** for company and Google settings.
   Choosing hybrid or on-site lets Northstar answer Yes to a simple question about working
   in person. If the question names an office, its city must match your saved location.
   Your choice alone cannot answer how many days you can attend or whether you will relocate.
-- **Your cover letter** (optional). It is sent only where a form asks for one. Without one,
+- **Cover letter** (optional). It is sent only where a form asks for one. Without one,
   Northstar writes a letter where a form requires it, when a Claude key is set (at most 3 a
   day). To stop automatic drafting, turn off **Write cover letters** under **Account** →
-  **How much Northstar does**.
-- **What jobs you want** for matching. Use **Companies to watch** to add specific boards.
+  **Automation**.
+- **Job preferences** for matching. Use **Companies to watch** to add specific boards.
 - **Gmail and Calendar** (optional). Step 5 of "Turning things on" says how.
 
 **What each kind of job site does:**
@@ -379,20 +378,20 @@ and a cover letter, or **How Northstar works** for company and Google settings.
   shows under **Finish it yourself** for you to check it went through. See "Oracle sites" below.
 - **Lever, SmartRecruiters and Workable:** Northstar can't prepare these yet and leaves them out.
 
-**What to tick in To approve.** Open **Show the resume** and **Show the answers** before you approve.
+**What to tick in Review.** Open **Show the resume** and **Show the answers** before you approve.
 An application to a company's own career site is approved on its own card. Its answers may list
 saved answers to sensitive questions with a box beside each. Tick only the ones you're happy for a
 later page to get, then choose **Add the ticked answers**. It waits for your OK again.
 
 A cover letter goes exactly as stored. A letter Northstar wrote says so on its card: choose **Show
 the cover letter** and read it before you approve, on its own card. To send yours instead, add it
-under **Account** → **Your details** → **Your cover letter**.
+under **Account** → **Profile & documents** → **Cover letter**.
 
 **When a form asks something Northstar can't answer:**
 
 - **A question your saved answers don't cover.** With answer drafts on and a Claude key, Northstar
   drafts an answer. The application's page lists it under **Answers this job needs**: review each
-  draft or write your own, then choose **Approve this answer**. In To approve, **Show the answer**
+  draft or write your own, then choose **Approve this answer**. In Review, **Show the answer**
   has **Edit**, and the edited one waits for your OK again. A question only this job asks shows as
   "The job's question: …" and is never used for another job.
 - **A question that needs one of your settings.** The page lists **Answers to add in Settings**,
@@ -402,7 +401,7 @@ under **Account** → **Your details** → **Your cover letter**.
   Northstar doesn't prepare it again. Northstar never sends one it offered you this way without
   your own OK.
 - **Another file**, such as a transcript. The page has **Files this job asks for**. Add each as a
-  PDF while the application is still being prepared. The card in To approve says which files go.
+  PDF while the application is still being prepared. The card in Review says which files go.
 
 **Oracle sites:**
 
@@ -413,7 +412,7 @@ under **Account** → **Your details** → **Your cover letter**.
   address hints may see it, as when you type it yourself. Northstar never picks one of them.
 - The site signs you in with a code it emails you. Northstar reads that email itself, so connect
   **Gmail and Calendar** and add the company under **Company web addresses**.
-- Its card in To approve says "Approving lets Northstar sign it as: …" with your name, without a
+- Its card in Review says "Approving lets Northstar sign it as: …" with your name, without a
   click. Approving signs the company's e-signature statement with that name. The statement's
   words are the company's own and aren't shown on the card: read them on its site first if you
   want to. Approve only if that is right. The same name goes in the site's preferred name box.
@@ -432,7 +431,7 @@ browser saw (**What the browser saw** on the application's page); none sends any
   company's address before you approve. If another company's code comes from somewhere else,
   Northstar never sees it and the run stops for you: tell an agent who sent it.
 - **Your resume and other files.** Northstar doesn't upload files on Oracle sites yet, and the
-  card in To approve says so. If the site kept a resume from an earlier application, that one
+  card in Review says so. If the site kept a resume from an earlier application, that one
   goes, not the one tailored for this job. If none is kept and the site asks for one, or for a
   cover letter, the run stops on the first page.
 - **Education.** If you never applied on this site, it asks you to add your education first.
@@ -465,15 +464,15 @@ place. Save the link again in the app or extension to put it back.
 
 **Same job twice.** Northstar checks for repeat postings in the background. To compare
 similar wording too, turn on **Spot the same job posted twice**, set **How alike two jobs
-must be** in **Account** → **How much Northstar does** and add an OpenAI key to `.env.app`.
+must be** in **Account** → **Automation** and add an OpenAI key to `.env.app`.
 The queue uses likely matches to avoid repeat applications. You don't need to review pairs.
 
 Browser notifications include **Application sent** and **A company wrote back**.
-Open **More** → **Status** to check what's paused, broken or still to set up.
+Open **Status** to check what's paused, broken or still to set up.
 
 ## When something gets stuck
 
-**Needs your attention** appears on **Activity** and **More** → **Status** when work gets
+**Needs your attention** appears on **Activity** and **Status** when work gets
 stuck. Each row explains what stopped, why and when. Open the job title or the suggested
 link to check the application or fix a setting first. The icons act on that item.
 
@@ -512,7 +511,7 @@ Choose **It didn't go through, prepare it again** only if you're sure the applic
 sent. If you're unsure, wait before trying again.
 
 For missing answers, expand **Activity history** or open the application in **Applications**.
-Check **More** → **To approve** for drafts that need your OK.
+Check **Review** for drafts that need your OK.
 
 ## Things only you can do
 
@@ -529,8 +528,7 @@ is sent. They need your Claude key in `.env.app`.
    minutes, with an agent's help the first time.
 2. **Verify one real Greenhouse application (#76, #794).** Pick a job you want. Follow
    [Testing everything](#testing-everything) to disable automatic approvals and check for
-   pending sends. Have Northstar prepare the application and review it under **More** →
-   **To approve**. When ready, enable sending as in step 4 of "Turning things on" and approve
+   pending sends. Have Northstar prepare the application and review it under **Review**. When ready, enable sending as in step 4 of "Turning things on" and approve
    that application. Check the receipt before any further attempt.
 
    If an agent records a confirmation page for testing, keep only the page structure and use
@@ -538,7 +536,7 @@ is sent. They need your Claude key in `.env.app`.
    30 minutes.
 3. **Connect Gmail and Calendar.** Without it, mail and interviews are read only when you run
    `funnel inbox` and `funnel interviews` yourself. Follow step 5 of "Turning things on": the read
-   sign-in in `.env.app`, then **Account** → **How Northstar works** → **Gmail and Calendar** →
+   sign-in in `.env.app`, then **Account** → **Connections** → **Gmail and Calendar** →
    **Connect Gmail and Calendar**. Check the connection with `pnpm beta:check`. Allow 20 minutes.
 4. **Re-record each AI helper once, so its cost is watched (#724).** No helper still runs on
    hand-written examples. But no saved baseline has its cost yet, so CI can't catch a helper that
@@ -584,7 +582,7 @@ is sent. They need your Claude key in `.env.app`.
 12. **Pick how alike two jobs must be (#469).** This waits on an agent building the test set,
     who adds its one recording command here. Then put an OpenAI key in `.env.app`, run that
     command (less than a cent) and pick the number from its report. Then turn on **Spot the same
-    job posted twice** under **Account** → **How much Northstar does**. About 15 minutes.
+    job posted twice** under **Account** → **Automation**. About 15 minutes.
 13. **Let an agent tighten the shell-command guard (#381, really NS-264).** Agents may not change
     `.claude/hooks/` without you. Say yes or no on the issue; if yes, approve the edit when it
     asks. About 5 minutes.

@@ -11,7 +11,7 @@ import {
 } from "./approval-needs";
 import type { QueueItem } from "./approvals";
 
-// To approve's reasons, risk and groups (NS-419). Synthetic.
+// Review's reasons, risk and groups (NS-419). Synthetic.
 const item = (id: string, over: Partial<QueueItem> = {}): QueueItem => ({
   requestId: id,
   kind: "application_package",

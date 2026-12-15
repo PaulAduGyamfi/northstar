@@ -16,7 +16,7 @@ import {
 } from "../../../../src/typed-answer";
 
 // One question's box (NS-341). Saving goes only through the API's session route, which reads the
-// question again on the server and files the answer for Paul's OK in To approve.
+// question again on the server and files the answer for Paul's OK in Review.
 export function TypedAnswerForm({
   applicationId,
   question,

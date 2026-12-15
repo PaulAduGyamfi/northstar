@@ -64,7 +64,7 @@ describe("the status chips", () => {
   it("counts every chip, Sent with its confirmed ones, and All counting everything", () => {
     expect(chipCounts(apps)).toEqual({
       all: 7,
-      sent: 2,
+      sent: 4,
       confirmed: 1,
       queue: 1,
       needs: 1,
@@ -79,7 +79,7 @@ describe("the status chips", () => {
       listRows(apps, "sent", "")
         .map((a) => a.applicationId)
         .sort(),
-    ]).toEqual([["g"], ["a", "g"]]);
+    ]).toEqual([["g"], ["a", "b", "f", "g"]]);
   });
 
   it("searches company and role, ignoring case and spaces at the ends", () => {

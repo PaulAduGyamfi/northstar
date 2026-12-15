@@ -6,7 +6,7 @@ import { type ApplicationView, BAND_WORDS, type FitBand } from "./pipeline";
 import { ALL_QUESTION_CODES, needsLinks } from "./progress";
 
 // The peek drawer (NS-366, issue 746), as plain code: the actions it offers for one application.
-// Only actions the app already has: links to its own pages, the job posting, To approve, and the
+// Only actions the app already has: links to its own pages, the job posting, Review, and the
 // typed-answer form (drawn by the drawer itself). Nothing here approves or sends.
 
 export type PeekAction =
@@ -27,9 +27,10 @@ export function peekActions(app: ApplicationView, postingUrl: string | null): Pe
   if (chip === "sent" || chip === "interview") {
     addPage(`${base}#what-was-sent`, "See what was sent");
   }
+  if (app.status === "in_process") addPage("/interviews", "View interviews");
   if (app.status === "awaiting_approval") {
     if (app.blocker?.stage !== "approved_waiting") {
-      addPage("/approvals", "Approve it in To approve");
+      addPage("/approvals", "Approve it in Review");
     }
     if (app.blocker) {
       for (const link of blockerLinks(app.blocker)) addPage(link.href, link.label);
@@ -72,7 +73,7 @@ export function nextAfterSent(app: ApplicationView): string | null {
   if (app.status === "offer") return null;
   const chip = chipOf(app);
   if (chip === "sent") return "Next: when the company writes back, you'll see it in your Inbox.";
-  if (chip === "interview") return "Next: get ready for the interview. Interviews are under More.";
+  if (chip === "interview") return "Next: get ready for the interview. Open Interviews in Inbox.";
   return null;
 }
 

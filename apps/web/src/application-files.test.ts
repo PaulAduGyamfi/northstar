@@ -63,7 +63,7 @@ describe("fileResultWords", () => {
   });
 });
 
-describe("To approve", () => {
+describe("Review", () => {
   it("names the files a package sends on its card", () => {
     expect([sendsFilesLine(["Transcript"]), sendsFilesLine(["Transcript", "Work sample"])]).toEqual(
       [

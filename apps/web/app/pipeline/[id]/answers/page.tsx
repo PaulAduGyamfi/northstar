@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // The questions an application stopped at with no saved answer (NS-341): one box each, saved
-// through the API's session route as an answer waiting for Paul's OK in To approve. The question
+// through the API's session route as an answer waiting for Paul's OK in Review. The question
 // shows in Northstar's own wording, never the employer's. Signed out redirects to sign-in.
 export default async function TypedAnswersPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

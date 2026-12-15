@@ -47,7 +47,7 @@ export const SEND_WORDS = {
   intro:
     "Northstar can send some applications without asking you first. Each way below says when it does.",
   ownTitle: "Your own rule",
-  off: "Off. Every application waits for you under To approve.",
+  off: "This rule is off. Other sending rules may still apply.",
   on: "On. Applications that meet these rules go out by themselves.",
   always: "It only sends on job sites it knows, to forms it has sent before.",
   undo: "You get two minutes to stop each one before it goes.",
@@ -93,7 +93,7 @@ export function saveWords(status: number, on: boolean): string {
   if (status === 200) {
     return on
       ? "Saved. From now on, applications that meet these rules go out by themselves."
-      : "Saved. Every application will wait for you.";
+      : "Saved. This rule is off. Other sending rules may still apply.";
   }
   if (status === 400) return "That did not save. Pick each choice again, then save.";
   if (status === 401) return "You are signed out. Sign in again, then save.";
@@ -135,7 +135,7 @@ export const KIND_WORDS: Record<
     what: "Northstar can say yes to prep time before an interview without asking you first.",
     limits: "It only does this for interviews you said are real, and only on its own calendar.",
     on: "On. Northstar says yes to each prep plan for you.",
-    off: "Off. Each prep plan waits for you under To approve.",
+    off: "Off. Each prep plan waits for you under Review.",
   },
   follow_up_nudge: {
     title: "Follow-up emails",
@@ -143,7 +143,7 @@ export const KIND_WORDS: Record<
     limits:
       "It only does this for its own short note, to an email address at a company site you gave it.",
     on: "On. Northstar says yes to each follow-up for you. You still send each one yourself.",
-    off: "Off. Each follow-up waits for you under To approve.",
+    off: "Off. Each follow-up waits for you under Review.",
   },
   recruiter_reply: {
     title: "Replies to recruiters",
@@ -151,7 +151,7 @@ export const KIND_WORDS: Record<
     limits:
       "It picks the reply from the email's grade and adds nothing else. You still send each one yourself.",
     on: "On. Northstar says yes to each set reply for you. You still send each one yourself.",
-    off: "Off. Each reply to a recruiter waits for you under To approve.",
+    off: "Off. Each reply to a recruiter waits for you under Review.",
   },
   answer: {
     title: "Grounded answers",
@@ -159,7 +159,7 @@ export const KIND_WORDS: Record<
     limits:
       "Answers you type or edit still wait for you. You read a saved answer before any application sends it.",
     on: "On. Northstar saves grounded draft answers for you after two minutes.",
-    off: "Off. Every drafted answer waits for you under To approve.",
+    off: "Off. Every drafted answer waits for you under Review.",
   },
 };
 
@@ -185,7 +185,7 @@ export const PROFILE_SWITCH = "agent:profile-send";
 export const PROFILE_WORDS = {
   title: "Applications made only from your details",
   on: "On. These go out by themselves.",
-  off: "Off. These wait for you under To approve.",
+  off: "Off. These wait for you under Review.",
   what: "Some applications use only what you saved: your contact details, your resume, your answers in Settings and answers you approved.",
   waits:
     "Anything Northstar wrote for you, like a drafted answer or cover letter, still waits for your one click.",

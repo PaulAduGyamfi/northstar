@@ -44,7 +44,7 @@ export const CareerDnaGrowthBody = z.object({
 export type CareerDnaGrowth = z.infer<typeof CareerDnaGrowthBody>;
 
 export const GROW_EMPTY_LINE =
-  "Courses, skills, and projects you finish in Grow show up here and count toward your Career DNA.";
+  "Courses, skills, and projects you finish in your growth plan show up here and count toward your Career DNA.";
 
 export function hasGrowthData(data: CareerDnaGrowth): boolean {
   return (
@@ -71,6 +71,9 @@ export function growthSummaryLine(data: CareerDnaGrowth): string {
     parts.push(
       `${data.milestones.length} ${data.milestones.length === 1 ? "milestone" : "milestones"} done`,
     );
+  }
+  if (parts.length === 0 && data.pendingSkillsCount > 0) {
+    return `${data.pendingSkillsCount} ${data.pendingSkillsCount === 1 ? "skill" : "skills"} ready to add.`;
   }
   if (parts.length === 0) return GROW_EMPTY_LINE;
   return `${parts.join(" · ")}.`;

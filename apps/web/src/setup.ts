@@ -25,7 +25,7 @@ export type SetupItem = {
 const FEATURES: SetupStep = {
   kind: "page",
   href: "/settings/features",
-  label: "Turn it on in Settings, What Northstar does for you",
+  label: "Open task settings",
 };
 
 // What only Paul can tell Northstar, in the order a new person gives it, then anything that has
@@ -40,7 +40,7 @@ const ITEMS: readonly SetupItem[] = [
     step: {
       kind: "page",
       href: "/settings/google",
-      label: "Reconnect them in Settings, Gmail and Calendar",
+      label: "Reconnect Gmail and Calendar",
     },
   },
   // The key is a secret in the settings file, which `pnpm start` asks for; the app can't take it.
@@ -57,7 +57,7 @@ const ITEMS: readonly SetupItem[] = [
     key: "resume",
     title: "Add your resume",
     why: "Northstar builds every application from it.",
-    step: { kind: "page", href: "/settings/resume", label: "Add it in Settings, Your resume" },
+    step: { kind: "page", href: "/settings/resume", label: "Add a resume" },
   },
   {
     key: "contact",
@@ -66,7 +66,7 @@ const ITEMS: readonly SetupItem[] = [
     step: {
       kind: "page",
       href: "/settings/contact",
-      label: "Add them in Settings, Your contact details",
+      label: "Add contact details",
     },
   },
   {
@@ -76,7 +76,7 @@ const ITEMS: readonly SetupItem[] = [
     step: {
       kind: "page",
       href: "/settings/contact#address",
-      label: "Add it in Settings, Your contact details",
+      label: "Add your address",
     },
   },
   {
@@ -86,7 +86,7 @@ const ITEMS: readonly SetupItem[] = [
     step: {
       kind: "page",
       href: "/settings/answers",
-      label: "Answer them in Settings, Answers for application forms",
+      label: "Save application answers",
     },
   },
   {
@@ -96,7 +96,7 @@ const ITEMS: readonly SetupItem[] = [
     step: {
       kind: "page",
       href: "/settings/jobs",
-      label: "Choose them in Settings, What jobs you want",
+      label: "Choose job preferences",
     },
   },
   // Daily discovery finds companies from the titles (on from the start, #794). Only once Paul
@@ -108,7 +108,7 @@ const ITEMS: readonly SetupItem[] = [
     step: {
       kind: "page",
       href: "/settings/companies",
-      label: "Add them, or start finding new companies, in Settings, Companies to watch",
+      label: "Choose companies to watch",
     },
   },
   // Since NS-377: what still stops an application from going out, in the order it flows. Each
@@ -171,18 +171,17 @@ const OPTIONAL: readonly SetupItem[] = [
     step: {
       kind: "page",
       href: "/settings/google",
-      label: "Connect them in Settings, Gmail and Calendar",
+      label: "Connect Gmail and Calendar",
     },
   },
   {
     key: "notifications",
     title: "Turn on notifications",
     why: "So you hear when something is waiting for your OK.",
-    // The control is further down Activity itself (NS-296).
     step: {
       kind: "page",
-      href: "/#notifications",
-      label: "Use “Turn on notifications” further down this page",
+      href: "/settings#notifications",
+      label: "Open notifications in Account",
     },
   },
 ];

@@ -110,7 +110,7 @@ export function AutoApproved() {
         {message === AUTO_UNDONE ? (
           <>
             {" "}
-            <Link href="/approvals">Open To approve</Link>
+            <Link href="/approvals">Open Review</Link>
           </>
         ) : null}
       </p>

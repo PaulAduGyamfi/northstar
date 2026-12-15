@@ -148,7 +148,7 @@ describe("setupChecklist", () => {
     expect(setupChecklist(nothing).find((i) => i.key === "resume")?.step).toEqual({
       kind: "page",
       href: "/settings/resume",
-      label: "Add it in Settings, Your resume",
+      label: "Add a resume",
     });
   });
 
@@ -156,7 +156,7 @@ describe("setupChecklist", () => {
     expect(setupChecklist(nothing).find((i) => i.key === "contact")?.step).toEqual({
       kind: "page",
       href: "/settings/contact",
-      label: "Add them in Settings, Your contact details",
+      label: "Add contact details",
     });
   });
 
@@ -164,7 +164,7 @@ describe("setupChecklist", () => {
     expect(setupChecklist(nothing).find((i) => i.key === "address")?.step).toEqual({
       kind: "page",
       href: "/settings/contact#address",
-      label: "Add it in Settings, Your contact details",
+      label: "Add your address",
     });
   });
 
@@ -172,7 +172,7 @@ describe("setupChecklist", () => {
     expect(setupChecklist(nothing).find((i) => i.key === "preferences")?.step).toEqual({
       kind: "page",
       href: "/settings/jobs",
-      label: "Choose them in Settings, What jobs you want",
+      label: "Choose job preferences",
     });
   });
 
@@ -180,7 +180,7 @@ describe("setupChecklist", () => {
     expect(setupChecklist(nothing).find((i) => i.key === "factualAnswers")?.step).toEqual({
       kind: "page",
       href: "/settings/answers",
-      label: "Answer them in Settings, Answers for application forms",
+      label: "Save application answers",
     });
   });
 
@@ -222,7 +222,7 @@ describe("optionalSteps", () => {
     expect(optionalSteps(nothing)[0]?.step).toEqual({
       kind: "page",
       href: "/settings/google",
-      label: "Connect them in Settings, Gmail and Calendar",
+      label: "Connect Gmail and Calendar",
     });
   });
 
@@ -354,11 +354,11 @@ describe("todaySetup (NS-296)", () => {
     expect([read(true), read(false)]).toEqual([true, false]);
   });
 
-  it("sends a person to the notifications control further down Activity", () => {
+  it("sends a person to the notifications control in Account", () => {
     expect(optionalSteps(nothing, true).find((i) => i.key === "notifications")?.step).toEqual({
       kind: "page",
-      href: "/#notifications",
-      label: "Use “Turn on notifications” further down this page",
+      href: "/settings#notifications",
+      label: "Open notifications in Account",
     });
   });
 });

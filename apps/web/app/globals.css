@@ -281,8 +281,7 @@ a:focus-visible {
 .pill-nav :focus-visible {
   outline-color: var(--nav-ink);
 }
-.pill-nav [aria-current="page"]:focus-visible,
-.pill-nav summary[data-active="true"]:focus-visible {
+.pill-nav [aria-current="page"]:focus-visible {
   outline-color: var(--on-accent);
   outline-offset: -4px;
 }
@@ -337,15 +336,13 @@ input:not([type="checkbox"]):not([type="radio"]),
 select,
 .field,
 .fold > summary,
-.pill-nav a,
-.pill-nav summary {
+.pill-nav a {
   min-height: var(--tap);
 }
 button,
 a.primary,
 .fold > summary,
-.pill-nav a,
-.pill-nav summary {
+.pill-nav a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -369,8 +366,7 @@ a.primary,
 }
 
 .pill-nav a,
-.pill-nav span,
-.pill-nav summary {
+.pill-nav span {
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-tile);
   font-size: var(--text-sm);
@@ -379,9 +375,8 @@ a.primary,
   font-weight: 500;
 }
 
-/* Highlight the active tab or More when it contains the current page. */
-.pill-nav [aria-current="page"],
-.pill-nav summary[data-active="true"] {
+/* Highlight the active tab. */
+.pill-nav [aria-current="page"] {
   background: var(--nav-active);
   color: var(--on-accent);
 }
@@ -402,51 +397,6 @@ a.primary,
   min-height: var(--tap);
 }
 
-/* "More" (NS-292 slice 2): a disclosure whose list drops below the pill on a surface card. */
-.more-menu {
-  position: relative;
-}
-.more-menu summary {
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  list-style: none;
-}
-.more-menu summary::-webkit-details-marker {
-  display: none;
-}
-.more-menu summary::after {
-  content: "▾";
-  margin-left: var(--space-1);
-}
-.more-menu ul {
-  position: absolute;
-  right: 0;
-  top: calc(100% + var(--space-2));
-  min-width: 180px;
-  margin: 0;
-  padding: var(--space-2);
-  list-style: none;
-  background: var(--surface);
-  /* The shadow barely shows on the night background; the line sets the menu apart there. */
-  border: 1px solid var(--line);
-  border-radius: var(--radius-tile);
-  box-shadow: var(--shadow-hero);
-}
-.pill-nav .more-menu ul a {
-  display: flex;
-  align-items: center;
-  min-height: var(--tap);
-  color: var(--ink);
-  border-radius: var(--radius-tile);
-}
-.pill-nav .more-menu ul a[aria-current="page"] {
-  color: var(--on-accent);
-}
-.pill-nav .more-menu ul :focus-visible {
-  outline-color: var(--iris);
-}
-
 @media (max-width: 859px) {
   .pill-nav {
     position: fixed;
@@ -464,23 +414,10 @@ a.primary,
       );
     border-radius: 0;
   }
-  .pill-nav > a,
-  .pill-nav > .more-menu > summary {
+  .pill-nav > a {
     padding: var(--space-2) var(--space-1);
     font-size: var(--text-xs);
     text-align: center;
-  }
-  .pill-nav > .more-menu summary {
-    width: 100%;
-  }
-  /* The bar sits at the bottom, so the list opens upward. */
-  .more-menu ul {
-    top: auto;
-    bottom: calc(100% + var(--space-2));
-  }
-  /* Status is in "More" on a phone; the dot would push the tabs off a narrow screen. */
-  .pill-nav .health-dot {
-    display: none;
   }
 }
 
@@ -662,22 +599,18 @@ td {
   }
 }
 
-/* The narrowest phones (320px): six items still fit the bottom bar, with almost no side padding so
+/* The narrowest phones (320px): five items still fit the bottom bar, with almost no side padding so
    a word such as "applications" stays inside its own tab. */
 @media (max-width: 360px) {
   .pill-nav {
     padding-left: 2px;
     padding-right: 2px;
   }
-  .pill-nav > a,
-  .pill-nav summary {
+  .pill-nav > a {
     padding: var(--space-2) 2px;
     font-size: var(--text-xs);
-    /* A hair tighter, never smaller: six tabs, "My applications" among them, fit 320px. */
+    /* A hair tighter, never smaller: five tabs, "Applications" among them, fit 320px. */
     letter-spacing: -0.02em;
-  }
-  .more-menu summary::after {
-    margin-left: 0;
   }
 }
 
@@ -779,30 +712,6 @@ select.field {
 
 .card + .card {
   margin-top: 16px;
-}
-
-/* HealthDot (tokens.md, RES-013): working, needs a look, down. Colors only, never red. */
-/* The dot sits on a surface-colored chip, so each status color keeps 3:1 against what is
-   behind it in both themes (WCAG 1.4.11): the navigation stays dark in both themes. */
-.pill-nav .health-dot {
-  padding: 8px 12px;
-  background: var(--surface);
-}
-/* The dot glyph takes the link's status color, not the tab text color. */
-.pill-nav .health-dot span {
-  padding: 0;
-  color: inherit;
-}
-.pill-nav .health-dot[data-status="healthy"] {
-  color: var(--success);
-}
-.pill-nav .health-dot[data-status="degraded"] {
-  color: var(--iris);
-}
-/* The dot is a glyph drawn as text, so it takes the text-safe coral (tokens.md: --coral is for
-   fills only). */
-.pill-nav .health-dot[data-status="down"] {
-  color: var(--coral-text);
 }
 
 .status-list,
@@ -1331,7 +1240,7 @@ samp {
 
 /* Every other "Show …" summary is a full tap tall too, with its own open or closed arrow in place
    of the browser's marker (which a flex summary doesn't draw). */
-details:not(.fold):not(.more-menu) > summary {
+details:not(.fold) > summary {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -1339,13 +1248,13 @@ details:not(.fold):not(.more-menu) > summary {
   cursor: pointer;
   list-style: none;
 }
-details:not(.fold):not(.more-menu) > summary::-webkit-details-marker {
+details:not(.fold) > summary::-webkit-details-marker {
   display: none;
 }
-details:not(.fold):not(.more-menu) > summary::before {
+details:not(.fold) > summary::before {
   content: "▸";
 }
-details[open]:not(.fold):not(.more-menu) > summary::before {
+details[open]:not(.fold) > summary::before {
   content: "▾";
 }
 
@@ -1803,8 +1712,7 @@ input[type="radio"] {
   textarea,
   .card,
   .link-arrow::after,
-  .pill-nav a,
-  .pill-nav summary {
+  .pill-nav a {
     transition:
       color var(--duration-fast) var(--ease-out),
       background-color var(--duration-fast) var(--ease-out),
@@ -1894,10 +1802,6 @@ input[type="radio"] {
   }
   .fold[open] > :not(summary) {
     animation: rise var(--duration-enter) var(--ease-out) backwards;
-  }
-  .more-menu[open] ul,
-  .account-menu[open] .account-menu-panel {
-    animation: fade-in var(--duration-fast) var(--ease-out);
   }
   /* The fill moves to the current step, with extra motion only while Northstar is working. */
   .progress-fill {
@@ -2014,40 +1918,11 @@ input[type="radio"] {
   max-width: 1200px;
 }
 
-/* The sign-in menu: a round picture and its word, opening Add a passkey and Sign out. */
-.account-menu {
-  position: relative;
-  flex: none;
-}
-details.account-menu:not(.fold) > summary {
-  justify-content: center;
-  gap: var(--space-2);
-  min-width: var(--tap);
-  border-radius: var(--radius-pill);
-}
 /* The menu's word beside its picture (issue 574, item 18). */
 .account-menu-word {
   font-size: var(--text-sm);
   white-space: nowrap;
 }
-/* The picture is the whole button: no open or closed arrow. */
-details.account-menu:not(.fold):not([open]) > summary::before,
-details[open].account-menu:not(.fold) > summary::before {
-  content: none;
-}
-.account-menu-panel {
-  position: absolute;
-  right: 0;
-  top: calc(100% + var(--space-2));
-  z-index: 15;
-  width: max-content;
-  max-width: min(20rem, calc(100vw - 32px));
-  box-shadow: var(--shadow-hero);
-}
-.account-menu-panel .account-actions {
-  margin-top: var(--space-2);
-}
-
 /* Round pictures: a company's first letter, or the account. */
 .avatar {
   display: inline-grid;

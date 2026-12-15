@@ -17,6 +17,12 @@ const EMPTY = {
 };
 
 describe("Career DNA growth helpers", () => {
+  it("keeps the growth plan link for skills waiting to be added, even before the first addition", () => {
+    const pending = { ...EMPTY, pendingSkillsCount: 1 };
+    expect(hasGrowthData(pending)).toBe(true);
+    expect(growthSummaryLine(pending)).toBe("1 skill ready to add.");
+  });
+
   it("detects empty vs populated Grow progress and summarizes it in plain words", () => {
     expect(hasGrowthData(EMPTY)).toBe(false);
     expect(growthSummaryLine(EMPTY)).toBe(GROW_EMPTY_LINE);

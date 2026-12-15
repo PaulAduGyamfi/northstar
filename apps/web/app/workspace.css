@@ -292,45 +292,20 @@ textarea {
   border: 1px solid var(--chrome-edge);
   box-shadow: var(--shadow-press);
 }
-.pill-nav > a,
-.pill-nav > .more-menu > summary {
+.pill-nav > a {
   gap: var(--space-2);
   font-weight: 500;
   color: var(--muted);
 }
-.pill-nav > a[aria-current="page"],
-.pill-nav > .more-menu > summary[data-active="true"] {
+.pill-nav > a[aria-current="page"] {
   color: var(--action);
   background: var(--nav-active);
 }
-.pill-nav > a > .icon,
-.pill-nav > .more-menu > summary > .icon {
+.pill-nav > a > .icon {
   width: var(--space-5);
   height: var(--space-5);
   flex: none;
   stroke-width: 1.8;
-}
-.pill-nav .health-dot .health-indicator {
-  display: block;
-  width: var(--space-2);
-  height: var(--space-2);
-  border-radius: var(--radius-pill);
-  background: currentColor;
-}
-.pill-nav .health-dot .health-name {
-  display: none;
-}
-/* On a wide screen the dot says its state in words beside it (issue 574, item 17). */
-@media (min-width: 1000px) {
-  .pill-nav .health-dot {
-    gap: var(--space-2);
-    padding-inline: var(--space-3);
-  }
-  .pill-nav .health-dot .health-name {
-    display: inline;
-    font-size: var(--text-sm);
-    white-space: nowrap;
-  }
 }
 .top-bar .pill-nav :focus-visible {
   outline-color: var(--action);
@@ -413,7 +388,7 @@ progress::-moz-progress-bar {
   right: var(--space-3);
   display: grid;
   /* "Applications" is the longest word: its tab gets the most room (it fits a 320px phone). */
-  grid-template-columns: 1fr 0.78fr 1.52fr 1.08fr 0.8fr;
+  grid-template-columns: 1fr minmax(var(--tap), 0.83fr) 1.54fr 1fr minmax(var(--tap), 0.88fr);
   gap: var(--space-1);
   width: auto;
   max-width: 440px;
@@ -425,8 +400,7 @@ progress::-moz-progress-bar {
   box-shadow: var(--shadow-chrome);
   backdrop-filter: blur(24px) saturate(1.6);
 }
-.pill-nav > a,
-.pill-nav > .more-menu > summary {
+.pill-nav > a {
   flex-direction: column;
   justify-content: center;
   gap: var(--space-1);
@@ -437,19 +411,11 @@ progress::-moz-progress-bar {
   border-radius: var(--radius-pill);
   text-align: center;
 }
-.pill-nav > .more-menu > summary {
-  width: 100%;
-}
-.pill-nav > .more-menu > summary::after {
-  display: none;
-}
-.pill-nav > a:hover,
-.pill-nav > .more-menu > summary:hover {
+.pill-nav > a:hover {
   color: var(--ink);
   background: color-mix(in srgb, var(--hover) 70%, transparent);
 }
-.pill-nav > a[aria-current="page"],
-.pill-nav > .more-menu > summary[data-active="true"] {
+.pill-nav > a[aria-current="page"] {
   color: var(--ink);
   background: linear-gradient(
     135deg,
@@ -461,32 +427,6 @@ progress::-moz-progress-bar {
     0 0 0 1px var(--chrome-edge);
 }
 /* On mobile the dock sits at the bottom, so More's list opens upward, on the right. */
-.pill-nav .more-menu ul {
-  top: auto;
-  bottom: calc(100% + var(--space-4));
-  right: 0;
-  min-width: 210px;
-  background: color-mix(in srgb, var(--surface) 94%, var(--bg));
-  backdrop-filter: blur(20px) saturate(1.5);
-  border: 1px solid var(--chrome-edge);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-hero);
-}
-.pill-nav .more-menu ul a[aria-current="page"] {
-  color: var(--ink);
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--accent-indigo) 26%, var(--nav-active)),
-    var(--nav-active)
-  );
-}
-.pill-nav .more-menu ul a:hover {
-  background: var(--hover);
-}
-/* The health dot sits on the bar's right edge on wide screens; a phone has Status in More. */
-.pill-nav .health-dot {
-  display: none;
-}
 .top-bar + .page {
   padding-top: var(--space-5);
   padding-inline: var(--space-5);
@@ -519,8 +459,7 @@ progress::-moz-progress-bar {
     box-shadow: inset 0 1px 0 var(--hairline);
     backdrop-filter: none;
   }
-  .pill-nav > a,
-  .pill-nav > .more-menu > summary {
+  .pill-nav > a {
     flex-direction: row;
     gap: var(--space-2);
     padding: 0 var(--space-4);
@@ -528,15 +467,9 @@ progress::-moz-progress-bar {
     min-height: var(--tap);
     white-space: nowrap;
   }
-  .pill-nav > a > .icon,
-  .pill-nav > .more-menu > summary > .icon {
+  .pill-nav > a > .icon {
     width: var(--space-4);
     height: var(--space-4);
-  }
-  .pill-nav .more-menu ul {
-    top: calc(100% + var(--space-3));
-    bottom: auto;
-    right: 0;
   }
   .top-bar + .page {
     padding-top: var(--space-7);
@@ -548,17 +481,6 @@ progress::-moz-progress-bar {
   }
 }
 @media (min-width: 1000px) {
-  .pill-nav .health-dot {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: var(--tap);
-    border-radius: var(--radius-pill);
-    background: transparent;
-    border-left: 1px solid var(--hairline);
-    margin-left: var(--space-1);
-    padding-left: var(--space-3);
-  }
   .top-bar + .page {
     padding-inline: var(--space-8);
   }
@@ -853,7 +775,7 @@ progress::-moz-progress-bar {
 .job-fit-evidence[open] .job-fit-chevron {
   transform: rotate(180deg);
 }
-details.job-fit-evidence:not(.fold):not(.more-menu) > summary::before {
+details.job-fit-evidence:not(.fold) > summary::before {
   content: none;
 }
 .job-facts-grid {
@@ -1444,16 +1366,14 @@ li:nth-child(3n) .monogram-letter {
   align-items: center;
   gap: 8px;
 }
-.pill-nav > a[aria-current="page"],
-.pill-nav > .more-menu > summary[data-active="true"] {
+.pill-nav > a[aria-current="page"] {
   background: var(--nav-active);
   color: var(--on-accent);
   font-weight: 650;
   box-shadow: none;
 }
 @media (min-width: 860px) and (max-width: 1100px) {
-  .pill-nav > a,
-  .pill-nav > .more-menu > summary {
+  .pill-nav > a {
     padding-inline: 10px;
   }
 }
@@ -1592,9 +1512,7 @@ button.theme-switch:hover {
 :root[data-theme="dark"] .live-chip[data-working="true"] .live-chip-dot {
   background: var(--success-wash);
 }
-.pill-nav > a,
-.pill-nav .more-menu summary,
-.pill-nav .more-menu ul a {
+.pill-nav > a {
   position: relative;
 }
 .pill-nav .alert-dot {
@@ -1608,13 +1526,8 @@ button.theme-switch:hover {
   background: var(--alarm);
   box-shadow: 0 0 0 2px var(--surface);
 }
-.more-menu ul a .alert-dot {
-  top: calc(50% - 4px);
-  right: 14px;
-}
 @media (max-width: 859px) {
-  .pill-nav > a .alert-dot,
-  .more-menu summary .alert-dot {
+  .pill-nav > a .alert-dot {
     right: calc(50% - 15px);
     top: 6px;
   }
@@ -1635,8 +1548,7 @@ button.theme-switch:hover {
   .top-bar {
     padding-inline: 16px;
   }
-  .pill-nav > a,
-  .pill-nav > .more-menu > summary {
+  .pill-nav > a {
     padding-inline: 10px;
     gap: 5px;
   }
@@ -1656,7 +1568,7 @@ button.theme-switch:hover {
   font-weight: 600;
   font-size: var(--text-md);
 }
-details.home-group:not(.fold):not(.more-menu) > summary::before {
+details.home-group:not(.fold) > summary::before {
   display: none;
 }
 .home-group > summary svg:first-child {
@@ -1685,6 +1597,9 @@ details.home-group:not(.fold):not(.more-menu) > summary::before {
   scroll-margin-block-start: 94px;
 }
 #notifications,
+#application-steps,
+#get-started,
+#pause-or-resume,
 #needs-your-hands,
 #needs-your-attention {
   scroll-margin-top: 98px;
@@ -2083,4 +1998,125 @@ body:has(.page-fallback) > .top-bar {
   padding-inline: 0;
   padding-top: 0;
   background: var(--hero-to);
+}
+
+/* Account and system controls stay outside the five daily destinations at every width. */
+.user-tools {
+  flex: none;
+}
+.system-link,
+.account-link,
+.activity-shortcuts a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: var(--radius-pill);
+}
+.system-link,
+.activity-shortcuts a {
+  background: var(--surface);
+  border: 1px solid var(--chrome-edge);
+  padding-inline: var(--space-3);
+}
+.system-link span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.system-link:is([data-status="healthy"], [data-status="scanning"]) span {
+  background: var(--success);
+}
+.system-link:is([data-status="paused"], [data-status="degraded"], [data-status="down"]) span {
+  background: var(--coral-text);
+}
+.user-tools a:hover,
+.activity-shortcuts a:hover {
+  background: var(--hover);
+}
+.user-tools [aria-current="page"] {
+  box-shadow: 0 0 0 2px var(--action);
+}
+.activity-shortcuts {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.pill-nav .review-count {
+  display: inline-grid;
+  place-items: center;
+  position: absolute;
+  top: -4px;
+  right: 0;
+  color: var(--surface);
+  background: var(--alarm);
+  box-shadow: 0 0 0 2px var(--surface);
+  min-width: 19px;
+  height: 19px;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+}
+.pill-nav .review-count[data-unknown="true"] {
+  background: var(--muted);
+}
+.pill-nav .review-count > [aria-hidden] {
+  color: inherit;
+  padding: 0;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  line-height: 1;
+}
+.pill-nav a[href="/jobs"] .alert-dot {
+  background: var(--action);
+}
+
+@media (max-width: 859px) {
+  .pill-nav .review-count {
+    top: 1px;
+    right: auto;
+    left: calc(50% + 4px);
+  }
+  .top-bar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--bg);
+  }
+}
+@media (max-width: 440px), (min-width: 860px) and (max-width: 960px) {
+  .top-bar {
+    padding-inline: 12px;
+  }
+  .system-link {
+    padding-inline: 10px;
+    font-size: var(--text-xs);
+    gap: 6px;
+  }
+}
+@media (max-width: 359px), (min-width: 860px) and (max-width: 920px) {
+  .top-bar .brand {
+    font-size: var(--text-md);
+    gap: 4px;
+  }
+  .brand .brand-mark {
+    width: 26px;
+    height: 26px;
+  }
+  .user-tools {
+    gap: 5px;
+  }
+}
+@media (max-height: 480px) and (max-width: 859px) {
+  .top-bar {
+    position: relative;
+  }
+  .top-bar .pill-nav {
+    bottom: env(safe-area-inset-bottom);
+  }
 }

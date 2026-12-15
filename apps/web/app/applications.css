@@ -503,7 +503,7 @@ dialog.peek {
   color: var(--ink);
   cursor: pointer;
 }
-details.application-history:not(.fold):not(.more-menu) > summary::before {
+details.application-history:not(.fold) > summary::before {
   content: none;
 }
 .application-history > summary::-webkit-details-marker {

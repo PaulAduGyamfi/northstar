@@ -75,7 +75,7 @@ describe("auto-submit blockers parity and readability", () => {
       "Approved and waiting to send.",
     );
     expect(blockerSummary({ stage: "needs_approval", reasons: ["unknown_future_code"] })).toBe(
-      "Waiting for your OK in To approve.",
+      "Waiting for your OK in Review.",
     );
   });
 

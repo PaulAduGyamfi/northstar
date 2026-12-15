@@ -37,12 +37,7 @@ import {
   versionLine,
 } from "../../src/career-dna";
 import { rowId } from "../../src/career-dna-chart";
-import {
-  CareerDnaGrowthBody,
-  GROW_EMPTY_LINE,
-  growthSummaryLine,
-  hasGrowthData,
-} from "../../src/career-dna-growth";
+import { CareerDnaGrowthBody, growthSummaryLine, hasGrowthData } from "../../src/career-dna-growth";
 import {
   NOTHING_OVERLOOKED,
   OVERLOOKED_INTRO,
@@ -55,6 +50,7 @@ import { jobBars } from "../../src/dna-requirements";
 import { GitHubProjectsBody } from "../../src/github-projects";
 import { JobsBody, jobsForRole } from "../../src/jobs";
 import { MotionSurface } from "../../src/motion-surface";
+import { SectionNav } from "../../src/section-nav";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import styles from "./career-dna.module.css";
@@ -194,6 +190,7 @@ export default async function CareerDnaPage() {
   const rolesVisible = showDirections(dna.kind === "ok", report !== null, read);
   return (
     <AppShell current="/career-dna" health={dotStatus(health)} wide>
+      <SectionNav current="/career-dna" />
       <div className={styles.page} data-view="career-dna">
         <header className={styles.heading}>
           <h1>Career DNA</h1>
@@ -372,22 +369,20 @@ export default async function CareerDnaPage() {
           <section className={`${styles.panel} ${styles.growth}`} aria-labelledby="from-grow">
             <div className={styles.growthHeader}>
               <div>
-                <h2 id="from-grow">From Grow</h2>
+                <h2 id="from-grow">Growth progress</h2>
                 <p className={styles.growthSummary}>
                   {growth.kind === "ok"
                     ? growthSummaryLine(growth.body)
-                    : "Courses, skills, and projects from Grow feed into Career DNA."}
+                    : "Courses, skills, and projects in your growth plan inform Career DNA."}
                 </p>
               </div>
               <a href="/grow" className={styles.growLink}>
-                Open Grow <ArrowUpRight aria-hidden="true" size={15} />
+                Open growth plan <ArrowUpRight aria-hidden="true" size={15} />
               </a>
             </div>
             {growth.kind !== "ok" ? (
-              <Unreadable what="Your Grow progress" unreachable={growth.kind === "unreachable"} />
-            ) : !hasGrowthData(growth.body) ? (
-              <p className={styles.growthEmpty}>{GROW_EMPTY_LINE}</p>
-            ) : (
+              <Unreadable what="Your growth progress" unreachable={growth.kind === "unreachable"} />
+            ) : hasGrowthData(growth.body) ? (
               <div className={styles.growthContent}>
                 {(growth.body.skills.length > 0 || growth.body.pendingSkillsCount > 0) && (
                   <div className={styles.growthBlock}>
@@ -412,7 +407,7 @@ export default async function CareerDnaPage() {
                           {growth.body.pendingSkillsCount === 1
                             ? "new skill ready"
                             : "new skills ready"}{" "}
-                          to add in Grow
+                          to add to your growth plan
                         </a>
                       </p>
                     )}
@@ -498,13 +493,13 @@ export default async function CareerDnaPage() {
                   </div>
                 )}
               </div>
-            )}
+            ) : null}
           </section>
 
           {report && report.dimensions.length > 0 && (
             <section className={`${styles.panel} ${styles.evidence}`} aria-labelledby="dimensions">
               <h2 id="dimensions">Strength breakdown</h2>
-              <p>Examples come from your resume, stories, and Grow.</p>
+              <p>Examples come from your resume, stories, and growth plan.</p>
               <table className={`stack-table ${styles.strengths}`} aria-labelledby="dimensions">
                 <thead>
                   <tr>

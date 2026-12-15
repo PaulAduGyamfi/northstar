@@ -181,7 +181,7 @@ describe("anyRuleOn (NS-425)", () => {
 });
 
 describe("resultsNext", () => {
-  it("points to applications to finish first, then To approve, before anything else (NS-432)", () => {
+  it("points to applications to finish first, then Review, before anything else (NS-432)", () => {
     expect([
       resultsNext(view(), true, { hands: 2, approvals: 3 }).href,
       resultsNext(view({ bySource: [] }), true, { hands: 0, approvals: 3 }).href,

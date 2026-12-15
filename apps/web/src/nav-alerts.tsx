@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { apiFetch } from "./client-fetch";
+import type { headerStatus } from "./nav-status";
 
 const key = "ns.viewed-jobs";
 let seen = new Set<string>();
@@ -30,15 +31,13 @@ function viewed() {
 }
 
 type Flags = {
-  approvals: boolean | null;
-  hands: boolean | null;
+  review?: number | null;
+  status?: ReturnType<typeof headerStatus>;
   inbox: boolean | null;
   jobIds: string[] | null;
 };
 export function useNavAlerts(current: string) {
   const [flags, setFlags] = useState<Flags>({
-    approvals: null,
-    hands: null,
     inbox: null,
     jobIds: null,
   });
@@ -47,24 +46,27 @@ export function useNavAlerts(current: string) {
     if (!current) return;
     let live = true;
     let pending = false;
+    let changed = false;
     async function refresh() {
-      if (document.hidden || pending) return;
+      if (document.hidden) return;
+      if (pending) {
+        changed = true;
+        return;
+      }
       pending = true;
       try {
         const response = await apiFetch("/nav-status", { cache: "no-store" });
-        if (!response.ok) return;
+        if (!response.ok) throw new Error("Navigation unavailable");
         const next: Flags = await response.json();
-        if (live)
-          setFlags((old) => ({
-            approvals: next.approvals ?? old.approvals,
-            hands: next.hands ?? old.hands,
-            inbox: next.inbox ?? old.inbox,
-            jobIds: next.jobIds ?? old.jobIds,
-          }));
+        if (live) setFlags(next);
       } catch {
-        /* Keep known attention states until a successful refresh. */
+        if (live) setFlags({ review: null, status: "unavailable", inbox: null, jobIds: null });
       } finally {
         pending = false;
+        if (live && changed) {
+          changed = false;
+          void refresh();
+        }
       }
     }
     void refresh();
@@ -88,10 +90,10 @@ export function useNavAlerts(current: string) {
     return () => window.removeEventListener("ns:viewed", check);
   }, [flags.jobIds]);
   return {
-    "/jobs": jobs,
-    "/pipeline": flags.hands,
-    "/approvals": flags.approvals,
-    "/inbox": flags.inbox,
+    jobs,
+    review: flags.review,
+    inbox: flags.inbox,
+    status: flags.status,
   };
 }
 
