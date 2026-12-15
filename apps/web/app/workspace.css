@@ -681,17 +681,9 @@ progress::-moz-progress-bar {
   position: absolute;
   display: grid;
   place-items: center;
-  width: 58px;
-  height: 58px;
+  width: clamp(46px, 16cqi, 60px);
+  aspect-ratio: 1;
   transform: translate(-50%, -50%);
-}
-.live-mark[data-size="lg"] {
-  width: 68px;
-  height: 68px;
-}
-.live-mark[data-size="sm"] {
-  width: 48px;
-  height: 48px;
 }
 .live-mark[data-slot="0"] {
   left: 50.0%;
@@ -766,19 +758,6 @@ progress::-moz-progress-bar {
   object-fit: contain;
   border-radius: var(--radius-pill);
 }
-.live-mark-letter .monogram {
-  width: 36px;
-  height: 36px;
-}
-.live-mark[data-size="lg"] .live-mark-letter .monogram {
-  width: 44px;
-  height: 44px;
-}
-.live-mark[data-size="sm"] .live-mark-letter .monogram {
-  width: 30px;
-  height: 30px;
-}
-
 /* Shared detail page header (Job page & Application page): company logo beside title and meta. */
 .detail-header {
   display: flex;

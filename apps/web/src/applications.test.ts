@@ -4,6 +4,7 @@ import {
   chipCounts,
   chipOf,
   listRows,
+  liveLegend,
   liveMarks,
   liveRows,
   liveTone,
@@ -141,6 +142,20 @@ describe("the Live view", () => {
       ["work", 0],
       ["needs", 5],
     ]);
+  });
+
+  it("counts every active and waiting job, even beyond the visible marks", () => {
+    const many = Array.from({ length: 14 }, (_, i) => app(`a${i}`, "queued", "tailoring"));
+    const rows = liveRows([...many, app("needs", "needs_human", "your_hands")]);
+    expect(liveLegend(rows).map(({ tone, count }) => [tone, count])).toEqual([
+      ["sending", 0],
+      ["preparing", 14],
+      ["needs", 1],
+    ]);
+    expect(liveLegend([...rows, { tone: "waiting" }]).at(-1)).toMatchObject({
+      tone: "waiting",
+      count: 1,
+    });
   });
 
   it("draws at most ten marks, each in its own place", () => {

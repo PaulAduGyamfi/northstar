@@ -10,9 +10,9 @@ import {
   CHIPS,
   type ChipKey,
   chipCounts,
-  LIVE_LEGEND,
   type LiveMark,
   listRows,
+  liveLegend,
   liveMarks,
   liveRows,
   MARKS_LINE,
@@ -234,9 +234,7 @@ function LiveView({
 }) {
   const marks = liveMarks(apps);
   const rows = liveRows(apps);
-  const legend = rows.some((row) => row.tone === "waiting")
-    ? [...LIVE_LEGEND, { tone: "waiting", label: "Waiting for pickup" }]
-    : LIVE_LEGEND;
+  const legend = liveLegend(rows);
   const count = workingCount(apps);
   const waiting = waitingLine(apps);
   return (
@@ -247,27 +245,32 @@ function LiveView({
       >
         <div className="live-cluster" data-count={marks.length}>
           <div className="live-centre" aria-live="polite">
-            <span className="live-eyes" aria-hidden="true" />
             <strong className="live-total">{count}</strong>
             <span className="visually-hidden">{workingWords(count)}</span>
-            <span className="live-label">In progress</span>
-            {waiting ? <span className="live-label">{waiting}</span> : null}
+            <span className="live-label">Active</span>
+            {waiting ? <span className="visually-hidden">{waiting}</span> : null}
           </div>
           {marks.map((mark) => (
             <LiveOrb key={mark.application.applicationId} mark={mark} open={open} />
           ))}
         </div>
-        {marks.length > 0 ? (
-          <p className="m-0 mt-4 text-center text-meta text-muted">{MARKS_LINE}</p>
-        ) : null}
-        <ul className="m-0 mt-4 flex list-none flex-wrap justify-center gap-4 p-0 text-meta text-muted">
-          {legend.map((item) => (
-            <li key={item.tone} className="flex items-center gap-2">
-              <span className="live-dot-key" data-tone={item.tone} aria-hidden="true" />
-              {item.label}
-            </li>
-          ))}
-        </ul>
+        <div className="live-summary">
+          <ul className="live-key" aria-label="Application counts by status">
+            {legend.map((item) => (
+              <li key={item.tone}>
+                <span className="live-dot-key" data-tone={item.tone} aria-hidden="true" />
+                <span className="live-status">
+                  {item.label}
+                  {item.tone === "waiting" ? (
+                    <span className="pickup-label"> for pickup</span>
+                  ) : null}
+                </span>
+                <strong>{item.count}</strong>
+              </li>
+            ))}
+          </ul>
+          {marks.length > 0 ? <p>{MARKS_LINE}</p> : null}
+        </div>
       </div>
       <section aria-labelledby="live-rows">
         <h2 id="live-rows" className="mb-2 text-sub font-semibold text-muted">
@@ -300,7 +303,6 @@ function LiveOrb({ mark, open }: { mark: LiveMark; open: Open }) {
       className="live-mark no-underline"
       title={`${app.company ?? app.jobTitle ?? "Application"} · ${pill.words}`}
       data-slot={mark.slot}
-      data-size={mark.size}
       data-tone={mark.tone}
       onClick={open(app.applicationId)}
     >

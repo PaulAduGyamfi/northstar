@@ -79,11 +79,22 @@ export function listRows(
 
 // Always explain active and attention states. A violet key appears while jobs await pickup.
 export type LiveTone = "sending" | "preparing" | "needs" | "waiting";
-export const LIVE_LEGEND: readonly { tone: LiveTone; label: string }[] = [
+const LIVE_LEGEND: readonly { tone: LiveTone; label: string }[] = [
   { tone: "sending", label: "Sending" },
   { tone: "preparing", label: "Preparing" },
   { tone: "needs", label: "Needs you" },
+  { tone: "waiting", label: "Waiting" },
 ];
+
+// Count the full list, including companies beyond the ten visible places.
+export function liveLegend(rows: readonly Pick<LiveMark, "tone">[]) {
+  const counts: Record<LiveTone, number> = { sending: 0, preparing: 0, needs: 0, waiting: 0 };
+  for (const row of rows) counts[row.tone]++;
+  return LIVE_LEGEND.filter(({ tone }) => tone !== "waiting" || counts.waiting > 0).map((item) => ({
+    ...item,
+    count: counts[item.tone],
+  }));
+}
 
 // Where an application is in the Live view, from the API's step: null when Northstar isn't
 // moving it and it doesn't need Paul. "Needs you" is Activity's own bucket (`segmentOf`, NS-431),
@@ -99,14 +110,12 @@ export function liveTone(app: ApplicationView): LiveTone | null {
 
 // The most marks the cluster draws; the rows under it list every one.
 export const MAX_MARKS = 10;
-const SIZES = ["lg", "md", "sm", "md", "lg", "sm", "md", "lg", "sm", "md"] as const;
 
 export type LiveMark = {
   application: ApplicationView;
   tone: LiveTone;
   // One of MAX_MARKS fixed places round the centre (CSS `.live-mark[data-slot]`), spread evenly.
   slot: number;
-  size: (typeof SIZES)[number];
 };
 
 // Live and List both follow the last update, even when a newer job is waiting.
@@ -126,7 +135,7 @@ export function liveMarks(apps: readonly ApplicationView[]): LiveMark[] {
     .slice(0, MAX_MARKS);
   return live.map((m, i) => {
     const slot = Math.floor((i * MAX_MARKS) / live.length);
-    return { ...m, slot, size: SIZES[slot] ?? "md" };
+    return { ...m, slot };
   });
 }
 
@@ -135,21 +144,19 @@ export function workingCount(apps: readonly ApplicationView[]): number {
   return apps.filter((app) => !app.pickup && isWorking(app.progress)).length;
 }
 
-// What the centre says under the number.
+// The count read out by the live region.
 export function workingWords(count: number): string {
   return count === 1 ? "application" : "applications";
 }
 
-// Under the centre's count: the marks that wait for Paul, which the count leaves out, so three
-// marks never sit beside a "2" with nothing said (#574 item 13). Nothing when none waits.
+// Announce the Needs you total alongside the active count (#574 item 13).
 export function waitingLine(apps: readonly ApplicationView[]): string | null {
   const n = apps.filter((app) => liveTone(app) === "needs").length;
   return n === 0 ? null : `${n} ${n === 1 ? "needs" : "need"} you`;
 }
 
-// The legend explains the state. The number on each mark is the job fit.
-export const MARKS_LINE =
-  "Tap a company to see its application. The small rings show fit out of 100.";
+// The company links open the same application as the list rows.
+export const MARKS_LINE = "Select a company to view its application.";
 
 // The Queue view (NS-405 slice 3): applications that haven't gone out, in the order they'll go.
 // Being prepared first, starred ones before the rest and then the freshest, as the starter takes
