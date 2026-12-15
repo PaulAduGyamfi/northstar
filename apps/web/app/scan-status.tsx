@@ -4,22 +4,19 @@ import { Info, Pause, Play, Radar } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { z } from "zod";
 import { apiFetch } from "../src/client-fetch";
 import { CompanyMark } from "../src/company-logo";
 import { type Loops, LoopsBody } from "../src/loops";
+import { type AlertScan, ManualStatus, type ScanPhase, scanUpdate } from "../src/manual-scan";
 import { watchMotion } from "../src/motion-visibility";
-import { type ScanPhase, scanMessage, scanningState, scanPhase } from "../src/scanning";
+import { scanMessage, scanningState } from "../src/scanning";
 import styles from "./scan-status.module.css";
-
-const ManualStatus = z.object({
-  state: z.enum(["idle", "running", "done", "busy", "nothing_due", "failed"]),
-});
 
 function useScan(initial: Loops | null) {
   const router = useRouter();
   const [loops, setLoops] = useState(initial);
   const [phase, setPhase] = useState<ScanPhase>("idle");
+  const [linkedin, setLinkedin] = useState<AlertScan>();
   const request = useRef(0);
   const checking = useRef(false);
   const starting = phase === "starting";
@@ -50,11 +47,16 @@ function useScan(initial: Loops | null) {
         const result = response.ok ? ManualStatus.safeParse(await response.json()) : null;
         if (!current()) return;
         if (result?.success) {
-          const next = scanPhase(checking.current, result.data.state);
-          if (checking.current && next !== "running") window.dispatchEvent(new Event("ns:changed"));
-          if (checking.current && next === "done") router.refresh();
-          checking.current = next === "running";
-          setPhase(next);
+          const next = scanUpdate(checking.current, result.data);
+          if (next.finished) {
+            // Refresh both server counts and the open LinkedIn list, even if
+            // no employer job changed or the board check failed.
+            window.dispatchEvent(new Event("ns:jobs-changed"));
+            window.dispatchEvent(new Event("ns:changed"));
+          }
+          checking.current = next.phase === "running";
+          setPhase(next.phase);
+          setLinkedin(next.linkedin);
         } else if (checking.current) setPhase("unavailable");
       } catch {
         if (current() && checking.current) setPhase("unavailable");
@@ -76,19 +78,20 @@ function useScan(initial: Loops | null) {
       if (!document.hidden) void refresh();
     }
     document.addEventListener("visibilitychange", visibility);
-    if (request.current === 0) void refresh();
+    if (request.current === 0 || checking.current) void refresh();
     else schedule();
     return () => {
       alive = false;
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [router, starting]);
+  }, [starting]);
 
   async function start() {
     // A stale GET from before the click must not reset a scan just requested.
     request.current++;
     checking.current = false;
+    setLinkedin(undefined);
     setPhase("starting");
     try {
       const response = await apiFetch("/api/system/manual-scan", {
@@ -102,7 +105,7 @@ function useScan(initial: Loops | null) {
       setPhase("unavailable");
     }
   }
-  return { phase, loops, start };
+  return { phase, loops, linkedin, start };
 }
 
 function Sweep({ companies }: { companies: string[] }) {
@@ -129,11 +132,11 @@ function Sweep({ companies }: { companies: string[] }) {
 }
 
 export function ScanStatus({ initial, companies }: { initial: Loops | null; companies: string[] }) {
-  const { phase, loops, start } = useScan(initial);
+  const { phase, loops, linkedin, start } = useScan(initial);
   const [paused, setPaused] = useState(false);
   const [zone, setZone] = useState("UTC");
   useEffect(() => setZone(Intl.DateTimeFormat().resolvedOptions().timeZone), []);
-  const { headline, detail, tone, running } = scanMessage(phase, loops, zone);
+  const { headline, detail, tone, running, link } = scanMessage(phase, loops, zone, linkedin);
   const schedule = scanningState(loops, zone).detail;
   return (
     <section className={styles.scan} data-tone={tone} data-manual={phase} aria-label="Job scan">
@@ -169,7 +172,14 @@ export function ScanStatus({ initial, companies }: { initial: Loops | null; comp
             </span>
           )}
         </strong>
-        <p>{detail}</p>
+        <p>
+          {detail}{" "}
+          {link ? (
+            <Link className="inline-block" href={link.href}>
+              {link.label}
+            </Link>
+          ) : null}
+        </p>
       </div>
       {running ? (
         <button
@@ -185,6 +195,7 @@ export function ScanStatus({ initial, companies }: { initial: Loops | null; comp
           type="button"
           className={styles.check}
           disabled={phase === "starting"}
+          aria-description="Check due job boards and 30 days of LinkedIn alerts in Gmail."
           onClick={() => {
             setPaused(false);
             void start();

@@ -23,7 +23,7 @@ Open the full role, change history, growth ideas and resume suggestions on reque
 
 1. **Enter.** Give a returning user a labeled key field and a passkey option where supported. Explain key handling. Keep validation close to the field.
 2. **Orient.** Activity states the sending mode. Show separate links for strong matches, queued work, sent work and decisions. Keep a missing count distinct from zero. Keep review or setup prompts ahead of discoveries.
-3. **Discover.** Show up to three recent matches ranked by freshness and fit together. Let the user continue to Jobs, inspect fit evidence and open the original posting. Keep an explicit route to add a posting. Put scan status, **Check now** for boards due and **Scan details** on Jobs and Activity.
+3. **Discover.** Show up to three recent matches ranked by freshness and fit together. Let the user continue to Jobs, inspect fit evidence and open the original posting. Keep an explicit route to add a posting. Put **Check now** and **Scan details** on Jobs and Activity. Show the board result and the 30-day Gmail alert search separately.
 4. **Review.** Applications supports search, counted filters and detail inspection. Preserve keyboard focus, review locks, undo windows, approvals and the user's sending rules. Never turn opening a row into a decision.
 5. **Manage.** Account groups personal information and automation controls. Keep Activity, Jobs, Applications, Review and Inbox in that order across the mobile dock and desktop header. Put Account and system status in the header. Pair Interviews with Messages and Growth plan with Career DNA.
 

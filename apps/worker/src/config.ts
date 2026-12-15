@@ -248,7 +248,7 @@ function answerDrafts(env: Record<string, string | undefined>): WorkerConfig["an
 
 // Both the reads client and the vault key's file, or null. A half-set client still stops the
 // worker at start (the loader names the settings, never a value).
-function googleReads(settings: Record<string, string | undefined>): GoogleReads | null {
+export function googleReads(settings: Record<string, string | undefined>): GoogleReads | null {
   const client = loadGoogleReadsClient(settings);
   const keyFile = raw(settings, "VAULT_MASTER_KEY_FILE");
   if (client === null || keyFile === undefined || keyFile === "change-me") return null;

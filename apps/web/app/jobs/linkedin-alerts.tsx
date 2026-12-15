@@ -7,6 +7,7 @@ import { z } from "zod";
 import { apiFetch } from "../../src/client-fetch";
 import { safeHref } from "../../src/handoffs";
 import { type JobsView, jobPage } from "../../src/jobs";
+import { alertHelp } from "../../src/manual-scan";
 
 export const AlertPage = z.object({
   state: z.enum(["connected", "connect", "reconnect", "setup", "reads_paused", "feeds_paused"]),
@@ -25,14 +26,6 @@ export const AlertPage = z.object({
 });
 type Page = z.infer<typeof AlertPage>;
 
-const stateHelp = {
-  setup: "Set up Google access to read new job alerts.",
-  connect: "Connect Gmail to read new job alerts.",
-  reconnect: "Reconnect Gmail to resume reading job alerts.",
-  reads_paused: "Gmail checks are paused.",
-  feeds_paused: "Job feeds are paused.",
-};
-
 export function AlertListings({
   data,
   page,
@@ -42,15 +35,12 @@ export function AlertListings({
   page: number;
   change: (page: number) => void;
 }) {
-  const paused = data.state === "reads_paused" || data.state === "feeds_paused";
+  const help = data.state === "connected" ? null : alertHelp[data.state];
   return (
     <>
-      {data.state !== "connected" ? (
+      {help ? (
         <p>
-          {stateHelp[data.state]}{" "}
-          <Link href={paused ? "/health#pause-or-resume" : "/settings/google"}>
-            {paused ? "Pause or resume" : "Google settings"}
-          </Link>
+          {help.detail} <Link href={help.link.href}>{help.link.label}</Link>
         </p>
       ) : null}
       {data.jobs.length ? (
@@ -105,11 +95,11 @@ export function AlertListings({
         </>
       ) : (
         <p>
-          {page > 1
-            ? "No more alerts."
-            : "No listings found in LinkedIn job alerts from the past 30 days."}{" "}
+          {page > 1 ? "No more alerts." : "No LinkedIn listings saved from the past 30 days."}{" "}
           {data.state === "connected" && page === 1 ? (
-            <Link href="/health">Check Gmail and system status</Link>
+            <>
+              Use <strong>Check now</strong> below to search Gmail for LinkedIn job alerts.
+            </>
           ) : null}
         </p>
       )}
@@ -133,20 +123,24 @@ export function AlertListings({
 
 export function LinkedInAlerts({ coverage }: { coverage: JobsView["linkedin"] }) {
   const [open, setOpen] = useState(false);
-  const [page, setPage] = useState(1);
+  // A fresh request replaces an in-flight read even for the same page.
+  const [request, setRequest] = useState({ page: 1 });
   const [data, setData] = useState<Page | null | "error">(null);
   const summary = useRef<HTMLElement>(null);
   useEffect(() => {
-    const update = () => setData(null);
+    const update = () => setRequest((current) => ({ ...current }));
     window.addEventListener("ns:jobs-changed", update);
     return () => window.removeEventListener("ns:jobs-changed", update);
   }, []);
   useEffect(() => {
-    if (!open || data !== null) return;
+    if (!open) return;
+    setData(null);
     let current = true;
     async function load() {
       try {
-        const res = await apiFetch(`/api/jobs/linkedin?page=${page}`, { cache: "no-store" });
+        const res = await apiFetch(`/api/jobs/linkedin?page=${request.page}`, {
+          cache: "no-store",
+        });
         if (!res.ok) throw new Error("ReadFailed");
         const result = AlertPage.parse(await res.json());
         if (current) setData(result);
@@ -158,7 +152,7 @@ export function LinkedInAlerts({ coverage }: { coverage: JobsView["linkedin"] })
     return () => {
       current = false;
     };
-  }, [open, page, data]);
+  }, [open, request]);
   return (
     <details
       className="job-intake"
@@ -166,7 +160,7 @@ export function LinkedInAlerts({ coverage }: { coverage: JobsView["linkedin"] })
         setOpen(e.currentTarget.open);
         if (!e.currentTarget.open) {
           setData(null);
-          setPage(1);
+          setRequest({ page: 1 });
         }
       }}
     >
@@ -188,12 +182,7 @@ export function LinkedInAlerts({ coverage }: { coverage: JobsView["linkedin"] })
         (data === "error" ? (
           <p role="alert">
             Couldn’t load LinkedIn jobs.{" "}
-            <button
-              type="button"
-              onClick={() => {
-                setData(null);
-              }}
-            >
+            <button type="button" onClick={() => setRequest({ ...request })}>
               Try again
             </button>
           </p>
@@ -202,10 +191,9 @@ export function LinkedInAlerts({ coverage }: { coverage: JobsView["linkedin"] })
         ) : (
           <AlertListings
             data={data}
-            page={page}
+            page={request.page}
             change={(next) => {
-              setData(null);
-              setPage(next);
+              setRequest({ page: next });
               summary.current?.focus();
               summary.current?.scrollIntoView({ block: "center" });
             }}

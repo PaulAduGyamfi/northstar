@@ -4743,8 +4743,11 @@ For PDF and DOCX imports retain the candidate-scoped original via migration 0171
 ## LinkedIn job alerts (SRC-004–006, INB-001–002)
 
 See ADR-0063. Scheduled Gmail reads and the manual inbox command import alert leads
-separately from application mail. Use synthetic fixtures only. Never follow alert
-links. Only matched employer jobs receive feed evidence.
+separately from application mail. Check now runs the worker's read-only
+`scan-alerts` command alongside the board poll. It checks the full 30-day
+window and sends only progress counts and outcomes back to the API. Use
+synthetic fixtures only. Never follow alert links. Only matched employer jobs
+receive feed evidence.
 
 ## Confirmed application input (NS-446)
 

@@ -561,10 +561,12 @@ are CSS variables in `apps/web/app/globals.css`.
 - Jobs (NS-130 slice 10, `/jobs`, `src/jobs.ts`) owns the scan controls since #1067.
   `ScanStatus` (`app/scan-status.tsx`) checks `GET /system/manual-scan` on mount and on tab
   return. While visible, poll it every 10 seconds with `GET /system/loops` at rest and
-  every 2 seconds on its own during a scan. "Check now" requests due boards through
+  every 2 seconds on its own during a scan. "Check now" requests due boards and a
+  separate 30-day Gmail search for LinkedIn job alerts through
   `POST /system/manual-scan`. A 409 means a manual check is already running. Show the
   radar during a confirmed run and let people pause the animation without interrupting
-  the check. Refresh Jobs on the transition from running to done. "Scan details" opens Status.
+  the check. Show both results and refresh Jobs and the open LinkedIn list on every
+  transition out of running, including a partial failure. "Scan details" opens Status.
   Show recent strong matches through `jobRow`. Apply age, role, source and fit filters before
   pagination. Only show older strong jobs or related suggestions in their explicit views. When
   the posting has no date, label the fallback age as "First seen". Use only `safeHref` for posting links (new tab,

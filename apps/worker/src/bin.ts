@@ -2,6 +2,7 @@ import { type CheckStage, runCheck } from "./check/run.js";
 import { nodePorts } from "./launch/node-ports.js";
 import { launch, stopStack } from "./launch/run.js";
 import { main } from "./main.js";
+import { manualAlerts } from "./manual-alerts.js";
 import { wakeApplication } from "./wake-application.js";
 
 // The worker process's entry point (NS-225): the only file that reads process.env, which it
@@ -24,6 +25,13 @@ try {
     process.exit(await launch(nodePorts(process.env, ROOT)));
   } else if (command === "stop") {
     process.exitCode = await stopStack(nodePorts(process.env, ROOT));
+  } else if (command === "scan-alerts") {
+    // Private command for the signed-in API. Send only counts and fixed states.
+    if (!process.send) throw new Error("MissingScanChannel");
+    const result = await manualAlerts(process.env, (counts) => {
+      process.send?.({ state: "running", ...counts });
+    });
+    process.send(result);
   } else if (command === "wake") {
     const id = process.argv[3] ?? "";
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) {
@@ -46,7 +54,8 @@ try {
     // Its class only, as for the check.
     const name = error instanceof Error ? error.constructor.name : "an unknown error";
     console.error(`Northstar couldn't finish (${name}). Try again in a moment.`);
-  } else {
+  } else if (process.argv[2] !== "scan-alerts") {
+    // The scan reports failures by exit code alone. Never print a mail or database error.
     console.error(JSON.stringify({ level: "error", msg: "worker stopped", reason: message }));
   }
   process.exitCode = 1;

@@ -345,7 +345,7 @@ import { jobsEndpoints } from "./jobs.js";
 import { linkedInJobs } from "./linkedin-jobs.js";
 import { logoEndpoints } from "./logos.js";
 import { loopsEndpoints } from "./loops.js";
-import { manualScanEndpoints } from "./manual-scan.js";
+import { createManualScan, manualScanEndpoints } from "./manual-scan.js";
 import { packageCoverLetterEndpoints } from "./package-cover-letter.js";
 import { packageResumeEndpoints } from "./package-resume.js";
 import { type PasskeyStore, passkeyAssertion, passkeyEndpoints } from "./passkeys.js";
@@ -362,6 +362,7 @@ import {
   resumeUploadEndpoints,
 } from "./resume-upload.js";
 import { runEndpoints } from "./run.js";
+import { pollBoards, scanAlerts } from "./scan-processes.js";
 import { sendForMeEndpoints } from "./send-for-me.js";
 import { sentEndpoints } from "./sent.js";
 import { createApi } from "./server.js";
@@ -687,45 +688,7 @@ try {
     readLastBoardScan: async () => readLastBoardScan(db, await candidateId()),
     readPasses: async () => readLoopPasses(db, await candidateId()),
   });
-  // A manual pass is a separate short CLI process. Its poll takes the normal board lease, so it
-  // cannot read alongside the worker's pass. Keep one local request in flight at a time.
-  let manualScanState: "idle" | "running" | "done" | "busy" | "nothing_due" | "failed" = "idle";
-  const sourceDir = fileURLToPath(new URL("../../../packages/sources/", import.meta.url));
-  const manualScan = manualScanEndpoints({
-    state: () => manualScanState,
-    start: () => {
-      if (manualScanState === "running") return false;
-      manualScanState = "running";
-      const child = spawn(
-        process.execPath,
-        ["--env-file-if-exists=../../.env.app", "dist/bin.js", "poll"],
-        {
-          cwd: sourceDir,
-          stdio: ["ignore", "pipe", "ignore"],
-        },
-      );
-      let summary = "";
-      child.stdout.on("data", (chunk: Buffer) => {
-        // The CLI prints counts only. Keep a small bounded prefix to identify a busy or empty pass.
-        if (summary.length < 4096)
-          summary += chunk.toString("utf8").slice(0, 4096 - summary.length);
-      });
-      child.once("error", () => {
-        manualScanState = "failed";
-      });
-      child.once("exit", (code) => {
-        manualScanState =
-          code !== 0
-            ? "failed"
-            : summary.includes("Another board poll is running")
-              ? "busy"
-              : summary.includes("No boards due.")
-                ? "nothing_due"
-                : "done";
-      });
-      return true;
-    },
-  });
+  const manualScan = manualScanEndpoints(createManualScan(pollBoards, scanAlerts));
   const featureSettings = featureSettingsEndpoints({
     envText: featureEnvText(process.env),
     read: async () => readFeatureSettings(db, await candidateId()),

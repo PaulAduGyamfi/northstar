@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  alertCoverage,
   alertReceipts,
   alertSince,
   alertTargets,
@@ -60,33 +61,46 @@ export async function importAlerts(
   gmail: Pick<GmailClient, "listIds" | "getHeaders" | "getFull">,
   mailbox: string,
   now: Date,
+  options: {
+    manual?: boolean;
+    onProgress?: (progress: { checked: number; total: number }) => void;
+  } = {},
 ) {
   const since = alertSince(now);
   const trusted = (m: MessageHeaders) =>
     trustedAlert(m, mailbox) && m.receivedAt >= since && m.receivedAt <= now;
-  const receipts = new Set((await alertReceipts(db, owner, now)).map((r) => r.digest));
-  const ids = await gmail.listIds(`from:${ALERT_SENDER} newer_than:30d -in:spam -in:trash`);
-  // The old parser dropped whole cards, including some in otherwise successful
-  // messages. Check old receipts once, including former DKIM misses. Reverify
-  // each delivery from headers first. New mail gets first use of the same cap.
+  // listIds follows every Gmail page. Deduplicate the snapshot before counting
+  // progress, even if mail arrived while Gmail was returning pages.
+  const hits = await gmail.listIds(`from:${ALERT_SENDER} newer_than:30d -in:spam -in:trash`);
+  const ids = new Set(hits.map(({ id }) => id));
+  const total = ids.size;
+  const limit = options.manual ? total : LIMIT;
+  const receipts = new Map((await alertReceipts(db, owner, now)).map((r) => [r.digest, r.cards]));
   type Delivery = { id: string; digest: string; previousDigest?: string };
   const fresh: Delivery[] = [];
   const recheck: Delivery[] = [];
-  for (const { id } of ids) {
+  let checked = 0;
+  for (const id of ids) {
     const previousDigest = createHash("sha256").update(owner).update(":").update(id).digest("hex");
     const digest = createHash("sha256").update("alerts:v2:").update(previousDigest).digest("hex");
-    if (receipts.has(digest)) continue;
-    receipts.add(digest);
-    if (!receipts.has(previousDigest)) fresh.push({ id, digest });
-    else if (recheck.length < LIMIT) recheck.push({ id, digest, previousDigest });
-    if (fresh.length >= LIMIT) break;
+    const cards = receipts.get(digest);
+    if (cards !== undefined) {
+      // Check now can recover missed cards or a formerly ignored delivery.
+      // Update that receipt in place and never reread a successful v2 message.
+      if (options.manual && cards <= 0) recheck.push({ id, digest, previousDigest: digest });
+      else checked++;
+    } else if (receipts.has(previousDigest)) {
+      // The prior parser also missed cards in otherwise successful messages.
+      if (recheck.length < limit) recheck.push({ id, digest, previousDigest });
+    } else if (fresh.length < limit) fresh.push({ id, digest });
   }
-  for (const { id, digest, previousDigest } of [...fresh, ...recheck].slice(0, LIMIT)) {
+
+  async function read({ id, digest, previousDigest }: Delivery) {
     // Check metadata before reading any body. A deleted message or an untrusted
     // delivery must not keep the next batch of older messages waiting forever.
     try {
       const headers = await gmail.getHeaders(id);
-      if (headers.receivedAt > now) continue;
+      if (headers.receivedAt > now) return;
       if (headers.id === id && trusted(headers)) {
         const mail = await gmail.getFull(id);
         if (mail.id === id && trusted(mail)) {
@@ -98,7 +112,7 @@ export async function importAlerts(
             alertCards(mail.body),
             previousDigest,
           );
-          continue;
+          return;
         }
       }
     } catch (error) {
@@ -106,6 +120,16 @@ export async function importAlerts(
     }
     await saveAlert(db, owner, digest, now, null, previousDigest);
   }
+  // Keep Gmail reads sequential and credit each delivery only after its
+  // transaction finishes. New mail still gets the scheduled budget first.
+  options.onProgress?.({ checked, total });
+  for (const delivery of [...fresh, ...recheck].slice(0, limit)) {
+    await read(delivery);
+    checked++;
+    options.onProgress?.({ checked, total });
+  }
   // Even without new mail, the board poll may have found a match since last time.
   await reconcile(db, owner, now);
+  const { unique } = await alertCoverage(db, owner, now);
+  return { checked, total, listings: unique };
 }

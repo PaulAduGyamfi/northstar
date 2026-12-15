@@ -55,6 +55,11 @@ export function useNavAlerts(current: string) {
     // Use the existing navigation read. Background scans can finish while
     // someone leaves Jobs or Activity open for days. Skip transient failures.
     let lastJobs: string | undefined;
+    // A manual scan already refreshed Jobs. Treat the next count as a fresh
+    // baseline so the same imports don't trigger a second page and list read.
+    function jobsChanged() {
+      lastJobs = undefined;
+    }
     async function refresh() {
       if (document.hidden) return;
       if (pending) {
@@ -103,11 +108,13 @@ export function useNavAlerts(current: string) {
     void refresh();
     const timer = setInterval(refresh, 90000);
     document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("ns:jobs-changed", jobsChanged);
     window.addEventListener("ns:changed", refresh);
     return () => {
       live = false;
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("ns:jobs-changed", jobsChanged);
       window.removeEventListener("ns:changed", refresh);
     };
   }, [current]);
