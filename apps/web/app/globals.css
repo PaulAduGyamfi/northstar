@@ -1736,7 +1736,7 @@ input[type="radio"] {
   .primary:hover:not(:disabled) {
     transform: translateY(-1px);
   }
-  button:active:not(:disabled),
+  button:active:not(:disabled, :where(.verification-puzzle)),
   a.primary:active {
     transform: scale(0.97);
   }
@@ -2231,6 +2231,15 @@ button.quiet:hover:not(:disabled) {
   height: 14px;
   border: 2px solid white;
   box-shadow: 0 0 0 2px black;
+}
+.verification-puzzle .verification-pending {
+  width: 24px;
+  height: 24px;
+  border-style: dashed;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 2px var(--accent-indigo),
+    inset 0 0 0 2px var(--accent-indigo);
 }
 .verification-status {
   min-height: 1.5em;

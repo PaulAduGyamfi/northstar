@@ -1,7 +1,7 @@
 import { createSocket } from "node:dgram";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { chromium, type Page, type Request, type Response } from "playwright-core";
-import { offerVerification } from "../../verification.js";
+import { offerVerification, type Puzzle } from "../../verification.js";
 import type { OraclePage } from "../accounts/oracle-site.js";
 import type { WorkdayPage } from "../accounts/workday-site.js";
 import type { FormDriver } from "../driver.js";
@@ -687,6 +687,22 @@ export function ashbyVerification(
       const image = await element.screenshot({ type: "jpeg", quality: 88, timeout: 1800 });
       return (await visible()) ? image : null;
     };
+    const snapshot = (bytes: Buffer): Puzzle => ({
+      image: bytes.toString("base64"),
+      click: async (x, y) => {
+        const current = await picture();
+        if (!current) return false;
+        if (!current.equals(bytes)) return snapshot(current);
+        const box = await element.boundingBox();
+        if (!box || !(await visible()) || !live() || moved) return false;
+        // Target the document inside the provider's frame. Playwright also
+        // checks that no other element in the parent intercepts the click.
+        await frame
+          .locator("html")
+          .click({ position: { x: x * box.width, y: y * box.height }, timeout: 1200 });
+        return true;
+      },
+    });
     let close: (() => void) | undefined;
     try {
       while (live() && !moved && Date.now() < readyBy && !(await visible()))
@@ -698,20 +714,7 @@ export function ashbyVerification(
         async () => {
           const bytes = await picture();
           if (!bytes) return null;
-          return {
-            image: bytes.toString("base64"),
-            click: async (x, y) => {
-              if (!(await picture())?.equals(bytes)) return false;
-              const box = await element.boundingBox();
-              if (!box || !(await visible()) || !live() || moved) return false;
-              // Target the document inside the provider's frame. Playwright also
-              // checks that no other element in the parent intercepts the click.
-              await frame
-                .locator("html")
-                .click({ position: { x: x * box.width, y: y * box.height }, timeout: 1200 });
-              return true;
-            },
-          };
+          return snapshot(bytes);
         },
       );
       while (await visible()) await page.waitForTimeout(400);

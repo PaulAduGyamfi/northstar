@@ -1,11 +1,21 @@
 // One request at a time. Fetching an image rotates the worker's single-use
 // ticket, so a second poll must never race a click or overwrite its result.
 export type Point = { x: number; y: number };
-type Tap = Point & { at: number; width: number; height: number; patch: Uint8ClampedArray };
+export type PendingPick = Point & { id: number };
+type Tap = PendingPick & {
+  checks: number;
+  at: number;
+  width: number;
+  height: number;
+  patch: Uint8ClampedArray;
+};
+type Picture = { ticket: string; image: string };
+type Reply = Partial<Picture> & { clicked?: boolean; changed?: boolean; next?: Picture };
 type Options = {
   canvas: HTMLCanvasElement;
   expiresAt: number;
-  send: (action: object) => Promise<{ ticket?: string; image?: string; clicked?: boolean }>;
+  send: (action: object) => Promise<Reply>;
+  pendingPicks?: (points: PendingPick[]) => void;
   status: (message: string) => void;
   display: () => void;
 };
@@ -21,10 +31,13 @@ function patch(ctx: CanvasRenderingContext2D, { x, y }: Point) {
   ).data;
 }
 
-export function livePuzzle({ canvas, expiresAt, send, status, display }: Options) {
+export function livePuzzle({ canvas, expiresAt, send, status, display, pendingPicks }: Options) {
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) throw Error("Canvas unavailable");
   const queue: Tap[] = [];
+  let sequence = 0;
+  let settlingUntil = 0;
+  const mark = () => pendingPicks?.(queue.map(({ id, x, y }) => ({ id, x, y })));
   let ticket: string | undefined;
   let image: string | undefined;
   let pending = false;
@@ -39,11 +52,13 @@ export function livePuzzle({ canvas, expiresAt, send, status, display }: Options
     clearTimeout(timer);
     let delay = 350;
     try {
-      const tap = queue.shift();
+      let nextView: Picture | undefined;
+      const tap = queue[0];
       if (tap && ticket) {
         const current = patch(ctx, tap);
         if (
           Date.now() - tap.at > 3000 ||
+          (tap.checks > 0 && Date.now() >= settlingUntil) ||
           tap.width !== canvas.width ||
           tap.height !== canvas.height ||
           !tap.patch.every((byte, i) => byte === current[i])
@@ -51,13 +66,31 @@ export function livePuzzle({ canvas, expiresAt, send, status, display }: Options
           queue.length = 0;
           status(changed);
         } else {
-          const result = await send({ action: "click", ticket, x: tap.x, y: tap.y });
+          const result = await send({ action: "click", ticket, x: tap.x, y: tap.y, refresh: true });
           if (!active()) return;
-          if (!result.clicked) queue.length = 0;
-          status(result.clicked ? "" : changed);
+          nextView = result.next;
+          if (result.clicked === true) {
+            queue.shift();
+            settlingUntil = Date.now() + 800;
+          } else if (
+            result.clicked === false &&
+            result.changed &&
+            nextView &&
+            Date.now() < settlingUntil &&
+            tap.checks < 4
+          ) {
+            // No click was dispatched. Keep the original tap through a short animation
+            // elsewhere. Recheck its pixels against this new view on the next turn.
+            tap.checks++;
+          } else {
+            queue.length = 0;
+            status(changed);
+          }
+          if (result.clicked && !queue.length) status("");
         }
+        mark();
       }
-      const view = await send({ action: "view" });
+      const view = nextView ?? (await send({ action: "view" }));
       if (!active()) return;
       if (!view.ticket || !view.image) throw Error("No live view");
       if (image !== view.image) {
@@ -73,12 +106,15 @@ export function livePuzzle({ canvas, expiresAt, send, status, display }: Options
         display();
       }
       ticket = view.ticket;
+      if (Date.now() < settlingUntil) delay = 100;
       if (disconnected) status("Connected again. Check your picks.");
       disconnected = false;
     } catch {
       // The site may have received an in-flight click. Only retry reads.
       ticket = undefined;
       queue.length = 0;
+      if (active()) mark();
+      settlingUntil = 0;
       disconnected = true;
       delay = 650;
       if (active()) status("Trying to load the puzzle again…");
@@ -99,12 +135,15 @@ export function livePuzzle({ canvas, expiresAt, send, status, display }: Options
       }
       queue.push({
         ...point,
+        id: ++sequence,
+        checks: 0,
         at: Date.now(),
         width: canvas.width,
         height: canvas.height,
         patch: patch(ctx, point),
       });
-      status("Sending your pick…");
+      mark();
+      status("Sending your picks…");
       void refresh();
     },
     close() {

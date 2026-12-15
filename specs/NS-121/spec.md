@@ -72,3 +72,14 @@ makes the handoff a visible item with a one-click link and a way to close it.
   receipt excerpt. Unsupported checks and timeouts follow the existing handoff rules.
 - Before approval, map simple office attendance questions from hybrid or on-site preferences
   using the same rule in preparation and approval. Do not infer relocation or days per week.
+
+### Responsive manual picks (APPLY-006, RES-006, UX-044)
+
+- Mark each pending user tap immediately. Return the refreshed view with the click when
+  possible. Never present a pending marker as a selection confirmed by the site.
+- During a short animation after a pick, a new tap may stay queued only if the worker
+  explicitly refused it before dispatch because the picture changed. Check the original
+  target pixels, dimensions and age again against the fresh ticket. Bound this wait and
+  discard the queue on uncertainty, a replaced target, close or expiry.
+- Test with synthetic images and a local browser. Preserve the same frame visibility checks,
+  single-use session tickets, deadline, receipt requirements and one approved submission.

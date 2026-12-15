@@ -9,7 +9,9 @@ beforeEach(() => {
       src = "";
       naturalWidth = 300;
       naturalHeight = 300;
-      async decode() {}
+      async decode() {
+        if (this.src.endsWith(",Sbc")) await new Promise((r) => setTimeout(r, 900));
+      }
     },
   );
 });
@@ -18,7 +20,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function fixture() {
+function fixture(frames?: string[]) {
+  const marks: number[] = [];
+  const requests: string[] = [];
   let frame = "abc",
     drawn = "";
   const clicks: number[] = [];
@@ -41,6 +45,7 @@ function fixture() {
     expiresAt: Date.now() + 8000,
     display: vi.fn(),
     status,
+    pendingPicks: (points) => marks.push(points.length),
     send: async (data) => {
       max = Math.max(max, ++simultaneous);
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -49,9 +54,17 @@ function fixture() {
         failures--;
         throw Error("connection lost");
       }
-      const request = data as { action: string; ticket: string; x: number };
+      const request = data as { action: string; ticket: string; x: number; refresh?: boolean };
+      requests.push(request.action);
       if (request.action === "click") {
         if (request.ticket !== String(version)) throw Error("expired");
+        if (frames && request.refresh) {
+          const updated = clicks.length ? frames.shift() : undefined;
+          const next = { ticket: String(++version), image: updated ?? "Xbc" };
+          if (updated) return { clicked: false, changed: true, next };
+          clicks.push(request.x);
+          return { clicked: true, next };
+        }
         clicks.push(request.x);
         return { clicked: true };
       }
@@ -60,6 +73,8 @@ function fixture() {
   });
   return {
     session,
+    marks,
+    requests,
     clicks,
     status,
     max: () => max,
@@ -122,3 +137,31 @@ it("drops queued taps and ignores a late response on close", async () => {
   expect(f.clicks).toEqual([]);
   expect(f.drawn()).toBe("abc");
 });
+
+it("marks rapid taps instantly and keeps an undispatched pick through an unrelated animation", async () => {
+  const f = fixture(["Ybc", "Zbc"]);
+  await tick(55);
+  f.session.tap({ x: 0.1, y: 0.3 });
+  f.session.tap({ x: 0.5, y: 0.3 });
+  expect(f.marks.at(-1)).toBe(2);
+  // Four 50 ms responses, before the idle refresh.
+  await tick(220);
+  expect(f.clicks).toEqual([0.1, 0.5]);
+  expect(f.marks.at(-1)).toBe(0);
+  expect(f.requests.filter((r) => r === "view")).toHaveLength(1);
+  f.session.close();
+});
+it.each([{ frames: ["Ydc"] }, { frames: ["Sbc"] }, { frames: Array<string>(15).fill("Ybc") }])(
+  "drops changed or persistently unstable targets",
+  async ({ frames }) => {
+    const f = fixture(frames);
+    await tick(55);
+    f.session.tap({ x: 0.1, y: 0.3 });
+    f.session.tap({ x: 0.5, y: 0.3 });
+    await tick(1100);
+    expect(f.clicks).toEqual([0.1]);
+    expect(f.status).toHaveBeenCalledWith(expect.stringContaining("changed"));
+    expect(f.marks.at(-1)).toBe(0);
+    f.session.close();
+  },
+);
