@@ -2,12 +2,15 @@ import { CandidateId } from "@northstar/domain";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
+import { readDuplicatePairs, readDuplicatesOfApplied } from "./duplicate-hold-read.js";
 import {
+  jobDuplicateConfirmation,
   jobDuplicateDismissal,
   jobDuplicateSuggestion,
   jobEmbedding,
 } from "./job-embedding-schema.js";
 import {
+  confirmDuplicateSuggestion,
   DUPLICATE_DISMISSED_REASON,
   DUPLICATE_SUGGESTED_REASON,
   dismissDuplicateSuggestion,
@@ -19,7 +22,7 @@ import {
   saveJobEmbedding,
 } from "./job-embedding-write.js";
 import { postingCheck } from "./liveness-schema.js";
-import { domainEvent, job } from "./schema.js";
+import { application, domainEvent, job } from "./schema.js";
 import { createTestDb, seedApplication, sqlState } from "./test/pglite.js";
 
 // Job embeddings and duplicate suggestions (NS-129 slice 2). Synthetic jobs and made-up vectors.
@@ -383,7 +386,7 @@ describe("listDuplicateSuggestions (NS-129 slice 3)", () => {
     const [a, b] = [jobId, other].sort();
     const title = (id: string | undefined) =>
       id === jobId ? "Backend Engineer" : "Backend Engineer II";
-    expect(item?.jobs).toEqual([
+    expect(item?.jobs.map(({ application: _application, ...j }) => j)).toEqual([
       { jobId: a, title: title(a), company: "Example Corp" },
       { jobId: b, title: title(b), company: "Example Corp" },
     ]);
@@ -484,5 +487,84 @@ describe("dismissDuplicateSuggestion (NS-284)", () => {
       await sqlState(db.execute(sql.raw("TRUNCATE job_duplicate_dismissal"))),
     ];
     expect(states).toEqual(new Array(3).fill(RESTRICT_VIOLATION));
+  });
+});
+
+describe("confirmDuplicateSuggestion", () => {
+  async function pair() {
+    const other = await addJob("Backend Engineer II");
+    await recordDuplicateSuggestion(db, { candidateId, jobIds: [jobId, other], similarity: 0.9 });
+    const [found] = await listDuplicateSuggestions(db, candidateId);
+    if (!found) throw new Error("fixture missing");
+    return { other, suggestionId: found.suggestionId };
+  }
+  it("resolves review once, preserves applications and duplicate queue holds", async () => {
+    const { other, suggestionId } = await pair();
+    const before = await db.select().from(application);
+    const [shown] = await listDuplicateSuggestions(db, candidateId);
+    expect(shown?.jobs.find((j) => j.jobId === jobId)?.application?.status).toBe("queued");
+    expect(shown?.jobs.find((j) => j.jobId === other)?.application).toBeNull();
+    expect(await confirmDuplicateSuggestion(db, { candidateId, suggestionId })).toEqual({
+      ok: true,
+      status: "confirmed",
+    });
+    expect(await confirmDuplicateSuggestion(db, { candidateId, suggestionId })).toEqual({
+      ok: true,
+      status: "already",
+    });
+    expect(await listDuplicateSuggestions(db, candidateId)).toEqual([]);
+    expect(await readDuplicatePairs(db, candidateId)).toHaveLength(1);
+    expect((await readDuplicatesOfApplied(db, candidateId)).get(other)?.jobId).toBe(jobId);
+    expect(await db.select().from(application)).toEqual(before);
+    expect(await db.select().from(jobDuplicateConfirmation)).toHaveLength(1);
+    const events = await db
+      .select()
+      .from(domainEvent)
+      .where(eq(domainEvent.type, "job.duplicate_confirmed"));
+    expect(events).toHaveLength(1);
+    expect(Object.keys(events[0]?.payload ?? {}).sort()).toEqual(["jobA", "jobB", "suggestionId"]);
+  });
+  it("rejects conflicting decisions through API writes and raw SQL", async () => {
+    const { suggestionId } = await pair();
+    await confirmDuplicateSuggestion(db, { candidateId, suggestionId });
+    expect(await dismissDuplicateSuggestion(db, { candidateId, suggestionId })).toEqual({
+      ok: false,
+      error: { kind: "AlreadyResolved" },
+    });
+    expect(
+      await sqlState(db.insert(jobDuplicateDismissal).values({ candidateId, suggestionId })),
+    ).toBe(CHECK_VIOLATION);
+    const second = await pair();
+    await dismissDuplicateSuggestion(db, { candidateId, suggestionId: second.suggestionId });
+    expect(
+      await confirmDuplicateSuggestion(db, { candidateId, suggestionId: second.suggestionId }),
+    ).toEqual({ ok: false, error: { kind: "AlreadyResolved" } });
+    expect(
+      await sqlState(
+        db
+          .insert(jobDuplicateConfirmation)
+          .values({ candidateId, suggestionId: second.suggestionId }),
+      ),
+    ).toBe(CHECK_VIOLATION);
+  });
+  it("isolates candidates and preserves append-only confirmations", async () => {
+    const { suggestionId } = await pair();
+    const stranger = CandidateId.parse((await seedApplication(db, "queued")).candidateId);
+    expect(await confirmDuplicateSuggestion(db, { candidateId: stranger, suggestionId })).toEqual({
+      ok: false,
+      error: { kind: "NotFound" },
+    });
+    expect(
+      await sqlState(
+        db.insert(jobDuplicateConfirmation).values({ candidateId: stranger, suggestionId }),
+      ),
+    ).toBe(FOREIGN_KEY_VIOLATION);
+    await confirmDuplicateSuggestion(db, { candidateId, suggestionId });
+    for (const statement of [
+      "UPDATE job_duplicate_confirmation SET created_at = now()",
+      "DELETE FROM job_duplicate_confirmation",
+      "TRUNCATE job_duplicate_confirmation",
+    ])
+      expect(await sqlState(db.execute(sql.raw(statement)))).toBe(RESTRICT_VIOLATION);
   });
 });

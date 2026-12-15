@@ -359,7 +359,7 @@ describe("jobs Paul added (NS-338)", () => {
     ]).toEqual([
       "Fit 88 out of 100 · strong match",
       "Not scored yet",
-      "Northstar couldn't read its title or company",
+      "Missing job title. Open the posting and fill in these details.",
       "The job posting has closed",
     ]);
   });

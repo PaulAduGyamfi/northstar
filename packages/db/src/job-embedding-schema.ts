@@ -122,3 +122,13 @@ export const jobDuplicateDismissal = pgTable(
     unique("job_duplicate_dismissal_suggestion_unique").on(t.suggestionId),
   ],
 );
+
+// Explicitly confirmed duplicate; both jobs and their histories remain intact.
+export const jobDuplicateConfirmation = pgTable("job_duplicate_confirmation", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  candidateId: uuid("candidate_id")
+    .notNull()
+    .references(() => candidate.id),
+  suggestionId: uuid("suggestion_id").notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

@@ -4771,3 +4771,12 @@ Current profile and usable-tailor readers exclude retired sources, but historica
 reports and approved package attachments stay intact. Never implement this as hard deletion.
 The upload form clears a file only after confirmed added/unchanged, and local selection removal
 never calls the retirement endpoint. No new approval or sending permissions are granted.
+
+## NS-444 duplicate resolution and source drafts
+
+Migration 0174 stores candidate-scoped, append-only duplicate confirmations. Confirmation and
+dismissal lock the same suggestion and cannot coexist, even through SQL. Resolved pairs leave
+review; confirmed pairs still feed the existing duplicate queue holds. Never cancel or merge
+existing applications when resolving a pair. Jobs includes at most 50 recent sourced drafts
+alongside manually saved jobs, names missing title/company, and uses the existing guarded fill
+path. Source evidence remains unchanged; missing posting fields are never invented.

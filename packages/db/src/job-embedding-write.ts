@@ -2,6 +2,7 @@ import type { CandidateId } from "@northstar/domain";
 import { and, desc, eq, inArray, notExists, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import {
+  jobDuplicateConfirmation,
   jobDuplicateDismissal,
   jobDuplicateSuggestion,
   jobEmbedding,
@@ -10,7 +11,7 @@ import {
 } from "./job-embedding-schema.js";
 import { readClosedJobIds } from "./liveness-write.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
-import { company, job } from "./schema.js";
+import { application, company, job } from "./schema.js";
 
 // The job-embedding write path (NS-129 slice 2, SRC-006, ADR-0033). packages/sources decides what
 // text is embedded and which pairs are alike enough; this module stores vectors and suggestions
@@ -251,7 +252,12 @@ export type DuplicateSuggestionItem = {
   suggestedAt: Date;
   jobs: [SuggestedJob, SuggestedJob];
 };
-export type SuggestedJob = { jobId: string; title: string | null; company: string | null };
+export type SuggestedJob = {
+  jobId: string;
+  title: string | null;
+  company: string | null;
+  application?: { id: string; status: string } | null;
+};
 
 // The newest suggestions Paul hasn't dismissed (at most 50), each with both jobs' titles and companies, for Paul's
 // `jobs dupes`. Read-only; the names are read here at display time, never stored with the pair.
@@ -271,6 +277,12 @@ export async function listDuplicateSuggestions(
     .where(
       and(
         eq(jobDuplicateSuggestion.candidateId, candidateId),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(jobDuplicateConfirmation)
+            .where(eq(jobDuplicateConfirmation.suggestionId, jobDuplicateSuggestion.id)),
+        ),
         // A pair Paul said isn't the same job never shows again (NS-284).
         notExists(
           db
@@ -287,14 +299,32 @@ export async function listDuplicateSuggestions(
     ids.length === 0
       ? []
       : await db
-          .select({ jobId: job.id, title: job.title, company: company.name })
+          .select({
+            jobId: job.id,
+            title: job.title,
+            company: company.name,
+            applicationId: application.id,
+            applicationStatus: application.status,
+          })
           .from(job)
           .leftJoin(company, eq(company.id, job.companyId))
+          .leftJoin(
+            application,
+            and(eq(application.jobId, job.id), eq(application.candidateId, candidateId)),
+          )
           .where(and(eq(job.candidateId, candidateId), inArray(job.id, ids)));
   const byId = new Map(names.map((n) => [n.jobId, n]));
   const named = (jobId: string): SuggestedJob => {
     const n = byId.get(jobId);
-    return { jobId, title: n?.title ?? null, company: n?.company ?? null };
+    return {
+      jobId,
+      title: n?.title ?? null,
+      company: n?.company ?? null,
+      application:
+        n?.applicationId && n.applicationStatus
+          ? { id: n.applicationId, status: n.applicationStatus }
+          : null,
+    };
   };
   return rows.map((r) => ({
     suggestionId: r.suggestionId,
@@ -311,7 +341,7 @@ export const DUPLICATE_DISMISSED_REASON = "You said two saved jobs aren't the sa
 export type DismissResult =
   | { ok: true; status: "dismissed" | "already" }
   // Not one of the candidate's suggestions (or not an id at all).
-  | { ok: false; error: { kind: "NotFound" } };
+  | { ok: false; error: { kind: "NotFound" | "AlreadyResolved" } };
 
 // Paul's "Not the same job" (NS-284, #469 item 3): stores one dismissal for one of his
 // suggestions, with a `job.duplicate_dismissed` event by `user`. Dismissing it again stores
@@ -332,8 +362,14 @@ export async function dismissDuplicateSuggestion(
               eq(jobDuplicateSuggestion.id, input.suggestionId),
               eq(jobDuplicateSuggestion.candidateId, input.candidateId),
             ),
-          );
+          )
+          .for("update");
         if (found === undefined) return { ok: false, error: { kind: "NotFound" } } as const;
+        const [confirmed] = await tx
+          .select({ id: jobDuplicateConfirmation.id })
+          .from(jobDuplicateConfirmation)
+          .where(eq(jobDuplicateConfirmation.suggestionId, input.suggestionId));
+        if (confirmed) return { ok: false, error: { kind: "AlreadyResolved" } } as const;
         const [row] = await tx
           .insert(jobDuplicateDismissal)
           .values({ candidateId: input.candidateId, suggestionId: input.suggestionId })
@@ -358,5 +394,57 @@ export async function dismissDuplicateSuggestion(
   } catch {
     // A fresh error with no cause: the driver's message lists the query's parameters.
     throw new Error("job.duplicate_dismiss failed");
+  }
+}
+
+export type ConfirmDuplicateResult =
+  | { ok: true; status: "confirmed" | "already" }
+  | { ok: false; error: { kind: "NotFound" | "AlreadyResolved" } };
+
+export async function confirmDuplicateSuggestion(
+  db: Db,
+  input: { candidateId: CandidateId; suggestionId: string },
+): Promise<ConfirmDuplicateResult> {
+  if (!UUID.test(input.suggestionId)) return { ok: false, error: { kind: "NotFound" } };
+  try {
+    return await inSpan("job.duplicate_confirm", {}, (span) =>
+      db.transaction(async (tx) => {
+        const [pair] = await tx
+          .select()
+          .from(jobDuplicateSuggestion)
+          .where(
+            and(
+              eq(jobDuplicateSuggestion.id, input.suggestionId),
+              eq(jobDuplicateSuggestion.candidateId, input.candidateId),
+            ),
+          )
+          .for("update");
+        if (!pair) return { ok: false, error: { kind: "NotFound" } } as const;
+        const [dismissed] = await tx
+          .select({ id: jobDuplicateDismissal.id })
+          .from(jobDuplicateDismissal)
+          .where(eq(jobDuplicateDismissal.suggestionId, input.suggestionId));
+        if (dismissed) return { ok: false, error: { kind: "AlreadyResolved" } } as const;
+        const [row] = await tx
+          .insert(jobDuplicateConfirmation)
+          .values(input)
+          .onConflictDoNothing()
+          .returning();
+        if (!row) return { ok: true, status: "already" } as const;
+        await appendEvent(tx, span, {
+          candidateId: input.candidateId,
+          aggregate: `job:${pair.jobA}`,
+          type: "job.duplicate_confirmed",
+          actor: "user",
+          reason: "You linked two saved jobs as the same role",
+          payload: { suggestionId: pair.id, jobA: pair.jobA, jobB: pair.jobB },
+          idempotencyKey: `job_duplicate_confirmation:${row.id}`,
+          at: row.createdAt,
+        });
+        return { ok: true, status: "confirmed" } as const;
+      }),
+    );
+  } catch {
+    throw new Error("job.duplicate_confirm failed");
   }
 }

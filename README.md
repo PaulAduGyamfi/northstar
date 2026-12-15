@@ -268,3 +268,5 @@ flags before adding the file; PDFs and files that cannot be inspected are explic
 This is not a complete privacy audit. The approval preview reminds you to review the exact file.
 
 Resume settings lists PDF (.pdf), Word (.docx), text (.txt) and Markdown (.md), up to 5 MB. Upload progress and results stay visible. **Remove selection** clears only the picked file. **Remove saved resume** asks for confirmation and retires the active resume from future preparation; existing application attachments and history remain. Add a new upload to resume preparation.
+
+Jobs offers **Mark same role** beside **Not the same job**, with links to both job and application records. Matching roles leave review; Northstar keeps both histories and its duplicate queue checks. Existing applications are unchanged. **Saved jobs** also shows recent incomplete sourced postings, names the missing fields and lets you fill them from the source posting.

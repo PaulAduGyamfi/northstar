@@ -32,6 +32,7 @@ import {
 } from "../../src/jobs";
 import { LoopsBody } from "../../src/loops";
 import { ViewedJobs } from "../../src/nav-alerts";
+import { STATUS_WORDS } from "../../src/pipeline";
 import { SESSION_COOKIE } from "../../src/session";
 import { SetupBody } from "../../src/setup";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
@@ -238,8 +239,12 @@ export default async function JobsPage({
       {added === undefined || (added !== null && added.length === 0) ? null : (
         <section className="card job-panel" aria-labelledby="added-by-you">
           <h2 id="added-by-you">{ADDED_HEADING}</h2>
+          <p className="muted">
+            Jobs you saved and up to 50 recent postings with missing details appear here. Check the
+            source posting before filling anything in.
+          </p>
           {added === null ? (
-            <Unreadable what="The jobs you added" />
+            <Unreadable what="Your saved jobs" />
           ) : (
             <ul className="job-list">
               {added.map((raw) => {
@@ -315,8 +320,25 @@ export default async function JobsPage({
           <ul className="mail-list">
             {dupes.body.pairs.map(pairRow).map((p) => (
               <li key={p.key}>
-                <strong>{p.first}</strong>
-                <strong>{p.second}</strong>
+                {p.jobs.map((job, index) => (
+                  <div key={job.jobId}>
+                    <a href={`/jobs/${encodeURIComponent(job.jobId)}`}>
+                      <strong>{index === 0 ? p.first : p.second}</strong>
+                    </a>
+                    {job.application ? (
+                      <a href={`/pipeline/${encodeURIComponent(job.application.id)}`}>
+                        {(STATUS_WORDS as Record<string, string>)[job.application.status] ??
+                          "View application"}
+                      </a>
+                    ) : (
+                      <span className="muted">
+                        {job.application === null
+                          ? "No application yet"
+                          : "Open the job to check its status"}
+                      </span>
+                    )}
+                  </div>
+                ))}
                 <span className="muted">{p.alike}</span>
                 <NotSameButton suggestionId={p.suggestionId} label={p.first} />
               </li>

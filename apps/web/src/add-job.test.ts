@@ -66,11 +66,11 @@ describe("addedView", () => {
     expect(v.kind === "saved" && v.seeIt).toBe("/jobs#job-4f1cscript-9");
   });
 
-  it("says a draft is under Added by you in Jobs, not that a score is coming (NS-338)", () => {
+  it("says a draft is under Saved jobs in Jobs, not that a score is coming (NS-338)", () => {
     const v = addedView({ ...base, draft: true, fit: null, prepares: false, title: null });
     expect(v.kind === "saved" && v.lines).toEqual([
       "Added: Globex.",
-      "Northstar couldn't read its title or company. It is under Added by you in Jobs.",
+      "Northstar couldn't read its title or company. It is under Saved jobs in Jobs.",
     ]);
   });
 

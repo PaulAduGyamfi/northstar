@@ -1,4 +1,4 @@
-import type { DismissResult, DuplicateSuggestionItem } from "@northstar/db";
+import type { ConfirmDuplicateResult, DismissResult, DuplicateSuggestionItem } from "@northstar/db";
 import { z } from "zod";
 import { postingText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
@@ -11,12 +11,14 @@ import { type AnyEndpoint, endpoint } from "./endpoint.js";
 export type DuplicatesPorts = {
   list: () => Promise<DuplicateSuggestionItem[]>;
   dismiss: (suggestionId: string) => Promise<DismissResult>;
+  confirm?: (suggestionId: string) => Promise<ConfirmDuplicateResult>;
 };
 
 const Job = z.object({
   jobId: z.string(),
   title: z.string().nullable(),
   company: z.string().nullable(),
+  application: z.object({ id: z.string(), status: z.string() }).nullable().optional(),
 });
 
 export function duplicateEndpoints(ports: DuplicatesPorts): AnyEndpoint[] {
@@ -47,6 +49,7 @@ export function duplicateEndpoints(ports: DuplicatesPorts): AnyEndpoint[] {
         jobId: j.jobId,
         title: j.title === null ? null : postingText(j.title),
         company: j.company === null ? null : postingText(j.company),
+        ...(j.application !== undefined ? { application: j.application } : {}),
       });
       return {
         ok: true,
@@ -77,9 +80,32 @@ export function duplicateEndpoints(ports: DuplicatesPorts): AnyEndpoint[] {
       } catch {
         return { ok: false, status: 503, error: "unavailable" };
       }
-      if (!answer.ok) return { ok: false, status: 404, error: "not_found" };
+      if (!answer.ok)
+        return answer.error.kind === "AlreadyResolved"
+          ? { ok: false, status: 409, error: "already_resolved" }
+          : { ok: false, status: 404, error: "not_found" };
       return { ok: true, body: { result: answer.status } };
     },
   });
-  return [list, dismiss];
+  const confirm = endpoint({
+    method: "POST",
+    path: "/jobs/duplicates/confirm",
+    auth: "session",
+    input: z.object({ suggestionId: z.uuid() }),
+    output: z.object({ result: z.enum(["confirmed", "already"]) }),
+    handler: async ({ suggestionId }) => {
+      if (!ports.confirm) return { ok: false, status: 503, error: "unavailable" };
+      try {
+        const answer = await ports.confirm(suggestionId);
+        if (!answer.ok)
+          return answer.error.kind === "AlreadyResolved"
+            ? { ok: false, status: 409, error: "already_resolved" }
+            : { ok: false, status: 404, error: "not_found" };
+        return { ok: true, body: { result: answer.status } };
+      } catch {
+        return { ok: false, status: 503, error: "unavailable" };
+      }
+    },
+  });
+  return [list, dismiss, confirm];
 }

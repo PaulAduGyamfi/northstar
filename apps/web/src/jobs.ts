@@ -378,15 +378,20 @@ export const scoreHelp = (jobs: readonly JobView[], block: ScoreBlock): ScoreHel
   block !== null && jobs.some((j) => j.fit === null) ? SCORE_HELP[block] : null;
 export const MORE_JOBS = "Showing the first 100: the freshest and best-fitting.";
 
-// "Added by you" (NS-338): every job Paul added, at the top of Jobs, whatever its state.
-export const ADDED_HEADING = "Added by you";
+// Saved jobs (NS-338/444): manual additions and recent incomplete source postings.
+export const ADDED_HEADING = "Saved jobs";
 
 // The page's anchor for one job, from its id's safe characters only: "See it in Jobs" links here.
 export const jobAnchor = (id: string): string => `job-${id.replace(/[^A-Za-z0-9-]/g, "")}`;
 
 // Where a job Paul added stands, in words.
 export function addedStateWords(a: AddedJobView): string {
-  if (a.state === "draft") return "Northstar couldn't read its title or company";
+  if (a.state === "draft") {
+    const missing = [!a.title && "job title", !a.company && "company"].filter(Boolean);
+    return missing.length
+      ? `Missing ${missing.join(" and ")}. Open the posting and fill in these details.`
+      : "Check the posting details below before continuing.";
+  }
   if (a.state === "closed") return "The job posting has closed";
   if (a.fit === null) return "Not scored yet";
   return `Fit ${a.fit.score} out of 100 · ${BAND_WORDS[a.fit.band]}`;

@@ -51,7 +51,7 @@ function fitWords(fit: Added["fit"]): string {
   return `It is not a close match: ${fit.score} out of 100.`;
 }
 
-// Where a saved job is (NS-338): its row under "Added by you" in Jobs, through the row's own
+// Where a saved job is (NS-338): its row under "Saved jobs" in Jobs, through the row's own
 // anchor, so the link and the row can never disagree.
 export const SEE_IT = "See it in Jobs";
 export const jobHref = (jobId: string): string => `/jobs#${jobAnchor(jobId)}`;
@@ -77,7 +77,7 @@ export function addedView(a: Added): AddedView {
         a.status === "saved" ? `Added: ${jobName(a)}.` : `You already added ${jobName(a)}.`,
         // A draft has no score coming until its title and company are known.
         a.draft === true
-          ? "Northstar couldn't read its title or company. It is under Added by you in Jobs."
+          ? "Northstar couldn't read its title or company. It is under Saved jobs in Jobs."
           : fitWords(a.fit),
       ];
       if (a.applied) lines.push("This job already has an application. See it in Applications.");
