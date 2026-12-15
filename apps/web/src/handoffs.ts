@@ -34,6 +34,19 @@ export const HandoffsBody = z.object({
   items: z.array(Item),
 });
 
+// Activity can show several cards at once. Finishing one request must leave
+// every other pending card disabled and its retry indicator visible.
+export type PendingAction = "retry" | "other";
+export function handoffPending(
+  pending: ReadonlyMap<string, PendingAction>,
+  { id, action }: { id: string; action: PendingAction | null },
+) {
+  const next = new Map(pending);
+  if (action === null) next.delete(id);
+  else next.set(id, action);
+  return next;
+}
+
 // `prefill`: whether the card offers a pre-fill code. Since NS-411 (ADR-0051) a job site the
 // general filler opened has one too: the extension fills its approved answers by their labels.
 export type HandoffCard = {
