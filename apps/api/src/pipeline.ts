@@ -611,11 +611,24 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
     path: "/applications/prepare-now",
     auth: "session",
     input: z.object({ applicationId: z.uuid() }),
-    output: z.object({ startedNow: z.boolean() }),
-    handler: async ({ applicationId }) => ({
-      ok: true,
-      body: { startedNow: (await ports.wake?.(applicationId).catch(() => false)) === true },
+    output: z.object({
+      startedNow: z.boolean(),
+      reason: z.enum(["not_started", "not_running"]).optional(),
     }),
+    handler: async ({ applicationId }) => {
+      const startedNow = (await ports.wake?.(applicationId).catch(() => false)) === true;
+      if (startedNow) return { ok: true, body: { startedNow } };
+
+      // A saved stop stays visible even when preparation has since been switched off.
+      // Only name a cause we can verify. A failed start alone says nothing about health.
+      if ((await ports.preparing?.().catch(() => null)) === false) {
+        return { ok: true, body: { startedNow, reason: "not_started" as const } };
+      }
+      if ((await ports.running?.().catch(() => null)) === false) {
+        return { ok: true, body: { startedNow, reason: "not_running" as const } };
+      }
+      return { ok: true, body: { startedNow } };
+    },
   });
 
   return [list, timeline, metrics, resultsRoute, requeue, remove, keep, putBack, prepareNow];

@@ -1,9 +1,28 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ICON_NAMES, Icon } from "./icons";
+import { RetryLabel } from "./loading-wire";
 import { Toast } from "./toast";
 
 // The motion and pictures behind the finished look (NS-340, issue 661).
+
+describe("the retry label", () => {
+  it.each([
+    ["starting", "Starting…"],
+    ["checking", "Checking…"],
+  ] as const)("shows the logo and readable text while %s", (phase, label) => {
+    const html = renderToStaticMarkup(<RetryLabel phase={phase}>Try again now</RetryLabel>);
+    expect(html).toContain('<span class="progress-spinner" aria-hidden="true">');
+    expect(html).toContain(label);
+    expect(html).not.toContain("Try again now");
+  });
+
+  it("restores the action without a spinner after the wait", () => {
+    expect(renderToStaticMarkup(<RetryLabel phase={null}>Try again now</RetryLabel>)).toBe(
+      "Try again now",
+    );
+  });
+});
 
 describe("the icons", () => {
   it("are hidden from screen readers and drawn in the text's own color", () => {

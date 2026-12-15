@@ -57,7 +57,9 @@ export async function wakeApplication(
     const connection = await Connection.connect({ address, connectTimeout: "3 seconds" });
     try {
       const client = new Client({ connection, namespace });
-      return startQueuedApplication(
+      // Keep the connection open through request encoding and the start RPC. Returning
+      // the promise directly would run the finally block before Temporal answers.
+      return await startQueuedApplication(
         work,
         temporalPort(client),
         candidateId,

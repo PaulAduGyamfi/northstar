@@ -1,11 +1,61 @@
 import { CandidateId } from "@northstar/domain";
-import { type Client, WorkflowIdConflictPolicy, WorkflowIdReusePolicy } from "@temporalio/client";
-import { describe, expect, it } from "vitest";
+import {
+  type Client,
+  Connection,
+  WorkflowIdConflictPolicy,
+  WorkflowIdReusePolicy,
+} from "@temporalio/client";
+import { describe, expect, it, vi } from "vitest";
 import { startJobPipeline, type TemporalPort, temporalPort } from "./client.js";
-import { pipelineReady, startQueuedApplication } from "./wake-application.js";
+import { pipelineReady, startQueuedApplication, wakeApplication } from "./wake-application.js";
 
 const candidateId = CandidateId.parse("7a22f654-a7ed-41db-9bdf-a9a62b3a236c");
 const applicationId = "a76035ea-d2ab-43b8-9d3a-c8084da56951";
+
+const closeDb = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("@northstar/db", () => ({
+  loadDbConfig: () => ({}),
+  connectDb: () => ({ db: {}, close: closeDb }),
+  soleCandidate: async () => candidateId,
+  readWorkerHeartbeats: async () => [{ queue: "pipeline", enabled: true, secondsSinceSeen: 0 }],
+  readPipelineWork: async () => ({ toPrepare: [{ applicationId, rounds: 0 }], openRounds: [] }),
+}));
+
+describe("wakeApplication", () => {
+  it.each(["accepted", "rejected"])(
+    "closes the connection only after the start is %s",
+    async (result) => {
+      // Exercise the real client, including its async request encoding, with no network.
+      const order: string[] = [];
+      const connection = {
+        workflowService: {
+          startWorkflowExecution: async () => {
+            await Promise.resolve();
+            order.push(result);
+            if (result === "rejected") throw new Error("start failed");
+            return { runId: "run-1" };
+          },
+        },
+        close: async () => {
+          order.push("close");
+        },
+      };
+      const connect = vi
+        .spyOn(Connection, "connect")
+        .mockResolvedValue(connection as unknown as Connection);
+      closeDb.mockClear();
+      try {
+        const wake = wakeApplication(applicationId, {});
+        if (result === "accepted") await expect(wake).resolves.toBe(true);
+        else await expect(wake).rejects.toThrow();
+        expect(order).toEqual([result, "close"]);
+        expect(closeDb).toHaveBeenCalledTimes(1);
+      } finally {
+        connect.mockRestore();
+      }
+    },
+  );
+});
 
 describe("startQueuedApplication", () => {
   it("starts only the requested queued application with its retry key", async () => {

@@ -197,6 +197,20 @@ export const TimelineBody = z.object({
   openFailures: z.array(OpenFailure).optional(),
 });
 
+// A failed start alone does not mean the worker is down. Older servers return
+// just the boolean, so only offer a specific fix when the API can name one.
+const PrepareNowReply = z.object({
+  startedNow: z.boolean(),
+  reason: z.enum(["not_started", "not_running"]).optional(),
+});
+
+export function prepareNowResult(status: number, body: unknown) {
+  if (status === 401) return "signed_out";
+  const reply = status === 200 ? PrepareNowReply.safeParse(body) : null;
+  if (!reply?.success) return "unknown";
+  return reply.data.startedNow ? "started" : (reply.data.reason ?? "unknown");
+}
+
 // "Prepare it again" (NS-293): the button, the line above it, and what the page says after a
 // click. Plain words: a new version comes to the Queue, and nothing is sent until Paul approves.
 export const PREPARE_AGAIN_BUTTON = "Prepare it again";
