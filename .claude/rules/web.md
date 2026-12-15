@@ -721,9 +721,11 @@ are CSS variables in `apps/web/app/globals.css`.
 
 ## NS-451 preference choices
 
-`/settings/jobs` uses `PreferencePicker` for titles and places: local, non-exhaustive hints across
-professions, removable chips and custom input. Preserve saved text; suggestions never select
-themselves. Keyboard focus stays on the combobox, with active options scrolled into view.
+`/settings/jobs` uses `PreferencePicker` for specific jobs and places. Common choices work
+immediately. A page-scoped Web Worker searches the bundled O*NET, Census and GeoNames
+catalogs. Keep queries local. Use aliases, spelling variants and state codes only for lookup.
+Preserve saved text, custom input and removable chips. Suggestions never select themselves.
+Keep keyboard focus on the combobox and the active choice stable when more results arrive.
 Save includes pending input and freezes fields while waiting; failure keeps edits on the page.
 Arrays reach `applyPreferenceItems` without comma splitting; scalar fields retain CLI validation.
 A place is a literal phrase, never separate city/region/country matches. Workplace and geography

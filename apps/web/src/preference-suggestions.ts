@@ -1,116 +1,35 @@
-// Small offline hints, not a list of supported careers or verified geographic boundaries.
-// Values stay literal: never turn one city choice into separate city/state/country matches.
-export type PreferenceSuggestion = { value: string; detail: string };
-const roles = (detail: string, values: string[]): PreferenceSuggestion[] =>
-  values.map((value) => ({ value, detail }));
-export const TITLE_SUGGESTIONS: PreferenceSuggestion[] = [
-  ...roles("Healthcare", [
-    "Registered Nurse",
-    "Physician",
-    "Medical Assistant",
-    "Pharmacist",
-    "Physical Therapist",
-    "Social Worker",
-    "Dental Hygienist",
-  ]),
-  ...roles("Education", [
-    "Teacher",
-    "School Counselor",
-    "Instructional Designer",
-    "Librarian",
-    "Academic Advisor",
-  ]),
-  ...roles("Finance and business", [
-    "Accountant",
-    "Financial Analyst",
-    "Auditor",
-    "Bookkeeper",
-    "Business Analyst",
-    "Insurance Underwriter",
-  ]),
-  ...roles("Operations and people", [
-    "Operations Manager",
-    "Project Manager",
-    "Human Resources Manager",
-    "Recruiter",
-    "Administrative Assistant",
-    "Supply Chain Analyst",
-    "Logistics Coordinator",
-  ]),
-  ...roles("Sales and service", [
-    "Sales Representative",
-    "Account Manager",
-    "Customer Service Representative",
-    "Retail Manager",
-    "Customer Success Manager",
-  ]),
-  ...roles("Creative and marketing", [
-    "Graphic Designer",
-    "Marketing Manager",
-    "Copywriter",
-    "Editor",
-    "Photographer",
-    "Interior Designer",
-  ]),
-  ...roles("Legal and public service", [
-    "Paralegal",
-    "Attorney",
-    "Policy Analyst",
-    "Urban Planner",
-    "Firefighter",
-  ]),
-  ...roles("Hospitality and food", [
-    "Chef",
-    "Restaurant Manager",
-    "Hotel Manager",
-    "Event Planner",
-    "Travel Consultant",
-  ]),
-  ...roles("Trades and manufacturing", [
-    "Electrician",
-    "Plumber",
-    "Carpenter",
-    "Welder",
-    "HVAC Technician",
-    "Machinist",
-    "Quality Inspector",
-    "Construction Manager",
-  ]),
-  ...roles("Science and environment", [
-    "Research Scientist",
-    "Lab Technician",
-    "Environmental Scientist",
-    "Agronomist",
-    "Veterinarian",
-  ]),
-  ...roles("Technology and engineering", [
-    "Software Engineer",
-    "Data Analyst",
-    "IT Support Specialist",
-    "Civil Engineer",
-    "Mechanical Engineer",
-    "Electrical Engineer",
-    "Product Manager",
-    "UX Designer",
-  ]),
-];
-export const LOCATION_SUGGESTIONS: PreferenceSuggestion[] = [
-  { value: "New York, NY", detail: "City · United States" },
-  { value: "Austin, TX", detail: "City · United States" },
-  { value: "San Francisco, CA", detail: "City · United States" },
-  { value: "Chicago, IL", detail: "City · United States" },
-  { value: "Portland, OR", detail: "City · United States" },
-  { value: "Portland, ME", detail: "City · United States" },
-  { value: "London, UK", detail: "City · United Kingdom" },
-  { value: "London, Ontario", detail: "City · Canada" },
-  { value: "Toronto, Ontario", detail: "City · Canada" },
-  { value: "Berlin, Germany", detail: "City · Germany" },
-  { value: "Accra, Ghana", detail: "City · Ghana" },
-  { value: "Lagos, Nigeria", detail: "City · Nigeria" },
-  { value: "Mumbai, India", detail: "City · India" },
-  { value: "Sydney, NSW", detail: "City · Australia" },
-  ...roles("Region", ["California", "Ontario", "Scotland"]),
-  ...roles("Country", [
+import { US_STATES, usPlace, worldPlace } from "./preference-geography";
+import highlights from "./preference-highlights.json";
+
+// Common choices work immediately. On first use the picker also loads the
+// larger local catalog. Only the label becomes a saved preference.
+export type PreferenceSuggestion = {
+  value: string;
+  detail: string;
+  aliases?: string;
+  region?: string;
+  country?: string;
+};
+
+export const preferenceKey = (value: string): string =>
+  value.trim().replace(/\s+/gu, " ").toLowerCase();
+
+const aliases: Record<string, string> = highlights.aliases;
+export const TITLE_SUGGESTIONS = indexCatalog(
+  Object.entries(highlights.titles).flatMap(([detail, values]) =>
+    values.map((value) => ({ value, detail, aliases: aliases[value] })),
+  ),
+);
+export const LOCATION_SUGGESTIONS = indexCatalog([
+  ...highlights.us.map(usPlace),
+  ...highlights.world.map(worldPlace),
+  ...Object.entries(US_STATES).map(([aliases, value]) => ({
+    value,
+    detail: aliases === "DC" || aliases === "PR" ? "Region" : "State",
+    aliases,
+  })),
+  ...["Ontario", "Scotland"].map((value) => ({ value, detail: "Region" })),
+  ...[
     "United States",
     "Canada",
     "United Kingdom",
@@ -119,10 +38,9 @@ export const LOCATION_SUGGESTIONS: PreferenceSuggestion[] = [
     "Nigeria",
     "India",
     "Australia",
-  ]),
-];
-export const preferenceKey = (value: string): string =>
-  value.trim().replace(/\s+/gu, " ").toLowerCase();
+  ].map((value) => ({ value, detail: "Country" })),
+]);
+
 export const preferenceItems = (value: string): string[] =>
   value.split("\n").filter((item) => item.trim() !== "");
 export function preferenceProblem(value: string, selected: readonly string[]): string | null {
@@ -145,30 +63,106 @@ export function addPreference(selected: readonly string[], value: string): strin
     ? [...selected]
     : [...selected, value.trim()];
 }
+
+// Normalize only search keys. Labels and custom values retain punctuation,
+// accents, and compound names such as "New York, NY" when saved.
+function searchText(value: string): string {
+  const lower = value.toLowerCase();
+  if (/^[a-z0-9 ]+$/.test(lower) && !/engineer|deploy|full |front |back |saint|\bft\b/.test(lower))
+    return lower.trim();
+  return lower
+    .normalize("NFD")
+    .replace(/[\p{M}.'’]/gu, "")
+    .replace(/[^\p{L}\p{N}+#]+/gu, " ")
+    .trim()
+    .replace(/\bengineering\b/g, "engineer")
+    .replace(/\bdeploy(?:ed|ment)\b/g, "deploy")
+    .replace(/\b(full|front|back) (stack|end)\b/g, "$1$2")
+    .replace(/\bsaint\b/g, "st")
+    .replace(/\bft\b/g, "fort");
+}
+
+const stateNames = new Map(
+  Object.entries(US_STATES).flatMap(
+    ([code, state]) =>
+      [
+        [code.toLowerCase(), state],
+        [state.toLowerCase(), state],
+      ] as const,
+  ),
+);
+const abbreviations = new Set(["ai", "ml", "rn", "hr", "it", "ui", "ux", "qa", "bi", "np"]);
+
+function indexCatalogRow(item: PreferenceSuggestion, key: string) {
+  const name = searchText(key);
+  const cityEnd = item.value.lastIndexOf(", ");
+  const city = cityEnd < 0 ? "" : searchText(item.value.slice(0, cityEnd));
+  const region = item.region?.toLowerCase() ?? "";
+  const aliases = item.aliases ? searchText(item.aliases) : "";
+  const words = ` ${name} ${region} ${aliases} `;
+  const country = item.country ? searchText(item.country) : "";
+  return {
+    item,
+    key,
+    name,
+    city,
+    country,
+    words,
+    detail: ` ${searchText(item.detail)} ${country} `,
+  };
+}
+
+// Build the index once, keeping the most common spelling for each label.
+export function indexCatalog(items: PreferenceSuggestion[]) {
+  const seen = new Set<string>();
+  const entries = [];
+  for (const item of items) {
+    const key = preferenceKey(item.value);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    entries.push(indexCatalogRow(item, key));
+  }
+  return entries;
+}
+
 export function preferenceSuggestions(
-  catalog: readonly PreferenceSuggestion[],
+  catalog: ReturnType<typeof indexCatalog>,
   query: string,
   selected: readonly string[],
 ): PreferenceSuggestion[] {
-  const words = preferenceKey(query).split(" ").filter(Boolean);
-  if (!words.length) return [];
+  const text = searchText(preferenceKey(query))
+    .replace(/^the bronx\b/, "bronx")
+    .replace(/\busa?$/, "united states");
+  if (!text || text.length > 100) return [];
+  const state = stateNames.get(text);
+  const phrase = ` ${text} `;
+  const suffix = text.match(/ ([a-z]{2})$/)?.[1];
+  const inState = suffix ? stateNames.get(suffix) : undefined;
+  // Match prefixes at word boundaries. "AI" must not suggest aircraft mechanics.
+  const words = text.split(" ").map((word) => (abbreviations.has(word) ? ` ${word} ` : ` ${word}`));
   const keys = new Set(selected.map(preferenceKey));
-  const rank = (item: PreferenceSuggestion): number => {
-    const title = preferenceKey(item.value);
-    return title === preferenceKey(query)
-      ? 3
-      : title.startsWith(preferenceKey(query))
-        ? 2
-        : words.every((word) => title.includes(word))
-          ? 1
-          : 0;
-  };
-  return catalog
-    .filter(
-      (item) =>
-        !keys.has(preferenceKey(item.value)) &&
-        words.every((word) => preferenceKey(`${item.value} ${item.detail}`).includes(word)),
+  const limit = 20;
+  const buckets: PreferenceSuggestion[][] = [[], [], [], [], [], []];
+  // Stable buckets preserve the catalog's popularity order without sorting
+  // thousands of candidates. Region-only searches favor that region's cities.
+  for (const { item, key, name, city, country, words: terms, detail } of catalog) {
+    // "Mountain View CA" must not match Mountain View, North Carolina.
+    if (inState && item.region && item.region !== inState && city !== text) continue;
+    if (!words.every((word) => terms.includes(word) || detail.includes(word)) || keys.has(key))
+      continue;
+    let rank: number;
+    if (
+      (name === text && text !== "engineer" && text !== "nurse") ||
+      (city === text && !state && text.length > 3)
     )
-    .sort((a, b) => rank(b) - rank(a))
-    .slice(0, 7);
+      rank = 0;
+    else if ((state && item.region === state) || country === text) rank = 1;
+    else if (city && !state && city.startsWith(text)) rank = 2;
+    else if (terms.includes(phrase)) rank = 3;
+    else if (words.every((word) => terms.includes(word))) rank = 4;
+    else rank = 5;
+    const group = buckets[rank];
+    if (group && group.length < limit) group.push(item);
+  }
+  return buckets.flat().slice(0, limit);
 }

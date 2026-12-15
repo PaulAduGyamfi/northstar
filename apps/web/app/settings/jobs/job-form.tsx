@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetch";
 import {
   type JobForm as Form,
@@ -15,10 +15,8 @@ import {
 
 import {
   addPreference,
-  LOCATION_SUGGESTIONS,
   preferenceItems,
   preferenceProblem,
-  TITLE_SUGGESTIONS,
 } from "../../../src/preference-suggestions";
 import { PreferencePicker } from "./preference-picker";
 
@@ -33,6 +31,22 @@ export function JobForm({ values }: { values: JobPreferences }) {
   const [failed, setFailed] = useState(false);
   const [titleQuery, setTitleQuery] = useState("");
   const [locationQuery, setLocationQuery] = useState("");
+  const [search, setSearch] = useState<Worker | null>();
+  useEffect(() => {
+    // Keep the two short lists and custom entry available even if the larger
+    // catalogs can't load. Index them only while this settings page is open.
+    try {
+      const local = new Worker(new URL("./preference-search.ts", import.meta.url), {
+        type: "module",
+      });
+      local.onerror = () => setSearch(null);
+      setSearch(local);
+      return () => local.terminate();
+    } catch {
+      // Some embedded browsers block worker creation synchronously.
+      setSearch(null);
+    }
+  }, []);
   function changed(next: Form) {
     setForm(next);
     setLines([]);
@@ -105,10 +119,11 @@ export function JobForm({ values }: { values: JobPreferences }) {
         <PreferencePicker
           id="jobs-titles"
           label="Job titles you want"
-          hint="Find a title from any field, or add your own. For example: Registered Nurse or Project Manager."
+          hint="Search by title, field or specialty. Try AI Engineer, nursing or HVAC."
           selected={preferenceItems(form.titles)}
           query={titleQuery}
-          catalog={TITLE_SUGGESTIONS}
+          field="titles"
+          search={search}
           onQuery={(value) => {
             setTitleQuery(value);
             setLines([]);
@@ -126,10 +141,11 @@ export function JobForm({ values }: { values: JobPreferences }) {
         <PreferencePicker
           id="jobs-locations"
           label="Places you'd work"
-          hint="Type a city, region or country. Include the region when places share a name. Northstar looks for this full name in job locations."
+          hint="Search by city, borough, state or country. Try Dallas, Texas or Bronx, NY. Northstar looks for the full place name you save."
           selected={preferenceItems(form.locations)}
           query={locationQuery}
-          catalog={LOCATION_SUGGESTIONS}
+          field="locations"
+          search={search}
           onQuery={(value) => {
             setLocationQuery(value);
             setLines([]);

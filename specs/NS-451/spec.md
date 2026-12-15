@@ -43,10 +43,24 @@ resume/profile claims, setup CTA (NS-450), or external actions.
 ## Open questions
 Coordinating review approved shared array validation in packages/sources and apps/api so commas
 remain literal. CLI parsing, DB schema and the matcher stay unchanged. The old API comma-refusal
-test now verifies preservation and roundtrip. The plain-words test has a narrow catalog-only
-exception for the occupational title Social Worker. Browser regression lives in apps/worker,
+test now verifies preservation and roundtrip. Occupational titles now live in data files
+so the plain-words test needs no job-title exception. Browser regression lives in apps/worker,
 using its existing Vite/Chromium tools and real session API with synthetic PGlite storage.
 No new dependencies. Requirement vision wording now says professional rather than engineer.
+
+## Expanded title and location search
+
+Typing “engineering” offers Software Engineer, AI Engineer and Forward Deployed Engineer.
+Search also accepts phrases like “forward deploy engineering”, common abbreviations and
+specialties across the 23 major occupational groups. Use the [O*NET® extract](../../docs/occupation-data.md)
+and the curated titles in `preference-highlights.json`.
+
+Find Dallas and Austin with Texas or TX, the Bronx with New York or NY, and smaller towns
+with their state. State searches put major cities first. Use population-ordered
+[Census places](../../scripts/generate-preference-places.py) and [GeoNames](../../docs/geonames.md).
+Existing saved choices, workplace preferences, scoring and manual entry stay unchanged.
+Search the full catalogs in a local Web Worker. Keep the common choices and custom entry
+usable if the catalogs fail to load. Test both the picks and the saved values in Chromium.
 
 ## Verification
 
