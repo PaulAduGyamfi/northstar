@@ -9,10 +9,13 @@ import {
   type Db,
   fileTypedAnswer,
   readApplicationAnswerDrafts,
+  readFieldAnswers,
+  readSavedApplicationAnswers,
   reviewApplicationAnswer,
+  saveApplicationAnswer,
 } from "@northstar/db";
 import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
-import { CandidateId } from "@northstar/domain";
+import { CandidateId, genericChoiceAnswerId } from "@northstar/domain";
 import { chromium } from "playwright-core";
 import { createServer as createVite } from "vite";
 import { describe, expect, it } from "vitest";
@@ -22,7 +25,10 @@ import { CHROMIUM, IN_CI } from "./test/ats-pages.js";
 // question and Next router refresh are supplied by a harness; no model or employer is contacted.
 const NOW = new Date("2026-12-12T12:00:00Z");
 const FIELD = "question_1";
-const CANONICAL = "field-0123456789abcdef";
+const CANONICAL = genericChoiceAnswerId(FIELD, "Preferred work style?", [
+  "Collaborative",
+  "Independent",
+]);
 const root = fileURLToPath(new URL("../", import.meta.url));
 const form = fileURLToPath(
   new URL("../../web/app/pipeline/[id]/answers/typed-answer-form.tsx", import.meta.url),
@@ -39,6 +45,9 @@ async function harness(db: Db, candidateId: CandidateId, applicationId: string) 
     config: { signinKeySha256: "test-only", port, webOrigin: origin },
     sessions,
     extra: typedAnswerEndpoints({
+      saved: async () => readSavedApplicationAnswers(db, candidateId, applicationId),
+      saveNow: async (input) => saveApplicationAnswer(db, { ...input, candidateId }),
+      wake: async () => true,
       questions: async () => [
         {
           fieldName: FIELD,
@@ -120,10 +129,10 @@ createRoot(document.getElementById('root')).render(React.createElement(App));`;
 }
 
 const browserTest = it.runIf(CHROMIUM !== null || IN_CI);
-describe("inline answer approval in a real browser", () => {
+describe("confirmed application answer in a real browser", () => {
   for (const fault of ["none", "lost-response", "unexpected-success", "stale"] as const) {
     browserTest(
-      `reconciles the exact saved dropdown decision (${fault})`,
+      `reconciles the exact saved dropdown input (${fault})`,
       async () => {
         if (!CHROMIUM) throw new Error("Chromium required in CI");
         const { db, close } = await createTestDb();
@@ -167,7 +176,7 @@ describe("inline answer approval in a real browser", () => {
           page.on("pageerror", (error) => console.error(error.message));
 
           await page.goto(app.origin);
-          await page.getByRole("button", { name: "Approve this answer" }).waitFor();
+          await page.getByRole("button", { name: "Save and use this answer" }).waitFor();
           expect(await page.getByRole("combobox").inputValue()).toBe("Collaborative");
           if (fault !== "none")
             await page.route("**/api/applications/answer", async (route) => {
@@ -188,7 +197,7 @@ describe("inline answer approval in a real browser", () => {
                   }),
                 });
             });
-          await page.getByRole("button", { name: "Approve this answer" }).click();
+          await page.getByRole("button", { name: "Save and use this answer" }).click();
           if (fault === "unexpected-success" || fault === "stale") {
             await page.getByRole("button", { name: "Load latest answer" }).waitFor();
             expect(
@@ -197,33 +206,24 @@ describe("inline answer approval in a real browser", () => {
             ).toBe(false);
             await page.unroute("**/api/applications/answer");
             await page.getByRole("button", { name: "Load latest answer" }).click();
-            await page.getByRole("button", { name: "Approve this answer" }).click();
+            await page.getByRole("button", { name: "Save and use this answer" }).click();
           }
           await page
-            .getByText(
-              "Approved. You have two minutes to undo before Northstar can use this answer.",
-              { exact: true },
-            )
+            .getByText("Saved for this job. Northstar can use this answer now.", { exact: true })
             .waitFor();
-          const [saved] = await readApplicationAnswerDrafts(db, candidateId, seeded.applicationId);
-          expect(saved).toMatchObject({
-            requestId: filed.value.requestId,
-            approved: true,
-            effective: false,
-          });
-          expect(saved?.decisionId).toBeTruthy();
-          await setGateClock(db, new Date(NOW.getTime() + 180000));
+          const [saved] = await readSavedApplicationAnswers(db, candidateId, seeded.applicationId);
+          expect(saved).toMatchObject({ canonicalId: CANONICAL, text: "Collaborative" });
+          expect(await readFieldAnswers(db, candidateId, seeded.applicationId)).toEqual([saved]);
+          expect(await readApplicationAnswerDrafts(db, candidateId, seeded.applicationId)).toEqual(
+            [],
+          );
           await page.reload();
           await page
-            .getByText("Approved and ready. Northstar can use this answer now.", { exact: true })
+            .getByText("Saved for this job. Northstar can use this answer now.", { exact: true })
             .waitFor();
           expect(
-            (await readApplicationAnswerDrafts(db, candidateId, seeded.applicationId))[0],
-          ).toMatchObject({
-            requestId: filed.value.requestId,
-            decisionId: saved?.decisionId,
-            effective: true,
-          });
+            (await readSavedApplicationAnswers(db, candidateId, seeded.applicationId))[0]?.answerId,
+          ).toBe(saved?.answerId);
         } finally {
           await browser.close();
           await app.stop();

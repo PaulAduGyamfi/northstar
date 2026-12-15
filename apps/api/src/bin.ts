@@ -125,6 +125,7 @@ import {
   readPutBackable,
   readResumeChoices,
   readRun,
+  readSavedApplicationAnswers,
   readScorableJobs,
   readScoreKeys,
   readScoringProfile,
@@ -167,6 +168,7 @@ import {
   retryWatch,
   reviewApplicationAnswer,
   reviewVoiceProfile,
+  saveApplicationAnswer,
   saveApprovedStory,
   saveApprovedThesis,
   saveCareerDnaReport,
@@ -734,6 +736,25 @@ try {
   // Answers Paul types for the questions an application stopped at (NS-341): the pipeline's own
   // reader of those questions, and the Gate's `answer` request filed as his. Behind his session.
   const typedAnswers = typedAnswerEndpoints({
+    saved: async (id) => readSavedApplicationAnswers(db, await candidateId(), id),
+    saveNow: async (input) =>
+      saveApplicationAnswer(db, { ...input, candidateId: await candidateId() }),
+    wake: async (applicationId) => {
+      const candidate = await candidateId();
+      const handoff = (await listOpenHandoffs(db, candidate)).find(
+        (h) => h.applicationId === applicationId,
+      );
+      if (handoff) {
+        // Never assert that an uncertain submission did not go through.
+        const retry = await retryHandoff(db, {
+          candidateId: candidate,
+          handoffId: handoff.handoffId,
+          notSent: false,
+        });
+        if (!retry.ok) return false;
+      }
+      return wakeApplicationNow(applicationId);
+    },
     drafts: async (id) => readApplicationAnswerDrafts(db, await candidateId(), id),
     review: async (input) =>
       reviewApplicationAnswer(db, { ...input, candidateId: await candidateId() }),

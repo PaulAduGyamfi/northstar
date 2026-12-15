@@ -16,7 +16,7 @@ it("keeps a waiting dropdown draft editable instead of claiming it is approved",
   const html = renderToStaticMarkup(
     <TypedAnswerForm applicationId="example" question={question} inline />,
   );
-  expect(html).toContain("Approve this answer");
+  expect(html).toContain("Save and use this answer");
   expect(html).toContain("<select");
   expect(html).not.toContain("Approved.");
 });
@@ -38,4 +38,26 @@ it("distinguishes a saved approval in its undo window from an effective answer",
 it("refuses unexpected success bodies", () => {
   for (const body of [{}, { status: "approved" }, { status: "ok" }, null])
     expect(AnswerSaveBody.safeParse(body).success).toBe(false);
+});
+
+it("restores a persisted confirmed answer on reload without another approval button", () => {
+  const html = renderToStaticMarkup(
+    <TypedAnswerForm
+      applicationId="example"
+      inline
+      question={{
+        ...question,
+        savedAnswer: {
+          answerId: "00000000-0000-4000-8000-0000000000c1",
+          fieldName: question.fieldName,
+          canonicalId: "field-0123456789abcdef",
+          question: question.question,
+          text: "English",
+        },
+      }}
+    />,
+  );
+  expect(html).toContain("Saved for this job. Northstar can use this answer now.");
+  expect(html).not.toContain("<select");
+  expect(html).not.toContain("Save and use this answer");
 });

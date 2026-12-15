@@ -1,4 +1,5 @@
 import { createServer, type Server } from "node:http";
+import { fieldAnswerId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
 import { createApi } from "./server.js";
@@ -33,6 +34,10 @@ const UNKNOWN_KIND: WaitingQuestion = {
 };
 
 let drafts: Awaited<ReturnType<NonNullable<TypedAnswerPorts["drafts"]>>>;
+let savedAnswers: Awaited<ReturnType<NonNullable<TypedAnswerPorts["saved"]>>>;
+let wakeCalls: string[];
+let wakeFails: boolean;
+let saveCalls: unknown[];
 let review: NonNullable<TypedAnswerPorts["review"]>;
 let server: Server;
 let cookie: string;
@@ -47,8 +52,30 @@ beforeEach(async () => {
   filed = [];
   missing = [];
   drafts = [];
+  savedAnswers = [];
+  wakeCalls = [];
+  wakeFails = false;
+  saveCalls = [];
   review = async () => true;
   const ports: TypedAnswerPorts = {
+    saved: async () => savedAnswers,
+    saveNow: async (input) => {
+      saveCalls.push(input);
+      const answer = {
+        answerId: "00000000-0000-4000-8000-0000000000b2",
+        fieldName: input.fieldName,
+        canonicalId: input.canonicalId,
+        question: input.question,
+        text: input.text,
+      };
+      savedAnswers = [answer];
+      return answer;
+    },
+    wake: async (id) => {
+      wakeCalls.push(id);
+      if (wakeFails) throw new Error("offline");
+      return true;
+    },
     drafts: async () => drafts,
     review: async (input) => review(input),
     questions: async (id) => (id === APP ? questions : []),
@@ -103,9 +130,11 @@ describe("typed answers (NS-341)", () => {
   it("lists the questions with a known kind in their own wording, marking one already waiting", async () => {
     waiting = new Set(["why-this-company"]);
     expect(JSON.parse((await get()).body)).toEqual({
+      saved: [],
       questions: [
         {
           fieldName: "question_7",
+          confirmationVersion: fieldAnswerId(WHY.fieldName, WHY.question),
           question: "Why do you want to work at the company?",
           maxLength: 40,
           waiting: true,
@@ -199,6 +228,24 @@ describe("typed answers (NS-341)", () => {
 
   it("refuses a save that lost the race to another for the same question", async () => {
     const ports: TypedAnswerPorts = {
+      saved: async () => savedAnswers,
+      saveNow: async (input) => {
+        saveCalls.push(input);
+        const answer = {
+          answerId: "00000000-0000-4000-8000-0000000000b2",
+          fieldName: input.fieldName,
+          canonicalId: input.canonicalId,
+          question: input.question,
+          text: input.text,
+        };
+        savedAnswers = [answer];
+        return answer;
+      },
+      wake: async (id) => {
+        wakeCalls.push(id);
+        if (wakeFails) throw new Error("offline");
+        return true;
+      },
       drafts: async () => drafts,
       review: async (input) => review(input),
       questions: async () => [WHY],
@@ -243,9 +290,11 @@ describe("typed answers for this application only (NS-374 item 10)", () => {
   it("lists the job's own question, hidden characters removed, once its draft was turned down", async () => {
     questions = [FIELD];
     expect(JSON.parse((await get()).body)).toEqual({
+      saved: [],
       questions: [
         {
           fieldName: "question_88",
+          confirmationVersion: fieldAnswerId(FIELD.fieldName, FIELD.question),
           question: "What would you change about our onboarding?",
           maxLength: 300,
           waiting: false,
@@ -281,6 +330,7 @@ describe("typed answers for this application only (NS-374 item 10)", () => {
   it("names blocked fields without allowing a save to them", async () => {
     questions = [{ ...FIELD, kind: null, unavailableReason: "kind_mismatch" }];
     expect(JSON.parse((await get()).body)).toEqual({
+      saved: [],
       questions: [],
       blockedFields: [
         {
@@ -359,4 +409,64 @@ it("reports approval only after reading the matching saved decision", async () =
   expect(JSON.parse((await get()).body).questions[0].approval.effective).toBe(true);
   review = async () => false;
   expect((await save(input)).status).toBe(409);
+});
+
+describe("confirmed application input takes effect now", () => {
+  const body = () => ({
+    applicationId: APP,
+    fieldName: WHY.fieldName,
+    text: "My own answer",
+    saveNow: true,
+    confirmationVersion: fieldAnswerId(WHY.fieldName, WHY.question),
+  });
+  it("saves and reads back exact input before requesting the worker", async () => {
+    const res = await save(body());
+    expect(res.status).toBe(200);
+    expect(JSON.parse(res.body)).toMatchObject({
+      status: "saved",
+      startedNow: true,
+      answer: { text: "My own answer" },
+    });
+    expect(JSON.parse((await get()).body).saved).toEqual(savedAnswers);
+    expect(wakeCalls).toEqual([APP]);
+    expect(filed).toEqual([]);
+  });
+  it("keeps the saved result when immediate worker start fails", async () => {
+    wakeFails = true;
+    const res = await save(body());
+    expect(JSON.parse(res.body)).toMatchObject({ status: "saved", startedNow: false });
+    expect(savedAnswers[0]?.text).toBe("My own answer");
+  });
+  it("refuses stale question identity before saving or waking", async () => {
+    const stale = body();
+    questions = [{ ...WHY, sourceQuestion: "A different employer question" }];
+    expect((await save(stale)).status).toBe(409);
+    expect([saveCalls, wakeCalls]).toEqual([[], []]);
+  });
+  it("refuses changed choices and values outside the current options", async () => {
+    questions = [
+      {
+        ...WHY,
+        canonicalId: "field-0123456789abcdef",
+        kind: "this_application",
+        options: ["Yes", "No"],
+      },
+    ];
+    const choose = {
+      ...body(),
+      choiceVersion: "field-0123456789abcdef",
+      confirmationVersion: "field-0123456789abcdef",
+    };
+    expect((await save({ ...choose, text: "Maybe" })).status).toBe(400);
+    expect(
+      (await save({ ...choose, text: "Yes", confirmationVersion: "field-0000000000000000" }))
+        .status,
+    ).toBe(409);
+    expect([saveCalls, wakeCalls]).toEqual([[], []]);
+  });
+
+  it("requires the session for direct input and preserves exact company-specific scope", async () => {
+    expect((await save(body(), false)).status).toBe(401);
+    expect((await save({ ...body(), text: "I want to join Example Corp" })).status).toBe(200);
+  });
 });

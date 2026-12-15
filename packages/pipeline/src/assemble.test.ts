@@ -490,6 +490,7 @@ describe("draftableQuestions (NS-281 slice 3c)", () => {
         confidence: expect.any(Number),
         // The canonical wording, never the employer's label or name.
         question: "Why do you want to work at the company?",
+        sourceQuestion: "Why do you want to work at Example Co?",
         maxLength: 800,
       },
     ]);
@@ -618,6 +619,23 @@ describe("answers for this application only (NS-374 item 10)", () => {
       result.value.sources[0]?.from,
       result.value.facts.answers.map((a) => a.source),
     ]).toEqual(["Yellow, like the song.", "this_application", ["new"]]);
+  });
+
+  it("uses the confirmed exact-field answer ahead of an old bank answer for a known question", () => {
+    const asked = "Why do you want to work at Example Co?";
+    const result = assemblePackage(
+      base({
+        questions: [q("question_4", asked)],
+        fieldAnswers: approved(asked, "My confirmed answer for this role."),
+      }),
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      value: {
+        package: { fields: { question_4: "My confirmed answer for this role." } },
+        sources: [{ from: "this_application" }],
+      },
+    });
   });
 
   it("leaves it unanswered once the form asks something else in that field", () => {

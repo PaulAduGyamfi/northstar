@@ -4,12 +4,22 @@ import { z } from "zod";
 // GET /applications/questions answer and the words around it. Saving sends the answer to To
 // approve; nothing is saved for later forms until Paul approves it there.
 
+export const SavedApplicationAnswer = z.object({
+  answerId: z.uuid(),
+  fieldName: z.string(),
+  canonicalId: z.string(),
+  question: z.string(),
+  text: z.string(),
+});
 export const QuestionsBody = z.object({
+  saved: z.array(SavedApplicationAnswer).optional(),
   questions: z.array(
     z.object({
       fieldName: z.string(),
       options: z.array(z.string()).optional(),
       choiceVersion: z.string().optional(),
+      confirmationVersion: z.string().optional(),
+      savedAnswer: SavedApplicationAnswer.optional(),
       question: z.string(),
       maxLength: z.number().int().nullable(),
       waiting: z.boolean(),
@@ -94,6 +104,7 @@ export function questionPlace(index: number, count: number): string | null {
 }
 
 export const AnswerSaveBody = z.union([
+  z.object({ status: z.literal("saved"), answer: SavedApplicationAnswer, startedNow: z.boolean() }),
   z.object({ status: z.literal("filed") }),
   z.object({
     status: z.literal("approved"),
