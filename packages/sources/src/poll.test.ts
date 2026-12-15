@@ -849,6 +849,18 @@ describe("pollDue for boards Northstar found (NS-330)", () => {
     ]);
   });
 
+  it("keeps checking other sources when a whole page of due boards is paused", async () => {
+    const stopped = Array.from({ length: FOUND_POLLS_PER_PASS + 2 }, (_, i) => found(i));
+    const active = watch({ id: "live", ats: "lever", board: "initech", origin: "northstar" });
+    const w = world({ [LEVER]: { body: [] } }, [...stopped, active]);
+    w.g.off.add("source:greenhouse");
+    const summary = await pollDue(w.deps, T0);
+    expect(summary.paused).toBe(stopped.length);
+    expect(w.asked).toEqual([LEVER]);
+    expect(w.recorded.map((r) => r.watchId)).toEqual(["live"]);
+    expect(summary.deferred).toBeUndefined();
+  });
+
   it("saves only the postings that match Paul from a found board", async () => {
     const remote = { ...ghJob(1, "Backend Engineer", "Remote") };
     const w = world(

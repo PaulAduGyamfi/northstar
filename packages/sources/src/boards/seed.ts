@@ -119,6 +119,30 @@ async function stillOn(deps: SeedDeps): Promise<boolean> {
   }
 }
 
+// The public index groups results by host. A large first host can otherwise
+// consume every check, especially when the same index pages recur each day.
+// Interleave providers and advance within each group even on a one-page index.
+export function dailyBoards(boards: BoardTarget[], now: Date): BoardTarget[] {
+  if (boards.length <= SEED_CHECKS_PER_RUN) return boards;
+  const groups = new Map<string, BoardTarget[]>();
+  for (const board of boards) {
+    const group = groups.get(board.ats) ?? [];
+    group.push(board);
+    groups.set(board.ats, group);
+  }
+  const day = Math.abs(Math.floor(now.getTime() / 86_400_000)) || 0;
+  const stride = Math.floor(SEED_CHECKS_PER_RUN / groups.size);
+  const ordered: BoardTarget[] = [];
+  for (let i = 0; ordered.length < boards.length; i++) {
+    for (const group of groups.values()) {
+      if (i >= group.length) continue;
+      const board = group[(day * stride + i) % group.length];
+      if (board) ordered.push(board);
+    }
+  }
+  return ordered;
+}
+
 export async function seedBoards(deps: SeedDeps): Promise<SeedResult> {
   return trace
     .getTracer("@northstar/sources")
@@ -152,7 +176,10 @@ export async function seedBoards(deps: SeedDeps): Promise<SeedResult> {
           throw error;
         }
         const known = await deps.known();
-        const fresh = run.boards.filter((b) => !known.has(`${b.ats}:${b.board}`));
+        const fresh = dailyBoards(
+          run.boards.filter((b) => !known.has(`${b.ats}:${b.board}`)),
+          now,
+        );
         // Only reorder public index results. Never request a domain or slug supplied by mail.
         if (deps.alertCompanies) {
           const key = (s: string) => nameKey(s).replaceAll(" ", "");

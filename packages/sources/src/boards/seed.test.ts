@@ -5,6 +5,7 @@ import { CRAWL_SOURCE } from "./common-crawl.js";
 import type { BoardTarget } from "./detect.js";
 import {
   DISCOVERY_SOURCE,
+  dailyBoards,
   matchesPaul,
   SAME_ATS_GAP_MS,
   SEED_CHECKS_PER_RUN,
@@ -304,4 +305,19 @@ it("checks indexed alert employers first without overriding title filters", asyn
   deps.alertCompanies = async () => ["Globex Inc.", "Initech"];
   await seedBoards(deps);
   expect(added).toEqual(["lever:globex", "lever:other"]);
+});
+
+it("advances across a recurring index and includes sources beyond the first day's cap", () => {
+  const boards: BoardTarget[] = Array.from({ length: SEED_CHECKS_PER_RUN * 2 }, (_, i) => ({
+    board: String(i),
+    ats: "lever",
+    url: "https://example.com",
+  }));
+  boards.push({ ats: "greenhouse", board: "other", url: "https://example.com" });
+  const today = dailyBoards(boards, NOW);
+  const tomorrow = dailyBoards(boards, new Date(NOW.getTime() + 86_400_000));
+  expect(today[1]?.board).toBe("other");
+  expect(new Set(today).size).toBe(boards.length);
+  expect(tomorrow[0]).not.toBe(today[0]);
+  expect(dailyBoards(boards, NOW)).toEqual(today);
 });
