@@ -9,6 +9,7 @@ import {
   Send,
   SlidersHorizontal,
   Sparkles,
+  Sprout,
 } from "lucide-react";
 import { cookies } from "next/headers";
 import Link from "next/link";
@@ -325,6 +326,10 @@ export default async function ActivityPage() {
         <Link href="/career-dna">
           <Sparkles size={17} aria-hidden="true" />
           Career DNA
+        </Link>
+        <Link href="/grow">
+          <Sprout size={17} aria-hidden="true" />
+          Grow
         </Link>
         <Link href="/health#pause-or-resume">
           <SlidersHorizontal size={17} aria-hidden="true" />
