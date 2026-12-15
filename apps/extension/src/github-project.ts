@@ -58,8 +58,25 @@ function syncResult(status: number, body: unknown): string {
     return "Your extension key was not accepted. Check Options.";
   if (status === 404) return "This project is not public or could not be found.";
   if (status === 400) return "Open a public project and check that Northstar is up to date.";
-  if (status === 503)
-    return "Northstar couldn’t read or save this project. Check that Northstar is up to date and try again.";
+  if (status === 503) {
+    const code = body && typeof body === "object" && "error" in body ? body.error : null;
+    switch (code) {
+      case "project_history":
+        return "Northstar couldn’t open your saved projects. Restart Northstar to check for database updates.";
+      case "project_save":
+        return "GitHub replied, but Northstar couldn’t save this project. Restart Northstar and check its database.";
+      case "github_network":
+        return "Northstar couldn’t reach GitHub. Check the connection on the computer running Northstar and sync again.";
+      case "github_busy":
+        return "GitHub is having trouble. Try syncing again in a few minutes.";
+      case "github_response":
+        return "GitHub sent project data Northstar couldn’t read. Check the public project page and try again.";
+      case "github_read":
+        return "Northstar couldn’t read the public GitHub project. Check the project link and try again.";
+      default:
+        return "Sync failed. Restart Northstar with the latest update to see which step failed.";
+    }
+  }
   if (status === 409)
     return "You removed this project in Northstar. Add it again in Grow before syncing.";
   if (status === 429) return "GitHub's read limit was reached. Try again in an hour.";

@@ -322,7 +322,7 @@ import { diagnosticEndpoints } from "./diagnostic.js";
 import { duplicateEndpoints } from "./duplicates.js";
 import { employmentFactsEndpoints } from "./employment-facts.js";
 import { featureSettingsEndpoints } from "./feature-settings.js";
-import { createGitHubReader } from "./github-project-fetch.js";
+import { createGitHubReader, resolveGitHubHost } from "./github-project-fetch.js";
 import { githubProjectEndpoints } from "./github-projects.js";
 import {
   CALLBACK_PATH,
@@ -1121,7 +1121,7 @@ try {
   };
 
   const githubReader = createGitHubReader({
-    resolve: async (host) => (await lookup(host, { all: true })).map((a) => a.address),
+    resolve: resolveGitHubHost,
     fetch,
   });
   const githubProjects = githubProjectEndpoints({

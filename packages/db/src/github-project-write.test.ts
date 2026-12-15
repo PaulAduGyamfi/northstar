@@ -128,3 +128,14 @@ describe("public GitHub evidence storage and Career DNA read path", () => {
     expect((rows as { rows: { count: number }[] }).rows[0]).toMatchObject({ count: 1 });
   });
 });
+
+it("saves and reads a first stats-only sync as the runtime role", async () => {
+  await db.execute(sql`set role northstar_app`);
+  expect(await readGitHubProjects(db, candidateId)).toEqual([]);
+  const snapshot = { ...SNAPSHOT, username: null, commits: [], attribution: "none" as const };
+  expect(await saveGitHubProject(db, { candidateId, snapshot })).toMatchObject({
+    ok: true,
+    saved: true,
+  });
+  expect(await readGitHubProjects(db, candidateId)).toMatchObject([snapshot]);
+});

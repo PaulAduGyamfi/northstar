@@ -81,3 +81,9 @@ describe("explicit public GitHub sync", () => {
     ).toMatchObject({ percent: null, completedItems: null, totalItems: null });
   });
 });
+
+it("separates GitHub connection and local storage failures using fixed messages", () => {
+  expect(githubProjectResult(503, { error: "github_network" })).toContain("reach GitHub");
+  expect(githubProjectResult(503, { error: "project_save" })).toContain("GitHub replied");
+  expect(githubProjectResult(503, { error: "private detail" })).not.toContain("private detail");
+});
