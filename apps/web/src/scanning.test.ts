@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Loops } from "./loops";
-import { scanningState } from "./scanning";
+import { radarCompanies, scanMessage, scanningState, scanPhase } from "./scanning";
 
 const loops: Loops = {
   loops: [
@@ -51,5 +51,67 @@ describe("job scan status", () => {
         loops: loops.loops.map((loop) => ({ ...loop, setting: { key: loop.key, on: false } })),
       }).tone,
     ).toBe("off");
+  });
+});
+
+describe("Jobs radar", () => {
+  it("only sweeps for a confirmed scan, never for a previous check", () => {
+    for (const phase of [
+      "idle",
+      "starting",
+      "done",
+      "busy",
+      "nothing_due",
+      "failed",
+      "unavailable",
+    ] as const) {
+      expect(scanMessage(phase, loops).running).toBe(false);
+    }
+    expect(scanMessage("running", loops)).toMatchObject({
+      running: true,
+      headline: "Scanning job boards",
+      detail: "New matches will appear below.",
+    });
+    expect(scanMessage("done", loops)).toMatchObject({
+      headline: "Scan complete",
+      detail: "Checked 2 minutes ago",
+    });
+  });
+  it("preserves warning and retry states and doesn't invent a check time", () => {
+    expect(scanMessage("done", null).headline).toBe("Checking scan status");
+    expect(
+      scanMessage("idle", { loops: loops.loops.map((l) => ({ ...l, lastPass: null })) }).detail,
+    ).not.toMatch(/ago/);
+    expect(
+      scanMessage("idle", {
+        loops: loops.loops.map((l) => ({ ...l, setting: { key: l.key, on: false } })),
+      }).tone,
+    ).toBe("off");
+    expect(scanMessage("failed", loops).tone).toBe("trouble");
+    expect(scanMessage("busy", loops).headline).toMatch(/background/i);
+    expect(scanMessage("nothing_due", loops).headline).toMatch(/due/i);
+  });
+  it("does not replay old outcomes or hide a new background warning", () => {
+    for (const outcome of ["busy", "nothing_due", "failed", "done"] as const) {
+      expect(scanPhase(false, outcome)).toBe("idle");
+      expect(scanPhase(true, outcome)).toBe(outcome);
+    }
+    expect(scanPhase(false, "running")).toBe("running");
+    const paused = {
+      loops: loops.loops.map((loop) => ({ ...loop, setting: { key: loop.key, on: false } })),
+    };
+    for (const outcome of ["busy", "nothing_due", "done"] as const) {
+      expect(scanMessage(outcome, paused).headline).toBe("Job search is paused");
+    }
+  });
+  it("limits illustrations to unique employers in the actual results", () => {
+    const names = [null, " ", "  Stripe ", "stripe", "Figma", "GitHub", "Spotify", "Tesla"];
+    expect(radarCompanies(names.map((company) => ({ company })))).toEqual([
+      "Stripe",
+      "Figma",
+      "GitHub",
+      "Spotify",
+    ]);
+    expect(radarCompanies([])).toEqual([]);
   });
 });

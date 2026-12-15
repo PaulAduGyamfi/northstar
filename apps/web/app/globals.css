@@ -1561,13 +1561,6 @@ body {
   border-radius: var(--radius-pill);
   background: url("/northstar.svg") center / contain no-repeat;
 }
-/* While working, the fill carries NS-340's sheen; it only moves inside the no-preference block. */
-.progress-working .progress-fill {
-  background-image: linear-gradient(90deg, transparent 0%, var(--shimmer) 50%, transparent 100%);
-  background-size: 200% 100%;
-  background-repeat: no-repeat;
-  background-position: -100% 0;
-}
 /* On a My applications card the bar takes its own line, the card's full width. */
 .switch-list .progress {
   flex-basis: 100%;
@@ -1760,10 +1753,6 @@ input[type="radio"] {
   display: block;
   border-radius: var(--radius-tile);
   background-color: var(--surface-2);
-  background-image: linear-gradient(90deg, transparent 0%, var(--shimmer) 50%, transparent 100%);
-  background-size: 200% 100%;
-  background-repeat: no-repeat;
-  background-position: -100% 0;
 }
 .skeleton-line {
   height: 16px;
@@ -1853,15 +1842,31 @@ input[type="radio"] {
   .enter > :nth-child(n + 5) {
     animation-delay: 160ms;
   }
-  .skeleton {
+  /* Sliding a clipped highlight avoids a fresh gradient paint on every frame.
+     The progress fill remains visible without motion. */
+  .skeleton,
+  .progress-working .progress-fill {
+    position: relative;
+    overflow: hidden;
+  }
+  .loading-wire:where([data-motion]) .skeleton::after,
+  .progress-working:where([data-motion]) .progress-fill::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 200%;
+    background: linear-gradient(90deg, transparent, var(--shimmer), transparent);
     animation: shimmer 1.4s linear infinite;
+  }
+  .progress-working:where([data-motion]) .progress-fill::after {
+    animation-duration: 1.8s;
   }
   .live-dot {
     /* A few breaths when the page opens, then still (WCAG 2.2.2). */
     animation: breathe 2.4s ease-in-out 2;
   }
   /* Live marks float gently a few times, then rest (WCAG 2.2.2), each a little out of step. */
-  .live-mark {
+  .live-stage:where([data-motion]) .live-mark {
     animation: float 3.2s ease-in-out 4;
   }
   .live-mark:nth-child(odd) {
@@ -1880,8 +1885,9 @@ input[type="radio"] {
     /* A few pulses, then still, as .live-dot does (WCAG 2.2.2). */
     animation: pulse-dot 1.6s ease-in-out 3;
   }
-  .scan-status[data-manual="running"] .scan-status-icon span {
-    animation: pulse-dot 1.6s ease-in-out 3;
+  .live-stage[data-motion="paused"] .live-mark,
+  .status-pill:not([data-motion="running"])::before {
+    animation-play-state: paused;
   }
   .toast {
     animation: toast-in var(--duration-enter) var(--ease-spring) both;
@@ -1897,14 +1903,15 @@ input[type="radio"] {
   .progress-fill {
     transition: width var(--duration-enter) var(--ease-out);
   }
-  .progress-working .progress-fill {
-    animation: shimmer 1.8s linear infinite;
-  }
-  .progress-spinner {
+  .progress-working .progress-spinner,
+  .progress-spinner[data-motion] {
     animation: progress-spin 0.9s linear infinite;
   }
-  .journey-working .journey-now {
-    animation: progress-pulse 1.6s ease-in-out infinite;
+  .progress-spinner[data-motion="paused"],
+  .progress-working:not([data-motion="running"]) .progress-spinner,
+  .progress-working[data-motion="paused"] .progress-fill::after,
+  .loading-wire[data-motion="paused"] .skeleton::after {
+    animation-play-state: paused;
   }
 
   .tl-icon {
@@ -1926,18 +1933,16 @@ input[type="radio"] {
   }
 }
 @keyframes shimmer {
+  from {
+    transform: translateX(50%);
+  }
   to {
-    background-position: 200% 0;
+    transform: translateX(-100%);
   }
 }
 @keyframes progress-spin {
   to {
     transform: rotate(360deg);
-  }
-}
-@keyframes progress-pulse {
-  50% {
-    border-left-color: var(--line);
   }
 }
 @keyframes breathe {
@@ -1957,9 +1962,7 @@ input[type="radio"] {
 }
 @keyframes pulse-dot {
   50% {
-    rotate: -12deg;
-    scale: 1.12;
-    box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 30%, transparent);
+    transform: rotate(-12deg) scale(1.12);
   }
 }
 @keyframes toast-in {
@@ -2241,82 +2244,6 @@ button.quiet:hover:not(:disabled) {
   flex-direction: column;
   gap: var(--space-2);
   padding-bottom: var(--space-3);
-}
-.scan-status {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-  border-color: var(--line);
-}
-.scan-status-icon {
-  position: relative;
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  color: var(--muted);
-}
-.scan-status-icon::before,
-.scan-status-icon::after {
-  position: absolute;
-  inset: 0.35rem;
-  content: "";
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  opacity: 0.45;
-}
-.scan-status-icon::after {
-  inset: 0.8rem;
-  opacity: 0.7;
-}
-.scan-status-icon span {
-  position: relative;
-  z-index: 1;
-  width: 0.55rem;
-  height: 0.55rem;
-  border-radius: 50%;
-  background: currentColor;
-}
-.scan-status[data-tone="working"] .scan-status-icon {
-  color: var(--success);
-}
-.scan-status[data-tone="trouble"] .scan-status-icon {
-  color: var(--coral);
-}
-.scan-status-copy {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  gap: 0.25rem;
-}
-.scan-status-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-.scan-status-actions button {
-  border-radius: 999px;
-  padding: 0.6rem 1rem;
-  border: 1px solid currentColor;
-}
-.scan-status-actions button:disabled {
-  opacity: 0.5;
-  cursor: wait;
-}
-@media (max-width: 600px) {
-  .scan-status {
-    align-items: flex-start;
-    flex-wrap: wrap;
-  }
-  .scan-status-actions {
-    width: 100%;
-    padding-left: 3.75rem;
-  }
 }
 
 .verification-alert,

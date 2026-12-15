@@ -39,6 +39,7 @@ import { InterviewsBody } from "../src/interviews";
 import { JobGrade } from "../src/job-grade";
 import { jobPage } from "../src/job-page";
 import { JobsBody, type JobView, jobLocation } from "../src/jobs";
+import { MotionSurface } from "../src/motion-surface";
 import { ApplicationsBody } from "../src/pipeline";
 import { isWorking } from "../src/progress";
 import { KeyBody as PushKeyBody } from "../src/push";
@@ -236,7 +237,7 @@ export default async function ActivityPage() {
 
   return (
     <AppShell current="/" health={dotStatus(health)}>
-      <header className="activity-command">
+      <MotionSurface as="header" className="activity-command">
         <div className="activity-command-title">
           <h1>Your activity</h1>
           <p className="activity-command-sub">{mode.label}</p>
@@ -249,7 +250,7 @@ export default async function ActivityPage() {
           <span className="live-chip-dot size-2 rounded-full" aria-hidden="true" />
           See progress <ArrowUpRight size={17} aria-hidden="true" />
         </Link>
-      </header>
+      </MotionSurface>
 
       <section className="kpi-grid" aria-label="At a glance">
         <Link href="/jobs" className="kpi-card" data-accent="sky">

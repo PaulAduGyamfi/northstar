@@ -58,7 +58,6 @@
 }
 .bar {
   opacity: 0.94;
-  transform-origin: center;
 }
 .bar[data-selected="true"] {
   opacity: 1;
@@ -169,9 +168,19 @@
     border: none;
   }
 }
+@media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .plot:not([data-motion]) svg {
+    transform: scaleY(0);
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
-  .bar {
+  /* All bars share the same baseline. Scale the plot once for the whole series. */
+  .plot[data-motion] svg {
+    transform-origin: center;
     animation: grow 0.65s var(--ease-spring);
+  }
+  .plot[data-motion="paused"] svg {
+    animation-play-state: paused;
   }
   @keyframes grow {
     from {

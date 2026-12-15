@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
+import { watchMotion } from "./motion-visibility";
 
 export function LoadingWire() {
   return (
-    <div className="loading-wire" aria-hidden="true">
+    <div ref={watchMotion} className="loading-wire" aria-hidden="true">
       <span className="skeleton skeleton-line" data-size="title" />
       <span className="skeleton skeleton-line" />
       <span className="skeleton skeleton-line" data-size="short" />

@@ -379,12 +379,20 @@
 .close:hover {
   background: var(--soft);
 }
+@media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .ring:not([data-motion]) circle + circle {
+    stroke-dasharray: 0 100;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   .action {
     transition: box-shadow 0.25s;
   }
-  .ring circle + circle {
+  .ring[data-motion] circle + circle {
     animation: fill 0.8s var(--ease-spring);
+  }
+  .ring[data-motion="paused"] circle + circle {
+    animation-play-state: paused;
   }
   @keyframes fill {
     from {

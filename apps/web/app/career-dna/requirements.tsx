@@ -2,15 +2,24 @@
 
 import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { JobBar } from "../../src/dna-requirements";
 import { JobGrade } from "../../src/job-grade";
 import { jobPage } from "../../src/jobs";
+import { watchMotion } from "../../src/motion-visibility";
 import { Monogram } from "../../src/ui";
 import styles from "./requirements.module.css";
 
 export function Requirements({ bars }: { bars: JobBar[] }) {
   const slider = useRef<HTMLInputElement>(null);
+  const frame = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (frame.current !== null) cancelAnimationFrame(frame.current);
+    },
+    [],
+  );
+  const max = useMemo(() => Math.max(...bars.map((b) => Math.max(b.matched, b.missing))), [bars]);
   const [index, setIndex] = useState(0);
   const selected = Math.min(index, bars.length - 1);
   const job = bars[selected];
@@ -20,15 +29,16 @@ export function Requirements({ bars }: { bars: JobBar[] }) {
         This chart will appear once we can check your work against job requirements.
       </p>
     );
-  const max = Math.max(...bars.map((b) => Math.max(b.matched, b.missing)));
   const step = 720 / bars.length;
   const barWidth = Math.min(18, step * 0.63);
   // A native slider places its first and last stops at the edges. Touch and mouse
   // need a full, equal-width target around the centre of each bar instead.
   function selectAt(plot: SVGSVGElement, x: number) {
     const { left, width } = plot.getBoundingClientRect();
+    if (!width) return;
     const slot = Math.floor(((x - left) * bars.length) / width);
-    setIndex(Math.max(0, Math.min(bars.length - 1, slot)));
+    const next = Math.max(0, Math.min(bars.length - 1, slot));
+    if (selected !== next) setIndex(next);
   }
   const summary = `${job.matched} matched · ${job.missing} missing`;
   const title = job.title || "Job opening";
@@ -44,7 +54,7 @@ export function Requirements({ bars }: { bars: JobBar[] }) {
           {bars.length} {bars.length === 1 ? "job" : "jobs"} by fit
         </span>
       </div>
-      <div className={styles.plot}>
+      <div ref={watchMotion} className={styles.plot}>
         <svg
           viewBox="0 0 720 136"
           preserveAspectRatio="none"
@@ -53,6 +63,7 @@ export function Requirements({ bars }: { bars: JobBar[] }) {
             if (!slider.current || event.button !== 0) return;
             slider.current.focus({ preventScroll: true });
             event.currentTarget.setPointerCapture(event.pointerId);
+            if (frame.current !== null) cancelAnimationFrame(frame.current);
             selectAt(event.currentTarget, event.clientX);
           }}
           onPointerMove={(event) => {
@@ -60,7 +71,13 @@ export function Requirements({ bars }: { bars: JobBar[] }) {
               event.pointerType === "mouse" ||
               event.currentTarget.hasPointerCapture(event.pointerId)
             ) {
-              selectAt(event.currentTarget, event.clientX);
+              // Read the chart bounds at most once per frame, using the latest position.
+              const { currentTarget, clientX } = event;
+              if (frame.current !== null) cancelAnimationFrame(frame.current);
+              frame.current = requestAnimationFrame(() => {
+                frame.current = null;
+                selectAt(currentTarget, clientX);
+              });
             }
           }}
         >

@@ -34,3 +34,24 @@ export function autoLine(item: AutoApprovedItem): string {
 }
 
 export const AUTO_UNDONE = "Stopped. It now waits for you under To approve.";
+
+// A hidden tab can outlast the entire undo window. Recheck the wall clock as soon
+// as the tab returns, even if the next poll fails.
+export function watchUndoClock(open: boolean, update: (now: number) => void) {
+  if (!open) return;
+  const tick = () => update(Date.now());
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const sync = () => {
+    clearInterval(timer);
+    if (!document.hidden) {
+      tick();
+      timer = setInterval(tick, 1000);
+    }
+  };
+  document.addEventListener("visibilitychange", sync);
+  if (!document.hidden) timer = setInterval(tick, 1000);
+  return () => {
+    document.removeEventListener("visibilitychange", sync);
+    clearInterval(timer);
+  };
+}

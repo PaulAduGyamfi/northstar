@@ -106,10 +106,14 @@
   font-weight: 600;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .live-dot-key,
+  .live-stage:where([data-motion]) .live-dot-key,
   .status-pill[data-tone="needs"]::before,
   .status-pill[data-tone="waiting"]::before {
     animation: greet 900ms var(--ease-spring) 2;
+  }
+  .live-stage[data-motion="paused"] .live-dot-key,
+  .status-pill:not([data-motion="running"])::before {
+    animation-play-state: paused;
   }
 }
 @keyframes greet {

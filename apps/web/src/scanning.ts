@@ -70,3 +70,94 @@ function ago(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   return `${hours} hour${hours === 1 ? "" : "s"} ago`;
 }
+
+// Only the manual endpoint confirms a live pass. "working" above means that
+// the last scheduled checks were healthy, not that one is running now.
+export type ScanPhase =
+  | "idle"
+  | "starting"
+  | "running"
+  | "done"
+  | "busy"
+  | "nothing_due"
+  | "failed"
+  | "unavailable";
+
+// The API remembers the last outcome indefinitely. Announce it once, only
+// to a page that actually observed this scan, then return to the schedule.
+export function scanPhase(
+  wasRunning: boolean,
+  next: Exclude<ScanPhase, "starting" | "unavailable">,
+): ScanPhase {
+  return wasRunning || next === "running" ? next : "idle";
+}
+
+export function scanMessage(
+  phase: ScanPhase,
+  loops: Loops | null,
+): ScanState & { running: boolean } {
+  const background = scanningState(loops);
+  const resting = { running: false, tone: background.tone };
+  if (
+    background.tone !== "working" &&
+    (phase === "idle" || phase === "done" || phase === "busy" || phase === "nothing_due")
+  ) {
+    return { ...background, running: false };
+  }
+  switch (phase) {
+    case "running":
+      return {
+        running: true,
+        tone: "working",
+        headline: "Scanning job boards",
+        detail: "New matches will appear below.",
+      };
+    case "starting":
+      return {
+        ...resting,
+        headline: "Starting a scan…",
+        detail: "Requesting a check of due boards.",
+      };
+    case "unavailable":
+      return {
+        ...resting,
+        tone: "trouble",
+        headline: "Scan status unavailable",
+        detail: "We couldn’t confirm the scan. Check Status for updates.",
+      };
+    case "failed":
+      return { ...resting, tone: "trouble", headline: "Scan failed", detail: "Please try again." };
+    case "busy":
+      return {
+        ...resting,
+        headline: "A background check was already running",
+        detail: "No extra scan was needed.",
+      };
+    case "nothing_due":
+      return { ...resting, headline: "No boards due", detail: "Checks will resume on schedule." };
+    default: {
+      const boards = loops?.loops.find((l) => l.key === "board_poll");
+      const checked = boards?.setting?.on !== false && boards?.lastPass?.outcome === "ran";
+      return {
+        ...resting,
+        headline: phase === "done" ? "Scan complete" : "Job scan",
+        detail:
+          checked && boards.lastPass
+            ? `Checked ${ago(boards.lastPass.minutesAgo)}`
+            : background.detail,
+      };
+    }
+  }
+}
+
+// Decorative pins illustrate the user's job list. The API doesn't identify
+// the company being checked. Empty positions become ordinary radar blips.
+export function radarCompanies(jobs: readonly { company: string | null }[]) {
+  const names = new Map<string, string>();
+  for (const job of jobs) {
+    const name = job.company?.trim();
+    if (name && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
+    if (names.size === 4) break;
+  }
+  return [...names.values()];
+}

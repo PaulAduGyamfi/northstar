@@ -1,3 +1,4 @@
+import { MotionSurface } from "../src/motion-surface";
 import {
   isWorking,
   type ProgressView,
@@ -18,7 +19,11 @@ export function ProgressBar({ progress }: { progress: ProgressView | null | unde
   const working = isWorking(progress);
   const words = percentWords(percent);
   return (
-    <div className={working ? "progress progress-working" : "progress"}>
+    <MotionSurface
+      as="div"
+      active={working}
+      className={working ? "progress progress-working" : "progress"}
+    >
       {/* The track and its fill; the fill's width is one of 7 fixed steps (`data-at`), so no
           inline style is needed. */}
       <div
@@ -44,6 +49,6 @@ export function ProgressBar({ progress }: { progress: ProgressView | null | unde
         {/* How much longer it usually takes (NS-337 slice 2), only while working. */}
         {working ? <TimeLeft progress={progress} /> : null}
       </p>
-    </div>
+    </MotionSurface>
   );
 }

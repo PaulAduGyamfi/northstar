@@ -3,6 +3,7 @@
 import { Check, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { apiFetch, isTimeout } from "../../../src/client-fetch";
+import { watchMotion } from "../../../src/motion-visibility";
 import {
   DocumentInspectionBody,
   dataUrlBase64,
@@ -170,7 +171,7 @@ export function ResumeUpload() {
         <button type="submit" className="primary" disabled={busy || removingSaved || !selected}>
           {busy ? (
             <>
-              <span className="progress-spinner" aria-hidden="true" /> Working…
+              <span ref={watchMotion} className="progress-spinner" aria-hidden="true" /> Working…
             </>
           ) : reviewed ? (
             "Add reviewed file"

@@ -38,6 +38,8 @@ Open the full role, change history, growth ideas and resume suggestions on reque
 - The queue uses a bright yellow (#FFDF00) filled star as its only priority marker and a circled minus to request removal. Use 44px targets and accessible names. Keep confirmation and undo in words.
 - The small red dot means unseen matches in this tab or a current need for attention. Applications covers handoffs and applications needing action. More covers pending approvals, inbox proposals and Status warnings. Opening Jobs marks the returned IDs seen. Pending work stays flagged until the source changes. More identifies the affected destination inside its menu.
 - Show the star over a page skeleton while loading. Delay the compact indicator for slow actions by 450ms. Background polling remains quiet. Reduce motion to static feedback when requested.
+- On Jobs, show the smiling Northstar and a 4.8-second radar sweep only during a confirmed scan. The logos come from the current results and illustrate the search. Keep status in words, let people pause the artwork independently and return to a compact summary when the check ends.
+- Start score and chart animations when they first enter view. Pause offscreen and hidden-tab motion, then resume from the same position. Keep the final numbers and chart values readable with reduced motion.
 
 ## Why these choices
 

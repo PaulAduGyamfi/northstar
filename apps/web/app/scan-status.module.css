@@ -1,0 +1,538 @@
+.scan {
+  --grid: #637ad9;
+  --beam: transparent, #7687ff40, #547cffa2, #279bffd2, #48cafe;
+  --signal: #1998f7;
+  --echo: #2b9dff;
+  --glow: #7854ff83;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 88px;
+  margin: 0 0 var(--space-5);
+  padding: 14px 10px 14px 18px;
+  border-radius: var(--radius-card);
+  border: 1px solid #ffffffd9;
+  box-shadow:
+    0 8px 24px -18px #3147b04f,
+    0 0 0 1px #b8c5e642;
+  background:
+    radial-gradient(ellipse at 48% 30%, #d3c9ff6e, transparent 56%),
+    radial-gradient(ellipse at 93% 28%, #d8f4ffb3, transparent 51%),
+    radial-gradient(ellipse at 10% 48%, #ccdfffaa, transparent 45%),
+    linear-gradient(164deg, #eff7ff, #f4f4ff 47%, #fff 95%);
+}
+:global(:root[data-theme="dark"]) .scan {
+  --grid: #79a6ff;
+  --beam: transparent, #605bff32, #4f91ff7d, #34c9ffd7, #84faff;
+  --signal: #70edff;
+  --echo: #98ffff;
+  --glow: #6436ffbf;
+  background:
+    radial-gradient(ellipse at 46% 37%, #302372, transparent 56%),
+    radial-gradient(ellipse at 82% 17%, #122b5a, transparent 50%),
+    linear-gradient(171deg, #101d44 2%, #111538 50%, #141d36 99%);
+  border-color: #b4cdff2e;
+}
+.message {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.message strong {
+  font: 715 16px / 1.3 var(--font-display);
+  letter-spacing: -0.024em;
+}
+.scan[data-tone="trouble"] .message strong {
+  color: var(--coral-text);
+}
+.message p {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  margin: 4px 0 0;
+}
+.check,
+.info,
+.pause {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  cursor: pointer;
+  flex: none;
+  color: var(--muted);
+  background: none;
+  padding: 0;
+  width: var(--tap);
+  min-height: var(--tap);
+  border-radius: 50%;
+}
+.check {
+  width: auto;
+  gap: 7px;
+  border-radius: 15px;
+  padding: 8px 14px;
+  background: var(--action);
+  color: var(--on-action);
+  font-size: var(--text-sm);
+  font-weight: 620;
+}
+.pause {
+  display: none;
+}
+.scene {
+  --period: 4.8s;
+  position: relative;
+  pointer-events: none;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+.star {
+  position: absolute;
+  width: 100%;
+  aspect-ratio: 1;
+  transform: rotate(13deg);
+  background: url("/scan-star.svg") center / contain no-repeat;
+  filter: drop-shadow(0 0 10px var(--glow));
+}
+.scan[data-tone="off"] .star {
+  filter: grayscale(0.8);
+}
+.star svg {
+  display: block;
+  width: 100%;
+  filter: drop-shadow(0 0 4px #6bffff) drop-shadow(0 0 1.5px white);
+}
+.scan[data-manual="running"] {
+  flex-direction: column;
+  gap: 0;
+  padding: 0 12px 19px;
+  text-align: center;
+}
+.scan[data-manual="running"] .scene {
+  height: 250px;
+  width: 360px;
+  transform-origin: 50% 50%;
+}
+.scan[data-manual="running"] .message strong {
+  font-size: 18px;
+}
+.scan[data-manual="running"] .info,
+.pause {
+  position: absolute;
+  right: 5px;
+  top: 5px;
+}
+.pause {
+  left: 5px;
+  right: auto;
+}
+.scan[data-manual="running"] .star {
+  width: 92px;
+  filter: none;
+  mask: url("/scan-star.svg") center / contain no-repeat;
+}
+.scan .info:hover,
+.pause:hover {
+  color: var(--ink);
+  background: var(--surface);
+}
+.dots {
+  display: inline-flex;
+  gap: 2.5px;
+  margin-left: 3px;
+  vertical-align: baseline;
+}
+.dots i {
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+@media (max-width: 580px) {
+  .scan:not([data-manual="running"]) {
+    gap: 9px;
+    padding: 14px 8px 14px 13px;
+  }
+  .scan:not([data-manual="running"]) .message strong {
+    font-size: 15px;
+  }
+  .check {
+    padding: 8px 12px;
+  }
+  .scan:not([data-manual="running"]) .info {
+    margin-left: -8px;
+  }
+}
+@media (max-width: 400px) {
+  .check svg {
+    display: none;
+  }
+  .scan:not([data-manual="running"]) .scene {
+    width: 36px;
+    height: 36px;
+  }
+  .scan:not([data-manual="running"]) .message p {
+    font-size: var(--text-xs);
+  }
+}
+@media (max-width: 360px) {
+  .scan[data-manual="running"] .scene {
+    transform: scale(0.9);
+    margin-block: -9px;
+  }
+  .scan:not([data-manual="running"]) {
+    flex-wrap: wrap;
+  }
+  .scan:not([data-manual="running"]) .message {
+    flex-basis: calc(100% - 46px);
+  }
+  .check {
+    margin-left: 45px;
+  }
+}
+@media (min-width: 780px) {
+  .scan[data-manual="running"] {
+    flex-direction: row;
+    justify-content: center;
+    gap: 20px;
+    padding: 0 40px;
+    text-align: start;
+  }
+  .scan[data-manual="running"] .message {
+    flex: 0 1 260px;
+  }
+}
+
+/* Static radar field. All layers below share the same 4.8-second clock. */
+.grid,
+.beam,
+.wave,
+.halo,
+.pin,
+.blip {
+  position: absolute;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.grid {
+  inset: 0;
+  aspect-ratio: auto;
+  border-radius: 0;
+  background: var(--grid);
+  mask: url("/scan-grid.svg") center / contain no-repeat;
+}
+.beam {
+  width: 220px;
+  transform: rotate(-27deg);
+  background: conic-gradient(from 11.5deg, var(--beam) 78.5deg, transparent 78.6deg);
+}
+.beam::before,
+.beam::after,
+.halo::after,
+.pin::before,
+.pin::after,
+.blip::before,
+.blip::after {
+  content: "";
+  position: absolute;
+  border-radius: inherit;
+}
+.beam::before {
+  left: 50%;
+  top: calc(50% - 1px);
+  height: 2px;
+  width: 115px;
+  background: white;
+  box-shadow:
+    0 0 3px var(--signal),
+    0 0 11px var(--signal);
+}
+.beam::after {
+  width: 7px;
+  height: 7px;
+  top: calc(50% - 3.5px);
+  right: -8.5px;
+  background: white;
+  border: 1px solid var(--signal);
+  box-shadow: 0 0 11px 5px var(--signal);
+}
+.wave {
+  width: 220px;
+  opacity: 0;
+  border: 1px solid var(--signal);
+}
+.halo {
+  width: 110px;
+  background:
+    radial-gradient(closest-side, var(--glow) 66%, transparent),
+    url("/scan-halo.svg") center / contain;
+  box-shadow:
+    0 0 24px 2px var(--glow),
+    inset 0 0 28px 5px var(--glow);
+}
+.halo::after {
+  inset: 0;
+  background: url("/scan-halo.svg") center / contain;
+  transform: rotate(90deg);
+  opacity: 0.7;
+}
+.pin,
+.blip {
+  --delay: calc((var(--angle) - 333) * var(--period) / 360);
+  top: calc(50% + var(--distance) * sin(var(--angle) * 1deg));
+  left: calc(50% + var(--distance) * cos(var(--angle) * 1deg));
+  translate: -50% -50%;
+}
+.scene [data-pin="0"] {
+  --angle: -37;
+  --distance: 102px;
+}
+.scene [data-pin="1"] {
+  --angle: 29;
+  --distance: 97px;
+}
+.scene [data-pin="2"] {
+  --angle: 139;
+  --distance: 101px;
+}
+.scene [data-pin="3"] {
+  --angle: 210;
+  --distance: 105px;
+}
+.scene [data-pin="4"] {
+  --angle: -68;
+  --distance: 64px;
+}
+.scene [data-pin="5"] {
+  --angle: -5;
+  --distance: 76px;
+}
+.scene [data-pin="6"] {
+  --angle: 69;
+  --distance: 101px;
+}
+.scene [data-pin="7"] {
+  --angle: 112;
+  --distance: 71px;
+}
+.scene [data-pin="8"] {
+  --angle: 161;
+  --distance: 71px;
+}
+.scene [data-pin="9"] {
+  --angle: 245;
+  --distance: 115px;
+}
+.pin {
+  width: 34px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 3px 8px #26366d27;
+}
+.pin :global(.monogram) {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  padding: 5px;
+  border: 1px solid white;
+}
+.pin img {
+  border-radius: 7px;
+}
+.blip {
+  width: 3px;
+  background: var(--signal);
+}
+.pin::before,
+.pin::after,
+.blip::before,
+.blip::after {
+  inset: -4px;
+  opacity: 0;
+  z-index: -1;
+  border: 1px solid var(--echo);
+}
+.pin::before,
+.blip::before {
+  box-shadow:
+    0 0 12px 4px #38eaff,
+    inset 0 0 7px #57faff;
+}
+.pin[data-pin="0"]::before {
+  opacity: 0.85;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pause {
+    display: inline-flex;
+  }
+  .scene[data-motion] .beam {
+    animation: sweep var(--period) linear infinite;
+  }
+  .scene[data-motion] .wave {
+    animation: wave 2.4s linear infinite;
+  }
+  .scene[data-motion] .wave + .wave {
+    animation-delay: -1.2s;
+  }
+  .scene[data-motion] .halo {
+    animation: turn 7s linear infinite;
+  }
+  .scene[data-motion] .halo::after {
+    animation: turn 5s linear infinite reverse;
+  }
+  .scene[data-motion] .star {
+    animation: float 3s ease-in-out infinite;
+  }
+  /* Keep the moving reflection inside Northstar's own silhouette. */
+  .scene[data-motion] .star::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(circle closest-side at 76% 50%, #e9ffffe0, #6ce6ff70 44%, transparent),
+      radial-gradient(circle closest-side at 23% 50%, #ff9ae3ca, transparent);
+    animation: lookLight var(--period) linear infinite;
+  }
+  .scene[data-motion] .star svg {
+    animation: look var(--period) linear infinite;
+  }
+  .scene[data-motion] .eyes {
+    transform-origin: 50px 46.5px;
+    animation: blink var(--period) linear infinite;
+  }
+  .scene[data-motion] .pin {
+    animation: contact var(--period) linear var(--delay) infinite;
+  }
+  .scene[data-motion] :is(.pin, .blip)::before {
+    animation: light var(--period) linear var(--delay) infinite;
+  }
+  .scene[data-motion] :is(.pin, .blip)::after {
+    animation: echo var(--period) linear var(--delay) infinite;
+  }
+  .scene[data-motion] + .message i {
+    animation: dots 1s ease-in-out infinite alternate;
+  }
+  .scene[data-motion] + .message i:nth-child(2) {
+    animation-delay: -0.2s;
+  }
+  .scene[data-motion] + .message i:nth-child(3) {
+    animation-delay: -0.4s;
+  }
+  .scan[data-manual="running"] .scene:is([data-motion="paused"], [data-paused="true"]) *,
+  .scan[data-manual="running"] .scene:is([data-motion="paused"], [data-paused="true"]) *::before,
+  .scan[data-manual="running"] .scene:is([data-motion="paused"], [data-paused="true"]) *::after,
+  .scan[data-manual="running"]
+    .scene:is([data-motion="paused"], [data-paused="true"])
+    + .message
+    i {
+    animation-play-state: paused;
+  }
+}
+@keyframes sweep {
+  from {
+    transform: rotate(-27deg);
+  }
+  to {
+    transform: rotate(333deg);
+  }
+}
+@keyframes wave {
+  from {
+    opacity: 0.32;
+    transform: scale(0.36);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+@keyframes turn {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(-1.5px) rotate(10deg) scale(0.985);
+  }
+  50% {
+    transform: translateY(1.5px) rotate(16deg) scale(1.015);
+  }
+}
+@keyframes lookLight {
+  from {
+    transform: rotate(-40deg);
+  }
+  to {
+    transform: rotate(320deg);
+  }
+}
+@keyframes look {
+  from {
+    transform: rotate(-37deg) translateX(3%) rotate(37deg);
+  }
+  to {
+    transform: rotate(323deg) translateX(3%) rotate(-323deg);
+  }
+}
+@keyframes blink {
+  0%,
+  16%,
+  20%,
+  100% {
+    transform: scaleY(1);
+  }
+  18% {
+    transform: scaleY(0.12);
+  }
+}
+@keyframes contact {
+  0%,
+  100% {
+    transform: scale(1.16);
+  }
+  16%,
+  95% {
+    transform: scale(1);
+  }
+}
+@keyframes light {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  16%,
+  95% {
+    opacity: 0;
+  }
+}
+@keyframes echo {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  16%,
+  100% {
+    opacity: 0;
+    transform: scale(1.68);
+  }
+}
+@keyframes dots {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 1;
+  }
+}

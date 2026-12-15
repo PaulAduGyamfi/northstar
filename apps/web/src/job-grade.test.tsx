@@ -29,6 +29,14 @@ describe("job fit visuals", () => {
     expect(render(<JobGrade score={100} />)).toContain('stroke-dasharray="100 100"');
     expect(render(<JobGrade score={100} expanded />)).toContain('transform="rotate(180)"');
   });
+  it("server-renders the final score without depending on motion or hydration", () => {
+    for (const expanded of [false, true]) {
+      const html = render(<JobGrade score={86} expanded={expanded} />);
+      expect(html).toContain(">86</text>");
+      expect(html).not.toContain("data-motion=");
+      expect(html).toContain('aria-label="Fit 86 out of 100"');
+    }
+  });
   it("keeps each animated gradient and progress mask local to one job", () => {
     const html = render(
       <>
