@@ -24,8 +24,11 @@ export const SIGNED_OUT_LINE =
   "Use your passkey to sign in. Then you'll see the job before anything is sent.";
 export const NOT_WAITING =
   "This application isn't waiting for your OK any more. It may already be decided.";
-export const APPROVED_LINE =
-  "Approved. Northstar sends it once the undo time is up. You can still undo it now.";
+export function approvalStatus(secondsRemaining: number): string {
+  return secondsRemaining > 0
+    ? "Approved. You can still undo this."
+    : "Approved. The undo time has ended. Check Applications for the latest status.";
+}
 export const UNDONE_LINE = "Undone. It's back in Review, waiting for you.";
 
 // What an approve's refusal means, in words (the API's codes for POST /approvals/approve).

@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ApproveButton } from "../app/approvals/approve/approve-button";
 import type { QueueItem } from "./approvals";
 import {
+  approvalStatus,
   approveButtonLabel,
   approveErrorWords,
   NOT_WAITING,
@@ -68,6 +69,12 @@ describe("approveErrorWords", () => {
 });
 
 describe("ApproveButton", () => {
+  it("stops offering undo at the deadline without claiming the application was sent", () => {
+    expect(approvalStatus(1)).toContain("still undo");
+    expect(approvalStatus(0)).toBe(
+      "Approved. The undo time has ended. Check Applications for the latest status.",
+    );
+  });
   it("shows one button naming the job", () => {
     const html = renderToStaticMarkup(
       <ApproveButton requestId={ID} label="Approve Backend Engineer at Example Corp" />,

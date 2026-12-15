@@ -14,6 +14,7 @@ import {
   TYPED_WORDS,
   type WaitingQuestion,
 } from "../../../../src/typed-answer";
+import { UndoCountdown } from "../../../../src/undo-countdown";
 
 // One question's box (NS-341). Saving goes only through the API's session route, which reads the
 // question again on the server and files the answer for Paul's OK in Review.
@@ -37,18 +38,15 @@ export function TypedAnswerForm({
   const [confirmedSaved, setConfirmedSaved] = useState(question.savedAnswer !== undefined);
   const [saved, setSaved] = useState(!inline && question.waiting);
   const [current, setCurrent] = useState(question);
+  const [checkFailed, setCheckFailed] = useState(false);
   useEffect(() => {
     if (dirty.current) return;
     setCurrent(question);
+    setCheckFailed(false);
     setText(question.savedAnswer?.text ?? question.draft?.text ?? "");
     setConfirmedSaved(question.savedAnswer !== undefined);
     setSaved(!inline && question.waiting);
   }, [question, inline]);
-  useEffect(() => {
-    if (!inline || !current.approval || current.approval.effective) return;
-    const timer = setInterval(() => router.refresh(), 5000);
-    return () => clearInterval(timer);
-  }, [inline, current.approval, router]);
 
   async function reconcile() {
     const res = await apiFetch(
@@ -76,10 +74,18 @@ export function TypedAnswerForm({
     if (confirmed) {
       setCurrent(fresh);
       dirty.current = false;
+      if (inline && !fresh.approval?.effective) router.refresh();
     }
     return confirmed;
   }
   const [message, setMessage] = useState<string | null>(null);
+  // Only the server can say the answer is effective. The drawer owns its question
+  // data, so refresh this answer in place without losing edits to other questions.
+  async function checkApproval() {
+    if (inline) return router.refresh();
+    if (!(await reconcile().catch(() => false))) setCheckFailed(true);
+  }
+  const approval = confirmedSaved || checkFailed ? undefined : current.approval;
   const boxId = `answer-${question.fieldName}`;
 
   async function save() {
@@ -173,16 +179,22 @@ export function TypedAnswerForm({
       }}
     >
       {place ? <p className="eyebrow">{place}</p> : null}
-      {(inline ? confirmedSaved || current.approval !== undefined : saved) ? (
+      {confirmedSaved || approval || checkFailed || saved ? (
         <>
           {/* No box once saved, so the question isn't a label for one. */}
           <p>{question.question}</p>
           <p>
-            {inline
-              ? confirmedSaved
-                ? "Saved for this job. Northstar can use this answer now."
-                : inlineApprovalWords(current.approval)
-              : TYPED_WORDS.waiting}
+            {confirmedSaved
+              ? "Saved for this job. Northstar can use this answer now."
+              : checkFailed
+                ? "Open this application again to check the latest answer."
+                : (inlineApprovalWords(approval) ?? TYPED_WORDS.waiting)}
+            {approval?.effectiveAt && !approval.effective ? (
+              <>
+                {" "}
+                <UndoCountdown until={approval.effectiveAt} onEnd={checkApproval} />
+              </>
+            ) : null}
           </p>
         </>
       ) : (

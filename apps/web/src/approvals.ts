@@ -230,10 +230,14 @@ export function secondsLeft(effectiveAt: string, nowMs: number): number {
   return Math.max(0, Math.ceil((at - nowMs) / 1000));
 }
 
-export function undoLabel(seconds: number): string {
+export function undoTime(seconds: number): string {
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;
-  return `Undo (${m}:${String(s).padStart(2, "0")})`;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+export function undoLabel(seconds: number): string {
+  return `Undo (${undoTime(seconds)})`;
 }
 
 // The undo button for one batch of decisions: what it undoes, and the time left.

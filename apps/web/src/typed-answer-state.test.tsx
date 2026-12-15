@@ -1,7 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { TypedAnswerForm } from "../app/pipeline/[id]/answers/typed-answer-form";
-import { AnswerSaveBody, type WaitingQuestion } from "./typed-answer";
+import {
+  AnswerSaveBody,
+  hasPendingApproval,
+  QuestionsBody,
+  type WaitingQuestion,
+} from "./typed-answer";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 const question: WaitingQuestion = {
@@ -20,20 +25,50 @@ it("keeps a waiting dropdown draft editable instead of claiming it is approved",
   expect(html).toContain("<select");
   expect(html).not.toContain("Approved.");
 });
-it("distinguishes a saved approval in its undo window from an effective answer", () => {
-  const render = (effective: boolean) =>
-    renderToStaticMarkup(
-      <TypedAnswerForm
-        applicationId="example"
-        question={{
-          ...question,
-          approval: { decisionId: "00000000-0000-4000-8000-0000000000b1", effective },
-        }}
-        inline
-      />,
-    );
-  expect(render(false)).toContain("two minutes to undo");
-  expect(render(true)).toContain("Approved and ready");
+const decisionId = "00000000-0000-4000-8000-0000000000b1";
+const effectiveAt = "2026-11-28T07:03:14.789Z";
+it("refreshes a page of answers only while a decision is pending", () => {
+  const ready = { ...question, approval: { decisionId, effective: true, effectiveAt } };
+  const pending = { ...question, approval: { decisionId, effective: false, effectiveAt } };
+  expect(hasPendingApproval([question, ready])).toBe(false);
+  expect(hasPendingApproval([question, pending, ready])).toBe(true);
+});
+function renderApproval(approval: unknown, inline: boolean) {
+  const [approved] = QuestionsBody.parse({ questions: [{ ...question, approval }] }).questions;
+  if (!approved) throw new Error("Missing question");
+  return renderToStaticMarkup(
+    <TypedAnswerForm applicationId="example" question={approved} inline={inline} />,
+  );
+}
+it.each([false, true])(
+  "only times a pending approval from its saved deadline (inline %s)",
+  (inline) => {
+    const pending = renderApproval({ decisionId, effective: false, effectiveAt }, inline);
+    expect(pending).toContain("Approved.");
+    expect(pending).toContain('role="timer"');
+    expect(pending).not.toContain("waiting for your OK");
+    const ready = renderApproval({ decisionId, effective: true, effectiveAt }, inline);
+    expect(ready).toContain("Approved and ready");
+    expect(ready).not.toContain('role="timer"');
+  },
+);
+it.each([undefined, "invalid"])(
+  "does not invent a time for an unavailable deadline",
+  (deadline) => {
+    const html = renderApproval({ decisionId, effective: false, effectiveAt: deadline }, true);
+    expect(html).toContain("We can’t tell how much time is left to undo");
+    expect(html).not.toContain('role="timer"');
+  },
+);
+it("keeps the returned deadline on an approval", () => {
+  const body = {
+    status: "approved",
+    requestId: question.draft?.requestId,
+    decisionId,
+    effective: false,
+    effectiveAt,
+  };
+  expect(AnswerSaveBody.parse(body)).toEqual(body);
 });
 it("refuses unexpected success bodies", () => {
   for (const body of [{}, { status: "approved" }, { status: "ok" }, null])

@@ -62,6 +62,7 @@ import {
   waitedFor,
   whoFor,
 } from "../../src/approvals";
+import { watchUndoClock } from "../../src/auto-approved";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
 import { DRAFTED_LETTER, LETTER_CHANGED, SENDS_LETTER } from "../../src/cover-letter-preview";
 import { GenericPackageBody, genericLines, siteLines } from "../../src/generic-package";
@@ -150,14 +151,9 @@ export function ApprovalQueue({
     "next" | "reason" | { title: string; until: number } | null
   >(null);
 
-  // Tick once a second while any undo is open, so the countdown moves.
-  useEffect(() => {
-    if (batches.length === 0) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [batches.length]);
-
   const open = batches.filter((b) => secondsLeft(b.effectiveAt, now) > 0);
+  const counting = open.length > 0;
+  useEffect(() => watchUndoClock(counting, setNow), [counting]);
   // The writers can see approvals only once their undo window has closed.
   const effective = batches.filter(
     (b) => b.decision === "approved" && secondsLeft(b.effectiveAt, now) === 0,

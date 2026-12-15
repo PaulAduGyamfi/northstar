@@ -11,9 +11,11 @@ const STATE_WORDS = { done: ", done", now: ", now", next: ", still to come" } as
 export function ApplicationProgress({
   app,
   hideSteps = false,
+  refreshAfterUndo = false,
 }: {
   app: ApplicationView;
   hideSteps?: boolean;
+  refreshAfterUndo?: boolean;
 }) {
   const status = rowPill(app);
   const steps = hideSteps ? null : applicationSteps(app);
@@ -31,7 +33,7 @@ export function ApplicationProgress({
     <div className="peek-progress" data-tone={status.tone}>
       <div className="application-info">
         <StatusPill tone={status.tone}>{status.words}</StatusPill>
-        <PickupTime app={app} />
+        <PickupTime app={app} refreshAfterUndo={refreshAfterUndo} />
       </div>
       {steps ? (
         <ol className="peek-steps" aria-label="Steps">

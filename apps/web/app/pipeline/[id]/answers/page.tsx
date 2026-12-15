@@ -6,7 +6,8 @@ import { CantReach, Unreadable } from "../../../../src/cant-reach";
 import { webConfig } from "../../../../src/config";
 import { SESSION_COOKIE } from "../../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../../src/system";
-import { QuestionsBody, TYPED_WORDS } from "../../../../src/typed-answer";
+import { hasPendingApproval, QuestionsBody, TYPED_WORDS } from "../../../../src/typed-answer";
+import { RefreshWhileWorking } from "../../../refresh-while-working";
 import { TypedAnswerForm } from "./typed-answer-form";
 
 // Asked for on every request: it needs Paul's session, and a save must show at once.
@@ -47,6 +48,7 @@ export default async function TypedAnswersPage({ params }: { params: Promise<{ i
           <>
             <p>Review each draft or add your own answer.</p>
             <p className="muted">{TYPED_WORDS.company}</p>
+            {hasPendingApproval(found.body.questions) ? <RefreshWhileWorking /> : null}
             <ul className="typed-answers">
               {found.body.questions.map((q) => (
                 <li key={q.fieldName}>

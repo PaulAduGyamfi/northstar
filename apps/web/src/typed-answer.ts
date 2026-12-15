@@ -11,6 +11,12 @@ export const SavedApplicationAnswer = z.object({
   question: z.string(),
   text: z.string(),
 });
+const AnswerApproval = z.object({
+  decisionId: z.uuid(),
+  effective: z.boolean(),
+  // An older server may omit the deadline. Never start a new two minutes from page load.
+  effectiveAt: z.iso.datetime().optional().catch(undefined),
+});
 export const QuestionsBody = z.object({
   saved: z.array(SavedApplicationAnswer).optional(),
   questions: z.array(
@@ -24,7 +30,7 @@ export const QuestionsBody = z.object({
       maxLength: z.number().int().nullable(),
       waiting: z.boolean(),
       draft: z.object({ requestId: z.string(), text: z.string() }).optional(),
-      approval: z.object({ decisionId: z.uuid(), effective: z.boolean() }).optional(),
+      approval: AnswerApproval.optional(),
     }),
   ),
   // #794: which "Answers for application forms" answers the form waits on, by key and why.
@@ -106,17 +112,18 @@ export function questionPlace(index: number, count: number): string | null {
 export const AnswerSaveBody = z.union([
   z.object({ status: z.literal("saved"), answer: SavedApplicationAnswer, startedNow: z.boolean() }),
   z.object({ status: z.literal("filed") }),
-  z.object({
-    status: z.literal("approved"),
-    requestId: z.uuid(),
-    decisionId: z.uuid(),
-    effective: z.boolean(),
-  }),
+  AnswerApproval.extend({ status: z.literal("approved"), requestId: z.uuid() }),
 ]);
+
+// One page refresh covers all pending decisions, including an undo in another tab.
+export function hasPendingApproval(questions: WaitingQuestion[]): boolean {
+  return questions.some((q) => !q.savedAnswer && q.approval?.effective === false);
+}
 
 export function inlineApprovalWords(approval: WaitingQuestion["approval"]): string | null {
   if (!approval) return null;
-  return approval.effective
-    ? "Approved and ready. Northstar can use this answer now."
-    : "Approved. You have two minutes to undo before Northstar can use this answer.";
+  if (approval.effective) return "Approved and ready. Northstar can use this answer now.";
+  return approval.effectiveAt
+    ? "Approved."
+    : "Approved. We can’t tell how much time is left to undo.";
 }

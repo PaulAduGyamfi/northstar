@@ -1,5 +1,5 @@
 import { applicationLane } from "./activity";
-import { blockerSummary, isTemporaryHold } from "./auto-submit-blockers";
+import { blockerSummary, isTemporaryHold, remainingBlocker } from "./auto-submit-blockers";
 import { failureReasonWords } from "./dead-letters";
 import { type HandoffKind, stopReasonSummary } from "./handoffs";
 import { freshMatch, type JobView } from "./jobs";
@@ -128,7 +128,8 @@ export function rowDetail(app: ApplicationView): string | null {
     return `${stopReasonSummary(app.stop.reason, app.stop.steps)}.`;
   }
   if (app.status === "awaiting_approval" && app.blocker) {
-    return blockerSummary(app.blocker);
+    const detail = remainingBlocker(app.blocker);
+    return detail ? blockerSummary(detail) : null;
   }
   if (
     app.progress?.step === "needs_you" ||

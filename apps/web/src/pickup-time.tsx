@@ -1,8 +1,11 @@
 "use client";
 
 import { Clock3 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { undoDeadline } from "./auto-submit-blockers";
 import type { ApplicationView } from "./pipeline";
+import { UndoCountdown } from "./undo-countdown";
 
 // The browser knows the reader's time zone. Never roll an elapsed check forward by
 // guessing the worker cadence; the worker may have stopped or picked this up already.
@@ -18,7 +21,20 @@ export function pickupClock(at: string, now: number): string | null {
   });
 }
 
-export function PickupTime({ app }: { app: ApplicationView }) {
+// Detail pages need a single fresh read after undo. The activity and applications
+// lists already poll, and the drawer owns its own snapshot.
+function DetailCountdown({ until }: { until: string }) {
+  const router = useRouter();
+  return <UndoCountdown until={until} onEnd={() => router.refresh()} />;
+}
+
+export function PickupTime({
+  app,
+  refreshAfterUndo = false,
+}: {
+  app: ApplicationView;
+  refreshAfterUndo?: boolean;
+}) {
   const pickup = app.pickup;
   const at = pickup?.at;
   const [now, setNow] = useState<number | null>(null);
@@ -31,6 +47,9 @@ export function PickupTime({ app }: { app: ApplicationView }) {
     const timer = window.setTimeout(() => setNow(Date.now()), delay + 10);
     return () => window.clearTimeout(timer);
   }, [at]);
+  const until = app.status === "awaiting_approval" ? undoDeadline(app.blocker) : null;
+  if (until)
+    return refreshAfterUndo ? <DetailCountdown until={until} /> : <UndoCountdown until={until} />;
   if (!pickup) {
     if (!app.blocker?.reasons.includes("approved_queued")) return null;
     return <span className="pickup-unknown">Pickup time pending</span>;
