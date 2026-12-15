@@ -37,6 +37,7 @@ export function livePuzzle({ canvas, expiresAt, send, status, display, pendingPi
   const queue: Tap[] = [];
   let sequence = 0;
   let settlingUntil = 0;
+  let fastRefreshUntil = 0;
   const mark = () => pendingPicks?.(queue.map(({ id, x, y }) => ({ id, x, y })));
   let ticket: string | undefined;
   let image: string | undefined;
@@ -63,7 +64,7 @@ export function livePuzzle({ canvas, expiresAt, send, status, display, pendingPi
           tap.height !== canvas.height ||
           !tap.patch.every((byte, i) => byte === current[i])
         ) {
-          queue.length = 0;
+          queue.shift();
           status(changed);
         } else {
           const result = await send({ action: "click", ticket, x: tap.x, y: tap.y, refresh: true });
@@ -72,6 +73,8 @@ export function livePuzzle({ canvas, expiresAt, send, status, display, pendingPi
           if (result.clicked === true) {
             queue.shift();
             settlingUntil = Date.now() + 800;
+            // The provider can replace a tile well after its initial fade.
+            fastRefreshUntil = Date.now() + 3000;
           } else if (
             result.clicked === false &&
             result.changed &&
@@ -106,7 +109,7 @@ export function livePuzzle({ canvas, expiresAt, send, status, display, pendingPi
         display();
       }
       ticket = view.ticket;
-      if (Date.now() < settlingUntil) delay = 100;
+      if (Date.now() < fastRefreshUntil) delay = 100;
       if (disconnected) status("Connected again. Check your picks.");
       disconnected = false;
     } catch {
@@ -115,6 +118,7 @@ export function livePuzzle({ canvas, expiresAt, send, status, display, pendingPi
       queue.length = 0;
       if (active()) mark();
       settlingUntil = 0;
+      fastRefreshUntil = 0;
       disconnected = true;
       delay = 650;
       if (active()) status("Trying to load the puzzle again…");
