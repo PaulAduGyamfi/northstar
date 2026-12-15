@@ -41,6 +41,7 @@ export * from "./feed.js";
 export * from "./file-labels.js";
 export * from "./follow-up.js";
 export * from "./generic-package.js";
+export * from "./github-project.js";
 export * from "./google-reads-client.js";
 export * from "./growth.js";
 export * from "./growth-progress.js";

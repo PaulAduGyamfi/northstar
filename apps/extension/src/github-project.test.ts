@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+import { mergeAiProjectFrames } from "./ai-project.js";
+import { githubProjectRequest, githubProjectResult } from "./github-project.js";
+
+const settings = { apiOrigin: "http://127.0.0.1:8787", token: "k".repeat(32) };
+const response = {
+  synced: true,
+  projectId: "11111111-1111-4111-8111-111111111111",
+  attribution: "matched",
+  commits: 1,
+  languages: ["TypeScript"],
+  cached: false,
+  careerDnaLater: false,
+};
+describe("explicit public GitHub sync", () => {
+  it("sends only canonical repo URL and entered username to the local API", () => {
+    const request = githubProjectRequest(
+      settings,
+      "https://github.com/Example/Project/tree/main?secret=no#readme",
+      " coder ",
+    );
+    expect(request?.url).toBe("http://127.0.0.1:8787/growth/github-sync");
+    expect(JSON.parse(String(request?.init.body))).toEqual({
+      repositoryUrl: "https://github.com/example/project",
+      username: "coder",
+    });
+    expect(new Headers(request?.init.headers).get("authorization")).toBe(
+      `Bearer ${settings.token}`,
+    );
+    const withCredentials = new URL("https://github.com/a/b");
+    withCredentials.username = "test-user";
+    expect(githubProjectRequest(settings, withCredentials.href, "coder")).toBeNull();
+    for (const url of [
+      "http://github.com/a/b",
+      "https://github.com.evil.test/a/b",
+      "https://github.com:444/a/b",
+      "https://github.com/settings",
+    ])
+      expect(githubProjectRequest(settings, url, "coder")).toBeNull();
+    expect(githubProjectRequest(settings, "https://github.com/a/b", "coder/evil")).toBeNull();
+  });
+  it("only confirms a well-formed save, distinguishing stats-only and failed attribution", () => {
+    expect(githubProjectResult(200, response)).toContain("Saved code-change evidence");
+    expect(
+      githubProjectResult(200, {
+        ...response,
+        attribution: "unavailable",
+        commits: 0,
+        languages: [],
+      }),
+    ).toContain("could not be checked");
+    expect(
+      githubProjectResult(200, { ...response, attribution: "fork", commits: 0, languages: [] }),
+    ).toContain("Forks do not add skill");
+    for (const body of [
+      { synced: true },
+      { ...response, projectId: "bad" },
+      { ...response, commits: 99 },
+      { ...response, languages: [{}] },
+    ])
+      expect(githubProjectResult(200, body)).toContain("Could not confirm");
+    expect(githubProjectResult(200, { ...response, careerDnaLater: true })).toContain(
+      "report has not updated",
+    );
+    expect(githubProjectResult(0, null)).toContain("may have saved");
+    expect(githubProjectResult(404, null)).toContain("not public");
+    expect(githubProjectResult(429, null)).toContain("read limit");
+    expect(githubProjectResult(409, null)).toContain("removed");
+  });
+  it("never mistakes GitHub language shares or README tasks for project completion", () => {
+    expect(
+      mergeAiProjectFrames("https://github.com/example/project", [
+        { isTop: true, title: "Project", percent: 99, completedItems: 1, totalItems: 2 },
+      ]),
+    ).toMatchObject({ percent: null, completedItems: null, totalItems: null });
+  });
+});

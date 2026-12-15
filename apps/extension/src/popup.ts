@@ -19,6 +19,7 @@ import {
   readJobCards,
   SAVING_WORDS,
 } from "./cards.js";
+import { githubProjectRequest, githubProjectResult } from "./github-project.js";
 import { type FillResult, fillForm } from "./prefill.js";
 import { runPrefill } from "./prefill-run.js";
 import { checkSettings, DEFAULT_API_ORIGIN } from "./settings.js";
@@ -571,6 +572,10 @@ async function syncAiProject(): Promise<void> {
     aiProjectStatus.textContent = "Open a valid https project page first.";
     return;
   }
+  if (new URL(tab.url ?? "").hostname === "github.com") {
+    aiProjectStatus.textContent = "Use Sync GitHub project below to read public project data.";
+    return;
+  }
   let frames: (AiProjectFrame | undefined)[] = [];
   try {
     const results = await chrome.scripting.executeScript({
@@ -607,5 +612,46 @@ aiProjectButton.addEventListener("click", () => {
     })
     .finally(() => {
       aiProjectButton.disabled = false;
+    });
+});
+
+const githubButton = document.getElementById("sync-github") as HTMLButtonElement;
+const githubStatus = document.getElementById("github-status") as HTMLParagraphElement;
+const githubName = document.getElementById("github-name") as HTMLInputElement;
+void chrome.storage.local
+  .get(["githubUsername"])
+  .then((value) => {
+    if (typeof value.githubUsername === "string") githubName.value = value.githubUsername;
+  })
+  .catch(() => {});
+githubButton.addEventListener("click", () => {
+  githubButton.disabled = true;
+  githubName.disabled = true;
+  const username = githubName.value.trim();
+  githubStatus.textContent = "Checking public GitHub data…";
+  void (async () => {
+    const settings = await readSettings();
+    if (!settings.ok) {
+      githubStatus.textContent = settings.message;
+      return;
+    }
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const request = githubProjectRequest(settings.settings, tab?.url, username);
+    if (!request) {
+      githubStatus.textContent = "Open a public GitHub project and enter your GitHub name.";
+      return;
+    }
+    const response = await fetch(request.url, request.init);
+    const body: unknown = await response.json().catch(() => null);
+    githubStatus.textContent = githubProjectResult(response.status, body);
+    if (response.ok && body && typeof body === "object" && "synced" in body && body.synced === true)
+      await chrome.storage.local.set({ githubUsername: username });
+  })()
+    .catch(() => {
+      githubStatus.textContent = githubProjectResult(0, null);
+    })
+    .finally(() => {
+      githubButton.disabled = false;
+      githubName.disabled = false;
     });
 });

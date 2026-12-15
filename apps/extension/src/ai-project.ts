@@ -132,6 +132,9 @@ export function mergeAiProjectFrames(
     }
   }
 
+  if (new URL(projectUrl).hostname === "github.com")
+    return { projectUrl, title, completedItems: null, totalItems: null, percent: null };
+
   // Prefer the richest progress signal: exact item counts first (inner before top), then explicit %.
   let completedItems: number | null = null;
   let totalItems: number | null = null;

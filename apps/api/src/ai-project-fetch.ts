@@ -157,6 +157,8 @@ export async function fetchProjectFromLink(
     if (res.status < 200 || res.status >= 300) return null;
     if (!res.body || !/<html|<head|<title|<h1|<meta/i.test(res.body)) return null;
     const parsed = parseProjectHtml(res.body);
+    if (new URL(url).hostname === "github.com")
+      return { title: parsed.title, completedItems: null, totalItems: null, percent: null };
     if (parsed.title === null && parsed.totalItems === null && parsed.percent === null) {
       return null;
     }

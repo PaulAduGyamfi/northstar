@@ -52,11 +52,13 @@ import {
 } from "../../src/career-overlooked";
 import { webConfig } from "../../src/config";
 import { jobBars } from "../../src/dna-requirements";
+import { GitHubProjectsBody } from "../../src/github-projects";
 import { JobsBody, jobsForRole } from "../../src/jobs";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import styles from "./career-dna.module.css";
 import { DnaChart } from "./dna-chart";
+import { GitHubProjects } from "./github-projects";
 import { MakeTrack } from "./make-track";
 
 import { Orb } from "./orb";
@@ -172,13 +174,14 @@ function Proof({ gaps }: { gaps: ProofGap[] }) {
 export default async function CareerDnaPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [dna, directions, overlooked, health, jobs, growth] = await Promise.all([
+  const [dna, directions, overlooked, health, jobs, growth, github] = await Promise.all([
     readApi(deps, "/career-dna", CareerDnaBody),
     readApi(deps, "/career-dna/directions", DirectionsBody),
     readApi(deps, "/career-dna/overlooked", OverlookedBody),
     readApi(deps, "/system/health", HealthBody),
     readApi(deps, "/jobs", JobsBody),
     readApi(deps, "/career-dna/growth", CareerDnaGrowthBody),
+    readApi(deps, "/growth/github", GitHubProjectsBody),
   ]);
   if (dna.kind === "signed_out") redirect("/sign-in");
   const report = dna.kind === "ok" ? dna.body.report : null;
@@ -357,6 +360,14 @@ export default async function CareerDnaPage() {
             </section>
           )}
 
+          <section className={`${styles.panel} ${styles.growth}`} aria-labelledby="from-github">
+            <h2 id="from-github">GitHub projects</h2>
+            {github.kind === "ok" ? (
+              <GitHubProjects projects={github.body.projects} />
+            ) : (
+              <Unreadable what="Your GitHub projects" unreachable={github.kind === "unreachable"} />
+            )}
+          </section>
           <section className={`${styles.panel} ${styles.growth}`} aria-labelledby="from-grow">
             <div className={styles.growthHeader}>
               <div>

@@ -154,3 +154,9 @@ These issues were finished by work that didn't close them. The PR that added eac
 | #172 NS-197 (built as NS-199) | #326 (alert candidates narrowed to recent jobs and held alerts), #334 and #355 (quiet hours, zone and the tier-1 rule as in-app settings), #451 and #453 (each `job.fresh_alert` pushed at most once) |
 | #195 NS-213 | #299 (the Gate derives package policy facts) and #406 (the relay signals waiting submission workflows); its facts follow-up #297 was done in #414, #419 and #420 (closed by #422). Checking the worker client's not-found errors against a real Temporal belongs with #229 |
 | #429 NS-275 | decided on the issue: option 2, known words only, built in #443 (NS-277) and tightened in #450 (NS-278) |
+
+## GitHub growth evidence
+
+| Issue | Scope | Requirements |
+|---|---|---|
+| #1093 NS-448 | Explicit public GitHub sync, attributed code-change sources, separate repository stats in Career DNA | DNA-001, DNA-004, GRW-005, GRW-009 |

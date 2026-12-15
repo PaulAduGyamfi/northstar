@@ -1,0 +1,103 @@
+import type { StoredGitHubProject } from "@northstar/db";
+import { GitHubSnapshot, GitHubUsername, githubRepository } from "@northstar/domain";
+import { z } from "zod";
+import { type AnyEndpoint, endpoint } from "./endpoint.js";
+import type { GitHubRead } from "./github-project-fetch.js";
+
+export type GitHubProjectPorts = {
+  list: () => Promise<StoredGitHubProject[]>;
+  read: (url: string, username: string) => Promise<GitHubRead>;
+  save: (
+    snapshot: GitHubSnapshot,
+  ) => Promise<
+    { ok: true; projectId: string; saved: boolean } | { ok: false; reason: "invalid" | "removed" }
+  >;
+  refresh: () => Promise<boolean>;
+};
+export function githubProjectEndpoints(ports: GitHubProjectPorts): AnyEndpoint[] {
+  return [
+    endpoint({
+      method: "GET",
+      path: "/growth/github",
+      auth: "session",
+      input: z.object({}),
+      output: z.object({
+        projects: z.array(
+          GitHubSnapshot.extend({
+            projectId: z.uuid(),
+            snapshotId: z.uuid(),
+            savedAt: z.string().datetime(),
+          }),
+        ),
+      }),
+      handler: async () => {
+        try {
+          return { ok: true, body: { projects: await ports.list() } };
+        } catch {
+          return { ok: false, status: 503, error: "unavailable" };
+        }
+      },
+    }),
+    endpoint({
+      method: "POST",
+      path: "/growth/github-sync",
+      auth: "extension",
+      input: z.object({
+        repositoryUrl: z
+          .string()
+          .max(500)
+          .refine((s) => githubRepository(s) !== null),
+        username: GitHubUsername,
+      }),
+      output: z.object({
+        synced: z.literal(true),
+        projectId: z.uuid(),
+        attribution: GitHubSnapshot.shape.attribution,
+        commits: z.number().int(),
+        languages: z.array(z.string()),
+        cached: z.boolean(),
+        careerDnaLater: z.boolean(),
+      }),
+      handler: async ({ repositoryUrl, username }) => {
+        try {
+          const read = await ports.read(repositoryUrl, username);
+          if (!read.ok)
+            return {
+              ok: false,
+              status:
+                read.reason === "rate_limit"
+                  ? 429
+                  : read.reason === "not_public"
+                    ? 404
+                    : read.reason === "invalid"
+                      ? 400
+                      : 503,
+              error: read.reason,
+            };
+          const saved = await ports.save(read.snapshot);
+          if (!saved.ok)
+            return {
+              ok: false,
+              status: saved.reason === "removed" ? 409 : 400,
+              error: saved.reason,
+            };
+          const refreshed = await ports.refresh().catch(() => false);
+          return {
+            ok: true,
+            body: {
+              synced: true as const,
+              projectId: saved.projectId,
+              attribution: read.snapshot.attribution,
+              commits: read.snapshot.commits.length,
+              languages: [...new Set(read.snapshot.commits.flatMap((c) => c.languages))].sort(),
+              cached: read.cached,
+              careerDnaLater: !refreshed,
+            },
+          };
+        } catch {
+          return { ok: false, status: 503, error: "unavailable" };
+        }
+      },
+    }),
+  ];
+}

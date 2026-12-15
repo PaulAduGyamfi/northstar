@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parseProjectHtml } from "./ai-project-fetch.js";
+import { fetchProjectFromLink, parseProjectHtml } from "./ai-project-fetch.js";
 import { type AiProjectPorts, aiProjectEndpoints } from "./ai-projects.js";
 import type { ApiConfig } from "./config.js";
 import { createApi } from "./server.js";
@@ -178,5 +178,21 @@ describe("aiProjectEndpoints", () => {
       title: "RAG Study Visualizer",
       percent: 50,
     });
+  });
+});
+
+it("does not infer GitHub progress from README checkboxes or language shares", async () => {
+  const snapshot = await fetchProjectFromLink("https://github.com/example/project", {
+    resolve: async () => ["93.184.216.34"],
+    fetch: async () =>
+      new Response(
+        '<html><title>Project</title><input type="checkbox" checked /> TypeScript 100%</html>',
+      ),
+  });
+  expect(snapshot).toEqual({
+    title: "Project",
+    percent: null,
+    completedItems: null,
+    totalItems: null,
   });
 });
