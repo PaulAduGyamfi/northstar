@@ -36,6 +36,9 @@ type Flags = {
   status?: ReturnType<typeof headerStatus>;
   inbox: boolean | null;
   jobIds: string[] | null;
+  jobCount?: number;
+  alertCount?: number;
+  matchedAlerts?: number;
 };
 export function useNavAlerts(current: string) {
   const [flags, setFlags] = useState<Flags>({
@@ -49,6 +52,9 @@ export function useNavAlerts(current: string) {
     let live = true;
     let pending = false;
     let changed = false;
+    // Use the existing navigation read. Background scans can finish while
+    // someone leaves Jobs or Activity open for days. Skip transient failures.
+    let lastJobs: string | undefined;
     async function refresh() {
       if (document.hidden) return;
       if (pending) {
@@ -61,6 +67,18 @@ export function useNavAlerts(current: string) {
         const response = await apiFetch("/nav-status", { cache: "no-store" });
         if (!response.ok) throw new Error("Navigation unavailable");
         const next: Flags = await response.json();
+        if (live && next.jobIds && (current === "/" || current === "/jobs")) {
+          const jobs = JSON.stringify([
+            next.jobIds,
+            next.jobCount,
+            next.alertCount,
+            next.matchedAlerts,
+          ]);
+          if (lastJobs !== undefined && lastJobs !== jobs) {
+            window.dispatchEvent(new Event("ns:jobs-changed"));
+          }
+          lastJobs = jobs;
+        }
         if (live) setFlags(next);
       } catch (error) {
         if (live)

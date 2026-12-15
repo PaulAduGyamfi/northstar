@@ -137,6 +137,11 @@ export function LinkedInAlerts({ coverage }: { coverage: JobsView["linkedin"] })
   const [data, setData] = useState<Page | null | "error">(null);
   const summary = useRef<HTMLElement>(null);
   useEffect(() => {
+    const update = () => setData(null);
+    window.addEventListener("ns:jobs-changed", update);
+    return () => window.removeEventListener("ns:jobs-changed", update);
+  }, []);
+  useEffect(() => {
     if (!open || data !== null) return;
     let current = true;
     async function load() {
@@ -175,7 +180,8 @@ export function LinkedInAlerts({ coverage }: { coverage: JobsView["linkedin"] })
       {coverage ? (
         <p>
           {coverage.messages} {coverage.messages === 1 ? "email" : "emails"} · {coverage.duplicates}{" "}
-          repeats skipped · {coverage.matched} open employer matches · {coverage.strong} strong
+          {coverage.duplicates === 1 ? "repeat" : "repeats"} skipped · {coverage.matched} open
+          employer {coverage.matched === 1 ? "match" : "matches"} · {coverage.strong} strong
         </p>
       ) : null}
       {open &&
