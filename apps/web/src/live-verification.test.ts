@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { remainingTime } from "./live-verification";
+import { remainingTime, verificationEnding } from "./live-verification";
 
 it("counts down to expiry without displaying zero early or negative time", () => {
   expect([120000, 60001, 60000, 29999, 1, 0, -1000].map(remainingTime)).toEqual([
@@ -11,4 +11,11 @@ it("counts down to expiry without displaying zero early or negative time", () =>
     "0:00",
     "0:00",
   ]);
+});
+
+it("distinguishes a confirmed submission, a timeout, and an ambiguous close", () => {
+  expect(verificationEnding("sent", true, false).title).toBe("Application sent");
+  expect(verificationEnding("checking", true, false).title).toBe("Time ran out");
+  expect(verificationEnding("checking", false, false).title).toBe("Checking your submission");
+  expect(verificationEnding("unconfirmed", false, false).title).toBe("Submission unconfirmed");
 });

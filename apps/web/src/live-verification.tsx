@@ -1,12 +1,50 @@
 "use client";
 
+import { CircleCheck, Clock3, Info } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { livePuzzle, type PendingPick, type Point } from "./live-puzzle";
+import { TimelineBody } from "./pipeline";
 
 type Pending = { id: string; applicationId: string; kind: "captcha" | "code"; expiresAt: number };
 type View = { ticket: string; digits?: number };
 const path = "/api/verification";
+type VerificationResult = "checking" | "sent" | "unconfirmed";
+
+export function verificationEnding(
+  result: VerificationResult,
+  expired: boolean,
+  codeEntered: boolean,
+) {
+  if (result === "sent") {
+    return {
+      title: "Application sent",
+      detail: "Northstar recorded this application as sent.",
+      tone: "success",
+    } as const;
+  }
+  if (expired) {
+    return {
+      title: "Time ran out",
+      detail:
+        "The time to verify ran out. Open the application to see what happened before you try again.",
+      tone: "timeout",
+    } as const;
+  }
+  if (result === "checking") {
+    return {
+      title: codeEntered ? "Code entered" : "Checking your submission",
+      detail: "Northstar is waiting for Ashby to confirm that it received your application.",
+      tone: "neutral",
+    } as const;
+  }
+  return {
+    title: "Submission unconfirmed",
+    detail:
+      "Ashby’s check closed before Northstar saw a receipt. Check the application or your email before trying again.",
+    tone: "neutral",
+  } as const;
+}
 export function remainingTime(ms: number) {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -118,14 +156,59 @@ function Panel({ item, live, close }: { item: Pending; live: boolean; close: () 
   const [busy, setBusy] = useState(false);
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
   const [done, setDone] = useState(false);
+  const [result, setResult] = useState<VerificationResult>("checking");
   const working = useRef(false);
   const code = item.kind === "code";
   const active = live && !expired && !done;
   useEffect(() => {
     dialog.current?.showModal();
+  }, []);
+  useEffect(() => {
+    if (!live || done) return;
     const timer = setTimeout(() => setExpired(true), Math.max(0, item.expiresAt - Date.now()));
     return () => clearTimeout(timer);
-  }, [item.expiresAt]);
+  }, [done, item.expiresAt, live]);
+
+  useEffect(() => {
+    if (active) return;
+    const controller = new AbortController();
+    const until = Date.now() + 15_000;
+    let timer: ReturnType<typeof setTimeout>;
+    async function check() {
+      try {
+        const response = await fetch(
+          `/api/applications/timeline?id=${encodeURIComponent(item.applicationId)}`,
+          {
+            cache: "no-store",
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]),
+          },
+        );
+        const timeline = response.ok ? TimelineBody.safeParse(await response.json()) : null;
+        if (controller.signal.aborted) return;
+        if (timeline?.success) {
+          const status = timeline.data.application.status;
+          if (status === "submitted" || status === "confirmed") {
+            setResult("sent");
+            return;
+          }
+          if (status === "needs_human" || status === "withdrawn") {
+            setResult("unconfirmed");
+            return;
+          }
+        }
+      } catch {
+        // Keep checking briefly while the application record catches up.
+      }
+      if (controller.signal.aborted) return;
+      if (Date.now() >= until) setResult("unconfirmed");
+      else timer = setTimeout(check, 1000);
+    }
+    void check();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [active, item.applicationId]);
 
   const canvas = useRef<HTMLCanvasElement>(null);
   const puzzle = useRef<ReturnType<typeof livePuzzle> | null>(null);
@@ -181,6 +264,9 @@ function Panel({ item, live, close }: { item: Pending; live: boolean; close: () 
     if (active && code) loadCode();
   }, [active, code]);
 
+  const ending = verificationEnding(result, expired, done);
+  const EndingIcon =
+    ending.tone === "success" ? CircleCheck : ending.tone === "timeout" ? Clock3 : Info;
   return (
     <dialog
       ref={dialog}
@@ -188,18 +274,18 @@ function Panel({ item, live, close }: { item: Pending; live: boolean; close: () 
       aria-labelledby="verify-title"
       onClose={close}
     >
-      <div className="verification-head">
-        <h2 id="verify-title">{code ? "Verify your email" : "Complete the CAPTCHA"}</h2>
-        {active && <Timer expiresAt={item.expiresAt} />}
-      </div>
-      <p>
-        jobs.ashbyhq.com ·{" "}
-        <Link href={`/pipeline/${item.applicationId}`} target="_blank" rel="noopener">
-          View application
-        </Link>
-      </p>
       {active ? (
         <>
+          <div className="verification-head">
+            <h2 id="verify-title">{code ? "Verify your email" : "Complete the CAPTCHA"}</h2>
+            <Timer expiresAt={item.expiresAt} />
+          </div>
+          <p>
+            jobs.ashbyhq.com ·{" "}
+            <Link href={`/pipeline/${item.applicationId}`} target="_blank" rel="noopener">
+              View application
+            </Link>
+          </p>
           <p>
             Northstar will wait for the time shown. Ashby may expire{" "}
             {code ? "the code" : "the puzzle"} sooner.
@@ -273,10 +359,16 @@ function Panel({ item, live, close }: { item: Pending; live: boolean; close: () 
           )}
         </>
       ) : (
-        <p role="status">
-          {expired ? "Time ran out." : done ? "Code entered." : "Verification closed."} Check the
-          application to see if it went through before you try again.
-        </p>
+        <>
+          <div className="verification-ending" data-tone={ending.tone} role="status">
+            <EndingIcon aria-hidden="true" size={28} />
+            <h2 id="verify-title">{ending.title}</h2>
+            <p className="verification-ending-detail">{ending.detail}</p>
+          </div>
+          <Link className="primary" href={`/pipeline/${item.applicationId}`} onClick={close}>
+            View application
+          </Link>
+        </>
       )}
       <button type="button" onClick={close}>
         Close
