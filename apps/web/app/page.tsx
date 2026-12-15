@@ -121,7 +121,7 @@ export default async function ActivityPage() {
     // The feed's first answer; the browser then asks again every 5 s (ActivityFeed).
     readApi(deps, "/applications", ApplicationsBody),
     readApi(deps, "/settings/send-for-me", SendForMeBody),
-    readApi(deps, "/jobs?strong=true", JobsBody),
+    readApi(deps, "/jobs?view=fresh", JobsBody),
     readApi(deps, "/system/waiting-to-send", WaitingBody),
     // Whether notifications' keys are set, so the setup step never points at a missing button.
     readApi(deps, "/push/key", PushKeyBody),
@@ -201,7 +201,10 @@ export default async function ActivityPage() {
     applications.kind === "ok" &&
     applications.body.items.some((a) => !a.pickup && isWorking(a.progress));
   const matches = jobs.kind === "ok" ? newestMatches(jobs.body.jobs, 3) : [];
-  const strongMatchCount = jobs.kind === "ok" ? jobs.body.jobs.filter(freshMatch).length : null;
+  const strongMatchCount =
+    jobs.kind === "ok"
+      ? (jobs.body.pagination?.total ?? jobs.body.jobs.filter(freshMatch).length)
+      : null;
   const appCounts = applications.kind === "ok" ? segmentCounts(applications.body.items) : null;
   const needsYouCount = reviewWork(approvals, handoffs, applications).count;
   // Approved applications that can't go out now (NS-384 slice 2), shown before the job list.
@@ -601,7 +604,8 @@ function MatchRow({ job }: { job: JobView }) {
         <>
           <JobGrade score={job.fit?.score} band={job.fit?.band} />
           <span className="posting-age">
-            {postedAgo(job.ageHours)}
+            {job.firstSeenOnly ? "First seen " : ""}
+            {job.firstSeenOnly ? postedAgo(job.ageHours).toLowerCase() : postedAgo(job.ageHours)}
             {job.id && <ChevronRight size={17} aria-hidden="true" />}
           </span>
         </>

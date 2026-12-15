@@ -11,21 +11,11 @@ import type { Tone } from "./ui";
 // Needs you switch and one row per application. Everything comes from the API's own lists
 // (GET /jobs, GET /applications); nothing here makes up a number.
 
-// "New jobs found for you": strong matches, best fit first and newest on a tie, at most `limit`.
+// "New jobs found for you": strong matches in the API’s freshness × fit order, at most `limit`.
 // A job with no score yet isn't a match, and one with
 // an application isn't new (NS-425): it shows under "Your applications".
 export function newestMatches(jobs: readonly JobView[], limit = 5): JobView[] {
-  return jobs
-    .filter(freshMatch)
-    .map((job, at) => ({ job, at }))
-    .sort(
-      (a, b) =>
-        (b.job.fit?.score ?? 0) - (a.job.fit?.score ?? 0) ||
-        a.job.ageHours - b.job.ageHours ||
-        a.at - b.at,
-    )
-    .slice(0, limit)
-    .map(({ job }) => job);
+  return jobs.filter(freshMatch).slice(0, limit);
 }
 
 // How long ago a job was posted, for the right of its row ("3 hours ago").

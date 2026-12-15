@@ -13,7 +13,9 @@ import {
   type JobView,
   jobAnchor,
   jobRow,
+  jobSearch,
   jobsForRole,
+  matchesView,
   NEEDS_GOOGLE,
   NO_JOBS,
   postedWords,
@@ -654,5 +656,50 @@ describe("a strong match the queue leaves out (NS-374 finding 6)", () => {
       addedRow(mine).notQueued,
       addedRow({ ...mine, state: "draft", title: null }).notQueued,
     ]).toEqual([TOO_OLD, null]);
+  });
+});
+
+describe("job browsing", () => {
+  it("preserves active filters across pages and starts on page one after a filter change", () => {
+    const search = jobSearch({ role: "Health & safety", direct: "true", page: "3", fresh: "true" });
+    expect(search.path).toBe("/jobs?view=fresh&page=3&role=Health+%26+safety&direct=true");
+    expect(search.href({ page: 4 })).toBe(
+      "/jobs?role=Health+%26+safety&direct=true&fresh=true&page=4",
+    );
+    expect(search.href({ direct: false })).toBe("/jobs?role=Health+%26+safety&fresh=true");
+    expect(search.href({ view: "older" })).toBe(
+      "/jobs?role=Health+%26+safety&direct=true&view=older",
+    );
+    expect(jobSearch({ page: "not-a-number", direct: ["true"] }).path).toBe(
+      "/jobs?view=recent&page=1",
+    );
+  });
+
+  it("doesn't call an undated job newly posted or mark an 80-day-old job as fresh", () => {
+    const old: JobView = {
+      rank: 1,
+      ageHours: 80 * 24,
+      title: "Pharmacist",
+      company: null,
+      location: null,
+      remote: null,
+      firstSeenOnly: true,
+      url: null,
+      fit: { score: 96, reason: "ok", band: "queue", stretch: false },
+    };
+    expect(jobRow(old).posted).toBe("First seen 80 days ago");
+    expect(freshMatch(old)).toBe(false);
+    expect(matchesView(old, "older")).toBe(true);
+    expect(matchesView(old, "recent")).toBe(false);
+    expect(
+      matchesView(
+        {
+          ...old,
+          ageHours: 12,
+          fit: { score: 63, reason: "no_resume_match", band: "suggest", stretch: false },
+        },
+        "suggested",
+      ),
+    ).toBe(false);
   });
 });

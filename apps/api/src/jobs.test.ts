@@ -8,6 +8,7 @@ import {
   descriptionLines,
   type FillAnswer,
   JOBS_PAGE_MAX,
+  JOBS_PAGE_SIZE,
   type JobsPorts,
   jobsEndpoints,
   jobWhy,
@@ -239,6 +240,85 @@ describe("GET /jobs", () => {
       "good",
       "weak",
     ]);
+  });
+
+  it("keeps old high scores out of recent matches and ranks by freshness × fit", async () => {
+    const fit = (score: number) => ({
+      score,
+      band: "queue" as const,
+      reason: "ok",
+      stretch: false,
+    });
+    jobs = [
+      job("stale", { postedAt: hoursAgo(80 * 24), fit: fit(100) }),
+      job("week", { postedAt: hoursAgo(5 * 24), fit: fit(90) }),
+      job("today", { postedAt: hoursAgo(1 / 3), fit: fit(82) }),
+      job("seen", { postedAt: null, firstSeenAt: hoursAgo(30 * 24), fit: fit(97) }),
+    ];
+    open = jobs.map(({ id }) => ({ id, remote: null }));
+    const recent = await body("?view=recent");
+    expect(recent.jobs.map((j: Row) => j.id)).toEqual(["today", "week", "seen"]);
+    expect(recent.jobs[2]).toMatchObject({ firstSeenOnly: true, ageHours: 720 });
+    expect((await body("?view=older")).jobs.map((j: Row) => j.id)).toEqual(["stale"]);
+  });
+
+  it("pages every match in stable order past 100 and reads reasons only for visible jobs", async () => {
+    jobs = Array.from({ length: 101 }, (_, i) => job(String(i).padStart(3, "0")));
+    open = jobs.map(({ id }) => ({ id, remote: null }));
+    const ids: string[] = [];
+    const pages = Math.ceil(jobs.length / JOBS_PAGE_SIZE);
+    for (let page = 1; page <= pages; page++) {
+      jobs.reverse();
+      const result = await body(`?view=recent&page=${page}`);
+      expect(result.pagination).toEqual({ page, pages, total: 101 });
+      expect(result.more).toBe(page !== pages);
+      expect(result.jobs[0].rank).toBe(ids.length + 1);
+      const shown = result.jobs.map((j: Row) => j.id);
+      expect(whyAsked.at(-1)).toEqual(shown);
+      expect(cantAsked.at(-1)?.length).toEqual(shown.length);
+      ids.push(...shown);
+    }
+    expect(ids).toEqual(jobs.map((j) => j.id).sort());
+    expect((await body("?view=recent&page=999")).pagination.page).toBe(pages);
+    for (const invalid of ["0", "-1", "1.2", "100000000", "NaN"])
+      expect((await get(`?view=recent&page=${invalid}`)).status).toBe(400);
+  });
+
+  it("excludes applied jobs, confirmed duplicates and stale roles before the fresh page cut", async () => {
+    jobs = Array.from({ length: JOBS_PAGE_MAX + 1 }, (_, i) => job(String(i)));
+    applied = jobs.map(({ id }) => ({ jobId: id, applicationId: APP, open: true }));
+    jobs.push(job("available"), job("twin"), job("stale", { postedAt: hoursAgo(721) }));
+    twins = new Map([
+      [
+        "twin",
+        {
+          jobId: "1",
+          applicationId: APP,
+          ats: null,
+          status: "queued",
+          suggestionId: JOB,
+          confirmed: true,
+        },
+      ],
+    ]);
+    open = jobs.map(({ id }) => ({ id, remote: null }));
+    const result = await body("?view=fresh");
+    expect(result.pagination).toEqual({ page: 1, pages: 1, total: 1 });
+    expect(result.jobs[0].id).toBe("available");
+  });
+
+  it("only includes evidence-backed suggestions in the optional view", async () => {
+    jobs = ["ok", "no_resume_match", "no_evidence"].map((reason) =>
+      job(reason, {
+        fit: { score: 65, band: "suggest", reason, stretch: true },
+      }),
+    );
+    jobs.push(
+      job("skip", { fit: { score: 55, band: "skip", reason: "off_target_title", stretch: false } }),
+    );
+    open = jobs.map(({ id }) => ({ id, remote: null }));
+    expect((await body("?view=recent")).jobs).toEqual([]);
+    expect((await body("?view=suggested")).jobs.map((j: Row) => j.id)).toEqual(["ok"]);
   });
 
   it("counts only open strong employer matches and sends no alert IDs", async () => {

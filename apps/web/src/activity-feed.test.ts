@@ -54,7 +54,7 @@ function app(
 }
 
 describe("new jobs found for you", () => {
-  it("shows only strong matches, ordered by fit before posting age", () => {
+  it("shows only strong matches, preserving the API order", () => {
     const jobs = [
       {
         ...job(1, 9, "queue"),
@@ -66,6 +66,16 @@ describe("new jobs found for you", () => {
       job(5, 1, "queue"),
     ];
     expect(newestMatches(jobs).map((j) => j.rank)).toEqual([1, 5]);
+  });
+
+  it("keeps fresh matches ahead of higher scores ranked lower by the API", () => {
+    const high = { score: 99, band: "queue" as const, stretch: false, reason: null };
+    const jobs = [
+      job(1, 1, "queue"),
+      { ...job(2, 120, "queue"), fit: high },
+      { ...job(3, 80 * 24, "queue"), fit: high },
+    ];
+    expect(newestMatches(jobs).map((j) => j.rank)).toEqual([1, 2]);
   });
 
   it("leaves out a job that already has an application (NS-425)", () => {
