@@ -18,8 +18,8 @@ import styles from "./resume-preview.module.css";
 // The application receipt can confirm whether the approved file was the one sent.
 // Before submission there is no receipt. A null comparison is an unverified copy.
 type Target =
-  | { requestId: string; jobId?: never; sameResume?: boolean | null }
-  | { jobId: string; requestId?: never; sameResume?: never };
+  | { requestId: string; jobId?: never; sameResume?: boolean | null; onApplicationPage?: never }
+  | { jobId: string; requestId?: never; sameResume?: never; onApplicationPage?: boolean };
 
 function thumbnailLabel(jobId: string | undefined, sameResume: boolean | null | undefined) {
   if (jobId !== undefined) return "Your resume for this job";
@@ -68,6 +68,7 @@ export function ResumePreview({
   jobId,
   jobTitle,
   sameResume,
+  onApplicationPage,
   missing = "This application's resume wasn't saved. Choose \"Not this one\" to clear it.",
 }: Target & {
   jobTitle: string | null | undefined;
@@ -79,7 +80,9 @@ export function ResumePreview({
   const trigger = useRef<HTMLButtonElement>(null);
   const id = useId();
   const title = jobTitle?.trim() ?? "";
-  const label = thumbnailLabel(jobId, sameResume);
+  const label = onApplicationPage
+    ? "Current resume for this job"
+    : thumbnailLabel(jobId, sameResume);
   const open = body !== null;
 
   function hide() {
@@ -147,7 +150,7 @@ export function ResumePreview({
           <ResumeDocument
             body={body}
             frameTitle={label}
-            historical={sameResume !== undefined}
+            beforeApproval={!onApplicationPage && sameResume === undefined}
             onHide={hide}
           />
         )}
@@ -160,12 +163,12 @@ export function ResumePreview({
 function ResumeDocument({
   body,
   frameTitle,
-  historical,
+  beforeApproval,
   onHide,
 }: {
   body: ResumeBody;
   frameTitle: string;
-  historical: boolean;
+  beforeApproval: boolean;
   onHide: () => void;
 }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -191,17 +194,17 @@ function ResumeDocument({
     <div className="resume-preview">
       {body.layout === "original" ? (
         <p>
-          {historical
-            ? "This is the file you uploaded, with no changes."
-            : "Northstar will send the file you uploaded as is."}
+          {beforeApproval
+            ? "Northstar will send the file you uploaded as is."
+            : "This is the file you uploaded, with no changes."}
         </p>
       ) : body.layout === "edited" ? (
         <p>Northstar changed the wording and checked that the layout stayed the same.</p>
       ) : null}
       {body.layout === "original" || body.layout === "edited" ? (
         <p>
-          {!historical && "Check your file for comments and hidden text before you approve. "}File
-          checks do not prove it is free of private content.
+          {beforeApproval && "Check your file for comments and hidden text before you approve. "}
+          File checks do not prove it is free of private content.
         </p>
       ) : null}
       {url !== null && body.format === "docx" ? (

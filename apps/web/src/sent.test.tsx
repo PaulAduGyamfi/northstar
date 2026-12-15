@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import ApplicationPage from "../app/pipeline/[id]/page";
 import { WhatWasSent } from "../app/pipeline/[id]/what-was-sent";
 import {
   approvedLine,
@@ -11,6 +12,11 @@ import {
   type SentBody,
   sentLine,
 } from "./sent";
+
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => ({ value: "s".repeat(43) }) }),
+}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 // "What was sent" in words (NS-327 slice 2). Invented answers only. A fixed zone, so the time
 // words don't depend on the machine's.
@@ -92,6 +98,81 @@ describe("noCopyLine", () => {
   });
 });
 
+describe("the full application page", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  async function page(status: string, receipt: SentBody | number, withJob = true) {
+    const id = "13acb3f3-95c8-41df-85aa-9e26c7df5790";
+    const paths: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      const path = new URL(url).pathname;
+      paths.push(path);
+      if (path === "/applications/timeline")
+        return Response.json({
+          application: {
+            applicationId: id,
+            jobId: withJob ? "7b509e39-7d81-4376-b974-33d171ebfc74" : undefined,
+            jobTitle: "Customer Success Engineer",
+            company: "Example",
+            status,
+            ats: "greenhouse",
+            fitScore: 85,
+            fitBand: "queue",
+            createdAt: BODY.sentAt,
+            updatedAt: BODY.sentAt,
+          },
+          items: [],
+        });
+      if (path === "/applications/sent")
+        return typeof receipt === "number"
+          ? new Response(null, { status: receipt })
+          : Response.json(receipt);
+      return new Response(null, { status: 404 });
+    });
+    const html = renderToStaticMarkup(await ApplicationPage({ params: Promise.resolve({ id }) }));
+    expect(paths).not.toContain("/jobs/resume");
+    expect(paths).not.toContain("/approvals/resume");
+    expect(html).not.toContain("<iframe");
+    return html;
+  }
+
+  it.each(["queued", "awaiting_approval", "needs_human"])(
+    "offers the job resume on demand for %s without claiming it went out",
+    async (status) => {
+      const html = await page(status, 404);
+      expect(html).toContain("Current resume for this job");
+      expect(html.match(/Open the resume/g)).toHaveLength(1);
+      expect(html).not.toContain("What was sent");
+      expect(html.indexOf("Open the resume")).toBeLessThan(html.indexOf("What happened"));
+    },
+  );
+
+  it.each([true, false, null])(
+    "prefers the receipt to the current job file (match %s)",
+    async (sameResume) => {
+      const html = await page("submitted", { ...BODY, sameResume });
+      expect(html).toContain(sameResume ? "The resume we sent" : "The approved resume");
+      expect(html.match(/Open the resume/g)).toHaveLength(1);
+      expect(html).not.toContain("Current resume for this job");
+      expect(html.indexOf("Open the resume")).toBeLessThan(html.indexOf("Your answers"));
+    },
+  );
+
+  it("keeps the current file separate from missing or unreadable proof", async () => {
+    for (const status of [404, 503]) {
+      const html = await page("submitted", status);
+      expect(html).toContain("Current resume for this job");
+      expect(html).not.toContain("The resume we sent");
+      expect(html).toContain(status === 404 ? NO_COPY : "What was sent can&#x27;t be read");
+    }
+  });
+
+  it("never substitutes an application ID for a missing job ID on older timelines", async () => {
+    expect(await page("queued", 404, false)).not.toContain("Open the resume");
+    expect(await page("submitted", BODY, false)).toContain("The resume we sent");
+  });
+});
+
 describe("WhatWasSent", () => {
   // React writes an apostrophe as &#x27; in markup.
   const inHtml = (text: string) => text.replaceAll("'", "&#x27;");
@@ -131,6 +212,7 @@ describe("WhatWasSent", () => {
     expect(html).toContain("The resume we sent");
     expect(html).toContain("Customer Success Engineer");
     expect(html).toMatch(/<button [^>]*aria-expanded="false"[^>]*>.*Open the resume.*<\/button>/);
+    expect(html.indexOf("Open the resume")).toBeLessThan(html.indexOf("Northstar sent it"));
     expect(html).not.toContain("<iframe");
     expect(html).not.toContain(BODY.requestId);
   });
