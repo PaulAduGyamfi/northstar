@@ -1,8 +1,8 @@
 .career {
-  --wave-width: clamp(90px, 31%, 132px);
+  --orb-size: clamp(70px, 21vw, 94px);
   display: grid;
   position: relative;
-  grid-template-columns: var(--wave-width) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: stretch;
   overflow: hidden;
   margin-top: var(--space-4);
@@ -15,22 +15,10 @@
     var(--shadow-card),
     inset 0 0 0 1px rgb(184 181 255 / 24%);
 }
-.career::before {
-  content: "";
-  grid-row: 1 / 3;
-}
-.career a:first-child::before {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
-  width: var(--wave-width);
-  background: url("/career-wave.svg") center / contain no-repeat;
-}
 .career a {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: var(--space-2);
   min-width: 0;
   min-height: var(--tap);
@@ -61,7 +49,8 @@
   font-size: var(--text-sm);
   line-height: 1.4;
 }
-.career svg {
+.career a > svg {
+  margin-inline-start: auto;
   flex: none;
   color: #f4f2ff;
   background: rgb(205 209 255 / 12%);
@@ -70,15 +59,11 @@
 }
 @media (min-width: 640px) {
   .career {
-    --wave-width: 130px;
-    grid-template-columns: var(--wave-width) 1fr 1fr;
-    min-height: 126px;
-  }
-  .career::before {
-    grid-row: 1;
+    --orb-size: clamp(68px, 10vw, 108px);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .career a {
-    padding-inline: var(--space-5);
+    padding-inline: var(--space-3) var(--space-4);
   }
   .career a + a {
     border-block-start: 0;

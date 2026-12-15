@@ -38,6 +38,7 @@ import {
 } from "../../src/career-dna";
 import { rowId } from "../../src/career-dna-chart";
 import { CareerDnaGrowthBody, growthSummaryLine, hasGrowthData } from "../../src/career-dna-growth";
+import { CareerMark } from "../../src/career-mark";
 import {
   NOTHING_OVERLOOKED,
   OVERLOOKED_INTRO,
@@ -58,7 +59,6 @@ import styles from "./career-dna.module.css";
 import { DnaChart } from "./dna-chart";
 import { GitHubProjects } from "./github-projects";
 import { MakeTrack } from "./make-track";
-import { Orb } from "./orb";
 import { Requirements } from "./requirements";
 import { Sheet } from "./sheet";
 import { WorkSamples } from "./work-samples";
@@ -226,7 +226,7 @@ export default async function CareerDnaPage() {
         <div className={styles.dashboard}>
           {!report ? (
             <section className={styles.empty}>
-              <Orb />
+              <CareerMark kind="dna" />
               {dna.kind !== "ok" ? (
                 <Unreadable
                   what="Your Career DNA report"
@@ -246,7 +246,7 @@ export default async function CareerDnaPage() {
           ) : (
             <section className={styles.profile} aria-label="Strengths at a glance">
               <div className={styles.summary}>
-                <Orb />
+                <CareerMark kind="dna" />
                 <div>
                   <h2>{report.label || "Your strengths"}</h2>
                   <p>{highlight(report.dimensions)}</p>

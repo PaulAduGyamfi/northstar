@@ -10,6 +10,7 @@
 }
 
 .hero {
+  --orb-size: clamp(68px, 10vw, 96px);
   border-color: var(--chrome-edge);
   background:
     radial-gradient(28rem 18rem at 92% 0%, var(--hero-glow), transparent 70%),

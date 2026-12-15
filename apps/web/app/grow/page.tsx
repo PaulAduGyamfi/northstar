@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { AiProjectsBody } from "../../src/ai-projects";
 import { AppShell } from "../../src/app-shell";
 import { Unreadable } from "../../src/cant-reach";
+import { CareerMark } from "../../src/career-mark";
 import { webConfig } from "../../src/config";
 import { GROW_EMPTY, GrowBody, reviewLines, trackCard, weekDay, weekLine } from "../../src/grow";
 import { Icon } from "../../src/icons";
@@ -40,9 +41,7 @@ export default async function GrowPage() {
       <div className={styles.page}>
         <div className={`card ${styles.hero}`}>
           <div className={styles.heading}>
-            <span className="icon-chip">
-              <Icon name="sparkle" />
-            </span>
+            <CareerMark kind="growth" />
             <h1>Growth plan</h1>
           </div>
           {grow.kind !== "ok" ? (

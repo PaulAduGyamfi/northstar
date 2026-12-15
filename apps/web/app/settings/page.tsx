@@ -20,6 +20,7 @@ import {
 } from "../../src/account";
 import { AppShell } from "../../src/app-shell";
 import { CantReach, Unreadable } from "../../src/cant-reach";
+import { CareerMark } from "../../src/career-mark";
 import { webConfig } from "../../src/config";
 import { FeaturesBody } from "../../src/feature-settings";
 import { JobPreferencesBody } from "../../src/job-settings";
@@ -82,6 +83,7 @@ export default async function AccountPage() {
       <h1>Account</h1>
       <nav aria-label="Career tools" className={styles.career}>
         <Link href="/career-dna">
+          <CareerMark kind="dna" />
           <span>
             <strong>Career DNA</strong>
             <small>Strengths and career paths</small>
@@ -89,6 +91,7 @@ export default async function AccountPage() {
           <ChevronRight aria-hidden="true" size={28} />
         </Link>
         <Link href="/grow">
+          <CareerMark kind="growth" />
           <span>
             <strong>Grow</strong>
             <small>Skills and weekly goals</small>
