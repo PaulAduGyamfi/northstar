@@ -32,3 +32,11 @@
   background: var(--nav-active);
   font-weight: 700;
 }
+
+@media (min-width: 860px) {
+  .links {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+}
