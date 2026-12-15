@@ -32,6 +32,7 @@ export {
 export { FIRST_RUN_DAYS, type InboxRunDeps, runInboxWith } from "./inbox-run.js";
 export type { InterviewsRun } from "./interviews.js";
 export { type InterviewsRunDeps, runInterviewsWith } from "./interviews-run.js";
+export { importAlerts } from "./linkedin-alerts.js";
 export {
   type PrepPlanDeps,
   type PrepPlanReport,

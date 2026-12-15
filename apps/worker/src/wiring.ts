@@ -1387,6 +1387,16 @@ export function pausableReads(guard: CallGuard): CallGuard {
   };
 }
 
+export function googleReadGuard(db: Db, candidateId: CandidateId): CallGuard {
+  return {
+    isOn: (subsystem) => isSubsystemOn(db, candidateId, subsystem),
+    acquire: (dependency) => acquireCall(db, { candidateId, dependency }),
+    report: async (dependency, outcome, probeToken) => {
+      await recordCallOutcome(db, { candidateId, dependency, outcome, probeToken });
+    },
+  };
+}
+
 export function googleReadsPorts(
   db: Db,
   config: Pick<WorkerConfig, "googleReads" | "draftingLlm" | "featureEnv">,
@@ -1395,13 +1405,7 @@ export function googleReadsPorts(
   runInbox: typeof runInboxWith = runInboxWith,
 ): GoogleReadsPorts {
   const reads = config.googleReads;
-  const guardFor = (candidateId: CandidateId): CallGuard => ({
-    isOn: (subsystem) => isSubsystemOn(db, candidateId, subsystem),
-    acquire: (dependency) => acquireCall(db, { candidateId, dependency }),
-    report: async (dependency, outcome, probeToken) => {
-      await recordCallOutcome(db, { candidateId, dependency, outcome, probeToken });
-    },
-  });
+  const guardFor = (owner: CandidateId) => googleReadGuard(db, owner);
   // One Claude gateway per candidate for the worker's life, as for answer drafts.
   const llm = config.draftingLlm;
   const client = llm === null ? null : createAnthropicClient(llm.llm);

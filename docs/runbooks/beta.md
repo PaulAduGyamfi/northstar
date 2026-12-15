@@ -101,7 +101,8 @@ Company logos help identify employers. If a logo is unavailable, look for the in
   **Undo** within two minutes of approval to return one to **Review**. Expand **This week
   & results** for interviews and outcomes or **Activity history** for recent events.
 - **Jobs** shows scan progress and the full list of matches. **Check now** checks watched
-  boards that are due. **Scan details** opens Status. Expand **Why this match** for the
+  boards that are due and searches Gmail for [LinkedIn job alerts](#linkedin-job-alerts).
+  **Scan details** opens Status. Expand **Why this match** for the
   reasons behind a score or use **Add a job by link** to add a posting.
 - **Applications** has **Live**, **Queue** and **List** views. In **Queue**, select the star
   to prioritize preparation. A filled yellow star marks a priority job. Select it again to
@@ -196,13 +197,17 @@ and restart.
 
 ### LinkedIn job alerts
 
-Use the Gmail account that receives your LinkedIn alerts in step 5 above. If
-it's already connected, keep your existing alerts. After the usual startup
-applies migration 0172, the next scheduled inbox check searches the last 30 days.
-Each check processes up to 20 messages. New deliveries come first. After the
-parser update the inbox also checks earlier receipts in that window once to
-recover missed listings, including messages that imported only some jobs. A large backlog takes several
-15-minute checks. The manual inbox command below also runs one batch.
+Use the Gmail account that receives your LinkedIn alerts in step 5 above.
+Select **Check now** on **Jobs** or **Activity** to search the past 30 days,
+even when no employer boards are due. The first check can take several minutes.
+Watch the email count advance. When the scan finishes, the listings and counts
+refresh automatically. The listing total includes previously saved jobs.
+
+**Check now** uses your read-only connection. It reuses successfully imported
+messages and retries alerts that yielded no listings. If the check stops, select
+**Check now** again to pick up unfinished messages. The scheduled inbox check
+still processes up to 20 messages every 15 minutes, with new mail first. The
+manual inbox command below also runs one batch.
 
 On **Jobs**, expand **LinkedIn alerts**. The counts cover all roles over 30 days,
 even when the list is filtered. Repeats count the same posting ID in additional
@@ -211,8 +216,11 @@ open matched employer jobs in the strong fit band. Browse 20 listings per page.
 The dates here refer to email delivery. Follow a matched job to its employer
 details or open the listing on LinkedIn yourself. Northstar never visits it on its own.
 
-- **No listings yet** — Check the connected account, scheduled Google reads
-  and the job feeds switch. Look for an inbox alert error on **Status**.
+- **No alerts found** — Confirm that the connected Gmail account has recent
+  messages from LinkedIn Job Alerts outside Spam and Trash.
+- **Check failed or paused** — Follow the link to **Status** or **Google settings**.
+  Check the Gmail connection and the Google reads and job feeds switches.
+- **Alerts found but no imported emails** —
   Only LinkedIn Job Alerts delivered directly to your mailbox
   and authenticated by Gmail qualify. Forwarded copies may fail these checks.
 - **Emails but no listings** — The parser expects English plain-text cards with
@@ -223,8 +231,8 @@ details or open the listing on LinkedIn yourself. Northstar never visits it on i
   A later inbox pass checks for a unique employer, role and location match.
   Only the employer posting enters the existing scoring and approval process.
 
-Pausing job feeds also pauses alert imports. Pausing scheduled Google reads
-stops automatic inbox checks. Neither action changes your LinkedIn subscription
+Pausing job feeds or Google reads stops automatic alert imports and the Gmail
+search in **Check now**. Neither action changes your LinkedIn subscription
 or erases earlier matches. [Data handling and matching details](../adr/0063-linkedin-email-alerts.md).
 
 ## Steps you run yourself

@@ -1,4 +1,7 @@
 import type { Loops } from "./loops";
+import { type AlertScan, alertMessage, type ScanPhase } from "./manual-scan";
+
+export { type ScanPhase, scanPhase } from "./manual-scan";
 
 type ScanState = { headline: string; detail: string; tone: "working" | "off" | "trouble" };
 
@@ -88,32 +91,34 @@ function ago(minutes: number): string {
   return `${hours} hour${hours === 1 ? "" : "s"} ago`;
 }
 
-// Only the manual endpoint confirms a live pass. "working" above means that
-// the last scheduled checks were healthy, not that one is running now.
-export type ScanPhase =
-  | "idle"
-  | "starting"
-  | "running"
-  | "done"
-  | "busy"
-  | "nothing_due"
-  | "failed"
-  | "unavailable";
-
-// The API remembers the last outcome indefinitely. Announce it once, only
-// to a page that actually observed this scan, then return to the schedule.
-export function scanPhase(
-  wasRunning: boolean,
-  next: Exclude<ScanPhase, "starting" | "unavailable">,
-): ScanPhase {
-  return wasRunning || next === "running" ? next : "idle";
-}
+const boardResult = {
+  done: "Job boards checked",
+  failed: "Board check failed",
+  busy: "Board check already running",
+  nothing_due: "No boards due",
+};
 
 export function scanMessage(
   phase: ScanPhase,
   loops: Loops | null,
   zone = "UTC",
-): ScanState & { running: boolean } {
+  linkedin?: AlertScan,
+): ScanState & { running: boolean; link?: { href: string; label: string } } {
+  // A board check can finish before Gmail or fail independently. Only describe
+  // both checks when the server reported them for this run.
+  if (linkedin && phase !== "idle" && phase !== "starting" && phase !== "unavailable") {
+    return {
+      running: phase === "running",
+      tone: phase === "failed" || linkedin.state === "failed" ? "trouble" : "working",
+      headline:
+        phase === "running"
+          ? linkedin.state === "running"
+            ? "Checking for jobs"
+            : "Scanning job boards"
+          : boardResult[phase],
+      ...alertMessage(linkedin),
+    };
+  }
   const background = scanningState(loops, zone);
   const resting = { running: false, tone: background.tone };
   if (
@@ -134,7 +139,7 @@ export function scanMessage(
       return {
         ...resting,
         headline: "Starting a scan…",
-        detail: "Requesting a check of due boards.",
+        detail: "Requesting board and Gmail checks.",
       };
     case "unavailable":
       return {

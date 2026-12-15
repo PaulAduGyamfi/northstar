@@ -9,7 +9,7 @@ import {
 } from "@northstar/db";
 import { createTestDb } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
-import { ALERT_SENDER } from "@northstar/inbox";
+import { ALERT_SENDER, GmailError } from "@northstar/inbox";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { importAlerts } from "./linkedin-alerts.js";
 
@@ -130,6 +130,76 @@ it("limits each run to twenty messages and resumes without losing the last card"
 function previousDigest(id: string) {
   return createHash("sha256").update(owner).update(":").update(id).digest("hex");
 }
+
+it("checks the whole month on demand and counts already imported messages without rereading them", async () => {
+  const { gmail, run } = setup();
+  const ids = Array.from({ length: 45 }, (_, i) => String(i));
+  gmail.listIds.mockResolvedValue([...ids, "44"].map((id) => ({ id, threadId: id })));
+  await run();
+  expect(gmail.getFull).toHaveBeenCalledTimes(20);
+  await saveAlert(test.db, owner, previousDigest("21"), now, []);
+  const onProgress = vi.fn();
+  const scan = () =>
+    importAlerts(test.db, owner, gmail, mailbox, now, { manual: true, onProgress });
+  const result = { checked: 45, total: 45, listings: 1 };
+  expect(await scan()).toEqual(result);
+  expect(onProgress).toHaveBeenNthCalledWith(1, { checked: 20, total: 45 });
+  expect(onProgress).toHaveBeenLastCalledWith({ checked: 45, total: 45 });
+  expect(gmail.listIds).toHaveBeenCalledTimes(2);
+  expect(await scan()).toEqual(result);
+  expect(gmail.listIds).toHaveBeenCalledTimes(3);
+  expect(gmail.getHeaders).toHaveBeenCalledTimes(45);
+  expect(gmail.getFull).toHaveBeenCalledTimes(45);
+  expect((await alertCoverage(test.db, owner, now)).messages).toBe(45);
+});
+
+it("recovers empty and ignored receipts on demand after rechecking delivery and age", async () => {
+  const { gmail, run } = setup();
+  const header = gmail.getHeaders.getMockImplementation();
+  const full = gmail.getFull.getMockImplementation();
+  if (!header || !full) throw new Error("missing stub");
+  gmail.getHeaders.mockRejectedValueOnce(new GmailError("deleted", 404));
+  gmail.getFull.mockResolvedValueOnce({ ...(await full("two")), body: "" });
+  await run();
+  await run();
+  expect(gmail.getHeaders).toHaveBeenCalledTimes(3);
+  expect((await alertCoverage(test.db, owner, now)).unique).toBe(0);
+  gmail.listIds.mockResolvedValue(
+    ["one", "two", "fake", "old"].map((id) => ({ id, threadId: id })),
+  );
+  gmail.getHeaders.mockImplementation(async (id) => ({
+    ...(await header(id)),
+    receivedAt: id === "old" ? new Date(now.getTime() - 31 * 86_400_000) : now,
+  }));
+  expect(await importAlerts(test.db, owner, gmail, mailbox, now, { manual: true })).toEqual({
+    checked: 4,
+    total: 4,
+    listings: 1,
+  });
+  expect(gmail.getFull.mock.calls.flat()).toEqual(["two", "one", "two"]);
+  expect(await test.db.select().from(schema.alertReceipt)).toHaveLength(4);
+  expect((await alertCoverage(test.db, owner, now)).messages).toBe(2);
+});
+
+it("keeps one receipt when the scheduled pass commits during a manual read", async () => {
+  const { gmail } = setup();
+  const scheduled = setup();
+  const full = gmail.getFull.getMockImplementation();
+  if (!full) throw new Error("missing stub");
+  gmail.getFull.mockImplementationOnce(async (id) => {
+    await scheduled.run();
+    return full(id);
+  });
+  await importAlerts(test.db, owner, gmail, mailbox, now, { manual: true });
+  expect(await test.db.select().from(schema.alertReceipt)).toHaveLength(3);
+  expect(await alertCoverage(test.db, owner, now)).toEqual({
+    messages: 2,
+    unique: 1,
+    duplicates: 1,
+    jobIds: new Set(),
+  });
+});
+
 it("recovers missed cards from empty and partial receipts once without counting the messages twice", async () => {
   const { gmail, run } = setup();
   const original = {

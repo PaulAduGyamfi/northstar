@@ -42,7 +42,7 @@ Start with **Strong matches**, **In queue**, **Sent** and **Needs review**. **Up
 
 **Recent** shows strong matches from the last 30 days in pages of 25. **Not applied** hides jobs with applications and confirmed duplicates. **Worth a look** shows other recent jobs with a résumé match. **Older** keeps strong matches beyond 30 days available. When the employer gives no date, **First seen** tells you when Northstar found the job.
 
-**Check now** checks watched boards that are due. **Scan details** opens Status. Review the employer, role, location and fit, then open the listing for more detail. You can also add a job link or save a posting from the Chrome extension.
+**Check now** checks due employer boards and searches your connected Gmail for the past 30 days of LinkedIn job alerts. **Scan details** opens Status. Review the employer, role, location and fit, then open the listing for more detail. You can also add a job link or save a posting from the Chrome extension.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/jobs-dark.png">
@@ -209,7 +209,8 @@ boards that Northstar hasn't also seen in configured feeds, Hacker News or match
 LinkedIn alerts. Other sites may still carry those jobs.
 
 If you already receive **LinkedIn Job Alerts** in your connected Gmail account,
-the inbox worker checks the last 30 days in batches of 20 messages. Expand
+choose **Check now** on Jobs or Activity to scan the full 30 days. The inbox
+worker also checks automatically in batches of 20 messages. Expand
 **LinkedIn alerts** on Jobs to browse the listings, newest email first. Open
 the employer match or visit LinkedIn yourself. The first checks after an update
 also recover listings missed by the old reader. Unmatched employers get priority during daily discovery.

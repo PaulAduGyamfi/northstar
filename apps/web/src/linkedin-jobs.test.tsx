@@ -41,3 +41,11 @@ it("uses the employer match for open jobs and marks closed postings", () => {
     "Posting closed",
   );
 });
+
+it("points connected users to Check now without implying Gmail has already been searched", () => {
+  const html = render({ ...page, jobs: [] });
+  expect(html).toContain("Check now");
+  expect(html).toContain("Gmail");
+  expect(html).toContain("30 days");
+  expect(render({ ...page, state: "reads_paused", jobs: [] })).not.toContain("Check now");
+});
