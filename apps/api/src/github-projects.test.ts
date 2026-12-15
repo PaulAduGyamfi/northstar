@@ -43,7 +43,7 @@ async function start(p: GitHubProjectPorts) {
     "request",
     createApi({
       config: {
-        signinKeySha256: "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef",
+        signinKeySha256: createHash("sha256").update("test-key").digest("hex"),
         port: portOf(server),
         webOrigin: WEB,
       },

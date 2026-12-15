@@ -24,3 +24,8 @@ e5099f2e53f38ed26cceff228cad55db717633bb:apps/worker/src/launch/first-run.test.t
 # replaced with a plain test label in 839c533c. Allowed by Paul on 2026-12-13. Exact fingerprints only.
 89995117a2fd12b18f5509b15d45843d896a229f:apps/api/src/profile-answers.test.ts:generic-api-key:20
 ce54646fd3bfd23de66795d2b0404358108e228a:apps/api/src/profile-answers.test.ts:generic-api-key:20
+
+# NS-448 synthetic API fixture: SHA-256 of the public literal "test-key", as in server.test.ts.
+# Replaced with a computed fixture in the next commit. Exact historical finding only, following
+# the synthetic-fixture precedent above under the user's continuous fix/PR/merge authorization.
+de144ea8f578ef6c5bf8018f5a08de4e83b66772:apps/api/src/github-projects.test.ts:generic-api-key:46
