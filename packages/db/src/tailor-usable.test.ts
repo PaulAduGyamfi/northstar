@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { CandidateId } from "@northstar/domain";
 import { and, eq, isNull } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -6,6 +7,7 @@ import type { Db } from "./db.js";
 import { readPackageInputs } from "./package-read.js";
 import { profileSource } from "./profile-schema.js";
 import { removeActiveResume, writeProfileImport } from "./profile-write.js";
+import { readOriginalOnly, setOriginalOnly } from "./resume-mode.js";
 import { domainEvent } from "./schema.js";
 import {
   pageSha256,
@@ -14,7 +16,7 @@ import {
   resumeLayoutCurrent,
   TAILOR_REFUSED,
 } from "./tailor-usable.js";
-import { saveTailoredResume, type TailorSummary } from "./tailor-write.js";
+import { readTailorInput, saveTailoredResume, type TailorSummary } from "./tailor-write.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
 
 // Which tailored resume a job may send, and a refused tailoring (NS-403). Synthetic data only.
@@ -98,17 +100,23 @@ const summary: TailorSummary = {
 };
 
 // Each save differs by its score, so it stores a new version.
-const save = (sourceId: string, ok: boolean, n: number) =>
+const save = (
+  sourceId: string,
+  ok: boolean,
+  n: number,
+  file?: { layout: "edited" | "original"; bytes: Uint8Array; format: "pdf" | "docx" },
+) =>
   saveTailoredResume(db, {
     candidateId,
     jobId,
     profileSourceId: sourceId,
-    resume: { sections: [] },
+    resume: { sections: [], ...(file ? { layout: file.layout } : {}) },
+    ...(file ? { format: file.format } : {}),
     validation: ok ? { ok: true } : { ok: false, failures: [{ item: "x", problem: "y" }] },
     score: { n },
     droppedSkills: [],
     summary,
-    pdf: new TextEncoder().encode(`%PDF-1.7 synthetic render ${n}`),
+    pdf: file?.bytes ?? new TextEncoder().encode(`%PDF-1.7 synthetic render ${n}`),
   });
 
 const refuse = (sourceId: string, page = "a") =>
@@ -284,4 +292,107 @@ it("blocks a pending generated file after a new formatted upload and also blocks
   expect(await resumeLayoutCurrent(db, candidateId, applicationId, old.pdfSha256)).toBe(false);
   await importResume("b", "after.pdf", new TextEncoder().encode("%PDF-1.7 other"));
   expect(await resumeLayoutCurrent(db, candidateId, applicationId, old.pdfSha256)).toBe(false);
+});
+
+describe("original resume preference", () => {
+  it("defaults to tailoring, scopes changes by candidate and serializes repeated settings", async () => {
+    const other = CandidateId.parse((await seedApplication(db, "queued")).candidateId);
+    expect(await readOriginalOnly(db, candidateId)).toBe(false);
+    await setOriginalOnly(db, candidateId, false);
+    await Promise.all([
+      setOriginalOnly(db, candidateId, true),
+      setOriginalOnly(db, candidateId, true),
+    ]);
+    expect(await readOriginalOnly(db, candidateId)).toBe(true);
+    expect(await readOriginalOnly(db, other)).toBe(false);
+    await setOriginalOnly(db, candidateId, false);
+    expect(await readOriginalOnly(db, candidateId)).toBe(false);
+    await setOriginalOnly(db, candidateId, true);
+    const rows = await db
+      .select({ payload: domainEvent.payload })
+      .from(domainEvent)
+      .where(eq(domainEvent.type, "profile.resume_mode_changed"))
+      .orderBy(domainEvent.position);
+    expect(rows.map((r) => r.payload)).toEqual([
+      { originalOnly: true },
+      { originalOnly: false },
+      { originalOnly: true },
+    ]);
+  });
+
+  it.each(["pdf", "docx"] as const)(
+    "blocks old approvals and only allows the retained %s after switching modes",
+    async (format) => {
+      const bytes = new TextEncoder().encode("synthetic original");
+      const sha = createHash("sha256").update(bytes).digest("hex");
+      const source = await importResume("a", `upload.${format}`, bytes);
+      await save(source, true, 1, { layout: "original", bytes, format });
+      await save(source, true, 2, {
+        layout: "edited",
+        bytes: new TextEncoder().encode("synthetic edit"),
+        format,
+      });
+      const edited = await readUsableTailoredResume(db, candidateId, jobId);
+      if (edited.kind !== "usable") throw new Error("missing edited version");
+      expect(await resumeLayoutCurrent(db, candidateId, applicationId, edited.pdfSha256)).toBe(
+        true,
+      );
+      await setOriginalOnly(db, candidateId, true);
+      const input = await readTailorInput(db, candidateId, jobId);
+      if (!input.ok) throw new Error(input.error.kind);
+      expect(input.value.originalOnly).toBe(true);
+      expect(input.value.originalTextSha256).toBe("a".repeat(64));
+      expect(input.value.original).toEqual({ bytes, format });
+      expect(await readUsableTailoredResume(db, candidateId, jobId)).toEqual({ kind: "none" });
+      expect(
+        await readUsableTailoredResume(db, candidateId, jobId, { evenIfRefused: true }),
+      ).toEqual({ kind: "none" });
+      expect(await resumeLayoutCurrent(db, candidateId, applicationId, edited.pdfSha256)).toBe(
+        false,
+      );
+      await save(source, true, 3, { layout: "original", bytes, format });
+      expect(await readUsableTailoredResume(db, candidateId, jobId)).toMatchObject({
+        kind: "usable",
+        version: 3,
+        pdfSha256: sha,
+      });
+      expect(await resumeLayoutCurrent(db, candidateId, applicationId, sha)).toBe(true);
+      expect(await resumeLayoutCurrent(db, candidateId, applicationId, edited.pdfSha256)).toBe(
+        false,
+      );
+      await removeActiveResume(db, { candidateId, sourceId: source });
+      expect(await resumeLayoutCurrent(db, candidateId, applicationId, sha)).toBe(false);
+      expect(await readTailorInput(db, candidateId, jobId)).toEqual({
+        ok: false,
+        error: { kind: "NoProfile" },
+      });
+    },
+  );
+
+  it("prevents generated files for text and legacy imports when the original is required", async () => {
+    const source = await importResume("a");
+    await save(source, true, 1);
+    const generated = await readUsableTailoredResume(db, candidateId, jobId);
+    if (generated.kind !== "usable") throw new Error("missing generated version");
+    await setOriginalOnly(db, candidateId, true);
+    expect(await readTailorInput(db, candidateId, jobId)).toEqual({
+      ok: false,
+      error: { kind: "NoProfile" },
+    });
+    expect(await readUsableTailoredResume(db, candidateId, jobId)).toEqual({ kind: "none" });
+    expect(await resumeLayoutCurrent(db, candidateId, applicationId, generated.pdfSha256)).toBe(
+      false,
+    );
+    await setOriginalOnly(db, candidateId, false);
+    expect(await readUsableTailoredResume(db, candidateId, jobId)).toEqual(generated);
+    expect(await resumeLayoutCurrent(db, candidateId, applicationId, generated.pdfSha256)).toBe(
+      true,
+    );
+    await setOriginalOnly(db, candidateId, true);
+    await importResume("b", "legacy.pdf");
+    expect(await readTailorInput(db, candidateId, jobId)).toEqual({
+      ok: false,
+      error: { kind: "NoProfile" },
+    });
+  });
 });

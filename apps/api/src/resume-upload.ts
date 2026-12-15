@@ -24,7 +24,12 @@ export type ResumeUploadPorts = {
   // Bytes to plain text (resumeBytesToText); throws on a file it can't read.
   readText: (fileName: string, bytes: Uint8Array) => Promise<string>;
   // The import (importResume); throws HeldBack when the switch, breaker or cap holds the call.
-  runImport: (fileName: string, text: string, original?: Uint8Array) => Promise<ImportResult>;
+  runImport: (
+    fileName: string,
+    text: string,
+    original: Uint8Array | undefined,
+    recoverVerified: boolean,
+  ) => Promise<ImportResult>;
   // Rebuilds the Career DNA report after a new import, as `profile import-resume` does (NS-306,
   // DNA-008): true when it was rebuilt, found unchanged or had nothing to build from; false when
   // it was refused. Optional so a caller without it still imports.
@@ -47,6 +52,7 @@ const Uploaded = z.discriminatedUnion("outcome", [
     // Roles in the resume, and its lines of experience (atoms).
     jobs: z.number().int().nonnegative(),
     lines: z.number().int().nonnegative(),
+    skippedDetails: z.number().int().positive().optional(),
     skippedLinks: z.number().int().positive().optional(),
     // Set when the Career DNA report couldn't be rebuilt now (NS-306); the import still stands.
     careerDnaLater: z.literal(true).optional(),
@@ -195,7 +201,8 @@ async function importPrepared(
   }
   let result: ImportResult;
   try {
-    const run = () => ports.runImport(name, text, kind === "text" ? undefined : bytes);
+    const run = () =>
+      ports.runImport(name, text, kind === "text" ? undefined : bytes, mode === "background");
     result = await run();
     // Only these outcomes prove no write was attempted. The second pass rechecks
     // the current hash, gateway limits and provenance, and can never start a third.
@@ -221,6 +228,7 @@ async function importPrepared(
         outcome: "added" as const,
         jobs: result.counts.roles,
         lines: result.counts.atoms,
+        ...(result.skippedDetails ? { skippedDetails: result.skippedDetails } : {}),
         ...(result.skippedLinks ? { skippedLinks: result.skippedLinks } : {}),
       };
       const later = !(await refreshed(ports, span));
@@ -437,6 +445,8 @@ export function resumeReadinessEndpoints(): AnyEndpoint[] {
 
 // Retirement changes future profile/tailoring reads, never historical attachments.
 export function resumeManagementEndpoints(ports: {
+  readMode: () => Promise<boolean>;
+  saveMode: (originalOnly: boolean) => Promise<void>;
   current: () => Promise<{ sourceId: string; fileName: string } | null>;
   remove: (sourceId: string) => Promise<"removed" | "already" | "changed" | "not_found">;
 }): AnyEndpoint[] {
@@ -452,6 +462,35 @@ export function resumeManagementEndpoints(ports: {
       handler: async () => {
         try {
           return { ok: true, body: { resume: await ports.current() } };
+        } catch {
+          return { ok: false, status: 503, error: "unavailable" };
+        }
+      },
+    }),
+    endpoint({
+      method: "POST",
+      path: "/profile/resume/mode",
+      auth: "session",
+      input: z.object({ originalOnly: z.boolean() }).strict(),
+      output: z.object({ originalOnly: z.boolean() }),
+      handler: async ({ originalOnly }) => {
+        try {
+          await ports.saveMode(originalOnly);
+          return { ok: true, body: { originalOnly } };
+        } catch {
+          return { ok: false, status: 503, error: "unavailable" };
+        }
+      },
+    }),
+    endpoint({
+      method: "GET",
+      path: "/profile/resume/mode",
+      auth: "session",
+      input: z.object({}),
+      output: z.object({ originalOnly: z.boolean() }),
+      handler: async () => {
+        try {
+          return { ok: true, body: { originalOnly: await ports.readMode() } };
         } catch {
           return { ok: false, status: 503, error: "unavailable" };
         }

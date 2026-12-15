@@ -232,3 +232,125 @@ describe("resume links printed without a scheme", () => {
     }
   });
 });
+
+describe("background resume recovery", () => {
+  const original = new TextEncoder().encode("synthetic original");
+  async function recover(output: ProfileExtract, text = SAMPLE_RESUME) {
+    const { gateway, calls } = gatewayAnswering({ kind: "Ok", output, record });
+    const store = storeSpy("existing");
+    const result = await importResume(
+      { gateway, route, currentHash: store.currentHash, store: store.store, recoverVerified: true },
+      { candidateId, fileName: "resume.pdf", text, original },
+    );
+    return { result, calls, stored: store.stored };
+  }
+
+  it("omits a fabricated tenth quote and an inferred link without changing the document", async () => {
+    const output = sampleExtract();
+    const first = output.atoms[0];
+    if (!first) throw new Error("fixture");
+    const extra = Array.from({ length: 6 }, (_, i) => `Led workshop ${i + 1}.`);
+    output.atoms.push(
+      ...extra.map((sourceQuote) => ({
+        ...first,
+        sourceQuote,
+        what: sourceQuote,
+        how: [],
+        impact: null,
+      })),
+    );
+    output.atoms.push({ ...first, sourceQuote: "A sentence the reader joined incorrectly." });
+    output.links.push({ label: "Project", url: "https://projects.example.com" });
+    const { result, calls, stored } = await recover(
+      output,
+      [SAMPLE_RESUME, ...extra, "projects.example.com"].join("\n"),
+    );
+    expect(result).toMatchObject({ kind: "imported", skippedDetails: 2 });
+    expect(calls).toHaveLength(1);
+    expect(stored).toHaveLength(1);
+    expect(stored[0]?.original).toEqual(original);
+    expect(stored[0]?.extract.atoms).toEqual(output.atoms.slice(0, 9));
+    expect(stored[0]?.extract.links).toEqual(sampleExtract().links);
+  });
+
+  it("keeps only a verified quote when a work example has multiple unsupported details", async () => {
+    const output = sampleExtract();
+    const first = output.atoms[0];
+    if (!first) throw new Error("fixture");
+    Object.assign(first, {
+      what: "Saved 500 hours",
+      how: ["Unsupported"],
+      impact: "Raised revenue 10%",
+      startMonth: "1990",
+    });
+    const { result, stored } = await recover(output);
+    expect(result).toMatchObject({ kind: "imported", skippedDetails: 1 });
+    expect(stored[0]?.extract.atoms[0]).toEqual({
+      ...first,
+      what: first.sourceQuote,
+      how: [],
+      impact: null,
+      startMonth: null,
+    });
+    expect(first.what).toBe("Saved 500 hours");
+  });
+
+  it("never assigns experience to an ambiguous role or keeps rejected qualifications", async () => {
+    const output = sampleExtract();
+    const first = output.roles[0];
+    if (!first) throw new Error("fixture");
+    output.roles.push({ ...first });
+    output.education.push({
+      school: "Invented",
+      field: null,
+      degree: null,
+      startMonth: null,
+      endMonth: null,
+    });
+    output.certifications.push({ name: "Invented", issuer: null, issuedMonth: null });
+    output.skills.push("Invented");
+    const { result, stored } = await recover(output);
+    expect(result).toMatchObject({ kind: "imported", skippedDetails: 7 });
+    expect(stored[0]?.extract.roles).toEqual([output.roles[1]]);
+    expect(stored[0]?.extract.atoms.map((a) => a.roleKey)).toEqual([null, null, "r2"]);
+    expect(JSON.stringify(stored)).not.toContain("Invented");
+  });
+
+  it.each([
+    ["-5%", "5%"],
+    ["1.5 million", "5 million"],
+    ["1,200 visitors", "200 visitors"],
+  ])("never turns part of %s into its own claim", async (source, fragment) => {
+    const output = sampleExtract();
+    const first = output.atoms[0];
+    if (!first) throw new Error("fixture");
+    first.sourceQuote = fragment;
+    const { stored } = await recover(output, `${SAMPLE_RESUME}\n${source}`);
+    expect(stored[0]?.extract.atoms).toEqual(output.atoms.slice(1));
+  });
+
+  it("keeps the active profile when only links and skills survive", async () => {
+    const output = sampleExtract();
+    output.roles = [];
+    output.atoms = [];
+    output.education = [];
+    output.certifications = [];
+    output.skills.push("Unverified");
+    const { result, stored } = await recover(output);
+    expect(result.kind).toBe("rejected");
+    expect(stored).toEqual([]);
+  });
+
+  it("preserves an exact classroom example without requiring a job title or bullet marker", async () => {
+    const output = sampleExtract();
+    const first = output.atoms[0];
+    if (!first) throw new Error("fixture");
+    const text = "Organized reading groups for\n   multilingual students.";
+    const sourceQuote = "Organized reading groups for multilingual students.";
+    output.atoms = [{ ...first, roleKey: null, sourceQuote, what: "Organized 50 groups" }];
+    const { stored } = await recover(output, text);
+    expect(stored[0]?.extract.atoms).toMatchObject([
+      { sourceQuote, what: sourceQuote, how: [], impact: null, roleKey: null },
+    ]);
+  });
+});

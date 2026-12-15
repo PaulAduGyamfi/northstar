@@ -2360,6 +2360,65 @@ button.quiet:hover:not(:disabled) {
   min-width: 0;
 }
 
+.resume-mode {
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile);
+  background: var(--surface-2);
+}
+.resume-mode h2 {
+  margin: 0;
+}
+.resume-mode > .resume-mode-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 48px;
+  cursor: pointer;
+}
+.resume-mode input {
+  flex: none;
+  appearance: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  width: 46px;
+  height: 26px;
+  padding: 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  margin: 0;
+  background: var(--surface);
+  color: var(--ink);
+}
+.resume-mode input::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.resume-mode input:checked {
+  justify-content: flex-end;
+  background: var(--action);
+  color: var(--surface);
+}
+@media (forced-colors: active) {
+  .resume-mode input {
+    appearance: auto;
+  }
+  .resume-mode input::before {
+    display: none;
+  }
+}
+.resume-mode p {
+  margin: 0;
+}
+.resume-mode div:not(:empty) {
+  margin-top: var(--space-2);
+}
+
 /* Keep in-progress imports in normal flow, clear of the dock and page actions. */
 .resume-notice,
 .resume-selection {

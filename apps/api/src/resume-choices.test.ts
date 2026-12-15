@@ -46,7 +46,9 @@ let tailorResult: "tailored" | "invalid" | "refused";
 // Holds the tailoring until a test lets it go, to see a second save meanwhile.
 let hold: Promise<void> | null;
 
+let originalOnly = false;
 beforeEach(async () => {
+  originalOnly = false;
   choices = { keep: [A1], leaveOut: [], dropSkillSha256: [sha("kafka")] };
   saved = [];
   retailored = [];
@@ -54,6 +56,7 @@ beforeEach(async () => {
   tailorResult = "tailored";
   hold = null;
   const ports: ResumeChoicesPorts = {
+    originalOnly: async () => originalOnly,
     readForJob: async (jobId) => {
       if (failing) throw new Error("database down");
       return jobId === J1 ? STORED : null;
@@ -189,4 +192,17 @@ describe("POST /jobs/resume/choices", () => {
     const out = await post(choice({}), false);
     expect([none.status, out.status, saved.length, retailored.length]).toEqual([404, 401, 0, 0]);
   });
+});
+
+it("declines line edits while original-only is on, including a stale open form", async () => {
+  expect((await get(J1)).status).toBe(200);
+  originalOnly = true;
+  expect((await get(J1)).status).toBe(409);
+  const response = await post(choice({ keep: [A1] }));
+  expect([response.status, JSON.parse(response.body), saved, retailored]).toEqual([
+    409,
+    { error: "original_only" },
+    [],
+    [],
+  ]);
 });

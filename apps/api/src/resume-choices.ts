@@ -9,6 +9,7 @@ import { type AnyEndpoint, endpoint } from "./endpoint.js";
 // packages/profile; tests fake them.
 
 export type ResumeChoicesPorts = {
+  originalOnly: () => Promise<boolean>;
   // The resume the job sends now (readJobResume); null when it has none.
   readForJob: (jobId: string) => Promise<PackageResume | null>;
   // The choices in force (readResumeChoices).
@@ -83,11 +84,12 @@ export function resumeChoicesEndpoints(ports: ResumeChoicesPorts): AnyEndpoint[]
     jobId: string,
   ): Promise<
     | { ok: true; view: ChoicesView; choices: ResumeChoices }
-    | { ok: false; status: 404 | 503; error: string }
+    | { ok: false; status: 404 | 409 | 503; error: string }
   > => {
     let found: PackageResume | null;
     let choices: ResumeChoices;
     try {
+      if (await ports.originalOnly()) return { ok: false, status: 409, error: "original_only" };
       found = await ports.readForJob(jobId);
       choices = await ports.read(jobId);
     } catch {

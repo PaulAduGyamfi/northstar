@@ -79,6 +79,7 @@ let refreshes: number;
 let hasKey: boolean | undefined;
 
 beforeEach(async () => {
+  let originalOnly = false;
   hasKey = undefined;
   reads = [];
   modelCalls = 0;
@@ -113,6 +114,10 @@ beforeEach(async () => {
       extra: [
         ...resumeReadinessEndpoints(),
         ...resumeManagementEndpoints({
+          readMode: async () => originalOnly,
+          saveMode: async (value) => {
+            originalOnly = value;
+          },
           current: async () => ({ sourceId: candidateId, fileName: "example.docx" }),
           remove: async () => {
             removals++;
@@ -129,10 +134,11 @@ beforeEach(async () => {
               reads.push(name);
               return readText(name, bytes);
             },
-            runImport: (fileName, text) =>
+            runImport: (fileName, text, original, recoverVerified) =>
               importResume(
                 {
                   gateway,
+                  recoverVerified,
                   route: profileExtractRoute(),
                   currentHash: async () => stored.at(-1)?.textSha256 ?? null,
                   store: async (input) => {
@@ -152,7 +158,7 @@ beforeEach(async () => {
                     };
                   },
                 },
-                { candidateId, fileName, text },
+                { candidateId, fileName, text, ...(original ? { original } : {}) },
               ),
             refreshCareerDna: () => {
               refreshes++;
@@ -583,14 +589,38 @@ describe("background resume import (NS-452)", () => {
     evidenceLink: null,
   };
   const url = "https://portfolio.example.com";
-  it("explains an unverifiable experience link without using the experience position as a link number", async () => {
+  it("retains the verified quote but never a missing evidence link", async () => {
     outcome = { kind: "Ok", output: { ...EMPTY, atoms: [{ ...atom, evidenceLink: url }] }, record };
     expect(await parsed(start())).toEqual(working);
     expect(await parsed(status())).toEqual([
       200,
-      { state: "done", result: { outcome: "not_matched", reason: "link" } },
+      { state: "done", result: { outcome: "added", jobs: 4, lines: 37, skippedDetails: 1 } },
     ]);
-    expect([modelCalls, stored.length]).toEqual([2, 0]);
+    expect([modelCalls, stored.length]).toEqual([1, 1]);
+    expect(stored[0]?.extract.atoms).toEqual([atom]);
+  });
+
+  it("imports a PDF once with a verified subset and reports omissions alongside a pending report", async () => {
+    const content = `%PDF-1.7\n${RESUME}`;
+    refresh = async () => false;
+    outcome = {
+      kind: "Ok",
+      output: { ...VERIFIED, atoms: [atom, { ...atom, sourceQuote: "private unmatched quote" }] },
+      record,
+    };
+    expect(
+      await parsed(start(id, { fileName: "resume.pdf", contentBase64: b64(content) })),
+    ).toEqual(working);
+    expect(await parsed(status())).toEqual([
+      200,
+      {
+        state: "done",
+        result: { outcome: "added", jobs: 4, lines: 37, skippedDetails: 1, careerDnaLater: true },
+      },
+    ]);
+    expect([modelCalls, stored.length, refreshes]).toEqual([1, 1, 1]);
+    expect(stored[0]?.original).toEqual(new TextEncoder().encode(content));
+    expect(stored[0]?.extract.atoms).toEqual([atom]);
   });
 
   it("reports omitted links through both paths after full verification without retrying the model", async () => {
@@ -684,5 +714,28 @@ describe("saved resume management", () => {
       expect(response.status).toBe(status);
       expect(JSON.parse(response.body)).toEqual(status === 200 ? { result } : { error: result });
     }
+  });
+});
+
+describe("application resume preference", () => {
+  const path = "/profile/resume/mode";
+  const read = () => send(server, { method: "GET", path, headers: { cookie } });
+  const set = (originalOnly: unknown, headers: Record<string, string> = { cookie }) =>
+    send(server, {
+      method: "POST",
+      path,
+      headers: { origin: WEB, "content-type": "application/json", ...headers },
+      body: JSON.stringify({ originalOnly }),
+    });
+  it("requires a session and an explicit boolean, and persists both choices", async () => {
+    expect((await send(server, { method: "GET", path })).status).toBe(401);
+    expect((await set(true, { authorization: "Bearer test-extension-token" })).status).toBe(401);
+    expect((await set("false")).status).toBe(400);
+    expect(await parsed(read())).toEqual([200, { originalOnly: false }]);
+    for (const originalOnly of [true, false]) {
+      expect(await parsed(set(originalOnly))).toEqual([200, { originalOnly }]);
+      expect(await parsed(read())).toEqual([200, { originalOnly }]);
+    }
+    expect(modelCalls).toBe(0);
   });
 });

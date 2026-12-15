@@ -259,6 +259,15 @@ it("labels an unchanged DOCX without trying to count PDF pages", async () => {
   const res = await get(`?requestId=${R1}`);
   expect(JSON.parse(res.body)).toMatchObject({
     layout: "original",
+    sections: [
+      {
+        kind: "role",
+        lines: [
+          { text: "Built a search index for example.com" },
+          { text: "Ran the on-call rota for a team of 6" },
+        ],
+      },
+    ],
     format: "docx",
     pdfBase64: Buffer.from(pdf).toString("base64"),
     checks: { onePage: null },

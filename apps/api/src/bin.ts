@@ -117,6 +117,7 @@ import {
   readOpenApplicationDeadLetters,
   readOpenInterviewFor,
   readOpenStatusProposals,
+  readOriginalOnly,
   readPackageAnswers,
   readPackageCoverLetter,
   readPackageInputs,
@@ -205,6 +206,7 @@ import {
   setIndependentWork,
   setKept,
   setKillSwitch,
+  setOriginalOnly,
   setProfileSetting,
   setResumeChoices,
   soleCandidate,
@@ -881,6 +883,7 @@ try {
   // Paul's choices for one job's resume (NS-413 slice 2): stored as ids and hashes, then the job
   // is tailored again at once, his own lines only (no rewording: no `reword` port here).
   const resumeChoices = resumeChoicesEndpoints({
+    originalOnly: async () => readOriginalOnly(db, await candidateId()),
     // Even after choices made a page fail its check, so Paul can always see and change them.
     readForJob: async (jobId) =>
       readJobResume(db, await candidateId(), jobId, { evenIfRefused: true }),
@@ -1244,12 +1247,13 @@ try {
   const resumeUpload = resumeUploadEndpoints({
     hasClaudeKey: isRealKey(process.env.ANTHROPIC_API_KEY),
     readText: resumeBytesToText,
-    runImport: async (fileName, text, original) => {
+    runImport: async (fileName, text, original, recoverVerified) => {
       const owner = await candidateId();
       return importResume(
         {
           gateway: lazyGateway,
           route: profileExtractRoute(),
+          recoverVerified,
           currentHash: () => currentResumeHash(db, owner, original),
           store: (input) => writeProfileImport(db, input),
         },
@@ -1637,6 +1641,8 @@ try {
       ...resumeUpload,
       ...resumeReadinessEndpoints(),
       ...resumeManagementEndpoints({
+        readMode: async () => readOriginalOnly(db, await candidateId()),
+        saveMode: async (value) => setOriginalOnly(db, await candidateId(), value),
         current: async () => readActiveResume(db, await candidateId()),
         remove: async (sourceId) =>
           removeActiveResume(db, { candidateId: await candidateId(), sourceId }),

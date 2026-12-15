@@ -15,6 +15,7 @@ import { PREFERENCE_DEFAULTS, savePreferences } from "./fit-write.js";
 import { recordPostingCheck } from "./liveness-write.js";
 import { experienceAtom } from "./profile-schema.js";
 import { writeProfileImport } from "./profile-write.js";
+import { setOriginalOnly } from "./resume-mode.js";
 import { domainEvent, job } from "./schema.js";
 import { readTailorInput } from "./tailor-write.js";
 import { createTestDb, seedApplication, sqlState } from "./test/pglite.js";
@@ -30,10 +31,15 @@ let candidateId: CandidateId;
 let jobId: string;
 
 // One resume import: one role, two atoms. A different `textSha` supersedes the current import.
-async function importProfile(owner: CandidateId, textSha = "e".repeat(64)): Promise<void> {
+async function importProfile(
+  owner: CandidateId,
+  textSha = "e".repeat(64),
+  original?: Uint8Array,
+): Promise<void> {
   await writeProfileImport(db, {
     candidateId: owner,
-    fileName: "resume.txt",
+    fileName: original ? "resume.pdf" : "resume.txt",
+    ...(original ? { original } : {}),
     textSha256: textSha,
     promptVersion: 1,
     model: "claude-opus-5-5",
@@ -225,6 +231,32 @@ describe("decideSuggestion", () => {
       // The imported quote, the provenance of the atom, never changes.
       stored: ["Did synthetic thing number 1 in Go.", "Did synthetic thing number 2 in Go."],
     });
+  });
+
+  it("uses the original quotes for unchanged files while keeping accepted edits for tailoring", async () => {
+    await importProfile(
+      candidateId,
+      "a".repeat(64),
+      new TextEncoder().encode("%PDF-1.7 synthetic"),
+    );
+    const { auditId, atomIds } = await audit();
+    await decideSuggestion(db, {
+      candidateId,
+      auditId,
+      key: `missing_metric:${atomIds[0]}`,
+      decision: "accepted",
+      newLine: "An accepted edit.",
+    });
+    await setOriginalOnly(db, candidateId, true);
+    const unchanged = await readTailorInput(db, candidateId, jobId);
+    if (!unchanged.ok) throw new Error(unchanged.error.kind);
+    expect(unchanged.value.master.atoms[0]?.sourceQuote).toBe(
+      "Did synthetic thing number 1 in Go.",
+    );
+    await setOriginalOnly(db, candidateId, false);
+    const tailored = await readTailorInput(db, candidateId, jobId);
+    if (!tailored.ok) throw new Error(tailored.error.kind);
+    expect(tailored.value.master.atoms[0]?.sourceQuote).toBe("An accepted edit.");
   });
 
   it("uses the newest of two accepted lines for one atom", async () => {

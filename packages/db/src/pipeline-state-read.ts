@@ -160,7 +160,7 @@ export async function readPipelineWork(
       profile: sql<string | null>`(
         select max(e.position)::text from domain_event e
         where e.candidate_id = ${candidateId}
-          and (e.type in ('profile.contact_set', 'profile.setting_set', 'profile.imported')
+          and (e.type in ('profile.contact_set', 'profile.setting_set', 'profile.imported', 'profile.resume_mode_changed')
             or (e.type = 'answer.approved' and (coalesce(e.payload ->> 'scope', '') <> 'application'
               or e.aggregate = 'application:' || ${application}."id"::text))
             -- A file Paul added for this application's upload field (#794 item 11).

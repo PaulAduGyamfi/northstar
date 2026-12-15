@@ -145,7 +145,10 @@ async function versionView(
       ),
     );
   // The lines as the tailor read them for this version: edits accepted later aren't its source.
-  const edits = await newestLines(db, candidateId, version.sourceId, version.createdAt);
+  const edits =
+    version.resume.layout === "original"
+      ? undefined
+      : await newestLines(db, candidateId, version.sourceId, version.createdAt);
   const roles = await db
     .select({ id: role.id, title: role.title, employer: role.employer })
     .from(role)
@@ -154,7 +157,7 @@ async function versionView(
     pdf,
     resume: version.resume,
     importLines: atoms.length,
-    sourceLines: Object.fromEntries(atoms.map((a) => [a.id, edits.get(a.id) ?? a.sourceQuote])),
+    sourceLines: Object.fromEntries(atoms.map((a) => [a.id, edits?.get(a.id) ?? a.sourceQuote])),
     roles: Object.fromEntries(roles.map((r) => [r.id, { title: r.title, employer: r.employer }])),
     // Only a strict true counts, as readUsableTailoredResume reads it.
     validationOk: version.validation.ok === true,
