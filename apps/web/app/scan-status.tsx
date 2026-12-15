@@ -7,7 +7,13 @@ import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../src/client-fetch";
 import { CompanyMark } from "../src/company-logo";
 import { type Loops, LoopsBody } from "../src/loops";
-import { type AlertScan, ManualStatus, type ScanPhase, scanUpdate } from "../src/manual-scan";
+import {
+  ALERTS_HREF,
+  type AlertScan,
+  ManualStatus,
+  type ScanPhase,
+  scanUpdate,
+} from "../src/manual-scan";
 import { watchMotion } from "../src/motion-visibility";
 import { scanMessage, scanningState } from "../src/scanning";
 import styles from "./scan-status.module.css";
@@ -32,6 +38,7 @@ function useScan(initial: Loops | null) {
     let alive = true;
     let pending = false;
     let timer: number;
+    let previous: AlertScan | undefined;
     // A manual check can finish between the normal ten-second polls.
     // While it runs only the small status endpoint needs faster updates.
     function schedule() {
@@ -47,9 +54,19 @@ function useScan(initial: Loops | null) {
         const result = response.ok ? ManualStatus.safeParse(await response.json()) : null;
         if (!current()) return;
         if (result?.success) {
-          const next = scanUpdate(checking.current, result.data);
+          const next = scanUpdate(checking.current, result.data, previous);
+          previous = next.finished ? undefined : next.linkedin;
+          // Only the Recent list receives intermediate updates. Avoid
+          // refreshing the entire route on every two-second progress check.
+          if (next.phase === "running" || next.finished) {
+            window.dispatchEvent(
+              new CustomEvent("ns:linkedin-progress", {
+                detail: next.finished ? null : next.linkedin,
+              }),
+            );
+          }
           if (next.finished) {
-            // Refresh both server counts and the open LinkedIn list, even if
+            // Refresh the final Jobs page and server counts even if
             // no employer job changed or the board check failed.
             window.dispatchEvent(new Event("ns:jobs-changed"));
             window.dispatchEvent(new Event("ns:changed"));
@@ -175,7 +192,20 @@ export function ScanStatus({ initial, companies }: { initial: Loops | null; comp
         <p>
           {detail}{" "}
           {link ? (
-            <Link className="inline-block" href={link.href}>
+            <Link
+              className="inline-block"
+              href={link.href}
+              prefetch={false}
+              onNavigate={(event) => {
+                if (link.href !== ALERTS_HREF) return;
+                // The link targets Recent, even from a direct-only or scored view.
+                const heading = document.getElementById("matched-jobs");
+                if (!heading || location.pathname !== "/jobs" || location.search) return;
+                event.preventDefault();
+                heading.focus({ preventScroll: true });
+                heading.scrollIntoView({ block: "start" });
+              }}
+            >
               {link.label}
             </Link>
           ) : null}

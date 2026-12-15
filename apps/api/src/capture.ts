@@ -1,3 +1,4 @@
+import { employerJobUrl } from "@northstar/domain";
 import { describeHeldBack, HeldBack } from "@northstar/llm";
 import { detectAts, type IngestResult } from "@northstar/sources";
 import type { Span } from "@opentelemetry/api";
@@ -22,6 +23,8 @@ const CAPTURE_MAX_BODY = 96 * 1024;
 export type CapturePorts = {
   byUrl: (url: string) => Promise<IngestResult>;
   byText: (url: string, text: string) => Promise<IngestResult>;
+  // Link only the alert explicitly identified by a single-job capture.
+  linkAlert?: (postingId: string, jobId: string, employerUrl: string) => Promise<void>;
   // One Fit Score pass over every job not yet scored (NS-186), as `jobs add` runs after saving.
   // Optional: without it a captured job waits for the next `jobs score` or poll pass.
   score?: () => Promise<unknown>;
@@ -33,6 +36,11 @@ const SAVED = new Set<IngestResult["status"]>(["created", "merged", "unchanged"]
 const Capture = z.object({
   url: z.string().min(1).max(2048),
   title: z.string().max(500).optional(),
+  externalApply: z.literal(true).optional(),
+  linkedinPostingId: z
+    .string()
+    .regex(/^[1-9]\d{0,19}$/)
+    .optional(),
   // Trimmed first, so a page of whitespace counts as empty whatever the caller sent.
   text: z.string().trim().min(1).max(MAX_PAGE_TEXT),
 });
@@ -52,9 +60,7 @@ type Captured = z.infer<typeof Captured>;
 // The words for a refused or failed save (NS-305, #493): one fixed everyday sentence per status,
 // saying what to do next. The ingest step's own reason is written for the terminal (`jobs add`:
 // "--url must be an http(s) link"; a link-path reason can name a host), so it never reaches the
-// browser, and the span records only that it happened. Today only the text path answers here
-// (a link that is refused or fails falls through to it, TRY_TEXT), and it ends in `refused` for a
-// page address it can't use; `failed` is kept for any path that answers it later.
+// browser, and the span records only that it happened.
 export const CAPTURE_REASONS = {
   refused: "Northstar couldn't use this page's address. Open the job's own page and try again.",
   failed: "Northstar couldn't read this page. Try again in a minute.",
@@ -72,20 +78,28 @@ export function captureEndpoint(ports: CapturePorts): AnyEndpoint {
     maxBodyBytes: CAPTURE_MAX_BODY,
     input: Capture,
     output: Captured,
-    handler: async ({ url, title, text }, { span }) => {
+    handler: async ({ url: address, title, text, linkedinPostingId, externalApply }, { span }) => {
+      const external = externalApply || linkedinPostingId !== undefined;
+      const url = external ? employerJobUrl(address) : address;
+      if (!url) return { ok: false, status: 400, error: "invalid_input" };
+      const saved = async (result: IngestResult, via: Captured["via"]) => {
+        if (linkedinPostingId && "jobId" in result) {
+          await ports.linkAlert?.(linkedinPostingId, result.jobId, url);
+        }
+        await scoreSaved(ports, result, span);
+        return { ok: true as const, body: answer(result, via, span) };
+      };
       try {
         if (detectAts(url) !== null) {
           const byLink = await ports.byUrl(url);
-          if (!TRY_TEXT.has(byLink.status)) {
-            await scoreSaved(ports, byLink, span);
-            return { ok: true, body: answer(byLink, "link", span) };
-          }
+          // Only a capture on the ATS itself can use its own text as a fallback.
+          // A third-party Apply action must never supply text for that ATS job.
+          if (external || !TRY_TEXT.has(byLink.status)) return saved(byLink, "link");
         }
         // The title leads, so the model sees it with the description.
         const page = title ? `${title}\n\n${text}` : text;
         const byText = await ports.byText(url, page);
-        await scoreSaved(ports, byText, span);
-        return { ok: true, body: answer(byText, "text", span) };
+        return saved(byText, "text");
       } catch (error) {
         // A kill switch or breaker held the model call back (NS-206): retry later, and say which
         // one, from its fixed fields only. Anything else is still a 500.

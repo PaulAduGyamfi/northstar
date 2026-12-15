@@ -1,11 +1,4 @@
-import {
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Link2,
-  ListFilter,
-  SlidersHorizontal,
-} from "lucide-react";
+import { ChevronDown, Link2, ListFilter, SlidersHorizontal } from "lucide-react";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -17,26 +10,16 @@ import { OPEN_POSTING } from "../../src/job-page";
 import {
   ADDED_HEADING,
   addedRow,
-  fitNote,
   JOB_VIEWS,
   JOBS_INTRO,
   JobsBody,
-  type JobsView,
-  jobLocation,
-  jobRow,
   jobSearch,
   matchesView,
-  NO_JOBS,
-  NO_ROLE_JOBS,
   roleHeading,
   SEE_IN_PIPELINE,
   scoreBlock,
-  scoreHelp,
-  WATCH_COMPANIES,
-  WATCH_COMPANIES_LINK,
 } from "../../src/jobs";
 import { LoopsBody } from "../../src/loops";
-import { ViewedJobs } from "../../src/nav-alerts";
 import { radarCompanies } from "../../src/scanning";
 import { SESSION_COOKIE } from "../../src/session";
 import { SetupBody } from "../../src/setup";
@@ -46,7 +29,7 @@ import { ScanStatus } from "../scan-status";
 import { AddJobForm } from "./add-job-form";
 import { DuplicateNotice } from "./duplicate-notice";
 import { FillDraftForm } from "./fill-draft-form";
-import { LinkedInAlerts } from "./linkedin-alerts";
+import { JobsFound } from "./jobs-found";
 import { QueueButton } from "./queue-button";
 import { RemoveSavedJob } from "./remove-saved-job";
 
@@ -86,10 +69,8 @@ export default async function JobsPage({
   const added = jobs.kind === "ok" ? jobs.body.added : undefined;
   // Unreadable setup blocks nothing, so an unknown never asks for what Paul added (NS-312).
   const block = scoreBlock(setup.kind === "ok" ? setup.body : null);
-  const help = scoreHelp(list, block);
   return (
     <AppShell current="/jobs" health={dotStatus(health)} wide>
-      <ViewedJobs ids={list.flatMap((j) => (j.id ? [j.id] : []))} />
       <div className="workspace-heading">
         <div className="jobs-heading">
           <h1>
@@ -106,7 +87,6 @@ export default async function JobsPage({
             </Link>
           </div>
         </div>
-        <LinkedInAlerts coverage={jobs.kind === "ok" ? jobs.body.linkedin : undefined} />
         <nav aria-label="Job matches" className="mt-3 grid grid-cols-2 gap-1 sm:flex sm:flex-wrap">
           {JOB_VIEWS.map(([key, label]) => (
             <Link
@@ -120,7 +100,11 @@ export default async function JobsPage({
             </Link>
           ))}
         </nav>
-        <p className="muted">{JOBS_INTRO[view]}</p>
+        <p className="muted">
+          {view === "recent" && !direct
+            ? "Strong matches and LinkedIn job alerts from the past 30 days."
+            : JOBS_INTRO[view]}
+        </p>
         {direct ? (
           <p className="muted">
             Direct only includes jobs seen on employer boards that Northstar hasn’t seen in your
@@ -134,31 +118,6 @@ export default async function JobsPage({
         )}
         {jobs.kind !== "ok" ? (
           <Unreadable what="Your jobs" unreachable={jobs.kind === "unreachable"} />
-        ) : list.length === 0 && view === "fresh" ? (
-          <p>No fresh matches in this view.</p>
-        ) : list.length === 0 && view === "older" ? (
-          <p>No older matches in this view.</p>
-        ) : list.length === 0 && view === "suggested" ? (
-          <p>No other matches in this view.</p>
-        ) : list.length === 0 && direct ? (
-          <p>No direct-only matches yet.</p>
-        ) : list.length === 0 && role === null ? (
-          <>
-            <p>
-              {NO_JOBS} <Link href={href({ view: "suggested" })}>See other recent matches</Link>
-            </p>
-            <p>
-              <a className="primary" href={WATCH_COMPANIES_LINK}>
-                {WATCH_COMPANIES}
-              </a>
-            </p>
-          </>
-        ) : list.length === 0 ? (
-          <p className="muted">{NO_ROLE_JOBS}</p>
-        ) : help ? (
-          <p>
-            <a href={help.href}>{help.text}</a>
-          </p>
         ) : null}
       </div>
       <ScanStatus
@@ -175,92 +134,7 @@ export default async function JobsPage({
           <AddJobForm main={false} />
         </details>
       ) : null}
-      {list.length === 0 ? null : (
-        <section className="card job-panel" aria-labelledby="matched-jobs">
-          <header className="job-list-header">
-            <h2 id="matched-jobs">Jobs found for you</h2>
-            {pagination && (
-              <span>
-                {pagination.total} {pagination.total === 1 ? "match" : "matches"}
-              </span>
-            )}
-          </header>
-          <JobPages pagination={pagination} href={href} />
-          <ul className="job-list">
-            {list.map((job) => {
-              const j = jobRow(job, block);
-              const note = fitNote(job.fit, job.why);
-              return (
-                <li key={job.id ?? j.key} className="job-list-item">
-                  <Monogram name={job.company ?? job.title ?? ""} />
-                  <div className="job-list-body">
-                    <div className="job-list-top">
-                      <div className="job-list-heading">
-                        {job.company && <span className="employer">{job.company}</span>}
-                        {/* The title opens the job's own page (the job queue, slice 1); the posting
-                            itself opens from there or from its own link below. */}
-                        {j.page === null ? (
-                          <span className="job-list-title">{j.title}</span>
-                        ) : (
-                          <Link href={j.page} className="job-list-title">
-                            {j.title}
-                          </Link>
-                        )}
-                        <p className="job-list-meta">
-                          {[jobLocation(job), j.posted].filter(Boolean).join(" · ")}
-                        </p>
-                      </div>
-                      <JobGrade score={job.fit?.score} band={job.fit?.band} words={j.fit} />
-                    </div>
-                    {note && (
-                      <p className="job-fit-note" aria-hidden="true">
-                        {note}
-                      </p>
-                    )}
-                    {/* Why it matched matters once Paul is deciding, not at a glance (NS-301). */}
-                    {j.why.length === 0 ? null : (
-                      <details className="job-list-why">
-                        <summary>
-                          Why this match
-                          <ChevronDown size={16} aria-hidden="true" />
-                        </summary>
-                        <ul className="job-why-list" aria-label="Why this score">
-                          {j.why.map((line, i) => (
-                            // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list that never reorders.
-                            <li key={i}>{line}</li>
-                          ))}
-                        </ul>
-                      </details>
-                    )}
-                    {j.duplicate || j.sameCompany || j.notQueued ? (
-                      <div className="job-list-notes">
-                        <DuplicateNotice match={j.duplicate} label={j.title} />
-                        {j.sameCompany === null ? null : <p className="muted">{j.sameCompany}</p>}
-                        {j.notQueued === null ? null : <p className="muted">{j.notQueued}</p>}
-                      </div>
-                    ) : null}
-                    <div className="job-list-footer">
-                      {j.application !== null ? (
-                        <span>
-                          {j.application.words} <a href={j.application.link}>{SEE_IN_PIPELINE}</a>
-                        </span>
-                      ) : j.queueId !== null ? (
-                        <QueueButton jobId={j.queueId} label={j.title} />
-                      ) : null}
-                      {j.link === null ? null : (
-                        <a href={j.link} target="_blank" rel="noopener noreferrer">
-                          {OPEN_POSTING}
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-          <JobPages pagination={pagination} href={href} />
-        </section>
-      )}
+      {jobs.kind === "ok" && <JobsFound key={path} initial={jobs.body} block={block} path={path} />}
       {/* Saved jobs and source drafts, excluding explicit removals. */}
       {added === undefined || (added !== null && added.length === 0) ? null : (
         <section className="card job-panel" aria-labelledby="added-by-you">
@@ -333,37 +207,5 @@ export default async function JobsPage({
         </section>
       )}
     </AppShell>
-  );
-}
-
-function JobPages({
-  pagination,
-  href,
-}: {
-  pagination: JobsView["pagination"];
-  href: ReturnType<typeof jobSearch>["href"];
-}) {
-  if (!pagination || pagination.pages < 2) return null;
-  const { page, pages } = pagination;
-  const style = "inline-flex min-h-(--tap) items-center gap-1 font-semibold no-underline";
-  return (
-    <nav
-      aria-label="Job pages"
-      className="flex flex-wrap items-center justify-between gap-2 text-sub"
-    >
-      {page > 1 ? (
-        <Link className={style} href={href({ page: page - 1 })} prefetch={false} rel="prev">
-          <ChevronLeft size={16} aria-hidden="true" /> Previous
-        </Link>
-      ) : null}
-      <span className="muted">
-        Page {page} of {pages}
-      </span>
-      {page < pages ? (
-        <Link className={style} href={href({ page: page + 1 })} prefetch={false} rel="next">
-          Next <ChevronRight size={16} aria-hidden="true" />
-        </Link>
-      ) : null}
-    </nav>
   );
 }

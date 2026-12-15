@@ -22,6 +22,8 @@ type Node = {
   href?: string;
   text?: string;
   hidden?: boolean;
+  companyApply?: boolean;
+  disabled?: boolean;
   children?: Node[];
 };
 
@@ -30,6 +32,11 @@ function build(node: Node, parent: CardElement | null, hiddenAbove: boolean): Ca
   const el: CardElement & { kids: CardElement[]; tag: string } = {
     tag: node.tag,
     ...(node.href !== undefined ? { href: node.href } : {}),
+    getAttribute: (name: string) => {
+      if (name === "aria-label" && node.companyApply) return "Apply on company website";
+      if (name === "aria-disabled" && node.disabled) return "true";
+      return null;
+    },
     parentElement: parent,
     kids: [],
     get innerText(): string {
@@ -39,7 +46,7 @@ function build(node: Node, parent: CardElement | null, hiddenAbove: boolean): Ca
         .filter((t) => t !== "")
         .join("\n");
     },
-    getClientRects: () => ({ length: hidden ? 0 : 1 }),
+    checkVisibility: () => !hidden,
     querySelectorAll: () => anchorsUnder(el),
   };
   el.kids = (node.children ?? []).map((c) => build(c, el, hidden));
@@ -116,6 +123,62 @@ describe("readJobCards", () => {
         title: "Data Engineer",
         text: "Data Engineer\nHooli\nRemote · Full time\nApply",
       },
+    ]);
+  });
+
+  it("sends each job’s own external Apply link on a supported list without exposing a wrapper", () => {
+    const first = "https://jobs.example.com/careers/JobDetail?jobId=456";
+    const second = "https://boards.greenhouse.io/example/jobs/789";
+    const wrapper = `https://www.linkedin.com/safety/go/?url=${encodeURIComponent(first)}&mt=tracking`;
+    const card = (id: string, href: string): Node => ({
+      tag: "article",
+      children: [
+        { tag: "a", href: `/jobs/info/${id}`, text: `Role ${id}` },
+        { tag: "a", href, companyApply: true, text: "Apply" },
+        { tag: "a", href: first, companyApply: true, hidden: true },
+        { tag: "a", href: second, companyApply: true, disabled: true },
+      ],
+    });
+    const doc = page({
+      tag: "main",
+      children: [
+        card("1", wrapper),
+        card("2", second),
+        jobCard("/jobs/info/3", "Role 3", "Globex"),
+      ],
+    });
+    expect(cardsToSend(readJobCards(doc, BASE)).map(({ title, url }) => [title, url])).toEqual([
+      ["Role 1", first],
+      ["Role 2", second],
+      ["Role 3", "https://list.example.com/jobs/info/3"],
+    ]);
+  });
+
+  it("keeps one card when the Apply action comes before a title with the same address", () => {
+    const href = "https://jobs.example.com/jobs/1";
+    const doc = page({
+      tag: "article",
+      children: [
+        { tag: "a", href, text: "Apply", companyApply: true },
+        { tag: "a", href, text: "Role" },
+      ],
+    });
+    expect(cardsToSend(readJobCards(doc, BASE))).toEqual([
+      { url: href, title: "Role", text: "Apply\nRole" },
+    ]);
+  });
+
+  it("keeps the listing address if its company actions disagree", () => {
+    const doc = page({
+      tag: "article",
+      children: [
+        { tag: "a", href: "/jobs/info/1", text: "Role" },
+        { tag: "a", href: "https://jobs.example.com/jobs/1", text: "Apply", companyApply: true },
+        { tag: "a", href: "https://jobs.example.com/jobs/2", text: "Apply", companyApply: true },
+      ],
+    });
+    expect(cardsToSend(readJobCards(doc, BASE)).map(({ url }) => url)).toEqual([
+      "https://list.example.com/jobs/info/1",
     ]);
   });
 

@@ -1,7 +1,12 @@
 import { createServer, type Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiConfig } from "./config.js";
-import { type AlertResult, createManualScan, manualScanEndpoints } from "./manual-scan.js";
+import {
+  type AlertResult,
+  createManualScan,
+  manualScanEndpoints,
+  type Progress,
+} from "./manual-scan.js";
 import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
 import { portOf, send } from "./test/http.js";
@@ -12,9 +17,12 @@ let server: Server;
 let cookie: string;
 let starts: number;
 let gmail: PromiseWithResolvers<AlertResult>;
+let report: (counts: Progress) => void;
+const countListings = vi.fn<() => Promise<number>>();
 
 beforeEach(async () => {
   starts = 0;
+  countListings.mockReset().mockResolvedValue(4);
   gmail = Promise.withResolvers<AlertResult>();
   const sessions = createSessions(() => 0);
   cookie = `ns_session=${sessions.open().token}`;
@@ -35,10 +43,12 @@ beforeEach(async () => {
           async () => "nothing_due",
           async (progress) => {
             starts++;
+            report = progress;
             progress({ checked: 3, total: 7 });
             return gmail.promise;
           },
         ),
+        countListings,
       ),
     }),
   );
@@ -49,6 +59,20 @@ afterEach(async () => {
 });
 
 describe("manual scan API", () => {
+  const request = () =>
+    send(server, {
+      method: "POST",
+      path: "/system/manual-scan",
+      headers: { cookie, origin: WEB, "content-type": "application/json" },
+      body: "{}",
+    });
+  const status = () =>
+    send(server, {
+      method: "GET",
+      path: "/system/manual-scan",
+      headers: { cookie },
+    });
+
   it("requires a session and starts only one scan while it is running", async () => {
     const unauthenticated = await send(server, {
       method: "POST",
@@ -57,29 +81,55 @@ describe("manual scan API", () => {
       headers: { origin: WEB, "content-type": "application/json" },
     });
     expect(unauthenticated.status).toBe(401);
-    const request = () =>
-      send(server, {
-        method: "POST",
-        path: "/system/manual-scan",
-        headers: { cookie, origin: WEB, "content-type": "application/json" },
-        body: "{}",
-      });
+    expect(JSON.parse((await status()).body)).toEqual({ state: "idle" });
     expect((await request()).status).toBe(200);
     expect((await request()).status).toBe(409);
     expect(starts).toBe(1);
-    const status = () =>
-      send(server, {
-        method: "GET",
-        path: "/system/manual-scan",
-        headers: { cookie },
-      });
+    expect((await send(server, { method: "GET", path: "/system/manual-scan" })).status).toBe(401);
+    expect(countListings).not.toHaveBeenCalled();
     expect(JSON.parse((await status()).body)).toEqual({
       state: "running",
-      linkedin: { state: "running", checked: 3, total: 7 },
+      linkedin: { state: "running", checked: 3, total: 7, listings: 4 },
     });
     const linkedin = { state: "done", checked: 7, total: 7, listings: 12 } as const;
     gmail.resolve(linkedin);
     expect(JSON.parse((await status()).body)).toEqual({ state: "nothing_due", linkedin });
+    expect(countListings).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts committed listings once per polled progress update and retries a failed count", async () => {
+    await request();
+    const read = async () => JSON.parse((await status()).body).linkedin;
+    const first = { state: "running", checked: 3, total: 7, listings: 4 };
+    expect(await Promise.all([read(), read()])).toEqual([first, first]);
+    expect(await read()).toEqual(first);
+    expect(countListings).toHaveBeenCalledTimes(1);
+
+    report({ checked: 4, total: 7 });
+    report({ checked: 5, total: 7 });
+    expect(countListings).toHaveBeenCalledTimes(1);
+    const next = { state: "running", checked: 5, total: 7 };
+    countListings.mockRejectedValueOnce(new Error("private")).mockResolvedValueOnce(9);
+    expect(await read()).toEqual(next);
+    expect(await read()).toEqual({ ...next, listings: 9 });
+  });
+
+  it("discards pending counts when Gmail finishes and never reuses counts in another scan", async () => {
+    const pending = Promise.withResolvers<number>();
+    countListings.mockReturnValueOnce(pending.promise);
+    await request();
+    const waiting = status();
+    await vi.waitFor(() => expect(countListings).toHaveBeenCalledTimes(1));
+    gmail.resolve({ state: "failed" });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    pending.resolve(2);
+    expect(JSON.parse((await waiting).body)).toEqual({
+      state: "nothing_due",
+      linkedin: { state: "failed" },
+    });
+    gmail = Promise.withResolvers<AlertResult>();
+    await request();
+    expect(JSON.parse((await status()).body).linkedin.listings).toBe(4);
   });
 });
 

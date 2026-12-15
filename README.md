@@ -208,13 +208,15 @@ In **Jobs**, choose **Show direct only** to see strong matches observed on emplo
 boards that Northstar hasn't also seen in configured feeds, Hacker News or matched
 LinkedIn alerts. Other sites may still carry those jobs.
 
-If you already receive **LinkedIn Job Alerts** in your connected Gmail account,
-choose **Check now** on Jobs or Activity to scan the full 30 days. The inbox
-worker also checks automatically in batches of 20 messages. Expand
-**LinkedIn alerts** on Jobs to browse the listings, newest email first. Open
-the employer match or visit LinkedIn yourself. The first checks after an update
-also recover listings missed by the old reader. Unmatched employers get priority during daily discovery.
-Northstar never opens LinkedIn links in the background. See the
+If your connected Gmail account receives **LinkedIn Job Alerts**, select
+**Check now** on Jobs or Activity to search the past 30 days. Open **Jobs → Recent**
+to see new listings appear in **Jobs found for you** during the scan. The scheduled
+inbox check also imports up to 20 messages per pass.
+
+A matched listing opens the company posting. If the email only contains a LinkedIn
+ID, use **Add company link** or select **Save this job** in the extension while
+viewing the job on LinkedIn. Northstar can read the visible **Apply on company
+website** link on that click. It never crawls LinkedIn. See the
 [operator guide](docs/runbooks/beta.md#linkedin-job-alerts) for setup and limits.
 
 To add a permitted public feed, replace the example URL with its HTTPS address.

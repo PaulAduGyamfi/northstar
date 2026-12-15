@@ -11,11 +11,12 @@ export const AlertResult = z.union([
 ]);
 export type AlertResult = z.infer<typeof AlertResult>;
 export const AlertProgress = Progress.extend({ state: z.literal("running") });
+const LiveAlert = AlertProgress.partial({ checked: true, total: true }).extend({
+  listings: Count.optional(),
+});
 const Status = z.object({
   state: z.enum(["idle", "running", "done", "busy", "nothing_due", "failed"]),
-  linkedin: z
-    .union([AlertProgress.partial({ checked: true, total: true }), AlertResult])
-    .optional(),
+  linkedin: z.union([LiveAlert, AlertResult]).optional(),
 });
 type Status = z.infer<typeof Status>;
 export type BoardResult = Exclude<Status["state"], "idle" | "running">;
@@ -62,7 +63,30 @@ export function createManualScan(
   };
 }
 
-export function manualScanEndpoints(ports: ManualScanPorts): AnyEndpoint[] {
+export function manualScanEndpoints(
+  ports: ManualScanPorts,
+  countListings: () => Promise<number>,
+): AnyEndpoint[] {
+  // Each committed update and each new scan gets a fresh progress object.
+  // Share one count per polled update across tabs, even while the read is pending.
+  let cached: { progress: Status["linkedin"]; count: Promise<number> } | undefined;
+  async function snapshot(): Promise<Status> {
+    const progress = ports.linkedin();
+    if (progress?.state === "running" && progress.checked !== undefined) {
+      if (cached?.progress !== progress) cached = { progress, count: countListings() };
+      const listings = await cached.count.catch(() => {
+        // A failed count must not interrupt the scan or show a false zero.
+        if (cached?.progress === progress) cached = undefined;
+        return undefined;
+      });
+      if (ports.linkedin() === progress) {
+        return { state: ports.state(), linkedin: { ...progress, listings } };
+      }
+    }
+    // The worker may have moved on or finished during the query.
+    return { state: ports.state(), linkedin: ports.linkedin() };
+  }
+
   return [
     endpoint({
       method: "GET",
@@ -70,10 +94,7 @@ export function manualScanEndpoints(ports: ManualScanPorts): AnyEndpoint[] {
       auth: "session",
       input: z.object({}),
       output: Status,
-      handler: async () => ({
-        ok: true,
-        body: { state: ports.state(), linkedin: ports.linkedin() },
-      }),
+      handler: async () => ({ ok: true, body: await snapshot() }),
     }),
     endpoint({
       method: "POST",

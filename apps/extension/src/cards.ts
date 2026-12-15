@@ -1,3 +1,4 @@
+import { companyDestination } from "./capture.js";
 import type { Settings } from "./settings.js";
 
 // "Save every job on this page" (NS-329): the plain logic behind the popup's second button. The
@@ -12,6 +13,7 @@ export const MAX_CARD_TITLE = 300;
 const MAX_URL = 2048;
 
 export type JobCard = { url: string; title: string; text: string };
+type ReadCard = JobCard & { applyHrefs?: string[] };
 
 // The few page parts the reader uses, so tests can hand it a stand-in page. In Chrome these are
 // the real document and elements.
@@ -19,7 +21,8 @@ export type CardElement = {
   readonly href?: string;
   readonly innerText: string;
   readonly parentElement: CardElement | null;
-  getClientRects(): { length: number };
+  getAttribute(name: string): string | null;
+  checkVisibility(options: CheckVisibilityOptions): boolean;
   querySelectorAll(selector: string): ArrayLike<CardElement>;
 };
 export type CardDocument = {
@@ -29,7 +32,7 @@ export type CardDocument = {
 
 // Runs inside the page (chrome.scripting.executeScript), so it must use nothing from this module:
 // every helper and limit is inside it. `doc` and `pageUrl` are for tests; Chrome passes nothing.
-export function readJobCards(doc?: CardDocument | null, pageUrl?: string | null): JobCard[] {
+export function readJobCards(doc?: CardDocument | null, pageUrl?: string | null): ReadCard[] {
   const d = doc ?? (document as unknown as CardDocument);
   const base = pageUrl ?? location.href;
   // `links`: a page with thousands of links is read no further than this, so a huge or hostile
@@ -61,8 +64,8 @@ export function readJobCards(doc?: CardDocument | null, pageUrl?: string | null)
     const ats = atsHost.test(u.hostname.toLowerCase()) && parts.length >= 2;
     return ats || jobPath.test(u.pathname) ? url : null;
   };
-  // Seen on screen: an element with no boxes is hidden (display: none, or inside a hidden part).
-  const visible = (el: CardElement) => el.getClientRects().length > 0;
+  const visible = (el: CardElement) =>
+    el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   const clean = (s: string) =>
     s
       .split("\n")
@@ -73,42 +76,73 @@ export function readJobCards(doc?: CardDocument | null, pageUrl?: string | null)
   const textOf = (el: CardElement) =>
     // biome-ignore lint/performance/useDomNodeTextContent: innerText is the text Paul sees; textContent would add hidden elements and script contents.
     clean(el.innerText);
-  // Whether an element holds more than one different job link (it stops at the second).
-  const holdsTwoJobs = (el: CardElement): boolean => {
+  const companyAction = (a: CardElement) =>
+    a.getAttribute("aria-label")?.toLowerCase() === "apply on company website";
+  // A card may pair one listing with an external Apply action. Stop before
+  // reaching the next listing so its destination never leaks into this one.
+  const cardLinks = (el: CardElement) => {
     let first: string | null = null;
+    const applyHrefs: string[] = [];
     const anchors = el.querySelectorAll("a[href]");
-    for (let i = 0; i < anchors.length && i < max.links; i++) {
-      const url = jobLink(anchors[i]?.href);
+    if (anchors.length > max.links) return null;
+    for (const a of Array.from(anchors)) {
+      if (companyAction(a)) {
+        if (!visible(a) || a.getAttribute("aria-disabled") === "true") continue;
+        if (!a.href || a.href.length > 8192 || applyHrefs.length === 10) return null;
+        applyHrefs.push(a.href);
+        continue;
+      }
+      const url = jobLink(a.href);
       if (url && first === null) first = url;
-      else if (url && url !== first) return true;
+      else if (url && url !== first) return null;
     }
-    return false;
+    return { first, applyHrefs };
   };
 
-  const cards: JobCard[] = [];
+  const cards: ReadCard[] = [];
   const seen = new Set<string>();
   const anchors = d.querySelectorAll("a[href]");
   for (let i = 0; i < anchors.length && i < max.links && cards.length < max.cards; i++) {
     const a = anchors[i];
     if (!a || !visible(a)) continue;
+    const action = companyAction(a);
+    if (action && a.getAttribute("aria-disabled") === "true") continue;
     const url = jobLink(a.href);
     if (!url || seen.has(url)) continue;
-    // Marked seen before its card is read, so a link with no card text is never climbed twice.
-    seen.add(url);
+
     // The card: the largest element around the link, a few levels up, that holds no other job
     // and isn't too long to be one card.
     let card: CardElement = a;
+    let applyHrefs: string[] = [];
+    let hasTitle = false;
     let up = a.parentElement;
     for (let level = 0; up && up !== d.body && level < max.levels; level++) {
       // The text check first: it stops at a list's container before its links are counted.
-      if (textOf(up).length > max.text || holdsTwoJobs(up)) break;
+      if (textOf(up).length > max.text) break;
+      const links = cardLinks(up);
+      if (!links) break;
+      if (action && links.first) {
+        hasTitle = true;
+        break;
+      }
+      if (!links.first && links.applyHrefs.length > 1) break;
+      applyHrefs = links.applyHrefs;
       card = up;
       up = up.parentElement;
     }
+    // An action paired with a title is saved once, from the title link.
+    if (hasTitle) continue;
+    // Mark it before reading the text so an empty card is never climbed twice.
+    seen.add(url);
     const text = textOf(card).slice(0, max.text);
     if (text === "") continue;
     const own = textOf(a).split("\n")[0] ?? "";
-    cards.push({ url, title: own.slice(0, max.title), text });
+    cards.push({
+      url,
+      title: own.slice(0, max.title),
+      text,
+      ...(applyHrefs.length ? { applyHrefs } : {}),
+    });
   }
   return cards;
 }
@@ -121,11 +155,11 @@ export function cardsToSend(found: unknown): JobCard[] {
   for (const c of found) {
     if (cards.length >= MAX_CARDS) break;
     if (typeof c !== "object" || c === null) continue;
-    const { url, title, text } = c as Record<string, unknown>;
+    const { url, title, text, applyHrefs } = c as Record<string, unknown>;
     if (typeof url !== "string" || !/^https:\/\//.test(url) || url.length > MAX_URL) continue;
     if (typeof text !== "string" || text.trim() === "") continue;
     cards.push({
-      url,
+      url: companyDestination(applyHrefs) ?? url,
       title: typeof title === "string" ? title.slice(0, MAX_CARD_TITLE) : "",
       text: text.trim().slice(0, MAX_CARD_TEXT),
     });

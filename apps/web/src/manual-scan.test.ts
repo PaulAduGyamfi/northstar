@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { ManualStatus, scanUpdate } from "./manual-scan";
+import { alertPageChanged, ManualStatus, scanUpdate } from "./manual-scan";
 import { scanMessage } from "./scanning";
 
 const complete = { state: "done", checked: 31, total: 31, listings: 12 };
@@ -52,4 +52,46 @@ it("distinguishes an empty mailbox search from alerts that yield no listings", (
   expect(noListings.detail).toContain("5");
   expect(noListings.detail).toContain("0 listings");
   expect(ManualStatus.safeParse({ state: "done" }).success).toBe(true);
+});
+
+it("offers saved listings from the radar while Gmail is still checking messages", () => {
+  const running = { state: "running", checked: 2, total: 399 } as const;
+  expect(scanMessage("running", null, "UTC", running).link).toBeUndefined();
+  const first = scanMessage("running", null, "UTC", { ...running, listings: 1 });
+  expect(first.detail).toContain("2 of 399");
+  expect(first.link).toEqual({ href: "/jobs#matched-jobs", label: "View 1 listing" });
+  expect(scanMessage("running", null, "UTC", { ...running, listings: 8 }).link?.label).toBe(
+    "View 8 listings",
+  );
+});
+
+it("refreshes only on progress, changed results or Gmail finishing ahead of the board poll", () => {
+  const first = { state: "running", checked: 2, total: 399, listings: 3 } as const;
+  expect(alertPageChanged(undefined, { state: "running" })).toBe(false);
+  expect(alertPageChanged(undefined, first)).toBe(true);
+  expect(alertPageChanged(first, { ...first })).toBe(false);
+  expect(alertPageChanged(first, { ...first, listings: 4 })).toBe(true);
+  expect(alertPageChanged(first, { ...first, checked: 3 })).toBe(true);
+  expect(alertPageChanged(first, { state: "running", checked: 3, total: 399 })).toBe(true);
+  expect(alertPageChanged(first, { state: "done" })).toBe(true);
+  expect(alertPageChanged(first, { state: "failed" })).toBe(true);
+  expect(alertPageChanged({ state: "done" }, { state: "done" })).toBe(false);
+});
+
+it("keeps a live result link during a missed count but resets on a new pass or a true zero", () => {
+  const previous = { state: "running", checked: 2, total: 399, listings: 3 } as const;
+  const status = {
+    state: "running",
+    linkedin: { state: "running", checked: 3, total: 399 },
+  } as const;
+  expect(scanUpdate(true, status, previous).linkedin?.listings).toBe(3);
+  expect(scanUpdate(false, status, previous).linkedin?.listings).toBeUndefined();
+  expect(
+    scanUpdate(true, { ...status, linkedin: { ...status.linkedin, checked: 0 } }, previous).linkedin
+      ?.listings,
+  ).toBeUndefined();
+  expect(
+    scanUpdate(true, { ...status, linkedin: { ...status.linkedin, listings: 0 } }, previous)
+      .linkedin?.listings,
+  ).toBe(0);
 });

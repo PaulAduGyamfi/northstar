@@ -42,6 +42,9 @@ beforeEach(async () => {
   byUrl = async () => created("job-1", "ats_api");
   byText = async () => created("job-2", "text");
   const ports: CapturePorts = {
+    linkAlert: async (postingId, jobId, employerUrl) => {
+      calls.push(`link ${postingId} ${jobId} ${employerUrl}`);
+    },
     byUrl: (url) => {
       calls.push(`url ${url}`);
       return byUrl(url);
@@ -185,6 +188,56 @@ describe("POST /jobs/capture: what it stores", () => {
     const res = await capture({ ...page, url: LINKEDIN });
     expect(JSON.parse(res.body)).toMatchObject({ status: "created", via: "text" });
     expect(calls.map((c) => c.split(" ")[0])).toEqual(["text"]);
+  });
+
+  it("links the exact LinkedIn alert to a saved employer posting without visiting an unknown site", async () => {
+    const employer = "https://jobs.example.com/en_US/careers/JobDetail?jobId=456";
+    const res = await capture({ ...page, url: employer, linkedinPostingId: "123" });
+    expect(JSON.parse(res.body)).toMatchObject({ status: "created", via: "text", jobId: "job-2" });
+    expect(calls).toEqual([
+      `text ${employer} ${page.title.length + 2 + page.text.length}`,
+      `link 123 job-2 ${employer}`,
+    ]);
+  });
+
+  it("links an existing employer posting to its alert on an explicit repeat save", async () => {
+    byUrl = async () => ({
+      status: "unchanged",
+      jobId: "job-1",
+      method: null,
+      found: [],
+      missing: [],
+      dropped: [],
+      record: null,
+    });
+    await capture({ ...page, linkedinPostingId: "123" });
+    expect(calls).toEqual([`url ${URL_LINK}`, `link 123 job-1 ${URL_LINK}`]);
+  });
+
+  it("never stores another site's text as a known employer posting if its link failed", async () => {
+    byUrl = async () => ({ status: "failed", reason: "example" });
+    for (const source of [{ linkedinPostingId: "123" }, { externalApply: true }]) {
+      const res = await capture({ ...page, ...source });
+      expect(JSON.parse(res.body)).toMatchObject({ status: "failed", via: "link" });
+    }
+    expect(calls).toEqual([`url ${URL_LINK}`, `url ${URL_LINK}`]);
+  });
+
+  it("leaves an alert unlinked when the job could not be saved", async () => {
+    byText = async () => ({ status: "not_a_job", record: null });
+    await capture({ ...page, url: OWN_SITE, linkedinPostingId: "123" });
+    expect(calls).toEqual([`text ${OWN_SITE} ${page.title.length + 2 + page.text.length}`]);
+  });
+
+  it("refuses malformed LinkedIn identifiers and unsafe company links before ingestion", async () => {
+    for (const fields of [
+      { url: OWN_SITE, linkedinPostingId: "0123" },
+      { url: LINKEDIN, linkedinPostingId: "123" },
+      { url: "http://localhost/jobs/456", linkedinPostingId: "123" },
+    ]) {
+      expect((await capture({ ...page, ...fields })).status).toBe(400);
+    }
+    expect(calls).toEqual([]);
   });
 
   it("falls back to the page text when the ATS refused the link", async () => {

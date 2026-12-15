@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import * as store from "@northstar/db";
 import {
   alertCoverage,
   pendingAlerts,
@@ -23,6 +24,7 @@ beforeEach(async () => {
   owner = CandidateId.parse(row?.id);
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   await test.close();
 });
 function setup() {
@@ -98,6 +100,72 @@ it("never guesses between multiple employer requisitions", async () => {
   await board("https://example.com/b");
   await setup().run();
   expect(await pendingAlerts(test.db, owner, now)).toHaveLength(1);
+});
+it("links an alert to the employer before Check now reads the next message", async () => {
+  const { gmail } = setup();
+  const jobId = await board("https://example.com/jobs/1");
+  const getHeaders = gmail.getHeaders.getMockImplementation();
+  if (!getHeaders) throw new Error("missing stub");
+  gmail.getHeaders.mockImplementation(async (id) => {
+    if (id === "two") {
+      expect((await alertCoverage(test.db, owner, now)).jobIds).toEqual(new Set([jobId]));
+      expect(await readDirectOnly(test.db, owner)).toEqual(new Set());
+    }
+    return getHeaders(id);
+  });
+  await importAlerts(test.db, owner, gmail, mailbox, now, { manual: true });
+});
+it("retries an unavailable employer index after importing the rest of the mail", async () => {
+  const { gmail } = setup();
+  const jobId = await board("https://example.com/jobs/1");
+  const targets = vi.spyOn(store, "alertTargets").mockRejectedValueOnce(new Error("offline"));
+  await importAlerts(test.db, owner, gmail, mailbox, now, { manual: true });
+  expect(targets).toHaveBeenCalledTimes(2);
+  expect(gmail.getFull.mock.calls.flat()).toEqual(["one", "two"]);
+  expect((await alertCoverage(test.db, owner, now)).jobIds).toEqual(new Set([jobId]));
+});
+it("reuses one board snapshot during a scan and checks again for new employer postings at the end", async () => {
+  const { gmail } = setup();
+  const targets = vi.spyOn(store, "alertTargets");
+  const full = gmail.getFull.getMockImplementation();
+  if (!full) throw new Error("missing stub");
+  gmail.listIds.mockResolvedValue(["1", "2", "3"].map((id) => ({ id, threadId: id })));
+  let jobId: string | undefined;
+  gmail.getFull.mockImplementation(async (id) => {
+    const mail = await full(id);
+    if (id === "3") jobId = await board("https://example.com/jobs/1");
+    return { ...mail, body: mail.body.replace("12345", id) };
+  });
+  await importAlerts(test.db, owner, gmail, mailbox, now, { manual: true });
+  expect(targets).toHaveBeenCalledTimes(2);
+  expect((await alertCoverage(test.db, owner, now)).jobIds).toEqual(new Set([jobId]));
+  expect(await pendingAlerts(test.db, owner, now)).toEqual([]);
+});
+it("matches only the stored card when a repeat carries conflicting employer details", async () => {
+  const { gmail } = setup();
+  await board("https://example.com/jobs/1");
+  const full = gmail.getFull.getMockImplementation();
+  if (!full) throw new Error("missing stub");
+  const first = await full("one");
+  gmail.getFull.mockResolvedValueOnce({
+    ...first,
+    receivedAt: new Date(now.getTime() - 1000),
+    body: first.body.replace("Globex Inc", "Different Company"),
+  });
+  await importAlerts(test.db, owner, gmail, mailbox, now, { manual: true });
+  expect((await alertCoverage(test.db, owner, now)).jobIds).toEqual(new Set());
+});
+it("never accepts an employer URL or job reference from an email card", async () => {
+  const card = { postingId: "42", title: "Engineer", company: "Globex", location: "Boston" };
+  const extra = {
+    ...card,
+    employerUrl: "https://example.com/jobs/1",
+    jobId: await board("https://example.com/jobs/1"),
+  };
+  expect(await saveAlert(test.db, owner, previousDigest("one"), now, [extra])).toEqual([card]);
+  expect(await test.db.select().from(schema.alertLead)).toEqual([
+    { ...card, candidateId: owner, lastSeen: now, employerUrl: null, jobId: null },
+  ]);
 });
 it("retains earlier receipts after an interrupted batch and retries only unfinished messages", async () => {
   const { gmail, run } = setup();

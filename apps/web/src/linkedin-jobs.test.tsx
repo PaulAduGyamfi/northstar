@@ -1,51 +1,77 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { AlertListings, AlertPage, LinkedInAlerts } from "../app/jobs/linkedin-alerts";
+import { JobsFound } from "../app/jobs/jobs-found";
+import { JobsBody, jobRow, scoreHelp } from "./jobs";
 
 const posting = {
-  postingId: "1001",
+  alert: { postingId: "1001", seen: "2026-12-15T12:00:00Z" },
   title: "Sales manager",
   company: "Globex",
   location: "Boston",
-  closed: false,
-  jobId: null,
-  seen: "2026-12-15T12:00:00Z",
+  rank: 1,
+  ageHours: 1,
+  fit: null,
+  remote: null,
+  url: null,
+  application: null,
 };
-const page = { state: "connected", jobs: [posting], more: true };
-const render = (x: unknown) =>
-  renderToStaticMarkup(<AlertListings data={AlertPage.parse(x)} page={1} change={() => {}} />);
-
-it("shows the import entry even with no coverage, including the way to resume a paused source", () => {
-  expect(renderToStaticMarkup(<LinkedInAlerts coverage={undefined} />)).toContain(
-    "LinkedIn alerts",
+const employer = {
+  ...posting,
+  alert: undefined,
+  application: { id: "sample", open: true },
+  title: "Account manager",
+  rank: 2,
+  id: "11111111-1111-4111-8111-111111111111",
+  url: "https://jobs.example.com/opening/7",
+  fit: { score: 92, band: "queue", reason: "ok", stretch: false },
+};
+const page = (jobs: unknown[]) =>
+  JobsBody.parse({
+    role: null,
+    jobs,
+    more: false,
+    pagination: { page: 1, pages: 1, total: jobs.length },
+  });
+const render = (jobs: unknown[]) =>
+  renderToStaticMarkup(
+    <JobsFound path="/jobs?view=recent&page=1" block={null} initial={page(jobs)} />,
   );
-  expect(render({ ...page, state: "connect", jobs: [] })).toContain("/settings/google");
-  expect(render({ ...page, state: "feeds_paused", jobs: [] })).toContain("/health#pause-or-resume");
+
+it("renders alerts with scored matches in one Jobs list and one count", () => {
+  const html = render([posting, employer]);
+  expect(html).toContain("Jobs found for you");
+  expect(html.match(/class="job-list"/g)).toHaveLength(1);
+  expect(html).toContain("2 jobs");
+  expect(html).toContain("Received 1 hour ago");
+  expect(html).toContain("Add company link");
+  expect(html).toContain("92");
+  expect(html).not.toContain("linkedin.com");
 });
-it("offers only canonical numeric links for unverified jobs and never a queue action", () => {
-  const html = render(page);
-  expect(html).toContain('href="https://www.linkedin.com/jobs/view/1001/"');
-  expect(html).toContain("Alert received");
-  expect(html).toContain("Next");
+it("never treats an email or pasted URL as a scored or queueable job", () => {
+  const html = render([{ ...posting, url: employer.url }]);
+  expect(html).toContain("Open company posting");
+  expect(html).toContain(employer.url);
+  expect(html).toContain("Not scored yet");
   expect(html).not.toContain("Prepare an application");
-  expect(
-    AlertPage.safeParse({ ...page, jobs: [{ ...posting, postingId: "123?tracking=1" }] }).success,
-  ).toBe(false);
+  const [row] = page([posting]).jobs;
+  expect(row && jobRow(row)).toMatchObject({ page: null, queueId: null });
+  expect(scoreHelp(page([posting]).jobs, "resume")).toBeNull();
+  expect(() =>
+    page([{ ...posting, alert: { ...posting.alert, postingId: "123?tracking=1" } }]),
+  ).toThrow();
 });
-it("uses the employer match for open jobs and marks closed postings", () => {
-  const jobId = "11111111-1111-4111-8111-111111111111";
-  const html = render({ ...page, jobs: [{ ...posting, jobId }] });
-  expect(html).toContain(`href="/jobs/${jobId}"`);
-  expect(html).not.toContain("www.linkedin.com");
-  expect(render({ ...page, jobs: [{ ...posting, jobId, closed: true }] })).toContain(
-    "Posting closed",
-  );
+it("keeps the real job page and employer URL on a matched alert", () => {
+  const html = render([{ ...employer, alert: posting.alert }]);
+  expect(html).toContain(`href="/jobs/${employer.id}"`);
+  expect(html).toContain(employer.url);
+  expect(html).not.toContain("Add company link");
 });
 
-it("points connected users to Check now without implying Gmail has already been searched", () => {
-  const html = render({ ...page, jobs: [] });
-  expect(html).toContain("Check now");
-  expect(html).toContain("Gmail");
-  expect(html).toContain("30 days");
-  expect(render({ ...page, state: "reads_paused", jobs: [] })).not.toContain("Check now");
+it("keeps a captured draft's link without offering to edit an already linked alert", () => {
+  const html = render([
+    { ...posting, alert: { ...posting.alert, capturedDraft: true }, url: employer.url },
+  ]);
+  expect(html).toContain(employer.url);
+  expect(html).not.toContain("Edit company link");
+  expect(html).not.toContain("Prepare an application");
 });

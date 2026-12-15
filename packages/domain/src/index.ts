@@ -26,6 +26,7 @@ export * from "./consent.js";
 // NS-407 (ADR-0050): label readers the Gate shares with the producers.
 export { contactFieldOf } from "./contact-label.js";
 export * from "./domain-event.js";
+export * from "./employer-url.js";
 export {
   answerFactual,
   type FactualAnswer,

@@ -338,9 +338,15 @@ export const alertLead = pgTable(
     location: text("location").notNull(),
     lastSeen: timestamp("last_seen", { withTimezone: true }).notNull(),
     jobId: uuid("job_id"),
+    // Explicitly supplied by the user through capture or paste. Never sourced from an email.
+    employerUrl: text("employer_url"),
   },
   (t) => [
     unique("linkedin_lead_once").on(t.candidateId, t.postingId),
+    check(
+      "linkedin_lead_employer_url_valid",
+      sql`${t.employerUrl} is null or (${t.employerUrl} like 'https://_%' and length(${t.employerUrl}) <= 2048)`,
+    ),
     foreignKey({
       name: "linkedin_lead_owner_fk",
       columns: [t.jobId, t.candidateId],

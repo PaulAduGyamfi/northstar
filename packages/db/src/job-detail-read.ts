@@ -2,6 +2,7 @@ import type { CandidateId } from "@northstar/domain";
 import { and, desc, eq } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { fitScore } from "./fit-schema.js";
+import { linkedInSources, postingUrl } from "./job-posting-link.js";
 import { isJobPostingClosed } from "./liveness-write.js";
 import { inSpan } from "./resilience-event.js";
 import { application, company, job } from "./schema.js";
@@ -61,6 +62,7 @@ export async function readJobDetail(
         salaryPeriod: job.salaryPeriod,
         description: job.description,
         url: job.url,
+        linkedInSources,
         postedAt: job.postedAt,
         firstSeenAt: job.firstSeenAt,
       })
@@ -98,7 +100,7 @@ export async function readJobDetail(
         period: row.salaryPeriod as JobDetail["salary"]["period"],
       },
       description: row.description,
-      url: row.url,
+      url: postingUrl(row.url, row.linkedInSources),
       postedAt: row.postedAt,
       firstSeenAt: row.firstSeenAt,
       closed: await isJobPostingClosed(db, candidateId, jobId),

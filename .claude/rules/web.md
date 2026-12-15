@@ -565,10 +565,12 @@ are CSS variables in `apps/web/app/globals.css`.
   separate 30-day Gmail search for LinkedIn job alerts through
   `POST /system/manual-scan`. A 409 means a manual check is already running. Show the
   radar during a confirmed run and let people pause the animation without interrupting
-  the check. Show both results and refresh Jobs and the open LinkedIn list on every
-  transition out of running, including a partial failure. "Scan details" opens Status.
+  the check. Refresh the visible Recent page as the Gmail import advances. Keep existing
+  rows during slow or failed reads. Refresh Jobs after every run, including a partial
+  failure. "Scan details" opens Status.
   Show recent strong matches through `jobRow`. Apply age, role, source and fit filters before
-  pagination. Only show older strong jobs or related suggestions in their explicit views. When
+  pagination. For a recent LinkedIn alert, keep the linked employer’s grade visible
+  regardless of fit. Other older jobs and suggestions have their own views. When
   the posting has no date, label the fallback age as "First seen". Use only `safeHref` for posting links (new tab,
   `noopener noreferrer`). Give the fit reason in words through `reasonWords` (UX-014; an unknown code is left out, never shown raw). The order and
   the role filter are the API's (`GET /jobs`), never the browser's. Titles, companies and places
@@ -723,9 +725,12 @@ are CSS variables in `apps/web/app/globals.css`.
 - Jobs uses direct=true for observed employer-only matches (ADR-0060). Keep role
   and strong filters when querying, and explain the limits of configured feed coverage.
 
-- Jobs shows 30-day LinkedIn counts. Only the session-only /jobs/linkedin view may
-  return normalized listings for the owner. Keep message IDs, raw cards, mail headers,
-  bodies and tracking URLs out of API responses. Never prefetch external postings.
+- Show saved alerts in Jobs → Recent under Jobs found for you. Both the signed-in
+  Recent endpoint and the legacy /jobs/linkedin read are owner-only. Use the
+  email date for unlinked alerts, without a score or queue button. Open the
+  employer posting when available. A user can paste a missing company link.
+  Keep message IDs, raw cards, headers, bodies and tracking URLs out of API
+  responses. Never prefetch external postings.
 
 ## NS-451 preference choices
 

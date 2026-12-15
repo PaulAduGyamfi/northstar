@@ -63,7 +63,9 @@ Newly posted jobs are **the** priority. Every design trade-off in sourcing favor
 
 The site access rule in ADR-0003 still applies. [ADR-0063](../adr/0063-linkedin-email-alerts.md)
 covers the separate Gmail input. Authenticated alerts prioritize indexed employers.
-Only a unique open employer match contributes feed evidence. Jobs reports aggregate
-coverage and shows normalized listings in an owner-only view. Display the date
-as the alert date. Only a user click can open a canonical LinkedIn posting.
+A unique open employer match or explicit job capture can link a listing to
+a job. Jobs shows alerts as they arrive in the owner's Recent list. Label the
+email date separately from the employer's posting date. Prefer a direct
+company link from the employer job, a user capture or an explicit paste.
+A pasted destination by itself provides no evidence for scoring or applying.
 Never expose email bodies, message IDs or tracking links.

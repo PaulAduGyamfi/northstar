@@ -4746,8 +4746,10 @@ See ADR-0063. Scheduled Gmail reads and the manual inbox command import alert le
 separately from application mail. Check now runs the worker's read-only
 `scan-alerts` command alongside the board poll. It checks the full 30-day
 window and sends only progress counts and outcomes back to the API. Use
-synthetic fixtures only. Never follow alert links. Only matched employer jobs
-receive feed evidence.
+synthetic fixtures only. Never follow alert links. The signed-in Recent jobs
+list mixes saved alerts with employer matches as the check advances. Only a
+unique match or explicit job capture can link an alert to a job. Migration
+0177 stores a user-supplied employer link. Never set that field from email.
 
 ## Confirmed application input (NS-446)
 

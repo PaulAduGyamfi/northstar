@@ -6,7 +6,7 @@ import {
   mergeAiProjectFrames,
 } from "./ai-project.js";
 import { fillByLabel, type LabelFillResult } from "./by-hand.js";
-import { captureRequest, type Page, pageCapture, resultMessage } from "./capture.js";
+import { captureRequest, type Page, pageCapture, readPage, resultMessage } from "./capture.js";
 import {
   cardsToSend,
   foundWords,
@@ -33,13 +33,6 @@ import {
 
 // The popup's "Save to Northstar" button (NS-128). Nothing runs until Paul clicks it; then
 // activeTab lets this read the one page he is looking at, once.
-
-// Runs inside the page. Chrome serialises it, so it must use nothing from this module.
-function readPage(): Page {
-  // biome-ignore lint/performance/useDomNodeTextContent: innerText is the text Paul sees; textContent would add hidden elements and script contents.
-  const text = document.body?.innerText ?? "";
-  return { url: location.href, title: document.title, text };
-}
 
 const button = document.getElementById("save") as HTMLButtonElement;
 const status = document.getElementById("status") as HTMLParagraphElement;
@@ -76,7 +69,7 @@ async function save(): Promise<void> {
   const { url, init } = captureRequest(checked.settings, page);
   try {
     const res = await fetch(url, init);
-    show(resultMessage(res.status, await res.json().catch(() => null)));
+    show(resultMessage(res.status, await res.json().catch(() => null), page.url));
   } catch {
     show(resultMessage(0, null));
   }

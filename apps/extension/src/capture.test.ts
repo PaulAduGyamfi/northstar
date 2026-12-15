@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { CAPTURE_TIMEOUT_MS, captureRequest, pageCapture, resultMessage } from "./capture.js";
+import {
+  CAPTURE_TIMEOUT_MS,
+  captureRequest,
+  pageCapture,
+  readPage,
+  resultMessage,
+} from "./capture.js";
 import { checkSettings } from "./settings.js";
 
 // The extension's plain logic. Synthetic pages and tokens only; nothing calls the network.
@@ -37,6 +43,85 @@ describe("pageCapture", () => {
 
   it("captures nothing from a page with no text", () => {
     expect(pageCapture({ url: "https://jobs.example.com/1", title: "x", text: "   " })).toBeNull();
+  });
+});
+
+describe("Save to Northstar on a LinkedIn job", () => {
+  const url = "https://www.linkedin.com/jobs/view/123/";
+  const employer = "https://jobs.example.com/en_US/careers/JobDetail?jobId=456&source=SN_LinkedIn";
+  const wrapper = `https://www.linkedin.com/safety/go/?url=${encodeURIComponent(employer)}&urlhash=example&mt=tracking`;
+  const page = { url, title: "Engineer", text: "Hiring" };
+
+  it("reads only the visible company Apply action and sends the employer URL without LinkedIn tracking", () => {
+    const querySelectorAll = vi.fn(() => [
+      { href: wrapper, checkVisibility: () => true },
+      { href: "https://jobs.example.com/other", checkVisibility: () => false },
+    ]);
+    vi.stubGlobal("location", new URL(url));
+    vi.stubGlobal("document", {
+      title: page.title,
+      body: { innerText: page.text },
+      querySelectorAll,
+    });
+    try {
+      const captured = pageCapture(readPage());
+      expect(querySelectorAll).toHaveBeenCalledWith(
+        'a[href][aria-label="Apply on company website" i]:not([aria-disabled="true" i])',
+      );
+      expect(captured).toEqual({ ...page, url: employer, linkedinPostingId: "123" });
+      if (!captured) throw new Error("missing capture");
+      expect(JSON.parse(String(captureRequest(SETTINGS, captured).init.body))).toEqual(captured);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    "https://www.linkedin.com/jobs/search/?currentJobId=123",
+    "https://www.linkedin.com/jobs/view/engineer-at-example-123",
+    "https://www.linkedin.com/jobs/view/123/?currentJobId=123",
+  ])("recognizes the selected job on %s and accepts two copies of the same action", (url) => {
+    expect(pageCapture({ ...page, url, applyHrefs: [employer, wrapper] })).toEqual({
+      ...page,
+      url: employer,
+      linkedinPostingId: "123",
+    });
+  });
+
+  it.each([
+    "https://www.linkedin.com/jobs/search/",
+    "https://www.linkedin.com/jobs/search/?currentJobId=0",
+    "https://www.linkedin.com/jobs/search/?currentJobId=123&currentJobId=456",
+    "https://www.linkedin.com/jobs/view/123/?currentJobId=456",
+    "https://www.linkedin.com/feed/?currentJobId=123",
+  ])("keeps the original capture without attributing an alert on %s", (url) => {
+    expect(pageCapture({ ...page, url, applyHrefs: [employer] })).toEqual({ ...page, url });
+  });
+
+  it("uses an explicit company action on another job site without attributing a LinkedIn alert", () => {
+    const url = "https://linkedin.com.example.com/jobs/view/123";
+    expect(pageCapture({ ...page, url, applyHrefs: [employer] })).toEqual({
+      ...page,
+      url: employer,
+      externalApply: true,
+    });
+  });
+
+  it("explains a missing employer link only after a successful manual save", () => {
+    expect(resultMessage(200, { status: "unchanged" }, url)).toBe(
+      "Already in Northstar. No clear company link was found. Save from the employer’s site to add one.",
+    );
+    expect(resultMessage(200, { status: "unchanged" }, employer)).toBe("Already in Northstar.");
+  });
+
+  it("never attributes a conflicting, missing or unsafe employer destination", () => {
+    for (const applyHrefs of [
+      [],
+      [employer, "https://jobs.example.com/other"],
+      ["javascript:void(0)"],
+    ]) {
+      expect(pageCapture({ ...page, applyHrefs })).toEqual(page);
+    }
   });
 });
 

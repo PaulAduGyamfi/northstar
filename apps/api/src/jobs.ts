@@ -1,12 +1,13 @@
 import type {
   AppliedTwin,
+  alertCoverage,
   DuplicateContext,
   FitWhy,
   JobDetail,
   JobListItem,
   ScorableJob,
 } from "@northstar/db";
-import { siteName } from "@northstar/domain";
+import { employerJobUrl, siteName } from "@northstar/domain";
 import { MAX_QUEUE_AGE_DAYS } from "@northstar/pipeline";
 import { INVISIBLE_IN_WORK } from "@northstar/profile";
 import { ageHours, freshness, queueScore, roleFamily } from "@northstar/sources";
@@ -34,9 +35,9 @@ type JobTwin = AppliedTwin | DuplicateContext;
 type NotQueued = "cant_prepare" | "too_old" | "needs_google";
 
 export type JobsPorts = {
-  alertCoverage?: () => Promise<
-    { messages: number; unique: number; duplicates: number; jobIds: Set<string> } | undefined
-  >;
+  alertCoverage?: (
+    includeListings: boolean,
+  ) => Promise<Awaited<ReturnType<typeof alertCoverage>> | undefined>;
   directOnly?: () => Promise<Set<string>>;
   // Every job with its newest fit score (listJobs).
   jobs: () => Promise<
@@ -118,6 +119,9 @@ export type QueueAnswer =
 export function postingLink(url: string): string | null {
   try {
     const u = new URL(url);
+    // A saved LinkedIn link may be a redirect, or an old capture with no
+    // company destination. Never offer the LinkedIn page as the job site.
+    if (/(^|\.)(linkedin\.com|lnkd\.in)\.?$/i.test(u.hostname)) return employerJobUrl(url);
     return u.protocol === "https:" && u.username === "" && u.password === "" ? u.href : null;
   } catch {
     return null;
@@ -134,7 +138,15 @@ const Job = z.object({
   // Its place in the queue, 1 first: also the page's row key.
   rank: z.number().int(),
   // The job's id, for "Apply to this job" only (NS-293); the page never shows it.
-  id: z.string().min(1),
+  id: z.string().min(1).optional(),
+  // An alert alone has no job ID, grade or application.
+  alert: z
+    .object({
+      postingId: z.string().regex(/^[1-9]\d{0,19}$/),
+      seen: z.iso.datetime(),
+      capturedDraft: z.literal(true).optional(),
+    })
+    .optional(),
   // Its one application, if it has one: still in the pipeline (`open`) or finished.
   application: ExistingApplication.nullable(),
   // No application of its own, but an open one at the same company (NS-354): Northstar won't queue
@@ -204,6 +216,7 @@ const Added = z.object({
 });
 
 const Output = z.object({
+  alertsUnavailable: z.literal(true).optional(),
   linkedin: z
     .object({
       messages: z.number().int().nonnegative(),
@@ -380,6 +393,55 @@ function duplicateOf(
   };
 }
 
+type Listing = NonNullable<Awaited<ReturnType<typeof alertCoverage>>["listings"]>[number];
+type EmployerJob = Awaited<ReturnType<JobsPorts["jobs"]>>[number];
+type FeedRow =
+  | { j: EmployerJob; age: number; alert?: Listing }
+  | { j: null; age: number; alert: Listing };
+
+// Keep the strong matches in their queue order. Mix in recent alerts newest
+// first, before taking a page, so a busy board never hides the first emails.
+// Reuse a linked employer row once, including its real score and application.
+function jobsFeed(
+  ranked: { j: EmployerJob; age: number }[],
+  listings: Listing[],
+  named: Map<string, EmployerJob>,
+  open: ReadonlyMap<string, unknown>,
+  role: string | undefined,
+  now: Date,
+): FeedRow[] {
+  if (!listings.length) return ranked;
+  const employers = new Map(ranked.map((row) => [row.j.id, row]));
+  const alerts: FeedRow[] = [];
+  const seen = new Set<string>();
+  for (const alert of listings) {
+    const job = alert.jobId ? named.get(alert.jobId) : undefined;
+    const family = role === undefined ? null : roleFamily(job?.title ?? alert.title);
+    if (role !== undefined && (!family || postingText(family) !== role)) continue;
+    if (job) {
+      if (seen.has(job.id)) continue;
+      seen.add(job.id);
+      if (job.status === "ready") {
+        if (!open.has(job.id)) continue;
+        employers.delete(job.id);
+        alerts.push({ j: job, age: ageHours(job.postedAt, job.firstSeenAt, now), alert });
+        continue;
+      }
+    }
+    // A draft or an unlinked alert still has useful listing information.
+    alerts.push({ j: null, age: ageHours(null, alert.seen, now), alert });
+  }
+  const jobs = [...employers.values()];
+  const result: FeedRow[] = [];
+  for (let i = 0; i < Math.max(jobs.length, alerts.length); i++) {
+    const job = jobs[i];
+    const alert = alerts[i];
+    if (job) result.push(job);
+    if (alert) result.push(alert);
+  }
+  return result;
+}
+
 export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
   const list = endpoint({
     method: "GET",
@@ -478,14 +540,26 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
           return view === "older" ? !recent : recent;
         })
         .sort((a, b) => b.priority - a.priority || a.age - b.age || a.j.id.localeCompare(b.j.id));
+      // Only the default Recent feed includes email listings. Keep the scored
+      // views used by Activity, Career DNA and direct-only filters intact.
+      const includeListings = view === "recent" && !direct && !strong;
+      const coverage = await ports.alertCoverage?.(includeListings).catch(() => null);
+      const feed = jobsFeed(
+        ranked,
+        includeListings ? (coverage?.listings ?? []) : [],
+        named,
+        remoteOf,
+        role,
+        now,
+      );
       const size = view || page ? JOBS_PAGE_SIZE : JOBS_PAGE_MAX;
-      const pages = Math.ceil(ranked.length / size);
+      const pages = Math.ceil(feed.length / size);
       // A scan can close the last positions while the user is looking at them.
       const current = Math.min(Number(page ?? 1), pages || 1);
       const offset = (current - 1) * size;
-      const shown = ranked.slice(offset, offset + size);
+      const shown = feed.slice(offset, offset + size);
       const saved = await ports.saved?.().catch(() => null);
-      const visible = new Set(shown.map(({ j }) => j.id));
+      const visible = new Set(shown.flatMap(({ j }) => (j ? [j.id] : [])));
       for (const entry of saved?.added ?? []) visible.add(entry.jobId);
       // Why the queue leaves out a strong match with no application (NS-374 finding 6): the
       // queueing rule's own checks, age first as the pass checks it. A job at a company Paul
@@ -522,7 +596,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       }
       let whys = new Map<string, FitWhy>();
       try {
-        whys = await ports.why(shown.filter(({ j }) => j.fit !== null).map(({ j }) => j.id));
+        whys = await ports.why(shown.flatMap(({ j }) => (j?.fit ? [j.id] : [])));
       } catch {
         // The list still answers; each job shows its score without a why.
         whys = new Map();
@@ -564,13 +638,13 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
         });
       }
       // Counts cover the whole inbox, independent of role, source and page filters.
-      const coverage = await ports.alertCoverage?.().catch(() => undefined);
       const matched = coverage
         ? all.filter((j) => remoteOf.has(j.id) && coverage.jobIds.has(j.id))
         : [];
       return {
         ok: true,
         body: {
+          ...(includeListings && coverage === null ? { alertsUnavailable: true as const } : {}),
           ...(coverage?.messages
             ? {
                 linkedin: {
@@ -583,33 +657,62 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
               }
             : {}),
           role: role ?? null,
-          jobs: shown.map(({ j, age }, i) => ({
-            rank: offset + i + 1,
-            id: j.id,
-            application: applied.get(j.id) ?? null,
-            appliedAtCompany: appliedAt.has(j.id),
-            duplicateOf: duplicateOf(j.id, applied.has(j.id), twins, named),
-            notQueued: notQueued.get(j.id) ?? null,
-            title: text(j.title),
-            company: text(j.company),
-            location: text(j.location),
-            remote: remoteOf.get(j.id) ?? null,
-            // A posting dated in the future counts as just posted.
-            ageHours: Math.max(0, Math.floor(age)),
-            ...(j.postedAt === null ? { firstSeenOnly: true as const } : {}),
-            fit: j.fit
-              ? {
-                  score: Math.round(j.fit.score),
-                  band: j.fit.band,
-                  reason: REASON.test(j.fit.reason) ? j.fit.reason : null,
-                  stretch: j.fit.stretch,
-                }
-              : null,
-            url: postingLink(j.url),
-            why: j.fit ? jobWhy(whys.get(j.id)) : null,
-          })),
+          jobs: shown.map(({ j, age, alert }, i) => {
+            const common = {
+              rank: offset + i + 1,
+              ageHours: Math.max(0, Math.floor(age)),
+              ...(alert
+                ? {
+                    alert: {
+                      postingId: alert.postingId,
+                      seen: alert.seen.toISOString(),
+                      ...(!j && alert.jobId ? { capturedDraft: true as const } : {}),
+                    },
+                  }
+                : {}),
+            };
+            const destination = alert?.employerUrl ? employerJobUrl(alert.employerUrl) : null;
+            if (!j)
+              return {
+                ...common,
+                title: postingText(alert.title),
+                company: postingText(alert.company),
+                location: postingText(alert.location),
+                application: null,
+                appliedAtCompany: false,
+                duplicateOf: null,
+                notQueued: null,
+                remote: null,
+                fit: null,
+                why: null,
+                url: destination,
+              };
+            return {
+              ...common,
+              id: j.id,
+              application: applied.get(j.id) ?? null,
+              appliedAtCompany: appliedAt.has(j.id),
+              duplicateOf: duplicateOf(j.id, applied.has(j.id), twins, named),
+              notQueued: notQueued.get(j.id) ?? null,
+              title: text(j.title),
+              company: text(j.company),
+              location: text(j.location),
+              remote: remoteOf.get(j.id) ?? null,
+              ...(j.postedAt === null ? { firstSeenOnly: true as const } : {}),
+              fit: j.fit
+                ? {
+                    score: Math.round(j.fit.score),
+                    band: j.fit.band,
+                    reason: REASON.test(j.fit.reason) ? j.fit.reason : null,
+                    stretch: j.fit.stretch,
+                  }
+                : null,
+              url: alert ? (destination ?? employerJobUrl(j.url)) : postingLink(j.url),
+              why: j.fit ? jobWhy(whys.get(j.id)) : null,
+            };
+          }),
           more: current < pages,
-          ...(view || page ? { pagination: { page: current, pages, total: ranked.length } } : {}),
+          ...(view || page ? { pagination: { page: current, pages, total: feed.length } } : {}),
           added,
         },
       };
