@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   AiProjectsBody,
   addProjectWords,
+  claudeProjectFromHash,
   PROJECT_STATUS_WORDS,
   PROVIDER_WORDS,
   projectProgressLine,
@@ -41,4 +42,17 @@ describe("Grow AI projects helpers", () => {
   it("validates the GET /growth/projects shape", () => {
     expect(AiProjectsBody.parse({ projects: [] })).toEqual({ projects: [] });
   });
+});
+
+it("prefills only a validated Claude id from the recovery link", () => {
+  expect(claudeProjectFromHash("#track-claude=example-1")).toBe(
+    "https://claude.ai/artifact/example-1",
+  );
+  for (const hash of [
+    "#track-claude=../x",
+    "#track-claude=https://example.com",
+    "#track-claude=x?key=y",
+    "#ai-projects",
+  ])
+    expect(claudeProjectFromHash(hash)).toBeNull();
 });

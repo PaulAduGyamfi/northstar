@@ -172,8 +172,18 @@
           percent: progress.percent,
         },
       })
+      .then((reply) => {
+        if (
+          lastSig === sig &&
+          reply &&
+          typeof reply === "object" &&
+          "retry" in reply &&
+          reply.retry === true
+        )
+          lastSig = "";
+      })
       .catch(() => {
-        lastSig = "";
+        if (lastSig === sig) lastSig = "";
       });
   }
 

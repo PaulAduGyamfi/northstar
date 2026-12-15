@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
+import { readAiProjects, removeAiProject, syncAiProject } from "@northstar/db";
+import { createTestDb, seedApplication } from "@northstar/db/testing";
+import { CandidateId } from "@northstar/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fetchProjectFromLink, parseProjectHtml } from "./ai-project-fetch.js";
 import { type AiProjectPorts, aiProjectEndpoints } from "./ai-projects.js";
@@ -68,6 +71,70 @@ describe("aiProjectEndpoints", () => {
       server = undefined;
     }
   });
+
+  it("saves a title-only artifact once, protects removal and allows signed-in recovery", async () => {
+    const { db, close } = await createTestDb();
+    try {
+      const candidateId = CandidateId.parse((await seedApplication(db, "discovered")).candidateId);
+      const sessions = createSessions(() => 0);
+      const cookie = `ns_session=${sessions.open().token}`;
+      const app = createServer();
+      server = app;
+      await new Promise<void>((done) => app.listen(0, "127.0.0.1", done));
+      app.on(
+        "request",
+        createApi({
+          config: { signinKeySha256: SIGNIN_HASH, port: portOf(app), webOrigin: WEB },
+          sessions,
+          extensionTokenSha256: EXT_SHA,
+          extra: aiProjectEndpoints({
+            list: () => readAiProjects(db, candidateId),
+            sync: (snapshot, options) =>
+              syncAiProject(db, { candidateId, snapshot, restoreRemoved: options?.restoreRemoved }),
+            remove: (projectId) => removeAiProject(db, { candidateId, projectId }),
+          }),
+        }),
+      );
+      const projectUrl = `${SAMPLE.projectUrl}#no_universal_links`;
+      const sync = () =>
+        send(app, {
+          method: "POST",
+          path: "/growth/project-sync",
+          headers: {
+            authorization: `Bearer ${EXT_TOKEN}`,
+            origin: EXT_ORIGIN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            projectUrl,
+            title: "Example learning artifact",
+            completedItems: null,
+            totalItems: null,
+            percent: null,
+          }),
+        });
+      expect((await sync()).status).toBe(200);
+      expect((await sync()).status).toBe(200);
+      const saved = await readAiProjects(db, candidateId);
+      expect(saved).toHaveLength(1);
+      const project = saved[0];
+      if (!project) throw new Error("project missing");
+      expect(project.projectUrl).toBe(SAMPLE.projectUrl);
+      await removeAiProject(db, { candidateId, projectId: project.id });
+      expect((await sync()).status).toBe(409);
+      const restored = await send(app, {
+        method: "POST",
+        path: "/growth/projects",
+        headers: { cookie, origin: WEB, "content-type": "application/json" },
+        body: JSON.stringify({ projectUrl: SAMPLE.projectUrl }),
+      });
+      expect(restored.status).toBe(200);
+      expect((await sync()).status).toBe(200);
+      expect(await readAiProjects(db, candidateId)).toHaveLength(1);
+    } finally {
+      await close();
+    }
+  }, 30000);
 
   it("adds via link with automatic fetch, refreshes via sync, removes behind session auth, and syncs behind extension auth", async () => {
     const syncMock = vi

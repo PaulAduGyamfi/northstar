@@ -98,3 +98,9 @@ export function syncProjectWords(status: number, syncedFromLink?: boolean): stri
   }
   return "Couldn't sync right now. Try again.";
 }
+
+// Only a Claude artifact id can prefill this form. A link never starts a write.
+export function claudeProjectFromHash(hash: string): string | null {
+  const id = /^#track-claude=([a-zA-Z0-9_-]{1,160})$/.exec(hash)?.[1];
+  return id ? `https://claude.ai/artifact/${id}` : null;
+}

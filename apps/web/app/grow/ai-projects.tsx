@@ -5,6 +5,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import {
   type AiProjectBody,
   addProjectWords,
+  claudeProjectFromHash,
   PROJECT_STATUS_WORDS,
   PROVIDER_WORDS,
   projectProgressLine,
@@ -30,6 +31,14 @@ export function AiProjects({ initial, nowIso }: Props) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const now = new Date(nowIso);
+
+  useEffect(() => {
+    const project = claudeProjectFromHash(window.location.hash);
+    if (!project) return;
+    setProjectUrl(project);
+    window.history.replaceState(window.history.state, "", "#ai-projects");
+    document.getElementById("ai-projects")?.scrollIntoView({ block: "center" });
+  }, []);
 
   // Quietly refresh synced projects when returning to /grow from a Claude artifact tab.
   useEffect(() => {

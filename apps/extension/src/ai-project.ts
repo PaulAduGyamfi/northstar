@@ -40,7 +40,7 @@ export function cleanProjectUrl(rawUrl: string | undefined): string | null {
   if (!rawUrl) return null;
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol !== "https:") return null;
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) return null;
     if (!parsed.hostname.includes(".")) return null;
     if (parsed.hash.toLowerCase() === "#no_universal_links") {
       parsed.hash = "";
@@ -74,6 +74,7 @@ export function cleanProjectTitle(raw: string | null | undefined): string | null
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 120)
+    .toWellFormed()
     .trim();
   if (cleaned.length < 2) return null;
   if (GENERIC_TITLES.has(cleaned.toLowerCase())) return null;
@@ -141,7 +142,14 @@ export function mergeAiProjectFrames(
   let percent: number | null = null;
 
   for (const frame of [...inner, ...top]) {
-    if (frame.totalItems !== null && frame.totalItems > 0 && frame.completedItems !== null) {
+    if (
+      frame.totalItems !== null &&
+      frame.totalItems > 0 &&
+      frame.totalItems <= 10000 &&
+      Number.isInteger(frame.totalItems) &&
+      frame.completedItems !== null &&
+      Number.isInteger(frame.completedItems)
+    ) {
       if (totalItems === null || frame.totalItems > totalItems) {
         totalItems = frame.totalItems;
         completedItems = Math.min(frame.totalItems, Math.max(0, frame.completedItems));
@@ -184,8 +192,56 @@ export function aiProjectSyncRequest(
   };
 }
 
+// Carry only a Claude artifact id in the fragment. Grow still requires
+// a signed-in user to press Track project before a removal can be undone.
+export function projectRecoveryLink(projectUrl: string): string {
+  const id = /^https:\/\/claude\.ai\/artifact\/([a-zA-Z0-9_-]{1,160})\/?$/.exec(projectUrl)?.[1];
+  return `http://northstar.localhost:3100/grow#${id ? `track-claude=${id}` : "ai-projects"}`;
+}
+
+export async function saveProjectSnapshot(
+  settings: Settings,
+  data: AiProjectSyncPayload,
+  send: typeof fetch = fetch,
+) {
+  // A 503 from this endpoint means the write failed. Don't replay a
+  // timeout or a lost response, since it may already have committed.
+  for (let attempt = 0; ; attempt++) {
+    const { url, init } = aiProjectSyncRequest(settings, data);
+    try {
+      const res = await send(url, init);
+      const body = await res.json().catch(() => null);
+      if (attempt === 0 && res.status === 503 && body?.error === "unavailable") {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        continue;
+      }
+      return { status: res.status, body };
+    } catch (error) {
+      const timeout =
+        init.signal?.aborted || (error instanceof Error && error.name === "TimeoutError");
+      return { status: timeout ? 408 : 0, body: null };
+    }
+  }
+}
+
 export function aiProjectResultMessage(status: number, body: unknown): string {
-  if (status === 0) return "Northstar isn't running right now.";
+  if (status === 0)
+    return "Couldn’t reach Northstar. Check that it’s running, then check Grow before retrying.";
+  if (status === 408 || status === 504) return "The sync timed out. Check Grow before retrying.";
+  if (status === 404 || status === 405)
+    return "Project sync is unavailable. Update and restart Northstar.";
+  if (status === 429)
+    return "Too many sign-in attempts. Wait a minute, then check your extension key in Options.";
+  if (
+    status === 409 &&
+    body &&
+    typeof body === "object" &&
+    "error" in body &&
+    body.error === "project_removed"
+  )
+    return "You removed this project. Open Grow and select Track project to add it again.";
+  if (status === 503)
+    return "Northstar’s project storage is unavailable. Restart Northstar, then try again.";
   if (status === 401 || status === 403) {
     return "Your extension key wasn't accepted. Check it in options.";
   }
@@ -196,8 +252,19 @@ export function aiProjectResultMessage(status: number, body: unknown): string {
       completedItems?: number | null;
       totalItems?: number | null;
     };
-    const name = typeof b.title === "string" && b.title ? b.title : "Project";
-    const pct = typeof b.percent === "number" ? `${b.percent}%` : "updated";
+    if (
+      !("title" in b) ||
+      typeof b.title !== "string" ||
+      !b.title.trim() ||
+      typeof b.percent !== "number" ||
+      !Number.isInteger(b.percent) ||
+      b.percent < 0 ||
+      b.percent > 100 ||
+      ("synced" in b && b.synced !== true)
+    )
+      return "Couldn’t confirm the save. Check Grow before retrying.";
+    const name = b.title;
+    const pct = `${b.percent}%`;
     const count =
       typeof b.completedItems === "number" && typeof b.totalItems === "number" && b.totalItems > 0
         ? ` (${b.completedItems} of ${b.totalItems})`
@@ -205,5 +272,5 @@ export function aiProjectResultMessage(status: number, body: unknown): string {
     return `Synced ${name}: ${pct}${count}.`;
   }
   if (status === 400) return "Open a valid https project page first.";
-  return "Northstar couldn't save this project right now.";
+  return `Couldn’t confirm the save (error ${status}). Check Grow before retrying.`;
 }

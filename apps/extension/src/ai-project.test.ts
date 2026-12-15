@@ -8,6 +8,8 @@ import {
   isAutoSyncAiProjectUrl,
   mergeAiProjectFrames,
   parseItemProgressText,
+  projectRecoveryLink,
+  saveProjectSnapshot,
 } from "./ai-project.js";
 
 describe("AI project extension helpers", () => {
@@ -88,5 +90,57 @@ describe("AI project extension helpers", () => {
         totalItems: 12,
       }),
     ).toBe("Synced System Design Roadmap: 50% (6 of 12).");
+  });
+});
+
+describe("project save recovery", () => {
+  const settings = { apiOrigin: "http://127.0.0.1:8787", token: "k".repeat(32) };
+  const snapshot = {
+    projectUrl: "https://claude.ai/artifact/example",
+    title: "Roadmap",
+    percent: null,
+    completedItems: null,
+    totalItems: null,
+  };
+  it("retries one explicit transient failure and accepts a confirmed save", async () => {
+    let calls = 0;
+    const result = await saveProjectSnapshot(settings, snapshot, async () =>
+      ++calls === 1
+        ? Response.json({ error: "unavailable" }, { status: 503 })
+        : Response.json({ synced: true, title: "Roadmap", percent: 0 }),
+    );
+    expect(calls).toBe(2);
+    expect(result.status).toBe(200);
+    expect(result.body.synced).toBe(true);
+  });
+  it("leaves removed projects alone and opens only the normalized artifact in Grow", async () => {
+    let calls = 0;
+    const result = await saveProjectSnapshot(settings, snapshot, async () => {
+      calls++;
+      return Response.json({ error: "project_removed" }, { status: 409 });
+    });
+    expect(calls).toBe(1);
+    expect(aiProjectResultMessage(result.status, result.body)).toContain("Track project");
+    expect(projectRecoveryLink(snapshot.projectUrl)).toBe(
+      "http://northstar.localhost:3100/grow#track-claude=example",
+    );
+    expect(projectRecoveryLink("https://example.com/a?secret=private")).toBe(
+      "http://northstar.localhost:3100/grow#ai-projects",
+    );
+  });
+  it("distinguishes missing API, throttling, database failure, and ambiguous success", () => {
+    expect(aiProjectResultMessage(404, null)).toContain("Update");
+    expect(aiProjectResultMessage(429, null)).toContain("minute");
+    expect(aiProjectResultMessage(503, null)).toContain("storage");
+    expect(aiProjectResultMessage(200, {})).toContain("confirm");
+  });
+  it("does not replay a timeout", async () => {
+    let calls = 0;
+    const result = await saveProjectSnapshot(settings, snapshot, async () => {
+      calls++;
+      throw new DOMException("", "TimeoutError");
+    });
+    expect(calls).toBe(1);
+    expect(result.status).toBe(408);
   });
 });
