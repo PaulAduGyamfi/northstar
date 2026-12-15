@@ -74,7 +74,6 @@ export function leadLine(reason: string, pressed?: boolean): string {
 export const BROWSER_SAW_WORDS = {
   title: "What the browser saw",
   show: "See what the browser saw",
-  hide: "Hide it",
   picture: "The last page the browser showed",
   noPicture: "Northstar couldn't keep a picture of the page this time.",
   private: "The picture may show your details. It stays on this computer.",
