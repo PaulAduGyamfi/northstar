@@ -8,7 +8,7 @@ type Tap = PendingPick & {
   height: number;
   patch: Uint8ClampedArray;
 };
-const PICK_LIFETIME_MS = 4500;
+const PICK_LIFETIME_MS = 8000;
 const CHANGED_FRAME_RETRY_MS = 100;
 type Picture = { ticket: string; image: string };
 type Reply = Partial<Picture> & { clicked?: boolean; changed?: boolean; next?: Picture };
@@ -46,7 +46,9 @@ export function livePuzzle({ canvas, expiresAt, send, status, display, pendingPi
   let disconnected = false;
   let timer: ReturnType<typeof setTimeout>;
   const active = () => !stopped && Date.now() < expiresAt;
-  const changed = "The puzzle changed. Check your picks and tap again.";
+  const changed =
+    "A picked tile changed before the click reached it. Select that tile again if it matches.";
+  const uncertain = "A pick could not be confirmed. Check that tile before selecting it again.";
   const refresh = async () => {
     if (!active() || pending) return;
     pending = true;
@@ -59,8 +61,10 @@ export function livePuzzle({ canvas, expiresAt, send, status, display, pendingPi
       const tap = queue[0];
       if (tap && ticket) {
         const current = patch(ctx, tap);
-        if (
-          Date.now() - tap.at >= PICK_LIFETIME_MS ||
+        if (Date.now() - tap.at >= PICK_LIFETIME_MS) {
+          queue.shift();
+          status("A pick waited too long. Check that tile before selecting it again.");
+        } else if (
           tap.width !== canvas.width ||
           tap.height !== canvas.height ||
           !tap.patch.every((byte, i) => byte === current[i])
@@ -82,8 +86,8 @@ export function livePuzzle({ canvas, expiresAt, send, status, display, pendingPi
             // frame settle, then check the original target against the new view.
             queuedDelay = CHANGED_FRAME_RETRY_MS;
           } else {
-            queue.length = 0;
-            status(changed);
+            queue.shift();
+            status(uncertain);
           }
           if (result.clicked && !queue.length) status("");
         }
@@ -109,14 +113,15 @@ export function livePuzzle({ canvas, expiresAt, send, status, display, pendingPi
       if (disconnected) status("Connected again. Check your picks.");
       disconnected = false;
     } catch {
-      // The site may have received an in-flight click. Only retry reads.
+      // The site may have received the in-flight click. Drop just that pick.
+      // Later picks have never left the queue and still need a fresh frame.
       ticket = undefined;
-      if (clickInFlight) queue.length = 0;
+      if (clickInFlight) queue.shift();
       if (active()) mark();
       fastRefreshUntil = 0;
       disconnected = true;
       delay = 650;
-      if (active()) status("Trying to load the puzzle again…");
+      if (active()) status(clickInFlight ? uncertain : "Trying to load the puzzle again…");
     } finally {
       pending = false;
       if (active()) timer = setTimeout(refresh, ticket && queue.length ? queuedDelay : delay);

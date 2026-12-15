@@ -2327,6 +2327,27 @@ button.quiet:hover:not(:disabled) {
   min-height: 1.5em;
 }
 
+.verification-ending {
+  margin-block-end: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-tile);
+  background: var(--surface-2);
+}
+.verification-ending h2 {
+  margin-block: var(--space-2);
+}
+.verification-ending-detail {
+  margin: 0;
+}
+.verification-ending[data-tone="success"] {
+  color: var(--success-text);
+  background: var(--success-wash);
+}
+.verification-ending[data-tone="timeout"] {
+  color: var(--coral-text);
+  background: var(--coral-wash);
+}
+
 /* Job preference groups keep their nested workplace legend without a second frame. */
 .preference-fields {
   border: 0;

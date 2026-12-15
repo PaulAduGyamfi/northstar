@@ -42,7 +42,7 @@ function fixture(frames?: string[]) {
   const status = vi.fn();
   const session = livePuzzle({
     canvas: { getContext: () => context } as unknown as HTMLCanvasElement,
-    expiresAt: Date.now() + 8000,
+    expiresAt: Date.now() + 12000,
     display: vi.fn(),
     status,
     pendingPicks: (points) => marks.push(points.length),
@@ -183,17 +183,30 @@ it("keeps rapid picks through a long unrelated animation", async () => {
   expect(f.marks.at(-1)).toBe(0);
   f.session.close();
 });
-it.each([{ frames: ["Ydc"] }, { frames: Array<string>(40).fill("Ybc") }])(
+it.each([{ frames: ["Ydc"] }, { frames: Array<string>(65).fill("Ybc") }])(
   "drops changed or persistently unstable targets",
   async ({ frames }) => {
     const f = fixture(frames);
     await tick(55);
     f.session.tap({ x: 0.1, y: 0.3 });
     f.session.tap({ x: 0.5, y: 0.3 });
-    await tick(4700);
+    await tick(8300);
     expect(f.clicks).toEqual([0.1]);
-    expect(f.status).toHaveBeenCalledWith(expect.stringContaining("changed"));
+    expect(f.status.mock.calls.flat().join(" ")).toMatch(/changed|waited too long/);
     expect(f.marks.at(-1)).toBe(0);
     f.session.close();
   },
 );
+
+it("does not replay a click with an uncertain result but keeps a later pick", async () => {
+  const f = fixture();
+  await tick(55);
+  f.fail(1);
+  f.session.tap({ x: 0.1, y: 0.3 });
+  f.session.tap({ x: 0.5, y: 0.3 });
+  await tick(1100);
+  expect(f.clicks).toEqual([0.5]);
+  expect(f.status).toHaveBeenCalledWith(expect.stringContaining("could not be confirmed"));
+  expect(f.marks.at(-1)).toBe(0);
+  f.session.close();
+});
