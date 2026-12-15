@@ -3,7 +3,7 @@
 import { ArrowUpRight, BriefcaseBusiness, ChevronDown, CircleAlert, ScanEye } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { stepLines } from "../src/browser-saw";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../src/client-fetch";
 import {
@@ -34,9 +34,11 @@ type Outcome = "submitted" | "gave_up";
 export function NeedsYourHands({
   cards,
   onApplicationPage = false,
+  browserEvidence,
 }: {
   cards: HandoffCard[];
   onApplicationPage?: boolean;
+  browserEvidence?: ReactNode;
 }) {
   const router = useRouter();
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -133,9 +135,11 @@ export function NeedsYourHands({
         ) : (
           <span className="muted">No safe link to open</span>
         )}
-        <a href={card.sawHref}>
-          <ScanEye size={16} aria-hidden="true" /> See what the browser saw
-        </a>
+        {browserEvidence ? null : (
+          <a href={card.sawHref}>
+            <ScanEye size={16} aria-hidden="true" /> See what the browser saw
+          </a>
+        )}
       </>
     );
   }
@@ -260,6 +264,7 @@ export function NeedsYourHands({
                 </div>
               ) : null}
               {checkFirst ? <div className={styles.checks}>{checkLinks(card)}</div> : null}
+              {card === cards[0] ? browserEvidence : null}
               {needsWarning ? (
                 <p className={styles.warning}>
                   <CircleAlert aria-hidden="true" size={16} /> {FORWARD_WORDS.notSentWarning}

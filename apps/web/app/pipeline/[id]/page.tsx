@@ -406,7 +406,13 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 unreachable={handoffs.kind === "unreachable"}
               />
             ) : cards.length > 0 ? (
-              <NeedsYourHands cards={cards} onApplicationPage />
+              <NeedsYourHands
+                cards={cards}
+                onApplicationPage
+                browserEvidence={
+                  <BrowserSaw applicationId={found.body.application.applicationId} />
+                }
+              />
             ) : handoffs ? (
               <p className="muted">
                 There is no open step for this job. See What the browser saw below.
@@ -432,7 +438,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             ) : null}
             {/* What the browser saw when Northstar's try stopped (NS-358): read only when Paul
                 asks, while the application waits for his hands or was skipped for a CAPTCHA. */}
-            {found.body.application.status === "needs_human" ||
+            {(found.body.application.status === "needs_human" && cards.length === 0) ||
             (found.body.application.status === "withdrawn" &&
               found.body.application.skipReason === "captcha") ? (
               <BrowserSaw applicationId={found.body.application.applicationId} />

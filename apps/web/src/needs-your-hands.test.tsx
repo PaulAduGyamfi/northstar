@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { NeedsYourHands } from "../app/needs-your-hands";
+import { BrowserSaw } from "../app/pipeline/[id]/browser-saw";
 import { FORWARD_WORDS, type HandoffItem, handoffCards } from "./handoffs";
 
 vi.mock("next/navigation", () => ({
@@ -42,6 +43,20 @@ function render(over: Partial<HandoffItem> = {}) {
 }
 
 describe("Finish it yourself", () => {
+  it("shows one browser preview trigger on the application page before other options", () => {
+    const cards = handoffCards([{ ...item, reason: "form_changed" }], true, []);
+    const html = renderToStaticMarkup(
+      <NeedsYourHands
+        cards={cards}
+        onApplicationPage
+        browserEvidence={<BrowserSaw applicationId={item.applicationId} />}
+      />,
+    );
+    const [visible] = html.split('id="finish-options-stop-1"');
+    expect(visible).toContain('aria-haspopup="dialog" aria-label="See what the browser saw"');
+    expect(html.match(/aria-label="See what the browser saw"/g)).toHaveLength(1);
+    expect(html).toContain("<dialog");
+  });
   it("shows the matching application’s grade, employer and title with its main step", () => {
     const { visible, options } = render({ company: null, jobTitle: null });
     expect(visible).toContain("/companies/stripe.com.png");
