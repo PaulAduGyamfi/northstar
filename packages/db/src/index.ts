@@ -511,6 +511,7 @@ export {
   readGrowthEvidence,
 } from "./growth-evidence.js";
 export * as growthSchema from "./growth-schema.js";
+export { GrowthStorageError } from "./growth-storage-error.js";
 export {
   type CheckInInput,
   type GrowthSettingsInput,
