@@ -108,7 +108,7 @@ export async function writeProfileImport(db: Db, input: ProfileImportInput): Pro
       .select({ id: candidate.id })
       .from(candidate)
       .where(eq(candidate.id, input.candidateId))
-      .for("update");
+      .for("no key update");
     const [current] = await tx
       .select()
       .from(profileSource)
@@ -542,7 +542,7 @@ export async function removeActiveResume(
         .select({ id: candidate.id })
         .from(candidate)
         .where(eq(candidate.id, input.candidateId))
-        .for("update");
+        .for("no key update");
       const [source] = await tx
         .select()
         .from(profileSource)
