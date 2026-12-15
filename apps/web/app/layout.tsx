@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import { ActionProgress } from "../src/loading-wire";
+import { ResumeUploadProvider } from "../src/resume-background";
 import { inter, jakarta } from "./fonts";
 import "./globals.css";
 import "./workspace.css";
@@ -32,7 +33,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       className={[inter.variable, jakarta.variable].join(" ")}
     >
       <body>
-        {children}
+        <ResumeUploadProvider>{children}</ResumeUploadProvider>
         <ActionProgress />
       </body>
     </html>

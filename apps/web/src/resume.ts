@@ -7,9 +7,6 @@ import { z } from "zod";
 // What the file picker offers, and the size the API takes.
 export const RESUME_ACCEPT = ".pdf,.docx,.txt,.md";
 export const MAX_RESUME_BYTES = 5 * 1024 * 1024;
-// The model can take a few minutes on a long resume: wait for it (the API's own limit is 3 min).
-export const RESUME_TIMEOUT_MS = 240_000;
-
 export const READING = "Reading your resume…";
 
 // The API's answer for a file it read: a fixed outcome and counts, nothing else.

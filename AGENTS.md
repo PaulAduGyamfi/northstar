@@ -4801,3 +4801,13 @@ names, notes and completion; attributed evidence merges with manual evidence und
 Career DNA displays source links, latest stored stats, and explicit partial-read states. Generic
 GitHub percentages and README checkboxes never imply completion. Public sync has a 40-request/hour
 budget, bounded cache, 512 KiB response cap and per-read deadline; tests use synthetic network data.
+
+## NS-452 background resume imports
+
+`resumeUploadEndpoints` shares one import slot for the local profile. The web app uses
+`POST /profile/resume-start` and `GET /profile/resume-status` with a session-bound random
+upload ID. The synchronous endpoint remains available. Keep validation, document review,
+model controls, provenance checks and Career DNA handling intact. The API keeps up to 32
+status records in memory, expiring completed results after 30 minutes. A restart loses
+pending work and status. Only the saved profile establishes what was imported. A missed
+response is never a reason to report success or automatically submit the file again.

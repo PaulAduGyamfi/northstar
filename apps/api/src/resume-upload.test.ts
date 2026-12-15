@@ -11,7 +11,7 @@ import {
   type ResumeUploadPorts,
   resumeManagementEndpoints,
   resumeReadinessEndpoints,
-  resumeUploadEndpoint,
+  resumeUploadEndpoints,
 } from "./resume-upload.js";
 import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
@@ -50,6 +50,8 @@ let removalResult: "removed" | "already" | "changed" | "not_found" = "removed";
 let removals = 0;
 let server: Server;
 let cookie: string;
+let otherCookie: string;
+let clock: number;
 let reads: string[];
 let modelCalls: number;
 let outcome: LlmOutcome<unknown> | Error;
@@ -79,6 +81,8 @@ beforeEach(async () => {
   };
   const sessions = createSessions(() => 0);
   cookie = `ns_session=${sessions.open().token}`;
+  otherCookie = `ns_session=${sessions.open().token}`;
+  clock = 0;
   server = createServer();
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const config: ApiConfig = { signinKeySha256: HASH, port: portOf(server), webOrigin: WEB };
@@ -97,44 +101,47 @@ beforeEach(async () => {
             return removalResult;
           },
         }),
-        resumeUploadEndpoint({
-          // Read per request, so a test can set it after the server starts.
-          get hasClaudeKey() {
-            return hasKey;
-          },
-          readText: (name, bytes) => {
-            reads.push(name);
-            return readText(name, bytes);
-          },
-          runImport: (fileName, text) =>
-            importResume(
-              {
-                gateway,
-                route: profileExtractRoute(),
-                currentHash: async () => stored.at(-1)?.textSha256 ?? null,
-                store: async (input) => {
-                  stored.push(input);
-                  return {
-                    status: "imported",
-                    sourceId: "22222222-2222-4222-8222-222222222222",
-                    counts: {
-                      roles: 4,
-                      education: 1,
-                      atoms: 37,
-                      skills: 9,
-                      certifications: 0,
-                      links: 1,
-                    },
-                  };
+        ...resumeUploadEndpoints(
+          {
+            // Read per request, so a test can set it after the server starts.
+            get hasClaudeKey() {
+              return hasKey;
+            },
+            readText: (name, bytes) => {
+              reads.push(name);
+              return readText(name, bytes);
+            },
+            runImport: (fileName, text) =>
+              importResume(
+                {
+                  gateway,
+                  route: profileExtractRoute(),
+                  currentHash: async () => stored.at(-1)?.textSha256 ?? null,
+                  store: async (input) => {
+                    stored.push(input);
+                    return {
+                      status: "imported",
+                      sourceId: "22222222-2222-4222-8222-222222222222",
+                      counts: {
+                        roles: 4,
+                        education: 1,
+                        atoms: 37,
+                        skills: 9,
+                        certifications: 0,
+                        links: 1,
+                      },
+                    };
+                  },
                 },
-              },
-              { candidateId, fileName, text },
-            ),
-          refreshCareerDna: () => {
-            refreshes++;
-            return refresh();
+                { candidateId, fileName, text },
+              ),
+            refreshCareerDna: () => {
+              refreshes++;
+              return refresh();
+            },
           },
-        }),
+          () => clock,
+        ),
       ],
     }),
   );
@@ -363,6 +370,132 @@ describe("POST /profile/resume (NS-299)", () => {
     };
     await upload({ fileName: "third.txt", contentBase64: b64("A third\n") });
     expect(refreshes).toBe(0);
+  });
+});
+
+describe("background resume import (NS-452)", () => {
+  const id = "12345678-0000-4000-8000-000000000001";
+  const second = "12345678-0000-4000-8000-000000000002";
+  const file = { fileName: "resume.txt", contentBase64: b64(RESUME) };
+  const start = (uploadId = id, data = file, headers: Record<string, string> = { cookie }) =>
+    send(server, {
+      method: "POST",
+      path: "/profile/resume-start",
+      headers: { origin: WEB, "content-type": "application/json", ...headers },
+      body: JSON.stringify({ ...data, uploadId }),
+    });
+  const status = (uploadId = id, headers: Record<string, string> = { cookie }) =>
+    send(server, { method: "GET", path: `/profile/resume-status?uploadId=${uploadId}`, headers });
+  const working = [200, { state: "working" }];
+  const done = [200, { state: "done", result: { outcome: "added", jobs: 4, lines: 37 } }];
+
+  it("acknowledges a blocked reader, reports progress and finishes even without the original page", async () => {
+    let release!: (text: string) => void;
+    const pending = new Promise<string>((resolve) => {
+      release = resolve;
+    });
+    readText = () => pending;
+    expect(await parsed(start())).toEqual(working);
+    expect(await parsed(status())).toEqual(working);
+    expect(await parsed(start())).toEqual(working);
+    expect(await parsed(start(second))).toEqual([409, { error: "busy" }]);
+    expect(await parsed(upload(file))).toEqual([409, { error: "busy" }]);
+    expect([reads, modelCalls, stored.length]).toEqual([["resume.txt"], 0, 0]);
+
+    release(RESUME);
+    expect(await parsed(status())).toEqual(done);
+    expect(await parsed(start())).toEqual(working);
+    expect(await parsed(start(id, { ...file, contentBase64: b64("Different") }))).toEqual([
+      409,
+      { error: "conflict" },
+    ]);
+    expect(await parsed(status())).toEqual(done);
+    expect([reads, modelCalls, stored.length, refreshes]).toEqual([["resume.txt"], 1, 1, 1]);
+    expect(await parsed(start(second))).toEqual(working);
+    expect(await parsed(status(second))).toEqual([
+      200,
+      { state: "done", result: { outcome: "unchanged" } },
+    ]);
+    expect([modelCalls, stored.length]).toEqual([1, 1]);
+  });
+
+  it("keeps starts and uncached status private to the signed-in session and expires results", async () => {
+    const untrusted: Record<string, string>[] = [
+      {},
+      { authorization: "Bearer test-extension-token" },
+    ];
+    for (const headers of untrusted) {
+      expect((await start(id, file, headers)).status).toBe(401);
+      expect((await status(id, headers)).status).toBe(401);
+    }
+    expect(await parsed(start())).toEqual(working);
+    const mine = await status();
+    expect(mine.headers["cache-control"]).toBe("no-store");
+    expect(JSON.parse(mine.body)).toEqual(done[1]);
+    expect((await status(id, { cookie: otherCookie })).status).toBe(404);
+    expect((await status(second)).status).toBe(404);
+    clock += 30 * 60_000;
+    expect((await status()).status).toBe(404);
+  });
+
+  it("bounds the result history and keeps the newer results", async () => {
+    for (let i = 1; i <= 33; i++) {
+      const uploadId = `12345678-0000-4000-8000-${String(i).padStart(12, "0")}`;
+      expect(await parsed(start(uploadId))).toEqual(working);
+    }
+    expect((await status(id)).status).toBe(404);
+    expect(await parsed(status(second))).toEqual([
+      200,
+      { state: "done", result: { outcome: "unchanged" } },
+    ]);
+    expect([modelCalls, stored.length, refreshes]).toEqual([1, 1, 33]);
+  });
+
+  it("refuses bad input and a missing key before accepting work", async () => {
+    expect((await start("bad")).status).toBe(400);
+    expect((await status("bad")).status).toBe(400);
+    expect(await parsed(start(id, { ...file, fileName: "fake.pdf" }))).toEqual([
+      400,
+      { error: "file_type" },
+    ]);
+    hasKey = false;
+    expect(await parsed(start())).toEqual([503, { error: "no_key" }]);
+    expect((await status()).status).toBe(404);
+    expect([reads.length, modelCalls]).toEqual([0, 0]);
+  });
+
+  it("reports paused and failed imports without error text and releases the slot after each", async () => {
+    outcome = new HeldBack("kill_switch", "agent:profile-extract");
+    expect(await parsed(start())).toEqual(working);
+    expect(await parsed(status())).toEqual([
+      200,
+      { state: "failed", status: 503, error: "paused" },
+    ]);
+    outcome = new Error("private resume text");
+    expect(await parsed(start(second))).toEqual(working);
+    expect(await parsed(status(second))).toEqual([
+      200,
+      { state: "failed", status: 503, error: "unavailable" },
+    ]);
+    expect(stored.length).toBe(0);
+  });
+
+  it("does not report a successful save when reading or provenance checks fail", async () => {
+    outcome = { kind: "Ok", output: { ...EMPTY, skills: ["Invented"] }, record };
+    expect(await parsed(start())).toEqual(working);
+    expect(await parsed(status())).toEqual([
+      200,
+      { state: "done", result: { outcome: "not_matched" } },
+    ]);
+    readText = async () => {
+      throw new Error("private text");
+    };
+    expect(await parsed(start(second))).toEqual(working);
+    expect(await parsed(status(second))).toEqual([
+      200,
+      { state: "done", result: { outcome: "unreadable" } },
+    ]);
+    expect([stored.length, refreshes]).toEqual([0, 0]);
   });
 });
 
