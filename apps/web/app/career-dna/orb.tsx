@@ -1,10 +1,11 @@
 import { Sparkle } from "lucide-react";
+import { MotionSurface } from "../../src/motion-surface";
 import styles from "./orb.module.css";
 
 // Light and the orbit move separately, leaving the helix still.
 export function Orb() {
   return (
-    <div className={styles.orbit} aria-hidden="true">
+    <MotionSurface as="div" className={styles.orbit} aria-hidden="true">
       <div className={styles.glass}>
         <div className={styles.light} />
         <svg
@@ -24,6 +25,6 @@ export function Orb() {
       <div className={styles.path} />
       <Sparkle className={styles.spark} size={20} fill="currentColor" strokeWidth={1} />
       <Sparkle className={styles.twinkle} size={12} fill="currentColor" strokeWidth={1} />
-    </div>
+    </MotionSurface>
   );
 }

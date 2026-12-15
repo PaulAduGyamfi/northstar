@@ -113,26 +113,49 @@
 :root[data-theme="dark"] .grade-arc {
   mask-image: linear-gradient(black 65%, transparent 95%);
 }
-@media (prefers-reduced-motion: no-preference) {
-  /* Both paths use a normalized length of 100. The needle and fill share
-     the same easing, including when a detail is opened from a list. */
-  .job-grade {
-    --grade-motion: 890ms cubic-bezier(0.333, 1, 0.667, 1) var(--grade-delay, 0ms) both;
+@media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  /* Hold the starting pose until first intersection. Without script, the
+     server-rendered SVG keeps its final values. */
+  .job-grade:not([data-motion]) .grade-fill {
+    stroke-dasharray: 0 100;
   }
-  .grade-fill {
+  .job-grade:not([data-motion]) .grade-needle {
+    transform: rotate(0deg);
+  }
+  .job-grade:not([data-motion]) .grade-stars {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Start on first entry. The SVG carries its final values, so only hold
+     the start during the delay and release each list ring when it ends. */
+  .job-grade[data-motion] {
+    --grade-motion: 890ms cubic-bezier(0.333, 1, 0.667, 1) var(--grade-delay, 0ms) backwards;
+  }
+  .job-grade[data-motion] .grade-fill {
     animation: grade-fill var(--grade-motion);
   }
-  .grade-needle {
+  .job-grade[data-motion] .grade-needle {
     animation: grade-turn var(--grade-motion);
   }
-  .grade-ring .grade-shimmer {
-    animation: grade-shine 840ms ease-out calc(500ms + var(--grade-delay, 0ms)) both;
+  .job-grade[data-motion] :where(.grade-ring) .grade-shimmer {
+    animation: grade-shine 840ms ease-out calc(500ms + var(--grade-delay, 0ms)) backwards;
   }
-  .grade-gauge .grade-shimmer {
-    animation: grade-sheen 668ms linear 222ms both;
+  .job-grade[data-motion] :where(.grade-gauge) .grade-shimmer {
+    animation: grade-sheen 668ms linear 222ms backwards;
   }
-  .grade-stars {
-    animation: grade-stars 254ms linear 374ms both;
+  .job-grade[data-motion] .grade-stars {
+    animation: grade-stars 254ms linear 374ms backwards;
+  }
+  /* Keep the detail gauge's final composited frame. Repainting its masked
+     arc after the animation changes the softness of the glow and stars. */
+  .job-grade[data-motion]
+    .grade-gauge
+    :is(.grade-fill, .grade-needle, .grade-shimmer, .grade-stars) {
+    animation-fill-mode: both;
+  }
+  .job-grade[data-motion="paused"] :is(.grade-fill, .grade-needle, .grade-stars, .grade-shimmer) {
+    animation-play-state: paused;
   }
   .grade-ring {
     transition: transform 260ms;

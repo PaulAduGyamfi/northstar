@@ -165,10 +165,18 @@
     translate: 0 2px;
   }
 }
+@media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .chart:not([data-motion]) :is(.shape, .previous polygon) {
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
-  .shape,
-  .previous polygon {
+  .chart[data-motion] .shape,
+  .chart[data-motion] .previous polygon {
     animation: unfold 0.65s var(--ease-spring);
+  }
+  .chart[data-motion="paused"] :is(.shape, .previous polygon) {
+    animation-play-state: paused;
   }
   @keyframes unfold {
     from {

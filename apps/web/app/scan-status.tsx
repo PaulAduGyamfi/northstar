@@ -1,126 +1,199 @@
 "use client";
 
+import { Info, Pause, Play, Radar } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { apiFetch } from "../src/client-fetch";
-import { LoadingWire } from "../src/loading-wire";
+import { CompanyMark } from "../src/company-logo";
 import { type Loops, LoopsBody } from "../src/loops";
-import { scanningState } from "../src/scanning";
+import { watchMotion } from "../src/motion-visibility";
+import { type ScanPhase, scanMessage, scanningState, scanPhase } from "../src/scanning";
+import styles from "./scan-status.module.css";
 
 const ManualStatus = z.object({
   state: z.enum(["idle", "running", "done", "busy", "nothing_due", "failed"]),
 });
 
-export function ScanStatus({ initial }: { initial: Loops | null }) {
+function useScan(initial: Loops | null) {
   const router = useRouter();
-  const lastManual = useRef<z.infer<typeof ManualStatus>["state"]>("idle");
   const [loops, setLoops] = useState(initial);
-  const [manual, setManual] = useState<z.infer<typeof ManualStatus>["state"]>("idle");
-  const [message, setMessage] = useState("");
+  const [phase, setPhase] = useState<ScanPhase>("idle");
+  const request = useRef(0);
+  const checking = useRef(false);
+  const starting = phase === "starting";
+
   useEffect(() => {
+    if (starting) return;
     let alive = true;
-    const refresh = async () => {
+    let pending = false;
+    let timer: number;
+    // A manual check can finish between the normal ten-second polls.
+    // While it runs only the small status endpoint needs faster updates.
+    function schedule() {
+      if (!document.hidden) timer = window.setTimeout(refresh, checking.current ? 2000 : 10_000);
+    }
+    async function refresh() {
+      if (document.hidden || pending) return;
+      pending = true;
+      const version = request.current;
+      const current = () => alive && version === request.current;
       try {
-        const [loopResponse, manualResponse] = await Promise.all([
-          apiFetch("/api/system/loops", { cache: "no-store" }),
-          apiFetch("/api/system/manual-scan", { cache: "no-store" }),
-        ]);
-        if (!alive) return;
-        if (loopResponse.ok) {
-          const parsed = LoopsBody.safeParse(await loopResponse.json());
-          if (parsed.success) setLoops(parsed.data);
-        }
-        if (manualResponse.ok) {
-          const parsed = ManualStatus.safeParse(await manualResponse.json());
-          if (parsed.success) {
-            if (lastManual.current === "running" && parsed.data.state === "done") router.refresh();
-            lastManual.current = parsed.data.state;
-            setManual(parsed.data.state);
-            if (parsed.data.state !== "running") setMessage("");
-          }
-        }
+        const response = await apiFetch("/api/system/manual-scan", { cache: "no-store" });
+        const result = response.ok ? ManualStatus.safeParse(await response.json()) : null;
+        if (!current()) return;
+        if (result?.success) {
+          const next = scanPhase(checking.current, result.data.state);
+          if (checking.current && next === "done") router.refresh();
+          checking.current = next === "running";
+          setPhase(next);
+        } else if (checking.current) setPhase("unavailable");
       } catch {
-        /* Keep the last known status; the next poll may recover. */
+        if (current() && checking.current) setPhase("unavailable");
       }
-    };
-    void refresh();
-    const timer = setInterval(() => {
+      if (current() && !document.hidden && !checking.current) {
+        try {
+          const response = await apiFetch("/api/system/loops", { cache: "no-store" });
+          const result = response.ok ? LoopsBody.safeParse(await response.json()) : null;
+          if (current() && result?.success) setLoops(result.data);
+        } catch {
+          // Keep the last successful read until the next check.
+        }
+      }
+      pending = false;
+      if (current()) schedule();
+    }
+    function visibility() {
+      window.clearTimeout(timer);
       if (!document.hidden) void refresh();
-    }, 10_000);
+    }
+    document.addEventListener("visibilitychange", visibility);
+    if (request.current === 0) void refresh();
+    else schedule();
     return () => {
       alive = false;
-      clearInterval(timer);
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", visibility);
     };
-  }, [router]);
-  const state = scanningState(loops);
-  const start = async () => {
-    lastManual.current = "running";
-    setManual("running");
-    setMessage("Starting a check of boards that are due now…");
+  }, [router, starting]);
+
+  async function start() {
+    // A stale GET from before the click must not reset a scan just requested.
+    request.current++;
+    checking.current = false;
+    setPhase("starting");
     try {
       const response = await apiFetch("/api/system/manual-scan", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: "{}",
       });
-      if (response.ok || response.status === 409) {
-        setMessage(
-          response.ok
-            ? "Checking due job boards now. New matches will appear below."
-            : "A manual check is already running.",
-        );
-      } else {
-        setManual("failed");
-        setMessage("Could not start a scan. Please try again.");
-      }
+      checking.current = response.ok || response.status === 409;
+      setPhase(checking.current ? "running" : "failed");
     } catch {
-      setManual("failed");
-      setMessage("Could not reach Northstar. Please try again.");
+      setPhase("unavailable");
     }
-  };
+  }
+  return { phase, loops, start };
+}
+
+function Sweep({ companies }: { companies: string[] }) {
   return (
-    <div
-      className="card scan-status"
-      data-tone={state.tone}
-      data-manual={manual}
-      aria-live="polite"
-    >
-      {manual === "running" ? (
-        <LoadingWire />
-      ) : (
-        <span className="scan-status-icon" aria-hidden="true">
-          <span />
+    <>
+      <span className={styles.grid} />
+      <span className={styles.beam} />
+      <span className={styles.wave} />
+      <span className={styles.wave} />
+      {[0, 1, 2, 3].map((slot) => {
+        const name = companies[slot];
+        return (
+          <span key={slot} data-pin={slot} className={name ? styles.pin : styles.blip}>
+            {name && <CompanyMark name={name} />}
+          </span>
+        );
+      })}
+      {[4, 5, 6, 7, 8, 9].map((slot) => (
+        <span key={slot} data-pin={slot} className={styles.blip} />
+      ))}
+      <span className={styles.halo} />
+    </>
+  );
+}
+
+export function ScanStatus({ initial, companies }: { initial: Loops | null; companies: string[] }) {
+  const { phase, loops, start } = useScan(initial);
+  const [paused, setPaused] = useState(false);
+  const { headline, detail, tone, running } = scanMessage(phase, loops);
+  const schedule = scanningState(loops).detail;
+  return (
+    <section className={styles.scan} data-tone={tone} data-manual={phase} aria-label="Job scan">
+      <div
+        key={running ? "sweep" : "still"}
+        className={styles.scene}
+        ref={running ? watchMotion : undefined}
+        aria-hidden="true"
+        data-paused={paused}
+      >
+        {running && <Sweep companies={companies} />}
+        <span className={styles.star}>
+          <svg
+            viewBox="0 0 100 100"
+            fill="none"
+            stroke="white"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <path d="M38 43v7m24-7v7" strokeWidth="7" className={styles.eyes} />
+            <path d="M45 54q5 5 10 0" strokeWidth="4" />
+          </svg>
         </span>
-      )}
-      <div className="scan-status-copy">
-        <strong>{manual === "running" ? "Checking job boards now" : state.headline}</strong>
-        <p className="muted m-0">{state.detail}</p>
-        {message ? <p className="muted m-0">{message}</p> : null}
-        {manual === "done" ? (
-          <p className="muted m-0">Manual check finished. New matches appear below when found.</p>
-        ) : null}
-        {manual === "busy" ? (
-          <p className="muted m-0">
-            A background check was already running. New matches will appear when it finishes.
-          </p>
-        ) : null}
-        {manual === "nothing_due" ? (
-          <p className="muted m-0">
-            No watched boards were due yet. Northstar will check them on schedule.
-          </p>
-        ) : null}
-        {manual === "failed" ? (
-          <p className="muted m-0">The manual check failed. Please try again.</p>
-        ) : null}
       </div>
-      <div className="scan-status-actions">
-        <button type="button" onClick={() => void start()} disabled={manual === "running"}>
+      <div className={styles.message} role="status" aria-atomic="true">
+        <strong>
+          {headline}
+          {running && (
+            <span className={styles.dots} aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+          )}
+        </strong>
+        <p>{detail}</p>
+      </div>
+      {running ? (
+        <button
+          type="button"
+          className={styles.pause}
+          aria-label={paused ? "Resume animation" : "Pause animation"}
+          onClick={() => setPaused(!paused)}
+        >
+          {paused ? <Play aria-hidden="true" size={16} /> : <Pause aria-hidden="true" size={16} />}
+        </button>
+      ) : (
+        <button
+          type="button"
+          className={styles.check}
+          disabled={phase === "starting"}
+          onClick={() => {
+            setPaused(false);
+            void start();
+          }}
+        >
+          <Radar size={17} aria-hidden="true" />
           Check now
         </button>
-        <Link href="/health">Scan details</Link>
-      </div>
-    </div>
+      )}
+      <Link
+        href="/health"
+        className={styles.info}
+        aria-label="Scan details"
+        aria-description={schedule}
+        title={schedule}
+      >
+        <Info size={19} aria-hidden="true" />
+      </Link>
+    </section>
   );
 }

@@ -1508,16 +1508,6 @@ li:nth-child(3n) .monogram-letter {
 .chips button[aria-pressed="false"] {
   background: var(--surface);
 }
-.card.scan-status {
-  padding: 16px;
-  gap: 12px;
-  font-size: var(--text-sm);
-}
-.scan-status-actions a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--tap);
-}
 section[aria-labelledby="new-jobs"] .section-header {
   margin: 0;
 }
@@ -1527,25 +1517,6 @@ section[aria-labelledby="new-jobs"] .section-header {
   border-radius: 14px;
 }
 @media (max-width: 600px) {
-  .card.scan-status {
-    padding: 12px;
-    gap: 6px 10px;
-  }
-  .scan-status-actions {
-    padding: 0;
-    justify-content: center;
-    gap: 18px;
-  }
-  .scan-status-copy {
-    gap: 2px;
-  }
-  .scan-status-icon {
-    width: 36px;
-    height: 36px;
-  }
-  .scan-status-icon::after {
-    inset: 10px;
-  }
   .job-list-title {
     font-size: var(--text-md);
   }
@@ -1835,15 +1806,20 @@ button.queue-icon.remove:hover {
   height: 10px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .loading-wire .brand-mark {
+  .loading-wire:where([data-motion]) .brand-mark {
     animation: star-turn 1.35s linear infinite;
   }
-  .activity-command::before,
-  .activity-command::after {
+  .activity-command:where([data-motion])::before,
+  .activity-command:where([data-motion])::after {
     animation: twinkle 3s ease-in-out infinite;
   }
   .activity-command::after {
     animation-delay: -1.5s;
+  }
+  .loading-wire[data-motion="paused"] .brand-mark,
+  .activity-command[data-motion="paused"]::before,
+  .activity-command[data-motion="paused"]::after {
+    animation-play-state: paused;
   }
   .brand:hover .brand-mark,
   .kpi-card:hover .shortcut,
@@ -1911,23 +1887,6 @@ input::placeholder,
 textarea::placeholder {
   color: var(--muted);
   opacity: 1;
-}
-.scan-status .loading-wire {
-  width: 46px;
-  height: 46px;
-  padding: 0;
-  flex: none;
-}
-.scan-status .loading-wire .skeleton-line {
-  height: 6px;
-  margin: 4px 0;
-}
-.scan-status .loading-wire .skeleton-block {
-  height: 12px;
-}
-.scan-status .loading-wire .brand-mark {
-  width: 34px;
-  height: 34px;
 }
 @media (max-width: 639px) {
   .queue-row .list-row {

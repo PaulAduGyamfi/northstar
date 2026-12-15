@@ -9,6 +9,7 @@ import {
   AutoApprovedBody,
   type AutoApprovedItem,
   autoLine,
+  watchUndoClock,
 } from "../src/auto-approved";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../src/client-fetch";
 import { JobGrade } from "../src/job-grade";
@@ -23,7 +24,7 @@ const POLL_MS = 10_000;
 // the API's `effectiveAt` (the database clock), as the Queue's does.
 export function AutoApproved() {
   const [items, setItems] = useState<AutoApprovedItem[]>([]);
-  const [now, setNow] = useState<number | null>(null);
+  const [now, setNow] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -37,7 +38,11 @@ export function AutoApproved() {
         const res = await apiFetch("/api/approvals/auto-approved");
         const parsed = res.ok ? AutoApprovedBody.safeParse(await res.json()) : null;
         // A failed read keeps what was shown: its own countdown still ends it.
-        if (live && parsed?.success) setItems(parsed.data.items);
+        if (live && parsed?.success) {
+          const next = parsed.data.items;
+          if (next.length) setNow(Date.now());
+          setItems((was) => (!next.length && !was.length ? was : next));
+        }
       } catch {
         // Nothing to say here: the next read tries again.
       } finally {
@@ -46,12 +51,9 @@ export function AutoApproved() {
     };
     void read();
     const poll = setInterval(() => void read(), POLL_MS);
-    const tick = setInterval(() => setNow(Date.now()), 1000);
-    setNow(Date.now());
     return () => {
       live = false;
       clearInterval(poll);
-      clearInterval(tick);
     };
   }, []);
 
@@ -82,7 +84,9 @@ export function AutoApproved() {
     }
   }
 
-  const open = now === null ? [] : items.filter((i) => secondsLeft(i.effectiveAt, now) > 0);
+  const open = items.filter((i) => secondsLeft(i.effectiveAt, now) > 0);
+  const counting = open.length > 0;
+  useEffect(() => watchUndoClock(counting, setNow), [counting]);
   if (open.length === 0 && message === null) return null;
   return (
     <section className="card mt-8" aria-labelledby="going-out">
@@ -97,7 +101,7 @@ export function AutoApproved() {
             disabled={busy !== null}
             onClick={() => void undo(item)}
           >
-            {undoLabel(secondsLeft(item.effectiveAt, now ?? 0))}
+            {undoLabel(secondsLeft(item.effectiveAt, now))}
           </button>
         </div>
       ))}

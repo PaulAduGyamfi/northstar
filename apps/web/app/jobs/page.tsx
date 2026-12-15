@@ -35,6 +35,7 @@ import {
 import { LoopsBody } from "../../src/loops";
 import { ViewedJobs } from "../../src/nav-alerts";
 import { STATUS_WORDS } from "../../src/pipeline";
+import { radarCompanies } from "../../src/scanning";
 import { SESSION_COOKIE } from "../../src/session";
 import { SetupBody } from "../../src/setup";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
@@ -157,7 +158,10 @@ export default async function JobsPage({
           </>
         )}
       </div>
-      <ScanStatus initial={loops.kind === "ok" ? loops.body : null} />
+      <ScanStatus
+        initial={loops.kind === "ok" ? loops.body : null}
+        companies={radarCompanies(list)}
+      />
       {jobs.kind === "ok" ? (
         <details className="job-intake">
           <summary>Add a job by link</summary>

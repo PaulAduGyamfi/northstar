@@ -54,6 +54,7 @@ import { webConfig } from "../../src/config";
 import { jobBars } from "../../src/dna-requirements";
 import { GitHubProjectsBody } from "../../src/github-projects";
 import { JobsBody, jobsForRole } from "../../src/jobs";
+import { MotionSurface } from "../../src/motion-surface";
 import { SESSION_COOKIE } from "../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
 import styles from "./career-dna.module.css";
@@ -86,7 +87,7 @@ function Role({ item }: { item: CareerDirectionView }) {
         title={d.role}
         trigger={
           <>
-            <span className={styles.ring}>
+            <MotionSurface className={styles.ring}>
               <svg viewBox="0 0 48 48" aria-hidden="true">
                 <title>Requirements met</title>
                 <circle cx="24" cy="24" r="21" />
@@ -101,7 +102,7 @@ function Role({ item }: { item: CareerDirectionView }) {
                 )}
               </svg>
               {item.coverage === null ? "—" : `${item.coverage}%`}
-            </span>
+            </MotionSurface>
             <span className={styles.words}>
               <strong>{d.role}</strong>
               <span>

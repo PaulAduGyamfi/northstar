@@ -29,6 +29,7 @@ import {
 import { apiFetch } from "../../src/client-fetch";
 import { JobGrade } from "../../src/job-grade";
 import { jobPage } from "../../src/jobs";
+import { watchMotion } from "../../src/motion-visibility";
 import { opensPeek } from "../../src/peek";
 import type { ApplicationView } from "../../src/pipeline";
 import { inQueue, mayStar } from "../../src/queue-actions";
@@ -240,7 +241,10 @@ function LiveView({
   const waiting = waitingLine(apps);
   return (
     <section className="flex flex-col gap-6" aria-label="Live">
-      <div className="live-stage rounded-(--radius-hero) border border-hairline bg-surface p-4">
+      <div
+        ref={watchMotion}
+        className="live-stage rounded-(--radius-hero) border border-hairline bg-surface p-4"
+      >
         <div className="live-cluster" data-count={marks.length}>
           <div className="live-centre" aria-live="polite">
             <span className="text-meta font-semibold text-sent">Working on now</span>

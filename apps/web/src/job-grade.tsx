@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { MotionSurface } from "./motion-surface";
 import { BAND_WORDS } from "./pipeline";
 
 // Visual ranges only. A dealbreaker, incomplete checks or a user's thresholds
@@ -45,7 +46,7 @@ export function JobGrade({
   // Retain the scorer's qualifiers without announcing two match descriptions.
   const label = words ?? `Fit ${score} out of 100${heading ? ` · ${heading}` : ""}`;
   const grade = (
-    <span
+    <MotionSurface
       key={score}
       className="job-grade"
       data-view={expanded ? "gauge" : "ring"}
@@ -62,7 +63,7 @@ export function JobGrade({
       ) : (
         <Ring score={score} />
       )}
-    </span>
+    </MotionSurface>
   );
   return compact ? <span className="orbit-grade">{grade}</span> : grade;
 }

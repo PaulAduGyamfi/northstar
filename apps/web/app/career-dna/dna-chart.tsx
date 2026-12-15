@@ -4,6 +4,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 import { type CareerDnaDimension, dimensionRow } from "../../src/career-dna";
 import { chartSummary, RADIUS, radar, rowId, VIEW } from "../../src/career-dna-chart";
+import { watchMotion } from "../../src/motion-visibility";
 import styles from "./radar.module.css";
 
 const cx = VIEW.width / 2;
@@ -25,7 +26,7 @@ export function DnaChart({
   const names = dimensions.map(dimensionRow);
   const outline = compare ? chart.outline : null;
   return (
-    <figure className={styles.chart}>
+    <figure ref={watchMotion} className={styles.chart}>
       <svg
         viewBox={`${cx - 120} ${cy - 88} 240 176`}
         aria-labelledby="dna-chart-title"

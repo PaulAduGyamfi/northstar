@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { CompanyMark, monogramLetter } from "./company-logo";
+import { MotionSurface } from "./motion-surface";
 
 export { monogramLetter };
 
@@ -24,8 +25,9 @@ const PILL_COLORS: Record<Tone, string> = {
 };
 
 export function StatusPill({ tone, children }: { tone: Tone; children: ReactNode }) {
+  const Label = tone === "sent" || tone === "closed" ? "span" : MotionSurface;
   return (
-    <span
+    <Label
       // `.status-label` pairs a small Northstar mark with the written status.
       className={["status-pill status-label text-meta font-medium", PILL_COLORS[tone]].join(" ")}
       data-tone={tone}
@@ -33,7 +35,7 @@ export function StatusPill({ tone, children }: { tone: Tone; children: ReactNode
       {/* `.status-label` draws a dot of the pill's color before the words; a queued one pulses
           (motion only in globals.css's no-preference block). */}
       {children}
-    </span>
+    </Label>
   );
 }
 

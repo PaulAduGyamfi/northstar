@@ -552,11 +552,12 @@ are CSS variables in `apps/web/app/globals.css`.
   above and missing below, one pair per posting. Show the selected employer, title and counts
   together. Support pointer selection, keyboard range input and previous/next buttons.
 - Jobs (NS-130 slice 10, `/jobs`, `src/jobs.ts`) owns the scan controls since #1067.
-  `ScanStatus` (`app/scan-status.tsx`) checks `GET /system/loops` and `GET /system/manual-scan`
-  on mount and every 10 seconds while visible. `scanningState` distinguishes past checks
-  from a scan in progress. "Check now" requests due boards through `POST /system/manual-scan`.
-  Disable it while running. A 409 means a manual check is already running. Refresh Jobs
-  on the transition from running to done. "Scan details" opens Status.
+  `ScanStatus` (`app/scan-status.tsx`) checks `GET /system/manual-scan` on mount and on tab
+  return. While visible, poll it every 10 seconds with `GET /system/loops` at rest and
+  every 2 seconds on its own during a scan. "Check now" requests due boards through
+  `POST /system/manual-scan`. A 409 means a manual check is already running. Show the
+  radar during a confirmed run and let people pause the animation without interrupting
+  the check. Refresh Jobs on the transition from running to done. "Scan details" opens Status.
   Show strong matches through `jobRow`. Use only `safeHref` for posting links (new tab,
   `noopener noreferrer`). Give the fit reason in words through `reasonWords` (UX-014; an unknown code is left out, never shown raw). The order and
   the role filter are the API's (`GET /jobs`), never the browser's. Titles, companies and places

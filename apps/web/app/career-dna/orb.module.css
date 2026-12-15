@@ -107,6 +107,9 @@
   .twinkle {
     animation-delay: -2s;
   }
+  .orbit:not([data-motion="running"]) :is(.light, .path, .spark, .twinkle) {
+    animation-play-state: paused;
+  }
   @keyframes drift {
     to {
       transform: rotate(360deg);

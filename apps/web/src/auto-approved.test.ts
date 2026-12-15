@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { AUTO_UNDONE, type AutoApprovedItem, autoLine } from "./auto-approved";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { AUTO_UNDONE, type AutoApprovedItem, autoLine, watchUndoClock } from "./auto-approved";
 
 // Activity's "Going out by themselves" words (NS-416). Synthetic.
 const item = (over: Partial<AutoApprovedItem> = {}): AutoApprovedItem => ({
@@ -41,5 +41,39 @@ describe("autoLine", () => {
 describe("AUTO_UNDONE", () => {
   it("says where the stopped application waits", () => {
     expect(AUTO_UNDONE).toBe("Stopped. It now waits for you under To approve.");
+  });
+});
+
+describe("Activity's undo countdown", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("needs no clock when there is nothing to undo", () => {
+    vi.useFakeTimers();
+    watchUndoClock(false, vi.fn());
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("sleeps in a hidden tab, catches up on return and cleans up after the last undo", () => {
+    vi.useFakeTimers();
+    const tab = Object.assign(new EventTarget(), { hidden: false });
+    vi.stubGlobal("document", tab);
+    const tick = vi.fn();
+    const stop = watchUndoClock(true, tick);
+    vi.advanceTimersByTime(1000);
+    expect(tick).toHaveBeenCalledTimes(1);
+    tab.hidden = true;
+    tab.dispatchEvent(new Event("visibilitychange"));
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(60_000);
+    tab.hidden = false;
+    tab.dispatchEvent(new Event("visibilitychange"));
+    expect(tick).toHaveBeenLastCalledWith(Date.now());
+    expect(vi.getTimerCount()).toBe(1);
+    stop?.();
+    tab.dispatchEvent(new Event("visibilitychange"));
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
