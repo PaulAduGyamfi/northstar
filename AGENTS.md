@@ -2415,11 +2415,11 @@ Exists now:
   edited answer is never rule-approved. A rule-banked answer counts as `new` for any package rule,
   and the check proves names and numbers, not claims, so a package that sends one
   (`ruleBankedAnswerPackages`, `packages/db`: any text in it equal to a rule-banked answer, company
-  filled) is approved only on its own Queue card once its answers are shown (`readAnswersFirst` on
-  `GET /approvals`, `mayApprove` in `apps/web/src/approvals.ts`), never in a batch
-  (`approve_alone_answers`; "Decide several at once" doesn't list it), never alone before the API
-  served its answers (`read_answers_first`, remembered 30 minutes in memory) and never from the
-  notification's Approve page (`approve_in_queue`). The
+  filled) normally needs its own Review card after the API served its answers
+  (`read_answers_first`, remembered 30 minutes in memory). ADR-0067 permits manual batch approval
+  only when explicit locks cover every exact supported question and answer. Recheck revisions
+  under the candidate lock before deciding. Keep automatic approval and notification restrictions
+  (`approve_in_queue`) unchanged. The
   quote, name and number rules live once in `packages/domain` (`answer-quote.ts`,
   `answer-names.ts`); `packages/profile` re-exports them. `maxPerDay` counts that kind's approvals only
   (`policyApprovalsToday`'s `kind`). Migration 0132 lets the decision trigger accept those kinds,
@@ -3999,9 +3999,9 @@ Exists now:
   (`readDuplicatePairs`); `QueueResult.duplicate` counts both. The shingle rule needs no copy here:
   `findDuplicate` merges such postings into one job at ingest. `GET /jobs` and `GET /jobs/detail`
   answer `duplicateOf` (the applied job's title and company through `postingText`, and its
-  application), and Jobs and the job page say "Looks like the same role as … which you already
-  applied to." with a link to it (`duplicateLine`, `apps/web/src/jobs.ts`). "Prepare an
-  application" still queues it; nothing is merged.
+  application). Jobs and the job page distinguish queued from applied and show the posting
+  board or hostname when known. "Prepare an application" remains available for unconfirmed
+  suggestions. Confirmed pairs with a standing application block new queue entries.
   Since NS-380 it also leaves out a job no application package can be built for, so it never
   uses a day's slot and then stops for good: `preparableKind` (`packages/domain`, `preparable.ts`)
   names `greenhouse` (a Greenhouse source with a posting id) or `generic` (no source has an ATS and
@@ -4777,7 +4777,11 @@ never calls the retirement endpoint. No new approval or sending permissions are 
 Migration 0174 stores candidate-scoped, append-only duplicate confirmations. Confirmation and
 dismissal lock the same suggestion and cannot coexist, even through SQL. Resolved pairs leave
 review; confirmed pairs still feed the existing duplicate queue holds. Never cancel or merge
-existing applications when resolving a pair. Jobs includes at most 50 recent sourced drafts
+existing applications when resolving a pair. Jobs, Saved and job details show Link and skip and
+Not the same job for an unresolved match with an existing application. Only a user can link
+a suggestion. Automatic and manual queue creation and Put it back lock the suggestion before checking
+for a confirmed link to a standing application. Rejected or withdrawn applications do not
+hold the other job. Jobs includes at most 50 recent sourced drafts
 alongside manually saved jobs, names missing title/company, and uses the existing guarded fill
 path. Source evidence remains unchanged; missing posting fields are never invented.
 
@@ -4837,3 +4841,10 @@ preparation and at the gateway. Never change an existing approval's attachment.
 Saved jobs (NS-338): POST /jobs/remove-saved changes list membership only. Read the latest
 save/removal by event position before limiting the list. Omit removed drafts until explicitly
 saved again. Neither removal nor a possible duplicate changes an existing application.
+
+## Daily workflow audit
+
+- NS-443 uses effective pending Google writes and current worker health in Inbox, Interviews
+  and Review. Grant status alone never proves that a writer is running. Keep count retry read-only.
+- NS-448 and ADR-0066 add self-reported work samples (migration 0176). Keep links local and
+  unfetched, with removal history. These are separate from GitHub attribution and resume facts.
