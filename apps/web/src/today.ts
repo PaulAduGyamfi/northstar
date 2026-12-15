@@ -1,4 +1,4 @@
-import type { SetupItem } from "./setup";
+import { type SetupItem, setupDestination } from "./setup";
 import { inGuide } from "./setup-guide";
 
 // Activity's plain rules kept from Today (NS-328; NS-366 removed the old dashboard's greeting,
@@ -46,7 +46,7 @@ export function todayMain(
 ): TodayMain {
   if (setupLeft !== null && setupLeft > 0) {
     if (firstSetup === "googleWorking") return RECONNECT_GOOGLE;
-    return { label: "Finish setting up", href: "#get-started" };
+    return { label: "Finish setting up", href: setupDestination(firstSetup) };
   }
   if (sendingBlocked) return SET_UP_SENDING;
   if (handsWaiting !== null && handsWaiting > 0) {

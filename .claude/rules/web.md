@@ -435,6 +435,9 @@ are CSS variables in `apps/web/app/globals.css`.
   app can't know and never shows a command. Keep optional connections to Gmail and Calendar
   and optional notifications in `optionalSteps`, separate from the main button.
   Daylight (NS-440) keeps the next action from NS-328 slice 4l above discoveries.
+  Since NS-450, `setupDestination` reuses each required step's destination for Finish setting up.
+  Required setup help stays outside disclosures so note-only steps always have a visible target;
+  only optional setup folds under Setup & notifications. Server facts still decide completion.
   Show "Up next" with the page's one `.primary` when `todayMain` points somewhere other
   than Jobs. Keep time-limited Undo, "Finish it yourself", "Needs your attention" and
   approved work waiting to send outside the folds. Give an unreadable handoff list its

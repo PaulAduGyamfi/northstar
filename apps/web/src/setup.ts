@@ -154,6 +154,13 @@ const ITEMS: readonly SetupItem[] = [
   },
 ];
 
+// Reuse the checklist destination so Activity's main action opens the actual missing form.
+// A note-only step stays at the visible required checklist, never inside a closed disclosure.
+export function setupDestination(key: SetupItem["key"] | null): string {
+  const step = ITEMS.find((item) => item.key === key)?.step;
+  return step?.kind === "page" ? step.href : "#get-started";
+}
+
 // Nice to have, never needed before Northstar finds and prepares jobs: they never take the main
 // button and never keep the checklist open.
 const OPTIONAL: readonly SetupItem[] = [
