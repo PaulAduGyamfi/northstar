@@ -2,6 +2,24 @@
 import { useEffect, useState } from "react";
 import { watchMotion } from "./motion-visibility";
 
+// The global loader ends with the HTTP request. A retry can still be waiting
+// for the application's next update, so keep its indicator on the action.
+export function RetryLabel({
+  phase,
+  children,
+}: {
+  phase: "starting" | "checking" | null;
+  children: string;
+}) {
+  if (!phase) return children;
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span ref={watchMotion} className="progress-spinner" aria-hidden="true" />
+      {phase === "starting" ? "Starting…" : "Checking…"}
+    </span>
+  );
+}
+
 export function LoadingWire() {
   return (
     <div ref={watchMotion} className="loading-wire" aria-hidden="true">

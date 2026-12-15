@@ -20,7 +20,7 @@ import { leadLine, stepLines } from "../../../src/browser-saw";
 import { Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { letterLine } from "../../../src/dead-letters";
-import { HandoffsBody, handoffCards, stopReasonSummary } from "../../../src/handoffs";
+import { HandoffsBody, handoffCards, safeHref, stopReasonSummary } from "../../../src/handoffs";
 import { JobGrade } from "../../../src/job-grade";
 import { detailAction, latestStopLine, nextStep, TimelineBody } from "../../../src/pipeline";
 import {
@@ -99,6 +99,19 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
       ? latestStopLine(found.kind === "ok" ? found.body.items : [])
       : null;
   const needs = application?.progress?.step === "needs_you" ? application.progress.needs : null;
+  const canRetry =
+    (application?.status === "queued" || application?.status === "package_ready") &&
+    needs !== null &&
+    !Object.hasOwn(needs, "apply_by_hand");
+  // A missing form is a site check, not a missing answer or a submission handoff.
+  const missingForm =
+    canRetry &&
+    !stoppedOnQuestions(needs) &&
+    ["not_a_form", "no_form", "no_apply_page"].some((code) => Object.hasOwn(needs, code));
+  const posting =
+    found.kind === "ok" && missingForm && found.body.postingUrl
+      ? safeHref(found.body.postingUrl)
+      : null;
   // Typed answers (NS-341) and the factual answers to add in Settings (#794) come from one read.
   const questions =
     needs && QUESTION_READS.some((code) => Object.hasOwn(needs, code))
@@ -173,7 +186,10 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 <RefreshWhileWorking />
               </>
             ) : null}
-            {!handoffs && !found.body.application.pickup && !found.body.application.blocker ? (
+            {!handoffs &&
+            !canRetry &&
+            !found.body.application.pickup &&
+            !found.body.application.blocker ? (
               <p>
                 {nextStep(
                   found.body.application.status,
@@ -213,7 +229,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 className={
                   isTemporaryHold(found.body.application.blocker)
                     ? "flex flex-col gap-2 rounded-(--radius-card) border border-hairline bg-surface p-4"
-                    : "needs-box flex flex-col gap-2 rounded-(--radius-card) border border-needs bg-needs-wash p-4"
+                    : "needs-box"
                 }
               >
                 <h2>{blockerHeading(found.body.application.blocker)}</h2>
@@ -238,7 +254,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               </section>
             ) : null}
             {found.body.openFailures && found.body.openFailures.length > 0 ? (
-              <section className="needs-box flex flex-col gap-2 rounded-(--radius-card) border border-needs bg-needs-wash p-4">
+              <section className="needs-box">
                 <h2>Why this stopped</h2>
                 {found.body.openFailures.map((failure) => {
                   const line = letterLine(failure);
@@ -257,7 +273,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             ) : null}
             {found.body.application.status === "needs_human" && cards.length === 0 ? (
               found.body.application.stop ? (
-                <section className="needs-box flex flex-col gap-2 rounded-(--radius-card) border border-needs bg-needs-wash p-4">
+                <section className="needs-box">
                   <h2>
                     {stopReasonSummary(
                       found.body.application.stop.reason,
@@ -391,13 +407,16 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 </ul>
               </section>
             ) : null}
-            {cards.length === 0 &&
-            needs !== null &&
-            ["queued", "package_ready"].includes(application?.status ?? "") ? (
-              <PrepareNow applicationId={id} />
+            {canRetry ? (
+              <PrepareNow
+                key={`${id}:${JSON.stringify(needs)}`}
+                applicationId={id}
+                missingForm={missingForm}
+                posting={posting}
+              />
             ) : null}
             {/* The apply-yourself section already says it for a question stop (#794). */}
-            {hasUnsupportedNeeds(needs) && !stoppedOnQuestions(needs) ? (
+            {hasUnsupportedNeeds(needs) && !missingForm && !stoppedOnQuestions(needs) ? (
               <p>Some steps on this form are beyond what Northstar can fill.</p>
             ) : null}
             {handoffs && handoffs.kind !== "ok" ? (

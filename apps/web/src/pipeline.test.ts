@@ -15,12 +15,28 @@ import {
   pipelineAction,
   pipelineView,
   prepareAgainWords,
+  prepareNowResult,
   STATUS_WORDS,
   sourceWords,
   TimelineBody,
   tableRows,
   timelineItems,
 } from "./pipeline";
+
+describe("a preparation retry", () => {
+  it.each([
+    [200, { startedNow: true }, "started"],
+    [200, { startedNow: false, reason: "not_running" }, "not_running"],
+    [200, { startedNow: false, reason: "not_started" }, "not_started"],
+    [200, { startedNow: false }, "unknown"],
+    [200, { startedNow: "true" }, "unknown"],
+    [200, null, "unknown"],
+    [401, null, "signed_out"],
+    [503, { startedNow: true }, "unknown"],
+  ] as const)("only names a known result for %i %j", (status, body, expected) => {
+    expect(prepareNowResult(status, body)).toBe(expected);
+  });
+});
 
 // The pipeline page's plain logic (NS-168), without a browser. Synthetic jobs only.
 const app = (over: Partial<ApplicationView>): ApplicationView => ({

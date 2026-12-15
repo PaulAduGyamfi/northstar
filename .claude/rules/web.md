@@ -129,9 +129,14 @@ are CSS variables in `apps/web/app/globals.css`.
   place on the journey; never a made-up or creeping number), with a spinner and `WORKING_WORD` only
   while `isWorking`. A stop for Paul or a wait for his OK never spins. The fill's width is one of
   the fixed `data-at` steps in CSS, never an inline style. Keep the same words and values
-  visible with reduced motion. An application's page asks for itself again every 5 s only
+  visible with reduced motion. An application's page asks for itself again every 5 s
   while working (`RefreshWhileWorking` skips hidden tabs and pending refreshes via `refreshTick`
-  and stops after half an hour).
+  and stops after half an hour). After a confirmed `POST /applications/prepare-now` start,
+  `PrepareNow` also refreshes for up to 30 s while the same stop remains. A failed start only
+  names a setting or worker issue when the API confirms it. Missing forms offer the HTTPS
+  posting for inspection, never a manual submission action or a second automatic retry.
+  Both retry buttons show `RetryLabel` during the request. Keep the visible logo and label
+  on `PrepareNow` through the follow-up checks, even after the global loader disappears.
   Since NS-337 slice 2 a working step's bar also says how much longer it usually takes
   (`timeLeftWords`, from the API's `estimate`), worked out in the browser only (`TimeLeft`,
   `now` starts null): never a negative number or a new guess past the usual time, only "Taking

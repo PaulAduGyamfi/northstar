@@ -3,7 +3,7 @@
 import { ArrowUpRight, BriefcaseBusiness, ChevronDown, CircleAlert, ScanEye } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useReducer, useState } from "react";
 import { stepLines } from "../src/browser-saw";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../src/client-fetch";
 import {
@@ -14,17 +14,21 @@ import {
   cardSteps,
   FORWARD_WORDS,
   type HandoffCard,
+  handoffPending,
   MISSING_WORDS,
   OTHER_OPTIONS,
+  type PendingAction,
   retryMessage,
 } from "../src/handoffs";
 import { JobGrade } from "../src/job-grade";
+import { RetryLabel } from "../src/loading-wire";
 import { REACH_FAILED } from "../src/plain-words";
 import { Monogram } from "../src/ui";
 import styles from "./needs-your-hands.module.css";
 import { PrefillCode } from "./prefill-code";
 
 type Outcome = "submitted" | "gave_up";
+const RETRY_PATH = "/api/handoffs/retry";
 
 // "Finish it yourself" (NS-121): each application a challenge stopped, a link to open its page in a
 // new tab, and Paul's word on what he did. "I submitted it" moves the application to submitted;
@@ -42,12 +46,12 @@ export function NeedsYourHands({
 }) {
   const router = useRouter();
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useReducer(handoffPending, new Map<string, PendingAction>());
   // A refusal shows on the card it is about (#794 click-through), never above every card.
   const [error, setErrorFor] = useState<{ handoffId: string; text: string } | null>(null);
 
   async function resolve(handoffId: string, outcome: Outcome) {
-    setBusy(handoffId);
+    setBusy({ id: handoffId, action: "other" });
     setErrorFor(null);
     try {
       const res = await apiFetch("/api/handoffs/resolve", {
@@ -74,7 +78,7 @@ export function NeedsYourHands({
     } catch (error) {
       setErrorFor({ handoffId, text: isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED });
     } finally {
-      setBusy(null);
+      setBusy({ id: handoffId, action: null });
     }
   }
 
@@ -89,7 +93,7 @@ export function NeedsYourHands({
     body: Record<string, unknown>,
     words: (status: number, code: string | null) => string,
   ) {
-    setBusy(handoffId);
+    setBusy({ id: handoffId, action: path === RETRY_PATH ? "retry" : "other" });
     setErrorFor(null);
     setConfirming(null);
     try {
@@ -115,14 +119,14 @@ export function NeedsYourHands({
     } catch (error) {
       setErrorFor({ handoffId, text: isTimeout(error) ? TIMED_OUT_MESSAGE : REACH_FAILED });
     } finally {
-      setBusy(null);
+      setBusy({ id: handoffId, action: null });
     }
   }
 
   const accountDone = (handoffId: string) =>
     post(handoffId, "/api/handoffs/account-done", {}, accountDoneMessage);
   const retry = (handoffId: string, notSent: boolean) =>
-    post(handoffId, "/api/handoffs/retry", { notSent }, retryMessage);
+    post(handoffId, RETRY_PATH, { notSent }, retryMessage);
 
   // Keep both ways to check a possible submission beside the decision.
   function checkLinks(card: HandoffCard) {
@@ -166,13 +170,15 @@ export function NeedsYourHands({
         </a>
       );
     }
+    const retrying = action.kind === "retry" && busy.get(id) === "retry";
     return (
       <button
         type="button"
         key={action.label}
         className={className}
-        aria-label={label}
-        disabled={busy === id}
+        aria-label={retrying ? `Starting… ${label}` : label}
+        aria-busy={retrying}
+        disabled={busy.has(id)}
         onClick={() => {
           if (action.kind === "submitted") void resolve(id, "submitted");
           else if (action.kind === "account_done") void accountDone(id);
@@ -181,7 +187,7 @@ export function NeedsYourHands({
           else void retry(id, false);
         }}
       >
-        {action.label}
+        <RetryLabel phase={retrying ? "starting" : null}>{action.label}</RetryLabel>
       </button>
     );
   }
@@ -295,7 +301,7 @@ export function NeedsYourHands({
                 <button
                   type="button"
                   className={styles.primary}
-                  disabled={busy === id}
+                  disabled={busy.has(id)}
                   onClick={() => void retry(id, true)}
                 >
                   {FORWARD_WORDS.confirm}
@@ -317,7 +323,7 @@ export function NeedsYourHands({
               <button
                 type="button"
                 className={styles.secondary}
-                disabled={busy === id}
+                disabled={busy.has(id)}
                 onClick={() => void resolve(id, "gave_up")}
               >
                 I gave up

@@ -236,8 +236,9 @@
 }
 .confirm,
 .warning {
-  color: var(--coral-text);
-  background: var(--coral-wash);
+  color: var(--ink);
+  border-inline-start: 3px solid var(--signal-needs);
+  background: var(--application-panel);
 }
 .warning {
   display: flex;

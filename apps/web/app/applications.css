@@ -447,8 +447,37 @@ dialog.peek {
 .peek-main > section {
   border-radius: var(--radius-tile);
 }
-.peek-main .needs-box {
-  border-color: color-mix(in srgb, var(--signal-needs) 45%, var(--surface));
+/* The status mark carries the amber signal. Keep the larger action surfaces
+   in Northstar's sky and indigo palette, including the drawer and handoffs. */
+:root {
+  --application-panel:
+    radial-gradient(
+      ellipse 64% 130% at 94% 0%,
+      color-mix(in srgb, var(--signal-prepare) 22%, transparent),
+      transparent 80%
+    ),
+    radial-gradient(
+      ellipse 57% 118% at 94% 110%,
+      color-mix(in srgb, var(--signal-wait) 16%, transparent),
+      transparent 82%
+    ),
+    linear-gradient(110deg, var(--sky-wash), var(--hero-to) 53%, var(--accent-indigo-wash));
+}
+.needs-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--accent-indigo) 26%, var(--hairline));
+  border-radius: var(--radius-card);
+  background: var(--application-panel);
+  color: var(--ink);
+}
+.needs-box > :is(h2, h3) {
+  color: var(--on-accent);
+}
+.needs-box .preview-actions button {
+  min-inline-size: min(100%, 9.5rem);
 }
 .peek-actions {
   gap: 6px;

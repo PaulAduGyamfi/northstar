@@ -8,6 +8,7 @@ import {
   grantMessage,
   type HandoffItem,
   handoffCards,
+  handoffPending,
   moreLine,
   OTHER_OPTIONS,
   prefillCode,
@@ -50,6 +51,16 @@ describe("browserSawHref", () => {
       "/pipeline/..%2Fx%3Fy#browser-saw",
     ]);
   });
+});
+
+it("keeps each retry busy until its own request finishes, even out of order", () => {
+  const first = handoffPending(new Map(), { id: "one", action: "retry" });
+  const both = handoffPending(first, { id: "two", action: "retry" });
+  expect([...both.keys()]).toEqual(["one", "two"]);
+  const waiting = handoffPending(both, { id: "two", action: null });
+  expect([...waiting]).toEqual([["one", "retry"]]);
+  expect(handoffPending(waiting, { id: "one", action: null }).size).toBe(0);
+  expect(both.size).toBe(2);
 });
 
 describe("handoffCards", () => {

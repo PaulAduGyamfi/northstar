@@ -592,6 +592,28 @@ describe("POST /applications/prepare-now", () => {
     );
     expect((await postTo("/applications/prepare-now", { applicationId: "bad" })).status).toBe(400);
   });
+
+  it.each([
+    [false, false, "not_started"],
+    [true, false, "not_running"],
+  ] as const)(
+    "explains a failed retry with preparation %s and a live worker %s",
+    async (on, live, reason) => {
+      wakeWorks = false;
+      preparing = on;
+      running = live;
+      const response = await postTo("/applications/prepare-now", { applicationId: A1 });
+      expect(JSON.parse(response.body)).toEqual({ startedNow: false, reason });
+    },
+  );
+
+  it("does not guess that preparation is off or show errors when its state is unknown", async () => {
+    wakeWorks = false;
+    preparing = "throw";
+    running = "throw";
+    const response = await postTo("/applications/prepare-now", { applicationId: A1 });
+    expect(JSON.parse(response.body)).toEqual({ startedNow: false });
+  });
 });
 
 describe("POST /applications/remove (NS-405 slice 2)", () => {
