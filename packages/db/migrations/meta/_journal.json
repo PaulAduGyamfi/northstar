@@ -1233,6 +1233,13 @@
       "when": 1797300000001,
       "tag": "0175_github_project_evidence",
       "breakpoints": true
+    },
+    {
+      "idx": 176,
+      "version": "7",
+      "when": 1797354446874,
+      "tag": "0176_work_samples",
+      "breakpoints": true
     }
   ]
 }

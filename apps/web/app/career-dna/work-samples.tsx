@@ -1,0 +1,231 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { type FormEvent, useRef, useState } from "react";
+import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
+import { SAMPLE_KINDS, type SampleList, sampleError } from "../../src/work-samples";
+import styles from "./career-dna.module.css";
+
+export function WorkSamples({ items }: { items: SampleList }) {
+  const router = useRouter();
+  const [adding, setAdding] = useState(false);
+  const [kind, setKind] = useState<keyof typeof SAMPLE_KINDS>("sample");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const request = useRef<string | null>(null);
+  const milestone = kind === "commit" || kind === "pull";
+  async function save(
+    change: { action: "add"; sample: object; requestId: string } | { action: "remove"; id: string },
+  ) {
+    if (busy) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      const response = await apiFetch("/api/growth/work-samples", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(change),
+      });
+      const result = await response.json();
+      if (!response.ok || typeof result.changed !== "boolean") {
+        setNotice(sampleError(result.error));
+        return;
+      }
+      if (change.action === "add") {
+        setAdding(false);
+        setKind("sample");
+        request.current = null;
+      }
+      const message =
+        change.action === "remove"
+          ? "Sample removed."
+          : result.changed
+            ? "Sample saved."
+            : "You already saved this sample.";
+      setNotice(result.careerDnaLater ? `${message} Your report could not update yet.` : message);
+      router.refresh();
+    } catch (error) {
+      setNotice(isTimeout(error) ? TIMED_OUT_MESSAGE : sampleError());
+    } finally {
+      setBusy(false);
+    }
+  }
+  function add(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const value = (field: string) => String(data.get(field) ?? "").trim();
+    const skills = value("skills")
+      .split(",")
+      .map((skill) => skill.trim())
+      .filter(Boolean);
+    if (skills.length > 8 || skills.some((s) => s.length > 50)) {
+      setNotice("Add up to 8 skills. Use up to 50 characters for each skill.");
+      return;
+    }
+    if (!value("title") || !value("contribution")) {
+      setNotice("Add a title and a short note on what you did.");
+      return;
+    }
+    request.current ??= crypto.randomUUID();
+    void save({
+      action: "add",
+      requestId: request.current,
+      sample: {
+        kind,
+        title: value("title"),
+        contribution: value("contribution").replace(/\s+/g, " "),
+        skills,
+        url: value("url") || null,
+      },
+    });
+  }
+  return (
+    <>
+      <div className={styles.growthHeader}>
+        <h2 id="work-samples">Work samples</h2>
+        {!adding && (
+          <button
+            type="button"
+            className={styles.history}
+            onClick={() => {
+              setAdding(true);
+              setNotice("");
+            }}
+            disabled={busy}
+          >
+            Add a sample
+          </button>
+        )}
+      </div>
+      <p>Show what you did with a case study, writing, a portfolio or a GitHub change.</p>
+      <p>
+        Your notes stay on this device. Northstar won't open links or change your resume. Removing a
+        sample keeps its history here.
+      </p>
+      {adding && (
+        <form
+          className={styles.sampleForm}
+          onSubmit={add}
+          onChange={() => {
+            request.current = null;
+          }}
+        >
+          <label>
+            Type of work
+            <select
+              disabled={busy}
+              value={kind}
+              onChange={(event) => setKind(event.target.value as keyof typeof SAMPLE_KINDS)}
+            >
+              {Object.entries(SAMPLE_KINDS).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Title
+            <input
+              disabled={busy}
+              name="title"
+              required
+              maxLength={100}
+              placeholder="Patient intake redesign"
+            />
+          </label>
+          <label className={styles.sampleWide}>
+            What did you do?
+            <textarea
+              disabled={busy}
+              name="contribution"
+              required
+              rows={2}
+              maxLength={300}
+              placeholder="I cut the intake form to one page and trained the front desk team."
+            />
+          </label>
+          <label>
+            Skills used (optional)
+            <input disabled={busy} name="skills" placeholder="Training, process improvement" />
+            <small>Use commas to split up to 8 skills.</small>
+          </label>
+          <label>
+            {milestone ? `${SAMPLE_KINDS[kind]} link` : "Source link (optional)"}
+            <input
+              disabled={busy}
+              name="url"
+              type="url"
+              maxLength={500}
+              required={milestone}
+              placeholder={
+                kind === "pull"
+                  ? "https://github.com/org/repo/pull/42"
+                  : kind === "commit"
+                    ? "https://github.com/org/repo/commit/…"
+                    : "https://example.com/work"
+              }
+            />
+            <small>
+              {kind === "commit"
+                ? "Paste the full link with the 40-character commit ID."
+                : kind === "pull"
+                  ? "Paste the link to a single pull request."
+                  : "For private work, leave the link blank and omit sensitive details."}
+            </small>
+          </label>
+          <div className={styles.sampleWide}>
+            <button type="submit" className="primary" disabled={busy}>
+              {busy ? "Saving…" : "Save sample"}
+            </button>{" "}
+            <button
+              type="button"
+              className="quiet"
+              disabled={busy}
+              onClick={() => {
+                setAdding(false);
+                request.current = null;
+                setNotice("");
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+      <p role="status">{notice}</p>
+      {items.length > 0 && (
+        <ul className={styles.list}>
+          {items.map(({ id, sample }) => (
+            <li key={id}>
+              <div className={styles.growthHeader}>
+                <div>
+                  <strong>
+                    {sample.url ? (
+                      <a href={sample.url} target="_blank" rel="noreferrer">
+                        {sample.title} ↗
+                      </a>
+                    ) : (
+                      sample.title
+                    )}
+                  </strong>
+                  <p>{SAMPLE_KINDS[sample.kind]} · Added by you</p>
+                </div>
+                <button
+                  type="button"
+                  className="quiet"
+                  disabled={busy}
+                  aria-label={`Remove ${sample.title}`}
+                  onClick={() => void save({ action: "remove", id })}
+                >
+                  Remove
+                </button>
+              </div>
+              <p>{sample.contribution}</p>
+              {sample.skills.length > 0 && <p>{sample.skills.join(" · ")}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}

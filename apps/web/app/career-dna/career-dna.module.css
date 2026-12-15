@@ -675,3 +675,26 @@
   font-size: var(--text-xs);
   color: var(--muted);
 }
+
+.sampleForm {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 16px;
+  margin-top: 18px;
+}
+.sampleForm label {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+.sampleForm small {
+  color: var(--muted);
+}
+.sampleForm :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+}
+.sampleWide {
+  grid-column: 1 / -1;
+}
