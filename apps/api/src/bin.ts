@@ -340,7 +340,7 @@ import { profileAnswerEndpoints } from "./profile-answers.js";
 import { pushEndpoints } from "./push.js";
 import { createReadMarks } from "./read-marks.js";
 import { resumeChoicesEndpoints } from "./resume-choices.js";
-import { resumeUploadEndpoint } from "./resume-upload.js";
+import { resumeReadinessEndpoints, resumeUploadEndpoint } from "./resume-upload.js";
 import { runEndpoints } from "./run.js";
 import { sendForMeEndpoints } from "./send-for-me.js";
 import { sentEndpoints } from "./sent.js";
@@ -1610,6 +1610,7 @@ try {
       ...setup,
       ...waitingToSend,
       resumeUpload,
+      ...resumeReadinessEndpoints(),
       ...passkeys,
       ...vaultReveal,
       ...googleConnect,

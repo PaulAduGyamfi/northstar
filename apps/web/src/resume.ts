@@ -100,3 +100,17 @@ export function dataUrlBase64(url: string): string | null {
   if (!url.startsWith("data:") || at < 0 || url.lastIndexOf(",", at) > 4) return null;
   return url.slice(at + marker.length);
 }
+
+export const DocumentInspectionBody = z.object({
+  checked: z.boolean(),
+  comments: z.boolean(),
+  hiddenText: z.boolean(),
+  metadata: z.boolean(),
+});
+export function needsFileReview(
+  name: string,
+  info: z.infer<typeof DocumentInspectionBody>,
+): boolean {
+  if (/\.(txt|md)$/i.test(name)) return false;
+  return !info.checked || info.comments || info.hiddenText || info.metadata;
+}

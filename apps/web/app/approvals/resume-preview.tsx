@@ -87,6 +87,12 @@ export function ResumePreview({
         ) : body.layout === "edited" ? (
           <p>Northstar changed the wording and checked that the layout stayed the same.</p>
         ) : null}
+        {body.layout === "original" || body.layout === "edited" ? (
+          <p>
+            Check your file for comments and hidden text before you approve. File checks do not
+            prove it is free of private content.
+          </p>
+        ) : null}
         {url !== null && body.format === "docx" ? (
           <a href={url} download="resume.docx">
             Download the Word document for review

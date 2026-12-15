@@ -5,6 +5,7 @@ import { AppShell } from "../../src/app-shell";
 import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
 import { DeadLettersBody } from "../../src/dead-letters";
+import { DocumentReadiness } from "../../src/document-readiness";
 import { GoogleBody } from "../../src/google-connect";
 import { GoogleIntegration } from "../../src/google-integration";
 import { shortTime, statusView } from "../../src/health";
@@ -55,6 +56,7 @@ export default async function HealthPage() {
             note={`Nothing is lost. If it keeps happening, ${inGuide("stuck")} says what to do.`}
           />
         </div>
+        <DocumentReadiness />
       </AppShell>
     );
   }
@@ -173,6 +175,7 @@ export default async function HealthPage() {
           <Unreadable what="Costs" />
         )}
       </details>
+      <DocumentReadiness />
       <GoogleIntegration
         state={google.kind === "ok" ? google.body : null}
         writes={googleWrites.kind === "ok" ? googleWrites.body : null}

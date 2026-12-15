@@ -6,7 +6,12 @@ import { HeldBack } from "@northstar/llm";
 import { importResume, profileExtractRoute } from "@northstar/profile";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
-import { MAX_RESUME_BYTES, type ResumeUploadPorts, resumeUploadEndpoint } from "./resume-upload.js";
+import {
+  MAX_RESUME_BYTES,
+  type ResumeUploadPorts,
+  resumeReadinessEndpoints,
+  resumeUploadEndpoint,
+} from "./resume-upload.js";
 import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
 import { portOf, type Sent, send } from "./test/http.js";
@@ -81,6 +86,7 @@ beforeEach(async () => {
       sessions,
       extensionTokenSha256: EXT_HASH,
       extra: [
+        ...resumeReadinessEndpoints(),
         resumeUploadEndpoint({
           // Read per request, so a test can set it after the server starts.
           get hasClaudeKey() {
@@ -347,5 +353,24 @@ describe("POST /profile/resume (NS-299)", () => {
     };
     await upload({ fileName: "third.txt", contentBase64: b64("A third\n") });
     expect(refreshes).toBe(0);
+  });
+});
+
+describe("resume inspection", () => {
+  it("requires session and checks upload envelope without importing", async () => {
+    const anonymous = await send(server, { method: "GET", path: "/profile/resume-readiness" });
+    expect(anonymous.status).toBe(401);
+    const inspect = async (contentBase64: string) =>
+      send(server, {
+        method: "POST",
+        path: "/profile/resume-inspect",
+        headers: { cookie, origin: WEB, "content-type": "application/json" },
+        body: JSON.stringify({ fileName: "resume.docx", contentBase64 }),
+      });
+    expect((await inspect("%%%=")).status).toBe(400);
+    expect((await inspect(Buffer.from("PK\x03\x04broken").toString("base64"))).body).toContain(
+      '"checked":false',
+    );
+    expect(modelCalls).toBe(0);
   });
 });

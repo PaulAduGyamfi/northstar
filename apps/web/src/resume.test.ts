@@ -4,6 +4,7 @@ import {
   fileProblem,
   MAX_RESUME_BYTES,
   NO_KEY,
+  needsFileReview,
   READING,
   RESUME_TIMED_OUT,
   type ResumeResult,
@@ -183,4 +184,13 @@ describe("the page's words", () => {
       }
     }
   });
+});
+
+it("only asks for another click when the document has flags or was not checked", () => {
+  const clean = { checked: true, comments: false, hiddenText: false, metadata: false };
+  expect(needsFileReview("resume.docx", clean)).toBe(false);
+  expect(needsFileReview("resume.docx", { ...clean, comments: true })).toBe(true);
+  expect(needsFileReview("resume.pdf", { ...clean, checked: false })).toBe(true);
+  expect(needsFileReview("resume.txt", { ...clean, checked: false })).toBe(false);
+  expect(needsFileReview("resume.md", { ...clean, checked: false })).toBe(false);
 });

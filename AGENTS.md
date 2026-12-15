@@ -4754,3 +4754,11 @@ reads these immediately; assembly still checks exact question/choices and length
 Save and use this answer requests preparation after durable save. A failed wake does not lose
 input. Form handoffs use `retryHandoff` with `notSent: false`; an ambiguous submission never
 retries automatically. Final immutable package approval, undo and gateway checks stay unchanged.
+
+## NS-442 document readiness
+
+`document-readiness.ts` checks DOCX archives through `zipWithinLimit` before JSZip, returns flags
+only, and never returns metadata values. Other formats and unreadable archives are unchecked,
+not clean. The bounded `soffice --version` probe is cached for one minute in the API process; it
+establishes tool availability, not successful verification of any specific file. Settings upload
+preflight is advisory; original-file retention and the existing approval checks stay unchanged.

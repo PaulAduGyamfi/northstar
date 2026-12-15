@@ -1,5 +1,5 @@
 import { HeldBack } from "@northstar/llm";
-import type { ImportResult } from "@northstar/profile";
+import { docxLayoutAvailable, type ImportResult, inspectDocument } from "@northstar/profile";
 import type { Span } from "@opentelemetry/api";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
@@ -203,4 +203,47 @@ async function refreshed(ports: ResumeUploadPorts, span: Span): Promise<boolean>
   }
   span.setAttribute("northstar.resume.career_dna", ok ? "updated" : "later");
   return ok;
+}
+
+// Local, read-only inspection uses the same bounded upload envelope as importing.
+export function resumeReadinessEndpoints(): AnyEndpoint[] {
+  return [
+    endpoint({
+      method: "GET",
+      path: "/profile/resume-readiness",
+      auth: "session",
+      input: z.object({}),
+      output: z.object({ docxLayout: z.boolean() }),
+      handler: async () => ({ ok: true, body: { docxLayout: await docxLayoutAvailable() } }),
+    }),
+    endpoint({
+      method: "POST",
+      path: "/profile/resume-inspect",
+      auth: "session",
+      maxBodyBytes: RESUME_MAX_BODY,
+      input: Upload,
+      output: z.object({
+        checked: z.boolean(),
+        comments: z.boolean(),
+        hiddenText: z.boolean(),
+        metadata: z.boolean(),
+      }),
+      handler: async ({ fileName, contentBase64 }) => {
+        const name = uploadName(fileName);
+        if (
+          !name ||
+          !kindOf(name) ||
+          !isBase64(contentBase64) ||
+          decodedSize(contentBase64) > MAX_RESUME_BYTES ||
+          decodedSize(contentBase64) === 0
+        )
+          return { ok: false, status: 400, error: "invalid_file" };
+        const bytes = new Uint8Array(Buffer.from(contentBase64, "base64"));
+        const kind = kindOf(name);
+        if (kind === null || !looksLike(kind, bytes))
+          return { ok: false, status: 400, error: "invalid_file" };
+        return { ok: true, body: await inspectDocument(name, bytes) };
+      },
+    }),
+  ];
 }
