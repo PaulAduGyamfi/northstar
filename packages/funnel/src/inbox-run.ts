@@ -41,7 +41,8 @@ import type { CallGuard, LlmGateway } from "@northstar/llm";
 import { gradeRecruiterMessage } from "@northstar/sources";
 import type { InboxSteps } from "./config.js";
 import { runGrading, withWeights } from "./grade.js";
-import { runInbox } from "./inbox.js";
+import { type InboxRunReport, runInbox, stopName } from "./inbox.js";
+import { importAlerts } from "./linkedin-alerts.js";
 import { runNudges } from "./nudge.js";
 import { runReplies } from "./reply.js";
 import { runStatusMoves } from "./status.js";
@@ -67,6 +68,7 @@ export type InboxRunDeps = {
   gateway: (() => LlmGateway) | null;
   access: GmailAccess;
   steps: InboxSteps;
+  linkedinAlerts?: boolean;
 };
 
 export async function runInboxWith(deps: InboxRunDeps) {
@@ -126,7 +128,7 @@ export async function runInboxWith(deps: InboxRunDeps) {
     // A letter that can't be stored stops the run: a silent drop would hide the message.
     if (!saved.ok) throw new Error(`dead letter refused: ${saved.error.field}`);
   };
-  return runInbox({
+  const report: InboxRunReport = await runInbox({
     poll: (skip) =>
       pollFromCursor(
         {
@@ -301,4 +303,14 @@ export async function runInboxWith(deps: InboxRunDeps) {
       });
     },
   });
+  // Keep alert failures independent of the ordinary inbox cursor and classification.
+  if (deps.linkedinAlerts) {
+    try {
+      if (await guard.isOn("source:feed"))
+        await importAlerts(db, candidateId, gmail, mailbox, new Date());
+    } catch (error) {
+      report.alertsStoppedBy = stopName(error);
+    }
+  }
+  return report;
 }

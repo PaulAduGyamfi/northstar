@@ -202,9 +202,15 @@ For the optional extension, run `pnpm --filter @northstar/extension build`. In `
 ### Finding jobs on employer boards and feeds
 
 In **Jobs**, choose **Show direct only** to see strong matches observed on employer
-boards that Northstar has never seen in your feeds or Hacker News. The filter starts
-collecting evidence on the first poll after migration 0170. It cannot establish whether
-LinkedIn or Indeed carry a job. Those sites remain manual capture only.
+boards that Northstar hasn't also seen in configured feeds, Hacker News or matched
+LinkedIn alerts. Other sites may still carry those jobs.
+
+If you already receive **LinkedIn Job Alerts** in your connected Gmail account,
+the inbox worker checks the last 30 days in batches of 20 messages. Expand
+**LinkedIn alerts** on Jobs for unique listings, repeats, open employer matches
+and strong matches. Unmatched employers get priority during daily discovery.
+Northstar never opens LinkedIn links in the background. See the
+[operator guide](docs/runbooks/beta.md#linkedin-job-alerts) for setup and limits.
 
 To add a permitted public feed, replace the example URL with its HTTPS address.
 Use a URL without credentials, since watch URLs are stored and displayed.

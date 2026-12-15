@@ -89,6 +89,11 @@ The [decision relay](../adr/0056-cyclic-decision-relay.md) cycles through settle
 
 ### 3.2 Email → pipeline update → drafted reply
 
+The inbox pass handles [LinkedIn job alerts](../adr/0063-linkedin-email-alerts.md)
+separately. Authenticated alert cards provide company discovery hints and feed
+evidence for matched employer postings. They bypass the classification, application
+status and reply flow below.
+
 ```mermaid
 sequenceDiagram
     participant Google as Gmail

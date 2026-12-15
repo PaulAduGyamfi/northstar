@@ -43,6 +43,7 @@ const job = (id: string, over: Partial<Row> = {}): Row => ({
   ...over,
 });
 
+let coverage: Awaited<ReturnType<NonNullable<JobsPorts["alertCoverage"]>>> | undefined;
 let server: Server;
 let cookie: string;
 let jobs: Row[];
@@ -99,7 +100,9 @@ beforeEach(async () => {
   filled = [];
   scored = 0;
   scoreFail = false;
+  coverage = undefined;
   const ports: JobsPorts = {
+    alertCoverage: async () => coverage,
     directOnly: async () => new Set(["direct", "closed"]),
     added: async () => {
       if (added === "throw") throw new Error("connection refused (secret detail)");
@@ -230,6 +233,27 @@ describe("GET /jobs", () => {
       "good",
       "weak",
     ]);
+  });
+
+  it("counts only open strong employer matches and sends no alert IDs", async () => {
+    coverage = {
+      messages: 3,
+      unique: 5,
+      duplicates: 2,
+      jobIds: new Set(["closed", "weak", "strong"]),
+    };
+    jobs = [job("closed"), job("strong"), job("weak", { fit: null })];
+    open = [
+      { id: "strong", remote: null },
+      { id: "weak", remote: null },
+    ];
+    expect((await body("?direct=true")).linkedin).toEqual({
+      messages: 3,
+      unique: 5,
+      duplicates: 2,
+      matched: 2,
+      strong: 1,
+    });
   });
 
   it("filters direct-only matches before the page cap and still excludes closed jobs", async () => {

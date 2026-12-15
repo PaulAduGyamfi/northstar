@@ -74,6 +74,15 @@ const AddedJob = z.object({
 export type AddedJobView = z.infer<typeof AddedJob>;
 
 export const JobsBody = z.object({
+  linkedin: z
+    .object({
+      messages: z.number().int().nonnegative(),
+      unique: z.number().int().nonnegative(),
+      duplicates: z.number().int().nonnegative(),
+      matched: z.number().int().nonnegative(),
+      strong: z.number().int().nonnegative(),
+    })
+    .optional(),
   role: z.string().nullable(),
   jobs: z.array(Job),
   more: z.boolean(),

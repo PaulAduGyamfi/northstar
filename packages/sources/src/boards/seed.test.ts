@@ -296,3 +296,12 @@ describe("seedBoards (NS-330)", () => {
     expect([s.added, again.added]).toEqual([["lever:initech"], []]);
   });
 });
+
+it("checks indexed alert employers first without overriding title filters", async () => {
+  const { deps, added } = setup(
+    world({ companies: { other: [backend], globex: [backend], initech: [sales] } }),
+  );
+  deps.alertCompanies = async () => ["Globex Inc.", "Initech"];
+  await seedBoards(deps);
+  expect(added).toEqual(["lever:globex", "lever:other"]);
+});

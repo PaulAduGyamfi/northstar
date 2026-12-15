@@ -149,3 +149,14 @@ export function backfillQuery(since: string): string {
   ];
   return `after:${since.replaceAll("-", "/")} {${terms.join(" ")}}`;
 }
+
+// This address sends discovery leads, never application status evidence.
+export const ALERT_DOMAIN = "linkedin.com";
+export const ALERT_SENDER = `jobalerts-noreply@${ALERT_DOMAIN}`;
+export function isAlertSender(from: string) {
+  const address = from.trim().toLowerCase();
+  return (
+    address === ALERT_SENDER ||
+    (/^[^<>\r\n]*<[^<>]+>$/.test(address) && address.endsWith(`<${ALERT_SENDER}>`))
+  );
+}

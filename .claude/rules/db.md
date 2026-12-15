@@ -994,3 +994,6 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
 
 - Migration 0170 stores job_channel observations through recordJobChannel. A single URL
   can have both channels. Feed expiry filters scoring only without recording ATS closure.
+
+- Migration 0172 adds owner-scoped LinkedIn alert receipts and leads. Use
+  linkedin-alerts.ts for atomic receipts and feed attribution. Store no mail bodies or URLs.

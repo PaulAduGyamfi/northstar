@@ -112,6 +112,7 @@ export {
   tagFromDeliveredTo,
   taggedAddress,
 } from "./link/tag.js";
+export { alertCards, trustedAlert } from "./linkedin.js";
 export {
   BODY_LIMIT,
   MAIL_CLASSIFY_VERSION,
@@ -131,6 +132,7 @@ export {
   OAuthError,
 } from "./oauth.js";
 export {
+  ALERT_SENDER,
   ATS_DOMAINS,
   authenticatedDomains,
   backfillQuery,

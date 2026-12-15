@@ -1,5 +1,6 @@
 import type { DiscoverOutcome, PreferenceValues } from "@northstar/db";
 import { trace } from "@opentelemetry/api";
+import { nameKey } from "../dedupe.js";
 import { matchesPaul } from "../fit/paul-match.js";
 import { type CrawlDeps, CrawlIndexUnavailable, CrawlPaused, crawlAll } from "./common-crawl.js";
 import type { BoardTarget } from "./detect.js";
@@ -29,6 +30,7 @@ export type SeedDeps = CrawlDeps & {
   now: () => Date;
   sleep: (ms: number) => Promise<void>;
   // Every board discovery ever logged or Paul watches, as `<ats>:<board>`.
+  alertCompanies?: () => Promise<string[]>;
   known: () => Promise<Set<string>>;
   // Null before Paul has set any.
   preferences: () => Promise<PreferenceValues | null>;
@@ -151,6 +153,17 @@ export async function seedBoards(deps: SeedDeps): Promise<SeedResult> {
         }
         const known = await deps.known();
         const fresh = run.boards.filter((b) => !known.has(`${b.ats}:${b.board}`));
+        // Only reorder public index results. Never request a domain or slug supplied by mail.
+        if (deps.alertCompanies) {
+          const key = (s: string) => nameKey(s).replaceAll(" ", "");
+          const employers = new Set((await deps.alertCompanies()).map(key).filter(Boolean));
+          if (employers.size) {
+            const first = new Set(
+              fresh.filter((b) => employers.has(key(b.board.split(".wd")[0] ?? ""))),
+            );
+            fresh.sort((a, b) => Number(first.has(b)) - Number(first.has(a)));
+          }
+        }
         const summary: SeedSummary = {
           crawl: run.crawl,
           found: run.boards.length,

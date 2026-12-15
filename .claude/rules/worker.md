@@ -349,3 +349,7 @@ enabled pipeline heartbeat before it reports immediate work.
 NS-434: decision reads cycle through bounded pages using durable per-candidate UUID cursors.
 A cursor records scheduling position, never successful delivery; wraparound revisits failed
 sends and workflows started after an earlier pass. Undo and withdrawal precedence are read anew.
+
+- The inbox pass imports LinkedIn job alerts through the existing Gmail guard
+  (ADR-0063). Keep the alerts stop separate from the ordinary inbox cursor.
+  Daily discovery only reorders indexed boards and retains all existing caps.

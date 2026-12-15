@@ -26,7 +26,15 @@ export type GoogleReadsLetterWhy =
   | "client_refused";
 
 // The inbox run's steps, in the order it runs them (`runInboxWith`'s report: `<step>StoppedBy`).
-export const INBOX_STEPS = ["poll", "classify", "status", "grade", "reply", "nudge"] as const;
+export const INBOX_STEPS = [
+  "poll",
+  "classify",
+  "status",
+  "grade",
+  "reply",
+  "nudge",
+  "alerts",
+] as const;
 export type InboxStep = (typeof INBOX_STEPS)[number];
 // Interview detection's one step (robustness pass 2026-12-10, #794): its stop is lettered by
 // the same rule as an inbox step's.
