@@ -78,9 +78,9 @@ export function createGitHubReader(deps: FetchDeps, now: () => number = Date.now
     if (res.status !== 200) throw new ReadFailure("unavailable");
     return JSON.parse(res.body) as unknown;
   }
-  async function load(url: string, username: string): Promise<GitHubRead> {
+  async function load(url: string, username: string | null): Promise<GitHubRead> {
     const repository = githubRepository(url);
-    if (!repository || !GitHubUsername.safeParse(username).success)
+    if (!repository || (username !== null && !GitHubUsername.safeParse(username).success))
       return { ok: false, reason: "invalid" };
     const base = `/repos/${repository.owner}/${repository.repo}`;
     try {
@@ -97,7 +97,7 @@ export function createGitHubReader(deps: FetchDeps, now: () => number = Date.now
         .map(([name, bytes]) => ({ name, bytes }));
       const commits: GitHubSnapshot["commits"] = [];
       let attribution: GitHubSnapshot["attribution"] = metadata.fork ? "fork" : "none";
-      if (!metadata.fork) {
+      if (!metadata.fork && username) {
         try {
           const recent = z
             .array(Commit)
@@ -136,7 +136,7 @@ export function createGitHubReader(deps: FetchDeps, now: () => number = Date.now
       }
       const snapshot = GitHubSnapshot.parse({
         repositoryUrl: canonical.url,
-        username: username.toLowerCase(),
+        username: username?.toLowerCase() ?? null,
         fork: metadata.fork,
         stars: metadata.stargazers_count,
         forks: metadata.forks_count,
@@ -150,12 +150,12 @@ export function createGitHubReader(deps: FetchDeps, now: () => number = Date.now
       return { ok: false, reason: error instanceof ReadFailure ? error.reason : "unavailable" };
     }
   }
-  return async (url: string, username: string): Promise<GitHubRead> => {
-    username = username.trim();
+  return async (url: string, username: string | null): Promise<GitHubRead> => {
+    username = username?.trim() ?? null;
     const repo = githubRepository(url);
-    if (!repo || !GitHubUsername.safeParse(username).success)
+    if (!repo || (username !== null && !GitHubUsername.safeParse(username).success))
       return { ok: false, reason: "invalid" };
-    const key = `${repo.url}:${username.toLowerCase()}`;
+    const key = `${repo.url}:${username?.toLowerCase() ?? ""}`;
     const existing = cache.get(key);
     if (existing && existing.until > now()) {
       const result = await existing.value;

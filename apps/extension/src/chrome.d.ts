@@ -26,6 +26,7 @@ declare namespace chrome {
     }): Promise<{ frameId?: number; result?: T }[]>;
   }
   namespace runtime {
+    function openOptionsPage(): Promise<void>;
     type MessageSender = { tab?: tabs.Tab; url?: string };
     function sendMessage(message: unknown): Promise<unknown>;
     const onMessage: {

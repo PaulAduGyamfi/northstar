@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { CandidateId } from "@northstar/domain";
-import { and, asc, eq, lte, sql } from "drizzle-orm";
+import { and, asc, eq, lte, max, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import type { Ats } from "./job-write.js";
 import {
@@ -418,4 +418,13 @@ async function insertEvent(
     idempotencyKey: `${type}:${watchId}:${randomUUID()}`,
     occurredAt,
   });
+}
+
+// A worker pass can find nothing due. Only a successful read advances this time.
+export async function readLastBoardScan(db: Db, candidateId: CandidateId): Promise<string | null> {
+  const [row] = await db
+    .select({ at: max(companyWatch.lastSuccessAt) })
+    .from(companyWatch)
+    .where(eq(companyWatch.candidateId, candidateId));
+  return row?.at?.toISOString() ?? null;
 }

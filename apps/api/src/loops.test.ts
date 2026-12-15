@@ -24,6 +24,7 @@ beforeEach(async () => {
   ports = {
     envText: {},
     readFeatures: async () => stored,
+    readLastBoardScan: async () => null,
     readPasses: async () => passes,
   };
   const sessions = createSessions(() => 0);
@@ -41,6 +42,7 @@ beforeEach(async () => {
           return ports.envText;
         },
         readFeatures: () => ports.readFeatures(),
+        readLastBoardScan: () => ports.readLastBoardScan(),
         readPasses: () => ports.readPasses(),
       }),
     }),

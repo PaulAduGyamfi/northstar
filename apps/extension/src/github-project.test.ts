@@ -13,6 +13,12 @@ const response = {
   careerDnaLater: false,
 };
 describe("explicit public GitHub sync", () => {
+  it("does not assume a repository owner is the user on first sync", () => {
+    const request = githubProjectRequest(settings, "https://github.com/group/project/issues/4");
+    expect(JSON.parse(String(request?.init.body))).toEqual({
+      repositoryUrl: "https://github.com/group/project",
+    });
+  });
   it("sends only canonical repo URL and entered username to the local API", () => {
     const request = githubProjectRequest(
       settings,

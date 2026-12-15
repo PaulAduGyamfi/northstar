@@ -100,6 +100,19 @@ describe("GitHub project endpoints", () => {
     });
     expect(p.refresh).toHaveBeenCalledOnce();
   });
+  it("can reuse the saved login without sending it back to the extension", async () => {
+    const p = ports();
+    await start(p);
+    const res = await send(server, {
+      method: "POST",
+      path: "/growth/github-sync",
+      headers: ext,
+      body: JSON.stringify({ repositoryUrl: snapshot.repositoryUrl }),
+    });
+    expect(res.status).toBe(200);
+    expect(p.read).toHaveBeenCalledWith(snapshot.repositoryUrl, "coder");
+    expect(res.body).not.toContain("coder");
+  });
   it("rejects invalid hosts and names before reading or saving", async () => {
     const p = ports();
     await start(p);

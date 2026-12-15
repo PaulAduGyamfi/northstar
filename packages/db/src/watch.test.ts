@@ -8,6 +8,7 @@ import {
   addWatch,
   dueWatches,
   listWatches,
+  readLastBoardScan,
   removeWatch,
   retryWatch,
   savePollResult,
@@ -167,6 +168,22 @@ describe("watchlist", () => {
       ["source.quarantined", "system"],
       ["source.retried", "system"],
     ]);
+  });
+
+  it("only advances the scan time for the candidate with a successful read", async () => {
+    const { id } = await addWatch(db, { candidateId, now: NOW, watch: globex });
+    expect(await readLastBoardScan(db, candidateId)).toBeNull();
+    await savePollResult(db, {
+      candidateId,
+      watchId: id,
+      now: NOW,
+      result: { outcome: "ok", seen: 0, added: 0, failed: 0, errorName: null },
+      next: { nextPollAt: later(10), status: "ok", consecutiveFailures: 0, consecutiveEmpty: 1 },
+    });
+    expect(await readLastBoardScan(db, candidateId)).toBe(NOW.toISOString());
+    expect(
+      await readLastBoardScan(db, CandidateId.parse("11111111-1111-4111-8111-111111111111")),
+    ).toBeNull();
   });
 
   it("records a poll's counts and error name, and a counts-only event", async () => {

@@ -12,7 +12,10 @@ const Position = z.object({
 });
 export type StoredPosition = z.infer<typeof Position>;
 
-export const FactsBody = z.object({ positions: z.array(Position) });
+export const FactsBody = z.object({
+  positions: z.array(Position),
+  resumeDraft: z.array(Position).optional(),
+});
 
 // One card on the page. Dates are kept as stored ("YYYY-MM" or "YYYY-MM-DD"): the month box shows
 // the month, and a stored day stays until Paul picks another month.

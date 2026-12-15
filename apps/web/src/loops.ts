@@ -9,6 +9,7 @@ import { inGuide } from "./setup-guide";
 const Outcome = z.enum(["ran", "off", "failed"]);
 
 export const LoopsBody = z.object({
+  lastBoardScan: z.string().datetime().nullable().default(null),
   loops: z.array(
     z.object({
       key: z.string(),
@@ -18,7 +19,7 @@ export const LoopsBody = z.object({
     }),
   ),
 });
-export type Loops = z.infer<typeof LoopsBody>;
+export type Loops = z.input<typeof LoopsBody>;
 
 // What each loop does, as Paul would say it.
 export const LOOP_NAMES: Record<string, string> = {

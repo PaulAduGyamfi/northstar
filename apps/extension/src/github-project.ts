@@ -1,15 +1,15 @@
 import type { Settings } from "./settings.js";
-// No page scraping: send only the public project URL and the name the user explicitly entered.
+// No page scraping: send only the public project URL and a previously selected name, if any.
 export function githubProjectRequest(
   settings: Settings,
   rawUrl: string | undefined,
-  rawUsername: string,
+  rawUsername?: string,
 ): { url: string; init: RequestInit } | null {
   try {
     const url = new URL(rawUrl ?? "");
     const [owner, rawRepo] = url.pathname.split("/").filter(Boolean);
     const repo = rawRepo?.replace(/\.git$/i, "");
-    const username = rawUsername.trim();
+    const username = rawUsername?.trim();
     const login = /^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/i;
     if (
       url.protocol !== "https:" ||
@@ -23,7 +23,7 @@ export function githubProjectRequest(
       !/^[a-z\d_.-]{1,100}$/i.test(repo) ||
       repo === "." ||
       repo === ".." ||
-      !login.test(username)
+      (username !== undefined && !login.test(username))
     )
       return null;
     return {
@@ -57,6 +57,9 @@ function syncResult(status: number, body: unknown): string {
   if (status === 401 || status === 403)
     return "Your extension key was not accepted. Check Options.";
   if (status === 404) return "This project is not public or could not be found.";
+  if (status === 400) return "Open a public project and check that Northstar is up to date.";
+  if (status === 503)
+    return "Northstar couldn’t read or save this project. Check that Northstar is up to date and try again.";
   if (status === 409)
     return "You removed this project in Northstar. Add it again in Grow before syncing.";
   if (status === 429) return "GitHub's read limit was reached. Try again in an hour.";
@@ -71,6 +74,7 @@ function syncResult(status: number, body: unknown): string {
   )
     return "Could not confirm the sync. Try again.";
   const result = body as {
+    statsOnly?: boolean;
     attribution?: unknown;
     commits?: unknown;
     languages?: unknown;
@@ -94,6 +98,8 @@ function syncResult(status: number, body: unknown): string {
     return "Could not confirm the sync. Try again.";
   if (result.attribution === "fork")
     return "Saved public project stats. Forks do not add skill evidence.";
+  if (result.statsOnly === true && result.attribution === "none")
+    return "Saved public stats. To link your work, open your own GitHub profile and choose it in the extension.";
   if (result.attribution === "unavailable")
     return "Saved public project stats. Your code changes could not be checked. Try again later.";
   if (result.attribution === "none")

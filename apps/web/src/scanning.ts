@@ -3,7 +3,22 @@ import type { Loops } from "./loops";
 type ScanState = { headline: string; detail: string; tone: "working" | "off" | "trouble" };
 
 // A completed pass is evidence of a check, not proof that a scan is happening this instant.
-export function scanningState(loops: Loops | null): ScanState {
+function boardTime(at: string | null, zone: string) {
+  if (!at) return "No successful board scan yet";
+  const time = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    hourCycle: "h23",
+    minute: "2-digit",
+    second: "2-digit",
+    timeZone: zone,
+    timeZoneName: "short",
+  }).format(new Date(at));
+  return `Last board scan · ${time}`;
+}
+
+export function scanningState(loops: Loops | null, zone = "UTC"): ScanState {
   if (loops === null)
     return {
       headline: "Checking scan status",
@@ -48,9 +63,11 @@ export function scanningState(loops: Loops | null): ScanState {
   const boardLine =
     boards.setting?.on === false
       ? "Watched board checks are off"
-      : boards.lastPass === null
-        ? "Watched boards have not been checked yet"
-        : `Watched boards checked ${ago(boards.lastPass.minutesAgo)}`;
+      : loops.lastBoardScan !== undefined
+        ? boardTime(loops.lastBoardScan, zone)
+        : boards.lastPass === null
+          ? "Watched boards have not been checked yet"
+          : `Watched boards checked ${ago(boards.lastPass.minutesAgo)}`;
   const discoveryLine =
     discovery.setting?.on === false
       ? "Finding new companies is off"
@@ -95,8 +112,9 @@ export function scanPhase(
 export function scanMessage(
   phase: ScanPhase,
   loops: Loops | null,
+  zone = "UTC",
 ): ScanState & { running: boolean } {
-  const background = scanningState(loops);
+  const background = scanningState(loops, zone);
   const resting = { running: false, tone: background.tone };
   if (
     background.tone !== "working" &&
@@ -142,9 +160,11 @@ export function scanMessage(
         ...resting,
         headline: phase === "done" ? "Scan complete" : "Job scan",
         detail:
-          checked && boards.lastPass
-            ? `Checked ${ago(boards.lastPass.minutesAgo)}`
-            : background.detail,
+          loops?.lastBoardScan !== undefined && boards?.setting?.on !== false
+            ? boardTime(loops.lastBoardScan, zone)
+            : checked && boards.lastPass
+              ? `Checked ${ago(boards.lastPass.minutesAgo)}`
+              : background.detail,
       };
     }
   }

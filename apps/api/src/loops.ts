@@ -25,6 +25,7 @@ export type LoopsPorts = {
   // Each setting's own environment text, the starting setting (featureEnvText).
   envText: Partial<Record<FeatureKey, string>>;
   readFeatures: () => Promise<StoredFeatures>;
+  readLastBoardScan: () => Promise<string | null>;
   readPasses: () => Promise<LoopPass[]>;
 };
 
@@ -38,7 +39,7 @@ const Loop = z.object({
     .object({ outcome: z.enum(LOOP_OUTCOMES), minutesAgo: z.number().int().min(0) })
     .nullable(),
 });
-const View = z.object({ loops: z.array(Loop) });
+const View = z.object({ lastBoardScan: z.string().datetime().nullable(), loops: z.array(Loop) });
 export type LoopsView = z.infer<typeof View>;
 
 // Every loop in catalog order, with its newest pass; a stored row for a loop the catalog doesn't
@@ -47,6 +48,7 @@ export function loopsView(
   envText: LoopsPorts["envText"],
   stored: StoredFeatures,
   passes: LoopPass[],
+  lastBoardScan: string | null = null,
 ): LoopsView {
   const newest = new Map<WorkerLoop, LoopPass>();
   for (const pass of passes) {
@@ -55,6 +57,7 @@ export function loopsView(
     if (!seen || pass.minutesAgo < seen.minutesAgo) newest.set(pass.loop, pass);
   }
   return {
+    lastBoardScan,
     loops: WORKER_LOOPS.map((key) => {
       const spec = LOOP_SPECS[key];
       const pass = newest.get(key);
@@ -88,8 +91,12 @@ export function loopsEndpoints(ports: LoopsPorts): AnyEndpoint[] {
     handler: async () => {
       // Either read failing makes the whole list unreadable: Status never guesses a loop is off.
       try {
-        const [stored, passes] = await Promise.all([ports.readFeatures(), ports.readPasses()]);
-        return { ok: true, body: loopsView(ports.envText, stored, passes) };
+        const [stored, passes, scan] = await Promise.all([
+          ports.readFeatures(),
+          ports.readPasses(),
+          ports.readLastBoardScan(),
+        ]);
+        return { ok: true, body: loopsView(ports.envText, stored, passes, scan) };
       } catch {
         return { ok: false, status: 503, error: "unavailable" };
       }

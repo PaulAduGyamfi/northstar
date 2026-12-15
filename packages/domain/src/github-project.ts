@@ -60,31 +60,33 @@ const CodeLanguage = z.enum([
   "SQL",
   "Shell",
 ]);
-export const GitHubSnapshot = z.object({
-  repositoryUrl: z.string().refine((s) => githubRepository(s)?.url === s),
-  username: GitHubUsername,
-  fork: z.boolean(),
-  stars: z.number().int().min(0).max(1_000_000_000),
-  forks: z.number().int().min(0).max(1_000_000_000),
-  pushedAt: z.string().datetime().nullable(),
-  languages: z
-    .array(
-      z.object({
-        name: CleanName,
-        bytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-      }),
-    )
-    .max(20),
-  commits: z
-    .array(
-      z.object({
-        sha: z.string().regex(/^[a-f\d]{40}$/),
-        languages: z.array(CodeLanguage).max(20),
-      }),
-    )
-    .max(2),
-  attribution: z.enum(["matched", "none", "unavailable", "fork"]),
-});
+export const GitHubSnapshot = z
+  .object({
+    repositoryUrl: z.string().refine((s) => githubRepository(s)?.url === s),
+    username: GitHubUsername.nullable(),
+    fork: z.boolean(),
+    stars: z.number().int().min(0).max(1_000_000_000),
+    forks: z.number().int().min(0).max(1_000_000_000),
+    pushedAt: z.string().datetime().nullable(),
+    languages: z
+      .array(
+        z.object({
+          name: CleanName,
+          bytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+        }),
+      )
+      .max(20),
+    commits: z
+      .array(
+        z.object({
+          sha: z.string().regex(/^[a-f\d]{40}$/),
+          languages: z.array(CodeLanguage).max(20),
+        }),
+      )
+      .max(2),
+    attribution: z.enum(["matched", "none", "unavailable", "fork"]),
+  })
+  .refine((s) => s.username !== null || (s.commits.length === 0 && s.attribution !== "matched"));
 export type GitHubSnapshot = z.infer<typeof GitHubSnapshot>;
 
 const LANGUAGES: Record<string, z.infer<typeof CodeLanguage>> = {

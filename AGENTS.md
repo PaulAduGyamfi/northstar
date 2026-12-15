@@ -4785,8 +4785,9 @@ path. Source evidence remains unchanged; missing posting fields are never invent
 
 See ADR-0065.
 
-Extension `github-project.ts` sends only a public repo URL and the user-entered GitHub name on
-an explicit click. No page DOM, private token, extra host permission, or extension-key profile
+On a sync click the extension sends the current public repo URL and an optional saved GitHub
+name. A separate click on a profile selects that name. Without it, reuse a previous choice for
+this repo or an unambiguous saved login. Otherwise save only public stats with no author credit. No page DOM, private token, extra host permission, or extension-key profile
 read. `/growth/github-sync` fetches bounded unauthenticated data from `api.github.com` only;
 `GET /growth/github` is session-only. Forks and whole-repo language shares/stars are stats, not
 skills. At most two recent commits are checked against GitHub's author identity and detail SHA;

@@ -124,8 +124,10 @@ function Sweep({ companies }: { companies: string[] }) {
 export function ScanStatus({ initial, companies }: { initial: Loops | null; companies: string[] }) {
   const { phase, loops, start } = useScan(initial);
   const [paused, setPaused] = useState(false);
-  const { headline, detail, tone, running } = scanMessage(phase, loops);
-  const schedule = scanningState(loops).detail;
+  const [zone, setZone] = useState("UTC");
+  useEffect(() => setZone(Intl.DateTimeFormat().resolvedOptions().timeZone), []);
+  const { headline, detail, tone, running } = scanMessage(phase, loops, zone);
+  const schedule = scanningState(loops, zone).detail;
   return (
     <section className={styles.scan} data-tone={tone} data-manual={phase} aria-label="Job scan">
       <div

@@ -60,7 +60,7 @@ export type PrefillPorts = {
 };
 
 export const BAD_CODE_MESSAGE =
-  "That isn't a code from Northstar. Copy it again from Pre-fill on Northstar's Today page.";
+  "That isn't a code from Northstar. Copy the code for this application again.";
 const NO_TAB_MESSAGE = "There is no form open to fill.";
 const UNREACHABLE_MESSAGE = "Northstar isn't running on this computer. Start it, then try again.";
 const NOT_FILLED_MESSAGE = "Chrome didn't let the extension fill this page, so nothing was filled.";

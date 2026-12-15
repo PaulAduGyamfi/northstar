@@ -3,45 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <title>Save to Northstar: options</title>
-    <style>
-      body {
-        margin: 0;
-        padding: 16px;
-        background: #fff8f0;
-        color: #1b1530;
-        font: 14px "DM Sans", system-ui, sans-serif;
-      }
-      label {
-        display: block;
-        margin-top: 12px;
-      }
-      input {
-        display: block;
-        width: 100%;
-        box-sizing: border-box;
-        margin-top: 4px;
-        padding: 8px 12px;
-        border: 1px solid #f0e9df;
-        border-radius: 14px;
-        font: inherit;
-      }
-      .hint {
-        margin: 4px 0 0;
-        color: #6c6580;
-      }
-      button {
-        margin-top: 16px;
-        padding: 8px 16px;
-        border: 0;
-        border-radius: 999px;
-        background: #ff5a4e;
-        color: #1b1530;
-        font: inherit;
-        font-weight: 700;
-      }
-    </style>
+    <link rel="stylesheet" href="daylight.css" />
   </head>
   <body>
+    <header><img src="northstar.svg" alt="" width="40" height="40" />Northstar</header>
     <form id="options">
       <label for="apiOrigin">Northstar's address on this computer</label>
       <input id="apiOrigin" name="apiOrigin" type="url" required aria-describedby="apiOrigin-hint" />
@@ -51,7 +16,7 @@
       <p id="token-hint" class="hint">
         The extension key you were given with your sign-in key when Northstar was set up.
       </p>
-      <button type="submit">Save</button>
+      <button class="primary" type="submit">Save settings</button>
       <p id="status" role="status" aria-live="polite"></p>
     </form>
     <script type="module" src="options.js"></script>

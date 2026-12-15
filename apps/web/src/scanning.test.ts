@@ -55,6 +55,18 @@ describe("job scan status", () => {
 });
 
 describe("Jobs radar", () => {
+  it("shows the successful board read even when the latest worker pass was just now", () => {
+    const recent = {
+      loops: loops.loops.map((l) => ({ ...l, lastPass: { outcome: "ran", minutesAgo: 0 } })),
+    };
+    const read = { ...recent, lastBoardScan: "2026-02-20T17:15:23.000Z" };
+    expect(scanMessage("idle", read, "America/New_York").detail).toContain("12:15:23");
+    expect(scanningState(read).detail).toContain("17:15:23");
+    expect(scanMessage("idle", { ...recent, lastBoardScan: null }).detail).toContain(
+      "No successful",
+    );
+  });
+
   it("only sweeps for a confirmed scan, never for a previous check", () => {
     for (const phase of [
       "idle",
