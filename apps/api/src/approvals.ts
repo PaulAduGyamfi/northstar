@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import type {
+  AnswerLock,
   BatchOutcome,
   EditAnswerError,
   EditError,
@@ -9,6 +11,7 @@ import type {
   PackageLetter,
   PendingApproval,
   ReasonRequired,
+  RuleAnswerReview,
   UndoError,
 } from "@northstar/db";
 import {
@@ -51,6 +54,7 @@ export type ApprovalPorts = {
     requestIds: string[];
     decision: "approve" | "reject";
     reason?: string;
+    batchRevisions?: ReadonlyMap<string, readonly string[]>;
   }) => Promise<Result<BatchOutcome[], ReasonRequired>>;
   undo: (decisionId: string) => Promise<Result<{ requestId: string }, UndoError>>;
   // The stored facts behind these requests (NS-419): whether the form or site went out before
@@ -121,10 +125,10 @@ export type ApprovalPorts = {
     requestId: string;
     fields: Record<string, string>;
   }) => Promise<Result<EditResult, EditError>>;
-  // Which of these packages send an answer a rule banked (NS-365, ADR-0043 as amended by Paul):
-  // words nobody has read, so it is approved only on its own card with its answers shown, never
-  // in a batch or from the notification's Approve page. Required, so it can't be left unwired.
-  ruleBankedAnswers: (requestIds: string[]) => Promise<string[]>;
+  // Only a signed-in user can verify identical reusable answers for manual batch decisions.
+  ruleBankedAnswers: (requestIds: string[]) => Promise<RuleAnswerReview[]>;
+  answerLocks: () => Promise<AnswerLock[]>;
+  setAnswerLock: (input: Pick<AnswerLock, "key" | "revision" | "locked">) => Promise<boolean>;
   // Which of these packages send Paul's own cover letter (NS-390 slice 2b): its card says so
   // without a click, and the notification's Approve page, which doesn't show it, sends him to the
   // Queue. Required, so a wiring that leaves it out doesn't compile.
@@ -157,6 +161,10 @@ export type ApprovalPorts = {
 // A text's SHA-256 as the API names it: 64 lowercase hex characters.
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
+const Lock = z
+  .object({ key: z.string().regex(SHA256_HEX), revision: z.uuid().nullable(), locked: z.boolean() })
+  .strict();
+
 const PackageAnswers = z.object({
   answers: z.array(
     z.object({
@@ -164,6 +172,7 @@ const PackageAnswers = z.object({
       label: z.string(),
       value: z.string(),
       editable: z.boolean(),
+      lock: Lock.optional(),
     }),
   ),
 });
@@ -305,9 +314,10 @@ const Queue = z.object({
         .nullable(),
       // A routine request (NS-353): the Queue gathers these into its digest card.
       routine: z.boolean(),
-      // A package sending an answer a rule banked (NS-365): approved only on its own card, once
-      // Paul has shown its answers.
+      // On a single card, always show rule-saved answers first. A manual batch may use
+      // explicit locks for exact matches (ADR-0067).
       readAnswersFirst: z.boolean(),
+      verifiedForBatch: z.literal(true).optional(),
       // It sends Paul's own cover letter (NS-390): `current` while it is still his letter,
       // `changed` once he removed or replaced it (never approved then), null for none.
       coverLetter: z.enum(["current", "changed"]).nullable(),
@@ -368,8 +378,7 @@ const Outcome = z.union([
       // approve_alone_site: an application for a site with no ready-made form is approved only on
       // its own card, where Paul read which site gets his details (NS-336).
       "approve_alone_site",
-      // approve_alone_answers: a package sending an answer a rule banked is approved only on its
-      // own card, with its answers shown (NS-365, ADR-0043 as amended).
+      // approve_alone_answers: at least one rule-saved answer lacks a current lock.
       "approve_alone_answers",
       // read_answers_first: such a package, alone, whose answers this server hasn't shown Paul.
       "read_answers_first",
@@ -442,7 +451,7 @@ export function approvalEndpoints(
 ): AnyEndpoint[] {
   // Packages whose answers this server has served to Paul's session (GET /approvals/package or
   // /approvals/generic-package), by lowercase request id, with when. A package sending an answer
-  // a rule banked is approved only once its answers were served (ADR-0046): the page's own hold
+  // a rule banked needs this check on its own card (ADR-0046): the page's own hold
   // on Approve is only a convenience, so the server holds the rule.
   // Since #794's audit it also holds answer requests whose text GET /approvals/answer served;
   // the ids are distinct requests, so a mark never unlocks another request.
@@ -461,6 +470,33 @@ export function approvalEndpoints(
     const at = answersRead.get(requestId.toLowerCase());
     return at !== undefined && now() - at <= ANSWERS_READ_MS;
   };
+  const lockReads = createReadMarks(now, ANSWERS_READ_MS);
+  const markKey = (session: string, lock: z.infer<typeof Lock>) =>
+    createHash("sha256")
+      .update(JSON.stringify([session, lock.key, lock.revision]))
+      .digest("hex");
+  const locks = endpoint({
+    method: "GET",
+    path: "/approvals/answer-locks",
+    auth: "session",
+    input: z.object({}),
+    output: z.object({ items: z.array(Lock.extend({ question: z.string(), text: z.string() })) }),
+    handler: async () => ({ ok: true, body: { items: await ports.answerLocks() } }),
+  });
+  const toggleLock = endpoint({
+    method: "POST",
+    path: "/approvals/answer-locks",
+    auth: "session",
+    input: Lock,
+    output: z.object({ locked: z.boolean() }),
+    handler: async (input, { session }) => {
+      if (input.locked && (!session || !lockReads.wasRead(markKey(session, input))))
+        return { ok: false, status: 409, error: "read_answers_first" };
+      return (await ports.setAnswerLock(input))
+        ? { ok: true, body: { locked: input.locked } }
+        : { ok: false, status: 409, error: "stale_answer" };
+    },
+  });
   const list = endpoint({
     method: "GET",
     path: "/approvals",
@@ -518,13 +554,12 @@ export function approvalEndpoints(
       }
       // A package sending an answer a rule banked: its card asks Paul to read the answers before
       // Approve (NS-365). A failed read fails the queue, as for sites: never a card without it.
-      let ruleBanked: Set<string>;
+      let ruleBanked: Map<string, boolean>;
       try {
-        ruleBanked = new Set(
-          await ports.ruleBankedAnswers(
-            pending.filter((p) => p.kind === "application_package").map((p) => p.requestId),
-          ),
+        const reviews = await ports.ruleBankedAnswers(
+          pending.filter((p) => p.kind === "application_package").map((p) => p.requestId),
         );
+        ruleBanked = new Map(reviews.map((r) => [r.requestId, r.verified]));
       } catch {
         return { ok: false, status: 503, error: "unavailable" };
       }
@@ -610,7 +645,7 @@ export function approvalEndpoints(
           kind: p.kind,
           edited: p.edited,
           site: sites.get(p.requestId) ?? null,
-          readAnswersFirst: ruleBanked.has(p.requestId),
+          readAnswersFirst: ruleBanked.get(p.requestId) === false,
           coverLetter: !letters.has(p.requestId)
             ? null
             : letters.get(p.requestId)?.current
@@ -639,6 +674,7 @@ export function approvalEndpoints(
             site: sites.get(p.requestId) ?? null,
             routine: routine.has(p.requestId),
             readAnswersFirst: ruleBanked.has(p.requestId),
+            ...(ruleBanked.get(p.requestId) ? { verifiedForBatch: true as const } : {}),
             coverLetter: !letters.has(p.requestId)
               ? null
               : letters.get(p.requestId)?.current
@@ -695,11 +731,14 @@ export function approvalEndpoints(
       const sites = approving ? await ports.sites(requestIds) : [];
       for (const site of sites) if (site.host === null) missingPackage.add(site.requestId);
       const aloneSite = new Set(asBatch ? sites.map((x) => x.requestId) : []);
-      // A package sending an answer a rule banked: never in a batch, and alone only once its
-      // answers were served to Paul (NS-365, ADR-0046).
+      // Re-read locks at decision time. A single-card approval still needs its own preview.
       const ruleBanked = approving ? await ports.ruleBankedAnswers(requestIds) : [];
-      const aloneAnswers = new Set(asBatch ? ruleBanked : []);
-      const unread = new Set(!asBatch ? ruleBanked.filter((id) => !wasRead(id)) : []);
+      const aloneAnswers = new Set(
+        asBatch ? ruleBanked.filter((r) => !r.verified).map((r) => r.requestId) : [],
+      );
+      const unread = new Set(
+        !asBatch ? ruleBanked.map((r) => r.requestId).filter((id) => !wasRead(id)) : [],
+      );
       // A package sending Paul's cover letter (NS-390): never in a batch, where its letter isn't
       // shown, and never once he removed or replaced that letter, which would send a file he
       // stopped using.
@@ -758,7 +797,18 @@ export function approvalEndpoints(
         return outcome === null ? [] : [{ requestId, outcome }];
       });
       if (toDecide.length === 0) return { ok: true, body: { outcomes: refused } };
+      const batchRevisions = new Map<string, string[]>();
+      if (asBatch) {
+        for (const review of ruleBanked) {
+          if (review.verified && toDecide.includes(review.requestId))
+            batchRevisions.set(
+              review.requestId,
+              review.offers.map((o) => o.revision ?? ""),
+            );
+        }
+      }
       const r = await ports.decide({
+        ...(batchRevisions.size ? { batchRevisions } : {}),
         requestIds: toDecide,
         decision,
         ...(reason === undefined ? {} : { reason }),
@@ -781,9 +831,11 @@ export function approvalEndpoints(
                     requestId: o.requestId,
                     // A withdrawn request (NS-140) has left the queue: to the page it is gone.
                     outcome:
-                      o.result.error.kind === "AlreadyDecided"
-                        ? ("already_decided" as const)
-                        : ("not_found" as const),
+                      o.result.error.kind === "AnswerLockChanged"
+                        ? ("approve_alone_answers" as const)
+                        : o.result.error.kind === "AlreadyDecided"
+                          ? ("already_decided" as const)
+                          : ("not_found" as const),
                   },
             ),
           ],
@@ -918,9 +970,20 @@ export function approvalEndpoints(
     auth: "session",
     input: z.object({ requestId: z.uuid() }),
     output: PackageAnswers,
-    handler: async ({ requestId }) => {
+    handler: async ({ requestId }, { session }) => {
       const found = await ports.readPackage(requestId);
       if (found === null) return { ok: false, status: 404, error: "not_found" };
+      const [review] = await ports.ruleBankedAnswers([requestId.toLowerCase()]);
+      const lockFor = (a: PackageAnswer) => {
+        const offer = review?.offers.find(
+          (o) => o.fieldName === a.fieldName && o.question === a.label && o.text === a.value,
+        );
+        if (!offer || !a.editable || !session) return {};
+        const { key, revision, locked } = offer;
+        const lock = { key, revision, locked };
+        lockReads.mark(markKey(session, lock));
+        return { lock };
+      };
       markRead(requestId);
       // Field by field: nothing else from the stored package reaches the page.
       return {
@@ -931,6 +994,7 @@ export function approvalEndpoints(
             label: a.label,
             value: a.value,
             editable: a.editable,
+            ...lockFor(a),
           })),
         },
       };
@@ -1077,7 +1141,7 @@ export function approvalEndpoints(
       let pending: PendingApproval[];
       let missing: string[];
       let sites: { requestId: string }[];
-      let ruleBanked: string[];
+      let ruleBanked: RuleAnswerReview[];
       let letters: PackageLetter[];
       let extras: { requestId: string }[];
       let byHand: string[];
@@ -1201,6 +1265,8 @@ export function approvalEndpoints(
     editReply,
     editAnswer,
     packageAnswers,
+    locks,
+    toggleLock,
     genericPackage,
     tickable,
     tickLater,

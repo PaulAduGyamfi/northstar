@@ -78,6 +78,7 @@ const Item = z.object({
   // A package sending an answer a rule banked (NS-365): Approve waits until Paul has shown its
   // answers. Optional, so a page served before the API has it still reads the queue.
   readAnswersFirst: z.boolean().optional(),
+  verifiedForBatch: z.literal(true).optional(),
   // A package sending Paul's own cover letter (NS-390): the card says so and shows it on request.
   // Optional, so a page served before the API has it still reads the queue.
   // `current` while it is still his letter, `changed` once he removed or replaced it.
@@ -113,6 +114,13 @@ export const READ_ANSWERS_FIRST =
 // Storage by a rule is not proof that a person checked the answer's meaning.
 export function bankReviewState(item: QueueItem, opened: boolean) {
   if (item.kind !== "application_package" || item.readAnswersFirst !== true) return null;
+  if (item.verifiedForBatch)
+    return {
+      badge: "Verified for batch review",
+      status: "You checked the reusable answers.",
+      detail:
+        "To approve this one here, show the answers. For a batch, use Decide several at once.",
+    };
   return {
     badge: "Saved by a rule",
     status: opened ? "Answers opened" : "Needs your review",
@@ -133,8 +141,7 @@ export const MAY_HAVE_APPLIED =
 
 // Whether the card's Approve may be used: always, except for a package sending an answer a rule
 // banked, until Paul has shown its answers on this card.
-// The requests "Decide several at once" lists: never a package sending a rule-banked answer, which
-// is approved only on its own card once its answers are shown (NS-365, ADR-0046).
+// A rule-saved answer requires individual review unless every such field has a current lock.
 // Nor one sending Paul's cover letter, approved only on its own card where the letter is (NS-390).
 export function batchItems<T extends QueueItem>(items: readonly T[]): T[] {
   // Nor one sending files Paul added, named only on its own card (#794 item 11).
@@ -144,7 +151,8 @@ export function batchItems<T extends QueueItem>(items: readonly T[]): T[] {
   return items.filter(
     (i) =>
       i.kind !== "answer" &&
-      i.readAnswersFirst !== true &&
+      (i.readAnswersFirst !== true ||
+        (i.kind === "application_package" && i.verifiedForBatch && !i.site)) &&
       !i.coverLetter &&
       (i.extraFiles ?? []).length === 0 &&
       i.byHandOffered !== true,
@@ -189,8 +197,7 @@ export const Outcome = z.union([
       "missing_package",
       // approve_alone_site: an application for any career site is approved only on its own card.
       "approve_alone_site",
-      // approve_alone_answers: a package sending an answer a rule banked is approved only on its
-      // own card, once its answers are shown (NS-365).
+      // approve_alone_answers: at least one rule-saved answer lacks a current lock.
       "approve_alone_answers",
       // read_answers_first: such a package, alone, whose answers weren't shown first.
       "read_answers_first",
@@ -418,6 +425,17 @@ export function editResultWords(status: number, code: unknown): string {
   return "That edit couldn't be saved.";
 }
 
+const BatchLock = z.object({
+  key: z.string().regex(/^[0-9a-f]{64}$/),
+  revision: z.uuid().nullable(),
+  locked: z.boolean(),
+});
+export const AnswerLocksBody = z.object({
+  items: z.array(
+    BatchLock.extend({ question: z.string(), text: z.string(), locked: z.literal(true) }),
+  ),
+});
+
 // A waiting application package's answers (NS-203 slice 5, the API's GET /approvals/package):
 // each filled field's form label, its value and whether Paul may edit it here.
 export const PackageBody = z.object({
@@ -427,6 +445,7 @@ export const PackageBody = z.object({
       label: z.string(),
       value: z.string(),
       editable: z.boolean(),
+      lock: BatchLock.optional(),
     }),
   ),
 });

@@ -11,7 +11,8 @@ import {
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { bankApprovedAnswer, fileAnswerDraft } from "./answer-draft-write.js";
-import { answerContentSha256, saveApprovedAnswer } from "./answer-write.js";
+import { setAnswerLock } from "./answer-locks.js";
+import { answerContentSha256, saveApprovedAnswer, saveProfileAnswer } from "./answer-write.js";
 import {
   readDecisionPackage,
   readHandoffFill,
@@ -36,7 +37,7 @@ import { type BankClaim, requestPackageApproval } from "./package-approval.js";
 import { readPackageInputs } from "./package-read.js";
 import { experienceAtom, profileSource } from "./profile-schema.js";
 import { writeProfileImport } from "./profile-write.js";
-import { ruleBankedAnswerPackages } from "./rule-answer-read.js";
+import { ruleAnswerReview, ruleBankedAnswerPackages } from "./rule-answer-read.js";
 import { application, company, job, jobSource } from "./schema.js";
 import { saveTailoredResume } from "./tailor-write.js";
 import { createReusableTestDb, seedApplication } from "./test/pglite.js";
@@ -445,13 +446,7 @@ describe("requestPackageApproval", () => {
     ]);
   });
 
-  it("counts a rule-banked answer as new even when its label matches exactly", async () => {
-    await saveJobForm(db, {
-      candidateId,
-      jobId,
-      ats: "greenhouse",
-      questions: formWithLabel("Why do you want to work at Example Corp?"),
-    });
+  async function policyAnswer(reusable = false) {
     const [source] = await db
       .select({ id: profileSource.id })
       .from(profileSource)
@@ -479,8 +474,8 @@ describe("requestPackageApproval", () => {
       answerId,
       applicationId,
       fieldName: "question_1",
-      canonicalId: "why-this-company",
-      kind: "company_specific",
+      canonicalId: reusable ? "about-yourself" : "why-this-company",
+      kind: reusable ? "reusable_narrative" : "company_specific",
       shortText: "I want to build at Example Corp.",
       longText: null,
       confidence: 0.9,
@@ -504,6 +499,63 @@ describe("requestPackageApproval", () => {
       decisionId: filed.value.decision.decisionId,
     });
     if (!banked.ok) throw new Error(banked.error.kind);
+    return answerId;
+  }
+
+  it("keeps locks tied to one question and immutable bank version, with revocation", async () => {
+    const question = "Tell us about yourself.";
+    const setLabel = (label: string) =>
+      saveJobForm(db, { candidateId, jobId, ats: "greenhouse", questions: formWithLabel(label) });
+    await setLabel(question);
+    const answerId = await policyAnswer(true);
+    const filed = await request(pkg({ question_1: "I want to build at Example Corp." }), [
+      claim("question_1", answerId),
+    ]);
+    if (!filed.ok) throw Error("No package");
+    const read = async () => (await ruleAnswerReview(db, candidateId, [filed.value.requestId]))[0];
+    const original = await read();
+    expect(original?.verified).toBe(false);
+    const lock = original?.offers[0];
+    if (!lock) throw Error("No offer");
+    expect(await setAnswerLock(db, candidateId, { ...lock, locked: true })).toBe(true);
+    expect((await read())?.verified).toBe(true);
+    await setLabel("Introduce yourself.");
+    expect((await read())?.verified).toBe(false);
+    await setLabel(question);
+    const active = (await read())?.offers[0];
+    if (!active?.revision) throw Error("No current lock");
+    expect(await setAnswerLock(db, candidateId, { ...active, locked: false })).toBe(true);
+    expect(await setAnswerLock(db, candidateId, { ...lock, locked: true })).toBe(false);
+    const revoked = (await read())?.offers[0];
+    if (!revoked) throw Error("No answer");
+    expect(revoked.locked).toBe(false);
+    const fromStaleTab = await decideApprovals(db, {
+      candidateId,
+      requestIds: [filed.value.requestId],
+      decision: "approve",
+      batchRevisions: new Map([[filed.value.requestId, [active.revision]]]),
+    });
+    expect(fromStaleTab).toMatchObject({
+      ok: true,
+      value: [{ result: { ok: false, error: { kind: "AnswerLockChanged" } } }],
+    });
+    expect(await setAnswerLock(db, candidateId, { ...revoked, locked: true })).toBe(true);
+    await saveProfileAnswer(db, {
+      candidateId,
+      canonicalId: "about-yourself",
+      text: "A different answer.",
+    });
+    expect(await read()).toMatchObject({ verified: false, offers: [] });
+  });
+
+  it("counts a rule-banked answer as new even when its label matches exactly", async () => {
+    await saveJobForm(db, {
+      candidateId,
+      jobId,
+      ats: "greenhouse",
+      questions: formWithLabel("Why do you want to work at Example Corp?"),
+    });
+    const answerId = await policyAnswer();
     const facts = await storedFacts(pkg({ question_1: "I want to build at Example Corp." }), [
       claim("question_1", answerId),
     ]);

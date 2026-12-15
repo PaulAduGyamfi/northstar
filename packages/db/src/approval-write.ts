@@ -24,6 +24,7 @@ import {
 import { isSpanContextValid, type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { batchAnswers } from "./answer-locks.js";
 import {
   approvalDecision,
   approvalEdit,
@@ -91,7 +92,7 @@ export type ContentUnchanged = { kind: "ContentUnchanged" };
 export type NotApproved = { kind: "NotApproved" };
 
 export type RequestError = InvalidRequest | IdempotencyKeyReused | SubjectAlreadyRequested;
-export type DecideError = NotFound | AlreadyDecided | Withdrawn;
+export type DecideError = NotFound | AlreadyDecided | Withdrawn | { kind: "AnswerLockChanged" };
 export type UndoError = NotFound | AlreadyUndone | UndoWindowClosed | SubjectReopened | Withdrawn;
 export type VerifyError =
   | NotFound
@@ -888,6 +889,8 @@ export async function decideApprovals(
     requestIds: readonly string[];
     decision: "approve" | "reject";
     reason?: string;
+    // Supplied only by the server for packages requiring verified answer locks.
+    batchRevisions?: ReadonlyMap<string, readonly string[]>;
   },
 ): Promise<Result<BatchOutcome[], ReasonRequired>> {
   const reason = input.reason?.trim() ?? "";
@@ -900,7 +903,7 @@ export async function decideApprovals(
     const result = await inSpan(
       "approval.decide",
       { "northstar.approval.decision": input.decision },
-      (span) => decideOne(db, span, input, requestId, reason),
+      (span) => decideOne(db, span, input, requestId, reason, input.batchRevisions?.get(requestId)),
     );
     outcomes.push({ requestId, result });
   }
@@ -913,6 +916,7 @@ async function decideOne(
   input: { candidateId: CandidateId; decision: "approve" | "reject" },
   requestId: string,
   reason: string,
+  revisions?: readonly string[],
 ): Promise<Result<DecisionView, DecideError>> {
   if (!Uuid.safeParse(requestId).success) return err({ kind: "NotFound" });
   try {
@@ -933,6 +937,20 @@ async function decideOne(
       span.setAttribute("northstar.approval.kind", request.kind);
       if (await isWithdrawn(tx, requestId)) return err({ kind: "Withdrawn" } as const);
       if (await liveDecision(tx, requestId)) return err({ kind: "AlreadyDecided" } as const);
+      if (input.decision === "approve" && revisions) {
+        // A later item in the same batch may have lost a lock in another tab.
+        // Serialize with setAnswerLock and check the exact event revisions again.
+        await tx.execute(
+          sql`select 1 from candidate where id = ${input.candidateId} for no key update`,
+        );
+        const current = new Set(
+          (await batchAnswers(tx, input.candidateId))
+            .filter((a) => a.locked)
+            .map((a) => a.revision),
+        );
+        if (!revisions.length || !revisions.every((id) => current.has(id)))
+          return err({ kind: "AnswerLockChanged" } as const);
+      }
       const view = await insertDecision(
         tx,
         span,

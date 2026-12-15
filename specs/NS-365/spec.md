@@ -36,3 +36,11 @@ Changing the application-package auto-send rule, widening email approval, adding
 ## Open questions
 
 None requiring Paul before implementation. ADR-0043 already chooses `new` for rule-banked reuse.
+
+## Follow-up — Explicit answer verification for manual batches (APR-002, ANS-003)
+
+A person who has inspected an exact reusable question and answer in Review can verify it for
+future batch decisions. Read the latest version and user locks when listing and deciding.
+Revoking the lock in Review or Settings takes effect on the next decision, including from an
+already-open queue. No lock grants an approval, authorizes a notification action or changes
+the bank origin. See ADR-0067 for the scope and tests in the package, API and Review suites.
