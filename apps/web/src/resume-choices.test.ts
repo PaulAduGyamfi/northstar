@@ -9,7 +9,7 @@ describe("resultWords", () => {
       resultWords({ changed: true, tailoring: "tailored" }),
       resultWords({ changed: false, tailoring: "tailored" }),
     ]).toEqual([
-      "Saved. Show the resume again to see the new one.",
+      "Saved. Open the resume to see your changes.",
       "Nothing changed: these were already your choices.",
     ]);
   });

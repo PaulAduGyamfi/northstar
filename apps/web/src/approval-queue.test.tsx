@@ -141,7 +141,7 @@ describe("the Queue's keys and focus (NS-296 slice 3)", () => {
 
   it("shows an application's resume before its answers, still with one main button (NS-318)", () => {
     const html = render();
-    const resume = html.indexOf(">Show the resume</button>");
+    const resume = html.indexOf("Open the resume");
     const answers = html.indexOf(">Show the answers</button>");
     expect([resume > -1, resume < answers, html.match(/class="primary"/g)?.length]).toEqual([
       true,
@@ -150,8 +150,19 @@ describe("the Queue's keys and focus (NS-296 slice 3)", () => {
     ]);
   });
 
+  it("starts the package preview row with an unopened, job-specific resume card", () => {
+    const request = item("44444444-4444-4444-8444-444444444444", "application_package");
+    const html = renderToStaticMarkup(
+      <ApprovalQueue items={[{ ...request, jobTitle: "Analyst" }]} />,
+    );
+    expect(html).toMatch(
+      /<div class="preview-actions"><button type="button"[^>]*aria-expanded="false"[^>]*>.*Analyst.*Open the resume/,
+    );
+    expect(html).not.toContain("The resume we sent");
+    expect(html).not.toContain("<iframe");
+  });
+
   it.each([
-    ["application_package", "Show the resume"],
     ["application_package", "Show the answers"],
     ["email_reply", "Show the reply"],
     ["answer", "Show the answer"],

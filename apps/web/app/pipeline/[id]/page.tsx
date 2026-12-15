@@ -440,7 +440,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             {/* What went out (NS-327): the proof when Northstar sent it; when Paul sent it
                 himself, that Northstar has no copy; nothing before it goes out. */}
             {sent.kind === "ok" ? (
-              <WhatWasSent body={sent.body} now={now} />
+              <WhatWasSent body={sent.body} now={now} jobTitle={found.body.application.jobTitle} />
             ) : sent.kind === "error" && sent.status === 404 ? (
               noCopyLine(found.body.application.status) ? (
                 <section className="sent">

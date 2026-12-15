@@ -821,7 +821,11 @@ function RequestDetails({
     // The resume it sends first (NS-318), then its answers.
     return (
       <>
-        <ResumePreview key={`resume-${item.requestId}`} requestId={item.requestId} />
+        <ResumePreview
+          key={`resume-${item.requestId}`}
+          requestId={item.requestId}
+          jobTitle={item.jobTitle}
+        />
         {/* Paul's own cover letter, when the package sends one (NS-390). */}
         {item.coverLetter ? (
           <CoverLetterPreview

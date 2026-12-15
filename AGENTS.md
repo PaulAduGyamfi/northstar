@@ -1158,7 +1158,7 @@ Exists now:
   `GET /approvals/resume` (session only, `apps/api/src/package-resume.ts`) answers the PDF as
   base64, lines used of the import's lines, skills added for the job, whether it has the projects
   section, and the requirements it doesn't claim (through `postingText`); never an atom id,
-  validation, score, contact or apply URL. Since slice 1b the Queue's "Show the resume" on each
+  validation, score, contact or apply URL. Since slice 1b the Queue's "Open the resume" on each
   application request (`app/approvals/resume-preview.tsx`, words in `src/resume-preview.ts`) shows
   the PDF in a frame from a `blob:` URL (revoked on hide or unmount; never a `data:` URL, storage or
   the page URL), an "Open the resume in a new tab" link, what changed and the requirements not
@@ -1170,7 +1170,7 @@ Exists now:
   lines it cites, word for word, hidden characters removed; a projects line is its own line) and
   `checks` (`onePage` from `pdfPageCount`, `packages/profile`; `fromYourResume`; `factsUnchanged`;
   `reworded`, from the version's `rewordedFrom`, which words the badges as built from his lines and
-  "Reworded by Claude: facts and numbers checked, so read its meaning yourself", NS-424), each only when it holds, never an atom id. "Show the resume" shows a badge per passed check
+  "Reworded by Claude: facts and numbers checked, so read its meaning yourself", NS-424), each only when it holds, never an atom id. "Open the resume" shows a badge per passed check
   (`checkBadges`) and "Where each line came from" (`sectionHeading`, `sourceWords`), and the job
   page has "Your resume for this job" through the API's `GET /jobs/resume` (session only).
   Since slice 2 Paul steers it there ("Change what goes on it", `app/jobs/[id]/job-resume.tsx`,
@@ -2620,7 +2620,7 @@ Exists now:
   details, files, apply URL, HTML or screenshot) and the request id for the resume preview.
   Since slice 2 an application's page shows it as "What was sent" (`app/pipeline/[id]/what-was-sent.tsx`,
   words in `src/sent.ts`): when and where, whose OK, the job site's last page and the answers as
-  text, a warning when another resume went out, and "Show the resume" (the Queue's preview); a sent
+  text, a warning when another resume went out, and "Open the resume" (the Queue's preview); a sent
   status with no copy says Northstar has none (never who sent it: a handoff Northstar filled may
   have gone out from Northstar too).
   Since slice 2b-2 the web app words progress in `apps/web/src/progress.ts`. An Applications
@@ -2995,7 +2995,7 @@ Exists now:
   slice 2 the service worker gives only an application package's push "Approve" and "See it"
   (`pushActions`, `pushApprovePath` in `packages/domain`, mirrored in `sw.js` and held equal by the
   parity test); only "Approve" opens `/approvals/approve?request=<id>` (`app/approvals/approve/`,
-  words in `src/approve-one.ts`), which shows the job, what approving does and "Show the resume",
+  words in `src/approve-one.ts`), which shows the job, what approving does and "Open the resume",
   then one button naming the job (`approveButtonLabel`) and the Queue's own undo countdown; signed
   out it shows "Sign in with your passkey" first (`PasskeyFirst`, the existing sign-in), and a
   request that no longer waits says so.

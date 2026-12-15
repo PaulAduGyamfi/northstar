@@ -95,8 +95,10 @@ describe("noCopyLine", () => {
 describe("WhatWasSent", () => {
   // React writes an apostrophe as &#x27; in markup.
   const inHtml = (text: string) => text.replaceAll("'", "&#x27;");
-  const render = (body: SentBody) =>
-    renderToStaticMarkup(<WhatWasSent body={body} now={new Date("2026-12-03T12:30:00Z")} />);
+  const render = (body: SentBody, jobTitle: string | null = "Customer Success Engineer") =>
+    renderToStaticMarkup(
+      <WhatWasSent body={body} jobTitle={jobTitle} now={new Date("2026-12-03T12:30:00Z")} />,
+    );
 
   it("shows the site's words and each answer as text, never as markup", () => {
     const html = render({
@@ -116,7 +118,7 @@ describe("WhatWasSent", () => {
     expect(render({ ...BODY, answers: [] }).includes(NO_ANSWERS)).toBe(true);
   });
 
-  it("warns under Your resume only when another resume went out", () => {
+  it("warns by the resume card only when another resume went out", () => {
     const warn = inHtml("The resume that went out isn't the one you approved.");
     expect([
       render({ ...BODY, sameResume: false }).includes(warn),
@@ -126,6 +128,25 @@ describe("WhatWasSent", () => {
 
   it("offers the resume behind a button, not in the page", () => {
     const html = render(BODY);
-    expect([html.includes("Show the resume"), html.includes("<iframe")]).toEqual([true, false]);
+    expect(html).toContain("The resume we sent");
+    expect(html).toContain("Customer Success Engineer");
+    expect(html).toMatch(/<button [^>]*aria-expanded="false"[^>]*>.*Open the resume.*<\/button>/);
+    expect(html).not.toContain("<iframe");
+    expect(html).not.toContain(BODY.requestId);
+  });
+
+  it("keeps the approved copy distinct when the sent file differs or cannot be verified", () => {
+    for (const sameResume of [false, null]) {
+      const html = render({ ...BODY, sameResume }, null);
+      expect(html).not.toContain("The resume we sent");
+      expect(html).toContain("The approved resume");
+      expect(html).toContain("Open the resume");
+    }
+  });
+
+  it("renders the job title as text, including on the miniature page", () => {
+    const html = render(BODY, "Customer <b>Success</b>");
+    expect(html).not.toContain("<b>Success</b>");
+    expect(html.match(/Customer &lt;b&gt;Success&lt;\/b&gt;/g)).toHaveLength(2);
   });
 });

@@ -61,7 +61,7 @@ export function resultWords(
   switch (answer.tailoring) {
     case "tailored":
       return answer.changed
-        ? "Saved. Show the resume again to see the new one."
+        ? "Saved. Open the resume to see your changes."
         : "Nothing changed: these were already your choices.";
     case "invalid":
       return "Saved, but the new resume failed its own check, so it won't be sent. Try other choices.";
