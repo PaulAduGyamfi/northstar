@@ -182,6 +182,48 @@ it.runIf(CHROMIUM !== null || IN_CI)(
       expect(await page.getByRole("button", { name: "Remove Conservateur de musée" }).count()).toBe(
         0,
       );
+      // Exercise both the immediate results and the full local search in Chromium.
+      await title.fill("forward deploy engineering");
+      await page.getByRole("option", { name: /^Forward Deployed Engineer / }).tap();
+      await title.fill("ai engineering");
+      await page.getByRole("option", { name: /^AI Engineer / }).tap();
+      await title.fill("underwater wel");
+      await page.getByRole("option", { name: /^Underwater Welder / }).waitFor();
+      await title.press("ArrowDown");
+      await title.press("Enter");
+      for (const [query, label] of [
+        ["dallas texas", "Dallas, TX"],
+        ["Austin, Texas", "Austin, TX"],
+        ["bronx new york", "Bronx, NY"],
+        ["la canada flintridge california", "La Cañada Flintridge, CA"],
+      ] as const) {
+        await place.fill(query);
+        await page
+          .getByRole("option")
+          .filter({ has: page.getByText(label, { exact: true }) })
+          .tap();
+      }
+      await page.getByRole("button", { name: "Save choices" }).click();
+      await page.getByText("Saved. 0 jobs checked again against your new choices.").waitFor();
+      expect(await readPreferences(db, candidateId)).toMatchObject({
+        titles: [
+          "Registered Nurse",
+          "Teacher",
+          "Forward Deployed Engineer",
+          "AI Engineer",
+          "Underwater Welder",
+        ],
+        locations: [
+          "Portland, OR",
+          "Dallas, TX",
+          "Austin, TX",
+          "Bronx, NY",
+          "La Cañada Flintridge, CA",
+        ],
+        remote: ["hybrid"],
+      });
+      await page.reload();
+      await page.getByRole("button", { name: "Remove Bronx, NY" }).waitFor();
       await title.fill("engineer");
       await title.press("ArrowUp");
       const option = page.locator(`#${await title.getAttribute("aria-activedescendant")}`);

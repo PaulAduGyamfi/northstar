@@ -3,12 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 import {
   addPreference,
+  LOCATION_SUGGESTIONS,
   type PreferenceSuggestion,
   preferenceKey,
   preferenceProblem,
   preferenceSuggestions,
+  TITLE_SUGGESTIONS,
 } from "../../../src/preference-suggestions";
 import styles from "./preference-picker.module.css";
+import type { SearchRequest } from "./preference-search";
+
+type Matches = Pick<SearchRequest, "field" | "query"> & { results: PreferenceSuggestion[] };
 
 export function PreferencePicker({
   id,
@@ -16,7 +21,8 @@ export function PreferencePicker({
   hint,
   selected,
   query,
-  catalog,
+  field,
+  search,
   onQuery,
   onChange,
 }: {
@@ -25,22 +31,36 @@ export function PreferencePicker({
   hint: string;
   selected: string[];
   query: string;
-  catalog: readonly PreferenceSuggestion[];
+  field: SearchRequest["field"];
+  search: Worker | null | undefined;
   onQuery: (query: string) => void;
   onChange: (selected: string[]) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(-1);
+  const [active, setActive] = useState<string | null>(null);
   const [message, setMessage] = useState("");
-  const suggestions = preferenceSuggestions(catalog, query, selected);
+  const [matches, setMatches] = useState<Matches | null>(null);
+  useEffect(() => {
+    if (!open || !query.trim() || !search) return;
+    const receive = ({ data }: MessageEvent<Matches>) => {
+      if (data.field === field && data.query === query) setMatches(data);
+    };
+    search.addEventListener("message", receive);
+    search.postMessage({ field, query, selected } satisfies SearchRequest);
+    return () => search.removeEventListener("message", receive);
+  }, [field, search, open, query, selected]);
+  const catalog = field === "titles" ? TITLE_SUGGESTIONS : LOCATION_SUGGESTIONS;
+  const suggestions =
+    matches?.query === query ? matches.results : preferenceSuggestions(catalog, query, selected);
   const exact = suggestions.some((item) => preferenceKey(item.value) === preferenceKey(query));
   const options =
     query.trim() && !exact
       ? [...suggestions, { value: query.trim(), detail: "Use your own words" }]
       : suggestions;
   const visible = open && options.length > 0;
-  const activeOption = visible && active >= 0 && active < options.length ? active : -1;
+  // A late result must never move Enter onto a different choice.
+  const activeOption = visible ? options.findIndex((option) => option.value === active) : -1;
   useEffect(() => {
     if (activeOption >= 0)
       document.getElementById(`${id}-option-${activeOption}`)?.scrollIntoView({ block: "nearest" });
@@ -54,7 +74,8 @@ export function PreferencePicker({
     const duplicate = selected.some((item) => preferenceKey(item) === preferenceKey(value));
     onChange(addPreference(selected, value));
     onQuery("");
-    setActive(-1);
+    setActive(null);
+    setMatches(null);
     setOpen(false);
     setMessage(
       duplicate ? "Already in your choices." : `Added ${value.trim()}. Save to keep your choices.`,
@@ -77,6 +98,7 @@ export function PreferencePicker({
                 className={styles.remove}
                 aria-label={`Remove ${value}`}
                 onClick={() => {
+                  setMatches(null);
                   onChange(selected.filter((_, i) => i !== index));
                   setMessage(`Removed ${value}. Save to keep your choices.`);
                   input.current?.focus();
@@ -106,12 +128,13 @@ export function PreferencePicker({
             onFocus={() => setOpen(true)}
             onBlur={() => {
               setOpen(false);
-              setActive(-1);
+              setActive(null);
             }}
             onChange={(event) => {
               onQuery(event.target.value);
               setOpen(true);
-              setActive(-1);
+              setActive(null);
+              setMatches(null);
               setMessage("");
             }}
             onKeyDown={(event) => {
@@ -119,17 +142,17 @@ export function PreferencePicker({
               if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                 event.preventDefault();
                 setOpen(true);
-                setActive(
+                const next =
                   event.key === "ArrowDown"
                     ? (activeOption + 1) % Math.max(options.length, 1)
                     : activeOption <= 0
                       ? options.length - 1
-                      : activeOption - 1,
-                );
+                      : activeOption - 1;
+                setActive(options[next]?.value ?? null);
               } else if (event.key === "Escape") {
                 event.preventDefault();
                 setOpen(false);
-                setActive(-1);
+                setActive(null);
               } else if (event.key === "Enter") {
                 event.preventDefault();
                 if (query.trim())
@@ -143,6 +166,7 @@ export function PreferencePicker({
         </div>
         {visible ? (
           <div
+            key={query}
             id={`${id}-options`}
             role="listbox"
             aria-label={`${label} suggestions`}
@@ -168,7 +192,12 @@ export function PreferencePicker({
         ) : null}
       </div>
       <p id={`${id}-feedback`} role="status" className={styles.feedback}>
-        {message || "Add a choice, or save what you typed."}
+        {message ||
+          (search === null
+            ? "Only common choices could load. You can still add your own."
+            : open && query.trim() && !matches
+              ? "Looking for more suggestions…"
+              : "Add a choice, or save what you typed.")}
       </p>
     </div>
   );
