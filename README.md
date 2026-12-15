@@ -56,7 +56,7 @@ Use **Applications** to search and filter your records or follow work in progres
   <img src="docs/screenshots/pipeline.png" width="100%" alt="Applications queue with a starred Affirm role first, four other queued jobs and two applications that need a decision.">
 </picture>
 
-Open **More → To approve** to review waiting decisions. Check the resume, answers and destination when reviewing an application. Use `J` and `K` to move between rows. On a focused card ready for a decision, `A` approves and `N` selects **Not this one**. Use `U` while undo is available. An approval notification opens the request for review in the signed-in app. Packages that use a rule-banked answer must be reviewed individually with **Show the answers**.
+Open **More → To approve** to review waiting decisions. Check the resume, answers and destination when reviewing an application. Use `J` and `K` to move between rows. On a focused card ready for a decision, `A` approves and `N` selects **Not this one**. Use `U` while undo is available. An approval notification opens the request for review in the signed-in app. Packages that use a rule-banked answer show **Saved by a rule**. Open **Show the answers**, check the text for that job, and approve the application on its own. **Answers opened** records that the text was shown; it does not mean the facts were verified. The batch list explains which items still need this review.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/approvals-dark.png">
