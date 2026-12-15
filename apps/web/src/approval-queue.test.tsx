@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ApprovalQueue } from "../app/approvals/approval-queue";
-import type { QueueItem } from "./approvals";
+import { bankReviewState, batchItems, mayApprove, type QueueItem } from "./approvals";
 
 // The Queue's card and rows as they first render (NS-296 slice 2). The router isn't used until a
 // click, so a stand-in is enough.
@@ -226,5 +226,26 @@ describe("the daily digest card (NS-353)", () => {
       html.includes("1 quick item is waiting."),
       html.includes(">Approve it</button>"),
     ]).toEqual([true, true]);
+  });
+});
+
+describe("answer-bank review context", () => {
+  const ruleItem = { ...item("rule", "application_package"), readAnswersFirst: true };
+  it("shows rule provenance without claiming human verification", () => {
+    const html = renderToStaticMarkup(
+      <ApprovalQueue items={[ruleItem, item("reply", "email_reply")]} />,
+    );
+    expect(html).toContain("Saved by a rule");
+    expect(html).toContain("Needs your review");
+    expect(html).toContain("1 item can be reviewed together");
+    expect(html).toContain("Applications with answers saved by a rule are not in this list");
+    expect(html).not.toContain("verified in bank");
+  });
+  it("opening answers changes the context without making the package batchable", () => {
+    expect(bankReviewState(ruleItem, true)?.status).toBe("Answers opened");
+    expect(mayApprove(ruleItem, new Set())).toBe(false);
+    expect(mayApprove(ruleItem, new Set([ruleItem.requestId]))).toBe(true);
+    expect(batchItems([ruleItem])).toEqual([]);
+    expect(bankReviewState(item("ordinary", "application_package"), true)).toBeNull();
   });
 });

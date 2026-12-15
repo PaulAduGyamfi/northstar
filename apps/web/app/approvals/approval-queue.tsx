@@ -18,6 +18,7 @@ import {
 import {
   APPROVE_MEANS,
   alsoWaiting,
+  bankReviewState,
   batchItems,
   batchUndoLabel,
   cardState,
@@ -52,7 +53,6 @@ import {
   type QueueItem,
   queueKey,
   READ_ANSWER_FIRST,
-  READ_ANSWERS_FIRST,
   ReplyBody,
   replyLines,
   secondsLeft,
@@ -312,6 +312,7 @@ export function ApprovalQueue({
   const { oneByOne, digest } = splitRoutine(live, chosenId, focusId);
   // The most urgent card takes the card first (NS-421); with none urgent, the same as before.
   const current = currentRequest(urgentFirst(oneByOne), chosenId, focusId);
+  const bankReview = current ? bankReviewState(current, answersShown.has(current.requestId)) : null;
   const currentChip = current ? urgencyChip(current, now) : null;
   const rest = oneByOne.filter((i) => i !== current);
   const card = current
@@ -537,7 +538,13 @@ export function ApprovalQueue({
               ))
             : null}
           <p className="approve-means">{APPROVE_MEANS[current.kind]}</p>
-          {current.readAnswersFirst ? <p className="who-for">{READ_ANSWERS_FIRST}</p> : null}
+          {bankReview ? (
+            <aside className="who-for" aria-label="Answer bank review">
+              <span className="badge">{bankReview.badge}</span>{" "}
+              <span role="status">{bankReview.status}</span>
+              <p>{bankReview.detail}</p>
+            </aside>
+          ) : null}
           {current.kind === "answer" && !answersShown.has(current.requestId) ? (
             <p className="who-for">{READ_ANSWER_FIRST}</p>
           ) : null}
@@ -689,6 +696,16 @@ export function ApprovalQueue({
       {live.length > 1 ? (
         <details className="fold queue-batch">
           <summary>Decide several at once</summary>
+          <p className="muted">
+            {batchable.length} {batchable.length === 1 ? "item" : "items"} can be reviewed together.
+          </p>
+          {live.some((item) => item.readAnswersFirst === true) ? (
+            <p className="muted">
+              Applications with answers saved by a rule are not in this list. Open each one and read
+              its answers before approving it.
+            </p>
+          ) : null}
+          {batchable.length === 0 ? <p>Open an item above to review it on its own.</p> : null}
           <ul className="switch-list">
             {batchable.map((item) => (
               <li key={item.requestId}>
