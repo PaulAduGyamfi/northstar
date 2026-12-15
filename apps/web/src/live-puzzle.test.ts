@@ -155,8 +155,7 @@ it("marks rapid taps instantly and keeps an undispatched pick through an unrelat
   f.session.tap({ x: 0.1, y: 0.3 });
   f.session.tap({ x: 0.5, y: 0.3 });
   expect(f.marks.at(-1)).toBe(2);
-  // Four 50 ms responses, before the idle refresh.
-  await tick(220);
+  await tick(450);
   expect(f.clicks).toEqual([0.1, 0.5]);
   expect(f.marks.at(-1)).toBe(0);
   expect(f.requests.filter((r) => r === "view")).toHaveLength(1);
@@ -173,14 +172,25 @@ it("keeps a later pick when only an earlier target was replaced", async () => {
   expect(f.marks.at(-1)).toBe(0);
   f.session.close();
 });
-it.each([{ frames: ["Ydc"] }, { frames: ["Sbc"] }, { frames: Array<string>(15).fill("Ybc") }])(
+it("keeps rapid picks through a long unrelated animation", async () => {
+  const f = fixture(["Sbc", ...Array<string>(8).fill("Ybc")]);
+  await tick(55);
+  f.session.tap({ x: 0.1, y: 0.3 });
+  f.session.tap({ x: 0.5, y: 0.3 });
+  f.session.tap({ x: 0.85, y: 0.3 });
+  await tick(2600);
+  expect(f.clicks).toEqual([0.1, 0.5, 0.85]);
+  expect(f.marks.at(-1)).toBe(0);
+  f.session.close();
+});
+it.each([{ frames: ["Ydc"] }, { frames: Array<string>(40).fill("Ybc") }])(
   "drops changed or persistently unstable targets",
   async ({ frames }) => {
     const f = fixture(frames);
     await tick(55);
     f.session.tap({ x: 0.1, y: 0.3 });
     f.session.tap({ x: 0.5, y: 0.3 });
-    await tick(1100);
+    await tick(4700);
     expect(f.clicks).toEqual([0.1]);
     expect(f.status).toHaveBeenCalledWith(expect.stringContaining("changed"));
     expect(f.marks.at(-1)).toBe(0);
