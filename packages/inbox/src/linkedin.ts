@@ -2,18 +2,27 @@ import type { MessageHeaders } from "./gmail.js";
 import { isStampedDelivery } from "./link/step.js";
 import { ALERT_DOMAIN, authenticatedDomains, isAlertSender } from "./prefilter.js";
 
+// Gmail sometimes quotes its eight-character DKIM signature prefix. Normalize
+// only that final property of a DKIM pass. Other quotes and escapes (including
+// quoted envelope addresses) still fail the shared Authentication-Results check.
+const QUOTED_SIGNATURE =
+  /(;\s*dkim=pass\s+(?:header\.[ids]=[^\s();"\\]+\s+){1,3}header\.b=)"([a-z0-9+/]{8})"(?=\s*(?:;|$))/gi;
+
 export function trustedAlert(mail: MessageHeaders, mailbox: string): boolean {
   return (
     isAlertSender(mail.from) &&
     mail.senderDomain === ALERT_DOMAIN &&
     isStampedDelivery(mail, mailbox) &&
     !mail.labelIds?.some((l) => l === "SPAM" || l === "TRASH") &&
-    authenticatedDomains(mail.authenticationResults).includes(ALERT_DOMAIN)
+    authenticatedDomains(
+      mail.authenticationResults?.replace(QUOTED_SIGNATURE, "$1$2") ?? null,
+    ).includes(ALERT_DOMAIN)
   );
 }
 
 const BADGE =
-  /^(?:Fast growing|Top applicant|Apply with resume & profile|Easy Apply|Actively recruiting|Be an early applicant|Promoted)$/i;
+  /^(?:Fast growing|Top applicant|Apply with resume & profile|Easy Apply|Actively recruiting|This company is actively hiring|Be an early applicant|Promoted)$/i;
+const CONNECTIONS = /^(?:1 connection|(?:[2-9]|[1-9]\d{1,5}) connections)$/i;
 const VIEW =
   /^View job:\s+https:\/\/(?:www\.)?linkedin\.com\/(?:comm\/)?jobs\/view\/([1-9]\d{0,19})\/?(?:[?#]\S*)?$/i;
 
@@ -34,7 +43,11 @@ export function alertCards(body: string): Card[] {
     if (!postingId) continue;
     const fields = lines.slice(0, end);
     if (/^Hi .+,$/.test(fields[0] ?? "")) fields.splice(0, 2);
-    while (BADGE.test(fields.at(-1) ?? "")) fields.pop();
+    while (fields.length) {
+      const last = fields.at(-1) ?? "";
+      if (!BADGE.test(last) && !CONNECTIONS.test(last)) break;
+      fields.pop();
+    }
     const [title, company, location] = fields;
     if (
       fields.length !== 3 ||

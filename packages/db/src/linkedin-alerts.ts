@@ -21,14 +21,31 @@ export async function saveAlert(
   digest: string,
   receivedAt: Date,
   cards: Card[] | null,
+  previousDigest?: string,
 ) {
   return db.transaction(async (tx) => {
-    const inserted = await tx
-      .insert(alertReceipt)
-      .values({ candidateId, digest, receivedAt, cards: cards?.length ?? -1 })
-      .onConflictDoNothing()
-      .returning({ digest: alertReceipt.digest });
-    if (!inserted.length || !cards?.length) return;
+    const count = cards?.length ?? -1;
+    // Rotate a prior parser's receipt in place. Keep the old date and totals
+    // when a delivery is no longer readable. A recovered delivery replaces
+    // the previous attempt time with Gmail's actual receive time.
+    const written = previousDigest
+      ? await tx
+          .update(alertReceipt)
+          .set({
+            digest,
+            receivedAt: cards ? receivedAt : undefined,
+            cards: sql`greatest(${alertReceipt.cards}, ${count})`,
+          })
+          .where(
+            and(eq(alertReceipt.candidateId, candidateId), eq(alertReceipt.digest, previousDigest)),
+          )
+          .returning({ digest: alertReceipt.digest })
+      : await tx
+          .insert(alertReceipt)
+          .values({ candidateId, digest, receivedAt, cards: count })
+          .onConflictDoNothing()
+          .returning({ digest: alertReceipt.digest });
+    if (!written.length || !cards?.length) return;
     await tx
       .insert(alertLead)
       .values(cards.map((c) => ({ ...c, candidateId, lastSeen: receivedAt })))

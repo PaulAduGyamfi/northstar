@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
 import {
   alertCoverage,
   pendingAlerts,
   readDirectOnly,
   recordJobChannel,
+  saveAlert,
   schema,
 } from "@northstar/db";
 import { createTestDb } from "@northstar/db/testing";
@@ -123,4 +125,78 @@ it("limits each run to twenty messages and resumes without losing the last card"
     jobIds: new Set(),
   });
   expect((await alertCoverage(test.db, owner, new Date("2027-01-16"))).unique).toBe(0);
+});
+
+function previousDigest(id: string) {
+  return createHash("sha256").update(owner).update(":").update(id).digest("hex");
+}
+it("recovers missed cards from empty and partial receipts once without counting the messages twice", async () => {
+  const { gmail, run } = setup();
+  const original = {
+    postingId: "12345",
+    title: "Engineer",
+    company: "Globex Inc",
+    location: "Boston, MA",
+  };
+  await saveAlert(test.db, owner, previousDigest("one"), now, [original]);
+  await saveAlert(test.db, owner, previousDigest("two"), now, []);
+  await saveAlert(test.db, owner, previousDigest("fake"), now, null);
+  const old = gmail.getFull.getMockImplementation();
+  if (!old) throw new Error("missing stub");
+  gmail.getFull.mockImplementation(async (id) => {
+    const mail = await old(id);
+    const missed = mail.body
+      .replace("12345", "12346")
+      .replace("View job:", "This company is actively hiring\nView job:");
+    return { ...mail, body: id === "one" ? [mail.body, missed].join("\n----------\n") : missed };
+  });
+  await run();
+  await run();
+  expect(gmail.getHeaders.mock.calls.flat()).toEqual(["one", "two", "fake"]);
+  expect(gmail.getFull.mock.calls.flat()).toEqual(["one", "two"]);
+  expect(await alertCoverage(test.db, owner, now)).toEqual({
+    messages: 2,
+    unique: 2,
+    duplicates: 1,
+    jobIds: new Set(),
+  });
+  expect(await test.db.select().from(schema.alertReceipt)).toHaveLength(3);
+});
+
+it("reserves the 20-message budget for new deliveries first and resumes old receipts later", async () => {
+  const { gmail, run } = setup();
+  const ids = Array.from({ length: 20 }, (_, i) => String(i));
+  for (const id of ids) await saveAlert(test.db, owner, previousDigest(id), now, []);
+  gmail.listIds.mockResolvedValue([...ids, "new", "new"].map((id) => ({ id, threadId: id })));
+  await run();
+  expect(gmail.getFull.mock.calls.flat()).toEqual(["new", ...ids.slice(0, 19)]);
+  await run();
+  expect(gmail.getFull.mock.calls.flat()).toEqual(["new", ...ids]);
+  expect((await alertCoverage(test.db, owner, now)).messages).toBe(21);
+});
+
+it("rechecks old ignored headers once and uses delivery time when a signature now verifies", async () => {
+  const { gmail, run } = setup();
+  const receivedAt = new Date(now.getTime() - 25 * 86_400_000);
+  const authenticationResults =
+    'mx.google.com; dkim=pass header.i=@linkedin.com header.s=a header.b="ab012+/x"';
+  await saveAlert(test.db, owner, previousDigest("one"), now, null);
+  gmail.listIds.mockResolvedValue([{ id: "one", threadId: "one" }]);
+  const old = gmail.getFull.getMockImplementation();
+  if (!old) throw new Error("missing stub");
+  const mail = { ...(await old("one")), receivedAt, authenticationResults };
+  gmail.getHeaders.mockResolvedValue(mail);
+  gmail.getFull.mockResolvedValue(mail);
+  await run();
+  await run();
+  expect(gmail.getFull).toHaveBeenCalledTimes(1);
+  expect(await alertCoverage(test.db, owner, now)).toEqual({
+    messages: 1,
+    unique: 1,
+    duplicates: 0,
+    jobIds: new Set(),
+  });
+  expect(
+    (await alertCoverage(test.db, owner, new Date(now.getTime() + 6 * 86_400_000))).messages,
+  ).toBe(0);
 });
