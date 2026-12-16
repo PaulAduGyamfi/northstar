@@ -50,6 +50,7 @@ export type JobsPorts = {
       | "company"
       | "location"
       | "postedAt"
+      | "backlog"
       | "firstSeenAt"
       | "url"
       | "fit"
@@ -704,7 +705,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
         .map((j) => {
           const age = ageHours(j.postedAt, j.firstSeenAt, now);
           const score = j.fit?.score ?? -1;
-          const priority = view ? queueScore(freshness(age), score / 100) : score;
+          const priority = view ? queueScore(j.backlog ? 0 : freshness(age), score / 100) : score;
           return { j, age, priority };
         })
         .filter(({ age }) => {

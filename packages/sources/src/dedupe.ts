@@ -56,6 +56,7 @@ export function findDuplicate(
   existing: readonly DedupeCandidate[],
   fields: JobFields,
   source: JobSourceInput,
+  purpose: "merge" | "hold_draft" = "merge",
 ): Match | null {
   if (source.ats && source.atsPostingId) {
     const hit = existing.find((j) =>
@@ -69,8 +70,8 @@ export function findDuplicate(
   // Content: company, title and description must be present, company and title equal, and the
   // descriptions alike, so two thin postings aren't merged on a guess. Location is softer: the
   // same place is often written longer on one source ("San Francisco, CA" and "San Francisco,
-  // CA, US"), so one place's words containing the other's counts. A missing location on either
-  // side doesn't block a match; the description still has to agree.
+  // CA, US"), so one place's words containing the other's counts. Require both places and no
+  // conflicting requisition on the same ATS before comparing descriptions.
   const company = nameKey(fields.company);
   const title = nameKey(fields.title);
   if (!company || !title || !fields.description) return null;
@@ -78,6 +79,14 @@ export function findDuplicate(
     (j) =>
       nameKey(j.company) === company &&
       nameKey(j.title) === title &&
+      (purpose === "hold_draft" || (!!nameKey(j.location) && !!nameKey(fields.location))) &&
+      !(
+        source.ats &&
+        source.atsPostingId &&
+        j.sources.some(
+          (s) => s.ats === source.ats && s.atsPostingId && s.atsPostingId !== source.atsPostingId,
+        )
+      ) &&
       samePlace(j.location, fields.location) &&
       j.description !== null &&
       similarity(j.description, fields.description ?? "") >= SIMILARITY,

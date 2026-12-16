@@ -149,7 +149,7 @@ export async function readQueuePass(
       band: fitScore.band,
       companyId: job.companyId,
       // The age rule the queue and alerts use: the posting date, else when it was first seen.
-      seen: sql<Date>`coalesce(${job.postedAt}, ${job.firstSeenAt})`,
+      seen: sql<Date>`case when ${job.backlog} then timestamp with time zone 'epoch' else coalesce(${job.postedAt}, ${job.firstSeenAt}) end`,
       old: tooOldSql,
     })
     .from(fitScore)

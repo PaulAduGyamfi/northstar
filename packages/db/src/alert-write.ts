@@ -79,6 +79,7 @@ export async function readAlertCandidates(
       and(
         eq(fitScore.candidateId, candidateId),
         eq(job.status, "ready"),
+        eq(job.backlog, false),
         heldIds.length === 0 ? fresh : or(fresh, inArray(job.id, heldIds)),
       ),
     )

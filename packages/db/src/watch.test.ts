@@ -278,3 +278,24 @@ describe("watchlist", () => {
     expect(await sqlState(bad)).toBe(CHECK_VIOLATION);
   });
 });
+
+it("retires only found boards after 30 misses, resetting after a match", async () => {
+  const { id } = await addWatch(db, { candidateId, now: NOW, watch: globex });
+  const poll = (matched: boolean) =>
+    savePollResult(db, {
+      candidateId,
+      watchId: id,
+      now: NOW,
+      result: { outcome: "ok", seen: 5, added: 0, failed: 0, errorName: null, matched, dropped: 2 },
+      next: { status: "ok", nextPollAt: later(10), consecutiveFailures: 0, consecutiveEmpty: 0 },
+    });
+  await db.update(companyWatch).set({ unmatchedPolls: 29 });
+  await poll(false);
+  expect((await listWatches(db, candidateId))[0]?.droppedPostings).toBe(2);
+  await db.update(companyWatch).set({ origin: "northstar" });
+  await poll(true);
+  expect((await db.select().from(companyWatch))[0]?.unmatchedPolls).toBe(0);
+  await db.update(companyWatch).set({ unmatchedPolls: 29 });
+  await poll(false);
+  expect(await listWatches(db, candidateId)).toHaveLength(0);
+});

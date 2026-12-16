@@ -3,7 +3,7 @@ import type { CandidateId } from "@northstar/domain";
 import { and, desc, eq, inArray, isNotNull, like, notInArray, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { companyIdFor, missingOf } from "./job-write.js";
-import { domainEvent, job, jobSource } from "./schema.js";
+import { companyWatch, domainEvent, job, jobSource } from "./schema.js";
 
 // Drafts Northstar reads again with the `job-extract` route (NS-374 item 32): an HN comment or a
 // feed item whose first line plain code couldn't read is saved with no title or company, and a
@@ -24,6 +24,24 @@ export type ExtractableDraft = {
   // The posting's stored text: untrusted employer text, read only by the route.
   description: string;
 };
+
+// Only the candidate's active HN thread can expand a single pass. The
+// model's daily budget and spend controls remain unchanged.
+export async function hiringThreadNew(db: Db, candidateId: CandidateId) {
+  const [row] = await db
+    .select({ id: companyWatch.id })
+    .from(companyWatch)
+    .where(
+      and(
+        eq(companyWatch.candidateId, candidateId),
+        eq(companyWatch.ats, "hn_hiring"),
+        eq(companyWatch.status, "ok"),
+        sql`${companyWatch.threadStartedAt} > northstar_gate_now() - interval '48 hours' and ${companyWatch.threadStartedAt} <= northstar_gate_now()`,
+      ),
+    )
+    .limit(1);
+  return !!row;
+}
 
 // The candidate's drafts with a description that were never tried, newest first.
 export async function readExtractableDrafts(

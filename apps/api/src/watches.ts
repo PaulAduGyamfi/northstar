@@ -29,6 +29,7 @@ const WatchView = z.object({
   tier: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   status: z.enum(["ok", "backing_off", "quarantined"]),
   // Whole minutes since the board was last read, by the API's clock; null before the first read.
+  droppedPostings: z.number().int().positive().optional(),
   lastReadMinutesAgo: z.number().int().nonnegative().nullable(),
   jobsFound: z.number().int().nonnegative(),
   // Northstar added it by itself from a link in a saved posting (NS-317), not Paul.
@@ -45,6 +46,7 @@ const view = (w: Watch, now: Date): z.infer<typeof WatchView> => ({
   board: w.board,
   tier: w.tier,
   status: w.status,
+  ...(w.droppedPostings ? { droppedPostings: w.droppedPostings } : {}),
   lastReadMinutesAgo: w.lastSuccessAt ? minutesSince(w.lastSuccessAt, now) : null,
   jobsFound: w.jobsFound,
   foundByNorthstar: w.origin === "northstar",

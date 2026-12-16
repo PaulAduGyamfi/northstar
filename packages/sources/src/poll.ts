@@ -234,6 +234,8 @@ async function pollHeld(deps: PollDeps, now: Date, holder: string): Promise<Pass
       keep,
       renew,
     );
+    // Without saved search preferences, there is no evidence of a miss.
+    if (prefs === null) delete result.matched;
     const next = nextState(watch, result.outcome === "ok", now, result.seen === 0, gone);
     await deps.store.record(watch, now, result, next);
     summary.added += result.added;
@@ -372,6 +374,8 @@ function pollBoard(
         let leaseLost = false;
         // What the read left out, whether it was the board's whole list, and what that list
         // closed or reopened (NS-426).
+        let matched = false;
+        let threadStartedAt: Date | undefined;
         let dropped = 0;
         let complete = false;
         let listing: { closed: number; reopened: number; marked: number; failed: number } | null =
@@ -401,7 +405,18 @@ function pollBoard(
             span.setStatus({ code: SpanStatusCode.ERROR, message: lastError ?? "Error" });
           }
           return {
-            result: { outcome, seen, added, failed, errorName: lastError },
+            result: {
+              outcome,
+              seen,
+              added,
+              failed,
+              errorName: lastError,
+              ...(dropped ? { dropped } : {}),
+              ...(threadStartedAt ? { threadStartedAt } : {}),
+              ...(keep && !leaseLost && (matched || (complete && !failed && !deferred))
+                ? { matched }
+                : {}),
+            },
             gone,
             leaseLost,
           };
@@ -440,6 +455,8 @@ function pollBoard(
           const { postings } = read;
           seen = postings.length;
           dropped = read.dropped;
+          threadStartedAt = read.threadStartedAt;
+
           const { jobs: existing, known } = await candidates();
           const observed = new Set<string>();
           const expiry = new Map<string, Date>();
@@ -453,13 +470,21 @@ function pollBoard(
           let readDetails = true;
           for (const p of postings) {
             let x = p.extraction;
+            const eligible = !keep || keep(x);
+            if (eligible) matched = true;
             // Even a known link can be new evidence of syndication.
             const previous = known.get(p.url, x);
             if (previous) {
               observe(previous, p.expiresAt);
               continue;
             }
-            if (keep !== null && !keep(x)) continue;
+            if (!eligible) continue;
+            // A newly discovered undated inventory is not a wave of new jobs.
+            if (
+              !x.fields.postedAt &&
+              (!watch.lastSuccessAt || watch.ats === "feed" || watch.ats === "workday")
+            )
+              x = { ...x, fields: { ...x.fields, backlog: true } };
             if (p.detail && x.fields.description === null && readDetails) {
               if (detailsRead + detailsFailed >= MAX_DETAIL_READS) {
                 deferred++;

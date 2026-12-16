@@ -385,6 +385,7 @@ export {
   type DraftExtractResult,
   draftExtractKey,
   type ExtractableDraft,
+  hiringThreadNew,
   readExtractableDrafts,
   recordDraftExtract,
 } from "./draft-extract-write.js";

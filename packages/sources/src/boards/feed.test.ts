@@ -504,3 +504,10 @@ it("keeps a fee disclaimer and honors the last day of an undated posting", async
     salaryCurrency: "EUR",
   });
 });
+
+it("accepts literal HTML declarations in CDATA only", async () => {
+  const rss =
+    "<rss><channel><item><title>Globex | Sales Associate</title><link>https://jobs.example.com/role</link><description><![CDATA[<!DOCTYPE html><p>Sell products</p>]]></description></item></channel></rss>";
+  expect(await listBoard(served(rss), board, NOW)).toHaveLength(1);
+  await expect(listBoard(served(`<!DOCTYPE rss>${rss}`), board, NOW)).rejects.toThrow("DOCTYPE");
+});

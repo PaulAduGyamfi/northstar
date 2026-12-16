@@ -210,3 +210,13 @@ describe("completeDrafts", () => {
     ]);
   });
 });
+
+it("allows a bigger pass for a new hiring thread within the daily budget", async () => {
+  const opened = ports({ newHiringThread: async () => true });
+  const near = ports({
+    newHiringThread: async () => true,
+    callsToday: async () => MAX_DRAFT_EXTRACTS_PER_DAY - 1,
+  });
+  expect(await completeDrafts(opened.p)).toMatchObject({ kind: "ran", tried: 7 });
+  expect(await completeDrafts(near.p)).toMatchObject({ kind: "ran", tried: 1 });
+});

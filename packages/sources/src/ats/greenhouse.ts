@@ -52,7 +52,7 @@ export function fromGreenhouse(p: z.infer<typeof GreenhousePosting>): Extraction
       applyUrl: p.absolute_url ?? null,
       ats: "greenhouse",
       description: p.content ? htmlToText(htmlToText(p.content)) : null,
-      postedAt: dateOrNull(p.first_published ?? p.updated_at),
+      postedAt: dateOrNull(p.first_published),
     },
   };
 }

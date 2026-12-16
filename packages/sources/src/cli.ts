@@ -186,7 +186,7 @@ async function listCommand(deps: CliDeps): Promise<number> {
   const now = deps.now();
   // Freshness × fit (SRC-013); a job not scored yet is ordered by freshness alone.
   const score = (j: JobListItem) =>
-    queueScore(freshness(ageHours(j.postedAt, j.firstSeenAt, now)), fitOf(j.fit));
+    queueScore(j.backlog ? 0 : freshness(ageHours(j.postedAt, j.firstSeenAt, now)), fitOf(j.fit));
   const ordered = [...jobs].sort((a, b) => score(b) - score(a));
   for (const j of ordered) {
     const when = j.postedAt ? `posted ${age(j.postedAt, now)}` : `seen ${age(j.firstSeenAt, now)}`;

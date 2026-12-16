@@ -1207,3 +1207,17 @@ it.each([true, false])(
     expect(seen.sort()).toEqual(["direct:job-1", "direct:job-1", "feed:job-1", "feed:job-1"]);
   },
 );
+
+it("marks undated inventory as backlog and reports dropped records without using edit dates", async () => {
+  const undated = { ...ghJob(1), first_published: undefined, updated_at: T0.toISOString() };
+  const w = world({ [GH]: { body: { jobs: [undated, { id: "invalid" }] } } }, [watch({})]);
+  const save = w.deps.store.save;
+  const saved: Array<{ backlog?: boolean; postedAt: Date | null }> = [];
+  w.deps.store.save = async (input) => {
+    saved.push(input.fields);
+    return save(input);
+  };
+  await pollDue(w.deps, T0);
+  expect(saved).toMatchObject([{ backlog: true, postedAt: null }]);
+  expect(w.recorded[0]?.result.dropped).toBe(1);
+});
