@@ -90,6 +90,29 @@ export function pressRecorder(
 }
 export const OK: CallOutcome = { ok: true };
 
+// A fill-only run's stop (NS-459): thrown where a submission would record its press, right before
+// the click. Every driver calls its `beforeClick` after every value is typed and read back and
+// before it clicks, so a throw there means the button is never pressed.
+export class FillOnlyStop extends Error {
+  constructor() {
+    super("fill-only: stopped before the press");
+    this.name = "FillOnlyStop";
+  }
+}
+
+// The press a fill-only run hands the drive: it always throws, so it can never let a click happen.
+export async function fillOnlyPress(): Promise<never> {
+  throw new FillOnlyStop();
+}
+
+// A driver error's cause, for a fill-only run's report: our own DriverError's text (fixed words
+// and locators, never a value), else the error's class only. Never a browser library's message,
+// which can quote typed values.
+export function causeOf(error: unknown): string {
+  if (error instanceof Error && error.name === "DriverError") return error.message.slice(0, 200);
+  return error instanceof Error ? error.name : "UnknownError";
+}
+
 // Rejects when the step takes longer than ms; the timer never outlives the step.
 export async function within<T>(ms: number, step: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;

@@ -41,7 +41,7 @@ job saying where it stopped, why, and what the browser saw.
 - The real submission paths can't reach `filled`: their press records a press and never throws
   `FillOnlyStop`. If they ever did, it is an `ApplyInvariantError`.
 
-**The command.** `pnpm --filter @northstar/worker fill-only [--pause-sending] <job-url…>` runs
+**The command.** `pnpm --filter @northstar/worker fill-only <job-url…>` runs
 `bin.ts fill-only` (`apps/worker/src/fill-only.ts`). For each URL it follows the normal path:
 
 1. Save the job (`ingestUrl`, the `jobs add` path), score it, and record it as Paul's own add.
@@ -58,11 +58,13 @@ job saying where it stopped, why, and what the browser saw.
    `private/fill-only/<run>/<n>.png` (gitignored), never a log.
 
 **Safety interlock.** A filed package can be approved at filing by a rule, and a running worker
-would then send it. So the command refuses to start while `auto_apply` is on or a saved
-application rule exists. `--pause-sending` pauses `auto_apply` first, as Paul's action with a
-fixed reason. For the run it also pauses the built-in "Your profile only" rule
-(`agent:profile-send`) and puts it back afterwards (in a `finally`), so nothing it files is
-approved by itself. Packages it files wait in To approve for Paul's own pick.
+would then send it. Only a rule can approve without Paul, so the command refuses to start while
+a saved application rule exists, and for the run it pauses the built-in "Your profile only" rule
+(`agent:profile-send`), putting it back afterwards (in a `finally`; if that fails it says so and
+exits 1). Nothing it files is approved by itself: each package waits in To approve, and the
+command says to turn them down there. It doesn't pause `auto_apply`: the general filler's read
+before approval asks that switch, so pausing it would stop every career-site job at `prepare`,
+and with no rule able to approve there is nothing for it to hold back.
 
 ## Acceptance criteria
 
@@ -75,7 +77,7 @@ approved by itself. Packages it files wait in To approve for Paul's own pick.
       URL is never requested.
 - [ ] A db test: `readRoundPackage` gives the newest round's package of either kind, hash-checked
       and the candidate's own, and nothing for another's.
-- [ ] A worker test: the command refuses while `auto_apply` is on, restores the built-in rule's
+- [ ] A worker test: the command refuses while a saved application rule exists, restores the built-in rule's
       switch, and renders a row per job without any field value.
 - [ ] `/verify` passes in every touched package.
 
