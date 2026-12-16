@@ -25,8 +25,12 @@ it("uses the same search across page links and live refreshes, resetting only th
 
 it("drops unsupported filters and keeps old direct and fresh bookmarks working", () => {
   const alerts = jobSearch({ source: "linkedin", age: "1", score: "unscored", work: "onsite" });
-  expect(alerts.href({ view: "older" })).toBe("/jobs?work=onsite&view=older");
-  expect(alerts.href({ view: "suggested" })).toBe("/jobs?work=onsite&age=1&view=suggested");
+  expect(alerts.href({ view: "older" })).toBe(
+    "/jobs?source=linkedin&work=onsite&score=unscored&view=older",
+  );
+  expect(alerts.href({ view: "suggested" })).toBe(
+    "/jobs?source=linkedin&work=onsite&age=1&view=suggested",
+  );
   const direct = jobSearch({ fresh: "true", direct: "true", sort: "company" });
   expect(direct.href({ page: 4 })).toBe("/jobs?direct=true&sort=company&fresh=true&page=4");
   expect(direct.filters.source).toBe("direct");

@@ -1,5 +1,5 @@
 import { type CandidateId, employerJobUrl } from "@northstar/domain";
-import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { readClosedJobIds } from "./liveness-write.js";
 import { alertLead, alertReceipt, company, job, jobChannel, postingCheck } from "./schema.js";
@@ -197,15 +197,29 @@ export function visibleListings(owner: CandidateId, now: Date) {
   );
 }
 
-// Only the signed-in Recent view needs the card fields. Progress and
+// Only the signed-in Jobs views need the card fields. Progress and
 // scheduled imports continue to read IDs and counts alone.
 export async function alertCoverage(
   db: Db,
   owner: CandidateId,
   now: Date,
-  includeListings = false,
+  includeListings: boolean | "older" = false,
 ) {
   const where = visibleListings(owner, now);
+  // A newly received alert can point to an older posting. Include linked
+  // jobs regardless of receipt date, but never expand the scan or its totals.
+  const older = includeListings === "older";
+  const cards = older
+    ? and(
+        eq(alertLead.candidateId, owner),
+        lte(alertLead.lastSeen, now),
+        sql`${alertLead.postingId} ~ '^[1-9][0-9]{0,19}$'`,
+        or(
+          isNotNull(alertLead.jobId),
+          and(isNotNull(alertLead.employerUrl), lt(alertLead.lastSeen, alertSince(now))),
+        ),
+      )
+    : where;
   const listings = includeListings
     ? await db
         .select({
@@ -225,11 +239,12 @@ export async function alertCoverage(
             eq(postingCheck.postingId, alertLead.postingId),
           ),
         )
-        .where(where)
+        .where(cards)
         .orderBy(desc(alertLead.lastSeen), desc(alertLead.postingId))
     : undefined;
   const leads =
-    listings ?? (await db.select({ jobId: alertLead.jobId }).from(alertLead).where(where));
+    (older ? undefined : listings) ??
+    (await db.select({ jobId: alertLead.jobId }).from(alertLead).where(where));
   // Read receipts second. A concurrent committed batch can only increase the total.
   const [counts] = await db
     .select({

@@ -119,9 +119,7 @@ export function JobControls({ search }: { search: JobSearch }) {
                 >
                   <option value="">{options[""]}</option>
                   {Object.entries(options).map(([value, caption]) =>
-                    !value ||
-                    (value === "linkedin" && view !== "recent") ||
-                    (value === "unscored" && !canShowUnscored(view, source)) ? null : (
+                    !value || (value === "unscored" && !canShowUnscored(view, source)) ? null : (
                       <option key={value} value={value}>
                         {caption}
                       </option>

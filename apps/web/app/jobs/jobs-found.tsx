@@ -93,7 +93,7 @@ export function JobsFound({
   }, [initial, updatePage]);
 
   useEffect(() => {
-    const mixed = view === "recent" && !direct;
+    const mixed = !direct;
     let current = true;
     let pending = false;
     let again = false;
@@ -126,7 +126,7 @@ export function JobsFound({
         next?.links?.state === "checking" || next?.links?.recovery?.state === "running";
       setCheckingDetails(mixed && checking);
       setScanning(mixed && (next?.state === "running" || checking));
-      // Saved jobs appear on every tab. Only refresh the other views when
+      // Saved jobs appear on every tab. Only refresh Direct only when
       // the scan actually found a destination or filled in a posting.
       const changed =
         next?.links &&
@@ -160,7 +160,7 @@ export function JobsFound({
       document.removeEventListener("visibilitychange", onReturn);
       window.removeEventListener("ns:linkedin-progress", progress);
     };
-  }, [path, view, direct, updatePage]);
+  }, [path, direct, updatePage]);
 
   return (
     <>
@@ -206,7 +206,16 @@ export function JobsFound({
               : direct
                 ? "Strong matches from employer boards in the last 30 days."
                 : "Strong matches and LinkedIn alerts from the last 30 days."
-            : JOBS_INTRO[view]}
+            : direct
+              ? JOBS_INTRO[view]
+              : {
+                  fresh:
+                    "Jobs from the last 30 days you haven’t applied to yet. Includes LinkedIn jobs.",
+                  suggested:
+                    "Jobs from the last 30 days that match some of your experience, including LinkedIn listings.",
+                  older:
+                    "Jobs over 30 days old, including LinkedIn listings. Northstar won’t queue them on its own.",
+                }[view]}
         </p>
         {help && (
           <p>

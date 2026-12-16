@@ -675,6 +675,31 @@ describe("job browsing", () => {
     );
   });
 
+  it("includes LinkedIn links by application and age and only suggests scored matches", () => {
+    const alert: JobView = {
+      rank: 1,
+      alert: { postingId: "123", seen: "2026-01-01T00:00:00.000Z" },
+      ageHours: 720,
+      title: "Designer",
+      company: "Example",
+      location: null,
+      remote: null,
+      fit: null,
+      url: "https://example.com/jobs/123",
+    };
+    expect(matchesView(alert, "fresh")).toBe(true);
+    expect(matchesView({ ...alert, application: { id: "one", open: true } }, "fresh")).toBe(false);
+    expect(matchesView(alert, "suggested")).toBe(false);
+    expect(
+      matchesView(
+        { ...alert, fit: { score: 62, reason: "ok", band: "suggest", stretch: false } },
+        "suggested",
+      ),
+    ).toBe(true);
+    expect(matchesView({ ...alert, ageHours: 721 }, "older")).toBe(true);
+    expect(matchesView({ ...alert, ageHours: 721 }, "fresh")).toBe(false);
+  });
+
   it("doesn't call an undated job newly posted or mark an 80-day-old job as fresh", () => {
     const old: JobView = {
       rank: 1,

@@ -79,7 +79,7 @@ export type JobView = z.infer<typeof Job>;
 const RECENT_HOURS = 30 * 24;
 export function freshMatch(job: JobView) {
   return (
-    job.fit?.band === "queue" &&
+    (job.fit?.band === "queue" || !!job.alert) &&
     job.ageHours <= RECENT_HOURS &&
     !job.application &&
     !job.duplicateOf?.confirmed
@@ -501,7 +501,8 @@ type MatchView = (typeof JOB_VIEWS)[number][0];
 
 // Guard against an older API that ignores the view and returns all fit bands.
 export function matchesView(job: JobView, view: MatchView) {
-  if (view === "recent" && job.alert) return true;
+  if (job.alert && view === "recent") return true;
+  if (job.alert && view === "older") return job.ageHours > RECENT_HOURS;
   if (view === "fresh") return freshMatch(job);
   if (view === "suggested")
     return job.ageHours <= RECENT_HOURS && job.fit?.band === "suggest" && job.fit.reason === "ok";
@@ -533,9 +534,8 @@ type Filters = Record<keyof typeof JOB_FILTERS | "q", string>;
 const option = (value: unknown, options: Record<string, string>) =>
   typeof value === "string" && Object.hasOwn(options, value) ? value : "";
 
-// Only the mixed Recent view includes alerts still waiting for a grade.
 export function canShowUnscored(view: MatchView, source: string) {
-  return view === "recent" && source !== "direct";
+  return view !== "suggested" && source !== "direct";
 }
 
 function readFilters(params: Record<string, unknown>, view: MatchView): Filters {
@@ -543,7 +543,7 @@ function readFilters(params: Record<string, unknown>, view: MatchView): Filters 
   const score = option(params.score, JOB_FILTERS.score);
   return {
     q: typeof params.q === "string" ? params.q.trim().slice(0, 100) : "",
-    source: source === "linkedin" && view !== "recent" ? "" : source,
+    source,
     work: option(params.work, JOB_FILTERS.work),
     score: score === "unscored" && !canShowUnscored(view, source) ? "" : score,
     age: view === "older" ? "" : option(params.age, JOB_FILTERS.age),
