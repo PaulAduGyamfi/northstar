@@ -156,9 +156,10 @@ async function oneJob(
   try {
     result = await walk();
   } catch (error) {
-    // One job's failure never stops the rest; only its class, never a message (it can quote SQL
-    // parameters or a URL).
-    result = row(stage, ["threw"], { cause: error instanceof Error ? error.name : "Error" });
+    // One job's failure never stops the rest; only its class and the step it threw in, never a
+    // message (it can quote SQL parameters or a URL).
+    const step = error instanceof StepFailed ? `:${error.step}` : "";
+    result = row(stage, [`threw${step}`], { cause: errorName(error) });
   }
   // Whatever happened, an application this run created leaves the queue before the next job.
   if (created === null) return { row: result, leftInQueue: false };
@@ -182,6 +183,36 @@ async function oneJob(
       ? row("filled", [], { steps: filled.steps, screenshot })
       : row("fill", filled.reasons, { steps: filled.steps, cause: filled.cause, screenshot });
   }
+}
+
+// A thrown error tagged with the sub-step it came from (tailor, form, bank, package, read), so the
+// table says where a job's preparation broke. It keeps the original error's class as its name.
+export class StepFailed extends Error {
+  constructor(
+    readonly step: string,
+    readonly original: unknown,
+  ) {
+    super(`step ${step} failed`);
+    this.name = original instanceof Error ? original.name : "Error";
+  }
+}
+
+export async function atStep<T>(step: string, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    throw error instanceof StepFailed ? error : new StepFailed(step, error);
+  }
+}
+
+// An error's class, plus, for a browser call that timed out or failed, the call's name
+// ("page.goto"): Playwright starts its messages with it. Only that prefix, and only when it is a
+// plain dotted name, so no URL, value or selector from the message reaches the table.
+export function errorName(error: unknown): string {
+  const inner = error instanceof StepFailed ? error.original : error;
+  if (!(inner instanceof Error)) return "Error";
+  const call = /^([a-z][A-Za-z]*\.[a-z][A-Za-z]*): /.exec(inner.message)?.[1];
+  return call === undefined ? inner.name : `${inner.name}@${call}`;
 }
 
 // The kind of site a link is on, by its host alone (the table's first column).
@@ -384,15 +415,17 @@ export function fillOnlyPorts(
       if (state.status !== "queued" && state.status !== "package_ready") {
         return { ok: false, reasons: [`status:${state.status}`] };
       }
-      await steps.tailorResume(ids(applicationId));
-      await steps.readJobForm(ids(applicationId));
-      await pipeline.bankAnswers(candidateId);
-      let prepared = await pipeline.prepare(candidateId, applicationId);
+      await atStep("tailor", () => steps.tailorResume(ids(applicationId)));
+      await atStep("form", () => steps.readJobForm(ids(applicationId)));
+      await atStep("bank", () => pipeline.bankAnswers(candidateId));
+      let prepared = await atStep("package", () => pipeline.prepare(candidateId, applicationId));
       if (prepared.kind === "generic") {
         const ports = browser();
         if (ports === null) return { ok: false, reasons: ["no_browser"] };
-        prepared = await prepareGenericPackage(db, ids(applicationId), (applyUrl) =>
-          readGenericPage(dbPorts(db, ports, config.applyLimits), { candidateId, applyUrl }),
+        prepared = await atStep("read", () =>
+          prepareGenericPackage(db, ids(applicationId), (applyUrl) =>
+            readGenericPage(dbPorts(db, ports, config.applyLimits), { candidateId, applyUrl }),
+          ),
         );
       }
       if (prepared.kind === "filed") return { ok: true };
