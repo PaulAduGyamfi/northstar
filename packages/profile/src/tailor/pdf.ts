@@ -98,8 +98,27 @@ export async function renderResumePdf(
   // Noto Sans (NS-424), so every Latin name and line prints as written.
   const text = renderResumeText(resume, master);
   const fonts = await embedResumeFonts(doc, text);
+  const pages = layout(text, fonts, contactLines(master).length > 0, doc);
+  return { bytes: await doc.save(), ...pages };
+}
+
+// Reuse the same font metrics across the binary search. Only the chosen
+// page needs glyph shaping, subsetting and PDF serialization.
+export async function pageCounter(master: MasterResume, full: TailoredResume) {
+  const fonts = await embedResumeFonts(await PDFDocument.create(), renderResumeText(full, master));
+  const hasName = contactLines(master).length > 0;
+  return (resume: TailoredResume) => layout(renderResumeText(resume, master), fonts, hasName).pages;
+}
+
+function layout(
+  text: string,
+  fonts: Awaited<ReturnType<typeof embedResumeFonts>>,
+  hasName: boolean,
+  doc?: PDFDocument,
+) {
   const width = PAGE.width - 2 * MARGIN;
-  let page = doc.addPage([PAGE.width, PAGE.height]);
+  let pages = 1;
+  let page = doc?.addPage([PAGE.width, PAGE.height]);
   let y = PAGE.height - MARGIN;
   let lost = 0;
 
@@ -107,10 +126,12 @@ export async function renderResumePdf(
   const draw = (text: string, face: Face, size: number, indent = 0) => {
     const step = size * LEADING;
     if (y - step < MARGIN) {
-      page = doc.addPage([PAGE.width, PAGE.height]);
+      pages++;
+      page = doc?.addPage([PAGE.width, PAGE.height]);
       y = PAGE.height - MARGIN;
     }
     y -= step;
+    if (!page) return;
     let x = MARGIN + indent;
     for (const run of runs(face, text).runs) {
       page.drawText(run.text, { x, y, size, font: run.font });
@@ -128,7 +149,6 @@ export async function renderResumePdf(
   };
 
   // Paul's name (NS-333): the first line, bold and larger, when the master has his contact.
-  const hasName = contactLines(master).length > 0;
   for (const [index, line] of text.trimEnd().split("\n").entries()) {
     if (hasName && index === 0) {
       drawWrapped(line, fonts.bold, NAME_SIZE);
@@ -145,7 +165,7 @@ export async function renderResumePdf(
     }
     drawWrapped(line, fonts.regular, BODY_SIZE);
   }
-  return { bytes: await doc.save(), pages: doc.getPageCount(), lost };
+  return { pages, lost };
 }
 
 // How many pages a stored resume PDF has (NS-413), so the app can say it fits on one page. The

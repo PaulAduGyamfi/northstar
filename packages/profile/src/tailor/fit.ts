@@ -1,5 +1,5 @@
 import { pdfToText } from "../text.js";
-import { type RenderedPdf, renderResumePdf } from "./pdf.js";
+import { pageCounter, type RenderedPdf, renderResumePdf } from "./pdf.js";
 import { renderResumeText } from "./render.js";
 import { atsParseCheck, type PreSendScore, preSendScore } from "./score.js";
 import { tailorResume } from "./tailor.js";
@@ -34,27 +34,32 @@ export async function tailorToPages(
     ...(options.keep === undefined ? {} : { keep: options.keep }),
     ...(options.leaveOut === undefined ? {} : { leaveOut: options.leaveOut }),
   };
-  const render = async (maxLines: number): Promise<FittedResume> => {
+  const build = (maxLines: number) => {
     const resume = tailorResume(master, job, { maxLines, ...choices });
     if (options.summary !== undefined) resume.summary = options.summary;
+    return resume;
+  };
+  const render = async (resume: TailoredResume): Promise<FittedResume> => {
     return { resume, pdf: await renderResumePdf(resume, master) };
   };
-  const all = await render(Math.max(1, master.atoms.length));
+  const all = await render(build(Math.max(1, master.atoms.length)));
   if (all.pdf.pages <= maxPages) return all;
   // Invariant: `best` fits (or is the one-line fallback); every budget above `high` doesn't.
-  let best = await render(1);
+  const best = await render(build(1));
   if (best.pdf.pages > maxPages) return best;
+  const pages = await pageCounter(master, all.resume);
+  let chosen = best.resume;
   let low = 2;
   let high = master.atoms.length - 1;
   while (low <= high) {
     const mid = Math.floor((low + high) / 2);
-    const tried = await render(mid);
-    if (tried.pdf.pages <= maxPages) {
-      best = tried;
+    const tried = build(mid);
+    if (pages(tried) <= maxPages) {
+      chosen = tried;
       low = mid + 1;
     } else high = mid - 1;
   }
-  return best;
+  return chosen === best.resume ? best : render(chosen);
 }
 
 // The pre-send score with its ATS check run on the text our own reader gets back from the
