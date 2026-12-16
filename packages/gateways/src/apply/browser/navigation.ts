@@ -44,7 +44,6 @@ export async function openPosting(
     if (remaining <= 0)
       throw Object.assign(new Error("posting read timed out"), { name: "TimeoutError" });
     const limit = attempt === 1 && budget > BACKOFF_MS * 2 ? Math.ceil(budget / 2) : remaining;
-    span?.setAttribute("northstar.apply.open_attempt", attempt);
     try {
       const response = await page.goto(url, {
         waitUntil: "load",
