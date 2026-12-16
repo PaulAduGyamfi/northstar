@@ -1,11 +1,12 @@
 import { lookup } from "node:dns/promises";
-import { mkdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, writeFile } from "node:fs/promises";
 import {
   connectDb,
   type Db,
   dbSpendMeter,
   isSubsystemOn,
   loadDbConfig,
+  putBackInQueue,
   queueJobForUser,
   readApprovalPolicies,
   readDedupeCandidates,
@@ -17,6 +18,7 @@ import {
   readScoringProfile,
   readStoredFile,
   recordJobAddedByUser,
+  removeFromQueue,
   saveFitScore,
   saveIngestedJob,
   setKillSwitch,
@@ -81,19 +83,33 @@ export type FillOnlyRunPorts = {
   savedApplicationRule: () => Promise<boolean>;
   profileSendOn: () => Promise<boolean>;
   setProfileSend: (on: boolean) => Promise<boolean>;
-  // Saved and queued: the job's one application.
+  // Saved and queued: the job's one application, and whether this run created it.
   job: (
     url: string,
-  ) => Promise<{ ok: true; applicationId: string } | (Stop & { stage: "save" | "queue" })>;
+  ) => Promise<
+    { ok: true; applicationId: string; created: boolean } | (Stop & { stage: "save" | "queue" })
+  >;
   // The newest round's package is filed (or was already).
   prepare: (applicationId: string) => Promise<{ ok: true } | Stop>;
   fill: (applicationId: string) => Promise<FillResult | Stop>;
   keepScreenshot: (n: number, png: Uint8Array) => Promise<string | null>;
+  // Takes an application this run created back out of the queue (removeFromQueue): its waiting
+  // request closes, and nothing finishes or sends it later. Paul's "Put it back" undoes it.
+  release: (applicationId: string) => Promise<boolean>;
 };
 
 export type FillOnlyRun =
   | { kind: "refused"; reason: "saved_application_rule" }
-  | { kind: "done"; rows: FillOnlyRow[]; restored: boolean };
+  | {
+      kind: "done";
+      rows: FillOnlyRow[];
+      // The profile rule was already paused when the run started (an earlier run stopped early,
+      // or Paul paused it): it stays paused.
+      pausedBefore: boolean;
+      // false: the rule stays paused, because putting it back failed or an application this run
+      // created is still in the queue, where a rule could approve it.
+      restored: boolean;
+    };
 
 export async function runFillOnly(urls: string[], ports: FillOnlyRunPorts): Promise<FillOnlyRun> {
   if (await ports.savedApplicationRule())
@@ -101,16 +117,29 @@ export async function runFillOnly(urls: string[], ports: FillOnlyRunPorts): Prom
   const wasOn = await ports.profileSendOn();
   if (wasOn && !(await ports.setProfileSend(false))) throw new Error("ProfileRuleNotPaused");
   const rows: FillOnlyRow[] = [];
-  let restored = true;
+  let restored = wasOn;
+  let leftInQueue = false;
   try {
-    for (const [i, url] of urls.entries()) rows.push(await oneJob(i + 1, url, ports));
+    for (const [i, url] of urls.entries()) {
+      const done = await oneJob(i + 1, url, ports);
+      rows.push(done.row);
+      if (done.leftInQueue) leftInQueue = true;
+    }
   } finally {
-    if (wasOn) restored = await ports.setProfileSend(true).catch(() => false);
+    // Never resume the rule over an application this run left queued: the worker would prepare
+    // it, the rule could approve it, and it would be sent.
+    if (wasOn) {
+      restored = !leftInQueue && (await ports.setProfileSend(true).catch(() => false));
+    }
   }
-  return { kind: "done", rows, restored };
+  return { kind: "done", rows, pausedBefore: !wasOn, restored: wasOn ? restored : false };
 }
 
-async function oneJob(n: number, url: string, ports: FillOnlyRunPorts): Promise<FillOnlyRow> {
+async function oneJob(
+  n: number,
+  url: string,
+  ports: FillOnlyRunPorts,
+): Promise<{ row: FillOnlyRow; leftInQueue: boolean }> {
   const row = (stage: FillOnlyStage, reasons: string[], extra: Partial<FillOnlyRow> = {}) => ({
     n,
     site: siteKind(url),
@@ -122,9 +151,26 @@ async function oneJob(n: number, url: string, ports: FillOnlyRunPorts): Promise<
     ...extra,
   });
   let stage: FillOnlyStage = "save";
+  let created: string | null = null;
+  let result: FillOnlyRow;
   try {
+    result = await walk();
+  } catch (error) {
+    // One job's failure never stops the rest; only its class, never a message (it can quote SQL
+    // parameters or a URL).
+    result = row(stage, ["threw"], { cause: error instanceof Error ? error.name : "Error" });
+  }
+  // Whatever happened, an application this run created leaves the queue before the next job.
+  if (created === null) return { row: result, leftInQueue: false };
+  const released = await ports.release(created).catch(() => false);
+  return released
+    ? { row: result, leftInQueue: false }
+    : { row: { ...result, reasons: [...result.reasons, "left_in_queue"] }, leftInQueue: true };
+
+  async function walk(): Promise<FillOnlyRow> {
     const job = await ports.job(url);
     if (!job.ok) return row(job.stage, job.reasons);
+    if (job.created) created = job.applicationId;
     stage = "prepare";
     const prepared = await ports.prepare(job.applicationId);
     if (!prepared.ok) return row("prepare", prepared.reasons);
@@ -135,10 +181,6 @@ async function oneJob(n: number, url: string, ports: FillOnlyRunPorts): Promise<
     return filled.kind === "filled"
       ? row("filled", [], { steps: filled.steps, screenshot })
       : row("fill", filled.reasons, { steps: filled.steps, cause: filled.cause, screenshot });
-  } catch (error) {
-    // One job's failure never stops the rest; only its class, never a message (it can quote SQL
-    // parameters or a URL).
-    return row(stage, ["threw"], { cause: error instanceof Error ? error.name : "Error" });
   }
 }
 
@@ -183,11 +225,21 @@ export function renderTable(rows: FillOnlyRow[]): string {
   return [line(head), widths.map((w) => "-".repeat(w)).join("-|-"), ...body.map(line)].join("\n");
 }
 
+// The trace closes a fill-only run's submit step as done, since nothing failed; the table says
+// what happened instead: the press was reached and not made.
+export function notPressed(
+  steps: { step: string; outcome: string }[],
+): { step: string; outcome: string }[] {
+  return steps.map((s, i) =>
+    i === steps.length - 1 && s.step === "submit" ? { step: "submit", outcome: "not_pressed" } : s,
+  );
+}
+
 function fillResult(outcome: FillOnlyOutcome): FillResult {
   if (outcome.outcome === "filled") {
     return {
       kind: "filled",
-      steps: stepsText(outcome.filled.steps),
+      steps: stepsText(notPressed(outcome.filled.steps)),
       png: outcome.filled.screenshotPng,
     };
   }
@@ -300,9 +352,24 @@ export function fillOnlyPorts(
         save: (input) => saveFitScore(db, { ...input, candidateId, now: new Date() }),
       });
       const queued = await queueJobForUser(db, candidateId, saved.jobId);
-      if (queued.ok) return { ok: true, applicationId: queued.value.applicationId };
+      if (queued.ok) {
+        return {
+          ok: true,
+          applicationId: queued.value.applicationId,
+          created: !queued.value.replayed,
+        };
+      }
       if (queued.error.kind === "AlreadyApplied" && queued.error.open) {
-        return { ok: true, applicationId: queued.error.applicationId };
+        return { ok: true, applicationId: queued.error.applicationId, created: false };
+      }
+      // An earlier fill-only run (or Paul) took it out of the queue: Paul's own "Put it back",
+      // which only works on his removal, then this run takes it out again at the end.
+      if (queued.error.kind === "AlreadyApplied") {
+        const back = await putBackInQueue(db, candidateId, queued.error.applicationId);
+        if (back.ok) {
+          return { ok: true, applicationId: queued.error.applicationId, created: true };
+        }
+        return { ok: false, stage: "queue", reasons: [`AlreadyApplied:${back.error.kind}`] };
       }
       return { ok: false, stage: "queue", reasons: [queued.error.kind] };
     },
@@ -347,8 +414,11 @@ export function fillOnlyPorts(
       });
       return filled.ok ? fillResult(filled.value) : { ok: false, reasons: [filled.error.kind] };
     },
+    release: async (applicationId) => (await removeFromQueue(db, candidateId, applicationId)).ok,
     keepScreenshot: async (n, png) => {
       await mkdir(folder, { recursive: true, mode: 0o700 });
+      // mkdir sets the mode only on folders it makes: the run's own folder is always new.
+      await chmod(folder, 0o700);
       const path = `${folder}/${n}.png`;
       await writeFile(path, png, { mode: 0o600 });
       return path;
@@ -375,7 +445,16 @@ export async function fillOnly(
     const candidateId = await soleCandidate(db);
     const run = new Date().toISOString().replace(/[:.]/g, "-");
     const folder = new URL(`private/fill-only/${run}`, root).pathname;
+    // Ctrl-C would skip the run's own clean-up: leave the rule paused (the safe side) and say so.
+    const onInterrupt = () => {
+      console.error(
+        "Stopped. The “Your profile only” rule stays paused, and jobs this run queued may still be in Applications → Queue: remove them there, then resume the rule on the Status page.",
+      );
+      process.exit(130);
+    };
+    process.once("SIGINT", onInterrupt);
     const result = await runFillOnly(urls, fillOnlyPorts(db, candidateId, config, folder));
+    process.off("SIGINT", onInterrupt);
     if (result.kind === "refused") {
       console.error(
         "Fill-only won't run while you have a saved rule that sends applications by itself: it could send a package this run files. Turn it off in Account → Sending without asking, then run this again.",
@@ -384,12 +463,22 @@ export async function fillOnly(
     }
     console.log(renderTable(result.rows));
     console.log(
-      "\nNothing was pressed. Each filed package waits in To approve: turn them down there, or approving one sends it.",
+      "\nNothing was pressed. Each job this run queued was taken back out of the queue as your own removal. Applications → Put it back prepares it again, and it then waits for your own approval in To approve: no rule sends a job you removed. A job that already had an application keeps it.",
     );
-    if (!result.restored) {
+    if (result.rows.some((r) => r.reasons.includes("left_in_queue"))) {
       console.error(
-        "Couldn't turn the “Your profile only” rule back on. Resume it on the Status page.",
+        "A job marked left_in_queue is still queued, so the “Your profile only” rule stays paused. Remove it in Applications → Queue first, then resume the rule on the Status page.",
       );
+      return 1;
+    }
+    if (result.pausedBefore) {
+      console.error(
+        "The “Your profile only” rule was already paused, so it stays paused. Resume it on the Status page when you want it.",
+      );
+      return 0;
+    }
+    if (!result.restored) {
+      console.error("Couldn't resume the “Your profile only” rule. Resume it on the Status page.");
       return 1;
     }
     return 0;

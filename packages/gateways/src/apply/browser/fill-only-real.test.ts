@@ -45,7 +45,7 @@ const POSTING = APPLY_URLS.greenhouse;
 const ACTION = "/examplecorp/jobs/4001/apply";
 
 // A Greenhouse-shaped form with every field the package fills, one submit button, and a script that
-// writes each value into the page as it is typed, so the screenshot and a read show what was filled.
+// asks for `/seen/<name>` once a field holds a value, so the route's log shows what was filled.
 const FORM = `<form method="post" action="${ACTION}" enctype="multipart/form-data">
   <label for="first_name">First name</label><input id="first_name" name="first_name" type="text" required>
   <label for="last_name">Last name</label><input id="last_name" name="last_name" type="text" required>
@@ -58,7 +58,16 @@ const FORM = `<form method="post" action="${ACTION}" enctype="multipart/form-dat
   <label for="question_1002">Anything else?</label><textarea id="question_1002" name="question_1002"></textarea>
   <input type="hidden" name="authenticity_token" value="synthetic">
   <button type="submit">Submit application</button>
-</form>`;
+</form>
+<script>
+  for (const el of document.querySelectorAll("form [name]")) {
+    const seen = () => {
+      if (el.type === "file" ? el.files.length > 0 : el.value !== "") fetch("/seen/" + el.name);
+    };
+    el.addEventListener("input", seen);
+    el.addEventListener("change", seen);
+  }
+</script>`;
 const page = (body: string) =>
   `<!doctype html><html><head><title>Apply</title></head><body>${body}</body></html>`;
 
@@ -137,6 +146,12 @@ describe("fill-only in a real browser (NS-459)", () => {
       // The posting was loaded, and its action never asked for, by any method.
       expect(requests).toContain(`GET /examplecorp/jobs/4001`);
       expect(requests.filter((r) => r.endsWith(ACTION))).toEqual([]);
+      const seen = new Set(requests.filter((r) => r.startsWith("GET /seen/")));
+      expect([...seen].sort()).toEqual(
+        ["email", "first_name", "last_name", "question_1001", "question_1002", "resume"].map(
+          (n) => `GET /seen/${n}`,
+        ),
+      );
     },
     TIMEOUT_MS,
   );

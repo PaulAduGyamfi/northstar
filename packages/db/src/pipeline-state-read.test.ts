@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { CandidateId, type GenericApplicationPackage } from "@northstar/domain";
+import {
+  CandidateId,
+  type GenericApplicationPackage,
+  genericPackageSha256,
+  parseGenericPackage,
+} from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { requestApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
@@ -256,6 +261,73 @@ describe("readRoundPackage (NS-459)", () => {
       before,
       await readRoundPackage(db, CandidateId.parse(other.candidateId), fx.applicationId),
     ]).toEqual([null, null]);
+  });
+
+  it("gives a general filler round's package as generic, whole and as stored", async () => {
+    const [c] = await db.insert(schema.candidate).values({ displayName: "Test" }).returning();
+    const candidateId = CandidateId.parse(c?.id);
+    const fx = await packageFixture(db, candidateId);
+    const packageId = randomUUID();
+    const applyUrl = "https://careers.example.com/jobs/42/apply";
+    const pkg: GenericApplicationPackage = {
+      packageId,
+      applicationId: fx.applicationId,
+      ats: "generic",
+      applyUrl,
+      contact: { firstName: "Ada", lastName: "Example", email: "ada@example.com", phone: null },
+      resume: { fileName: "Ada-Example-resume.pdf", sha256: "a".repeat(64) },
+      firstPage: {
+        page: {
+          actionHost: "careers.example.com",
+          method: "post",
+          fields: [
+            {
+              locator: "cv",
+              kind: "file",
+              required: true,
+              label: "Resume",
+              options: [],
+              maxLength: null,
+            },
+          ],
+        },
+        fields: [
+          {
+            locator: "cv",
+            key: { source: "file", file: "resume" },
+            optionIndex: null,
+            value: "Ada-Example-resume.pdf",
+          },
+        ],
+      },
+      laterPageValues: [],
+    };
+    const parsed = parseGenericPackage(pkg);
+    if (!parsed.ok) throw new Error("fixture: generic package doesn't parse");
+    const sha = genericPackageSha256(parsed.value);
+    const request = await requestApproval(db, {
+      candidateId,
+      kind: "application_package",
+      subject: `application_package:${randomUUID()}`,
+      contentSha256: sha,
+      facts: null,
+      actor: "system",
+      idempotencyKey: randomUUID(),
+    });
+    if (!request.ok) throw new Error(request.error.kind);
+    await db.insert(genericApplicationPackage).values({
+      candidateId,
+      requestId: request.value.requestId,
+      applicationId: fx.applicationId,
+      contentSha256: sha,
+      package: parsed.value,
+    });
+    await openRound(candidateId, fx.applicationId, packageId);
+    const read = await readRoundPackage(db, candidateId, fx.applicationId);
+    expect([
+      read?.kind,
+      read && genericPackageSha256(read.package as GenericApplicationPackage),
+    ]).toEqual(["generic", sha]);
   });
 
   it("gives nothing when the stored generic package doesn't hash to what its row pins", async () => {

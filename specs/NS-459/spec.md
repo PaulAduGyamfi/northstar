@@ -48,7 +48,9 @@ job saying where it stopped, why, and what the browser saw.
 2. Queue it (`queueJobForUser`), or take the job's existing application.
 3. Run the worker's own pipeline activities: tailor, read the Greenhouse form, prepare. A job with
    no job-site source goes to the general filler's producer in the same checked browser.
-   Rewording is off, so the package is Paul's own lines and no model is paid for.
+   Rewording is off, so the resume is Paul's own lines. A page with no structure may still call
+   job-extract, and a question code left new may call question-confirm, as `jobs add` and the
+   pipeline do.
 4. When a round is stored (`awaiting_approval`, the newest round's package through the new
    read-only `readRoundPackage`), run `fillOnlyApplication` on it with the worker's
    `browserPorts`.
@@ -61,8 +63,14 @@ job saying where it stopped, why, and what the browser saw.
 would then send it. Only a rule can approve without Paul, so the command refuses to start while
 a saved application rule exists, and for the run it pauses the built-in "Your profile only" rule
 (`agent:profile-send`), putting it back afterwards (in a `finally`; if that fails it says so and
-exits 1). Nothing it files is approved by itself: each package waits in To approve, and the
-command says to turn them down there. It doesn't pause `auto_apply`: the general filler's read
+exits 1). After each job, an application the run created is taken back out of the queue
+(`removeFromQueue`, Paul's own removal: its waiting request closes), whatever happened, so the
+worker never finishes or sends it later; a re-run puts it back first (`putBackInQueue`). That removal is Paul's own
+(`removed_by_you`), so no rule ever sends that job later (NS-417): a job put back waits for his own
+approval, which matches his plan to pick the jobs that get one real submit. A job
+that already had an application keeps it untouched. If an application can't leave the queue the
+rule stays paused and the command says so. Ctrl-C leaves the rule paused and says how to clean up,
+and a run that finds the rule already paused leaves it paused and says so. It doesn't pause `auto_apply`: the general filler's read
 before approval asks that switch, so pausing it would stop every career-site job at `prepare`,
 and with no rule able to approve there is nothing for it to hold back.
 
@@ -82,6 +90,12 @@ and with no rule able to approve there is nothing for it to hold back.
 - [ ] `/verify` passes in every touched package.
 
 ## Failure modes
+
+- While the rule is paused, a running worker rewords resumes for other jobs it prepares (NS-422
+  binds rewording whenever the rule is paused), and approval pushes for the filed packages reach
+  Paul's phone until the run takes them out of the queue. Neither can send by itself.
+- Filling sends what a page's own scripts read as it is typed, and an upload control (the
+  Greenhouse embed) sends the resume file to the ATS at once. Nothing is submitted.
 
 - A site that is slow or down: the same time limits as a submission; the row says `driver_error`
   with the timeout and no screenshot (a step may still be running).

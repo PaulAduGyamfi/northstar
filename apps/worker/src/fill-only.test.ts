@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { type FillOnlyRunPorts, renderTable, runFillOnly, siteKind } from "./fill-only.js";
+import {
+  type FillOnlyRunPorts,
+  notPressed,
+  renderTable,
+  runFillOnly,
+  siteKind,
+} from "./fill-only.js";
 
 // The fill-only command's own steps (NS-459) on fakes: the safety interlock around the built-in
 // "Your profile only" rule, one job's failure never stopping the rest, and a table of codes only.
@@ -18,7 +24,7 @@ function fakes(over: Partial<FillOnlyRunPorts> = {}) {
     },
     job: async (url) => {
       calls.push(`job:${url}`);
-      return { ok: true, applicationId: "app-1" };
+      return { ok: true, applicationId: "app-1", created: true };
     },
     prepare: async () => ({ ok: true }),
     fill: async () => {
@@ -26,6 +32,10 @@ function fakes(over: Partial<FillOnlyRunPorts> = {}) {
       return { kind: "filled", steps: "open:done fill:done submit:done", png: PNG };
     },
     keepScreenshot: async (n) => `private/fill-only/run/${n}.png`,
+    release: async (id) => {
+      calls.push(`release:${id}`);
+      return true;
+    },
     ...over,
   };
   return { ports, calls };
@@ -43,7 +53,13 @@ describe("runFillOnly (NS-459)", () => {
   it("pauses the profile rule before the first job and resumes it after the last", async () => {
     const { ports, calls } = fakes();
     await runFillOnly(["https://example.com/a"], ports);
-    expect(calls).toEqual(["profile:off", "job:https://example.com/a", "fill", "profile:on"]);
+    expect(calls).toEqual([
+      "profile:off",
+      "job:https://example.com/a",
+      "fill",
+      "release:app-1",
+      "profile:on",
+    ]);
   });
 
   it("resumes the profile rule even when a job's step throws", async () => {
@@ -69,7 +85,7 @@ describe("runFillOnly (NS-459)", () => {
     const { ports } = fakes({
       job: async (url) => {
         if (url.endsWith("a")) throw new TypeError("secret detail");
-        return { ok: true, applicationId: "app-2" };
+        return { ok: true, applicationId: "app-2", created: true };
       },
     });
     const run = await runFillOnly(["https://example.com/a", "https://example.com/b"], ports);
@@ -84,7 +100,7 @@ describe("runFillOnly (NS-459)", () => {
       job: async (url) =>
         url.endsWith("a")
           ? { ok: false, stage: "save", reasons: ["not_a_job"] }
-          : { ok: true, applicationId: url },
+          : { ok: true, applicationId: url, created: true },
       prepare: async (id) =>
         id.endsWith("b") ? { ok: false, reasons: ["no_ats_source"] } : { ok: true },
       fill: async () => ({
@@ -107,7 +123,68 @@ describe("runFillOnly (NS-459)", () => {
   });
 });
 
+describe("nothing a run queues is left for a rule to send (NS-459 security review)", () => {
+  it("takes an application it created out of the queue when preparing stops", async () => {
+    const { ports, calls } = fakes({ prepare: async () => ({ ok: false, reasons: ["no_phone"] }) });
+    await runFillOnly(["https://example.com/a"], ports);
+    expect(calls).toEqual([
+      "profile:off",
+      "job:https://example.com/a",
+      "release:app-1",
+      "profile:on",
+    ]);
+  });
+
+  it("takes it out of the queue after a step throws", async () => {
+    const { ports, calls } = fakes({
+      prepare: async () => {
+        throw new Error("boom");
+      },
+    });
+    await runFillOnly(["https://example.com/a"], ports);
+    expect(calls.slice(-2)).toEqual(["release:app-1", "profile:on"]);
+  });
+
+  it("keeps the profile rule paused when an application couldn't leave the queue", async () => {
+    const { ports, calls } = fakes({ release: async () => false });
+    const run = await runFillOnly(["https://example.com/a"], ports);
+    expect([
+      run.kind === "done" && run.restored,
+      run.kind === "done" && run.rows[0]?.reasons,
+      calls.includes("profile:on"),
+    ]).toEqual([false, ["left_in_queue"], false]);
+  });
+
+  it("leaves an application the job already had in the queue, as it was", async () => {
+    const { ports, calls } = fakes({
+      job: async () => ({ ok: true, applicationId: "older", created: false }),
+    });
+    await runFillOnly(["https://example.com/a"], ports);
+    expect(calls.some((c) => c.startsWith("release:"))).toBe(false);
+  });
+
+  it("says when the rule was already paused, and doesn't resume it", async () => {
+    const { ports } = fakes({ profileSendOn: async () => false });
+    const run = await runFillOnly(["https://example.com/a"], ports);
+    expect(run.kind === "done" && [run.pausedBefore, run.restored]).toEqual([true, false]);
+  });
+});
+
 describe("the fill-only table", () => {
+  it("shows a filled run's last submit step as not pressed", () => {
+    expect(
+      notPressed([
+        { step: "open", outcome: "done" },
+        { step: "fill", outcome: "done" },
+        { step: "submit", outcome: "done" },
+      ]),
+    ).toEqual([
+      { step: "open", outcome: "done" },
+      { step: "fill", outcome: "done" },
+      { step: "submit", outcome: "not_pressed" },
+    ]);
+  });
+
   it("names each site type by its host", () => {
     expect(
       [

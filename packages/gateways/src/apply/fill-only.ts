@@ -17,6 +17,7 @@ import {
   genericTarget,
 } from "./generic.js";
 import type { ApplyPorts } from "./ports.js";
+import { ApplyInvariantError } from "./stale.js";
 import { fillOnlyPress, stepReporter } from "./steps.js";
 import {
   approvedFiles,
@@ -132,8 +133,8 @@ async function fill(
       null,
     );
     if (driven.kind === "filled") return ok({ outcome: "filled", filled: driven.filled });
-    // A handoff, or (never, since the press throws) a confirmation: both read as stopped.
-    if (driven.kind !== "handoff") return ok(stoppedUnexpectedly());
+    // A handoff reads as stopped; a confirmation (never: the press throws) is a broken invariant.
+    if (driven.kind !== "handoff") stoppedUnexpectedly();
     return ok(stopped(driven));
   }
 
@@ -156,7 +157,7 @@ async function fill(
     fillOnlyPress,
   );
   if (driven.kind === "filled") return ok({ outcome: "filled", filled: driven.filled });
-  if (driven.kind !== "handoff") return ok(stoppedUnexpectedly());
+  if (driven.kind !== "handoff") stoppedUnexpectedly();
   return ok(stopped(driven));
 }
 
@@ -175,14 +176,10 @@ function stopped(driven: {
   };
 }
 
-// A confirmation can't follow a press that never happened: read as a driver error if it ever did.
-function stoppedUnexpectedly(): FillOnlyOutcome {
-  return {
-    outcome: "stopped",
-    reason: "driver_error",
-    diagnostic: { trace: { reason: "driver_error", steps: [] }, screenshotPng: null },
-    cause: "UnexpectedConfirmation",
-  };
+// A confirmation can't follow a press that never happened. If one ever did, something was sent:
+// an invariant broken, as on the real paths, never a quiet stop.
+function stoppedUnexpectedly(): never {
+  throw new ApplyInvariantError("a fill-only run ended in a confirmation");
 }
 
 // Told apart by the package's own `ats` field, as `submitApplication` does.
