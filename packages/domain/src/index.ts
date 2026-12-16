@@ -15,7 +15,7 @@ export * from "./application-status.js";
 export * from "./apply-package.js";
 export * from "./approval.js";
 // How an answer for one application names its question (NS-374 item 10).
-export { askedAs, fieldAnswerId } from "./asked-as.js";
+export { askedAs, fieldAnswerId, usableChoiceLabels } from "./asked-as.js";
 export * from "./autonomy-presets.js";
 export * from "./breaker.js";
 export * from "./by-hand-site.js";

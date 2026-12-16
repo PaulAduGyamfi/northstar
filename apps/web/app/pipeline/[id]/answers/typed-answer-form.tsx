@@ -63,6 +63,7 @@ export function TypedAnswerForm({
     if (stored) {
       setConfirmedSaved(true);
       dirty.current = false;
+      if (inline) router.refresh();
       return true;
     }
     const fresh = parsed.data.questions.find((q) => q.fieldName === question.fieldName);
@@ -127,6 +128,7 @@ export function TypedAnswerForm({
         ) {
           setConfirmedSaved(true);
           dirty.current = false;
+          if (parsed.data.startedNow) router.refresh();
           setMessage(
             parsed.data.startedNow
               ? "Saved. Northstar was asked to try this job again now."
@@ -203,6 +205,7 @@ export function TypedAnswerForm({
           <label htmlFor={boxId}>{question.question}</label>
           {question.options ? (
             <select
+              disabled={busy || stale}
               id={boxId}
               value={text}
               onChange={(e) => {
@@ -220,6 +223,7 @@ export function TypedAnswerForm({
           ) : (
             <>
               <textarea
+                disabled={busy || stale}
                 id={boxId}
                 value={text}
                 maxLength={answerLimit(question.maxLength)}

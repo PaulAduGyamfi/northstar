@@ -15,3 +15,14 @@ export function fieldAnswerId(fieldName: string, question: string): string {
   const id = createHash("sha256").update(`${fieldName}\n${question}`).digest("hex");
   return `field-${id.slice(0, 16)}`;
 }
+
+// Greenhouse's driver picks by visible label. Reject ambiguous or hidden choices.
+export function usableChoiceLabels(labels: readonly string[]): boolean {
+  return (
+    labels.length > 0 &&
+    labels.every(
+      (label) => label.length > 0 && label.trim() === label && !/[\p{Cc}\p{Cf}]/u.test(label),
+    ) &&
+    new Set(labels.map((label) => label.toLowerCase().replace(/\s+/g, " "))).size === labels.length
+  );
+}

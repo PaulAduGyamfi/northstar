@@ -15,11 +15,13 @@ import {
   readEventsAfter,
   readPackageInputs,
   readPipelineState,
+  readPipelineWork,
   recordTailorRefused,
   requestApproval,
   requestPackageApproval,
   requeueKey,
   requeueTurnedDown,
+  saveApplicationAnswer,
   saveApprovedAnswer,
   saveDraftedCoverLetter,
   saveJobForm,
@@ -705,6 +707,83 @@ describe("preparePackage", () => {
       "filed",
       [null],
     ]);
+  });
+
+  it("shows all six choices, wakes the queue and files the confirmed answers", async () => {
+    const fields = Array.from({ length: 6 }, (_, i) => ({
+      ...SPONSORSHIP,
+      fieldName: `question_${i + 10}`,
+      group: i + 10,
+      label: `Can you join team ${i + 1}?`,
+    }));
+    await complete([...STANDARD, ...fields]);
+    const ids = { candidateId, applicationId };
+    expect(await prepare()).toMatchObject({
+      kind: "needs_human",
+      reasons: { no_choice_answer: 6 },
+    });
+    const manual = () => draftableForApplication(db, ids, { manual: true });
+    expect(await draftableForApplication(db, ids)).toEqual([]);
+    const prompts = await manual();
+    expect(prompts.map((p) => p.question)).toEqual(fields.map((f) => f.label));
+    const key = async () =>
+      (await readPipelineWork(db, candidateId, applicationId)).toPrepare[0]?.resumeKey;
+    let last = await key();
+    for (const [index, prompt] of prompts.entries()) {
+      if (index === 5) expect(await manual()).toEqual([prompt]);
+      expect(prompt.options).toEqual(["Yes", "No"]);
+      const { fieldName, canonicalId, question } = prompt;
+      expect(
+        await saveApplicationAnswer(db, {
+          ...ids,
+          fieldName,
+          canonicalId,
+          question,
+          text: "No",
+          draftCanonicalId: canonicalId,
+        }),
+      ).toBeTruthy();
+      const next = await key();
+      expect(next).toBeTruthy();
+      expect(next).not.toBe(last);
+      last = next;
+    }
+    expect(await manual()).toEqual([]);
+    expect((await prepare()).kind).toBe("filed");
+    const [pkg] = await storedPackages();
+    expect(pkg?.fields).toEqual(Object.fromEntries(fields.map((f) => [f.fieldName, "No"])));
+  });
+
+  it("asks again if the choices change even when the saved label remains", async () => {
+    const field = { ...SPONSORSHIP, label: "Are you willing to relocate?" };
+    await complete([...STANDARD, field]);
+    const ids = { candidateId, applicationId };
+    const manual = () => draftableForApplication(db, ids, { manual: true });
+    const [prompt] = await manual();
+    if (!prompt) throw new Error("missing choice");
+    const { fieldName, canonicalId, question } = prompt;
+    await saveApplicationAnswer(db, {
+      ...ids,
+      fieldName,
+      canonicalId,
+      question,
+      text: "No",
+      draftCanonicalId: canonicalId,
+    });
+    expect(await manual()).toEqual([]);
+    await saveJobForm(db, {
+      candidateId,
+      jobId,
+      ats: "greenhouse",
+      questions: [
+        ...STANDARD,
+        { ...field, choices: [...(field.choices ?? []), { label: "Maybe", value: "2" }] },
+      ],
+    });
+    const [updated] = await manual();
+    expect(updated?.options).toEqual(["Yes", "No", "Maybe"]);
+    expect(updated?.canonicalId).not.toEqual(canonicalId);
+    expect((await prepare()).kind).toBe("needs_human");
   });
 
   it("finds the same draftable questions read-only, and none once the package isn't queued", async () => {

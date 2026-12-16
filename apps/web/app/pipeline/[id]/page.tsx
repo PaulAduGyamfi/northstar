@@ -136,6 +136,25 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
     needs && QUESTION_READS.some((code) => Object.hasOwn(needs, code))
       ? await readApi(deps, `/applications/questions?id=${id}`, QuestionsBody)
       : null;
+  const emptyQuestions =
+    questions?.kind === "ok" &&
+    questions.body.questions.length === 0 &&
+    !questions.body.blockedFields?.length &&
+    !questions.body.settings?.length;
+  // The stored stop count can lag behind a save until the next preparation run.
+  // The newly read form already reflects those answers. Keep unrelated needs visible.
+  const savedHere = questions?.kind === "ok" && Boolean(questions.body.saved?.length);
+  const waitingForPickup = emptyQuestions && savedHere;
+  const currentNeeds =
+    savedHere && needs
+      ? Object.fromEntries(Object.entries(needs).filter(([code]) => !QUESTION_READS.includes(code)))
+      : needs;
+  const progressText =
+    currentNeeds && Object.keys(currentNeeds).length === 0 && savedHere
+      ? null
+      : progressLine(
+          currentNeeds ? { step: "needs_you", needs: currentNeeds } : application?.progress,
+        );
   // Uploads the job's form asks for beside the resume and cover letter (#794 item 11), read apart
   // so it fails alone; shown only when the form has any.
   const files = application ? await readApi(deps, `/applications/files?id=${id}`, FilesView) : null;
@@ -201,6 +220,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               <ProgressBar progress={found.body.application.progress} />
             ) : null}
             {working ||
+            waitingForPickup ||
             (application && questions === null && watchPickup(application)) ||
             (questions?.kind === "ok" && hasPendingApproval(questions.body.questions)) ? (
               <RefreshWhileWorking />
@@ -224,9 +244,9 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
             {!handoffs &&
             !found.body.application.pickup &&
             !found.body.application.blocker &&
-            progressLine(found.body.application.progress) ? (
+            progressText ? (
               <p>
-                {progressLine(found.body.application.progress)}
+                {progressText}
                 {found.body.application.progress?.step === "not_started" ? (
                   <>
                     {" "}
@@ -238,6 +258,66 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                     <Link href="/health">Check Status</Link>
                   </>
                 ) : null}
+              </p>
+            ) : null}
+            {questions?.kind === "ok" && questions.body.questions.length > 0 ? (
+              <section>
+                <h2>Answers this job needs</h2>
+                <p>Save each answer here. Northstar will try this job again as soon as you save.</p>
+                <ul className="typed-answers">
+                  {questions.body.questions.map((question, i, all) => (
+                    <li
+                      key={`${question.fieldName}:${question.draft?.requestId ?? ""}:${question.waiting}`}
+                    >
+                      <TypedAnswerForm
+                        key={question.confirmationVersion ?? question.choiceVersion}
+                        applicationId={id}
+                        question={question}
+                        inline
+                        place={questionPlace(i, all.length)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : questions && questions.kind !== "ok" ? (
+              <Unreadable
+                what="The questions for this job"
+                unreachable={questions.kind === "unreachable"}
+              />
+            ) : null}
+            {questions?.kind === "ok" && (questions.body.blockedFields?.length ?? 0) > 0 ? (
+              <section>
+                <h2>Other required fields</h2>
+                <ul>
+                  {questions.body.blockedFields?.map((field) => (
+                    <li key={field.fieldName}>
+                      <strong>{field.question}</strong> {blockedFieldWords(field.reason)}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+            {/* #794: the factual answers the form waits on, each linked to its question. */}
+            {questions?.kind === "ok" && missingAnswerRows(questions.body.settings).length > 0 ? (
+              <section>
+                <h2>{MISSING_ANSWERS_HEADING}</h2>
+                <p>{MISSING_ANSWERS_INTRO}</p>
+                <ul className="need-links">
+                  {missingAnswerRows(questions.body.settings).map((row) => (
+                    <li key={row.href}>
+                      <Link href={row.href}>{row.question}</Link>
+                      {row.why ? <span className="muted"> {row.why}</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+            {emptyQuestions ? (
+              <p role="status">
+                {waitingForPickup
+                  ? "Your answers are saved. Checking for an update from Northstar."
+                  : "There are no questions to show right now. Try again to check this form."}
               </p>
             ) : null}
             {/* A receipt has its own fixed copy. The job's current file can change
@@ -364,7 +444,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               <ByHandActions applicationId={id} />
             ) : null}
             {/* A stop on form questions (#794): the posting, the resume, then "I applied". */}
-            {stoppedOnQuestions(needs) ? (
+            {stoppedOnQuestions(needs) && !waitingForPickup ? (
               <section>
                 <h2>{APPLY_YOURSELF_HEADING}</h2>
                 <p>{APPLY_YOURSELF_HINT}</p>
@@ -383,66 +463,14 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 <ByHandActions applicationId={id} />
               </section>
             ) : null}
-            {questions?.kind === "ok" && questions.body.questions.length > 0 ? (
-              <section>
-                <h2>Answers this job needs</h2>
-                <p>
-                  Review each draft or add your own answer, then choose Save and use this answer.
-                </p>
-                <p>Where the company name goes, use {"{company}"}.</p>
-                <ul className="typed-answers">
-                  {questions.body.questions.map((question, i, all) => (
-                    <li
-                      key={`${question.fieldName}:${question.draft?.requestId ?? ""}:${question.waiting}`}
-                    >
-                      <TypedAnswerForm
-                        key={question.choiceVersion}
-                        applicationId={id}
-                        question={question}
-                        inline
-                        place={questionPlace(i, all.length)}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : questions && questions.kind !== "ok" ? (
-              <Unreadable
-                what="The questions for this job"
-                unreachable={questions.kind === "unreachable"}
-              />
-            ) : null}
-            {questions?.kind === "ok" && (questions.body.blockedFields?.length ?? 0) > 0 ? (
-              <section>
-                <h2>Other required fields</h2>
-                <ul>
-                  {questions.body.blockedFields?.map((field) => (
-                    <li key={field.fieldName}>
-                      <strong>{field.question}</strong> {blockedFieldWords(field.reason)}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
-            {/* #794: the factual answers the form waits on, each linked to its question. */}
-            {questions?.kind === "ok" && missingAnswerRows(questions.body.settings).length > 0 ? (
-              <section>
-                <h2>{MISSING_ANSWERS_HEADING}</h2>
-                <p>{MISSING_ANSWERS_INTRO}</p>
-                <ul className="need-links">
-                  {missingAnswerRows(questions.body.settings).map((row) => (
-                    <li key={row.href}>
-                      <Link href={row.href}>{row.question}</Link>
-                      {row.why ? <span className="muted"> {row.why}</span> : null}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
             {canRetry ? (
               <PrepareNow
                 key={`${id}:${JSON.stringify(needs)}`}
                 applicationId={id}
+                answersOnPage={
+                  questions?.kind === "ok" &&
+                  (questions.body.questions.length > 0 || waitingForPickup)
+                }
                 missingForm={missingForm}
                 posting={posting}
               />
