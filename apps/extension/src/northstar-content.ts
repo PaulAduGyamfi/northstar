@@ -13,7 +13,11 @@ import { readCompanyAction } from "./linkedin-posting.js";
   // MV3 workers have no DOM. Parse inside the isolated content script only.
   // Never insert these nodes into the page or expose the HTML via page events.
   function parse(message: unknown) {
-    const { html, id } = message as { html: string; id: string };
+    const { html, id, hasCompanyLink } = message as {
+      html: string;
+      id: string;
+      hasCompanyLink?: boolean;
+    };
     const template = document.implementation.createHTMLDocument("").createElement("template");
     template.innerHTML = html;
     const root = template.content;
@@ -29,7 +33,7 @@ import { readCompanyAction } from "./linkedin-posting.js";
         ?.getAttribute("href") ??
       root.querySelector('meta[property="og:url"]')?.getAttribute("content") ??
       undefined;
-    const result = readCompanyAction(root, id);
+    const result = readCompanyAction(root, id, hasCompanyLink === true);
     if (result === "stop") return null;
     if (result === "missing") return { canonical, links: [] };
     return { canonical, links: result.hrefs, details: result.details };

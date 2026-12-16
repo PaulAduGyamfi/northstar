@@ -1,10 +1,12 @@
 import { type CandidateId, employerJobUrl } from "@northstar/domain";
-import { and, desc, eq, isNotNull, isNull, lt, not, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, lt, not, or, type SQL, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
+import { fitScore } from "./fit-schema.js";
 import { notRemovedFromSaved } from "./job-added-write.js";
 import { linkedInSources, postingUrl } from "./job-posting-link.js";
 import {
   completePosting,
+  employerSourceJobs,
   type JobFields,
   type JobSourceInput,
   type SaveResult,
@@ -25,6 +27,14 @@ const expiredFeed = (now: Date) => sql<boolean>`exists(select 1 from ${jobChanne
 const legacyId = sql<string>`coalesce(
   substring(${job.url} from '^https://(?:www[.])?linkedin[.]com/jobs/view/(?:[a-zA-Z0-9_-]+-)?([1-9][0-9]{0,19})/?(?:[?][^#]*)?$'),
   substring(${job.url} from '^https://(?:www[.])?linkedin[.]com/jobs/search/?[?](?:[^#]*&)?currentJobId=([1-9][0-9]{0,19})(?:&[^#]*)?$'))`;
+
+const recentJob = (now: Date) =>
+  sql`coalesce(${job.postedAt}, ${job.firstSeenAt}) between ${alertSince(now).toISOString()}::timestamptz and ${now.toISOString()}::timestamptz`;
+
+function selectedPosting(url: string, id: string) {
+  const selected = URL.parse(url)?.searchParams.getAll("currentJobId");
+  return selected && (!selected.length || (selected.length === 1 && selected[0] === id));
+}
 
 async function legacyPosting(
   db: Db,
@@ -51,7 +61,7 @@ async function legacyPosting(
       .where(
         and(
           eq(job.candidateId, owner),
-          sql`coalesce(${job.postedAt}, ${job.firstSeenAt}) between ${alertSince(now).toISOString()}::timestamptz and ${now.toISOString()}::timestamptz`,
+          recentJob(now),
           sql`(${job.url} like 'https://www.linkedin.com/jobs/%' or ${job.url} like 'https://linkedin.com/jobs/%')`,
           "id" in query
             ? eq(legacyId, query.id)
@@ -73,9 +83,7 @@ async function legacyPosting(
       rows.map((r) => r.jobId),
     );
     for (const row of rows) {
-      const selected = URL.parse(row.url)?.searchParams.getAll("currentJobId");
-      if (!selected || selected.length > 1 || (selected.length && selected[0] !== row.postingId))
-        continue;
+      if (!selectedPosting(row.url, row.postingId)) continue;
       if (!closed.has(row.jobId) && !row.sources?.some((url) => employerJobUrl(url))) return row;
     }
     if (rows.length < batch) return null;
@@ -84,59 +92,213 @@ async function legacyPosting(
 
 // A legacy save can have a visible link in postingCheck without an
 // employer source. Package preparation reads jobSource, so repair those too.
-const needsPosting = sql<boolean>`(${job.status} = 'draft' or coalesce(${job.description}, '') = ''
-  or (${legacyId} is not null and not exists (
+const hasEmployerSource = sql<boolean>`exists (
     select 1 from ${jobSource}
     where ${jobSource.candidateId} = ${job.candidateId} and ${jobSource.jobId} = ${job.id}
     and ${jobSource.url} ~* '^https://' and ${jobSource.url} !~* '^https://([a-z0-9-]+[.])*(linkedin[.]com|lnkd[.]in)[.]?/'
-  )))`;
+)`;
+const needsPosting = sql<boolean>`(${job.status} = 'draft' or coalesce(${job.description}, '') = ''
+  or (${legacyId} is not null and not ${hasEmployerSource}))`;
 
-// A previous Save this job can have a destination and a draft, even before
-// Gmail has seen the ID. Only revisit those still missing posting data.
-async function priorCapture(
+// Old alerts stored their destination in the lead alone. Extension saves may
+// instead have only a posting check or a LinkedIn job with one employer source.
+// Join these identities before limiting the batch. A missing Gmail receipt,
+// or a previous attempt time, must not hide a usable employer posting.
+type DetailQuery = {
+  id?: string;
+  excluded?: readonly string[];
+  started?: Date;
+  includeComplete?: boolean;
+};
+async function storedPostings(
   db: Db,
   owner: CandidateId,
   now: Date,
-  query: { started: Date } | { id: string },
+  limit: number,
+  query: DetailQuery,
 ) {
-  const batch = 32;
+  const output: {
+    postingId: string;
+    url: string;
+    jobId: string | null;
+    title: string | null;
+    company: string | null;
+    checkedAt: Date | null;
+    complete: boolean;
+  }[] = [];
+  if (limit <= 0) return output;
+  const selectId = (id: SQL) => (query.id !== undefined ? eq(id, query.id) : undefined);
+  const leads = db
+    .select()
+    .from(alertLead)
+    .where(and(visibleListings(owner, now), selectId(sql`${alertLead.postingId}`)))
+    .as("leads");
+  const checks = db
+    .select()
+    .from(postingCheck)
+    .where(and(eq(postingCheck.candidateId, owner), selectId(sql`${postingCheck.postingId}`)))
+    .as("checks");
+  const legacy = db
+    .select({ postingId: legacyId.as("legacy_posting_id"), jobId: job.id })
+    .from(job)
+    .where(
+      and(
+        eq(job.candidateId, owner),
+        sql`(${job.url} like 'https://www.linkedin.com/jobs/%' or ${job.url} like 'https://linkedin.com/jobs/%')`,
+        isNotNull(legacyId),
+        selectId(legacyId),
+        hasEmployerSource,
+      ),
+    )
+    .as("legacy");
+  const id = sql<string>`coalesce(${leads.postingId}, ${checks.postingId}, ${legacy.postingId})`;
+  const claimedId = sql`coalesce(${leads.jobId}, ${checks.jobId}, ${legacy.jobId})`;
+  const sourceId = sql`coalesce(${claimedId}, ${jobSource.jobId})`;
+  const batch = Math.max(32, Math.min(128, limit));
+  const seen = new Set<string>();
   for (let offset = 0; ; offset += batch) {
     const rows = await db
       .select({
+        postingId: id,
         jobId: job.id,
-        postingId: postingCheck.postingId,
-        employerUrl: postingCheck.employerUrl,
-        checkedAt: postingCheck.checkedAt,
-        complete: sql<boolean>`not ${needsPosting}`,
+        checkedAt: checks.checkedAt,
+        leadUrl: leads.employerUrl,
+        captureUrl: checks.employerUrl,
+        url: job.url,
+        sources: linkedInSources,
+        title: sql<string | null>`coalesce(${leads.title}, ${job.title})`,
+        company: sql<string | null>`coalesce(${leads.company}, ${company.name})`,
+        complete: sql<boolean>`${job.id} is not null and not ${needsPosting}`,
       })
-      .from(postingCheck)
-      .innerJoin(
-        job,
-        and(eq(job.id, postingCheck.jobId), eq(job.candidateId, postingCheck.candidateId)),
+      .from(leads)
+      .fullJoin(checks, eq(checks.postingId, leads.postingId))
+      .fullJoin(
+        legacy,
+        eq(legacy.postingId, sql`coalesce(${leads.postingId}, ${checks.postingId})`),
       )
-      .where(
+      // A lead can be unlinked while a board already owns the destination.
+      // Apply the same removal, liveness and age guards to that job too.
+      .leftJoin(
+        jobSource,
         and(
-          eq(postingCheck.candidateId, owner),
-          "id" in query
-            ? eq(postingCheck.postingId, query.id)
-            : lt(postingCheck.checkedAt, query.started),
-          "id" in query ? undefined : needsPosting,
-          sql`coalesce(${job.postedAt}, ${job.firstSeenAt}) between ${alertSince(now).toISOString()}::timestamptz and ${now.toISOString()}::timestamptz`,
-          notRemovedFromSaved,
-          not(expiredFeed(now)),
+          eq(jobSource.candidateId, owner),
+          eq(jobSource.url, sql`coalesce(${leads.employerUrl}, ${checks.employerUrl})`),
         ),
       )
-      .orderBy(postingCheck.checkedAt, postingCheck.postingId)
+      .leftJoin(job, and(eq(job.id, sourceId), eq(job.candidateId, owner)))
+      .leftJoin(company, and(eq(company.id, job.companyId), eq(company.candidateId, owner)))
+      .where(
+        and(
+          // One array parameter, even when a scan has already seen thousands of IDs.
+          query.excluded?.length
+            ? sql`${id} <> all(${sql.param(query.excluded)}::text[])`
+            : undefined,
+          // A board match can predate both link columns. Its owned posting
+          // is a valid destination even if only the job ID was persisted.
+          or(
+            isNotNull(leads.employerUrl),
+            isNotNull(checks.employerUrl),
+            isNotNull(legacy.jobId),
+            isNotNull(leads.jobId),
+          ),
+          or(isNull(leads.jobId), isNull(checks.jobId), eq(leads.jobId, checks.jobId)),
+          or(isNull(legacy.jobId), eq(legacy.jobId, sourceId)),
+          or(isNull(jobSource.jobId), eq(jobSource.jobId, sourceId)),
+          query.started
+            ? and(
+                or(isNotNull(leads.employerUrl), isNotNull(checks.employerUrl)),
+                or(isNull(checks.checkedAt), lt(checks.checkedAt, query.started)),
+              )
+            : undefined,
+          or(
+            isNull(sourceId),
+            and(
+              recentJob(now),
+              query.includeComplete
+                ? undefined
+                : or(and(isNotNull(leads.postingId), isNull(leads.jobId)), needsPosting),
+              notRemovedFromSaved,
+              not(expiredFeed(now)),
+            ),
+          ),
+        ),
+      )
+      .orderBy(sql`${checks.checkedAt} asc nulls first`, desc(leads.lastSeen), desc(id), job.id)
       .limit(batch)
       .offset(offset);
     const closed = await readClosedJobIds(
       db,
       owner,
-      rows.map((r) => r.jobId),
+      rows.flatMap((r) => (r.jobId ? [r.jobId] : [])),
     );
-    const hit = rows.find((r) => !closed.has(r.jobId));
-    if (hit || rows.length < batch) return hit;
+    for (const row of rows) {
+      if (seen.has(row.postingId) || (row.jobId && closed.has(row.jobId))) continue;
+      const url = employerJobUrl(
+        row.leadUrl ?? row.captureUrl ?? postingUrl(row.url ?? "", row.sources),
+      );
+      if (!url || (row.captureUrl && employerJobUrl(row.captureUrl) !== url)) continue;
+      if (row.sources && !selectedPosting(row.url ?? "", row.postingId)) continue;
+      seen.add(row.postingId);
+      output.push({ ...row, url });
+      if (output.length >= limit) return output;
+    }
+    if (rows.length < batch) return output;
   }
+}
+
+export async function pendingLinkedInDetails(
+  db: Db,
+  owner: CandidateId,
+  now: Date,
+  limit: number,
+  excluded: readonly string[] = [],
+) {
+  const rows = await storedPostings(db, owner, now, limit, { excluded });
+  return rows.map(({ postingId, url, title, company }) => ({ postingId, url, title, company }));
+}
+
+export async function knownLinkedInUrl(db: Db, owner: CandidateId, postingId: string, now: Date) {
+  const [row] = await storedPostings(db, owner, now, 1, { id: postingId });
+  return row?.url ?? null;
+}
+
+// A completed import can predate the first saved resume or preferences.
+// Retry its score locally, without asking Chrome to read the posting again.
+export async function unscoredLinkedInJobs(db: Db, owner: CandidateId, now: Date) {
+  const rows = await db
+    .select({ jobId: job.id, url: job.url, sources: linkedInSources, postingId: legacyId })
+    .from(job)
+    .leftJoin(fitScore, and(eq(fitScore.jobId, job.id), eq(fitScore.candidateId, job.candidateId)))
+    .where(
+      and(
+        eq(job.candidateId, owner),
+        recentJob(now),
+        eq(job.status, "ready"),
+        sql`coalesce(${job.description}, '') <> ''`,
+        or(
+          and(isNotNull(legacyId), hasEmployerSource),
+          sql`exists (select 1 from ${alertLead} where ${alertLead.jobId} = ${job.id} and ${visibleListings(owner, now)})`,
+          sql`exists (select 1 from ${postingCheck} where ${postingCheck.jobId} = ${job.id} and ${postingCheck.candidateId} = ${owner})`,
+        ),
+        isNull(fitScore.jobId),
+        notRemovedFromSaved,
+        not(expiredFeed(now)),
+      ),
+    )
+    .orderBy(desc(job.firstSeenAt), job.id);
+  const closed = await readClosedJobIds(
+    db,
+    owner,
+    rows.map((r) => r.jobId),
+  );
+  return rows
+    .filter(
+      (row) =>
+        !closed.has(row.jobId) &&
+        (!row.postingId || selectedPosting(row.url, row.postingId)) &&
+        employerJobUrl(postingUrl(row.url, row.sources)),
+    )
+    .map((row) => row.jobId);
 }
 
 // Pick one posting at a time from the live window. This also picks up older
@@ -157,7 +319,10 @@ export async function nextAlertLink(db: Db, owner: CandidateId, started: Date, n
       and(
         visibleListings(owner, now),
         isNull(alertLead.jobId),
-        // Earlier versions stored a link but no job. Revisit those too.
+        // Known links (including older link-only cards) pass through
+        // storedPostings so closed, removed or stale jobs stay excluded.
+        isNull(alertLead.employerUrl),
+        isNull(postingCheck.jobId),
         or(isNull(postingCheck.checkedAt), lt(postingCheck.checkedAt, started)),
       ),
     )
@@ -170,12 +335,12 @@ export async function nextAlertLink(db: Db, owner: CandidateId, started: Date, n
   if (next && !next.checkedAt) return next.postingId;
   const [saved, captured] = await Promise.all([
     legacyPosting(db, owner, now, { started }),
-    priorCapture(db, owner, now, { started }),
+    storedPostings(db, owner, now, 1, { started }),
   ]);
   // Older Save this job captures share the retry order. A long tail of
   // expired email destinations must not starve an earlier incomplete save.
   let first: { postingId: string; checkedAt: Date | null } | undefined = next;
-  for (const row of [saved, captured]) {
+  for (const row of [saved, ...captured]) {
     if (row && (!first || (row.checkedAt?.getTime() ?? 0) < (first.checkedAt?.getTime() ?? 0)))
       first = row;
   }
@@ -189,6 +354,32 @@ export type LinkedInPosting = {
   matches: (prior: string) => boolean;
   source: JobSourceInput;
 };
+
+// A concurrent board save can win after we read the alert. Recheck any
+// existing source before updating details or associating it with the alert.
+async function reusableSource(
+  db: Db,
+  owner: CandidateId,
+  posting: LinkedInPosting,
+  jobId: string,
+  now: Date,
+  explicit: boolean,
+) {
+  const hits = await employerSourceJobs(db, owner, posting.source);
+  const [hit] = hits;
+  if (!hit || hits.length !== 1 || hit.jobId !== jobId || !posting.matches(hit.sourceUrl))
+    return false;
+  if (explicit) return true;
+  if (hit.removed) return false;
+  const [current] = await db
+    .select({ id: job.id })
+    .from(job)
+    .where(
+      and(eq(job.candidateId, owner), eq(job.id, jobId), recentJob(now), not(expiredFeed(now))),
+    );
+  return current && !(await readClosedJobIds(db, owner, [jobId])).has(jobId);
+}
+
 export async function saveLinkedInJob(
   db: Db,
   owner: CandidateId,
@@ -206,17 +397,21 @@ export async function saveLinkedInJob(
     const where = and(visibleListings(owner, now), eq(alertLead.postingId, postingId));
     const [lead] = await tx.select().from(alertLead).where(where).for("update");
     const legacy = await legacyPosting(tx, owner, now, { id: postingId });
-    const capture = legacy ? undefined : await priorCapture(tx, owner, now, { id: postingId });
+    const [capture] = legacy
+      ? []
+      : await storedPostings(tx, owner, now, 1, { id: postingId, includeComplete: true });
     // A board match or a completed Save may have won while Chrome was reading.
     if (!explicit && !legacy && (!capture || capture.complete) && (!lead || lead.jobId))
       return miss;
-    const previous = capture?.employerUrl ?? lead?.employerUrl;
-    const compatible = [capture?.employerUrl, lead?.employerUrl].every(
+    if (!explicit && !legacy && !capture && lead?.employerUrl) return miss;
+    const previous = capture?.url ?? lead?.employerUrl;
+    const compatible = [capture?.url, lead?.employerUrl].every(
       (value) => !value || value === url || posting?.matches(value),
     );
     const previousId = legacy?.jobId ?? capture?.jobId;
-    const sameJob = !lead?.jobId || !previousId || lead.jobId === previousId;
+    const sameJob = !lead?.jobId || lead.jobId === previousId;
     if (explicit && (!compatible || !sameJob)) return { ...miss, conflict: true };
+    let conflict = false;
     const extracted = posting?.fields(lead?.location ?? null);
     if (url && posting && extracted?.description && compatible && sameJob) {
       const [stored] =
@@ -250,15 +445,24 @@ export async function saveLinkedInJob(
         });
         // An exact source already on a board wins over a new row. Never
         // replace fields from that board, earlier edits or an application.
-        if (saved.status !== "created") await completePosting(tx, owner, saved.jobId, fields);
-        await linkAlert(tx, owner, postingId, saved.jobId, lead?.employerUrl ?? url, now);
-        return { linked: !previous, saved };
+        conflict =
+          saved.status === "unchanged" &&
+          ((!!previousId && saved.jobId !== previousId) ||
+            !(await reusableSource(tx, owner, posting, saved.jobId, now, explicit)));
+        if (!conflict) {
+          if (saved.status !== "created") await completePosting(tx, owner, saved.jobId, fields);
+          await linkAlert(tx, owner, postingId, saved.jobId, lead?.employerUrl ?? url, now);
+          return { linked: !previous, saved };
+        }
       }
     }
-    if (explicit) return miss;
+    if (explicit) return conflict ? { ...miss, conflict: true } : miss;
     // URL-only clients still work. Remember every attempt so this scan
     // never issues the same ID twice. A later click can retry a missing body.
-    const recovered = legacy && url && compatible ? { jobId: legacy.jobId, employerUrl: url } : {};
+    const recovered =
+      legacy && url && compatible && sameJob && !conflict
+        ? { jobId: legacy.jobId, employerUrl: url }
+        : {};
     await tx
       .insert(postingCheck)
       .values({ candidateId: owner, postingId, checkedAt: now, ...recovered })
@@ -267,11 +471,12 @@ export async function saveLinkedInJob(
         set: { checkedAt: now, ...recovered },
         setWhere: legacy ? isNull(postingCheck.jobId) : undefined,
       });
-    if (lead && !lead.jobId && !lead.employerUrl && url) {
+    if (conflict) return miss;
+    if (lead && !lead.jobId && !lead.employerUrl && url && compatible) {
       await tx.update(alertLead).set({ employerUrl: url }).where(where);
       return { linked: true, saved: null };
     }
-    return { linked: Boolean(legacy && url && compatible), saved: null };
+    return { linked: "jobId" in recovered, saved: null };
   });
 }
 

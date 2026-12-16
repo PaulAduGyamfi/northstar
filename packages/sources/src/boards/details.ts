@@ -26,6 +26,7 @@ export class DetailUnavailable extends Error {
 // The job ad's text sections, as SmartRecruiters' public posting API gives them (HTML).
 const SrSection = z.object({ text: z.string().optional() }).optional();
 const SrDetail = z.object({
+  id: z.union([z.string(), z.number()]).optional(),
   jobAd: z.object({
     sections: z.object({
       jobDescription: SrSection,
@@ -65,7 +66,7 @@ export async function readPostingDetail(
         throw new DetailUnavailable(`the posting answered ${res.status}`, res.status);
       }
       const parsed = SrDetail.safeParse(safeJson(res.body));
-      if (!parsed.success) {
+      if (!parsed.success || (parsed.data.id !== undefined && String(parsed.data.id) !== ref.id)) {
         throw new DetailUnavailable("the posting's response didn't have the expected shape");
       }
       const s = parsed.data.jobAd.sections;

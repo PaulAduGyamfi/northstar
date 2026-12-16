@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { afterEach, expect, it, vi } from "vitest";
-import { createLinkScan } from "./alert-link-scan.js";
+import { createLinkScan, type RecoveryContext } from "./alert-link-scan.js";
 import type { PostingDetails } from "./linkedin-posting.js";
 import { type AlertResult, createManualScan, manualScanEndpoints } from "./manual-scan.js";
 import { createApi } from "./server.js";
@@ -19,7 +19,7 @@ afterEach(async () => {
   server.removeAllListeners("request");
 });
 
-async function setup(configured = true) {
+async function setup(configured = true, recover?: (context: RecoveryContext) => Promise<void>) {
   let clock = 1000;
   const now = () => clock;
   const sessions = createSessions(now);
@@ -35,6 +35,7 @@ async function setup(configured = true) {
   );
   const next = vi.fn<() => Promise<string | null>>().mockResolvedValue(null);
   const allowed = vi.fn(async () => true);
+  const known = vi.fn<() => Promise<string | null>>().mockResolvedValue(null);
   const record = vi.fn(
     async (_id: string, url: string | null, _now: Date, details?: PostingDetails) => ({
       linked: url !== null,
@@ -43,7 +44,7 @@ async function setup(configured = true) {
   );
   const counts = vi.fn(async () => ({ ready: 0, pending: 2 }));
   const links = createLinkScan(
-    { now, configured, live: sessions.isLive, allowed, next, record },
+    { now, configured, live: sessions.isLive, allowed, next, record, known, recover },
     () => scan.linkedin()?.state === "running",
   );
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
@@ -88,6 +89,18 @@ async function setup(configured = true) {
     record,
     counts,
     close: () => sessions.close(session),
+    known,
+    cancel: (other = false) =>
+      send(server, {
+        method: "POST",
+        path: `${path}/stop-links`,
+        headers: {
+          ...headers,
+          cookie: other ? `ns_session=${sessions.open().token}` : cookie,
+          origin: web,
+        },
+        body: "{}",
+      }),
     advance: (ms: number) => {
       clock += ms;
     },
@@ -208,4 +221,84 @@ it("accepts scoped details only with the issued ID and employer URL, then report
   const status = await t.status();
   expect(status.links).toMatchObject({ enriched: 1, checked: 1 });
   expect(JSON.stringify(status)).not.toContain("界");
+});
+
+it("keeps the saved company link on the server when Chrome can only read the job description", async () => {
+  const t = await setup();
+  t.next.mockResolvedValueOnce("42");
+  const url = "https://jobs.example.com/jobs/42";
+  t.known.mockResolvedValue(url);
+  expect(await t.step()).toEqual({ state: "next", postingId: "42", hasCompanyLink: true });
+  const details = { description: "Build TypeScript services." };
+  expect(await t.step({ result: { postingId: "42", url: null, details } })).toEqual({
+    state: "wait",
+  });
+  expect(t.record).toHaveBeenCalledWith("42", url, new Date(1000), details);
+  expect((await t.status()).links.enriched).toBe(1);
+  t.mail.resolve(complete);
+});
+
+it("never applies the response to a changed destination", async () => {
+  const t = await setup();
+  t.next.mockResolvedValueOnce("42");
+  t.known
+    .mockResolvedValueOnce("https://jobs.example.com/jobs/42")
+    .mockResolvedValueOnce("https://jobs.example.com/jobs/43");
+  expect(await t.step()).toMatchObject({ hasCompanyLink: true });
+  await t.step({ result: { postingId: "42", url: null, details: { description: "Stale." } } });
+  expect(t.record).toHaveBeenCalledWith("42", null, new Date(1000), undefined);
+  expect((await t.status()).links.enriched).toBeUndefined();
+  t.mail.resolve(complete);
+});
+
+it("keeps scanning saved links when Chrome is unavailable, publishes results and refreshes unchanged link counts", async () => {
+  const wait = Promise.withResolvers<void>();
+  let report: RecoveryContext["report"] | undefined;
+  const t = await setup(false, async (ctx) => {
+    report = ctx.report;
+    await wait.promise;
+  });
+  t.mail.resolve(complete);
+  expect(await t.status()).toMatchObject({
+    state: "running",
+    links: { state: "unavailable", recovery: { state: "running", checked: 0 } },
+  });
+  expect((await t.start()).status).toBe(409);
+  report?.(true);
+  expect((await t.status()).links).toMatchObject({
+    enriched: 1,
+    recovery: { state: "running", checked: 1, added: 1 },
+  });
+  expect(t.counts).toHaveBeenCalledTimes(2);
+  wait.resolve();
+  expect(await t.status()).toMatchObject({
+    state: "nothing_due",
+    links: { recovery: { state: "done", added: 1 } },
+  });
+});
+
+it("only the starting session can cancel saved posting recovery and Chrome together", async () => {
+  const wait = Promise.withResolvers<void>();
+  let context: RecoveryContext | undefined;
+  const t = await setup(true, async (ctx) => {
+    context = ctx;
+    await wait.promise;
+  });
+  t.next.mockResolvedValueOnce("9");
+  await t.step();
+  expect((await t.cancel(true)).status).toBe(403);
+  expect(context?.signal.aborted).toBe(false);
+  expect((await t.cancel()).status).toBe(200);
+  expect(context?.signal.aborted).toBe(true);
+  expect(await context?.allowed()).toBe(false);
+  expect((await t.status()).links).toMatchObject({
+    state: "stopped",
+    recovery: { state: "stopped" },
+  });
+  expect(
+    await t.step({ result: { postingId: "9", url: "https://jobs.example.com/jobs/9" } }),
+  ).toEqual({ state: "done" });
+  expect(t.record).not.toHaveBeenCalled();
+  wait.resolve();
+  t.mail.resolve(complete);
 });

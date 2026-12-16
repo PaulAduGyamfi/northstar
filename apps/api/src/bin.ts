@@ -31,6 +31,7 @@ import {
   finishAccountHandoff,
   hasTenantSecret,
   isSubsystemOn,
+  knownLinkedInUrl,
   linkAlert,
   listApplications,
   listConsentRecords,
@@ -347,6 +348,7 @@ import { jobPreferenceEndpoints } from "./job-preferences.js";
 import { jobsEndpoints } from "./jobs.js";
 import { alertCompanyLink, linkedInJobs } from "./linkedin-jobs.js";
 import { importLinkedInPosting, scoreJobs } from "./linkedin-posting.js";
+import { recoverLinkedInJobs } from "./linkedin-recovery.js";
 import { logoEndpoints } from "./logos.js";
 import { loopsEndpoints } from "./loops.js";
 import { createManualScan, manualScanEndpoints } from "./manual-scan.js";
@@ -718,6 +720,8 @@ try {
           (await isSubsystemOn(db, owner, "google_reads"))
         );
       },
+      recover: async (context) => recoverLinkedInJobs(db, await candidateId(), context),
+      known: async (id, now) => knownLinkedInUrl(db, await candidateId(), id, now),
       next: async (started, now) => nextAlertLink(db, await candidateId(), started, now),
       record: async (id, url, now, details) =>
         importLinkedInPosting(db, await candidateId(), id, url, now, details),

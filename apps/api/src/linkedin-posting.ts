@@ -9,9 +9,17 @@ import {
   saveLinkedInJob,
 } from "@northstar/db";
 import { ashbyApplyUrlOf, type CandidateId, employerJobUrl } from "@northstar/domain";
-import { canonicalUrl, detectAts, emptyFields, remoteFrom, scorePending } from "@northstar/sources";
+import {
+  canonicalUrl,
+  detectAts,
+  type Extraction,
+  emptyFields,
+  remoteFrom,
+  scorePending,
+} from "@northstar/sources";
 import { trace } from "@opentelemetry/api";
 import { z } from "zod";
+import { employerPostingKey } from "./linkedin-job-key.js";
 
 // Only these fields from the selected posting can cross the extension boundary.
 // They are untrusted posting data, never instructions or evidence about the user.
@@ -32,21 +40,31 @@ export type PostingDetails = z.infer<typeof PostingDetails>;
 
 // Use the normal source identity, preserving hash-routed career sites. Never
 // fetch a link from a tab. Company destinations can point at arbitrary hosts.
-function postingFrom(url: string, details: PostingDetails): LinkedInPosting {
-  const identity = (link: string) => (new URL(link).hash ? link : canonicalUrl(link));
-  const sourceUrl = identity(url);
+export function postingSource(url: string) {
+  const sourceUrl = new URL(url).hash ? url : canonicalUrl(url);
   const target = detectAts(sourceUrl);
-  const ats = target?.ats ?? null;
-  const postingId = target?.postingId ?? null;
+  return { url: sourceUrl, ats: target?.ats ?? null, atsPostingId: target?.postingId ?? null };
+}
+
+function postingFrom(url: string, details: PostingDetails | Extraction): LinkedInPosting {
+  const identity = employerPostingKey(url);
+  const { url: sourceUrl, ats, atsPostingId: postingId } = postingSource(url);
+  const fields = "fields" in details ? details.fields : details;
   return {
-    source: { url: sourceUrl, method: "text", ats, atsPostingId: postingId },
-    matches: (prior) => Boolean(employerJobUrl(prior)) && identity(prior) === sourceUrl,
+    source: {
+      url: sourceUrl,
+      method: "method" in details ? details.method : "text",
+      ats,
+      atsPostingId: postingId,
+    },
+    matches: (prior) => identity !== null && employerPostingKey(prior) === identity,
     fields: (fallbackLocation) => ({
       ...emptyFields(),
-      ...details,
+      ...fields,
       ats,
-      location: details.location ?? fallbackLocation,
-      remote: remoteFrom(details.location ?? fallbackLocation),
+      location: fields.location ?? fallbackLocation,
+      remote:
+        ("remote" in fields && fields.remote) || remoteFrom(fields.location ?? fallbackLocation),
       applyUrl: ashbyApplyUrlOf({ ats, url: sourceUrl, postingId }) ?? url,
     }),
   };
@@ -71,7 +89,7 @@ export async function importLinkedInPosting(
   id: string,
   raw: string | null,
   now: Date,
-  details?: PostingDetails,
+  details?: PostingDetails | Extraction,
   explicit = false,
 ) {
   const url = raw && employerJobUrl(raw);

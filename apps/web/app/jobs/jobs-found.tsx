@@ -111,10 +111,12 @@ export function JobsFound({
     }
     function progress(event: Event) {
       const next = (event as CustomEvent<AlertScan | null>).detail ?? undefined;
-      setCheckingDetails(mixed && next?.links?.state === "checking");
-      setScanning(mixed && (next?.state === "running" || next?.links?.state === "checking"));
+      const checking =
+        next?.links?.state === "checking" || next?.links?.recovery?.state === "running";
+      setCheckingDetails(mixed && checking);
+      setScanning(mixed && (next?.state === "running" || checking));
       // Saved jobs appear on every tab. Only refresh the other views when
-      // Chrome actually found a destination or filled in a posting.
+      // the scan actually found a destination or filled in a posting.
       const changed =
         next?.links &&
         ((next.links.enriched ?? 0) > (previous?.links?.enriched ?? 0) ||

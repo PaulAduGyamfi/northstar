@@ -167,3 +167,64 @@ it("avoids reloading Jobs for every checked email while the visible results stay
   ).toBe(true);
   expect(alertPageChanged(scan, { ...scan, state: "done" })).toBe(true);
 });
+
+it("reports updates from saved postings even if Chrome never connects", () => {
+  const links = { state: "unavailable", checked: 0, found: 0, ready: 6, pending: 2 };
+  const progress = (checked: number, added: number, running = true) =>
+    scanUpdate(
+      true,
+      ManualStatus.parse({
+        state: running ? "running" : "done",
+        linkedin: complete,
+        links: {
+          ...links,
+          enriched: added,
+          recovery: { state: running ? "running" : "done", checked, added },
+        },
+      }),
+    );
+  const first = progress(0, 0).linkedin;
+  const next = progress(1, 1).linkedin;
+  const later = progress(2, 1).linkedin;
+  if (!first || !next || !later) throw new Error("missing progress");
+  expect(alertPageChanged(first, next)).toBe(true);
+  expect(alertPageChanged(next, later)).toBe(false);
+  const message = scanMessage("running", null, "UTC", next);
+  expect(message).toMatchObject({
+    headline: "Checking saved job details",
+    running: true,
+    link: { label: "View 6 listings" },
+  });
+  expect(message.detail).toContain("1 saved posting checked · Details added for 1 job");
+  expect(message.detail).not.toMatch(/extension|0 company links|Checking LinkedIn/);
+  const done = progress(2, 1, false);
+  expect(done.finished).toBe(true);
+  const result = scanMessage(done.phase, null, "UTC", done.linkedin);
+  expect(result.detail).toContain("Details added for 1 job");
+  expect(result.detail).toContain("extension");
+  const unchanged = progress(2, 0, false);
+  expect(scanMessage(unchanged.phase, null, "UTC", unchanged.linkedin).detail).toContain(
+    "No new details found for saved postings",
+  );
+});
+
+it("distinguishes stopped and failed checks for saved postings from a LinkedIn block", () => {
+  const message = (state: "failed" | "stopped" | "paused") =>
+    scanMessage("done", null, "UTC", {
+      state: "done",
+      total: 2,
+      links: {
+        state: "stopped",
+        checked: 1,
+        pending: 2,
+        found: 0,
+        enriched: 3,
+        recovery: { state, checked: 3, added: 2 },
+      },
+    }).detail;
+  expect(message("stopped")).toContain("Stopped checking company postings");
+  expect(message("stopped")).not.toContain("Check LinkedIn");
+  expect(message("failed")).toContain("Couldn’t finish checking saved postings");
+  expect(message("failed")).toContain("Details added for 3 jobs");
+  expect(message("paused")).toContain("paused");
+});

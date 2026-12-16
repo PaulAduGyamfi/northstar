@@ -61,6 +61,8 @@ it("never treats an email or pasted URL as a scored or queueable job", () => {
   expect(html).toContain(employer.url);
   expect(html).not.toContain("Not scored yet");
   expect(html).toContain("Check now");
+  expect(html).toContain("A score needs the job description");
+  expect(html).toContain("Save this job in the extension");
   expect(html).not.toContain("See the job");
   expect(html).not.toContain("Prepare an application");
   const [row] = page([posting]).jobs;
@@ -75,7 +77,8 @@ it("limits a link-only row to a progress message and its posting while checking 
   const [job] = page([{ ...posting, url: employer.url, fit: employer.fit }]).jobs;
   if (!job) throw new Error("missing alert");
   const html = renderToStaticMarkup(<JobListItem job={job} block={null} checkingDetails />);
-  expect(html).toContain("Checking LinkedIn for job details");
+  expect(html).toContain("Checking for the job description");
+  expect(html).not.toContain("Save this job in the extension");
   expect(html).toContain("Open company posting");
   expect(html).not.toMatch(/Prepare an application|See the job|grade-ring|Not scored yet/);
 });

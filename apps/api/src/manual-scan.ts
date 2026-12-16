@@ -79,7 +79,7 @@ export function manualScanEndpoints(
   ): Promise<Status & { links?: z.infer<typeof LinkProgress> }> {
     const mail = ports.linkedin();
     const progress = links?.status();
-    const step = progress ? `${progress.state}-${progress.checked}` : "";
+    const step = progress ? `${progress.state}-${progress.checked}-${progress.enriched ?? 0}` : "";
     let counts: Awaited<ReturnType<typeof countListings>> | undefined;
     if (progress || (mail?.state === "running" && mail.checked !== undefined)) {
       if (!cached || cached.mail !== mail || cached.step !== step)
@@ -98,7 +98,9 @@ export function manualScanEndpoints(
     if (
       mail !== linkedin ||
       latest?.state !== progress?.state ||
-      latest?.checked !== progress?.checked
+      latest?.checked !== progress?.checked ||
+      latest?.enriched !== progress?.enriched ||
+      latest?.recovery?.state !== progress?.recovery?.state
     ) {
       if (retry && latest) return snapshot(false);
       return { state, linkedin, links: latest };
@@ -140,6 +142,6 @@ export function manualScanEndpoints(
         };
       },
     }),
-    ...(links ? [links.resolve] : []),
+    ...(links ? [links.resolve, links.cancel] : []),
   ];
 }

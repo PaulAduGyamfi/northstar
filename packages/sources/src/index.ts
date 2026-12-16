@@ -82,6 +82,7 @@ export {
 } from "./embed-settings.js";
 // The text a job is embedded by (NS-129), for the duplicate threshold's measurement (NS-284).
 export { embeddingText } from "./embedding-text.js";
+export { avatureId, type EmployerPostingDeps, readEmployerPosting } from "./employer-posting.js";
 export { type Extraction, emptyFields, htmlToText, remoteFrom } from "./extraction.js";
 export * from "./fetch.js";
 export { canonicalUrl } from "./fetch.js";
@@ -155,6 +156,7 @@ export type { PollGuard } from "./poll.js";
 // One poll pass over the due boards (NS-115), for the worker's board poll (NS-294).
 export { LISTING_CLOSED_GAP_MS, type PassSummary, type PollDeps, pollDue } from "./poll.js";
 export { dbPollGuard } from "./poll-guard.js";
+export { postingFetch } from "./posting-fetch.js";
 // The queue's fresh-first order (SRC-013), for the jobs page (NS-130 slice 10).
 export { ageHours, freshness, queueScore } from "./queue.js";
 // Recruiter grading (NS-167, REC-001): A–F from the checked facts and the search preferences.
