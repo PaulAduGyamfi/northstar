@@ -608,6 +608,115 @@ describe("GET /jobs", () => {
   });
 });
 
+describe("Recent jobs for earlier link-only LinkedIn imports", () => {
+  const target = "https://jobs.example.com/careers/job/42";
+  const suggested = (id: string, changes: Partial<Row> = {}) =>
+    job(id, {
+      url: target,
+      fit: { score: 65, band: "suggest", reason: "ok", stretch: true },
+      ...changes,
+    });
+  const alerts = (...urls: string[]) => {
+    coverage = {
+      messages: 1,
+      unique: urls.length,
+      duplicates: 0,
+      jobIds: new Set(),
+      listings: urls.map((employerUrl, index) => ({
+        postingId: String(index + 1),
+        jobId: null,
+        employerUrl,
+        title: "Backend engineer",
+        company: "Initech, Inc.",
+        location: "New York, NY",
+        seen: hoursAgo(2),
+      })),
+    };
+  };
+
+  it("uses the existing job page, evidence and application even below the normal queue band", async () => {
+    const tracked = `${target}?source=SN_LinkedIn`;
+    alerts(tracked, target);
+    jobs = [suggested("known")];
+    open = [{ id: "known", remote: "hybrid" }];
+    whys = new Map([["known", evidence()]]);
+    applied = [{ jobId: "known", applicationId: APP, open: true }];
+    const result = await body("?view=recent");
+    expect(result.pagination).toEqual({ page: 1, pages: 1, total: 1 });
+    expect(result.jobs).toMatchObject([
+      {
+        id: "known",
+        alert: { postingId: "1" },
+        url: tracked,
+        fit: { score: 65 },
+        why: { mustHave: { matched: 1, total: 3 } },
+        application: { id: APP },
+      },
+    ]);
+    expect(whyAsked).toEqual([["known"]]);
+    expect((await body("?view=recent&direct=true")).jobs).toEqual([]);
+  });
+
+  it("shows one row through equivalent board URLs without merging distinct application routes", async () => {
+    const board = "https://job-boards.greenhouse.io/initech/jobs/391";
+    const portal = "https://jobs.example.com/";
+    alerts(`${board}?gh_src=job`, `${portal}#/jobs/17`, `${portal}#/jobs/18`);
+    jobs = [job("391"), suggested("route", { url: `${portal}#/jobs/17` })];
+    open = jobs.map(({ id }) => ({ id, remote: null }));
+    const result = await body("?view=recent");
+    expect(result.jobs).toMatchObject([
+      { id: "391", alert: { postingId: "1" }, fit: { score: 80 } },
+      { id: "route", alert: { postingId: "2" }, fit: { score: 65 } },
+      { url: `${portal}#/jobs/18`, fit: null },
+    ]);
+    expect(result.jobs[2]).not.toHaveProperty("id");
+  });
+
+  it("matches an Avature job ID only on the same employer site", async () => {
+    const detail = "https://initech.avature.net/en_US/careers/JobDetail";
+    alerts(
+      `${detail}?jobId=2718&source=SN_LinkedIn`,
+      "https://other.avature.net/careers/JobDetail/2718",
+    );
+    jobs = [suggested("avature", { url: `${detail}/Backend-Engineer/2718` })];
+    open = [{ id: "avature", remote: null }];
+    const result = await body("?view=recent");
+    expect(result.jobs).toMatchObject([
+      { id: "avature", alert: { postingId: "1" }, fit: { score: 65 } },
+      { alert: { postingId: "2" }, fit: null },
+    ]);
+    expect(result.jobs[1]).not.toHaveProperty("id");
+  });
+
+  it("doesn't lend a grade to an ambiguous, inactive, draft or mismatched posting", async () => {
+    const aliases = "https://boards.greenhouse.io/another/jobs/391";
+    alerts(
+      target,
+      aliases,
+      ...["old", "closed", "removed", "draft", "company", "title"].map((k) => `${target}/${k}`),
+    );
+    jobs = [
+      suggested("one"),
+      suggested("two", { url: `${target}?source=saved` }),
+      suggested("391", { url: job("391").url }),
+      suggested("old", { url: `${target}/old`, postedAt: hoursAgo(721) }),
+      suggested("closed", { url: `${target}/closed` }),
+      suggested("removed", { url: `${target}/removed` }),
+      suggested("draft", { url: `${target}/draft`, status: "draft" }),
+      suggested("company", { url: `${target}/company`, company: "Another" }),
+      suggested("title", { url: `${target}/title`, title: "Senior Backend Engineer" }),
+    ];
+    removed.add("removed");
+    open = jobs.filter((j) => j.id !== "closed").map(({ id }) => ({ id, remote: null }));
+    const result = await body("?view=recent");
+    expect(result.jobs).toHaveLength(8);
+    for (const row of result.jobs) {
+      expect(row).not.toHaveProperty("id");
+      expect(row).toMatchObject({ fit: null, why: null, application: null });
+    }
+  });
+});
+
 describe("postingLink", () => {
   it("offers a company URL and never the LinkedIn interstitial or a LinkedIn-only posting", () => {
     const target = "https://jobs.example.com/careers/JobDetail?jobId=15&source=SN_LinkedIn";

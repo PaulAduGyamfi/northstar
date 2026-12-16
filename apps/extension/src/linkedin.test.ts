@@ -186,7 +186,7 @@ function session(...steps: unknown[]) {
   vi.stubGlobal("fetch", fetch);
   let answer: (message: unknown) => void;
   let cancel: () => void;
-  const parse = vi.fn<() => unknown>(() => ({ links: [employer] }));
+  const parse = vi.fn<(message: unknown) => unknown>(() => ({ links: [employer] }));
   const port = {
     name: scanId,
     onDisconnect: {
@@ -199,8 +199,8 @@ function session(...steps: unknown[]) {
         answer = fn;
       },
     },
-    postMessage() {
-      answer(parse());
+    postMessage(message: unknown) {
+      answer(parse(message));
     },
     disconnect() {
       cancel();
@@ -227,6 +227,48 @@ describe("extension-driven company links", () => {
       { scanId },
       { scanId, result: { postingId: "123", url: employer, details } },
       { scanId, result: { postingId: "789", url: null } },
+    ]);
+  });
+
+  it("sends a description without an action only for the precise ID already linked on the server", async () => {
+    const s = session(
+      { ...next, hasCompanyLink: true },
+      { state: "next", postingId: "456" },
+      { state: "next", postingId: "789", hasCompanyLink: "true" },
+    );
+    const details = { description: "Build apps." };
+    s.parse.mockReturnValue({ links: [], details });
+    await s.finish();
+    expect(s.parse.mock.calls).toEqual([
+      [{ html: "<html>", id: "123", hasCompanyLink: true }],
+      [{ html: "<html>", id: "456", hasCompanyLink: false }],
+      [{ html: "<html>", id: "789", hasCompanyLink: false }],
+    ]);
+    expect(s.requests).toEqual([
+      { scanId },
+      { scanId, result: { postingId: "123", url: null, details } },
+      { scanId, result: { postingId: "456", url: null } },
+      { scanId, result: { postingId: "789", url: null } },
+    ]);
+  });
+
+  it("never reuses a saved link when actions conflict, fail validation or point at a different job", async () => {
+    const s = session(
+      { ...next, hasCompanyLink: true },
+      { state: "next", postingId: "456", hasCompanyLink: true },
+      { state: "next", postingId: "789", hasCompanyLink: true },
+    );
+    const details = { description: "Another role." };
+    s.parse
+      .mockReturnValueOnce({ links: [employer, "https://other.example.com/jobs/1"], details })
+      .mockReturnValueOnce({ links: ["http://localhost"], details })
+      .mockReturnValueOnce({ links: [], canonical: first, details });
+    await s.finish();
+    expect(s.requests).toEqual([
+      { scanId },
+      { scanId, result: { postingId: "123", url: null } },
+      { scanId, result: { postingId: "456", url: null } },
+      { scanId, stop: true },
     ]);
   });
 

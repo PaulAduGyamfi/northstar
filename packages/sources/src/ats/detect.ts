@@ -69,6 +69,10 @@ export function detectAts(raw: string): AtsTarget | null {
   // <tenant>.wd<N>.myworkdayjobs.com/[<locale>/]<site>/job/<location>/<title>_<reqId>
   const wd = /^([a-z0-9-]+)\.wd\d+\.myworkdayjobs\.com$/.exec(host);
   if (wd?.[1]) {
+    // An external Apply link can append /apply to the actual posting.
+    // Keep the requisition as the identity instead of merging every
+    // application at one tenant under a common "apply" ID.
+    if (parts.at(-1)?.toLowerCase() === "apply") parts.pop();
     const start = /^[a-z]{2}-[A-Z]{2}$/.test(parts[0] ?? "") ? 1 : 0;
     const site = parts[start];
     const jobAt = parts.indexOf("job", start + 1);

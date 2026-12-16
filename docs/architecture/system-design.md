@@ -96,11 +96,14 @@ status and reply flow below.
 
 A trusted **Check now** click also starts a [browser lookup](../adr/0068-linkedin-company-links.md).
 The extension exchanges a session-bound scan ID and its own key for one unresolved
-posting ID at a time, including previous imports in the 30-day window. It reads the
-company link from the background HTTP response and returns the destination or a miss.
-Scheduled Gmail checks never start these visits. Jobs filters unresolved alerts
-before pagination and refreshes as links arrive. A link alone cannot trigger scoring
-or an application.
+posting ID at a time, including previous imports in the 30-day window. It reads
+the company link and [job details](../adr/0069-linkedin-job-details.md) from the
+background response. The API can validate a saved link if the Apply action is absent.
+In parallel, the API [checks saved postings](../adr/0070-linkedin-recovery.md)
+against existing jobs, reads missing details from public employer postings and
+retries missing grades locally. Scheduled Gmail checks never start these visits.
+Jobs filters unresolved alerts before pagination and refreshes as links and details
+arrive. A link alone cannot trigger scoring or an application.
 
 ```mermaid
 sequenceDiagram

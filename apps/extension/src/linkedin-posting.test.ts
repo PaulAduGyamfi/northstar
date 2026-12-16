@@ -132,3 +132,89 @@ describe("LinkedIn posting details", () => {
     expect(inspect({})).toEqual({ hrefs: [href] });
   });
 });
+
+// Like the content script, present an inert fragment, never a LinkedIn tab.
+const markup = "<p>Design websites.</p><ul><li>Design</li></ul><button>Control</button>";
+function background(fields: Record<string, Field[]>, hasCompanyLink = true) {
+  vi.stubGlobal("Node", { TEXT_NODE: 3 });
+  vi.stubGlobal("HTMLElement", Field);
+  const template = {
+    innerHTML: "",
+    get content() {
+      expect(this.innerHTML).toBe(markup);
+      return new Field(
+        "DIV",
+        new Field("P", "Design websites."),
+        new Field("UL", new Field("LI", "Design")),
+        new Field("BUTTON", "Control"),
+      );
+    },
+  };
+  const fragment = {
+    ownerDocument: { createElement: () => template },
+    querySelectorAll(selector: string) {
+      if (selector.includes("Apply on company website")) return fields.apply ?? [];
+      if (selector.includes("ld+json")) return fields.ld ?? [];
+      return selector.split(", ").flatMap((name) => fields[name] ?? []);
+    },
+  };
+  return readCompanyAction(fragment as unknown as DocumentFragment, "42", hasCompanyLink);
+}
+
+describe("previously linked postings in background checks", () => {
+  it("reads the selected description without an Apply action only for an already linked job", () => {
+    const fields = { "#job-details": [new Field("DIV", "Write specs.")] };
+    expect(background(fields, false)).toEqual({ hrefs: [] });
+    expect(background(fields)).toEqual({ hrefs: [], details: { description: "Write specs." } });
+    expect(
+      background({ ...fields, apply: [Object.assign(new Field("A"), { href, id: "87" })] }),
+    ).toBe("missing");
+    expect(
+      background({ "#job-details": [Object.assign(new Field("DIV", "Stale"), { id: "999" })] }),
+    ).toBe("missing");
+  });
+
+  const job = {
+    "@type": "JobPosting",
+    url,
+    title: "  Designer  ",
+    hiringOrganization: { name: "Example" },
+    jobLocation: [{ address: { addressLocality: "Austin", addressRegion: "TX" } }],
+    description: markup,
+    unrelated: "Sensitive",
+  };
+  const script = (obj: unknown) =>
+    Object.assign(new Field("SCRIPT"), { textContent: JSON.stringify(obj) });
+
+  it("reads only one matching structured job, through an inert template, without using its URL as Apply", () => {
+    const ld = [script({ "@graph": [{ "@type": "Organization" }, job] })];
+    const details = {
+      title: "Designer",
+      company: "Example",
+      location: "Austin, TX",
+      description: "Design websites.\n- Design",
+    };
+    expect(background({ ld })).toEqual({ hrefs: [], details });
+    expect(background({ ld }, false)).toEqual({ hrefs: [] });
+    expect(background({ ld, apply: [link] }, false)).toEqual({ hrefs: [href], details });
+    expect(background({ ld, "#job-details": [new Field("DIV", "From the page.")] })).toEqual({
+      hrefs: [],
+      details: { ...details, description: "From the page." },
+    });
+  });
+
+  it("ignores stale, malformed and multi-job structured data", () => {
+    for (const ld of [
+      [script([job, job])],
+      [script(job), script(job)],
+      [script({ ...job, url: "/jobs/view/13/" })],
+      [script({ ...job, "@id": "/jobs/view/13/" })],
+      [script({ ...job, url: href })],
+      [script({ ...job, url: `${url}?currentJobId=87` })],
+      [script({ ...job, mainEntityOfPage: { "@id": "/jobs/view/13/" } })],
+      [script({ ...job, "@type": "NewsArticle" })],
+      [Object.assign(script(job), { textContent: "malformed" })],
+    ])
+      expect(background({ ld })).toEqual({ hrefs: [] });
+  });
+});

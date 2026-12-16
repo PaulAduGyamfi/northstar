@@ -25,10 +25,13 @@ export {
 } from "./ai-project-write.js";
 export {
   alertLinkCounts,
+  knownLinkedInUrl,
   type LinkedInPosting,
   nextAlertLink,
+  pendingLinkedInDetails,
   recordAlertLink,
   saveLinkedInJob,
+  unscoredLinkedInJobs,
 } from "./alert-links.js";
 export { countAlertListings, readAlertPage, setAlertEmployerUrl } from "./alert-page.js";
 // Paul's fresh-job alert settings, stored over the ALERT_* defaults (NS-199 slice 2).
@@ -665,6 +668,7 @@ export {
 export {
   type Ats,
   type DedupeCandidate,
+  employerSourceJobs,
   type FillDraftError,
   fillDraftJob,
   type JobFields,

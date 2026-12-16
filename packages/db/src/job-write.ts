@@ -3,6 +3,7 @@ import { type CandidateId, err, ok, type Result } from "@northstar/domain";
 import { and, desc, eq, or, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { fitScore } from "./fit-schema.js";
+import { notRemovedFromSaved } from "./job-added-write.js";
 import { linkedInSources, postingUrl } from "./job-posting-link.js";
 import { type ATS_KINDS, company, domainEvent, job, jobSource } from "./schema.js";
 
@@ -67,6 +68,34 @@ const found = (f: JobFields) =>
 export const missingOf = (f: { title: string | null; company: string | null }) =>
   [f.title ? null : "title", f.company ? null : "company"].filter((x): x is string => x !== null);
 
+function sameSource(source: Pick<JobSourceInput, "url" | "ats" | "atsPostingId">) {
+  return or(
+    eq(jobSource.url, source.url),
+    source.atsPostingId && source.ats
+      ? and(eq(jobSource.ats, source.ats), eq(jobSource.atsPostingId, source.atsPostingId))
+      : sql`false`,
+  );
+}
+
+// Indexed lookups only. An old LinkedIn alert can already have a complete
+// employer posting from a board poll. Return conflicts instead of guessing.
+export function employerSourceJobs(
+  db: Db,
+  owner: CandidateId,
+  source: Pick<JobSourceInput, "url" | "ats" | "atsPostingId">,
+) {
+  return db
+    .select({
+      jobId: jobSource.jobId,
+      sourceUrl: jobSource.url,
+      removed: sql<boolean>`not (${notRemovedFromSaved})`,
+    })
+    .from(jobSource)
+    .innerJoin(job, and(eq(job.id, jobSource.jobId), eq(job.candidateId, owner)))
+    .where(and(eq(jobSource.candidateId, owner), sameSource(source)))
+    .limit(2);
+}
+
 // Stores one posting. A source already stored (same URL, or the same ATS posting) changes nothing.
 // `mergeInto` names an existing job this posting duplicates (SRC-006): the source joins that job
 // and its fields are left as they are. Otherwise a new job is created, ready or a draft.
@@ -85,16 +114,10 @@ export async function saveIngestedJob(
 ): Promise<SaveResult> {
   const { candidateId, fields, source } = input;
   return db.transaction(async (tx) => {
-    const sameSource = or(
-      eq(jobSource.url, source.url),
-      source.atsPostingId && source.ats
-        ? and(eq(jobSource.ats, source.ats), eq(jobSource.atsPostingId, source.atsPostingId))
-        : sql`false`,
-    );
     const [existing] = await tx
       .select({ jobId: jobSource.jobId })
       .from(jobSource)
-      .where(and(eq(jobSource.candidateId, candidateId), sameSource));
+      .where(and(eq(jobSource.candidateId, candidateId), sameSource(source)));
     if (existing) return { status: "unchanged", jobId: existing.jobId } as const;
 
     if (input.mergeInto) {

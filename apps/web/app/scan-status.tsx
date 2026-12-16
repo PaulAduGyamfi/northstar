@@ -133,6 +133,40 @@ function useScan(initial: Loops | null) {
   return { phase, loops, linkedin, start };
 }
 
+// The click also disconnects the extension via its trusted click listener.
+// The server can still be checking saved postings without a Chrome connection.
+function StopLinkChecks() {
+  const [state, setState] = useState<"idle" | "stopping" | "failed">("idle");
+  async function stop() {
+    setState("stopping");
+    try {
+      const response = await apiFetch("/api/system/manual-scan/stop-links", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      });
+      // Keep the button disabled until the status poll confirms the stop.
+      if (!response.ok) setState("failed");
+    } catch {
+      setState("failed");
+    }
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className={styles.check}
+        data-northstar-stop-links
+        disabled={state === "stopping"}
+        onClick={stop}
+      >
+        {state === "stopping" ? "Stopping…" : "Stop checking links"}
+      </button>
+      {state === "failed" && <p role="alert">Couldn’t confirm the stop. Try again.</p>}
+    </>
+  );
+}
+
 function Sweep({ companies }: { companies: string[] }) {
   return (
     <>
@@ -218,11 +252,10 @@ export function ScanStatus({ initial, companies }: { initial: Loops | null; comp
             </Link>
           ) : null}
         </p>
-        {linkedin?.links?.state === "checking" &&
-        (linkedin.links.pending || linkedin.links.checked) ? (
-          <button type="button" className={styles.check} data-northstar-stop-links>
-            Stop checking links
-          </button>
+        {linkedin?.links?.recovery?.state === "running" ||
+        (linkedin?.links?.state === "checking" &&
+          (linkedin.links.pending || linkedin.links.checked)) ? (
+          <StopLinkChecks />
         ) : null}
       </div>
       {running ? (

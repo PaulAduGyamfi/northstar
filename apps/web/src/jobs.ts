@@ -414,11 +414,11 @@ export function jobRow(j: JobView, block: ScoreBlock = null, checkingDetails = f
     posted: postedWords(j),
     fit: !waiting
       ? fitWords(j.fit, block, j.why)
-      : j.alert?.capturedDraft
-        ? "Complete the missing details in Saved jobs."
-        : checkingDetails
-          ? "Checking LinkedIn for job details…"
-          : "Choose Check now in Chrome to retry, or open the company posting for details.",
+      : checkingDetails
+        ? "Checking for the job description…"
+        : j.alert?.capturedDraft
+          ? "Complete the missing details in Saved jobs."
+          : "A score needs the job description. Try Check now or open the company posting and choose Save this job in the extension.",
     why: waiting ? [] : whyLines(j.why),
     link: safeLink(j.url),
     page: j.id ? jobPage(j.id) : null,
