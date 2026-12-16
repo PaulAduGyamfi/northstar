@@ -458,3 +458,7 @@ For every gateway (the Apply Gateway now, the others when they land):
 NS-436: Ashby's post-click `visibleInvalid` flag carries only a boolean for a visible invalid
 control. The gateway records `validation_failed` or `unconfirmed`, retaining `no_confirmation`
 and the press ledger. These diagnostics never authorize a second click or prove rejection.
+
+NS-460: a page opens at `DOMContentLoaded` (`openPosting`, the general filler's `reach`), then
+`settle` gives `load` at most `LOAD_SETTLE_MS` within the budget. A `load` that never comes is never
+an error or a reload: the readers poll for late forms. Never go back to waiting for `load`.

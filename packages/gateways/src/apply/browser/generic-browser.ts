@@ -66,7 +66,7 @@ import {
 } from "./driver.js";
 import { checkGenericCollected, collectGenericPage } from "./generic-collect.js";
 import { collectApplyEntries, nextApplyEntry, sameApplyEntry } from "./generic-entry.js";
-import { openPosting } from "./navigation.js";
+import { openPosting, settle } from "./navigation.js";
 import {
   checkedStep,
   WORKDAY_FLOW,
@@ -761,7 +761,14 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     guard();
     pinned = pin ? url : null;
     if (posting) await openPosting(page, url, timeout, active);
-    else await page.goto(url, { waitUntil: "load", timeout });
+    else {
+      // The document, then a short best-effort `load` (NS-460): never a whole page's trackers.
+      const started = Date.now();
+      await page.goto(url, { waitUntil: "domcontentloaded", timeout });
+      active();
+      await settle(page, timeout - (Date.now() - started));
+      active();
+    }
   }
 
   return {

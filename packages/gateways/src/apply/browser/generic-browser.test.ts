@@ -12,6 +12,7 @@ import {
   genericChoose,
   genericValueOf,
 } from "./generic-browser.js";
+import { LOAD_SETTLE_MS } from "./navigation.js";
 import { doc, el, type FakeElement } from "./test/dom.js";
 import { fakePage, fakeRoute } from "./test/page.js";
 
@@ -599,6 +600,17 @@ describe("the account view (NS-322 slice 3d-2b)", () => {
       "acme",
       [WORKDAY_APPLY],
     ]);
+  });
+
+  it("opens an account view once its document is parsed, giving load only the short settle", async () => {
+    const { driver, page: p } = workdayDriver();
+    await driver.accountSite?.({ applyUrl: WORKDAY_APPLY, tenantKey: "workday:acme" });
+    const settles = p.loadWaits.filter((w) => w.state === "load");
+    expect([
+      p.navigations.map((n) => n.waitUntil),
+      settles.length,
+      settles.every((w) => w.timeout > 0 && w.timeout <= LOAD_SETTLE_MS),
+    ]).toEqual([["domcontentloaded"], 1, true]);
   });
 
   it("refuses another tenant's account or a site that isn't Workday, loading nothing", async () => {
