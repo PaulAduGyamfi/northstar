@@ -1,3 +1,8 @@
+/* Keep the field in place when a short search would otherwise clamp scroll.
+   Saved jobs share this space so they still immediately follow the matches. */
+.browsing {
+  min-height: 100svh;
+}
 .results {
   container-type: inline-size;
   --edge: color-mix(in srgb, var(--line) 84%, var(--dna-grid));
@@ -64,8 +69,12 @@
   margin: 0 0 var(--space-4);
   font-size: var(--text-sm);
 }
-.caption strong {
-  color: var(--ink);
+.count {
+  display: block;
+  margin-block: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 .alerts {
   background: color-mix(in srgb, var(--surface) 70%, transparent);

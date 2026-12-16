@@ -187,7 +187,7 @@ export function JobsFound({
   }, [direct, reader]);
 
   return (
-    <>
+    <div className={filters.q || pending ? styles.browsing : undefined}>
       {!pending && <ViewedJobs ids={list.flatMap((job) => (job.id ? [job.id] : []))} />}
       {error && (
         <p role="alert">
@@ -219,11 +219,6 @@ export function JobsFound({
           </nav>
         </header>
         <p className={styles.caption}>
-          {pagination && pagination.pages < 2 && hasResults && (
-            <strong>
-              {pagination.total} {pagination.total === 1 ? "job" : "jobs"} ·{" "}
-            </strong>
-          )}
           {view === "recent"
             ? filters.source === "linkedin"
               ? "LinkedIn alerts with a company link from the last 30 days."
@@ -241,14 +236,19 @@ export function JobsFound({
                     "Jobs over 30 days old, including LinkedIn listings. Northstar won’t queue them on its own.",
                 }[view]}
         </p>
+        <JobControls search={search} onQuery={changeQuery} searching={searching} />
         {help && (
           <p>
             <a href={help.href}>{help.text}</a>
           </p>
         )}
-        <JobControls search={search} onQuery={changeQuery} searching={searching} />
-        <span className="visually-hidden" role="status">
-          {!pending && pagination && hasResults
+        <span
+          className={
+            pagination && pagination.pages < 2 && hasResults ? styles.count : "visually-hidden"
+          }
+          role="status"
+        >
+          {pagination && hasResults
             ? `${pagination.total} ${pagination.total === 1 ? "job" : "jobs"} found`
             : ""}
         </span>
@@ -309,7 +309,7 @@ export function JobsFound({
         )}
       </section>
       <SavedList added={data.added} block={block} />
-    </>
+    </div>
   );
 }
 
