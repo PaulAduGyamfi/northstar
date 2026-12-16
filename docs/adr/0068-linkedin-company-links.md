@@ -20,13 +20,15 @@ imports. A successful email import alone cannot establish that destination.
    It issues one numeric posting ID at a time and accepts a result only for that ID.
 2. Include unresolved imports from the last 30 days, including earlier scans and alerts
    saved during this run. Include active LinkedIn jobs saved directly within the
-   same window if the posting ID is clear. In one temporary inactive tab, open only
-   `https://www.linkedin.com/jobs/view/<id>/`. It checks the requested posting and
-   reads the visible **Apply on company website** destination only when unambiguous.
+   same window if the posting ID is clear. The extension worker requests only
+   `https://www.linkedin.com/jobs/view/<id>/` without redirects or browser tabs.
+   The isolated content script parses the response in an inert template, checks
+   posting metadata and reads an unambiguous **Apply on company website** link.
+   Never attach the template to a page. Script-only destinations can remain unresolved.
    Decode a single safety redirect locally and validate the HTTPS URL again in the API.
    Never click Apply, visit the employer URL during lookup or forward page text or
    browser credentials to Northstar.
-3. Stop on sign-in, verification, user takeover, timeout or loss of authorization. A run
+3. Stop on sign-in, verification, redirect, cancellation, page disconnect, timeout or loss of authorization. A run
    lasts at most two hours. No timer, scheduled worker or background crawl starts another
    run. Server-side LinkedIn fetching, bulk list capture on prohibited sites, automated
    LinkedIn applications and challenge evasion remain out of scope.

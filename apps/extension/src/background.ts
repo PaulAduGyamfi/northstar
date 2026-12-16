@@ -26,7 +26,6 @@ const framesByTab = new Map<
 
 type BackgroundMessage = {
   type?: unknown;
-  scanId?: unknown;
   snapshot?: unknown;
   frame?: unknown;
 };
@@ -81,14 +80,15 @@ async function handleAiProjectFrame(
   return status === 0 || status === 503;
 }
 
+chrome.runtime.onConnect.addListener((port) => {
+  if (!port.sender || !canStartCheck(port.sender, port.name)) return port.disconnect();
+  void resolveLinks(port, readSavedSettings)
+    .catch(() => {})
+    .finally(() => port.disconnect());
+});
+
 chrome.runtime.onMessage.addListener((raw, sender, reply) => {
   const msg = raw as BackgroundMessage | null;
-  if (msg?.type === "linkedin_check") {
-    if (canStartCheck(sender, msg.scanId)) {
-      void resolveLinks(msg.scanId, readSavedSettings).catch(() => {});
-    }
-    return undefined;
-  }
   if (msg?.type === "udemy_progress") {
     if (!isUdemyCourseUrl(sender.tab?.url)) return undefined;
     const snapshot = msg.snapshot as UdemySnapshot | undefined;

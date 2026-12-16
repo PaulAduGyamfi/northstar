@@ -97,7 +97,7 @@ status and reply flow below.
 A trusted **Check now** click also starts a [browser lookup](../adr/0068-linkedin-company-links.md).
 The extension exchanges a session-bound scan ID and its own key for one unresolved
 posting ID at a time, including previous imports in the 30-day window. It reads the
-company link in a temporary LinkedIn tab and returns the destination or a miss.
+company link from the background HTTP response and returns the destination or a miss.
 Scheduled Gmail checks never start these visits. Jobs filters unresolved alerts
 before pagination and refreshes as links arrive. A link alone cannot trigger scoring
 or an application.

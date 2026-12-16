@@ -122,7 +122,7 @@ function useScan(initial: Loops | null) {
         const started = ManualStatus.safeParse(await response.json());
         if (started.success && started.data.scanId)
           document.dispatchEvent(
-            new CustomEvent("ns:resolve-linkedin", { detail: started.data.scanId }),
+            new CustomEvent("ns:resolve-linkedin-background", { detail: started.data.scanId }),
           );
       }
       checking.current = response.ok || response.status === 409;
@@ -221,7 +221,9 @@ export function ScanStatus({ initial, companies }: { initial: Loops | null; comp
         </p>
         {linkedin?.links?.state === "checking" &&
         (linkedin.links.pending || linkedin.links.checked) ? (
-          <p>Close the new LinkedIn tab to stop.</p>
+          <button type="button" className={styles.check} data-northstar-stop-links>
+            Stop checking links
+          </button>
         ) : null}
       </div>
       {running ? (
@@ -239,8 +241,8 @@ export function ScanStatus({ initial, companies }: { initial: Loops | null; comp
           data-northstar-check-now=""
           className={styles.check}
           disabled={phase === "starting"}
-          title="Check boards, Gmail alerts and company links in a new LinkedIn tab"
-          aria-description="Check due boards, 30 days of Gmail alerts and company links in a new LinkedIn tab."
+          title="Check boards, Gmail alerts and company links in the background"
+          aria-description="Check due boards, 30 days of Gmail alerts and company links in the background."
           onClick={() => {
             setPaused(false);
             void start();

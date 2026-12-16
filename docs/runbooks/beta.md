@@ -203,8 +203,8 @@ no employer boards are due. It reuses successful imports and retries missed emai
 The scheduled inbox check reads up to 20 messages every 15 minutes, newest first.
 Scheduled checks and the manual inbox command never open LinkedIn.
 
-**Before checking company links**, be aware that the Chrome extension opens
-LinkedIn posting pages in your browser. LinkedIn may associate visits with your
+**Before checking company links**, be aware that the Chrome extension requests
+LinkedIn postings in the background. LinkedIn may associate visits with your
 account. Automated reads may violate its terms and lead to account restrictions.
 Disable the extension to use Gmail and employer board matching without these visits.
 
@@ -213,9 +213,11 @@ Disable the extension to use Gmail and employer board matching without these vis
    **Reload** in `chrome://extensions` and refresh the local Northstar page. Check
    that Chrome allows the extension to access Northstar and `https://www.linkedin.com`.
 2. In the same Chrome profile, open `http://northstar.localhost:3100` and click
-   **Check now**. The extension checks unresolved postings one at a time in a
-   temporary tab, including earlier imports from the past 30 days. Leave the tab
-   in the background. Selecting or closing it interrupts the link check.
+   **Check now**. The extension checks unresolved postings one at a time
+   in the background, including earlier imports from the past 30 days. Select
+   **Stop checking links** or close the initiating Northstar page to cancel.
+   The extension never opens a tab. Links rendered by page scripts may require
+   **Save this job** on the posting.
 3. Follow the radar while Gmail and the extension work. Select the listing count
    to open **Jobs → Recent → Jobs found for you**. Choose **Show all sources** if
    you previously selected **Show direct only**. Results appear as links arrive.
