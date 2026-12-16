@@ -274,6 +274,36 @@ describe("tailorForJob", () => {
     ]);
   });
 
+  it("does not save a generated page with a lone start month for a past job", async () => {
+    const master = sampleMaster();
+    for (const role of master.roles) role.isCurrent = false;
+    const { deps, saved } = fake({
+      ok: true,
+      value: { profileSourceId: "source-1", master, job: { ...sampleJob(), id: JOB_ID } },
+    });
+    expect((await tailorForJob(deps, JOB_ID, [])).kind).toBe("invalid");
+    expect(saved).toHaveLength(0);
+  });
+
+  it("refuses a role that contradicts saved employment facts", async () => {
+    const { deps, saved } = fake();
+    deps.readFacts = async () => [
+      {
+        employer: "Example Payments",
+        title: "Other position",
+        startDate: "2021-03",
+        endDate: null,
+        current: true,
+      },
+    ];
+    const result = await tailorForJob(deps, JOB_ID, []);
+    expect(result).toMatchObject({
+      kind: "invalid",
+      failures: expect.arrayContaining([expect.objectContaining({ item: "employment" })]),
+    });
+    expect(saved).toHaveLength(0);
+  });
+
   it("saves a PDF that starts with Paul's stored name and email (NS-333)", async () => {
     const { deps, saved } = fake();
     deps.readContact = async () => ({
@@ -360,7 +390,7 @@ describe("tailorForJob", () => {
     };
     deps.readContact = async () => ({
       firstName: "Łukasz",
-      lastName: "Nowak",
+      lastName: "王",
       email: "lukasz@example.com",
       phone: null,
     });

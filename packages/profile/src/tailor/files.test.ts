@@ -39,6 +39,21 @@ describe("renderResumePdf", () => {
     expect(score.ats.recovered).toBeGreaterThanOrEqual(0.95);
   });
 
+  it("prints a name outside Helvetica's set as written and loses nothing (NS-424)", async () => {
+    const m = {
+      ...master,
+      contact: {
+        firstName: "Łukasz",
+        lastName: "Nowak-Żółć",
+        email: "lukasz@example.com",
+        phone: null,
+      },
+    };
+    const pdf = await renderResumePdf(tailorResume(m, job), m);
+    const text = await pdfToText(pdf.bytes);
+    expect([pdf.lost, text.includes("Łukasz Nowak-Żółć")]).toEqual([0, true]);
+  });
+
   it("takes employer, title and dates from the master", async () => {
     const text = await pdfToText((await renderResumePdf(tailorResume(master, job), master)).bytes);
     expect(text).toContain("Senior Software Engineer, Example Payments · Mar 2021 – Present");
@@ -203,6 +218,19 @@ describe("the file's title (NS-334)", () => {
       "<dc:title>Te?st Person resume</dc:title>",
     );
   });
+});
+
+it("orders generated roles by recency and bounds extra skills without editing the source", async () => {
+  const m = sampleMaster();
+  m.roles.reverse();
+  m.skills.push(...Array.from({ length: 35 }, (_, i) => `Extra skill ${i}`));
+  const resume = tailorResume(m, job);
+  expect(resume.skills).toHaveLength(20);
+  expect(m.skills.length).toBeGreaterThan(35);
+  const buffer = await renderResumeDocx(resume, m);
+  const xml = zipEntry(buffer, "word/document.xml");
+  expect(xml.indexOf("Example Payments")).toBeLessThan(xml.indexOf("Sample Logistics"));
+  expect(xml).toContain('w:hanging="120"');
 });
 
 describe("renderResumeDocx", () => {

@@ -62,7 +62,18 @@ export function renderResumeText(resume: TailoredResume, master: MasterResume): 
     blocks.push(["SUMMARY", ...resume.summary.map((l) => normalize(l.text))]);
 
   const experience: string[] = [];
-  for (const section of resume.sections) {
+  const byDate = (id: string | null) => {
+    const role = id ? roles.get(id) : undefined;
+    return role
+      ? [
+          role.isCurrent ? "current" : (role.endMonth ?? role.startMonth ?? ""),
+          role.startMonth ?? "",
+        ].join("/")
+      : "";
+  };
+  for (const section of [...resume.sections].sort((a, b) =>
+    byDate(b.roleId).localeCompare(byDate(a.roleId)),
+  )) {
     const role = section.roleId === null ? undefined : roles.get(section.roleId);
     if (!role) continue;
     if (experience.length > 0) experience.push("");

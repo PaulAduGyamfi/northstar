@@ -928,6 +928,7 @@ try {
             const view = await readIndependentWork(db, id);
             return view === null ? null : { version: view.version, entries: view.entries };
           },
+          readFacts: () => readEmploymentFacts(db, id),
           readContact: () => readContact(db, id),
           readThesis: () => readCurrentThesis(db, id),
           readChoices: (job) => readResumeChoices(db, id, job),

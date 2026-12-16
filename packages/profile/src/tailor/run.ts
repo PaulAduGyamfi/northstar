@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import type {
+  OfficialPosition,
   SaveTailoredInput,
   TailorInput,
   TailorInputError,
   TailorSummary,
 } from "@northstar/db";
 import { REWORDED_RESUME_KEY } from "@northstar/domain";
+import { checkEmploymentFacts } from "../facts.js";
 import { resumeBytesToText } from "../text.js";
 import { type DraftedThesis, thesisProblems } from "../thesis-draft.js";
 import { applySkillToggles, diffResume, type ResumeDiff } from "./diff.js";
@@ -40,6 +42,7 @@ export type TailorRunDeps = {
   // Paul's newest stored independent work (readIndependentWork), or null before he sets any. Its
   // section goes into every tailored resume (NS-231, DX-010).
   readWork?: () => Promise<MasterWork | null>;
+  readFacts?: () => Promise<OfficialPosition[]>;
   // Paul's stored contact details (readContact), or null before he sets them. They head every
   // tailored resume (NS-333), so an employer's copy says whose it is.
   readContact?: () => Promise<ResumeContact | null>;
@@ -145,9 +148,36 @@ export async function tailorForJob(
   });
   const input = await deps.readInput(jobId);
   if (!input.ok) return { kind: "refused", reason: input.error.kind };
+  const facts = await deps.readFacts?.();
+  const roles = input.value.master.roles;
+  const mismatches = facts?.length
+    ? checkEmploymentFacts(
+        facts,
+        roles.map((role) => ({
+          source: "resume",
+          employer: role.employer,
+          title: role.title,
+          start: role.startMonth,
+          end: role.endMonth,
+          current: role.isCurrent,
+        })),
+      )
+    : [];
+  const employmentFailures = mismatches.map(({ field }) => ({
+    item: "employment",
+    problem: `Check the ${field} against the saved employment record.`,
+  }));
+  // A lone start month on a generated page can read as a one-month job.
+  // Never invent current employment or rewrite an uploaded date range.
+  if (!input.value.original && roles.some((r) => r.startMonth && !r.isCurrent && !r.endMonth)) {
+    employmentFailures.push({
+      item: "employment",
+      problem: "Add the missing end date or mark the role as current.",
+    });
+  }
   if (input.value.originalOnly) {
     if (drop.length) return { kind: "bad_toggle", names: drop };
-    return saveOriginal(deps, input.value);
+    return saveOriginal(deps, input.value, employmentFailures);
   }
   const work = deps.readWork === undefined ? null : await deps.readWork();
   const contact = deps.readContact === undefined ? null : await deps.readContact();
@@ -208,13 +238,14 @@ export async function tailorForJob(
   const validation = validateTailoredResume(resume, master, job);
   // A line that cites no atom, a number or name its atoms don't hold, a lost role: never stored,
   // so the application waits for Paul rather than send a claim nothing backs (NS-374 R10).
-  if (!validation.ok) {
+  if (!validation.ok || employmentFailures.length) {
+    const failures = validation.ok ? employmentFailures : validation.failures;
     await deps.refused?.({
       profileSourceId: input.value.profileSourceId,
       page: resume,
-      failures: validation.failures.length,
+      failures: failures.length,
     });
-    return { kind: "invalid", failures: validation.failures };
+    return { kind: "invalid", failures };
   }
   const original = input.value.original;
   const selected = original ? await preserveLayout(original, master, resume) : null;
@@ -309,7 +340,11 @@ export async function tailorForJob(
 
 // NS-454. The unchanged attachment has no page budget, added skills, or profile edits.
 // Its structured view describes the verified subset of the upload, in source order.
-async function saveOriginal(deps: TailorRunDeps, input: TailorInput): Promise<TailorRun> {
+async function saveOriginal(
+  deps: TailorRunDeps,
+  input: TailorInput,
+  employmentFailures: TailorFailure[],
+): Promise<TailorRun> {
   const { original, originalTextSha256, master, job, profileSourceId } = input;
   if (!original || !originalTextSha256) return { kind: "refused", reason: "NoProfile" };
   const { bytes, format } = original;
@@ -331,6 +366,7 @@ async function saveOriginal(deps: TailorRunDeps, input: TailorInput): Promise<Ta
   };
   const validation = validateTailoredResume(resume, master, job);
   if (!validation.ok) return invalid(validation.failures);
+  if (employmentFailures.length) return invalid(employmentFailures);
   const text = await resumeBytesToText(`resume.${format}`, bytes).catch(() => null);
   if (!text || createHash("sha256").update(text).digest("hex") !== originalTextSha256) {
     return invalid([{ item: format, problem: "could not recover the text of the uploaded file" }]);

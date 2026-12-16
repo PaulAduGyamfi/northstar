@@ -25,6 +25,7 @@ export async function renderResumeDocx(
     .map(
       (line, index) =>
         new Paragraph({
+          ...(line.startsWith("- ") ? { indent: { left: 120, hanging: 120 } } : {}),
           children: [
             new TextRun({
               text: line.replace(FORBIDDEN, "?"),
