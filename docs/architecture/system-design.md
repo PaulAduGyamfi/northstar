@@ -12,8 +12,8 @@ Northstar runs a Next.js web app, a local HTTP API and Temporal workers alongsid
 
 | Component | Responsibility |
 |---|---|
-| [Web app](../../apps/web/) | Daylight navigation groups Activity, Jobs, Applications and Account with a More menu. Activity shows urgent work. Jobs owns board scan status and manual checks. More opens To approve, Inbox, Interviews, Grow, Career DNA and Status. |
-| [Browser extension](../../apps/extension/) | Capture a posting or visible job list on request, fill supported fields for a handoff and sync course or project progress. The extension leaves submission to the user. |
+| [Web app](../../apps/web/) | Activity, Jobs, Applications, Review and Inbox are the primary views. Activity and Jobs show scan progress and offer manual checks. |
+| [Browser extension](../../apps/extension/) | Capture postings, resolve employer links on Check now, fill supported fields for a handoff and sync course or project progress. The extension leaves submission to the user. |
 
 ### Edge
 
@@ -49,7 +49,7 @@ The worker uses the `pipeline` and `apply-browser` task queues. Activities perfo
 
 ### External systems
 
-Configured features can contact public job boards, career sites, Anthropic, Google, push services and optionally OpenAI for job embeddings. The user can review pause controls under **More → Status**. The [Google read decision](../adr/0040-stored-read-only-google-grant.md) and [write decision](../adr/0052-stored-google-write-grant-for-approved-drafts-and-prep-blocks.md) describe the separate grants.
+Configured features can contact public job boards, career sites, Anthropic, Google, push services and optionally OpenAI for job embeddings. The user can review pause controls under **Status → Pause or resume**. The [Google read decision](../adr/0040-stored-read-only-google-grant.md) and [write decision](../adr/0052-stored-google-write-grant-for-approved-drafts-and-prep-blocks.md) describe the separate grants.
 
 ## 3. Key flows
 
@@ -93,6 +93,14 @@ The inbox pass handles [LinkedIn job alerts](../adr/0063-linkedin-email-alerts.m
 separately. Authenticated alert cards provide company discovery hints and feed
 evidence for matched employer postings. They bypass the classification, application
 status and reply flow below.
+
+A trusted **Check now** click also starts a [browser lookup](../adr/0068-linkedin-company-links.md).
+The extension exchanges a session-bound scan ID and its own key for one unresolved
+posting ID at a time, including previous imports in the 30-day window. It reads the
+company link in a temporary LinkedIn tab and returns the destination or a miss.
+Scheduled Gmail checks never start these visits. Jobs filters unresolved alerts
+before pagination and refreshes as links arrive. A link alone cannot trigger scoring
+or an application.
 
 ```mermaid
 sequenceDiagram

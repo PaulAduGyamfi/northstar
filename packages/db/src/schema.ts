@@ -326,6 +326,35 @@ export const alertReceipt = pgTable(
   (t) => [unique("linkedin_receipt_once").on(t.candidateId, t.digest)],
 );
 
+// A single-job capture can precede an alert. A missed lookup records only
+// its time so the next Check now prioritizes previously unchecked postings.
+export const postingCheck = pgTable(
+  "linkedin_posting_check",
+  {
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidate.id),
+    postingId: text("posting_id").notNull(),
+    checkedAt: timestamp("checked_at", { withTimezone: true }).notNull(),
+    jobId: uuid("job_id"),
+    employerUrl: text("employer_url"),
+  },
+  (t) => [
+    unique("linkedin_check_once").on(t.candidateId, t.postingId),
+    check("linkedin_check_id", sql`${t.postingId} ~ '^[1-9][0-9]{0,19}$'`),
+    check(
+      "linkedin_check_destination",
+      sql`(${t.jobId} is null and ${t.employerUrl} is null) or
+      (${t.jobId} is not null and ${t.employerUrl} is not null and ${t.employerUrl} like 'https://_%' and length(${t.employerUrl}) <= 2048)`,
+    ),
+    foreignKey({
+      name: "linkedin_check_owner_fk",
+      columns: [t.jobId, t.candidateId],
+      foreignColumns: [job.id, job.candidateId],
+    }),
+  ],
+);
+
 export const alertLead = pgTable(
   "linkedin_alert_lead",
   {
@@ -338,7 +367,7 @@ export const alertLead = pgTable(
     location: text("location").notNull(),
     lastSeen: timestamp("last_seen", { withTimezone: true }).notNull(),
     jobId: uuid("job_id"),
-    // Explicitly supplied by the user through capture or paste. Never sourced from an email.
+    // Verified destination from Chrome or a user paste. Never sourced from an email.
     employerUrl: text("employer_url"),
   },
   (t) => [

@@ -197,39 +197,44 @@ and restart.
 
 ### LinkedIn job alerts
 
-Use the Gmail account that receives your LinkedIn alerts in step 5 above.
-Select **Check now** on **Jobs** or **Activity** to search the past 30 days,
-even when no employer boards are due. The first check can take several minutes.
-Select **View listings** on the radar as soon as results are available.
-The count covers the last 30 days, including previously saved listings.
-While the page is visible, progress is checked every two seconds.
+Connect the Gmail account that receives your alerts in step 5 above.
+**Check now** on **Jobs** or **Activity** searches the past 30 days even when
+no employer boards are due. It reuses successful imports and retries missed emails.
+The scheduled inbox check reads up to 20 messages every 15 minutes, newest first.
+Scheduled checks and the manual inbox command never open LinkedIn.
 
-**Check now** uses your read-only connection. It reuses successfully imported
-messages and retries alerts that yielded no listings. If the check stops, select
-**Check now** again to pick up unfinished messages. The scheduled inbox check
-still processes up to 20 messages every 15 minutes, with new mail first. The
-manual inbox command below also runs one batch.
+**Before checking company links**, be aware that the Chrome extension opens
+LinkedIn posting pages in your browser. LinkedIn may associate visits with your
+account. Automated reads may violate its terms and lead to account restrictions.
+Disable the extension to use Gmail and employer board matching without these visits.
 
-On **Jobs → Recent**, look under **Jobs found for you**. Each page mixes strong
-matches with recent alerts, up to 25 jobs in total. New alerts appear as the
-scan runs. The list keeps your place when it refreshes. For an email-only
-listing, **Received** refers to the email date. Matching employer jobs show
-their own age and grade. Several alerts can lead to the same job, and closed
-employer jobs stay hidden. The radar count can therefore differ from the list.
-Select **Show all sources** if you previously chose **Show direct only**.
+1. [Set up the extension](../../README.md#chrome-extension) in Chrome. After an update,
+   restart Northstar, rebuild with `pnpm --filter @northstar/extension build`, click
+   **Reload** in `chrome://extensions` and refresh the local Northstar page. Check
+   that Chrome allows the extension to access Northstar and `https://www.linkedin.com`.
+2. In the same Chrome profile, open `http://northstar.localhost:3100` and click
+   **Check now**. The extension checks unresolved postings one at a time in a
+   temporary tab, including earlier imports from the past 30 days. Leave the tab
+   in the background. Selecting or closing it interrupts the link check.
+3. Follow the radar while Gmail and the extension work. Select the listing count
+   to open **Jobs → Recent → Jobs found for you**. Choose **Show all sources** if
+   you previously selected **Show direct only**. Results appear as links arrive.
 
-**Open company posting** goes straight to the employer. If there’s no employer
-link yet, use **Add company link**. Paste a direct job link or copy the link
-from **Apply on company website** on LinkedIn. Northstar extracts the employer
-URL without opening the LinkedIn redirect. A pasted link alone never starts
-an application or changes the grade.
+**Open company posting** goes straight to the employer. The extension reads a
+clear **Apply on company website** link without clicking Apply. Unresolved
+alerts, including Easy Apply jobs without an employer link, stay hidden.
+**Received** refers to the email date. Matched employer jobs show their own age
+and grade. A link alone never starts an application. The radar counts usable
+alert destinations across the 30 days. The list also includes board jobs and
+combines duplicates before showing up to 25 jobs per page.
 
-To save a job in the Chrome extension, open the specific posting, then click
-**Save this job**. If the page shows a single clear **Apply on company website**
-destination, the extension uses it. For Easy Apply or missing links, save
-from the employer's job page if one exists. After updating an unpacked
-extension, rebuild it and click **Reload** in `chrome://extensions`.
-
+- **Company link check stopped** — Open LinkedIn yourself to check for a sign-in
+  or verification request. After resolving it, select **Check now** again.
+  Completed links remain available. A later check tries unseen postings first.
+- **Extension unavailable** — Check the extension key in Options, then reload
+  the extension and refresh Northstar. You can also use **Save this job** on an
+  individual posting. If the extension finds the company link, a later import
+  can reuse it.
 - **No alerts found** — Confirm that the connected Gmail account has recent
   messages from LinkedIn Job Alerts outside Spam and Trash.
 - **Check failed or paused** — Follow the link to **Status** or **Google settings**.
@@ -245,9 +250,10 @@ extension, rebuild it and click **Reload** in `chrome://extensions`.
   A later inbox pass checks for a unique employer, role and location match.
   Only the employer posting enters the existing scoring and approval process.
 
-Pausing job feeds or Google reads stops automatic alert imports and the Gmail
-search in **Check now**. Neither action changes your LinkedIn subscription
-or erases earlier matches. [Data handling and matching details](../adr/0063-linkedin-email-alerts.md).
+Pausing job feeds or Google reads stops new alert reads and company lookups.
+Pausing the radar animation only changes the display. See the
+[Gmail import rules](../adr/0063-linkedin-email-alerts.md) and
+[browser lookup rules](../adr/0068-linkedin-company-links.md).
 
 ## Steps you run yourself
 

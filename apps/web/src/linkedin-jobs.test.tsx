@@ -38,12 +38,12 @@ const render = (jobs: unknown[]) =>
   );
 
 it("renders alerts with scored matches in one Jobs list and one count", () => {
-  const html = render([posting, employer]);
+  const html = render([{ ...posting, url: "https://jobs.example.com/job/1001" }, employer]);
   expect(html).toContain("Jobs found for you");
   expect(html.match(/class="job-list"/g)).toHaveLength(1);
   expect(html).toContain("2 jobs");
   expect(html).toContain("Received 1 hour ago");
-  expect(html).toContain("Add company link");
+  expect(html).not.toContain("Add company link");
   expect(html).toContain("92");
   expect(html).not.toContain("linkedin.com");
 });
@@ -74,4 +74,16 @@ it("keeps a captured draft's link without offering to edit an already linked ale
   expect(html).toContain(employer.url);
   expect(html).not.toContain("Edit company link");
   expect(html).not.toContain("Prepare an application");
+});
+
+it("hides unresolved or LinkedIn-only alerts even from an older API", () => {
+  const html = render([
+    posting,
+    { ...posting, url: "https://www.linkedin.com/jobs/view/123" },
+    employer,
+  ]);
+  expect(html).not.toContain("Sales manager");
+  expect(html).not.toContain("Add company link");
+  expect(html).toContain("1 job");
+  expect(html).toContain("Account manager");
 });

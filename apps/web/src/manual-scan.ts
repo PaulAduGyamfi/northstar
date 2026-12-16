@@ -1,6 +1,13 @@
 import { z } from "zod";
 
 const count = z.number().int().nonnegative().optional();
+const LinkProgress = z.object({
+  state: z.enum(["connecting", "checking", "done", "unavailable", "stopped", "paused"]),
+  checked: z.int().nonnegative(),
+  found: z.int().nonnegative(),
+  ready: count,
+  pending: count,
+});
 const AlertScan = z.object({
   state: z.enum([
     "running",
@@ -15,12 +22,15 @@ const AlertScan = z.object({
   checked: count,
   total: count,
   listings: count,
+  links: LinkProgress.optional(),
 });
 export type AlertScan = z.infer<typeof AlertScan>;
 
 export const ManualStatus = z.object({
   state: z.enum(["idle", "running", "done", "busy", "nothing_due", "failed"]),
   linkedin: AlertScan.optional(),
+  links: LinkProgress.optional(),
+  scanId: z.uuid().optional(),
 });
 type ManualStatus = z.infer<typeof ManualStatus>;
 export type ScanPhase = ManualStatus["state"] | "starting" | "unavailable";
@@ -34,6 +44,10 @@ export function scanPhase(wasRunning: boolean, next: ManualStatus["state"]): Sca
 export function scanUpdate(wasRunning: boolean, status: ManualStatus, previous?: AlertScan) {
   const phase = scanPhase(wasRunning, status.state);
   let linkedin = phase === "idle" ? undefined : status.linkedin;
+  if (linkedin && status.links) {
+    // Raw Gmail totals include postings without any employer destination.
+    linkedin = { ...linkedin, links: status.links, listings: status.links.ready };
+  }
   // A count read can lag the worker. Keep the last available count during
   // this pass so a temporary miss doesn't hide the link while it has focus.
   if (
@@ -59,6 +73,11 @@ export function scanUpdate(wasRunning: boolean, status: ManualStatus, previous?:
 // A duplicate posting can move to the top without changing the total.
 // A finished Gmail pass can also resolve links while boards are still running.
 export function alertPageChanged(previous: AlertScan | undefined, next: AlertScan) {
+  if (
+    next.links &&
+    (next.listings !== previous?.listings || next.links.found !== previous?.links?.found)
+  )
+    return true;
   if (next.state !== "running") {
     return (
       previous?.state !== next.state && (previous?.state === "running" || next.state === "done")
@@ -83,7 +102,36 @@ export const alertHelp = {
   feeds_paused: { detail: "Job feeds are paused.", link: switches },
 };
 
-export function alertMessage({ state, checked, total, listings }: AlertScan): Detail {
+export function alertMessage(scan: AlertScan): Detail {
+  const { links } = scan;
+  if (!links) return mailMessage(scan);
+  const { state, pending, found, checked } = links;
+  const ready = links.ready ?? scan.listings;
+  const showLink = ready
+    ? { href: ALERTS_HREF, label: `View ${ready} ${ready === 1 ? "listing" : "listings"}` }
+    : undefined;
+  const status = mailMessage(scan);
+  const help = scan.state !== "running" && scan.state !== "done";
+  const gmail =
+    scan.state === "done" && scan.total !== undefined && (pending || checked)
+      ? `Gmail · ${scan.total} LinkedIn ${scan.total === 1 ? "email" : "emails"} checked`
+      : status.detail;
+  const link = help ? status.link : showLink;
+  const resolved = `${found} company ${found === 1 ? "link" : "links"} found`;
+  let detail = gmail;
+  if (state === "checking" && (pending || checked))
+    detail += `\n${checked} ${checked === 1 ? "job" : "jobs"} checked · ${resolved}`;
+  else if (pending && state === "connecting") detail += " · Connecting to Chrome…";
+  else if (pending && state === "unavailable")
+    detail += " · Set up or reload the Northstar extension, then refresh this page.";
+  else if (pending && state === "stopped")
+    detail += " · Company link check stopped. Check LinkedIn in Chrome and try again.";
+  else if (pending && state === "paused" && !help) detail += " · Company link checks are paused.";
+  else if (checked) detail += ` · ${resolved}`;
+  return { detail, link };
+}
+
+function mailMessage({ state, checked, total, listings }: AlertScan): Detail {
   switch (state) {
     case "running":
       return {

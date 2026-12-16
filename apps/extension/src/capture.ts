@@ -53,6 +53,11 @@ function employerPosting({ url, applyHrefs }: Snapshot) {
   const page = URL.parse(url);
   if (page?.protocol !== "https:" || page.username || page.password || page.port) return null;
   if (!LINKEDIN.test(page.hostname)) return { url: destination, externalApply: true as const };
+  const linkedinPostingId = selectedLinkedinId(page);
+  return linkedinPostingId ? { url: destination, linkedinPostingId } : null;
+}
+
+export function selectedLinkedinId(page: URL) {
   if (!page.pathname.startsWith("/jobs/")) return null;
   const pathId = /^\/jobs\/view\/(?:[^/]+-)?([1-9]\d{0,19})\/?$/.exec(page.pathname)?.[1];
   const selected = page.searchParams.getAll("currentJobId");
@@ -64,7 +69,7 @@ function employerPosting({ url, applyHrefs }: Snapshot) {
     (selected.length && selected[0] !== linkedinPostingId)
   )
     return null;
-  return { url: destination, linkedinPostingId };
+  return linkedinPostingId;
 }
 
 // How long the popup waits for the API (RES-005, NS-176): the server's worst case is a page fetch,

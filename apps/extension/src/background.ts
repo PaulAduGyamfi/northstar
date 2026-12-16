@@ -5,6 +5,7 @@ import {
   mergeAiProjectFrames,
   saveProjectSnapshot,
 } from "./ai-project.js";
+import { canStartCheck, resolveLinks } from "./linkedin.js";
 import { checkSettings, DEFAULT_API_ORIGIN } from "./settings.js";
 import {
   isUdemyCourseUrl,
@@ -25,6 +26,7 @@ const framesByTab = new Map<
 
 type BackgroundMessage = {
   type?: unknown;
+  scanId?: unknown;
   snapshot?: unknown;
   frame?: unknown;
 };
@@ -81,6 +83,12 @@ async function handleAiProjectFrame(
 
 chrome.runtime.onMessage.addListener((raw, sender, reply) => {
   const msg = raw as BackgroundMessage | null;
+  if (msg?.type === "linkedin_check") {
+    if (canStartCheck(sender, msg.scanId)) {
+      void resolveLinks(msg.scanId, readSavedSettings).catch(() => {});
+    }
+    return undefined;
+  }
   if (msg?.type === "udemy_progress") {
     if (!isUdemyCourseUrl(sender.tab?.url)) return undefined;
     const snapshot = msg.snapshot as UdemySnapshot | undefined;

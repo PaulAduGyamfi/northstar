@@ -63,6 +63,22 @@ it("agrees with the standalone Chrome extension on the same links", async () => 
   const extension = (await import(/* @vite-ignore */ file.href)) as {
     employerJobUrl: typeof employerJobUrl;
   };
-  const urls = [job, wrapped, wrapped.replaceAll("&", "&amp;"), ...invalid, ...invalid.map(wrap)];
+  const routes = ["/#/job/123", "/#!/jobs/456", "/#footer"].map(
+    (path) => `https://jobs.example.com${path}`,
+  );
+  expect(routes.map((url) => employerJobUrl(wrap(url)))).toEqual([
+    routes[0],
+    routes[1],
+    "https://jobs.example.com/",
+  ]);
+  const urls = [
+    ...routes,
+    ...routes.map(wrap),
+    job,
+    wrapped,
+    wrapped.replaceAll("&", "&amp;"),
+    ...invalid,
+    ...invalid.map(wrap),
+  ];
   expect(urls.map(extension.employerJobUrl)).toEqual(urls.map(employerJobUrl));
 });

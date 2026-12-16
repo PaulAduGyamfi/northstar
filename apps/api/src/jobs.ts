@@ -113,6 +113,8 @@ export type QueueAnswer =
   | { kind: "already_added"; applicationId: string }
   | { kind: "linked_application" | "already_applied" | "not_found" | "draft" | "posting_closed" };
 
+const LINKEDIN_HOST = /(^|\.)(linkedin\.com|lnkd\.in)\.?$/i;
+
 // A link the page may show: https only, so a stored `javascript:` or `http:` link never renders.
 // Normalized (`href`), the same form the page's safeHref gives, and never with a user name or
 // password in it.
@@ -121,7 +123,7 @@ export function postingLink(url: string): string | null {
     const u = new URL(url);
     // A saved LinkedIn link may be a redirect, or an old capture with no
     // company destination. Never offer the LinkedIn page as the job site.
-    if (/(^|\.)(linkedin\.com|lnkd\.in)\.?$/i.test(u.hostname)) return employerJobUrl(url);
+    if (LINKEDIN_HOST.test(u.hostname)) return employerJobUrl(url);
     return u.protocol === "https:" && u.username === "" && u.password === "" ? u.href : null;
   } catch {
     return null;
@@ -395,9 +397,10 @@ function duplicateOf(
 
 type Listing = NonNullable<Awaited<ReturnType<typeof alertCoverage>>["listings"]>[number];
 type EmployerJob = Awaited<ReturnType<JobsPorts["jobs"]>>[number];
+type LinkedListing = Listing & { employerUrl: string };
 type FeedRow =
-  | { j: EmployerJob; age: number; alert?: Listing }
-  | { j: null; age: number; alert: Listing };
+  | { j: EmployerJob; age: number; alert?: LinkedListing }
+  | { j: null; age: number; alert: LinkedListing };
 
 // Keep the strong matches in their queue order. Mix in recent alerts newest
 // first, before taking a page, so a busy board never hides the first emails.
@@ -411,27 +414,41 @@ function jobsFeed(
   now: Date,
 ): FeedRow[] {
   if (!listings.length) return ranked;
-  const employers = new Map(ranked.map((row) => [row.j.id, row]));
-  const alerts: FeedRow[] = [];
+  const destinations = new Map<string, FeedRow>();
   const seen = new Set<string>();
   for (const alert of listings) {
     const job = alert.jobId ? named.get(alert.jobId) : undefined;
+    if (job && seen.has(job.id)) continue;
+    if (job?.status === "ready" && !open.has(job.id)) continue;
     const family = role === undefined ? null : roleFamily(job?.title ?? alert.title);
     if (role !== undefined && (!family || postingText(family) !== role)) continue;
-    if (job) {
-      if (seen.has(job.id)) continue;
-      seen.add(job.id);
-      if (job.status === "ready") {
-        if (!open.has(job.id)) continue;
-        employers.delete(job.id);
-        alerts.push({ j: job, age: ageHours(job.postedAt, job.firstSeenAt, now), alert });
-        continue;
-      }
-    }
-    // A draft or an unlinked alert still has useful listing information.
-    alerts.push({ j: null, age: ageHours(null, alert.seen, now), alert });
+    // A newer unresolved alert must not hide a usable link for the same job.
+    const employerUrl =
+      (alert.employerUrl ? employerJobUrl(alert.employerUrl) : null) ??
+      (job && employerJobUrl(job.url));
+    if (!employerUrl) continue;
+    if (job) seen.add(job.id);
+    const j = job?.status === "ready" ? job : null;
+    const existing = destinations.get(employerUrl);
+    if (existing && (!j || existing.j)) continue;
+    destinations.set(employerUrl, {
+      j,
+      age: j ? ageHours(j.postedAt, j.firstSeenAt, now) : ageHours(null, alert.seen, now),
+      alert: { ...alert, employerUrl },
+    });
   }
-  const jobs = [...employers.values()];
+  if (!destinations.size) return ranked;
+  // An exact URL may already be on the board. Keep the employer's scored
+  // row without treating an unlinked bookmark as proof of a job match.
+  const jobs = ranked.filter(({ j }) => {
+    if (seen.has(j.id)) return false;
+    const url = employerJobUrl(j.url);
+    if (!url) return true;
+    if (destinations.get(url)?.j) return false;
+    destinations.delete(url);
+    return true;
+  });
+  const alerts = [...destinations.values()];
   const result: FeedRow[] = [];
   for (let i = 0; i < Math.max(jobs.length, alerts.length); i++) {
     const job = jobs[i];
@@ -509,6 +526,10 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       } catch {
         twins = new Map();
       }
+      // Only Recent mixes in email listings. All ranked views can contain
+      // LinkedIn-first saves or jobs already matched to an alert.
+      const includeListings = view === "recent" && !direct && !strong;
+      const coverage = await ports.alertCoverage?.(includeListings).catch(() => null);
       // Every filter runs before pagination. Otherwise one page of old, high-scoring
       // or already applied jobs can hide every fresh match, including on Activity.
       const ranked = all
@@ -539,11 +560,12 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
           const recent = age <= MAX_QUEUE_AGE_DAYS * 24;
           return view === "older" ? !recent : recent;
         })
+        .filter(({ j }) => {
+          if (coverage?.jobIds.has(j.id) || LINKEDIN_HOST.test(URL.parse(j.url)?.hostname ?? ""))
+            return employerJobUrl(j.url) !== null;
+          return true;
+        })
         .sort((a, b) => b.priority - a.priority || a.age - b.age || a.j.id.localeCompare(b.j.id));
-      // Only the default Recent feed includes email listings. Keep the scored
-      // views used by Activity, Career DNA and direct-only filters intact.
-      const includeListings = view === "recent" && !direct && !strong;
-      const coverage = await ports.alertCoverage?.(includeListings).catch(() => null);
       const feed = jobsFeed(
         ranked,
         includeListings ? (coverage?.listings ?? []) : [],
@@ -671,7 +693,6 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
                   }
                 : {}),
             };
-            const destination = alert?.employerUrl ? employerJobUrl(alert.employerUrl) : null;
             if (!j)
               return {
                 ...common,
@@ -685,7 +706,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
                 remote: null,
                 fit: null,
                 why: null,
-                url: destination,
+                url: alert.employerUrl,
               };
             return {
               ...common,
@@ -707,7 +728,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
                     stretch: j.fit.stretch,
                   }
                 : null,
-              url: alert ? (destination ?? employerJobUrl(j.url)) : postingLink(j.url),
+              url: alert?.employerUrl ?? postingLink(j.url),
               why: j.fit ? jobWhy(whys.get(j.id)) : null,
             };
           }),

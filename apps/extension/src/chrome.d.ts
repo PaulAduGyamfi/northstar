@@ -9,9 +9,17 @@ declare namespace chrome {
     };
   }
   namespace tabs {
-    // `url` is set only while activeTab grants the tab, after Paul's click, or in message sender.
-    type Tab = { id?: number; url?: string };
+    // URL fields may be missing for pages without the matching host permission.
+    type Tab = { id?: number; url?: string; pendingUrl?: string; active: boolean; status?: string };
     function query(query: { active: true; currentWindow: true }): Promise<Tab[]>;
+    function create(properties: { active: false; url: string }): Promise<Tab>;
+    function get(tabId: number): Promise<Tab>;
+    function update(tabId: number, properties: { url: string }): Promise<Tab | undefined>;
+    function remove(tabId: number): Promise<void>;
+    const onActivated: {
+      addListener(listener: (info: { tabId: number }) => void): void;
+      removeListener(listener: (info: { tabId: number }) => void): void;
+    };
   }
   namespace scripting {
     function executeScript<T>(injection: {
@@ -27,7 +35,14 @@ declare namespace chrome {
   }
   namespace runtime {
     function openOptionsPage(): Promise<void>;
-    type MessageSender = { tab?: tabs.Tab; url?: string };
+    const id: string;
+    type MessageSender = {
+      id?: string;
+      tab?: tabs.Tab;
+      url?: string;
+      frameId?: number;
+      origin?: string;
+    };
     function sendMessage(message: unknown): Promise<unknown>;
     const onMessage: {
       addListener(

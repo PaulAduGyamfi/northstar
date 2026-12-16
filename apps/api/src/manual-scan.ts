@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { type createLinkScan, LinkProgress } from "./alert-link-scan.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
 
 const Count = z.int().nonnegative();
@@ -65,35 +66,62 @@ export function createManualScan(
 
 export function manualScanEndpoints(
   ports: ManualScanPorts,
-  countListings: () => Promise<number>,
+  countListings: () => Promise<number | { ready: number; pending: number }>,
+  links?: ReturnType<typeof createLinkScan>,
 ): AnyEndpoint[] {
-  // Each committed update and each new scan gets a fresh progress object.
-  // Share one count per polled update across tabs, even while the read is pending.
-  let cached: { progress: Status["linkedin"]; count: Promise<number> } | undefined;
-  async function snapshot(): Promise<Status> {
-    const progress = ports.linkedin();
-    if (progress?.state === "running" && progress.checked !== undefined) {
-      if (cached?.progress !== progress) cached = { progress, count: countListings() };
-      const listings = await cached.count.catch(() => {
-        // A failed count must not interrupt the scan or show a false zero.
-        if (cached?.progress === progress) cached = undefined;
+  // A new progress object marks each committed email. Link lookups can
+  // continue after Gmail finishes. Share one count per update across tabs.
+  let cached:
+    | { mail: Status["linkedin"]; step: string; count: ReturnType<typeof countListings> }
+    | undefined;
+  async function snapshot(
+    retry = true,
+  ): Promise<Status & { links?: z.infer<typeof LinkProgress> }> {
+    const mail = ports.linkedin();
+    const progress = links?.status();
+    const step = progress ? `${progress.state}-${progress.checked}` : "";
+    let counts: Awaited<ReturnType<typeof countListings>> | undefined;
+    if (progress || (mail?.state === "running" && mail.checked !== undefined)) {
+      if (!cached || cached.mail !== mail || cached.step !== step)
+        cached = { mail, step, count: countListings() };
+      const current = cached;
+      counts = await current.count.catch(() => {
+        if (cached === current) cached = undefined;
         return undefined;
       });
-      if (ports.linkedin() === progress) {
-        return { state: ports.state(), linkedin: { ...progress, listings } };
-      }
     }
-    // The worker may have moved on or finished during the query.
-    return { state: ports.state(), linkedin: ports.linkedin() };
+    const linkedin = ports.linkedin();
+    const latest = links?.status();
+    const state = links?.active() ? ("running" as const) : ports.state();
+    // A final write may have landed during a slow count. Don't publish a
+    // terminal status with a stale total. Bound retries during busy imports.
+    if (
+      mail !== linkedin ||
+      latest?.state !== progress?.state ||
+      latest?.checked !== progress?.checked
+    ) {
+      if (retry && latest) return snapshot(false);
+      return { state, linkedin, links: latest };
+    }
+    const listings = typeof counts === "number" ? counts : counts?.ready;
+    return {
+      state,
+      linkedin:
+        linkedin?.state === "running"
+          ? { ...linkedin, listings }
+          : linkedin?.state === "done" && progress && listings !== undefined
+            ? { ...linkedin, listings }
+            : linkedin,
+      links: progress ? { ...progress, ...(typeof counts === "object" ? counts : {}) } : undefined,
+    };
   }
-
   return [
     endpoint({
       method: "GET",
       path: "/system/manual-scan",
       auth: "session",
       input: z.object({}),
-      output: Status,
+      output: Status.extend({ links: LinkProgress.optional() }),
       handler: async () => ({ ok: true, body: await snapshot() }),
     }),
     endpoint({
@@ -101,11 +129,17 @@ export function manualScanEndpoints(
       path: "/system/manual-scan",
       auth: "session",
       input: z.object({}),
-      output: Status,
-      handler: async () => {
-        if (!ports.start()) return { ok: false, status: 409, error: "scan_running" };
-        return { ok: true, body: { state: "running" as const } };
+      output: Status.extend({ scanId: z.uuid().optional() }),
+      handler: async (_, { session }) => {
+        if (links?.active() || !ports.start())
+          return { ok: false, status: 409, error: "scan_running" };
+        cached = undefined;
+        return {
+          ok: true,
+          body: { state: "running" as const, scanId: session ? links?.start(session) : undefined },
+        };
       },
     }),
+    ...(links ? [links.resolve] : []),
   ];
 }

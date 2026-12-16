@@ -25,7 +25,6 @@ import {
 import { type AlertScan, alertPageChanged } from "../../src/manual-scan";
 import { ViewedJobs } from "../../src/nav-alerts";
 import { Monogram } from "../../src/ui";
-import { CompanyLink } from "./company-link";
 import { DuplicateNotice } from "./duplicate-notice";
 import { QueueButton } from "./queue-button";
 
@@ -43,11 +42,20 @@ export function JobsFound({
   const [data, setData] = useState(initial);
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState(!!initial.alertsUnavailable);
-  const editors = useRef(new Set<string>());
-  const deferred = useRef<JobsView | null>(null);
   const retry = useRef<(() => void) | null>(null);
-  const pagination = data.pagination;
-  const list = pagination ? data.jobs : data.jobs.filter((job) => matchesView(job, view));
+  // Also hide unresolved alerts when refreshing against an older API.
+  const jobs = data.jobs.filter((job) => {
+    if (!job.alert) return true;
+    const link = jobRow(job).link;
+    return link !== null && !/(^|\.)(linkedin\.com|lnkd\.in)\.?$/i.test(new URL(link).hostname);
+  });
+  const pagination = data.pagination
+    ? {
+        ...data.pagination,
+        total: Math.max(0, data.pagination.total - (data.jobs.length - jobs.length)),
+      }
+    : undefined;
+  const list = pagination ? jobs : jobs.filter((job) => matchesView(job, view));
   const help = scoreHelp(list, block);
   const hasResults = list.length > 0;
 
@@ -59,33 +67,15 @@ export function JobsFound({
     }
   }, [hasResults]);
 
-  // Apply the same checks to live reads and the final server refresh. New
-  // listings can push the row someone is editing past the page boundary.
+  // A partial refresh must not erase previously visible jobs.
   const updatePage = useCallback((next: JobsView) => {
     if (next.alertsUnavailable) {
       setError(true);
       return;
     }
     setError(false);
-    for (const id of editors.current) {
-      if (
-        !next.jobs.some((job) => job.alert?.postingId === id && !job.id && !job.alert.capturedDraft)
-      ) {
-        deferred.current = next;
-        return;
-      }
-    }
-    deferred.current = null;
     setData(next);
   }, []);
-
-  function editLink(id: string, open: boolean) {
-    if (open) editors.current.add(id);
-    else {
-      editors.current.delete(id);
-      if (deferred.current) updatePage(deferred.current);
-    }
-  }
 
   useEffect(() => {
     updatePage(initial);
@@ -117,11 +107,12 @@ export function JobsFound({
     }
     function progress(event: Event) {
       const next = (event as CustomEvent<AlertScan | null>).detail ?? undefined;
-      setScanning(next?.state === "running");
+      setScanning(next?.state === "running" || next?.links?.state === "checking");
       if (
         next &&
         alertPageChanged(previous, next) &&
         (previous ||
+          next.links?.found ||
           next.state !== "running" ||
           next.listings === undefined ||
           next.listings !== initial.linkedin?.unique)
@@ -232,13 +223,7 @@ export function JobsFound({
                         ) : j.queueId !== null ? (
                           <QueueButton jobId={j.queueId} label={j.title} />
                         ) : null}
-                        {job.alert && !job.id && !job.alert.capturedDraft ? (
-                          <CompanyLink
-                            postingId={job.alert.postingId}
-                            url={j.link}
-                            onEdit={editLink}
-                          />
-                        ) : j.link === null ? null : (
+                        {j.link === null ? null : (
                           <a href={j.link} target="_blank" rel="noopener noreferrer">
                             {job.alert ? "Open company posting" : OPEN_POSTING}
                           </a>
@@ -253,7 +238,9 @@ export function JobsFound({
           </section>
         </>
       ) : error ? null : scanning ? (
-        <p role="status">Checking Gmail… Jobs will appear here as each alert is saved.</p>
+        <p role="status">
+          Checking for jobs… LinkedIn jobs show up here once we find a company link.
+        </p>
       ) : view === "fresh" ? (
         <p>No fresh matches in this view.</p>
       ) : view === "older" ? (
