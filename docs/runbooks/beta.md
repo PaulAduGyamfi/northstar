@@ -213,11 +213,11 @@ Disable the extension to use Gmail and employer board matching without these vis
    **Reload** in `chrome://extensions` and refresh the local Northstar page. Check
    that Chrome allows the extension to access Northstar and `https://www.linkedin.com`.
 2. In the same Chrome profile, open `http://northstar.localhost:3100` and click
-   **Check now**. The extension checks unresolved postings one at a time
-   in the background, including earlier imports from the past 30 days. Select
+   **Check now**. The extension checks one posting at a time in the background,
+   including earlier imports missing a company link or description. Select
    **Stop checking links** or close the initiating Northstar page to cancel.
-   The extension never opens a tab. Links rendered by page scripts may require
-   **Save this job** on the posting.
+   The extension never opens a tab or runs LinkedIn's page scripts. If a link
+   or description needs those scripts, open the posting and use **Save this job**.
 3. Follow the radar while Gmail and the extension work. Select the listing count
    to open **Jobs → Recent → Jobs found for you**. Choose **Show all sources** if
    you previously selected **Show direct only**. Results appear as links arrive.
@@ -225,11 +225,21 @@ Disable the extension to use Gmail and employer board matching without these vis
 **Open company posting** goes straight to the employer. The extension reads a
 clear **Apply on company website** link without clicking Apply. Unresolved
 alerts, including Easy Apply jobs without an employer link, stay hidden.
-**Received** refers to the email date. Matched employer jobs show their own age
-and grade. A link alone never starts an application. The radar counts usable
+**Received** refers to the email date. The extension also reads the description,
+title, company and location when available in the selected posting.
+With a saved resume and preferences, each complete job gains its grade and
+**Why this match** while the scan continues. **See the job** opens the
+description. **Prepare an application** adds the job to the usual queue.
+A link alone never starts an application. The radar counts usable
 alert destinations across the 30 days. The list also includes board jobs and
 combines duplicates before showing up to 25 jobs per page.
 
+- **Company link but no job details** — Update Northstar and reload extension
+  0.5.1 in Chrome. **Check now** retries incomplete postings from the last 30 days.
+  If the posting still has no readable description, open the company posting
+  and use **Save this job** there.
+- **No grade on a complete job** — Check your saved resume and job preferences.
+  A normal scoring pass will pick up jobs waiting for these settings.
 - **Company link check stopped** — Open LinkedIn yourself to check for a sign-in
   or verification request. After resolving it, select **Check now** again.
   Completed links remain available. A later check tries unseen postings first.
@@ -250,12 +260,13 @@ combines duplicates before showing up to 25 jobs per page.
   Discovery prioritizes employer names among indexed boards and still checks
   your search preferences. You can also add an employer's board manually.
   A later inbox pass checks for a unique employer, role and location match.
-  Only the employer posting enters the existing scoring and approval process.
+  A match can supply job details when the extension can't read them.
 
 Pausing job feeds or Google reads stops new alert reads and company lookups.
 Pausing the radar animation only changes the display. See the
-[Gmail import rules](../adr/0063-linkedin-email-alerts.md) and
-[browser lookup rules](../adr/0068-linkedin-company-links.md).
+[Gmail import rules](../adr/0063-linkedin-email-alerts.md),
+[browser lookup rules](../adr/0068-linkedin-company-links.md) and
+[job detail and scoring rules](../adr/0069-linkedin-job-details.md).
 
 ## Steps you run yourself
 

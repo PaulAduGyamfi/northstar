@@ -389,7 +389,7 @@ describe("GET /jobs", () => {
       url: "https://jobs.example.com/4",
     });
     expect(first.jobs[3]).not.toHaveProperty("id");
-    expect(whyAsked).toEqual([["board", "matched"], []]);
+    expect(whyAsked).toEqual([["board", "matched"]]);
     expect([...first.jobs, ...second.jobs].filter((j) => j.id)).toHaveLength(2);
     expect(first.linkedin.unique).toBe(56);
     expect([...first.jobs, ...second.jobs].map((j) => j.alert?.postingId)).not.toContain("55");
@@ -1052,10 +1052,29 @@ describe("jobs Paul added (NS-338)", () => {
         notQueued: null,
         title: "Backend Engineer",
         company: "Initech",
-        fit: { score: 80, band: "queue" },
+        fit: { score: 80, band: "queue", reason: "ok", stretch: false },
+        why: null,
+        remote: null,
+        location: "New York, NY",
+        ageHours: 1,
         url: "https://boards.greenhouse.io/initech/jobs/1",
       },
     ]);
+  });
+
+  it("includes saved evidence off-page without exceeding the 100-ID read limit", async () => {
+    jobs = Array.from({ length: 101 }, (_, i) => job(String(i).padStart(3, "0")));
+    open = jobs.map(({ id }) => ({ id, remote: "remote" }));
+    added = mine("100");
+    whys = new Map([["100", evidence()]]);
+    const result = await body();
+    expect(result.added[0]).toMatchObject({
+      id: "100",
+      remote: "remote",
+      why: { mustHave: { matched: 1, total: 3 } },
+    });
+    expect(whyAsked.map((ids) => ids.length)).toEqual([100, 1]);
+    expect(JSON.stringify(result.added)).not.toContain("atom-secret");
   });
 
   it("lists a ready job not scored yet with no score", async () => {

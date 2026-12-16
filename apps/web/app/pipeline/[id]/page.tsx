@@ -23,6 +23,7 @@ import { webConfig } from "../../../src/config";
 import { letterLine } from "../../../src/dead-letters";
 import { HandoffsBody, handoffCards, safeHref, stopReasonSummary } from "../../../src/handoffs";
 import { JobGrade } from "../../../src/job-grade";
+import { jobPage } from "../../../src/jobs";
 import {
   detailAction,
   latestStopLine,
@@ -167,6 +168,12 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                   <h1>{found.body.application.jobTitle ?? "Untitled job"}</h1>
                   <p className="detail-header-meta">
                     {found.body.application.company ?? "Unknown company"}
+                    {found.body.application.jobId && (
+                      <>
+                        {" · "}
+                        <Link href={jobPage(found.body.application.jobId)}>See the job</Link>
+                      </>
+                    )}
                   </p>
                 </div>
                 {/* Star it or take it out of the queue while it hasn't gone out (NS-405). */}

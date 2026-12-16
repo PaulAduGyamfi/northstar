@@ -77,6 +77,7 @@ export async function saveIngestedJob(
     fields: JobFields;
     source: JobSourceInput;
     mergeInto: string | null;
+    firstSeenAt?: Date;
     // The model call that read the posting (ids, versions and numbers only, OBV-003), or null
     // when plain code read it.
     call?: Record<string, string | number | boolean | null> | null;
@@ -118,6 +119,7 @@ export async function saveIngestedJob(
         candidateId,
         companyId,
         url: source.url,
+        firstSeenAt: input.firstSeenAt,
         status: missing.length === 0 ? "ready" : "draft",
         missingFields: missing,
         ...columns,
@@ -134,6 +136,51 @@ export async function saveIngestedJob(
     });
     return { status: "created", jobId: row.id } as const;
   });
+}
+
+// Scoped posting text can finish a previous capture (including a draft
+// already tried by the model). Only fill gaps, keeping the job and its history.
+export async function completePosting(
+  db: Db,
+  owner: CandidateId,
+  jobId: string,
+  fields: JobFields,
+) {
+  const where = and(eq(job.candidateId, owner), eq(job.id, jobId));
+  const [current] = await db
+    .select({
+      status: job.status,
+      title: job.title,
+      companyId: job.companyId,
+      description: job.description,
+      location: job.location,
+      remote: job.remote,
+      applyUrl: job.applyUrl,
+      ats: job.ats,
+    })
+    .from(job)
+    .where(where)
+    .for("update");
+  if (!current || !fields.company || !fields.title || !fields.description) return;
+  if (current.status === "ready" && current.description) return;
+  await db
+    .update(job)
+    .set({
+      status: "ready",
+      missingFields: [],
+      title: current.title || fields.title,
+      companyId: current.companyId ?? (await companyIdFor(db, owner, fields.company)),
+      description: current.description || fields.description,
+      location: current.location ?? fields.location,
+      remote: current.remote ?? fields.remote,
+      applyUrl: current.applyUrl ?? fields.applyUrl,
+      ats: current.ats ?? fields.ats,
+    })
+    .where(where);
+  if (current.status === "draft")
+    await insertEvent(db, owner, jobId, "job.draft_completed", "Draft completed from posting", {
+      method: "text",
+    });
 }
 
 // The company with this name (case and surrounding space ignored), created if new.

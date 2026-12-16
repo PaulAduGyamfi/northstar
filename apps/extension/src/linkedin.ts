@@ -1,4 +1,5 @@
 import { companyDestination, selectedLinkedinId } from "./capture.js";
+import type { JobDetails } from "./linkedin-posting.js";
 import type { checkSettings, Settings } from "./settings.js";
 
 const LINKEDIN = "https://www.linkedin.com";
@@ -34,7 +35,11 @@ export function canStartCheck(
 
 // Fetch only the issued posting. Never follow a redirect, run page scripts,
 // or open a browser surface, even when the static response lacks an action.
-async function lookup(id: string, signal: AbortSignal, parse: (html: string) => Promise<unknown>) {
+async function lookup(
+  id: string,
+  signal: AbortSignal,
+  parse: (html: string) => Promise<unknown>,
+): Promise<Lookup | "stop"> {
   if (signal.aborted) return "stop";
   const url = `${LINKEDIN}/jobs/view/${id}/`;
   const response = await fetch(url, {
@@ -46,7 +51,7 @@ async function lookup(id: string, signal: AbortSignal, parse: (html: string) => 
     signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
   });
   if (response.redirected || (response.url && response.url !== url)) return "stop";
-  if (response.status === 404 || response.status === 410) return null;
+  if (response.status === 404 || response.status === 410) return { url: null };
   if (
     response.status !== 200 ||
     !response.body ||
@@ -69,17 +74,25 @@ async function lookup(id: string, signal: AbortSignal, parse: (html: string) => 
   }
   html += decoder.decode();
   if (!html.trim() || signal.aborted) return "stop";
-  const result = (await parse(html)) as { canonical?: string; links?: unknown } | null;
+  const result = (await parse(html)) as {
+    canonical?: string;
+    links?: unknown;
+    details?: JobDetails;
+  } | null;
   if (!result || !Array.isArray(result.links)) return "stop";
   if (result.canonical !== undefined) {
     const page = URL.parse(result.canonical, LINKEDIN);
     if (!page || page.origin !== LINKEDIN || selectedLinkedinId(page) !== id) return "stop";
   }
-  return companyDestination(result.links);
+  const destination = companyDestination(result.links);
+  return destination && result.details
+    ? { url: destination, details: result.details }
+    : { url: destination };
 }
 
 type Reply = { state: "wait" | "done" } | { state: "next"; postingId: string };
-type Update = { result: { postingId: string; url: string | null } } | { stop: true };
+type Lookup = { url: string | null; details?: JobDetails };
+type Update = { result: { postingId: string } & Lookup } | { stop: true };
 
 async function exchange(settings: Settings, scanId: string, update?: Update): Promise<Reply> {
   const response = await fetch(`${settings.apiOrigin}/jobs/linkedin/resolve`, {
@@ -157,12 +170,12 @@ export async function resolveLinks(
         seen.add(id);
         if (nextRead > Date.now()) await pause(nextRead - Date.now());
         nextRead = Date.now() + 2_500;
-        const url = await lookup(id, controller.signal, (html) => parse(html, id)).catch(
+        const posting = await lookup(id, controller.signal, (html) => parse(html, id)).catch(
           () => "stop" as const,
         );
         pending = undefined;
-        if (url !== "stop") {
-          update = { result: { postingId: id, url } };
+        if (posting !== "stop") {
+          update = { result: { postingId: id, ...posting } };
           continue;
         }
       }

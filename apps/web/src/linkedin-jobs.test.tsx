@@ -1,7 +1,15 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import JobPage from "../app/jobs/[id]/page";
+import { JobListItem } from "../app/jobs/job-list-item";
 import { JobsFound } from "../app/jobs/jobs-found";
 import { JobsBody, jobRow, scoreHelp } from "./jobs";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => ({ value: "s".repeat(43) }) }),
+}));
+afterEach(() => vi.unstubAllGlobals());
 
 const posting = {
   alert: { postingId: "1001", seen: "2026-12-15T12:00:00Z" },
@@ -51,7 +59,9 @@ it("never treats an email or pasted URL as a scored or queueable job", () => {
   const html = render([{ ...posting, url: employer.url }]);
   expect(html).toContain("Open company posting");
   expect(html).toContain(employer.url);
-  expect(html).toContain("Not scored yet");
+  expect(html).not.toContain("Not scored yet");
+  expect(html).toContain("Check now");
+  expect(html).not.toContain("See the job");
   expect(html).not.toContain("Prepare an application");
   const [row] = page([posting]).jobs;
   expect(row && jobRow(row)).toMatchObject({ page: null, queueId: null });
@@ -59,6 +69,91 @@ it("never treats an email or pasted URL as a scored or queueable job", () => {
   expect(() =>
     page([{ ...posting, alert: { ...posting.alert, postingId: "123?tracking=1" } }]),
   ).toThrow();
+});
+
+it("limits a link-only row to a progress message and its posting while checking LinkedIn", () => {
+  const [job] = page([{ ...posting, url: employer.url, fit: employer.fit }]).jobs;
+  if (!job) throw new Error("missing alert");
+  const html = renderToStaticMarkup(<JobListItem job={job} block={null} checkingDetails />);
+  expect(html).toContain("Checking LinkedIn for job details");
+  expect(html).toContain("Open company posting");
+  expect(html).not.toMatch(/Prepare an application|See the job|grade-ring|Not scored yet/);
+});
+
+const ready = {
+  ...employer,
+  application: null,
+  state: "ready",
+  remote: "hybrid",
+  firstSeenOnly: true,
+  why: {
+    title: "exact",
+    levelMismatch: false,
+    pay: "unknown",
+    place: "ok",
+    mustHave: { matched: 2, total: 3 },
+    missing: ["Planning"],
+    dealbreaker: false,
+  },
+};
+
+it.each(["regular", "alert", "saved"])(
+  "keeps the same evidence, grade, job details and preparation controls for a ready %s job",
+  (kind) => {
+    const jobs =
+      kind === "saved" ? [] : [{ ...ready, alert: kind === "alert" ? posting.alert : undefined }];
+    const initial = JobsBody.parse({ ...page(jobs), added: kind === "saved" ? [ready] : [] });
+    const html = renderToStaticMarkup(
+      <JobsFound path="/jobs?view=recent&page=1" block={null} initial={initial} />,
+    );
+    expect(html).toContain(`href="/jobs/${ready.id}"`);
+    expect(html).toContain("See the job");
+    expect(html).toContain("Prepare an application");
+    expect(html).toContain("Why this match");
+    expect(html).toContain("2 of 3 backed by your experience");
+    expect(html).toContain("Fit 92 on what Northstar could check, 1 unknown");
+    expect(html).toContain("Boston · Hybrid");
+    expect(html).toContain("First seen 1 hour ago");
+    expect(html).toContain(ready.url);
+    if (kind === "saved") {
+      expect(html).toContain(`id="job-${ready.id}"`);
+      expect(html).toContain("Remove from Saved jobs");
+    }
+  },
+);
+
+it("preserves existing application links and the draft form without offering preparation", () => {
+  const initial = JobsBody.parse({
+    ...page([{ ...employer, alert: posting.alert }]),
+    added: [{ ...ready, id: "draft", state: "draft", title: null, fit: null }],
+  });
+  const html = renderToStaticMarkup(
+    <JobsFound path="/jobs?view=recent&page=1" block={null} initial={initial} />,
+  );
+  expect(html).toContain(`href="/pipeline/${employer.application.id}"`);
+  expect(html).toContain("Add its title and company");
+  expect(html).not.toContain("Prepare an application");
+  expect(html).not.toContain("Why this match");
+});
+
+it("opens an imported job's full description, match evidence and preparation from its real ID", async () => {
+  vi.stubGlobal("fetch", async (url: string) => {
+    const route = new URL(url);
+    if (route.pathname === "/jobs/detail" && route.searchParams.get("id") === ready.id)
+      return Response.json({
+        ...ready,
+        pay: null,
+        description: ["Plan projects with the team.", "Support <b>local</b> partners."],
+      });
+    return new Response(null, { status: 404 });
+  });
+  const html = renderToStaticMarkup(await JobPage({ params: Promise.resolve({ id: ready.id }) }));
+  expect(html).toContain("Plan projects with the team.");
+  expect(html).toContain("Support &lt;b&gt;local&lt;/b&gt; partners.");
+  expect(html).toContain("Why this score");
+  expect(html).toContain("2 of 3 backed by your experience");
+  expect(html).toContain("Prepare an application");
+  expect(html).toContain(ready.url);
 });
 it("keeps the real job page and employer URL on a matched alert", () => {
   const html = render([{ ...employer, alert: posting.alert }]);

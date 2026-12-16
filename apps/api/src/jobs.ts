@@ -213,7 +213,12 @@ const Added = z.object({
   notQueued: z.enum(["cant_prepare", "too_old", "needs_google"]).nullable(),
   title: z.string().nullable(),
   company: z.string().nullable(),
-  fit: z.object({ score: z.number().int(), band: z.enum(["queue", "suggest", "skip"]) }).nullable(),
+  location: Job.shape.location,
+  remote: Job.shape.remote,
+  ageHours: Job.shape.ageHours,
+  firstSeenOnly: Job.shape.firstSeenOnly,
+  fit: Job.shape.fit,
+  why: Job.shape.why,
   url: z.string().nullable(),
 });
 
@@ -618,11 +623,27 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       }
       let whys = new Map<string, FitWhy>();
       try {
-        whys = await ports.why(shown.flatMap(({ j }) => (j?.fit ? [j.id] : [])));
+        // A full page plus Saved jobs can exceed readFitWhy's 100-ID bound.
+        const ids = [...visible].filter((id) => named.get(id)?.fit);
+        for (let i = 0; i < ids.length; i += JOBS_PAGE_MAX) {
+          const batch = await ports.why(ids.slice(i, i + JOBS_PAGE_MAX));
+          for (const [id, why] of batch) whys.set(id, why);
+        }
       } catch {
         // The list still answers; each job shows its score without a why.
         whys = new Map();
       }
+      const matchFields = (j: EmployerJob) => ({
+        fit: j.fit
+          ? {
+              score: Math.round(j.fit.score),
+              band: j.fit.band,
+              reason: REASON.test(j.fit.reason) ? j.fit.reason : null,
+              stretch: j.fit.stretch,
+            }
+          : null,
+        why: j.fit ? jobWhy(whys.get(j.id)) : null,
+      });
       // Saved jobs plus incomplete source drafts; never invent missing employer fields.
       let added: z.infer<typeof Added>[] | null = null;
       if (saved !== null) {
@@ -639,7 +660,8 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
         const ids = [...new Set([...drafts.map((j) => j.id), ...mine.map((j) => j.jobId)])];
         added = ids.flatMap((jobId) => {
           const j = named.get(jobId);
-          if (!j) return [];
+          if (!j || (LINKEDIN_HOST.test(URL.parse(j.url)?.hostname ?? "") && !postingLink(j.url)))
+            return [];
           // A job is a draft or ready (job_status_valid); a status this list doesn't know is left out.
           if (j.status !== "ready" && j.status !== "draft") return [];
           const state = j.status === "draft" ? "draft" : remoteOf.has(j.id) ? "ready" : "closed";
@@ -653,7 +675,11 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
               notQueued: notQueued.get(j.id) ?? null,
               title: text(j.title),
               company: text(j.company),
-              fit: j.fit ? { score: Math.round(j.fit.score), band: j.fit.band } : null,
+              location: text(j.location),
+              remote: remoteOf.get(j.id) ?? null,
+              ageHours: Math.max(0, Math.floor(ageHours(j.postedAt, j.firstSeenAt, now))),
+              ...(j.postedAt === null ? { firstSeenOnly: true as const } : {}),
+              ...matchFields(j),
               url: postingLink(j.url),
             },
           ];
@@ -720,16 +746,8 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
               location: text(j.location),
               remote: remoteOf.get(j.id) ?? null,
               ...(j.postedAt === null ? { firstSeenOnly: true as const } : {}),
-              fit: j.fit
-                ? {
-                    score: Math.round(j.fit.score),
-                    band: j.fit.band,
-                    reason: REASON.test(j.fit.reason) ? j.fit.reason : null,
-                    stretch: j.fit.stretch,
-                  }
-                : null,
+              ...matchFields(j),
               url: alert?.employerUrl ?? postingLink(j.url),
-              why: j.fit ? jobWhy(whys.get(j.id)) : null,
             };
           }),
           more: current < pages,

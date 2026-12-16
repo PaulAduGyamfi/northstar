@@ -1,32 +1,27 @@
 "use client";
 
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Unreadable } from "../../src/cant-reach";
 import { apiFetch } from "../../src/client-fetch";
-import { JobGrade } from "../../src/job-grade";
-import { OPEN_POSTING } from "../../src/job-page";
 import {
-  fitNote,
+  ADDED_HEADING,
   JobsBody,
   type JobsView,
-  jobLocation,
   jobRow,
   jobSearch,
   matchesView,
   NO_JOBS,
   NO_ROLE_JOBS,
   type ScoreBlock,
-  SEE_IN_PIPELINE,
   scoreHelp,
   WATCH_COMPANIES,
   WATCH_COMPANIES_LINK,
 } from "../../src/jobs";
 import { type AlertScan, alertPageChanged } from "../../src/manual-scan";
 import { ViewedJobs } from "../../src/nav-alerts";
-import { Monogram } from "../../src/ui";
-import { DuplicateNotice } from "./duplicate-notice";
-import { QueueButton } from "./queue-button";
+import { JobListItem } from "./job-list-item";
 
 export function JobsFound({
   initial,
@@ -41,8 +36,10 @@ export function JobsFound({
   const { view, direct, role, href } = jobSearch(Object.fromEntries(query));
   const [data, setData] = useState(initial);
   const [scanning, setScanning] = useState(false);
+  const [checkingDetails, setCheckingDetails] = useState(false);
   const [error, setError] = useState(!!initial.alertsUnavailable);
   const retry = useRef<(() => void) | null>(null);
+  const serverPage = useRef(initial);
   // Also hide unresolved alerts when refreshing against an older API.
   const jobs = data.jobs.filter((job) => {
     if (!job.alert) return true;
@@ -73,13 +70,19 @@ export function JobsFound({
       setError(true);
       return;
     }
-    setError(false);
-    setData(next);
+    setError(next.added === null && Array.isArray(serverPage.current.added));
+    setData((shown) =>
+      next.added === null && shown.added ? { ...next, added: shown.added } : next,
+    );
   }, []);
 
   useEffect(() => {
+    serverPage.current = initial;
     updatePage(initial);
-    if (view !== "recent" || direct) return;
+  }, [initial, updatePage]);
+
+  useEffect(() => {
+    const mixed = view === "recent" && !direct;
     let current = true;
     let pending = false;
     let again = false;
@@ -94,40 +97,56 @@ export function JobsFound({
       pending = true;
       do {
         again = false;
+        const page = serverPage.current;
         try {
           const res = await apiFetch(`/api${path}`, { cache: "no-store" });
           if (!res.ok) throw new Error("ReadFailed");
           const result = JobsBody.parse(await res.json());
-          if (current) updatePage(result);
+          if (current && page === serverPage.current) updatePage(result);
         } catch {
-          if (current) setError(true);
+          if (current && page === serverPage.current) setError(true);
         }
-      } while (current && again);
+      } while (current && again && !document.hidden);
       pending = false;
     }
     function progress(event: Event) {
       const next = (event as CustomEvent<AlertScan | null>).detail ?? undefined;
-      setScanning(next?.state === "running" || next?.links?.state === "checking");
+      setCheckingDetails(mixed && next?.links?.state === "checking");
+      setScanning(mixed && (next?.state === "running" || next?.links?.state === "checking"));
+      // Saved jobs appear on every tab. Only refresh the other views when
+      // Chrome actually found a destination or filled in a posting.
+      const changed =
+        next?.links &&
+        ((next.links.enriched ?? 0) > (previous?.links?.enriched ?? 0) ||
+          next.links.found > (previous?.links?.found ?? 0));
       if (
-        next &&
-        alertPageChanged(previous, next) &&
-        (previous ||
-          next.links?.found ||
-          next.state !== "running" ||
-          next.listings === undefined ||
-          next.listings !== initial.linkedin?.unique)
+        changed ||
+        (mixed &&
+          next &&
+          alertPageChanged(previous, next) &&
+          (previous ||
+            next.state !== "running" ||
+            next.listings === undefined ||
+            next.listings !== serverPage.current.linkedin?.unique))
       )
         void load();
       previous = next;
     }
+    // A user can save a posting in a different tab without starting a scan.
+    // Pick it up on return using the same in-flight guard and stable rows.
+    function onReturn() {
+      if (!document.hidden) void load();
+    }
     retry.current = load;
+    document.addEventListener("visibilitychange", onReturn);
     window.addEventListener("ns:linkedin-progress", progress);
     return () => {
       current = false;
       retry.current = null;
+      document.removeEventListener("visibilitychange", onReturn);
       window.removeEventListener("ns:linkedin-progress", progress);
     };
-  }, [path, initial, view, direct, updatePage]);
+  }, [path, view, direct, updatePage]);
 
   return (
     <>
@@ -161,78 +180,14 @@ export function JobsFound({
             </header>
             <JobPages pagination={pagination} href={href} />
             <ul className="job-list">
-              {list.map((job) => {
-                const j = jobRow(job, block);
-                const note = fitNote(job.fit, job.why);
-                return (
-                  <li key={job.id ?? job.alert?.postingId ?? j.key} className="job-list-item">
-                    <Monogram name={job.company ?? job.title ?? ""} />
-                    <div className="job-list-body">
-                      <div className="job-list-top">
-                        <div className="job-list-heading">
-                          {job.company && <span className="employer">{job.company}</span>}
-                          {/* The title opens the job's own page (the job queue, slice 1); the posting
-                            itself opens from there or from its own link below. */}
-                          {j.page === null ? (
-                            <span className="job-list-title">{j.title}</span>
-                          ) : (
-                            <Link href={j.page} className="job-list-title">
-                              {j.title}
-                            </Link>
-                          )}
-                          <p className="job-list-meta">
-                            {[jobLocation(job), job.alert && "LinkedIn alert", j.posted]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </p>
-                        </div>
-                        <JobGrade score={job.fit?.score} band={job.fit?.band} words={j.fit} />
-                      </div>
-                      {note && (
-                        <p className="job-fit-note" aria-hidden="true">
-                          {note}
-                        </p>
-                      )}
-                      {/* Why it matched matters once Paul is deciding, not at a glance (NS-301). */}
-                      {j.why.length === 0 ? null : (
-                        <details className="job-list-why">
-                          <summary>
-                            Why this match
-                            <ChevronDown size={16} aria-hidden="true" />
-                          </summary>
-                          <ul className="job-why-list" aria-label="Why this score">
-                            {j.why.map((line, i) => (
-                              // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list that never reorders.
-                              <li key={i}>{line}</li>
-                            ))}
-                          </ul>
-                        </details>
-                      )}
-                      {j.duplicate || j.sameCompany || j.notQueued ? (
-                        <div className="job-list-notes">
-                          <DuplicateNotice match={j.duplicate} label={j.title} />
-                          {j.sameCompany === null ? null : <p className="muted">{j.sameCompany}</p>}
-                          {j.notQueued === null ? null : <p className="muted">{j.notQueued}</p>}
-                        </div>
-                      ) : null}
-                      <div className="job-list-footer">
-                        {j.application !== null ? (
-                          <span>
-                            {j.application.words} <a href={j.application.link}>{SEE_IN_PIPELINE}</a>
-                          </span>
-                        ) : j.queueId !== null ? (
-                          <QueueButton jobId={j.queueId} label={j.title} />
-                        ) : null}
-                        {j.link === null ? null : (
-                          <a href={j.link} target="_blank" rel="noopener noreferrer">
-                            {job.alert ? "Open company posting" : OPEN_POSTING}
-                          </a>
-                        )}
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
+              {list.map((job) => (
+                <JobListItem
+                  key={job.id ?? job.alert?.postingId ?? job.rank}
+                  job={job}
+                  block={block}
+                  checkingDetails={checkingDetails}
+                />
+              ))}
             </ul>
             <JobPages pagination={pagination} href={href} />
           </section>
@@ -263,7 +218,33 @@ export function JobsFound({
           </p>
         </>
       )}
+      <SavedJobs added={data.added} block={block} />
     </>
+  );
+}
+
+function SavedJobs({ added, block }: { added: JobsView["added"]; block: ScoreBlock }) {
+  if (added === undefined || added?.length === 0) return null;
+  return (
+    <section className="card job-panel" aria-labelledby="added-by-you">
+      <header className="job-list-header">
+        <h2 id="added-by-you">{ADDED_HEADING}</h2>
+        {added !== null && <span>Fit score</span>}
+      </header>
+      <p className="muted">
+        Jobs you saved and up to 50 recent postings with missing details appear here. Check the
+        source posting before filling anything in.
+      </p>
+      {added === null ? (
+        <Unreadable what="Your saved jobs" />
+      ) : (
+        <ul className="job-list">
+          {added.map((job) => (
+            <JobListItem key={job.id} job={job} block={block} />
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

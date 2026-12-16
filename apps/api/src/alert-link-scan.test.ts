@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { afterEach, expect, it, vi } from "vitest";
 import { createLinkScan } from "./alert-link-scan.js";
+import type { PostingDetails } from "./linkedin-posting.js";
 import { type AlertResult, createManualScan, manualScanEndpoints } from "./manual-scan.js";
 import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
@@ -34,7 +35,12 @@ async function setup(configured = true) {
   );
   const next = vi.fn<() => Promise<string | null>>().mockResolvedValue(null);
   const allowed = vi.fn(async () => true);
-  const record = vi.fn(async (_id: string, url: string | null, _now: Date) => url !== null);
+  const record = vi.fn(
+    async (_id: string, url: string | null, _now: Date, details?: PostingDetails) => ({
+      linked: url !== null,
+      saved: details ? { jobId: "local-id" } : null,
+    }),
+  );
   const counts = vi.fn(async () => ({ ready: 0, pending: 2 }));
   const links = createLinkScan(
     { now, configured, live: sessions.isLive, allowed, next, record },
@@ -99,6 +105,7 @@ it("checks prior postings during mail, waits for new mail and finishes after the
     "17",
     "https://ibmglobal.avature.net/en_US/careers/JobDetail?jobId=132726&source=SN_LinkedIn",
     new Date(1000),
+    undefined,
   );
   t.counts.mockResolvedValue({ ready: 1, pending: 1 });
   expect(await t.status()).toMatchObject({
@@ -181,3 +188,24 @@ it.each([true, false])(
     expect(t.next).not.toHaveBeenCalled();
   },
 );
+
+it("accepts scoped details only with the issued ID and employer URL, then reports a count without posting text", async () => {
+  const t = await setup();
+  t.next.mockResolvedValueOnce("17");
+  await t.step();
+  const url = "https://jobs.example.com/jobs/17";
+  const details = { description: "界".repeat(16000), title: "Engineer" };
+  const result = { postingId: "17", url, details };
+  expect((await t.post({ result: { ...result, url: null } })).status).toBe(400);
+  expect(
+    (await t.post({ result: { ...result, details: { ...details, html: "raw" } } })).status,
+  ).toBe(400);
+  expect((await t.post({ result: { ...result, details: { description: " " } } })).status).toBe(400);
+  expect((await t.post({ result: { ...result, postingId: "18" } })).status).toBe(409);
+  expect(t.record).not.toHaveBeenCalled();
+  expect(await t.step({ result })).toEqual({ state: "wait" });
+  expect(t.record).toHaveBeenCalledWith("17", url, new Date(1000), details);
+  const status = await t.status();
+  expect(status.links).toMatchObject({ enriched: 1, checked: 1 });
+  expect(JSON.stringify(status)).not.toContain("界");
+});

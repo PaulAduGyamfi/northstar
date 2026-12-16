@@ -121,6 +121,7 @@ import {
   readNewestVoice,
   readOpenApplicationDeadLetters,
   readOpenInterviewFor,
+  readOpenJobs,
   readOpenStatusProposals,
   readOriginalOnly,
   readPackageAnswers,
@@ -137,7 +138,6 @@ import {
   readSavedApplicationAnswers,
   readSavedJobs,
   readScorableJobs,
-  readScoreKeys,
   readScoringProfile,
   readSealedGoogleGrant,
   readSealedGoogleWriteGrant,
@@ -157,7 +157,6 @@ import {
   readWeekReview,
   readWorkerHeartbeats,
   readWorkSamples,
-  recordAlertLink,
   recordAnswer,
   recordByHandPrefill,
   recordCallOutcome,
@@ -188,7 +187,6 @@ import {
   saveApprovedThesis,
   saveCareerDnaReport,
   saveCompanySnapshot,
-  saveFitScore,
   saveGitHubProject,
   saveGoogleGrant,
   saveGoogleWriteGrant,
@@ -287,7 +285,6 @@ import {
   loadAlertConfig,
   parseTimeZone,
   readCompanySite,
-  scorePending,
   summarizeBrief,
   termsFor,
 } from "@northstar/sources";
@@ -349,6 +346,7 @@ import { interviewEndpoints } from "./interviews.js";
 import { jobPreferenceEndpoints } from "./job-preferences.js";
 import { jobsEndpoints } from "./jobs.js";
 import { alertCompanyLink, linkedInJobs } from "./linkedin-jobs.js";
+import { importLinkedInPosting, scoreJobs } from "./linkedin-posting.js";
 import { logoEndpoints } from "./logos.js";
 import { loopsEndpoints } from "./loops.js";
 import { createManualScan, manualScanEndpoints } from "./manual-scan.js";
@@ -474,17 +472,7 @@ try {
   };
   // The same scoring pass `jobs add` and `jobs prefs set` run (NS-186), on the same
   // packages/db paths: after a capture, and after a change on "What jobs you want" (NS-298).
-  const scoreAll = async () => {
-    const owner = await candidateId();
-    return scorePending({
-      preferences: () => readPreferences(db, owner),
-      profile: () => readScoringProfile(db, owner),
-      jobs: () => readScorableJobs(db, owner),
-      keys: (preferenceId, profileSourceId) =>
-        readScoreKeys(db, { candidateId: owner, preferenceId, profileSourceId }),
-      save: (input) => saveFitScore(db, { ...input, candidateId: owner, now: new Date() }),
-    });
-  };
+  const scoreAll = async () => scoreJobs(db, await candidateId());
   // Extension clicks are explicit saves too, including a previously removed link.
   const rememberCapture = async (result: Awaited<ReturnType<typeof ingestUrl>>) => {
     if ("jobId" in result)
@@ -492,6 +480,27 @@ try {
     return result;
   };
   const capture = captureEndpoint({
+    byLinkedIn: async (postingId, url, details) => {
+      const { saved, conflict } = await importLinkedInPosting(
+        db,
+        await candidateId(),
+        postingId,
+        url,
+        new Date(),
+        details,
+        true,
+      );
+      if (conflict) return { status: "refused", reason: "posting_destination_changed" };
+      if (!saved) return null;
+      return rememberCapture({
+        ...saved,
+        method: "text",
+        found: Object.keys(details),
+        missing: [],
+        dropped: [],
+        record: null,
+      });
+    },
     linkAlert: async (postingId, jobId, employerUrl) =>
       linkAlert(db, await candidateId(), postingId, jobId, employerUrl),
     byUrl: (url) => ingestUrl(ingest, url).then(rememberCapture),
@@ -710,7 +719,8 @@ try {
         );
       },
       next: async (started, now) => nextAlertLink(db, await candidateId(), started, now),
-      record: async (id, url, now) => recordAlertLink(db, await candidateId(), id, url, now),
+      record: async (id, url, now, details) =>
+        importLinkedInPosting(db, await candidateId(), id, url, now, details),
     },
     () => scan.linkedin()?.state === "running",
   );
@@ -1351,7 +1361,7 @@ try {
     alertCoverage: async (include) => alertCoverage(db, await candidateId(), new Date(), include),
     directOnly: async () => readDirectOnly(db, await candidateId()),
     jobs: async () => listJobs(db, await candidateId()),
-    open: async () => readScorableJobs(db, await candidateId()),
+    open: async () => readOpenJobs(db, await candidateId()),
     why: async (jobIds) => readFitWhy(db, { candidateId: await candidateId(), jobIds }),
     now: () => new Date(),
     // The jobs Paul added on "Add a job you found" (NS-338), whatever their status or score.

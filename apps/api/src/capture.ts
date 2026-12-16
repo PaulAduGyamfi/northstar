@@ -4,8 +4,10 @@ import { detectAts, type IngestResult } from "@northstar/sources";
 import type { Span } from "@opentelemetry/api";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
+import { PostingDetails } from "./linkedin-posting.js";
 
-// POST /jobs/capture (NS-128, SRC-002): the browser extension's "Save to Northstar". A posting on
+// POST /jobs/capture (NS-128, SRC-002). A scoped LinkedIn save (ADR-0069) can
+// supply posting details directly. For ordinary captures a posting on
 // a known ATS (Greenhouse, Lever, Ashby, Workday, …) is read through the ATS's own API, the same
 // path as `jobs add <url>`. Any other page is saved from the text Paul is looking at, the same
 // path as `jobs add --text`: the server never fetches a host the page's owner controls, because
@@ -16,11 +18,13 @@ import { type AnyEndpoint, endpoint } from "./endpoint.js";
 // The longest page text taken. The model reads the first 12,000 characters (PAGE_LIMIT in
 // packages/sources); a little more leaves room for the page's header before the posting.
 export const MAX_PAGE_TEXT = 20_000;
-// Room for the text above in UTF-8 (up to 3 bytes a character here), the URL and the title.
-const CAPTURE_MAX_BODY = 96 * 1024;
+// Room for UTF-8 text and scoped fields. An explicit capture also sends the
+// description as text for compatibility with earlier Northstar versions.
+const CAPTURE_MAX_BODY = 128 * 1024;
 
-// The two ingest paths, from packages/sources. bin.ts wires them to the database and the model.
+// bin.ts wires the capture paths to the database and the model.
 export type CapturePorts = {
+  byLinkedIn?: (id: string, url: string, details: PostingDetails) => Promise<IngestResult | null>;
   byUrl: (url: string) => Promise<IngestResult>;
   byText: (url: string, text: string) => Promise<IngestResult>;
   // Link only the alert explicitly identified by a single-job capture.
@@ -37,6 +41,7 @@ const Capture = z.object({
   url: z.string().min(1).max(2048),
   title: z.string().max(500).optional(),
   externalApply: z.literal(true).optional(),
+  details: PostingDetails.optional(),
   linkedinPostingId: z
     .string()
     .regex(/^[1-9]\d{0,19}$/)
@@ -78,10 +83,14 @@ export function captureEndpoint(ports: CapturePorts): AnyEndpoint {
     maxBodyBytes: CAPTURE_MAX_BODY,
     input: Capture,
     output: Captured,
-    handler: async ({ url: address, title, text, linkedinPostingId, externalApply }, { span }) => {
+    handler: async (
+      { url: address, title, text, linkedinPostingId, externalApply, details },
+      { span },
+    ) => {
       const external = externalApply || linkedinPostingId !== undefined;
       const url = external ? employerJobUrl(address) : address;
-      if (!url) return { ok: false, status: 400, error: "invalid_input" };
+      if (!url || (details && !linkedinPostingId))
+        return { ok: false, status: 400, error: "invalid_input" };
       const saved = async (result: IngestResult, via: Captured["via"]) => {
         if (linkedinPostingId && "jobId" in result) {
           await ports.linkAlert?.(linkedinPostingId, result.jobId, url);
@@ -90,6 +99,12 @@ export function captureEndpoint(ports: CapturePorts): AnyEndpoint {
         return { ok: true as const, body: answer(result, via, span) };
       };
       try {
+        // A scoped LinkedIn capture is already linked and scored in one
+        // transaction. Older clients and incomplete titles keep their paths.
+        if (details && linkedinPostingId && ports.byLinkedIn) {
+          const result = await ports.byLinkedIn(linkedinPostingId, url, details);
+          if (result) return { ok: true, body: answer(result, "text", span) };
+        }
         if (detectAts(url) !== null) {
           const byLink = await ports.byUrl(url);
           // Only a capture on the ATS itself can use its own text as a fallback.

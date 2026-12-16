@@ -63,7 +63,7 @@ it("resolves earlier LinkedIn saves without changing the original or inventing m
     expect((await alertCoverage(db, owner, now)).unique).toBe(1);
     await saveAlert(db, owner, "e".repeat(64), now, [card("77")]);
     expect((await alertCoverage(db, owner, now)).jobIds).toEqual(new Set([saved.id]));
-    expect(await alertLinkCounts(db, owner, now)).toEqual({ ready: 1, pending: 1 });
+    expect(await alertLinkCounts(db, owner, now)).toEqual({ ready: 1, pending: 2 });
     const search = "https://www.linkedin.com/jobs/search/?location=here&currentJobId=78";
     await db.insert(job).values([
       { ...input, url: search },
@@ -126,7 +126,7 @@ it("retries a LinkedIn-only match next scan and skips invalid, removed, closed o
     const later = new Date(now.getTime() + 1000);
     expect(await nextAlertLink(db, owner, later, later)).toBe("87");
     expect(await recordAlertLink(db, owner, "87", target, later)).toBe(true);
-    expect(await alertLinkCounts(db, owner, later)).toEqual({ ready: 1, pending: 0 });
+    expect(await alertLinkCounts(db, owner, later)).toEqual({ ready: 1, pending: 1 });
     await recordJobAddedByUser(db, { candidateId: owner, jobId: removed.id });
     expect(await nextAlertLink(db, owner, later, later)).toBe("88");
   } finally {
@@ -142,7 +142,7 @@ it("recovers a save before import only for the same owner and posting", async ()
       .values({ candidateId: owner, url: target, status: "draft" })
       .returning();
     if (!saved) throw new Error("missing job");
-    await linkAlert(db, owner, "17", saved.id, target);
+    await linkAlert(db, owner, "17", saved.id, target, now);
     expect((await alertCoverage(db, owner, now)).unique).toBe(0);
     await saveAlert(db, owner, "a".repeat(64), earlier, [card("17")]);
     await saveAlert(db, other, "b".repeat(64), earlier, [card("17")]);
@@ -155,7 +155,7 @@ it("recovers a save before import only for the same owner and posting", async ()
     ]);
     expect(await nextAlertLink(db, owner, now, now)).toBeNull();
     expect(await nextAlertLink(db, other, now, now)).toBe("17");
-    expect(await alertLinkCounts(db, owner, now)).toEqual({ ready: 1, pending: 0 });
+    expect(await alertLinkCounts(db, owner, now)).toEqual({ ready: 1, pending: 1 });
   } finally {
     await close();
   }
@@ -210,7 +210,7 @@ it("drains prior and incoming alerts, skipping stale, malformed, foreign and alr
       false,
     );
     expect(await next()).toBeNull();
-    expect(await alertLinkCounts(db, owner, now)).toEqual({ ready: 1, pending: 1 });
+    expect(await alertLinkCounts(db, owner, now)).toEqual({ ready: 1, pending: 3 });
     expect(
       await nextAlertLink(
         db,

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   CAPTURE_TIMEOUT_MS,
   captureRequest,
+  captureTab,
   pageCapture,
   readPage,
   resultMessage,
@@ -51,6 +52,86 @@ describe("Save to Northstar on a LinkedIn job", () => {
   const employer = "https://jobs.example.com/en_US/careers/JobDetail?jobId=456&source=SN_LinkedIn";
   const wrapper = `https://www.linkedin.com/safety/go/?url=${encodeURIComponent(employer)}&urlhash=example&mt=tracking`;
   const page = { url, title: "Engineer", text: "Hiring" };
+
+  it("uses scoped LinkedIn details for a manual save without reading unrelated page text", async () => {
+    const details = {
+      title: "Engineer",
+      company: "Example",
+      location: "Dallas",
+      description: "Hiring engineers",
+    };
+    const executeScript = vi
+      .fn()
+      .mockResolvedValue([{ result: { hrefs: [employer, wrapper], details } }]);
+    vi.stubGlobal("chrome", { scripting: { executeScript } });
+    try {
+      const tabUrl = "https://www.linkedin.com/jobs/search/?currentJobId=123";
+      const captured = await captureTab(5, tabUrl);
+      expect(executeScript).toHaveBeenCalledExactlyOnceWith({
+        target: { tabId: 5, frameIds: [0] },
+        func: expect.any(Function),
+        args: [tabUrl, "123"],
+      });
+      if (!captured) throw new Error("missing capture");
+      expect(JSON.parse(String(captureRequest(SETTINGS, captured).init.body))).toEqual({
+        linkedinPostingId: "123",
+        url: employer,
+        title: details.title,
+        text: details.description,
+        details,
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("waits for a late description on the same job before falling back to the active tab", async () => {
+    vi.useFakeTimers();
+    const details = { description: "Late posting" };
+    const executeScript = vi
+      .fn()
+      .mockResolvedValueOnce([{ result: { hrefs: [wrapper] } }])
+      .mockResolvedValueOnce([{ result: { hrefs: [employer], details } }]);
+    vi.stubGlobal("chrome", { scripting: { executeScript } });
+    try {
+      const pending = captureTab(5, url);
+      await vi.runAllTimersAsync();
+      expect(await pending).toEqual({
+        title: "",
+        text: details.description,
+        linkedinPostingId: "123",
+        url: employer,
+        details,
+      });
+      expect(executeScript).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("retains explicit save when no description is available but stops on a stale selection", async () => {
+    vi.useFakeTimers();
+    const executeScript = vi.fn(async ({ func }) =>
+      func === readPage
+        ? [{ result: { ...page, applyHrefs: [wrapper] } }]
+        : [{ result: { hrefs: [wrapper] } }],
+    );
+    vi.stubGlobal("chrome", { scripting: { executeScript } });
+    try {
+      const pending = captureTab(5, url);
+      await vi.runAllTimersAsync();
+      expect(await pending).toEqual({ ...page, linkedinPostingId: "123", url: employer });
+      expect(executeScript).toHaveBeenCalledTimes(7);
+      vi.stubGlobal("chrome", {
+        scripting: { executeScript: vi.fn().mockResolvedValue([{ result: "missing" }]) },
+      });
+      expect(await captureTab(5, url)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("reads only the visible company Apply action and sends the employer URL without LinkedIn tracking", () => {
     const querySelectorAll = vi.fn(() => [

@@ -138,6 +138,7 @@ export async function linkAlert(
   postingId: string,
   jobId: string,
   capturedUrl?: string,
+  checkedAt = new Date(),
 ) {
   // A title/location match must never pair one job’s grade or application
   // with another job’s URL. Enforce this even if Chrome finishes mid-match.
@@ -148,7 +149,6 @@ export async function linkAlert(
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtext(${`linkedin-capture:${candidateId}`}))`,
       );
-      const checkedAt = new Date();
       await tx
         .insert(postingCheck)
         .values({ candidateId, postingId, checkedAt, jobId, employerUrl })
