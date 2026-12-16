@@ -149,6 +149,34 @@ describe("collectGenericPage and checkGenericCollected", () => {
     expect(result.ok && result.page.fields.map((f) => f.label)).toEqual([null, null]);
   });
 
+  it("keeps the entire country list or refuses it, including an ambiguous last option", () => {
+    const choices = Array.from({ length: 249 }, (_, i) => `Place ${i}`);
+    const select = (label: string, labels: string[]) =>
+      read([
+        [
+          el(
+            "select",
+            { name: "place" },
+            { label, options: labels.map((text, i) => [String(i), text]) },
+          ),
+        ],
+      ]);
+    const result = select("Country *", choices);
+    expect(result.ok && result.page.fields[0]?.options).toEqual(choices);
+    expect(select("Country", [...choices, "PLACE 0"])).toEqual({
+      ok: false,
+      problem: "unreadable_option",
+    });
+    expect(select("Country", [...choices, ...choices])).toEqual({
+      ok: false,
+      problem: "too_many_options",
+    });
+    expect(select("Preferred country", choices)).toEqual({
+      ok: false,
+      problem: "too_many_options",
+    });
+  });
+
   it("refuses a form with an option it can't show, since options are picked by place", () => {
     expect(
       read([

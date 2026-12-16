@@ -16,6 +16,8 @@ import {
   genericChoiceAnswerId,
   genericHost,
   genericPackageSha256,
+  hostedApplyUrlOf,
+  hostedFormHost,
   isCoverLetterLabel,
   isDisguisedLabel,
   isNegatedQuestion,
@@ -31,6 +33,7 @@ import {
   parseGenericPackage,
   portalTenant,
   postalAddressFieldOf,
+  postalAddressOption,
   type ValueKey,
   workdayApplication,
   yesNoOption,
@@ -457,8 +460,18 @@ function resolves(
         ? pkg.coverLetter !== undefined && value === pkg.coverLetter.fileName
         : value === pkg.resume.fileName;
     case "address": {
-      // Oracle packages can use approved section values. Other sites can use address parts only
-      // in an exact-labelled first-page text field that Paul gets to review.
+      // Verify fixed country/state choices against the stored address and the full
+      // option list, including duplicate checks. Address data still requires review.
+      const stored = inputs.address?.[key.field] ?? null;
+      if (stored === null) return false;
+      if (field && choice && choice.index !== null) {
+        return (
+          postalAddressOption(key.field, stored, field.kind, choice.options) === choice.index &&
+          choice.options[choice.index] === value
+        );
+      }
+      // Oracle and deferred account packages may carry approved later-page values.
+      // Other sites can use the remaining address parts only in first-page text boxes.
       if (
         pkg.oracle === undefined &&
         !(
@@ -469,8 +482,7 @@ function resolves(
         field?.kind !== "text"
       )
         return false;
-      const stored = inputs.address?.[key.field] ?? null;
-      return stored !== null && stored === value;
+      return stored === value;
     }
   }
 }
@@ -511,6 +523,7 @@ function sameHostAsSource(applyUrl: string, sources: PackageInputs["sources"]): 
   // the address check stay the driver's: this package can't depend on sources.
   const host = genericHost(applyUrl);
   if (host === null) return false;
+  if (hostedFormHost(host)) return hostedApplyUrlOf(sources) === applyUrl;
   // An Ashby posting (NS-401): Ashby's host is every company's, so only the exact application page
   // of one of this job's own Ashby sources, and only for a job whose every ATS source is Ashby.
   if (workdayApplication(applyUrl)) {

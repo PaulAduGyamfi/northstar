@@ -5,6 +5,9 @@ import {
   fieldListSha256,
   type GenericFormPage,
   genericHost,
+  hostedFormHost,
+  hostedFormMatches,
+  hostedReceiptPath,
   oracleTenantOf,
   portalTenant,
   sameWorkdayJob,
@@ -62,6 +65,8 @@ import {
   shownWords,
 } from "./driver.js";
 import { checkGenericCollected, collectGenericPage } from "./generic-collect.js";
+import { collectApplyEntries, nextApplyEntry, sameApplyEntry } from "./generic-entry.js";
+import { openPosting } from "./navigation.js";
 import {
   checkedStep,
   WORKDAY_FLOW,
@@ -104,6 +109,9 @@ const ASHBY_RENDER_WAIT_MS = 5_000;
 // it grants neither another press nor extra time to interact with a challenge.
 const ASHBY_RECEIPT_WAIT_MS = 30_000;
 const ASHBY_RENDER_POLL_MS = 250;
+const ENTRY_HOPS = 2;
+const ENTRY_POLLS = 24;
+const ENTRY_POLL_MS = 250;
 
 function ashbyFormGone(left: unknown): boolean {
   return (
@@ -386,6 +394,19 @@ const PLACE_POLL_MS = 250;
 export function createGenericDriver(options: GenericDriverOptions): GenericFormDriver {
   const { page, host, checks } = options;
   const ashby = host === ASHBY_APPLY_HOST;
+  const hosted = hostedFormHost(host);
+  // While discovering and filling, a same-host navigation can still be another posting.
+  // Only the actual submit may leave this page to reach the receipt.
+  let pinned: string | null = null;
+  // A submit listener can replace the action after the last DOM check. Recheck
+  // the destination on the outgoing request while the receipt page loads.
+  let hostedPress: string | null = null;
+  let posted = false;
+  const onEntry = (url: string, request = false): boolean => {
+    if (pinned === null) return true;
+    if (hosted) return hostedFormMatches(pinned, url);
+    return sameApplyEntry(pinned, url, request);
+  };
   const timeout = options.stepTimeoutMs ?? DEFAULT_STEP_TIMEOUT_MS;
   page.setDefaultTimeout(timeout);
   let closed = false;
@@ -405,8 +426,12 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
   let form: { index: number; count: number; page: GenericFormPage; getMethod: boolean } | null =
     null;
 
-  const guard = (): void => {
+  const active = (): void => {
     if (closed || stopped) throw new DriverError("the driver was closed");
+  };
+  const guard = (): void => {
+    active();
+    if (!onEntry(page.url())) throw new DriverError("the application page changed");
   };
 
   // What each host name resolves to, asked once per name for the session: a name that resolves
@@ -456,9 +481,34 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         await route.abort("blockedbyclient");
         return;
       }
+      if (hosted && request.method() !== "GET" && request.method() !== "HEAD") {
+        if (
+          closed ||
+          stopped ||
+          !hostedPress ||
+          posted ||
+          request.method() !== "POST" ||
+          !request.isNavigationRequest() ||
+          request.frame() !== page.mainFrame() ||
+          !hostedFormMatches(hostedPress, url)
+        ) {
+          await route.abort("blockedbyclient");
+          return;
+        }
+        posted = true;
+      }
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+        if (
+          hostedPress &&
+          !hostedFormMatches(hostedPress, url) &&
+          (!posted || !hostedReceiptPath(hostedPress, url))
+        ) {
+          await route.abort("blockedbyclient");
+          return;
+        }
         // The page itself stays on the apply host, which must still resolve to public addresses.
-        const ok = onHosts([host], url) && !(blockQueryNavigation && hasQuery(url));
+        const ok =
+          onHosts([host], url) && onEntry(url, true) && !(blockQueryNavigation && hasQuery(url));
         if (!ok) {
           await route.abort("blockedbyclient");
           return;
@@ -473,14 +523,15 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
   // and a thank-you page is no refused form.
   async function read(
     quiet = false,
+    opening = false,
   ): Promise<
     | { kind: "challenge"; state: GenericPageState }
     | { kind: "form"; index: number; count: number; page: GenericFormPage; getMethod: boolean }
-    | { kind: "other"; ashbyProblem?: string }
+    | { kind: "other"; ashbyProblem?: string; genericProblem?: string }
   > {
     guard();
     if (!onHosts([host], page.url())) throw new DriverError("the page left the apply host");
-    const collected = checkCollected(await page.evaluate(collectPage, null));
+    const collected = checkCollected(await page.evaluate(collectPage, "facts"));
     const challenge = challengeOf(collected.signals);
     if (challenge !== null) return { kind: "challenge", state: { kind: "challenge", challenge } };
     guard();
@@ -503,12 +554,15 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     );
     if (!generic.ok) {
       if (!quiet) trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, generic.problem);
-      return { kind: "other" };
+      return { kind: "other", genericProblem: generic.problem };
     }
     const facts = collected.facts[generic.formIndex];
     // Both readers walk the page's forms in the same order, in two separate reads: a different
     // count means a script changed the page between them, and nothing is judged on a mix.
     if (facts === undefined || collected.forms.length !== generic.formCount) {
+      // A client-rendered form can mount precisely between the two reads. Discard
+      // both snapshots and try once more only before any interaction.
+      if (opening) return read(quiet);
       throw new DriverError("the page changed while it was read");
     }
     // The generic reader leaves comboboxes to collectPage, which accepts a named input one for the
@@ -523,7 +577,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       (generic.page.fields.some((f) => f.locator.startsWith("@")) ? "unnamed_fields" : null);
     if (problem !== null) {
       if (!quiet) trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, problem);
-      return { kind: "other" };
+      return { kind: "other", genericProblem: problem };
     }
     return {
       kind: "form",
@@ -691,7 +745,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
 
   // Loads a URL on the apply host after the host checks (item 7), with the request guard on.
   // Shared by the form and the account view, so neither can reach a page the other couldn't.
-  async function reach(url: string): Promise<void> {
+  async function reach(url: string, pin = false, posting = false): Promise<void> {
     guard();
     if (genericHost(url) !== host)
       throw new DriverError("the apply URL isn't on the driver's host");
@@ -705,17 +759,66 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
     form = null;
     await guardRequests();
     guard();
-    await page.goto(url, { waitUntil: "load", timeout });
+    pinned = pin ? url : null;
+    if (posting) await openPosting(page, url, timeout, active);
+    else await page.goto(url, { waitUntil: "load", timeout });
   }
 
   return {
     async open(url) {
       // Keep the authenticated tab and the selected application method.
-      if (accountJob === undefined) await reach(url);
+      if (accountJob === undefined) await reach(url, hosted, true);
       else if (accountJob !== url || !onAccountJob()) return { kind: "page", url: page.url() };
-      const formUrl = page.url();
+      let formUrl = page.url();
+      if (!onEntry(formUrl)) return { kind: "page", url: formUrl };
       const onRequestedPosting = ashby && new URL(formUrl).pathname === new URL(url).pathname;
-      let now = await read(ashby);
+      let now = await read(true, true);
+      // Generic job descriptions can render the form late or put it behind one or
+      // two Apply links. Only navigate to a declared destination on this job. Never
+      // run a button handler during preparation, or try another path past a challenge.
+      // Dedicated ATSs have their own entry rules. Hosted forms can only wait in place.
+      if (accountJob === undefined && (hosted || portalTenant(url)) && !ashby) {
+        let hops = 0;
+        let polls = 0;
+        const seen = new Set([formUrl]);
+        const until = Date.now() + Math.min(timeout, ENTRY_POLLS * ENTRY_POLL_MS);
+        while (
+          now.kind === "other" &&
+          (now.genericProblem === "no_form" || now.genericProblem === "unreachable_field")
+        ) {
+          guard();
+          if (page.url() !== formUrl) break;
+          const entry = hosted
+            ? "wait"
+            : nextApplyEntry(formUrl, await page.evaluate(collectApplyEntries, null));
+          if (page.url() !== formUrl) break;
+          if (entry === null) {
+            // A late form can also appear between the form and link queries.
+            if (now.genericProblem === "no_form") now = await read(true, true);
+            break;
+          }
+          if (entry === "wait") {
+            const remaining = until - Date.now();
+            if (remaining <= 0 || polls >= ENTRY_POLLS) break;
+            guard();
+            await page.waitForTimeout(Math.min(ENTRY_POLL_MS, remaining));
+            polls++;
+          } else {
+            if (hops >= ENTRY_HOPS || seen.has(entry)) break;
+            if (hops === 0 && !sameApplyEntry(url, formUrl)) break;
+            await reach(entry, true, true);
+            formUrl = page.url();
+            if (!onEntry(formUrl)) return { kind: "page", url: formUrl };
+            seen.add(formUrl);
+            hops++;
+          }
+          if (page.url() !== formUrl) break;
+          now = await read(true, true);
+        }
+        trace.getActiveSpan()?.setAttribute("northstar.apply.entry_hops", hops);
+        trace.getActiveSpan()?.setAttribute("northstar.apply.entry_polls", polls);
+        if (page.url() !== formUrl || !onEntry(formUrl)) return { kind: "page", url: page.url() };
+      }
       // Ashby's application tab can finish loading the document before its form fetch finishes.
       // Keep checking only while the application container is missing and the page is the same.
       if (onRequestedPosting) {
@@ -747,9 +850,8 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         return { kind: "page", url: page.url() };
       }
       if (now.kind === "other") {
-        if (now.ashbyProblem !== undefined) {
-          trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, now.ashbyProblem);
-        }
+        const problem = now.ashbyProblem ?? now.genericProblem;
+        if (problem !== undefined) trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, problem);
         return { kind: "page", url: page.url() };
       }
       approvedPage = formUrl;
@@ -953,7 +1055,18 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         guard();
         wordsBefore = shownWords(await page.evaluate(readShownWords, null));
         stage = "before_click";
+        guard();
         await beforeClick?.();
+        // A gate check can yield long enough for a script to swap the action
+        // on a shared ATS. Recheck the destination even when the URL stayed put.
+        if (hosted) {
+          stage = "recheck_destination";
+          const changed = await sameForm();
+          if (changed) {
+            form = null;
+            return changed;
+          }
+        }
       } catch (error) {
         recordPreClickStop(error);
         throw error;
@@ -972,11 +1085,14 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         )
           throw new DriverError("the application changed before continuing");
       }
+      const entry = pinned;
       const posts = ashby ? options.observeAshbyPosts?.() : undefined;
       try {
         const latestWorkday = form?.index === WORKDAY_STEP ? form.page : null;
-        await submit.click();
+        if (hosted) hostedPress = entry;
+        pinned = null;
         form = null;
+        await submit.click();
         if (latestWorkday) {
           // A review is never an entry point. Only submit after a checked
           // continuation, with the approved answers visible and no new inputs.
@@ -1016,7 +1132,8 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
               })
             )
               return { kind: "page", url: page.url() };
-            if (challengeOf(checkCollected(await page.evaluate(collectPage, null)).signals)) break;
+            if (challengeOf(checkCollected(await page.evaluate(collectPage, "facts")).signals))
+              break;
             await beforeClick?.();
             const final = await page.evaluate(workdayStep, null);
             guard();
@@ -1058,7 +1175,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
             guard();
             const words = shownWords(await page.evaluate(readShownWords, null));
             const kind = options.verifyChallenge
-              ? challengeOf(checkCollected(await page.evaluate(collectPage, null)).signals)
+              ? challengeOf(checkCollected(await page.evaluate(collectPage, "facts")).signals)
               : null;
             // The site can render the message before it removes the form. Wait for
             // both, then re-read all the evidence below before the gateway judges it.
@@ -1108,8 +1225,13 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       // another page. The gateway judges whether a shown receipt proves a send.
       guard();
       if (!onHosts([host], page.url())) throw new DriverError("the page left the apply host");
-      const after = challengeOf(checkCollected(await page.evaluate(collectPage, null)).signals);
+      const after = challengeOf(checkCollected(await page.evaluate(collectPage, "facts")).signals);
       if (after !== null) return { kind: "challenge", challenge: after };
+      // A script can show a success screen after preventing the POST, or
+      // even after a blocked request. A hosted form has exactly one send.
+      if (hosted && (!posted || !entry || !hostedReceiptPath(entry, page.url()))) {
+        return { kind: "page", url: page.url() };
+      }
       // A page that won't read cleanly is just another page here: the press already happened, and
       // Paul checks it, as before this slice. Ashby's application is one page (NS-373's
       // recordings show no second one), so after its press nothing is read as a later form.
@@ -1157,6 +1279,10 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         if (accountJob && workdayApplication(accountJob) && !workdaySubmitted)
           return { kind: "page", url: page.url() };
         const shownAt = page.url();
+        // A discovered form can have a different path than the original posting.
+        // In-place text there still does not prove a submission.
+        if (entry && new URL(clickedAt).pathname === new URL(shownAt).pathname)
+          return { kind: "page", url: shownAt };
         guard();
         const html = await page.content();
         guard();
@@ -1178,6 +1304,10 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
             ...(workdaySubmitted ? { workdaySubmitted: true } : {}),
           },
         };
+      }
+      if (entry) {
+        pinned = entry;
+        if (!onEntry(page.url())) return { kind: "page", url: page.url() };
       }
       form = { index: next.index, count: next.count, page: next.page, getMethod: next.getMethod };
       return { kind: "form", url: page.url(), page: next.page };

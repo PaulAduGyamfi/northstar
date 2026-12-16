@@ -387,6 +387,15 @@ Exists now:
     exception is the built-in "Your profile only" rule (NS-407, ADR-0050), subject to all
     checks below. An account step or Oracle part always requires Paul's approval.
 
+  For public preparation, follow at most two unambiguous, same-posting Apply destinations.
+  Only repeat a public read. Never retry a press, registration, verification or upload on
+  a timeout. Typed Lever and Workable postings use `hostedApplyUrlOf`. Pin the employer
+  and job through the Gate, browser POST and extension handoff. No host-wide account on
+  shared sites. These forms support one POST and require new visible receipt evidence on
+  that posting. A CAPTCHA here keeps an actionable stop, including on crash recovery.
+  Country selects allow at most 300 choices with a recognized label. Other lists keep the
+  100-choice limit. The Gate independently rechecks the unique match and original index.
+
   Since NS-162 (#113, item 2 slice 1, ADR-0034 item 6) a run goes on to later pages:
   - **The driver.** After a press the generic driver reads the page again. A form on the apply
     host comes back as a form and is opened for the next press, under `open`'s reads and NS-256's

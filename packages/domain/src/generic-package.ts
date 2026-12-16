@@ -5,9 +5,18 @@ import { ContactDetails, PackageFile } from "./apply-package.js";
 import { canonicalJson } from "./canonical-json.js";
 import type { Setting } from "./factual-answer.js";
 import { PackageAccount } from "./package-account.js";
-import { POSTAL_ADDRESS_FIELDS } from "./postal-address.js";
+import { POSTAL_ADDRESS_FIELDS, postalAddressFieldOf } from "./postal-address.js";
 import { CANONICAL_QUESTIONS, FACTUAL_FIELDS, KNOWN_WORDING_FIELDS } from "./question-canon.js";
 import { err, ok, type Result } from "./result.js";
+
+// These application hosts are shared across companies. Never provision a
+// host-wide account or bypass the corresponding adapter pause.
+export function hostedAdapter(host: string): "lever" | "workable" | null {
+  const name = host.toLowerCase().replace(/\.+$/, "");
+  if (name === "jobs.lever.co" || name === "jobs.eu.lever.co") return "lever";
+  if (name === "apply.workable.com") return "workable";
+  return null;
+}
 
 // A host alone never opts a site into registration. This key is used only
 // after the reader recognized a candidate portal on the exact job URL.
@@ -15,6 +24,7 @@ export function portalTenant(url: string) {
   const host = genericHost(url);
   if (
     !host ||
+    hostedAdapter(host) !== null ||
     host.length > 180 ||
     !/^[a-z0-9]+(?:[.-][a-z0-9]+)+$/.test(host) ||
     /(?:^|\.)(?:myworkdayjobs|oraclecloud|ashbyhq|greenhouse|lever|workable|smartrecruiters|google|deloitte)\.(?:com|io)$/.test(
@@ -71,10 +81,16 @@ const CHOICE_KINDS: ReadonlySet<string> = new Set([
   "combobox",
 ]);
 
-// At most this many fields per page, options per field, and characters per label or option
-// (item 2). 200 × 100 × 200 keeps a page's hashed text under 4M characters.
+// Country dropdowns commonly list all 249 ISO territories. Only a select with an exact
+// country label can exceed the usual cap, with the same total option budget per page.
 export const MAX_GENERIC_FIELDS = 200;
 export const MAX_GENERIC_OPTIONS = 100;
+const MAX_COUNTRY_OPTIONS = 300;
+export function genericOptionLimit(kind: string, label: string | null): number {
+  return kind === "select" && label !== null && postalAddressFieldOf(label) === "country"
+    ? MAX_COUNTRY_OPTIONS
+    : MAX_GENERIC_OPTIONS;
+}
 export const MAX_LABEL_CHARS = 200;
 // At most this many pages a run fills (item 6); also the most fields one later-page value may fill.
 export const MAX_GENERIC_PAGES = 10;
@@ -109,10 +125,14 @@ export const GenericField = z
     kind: GenericFieldKind,
     required: z.boolean(),
     label: shownText(MAX_LABEL_CHARS).nullable(),
-    options: z.array(shownText(MAX_LABEL_CHARS)).max(MAX_GENERIC_OPTIONS),
+    options: z.array(shownText(MAX_LABEL_CHARS)).max(MAX_COUNTRY_OPTIONS),
     maxLength: z.number().int().positive().max(1_000_000).nullable(),
   })
-  .strict();
+  .strict()
+  .refine((field) => field.options.length <= genericOptionLimit(field.kind, field.label), {
+    message: "too many options",
+    path: ["options"],
+  });
 export type GenericField = z.infer<typeof GenericField>;
 export const isSingleChoiceKind = (kind: string | null): boolean =>
   kind === "select" || kind === "radio_group";
@@ -186,7 +206,16 @@ export const GenericFormPage = z
   .refine((page) => new Set(page.fields.map((f) => f.locator)).size === page.fields.length, {
     message: "duplicate locator",
     path: ["fields"],
-  });
+  })
+  .refine(
+    (page) =>
+      page.fields.reduce((sum, f) => sum + f.options.length, 0) <=
+      MAX_GENERIC_FIELDS * MAX_GENERIC_OPTIONS,
+    {
+      message: "too many options on this page",
+      path: ["fields"],
+    },
+  );
 export type GenericFormPage = z.infer<typeof GenericFormPage>;
 
 const CANON_CODES = CANONICAL_QUESTIONS.map((q) => q.id) as [string, ...string[]];

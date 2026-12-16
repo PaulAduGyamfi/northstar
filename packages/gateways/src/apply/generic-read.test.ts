@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { CandidateId, type GenericFormPage } from "@northstar/domain";
 import { describe, expect, it } from "vitest";
 import { DriverError } from "./browser/driver.js";
+import { PostingRefused, PostingUnavailable } from "./browser/navigation.js";
 import { readGenericPage } from "./generic-read.js";
 import { genericDependency } from "./guard.js";
 import { StepTimeout } from "./steps.js";
@@ -119,6 +120,21 @@ describe("readGenericPage", () => {
     expect(reads).toEqual([{ kind: "not_a_form" }, { kind: "not_a_form" }, { kind: "not_a_form" }]);
   });
 
+  it("honors a server's backoff and never treats an HTTP refusal as a form", async () => {
+    const hold = new PostingUnavailable("60");
+    const read = (e: Error) =>
+      readGenericPage(
+        fakeWorld({
+          genericOpen: async () => {
+            throw e;
+          },
+        }).ports,
+        { candidateId, applyUrl: URL },
+      );
+    expect(await read(hold)).toEqual({ kind: "held", retryAt: hold.retryAt });
+    expect(await read(new PostingRefused())).toEqual({ kind: "not_a_form" });
+  });
+
   it("reads the driver's refusal of the page as a URL it can't open, never a retry", async () => {
     const world = fakeWorld({
       genericOpen: async () => {
@@ -207,3 +223,28 @@ describe("readGenericPage", () => {
     expect([read, world.driverCalls.open]).toEqual([{ kind: "off", what: "adapter:ashby" }, 0]);
   });
 });
+
+it.each([
+  ["lever", "jobs.lever.co", "/example/00000000-0000-4000-8000-000000000011/apply"],
+  ["lever", "jobs.eu.lever.co", "/example/00000000-0000-4000-8000-000000000011/apply"],
+  ["workable", "apply.workable.com", "/example/j/A210/apply/"],
+] as const)(
+  "respects the %s switch and rejects cross-tenant redirects on %s",
+  async (ats, host, path) => {
+    const input = { candidateId, applyUrl: `https://${host}${path}` };
+    const off = fakeWorld({ genericOpen: form, switchesOff: [`adapter:${ats}`] });
+    expect(await readGenericPage(off.ports, input)).toEqual({
+      kind: "off",
+      what: `adapter:${ats}`,
+    });
+    expect(off.driverCalls.open).toBe(0);
+    const moved = fakeWorld({
+      genericOpen: async () => ({
+        kind: "form",
+        url: input.applyUrl.replace("example", "other"),
+        page: { ...PAGE, actionHost: host },
+      }),
+    });
+    expect(await readGenericPage(moved.ports, input)).toEqual({ kind: "not_a_form" });
+  },
+);

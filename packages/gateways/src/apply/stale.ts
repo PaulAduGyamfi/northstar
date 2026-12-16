@@ -96,7 +96,10 @@ async function finishHalfEnded(
   claim: HalfFinishedClaim,
 ): Promise<boolean> {
   const { submission, submittedVia } = claim;
-  const skipForCaptcha = submission.status === "needs_human" && submission.reason === "captcha";
+  // The card and ledger ending are one transaction. Preserve a real CAPTCHA
+  // handoff if the worker died before updating the application status.
+  const skipForCaptcha =
+    !claim.hasHandoff && submission.status === "needs_human" && submission.reason === "captcha";
   const to: ApplicationStatus =
     submission.status === "submitted" ? "submitted" : skipForCaptcha ? "withdrawn" : "needs_human";
   const applicationId = ApplicationId.parse(submission.applicationId);

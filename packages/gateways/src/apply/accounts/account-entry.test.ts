@@ -172,6 +172,78 @@ describe.runIf(!!executablePath || process.env.CI === "true")("account entry in 
       value: "sent",
     });
   });
+  it("waits for a signup panel after hydration and asynchronous consent validation, submitting once", async () => {
+    await page.goto(portal);
+    const delayed = candidate
+      .replace(
+        'type="checkbox"',
+        `type="checkbox" onchange="setTimeout(()=>this.form.querySelector('button').disabled=false, 300)"`,
+      )
+      .replace(">Register", " disabled>Register");
+    await page.setContent(`<script>
+      window.pressCount=0;
+      document.addEventListener('submit',()=>window.pressCount++,true);
+      setTimeout(()=>document.body.innerHTML=${JSON.stringify(delayed)},300);
+    </script>`);
+    const { site } = portalSite(view, portal);
+    expect((await site.openSignUp()).ok).toBe(true);
+    expect(await site.submitSignUp({ email, password, tick: ["terms"] })).toEqual({
+      ok: true,
+      value: "sent",
+    });
+    expect(await page.evaluate("window.pressCount")).toBe(1);
+  }, 15000);
+  it("handles a saved login after hydration and asynchronous password validation without a second press", async () => {
+    await page.goto(portal);
+    const delayed = `<form method="post" onsubmit="event.preventDefault();window.pressCount++;this.innerHTML='<input type=file><button type=submit>Apply</button>'">
+    <h2>Candidate sign in</h2>
+    <input type="email">
+    <input type="password" autocomplete="current-password" oninput="setTimeout(()=>this.form.querySelector('button').disabled=false,300)">
+    <button type="submit" disabled>Sign in</button></form>`;
+    await page.setContent(`<script>
+      window.pressCount=0;
+      setTimeout(()=>document.body.innerHTML=${JSON.stringify(delayed)},300)
+    </script>`);
+    const { site } = portalSite(view, portal);
+    expect(await site.signIn({ email, password })).toEqual({ ok: true, value: "signed_in" });
+    expect(await page.evaluate("window.pressCount")).toBe(1);
+  }, 15000);
+  it("stops if asynchronous validation changes consent before enabling registration", async () => {
+    await page.goto(portal);
+    await page.setContent(
+      candidate
+        .replace(
+          'type="checkbox"',
+          `type="checkbox" onchange="setTimeout(()=>{this.parentElement.lastChild.textContent='Subscribe me';this.form.querySelector('button').disabled=false},300)"`,
+        )
+        .replace(">Register", " disabled>Register"),
+    );
+    const { site } = portalSite(view, portal);
+    expect((await site.openSignUp()).ok).toBe(true);
+    expect((await site.submitSignUp({ email, password, tick: ["terms"] })).ok).toBe(false);
+    expect(await page.locator("form label").textContent()).toBe("Subscribe me");
+    expect(await page.locator("form button").textContent()).toBe("Register");
+  }, 15000);
+  it.each(["challenge", "other job"])(
+    "stops before entering credentials if a portal loads with a %s",
+    async (scenario) => {
+      await page.goto(portal);
+      await page.setContent(`<script>
+      window.actions=0;
+      for(const event of ["input","submit"]) document.addEventListener(event, ()=>window.actions++,true);
+      setTimeout(()=>{
+        if(${scenario === "other job"}) history.pushState(null, "", "/jobs/456");
+        document.body.innerHTML='<form method="post"><h2>Candidate sign in</h2><input type=email><input type=password autocomplete=current-password><button type=submit>Sign in</button></form>' +
+          (${scenario === "challenge"} ? '<div class="h-captcha"></div>' : "");
+      },150);
+    </script>`);
+      const { site } = portalSite(view, portal);
+      expect((await site.signIn({ email, password })).ok).toBe(false);
+      expect(await page.locator("form").count()).toBe(1);
+      expect(await page.evaluate("window.actions")).toBe(0);
+    },
+    15000,
+  );
   it("rejects cross-site posts, unrelated accounts, marketing and ambiguous controls", async () => {
     await page.goto(portal);
     for (const html of [

@@ -22,7 +22,7 @@ import {
 } from "./apply-schema.js";
 import { approvalDecision } from "./approval-schema.js";
 import type { Db } from "./db.js";
-import type { HandoffStage } from "./handoff-schema.js";
+import { applyHandoff, type HandoffStage } from "./handoff-schema.js";
 import { openHandoff } from "./handoff-write.js";
 import { application, candidate, domainEvent } from "./schema.js";
 
@@ -734,7 +734,11 @@ export async function listHalfClosedClaims(
 // outcome_unknown (listHalfClosedClaims has those) and status_conflict, which never moved the
 // application, and one whose application reached submitting by any move but this claim's own
 // (the newest status move must carry applyMoveKey's key). Oldest first.
-export type HalfFinishedClaim = { submission: SubmissionView; submittedVia: "auto" | "approved" };
+export type HalfFinishedClaim = {
+  hasHandoff?: boolean;
+  submission: SubmissionView;
+  submittedVia: "auto" | "approved";
+};
 
 // At most this many a sweep pass, oldest first: the rest wait for the next pass.
 export const HALF_FINISHED_PER_PASS = 50;
@@ -744,8 +748,19 @@ export async function listHalfFinishedClaims(
   candidateId: CandidateId,
 ): Promise<HalfFinishedClaim[]> {
   const rows = await db
-    .select({ submission: applySubmission, decidedBy: approvalDecision.decidedBy })
+    .select({
+      submission: applySubmission,
+      decidedBy: approvalDecision.decidedBy,
+      handoffId: applyHandoff.id,
+    })
     .from(applySubmission)
+    .leftJoin(
+      applyHandoff,
+      and(
+        eq(applyHandoff.submissionId, applySubmission.id),
+        eq(applyHandoff.candidateId, applySubmission.candidateId),
+      ),
+    )
     .innerJoin(
       application,
       and(
@@ -790,6 +805,7 @@ export async function listHalfFinishedClaims(
     .limit(HALF_FINISHED_PER_PASS);
   return rows.map((r) => ({
     submission: toView(r.submission),
+    hasHandoff: r.handoffId !== null,
     submittedVia: r.decidedBy === "policy" ? ("auto" as const) : ("approved" as const),
   }));
 }

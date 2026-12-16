@@ -7,6 +7,7 @@ import {
   packagesWithCoverLetter,
   profileSchema,
   readGenericPackageView,
+  readJobForm,
   readPackageCoverLetter,
   readPackageInputs,
   removeCoverLetter,
@@ -15,6 +16,7 @@ import {
   reviewApplicationAnswer,
   saveApplicationAnswer,
   saveApprovedAnswer,
+  saveJobForm,
   saveTailoredResume,
   schema,
   setAddress,
@@ -42,7 +44,7 @@ import {
   genericDraftable,
   type MapContext,
 } from "./generic.js";
-import { pageQuestions, storedPage } from "./generic-form-store.js";
+import { GENERIC_FORM_ATS, pageQuestions, storedPage } from "./generic-form-store.js";
 
 // The general filler's map and package (NS-316 slice 8a): code's own picks, checkFieldMap's rules,
 // and a built package the Gate files. Synthetic data only.
@@ -623,7 +625,7 @@ describe("a built package at the Gate", () => {
   let db: Db;
   let close: () => Promise<void>;
   let candidateId: CandidateId;
-  let seeded: { applicationId: string };
+  let seeded: { applicationId: string; jobId: string };
   let pdf = "";
   beforeEach(async () => {
     ({ db, close } = await createTestDb());
@@ -728,6 +730,89 @@ describe("a built package at the Gate", () => {
     expect(altered).toMatchObject({ ok: false, error: { kind: "InvalidRequest" } });
     const filed = await request(fields);
     expect(filed.ok && filed.value.decision).toBe(null);
+  });
+
+  it("prepares a form with country and state dropdowns, rechecking each choice at approval", async () => {
+    const address = {
+      country: "United States",
+      region: "NY",
+      city: "Example City",
+      postalCode: "10001",
+      county: null,
+      addressLine1: "1 Example Street",
+      addressLine2: null,
+    };
+    await setAddress(db, { candidateId, address });
+    const p = page(
+      field({ locator: "given", label: "Given Name(s) *" }),
+      field({ locator: "family", label: "Last Name (Surname)" }),
+      field({ locator: "email", label: "Please enter your primary e-mail address" }),
+      field({ locator: "resume", kind: "file", label: "Upload your résumé" }),
+      field({ locator: "state", label: "State / Province", kind: "select", options: ["NJ", "NY"] }),
+      field({
+        locator: "country",
+        label: "Country / Region",
+        kind: "select",
+        options: [...Array.from({ length: 248 }, (_, i) => `Country ${i}`), "UNITED STATES"],
+      }),
+      field({ locator: "postal", label: "ZIP / Postal Code" }),
+    );
+    const saved = await saveJobForm(db, {
+      candidateId,
+      jobId: seeded.jobId,
+      ats: GENERIC_FORM_ATS,
+      questions: pageQuestions(p),
+    });
+    expect(saved.status).toBe("stored");
+    const stored = await readJobForm(db, candidateId, seeded.jobId);
+    expect(stored && storedPage(stored.questions)).toEqual({ fields: p.fields });
+    const built = build(p, {
+      packageId: randomUUID(),
+      applicationId: seeded.applicationId,
+      contact: { ...CONTACT, phone: null },
+      resume: { ...RESUME, sha256: pdf },
+      address,
+    });
+    if (!built.ok) throw new Error("could not prepare application");
+    const pkg = built.value.package;
+    const { fields } = pkg.firstPage;
+    expect(fields.map((f) => [f.locator, f.value, f.optionIndex])).toEqual([
+      ["given", CONTACT.firstName, null],
+      ["family", CONTACT.lastName, null],
+      ["email", CONTACT.email, null],
+      ["resume", RESUME.fileName, null],
+      ["state", "NY", 1],
+      ["country", "UNITED STATES", 248],
+      ["postal", "10001", null],
+    ]);
+    const request = (firstPage: typeof pkg.firstPage) =>
+      requestGenericPackageApproval(db, {
+        candidateId,
+        package: { ...pkg, firstPage },
+        actor: "system",
+        idempotencyKey: randomUUID(),
+      });
+    const forged = fields.map((f) =>
+      f.locator === "state" ? { ...f, optionIndex: 0, value: "NJ" } : f,
+    );
+    expect(await request({ page: p, fields: forged })).toMatchObject({
+      ok: false,
+      error: { kind: "InvalidRequest" },
+    });
+    const duplicate = {
+      ...p,
+      fields: p.fields.map((f) => (f.locator === "state" ? { ...f, options: ["ny", "NY"] } : f)),
+    };
+    expect(await request({ page: duplicate, fields })).toMatchObject({
+      ok: false,
+      error: { kind: "InvalidRequest" },
+    });
+    const ambiguous = build(duplicate, { address });
+    expect(ambiguous).toMatchObject({
+      ok: false,
+      error: { kind: "NeedsHuman", reasons: { unmapped_required: 1 } },
+    });
+    expect(await request(pkg.firstPage)).toMatchObject({ ok: true, value: { decision: null } });
   });
 
   it("files a generic package after the user approves a required choice inline", async () => {

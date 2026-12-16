@@ -347,6 +347,27 @@ describe("prepareGenericPackage", () => {
     ]);
   });
 
+  it("keeps a hosted posting and records the visible check before approval", async () => {
+    await storeProfile();
+    const id = "00000000-0000-4000-8000-000000000011";
+    await db.insert(schema.jobSource).values({
+      candidateId,
+      jobId,
+      url: `https://jobs.lever.co/example/${id}`,
+      method: "ats_api",
+      ats: "lever",
+      atsPostingId: id,
+    });
+    const page = reader({ kind: "challenge", challenge: "captcha" });
+    expect(await prepare(page.read)).toMatchObject({
+      kind: "needs_human",
+      reasons: { page_challenge: 1 },
+    });
+    expect(page.urls).toEqual([`https://jobs.lever.co/example/${id}/apply`]);
+    expect(await status()).toBe("queued");
+    expect(await needsHumanEvents()).toHaveLength(1);
+  });
+
   it("skips and withdraws the application when the apply page shows a CAPTCHA", async () => {
     await storeProfile();
     const result = await prepare(reader({ kind: "challenge", challenge: "captcha" }).read);

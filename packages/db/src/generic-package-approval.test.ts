@@ -2032,3 +2032,33 @@ async function forgeProfileDecision(requestId: string): Promise<void> {
     `);
   });
 }
+
+describe("hosted form Gate", () => {
+  const id = "00000000-0000-4000-8000-000000000011";
+  it.each([
+    { ats: "lever", postingId: id, url: `https://jobs.lever.co/globex/${id}`, suffix: "/apply" },
+    {
+      ats: "workable",
+      postingId: "globex/A210",
+      url: "https://apply.workable.com/globex/j/A210",
+      suffix: "/apply/",
+    },
+  ] as const)(
+    "binds $ats to the job's own tenant and posting",
+    async ({ ats, postingId, url, suffix }) => {
+      await db
+        .insert(jobSource)
+        .values({ candidateId, jobId, url, method: "ats_api", ats, atsPostingId: postingId });
+      const pkg = (applyUrl: string) =>
+        genericPkg(undefined, {
+          applyUrl,
+          firstPage: { page: { ...PAGE, actionHost: new URL(url).hostname }, fields: [NAME, CV] },
+        });
+      expect(await refusal(pkg(url.replace("globex", "other") + suffix))).toEqual({
+        kind: "InvalidRequest",
+        fields: ["package.applyUrl"],
+      });
+      expect(await refusal(pkg(url + suffix))).toBe("filed");
+    },
+  );
+});

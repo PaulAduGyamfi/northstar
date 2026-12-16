@@ -4,6 +4,7 @@ import {
   evaluatePolicies,
   evaluateProfileRule,
   genericHost,
+  hostedAdapter,
   isOracleHost,
   isPackageRule,
   type PackageFacts,
@@ -263,7 +264,9 @@ async function fillApprovedBlockers(
     let dependency: string | null = `ats:${s.ats}`;
     if (s.ats === "generic") {
       const host = s.applyUrl ? genericHost(s.applyUrl) : null;
-      if (host === ASHBY_APPLY_HOST) switches.push("adapter:ashby");
+      const adapter = host && hostedAdapter(host);
+      if (adapter) switches.push(`adapter:${adapter}`);
+      else if (host === ASHBY_APPLY_HOST) switches.push("adapter:ashby");
       else if (host !== null && isOracleHost(host)) switches.push("adapter:oracle");
       dependency = host === null ? null : genericDependency(host);
     }

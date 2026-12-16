@@ -6,6 +6,8 @@ import {
   type GenericApplicationPackage,
   genericHost,
   genericPackageSha256,
+  hostedFormHost,
+  hostedPostingPath,
   ok,
   packageSha256,
   packageSubject,
@@ -243,6 +245,10 @@ export function handoffFillTarget(applyUrl: string): { host: string; pathPrefix:
   // A trailing dot names the same host: read it away, so Ashby's is always recognized.
   const host = named.replace(/\.+$/, "");
   if (!host.includes(".")) return null;
+  if (hostedFormHost(host)) {
+    const pathPrefix = hostedPostingPath(applyUrl);
+    return pathPrefix ? { host, pathPrefix } : null;
+  }
   if (host !== ASHBY_HOST) return { host, pathPrefix: "" };
   const [org, posting] = new URL(applyUrl).pathname.split("/").filter((p) => p !== "");
   if (org === undefined || posting === undefined) return null;

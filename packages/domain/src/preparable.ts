@@ -1,6 +1,7 @@
 import { workdayApplication } from "./account-tenant.js";
 import { byHandSite } from "./by-hand-site.js";
 import { genericHost } from "./generic-package.js";
+import { hostedApplyUrlOf, hostedFormHost } from "./hosted-form.js";
 import { oracleTenantOf } from "./oracle-tenant.js";
 
 // Whether Northstar can build an application package from a job's sources, and how (NS-380,
@@ -17,7 +18,8 @@ export type PreparableSource = { ats: string | null; url: string; postingId: str
 // `generic`: no source has an ATS (a deterministic adapter's host is never the general filler's,
 // ADR-0034), and one source's URL is a page the general filler may ever open (`genericHost`),
 // never a by-hand site's; or (NS-401) every ATS source is Ashby, whose posting's own application
-// page the filler reads with Ashby's reader.
+// page the filler reads with Ashby's reader. Typed Lever and Workable sources must agree on one
+// hosted application. Workday also has its own account-aware path.
 // `oracle` (NS-391 slice 4b): no source has an ATS, and one source is an Oracle Recruiting Cloud
 // posting (`oracleTenantOf`). Its package is built from Paul's stored data alone, since nothing on
 // the site is read before he approves (its email step's Next sends a real email).
@@ -87,7 +89,7 @@ export function oracleApplyUrlOf(sources: readonly PreparableSource[]): string |
   return sources.find((s) => oracleTenantOf(s.url) !== null)?.url ?? null;
 }
 
-// The page the general filler would open: an Ashby-only job's application page (above), else only
+// Choose a verified hosted or Workday application when available. Otherwise allow a page only
 // for a job none of whose sources has an ATS and
 // none on a by-hand site (Northstar never opens one, NS-393), the first source URL it may ever
 // open. Null for any other job.
@@ -96,6 +98,8 @@ export function genericApplyUrlOf(sources: readonly PreparableSource[]): string 
   // reads it with Ashby's own reader (NS-373, NS-401).
   const ashby = ashbyPageOf(sources);
   if (ashby !== null) return ashby;
+  const hosted = hostedApplyUrlOf(sources);
+  if (hosted !== null) return hosted;
   const workday = sources.filter((s) => s.ats === "workday");
   if (workday.length && sources.every((s) => s.ats === null || s.ats === "workday")) {
     const pages = new Set(workday.map((s) => workdayApplication(s.url)));
@@ -108,13 +112,14 @@ export function genericApplyUrlOf(sources: readonly PreparableSource[]): string 
   // A plain link on Ashby's shared host (a feed or HN item stores no ATS) is no page of its own:
   // only an Ashby source's posting is (above), so To approve's host always names the posting.
   return (
-    sources.find((s) => genericHost(s.url) !== null && genericHost(s.url) !== ASHBY_HOST)?.url ??
-    null
+    sources.find((s) => {
+      const host = genericHost(s.url);
+      return host !== null && host !== ASHBY_HOST && !hostedFormHost(host);
+    })?.url ?? null
   );
 }
 
-// Null for a job no package can be built for: an ATS without a package step (Lever,
-// SmartRecruiters, Workable, Workday; Ashby goes to the general filler since NS-401), a Greenhouse source without its posting id, or a page
+// Null for a job no package can be built for: an ATS without a usable posting page, a Greenhouse source without its posting id, or a page
 // the filler may not open. Greenhouse wins over another ATS on the same job, as the package step
 // picks its Greenhouse source.
 // `mayOpen` (the queue's, from `termsFor`, which lives in packages/sources) leaves out a generic page

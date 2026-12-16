@@ -13,6 +13,8 @@ import {
   genericHost,
   genericPackageSha256,
   genericRequisitionTarget,
+  hostedFormHost,
+  hostedFormMatches,
   MAX_GENERIC_PAGES,
   mapProblems,
   type NeedsHumanReason,
@@ -245,7 +247,9 @@ export async function submitGeneric(
     // A later page's required fields with no approved value (NS-162), on `unmapped_required` only.
     missing?: readonly string[],
   ) => {
-    const skipForCaptcha = reason === "captcha" && !(stage === "form" && host === ASHBY_APPLY_HOST);
+    const skipForCaptcha =
+      reason === "captcha" &&
+      !(stage === "form" && (host === ASHBY_APPLY_HOST || hostedFormHost(host)));
     const recorded = await ports.recordNeedsHuman(
       input.candidateId,
       id,
@@ -615,7 +619,11 @@ async function driveGeneric(
     if (page.kind === "challenge") return await handoff(page.challenge, "challenge");
     // The page the form is on must pass the same host rule as the apply URL (https, the default
     // port, no credentials) and be on that host.
-    if (page.kind !== "form" || genericHost(page.url) !== host) {
+    if (
+      page.kind !== "form" ||
+      genericHost(page.url) !== host ||
+      !hostedFormMatches(pkg.applyUrl, page.url)
+    ) {
       return await handoff("form_changed", "changed");
     }
     let firstFields: MapLaterFields = pkg.firstPage.fields;
@@ -691,6 +699,7 @@ async function driveGeneric(
       if (
         after.kind !== "form" ||
         genericHost(after.url) !== host ||
+        !hostedFormMatches(pkg.applyUrl, after.url) ||
         (pkg.account && after.url !== pkg.applyUrl && !sameWorkdayJob(pkg.applyUrl, after.url)) ||
         // A later form must post to the apply host too (ADR-0034 item 7), as page 1 must.
         after.page.actionHost !== host ||

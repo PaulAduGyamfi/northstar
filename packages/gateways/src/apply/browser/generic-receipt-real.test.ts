@@ -78,3 +78,164 @@ describe.runIf(RUNS)("generic receipt on a real Chromium page", () => {
     }
   }, 30_000);
 });
+
+describe.runIf(RUNS)("discovering application forms on a real Chromium page", () => {
+  const posting = `https://${HOST}/jobs/42`;
+  const submitted = [{ locator: "first", kind: "text", value: "Ada", optionIndex: null }] as const;
+
+  async function fixture(
+    pages: Record<string, string>,
+    run: (driver: ReturnType<typeof createGenericDriver>, visits: string[]) => Promise<void>,
+    host = HOST,
+  ) {
+    const context = await browser.newContext();
+    const visits: string[] = [];
+    try {
+      await context.route("**/*", (route) => {
+        const request = route.request();
+        if (request.isNavigationRequest()) visits.push(`${request.method()} ${request.url()}`);
+        const body = pages[request.url()];
+        return body === undefined
+          ? route.abort()
+          : route.fulfill({ status: 200, contentType: "text/html", body });
+      });
+      const page = await context.newPage();
+      const driver = createGenericDriver({
+        page: page as unknown as DriverPage,
+        context: context as unknown as GuardContext,
+        host,
+        checks: {
+          isPublicAddress: () => true,
+          resolvesPublic: async () => true,
+          prohibited: () => false,
+        },
+        stepTimeoutMs: 5000,
+        onClose: async () => {},
+      });
+      await run(driver, visits);
+    } finally {
+      await context.close();
+    }
+  }
+  it.each([
+    "this.action=this.action.replace('globex','other')",
+    "this.method='get';this.action=this.action.replace('/apply','/thanks')",
+    "event.preventDefault();history.pushState({},'',location.pathname.replace('/apply','/thanks'));document.body.innerHTML='<h1>Thanks for applying.</h1>'",
+  ])(
+    "refuses an altered or missing hosted POST %#",
+    async (script) => {
+      const host = "jobs.lever.co";
+      const apply = `https://${host}/globex/00000000-0000-4000-8000-000000000011/apply`;
+      const html =
+        HTML.split("<script>")[0] +
+        `<script>document.forms[0].onsubmit=function(event){${script}}</script>`;
+      await fixture(
+        { [apply]: html },
+        async (driver, visits) => {
+          expect((await driver.open(apply)).kind).toBe("form");
+          const after = await driver.fillAndSubmit(submitted, []).catch(() => null);
+          expect(after && isGenericConfirmation(apply, after)).toBeFalsy();
+          expect(visits).toEqual([`GET ${apply}`]);
+        },
+        host,
+      );
+    },
+    30000,
+  );
+
+  it("selects and verifies the last of 249 countries before submitting", async () => {
+    const choices = Array.from({ length: 248 }, (_, i) => `<option>Place ${i}</option>`).join("");
+    const country = `<label for="country">Country / Region *</label>
+      <select id="country" name="country" required><option value="">Choose</option>
+      ${choices}<option value="ca">Canada</option></select>`;
+    const html = HTML.replace("<button", `${country}<button`).replace(
+      "event.preventDefault();",
+      "event.preventDefault(); if (document.getElementById('country').value !== 'ca') return;",
+    );
+    await fixture({ [APPLY]: html }, async (driver) => {
+      const opened = await driver.open(APPLY);
+      expect(opened.kind === "form" && opened.page.fields[1]?.options[248]).toBe("Canada");
+      const after = await driver.fillAndSubmit(
+        [...submitted, { locator: "country", kind: "select", value: "Canada", optionIndex: 248 }],
+        [],
+      );
+      expect(isGenericConfirmation(APPLY, after)).toBe(true);
+    });
+  }, 15_000);
+
+  it("reads a late link, passes a search bar, follows a manual route, and submits only the final form once", async () => {
+    const manual = `${APPLY}/manual`;
+    await fixture(
+      {
+        [posting]: `<form><input type="search"><button>Search</button></form>
+        <script>setTimeout(()=>document.body.insertAdjacentHTML("beforeend",'<a href="/jobs/42/apply" target="_blank">Apply for this job</a>'),50)</script>`,
+        [APPLY]: `<button type="button" data-href="/jobs/42/apply/manual" onclick="location.href='/unsafe'">Apply manually</button>`,
+        [manual]: HTML,
+      },
+      async (driver, visits) => {
+        expect(await driver.open(posting)).toMatchObject({ kind: "form", url: manual });
+        expect(visits).toEqual([posting, APPLY, manual].map((url) => `GET ${url}`));
+        let presses = 0;
+        const after = await driver.fillAndSubmit(submitted, [], async () => {
+          presses++;
+        });
+        expect(presses).toBe(1);
+        expect(isGenericConfirmation(posting, after)).toBe(true);
+      },
+    );
+  }, 15_000);
+
+  it("waits for an application tab to render after a fragment navigation", async () => {
+    await fixture(
+      {
+        [posting]: `<a href="#application">Apply now</a>
+      <script>window.addEventListener('hashchange',()=>setTimeout(()=>document.body.innerHTML='<form method="post"><input name="name"><button>Submit</button></form>',50))</script>`,
+      },
+      async (driver, visits) => {
+        expect(await driver.open(posting)).toMatchObject({
+          kind: "form",
+          url: `${posting}#application`,
+        });
+        expect(visits).toEqual([`GET ${posting}`]);
+      },
+    );
+  }, 15_000);
+  it("never presses a form action or runs a script-only Apply handler", async () => {
+    await fixture(
+      {
+        [posting]: `<form action="/jobs/42/apply" method="post"><button>Apply</button></form>
+       <a hidden href="/jobs/42/apply">Apply</a><button onclick="location.href='/unsafe'">Apply now</button>`,
+      },
+      async (driver, visits) => {
+        expect((await driver.open(posting)).kind).toBe("page");
+        expect(visits).toEqual([`GET ${posting}`]);
+      },
+    );
+  });
+  it("stops at a challenge even when another application link is visible", async () => {
+    await fixture(
+      {
+        [posting]: `<a href="/jobs/42/apply">Apply</a>`,
+        [APPLY]: `<div class="h-captcha">Check</div><a href="/jobs/42/apply/manual">Apply manually</a>`,
+      },
+      async (driver, visits) => {
+        expect(await driver.open(posting)).toEqual({ kind: "challenge", challenge: "captcha" });
+        expect(visits.length).toBe(2);
+      },
+    );
+  });
+  it("cannot take an in-place success message for a new receipt just because the entry URL changed", async () => {
+    await fixture(
+      {
+        [posting]: `<a href="/jobs/42/apply">Apply</a>`,
+        [APPLY]: HTML.replace("history.pushState({}, '', '/jobs/42/thanks');", ""),
+      },
+      async (driver) => {
+        expect((await driver.open(posting)).kind).toBe("form");
+        expect(isGenericConfirmation(posting, await driver.fillAndSubmit(submitted, []))).toBe(
+          false,
+        );
+      },
+    );
+  }, 15_000);
+});

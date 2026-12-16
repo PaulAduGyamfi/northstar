@@ -175,7 +175,12 @@ export function fakePage(script: {
 export function fakeRoute(url: string, navigation: boolean, frame: unknown = MAIN_FRAME) {
   const result = { aborted: null as string | null, fellBack: false };
   const route: DriverRoute = {
-    request: () => ({ url: () => url, isNavigationRequest: () => navigation, frame: () => frame }),
+    request: () => ({
+      method: () => "GET",
+      url: () => url,
+      isNavigationRequest: () => navigation,
+      frame: () => frame,
+    }),
     abort: async (code) => {
       result.aborted = code ?? "failed";
     },

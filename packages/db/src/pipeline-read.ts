@@ -6,6 +6,7 @@ import {
   byHandUrlOf,
   type CandidateId,
   feedLine,
+  hostedApplyUrlOf,
   isSubmittedVia,
   REWORDED_RESUME_KEY,
   type ResumeVariant,
@@ -213,7 +214,7 @@ export async function readApplicationTimeline(
     const { postingUrl, ...applicationRow } = row;
     return {
       application: toRow(applicationRow),
-      postingUrl: ashbyPageOf(sources) ?? postingUrl,
+      postingUrl: ashbyPageOf(sources) ?? hostedApplyUrlOf(sources) ?? postingUrl,
       byHandUrl: byHandUrlOf(sources),
       // Shown oldest first.
       items: events.reverse().map((e) => ({

@@ -10,6 +10,7 @@ import {
   pickComboOption,
   pickForm,
 } from "./collect.js";
+import { openPosting } from "./navigation.js";
 
 // Why a form was refused (NS-255), on the gateway's active `apply.submit` span: a fixed code only.
 const FORM_PROBLEM = "northstar.apply.form_problem";
@@ -31,7 +32,7 @@ export interface DriverLocator {
   click(): Promise<void>;
 }
 export interface DriverRoute {
-  request(): { url(): string; isNavigationRequest(): boolean; frame(): unknown };
+  request(): { method(): string; url(): string; isNavigationRequest(): boolean; frame(): unknown };
   abort(errorCode?: string): Promise<void>;
   fallback(): Promise<void>;
 }
@@ -226,7 +227,20 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
     // aborted load's error page) never make a request: so check where the page actually is.
     if (!onHosts(hosts, page.url())) throw new DriverError("the page left the adapter's hosts");
     // The page's own script runs alongside the reader, so its answer is checked, not trusted.
-    const collected = checkCollected(await page.evaluate(collectPage, null));
+    let collected = checkCollected(await page.evaluate(collectPage, null));
+    // Some career sites attach the form after load. Only wait before starting
+    // a public application, never for a challenge or after a press.
+    for (
+      let i = 0;
+      formAllowed && i < 8 && collected.forms.length === 0 && !challengeOf(collected.signals);
+      i++
+    ) {
+      guard();
+      await page.waitForTimeout(250);
+      guard();
+      if (!onHosts(hosts, page.url())) throw new DriverError("the page left the adapter's hosts");
+      collected = checkCollected(await page.evaluate(collectPage, null));
+    }
     const challenge = challengeOf(collected.signals);
     if (challenge !== null) return { kind: "challenge", challenge };
     if (formAllowed) {
@@ -347,7 +361,7 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
       form = null;
       await keepOnHosts();
       guard();
-      await page.goto(url, { waitUntil: "load", timeout });
+      await openPosting(page, url, timeout, guard);
       return snapshot(true);
     },
 

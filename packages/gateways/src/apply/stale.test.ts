@@ -68,6 +68,31 @@ describe("sweepStaleClaims", () => {
     },
   ];
 
+  it.each([true, false])(
+    "recovers the original CAPTCHA decision with handoff=%s",
+    async (hasHandoff) => {
+      const moves: string[] = [];
+      const ports: SweepPorts = {
+        listStaleClaims: async () => [],
+        listHalfClosedClaims: async () => [],
+        listHalfFinishedClaims: async () => [
+          {
+            submission: { ...claim("sub-a", APP_A), status: "needs_human", reason: "captcha" },
+            submittedVia: "approved",
+            hasHandoff,
+          },
+        ],
+        recordNeedsHuman: async (_c, id) => ok(claim(id, APP_A)),
+        transitionApplication: async (input) => {
+          moves.push(input.to);
+          return ok({ replayed: false } as never);
+        },
+      };
+      await sweepStaleClaims(ports, CANDIDATE);
+      expect(moves).toEqual([hasHandoff ? "needs_human" : "withdrawn"]);
+    },
+  );
+
   it("leaves alone an application that moved on between the read and the move", async () => {
     const ports: SweepPorts = {
       listStaleClaims: async () => [],
