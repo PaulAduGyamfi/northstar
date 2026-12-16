@@ -131,3 +131,8 @@ it("retries the active query after an error and keeps scan events out of the typ
   expect(show).toHaveBeenCalledExactlyOnceWith(path, results);
   expect(read).toHaveBeenCalledTimes(2);
 });
+
+it("searches the entire view after opening a link to a particular saved job", () => {
+  const search = liveQuery(jobSearch({ focus: "job-123" }).path, "editor");
+  expect(search.path).toBe("/jobs?view=recent&page=1&q=editor");
+});

@@ -11,6 +11,7 @@ export function liveQuery(path: string, q: string) {
     ...Object.fromEntries(jobPathParams(path)),
     q,
     page: "1",
+    focus: undefined,
   });
 }
 

@@ -59,8 +59,12 @@ export const recordJobAddedByUser = (db: Db, input: Input) => setSaved(db, input
 export const removeSavedJob = (db: Db, input: Input) => setSaved(db, input, false);
 
 // Use the latest event by position, even when two changes have the same clock time.
-// Apply the cap after removals so older saves can move into view.
-export async function readSavedJobs(db: Pick<Db, "selectDistinctOn">, candidateId: CandidateId) {
+// Paginated Jobs needs the full membership set before it can filter and sort.
+export async function readSavedJobs(
+  db: Pick<Db, "selectDistinctOn">,
+  candidateId: CandidateId,
+  scope: "recent" | "all" = "recent",
+) {
   const rows = await db
     .selectDistinctOn([domainEvent.aggregate], {
       aggregate: domainEvent.aggregate,
@@ -79,7 +83,7 @@ export async function readSavedJobs(db: Pick<Db, "selectDistinctOn">, candidateI
     else added.push({ jobId, addedAt: row.at });
   }
   added.sort((a, b) => b.addedAt.getTime() - a.addedAt.getTime() || b.jobId.localeCompare(a.jobId));
-  return { added: added.slice(0, MAX_ADDED_BY_YOU), removed };
+  return { added: scope === "all" ? added : added.slice(0, MAX_ADDED_BY_YOU), removed };
 }
 
 export async function readJobsAddedByUser(

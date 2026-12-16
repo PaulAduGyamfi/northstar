@@ -3841,17 +3841,15 @@ Exists now:
   Since NS-338 (slice 1) a saved or already saved job is remembered as Paul's own: one
   `job.added_by_you` event per save cycle (`recordJobAddedByUser`, `packages/db`, `job-added-write.ts`;
   ids only, keyed per job, feed "You added a job"; a failed record never fails the save), and the
-  answer says `draft: true` for a job saved without its title or company. `GET /jobs` answers
-  `added`: the jobs he added (`readSavedJobs`, newest first, at most 50) whatever their
-  status, score or place in the ranking, each with `state` (`ready`, `draft` or `closed`), its fit
-  or null, its application and link (null when the list can't be read). Since slice 2 Jobs shows
-  them under "Saved jobs" after "Jobs found for you" (`addedRow`, `addedStateWords`,
-  `src/jobs.ts`: its score, "Not scored yet", "Northstar couldn't read its title or company"
-  or "The job posting has closed"),
-  each row anchored `job-<id>` (`jobAnchor`, safe characters only) and outlined when opened on it
-  (`.added-job:target`), and the add form's answer links there ("See it in Jobs", `jobHref`); a
-  draft's answer says it is under Added by you instead of promising a score. Since slice 3 a
-  draft's row has "Add its title and company" (`app/jobs/fill-draft-form.tsx`, `fillProblem`,
+  answer says `draft: true` for a job saved without its title or company.
+  Without a view, `GET /jobs` retains the separate bounded `added` response. With a view,
+  read full save membership before ranking and paging. For you (`view=recent`) includes all
+  saves and unremoved drafts. `saved` marks explicit saves, `state` enables inline controls
+  and `alert` or `linkedin` marks LinkedIn origin. Keep a single row for each linked posting.
+  An unreadable membership list returns `added: null`. Keep visible rows and offer a retry.
+  "See it in Jobs" (`jobHref`) uses `focus` to select the saved job’s page and `jobAnchor`
+  to outline its row. Drop the target on subsequent navigation.
+  A draft's row has "Add its title and company" (`app/jobs/fill-draft-form.tsx`, `fillProblem`,
   `fillResultWords`): the API's `POST /jobs/fill` (session only, `apps/api/src/jobs.ts`; each value
   trimmed, 1–200 characters, none of the hidden characters `postingText` removes) fills a draft only
   through `fillDraftJob` (`packages/db`, `job-write.ts`: in one transaction under the job's row
@@ -4847,13 +4845,13 @@ never calls the retirement endpoint. No new approval or sending permissions are 
 Migration 0174 stores candidate-scoped, append-only duplicate confirmations. Confirmation and
 dismissal lock the same suggestion and cannot coexist, even through SQL. Resolved pairs leave
 review; confirmed pairs still feed the existing duplicate queue holds. Never cancel or merge
-existing applications when resolving a pair. Jobs, Saved and job details show Link and skip and
+existing applications when resolving a pair. The Jobs list and job details show Link and skip and
 Not the same job for an unresolved match with an existing application. Only a user can link
 a suggestion. Automatic and manual queue creation and Put it back lock the suggestion before checking
 for a confirmed link to a standing application. Rejected or withdrawn applications do not
-hold the other job. Jobs includes at most 50 recent sourced drafts
-alongside manually saved jobs, names missing title/company, and uses the existing guarded fill
-path. Source evidence remains unchanged; missing posting fields are never invented.
+hold the other job. Jobs paginates sourced drafts alongside manually saved jobs, names missing
+fields and uses the existing guarded fill path. Preserve source evidence and never invent
+missing posting fields.
 
 ## NS-448 public GitHub growth evidence
 

@@ -1,4 +1,4 @@
-# Browse Jobs found for you
+# Browse jobs
 
 This change covers SRC-005, SRC-013, UX-014 and UX-019. It follows ADR-0060
 for employer board coverage and the web rules for accessible controls.
@@ -6,7 +6,8 @@ for employer board coverage and the web rules for accessible controls.
 ## Why
 
 Long searches need a direct way to reach a specific page. Sorting a single
-page would leave better matches hidden further down the list.
+page would leave better matches hidden further down the list. A separate saved
+list repeated jobs on every page and left saves out of search and page counts.
 
 ## Behavior
 
@@ -22,6 +23,14 @@ Keep the default recommendation order and the existing role and view constraints
 
 ## Acceptance criteria
 
+- [x] Combine saves, incomplete postings, recent strong matches and usable LinkedIn
+  alerts in **For you** before pagination. Count a linked job once. Keep saved
+  postings even when old, unscored or closed. Only prepare eligible jobs.
+- [x] Label explicit saves **Saved by you** and LinkedIn jobs **LinkedIn**. Allow
+  both on one row. Show the fit grade once with its evidence. Keep draft editing,
+  removal and links to existing applications in the same list.
+- [x] Filter by either source and jump from **See it in Jobs** to the correct page.
+  Release that target when the user searches, sorts, filters or changes pages.
 - [x] Search titles, companies and locations across the selected view. Apply source,
   work type, score and recency filters before counting and slicing results.
 - [x] Narrow results from the first character without submitting the form. Keep
@@ -46,5 +55,6 @@ keeps visible rows and offers a retry.
 
 ## Observability and scope
 
-Reuse the existing jobs read and scan progress. No new telemetry, changes to
-application priority, writes to saved preferences or changes to the saved list.
+Reuse the existing jobs read and scan progress. Preserve application priority,
+saved preferences, save and removal history and approval rules. Keep the bounded
+`added` response for clients that do not request a paginated view.

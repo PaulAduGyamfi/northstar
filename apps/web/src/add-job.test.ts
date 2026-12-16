@@ -27,7 +27,7 @@ describe("addedView", () => {
       ],
       offerPrepare: false,
       jobId: "job-1",
-      seeIt: "/jobs#job-job-1",
+      seeIt: "/jobs?focus=job-1#job-job-1",
     });
   });
 
@@ -51,26 +51,26 @@ describe("addedView", () => {
       ],
       offerPrepare: false,
       jobId: "job-1",
-      seeIt: "/jobs#job-job-1",
+      seeIt: "/jobs?focus=job-1#job-job-1",
     });
   });
 
   it("links to exactly the anchor the job's row has, for any id", () => {
     const id = '4f1c"><img src=y>-9';
     const v = addedView({ ...base, jobId: id });
-    expect(v.kind === "saved" && v.seeIt).toBe(`/jobs#${jobAnchor(id)}`);
+    expect(v.kind === "saved" && v.seeIt).toBe(`/jobs?focus=4f1cimgsrcy-9#${jobAnchor(id)}`);
   });
 
   it("links to the job's own row in Jobs, from the id's safe characters only (NS-338)", () => {
     const v = addedView({ ...base, jobId: '4f1c"><script>-9' });
-    expect(v.kind === "saved" && v.seeIt).toBe("/jobs#job-4f1cscript-9");
+    expect(v.kind === "saved" && v.seeIt).toBe("/jobs?focus=4f1cscript-9#job-4f1cscript-9");
   });
 
-  it("says a draft is under Saved jobs in Jobs, not that a score is coming (NS-338)", () => {
+  it("explains where to finish a draft before scoring (NS-338)", () => {
     const v = addedView({ ...base, draft: true, fit: null, prepares: false, title: null });
     expect(v.kind === "saved" && v.lines).toEqual([
       "Added: Globex.",
-      "Northstar couldn't read its title or company. It is under Saved jobs in Jobs.",
+      "Northstar couldn't read its title or company. Open the job to fill in the missing details.",
     ]);
   });
 

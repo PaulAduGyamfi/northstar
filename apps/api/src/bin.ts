@@ -1373,7 +1373,7 @@ try {
     why: async (jobIds) => readFitWhy(db, { candidateId: await candidateId(), jobIds }),
     now: () => new Date(),
     // The jobs Paul added on "Add a job you found" (NS-338), whatever their status or score.
-    saved: async () => readSavedJobs(db, await candidateId()),
+    saved: async (scope) => readSavedJobs(db, await candidateId(), scope),
     removeSaved: async (jobId) => removeSavedJob(db, { candidateId: await candidateId(), jobId }),
     // Jobs at a company Paul already applied to (NS-354): the queue skips them; the page says so.
     appliedCompanies: async () => readJobsAtAppliedCompanies(db, await candidateId()),

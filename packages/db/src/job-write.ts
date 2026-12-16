@@ -5,7 +5,15 @@ import type { Db } from "./db.js";
 import { fitScore } from "./fit-schema.js";
 import { notRemovedFromSaved } from "./job-added-write.js";
 import { linkedInSources, postingUrl } from "./job-posting-link.js";
-import { type ATS_KINDS, company, domainEvent, job, jobSource } from "./schema.js";
+import {
+  type ATS_KINDS,
+  alertLead,
+  company,
+  domainEvent,
+  job,
+  jobSource,
+  postingCheck,
+} from "./schema.js";
 
 // The job write path (NS-114, SRC-001/006/009). packages/sources decides what a posting says and
 // which job it duplicates; this module only stores it, in one transaction per posting.
@@ -425,6 +433,7 @@ export type JobListItem = {
   firstSeenAt: Date;
   // Display link. A merged employer posting can supersede the original LinkedIn link.
   url: string;
+  linkedin?: true;
   sources: number;
   missingFields: string[];
   // The latest fit score (NS-116), or null before the job is scored.
@@ -450,6 +459,13 @@ export async function listJobs(db: Db, candidateId: CandidateId): Promise<JobLis
       firstSeenAt: job.firstSeenAt,
       url: job.url,
       linkedInSources,
+      // Captures can precede email or outlive the 30-day alert window. Use
+      // owner-scoped job IDs, never tracking parameters on a company URL.
+      linkedin: sql<boolean | null>`${job.id} in (
+        select ${postingCheck.jobId} from ${postingCheck} where ${postingCheck.candidateId} = ${candidateId}
+        union all
+        select ${alertLead.jobId} from ${alertLead} where ${alertLead.candidateId} = ${candidateId}
+      )`,
       missingFields: job.missingFields,
       sources: sql<number>`(select count(*)::int from ${jobSource} where ${jobSource.jobId} = ${job.id})`,
       fit: sql<
@@ -460,8 +476,9 @@ export async function listJobs(db: Db, candidateId: CandidateId): Promise<JobLis
     .leftJoin(company, eq(company.id, job.companyId))
     .where(eq(job.candidateId, candidateId))
     .orderBy(desc(sql`coalesce(${job.postedAt}, ${job.firstSeenAt})`));
-  return rows.map(({ linkedInSources: links, ...r }) => ({
+  return rows.map(({ linkedInSources: links, linkedin, ...r }) => ({
     ...r,
+    ...(linkedin || links !== null ? { linkedin: true as const } : {}),
     url: postingUrl(r.url, links),
     status: r.status as "draft" | "ready",
   }));

@@ -1,9 +1,7 @@
-import { ArrowUpRight, ChevronDown } from "lucide-react";
+import { ArrowUpRight, Bookmark, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { JobGrade } from "../../src/job-grade";
-import { OPEN_POSTING } from "../../src/job-page";
 import {
-  type AddedJobView,
   addedRow,
   fitNote,
   type JobView,
@@ -18,62 +16,71 @@ import { FillDraftForm } from "./fill-draft-form";
 import { QueueButton } from "./queue-button";
 import { RemoveSavedJob } from "./remove-saved-job";
 
-// Keep the same evidence, detail page and application controls wherever a job
-// appears. Saved drafts retain their edit form and stable deep-link anchor.
 export function JobListItem({
   job,
   block,
   checkingDetails = false,
 }: {
-  job: JobView | AddedJobView;
+  job: JobView;
   block: ScoreBlock;
   checkingDetails?: boolean;
 }) {
-  const row =
-    "state" in job
-      ? { ...addedRow(job, block), savedState: job.state }
-      : { ...jobRow(job, block, checkingDetails), savedState: null };
-  const saved = row.savedState ? row : null;
-  const alert = "alert" in job && job.alert;
-  const fit = alert && !job.id ? null : job.fit;
-  const note = fit && fitNote({ reason: null, stretch: false, ...fit }, job.why);
-  const metadata = [jobLocation(job), alert && "LinkedIn alert"].filter(Boolean).join(" · ");
-  const company = saved ? saved.where : job.company;
+  const added =
+    job.state && job.id && job.application !== undefined
+      ? addedRow({ ...job, id: job.id, state: job.state, application: job.application }, block)
+      : null;
+  const row = added ?? jobRow(job, block, checkingDetails);
+  const fit = job.alert && !job.id ? null : job.fit;
+  const note = fit && fitNote(fit, job.why);
+  const location = jobLocation(job);
+  const linkedin = job.linkedin || !!job.alert;
   return (
-    <li id={saved?.anchor} className={saved ? "job-list-item added-job" : "job-list-item"}>
+    <li id={added?.anchor} className={added ? "job-list-item added-job" : "job-list-item"}>
       <Monogram name={job.company ?? job.title ?? ""} />
-      <div className="job-list-body">
-        <div className="job-list-top">
-          <div className="job-list-heading">
-            {company && <span className="employer">{company}</span>}
-            {row.page === null ? (
-              <span className="job-list-title">{row.title}</span>
-            ) : (
-              <Link href={row.page} className="job-list-title">
-                {row.title}
-              </Link>
-            )}
-            {(metadata || row.posted) && (
-              <p className="job-list-meta">
-                {metadata && <span>{metadata}</span>}
-                {row.posted && <span>{row.posted}</span>}
-              </p>
-            )}
-          </div>
-          {fit || !saved || saved.savedState === "ready" ? (
-            <JobGrade score={fit?.score} band={fit?.band} words={row.fit} />
-          ) : null}
+      <div className="job-list-heading">
+        <div className="job-list-origin">
+          <span className="employer">{job.company ?? "Company unknown"}</span>
+          {job.saved && (
+            <span className="job-saved">
+              <Bookmark size={12} fill="currentColor" aria-hidden="true" />
+              Saved by you
+            </span>
+          )}
+          {linkedin && <span className="job-linkedin">LinkedIn</span>}
         </div>
-        {saved && saved.savedState !== "ready" && (
-          <StatusPill tone={saved.savedState === "closed" ? "closed" : "queue"}>
-            {saved.state}
-          </StatusPill>
+        {row.page === null ? (
+          <span className="job-list-title">{row.title}</span>
+        ) : (
+          <Link href={row.page} className="job-list-title">
+            {row.title}
+          </Link>
         )}
-        {note && (
-          <p className="job-fit-note" aria-hidden="true">
-            {note}
+        {(location || row.posted) && (
+          <p className="job-list-meta">
+            {location && <span>{location}</span>}
+            {row.posted && <span>{row.posted}</span>}
           </p>
         )}
+      </div>
+      {fit || !added || job.state === "ready" ? (
+        <JobGrade score={fit?.score} band={fit?.band} words={row.fit} />
+      ) : null}
+      {added && job.state !== "ready" && (
+        <StatusPill tone={job.state === "closed" ? "closed" : "queue"}>{added.state}</StatusPill>
+      )}
+      {note && (
+        <p className="job-fit-note" aria-hidden="true">
+          {note}
+        </p>
+      )}
+      {row.duplicate || row.sameCompany || row.notQueued ? (
+        <div className="job-list-notes">
+          <DuplicateNotice match={row.duplicate} label={row.title} />
+          {row.sameCompany === null ? null : <p className="muted">{row.sameCompany}</p>}
+          {row.notQueued === null ? null : <p className="muted">{row.notQueued}</p>}
+        </div>
+      ) : null}
+      <div className="job-list-footer">
         {row.why.length > 0 && (
           <details className="job-list-why">
             <summary>
@@ -88,36 +95,34 @@ export function JobListItem({
             </ul>
           </details>
         )}
-        {row.duplicate || row.sameCompany || row.notQueued ? (
-          <div className="job-list-notes">
-            <DuplicateNotice match={row.duplicate} label={row.title} />
-            {row.sameCompany === null ? null : <p className="muted">{row.sameCompany}</p>}
-            {row.notQueued === null ? null : <p className="muted">{row.notQueued}</p>}
-          </div>
-        ) : null}
-        <div className="job-list-footer">
-          {row.application !== null ? (
-            <span>
-              {row.application.words} <a href={row.application.link}>{SEE_IN_PIPELINE}</a>
-            </span>
-          ) : row.queueId !== null ? (
-            <QueueButton jobId={row.queueId} label={row.title} />
-          ) : null}
-          {row.page && (
-            <Link href={row.page} aria-label={`See the job: ${row.title}`}>
-              See the job
-            </Link>
-          )}
-          {saved && <RemoveSavedJob jobId={saved.key} label={row.title} />}
-          {row.link === null ? null : (
-            <a href={row.link} target="_blank" rel="noopener noreferrer">
-              {alert ? "Open company posting" : OPEN_POSTING}
-              <ArrowUpRight size={14} aria-hidden="true" />
-            </a>
-          )}
-        </div>
-        {saved?.fill && <FillDraftForm {...saved.fill} />}
+        {row.link && (
+          <a
+            href={row.link}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Open posting: ${row.title}`}
+          >
+            Open posting
+            <ArrowUpRight size={14} aria-hidden="true" />
+          </a>
+        )}
+        {added && (
+          <RemoveSavedJob
+            jobId={added.key}
+            label={row.title}
+            draft={!job.saved && job.state === "draft"}
+          />
+        )}
       </div>
+      {row.application !== null ? (
+        <div className="job-list-progress">
+          <span>{row.application.words}</span>
+          <a href={row.application.link}>{SEE_IN_PIPELINE}</a>
+        </div>
+      ) : row.queueId !== null ? (
+        <QueueButton jobId={row.queueId} label={row.title} />
+      ) : null}
+      {added?.fill && <FillDraftForm {...added.fill} />}
     </li>
   );
 }

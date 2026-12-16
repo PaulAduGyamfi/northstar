@@ -77,14 +77,14 @@ it.each(["fresh", "suggested", "older"])("renders LinkedIn jobs in the %s list",
   const html = renderToStaticMarkup(
     <JobsFound path={`/jobs?view=${view}&page=1`} block={null} initial={page([listing])} />,
   );
-  expect(html).toContain("Jobs found for you");
+  expect(html).toContain("Browse jobs");
   expect(html).toContain(listing.title);
   expect(html).toContain(listing.company);
 });
 
 it("renders alerts with scored matches in one Jobs list and one count", () => {
   const html = render([{ ...posting, url: "https://jobs.example.com/job/1001" }, employer]);
-  expect(html).toContain("Jobs found for you");
+  expect(html).toContain("Browse jobs");
   expect(html.match(/class="job-list"/g)).toHaveLength(1);
   expect(html).toContain("2 jobs");
   expect(html).toContain("Received 1 hour ago");
@@ -94,7 +94,7 @@ it("renders alerts with scored matches in one Jobs list and one count", () => {
 });
 it("never treats an email or pasted URL as a scored or queueable job", () => {
   const html = render([{ ...posting, url: employer.url }]);
-  expect(html).toContain("Open company posting");
+  expect(html).toContain("Open posting");
   expect(html).toContain(employer.url);
   expect(html).not.toContain("Not scored yet");
   expect(html).toContain("Check now");
@@ -116,14 +116,13 @@ it("limits a link-only row to a progress message and its posting while checking 
   const html = renderToStaticMarkup(<JobListItem job={job} block={null} checkingDetails />);
   expect(html).toContain("Checking for the job description");
   expect(html).not.toContain("Save this job in the extension");
-  expect(html).toContain("Open company posting");
+  expect(html).toContain("Open posting");
   expect(html).not.toMatch(/Prepare an application|See the job|grade-ring|Not scored yet/);
 });
 
 const ready = {
   ...employer,
   application: null,
-  state: "ready",
   remote: "hybrid",
   firstSeenOnly: true,
   why: {
@@ -140,14 +139,17 @@ const ready = {
 it.each(["regular", "alert", "saved"])(
   "keeps the same evidence, grade, job details and preparation controls for a ready %s job",
   (kind) => {
-    const jobs =
-      kind === "saved" ? [] : [{ ...ready, alert: kind === "alert" ? posting.alert : undefined }];
-    const initial = JobsBody.parse({ ...page(jobs), added: kind === "saved" ? [ready] : [] });
-    const html = renderToStaticMarkup(
-      <JobsFound path="/jobs?view=recent&page=1" block={null} initial={initial} />,
-    );
+    const html = render([
+      {
+        ...ready,
+        ...(kind === "saved" ? { saved: true, state: "ready" } : {}),
+        ...(kind === "alert" ? { alert: posting.alert } : {}),
+      },
+    ]);
     expect(html).toContain(`href="/jobs/${ready.id}"`);
-    expect(html).toContain("See the job");
+    expect(html.split(`href="/jobs/${ready.id}"`)).toHaveLength(2);
+    expect(html.includes('class="job-saved"')).toBe(kind === "saved");
+    expect(html.includes('class="job-linkedin"')).toBe(kind === "alert");
     expect(html).toContain("Prepare an application");
     expect(html).toContain("Why this match");
     expect(html).toContain("2 of 3 backed by your experience");
@@ -157,21 +159,26 @@ it.each(["regular", "alert", "saved"])(
     expect(html).toContain(ready.url);
     if (kind === "saved") {
       expect(html).toContain(`id="job-${ready.id}"`);
-      expect(html).toContain("Remove from Saved jobs");
+      expect(html).toContain("Remove saved job");
     }
   },
 );
 
 it("preserves existing application links and the draft form without offering preparation", () => {
   const initial = JobsBody.parse({
-    ...page([{ ...employer, alert: posting.alert }]),
-    added: [{ ...ready, id: "draft", state: "draft", title: null, fit: null }],
+    ...page([
+      { ...employer, alert: posting.alert },
+      { ...ready, id: "draft", state: "draft", title: null, fit: null },
+    ]),
+    added: [],
   });
   const html = renderToStaticMarkup(
     <JobsFound path="/jobs?view=recent&page=1" block={null} initial={initial} />,
   );
   expect(html).toContain(`href="/pipeline/${employer.application.id}"`);
   expect(html).toContain("Add its title and company");
+  expect(html).toContain("Remove draft");
+  expect(html).not.toContain('class="job-saved"');
   expect(html).not.toContain("Prepare an application");
   expect(html).not.toContain("Why this match");
 });
@@ -182,6 +189,7 @@ it("opens an imported job's full description, match evidence and preparation fro
     if (route.pathname === "/jobs/detail" && route.searchParams.get("id") === ready.id)
       return Response.json({
         ...ready,
+        state: "ready",
         pay: null,
         description: ["Plan projects with the team.", "Support <b>local</b> partners."],
       });
@@ -215,9 +223,17 @@ it("hides unresolved or LinkedIn-only alerts even from an older API", () => {
   const html = render([
     posting,
     { ...posting, url: "https://www.linkedin.com/jobs/view/123" },
+    {
+      ...posting,
+      id: "saved",
+      saved: true,
+      state: "ready",
+      url: "https://www.linkedin.com/jobs/view/123?tracking=private",
+    },
     employer,
   ]);
   expect(html).not.toContain("Sales manager");
+  expect(html).not.toContain("tracking=private");
   expect(html).not.toContain("Add company link");
   expect(html).toContain("1 job");
   expect(html).toContain("Account manager");
@@ -248,4 +264,35 @@ it("explains unresolved postings even when there are no ranked results", () => {
   expect(html).toContain("6 linked but missing full details");
   expect(html).toContain("https://www.linkedin.com/jobs/view/321/");
   expect(html).not.toContain("Jobs found for you");
+});
+
+it("shows saved and LinkedIn provenance together with a single grade, list and count", () => {
+  const html = render([
+    { ...ready, saved: true, linkedin: true, state: "ready", rank: 1 },
+    { ...employer, id: "other" },
+    { ...ready, saved: true, state: "closed", rank: 3, id: "closed" },
+  ]);
+  expect(html.match(/class="job-list"/g)).toHaveLength(1);
+  expect(html).toContain("3 jobs found");
+  expect(html).not.toContain("added-by-you");
+  expect(html.match(/class="job-saved"/g)).toHaveLength(2);
+  expect(html.match(/class="job-linkedin"/g)).toHaveLength(1);
+  expect(html.match(/class="grade-ring"/g)).toHaveLength(3);
+  expect(html).not.toMatch(/>Strong match</i);
+  expect(html).toContain("The job posting has closed");
+  expect(html.match(/aria-label="Prepare an application:/g)).toHaveLength(1);
+});
+
+it("keeps a retry and visible results when the saved-job lookup fails", () => {
+  const html = renderToStaticMarkup(
+    <JobsFound
+      path="/jobs?view=recent"
+      block={null}
+      initial={{ ...page([employer]), added: null }}
+    />,
+  );
+  expect(html).toContain("Couldn’t load saved jobs.");
+  expect(html).toContain("Try again");
+  expect(html).toContain(employer.title);
+  expect(html).not.toContain("No strong matches");
 });

@@ -4,7 +4,15 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../src/client-fetch";
 
-export function RemoveSavedJob({ jobId, label }: { jobId: string; label: string }) {
+export function RemoveSavedJob({
+  jobId,
+  label,
+  draft,
+}: {
+  jobId: string;
+  label: string;
+  draft: boolean;
+}) {
   const router = useRouter();
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -19,6 +27,8 @@ export function RemoveSavedJob({ jobId, label }: { jobId: string; label: string 
         body: JSON.stringify({ jobId }),
       });
       if (response.ok && (await response.json()).removed === true) {
+        setConfirm(false);
+        setBusy(false);
         router.refresh();
         return;
       }
@@ -36,7 +46,8 @@ export function RemoveSavedJob({ jobId, label }: { jobId: string; label: string 
     return (
       <button
         type="button"
-        aria-label={`Remove from Saved jobs: ${label}`}
+        className="job-list-remove"
+        aria-label={`Remove ${draft ? "draft" : "saved job"}: ${label}`}
         onClick={() => setConfirm(true)}
       >
         Remove
@@ -44,7 +55,9 @@ export function RemoveSavedJob({ jobId, label }: { jobId: string; label: string 
     );
   return (
     <span className="job-list-footer">
-      <span>Remove from Saved jobs? Any application stays in place.</span>
+      <span>
+        {draft ? "Remove this draft?" : "Remove this saved job?"} Any application stays in place.
+      </span>
       <button type="button" disabled={busy} onClick={remove}>
         {busy ? "Removing…" : "Yes, remove"}
       </button>

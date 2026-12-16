@@ -583,9 +583,9 @@ are CSS variables in `apps/web/app/globals.css`.
   "Setup & notifications" when the feed is readable and empty. Since NS-323 the form saves
   only through `POST /jobs/add` and words the answer with `addedView` (`src/add-job.ts`).
   Never fetch the pasted link from the browser or show the server's ingest reason.
-  Since NS-338 Jobs lists jobs Paul added under "Added by you" after the matches (`addedRow`),
-  whatever their state. Anchor each row by `jobAnchor` (safe ID characters only) so the form
-  can link to it ("See it in Jobs", `jobHref`).
+  Jobs combines personal saves in every state with matches and unremoved drafts before
+  pagination. Label only explicit saves "Saved by you". Use `focus` and `jobAnchor`
+  to link to the correct page and row from "See it in Jobs" (`jobHref`).
   A draft's row (slice 3) fills its title and company only through `POST /jobs/fill`, checked
   first by `fillProblem` and worded by `fillResultWords`, then reloads to show where it stands.
   A job at a company Paul already applied to (NS-354, the API's `appliedAtCompany`) says
@@ -727,14 +727,14 @@ are CSS variables in `apps/web/app/globals.css`.
   and strong filters when querying, and explain the limits of configured feed coverage.
   Use `jobSearch` for both page links and live reads. Keep browsing choices when
   paging, reset the page on a change and keep keyboard focus on the sort selector
-  when it changes. Only Recent with alerts can include unscored postings.
+  when it changes. Offer Unscored only in views that can include ungraded jobs.
 
-- Jobs → Recent shows only alerts with a validated employer link under Jobs found for you.
+- Jobs → For you includes only alerts with a validated employer link.
   Deduplicate and filter before pagination. Both the Recent endpoint and the legacy
   /jobs/linkedin read are owner-only. Show the email date without a score or queue
   button until a job is linked. Use the same JobListItem for scored alerts, ordinary
-  jobs and saved jobs, with a grade, match evidence, **See the job** and preparation.
-  Use **Open company posting** and omit manual link prompts.
+  jobs and saved jobs, with a grade, match evidence, linked title and preparation.
+  Use **Open posting** and omit manual link prompts.
   Count usable links separately from Gmail progress. Never expose a scan ID in status.
   Keep message IDs, raw cards, headers, bodies and tracking URLs out of API
   responses. Never prefetch external postings.
