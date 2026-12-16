@@ -758,6 +758,13 @@ export {
   readMailCursor,
   saveMailCursor,
 } from "./mail-poll-write.js";
+export {
+  finishReceiptSearch,
+  readTaggedHandoffMail,
+  receiptSearchTargets,
+  recordReceiptCheck,
+  type TaggedHandoffMail,
+} from "./mail-receipt-write.js";
 // Emails that move an application's status (NS-321).
 export {
   decideMailStatusProposal,

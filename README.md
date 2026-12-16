@@ -156,7 +156,7 @@ Under **Next steps**, review strengths missing from your resume or turn a sugges
 ### Safety and reliability
 
 - **Recovery.** Temporal workflows revisit waiting decisions, including older approvals. After a worker outage, Northstar checks the latest approved package and skips replaced packages or applications where submission already started.
-- **Unconfirmed submissions.** Northstar records when it presses Submit. On Ashby, it distinguishes a visible invalid field from a page with no clear receipt. Check for confirmation before retrying either case.
+- **Unconfirmed submissions.** With Gmail connected and email status updates enabled, inbox checks also revisit older **Needs you** applications. If a verified receipt matches the latest submit attempt, the application moves to **Sent** and **Confirmed** automatically. This never presses Submit again. If the match is unclear, check the employer site or email before retrying.
 - **Pause controls.** From **Status**, pause sending, email status updates, notifications or checks for specific job boards. Changes take effect at the next step.
 - **Browser notifications.** Fixed messages for strong matches, waiting approvals and handoffs keep sensitive details out of notifications.
 - **Model checks.** The shared LLM gateway uses versioned prompts with integrity checks and automated evaluations.

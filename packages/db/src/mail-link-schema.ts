@@ -109,3 +109,13 @@ export const mailLink = pgTable(
     ),
   ],
 );
+
+// An independent, deterministic receipt check for a tagged message. The immutable link owns
+// the candidate, message and application. Never store the text read from Gmail.
+export const mailReceiptCheck = pgTable("mail_receipt_check", {
+  linkId: uuid("link_id")
+    .primaryKey()
+    .references(() => mailLink.id),
+  matched: boolean("matched").notNull(),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+});

@@ -20,9 +20,8 @@ export const HANDOFF_OUTCOMES = [
   "account_ready",
   "retry",
   "retry_not_sent",
-  // NS-427: the company's own confirmation email showed that a pressed form stop that may have
-  // gone out (`MAY_HAVE_GONE_REASONS`) went through. Only clearHandoffByMail writes it, and a
-  // trigger keeps it to such a stop.
+  // NS-427: a verified confirmation email proved a pressed form went through.
+  // A post-press challenge requires an independently checked tagged receipt (0179).
   "mail_confirmed",
 ] as const;
 export type HandoffOutcome = (typeof HANDOFF_OUTCOMES)[number];
@@ -80,3 +79,11 @@ export const applyHandoffDone = pgTable(
     ),
   ],
 );
+
+// One bounded historical mailbox search per stopped attempt. No addresses or Gmail text.
+export const handoffReceiptScan = pgTable("handoff_receipt_scan", {
+  handoffId: uuid("handoff_id")
+    .primaryKey()
+    .references(() => applyHandoff.id),
+  scannedAt: timestamp("scanned_at", { withTimezone: true }).notNull().defaultNow(),
+});

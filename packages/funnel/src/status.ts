@@ -22,7 +22,7 @@ import { errorName } from "./inbox.js";
 // kill-switch pattern already takes `agent:<name>`; the Status page always offers it.
 export const MAIL_STATUS_SWITCH = "agent:mail-status";
 
-// Emails received longer ago than this never move anything: old news isn't a new status.
+// Ordinary moves use a recent window. Receipts for open handoffs use the last press instead.
 export const STATUS_WINDOW_DAYS = 14;
 // Moves and proposals a run writes at most, and emails it reads at most (most are no-ops).
 export const MAX_STATUS_ACTIONS = 25;
@@ -36,6 +36,7 @@ export type StatusCandidate = {
   // Which domain vouched for the sender (NS-335); only `company` moves a status by itself.
   verifiedBy: MailVerifiedBy;
   classifiedBy: "rules" | "model";
+  taggedReceipt?: boolean;
   status: ApplicationStatus;
 };
 
@@ -56,6 +57,9 @@ export type StatusDeps = {
     movable: ReadonlyArray<{ kind: MailKind; from: readonly ApplicationStatus[] }>,
     limit: number,
   ) => Promise<readonly StatusCandidate[]>;
+  // Authenticated application tags on still-open handoffs only. Pull lazily after the
+  // ordinary step so a Gmail outage cannot block moves from stored classifications.
+  receipts?: (limit: number) => AsyncIterable<StatusCandidate | "more" | "paused">;
   // moveByMail by `system`: the move and its event in one transaction, keyed per email.
   move: (c: StatusCandidate, to: ApplicationStatus) => Promise<Outcome>;
   // recordMailStatusProposal: one `mail.status_proposed` event, keyed per email.
@@ -111,7 +115,21 @@ export async function runStatusMoves(deps: StatusDeps): Promise<StatusReport> {
       // Each application's status as this run leaves it: a second email about the same one
       // decides from the first one's move, not the status read before it.
       const status = new Map<string, ApplicationStatus>();
-      for (const c of rows) {
+      async function* candidates() {
+        yield* rows;
+        if (deps.receipts && rows.length < MAX_STATUS_EXAMINE) {
+          yield* deps.receipts(Math.min(10, MAX_STATUS_EXAMINE - rows.length));
+        }
+      }
+      for await (const c of candidates()) {
+        if (c === "paused") {
+          r.paused = true;
+          break;
+        }
+        if (c === "more") {
+          r.moreWaiting = true;
+          break;
+        }
         if (r.moved + r.proposed + r.cleared >= MAX_STATUS_ACTIONS) {
           r.moreWaiting = true;
           break;
@@ -121,7 +139,15 @@ export async function runStatusMoves(deps: StatusDeps): Promise<StatusReport> {
         if (current === "needs_human") {
           // Only the strictest email may say a stopped application went out; any other does
           // nothing here, and Paul's card keeps "I submitted it".
-          if (!mailClearsHandoff({ kind: c.kind, current, link, classifiedBy: c.classifiedBy })) {
+          if (
+            !mailClearsHandoff({
+              kind: c.kind,
+              current,
+              link,
+              classifiedBy: c.classifiedBy,
+              taggedReceipt: c.taggedReceipt === true,
+            })
+          ) {
             continue;
           }
           if (!(await deps.isOn())) {

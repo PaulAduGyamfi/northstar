@@ -17,7 +17,8 @@ import { clearHandoffByMail, mailClearKey } from "./handoff-mail-write.js";
 import { applyHandoff, applyHandoffDone } from "./handoff-schema.js";
 import { MAY_HAVE_GONE_REASONS, readApplicationStops, resolveHandoff } from "./handoff-write.js";
 import { recordMailClassification } from "./mail-classification-write.js";
-import { recordMailLink } from "./mail-link-write.js";
+import { assignTag, recordMailLink } from "./mail-link-write.js";
+import { readTaggedHandoffMail, recordReceiptCheck } from "./mail-receipt-write.js";
 import { mailStatusKeys, readMailStatusCandidates } from "./mail-status-write.js";
 import {
   claimAppliedNotification,
@@ -82,7 +83,13 @@ async function approvedDecision(): Promise<string> {
 async function stopped(
   opts: {
     pressed?: boolean;
-    reason?: "no_confirmation" | "driver_error" | "outcome_unknown" | "form_changed";
+    reason?:
+      | "no_confirmation"
+      | "driver_error"
+      | "outcome_unknown"
+      | "form_changed"
+      | "captcha"
+      | "mfa";
     stage?: "form" | "account";
     // When the handoff opens, by the Gate's clock: the stale sweep opens one well after the press.
     openAt?: Date;
@@ -179,6 +186,107 @@ const eventsNamed = async (key: string) =>
     .where(and(eq(domainEvent.candidateId, candidateId), eq(domainEvent.idempotencyKey, key)));
 
 describe("clearHandoffByMail", () => {
+  const tagApplication = () =>
+    assignTag(db, { candidateId, target: { applicationId }, newTag: () => "abcdef" });
+  const receipts = () => readTaggedHandoffMail(db, candidateId, 10);
+
+  it.each(["no_confirmation", "captcha", "mfa"] as const)(
+    "clears %s once only with independent proof on the authenticated tag",
+    async (reason) => {
+      const handoffId = await stopped({ reason });
+      await email({ by: "ats", decidedBy: "model" });
+      expect(await receipts()).toEqual([]);
+      await tagApplication();
+      const [row] = await receipts();
+      if (!row) throw new Error("missing receipt candidate");
+      expect(row).toMatchObject({
+        applicationId,
+        tag: "abcdef",
+        company: "Example Corp",
+        title: "Backend Engineer",
+        matched: null,
+      });
+      expect((await clear()).ok).toBe(false);
+      await recordReceiptCheck(db, candidateId, row.linkId, true);
+      expect((await receipts())[0]?.matched).toBe(true);
+      expect((await clear()).ok).toBe(true);
+      expect(await clear()).toMatchObject({ ok: true, value: { replayed: true } });
+      expect(await statusNow()).toBe("confirmed");
+      expect(await outcomeOf(handoffId)).toBe("mail_confirmed");
+      expect(await receipts()).toEqual([]);
+      expect(await eventsNamed(mailClearKey(MAIL))).toHaveLength(1);
+    },
+  );
+
+  it("skips conflicts and never treats a negative check as proof", async () => {
+    await stopped();
+    await tagApplication();
+    await email({ id: "a1", by: "ats", receivedAt: EARLIER });
+    await email({ id: "a2", by: "ats", step: "thread" });
+    await email({ id: "a3", by: "ats", kind: "rejection" });
+    await email({ by: "ats" });
+    const rows = await receipts();
+    expect(rows.map((r) => r.gmailMessageId)).toEqual([MAIL]);
+    const [row] = rows;
+    if (!row) throw new Error("missing receipt candidate");
+    await recordReceiptCheck(db, candidateId, row.linkId, false);
+    await recordReceiptCheck(db, candidateId, row.linkId, true);
+    expect(await receipts()).toEqual([]);
+    expect((await clear()).ok).toBe(false);
+    expect(await statusNow()).toBe("needs_human");
+  });
+
+  it("checks a company receipt sent to a registered tag before acting on the subject", async () => {
+    await stopped();
+    await tagApplication();
+    await email();
+    expect(
+      await readMailStatusCandidates(db, candidateId, {
+        since: EARLIER,
+        movable: [MAIL_HANDOFF_FROM],
+        limit: 1,
+      }),
+    ).toEqual([]);
+    expect((await clear()).ok).toBe(false);
+    const [row] = await receipts();
+    if (!row) throw new Error("missing receipt candidate");
+    await recordReceiptCheck(db, candidateId, row.linkId, false);
+    expect((await clear()).ok).toBe(false);
+    expect(await statusNow()).toBe("needs_human");
+  });
+
+  it("the database requires a verified tagged receipt to close a pressed challenge", async () => {
+    const handoffId = await stopped({ reason: "captcha" });
+    await tagApplication();
+    await email({ by: "ats" });
+    expect(
+      await sqlState(
+        db
+          .insert(applyHandoffDone)
+          .values({ candidateId, handoffId, outcome: "mail_confirmed", doneAt: NOW }),
+      ),
+    ).toBe(CHECK_VIOLATION);
+  });
+
+  it("keeps pre-press challenges out of receipt recovery", async () => {
+    await stopped({ reason: "captcha", pressed: false });
+    await tagApplication();
+    await email({ by: "ats" });
+    expect(await receipts()).toEqual([]);
+  });
+
+  it("recovers an existing company confirmation even after the normal mail window", async () => {
+    await stopped();
+    await email();
+    const rows = await readMailStatusCandidates(db, candidateId, {
+      since: new Date("2027-04-01T00:00:00Z"),
+      movable: [MAIL_HANDOFF_FROM],
+      limit: 1,
+    });
+    expect(rows.map((r) => r.gmailMessageId)).toEqual([MAIL]);
+    expect((await clear()).ok).toBe(true);
+  });
+
   it("offers a tagged job-site message for inspection without clearing the stop", async () => {
     const handoffId = await stopped();
     const read = async () =>
@@ -427,7 +535,7 @@ describe("clearHandoffByMail", () => {
       .from(domainEvent)
       .where(eq(domainEvent.idempotencyKey, mailClearKey(MAIL)));
     expect(sent ? feedLine(sent) : null).toBe(
-      "Application sent (the company's email confirmed it went through)",
+      "Application sent (confirmed by a verified email receipt)",
     );
   });
 });

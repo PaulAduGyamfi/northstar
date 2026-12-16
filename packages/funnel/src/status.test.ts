@@ -1,13 +1,20 @@
+import { randomUUID } from "node:crypto";
 import type { Db } from "@northstar/db";
 import {
+  assignTag,
+  claimSubmission,
   schema as dbSchema,
+  decideApprovals,
   readFeed,
   recordMailClassification,
   recordMailLink,
+  recordNeedsHuman,
+  recordSubmitPressed,
+  requestApproval,
   setKillSwitch,
 } from "@northstar/db";
-import { createTestDb, seedApplication } from "@northstar/db/testing";
-import { type ApplicationStatus, CandidateId } from "@northstar/domain";
+import { createTestDb, seedApplication, setGateClock } from "@northstar/db/testing";
+import { type ApplicationStatus, CandidateId, UNDO_WINDOW_MS } from "@northstar/domain";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -304,6 +311,110 @@ describe("runStatusMoves on PGlite", () => {
         .from(dbSchema.application)
         .where(eq(dbSchema.application.id, applicationId))
     )[0]?.status;
+
+  it("recovers an old tagged post-submit stop after a Gmail outage without a model or a second send", async () => {
+    await db
+      .update(dbSchema.application)
+      .set({ status: "needs_human" })
+      .where(eq(dbSchema.application.id, applicationId));
+    await assignTag(db, { candidateId, target: { applicationId }, newTag: () => "abcdef" });
+    await setGateClock(db, NOW);
+    const requested = await requestApproval(db, {
+      candidateId,
+      kind: "application_package",
+      subject: `application_package:${randomUUID()}`,
+      contentSha256: "e".repeat(64),
+      facts: null,
+      actor: "agent:apply",
+      idempotencyKey: randomUUID(),
+    });
+    if (!requested.ok) throw new Error(requested.error.kind);
+    const approved = await decideApprovals(db, {
+      candidateId,
+      requestIds: [requested.value.requestId],
+      decision: "approve",
+    });
+    const decision = approved.ok ? approved.value[0]?.result : undefined;
+    if (!decision?.ok) throw new Error("not approved");
+    await setGateClock(db, new Date(NOW.getTime() + UNDO_WINDOW_MS));
+    const claim = await claimSubmission(db, {
+      candidateId,
+      applicationId,
+      decisionId: decision.value.decisionId,
+      ats: "ashby",
+      postingId: "job-1:boards.example.com/acme/jobs/1",
+    });
+    if (!claim.ok || !claim.value.claimed) throw new Error("not claimed");
+    const id = claim.value.submission.submissionId;
+    expect((await recordSubmitPressed(db, candidateId, id)).ok).toBe(true);
+    expect(
+      (
+        await recordNeedsHuman(
+          db,
+          candidateId,
+          id,
+          "no_confirmation",
+          "https://boards.example.com/acme/jobs/1",
+        )
+      ).ok,
+    ).toBe(true);
+    const receivedAt = new Date(NOW.getTime() + UNDO_WINDOW_MS + 1000);
+    const message = { id: "ad01", threadId: "ad01", receivedAt };
+    const headers = {
+      ...message,
+      from: "jobs@example.com",
+      senderDomain: "ashbyhq.com",
+      authenticationResults: "mx.google.com; dmarc=pass header.from=ashbyhq.com",
+      deliveredTo: "test+ns-abcdef@example.com",
+      subject: "Thanks for your interest in Example Corp!",
+    };
+    let reads = 0;
+    let searches = 0;
+    const since = new Date("2027-04-01T00:00:00Z");
+    const deps = dbStatusDeps(
+      db,
+      candidateId,
+      () => since,
+      {
+        getFull: async () => {
+          reads++;
+          if (reads === 1) throw new TypeError("offline");
+          return {
+            ...headers,
+            body: "Thank you so much for applying to the Backend Engineer role.",
+          };
+        },
+      },
+      {
+        before: since,
+        gmail: {
+          listIds: async (query) => {
+            searches++;
+            expect(query).toContain("deliveredto:test+ns-abcdef@example.com");
+            return [message];
+          },
+          getHeaders: async () => headers,
+        },
+        step: {
+          mailbox: "test@example.com",
+          openWindows: async () => [],
+          readLinkedThreads: async () => new Map(),
+          readTags: async () => [{ tag: "abcdef", applicationId, tenantKey: null }],
+          readCandidates: async () => [{ applicationId, ats: ["ashby"], createdAt: NOW }],
+          record: (input) => recordMailLink(db, { candidateId, ...input }),
+        },
+      },
+    );
+    expect((await runStatusMoves({ ...deps, isOn: async () => false })).paused).toBe(true);
+    expect(reads).toBe(0);
+    expect((await runStatusMoves(deps)).stoppedBy).toBe("TypeError");
+    expect(await status()).toBe("needs_human");
+    expect(await runStatusMoves(deps)).toMatchObject({ cleared: 1, stoppedBy: null });
+    expect(await status()).toBe("confirmed");
+    expect((await runStatusMoves(deps)).cleared).toBe(0);
+    expect(reads).toBe(2);
+    expect(searches).toBe(1);
+  });
 
   it("a verified rejection closes the application by itself, once", async () => {
     await email("18c3f0a2b4d6eb01", "rejection", true);

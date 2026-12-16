@@ -135,6 +135,8 @@ export async function readMailStatusCandidates(
           // Claude key, a worker outage) still moves its application once sorted, while mail
           // received over LATE_SORT_EXTRA_DAYS before the window never does (old news isn't a new status).
           or(
+            // A still-open handoff is a live question regardless of the mail's age.
+            eq(application.status, "needs_human"),
             gte(mailLink.receivedAt, input.since),
             and(
               gte(mailClassification.classifiedAt, input.since),
@@ -150,10 +152,16 @@ export async function readMailStatusCandidates(
           // At needs_human only while a pressed form stop that may have gone out is still open on
           // the newest submission, pressed before the email came (NS-427): otherwise the email can
           // clear nothing, and is never read again, as NS-321's rule wants.
-          sql`(${application.status} <> 'needs_human' or exists (
+          sql`(${application.status} <> 'needs_human' or (
+            ${mailLink.senderVerified} and ${mailLink.verifiedBy} = 'company'
+            and ${mailClassification.decidedBy} = 'rules'
+            -- Registered tags go through the independent receipt check, even for company senders.
+            and (${mailLink.step} = 'thread' or (${mailLink.step} = 'tag' and not exists (
+              select 1 from mail_tag t where t.candidate_id = ${application.candidateId} and t.application_id = ${application.id}
+            )))
+            and exists (
             select 1 from apply_submission s
             join apply_handoff h on h.submission_id = s.id and h.stage = 'form'
-            join apply_submission_press p on p.submission_id = s.id
             where s.candidate_id = ${mailLink.candidateId} and s.application_id = ${application.id}
               and s.id = (
                 select s2.id from apply_submission s2
@@ -165,9 +173,9 @@ export async function readMailStatusCandidates(
                 MAY_HAVE_GONE_REASONS.map((r) => sql`${r}`),
                 sql`, `,
               )})
-              and p.pressed_at < ${mailLink.receivedAt}
+              and ${mailLink.receivedAt} > (select max(p.pressed_at) from apply_submission_press p where p.submission_id = s.id)
               and not exists (select 1 from apply_handoff_done d where d.handoff_id = h.id)
-          ))`,
+          )))`,
           // Not handled yet: none of its three keys is stored.
           sql`not exists (select 1 from ${domainEvent} where ${domainEvent.candidateId} = ${mailLink.candidateId} and ${domainEvent.idempotencyKey} in (${sql.join(
             Object.values(KEY_SUFFIX).map(

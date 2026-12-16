@@ -12,15 +12,14 @@ import { sql } from "drizzle-orm";
 import { gateNow, inSpan } from "./apply-write.js";
 import type { Db } from "./db.js";
 import { applyHandoffDone } from "./handoff-schema.js";
-import { MAY_HAVE_GONE_REASONS } from "./handoff-write.js";
+import { handoffMailProof } from "./mail-receipt-write.js";
 import { mailStatusKeys } from "./mail-status-write.js";
 import { domainEvent } from "./schema.js";
 import { transitionApplication } from "./transition-application.js";
 
 // A confirmation email clears a handoff (NS-427, Paul's audit of 2026-12-10). The run pressed
-// submit and then stopped where the form may have gone out (MAY_HAVE_GONE_REASONS:
-// `no_confirmation`, `driver_error`, `outcome_unknown`), handing the application to Paul. When the
-// company's own confirmation email arrives later, it shows the form went out:
+// submit and then stopped without seeing the receipt. The company's own rules-sorted confirmation
+// or an independently checked tagged receipt can prove that the form went out:
 //   1. the handoff is closed once as `mail_confirmed` (by `system`);
 //   2. the application moves needs_human → submitted by `system` (reason code
 //      `mail_confirmed_handoff`, `submittedVia` from the stopped run's own decision), keyed by the
@@ -38,7 +37,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export type ClearHandoffRefusal =
   // Not this case: no pressed may-have-gone form stop for this email to clear, the email isn't
-  // a rules-sorted confirmation from the company's own domain linked to this application, or it
+  // a verified confirmation linked to this application, or it
   // came before the stop.
   | { kind: "NotEligible" }
   // The application moved on meanwhile (Paul's "I submitted it", a withdrawal): nothing to clear.
@@ -60,7 +59,7 @@ type Facts = {
 // The application's newest submission, if it is a pressed may-have-gone form stop whose handoff
 // the email may clear: a rules-sorted confirmation that matchMail linked to this application by its
 // own tag or thread (never by sender alone, which can't tell two jobs at one company apart), from a
-// sender the company's own domain vouched for, received after the handoff opened. The handoff's row
+// verified sender, received after the last press. Shared senders also require a tagged receipt. The handoff's row
 // is locked first, then the application's (the order resolving a handoff takes).
 async function readFacts(
   tx: Tx,
@@ -92,25 +91,19 @@ async function readFacts(
     where h.id = ${handoffId} and h.candidate_id = ${candidateId}
       and h.stage = 'form'
       and s.status = 'needs_human'
-      and s.reason in (${sql.join(
-        MAY_HAVE_GONE_REASONS.map((r) => sql`${r}`),
-        sql`, `,
-      )})
       and exists (select 1 from apply_submission_press p where p.submission_id = s.id)
       and exists (
         select 1 from mail_link l
-        join mail_classification c
+        left join mail_classification c
           on c.candidate_id = l.candidate_id and c.gmail_message_id = l.gmail_message_id
         where l.candidate_id = h.candidate_id and l.gmail_message_id = ${gmailMessageId}
           -- Only the application's own tag or thread proves this form's confirmation: a sender-only
           -- link would take a confirmation of another job at the same company (security review).
-          and l.application_id = s.application_id and l.step in ('tag', 'thread')
-          and l.sender_verified and l.verified_by = 'company'
+          and l.application_id = s.application_id and ${handoffMailProof}
           -- After this submission's press, not after the handoff opened: the confirmation often
           -- lands while the run still waits for the page, and an earlier round's mail to the same
           -- tag stays out (review).
           and l.received_at > (select max(p.pressed_at) from apply_submission_press p where p.submission_id = s.id)
-          and c.outcome = 'classified' and c.kind = 'confirmation' and c.decided_by = 'rules'
       )
     for update of a
   `)) as unknown as {
@@ -178,7 +171,9 @@ export function clearHandoffByMail(
 ): Promise<Result<{ replayed: boolean }, ClearHandoffRefusal>> {
   // One span per email, with the outcome code only (OBS-001).
   return inSpan("db.apply.handoff_mail_clear", {}, async (span) => {
-    const result = await clearInner(db, input);
+    // Commit the close and both status events together. A crash can never strand a
+    // needs_human row with an already closed handoff outside the next inbox scan.
+    const result = await db.transaction((tx) => clearInner(tx, input));
     span.setAttribute(
       "northstar.handoff.mail_clear",
       result.ok ? (result.value.replayed ? "replayed" : "cleared") : result.error.kind,
@@ -205,7 +200,7 @@ async function clearInner(
     from: "needs_human",
     to: "submitted",
     actor: "system",
-    reason: "The company's email confirmed the application went through",
+    reason: "A verified receipt confirmed the application went through",
     inputsSummary: "mail kind confirmation",
     links: [],
     idempotencyKey: mailClearKey(gmailMessageId),
@@ -223,7 +218,7 @@ async function clearInner(
     from: "submitted",
     to: "confirmed",
     actor: "system",
-    reason: "A verified email from the company moved the application",
+    reason: "A verified receipt confirmed delivery",
     inputsSummary: "mail kind confirmation",
     links: [],
     idempotencyKey: mailStatusKeys(gmailMessageId).move,
