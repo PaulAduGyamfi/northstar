@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eligibilityEndpoint } from "./eligibility.js";
@@ -6,7 +7,7 @@ import { createSessions } from "./sessions.js";
 import { portOf, send } from "./test/http.js";
 
 const origin = "http://northstar.localhost:3100";
-const signinKeySha256 = "62af8704764faf8ea82fc61ce9c4c3908b6cb97d463a634e9e587d7c885db0ef";
+const signinKeySha256 = createHash("sha256").update("test-key").digest("hex");
 let server: Server;
 let cookie: string;
 const save = vi.fn(async () => true);

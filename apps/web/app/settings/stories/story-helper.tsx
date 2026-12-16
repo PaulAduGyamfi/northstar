@@ -36,7 +36,6 @@ export function canUseStory({
 
 export function StoryHelper(props: Props) {
   const [open, setOpen] = useState(!props.onUse);
-  const [reload, setReload] = useState(0);
   const id = useId();
   return (
     <>
@@ -52,14 +51,7 @@ export function StoryHelper(props: Props) {
         </button>
       ) : null}
       <div id={id} hidden={!open}>
-        {open ? (
-          <StoryEditor
-            key={reload}
-            {...props}
-            onReload={() => setReload(reload + 1)}
-            onClose={() => setOpen(false)}
-          />
-        ) : null}
+        {open ? <StoryEditor {...props} onClose={() => setOpen(false)} /> : null}
       </div>
     </>
   );
@@ -82,11 +74,12 @@ function StoryEditor({
   onUse,
   onDone,
   onClose,
-  onReload,
   question,
   maxLength,
   disabled,
-}: Props & { onClose: () => void; onReload: () => void }) {
+}: Props & { onClose: () => void }) {
+  const [reload, setReload] = useState(0);
+  const [stale, setStale] = useState(false);
   const [sources, setSources] = useState<Source[] | null>(null);
 
   const [sourceId, setSourceId] = useState("");
@@ -118,14 +111,25 @@ function StoryEditor({
         if (!controller.signal.aborted) {
           const choices = data.sources.filter((item) => isJob || item.kind !== "story");
           setSources(choices);
-          setSourceId(choices[0]?.id ?? "");
+          setSourceId((previous) =>
+            choices.some((item) => item.id === previous) ? previous : (choices[0]?.id ?? ""),
+          );
+          if (reload && choices.length)
+            setMessage("Check the resume line and your notes before continuing.");
         }
       })
       .catch(() => {
         if (!controller.signal.aborted) setMessage("We could not load your resume. Try again.");
       });
     return () => controller.abort();
-  }, [isJob]);
+  }, [isJob, reload]);
+
+  function refreshSources() {
+    setRemember(false);
+    setRole(null);
+    setStale(false);
+    setReload((count) => count + 1);
+  }
 
   const source = sources?.find((item) => item.id === sourceId);
   if (!source)
@@ -134,7 +138,7 @@ function StoryEditor({
         {message ? (
           <>
             {message}{" "}
-            <button type="button" onClick={onReload}>
+            <button type="button" onClick={refreshSources}>
               Try again
             </button>
           </>
@@ -171,6 +175,7 @@ function StoryEditor({
   }
   function pick(id: string) {
     changed();
+    setStale(false);
     setRemember(false);
     setSourceId(id);
     setRole(null);
@@ -215,11 +220,12 @@ function StoryEditor({
         const result = await res.json();
         if (controller.signal.aborted) return;
         if (!res.ok) {
+          setStale(result.error === "changed");
           setMessage(
             result.error === "open"
               ? "You started a longer story for this line. Finish it in Your stories or pick a new line."
               : result.error === "changed"
-                ? "This resume line has changed. Reload the page to use the new one."
+                ? "This resume line changed. Your notes are still here."
                 : "We could not finish that step. Your notes are still here.",
           );
           return;
@@ -272,6 +278,16 @@ function StoryEditor({
         </button>
       </div>
     );
+  const status = (
+    <div role="status">
+      {busy ? "Working on it…" : message}
+      {stale && !busy ? (
+        <button type="button" onClick={refreshSources}>
+          Refresh resume
+        </button>
+      ) : null}
+    </div>
+  );
   const previewSection = (
     <>
       <div className={styles.row}>
@@ -280,7 +296,7 @@ function StoryEditor({
         </button>
         <span className="muted">Uses your source and notes.</span>
       </div>
-      {isJob ? <div role="status">{busy ? "Working on it…" : message}</div> : null}
+      {isJob ? status : null}
       <label>
         Suggested answer
         <textarea
@@ -387,7 +403,7 @@ function StoryEditor({
           </button>
         </details>
       ) : null}
-      {!isJob ? <div role="status">{busy ? "Working on it…" : message}</div> : null}
+      {!isJob ? status : null}
       {fresh ? (
         <p className="muted">
           If you save these facts, we keep the resume line, role and notes. Edits to the answer stay
