@@ -12,6 +12,7 @@ import {
   alertLinkCounts,
   answerDomainSuggestion,
   canPrepareAgain,
+  changeResumeTrack,
   changeWorkSample,
   confirmDuplicateSuggestion,
   connectDb,
@@ -134,6 +135,7 @@ import {
   readProfileSettings,
   readPutBackable,
   readResumeChoices,
+  readResumeTracks,
   readRun,
   readSavedApplicationAnswers,
   readSavedJobs,
@@ -149,6 +151,7 @@ import {
   readStepStartedAt,
   readStories,
   readSystemHealth,
+  readTailoredResumes,
   readTailorInput,
   readThesisProfile,
   readUdemyCourses,
@@ -924,6 +927,7 @@ try {
           readContact: () => readContact(db, id),
           readThesis: () => readCurrentThesis(db, id),
           readChoices: (job) => readResumeChoices(db, id, job),
+          readLatest: async (job) => (await readTailoredResumes(db, id, job))[0]?.resume ?? null,
           // A refused page is recorded (NS-403), so no older page goes out in its place.
           refused: async (r) => {
             await recordTailorRefused(db, {
@@ -1694,6 +1698,13 @@ try {
       ...resumeManagementEndpoints({
         readMode: async () => readOriginalOnly(db, await candidateId()),
         saveMode: async (value) => setOriginalOnly(db, await candidateId(), value),
+        tracks: async () => readResumeTracks(db, await candidateId()),
+        track: async (input) => {
+          const saved = await changeResumeTrack(db, await candidateId(), input);
+          if (saved && input.action === "activate")
+            await refreshOwnerCareerDna().catch(() => false);
+          return saved;
+        },
         current: async () => readActiveResume(db, await candidateId()),
         remove: async (sourceId) =>
           removeActiveResume(db, { candidateId: await candidateId(), sourceId }),

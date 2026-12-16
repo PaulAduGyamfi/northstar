@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { type CandidateId, err, ok, type Result } from "@northstar/domain";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { storeFileIn } from "./file-write.js";
 import {
@@ -519,7 +519,11 @@ export async function readSourceAtoms(
 // Current upload only; historical sources and approved package bytes remain available.
 export async function readActiveResume(db: Db, candidateId: CandidateId) {
   const [row] = await db
-    .select({ sourceId: profileSource.id, fileName: profileSource.fileName })
+    .select({
+      sourceId: profileSource.id,
+      fileName: profileSource.fileName,
+      canName: sql<boolean>`${profileSource.originalSha256} is not null`,
+    })
     .from(profileSource)
     .where(
       and(
@@ -570,7 +574,7 @@ export async function removeActiveResume(
       const at = new Date();
       await tx
         .update(profileSource)
-        .set({ supersededAt: at })
+        .set({ supersededAt: at, trackName: null })
         .where(eq(profileSource.id, source.id));
       await appendEvent(tx, span, {
         candidateId: input.candidateId,
@@ -583,6 +587,103 @@ export async function removeActiveResume(
         at,
       });
       return "removed";
+    }),
+  );
+}
+
+// Only explicitly named imports can be activated again. Historical, removed
+// and other candidates' documents are never offered as profiles.
+export async function readResumeTracks(db: Db, owner: CandidateId) {
+  return db
+    .select({
+      id: profileSource.id,
+      name: profileSource.trackName,
+      fileName: profileSource.fileName,
+    })
+    .from(profileSource)
+    .where(
+      and(
+        eq(profileSource.candidateId, owner),
+        eq(profileSource.kind, "resume"),
+        isNotNull(profileSource.originalSha256),
+        isNotNull(profileSource.trackName),
+      ),
+    )
+    .orderBy(profileSource.trackName, profileSource.id);
+}
+
+export async function changeResumeTrack(
+  db: Db,
+  owner: CandidateId,
+  input: {
+    current: string | null;
+    id: string;
+    action: "name" | "activate" | "forget";
+    name?: string;
+  },
+) {
+  return inSpan("profile.resume_track", {}, (span) =>
+    db.transaction(async (tx) => {
+      await tx
+        .select({ id: candidate.id })
+        .from(candidate)
+        .where(eq(candidate.id, owner))
+        .for("no key update");
+      const own = and(eq(profileSource.candidateId, owner), eq(profileSource.kind, "resume"));
+      const [active] = await tx
+        .select({ id: profileSource.id })
+        .from(profileSource)
+        .where(and(own, isNull(profileSource.supersededAt)));
+      if ((active?.id ?? null) !== input.current) return false;
+      const target = and(
+        own,
+        eq(profileSource.id, input.id),
+        isNotNull(profileSource.originalSha256),
+      );
+      const [row] = await tx
+        .select({ name: profileSource.trackName })
+        .from(profileSource)
+        .where(target);
+      if (!row) return false;
+      if (input.action === "name") {
+        const name = input.name?.trim();
+        if (!name || name.length > 60 || active?.id !== input.id) return false;
+        const others = await tx
+          .select({ id: profileSource.id, name: profileSource.trackName })
+          .from(profileSource)
+          .where(and(own, isNotNull(profileSource.trackName)));
+        if (
+          others.some(
+            (other) => other.id !== input.id && other.name?.toLowerCase() === name.toLowerCase(),
+          )
+        )
+          return false;
+        await tx.update(profileSource).set({ trackName: name }).where(target);
+      } else {
+        if (!row.name) return false;
+        if (input.action === "forget")
+          await tx.update(profileSource).set({ trackName: null }).where(target);
+        else {
+          if (active?.id === input.id) return true;
+          if (active)
+            await tx
+              .update(profileSource)
+              .set({ supersededAt: sql`now()` })
+              .where(and(own, eq(profileSource.id, active.id)));
+          await tx.update(profileSource).set({ supersededAt: null }).where(target);
+        }
+      }
+      await appendEvent(tx, span, {
+        candidateId: owner,
+        aggregate: `profile:${owner}`,
+        type: "profile.resume_track_changed",
+        actor: "user",
+        reason: "Changed a saved resume profile",
+        payload: { sourceId: input.id, action: input.action },
+        idempotencyKey: `resume-track:${randomUUID()}`,
+        at: new Date(),
+      });
+      return true;
     }),
   );
 }

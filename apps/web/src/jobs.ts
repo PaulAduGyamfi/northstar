@@ -107,6 +107,24 @@ export const JobsBody = z.object({
       duplicates: z.number().int().nonnegative(),
       matched: z.number().int().nonnegative(),
       strong: z.number().int().nonnegative(),
+      progress: z
+        .object({
+          unchecked: z.number().int().nonnegative(),
+          skipped: z.number().int().nonnegative(),
+          details: z.number().int().nonnegative(),
+          scoring: z.number().int().nonnegative(),
+          examples: z
+            .array(
+              z.object({
+                postingId: z.string().regex(/^[1-9]\d{0,19}$/),
+                title: z.string(),
+                company: z.string(),
+                checked: z.boolean(),
+              }),
+            )
+            .max(20),
+        })
+        .optional(),
     })
     .optional(),
   role: z.string().nullable(),

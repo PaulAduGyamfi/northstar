@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { KillSwitches } from "../app/health/kill-switches";
 import { RefreshWhileWorking } from "../app/refresh-while-working";
+import { GoogleControls } from "../app/settings/google/google-controls";
 import type { GoogleState } from "./google-connect";
 import type { Loops } from "./loops";
 import type { ApiResult, HealthView } from "./system";
@@ -34,12 +35,29 @@ export function WaitingWrites({
       {hold.lines.map((line) => (
         <p key={line}>{line}</p>
       ))}
-      {hold.access && (
-        <Link className="link-arrow" href="/settings/google#google-writes">
-          Check draft and prep access
-        </Link>
+      {hold.access && writes.kind === "ok" && writes.body.canConnect ? (
+        <GoogleControls state={writes.body} grant="write" connectOnly />
+      ) : (
+        hold.access && (
+          <Link className="link-arrow" href="/settings/google#google-writes">
+            Check draft and prep access
+          </Link>
+        )
       )}
       {hold.paused.length > 0 && <KillSwitches items={hold.paused} />}
+      {hold.stopped && (
+        <>
+          <p>This page checks again every minute. Your approvals stay in place.</p>
+          <a
+            className="secondary"
+            href={
+              context === "mail" ? "/inbox" : context === "calendar" ? "/interviews" : "/health"
+            }
+          >
+            Check again now
+          </a>
+        </>
+      )}
       {hold.stopped || (!hold.paused.length && !hold.access) ? (
         <a className="link-arrow" href="/health#background-work">
           Check background activity

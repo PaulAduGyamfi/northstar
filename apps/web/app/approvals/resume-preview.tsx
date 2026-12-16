@@ -13,6 +13,7 @@ import {
   sourceWords,
   WORD_MIME,
 } from "../../src/resume-preview";
+import { ResumeChoices } from "./resume-choices";
 import styles from "./resume-preview.module.css";
 
 // The application receipt can confirm whether the approved file was the one sent.
@@ -74,6 +75,7 @@ export function ResumePreview({
   jobTitle: string | null | undefined;
   missing?: string;
 }) {
+  const [changed, setChanged] = useState(false);
   const [body, setBody] = useState<ResumeBody | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -146,6 +148,17 @@ export function ResumePreview({
         {error ? <span role="status">{error}</span> : null}
       </div>
       <div id={id} hidden={!open}>
+        {open && requestId && sameResume === undefined && body.jobId && (
+          <>
+            <ResumeChoices jobId={body.jobId} onSaved={() => setChanged(true)} />
+            {changed && (
+              <p role="alert">
+                This request still sends the file below. To use your new choices, decline it and
+                prepare the job again. <a href={`/jobs/${body.jobId}`}>Review job</a>
+              </p>
+            )}
+          </>
+        )}
         {open && (
           <ResumeDocument
             body={body}

@@ -1003,3 +1003,6 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   for Check now lookups. With trusted posting identity and scoped details, use
   saveLinkedInJob to add the employer source and fill missing fields under the
   owner lock (ADR-0069). Never turn a URL alone into a job match.
+- Migration 0179 adds a role name to saved resume sources and permits self-reported
+  certifications. Use changeResumeTrack under the candidate lock with the expected
+  active source. Never reactivate an unnamed or removed file.

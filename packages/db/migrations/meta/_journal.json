@@ -1254,6 +1254,13 @@
       "when": 1797389586769,
       "tag": "0178_linkedin_posting_check",
       "breakpoints": true
+    },
+    {
+      "idx": 179,
+      "version": "7",
+      "when": 1797397500099,
+      "tag": "0179_resume_tracks",
+      "breakpoints": true
     }
   ]
 }

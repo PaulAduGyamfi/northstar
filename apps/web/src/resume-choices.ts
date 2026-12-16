@@ -4,8 +4,14 @@ import { z } from "zod";
 // id (a form value only, never shown) and the skills Northstar added or he left off.
 
 export const ChoicesBody = z.object({
+  preservesLayout: z.literal(true).optional(),
   lines: z.array(
-    z.object({ id: z.string(), text: z.string(), state: z.enum(["auto", "keep", "leave_out"]) }),
+    z.object({
+      id: z.string(),
+      text: z.string(),
+      proposed: z.string().optional(),
+      state: z.enum(["auto", "keep", "leave_out"]),
+    }),
   ),
   skills: z.array(z.object({ id: z.string(), name: z.string(), off: z.boolean() })),
 });

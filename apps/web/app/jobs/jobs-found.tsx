@@ -120,6 +120,7 @@ export function JobsFound({
         ((next.links.enriched ?? 0) > (previous?.links?.enriched ?? 0) ||
           next.links.found > (previous?.links?.found ?? 0));
       if (
+        (mixed && previous?.links?.checked !== next?.links?.checked) ||
         changed ||
         (mixed &&
           next &&
@@ -158,6 +159,9 @@ export function JobsFound({
             Try again
           </button>
         </p>
+      )}
+      {view === "recent" && !direct && data.linkedin?.progress && (
+        <AlertBreakdown summary={data.linkedin} checking={checkingDetails} />
       )}
       {hasResults ? (
         <>
@@ -220,6 +224,68 @@ export function JobsFound({
       )}
       <SavedJobs added={data.added} block={block} />
     </>
+  );
+}
+
+function AlertBreakdown({
+  summary,
+  checking,
+}: {
+  summary: NonNullable<JobsView["linkedin"]>;
+  checking: boolean;
+}) {
+  const p = summary.progress;
+  if (!p) return null;
+  const missing = p.unchecked + p.skipped;
+  return (
+    <section className="card alert-breakdown" aria-label="LinkedIn alert progress">
+      <strong>LinkedIn · Last 30 days · All roles</strong>
+      <p>
+        {summary.messages} emails · {summary.unique} distinct postings · {summary.duplicates} repeat
+        mentions
+      </p>
+      {p.unchecked + p.details > 0 && (
+        <p role="status">
+          {checking ? "Chrome is checking postings." : "Waiting for the Chrome extension."}{" "}
+          {p.unchecked} awaiting a company link check · {p.details} linked but missing full details.
+        </p>
+      )}
+      {!checking && p.unchecked + p.details > 0 && (
+        <p className="muted">
+          Sign in to LinkedIn in Chrome, enable the Northstar extension and choose Check now. Keep
+          Northstar open.
+        </p>
+      )}
+      {p.scoring > 0 && <p>Ready for scoring · {p.scoring} without a fit score</p>}
+      {missing > 0 && (
+        <details>
+          <summary>LinkedIn only · {missing} without a direct company link</summary>
+          <p>
+            {p.skipped} checked without a usable link. Easy Apply and links that require sign-in may
+            stay here. Open a posting and choose Save this job in the extension to capture it
+            manually.
+          </p>
+          {missing > p.examples.length && <p>Showing the latest {p.examples.length}.</p>}
+          <ul>
+            {p.examples.map((row) => (
+              <li key={row.postingId}>
+                <a
+                  href={`https://www.linkedin.com/jobs/view/${row.postingId}/`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {row.title} · {row.company} ↗
+                </a>
+                <span className="muted">
+                  {" "}
+                  · {row.checked ? "No company link" : "Awaiting check"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
   );
 }
 

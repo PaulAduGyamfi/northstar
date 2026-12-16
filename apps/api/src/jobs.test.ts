@@ -392,6 +392,15 @@ describe("GET /jobs", () => {
     expect(whyAsked).toEqual([["board", "matched"]]);
     expect([...first.jobs, ...second.jobs].filter((j) => j.id)).toHaveLength(2);
     expect(first.linkedin.unique).toBe(56);
+    expect(first.linkedin.progress).toMatchObject({
+      unchecked: 27,
+      skipped: 0,
+      details: 26,
+      scoring: 0,
+    });
+    expect(first.linkedin.progress.examples).toHaveLength(20);
+    expect(second.linkedin.progress).toEqual(first.linkedin.progress);
+    expect((await body("?view=recent&direct=true")).linkedin.progress).toBeUndefined();
     expect([...first.jobs, ...second.jobs].map((j) => j.alert?.postingId)).not.toContain("55");
     expect((await body("?view=recent&role=Other")).jobs).toEqual([]);
     for (const query of [

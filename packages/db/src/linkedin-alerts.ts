@@ -213,8 +213,18 @@ export async function alertCoverage(
           ...cardFields,
           seen: alertLead.lastSeen,
           employerUrl: alertLead.employerUrl,
+          checkedAt: postingCheck.checkedAt,
+          incomplete: sql<boolean>`${alertLead.employerUrl} is not null and coalesce(${job.description}, '') = ''`,
         })
         .from(alertLead)
+        .leftJoin(job, and(eq(job.candidateId, alertLead.candidateId), eq(job.id, alertLead.jobId)))
+        .leftJoin(
+          postingCheck,
+          and(
+            eq(postingCheck.candidateId, alertLead.candidateId),
+            eq(postingCheck.postingId, alertLead.postingId),
+          ),
+        )
         .where(where)
         .orderBy(desc(alertLead.lastSeen), desc(alertLead.postingId))
     : undefined;
@@ -240,6 +250,14 @@ export async function alertCoverage(
     unique: leads.length,
     duplicates: (counts?.cards ?? 0) - leads.length,
     jobIds,
-    ...(listings ? { listings } : {}),
+    ...(listings
+      ? {
+          listings: listings.map(({ checkedAt, incomplete, ...row }) => ({
+            ...(incomplete && row.jobId ? { incomplete: true as const } : {}),
+            ...row,
+            ...(checkedAt ? { checked: true as const } : {}),
+          })),
+        }
+      : {}),
   };
 }

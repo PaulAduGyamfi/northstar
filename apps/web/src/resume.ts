@@ -158,7 +158,10 @@ export function needsFileReview(
 }
 
 export const savedResumeBody = z.object({
-  resume: z.object({ sourceId: z.uuid(), fileName: z.string() }).nullable(),
+  tracks: z.array(z.object({ id: z.uuid(), fileName: z.string(), name: z.string() })).optional(),
+  resume: z
+    .object({ sourceId: z.uuid(), fileName: z.string(), canName: z.boolean().optional() })
+    .nullable(),
 });
 export function resumeSaved(status: number, body: ResumeResult | null): boolean {
   return status === 200 && (body?.outcome === "added" || body?.outcome === "unchanged");

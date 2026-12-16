@@ -190,3 +190,23 @@ it("retries a transient error once and allows a fresh click immediately", async 
   expect(twice.calls).toHaveLength(2);
   expect(await twice.reader(URL, null)).toMatchObject({ ok: true, cached: false });
 });
+
+it("checks the selected commit or pull request separately from the recent sync", async () => {
+  const { reader, calls } = fixture();
+  await reader(URL, "coder");
+  calls.length = 0;
+  expect(await reader(`${URL}/commit/${SHA}`, "coder")).toMatchObject({
+    ok: true,
+    cached: false,
+    snapshot: { commits: [{ sha: SHA }] },
+  });
+  expect(calls.some((c) => c.includes("author="))).toBe(false);
+  expect(await reader(`${URL}/pull/29`, "coder")).toMatchObject({
+    ok: true,
+    cached: false,
+    snapshot: { commits: [{ sha: SHA }] },
+  });
+  expect(calls).toContain("/repos/example/project/pulls/29/commits?per_page=100");
+  expect(await reader(`${URL}/commit/${SHA}`, "someone-else")).toMatchObject({ ok: false });
+  expect(await reader(`${URL}/pull/29`, null)).toMatchObject({ ok: false });
+});

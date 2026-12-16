@@ -4813,7 +4813,10 @@ name. A separate click on a profile selects that name. Without it, reuse a previ
 this repo or an unambiguous saved login. Otherwise save only public stats with no author credit. No page DOM, private token, extra host permission, or extension-key profile
 read. `/growth/github-sync` fetches bounded unauthenticated data from `api.github.com` only;
 `GET /growth/github` is session-only. Forks and whole-repo language shares/stars are stats, not
-skills. At most two recent commits are checked against GitHub's author identity and detail SHA;
+skills. Project sync checks two recent commits. An explicit commit or pull request page
+selects that milestone. For pull requests inspect at most five matching commits from the
+first 100 and keep up to two with code changes. Check author identity and detail SHA.
+For all reads,
 merge commits, generated/vendor files and removed-only edits contribute no language evidence.
 No source patches, commit messages, real names or emails are stored/logged. This is attributed
 activity, not proven authorship, proficiency, or resume facts.
@@ -4867,3 +4870,5 @@ saved again. Neither removal nor a possible duplicate changes an existing applic
   and Review. Grant status alone never proves that a writer is running. Keep count retry read-only.
 - NS-448 and ADR-0066 add self-reported work samples (migration 0176). Keep links local and
   unfetched, with removal history. These are separate from GitHub attribution and resume facts.
+  Migration 0179 includes self-reported certifications and named base resumes. Only the owner
+  can switch to a named original under the candidate lock. Review keeps its pinned file.

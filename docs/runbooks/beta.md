@@ -223,8 +223,9 @@ Disable the extension to use Gmail and employer board matching without these vis
    you previously selected **Show direct only**. Results appear as links arrive.
 
 **Open company posting** goes straight to the employer. The extension reads a
-clear **Apply on company website** link without clicking Apply. Unresolved
-alerts, including Easy Apply jobs without an employer link, stay hidden.
+clear **Apply on company website** link without clicking Apply. Open **LinkedIn only** for up to 20 recent
+postings without an employer link. Waiting counts include unchecked links and
+missing details. Scoring is a separate step.
 **Received** refers to the email date. The extension also reads the description,
 title, company and location when available in the selected posting.
 With a saved resume and preferences, each complete job gains its grade and

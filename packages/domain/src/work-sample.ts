@@ -9,7 +9,15 @@ const line = (max: number) =>
     .min(1)
     .max(max)
     .regex(/^[^\p{Cc}\p{Cf}]+$/u);
-const kind = z.enum(["portfolio", "case_study", "writing", "sample", "commit", "pull"]);
+const kind = z.enum([
+  "portfolio",
+  "case_study",
+  "certification",
+  "writing",
+  "sample",
+  "commit",
+  "pull",
+]);
 
 // The link is a citation only. Do not keep credentials, signed query strings or fragments.
 function source(raw: string, type: z.infer<typeof kind>): string | null {

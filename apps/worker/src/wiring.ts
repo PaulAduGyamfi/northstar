@@ -860,13 +860,9 @@ export function pipelinePorts(
               failures: r.failures,
             });
           },
-          ...(rewording === null
-            ? {}
-            : {
-                reword: rewording(candidateId),
-                readLatest: async (id: string) =>
-                  (await readTailoredResumes(db, candidateId, id))[0]?.resume ?? null,
-              }),
+          readLatest: async (id: string) =>
+            (await readTailoredResumes(db, candidateId, id))[0]?.resume ?? null,
+          ...(rewording === null ? {} : { reword: rewording(candidateId) }),
         },
         jobId,
         [],

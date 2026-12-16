@@ -2473,3 +2473,52 @@ button.quiet:hover:not(:disabled) {
   color: var(--muted);
   background: transparent;
 }
+
+.card.write-hold {
+  border-inline-start: 4px solid var(--fit-honey-mid);
+  background: color-mix(in srgb, var(--fit-honey-mid) 7%, var(--surface));
+}
+.alert-breakdown,
+.resume-choices {
+  margin-block: var(--space-4);
+  overflow-wrap: anywhere;
+}
+.alert-breakdown summary,
+.resume-choices summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding-block: var(--space-2);
+}
+.alert-breakdown ul {
+  list-style: none;
+  padding: 0;
+  max-height: 22rem;
+  overflow-y: auto;
+}
+.alert-breakdown li {
+  border-top: 1px solid var(--line);
+  padding-block: var(--space-3);
+}
+.sample-types,
+.resume-choices form,
+.resume-choices fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.resume-choices fieldset {
+  flex-basis: 100%;
+  flex-direction: column;
+  border: 0;
+  padding: var(--space-2) 0;
+}
+.resume-choices button[aria-pressed="true"] {
+  color: var(--on-action);
+  background: var(--action);
+}
+.resume-choices .choice-skill {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+}

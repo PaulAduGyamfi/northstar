@@ -4,6 +4,7 @@ import { z } from "zod";
 // what the API's GET /approvals/resume answers, and the plain lines shown under the PDF.
 
 export const ResumeBody = z.object({
+  jobId: z.uuid().optional(),
   pdfBase64: z.string().nullable(),
   format: z.literal("docx").optional(),
   layout: z.enum(["original", "edited"]).optional(),

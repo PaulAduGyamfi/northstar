@@ -886,6 +886,7 @@ export {
 export * as profileSchema from "./profile-schema.js";
 export { PROFILE_SETTING_FIELDS, QUALIFIED_SETTING_FIELDS } from "./profile-schema.js";
 export {
+  changeResumeTrack,
   currentResumeHash,
   type EditLockedFactError,
   type EditLockedFactInput,
@@ -898,6 +899,7 @@ export {
   type ProfileView,
   readActiveResume,
   readProfile,
+  readResumeTracks,
   readSourceAtoms,
   readSourceRoles,
   readThesisProfile,
