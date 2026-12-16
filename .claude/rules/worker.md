@@ -367,4 +367,5 @@ Complete the setup audit by validating weekly growth plans, returning 503 for un
 NS-459: `bin.ts fill-only` (`src/fill-only.ts`) runs the real pipeline steps then the gateway's
 `fillOnlyApplication`. It refuses while a saved application rule exists, pauses
 `agent:profile-send` for the run and restores it in a `finally`, binds the tailor with no
-rewording, and prints codes only (screenshots to `private/fill-only/`).
+rewording, takes every application it created back out of the queue before resuming the rule
+(never resume it over one left queued), and prints codes only (screenshots to `private/fill-only/`).
