@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { check, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { applySubmission } from "./apply-schema.js";
 import { candidate } from "./schema.js";
 
@@ -20,9 +20,8 @@ export const HANDOFF_OUTCOMES = [
   "account_ready",
   "retry",
   "retry_not_sent",
-  // NS-427: the company's own confirmation email showed that a pressed form stop that may have
-  // gone out (`MAY_HAVE_GONE_REASONS`) went through. Only clearHandoffByMail writes it, and a
-  // trigger keeps it to such a stop.
+  // NS-427: a verified confirmation email proved a pressed form went through.
+  // A post-press challenge requires an independently checked tagged receipt (0179).
   "mail_confirmed",
 ] as const;
 export type HandoffOutcome = (typeof HANDOFF_OUTCOMES)[number];
@@ -77,6 +76,26 @@ export const applyHandoffDone = pgTable(
     check(
       "apply_handoff_done_outcome_valid",
       sql`${t.outcome} in ('submitted', 'gave_up', 'account_ready', 'retry', 'retry_not_sent', 'mail_confirmed')`,
+    ),
+  ],
+);
+
+// One bounded historical mailbox search per stopped attempt. No addresses or Gmail text.
+export const handoffReceiptScan = pgTable(
+  "handoff_receipt_scan",
+  {
+    handoffId: uuid("handoff_id")
+      .notNull()
+      .references(() => applyHandoff.id),
+    // The last examined Gmail id in ascending order, including skipped verification mail.
+    through: text("through").notNull(),
+    scannedAt: timestamp("scanned_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.handoffId, t.through] }),
+    check(
+      "handoff_receipt_scan_progress",
+      sql`${t.through} = 'done' or ${t.through} ~ '^[0-9a-f]{1,32}$'`,
     ),
   ],
 );

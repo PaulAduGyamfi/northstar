@@ -8,6 +8,7 @@ import {
   contactValue,
   err,
   fieldAnswerId,
+  genericChoiceAnswerId,
   type InvalidPackage,
   isDisguisedLabel,
   isExactWording,
@@ -19,6 +20,7 @@ import {
   parsePackage,
   REUSE_HIGH_CONFIDENCE,
   type Result,
+  usableChoiceLabels,
   yesNoOption,
 } from "@northstar/domain";
 import {
@@ -47,6 +49,7 @@ export type FormQuestion = {
   maxLength: number | null;
   // The allowed values of a choice question; null for free text.
   choices: readonly string[] | null;
+  multiple?: true;
 };
 
 // A banked answer Paul approved (GH-59), by canonical question id.
@@ -75,7 +78,10 @@ export type AssemblyInput = {
   formSeenBefore: boolean;
   // This application's own approved answers to questions no catalog question matches (NS-374
   // item 10), by field name, each with the question it was approved for. Optional.
-  fieldAnswers?: ReadonlyMap<string, { question: string; text: string; answerId: string }>;
+  fieldAnswers?: ReadonlyMap<
+    string,
+    { question: string; text: string; answerId: string; canonicalId?: string }
+  >;
   // Matches the caller confirmed with confirmQuestion before assembly (NS-233), by field name.
   // Optional: without it every question is matched by code alone.
   confirmed?: ReadonlyMap<string, ConfirmedMatch>;
@@ -116,8 +122,7 @@ export type Unanswered = {
     | "missing_slot"
     | "unsafe_company"
     | "not_a_choice"
-    // A required list or radio group no setting answers (#794): nothing in Northstar fills one
-    // (typed answers and drafts are for text boxes only), so it has its own code.
+    // A choice that needs a manual selection, never a drafted answer.
     | "no_choice_answer"
     | "cover_letter";
 };
@@ -255,21 +260,77 @@ export function draftableQuestions(
   return [...out, ...forThisApplication];
 }
 
-// The form field's stand-in canonical id for an answer to this application only (NS-374 item 10):
-// `field-` and 16 hex of the field name's SHA-256, a shape no catalog question has
-// (FIELD_ANSWER_ID in packages/db).
-// The id is the form field and the question it asks: when the employer rewords the question, the
-// answer Paul approved no longer fits it (assembly compares the words), and a new id lets Northstar
-// draft again and Paul type one again, instead of the old answer holding the field for good.
-// The employer's question as such an answer stores it (`askedAs`, packages/domain since the
-// general filler's slice, so the Gate reads a label the same way).
+// Add questions only a person can answer, without sending those labels to a drafter.
+export function manualQuestions(
+  input: AssemblyInput,
+  unanswered: readonly Unanswered[],
+): DraftableQuestion[] {
+  const drafts = draftableQuestions(input, unanswered, { unmatched: true });
+  const byName = new Map(drafts.map((d) => [d.fieldName, d]));
+  const missing = new Set(unanswered.map((u) => u.fieldName));
+  const result: DraftableQuestion[] = [];
+  for (const q of input.questions) {
+    if (!q.required || !missing.has(q.fieldName)) continue;
+    const draft = byName.get(q.fieldName);
+    const question = askedAs(q.label);
+    const invalid =
+      !question || /\p{Cc}/u.test(question.replace(/[\r\n\t]/g, " ")) || isDisguisedLabel(q.label);
+    if (draft && !invalid && q.fieldName.length <= 200) {
+      result.push(draft);
+      continue;
+    }
+    const unavailableReason = invalid
+      ? "label_refused"
+      : q.fieldName.length > 200
+        ? "unsupported"
+        : q.multiple
+          ? "multiple"
+          : q.choices !== null && !usableChoiceLabels(q.choices)
+            ? "ambiguous_choices"
+            : undefined;
+    result.push({
+      fieldName: q.fieldName,
+      question,
+      canonicalId:
+        q.choices === null
+          ? fieldAnswerId(q.fieldName, question)
+          : genericChoiceAnswerId(q.fieldName, question, q.choices),
+      thisApplication: true,
+      confidence: 0,
+      maxLength: q.maxLength,
+      ...(unavailableReason ? { unavailableReason } : q.choices ? { options: [...q.choices] } : {}),
+    });
+  }
+  return result;
+}
+
 export { askedAs, fieldAnswerId };
 
 // The answer Paul approved for this application's own question, while the form still asks exactly
-// what he approved it for and it fits the field. Never for a choice question.
+// what he approved it for and it fits the field.
 function fieldAnswer(q: FormQuestion, input: AssemblyInput): Answer | null {
   const found = input.fieldAnswers?.get(q.fieldName);
-  if (found === undefined || q.choices !== null || found.question !== askedAs(q.label)) return null;
+  if (found === undefined || found.question !== askedAs(q.label)) return null;
+  if (q.choices !== null) {
+    if (
+      q.multiple ||
+      !usableChoiceLabels(q.choices) ||
+      found.canonicalId !== genericChoiceAnswerId(q.fieldName, found.question, q.choices) ||
+      !q.choices.includes(found.text)
+    )
+      return null;
+    return {
+      ok: true,
+      value: found.text,
+      source: { fieldName: q.fieldName, from: "this_application", answerId: found.answerId },
+      freeText: false,
+    };
+  }
+  if (
+    found.canonicalId !== undefined &&
+    found.canonicalId !== fieldAnswerId(q.fieldName, found.question)
+  )
+    return null;
   // The same slot filling as a banked answer: Paul may have written {company} (the typed-answer
   // page asks him to), which never goes out as it is, and an answer never cut to fit.
   const adapted = adaptAnswer(
@@ -295,13 +356,13 @@ function answer(q: FormQuestion, input: AssemblyInput): Answer {
   // opposite of the question it seems to match. The Gate's own rule (NS-249); the producer has
   // applied it to the bank since NS-272, and to settings since NS-273. A model's pick too.
   if (isDisguisedLabel(q.label)) return { ok: false, reason: "not_matched" };
+  const own = fieldAnswer(q, input);
+  if (own !== null) return own;
   // Greenhouse can repeat a contact detail under a custom question id. Keep the
   // application's tagged email and any answer approved for this exact question.
   if (input.ats === "greenhouse" && q.required && q.choices === null) {
     const field = contactFieldOf(q.label);
     if (field !== null) {
-      const own = fieldAnswer(q, input);
-      if (own !== null) return own;
       const value = contactValue(input.contact, field);
       if (value === null || !value.trim()) return { ok: false, reason: "no_setting" };
       if (q.maxLength !== null && value.length > q.maxLength)
@@ -326,10 +387,8 @@ function answer(q: FormQuestion, input: AssemblyInput): Answer {
   }
   // A factual question whose setting is missing or doesn't fit: never drafted around.
   if (factual.reason !== "not_factual") return { ok: false, reason: factual.reason };
-  const own = fieldAnswer(q, input);
-  if (own !== null) return own;
   const narrative = narrativeMatch(q, input);
-  if (narrative === null) return fieldAnswer(q, input) ?? { ok: false, reason: "not_matched" };
+  if (narrative === null) return { ok: false, reason: "not_matched" };
   const { match, confirmedBy } = narrative;
   const company = input.company ?? "";
   const exactWording = isExactWording(q.label, match.canonical, company);
@@ -378,14 +437,7 @@ export function bankSource(source: AnswerSource): PackageFacts["answers"][number
     : "new";
 }
 
-// The code for a required question left unanswered. A choice field whose stop isn't about a
-// factual setting gets `no_choice_answer`: a free-text question with the same stop can still get
-// a typed or drafted answer, but nothing fills a choice, so Paul may apply himself (#794). It is
-// "can't fix now", as #921's codes are: a banked answer equal to a choice, a changed form or a
-// newly known question may clear it later, which is why the page asks for "I applied" at once. A
-// disguised label keeps `not_matched`: it may hide a "not", so it never earns a new way out. A
-// plainly negated one may: the way out is Paul's own action, with nothing sent for him.
-// `reason` is always set when called; the fallback only satisfies the type.
+// Distinguish unresolved choices from questions a drafter can answer.
 function choiceReason(q: FormQuestion, reason: Unanswered["reason"] | null): Unanswered["reason"] {
   const own = reason ?? "not_matched";
   if (q.choices === null || isDisguisedLabel(q.label)) return own;

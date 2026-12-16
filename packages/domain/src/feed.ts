@@ -433,12 +433,14 @@ const TEMPLATES: Record<string, Template> = {
     if (to === "queued" && p.reasonCode === "inputs_changed") {
       return "Your details changed while Northstar worked: it will prepare the application again";
     }
-    // A stop the company's own confirmation email cleared (NS-427).
+    // A stop a verified confirmation email cleared (NS-427).
     if (to === "submitted" && p.reasonCode === "mail_confirmed_handoff") {
-      return "Application sent (the company's email confirmed it went through)";
+      return "Application sent (the email shows it went through)";
     }
     // An email moved it (NS-321): by itself from a verified sender, or after Paul confirmed.
     const moved = to !== undefined && Object.hasOwn(MOVE_WORDS, to) ? MOVE_WORDS[to] : undefined;
+    if (to === "confirmed" && p.reasonCode === "mail_verified")
+      return "Application received (verified by email)";
     if (moved && p.reasonCode === "mail_verified") return `${moved} (from the company's email)`;
     if (moved && p.reasonCode === "mail_confirmed") return `${moved} (you confirmed an email)`;
     // Sent back after a turn-down, with no reason code of Paul's (NS-310).

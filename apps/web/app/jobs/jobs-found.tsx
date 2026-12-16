@@ -111,10 +111,12 @@ export function JobsFound({
     }
     function progress(event: Event) {
       const next = (event as CustomEvent<AlertScan | null>).detail ?? undefined;
-      setCheckingDetails(mixed && next?.links?.state === "checking");
-      setScanning(mixed && (next?.state === "running" || next?.links?.state === "checking"));
+      const checking =
+        next?.links?.state === "checking" || next?.links?.recovery?.state === "running";
+      setCheckingDetails(mixed && checking);
+      setScanning(mixed && (next?.state === "running" || checking));
       // Saved jobs appear on every tab. Only refresh the other views when
-      // Chrome actually found a destination or filled in a posting.
+      // the scan actually found a destination or filled in a posting.
       const changed =
         next?.links &&
         ((next.links.enriched ?? 0) > (previous?.links?.enriched ?? 0) ||
@@ -246,11 +248,15 @@ function AlertBreakdown({
       </p>
       {p.unchecked + p.details > 0 && (
         <p role="status">
-          {checking ? "Chrome is checking postings." : "Waiting for the Chrome extension."}{" "}
+          {checking
+            ? "Checking postings."
+            : p.unchecked
+              ? "Waiting for the Chrome extension."
+              : "Check now to retry saved links."}{" "}
           {p.unchecked} awaiting a company link check · {p.details} linked but missing full details.
         </p>
       )}
-      {!checking && p.unchecked + p.details > 0 && (
+      {!checking && p.unchecked > 0 && (
         <p className="muted">
           Sign in to LinkedIn in Chrome, enable the Northstar extension and choose Check now. Keep
           Northstar open.

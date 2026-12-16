@@ -1,5 +1,5 @@
 {
-  "id": "372f3ba2-48ba-4c1a-a02b-fdf587e6e5f6",
+  "id": "4dd71d18-fd9e-4e87-97b2-2ab0acb02685",
   "prevId": "881b77f4-f916-41e9-a23a-b4e1f1841470",
   "version": "7",
   "dialect": "postgresql",
@@ -2185,12 +2185,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "track_name": {
-          "name": "track_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "original_sha256": {
           "name": "original_sha256",
@@ -6264,6 +6258,52 @@
       },
       "isRLSEnabled": false
     },
+    "public.mail_receipt_check": {
+      "name": "mail_receipt_check",
+      "schema": "",
+      "columns": {
+        "link_id": {
+          "name": "link_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "matched": {
+          "name": "matched",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "checked_at": {
+          "name": "checked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "mail_receipt_check_link_id_mail_link_id_fk": {
+          "name": "mail_receipt_check_link_id_mail_link_id_fk",
+          "tableFrom": "mail_receipt_check",
+          "tableTo": "mail_link",
+          "columnsFrom": [
+            "link_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.mail_tag": {
       "name": "mail_tag",
       "schema": "",
@@ -6590,6 +6630,65 @@
         "apply_handoff_done_outcome_valid": {
           "name": "apply_handoff_done_outcome_valid",
           "value": "\"apply_handoff_done\".\"outcome\" in ('submitted', 'gave_up', 'account_ready', 'retry', 'retry_not_sent', 'mail_confirmed')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.handoff_receipt_scan": {
+      "name": "handoff_receipt_scan",
+      "schema": "",
+      "columns": {
+        "handoff_id": {
+          "name": "handoff_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "through": {
+          "name": "through",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scanned_at": {
+          "name": "scanned_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "handoff_receipt_scan_handoff_id_apply_handoff_id_fk": {
+          "name": "handoff_receipt_scan_handoff_id_apply_handoff_id_fk",
+          "tableFrom": "handoff_receipt_scan",
+          "tableTo": "apply_handoff",
+          "columnsFrom": [
+            "handoff_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "handoff_receipt_scan_handoff_id_through_pk": {
+          "name": "handoff_receipt_scan_handoff_id_through_pk",
+          "columns": [
+            "handoff_id",
+            "through"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "handoff_receipt_scan_progress": {
+          "name": "handoff_receipt_scan_progress",
+          "value": "\"handoff_receipt_scan\".\"through\" = 'done' or \"handoff_receipt_scan\".\"through\" ~ '^[0-9a-f]{1,32}$'"
         }
       },
       "isRLSEnabled": false

@@ -18,10 +18,19 @@ const str = (v: unknown): string | null =>
 // Every JSON value in the page's ld+json script tags, unparseable blocks skipped.
 function ldBlocks(html: string): unknown[] {
   const out: unknown[] = [];
-  const re = /<script[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
-  for (const m of html.matchAll(re)) {
+  // Scan forward only. Repeated unclosed script tags on a remote page
+  // must never cause a search over the rest of the document for each tag.
+  const start = /<script\b([^<>]*)>/gi;
+  const end = /<\/script\s*>/gi;
+  for (let tag = start.exec(html); tag; tag = start.exec(html)) {
+    const body = start.lastIndex;
+    end.lastIndex = body;
+    const close = end.exec(html);
+    if (!close) break;
+    start.lastIndex = end.lastIndex;
+    if (!/\stype\s*=\s*["']application\/ld\+json["']/i.test(tag[1] ?? "")) continue;
     try {
-      out.push(JSON.parse(m[1] ?? ""));
+      out.push(JSON.parse(html.slice(body, close.index)));
     } catch {
       // A broken block on the page isn't a reason to fail the posting.
     }
@@ -29,19 +38,24 @@ function ldBlocks(html: string): unknown[] {
   return out;
 }
 
-// The first JobPosting anywhere in those blocks (top level, in an array, or in an @graph).
-export function findJobPosting(html: string): Obj | null {
+// Explicitly added jobs use the first JobPosting. For automatic recovery,
+// refuse to choose between multiple jobs, including in separate script tags.
+export function findJobPosting(html: string, mode: "first" | "single" = "first"): Obj | null {
   const queue = ldBlocks(html);
-  while (queue.length > 0) {
-    const v = queue.shift();
-    if (Array.isArray(v)) queue.push(...v);
-    else if (isObj(v)) {
+  let found: Obj | null = null;
+  for (const v of queue) {
+    if (isObj(v)) {
       const type = v["@type"];
-      if (type === "JobPosting" || (Array.isArray(type) && type.includes("JobPosting"))) return v;
-      if (Array.isArray(v["@graph"])) queue.push(...v["@graph"]);
+      if (type === "JobPosting" || (Array.isArray(type) && type.includes("JobPosting"))) {
+        if (mode === "first") return v;
+        if (found) return null;
+        found = v;
+      }
     }
+    const children = Array.isArray(v) ? v : isObj(v) ? v["@graph"] : null;
+    if (Array.isArray(children)) for (const item of children) queue.push(item);
   }
-  return null;
+  return found;
 }
 
 function locationOf(p: Obj): string | null {

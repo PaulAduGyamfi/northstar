@@ -131,7 +131,11 @@ Exists now:
   by sender alone, which can't tell two jobs at one company apart), that the application's newest
   submission pressed submit and stopped
   as `no_confirmation`, `driver_error` or `outcome_unknown` (`MAY_HAVE_GONE_REASONS`), that its
-  form handoff is still open and opened before the email came. Then it closes the handoff as
+  form handoff is still open and its last press preceded the email. Migration 0179 also permits
+  an authenticated ATS or company message with an independent deterministic receipt check
+  (`matchesTaggedReceipt`), the exact application tag and a matching employer. This second
+  path covers post-press CAPTCHA and MFA stops too. The inbox revisits indexed mail without
+  an age limit for those open stops. Then it closes the handoff as
   `mail_confirmed` by `system` and moves `needs_human` → `submitted` (reason code
   `mail_confirmed_handoff`, `submittedVia` from the stopped run's decision, keyed
   `mail:<id>:status_submitted`) and then → `confirmed` (`mail_verified`, the email's own move key).
@@ -3763,6 +3767,7 @@ Exists now:
   the visible page and posts it to the API's
   `POST /jobs/capture` with its own token (`NORTHSTAR_EXTENSION_TOKEN_SHA256`, `auth:
   "extension"`, which never opens a session endpoint). Scoped LinkedIn saves follow ADR-0069.
+  The separate Check now recovery of saved employer postings follows ADR-0070 below.
   For other captures the API reads the link only for a known
   ATS (`detectAts`), through the same path as `jobs add <url>`; every other page is saved from its
   text (untrusted, the `job-extract` route only), so the server never fetches a host the page's
@@ -4764,6 +4769,14 @@ counts. Never create a new scored job from a link alone.
 Migration 0178 preserves captures made before import and tracks unsuccessful checks.
 Filter unresolved listings before pagination and show usable destinations as they arrive.
 
+[ADR-0070](docs/adr/0070-linkedin-recovery.md) covers incomplete imports and saves
+from the past 30 days. Check now retries missing scores locally and checks saved
+employer postings even without Chrome. Reuse a unique matching job first. For
+public employer reads use `readEmployerPosting` with `postingFetch` only. No redirects,
+cookies, page scripts, prohibited sites, model calls or applications. Recheck the
+owner, destination and scan permissions before saving. Stop checking links cancels
+both lookups. Chrome receives only a `hasCompanyLink` flag for its issued posting ID.
+
 ## Confirmed application input (NS-446)
 
 `application_answer` (migration 0173, ADR-0064) stores a session user's confirmed exact field input
@@ -4870,5 +4883,5 @@ saved again. Neither removal nor a possible duplicate changes an existing applic
   and Review. Grant status alone never proves that a writer is running. Keep count retry read-only.
 - NS-448 and ADR-0066 add self-reported work samples (migration 0176). Keep links local and
   unfetched, with removal history. These are separate from GitHub attribution and resume facts.
-  Migration 0179 includes self-reported certifications and named base resumes. Only the owner
+  Migration 0180 includes self-reported certifications and named base resumes. Only the owner
   can switch to a named original under the candidate lock. Review keeps its pinned file.

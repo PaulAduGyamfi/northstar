@@ -22,6 +22,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { hasLinkedApplication } from "./duplicate-hold-read.js";
 import { rowToStoredEvent, type StoredEvent } from "./events.js";
+import { handoffMailProof } from "./mail-receipt-write.js";
 import { application, domainEvent } from "./schema.js";
 
 export type TransitionInput = {
@@ -73,7 +74,7 @@ export type TransitionReasonCode =
   | "removed_by_you"
   // NS-417: Paul put back a job he removed (the only withdrawn → queued, by `user`).
   | "put_back"
-  // NS-427: the company's own confirmation email cleared a pressed may-have-gone form handoff (the
+  // NS-427: a verified receipt cleared a pressed may-have-gone form handoff (the
   // only needs_human → submitted by `system`).
   | "mail_confirmed_handoff"
   // The job site asked for a CAPTCHA, so Northstar skipped the application cleanly without
@@ -391,6 +392,7 @@ async function mailClearedHandoff(tx: Tx, input: TransitionInput): Promise<boole
     join apply_submission s on s.id = h.submission_id
     join apply_handoff_done d on d.handoff_id = h.id
     join mail_link l on l.candidate_id = h.candidate_id and l.gmail_message_id = ${key[1]}
+    left join mail_classification c on c.candidate_id = l.candidate_id and c.gmail_message_id = l.gmail_message_id
     where h.candidate_id = ${input.candidateId}
       and s.application_id = ${input.applicationId}
       and s.id = (
@@ -400,8 +402,7 @@ async function mailClearedHandoff(tx: Tx, input: TransitionInput): Promise<boole
         limit 1
       )
       and l.application_id = ${input.applicationId}
-      and l.step in ('tag', 'thread')
-      and l.sender_verified and l.verified_by = 'company'
+      and ${handoffMailProof}
       and l.received_at > (
         select max(p.pressed_at) from apply_submission_press p where p.submission_id = s.id
       )

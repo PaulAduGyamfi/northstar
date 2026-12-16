@@ -113,6 +113,7 @@ describe("formQuestions", () => {
         required: false,
         maxLength: null,
         choices: ["Platform"],
+        multiple: true,
       },
       {
         fieldName: "question_13",

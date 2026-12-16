@@ -14,6 +14,7 @@ import { ageHours, freshness, queueScore, roleFamily } from "@northstar/sources"
 import { z } from "zod";
 import { POSTING_TEXT_MAX, postingText, unhiddenText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
+import { employerPostingKey, sameRole } from "./linkedin-job-key.js";
 
 // The jobs page (NS-130 slice 10, DNA-004, SRC-013), behind Paul's session. Read-only and plain
 // code: recent job views use the queue's freshness × fit order. Keep the unfiltered
@@ -431,6 +432,7 @@ function alertProgress(
   listings: Listing[],
   named: Map<string, EmployerJob>,
   open: ReadonlyMap<string, unknown>,
+  local: ReturnType<typeof localPostings>,
 ) {
   let unchecked = 0,
     skipped = 0,
@@ -438,7 +440,13 @@ function alertProgress(
     scoring = 0;
   const examples = [];
   for (const row of listings) {
-    const job = row.jobId ? named.get(row.jobId) : undefined;
+    const key = !row.jobId && row.employerUrl && employerPostingKey(row.employerUrl);
+    const candidate = key && local.get(key);
+    const job = row.jobId
+      ? named.get(row.jobId)
+      : candidate && sameRole(row, candidate)
+        ? candidate
+        : undefined;
     if (job?.status === "ready" && !open.has(job.id)) continue;
     if (
       !(row.employerUrl && employerJobUrl(row.employerUrl)) &&
@@ -459,6 +467,34 @@ function alertProgress(
   return { unchecked, skipped, details, scoring, examples };
 }
 
+// Older Chrome checks saved a destination but no job ID. Reuse an existing
+// open job even if its grade puts it outside the strong-match ranking. Index
+// only destinations still needed by a card, once per Recent request.
+function localPostings(
+  listings: Listing[],
+  named: Map<string, EmployerJob>,
+  open: ReadonlyMap<string, unknown>,
+  now: Date,
+  removed: ReadonlySet<string> | undefined,
+) {
+  const matches = new Map<string, EmployerJob | null | undefined>();
+  for (const alert of listings) {
+    if (alert.jobId || !alert.employerUrl) continue;
+    const key = employerPostingKey(alert.employerUrl);
+    if (key) matches.set(key, undefined);
+  }
+  if (!matches.size) return matches;
+  for (const job of named.values()) {
+    if (job.status !== "ready" || !open.has(job.id) || removed?.has(job.id)) continue;
+    if (ageHours(job.postedAt, job.firstSeenAt, now) > MAX_QUEUE_AGE_DAYS * 24) continue;
+    const key = employerPostingKey(job.url);
+    if (!key || !matches.has(key)) continue;
+    // Never choose between multiple active jobs sharing a destination.
+    matches.set(key, matches.get(key) === undefined ? job : null);
+  }
+  return matches;
+}
+
 // Keep the strong matches in their queue order. Mix in recent alerts newest
 // first, before taking a page, so a busy board never hides the first emails.
 // Reuse a linked employer row once, including its real score and application.
@@ -469,26 +505,31 @@ function jobsFeed(
   open: ReadonlyMap<string, unknown>,
   role: string | undefined,
   now: Date,
+  local: ReturnType<typeof localPostings>,
 ): FeedRow[] {
   if (!listings.length) return ranked;
   const destinations = new Map<string, FeedRow>();
   const seen = new Set<string>();
   for (const alert of listings) {
-    const job = alert.jobId ? named.get(alert.jobId) : undefined;
+    const linked = alert.jobId ? named.get(alert.jobId) : undefined;
+    // A newer unresolved alert must not hide a usable link for the same job.
+    const employerUrl =
+      (alert.employerUrl ? employerJobUrl(alert.employerUrl) : null) ??
+      (linked && employerJobUrl(linked.url));
+    if (!employerUrl) continue;
+    const key = employerPostingKey(employerUrl);
+    if (!key) continue;
+    const candidate = !alert.jobId && local.get(key);
+    const job = candidate && sameRole(alert, candidate) ? candidate : linked;
     if (job && seen.has(job.id)) continue;
     if (job?.status === "ready" && !open.has(job.id)) continue;
     const family = role === undefined ? null : roleFamily(job?.title ?? alert.title);
     if (role !== undefined && (!family || postingText(family) !== role)) continue;
-    // A newer unresolved alert must not hide a usable link for the same job.
-    const employerUrl =
-      (alert.employerUrl ? employerJobUrl(alert.employerUrl) : null) ??
-      (job && employerJobUrl(job.url));
-    if (!employerUrl) continue;
     if (job) seen.add(job.id);
     const j = job?.status === "ready" ? job : null;
-    const existing = destinations.get(employerUrl);
+    const existing = destinations.get(key);
     if (existing && (!j || existing.j)) continue;
-    destinations.set(employerUrl, {
+    destinations.set(key, {
       j,
       age: j ? ageHours(j.postedAt, j.firstSeenAt, now) : ageHours(null, alert.seen, now),
       alert: { ...alert, employerUrl },
@@ -499,10 +540,10 @@ function jobsFeed(
   // row without treating an unlinked bookmark as proof of a job match.
   const jobs = ranked.filter(({ j }) => {
     if (seen.has(j.id)) return false;
-    const url = employerJobUrl(j.url);
-    if (!url) return true;
-    if (destinations.get(url)?.j) return false;
-    destinations.delete(url);
+    const key = employerPostingKey(j.url);
+    if (!key) return true;
+    if (destinations.get(key)?.j) return false;
+    destinations.delete(key);
     return true;
   });
   const alerts = [...destinations.values()];
@@ -623,21 +664,16 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
           return true;
         })
         .sort((a, b) => b.priority - a.priority || a.age - b.age || a.j.id.localeCompare(b.j.id));
-      const feed = jobsFeed(
-        ranked,
-        includeListings ? (coverage?.listings ?? []) : [],
-        named,
-        remoteOf,
-        role,
-        now,
-      );
+      const saved = await ports.saved?.().catch(() => null);
+      const listings = includeListings ? (coverage?.listings ?? []) : [];
+      const local = localPostings(listings, named, remoteOf, now, saved?.removed);
+      const feed = jobsFeed(ranked, listings, named, remoteOf, role, now, local);
       const size = view || page ? JOBS_PAGE_SIZE : JOBS_PAGE_MAX;
       const pages = Math.ceil(feed.length / size);
       // A scan can close the last positions while the user is looking at them.
       const current = Math.min(Number(page ?? 1), pages || 1);
       const offset = (current - 1) * size;
       const shown = feed.slice(offset, offset + size);
-      const saved = await ports.saved?.().catch(() => null);
       const visible = new Set(shown.flatMap(({ j }) => (j ? [j.id] : [])));
       for (const entry of saved?.added ?? []) visible.add(entry.jobId);
       // Why the queue leaves out a strong match with no application (NS-374 finding 6): the
@@ -749,7 +785,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
             ? {
                 linkedin: {
                   ...(includeListings && coverage.listings
-                    ? { progress: alertProgress(coverage.listings, named, remoteOf) }
+                    ? { progress: alertProgress(coverage.listings, named, remoteOf, local) }
                     : {}),
                   messages: coverage.messages,
                   unique: coverage.unique,

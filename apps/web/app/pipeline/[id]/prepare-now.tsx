@@ -11,10 +11,12 @@ import { RefreshWhileWorking } from "../../refresh-while-working";
 
 export function PrepareNow({
   applicationId,
+  answersOnPage,
   missingForm,
   posting,
 }: {
   applicationId: string;
+  answersOnPage?: boolean;
   missingForm: boolean;
   posting: string | null;
 }) {
@@ -67,7 +69,9 @@ export function PrepareNow({
         <>
           <h2>Ready to try again?</h2>
           <p className="m-0">
-            Save your missing details, then try again when your answers are ready.
+            {answersOnPage
+              ? "Use this if Northstar did not pick up your saved answers."
+              : "Save your missing details, then try again when your answers are ready."}
           </p>
         </>
       )}

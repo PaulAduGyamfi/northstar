@@ -187,7 +187,14 @@ export async function runInboxWith(deps: InboxRunDeps) {
       }),
     ungradedRecruiterMail: () => countUngradedRecruiterMail(db, candidateId),
     // A verified email moves the status by itself; anything else waits for Paul (NS-321).
-    statusMoves: () => runStatusMoves(dbStatusDeps(db, candidateId)),
+    statusMoves: () =>
+      runStatusMoves(
+        dbStatusDeps(db, candidateId, undefined, gmail, {
+          gmail,
+          step,
+          before: new Date(Date.now() - FIRST_RUN_DAYS * 86_400_000),
+        }),
+      ),
     grading: () => {
       // Paul's current search preferences, read once a run (the defaults before he sets any).
       let prefs: Promise<PreferenceValues> | undefined;

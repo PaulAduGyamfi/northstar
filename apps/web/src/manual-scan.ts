@@ -6,6 +6,13 @@ const LinkProgress = z.object({
   checked: z.int().nonnegative(),
   found: z.int().nonnegative(),
   enriched: count,
+  recovery: z
+    .object({
+      state: z.enum(["running", "done", "stopped", "failed", "paused"]),
+      checked: z.int().nonnegative(),
+      added: z.int().nonnegative(),
+    })
+    .optional(),
   ready: count,
   pending: count,
 });
@@ -112,7 +119,7 @@ export const alertHelp = {
 export function alertMessage(scan: AlertScan): Detail {
   const { links } = scan;
   if (!links) return mailMessage(scan);
-  const { state, pending, found, checked, enriched } = links;
+  const { state, pending, found, checked, enriched, recovery } = links;
   const ready = links.ready ?? scan.listings;
   const showLink = ready
     ? { href: ALERTS_HREF, label: `View ${ready} ${ready === 1 ? "listing" : "listings"}` }
@@ -120,26 +127,41 @@ export function alertMessage(scan: AlertScan): Detail {
   const status = mailMessage(scan);
   const help = scan.state !== "running" && scan.state !== "done";
   const gmail =
-    scan.state === "done" && scan.total !== undefined && (pending || checked)
+    scan.state === "done" &&
+    scan.total !== undefined &&
+    (pending || checked || recovery?.checked || recovery?.state === "running")
       ? `Gmail · ${scan.total} LinkedIn ${scan.total === 1 ? "email" : "emails"} checked`
       : status.detail;
   const link = help ? status.link : showLink;
-  const resolved = [
-    found || !enriched ? `${found} company ${found === 1 ? "link" : "links"} found` : null,
-    enriched ? `Details added for ${enriched} ${enriched === 1 ? "job" : "jobs"}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  let detail = gmail;
-  if (state === "checking" && (pending || checked))
-    detail += `\n${checked} ${checked === 1 ? "job" : "jobs"} checked · ${resolved}`;
+  // Details can arrive from a saved company URL even when Chrome is closed.
+  // The combined count already includes those jobs. Never add them twice.
+  const checkingSaved = recovery?.state === "running";
+  const updated = enriched ?? recovery?.added;
+  const progress = [];
+  if (checkingSaved)
+    progress.push(
+      `${recovery.checked} saved ${recovery.checked === 1 ? "posting" : "postings"} checked`,
+    );
+  else if (state === "checking" && (pending || checked))
+    progress.push(`${checked} ${checked === 1 ? "job" : "jobs"} checked`);
+  else if (recovery?.state === "done" && recovery.checked && !updated)
+    progress.push("No new details found for saved postings");
+  if (found || (checked && !updated && !progress.length))
+    progress.push(`${found} company ${found === 1 ? "link" : "links"} found`);
+  if (updated) progress.push(`Details added for ${updated} ${updated === 1 ? "job" : "jobs"}`);
+  let detail = progress.length ? `${gmail}\n${progress.join(" · ")}` : gmail;
+  if (checkingSaved) return { detail, link };
+  if (recovery?.state === "stopped") detail += " · Stopped checking company postings.";
+  else if (recovery?.state === "failed")
+    detail += " · Couldn’t finish checking saved postings. Try again.";
+  else if (recovery?.state === "paused" && !help)
+    detail += " · Checks for saved postings are paused.";
   else if (pending && state === "connecting") detail += " · Connecting to Chrome…";
   else if (pending && state === "unavailable")
     detail += " · Set up or reload the Northstar extension, then refresh this page.";
   else if (pending && state === "stopped")
     detail += " · Job check stopped. Check LinkedIn in Chrome and try again.";
   else if (pending && state === "paused" && !help) detail += " · LinkedIn checks are paused.";
-  else if (checked) detail += ` · ${resolved}`;
   if (pending && !help)
     detail += ` · ${pending} ${pending === 1 ? "posting needs" : "postings need"} a link or job details`;
   return { detail, link };

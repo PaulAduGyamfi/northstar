@@ -42,7 +42,7 @@ Start with **Up next** for the highest-priority action. **Finish setting up** op
 
 Select **Check now** on Jobs or Activity. Northstar checks employer boards that are due and searches your connected Gmail account for LinkedIn job alerts from the past 30 days. Select the listing count on the radar to see results while the scan continues.
 
-**Jobs → Recent** combines strong matches and alerts in **Jobs found for you**, up to 25 per page. The [Chrome extension](#chrome-extension) reads the company link and job description for new and previously imported alerts. With a resume and job preferences saved, Northstar scores each complete posting as it arrives. Expand **Why this match**, choose **See the job** for the full description or **Prepare an application** to start a draft. Expand **LinkedIn only** to see the latest 20 unresolved postings and open one by hand. The 30-day totals separate repeat mentions, unchecked links, missing details and jobs without a score.
+**Jobs → Recent** combines strong matches and alerts in **Jobs found for you**, up to 25 per page. **Check now** also revisits [incomplete LinkedIn imports](#linkedin-job-alerts-in-gmail), even if no new email arrives. With a resume and job preferences saved, Northstar scores each complete posting as it arrives. Expand **Why this match**, choose **See the job** for the full description or **Prepare an application** to start a draft. Expand **LinkedIn only** for the latest 20 unresolved postings. The 30-day totals separate repeat mentions, unchecked links, missing details and jobs without a score.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/jobs-dark.png">
@@ -156,7 +156,7 @@ Under **Next steps**, review strengths missing from your resume or turn a sugges
 ### Safety and reliability
 
 - **Recovery.** Temporal workflows revisit waiting decisions, including older approvals. After a worker outage, Northstar checks the latest approved package and skips replaced packages or applications where submission already started.
-- **Unconfirmed submissions.** Northstar records when it presses Submit. On Ashby, it distinguishes a visible invalid field from a page with no clear receipt. Check for confirmation before retrying either case.
+- **Unconfirmed submissions.** With Gmail connected and email status updates enabled, inbox checks also revisit older **Needs you** applications. If a verified receipt matches the latest submit attempt, the application moves to **Sent** and **Confirmed** automatically. This never presses Submit again. If the match is unclear, check the employer site or email before retrying.
 - **Pause controls.** From **Status**, pause sending, email status updates, notifications or checks for specific job boards. Changes take effect at the next step.
 - **Browser notifications.** Fixed messages for strong matches, waiting approvals and handoffs keep sensitive details out of notifications.
 - **Model checks.** The shared LLM gateway uses versioned prompts with integrity checks and automated evaluations.
@@ -253,21 +253,23 @@ In **Account → Resume**, choose a PDF, Word document (`.docx`), text file or M
 
 1. Follow the [Google read setup](docs/runbooks/beta.md#turning-things-on). Go to **Account → Connections → Gmail and Calendar** and connect the mailbox that receives your alerts. Read access is enough for importing.
 2. [Set up the Chrome extension](#chrome-extension) and choose **Check now** on Activity or Jobs. Northstar checks Gmail for alerts from the last 30 days, even if no employer boards are due. The extension checks earlier imports, directly saved LinkedIn jobs and new arrivals in that window for missing company links and job details.
-3. The extension checks one posting at a time in the background without opening tabs or windows. It reads the job details and **Apply on company website** link from the returned HTML without clicking Apply. Choose **Stop checking links** to cancel. Sign-in, verification and redirects also stop the check. Select **Check now** again to resume.
-4. In **Jobs → Recent**, choose **Show all sources** and select **Open company posting**. The radar counts distinct usable links and reports when details arrive. **Check now** retries missing descriptions on your next scan. If the link or details require page scripts, open the posting yourself and choose **Save this job**. **LinkedIn only** lists recent examples without a company link, including possible Easy Apply jobs. Scheduled inbox checks import mail without opening LinkedIn.
+3. Watch the radar for progress. The extension reads one LinkedIn posting at a time without opening tabs or clicking Apply. If the **Apply on company website** link is missing, Northstar can still use the description with a previously verified link. In parallel, Northstar checks saved links against existing jobs and can read missing details from the public employer posting, even without Chrome. **Stop checking links** cancels both checks. Gmail and board scans continue.
+4. In **Jobs → Recent**, choose **Show all sources**. If a listing still has only a link, select **Open company posting** and use **Save this job** in Chrome on the employer's page. Expand **LinkedIn only** to open postings without an external destination. Importing a job never starts an application.
 
-LinkedIn can associate these visits with your account. Automated access may violate its terms and lead to account restrictions. Disable the extension to use Gmail and employer board matching alone. See [the scope of these checks](docs/adr/0069-linkedin-job-details.md).
+LinkedIn can associate visits with your account. Automated access may violate its terms and lead to account restrictions. Sign-in, verification or a redirect stops the LinkedIn check. Disabling the extension prevents LinkedIn visits. **Check now** can still [read saved employer postings](docs/adr/0070-linkedin-recovery.md) without browser cookies. Scheduled inbox checks only import and match alerts.
 
 **No listings?** Check that alerts arrived directly in the connected mailbox, outside Spam and Trash. Forwarded messages and unsupported email formats can be skipped. Open **Scan details** on the radar to check Status for paused Google reads or job feeds. See [alert troubleshooting and matching rules](docs/runbooks/beta.md#linkedin-job-alerts).
 
 ### Chrome extension
 
-1. Run `pnpm --filter @northstar/extension build`. In `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select `apps/extension/dist`.
+1. Run `pnpm start` or build just the extension with `pnpm --filter @northstar/extension build`. In `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select `apps/extension/dist`.
 2. If you need an extension key, run `pnpm keys` privately. It generates both sign-in and extension keys. To keep your current sign-in, update only `NORTHSTAR_EXTENSION_TOKEN_SHA256` in `.env.app` with the new extension hash and restart Northstar.
 3. In the extension's options, paste the corresponding **Extension key** and choose **Save settings**. Keep the key private.
 4. Open a specific posting and select **Save this job**. On LinkedIn, the extension uses the visible **Apply on company website** link when it identifies one clear destination. For Easy Apply or a missing link, save from the employer's job page if available.
 
-**Updating from an earlier version?** Rebuild the extension, click **Reload** in `chrome://extensions`, allow access to `www.linkedin.com` and refresh the Northstar tab. Use extension **0.5.1** with the updated Northstar API and web app. Select **Check now** once to fill in older LinkedIn postings from the last 30 days. On other supported sites, you can still review and save up to 50 detected job cards at once.
+**Updating from an earlier version?** Restart the updated Northstar with `pnpm start`. If Chrome uses this checkout's `apps/extension/dist`, you can skip the ZIP. Click **Reload** in `chrome://extensions`, confirm version **0.5.3** and access to `www.linkedin.com`, then refresh the Northstar tab. Select **Check now** to retry missing details and grades on eligible imports from the last 30 days. Updating the extension alone won't run this check.
+
+On other supported sites, you can still review and save up to 50 detected job cards at once.
 
 ### Finding jobs on employer boards and feeds
 

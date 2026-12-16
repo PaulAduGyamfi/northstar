@@ -19,6 +19,11 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
   Never click Apply or start lookups on a timer. ADR-0069 permits the selected
   posting's description, title, company and location alongside its validated employer
   link. Never send unrelated text or a page dump to Northstar during a check.
+  Under ADR-0070, only an issued ID with `hasCompanyLink: true` may return
+  details without a fresh Apply link. Send `url: null` for API revalidation.
+  A single matching JobPosting in the static response can supply a description.
+  Never use structured data for the Apply URL or visit the employer from Chrome
+  during the check. Saved employer reads belong to the API.
 - On **Save this job**, use a visible, unambiguous **Apply on company website**
   action for the selected posting. Unwrap LinkedIn safety links locally. Keep
   `src/employer-url.ts` in sync with the domain helper and its parity test.

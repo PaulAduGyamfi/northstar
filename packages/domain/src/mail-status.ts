@@ -144,20 +144,22 @@ export function mailStatusDecision(input: {
 
 // Whether a sorted email may clear a handoff (NS-427, Paul's audit of 2026-12-10): a confirmation
 // the rules sorted (never the model's reading of an untrusted body), linked by matchMail and
-// vouched for by the company's own domain, about an application waiting at needs_human. Only the
+// vouched for by the company or independently checked against an authenticated ATS tag. Only the
 // strictest email says a stopped application went out; packages/db checks the stop itself (a
 // pressed may-have-gone form handoff, pressed before the email came).
 export function mailClearsHandoff(input: {
   kind: MailKind;
   current: ApplicationStatus;
   link: MailLink;
+  taggedReceipt?: boolean;
   classifiedBy: "rules" | "model";
 }): boolean {
   return (
     input.kind === "confirmation" &&
     input.current === "needs_human" &&
     input.link.source === "match" &&
-    input.link.verifiedBy === "company" &&
+    (input.link.verifiedBy === "company" ||
+      (input.link.verifiedBy === "ats" && input.taggedReceipt === true)) &&
     input.classifiedBy === "rules"
   );
 }

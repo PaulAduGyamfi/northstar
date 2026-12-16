@@ -13,5 +13,5 @@ A signed-in Check now click in Jobs or Activity asks the configured Chrome exten
 
 - Load the rebuilt extension and refresh Northstar. Check a set of synthetic earlier and incoming alerts. The first available company link must appear while Gmail is still running. Check that the full employer job ID survives decoding.
 - Confirm an expired posting cannot starve the next one. Leave ambiguous, Easy Apply and interrupted jobs hidden. A new click retries missing links after unseen postings.
-- Check interrupted, concurrent and expired requests, wrong posting IDs and tokens, and a sign-out or pause mid-check. The extension must release a tab taken over by its user.
-- Disable the extension to keep board matching and Gmail only. See [ADR-0068](../../docs/adr/0068-linkedin-company-links.md) and the [setup guide](../../docs/runbooks/beta.md#linkedin-job-alerts).
+- Check interrupted, concurrent and expired requests, wrong posting IDs and tokens, and a sign-out or pause mid-check. The extension must never open a tab during the check.
+- Disable the extension to stop LinkedIn visits. Verify that Gmail, board matching and [saved employer checks](../../docs/adr/0070-linkedin-recovery.md) can still run. See [ADR-0068](../../docs/adr/0068-linkedin-company-links.md) and the [setup guide](../../docs/runbooks/beta.md#linkedin-job-alerts).

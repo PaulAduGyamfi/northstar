@@ -36,11 +36,12 @@ export function canStartCheck(
 // Fetch only the issued posting. Never follow a redirect, run page scripts,
 // or open a browser surface, even when the static response lacks an action.
 async function lookup(
-  id: string,
+  next: Issued,
   signal: AbortSignal,
   parse: (html: string) => Promise<unknown>,
 ): Promise<Lookup | "stop"> {
   if (signal.aborted) return "stop";
+  const id = next.postingId;
   const url = `${LINKEDIN}/jobs/view/${id}/`;
   const response = await fetch(url, {
     method: "GET",
@@ -85,12 +86,16 @@ async function lookup(
     if (!page || page.origin !== LINKEDIN || selectedLinkedinId(page) !== id) return "stop";
   }
   const destination = companyDestination(result.links);
-  return destination && result.details
+  // A prior import can already have a verified destination. Only reuse it
+  // when the action is absent, never when present links disagree or fail validation.
+  const reuse = next.hasCompanyLink && result.links.length === 0;
+  return (destination || reuse) && result.details
     ? { url: destination, details: result.details }
     : { url: destination };
 }
 
-type Reply = { state: "wait" | "done" } | { state: "next"; postingId: string };
+type Issued = { state: "next"; postingId: string; hasCompanyLink: boolean };
+type Reply = { state: "wait" | "done" } | Issued;
 type Lookup = { url: string | null; details?: JobDetails };
 type Update = { result: { postingId: string } & Lookup } | { stop: true };
 
@@ -114,7 +119,11 @@ async function exchange(settings: Settings, scanId: string, update?: Update): Pr
     typeof next.postingId === "string" &&
     /^[1-9]\d{0,19}$/.test(next.postingId)
   )
-    return { state: "next", postingId: next.postingId };
+    return {
+      state: "next",
+      postingId: next.postingId,
+      hasCompanyLink: next.hasCompanyLink === true,
+    };
   return { state: "done" };
 }
 
@@ -135,14 +144,14 @@ export async function resolveLinks(
     controller.abort();
     pending?.(null);
   });
-  function parse(html: string, id: string) {
+  function parse(html: string, next: Issued) {
     return new Promise<unknown>((resolve) => {
       const timeout = setTimeout(() => resolve(null), 5000);
       pending = (message) => {
         clearTimeout(timeout);
         resolve(message);
       };
-      port.postMessage({ html, id });
+      port.postMessage({ html, id: next.postingId, hasCompanyLink: next.hasCompanyLink });
     });
   }
   const seen = new Set<string>();
@@ -170,7 +179,7 @@ export async function resolveLinks(
         seen.add(id);
         if (nextRead > Date.now()) await pause(nextRead - Date.now());
         nextRead = Date.now() + 2_500;
-        const posting = await lookup(id, controller.signal, (html) => parse(html, id)).catch(
+        const posting = await lookup(next, controller.signal, (html) => parse(html, next)).catch(
           () => "stop" as const,
         );
         pending = undefined;

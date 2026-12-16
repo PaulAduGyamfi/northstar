@@ -15,6 +15,7 @@ type Posting = { hrefs: string[]; details?: JobDetails };
 export function readCompanyAction(
   source: string | DocumentFragment,
   postingId: string,
+  hasCompanyLink = false,
 ): Posting | "missing" | "stop" {
   const live = typeof source === "string";
   const visible = (el: Element) =>
@@ -40,7 +41,7 @@ export function readCompanyAction(
   const root = live ? document : source;
   const unrelated = [
     'form, input, textarea, select, [contenteditable], [role="dialog"], [aria-busy="true"]',
-    'aside, nav, script, style, iframe, [hidden], [aria-hidden="true"], .visually-hidden',
+    'aside, nav, script, style, iframe, noscript, [hidden], [aria-hidden="true"], .visually-hidden',
     ".jobs-search-results-list, .job-card-container, .jobs-similar-jobs, .similar-jobs",
     '[class*="recommendation" i], [aria-label*="recommended" i], [aria-label*="similar jobs" i]',
   ].join(", ");
@@ -61,7 +62,7 @@ export function readCompanyAction(
   for (const link of Array.from(links)) {
     if (!visible(link) || link.closest(unrelated)) continue;
     if (!belongs(link)) {
-      if (live) return "missing";
+      if (live || hasCompanyLink) return "missing";
       continue;
     }
     // A relative link in the inert template must never resolve against Northstar.
@@ -69,7 +70,7 @@ export function readCompanyAction(
     if (!href || href.length > 8192) return "missing";
     hrefs.push(href.startsWith("/safety/go/") ? `https://www.linkedin.com${href}` : href);
   }
-  if (!hrefs.length) return { hrefs };
+  if (!hrefs.length && (live || !hasCompanyLink)) return { hrefs };
 
   const candidates = (selector: string) =>
     Array.from(root.querySelectorAll<HTMLElement>(selector)).filter(eligible);
@@ -84,12 +85,13 @@ export function readCompanyAction(
 
   // Read only visible text nodes under the chosen field. Nested controls,
   // hidden copies, forms and recommendation cards do not contribute text.
-  const text = (root: Element, limit: number) => {
+  const text = (root: Element | DocumentFragment, limit: number) => {
     let value = "";
-    const visit = (el: Element) => {
-      const block = /^(BR|P|DIV|LI|H[1-6])$/.test(el.tagName);
+    const visit = (el: Element | DocumentFragment) => {
+      const tag = "tagName" in el ? el.tagName : "";
+      const block = /^(BR|P|DIV|LI|H[1-6])$/.test(tag);
       if (block) value += "\n";
-      if (el.tagName === "LI") value += "- ";
+      if (tag === "LI") value += "- ";
       for (const child of Array.from(el.childNodes)) {
         if (value.length >= limit * 2) break;
         if (child.nodeType === Node.TEXT_NODE)
@@ -149,17 +151,84 @@ export function readCompanyAction(
       );
     }
   }
+  if (fields.length > 1) return { hrefs };
   const field = fields[0];
-  if (!field || fields.length !== 1) return { hrefs };
-  if (!belongs(field)) return "missing";
-  const description = text(field, 16_000)
-    .replace(/^-\s*\n/gm, "- ")
-    .replace(/^about the job(?:\n|$)/i, "")
-    .trim()
-    .slice(0, 16_000)
-    .replace(/[\uD800-\uDBFF]$/, "")
-    .trimEnd();
-  if (!description || /^loading[. …]*$/i.test(description)) return { hrefs };
+  if (field && !belongs(field)) return "missing";
+
+  // Static responses can provide just a schema.org JobPosting. Stay within
+  // the selected job, even on a page that also recommends other openings.
+  // JSON-LD never supplies the Apply URL. Treat its description as untrusted
+  // markup in a second inert template and use the same field exclusions.
+  type RecordValue = Record<string, unknown>;
+  const object = (v: unknown): v is RecordValue =>
+    typeof v === "object" && v !== null && !Array.isArray(v);
+  const structured = () => {
+    if (live) return;
+    let job: RecordValue | undefined;
+    const blocks = root.querySelectorAll('script[type="application/ld+json" i]');
+    if (blocks.length > 20) return;
+    for (const block of Array.from(blocks)) {
+      if (!visible(block) || !belongs(block) || block.parentElement?.closest(exclude)) continue;
+      const raw = block.textContent;
+      if (!raw) continue;
+      if (raw.length > 256_000) return;
+      let value: unknown;
+      try {
+        value = JSON.parse(raw);
+      } catch {
+        continue;
+      }
+      const entries = Array.isArray(value) ? value : [value];
+      for (const entry of entries) {
+        if (!object(entry)) continue;
+        const graph = entry["@graph"];
+        for (const node of Array.isArray(graph) ? [entry, ...graph] : [entry]) {
+          if (!object(node)) continue;
+          const type = node["@type"];
+          if (type !== "JobPosting" && !(Array.isArray(type) && type.includes("JobPosting")))
+            continue;
+          if (job) return;
+          job = node;
+        }
+      }
+    }
+    if (!job) return;
+    // The worker already checked the response URL and canonical. If this
+    // node identifies an opening too, require it to identify the same one.
+    for (const key of ["url", "@id", "mainEntityOfPage"]) {
+      const ref = job[key];
+      const raw = object(ref) ? ref["@id"] : ref;
+      if (raw == null) continue;
+      if (typeof raw !== "string") return;
+      const url = URL.parse(raw, `https://www.linkedin.com/jobs/view/${postingId}/`);
+      if (
+        url?.origin !== "https://www.linkedin.com" ||
+        url.username ||
+        url.password ||
+        /^\/jobs\/view\/(?:[^/]+-)?(\d+)\/?$/.exec(url.pathname)?.[1] !== postingId ||
+        url.searchParams.getAll("currentJobId").some((id) => id !== postingId)
+      )
+        return;
+    }
+    return job;
+  };
+  const ld = structured();
+  const descriptionOf = (element: Element | DocumentFragment) =>
+    text(element, 16_000)
+      .replace(/^-\s*\n/gm, "- ")
+      .replace(/^about the job(?:\n|$)/i, "")
+      .trim()
+      .slice(0, 16_000)
+      .replace(/[\uD800-\uDBFF]$/, "")
+      .trimEnd();
+  const loading = /^loading[. …]*$/i;
+  let description = field && descriptionOf(field);
+  if ((!description || loading.test(description)) && !live && typeof ld?.description === "string") {
+    const template = source.ownerDocument.createElement("template");
+    template.innerHTML = ld.description;
+    description = descriptionOf(template.content);
+  }
+  if (!description || loading.test(description)) return { hrefs };
 
   const metadata = (selectors: string[], limit: number) => {
     for (const selector of selectors) {
@@ -197,9 +266,28 @@ export function readCompanyAction(
   )
     ?.split("·")[0]
     ?.trim();
+  const plain = (v: unknown, limit: number) => {
+    const value = typeof v === "string" && v.replace(/\s+/g, " ").trim();
+    return value && value.length <= limit && !/[<>\0]/.test(value) ? value : undefined;
+  };
+  const name = (v: unknown) => (object(v) ? v.name : v);
+  const jobLocation =
+    Array.isArray(ld?.jobLocation) && ld.jobLocation.length === 1
+      ? ld.jobLocation[0]
+      : ld?.jobLocation;
+  const address = object(jobLocation) && jobLocation.address;
+  const label = object(address)
+    ? [address.addressLocality, address.addressRegion, name(address.addressCountry)]
+        .map((part) => plain(part, 150))
+        .filter(Boolean)
+        .join(", ")
+    : name(jobLocation);
   const details: JobDetails = { description };
-  if (title) details.title = title;
-  if (company) details.company = company;
-  if (place) details.location = place;
+  const role = title ?? plain(ld?.title, 300);
+  const employer = company ?? plain(name(ld?.hiringOrganization), 200);
+  const area = place ?? plain(label, 300);
+  if (role) details.title = role;
+  if (employer) details.company = employer;
+  if (area) details.location = area;
   return { hrefs, details };
 }

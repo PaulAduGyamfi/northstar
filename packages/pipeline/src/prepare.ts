@@ -41,6 +41,7 @@ import {
   type BankEntry,
   type DraftableQuestion,
   draftableQuestions,
+  manualQuestions,
   type Unanswered,
 } from "./assemble.js";
 import { type ConfirmPort, confirmedFor, worthConfirming } from "./confirm.js";
@@ -460,9 +461,10 @@ export async function draftableForApplication(
   if (inputs?.application.status === "queued" && inputs.form?.ats === GENERIC_FORM_ATS) {
     return genericDraftableFor(inputs, options.manual === true);
   }
-  const stopped = storedStop(inputs);
-  return stopped === null
-    ? []
+  const stopped = storedStop(inputs, options.manual);
+  if (stopped === null) return [];
+  return options.manual
+    ? manualQuestions(stopped.assembly, stopped.unanswered)
     : draftableQuestions(stopped.assembly, stopped.unanswered, { unmatched: true });
 }
 
@@ -501,8 +503,14 @@ export async function missingSettingsForApplication(
 // source). Labels stay in this process.
 function storedStop(
   inputs: PackageInputs | null,
+  manual = false,
 ): { assembly: AssemblyInput; unanswered: Unanswered[] } | null {
-  if (inputs?.application.status !== "queued") return null;
+  if (
+    !inputs ||
+    (inputs.application.status !== "queued" &&
+      !(manual && inputs.application.status === "package_ready"))
+  )
+    return null;
   // The same rule the queue asks (NS-380, `preparableKind`), so they never disagree.
   const source = greenhouseSourceOf(inputs.sources);
   const form = inputs.form?.ats === "greenhouse" ? inputs.form : null;

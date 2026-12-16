@@ -54,6 +54,7 @@ export function formQuestions(form: readonly JobFormQuestion[]): FormQuestions {
       fieldName: q.fieldName,
       label: q.label,
       required: q.required,
+      ...(q.kind === "multi_select" ? { multiple: true as const } : {}),
       // Greenhouse publishes no length limits.
       maxLength: null,
       // The labels: what an answer is compared with, and what the driver picks (NS-142). Two

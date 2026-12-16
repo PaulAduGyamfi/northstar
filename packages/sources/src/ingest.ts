@@ -169,7 +169,10 @@ function isNetworkError(error: unknown): boolean {
   );
 }
 
-async function fromAts(deps: IngestDeps, t: AtsTarget): Promise<Extraction | null> {
+export async function fromAts(
+  deps: FetchDeps & { now: () => Date },
+  t: AtsTarget,
+): Promise<Extraction | null> {
   switch (t.ats) {
     case "greenhouse":
       return greenhouse(deps, t);
@@ -187,7 +190,7 @@ async function fromAts(deps: IngestDeps, t: AtsTarget): Promise<Extraction | nul
 }
 
 // The ATS a URL belongs to, even when its API didn't answer and the page was read instead.
-function withAts(x: Extraction, target: AtsTarget | null): Extraction {
+export function withAts(x: Extraction, target: AtsTarget | null): Extraction {
   if (!target) return x;
   return {
     ...x,

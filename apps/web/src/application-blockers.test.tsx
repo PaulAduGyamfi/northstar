@@ -23,6 +23,7 @@ async function page(
   timeline: unknown[] = [],
   questions?: unknown[],
   posting: string | null = postingUrl,
+  saved?: unknown[],
 ) {
   vi.stubGlobal(
     "fetch",
@@ -47,6 +48,7 @@ async function page(
           });
         case "/applications/questions":
           return Response.json({
+            saved,
             questions: questions ?? [
               {
                 fieldName: "question_1",
@@ -371,4 +373,53 @@ it("shows why an application waiting for OK did not auto-submit", async () => {
   expect(html).toContain("Claude reworded your resume for this job.");
   expect(html).toContain('href="/settings/send-for-me"');
   expect(html).toContain("Open for review");
+});
+
+it("shows all six required choices before the link to apply by hand", async () => {
+  const questions = Array.from({ length: 6 }, (_, i) => ({
+    fieldName: `question_${i}`,
+    question: `Join team ${i}?`,
+    options: ["Yes", "No"],
+    waiting: false,
+    maxLength: null,
+  }));
+  const html = await page(
+    "queued",
+    { step: "needs_you", needs: { no_choice_answer: 6 } },
+    [],
+    undefined,
+    [],
+    questions,
+  );
+  expect(html.match(/<select/g)).toHaveLength(6);
+  expect(html.match(/Save and use this answer/g)).toHaveLength(6);
+  for (const q of questions) expect(html).toContain(q.question);
+  expect(html.indexOf("Join team 5?")).toBeLessThan(
+    html.indexOf("Or apply on the job site yourself"),
+  );
+});
+
+it("replaces a stale question count with a pickup check after the last save", async () => {
+  const html = await page(
+    "queued",
+    { step: "needs_you", needs: { no_choice_answer: 1 } },
+    [],
+    undefined,
+    [],
+    [],
+    postingUrl,
+    [
+      {
+        answerId: id,
+        fieldName: "question_1",
+        canonicalId: "field-0123456789abcdef",
+        question: "Choose a team",
+        text: "Platform",
+      },
+    ],
+  );
+  expect(html).toContain("Your answers are saved.");
+  expect(html).not.toContain("answer 1 question");
+  expect(html).not.toContain("I applied");
+  expect(html).toContain("Try again now");
 });

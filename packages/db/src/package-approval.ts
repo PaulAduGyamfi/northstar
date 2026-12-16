@@ -4,6 +4,8 @@ import {
   answerFactual,
   askedAs,
   type CandidateId,
+  fieldAnswerId,
+  genericChoiceAnswerId,
   isDisguisedLabel,
   isSafeCompany,
   isTaggableAddress,
@@ -14,6 +16,7 @@ import {
   packageSubject,
   parsePackage,
   taggedAddress,
+  usableChoiceLabels,
   weakerReuse,
   yesNoOption,
 } from "@northstar/domain";
@@ -65,8 +68,6 @@ const ANSWERABLE_KINDS: ReadonlySet<string> = new Set([
   "select",
   "multi_select",
 ]);
-// The text boxes an own answer may fill: never a choice, upload or hidden field (fieldAnswer in
-// packages/pipeline fills only a question with no choices).
 const OWN_ANSWER_KINDS: ReadonlySet<string> = new Set(["text", "textarea"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const words = (text: string) => text.split(/\s+/).filter((w) => w.length > 0).length;
@@ -205,14 +206,12 @@ export async function derivePackage(
   const kinds = new Map(form?.questions.map((q) => [q.fieldName, q.kind]) ?? []);
   const labels = new Map(form?.questions.map((q) => [q.fieldName, q.label]) ?? []);
   const company = inputs.companyName?.trim() ?? "";
-  // Each own answer the producer names must be exactly what storage holds for that field: a text
-  // box of the stored form, Paul's approved answer with that id for this application (past its undo
-  // window, not undone or withdrawn), asked in the same words the form asks now, its {company}
-  // filled only with a plain short name. Never a field a bank claim also names.
+  // Recheck the field kind, wording and options independently of the producer.
   const ownFields = new Set<string>();
   for (const own of ownAnswers) {
     const value = pkg.fields[own.fieldName];
-    const label = labels.get(own.fieldName);
+    const question = form?.questions.find((q) => q.fieldName === own.fieldName);
+    const options = question?.choices?.map((c) => c.label);
     const row = inputs.fieldAnswers.find(
       (a) => a.fieldName === own.fieldName && a.answerId === own.answerId,
     );
@@ -223,11 +222,18 @@ export async function derivePackage(
       !ownFields.has(own.fieldName) &&
       !claims.has(own.fieldName) &&
       typeof value === "string" &&
-      OWN_ANSWER_KINDS.has(kinds.get(own.fieldName) ?? "") &&
-      label !== undefined &&
+      question !== undefined &&
       row !== undefined &&
-      row.question === askedAs(label) &&
-      fill(row.text, company) === value;
+      !isDisguisedLabel(question.label) &&
+      row.question === askedAs(question.label) &&
+      (question.kind === "select" && options
+        ? usableChoiceLabels(options) &&
+          row.canonicalId === genericChoiceAnswerId(own.fieldName, row.question, options) &&
+          options.includes(value) &&
+          row.text === value
+        : OWN_ANSWER_KINDS.has(question.kind) &&
+          row.canonicalId === fieldAnswerId(own.fieldName, row.question) &&
+          fill(row.text, company) === value);
     if (!ok) return { ok: false, error: { kind: "InvalidRequest", fields: ["ownAnswers"] } };
     ownFields.add(own.fieldName);
   }
