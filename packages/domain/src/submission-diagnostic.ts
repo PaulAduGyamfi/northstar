@@ -57,6 +57,13 @@ export function traceRecorder() {
       steps.push({ step: running, outcome });
       running = null;
     },
+    // The steps reached so far, for a run that ended without a stop reason (NS-459's fill-only
+    // runs): the same steps `read` would give, a running one read as failed.
+    steps(): SubmissionTrace["steps"] {
+      const all =
+        running === null ? steps : [...steps, { step: running, outcome: "failed" as const }];
+      return all.slice(-MAX_TRACE_STEPS);
+    },
     // The trace for an ending; the steps beyond MAX_TRACE_STEPS are the oldest dropped.
     read(reason: SubmissionTrace["reason"]): SubmissionTrace {
       const all =

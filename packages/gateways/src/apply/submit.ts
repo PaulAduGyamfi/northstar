@@ -15,6 +15,7 @@ import {
   packageSubject,
   parsePackage,
   type Result,
+  type SubmissionTrace,
   traceRecorder,
 } from "@northstar/domain";
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
@@ -28,7 +29,9 @@ import type { ApplyPorts, ApplyStep } from "./ports.js";
 import { keepProof } from "./proof.js";
 import { ApplyInvariantError, applyMoveKey, closeStaleClaim } from "./stale.js";
 import {
+  causeOf,
   closeQuietly,
+  FillOnlyStop,
   NotApprovedError,
   OK,
   OPEN_TIMEOUT_MS,
@@ -135,14 +138,10 @@ async function submit(
   const parsed = parsePackage(input.package);
   if (!parsed.ok) return parsed;
   const pkg = parsed.value;
-  const adapter = adapterFor(pkg.ats);
   span.setAttribute("northstar.apply.ats", pkg.ats);
-  if (!hostAllowed(adapter, pkg.applyUrl)) return err({ kind: "HostNotAllowed" });
-  // The requisition is the posting the URL opens, not whatever id the producer wrote (APPLY-009).
-  const postingId = adapter.postingIdOf(new URL(pkg.applyUrl).pathname);
-  if (postingId === null || postingId !== pkg.postingId.toLowerCase()) {
-    return err({ kind: "PostingMismatch" });
-  }
+  const targeted = deterministicTarget(pkg);
+  if (!targeted.ok) return targeted;
+  const { adapter, postingId } = targeted.value;
 
   // 1. The Gate, now: the id must approve exactly this package, past its undo window.
   const verified = await ports.verifyApproval({
@@ -166,31 +165,9 @@ async function submit(
   }
 
   // 2. The files Paul approved, by hash.
-  const resume = await ports.readFile(pkg.resume.sha256);
-  if (
-    resume === null ||
-    sha256(resume) !== pkg.resume.sha256 ||
-    (ports.resumeLayoutCurrent &&
-      !(await ports.resumeLayoutCurrent(input.candidateId, pkg.applicationId, pkg.resume.sha256)))
-  ) {
-    return err({ kind: "FileChanged", file: "resume" });
-  }
-  let coverLetter: Uint8Array | null = null;
-  if (pkg.coverLetter !== null) {
-    coverLetter = await ports.readFile(pkg.coverLetter.sha256);
-    if (coverLetter === null || sha256(coverLetter) !== pkg.coverLetter.sha256) {
-      return err({ kind: "FileChanged", file: "coverLetter" });
-    }
-  }
-  // Each file Paul added for another upload field (#794 item 11), by hash, in the package's order.
-  const extraFiles: Uint8Array[] = [];
-  for (const extra of pkg.extraFiles ?? []) {
-    const bytes = await ports.readFile(extra.file.sha256);
-    if (bytes === null || sha256(bytes) !== extra.file.sha256) {
-      return err({ kind: "FileChanged", file: "extraFile" });
-    }
-    extraFiles.push(bytes);
-  }
+  const files = await approvedFiles(ports, input.candidateId, pkg);
+  if (!files.ok) return files;
+  const { resume, coverLetter, extraFiles } = files.value;
 
   // 3. The posting, now (NS-218): never submit to a job whose posting closed. Before the switches
   // and the claim, so a closed posting leaves no claim and no needs_human behind.
@@ -335,6 +312,8 @@ async function submit(
   if (driven.kind === "handoff") {
     return handOff(driven.reason, "submitting", driven.diagnostic, driven.missing);
   }
+  // Only a fill-only run's press throws FillOnlyStop (NS-459); this press records and clicks.
+  if (driven.kind === "filled") throw new ApplyInvariantError("a submission stopped as fill-only");
 
   // 8. Proof, then the status. Only this run holds a live claim (a replay leaves it alone until
   // it is stale), so the ledger refusing here means the invariant broke.
@@ -360,6 +339,61 @@ async function submit(
   });
 }
 
+// The adapter and the posting the apply URL opens (APPLY-009): the URL's host must be the ATS's
+// own, and the requisition is the posting the URL opens, not whatever id the producer wrote.
+// Shared by the submission and fill-only paths (NS-459), so both refuse the same packages.
+export function deterministicTarget(
+  pkg: ApplicationPackage,
+): Result<{ adapter: AtsAdapter; postingId: string }, HostNotAllowed | PostingMismatch> {
+  const adapter = adapterFor(pkg.ats);
+  if (!hostAllowed(adapter, pkg.applyUrl)) return err({ kind: "HostNotAllowed" });
+  const postingId = adapter.postingIdOf(new URL(pkg.applyUrl).pathname);
+  if (postingId === null || postingId !== pkg.postingId.toLowerCase()) {
+    return err({ kind: "PostingMismatch" });
+  }
+  return ok({ adapter, postingId });
+}
+
+export type ApprovedFiles = {
+  resume: Uint8Array;
+  coverLetter: Uint8Array | null;
+  extraFiles: Uint8Array[];
+};
+
+// The files the package names, each by its hash: the resume (and its layout still current), the
+// cover letter, and each file Paul added for another upload field (#794 item 11), in order.
+export async function approvedFiles(
+  ports: Pick<ApplyPorts, "readFile" | "resumeLayoutCurrent">,
+  candidateId: CandidateId,
+  pkg: ApplicationPackage,
+): Promise<Result<ApprovedFiles, FileChanged>> {
+  const resume = await ports.readFile(pkg.resume.sha256);
+  if (
+    resume === null ||
+    sha256(resume) !== pkg.resume.sha256 ||
+    (ports.resumeLayoutCurrent &&
+      !(await ports.resumeLayoutCurrent(candidateId, pkg.applicationId, pkg.resume.sha256)))
+  ) {
+    return err({ kind: "FileChanged", file: "resume" });
+  }
+  let coverLetter: Uint8Array | null = null;
+  if (pkg.coverLetter !== null) {
+    coverLetter = await ports.readFile(pkg.coverLetter.sha256);
+    if (coverLetter === null || sha256(coverLetter) !== pkg.coverLetter.sha256) {
+      return err({ kind: "FileChanged", file: "coverLetter" });
+    }
+  }
+  const extraFiles: Uint8Array[] = [];
+  for (const extra of pkg.extraFiles ?? []) {
+    const bytes = await ports.readFile(extra.file.sha256);
+    if (bytes === null || sha256(bytes) !== extra.file.sha256) {
+      return err({ kind: "FileChanged", file: "extraFile" });
+    }
+    extraFiles.push(bytes);
+  }
+  return ok({ resume, coverLetter, extraFiles });
+}
+
 type Confirmed = Extract<PageState, { kind: "page" }>;
 // `ats` is what the ATS's breaker is told: it answered (ok), it didn't in time (a failure), or
 // the browser failed in a way that says nothing about the ATS (unknown, not reported).
@@ -372,7 +406,11 @@ type Driven =
       ats: AtsReport;
       diagnostic: Diagnostic;
       missing?: string[];
+      // A driver error's cause (`causeOf`), for a fill-only run's report only (NS-459).
+      cause?: string;
     }
+  // A fill-only run's ending (NS-459): every value typed and read back, nothing pressed.
+  | { kind: "filled"; ats: AtsReport; filled: Filled }
   | {
       kind: "confirmed";
       page: Confirmed;
@@ -380,10 +418,14 @@ type Driven =
       ats: AtsReport;
     };
 
+// What a fill-only run saw when every value was in (NS-459): the steps reached and the filled
+// page's screenshot (Paul's own values: kept on his computer only, never a log or span).
+export type Filled = { steps: SubmissionTrace["steps"]; screenshotPng: Uint8Array | null };
+
 // Opens the form, maps the package onto it, submits, and checks for the ATS's confirmation on
 // the ATS's own host. Any browser error or timeout ends in a handoff: once submit was pressed it
 // may or may not have gone out, so Paul checks and the gateway never retries.
-async function drive(
+export async function drive(
   driver: FormDriver,
   adapter: AtsAdapter,
   pkg: ApplicationPackage,
@@ -466,6 +508,16 @@ async function drive(
     for (const upload of uploads) fieldValues[upload.field] = upload.fileName;
     return { kind: "confirmed", page: after, fieldValues, ats: OK };
   } catch (error) {
+    // A fill-only run's press (NS-459): every value is in and nothing was pressed. The page the
+    // ATS served is it answering.
+    if (error instanceof FillOnlyStop) {
+      trace.end("done");
+      return {
+        kind: "filled",
+        ats: OK,
+        filled: { steps: trace.steps(), screenshotPng: await lastScreenshot(driver) },
+      };
+    }
     // Our step limit, or the browser's own timeout (Playwright's TimeoutError): the ATS didn't
     // answer in time. Anything else (a crashed tab) isn't the ATS's fault.
     const timedOut =
@@ -474,6 +526,7 @@ async function drive(
     return {
       kind: "handoff",
       reason: "driver_error",
+      cause: causeOf(error),
       ats: timedOut ? { ok: false, error: "Timeout" } : "unknown",
       diagnostic: {
         trace: trace.read("driver_error"),

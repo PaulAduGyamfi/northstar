@@ -4,6 +4,7 @@ import {
   type ApplicationStatus,
   byHandHost,
   type CallOutcome,
+  type CandidateId,
   coverLetterFileName,
   type DiagnosticOutcome,
   err,
@@ -45,7 +46,9 @@ import type { ApplyPorts, ApplyStep } from "./ports.js";
 import { keepProof } from "./proof.js";
 import { ApplyInvariantError, applyMoveKey, closeStaleClaim } from "./stale.js";
 import {
+  causeOf,
   closeQuietly,
+  FillOnlyStop,
   NotApprovedError,
   OK,
   OPEN_TIMEOUT_MS,
@@ -56,7 +59,7 @@ import {
   withdrawChanged,
   within,
 } from "./steps.js";
-import type { SubmitInput, SubmitOutcome, SubmitRefusal } from "./submit.js";
+import type { Filled, SubmitInput, SubmitOutcome, SubmitRefusal } from "./submit.js";
 
 // The Apply Gateway's path for a general filler package (NS-316 slice 6, ADR-0034 items 5, 7 and
 // 9). The same order as the deterministic path: the host, the Gate at the moment it acts, the
@@ -75,29 +78,9 @@ export async function submitGeneric(
   if (!parsed.ok) return err({ kind: "InvalidPackage", fields: parsed.error.fields });
   const pkg = parsed.value;
   span.setAttribute("northstar.apply.ats", "generic");
-  // The exact apply host (item 7), and a form that posts to it: Paul approved values for that
-  // site and no other.
-  const host = genericHost(pkg.applyUrl);
-  const target = genericRequisitionTarget(pkg.applyUrl);
-  if (host === null || target === null || pkg.firstPage.page.actionHost !== host) {
-    return err({ kind: "HostNotAllowed" });
-  }
-  // Old approvals can predate the routing rules. The general filler must never
-  // open a by-hand site, a Greenhouse board or an Oracle vanity domain.
-  const tenant = oracleTenantOf(pkg.applyUrl);
-  if (
-    byHandHost(host) ||
-    isBrandedGreenhouseSource(pkg.applyUrl) ||
-    greenhouse.hosts.includes(host.replace(/\.+$/, "")) ||
-    (isOracleCareersHost(host) && !tenant)
-  )
-    return err({ kind: "HostNotAllowed" });
-  // Only the canonical posting may start Oracle's email and signature flow.
-  if (
-    pkg.oracle &&
-    (tenant?.tenantKey !== pkg.oracle.tenantKey || oraclePostingUrl(pkg.applyUrl) !== pkg.applyUrl)
-  )
-    return err({ kind: "PostingMismatch" });
+  const targeted = genericTarget(pkg);
+  if (!targeted.ok) return targeted;
+  const { host, target, tenant } = targeted.value;
 
   // 1. The Gate, now: the id must approve exactly this package, past its undo window.
   const contentSha256 = genericPackageSha256(pkg);
@@ -147,26 +130,10 @@ export async function submitGeneric(
   }
   if (oracle !== null && oracleSteps === null) throw new NotApprovedError("OracleNotBuilt");
 
-  // 2. The resume Paul approved, by hash. Its name on the form is made here from his name, never
-  // the package's string (the security review's note on slice 5).
-  const resume = await ports.readFile(pkg.resume.sha256);
-  if (
-    resume === null ||
-    sha256(resume) !== pkg.resume.sha256 ||
-    (ports.resumeLayoutCurrent &&
-      !(await ports.resumeLayoutCurrent(input.candidateId, pkg.applicationId, pkg.resume.sha256)))
-  ) {
-    return err({ kind: "FileChanged", file: "resume" });
-  }
-  // The cover letter Paul approved (NS-390), by hash too, when the package names one; uploaded
-  // under a name made from his name, never the package's string.
-  let coverLetter: Uint8Array | null = null;
-  if (pkg.coverLetter !== undefined) {
-    coverLetter = await ports.readFile(pkg.coverLetter.sha256);
-    if (coverLetter === null || sha256(coverLetter) !== pkg.coverLetter.sha256) {
-      return err({ kind: "FileChanged", file: "coverLetter" });
-    }
-  }
+  // 2. The resume Paul approved, by hash, and the cover letter when the package names one.
+  const files = await approvedGenericFiles(ports, input.candidateId, pkg);
+  if (!files.ok) return files;
+  const { resume, coverLetter } = files.value;
 
   // 3. The posting, now (NS-218).
   if (await ports.isPostingClosed(input.candidateId, pkg.applicationId)) {
@@ -459,11 +426,78 @@ export async function submitGeneric(
   if (driven.kind === "handoff") {
     return handOff(driven.reason, "submitting", driven.diagnostic, "form", driven.missing);
   }
+  // Only a fill-only run's press throws FillOnlyStop (NS-459); this press records and clicks.
+  if (driven.kind === "filled") throw new ApplyInvariantError("a submission stopped as fill-only");
   return recordConfirmation(driven);
+}
+
+// The exact apply host (item 7), its requisition target and Oracle tenant, and a form that posts to
+// that host: Paul approved values for that site and no other. Old approvals can predate the
+// routing rules, so the general filler never opens a by-hand site, a Greenhouse board or an Oracle
+// vanity domain, and only the canonical posting may start Oracle's email and signature flow.
+// Shared by the submission and fill-only paths (NS-459), so both refuse the same packages.
+export function genericTarget(
+  pkg: GenericApplicationPackage,
+): Result<
+  { host: string; target: string; tenant: ReturnType<typeof oracleTenantOf> },
+  { kind: "HostNotAllowed" } | { kind: "PostingMismatch" }
+> {
+  const host = genericHost(pkg.applyUrl);
+  const target = genericRequisitionTarget(pkg.applyUrl);
+  if (host === null || target === null || pkg.firstPage.page.actionHost !== host) {
+    return err({ kind: "HostNotAllowed" });
+  }
+  const tenant = oracleTenantOf(pkg.applyUrl);
+  if (
+    byHandHost(host) ||
+    isBrandedGreenhouseSource(pkg.applyUrl) ||
+    greenhouse.hosts.includes(host.replace(/\.+$/, "")) ||
+    (isOracleCareersHost(host) && !tenant)
+  )
+    return err({ kind: "HostNotAllowed" });
+  if (
+    pkg.oracle &&
+    (tenant?.tenantKey !== pkg.oracle.tenantKey || oraclePostingUrl(pkg.applyUrl) !== pkg.applyUrl)
+  )
+    return err({ kind: "PostingMismatch" });
+  return ok({ host, target, tenant });
+}
+
+// The resume Paul approved, by hash, and the cover letter (NS-390) when the package names one.
+// Their names on the form are made from his name, never the package's string.
+export async function approvedGenericFiles(
+  ports: Pick<ApplyPorts, "readFile" | "resumeLayoutCurrent">,
+  candidateId: CandidateId,
+  pkg: GenericApplicationPackage,
+): Promise<
+  Result<
+    { resume: Uint8Array; coverLetter: Uint8Array | null },
+    { kind: "FileChanged"; file: "resume" | "coverLetter" }
+  >
+> {
+  const resume = await ports.readFile(pkg.resume.sha256);
+  if (
+    resume === null ||
+    sha256(resume) !== pkg.resume.sha256 ||
+    (ports.resumeLayoutCurrent &&
+      !(await ports.resumeLayoutCurrent(candidateId, pkg.applicationId, pkg.resume.sha256)))
+  ) {
+    return err({ kind: "FileChanged", file: "resume" });
+  }
+  let coverLetter: Uint8Array | null = null;
+  if (pkg.coverLetter !== undefined) {
+    coverLetter = await ports.readFile(pkg.coverLetter.sha256);
+    if (coverLetter === null || sha256(coverLetter) !== pkg.coverLetter.sha256) {
+      return err({ kind: "FileChanged", file: "coverLetter" });
+    }
+  }
+  return ok({ resume, coverLetter });
 }
 
 type DrivenGeneric =
   | ({ kind: "handoff" } & HandedOff)
+  // A fill-only run's ending (NS-459): page 1's values typed and read back, nothing pressed.
+  | { kind: "filled"; ats: CallOutcome; pages: 0; filled: Filled }
   // The site's own confirmation page (NS-401 slice 3): its HTML and picture, and what was typed
   // and uploaded by locator, for the proof.
   | {
@@ -483,6 +517,8 @@ type HandedOff = {
   pages: number;
   // A later page's required fields with no approved value (their locators), on that stop only.
   missing?: string[];
+  // A driver error's cause (`causeOf`), for a fill-only run's report only (NS-459).
+  cause?: string;
 };
 
 // A later page mapped from the approved list (ADR-0034 item 6): the fields to fill, each exactly an
@@ -546,7 +582,7 @@ function fileNameOf(
 // MAX_GENERIC_PAGES pages in all. Every ending is a handoff: a challenge is its own; a later page
 // with a required field the list can't fill is `unmapped_required`; anything else after a press is
 // `no_confirmation`, except Ashby's own confirmation or a strict generic receipt.
-async function driveGeneric(
+export async function driveGeneric(
   driver: GenericFormDriver,
   host: string,
   deadline: number,
@@ -773,6 +809,17 @@ async function driveGeneric(
       pages += 1;
     }
   } catch (error) {
+    // A fill-only run's press (NS-459): page 1's values are in and nothing was pressed. Only page
+    // 1's press can throw it, since no later page is reached without that press.
+    if (error instanceof FillOnlyStop && pages === 0) {
+      trace.end("done");
+      return {
+        kind: "filled",
+        ats: OK,
+        pages: 0,
+        filled: { steps: trace.steps(), screenshotPng: await lastScreenshot(driver) },
+      };
+    }
     const stepTimedOut =
       error instanceof StepTimeout || (error instanceof Error && error.name === "TimeoutError");
     // A timeout the budget set, a spent run or a slow mapper is ours, never the ATS's.
@@ -783,6 +830,7 @@ async function driveGeneric(
     return {
       kind: "handoff",
       reason: "driver_error",
+      cause: causeOf(error),
       ats: timedOut ? { ok: false, error: "Timeout" } : "unknown",
       diagnostic: {
         trace: trace.read("driver_error"),

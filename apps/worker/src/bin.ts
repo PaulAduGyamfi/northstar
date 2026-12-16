@@ -1,4 +1,5 @@
 import { type CheckStage, runCheck } from "./check/run.js";
+import { fillOnly } from "./fill-only.js";
 import { nodePorts } from "./launch/node-ports.js";
 import { launch, stopStack } from "./launch/run.js";
 import { main } from "./main.js";
@@ -32,6 +33,9 @@ try {
       process.send?.({ state: "running", ...counts });
     });
     process.send(result);
+  } else if (command === "fill-only") {
+    // NS-459: fill each job's form and stop before the final press; prints a table, no values.
+    process.exitCode = await fillOnly(process.argv.slice(3), process.env, ROOT);
   } else if (command === "wake") {
     const id = process.argv[3] ?? "";
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) {

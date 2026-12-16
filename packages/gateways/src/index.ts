@@ -56,6 +56,16 @@ export {
 } from "./apply/browser/launch.js";
 export type { KeyForQuestion } from "./apply/browser/oracle-plan.js";
 export type { Challenge, Fill, FormDriver, FormField, PageState, Upload } from "./apply/driver.js";
+// Fill-only runs (NS-459): a stored package up to the final press and no further, through the same
+// checks and drive as a submission, with a press that always throws. Its ports are files and the
+// browser only.
+export {
+  type FillOnlyInput,
+  type FillOnlyOutcome,
+  type FillOnlyPorts,
+  type FillOnlyRefusal,
+  fillOnlyApplication,
+} from "./apply/fill-only.js";
 // The general filler's browser contract (NS-316 slice 6), which the worker binds in slice 7c.
 export type {
   GenericFill,
@@ -83,6 +93,7 @@ export {
   ApplyInvariantError,
   CLOSE_TIMEOUT_MS,
   type FileChanged,
+  type Filled,
   type HeldBack,
   type HostNotAllowed,
   type InProgress,
