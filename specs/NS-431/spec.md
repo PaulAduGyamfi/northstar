@@ -64,3 +64,15 @@ next step, the handoff card's button count, duplicate feed lines and the fit sco
 - A real-browser scrollWidth test for the web app needs `playwright-core` in `apps/web` and a
   served build, which is a dependency and harness change. This ticket checks the layout in jsdom
   and verifies in a real Chromium by hand; recorded as a decision in the PR.
+
+## Issue #1023 follow-up
+
+Verify that Live, Queue and List stay within 320, 390 and 1280 pixel viewports, including the full segmented control. Use the actual view with compiled CSS in an offline browser.
+
+### Plan and verification
+
+Declare playwright-core and postcss as test dependencies at versions already in use. Use the Chromium installation shared with gateway tests.
+
+Offline browser and Applications view tests. This completes the missing browser regression coverage following #1031.
+
+Exercise the actual queue controls in Chromium with esbuild, checking Star, cancel, Remove and Put it back and the exact offline requests.

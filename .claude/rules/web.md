@@ -756,3 +756,8 @@ remain the scorer's existing alternatives; do not imply a new geographic restric
 Describe a failed resume check using only the fixed category and optional item number.
 Keep skipped link counts and deferred Career DNA status visible together. A successful
 file read alone is insufficient for a saved message.
+
+## Check Applications overflow in real Chromium (NS-431)
+
+Verify that Live, Queue and List stay within 320, 390 and 1280 pixel viewports, including the full segmented control. Use the actual view with compiled CSS in an offline browser.
+Install Chromium with `pnpm --filter @northstar/gateways exec playwright-core install chromium` before running the browser tests.
