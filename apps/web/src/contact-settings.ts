@@ -10,13 +10,16 @@ const Details = z.object({
   email: z.string(),
   phone: z.string().nullable(),
 });
-export const ContactBody = z.object({ contact: Details.nullable() });
+export const ContactBody = z.object({
+  contact: Details.nullable(),
+  suggestion: Details.partial().optional(),
+});
 export type Contact = z.infer<typeof Details>;
 
 export type ContactForm = { firstName: string; lastName: string; email: string; phone: string };
 
 // The form as it starts: the saved details, or empty boxes before any are saved.
-export function initialForm(contact: Contact | null): ContactForm {
+export function initialForm(contact: Partial<Contact> | null): ContactForm {
   return {
     firstName: contact?.firstName ?? "",
     lastName: contact?.lastName ?? "",

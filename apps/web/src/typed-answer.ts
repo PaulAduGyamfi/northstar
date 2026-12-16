@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Reuse } from "./common-questions";
 
 // Typing an answer for a question an application stopped at (NS-341): the API's
 // GET /applications/questions answer and the words around it. Saving sends the answer to To
@@ -24,6 +25,8 @@ export const QuestionsBody = z.object({
       fieldName: z.string(),
       options: z.array(z.string()).optional(),
       multiple: z.literal(true).optional(),
+      // A malformed opt-in cannot hide the field itself. Keep the job-only path available.
+      reuse: Reuse.optional().catch(undefined),
       choiceVersion: z.string().optional(),
       confirmationVersion: z.string().optional(),
       savedAnswer: SavedApplicationAnswer.optional(),
@@ -117,7 +120,9 @@ export function savedWords(status: number, error: string | null): string {
   if (status === 400 && error === "invalid:names_company") {
     return "Write {company} instead of the company's name, so the answer fits other jobs too.";
   }
-  if (status === 400) return "That answer can't be saved. Check it, then try again.";
+  if (status === 400 && error === "invalid:empty") return "Type an answer first.";
+  if (status === 400)
+    return "We could not save this answer. Load the latest question and check the form.";
   if (status === 401) return "You are signed out. Sign in again, then save.";
   return "That did not save. Try again in a minute.";
 }

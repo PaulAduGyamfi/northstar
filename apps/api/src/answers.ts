@@ -1,4 +1,5 @@
 import type { ProfileSettingView, SettingRefusal } from "@northstar/db";
+import { isWorkCountry } from "@northstar/domain";
 import {
   FACTUAL_FIELDS,
   type FactualField,
@@ -22,7 +23,10 @@ export type AnswerPorts = {
     field: FactualField,
     value: string,
     qualifier: string | undefined,
-  ) => Promise<{ ok: true; value: { saved: boolean } } | { ok: false; error: SettingRefusal }>;
+  ) => Promise<
+    | { ok: true; value: { saved: boolean; matched?: number; started?: number } }
+    | { ok: false; error: SettingRefusal }
+  >;
 };
 
 const Field = z.enum(FACTUAL_FIELDS);
@@ -61,13 +65,24 @@ export function answerEndpoints(ports: AnswerPorts): AnyEndpoint[] {
     auth: "session",
     // The answer as typed; a country, skill or company only for the fields keyed by one.
     input: z.object({ field: Field, value: z.string().max(1000), qualifier: z.string().max(1000) }),
-    output: z.object({ saved: z.boolean() }),
+    output: z.object({
+      saved: z.boolean(),
+      matched: z.number().int().nonnegative().optional(),
+      started: z.number().int().nonnegative().optional(),
+    }),
     handler: async ({ field, value, qualifier }) => {
       const keyed = QUALIFIED_FIELDS.has(field);
       let key: string | undefined;
       if (keyed) {
         const parsed = parseQualifier(qualifier);
         if (parsed === null) return invalid("qualifier");
+        if (
+          ["work_authorization", "needs_sponsorship_now", "needs_sponsorship_future"].includes(
+            field,
+          ) &&
+          !isWorkCountry(parsed)
+        )
+          return invalid("qualifier");
         key = parsed;
       } else if (qualifier.trim() !== "") return invalid("qualifier_not_allowed");
       const parsed = parseSettingValue(field, value);
@@ -80,7 +95,7 @@ export function answerEndpoints(ports: AnswerPorts): AnyEndpoint[] {
         return unavailable;
       }
       if (!result.ok) return invalid(result.error.reason);
-      return { ok: true, body: { saved: result.value.saved } };
+      return { ok: true, body: result.value };
     },
   });
 

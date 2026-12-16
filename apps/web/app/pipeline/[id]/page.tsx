@@ -61,6 +61,7 @@ import { ByHandCode } from "../../prefill-code";
 import { ProgressBar } from "../../progress-bar";
 import { PutBack, QueueActions } from "../../queue-actions";
 import { RefreshWhileWorking } from "../../refresh-while-working";
+import { AnswerUpdates } from "../remember-answer";
 import { TypedAnswerForm } from "./answers/typed-answer-form";
 import { BrowserSaw } from "./browser-saw";
 import { ByHandActions } from "./by-hand-actions";
@@ -145,12 +146,20 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
   // The newly read form already reflects those answers. Keep unrelated needs visible.
   const savedHere = questions?.kind === "ok" && Boolean(questions.body.saved?.length);
   const waitingForPickup = emptyQuestions && savedHere;
+  const currentForm =
+    questions?.kind === "ok" &&
+    (emptyQuestions || savedHere || questions.body.questions.length > 0);
   const currentNeeds =
-    savedHere && needs
-      ? Object.fromEntries(Object.entries(needs).filter(([code]) => !QUESTION_READS.includes(code)))
+    currentForm && needs
+      ? Object.fromEntries(
+          Object.entries(needs).filter(
+            ([code]) =>
+              !QUESTION_READS.includes(code) || (code === "unmapped_required" && !emptyQuestions),
+          ),
+        )
       : needs;
   const progressText =
-    currentNeeds && Object.keys(currentNeeds).length === 0 && savedHere
+    currentNeeds && Object.keys(currentNeeds).length === 0 && currentForm
       ? null
       : progressLine(
           currentNeeds ? { step: "needs_you", needs: currentNeeds } : application?.progress,
@@ -266,32 +275,36 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 ) : null}
               </p>
             ) : null}
-            {questions?.kind === "ok" && questions.body.questions.length > 0 ? (
-              <section>
-                <h2>Answers this job needs</h2>
-                <p>Save each answer here. Northstar will try this job again as soon as you save.</p>
-                <ul className="typed-answers">
-                  {questions.body.questions.map((question, i, all) => (
-                    <li
-                      key={`${question.fieldName}:${question.draft?.requestId ?? ""}:${question.waiting}`}
-                    >
-                      <TypedAnswerForm
-                        key={question.confirmationVersion ?? question.choiceVersion}
-                        applicationId={id}
-                        question={question}
-                        inline
-                        place={questionPlace(i, all.length)}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : questions && questions.kind !== "ok" ? (
-              <Unreadable
-                what="The questions for this job"
-                unreachable={questions.kind === "unreachable"}
-              />
-            ) : null}
+            <AnswerUpdates key={id} watchSharedSave={emptyQuestions && !waitingForPickup}>
+              {questions?.kind === "ok" && questions.body.questions.length > 0 ? (
+                <section>
+                  <h2>Answers this job needs</h2>
+                  <p>
+                    Save each answer here. Northstar will try this job again as soon as you save.
+                  </p>
+                  <ul className="typed-answers">
+                    {questions.body.questions.map((question, i, all) => (
+                      <li
+                        key={`${question.fieldName}:${question.draft?.requestId ?? ""}:${question.waiting}`}
+                      >
+                        <TypedAnswerForm
+                          key={question.confirmationVersion ?? question.choiceVersion}
+                          applicationId={id}
+                          question={question}
+                          inline
+                          place={questionPlace(i, all.length)}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : questions && questions.kind !== "ok" ? (
+                <Unreadable
+                  what="The questions for this job"
+                  unreachable={questions.kind === "unreachable"}
+                />
+              ) : null}
+            </AnswerUpdates>
             {questions?.kind === "ok" && (questions.body.blockedFields?.length ?? 0) > 0 ? (
               <section>
                 <h2>Other required fields</h2>
@@ -323,7 +336,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               <p role="status">
                 {waitingForPickup
                   ? "Your answers are saved. Checking for an update from Northstar."
-                  : "There are no questions to show right now. Try again to check this form."}
+                  : "No more questions to show right now."}
               </p>
             ) : null}
             {/* A receipt has its own fixed copy. The job's current file can change
@@ -450,7 +463,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               <ByHandActions applicationId={id} />
             ) : null}
             {/* A stop on form questions (#794): the posting, the resume, then "I applied". */}
-            {!missingForm && stoppedOnQuestions(needs) && !waitingForPickup ? (
+            {!missingForm && stoppedOnQuestions(needs) && !emptyQuestions ? (
               <section>
                 <h2>{APPLY_YOURSELF_HEADING}</h2>
                 <p>{APPLY_YOURSELF_HINT}</p>
@@ -475,7 +488,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 applicationId={id}
                 answersOnPage={
                   questions?.kind === "ok" &&
-                  (questions.body.questions.length > 0 || waitingForPickup)
+                  (questions.body.questions.length > 0 || emptyQuestions)
                 }
                 missingForm={missingForm}
                 allowManual={missingForm && stoppedOnQuestions(needs)}

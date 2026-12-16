@@ -4949,3 +4949,12 @@ Use optional Linux prlimit, Poppler pdftoppm and English Tesseract via pipes. Li
 ## Hold forms with required Greenhouse disclosures before approval (NS-457)
 
 Inspect the separate demographic, compliance and data consent groups on Greenhouse forms. Keep voluntary questions optional. Stop required external disclosures before package assembly and at approval, and offer a link to finish by hand.
+
+## Guided setup and reusable answers (ADR-0074)
+
+Activity and My profile use the same signed-in editors. The setup cookie controls
+visibility only. Migration 0184 adds country-scoped sponsorship answers. Keep
+single-job confirmation separate from explicit reuse. Re-read the current group
+and retain the ordinary preparation, disclosure, approval and send checks.
+Store only the selected source and confirmed facts as story evidence, never
+the model's suggested wording as an answer written by the user.

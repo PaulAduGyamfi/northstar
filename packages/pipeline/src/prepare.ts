@@ -459,6 +459,15 @@ export async function draftableForApplication(
   options: { manual?: boolean } = {},
 ): Promise<DraftableQuestion[]> {
   const inputs = await readPackageInputs(db, input.candidateId, input.applicationId);
+  return questionsForInputs(inputs, options);
+}
+
+// Re-evaluate the exact same form with and without a proposed profile answer.
+// No external reads, drafts, transitions or submissions.
+export function questionsForInputs(
+  inputs: PackageInputs | null,
+  options: { manual?: boolean } = {},
+): DraftableQuestion[] {
   // A general filler job (NS-374 item 10): its stored page, mapped again as the producer maps it.
   if (inputs?.application.status === "queued" && inputs.form?.ats === GENERIC_FORM_ATS) {
     return genericDraftableFor(inputs, options.manual === true);
@@ -518,7 +527,14 @@ function storedStop(
   const form = inputs.form?.ats === "greenhouse" ? inputs.form : null;
   const contact = inputs.contact;
   const pdf = inputs.resume?.pdfSha256 ?? null;
-  if (!source?.postingId || !form || !contact || !pdf) return null;
+  if (
+    !source?.postingId ||
+    !form ||
+    !contact ||
+    !pdf ||
+    form.questions.some((q) => q.disclosureReview)
+  )
+    return null;
   const fields = formQuestions(form.questions);
   const assembly: AssemblyInput = {
     packageId: PLACEHOLDER_ID,

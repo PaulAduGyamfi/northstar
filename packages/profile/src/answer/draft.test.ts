@@ -72,6 +72,20 @@ describe("draftAnswer", () => {
     expect(inputs.map((i) => i.evidence.map((e) => e.id))).toEqual([["story-1"]]);
   });
 
+  it("allows a chosen story without matching words and still checks the citations", async () => {
+    const { gateway, inputs } = gatewayAnswering({ kind: "Ok", output: good, record });
+    const manual = { ...request, question: "Describe a challenge.", selectedIds: [STORY.id] };
+    expect(await draftAnswer({ gateway, enabled: true }, manual)).toMatchObject({
+      kind: "drafted",
+    });
+    expect(inputs[0]?.evidence).toEqual([STORY]);
+    expect(
+      await draftAnswer({ gateway, enabled: true }, { ...manual, selectedIds: [UNRELATED.id] }),
+    ).toMatchObject({ kind: "needs_human", reason: "provenance" });
+    expect(
+      await draftAnswer({ gateway, enabled: true }, { ...manual, selectedIds: ["unknown"] }),
+    ).toMatchObject({ kind: "needs_human", reason: "no_evidence" });
+  });
   it("returns a draft that passes the provenance check, with its call record", async () => {
     const { gateway } = gatewayAnswering({ kind: "Ok", output: good, record });
     expect(await draftAnswer({ gateway, enabled: true }, request)).toEqual({

@@ -149,7 +149,7 @@ Under **Next steps**, review strengths missing from your resume or turn a sugges
 - **Form filling.** Northstar can follow up to two unambiguous Apply links for the same job, wait for a late form and retry a temporary page load failure once. It checks contact details and profile answers against the form, including exact country and state choices. A local proxy checks public network addresses.
 - **Company careers pages.** Paste a link to one open job. Northstar can follow up to two clear Apply links for the same posting, including a form embedded on the same site. American Express and JPMorgan Chase use Oracle's email verification flow on supported boards. Databricks and MongoDB links can open the employer’s official Greenhouse form. Confirm any required eligibility choices for that application. If the destination changes or the receipt is unclear, Northstar stops to avoid submitting to the wrong role or applying twice.
 - **Hosted applications.** Northstar checks the employer and posting before preparing a recognized Lever or Workable link. Only compatible forms that post directly to that application qualify for this path. Custom widgets, a different destination or an unverified receipt can still require your help. Northstar never retries a submit click because a receipt is slow.
-- **Retry.** After supplying missing details, use **Try again now**. Northstar checks that the worker is running. Repeated clicks share the same attempt.
+- **Questions in common.** In **Needs you**, check which jobs ask the same question. Choose to remember an answer for matching jobs or open one job to answer only for that role. Saving automatically requests preparation. **Try again now** remains available if the worker was offline. Your sending rules stay in force.
 - **Human handoff.** On supported Ashby applications, you can [complete a reCAPTCHA or enter an email code](docs/runbooks/beta.md#live-verification-on-ashby) in the signed-in app before the countdown ends. Northstar waits for the receipt without pressing Submit again. Other challenges go to manual review. For eligible handoffs, use a short-lived code to let the extension prefill approved values.
 
 ### Inbox, recruiter replies and interviews
@@ -228,7 +228,7 @@ pnpm start
 
 1. Save the sign-in key when it appears. Northstar creates local settings on first launch. Keep `.env` and `.env.app` private. You can skip the Anthropic key initially. Resume extraction and model-assisted drafting require it.
 2. Open the printed URL (normally `http://northstar.localhost:3100`) and sign in. To explore without sending applications, pause **Sending applications** under **Status → Pause or resume** before adding your details.
-3. Follow **Activity → Get started** to add your [resume](#resume-setup), contact details, form answers and job preferences.
+3. Use the guide on **Activity** to add your [resume](#resume-setup), review contact details, choose job preferences and save work and visa answers for each country. A work story is optional. Reopen the guide and manage saved details in **Account → My profile**.
 4. Open **Jobs** and select **Check now**. To include email alerts, [connect the Gmail account that receives them](#linkedin-job-alerts-in-gmail).
 
 `pnpm start` checks for an existing listener and waits for the API, web app and worker to start and the web app to respond. A failed launch stops only its own processes. Run `pnpm beta:check` to diagnose setup issues.

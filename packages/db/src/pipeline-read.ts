@@ -462,3 +462,15 @@ export async function readApplicationSkipReasons(
     return out;
   });
 }
+
+// The visual board limits its rows. Answer pickup must still find older queued jobs.
+// Read only their identities here and fetch progress in bounded groups at the caller.
+export async function queuedAnswerJobs(db: Db, candidateId: CandidateId) {
+  return db
+    .select({ applicationId: application.id, jobTitle: job.title, company: company.name })
+    .from(application)
+    .innerJoin(job, eq(job.id, application.jobId))
+    .leftJoin(company, eq(company.id, job.companyId))
+    .where(and(eq(application.candidateId, candidateId), eq(application.status, "queued")))
+    .orderBy(desc(application.updatedAt), asc(application.id));
+}

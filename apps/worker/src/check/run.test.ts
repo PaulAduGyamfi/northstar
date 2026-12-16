@@ -114,7 +114,7 @@ describe("readDatabaseFacts (NS-295)", () => {
     ]).toEqual(["connected", "broken"]);
   });
 
-  it("counts the two answers every form asks and a browser that gets notifications (NS-378)", async () => {
+  it("checks work authorization and both sponsorship periods together with notifications (NS-378)", async () => {
     const [c] = await db
       .insert(schema.candidate)
       .values({ displayName: "Test Candidate" })
@@ -129,6 +129,10 @@ describe("readDatabaseFacts (NS-295)", () => {
       qualifier: "United States",
       value: "yes",
     });
+    const legacy = await readDatabaseFacts(db);
+    for (const field of ["needs_sponsorship_now", "needs_sponsorship_future"]) {
+      await setProfileSetting(db, { candidateId, field, qualifier: "United States", value: "no" });
+    }
     await subscribePush(db, candidateId, {
       endpoint: "https://fcm.googleapis.com/fcm/send/device-1",
       p256dh: `B${"A".repeat(86)}`,
@@ -137,7 +141,8 @@ describe("readDatabaseFacts (NS-295)", () => {
     const both = await readDatabaseFacts(db);
     const pick = (f: typeof one) =>
       f.reach === "ok" ? [f.profile.requiredAnswers, f.profile.pushSubscribed] : null;
-    expect([pick(one), pick(both)]).toEqual([
+    expect([pick(one), pick(legacy), pick(both)]).toEqual([
+      [false, false],
       [false, false],
       [true, true],
     ]);

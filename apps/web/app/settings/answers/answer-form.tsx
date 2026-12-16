@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
@@ -10,12 +11,20 @@ import {
   type Draft,
   type FieldInfo,
   incompleteWords,
+  OTHER_QUESTIONS,
   type StoredAnswer,
   saveAnswers,
   saveSummary,
   valueWords,
 } from "../../../src/answers";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../src/client-fetch";
+import {
+  countries,
+  type Eligibility,
+  eligibility,
+  initialCountry,
+  WORK_FIELDS,
+} from "../../../src/eligibility";
 import styles from "../profile-settings.module.css";
 
 type Drafts = Partial<Record<AnswerField, Draft>>;
@@ -39,13 +48,36 @@ export function AnswersForm({
   main,
   other,
   stored,
+  onboarding = false,
+  onSaved,
 }: {
+  onboarding?: boolean;
+  onSaved?: () => void;
   main: FieldInfo[];
   other: FieldInfo[];
   stored: StoredAnswer[];
 }) {
   const router = useRouter();
-  const questions = [...main, ...other];
+  const questions = onboarding
+    ? OTHER_QUESTIONS.filter((q) =>
+        [
+          "willing_to_relocate",
+          "work_arrangement",
+          "earliest_start_date",
+          "salary_expectation",
+          "linkedin_url",
+          "portfolio_url",
+        ].includes(q.field),
+      )
+    : other;
+  const [country, setCountry] = useState(() => initialCountry(stored));
+  const [chosen, setChosen] = useState<Eligibility>({});
+  const saved = eligibility(stored, country);
+  const changes = WORK_FIELDS.filter((field) => chosen[field] && chosen[field] !== saved[field]);
+  const current = { ...saved, ...chosen };
+  const [workError, setWorkError] = useState("");
+  const [saveNotice, setSaveNotice] = useState("");
+  const legacy = answersFor(stored, "needs_sponsorship")[0];
   const [drafts, setDrafts] = useState<Drafts>(() => initialDrafts(questions, stored));
   const [notes, setNotes] = useState<Notes>({});
   const [busy, setBusy] = useState(false);
@@ -57,6 +89,56 @@ export function AnswersForm({
   async function save() {
     setBusy(true);
     setSummary(null);
+    setSaveNotice("");
+    setWorkError("");
+    let eligibilitySaved = false;
+    const complete = WORK_FIELDS.every((field) => current[field]);
+    if (onboarding && !complete) {
+      setWorkError("Choose a country and answer all three questions, or skip this step for now.");
+      setBusy(false);
+      return;
+    }
+    if (changes.length) {
+      try {
+        const result = await apiFetch("/api/settings/eligibility", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            country: country.trim(),
+            answers: Object.fromEntries(changes.map((field) => [field, current[field]])),
+          }),
+        });
+        const data = await result.json().catch(() => null);
+        if (!result.ok || typeof data?.saved !== "boolean") {
+          setWorkError(
+            data?.error === "invalid_country"
+              ? "Use the full country name in English, like United States or Canada."
+              : result.status === 400
+                ? "Check the country and your choices, then try again."
+                : "We couldn’t confirm the save. Your edits are still here.",
+          );
+          setBusy(false);
+          return;
+        }
+        eligibilitySaved = true;
+        setSaveNotice(
+          "Work and visa answers saved. " +
+            (data.started === 1
+              ? "Northstar started a check for one waiting job."
+              : Number.isInteger(data.started) && data.started > 1
+                ? `Northstar started checks for ${data.started} waiting jobs.`
+                : "Northstar will check waiting jobs again."),
+        );
+      } catch (error) {
+        setWorkError(
+          isTimeout(error)
+            ? TIMED_OUT_MESSAGE
+            : "Couldn’t reach Northstar. Your edits are still here.",
+        );
+        setBusy(false);
+        return;
+      }
+    }
     const { toSave, incomplete } = answersToSave(questions, drafts, stored);
     const keyedByOf = (field: AnswerField) =>
       questions.find((q) => q.field === field)?.keyedBy?.label;
@@ -89,9 +171,15 @@ export function AnswersForm({
       return out;
     });
     setNotes(next);
-    setSummary(saveSummary({ ...tally, incomplete: incomplete.length }));
+    const hasErrors = tally.unreachable || tally.refused > 0 || incomplete.length > 0;
+    setSummary(
+      eligibilitySaved && !toSave.length && !hasErrors
+        ? null
+        : saveSummary({ ...tally, incomplete: incomplete.length }),
+    );
     setBusy(false);
-    if (tally.saved > 0) router.refresh();
+    if (tally.saved > 0 || eligibilitySaved) router.refresh();
+    if (complete && !hasErrors) onSaved?.();
   }
 
   const question = (q: FieldInfo) => (
@@ -117,12 +205,119 @@ export function AnswersForm({
         void save();
       }}
     >
-      <h2>Asked by almost every form</h2>
-      {main.map(question)}
-      <h2>Asked by some forms</h2>
-      {other.map(question)}
+      {!onboarding && <h2>Where you can work</h2>}
+      <fieldset
+        className="answer"
+        aria-labelledby="answer-needs_sponsorship-question"
+        disabled={busy}
+      >
+        <h3 id="answer-needs_sponsorship-question">
+          <label htmlFor="work-country">Country of work</label>
+        </h3>
+        <input
+          id="work-country"
+          autoComplete="off"
+          className="field"
+          maxLength={100}
+          placeholder="United States"
+          list="saved-countries"
+          readOnly={changes.length > 0}
+          aria-describedby="country-help"
+          value={country}
+          onChange={(e) => {
+            setChosen({});
+            setCountry(e.target.value);
+            setWorkError("");
+            setSaveNotice("");
+          }}
+        />
+        <p className="muted" id="country-help">
+          Use the full country name in English. Save one country at a time.
+        </p>
+        {changes.length > 0 && (
+          <button
+            type="button"
+            className="quiet"
+            onClick={() => {
+              setChosen({});
+              setCountry("");
+              setWorkError("");
+              setSaveNotice("");
+            }}
+          >
+            Discard these choices and change country
+          </button>
+        )}
+        <datalist id="saved-countries">
+          {countries(stored).map((name) => (
+            <option key={name} value={name} />
+          ))}
+        </datalist>
+        {legacy && (
+          <p className="muted">
+            Earlier visa answer for all countries — {valueWords("yes_no", legacy.value)}. Save the
+            two visa answers below for this country.
+          </p>
+        )}
+        {workError && (
+          <p className="answer-note" role="alert">
+            {workError}
+          </p>
+        )}
+      </fieldset>
+      {WORK_FIELDS.map((field) => {
+        const info = main.find((q) => q.field === field);
+        if (!info) return null;
+        const id = `answer-${field}-question`;
+        return (
+          <fieldset
+            className="answer"
+            key={field}
+            aria-labelledby={id}
+            disabled={busy || !country.trim()}
+          >
+            <h3 id={id}>{info.question}</h3>
+            {!onboarding && answersFor(stored, field).length > 0 && (
+              <ul className="answer-list">
+                {answersFor(stored, field).map((row) => (
+                  <li key={row.qualifier}>
+                    {row.qualifier}: {valueWords("yes_no", row.value)}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <ValueInput
+              info={info}
+              labelledBy={id}
+              value={current[field] ?? ""}
+              setValue={(value) => {
+                if (value !== "yes" && value !== "no") return;
+                setWorkError("");
+                setSaveNotice("");
+                setChosen({ ...chosen, [field]: value });
+              }}
+            />
+          </fieldset>
+        );
+      })}
+      <p role="status">{saveNotice}</p>
+      {onboarding ? (
+        <details>
+          <summary>More details to save time (optional)</summary>
+          {questions.map(question)}
+        </details>
+      ) : (
+        <>
+          <h2>Asked by some forms</h2>
+          {questions.map(question)}
+        </>
+      )}
+      <p className="muted">
+        Saved answers can restart waiting jobs and fill future forms. Your{" "}
+        <Link href="/settings/send-for-me">sending rules</Link> still apply.
+      </p>
       <button type="submit" className="primary" disabled={busy}>
-        {busy ? "Saving…" : "Save"}
+        {busy ? "Saving…" : onboarding ? "Save and continue" : "Save"}
       </button>
       <p role="status">{summary}</p>
     </form>
@@ -222,7 +417,7 @@ function ValueInput({
   if (info.input === "yes_no" || info.input === "arrangement")
     return (
       // The question's fieldset already names this group, so it isn't labelled twice.
-      <div role="radiogroup" className={styles.inlineChoices}>
+      <div role="radiogroup" aria-labelledby={labelledBy} className={styles.inlineChoices}>
         {CHOICES[info.input].map((c) => (
           <label key={c.value}>
             <input

@@ -39,7 +39,13 @@ export const InterviewBody = z.object({
   ),
   followUps: z.array(FollowUp).nullable(),
   draft: DraftBody.nullable(),
-  stories: z.array(z.object({ title: z.string(), competencies: z.array(z.string()) })),
+  stories: z.array(
+    z.object({
+      title: z.string(),
+      competencies: z.array(z.string()),
+      facts: z.string().optional(),
+    }),
+  ),
 });
 export type InterviewView = z.infer<typeof InterviewBody>;
 

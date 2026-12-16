@@ -11,7 +11,10 @@ const Answer = z.object({
 
 export type ProfileAnswerPorts = {
   read: (canonicalId: string) => Promise<string | null>;
-  save: (canonicalId: string, text: string) => Promise<{ saved: boolean } | null>;
+  save: (
+    canonicalId: string,
+    text: string,
+  ) => Promise<{ saved: boolean; matched?: number; started?: number } | null>;
 };
 
 // A signed-in user writes reusable narrative answers in advance. The catalog, not a caller's
@@ -42,7 +45,11 @@ export function profileAnswerEndpoints(ports: ProfileAnswerPorts): AnyEndpoint[]
       path: "/profile/answers",
       auth: "session",
       input: z.object({ canonicalId: z.string(), text: z.string().trim().min(1).max(5000) }),
-      output: z.object({ saved: z.boolean() }),
+      output: z.object({
+        saved: z.boolean(),
+        matched: z.number().int().nonnegative().optional(),
+        started: z.number().int().nonnegative().optional(),
+      }),
       handler: async ({ canonicalId, text }) => {
         if (!reusable.some((q) => q.id === canonicalId))
           return { ok: false, status: 400, error: "unknown_question" };

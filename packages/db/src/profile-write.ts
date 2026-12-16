@@ -687,3 +687,23 @@ export async function changeResumeTrack(
     }),
   );
 }
+
+// For the signed-in contact review only. A retired source must not supply suggestions.
+export async function currentResumeHeaderSource(db: Db, candidateId: CandidateId) {
+  const [source] = await db
+    .select({
+      fileName: profileSource.fileName,
+      hash: profileSource.textSha256,
+      original: profileSource.originalSha256,
+    })
+    .from(profileSource)
+    .where(
+      and(
+        eq(profileSource.candidateId, candidateId),
+        eq(profileSource.kind, "resume"),
+        isNull(profileSource.supersededAt),
+      ),
+    )
+    .limit(1);
+  return source ?? null;
+}

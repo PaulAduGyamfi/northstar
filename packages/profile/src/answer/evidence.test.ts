@@ -38,6 +38,18 @@ describe("storyEvidence", () => {
     );
   });
 
+  it("does not repeat a quick story's resume line or personal note", () => {
+    const item = storyEvidence({
+      id: "quick",
+      title: "I found the delay",
+      situation: "Faster checkout",
+      task: "I led the team.",
+      action: "I found the delay",
+      result: "Faster checkout.",
+    });
+    expect(item.text).toBe("Faster checkout. I led the team. I found the delay.");
+    expect(item.checkText).toBe(item.text);
+  });
   it("gives an atom no separate text to check", () => {
     expect(atomOther.checkText).toBeUndefined();
   });

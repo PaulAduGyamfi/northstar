@@ -18,7 +18,9 @@ import {
   connectDb,
   countLivePushSubscriptions,
   countOpenDeadLetters,
+  countRouteCallsToday,
   currentResumeHash,
+  currentResumeHeaderSource,
   dbSpendMeter,
   decideInterview,
   decideLearnedSkill,
@@ -152,6 +154,7 @@ import {
   readSourceAtoms,
   readSourceRoles,
   readStepStartedAt,
+  readStoredFile,
   readStories,
   readSystemHealth,
   readTailoredResumes,
@@ -174,6 +177,7 @@ import {
   recordRescore,
   recordTailorRefused,
   regradeThread,
+  rememberStoryFacts,
   removeActiveResume,
   removeAiProject,
   removeCoverLetter,
@@ -213,6 +217,7 @@ import {
   setConsentPolicy,
   setContact,
   setCoverLetter,
+  setEligibility,
   setEmploymentFacts,
   setFeaturePreset,
   setFeatureSetting,
@@ -263,12 +268,16 @@ import {
   draftableForApplication,
   missingSettingsForApplication,
   oracleWaitsForReads,
+  questionsForInputs,
   queueMayOpen,
 } from "@northstar/pipeline";
 import {
+  atomEvidence,
+  draftAnswer,
   draftStoryOnce,
   draftTheses,
   importResume,
+  loadVoice,
   narrativeKindOf,
   overlookedStrengths,
   pdfPageCount,
@@ -279,6 +288,7 @@ import {
   SCRIPT,
   skillSha256,
   storyDraftRoute,
+  storyEvidence,
   tailorForJob,
 } from "@northstar/profile";
 import {
@@ -315,6 +325,7 @@ import { careerDnaEndpoints } from "./career-dna.js";
 import { careerDnaGrowthEndpoints } from "./career-dna-growth.js";
 import { careerDnaWording } from "./career-dna-wording.js";
 import { careerOverlookedEndpoints } from "./career-overlooked.js";
+import { commonAnswerEndpoints, commonAnswerPorts } from "./common-answers.js";
 import { companyDomainEndpoints } from "./company-domains.js";
 import {
   loadApiConfig,
@@ -327,10 +338,12 @@ import {
 } from "./config.js";
 import { consentEndpoints } from "./consent.js";
 import { contactEndpoints } from "./contact.js";
+import { contactHints } from "./contact-suggestion.js";
 import { coverLetterEndpoints } from "./cover-letter.js";
 import { deadLetterEndpoints } from "./dead-letters.js";
 import { diagnosticEndpoints } from "./diagnostic.js";
 import { duplicateEndpoints } from "./duplicates.js";
+import { eligibilityEndpoint } from "./eligibility.js";
 import { employmentFactsEndpoints } from "./employment-facts.js";
 import { featureSettingsEndpoints } from "./feature-settings.js";
 import { createGitHubReader, resolveGitHubHost } from "./github-project-fetch.js";
@@ -381,6 +394,7 @@ import { createApi } from "./server.js";
 import { createSessions } from "./sessions.js";
 import { isRealKey, setupEndpoints } from "./setup.js";
 import { spendEndpoints } from "./spend.js";
+import { storyHelperEndpoints } from "./story-helper.js";
 import { storyInterviewEndpoints } from "./story-interview.js";
 import { systemEndpoints } from "./system.js";
 import { thesisEndpoints } from "./thesis.js";
@@ -607,6 +621,12 @@ try {
     // Pre-fill needs the extension, which needs its key (NS-432).
     extensionReady: extensionTokenSha256 !== null,
   });
+  const commonAnswers = commonAnswerPorts(db, candidateId, wakeApplicationNow);
+  const eligibility = eligibilityEndpoint({
+    save: async ({ country, answers }) => setEligibility(db, await candidateId(), country, answers),
+    pickup: (qualifier, fields) =>
+      commonAnswers.afterSave({ kind: "eligibility", qualifier, fields }),
+  });
   const profileAnswers = profileAnswerEndpoints({
     read: async (canonicalId) =>
       (await readBankAnswer(db, await candidateId(), canonicalId))?.shortText ?? null,
@@ -616,7 +636,11 @@ try {
         canonicalId,
         text,
       });
-      return result.ok ? { saved: result.value.saved } : null;
+      if (!result.ok) return null;
+      const pickup = result.value.saved
+        ? await commonAnswers.afterSave({ kind: "answer", canonicalId })
+        : {};
+      return { saved: result.value.saved, ...pickup };
     },
   });
   // The handoff pre-fill's read (NS-192, ADR-0029 option 2): a one-time grant from Paul's session,
@@ -771,11 +795,16 @@ try {
   // Answers Paul types for the questions an application stopped at (NS-341): the pipeline's own
   // reader of those questions, and the Gate's `answer` request filed as his. Behind his session.
   const typedAnswers = typedAnswerEndpoints({
+    reuse: commonAnswers.reuse,
     saved: async (id) => readSavedApplicationAnswers(db, await candidateId(), id),
     saveNow: async (input) =>
       saveApplicationAnswer(db, { ...input, candidateId: await candidateId() }),
-    wake: async (applicationId) => {
+    wake: async (applicationId, fieldName) => {
       const candidate = await candidateId();
+      const inputs = await readPackageInputs(db, candidate, applicationId);
+      if (!inputs || inputs.form?.questions.some((q) => q.disclosureReview)) return false;
+      const remaining = questionsForInputs(inputs, { manual: true });
+      if (remaining.some((q) => q.fieldName === fieldName)) return false;
       const handoff = (await listOpenHandoffs(db, candidate)).find(
         (h) => h.applicationId === applicationId,
       );
@@ -826,15 +855,37 @@ try {
   });
   // "Your contact details" on Settings (NS-298 slice 1): read and saved through the same
   // `setContact` as `profile contact set`, behind Paul's session.
+  const hints = contactHints();
   const contact = contactEndpoints({
+    suggest: async () => {
+      const owner = await candidateId();
+      const current = await currentResumeHeaderSource(db, owner);
+      if (!current) return undefined;
+      const cached = hints.find(owner, current.hash);
+      if (cached || !current.original) return cached;
+      const bytes = await readStoredFile(db, owner, current.original);
+      if (!bytes) return undefined;
+      hints.note(owner, await resumeBytesToText(current.fileName, bytes));
+      // Exclude a superseded upload and unreviewed text from a scan.
+      const active = await currentResumeHeaderSource(db, owner);
+      return active?.hash === current.hash ? hints.find(owner, current.hash) : undefined;
+    },
     read: async () => readContact(db, await candidateId()),
-    save: async (details) => setContact(db, { candidateId: await candidateId(), contact: details }),
+    save: async (details) => {
+      const result = await setContact(db, { candidateId: await candidateId(), contact: details });
+      if (result.ok && result.value.saved) await commonAnswers.afterSave({ kind: "contact" });
+      return result;
+    },
   });
   // "Your postal address" on Settings (NS-391, Paul's decision 5): read and saved through
   // `setAddress`, behind Paul's session.
   const address = addressEndpoints({
     read: async () => readAddress(db, await candidateId()),
-    save: async (value) => setAddress(db, { candidateId: await candidateId(), address: value }),
+    save: async (value) => {
+      const result = await setAddress(db, { candidateId: await candidateId(), address: value });
+      if (result.ok && result.value.saved) await commonAnswers.afterSave({ kind: "address" });
+      return result;
+    },
   });
   // "Your cover letter" on Settings (NS-390 slice 2a): Paul's own PDF, stored through
   // `setCoverLetter`. No package uses it until slice 2b.
@@ -849,8 +900,17 @@ try {
   // checks in the endpoint, then its write path.
   const answers = answerEndpoints({
     read: async () => readProfileSettings(db, await candidateId()),
-    save: async (field, value, qualifier) =>
-      setProfileSetting(db, { candidateId: await candidateId(), field, value, qualifier }),
+    save: async (field, value, qualifier) => {
+      const result = await setProfileSetting(db, {
+        candidateId: await candidateId(),
+        field,
+        value,
+        qualifier,
+      });
+      if (!result.ok || !result.value.saved) return result;
+      const pickup = await commonAnswers.afterSave({ kind: "setting", field, qualifier });
+      return { ok: true, value: { ...result.value, ...pickup } };
+    },
   });
   // "Companies to watch" on Settings (NS-298 slice 3): `jobs watch add|list|remove|retry`'s own
   // write path; the link is checked by `detectBoard` in the endpoint.
@@ -1182,6 +1242,45 @@ try {
   // agent:story-draft switch, the anthropic breaker and the spend cap hold it the same way.
   // Built once: the prompt file is read at start, as for capture's route.
   const storyRoute = storyDraftRoute();
+  const storyHelper = storyHelperEndpoints({
+    sources: async () => {
+      const owner = await candidateId();
+      const [profile, stories] = await Promise.all([
+        readThesisProfile(db, owner),
+        readStories(db, owner),
+      ]);
+      return [
+        ...stories.map(storyEvidence),
+        ...(profile?.atoms ?? []).map((atom) =>
+          atomEvidence({ id: atom.id, sourceQuote: atom.quote }),
+        ),
+      ];
+    },
+    suggest: async (input) => {
+      const owner = await candidateId();
+      const enabled =
+        effectiveFeature(
+          "answer_drafts",
+          (await readFeatureSettings(db, owner)).answer_drafts,
+          featureEnv.answer_drafts,
+        ).value === true;
+      if (
+        !enabled ||
+        !isRealKey(runtime.anthropicKey) ||
+        (await countRouteCallsToday(db, owner, "answer-draft", new Date())) >= 10
+      ) {
+        return { kind: "off" };
+      }
+      const voice = await loadVoice(db, owner);
+      return draftAnswer(
+        { gateway: lazyGateway, enabled },
+        { ...input, voiceGuide: voice.guide ?? "", avoid: voice.avoid },
+      );
+    },
+    remember: async (facts) =>
+      rememberStoryFacts(db, { candidateId: await candidateId(), ...facts }),
+    refreshCareerDna: refreshOwnerCareerDna,
+  });
   const storyInterview = storyInterviewEndpoints({
     nextAtom: async (atomId) => nextAtomForInterview(db, await candidateId(), atomId),
     openInterviewFor: async (atomId) => readOpenInterviewFor(db, await candidateId(), atomId),
@@ -1220,6 +1319,7 @@ try {
       (await readStories(db, await candidateId())).map((s) => ({
         title: s.title,
         competencies: s.competencies,
+        facts: storyEvidence(s).checkText ?? s.action,
       })),
     script: SCRIPT,
     required: REQUIRED,
@@ -1277,7 +1377,7 @@ try {
     readText: resumeBytesToText,
     runImport: async (fileName, text, original, recoverVerified) => {
       const owner = await candidateId();
-      return importResume(
+      const result = await importResume(
         {
           gateway: lazyGateway,
           route: profileExtractRoute(),
@@ -1287,6 +1387,8 @@ try {
         },
         { candidateId: owner, fileName, text, ...(original ? { original } : {}) },
       );
+      if (result.kind === "imported" || result.kind === "unchanged") hints.note(owner, text);
+      return result;
     },
     // The same rebuild `profile import-resume` runs after an import (NS-306, DNA-008), on the same
     // stored readers: no Career DNA to build from is nothing failed.
@@ -1574,7 +1676,9 @@ try {
       ...system,
       ...run,
       ...handoffs,
+      eligibility,
       ...profileAnswers,
+      ...commonAnswerEndpoints(commonAnswers),
       ...prefill,
       ...byHandFill,
       ...accounts,
@@ -1647,6 +1751,7 @@ try {
       ...employmentFacts,
       ...thesis,
       ...storyInterview,
+      ...storyHelper,
       ...voice,
       ...careerDna,
       ...careerDnaGrowth,

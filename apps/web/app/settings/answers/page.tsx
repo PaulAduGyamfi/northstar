@@ -39,8 +39,7 @@ export default async function AnswersSettingsPage() {
         ) : (
           <>
             <p className="muted">
-              Northstar fills these into application forms for you to check before anything is sent.
-              It never guesses: a question you haven't answered is left for you.
+              Check the facts you want Northstar to use. It will ask you about gaps.
             </p>
             <AnswersForm
               main={MAIN_QUESTIONS}

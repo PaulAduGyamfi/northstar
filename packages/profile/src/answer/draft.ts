@@ -20,6 +20,9 @@ export type DraftRequest = {
   avoid?: readonly string[];
   // Paul's approved stories and his atoms (storyEvidence, atomEvidence).
   items: readonly EvidenceItem[];
+  // Only the manual helper pins evidence explicitly selected by the person.
+  // Automated drafting continues to require an actual question match.
+  selectedIds?: readonly string[];
 };
 
 export type DraftResult =
@@ -41,7 +44,11 @@ export async function draftAnswer(
   request: DraftRequest,
 ): Promise<DraftResult> {
   if (deps.enabled !== true) return { kind: "off" };
-  const evidence = selectEvidence(request.question, request.items);
+  const selected = request.selectedIds;
+  const evidence =
+    selected === undefined
+      ? selectEvidence(request.question, request.items)
+      : request.items.filter((item) => selected.includes(item.id)).slice(0, 2);
   // Nothing to stand on: asking the model would only invite invention.
   if (evidence.length === 0) {
     return { kind: "needs_human", reason: "no_evidence", failures: [], record: null };

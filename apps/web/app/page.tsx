@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Sprout,
+  UserRound,
 } from "lucide-react";
 import { cookies } from "next/headers";
 import Link from "next/link";
@@ -65,12 +66,14 @@ import { radarCompanies } from "../src/scanning";
 import { profileSendOn, SendForMeBody } from "../src/send-for-me";
 import { readSession, SESSION_COOKIE, todayView } from "../src/session";
 import { mainSetup, SetupBody, type SetupItem, todaySetup } from "../src/setup";
+import { activitySetup, hasQuestions, SETUP_LATER } from "../src/setup-flow";
 import { dotStatus, FeedBody, HealthBody, readApi } from "../src/system";
 import { mainNote, problemLine, todayMain } from "../src/today";
 import { TryAgain } from "../src/try-again";
 import { ListRow, Monogram, PillLink, RowList, SectionHeader } from "../src/ui";
 import { WaitingBody, waitingView } from "../src/waiting-to-send";
 import { ActivityFeed } from "./activity-feed";
+import { ActivitySetup } from "./activity-setup";
 import { RequestGrade } from "./approvals/request-grade";
 import { AutoApproved } from "./auto-approved";
 import { StuckWork } from "./health/stuck-work";
@@ -90,8 +93,14 @@ export const dynamic = "force-dynamic";
 // on the home page: the next thing to do (first, #574), setup, "Finish it yourself", the event feed, this week's
 // interviews and notifications. The guard is todayView (src/session.ts): signed out redirects, an
 // unreachable API shows CantReach, and only Paul gets the page.
-export default async function ActivityPage() {
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+export default async function ActivityPage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+} = {}) {
+  const jar = await cookies();
+  const token = jar.get(SESSION_COOKIE)?.value;
+  const manual = (await searchParams)?.setup === "1";
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
   const [
     session,
@@ -159,9 +168,12 @@ export default async function ActivityPage() {
         )
       : [];
   // What's left to set up (NS-296, from NS-297's GET /setup).
-  const setup = todaySetup(
-    setupFacts,
-    pushKey.kind === "ok" ? pushKey.body.publicKey !== null : null,
+  // Without the queue, don't mistake a returning user for a new one. Keep the ordinary
+  // setup links available alongside manual reentry until that read recovers.
+  const showGuide = manual || applications.kind === "ok";
+  const setup = activitySetup(
+    todaySetup(setupFacts, pushKey.kind === "ok" ? pushKey.body.publicKey !== null : null),
+    showGuide,
   );
   // The one next thing to do (NS-328): set up, finish a handoff, or review what waits.
   // A pause Paul chose and the browser step never take it (NS-377, `mainSetup`).
@@ -238,6 +250,29 @@ export default async function ActivityPage() {
   // nothing here; Settings says it can't be read.
   const suggestions = activitySuggestions(domains.kind === "ok" ? domains.body.suggestions : null);
 
+  const nextAction =
+    main.href !== "/jobs" ? (
+      <section className="up-next-banner" aria-labelledby="up-next">
+        <div className="up-next-copy">
+          <p className="up-next-eyebrow">Up next</p>
+          <h2 id="up-next">{main.label}</h2>
+          {mainNote(main, firstWaiting) ? (
+            <p className="muted">
+              {mainNote(main, firstWaiting)}{" "}
+              {main.href === "/approvals" &&
+              firstWaiting &&
+              approvals.kind === "ok" &&
+              approvals.body.items[0] ? (
+                <RequestGrade item={approvals.body.items[0]} />
+              ) : null}
+            </p>
+          ) : null}
+        </div>
+        <Link href={main.href} className="primary up-next-action">
+          {main.href === "#needs-your-hands" ? "Review steps" : main.label}
+        </Link>
+      </section>
+    ) : null;
   return (
     <AppShell current="/" health={dotStatus(health)}>
       <MotionSurface as="header" className="activity-command">
@@ -292,33 +327,36 @@ export default async function ActivityPage() {
         </Link>
       </section>
 
-      {/* The one next thing to do, when it isn't just finding jobs (NS-328), first so Paul sees
-          it before anything else (#574 item 3). */}
-      {main.href !== "/jobs" ? (
-        <section className="up-next-banner" aria-labelledby="up-next">
-          <div className="up-next-copy">
-            <p className="up-next-eyebrow">Up next</p>
-            <h2 id="up-next">{main.label}</h2>
-            {mainNote(main, firstWaiting) ? (
-              <p className="muted">
-                {mainNote(main, firstWaiting)}{" "}
-                {main.href === "/approvals" &&
-                firstWaiting &&
-                approvals.kind === "ok" &&
-                approvals.body.items[0] ? (
-                  <RequestGrade item={approvals.body.items[0]} />
-                ) : null}
-              </p>
-            ) : null}
-          </div>
-          <Link href={main.href} className="primary up-next-action">
-            {main.href === "#needs-your-hands" ? "Review steps" : main.label}
-          </Link>
-        </section>
-      ) : null}
-
-      {/* What a rule approved, each with its two-minute Undo (NS-416); nothing while none. */}
+      {/* Keep time-sensitive undo controls ahead of even a long setup step. */}
       <AutoApproved />
+      {showGuide && setupFacts.kind === "ok" ? (
+        <ActivitySetup
+          key={manual ? "manual" : "automatic"}
+          facts={setupFacts.body}
+          mode={mode}
+          manual={manual}
+          later={jar.get(SETUP_LATER)?.value === "1"}
+          returning={applications.kind !== "ok" || applications.body.items.length > 0}
+          questions={
+            applications.kind === "ok" &&
+            applications.body.items.some((app) => hasQuestions(app.progress))
+          }
+          match={
+            matches[0]?.id
+              ? {
+                  href: jobPage(matches[0].id),
+                  label:
+                    [matches[0].title, matches[0].company].filter(Boolean).join(" at ") ||
+                    "your match",
+                }
+              : null
+          }
+        >
+          {nextAction}
+        </ActivitySetup>
+      ) : (
+        nextAction
+      )}
 
       <div className="mt-5">
         <ScanStatus
@@ -327,6 +365,10 @@ export default async function ActivityPage() {
         />
       </div>
       <div className="activity-shortcuts">
+        <Link href="/settings/profile">
+          <UserRound size={17} aria-hidden="true" />
+          My profile
+        </Link>
         <Link href="/interviews">
           <CalendarDays size={17} aria-hidden="true" />
           Interviews

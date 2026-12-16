@@ -1421,6 +1421,9 @@ describe("the question-confirm step (NS-374 item 10)", () => {
 
 it("does not file an application when a separate disclosure needs the applicant", async () => {
   await complete(STANDARD.map((q) => ({ ...q, disclosureReview: true })));
+  expect(
+    await draftableForApplication(db, { candidateId, applicationId }, { manual: true }),
+  ).toEqual([]);
   expect(await prepare()).toMatchObject({
     kind: "needs_human",
     reasons: { required_disclosure: 1 },

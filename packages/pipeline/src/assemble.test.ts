@@ -260,6 +260,19 @@ describe("assemblePackage", () => {
     expect(result.value.package.fields).toEqual({});
   });
 
+  it("keeps a required question open when a saved setting exceeds the employer's limit", () => {
+    const result = assemblePackage(
+      base({
+        settings: [{ field: "current_location", qualifier: "", value: "Test City" }],
+        questions: [q("question_2", "Current location", { maxLength: 4 })],
+      }),
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      error: { unanswered: [{ fieldName: "question_2", reason: "too_long" }] },
+    });
+  });
+
   it("needs Paul when a banked answer is too long for the field", () => {
     const result = assemblePackage(
       base({

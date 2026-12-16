@@ -131,6 +131,15 @@ describe("POST /settings/answers (NS-298)", () => {
   });
 
   it("refuses a keyed answer with no country, skill or company", async () => {
+    expect(
+      (
+        await post({
+          field: "needs_sponsorship_future",
+          value: "yes",
+          qualifier: "the country where the employer operates",
+        })
+      ).status,
+    ).toBe(400);
     const res = await post({ field: "work_authorization", value: "yes", qualifier: "  " });
     expect([res.status, res.body, saves]).toEqual([
       400,

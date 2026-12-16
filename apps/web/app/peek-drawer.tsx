@@ -15,7 +15,7 @@ import {
   undoDeadline,
 } from "../src/auto-submit-blockers";
 import { leadLine, stepLines } from "../src/browser-saw";
-import { Unreadable } from "../src/cant-reach";
+import { Unreadable, unreadableLine } from "../src/cant-reach";
 import { apiFetch } from "../src/client-fetch";
 import { letterLine } from "../src/dead-letters";
 import { stopReasonSummary } from "../src/handoffs";
@@ -38,6 +38,7 @@ import {
 } from "../src/typed-answer";
 import { Monogram } from "../src/ui";
 import { TypedAnswerForm } from "./pipeline/[id]/answers/typed-answer-form";
+import { AnswerUpdates } from "./pipeline/remember-answer";
 import { MAX_REFRESHES, REFRESH_MS } from "./refresh-while-working";
 
 // The peek drawer (NS-366, issue 746): one application in a sheet that slides up from the bottom.
@@ -83,7 +84,7 @@ export function PeekDrawer({
   onClose: () => void;
 }) {
   const backdropPointer = useRef<number | null>(null);
-  const reloadAnswers = useRef<(() => void) | null>(null);
+  const reloadAnswers = useRef<((shared?: boolean) => void) | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   // Time words are worked out in the browser only.
@@ -104,6 +105,7 @@ export function PeekDrawer({
     const id = applicationId;
     let asked = 0;
     let revision = 0;
+    let sharedSaved = false;
     // Chain reads so a slow response can't overwrite a newer one. Keep the last
     // snapshot on a transient error, and stop before touching an answer form.
     const refresh = async (initial = false) => {
@@ -114,7 +116,7 @@ export function PeekDrawer({
       }
       asked++;
       const read = ++revision;
-      const result = await load(id);
+      const result = await load(id, sharedSaved);
       if (!current || read !== revision) return;
       // A temporary read failure after saving must not discard the other edits.
       if (
@@ -141,7 +143,8 @@ export function PeekDrawer({
       } else if (initial) return;
       timer = window.setTimeout(refresh, delay);
     };
-    reloadAnswers.current = () => {
+    reloadAnswers.current = (shared) => {
+      if (shared) sharedSaved = true;
       window.clearTimeout(timer);
       void refresh();
     };
@@ -192,7 +195,7 @@ export function PeekDrawer({
         ) : (
           <PeekBody
             loaded={loaded}
-            reloadAnswers={() => reloadAnswers.current?.()}
+            reloadAnswers={(shared) => reloadAnswers.current?.(shared)}
             titleId={titleId}
             now={now}
             close={() => dialog.current?.close()}
@@ -210,7 +213,7 @@ function PeekBody({
   now,
   close,
 }: {
-  reloadAnswers: () => void;
+  reloadAnswers: (shared?: boolean) => void;
   loaded: Extract<Loaded, { kind: "ok" }>;
   titleId: string;
   now: number | null;
@@ -229,11 +232,17 @@ function PeekBody({
   const actions = peekActions(app, postingUrl);
   const fullPage = `/pipeline/${encodeURIComponent(app.applicationId)}`;
   const next = nextAfterSent(app);
+  const unreadableQuestions = asksQuestions(app) && questions === null;
+  const noQuestions = questions?.length === 0 && !blockedFields.length && !settings.length;
   const needsLine = loaded.waitingForAnswers
     ? "Your answers are saved. Checking for an update from Northstar."
-    : app.progress?.step === "needs_you"
-      ? progressLine(app.progress)
-      : null;
+    : unreadableQuestions
+      ? unreadableLine("The questions for this job")
+      : noQuestions
+        ? "No more questions to show right now."
+        : app.progress?.step === "needs_you"
+          ? progressLine(app.progress)
+          : null;
   const prepBlocker =
     !app.pickup && (app.progress?.step === "not_started" || app.progress?.step === "not_running")
       ? progressLine(app.progress)
@@ -351,8 +360,15 @@ function PeekBody({
 
           {needsLine && !(questions && questions.length > 0) ? (
             <section className="needs-box">
-              <h3 className="m-0 text-sub font-semibold">What is missing</h3>
+              <h3 className="m-0 text-sub font-semibold">
+                {noQuestions || unreadableQuestions ? "Answers for this job" : "What is missing"}
+              </h3>
               <p className="m-0 text-sub text-ink">{needsLine}</p>
+              {unreadableQuestions ? (
+                <button className="secondary" type="button" onClick={() => reloadAnswers()}>
+                  Try again
+                </button>
+              ) : null}
               {missingSettings.length > 0 ? (
                 <>
                   <p className="m-0 text-meta font-semibold text-muted">
@@ -382,43 +398,44 @@ function PeekBody({
             </section>
           ) : null}
 
-          {questions && questions.length > 0 ? (
-            <section className="needs-box gap-3">
-              <h3 className="m-0 text-sub font-semibold">Northstar needs your answer</h3>
-              <DrawerAnswers
-                applicationId={app.applicationId}
-                questions={questions}
-                reloadAnswers={reloadAnswers}
-              />
-              {missingSettings.length > 0 ? (
-                <>
-                  <p className="m-0 text-meta font-semibold text-muted">
-                    {MISSING_ANSWERS_HEADING}
-                  </p>
-                  <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sub">
-                    {missingSettings.map((row) => (
-                      <li key={row.href}>
-                        <Link href={row.href} onClick={close}>
-                          {row.question}
-                        </Link>
-                        {row.why ? <span className="text-muted"> {row.why}</span> : null}
+          <AnswerUpdates key={app.applicationId}>
+            {questions && questions.length > 0 ? (
+              <section className="needs-box gap-3">
+                <h3 className="m-0 text-sub font-semibold">Northstar needs your answer</h3>
+                <DrawerAnswers
+                  applicationId={app.applicationId}
+                  questions={questions}
+                  reloadAnswers={reloadAnswers}
+                />
+                {missingSettings.length > 0 ? (
+                  <>
+                    <p className="m-0 text-meta font-semibold text-muted">
+                      {MISSING_ANSWERS_HEADING}
+                    </p>
+                    <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sub">
+                      {missingSettings.map((row) => (
+                        <li key={row.href}>
+                          <Link href={row.href} onClick={close}>
+                            {row.question}
+                          </Link>
+                          {row.why ? <span className="text-muted"> {row.why}</span> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : null}
+                {blockedFields.length > 0 ? (
+                  <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sub text-ink">
+                    {blockedFields.map((field) => (
+                      <li key={field.fieldName}>
+                        <strong>{field.question}</strong> {blockedFieldWords(field.reason)}
                       </li>
                     ))}
                   </ul>
-                </>
-              ) : null}
-              {blockedFields.length > 0 ? (
-                <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sub text-ink">
-                  {blockedFields.map((field) => (
-                    <li key={field.fieldName}>
-                      <strong>{field.question}</strong> {blockedFieldWords(field.reason)}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </section>
-          ) : null}
-
+                ) : null}
+              </section>
+            ) : null}
+          </AnswerUpdates>
           {now !== null && <ApplicationHistory items={items} now={now} />}
         </div>
         <nav aria-label="What you can do" className="peek-actions">
@@ -465,7 +482,7 @@ export function DrawerAnswers({
 }: {
   applicationId: string;
   questions: WaitingQuestion[];
-  reloadAnswers: () => void;
+  reloadAnswers: (shared?: boolean) => void;
 }) {
   return (
     <>
@@ -490,7 +507,7 @@ export function DrawerAnswers({
 
 // One application's timeline and, when it stopped at questions, its questions. A questions read
 // that fails only leaves the questions out (the full page still has them).
-async function load(applicationId: string): Promise<Loaded> {
+async function load(applicationId: string, sharedSaved: boolean): Promise<Loaded> {
   const id = encodeURIComponent(applicationId);
   try {
     const res = await apiFetch(`/api/applications/timeline?id=${id}`, { cache: "no-store" });
@@ -514,7 +531,7 @@ async function load(applicationId: string): Promise<Loaded> {
             questions.length === 0 &&
             !settings.length &&
             !blockedFields.length &&
-            Boolean(parsed.data.saved?.length);
+            Boolean(parsed.data.saved?.length || sharedSaved);
         }
       } catch {
         questions = null;

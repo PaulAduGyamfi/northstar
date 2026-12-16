@@ -8,6 +8,7 @@ import { SESSION_COOKIE } from "../../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../../src/system";
 import { hasPendingApproval, QuestionsBody, TYPED_WORDS } from "../../../../src/typed-answer";
 import { RefreshWhileWorking } from "../../../refresh-while-working";
+import { AnswerUpdates } from "../../remember-answer";
 import { TypedAnswerForm } from "./typed-answer-form";
 
 // Asked for on every request: it needs Paul's session, and a save must show at once.
@@ -37,27 +38,34 @@ export default async function TypedAnswersPage({ params }: { params: Promise<{ i
       </Link>
       <div className="card">
         <h1>{TYPED_WORDS.title}</h1>
-        {found.kind === "unreachable" ? (
-          // The server is down: say so and show nothing else (web.md).
-          <CantReach />
-        ) : found.kind !== "ok" ? (
-          <Unreadable what="These questions" />
-        ) : found.body.questions.length === 0 ? (
-          <p>{TYPED_WORDS.none}</p>
-        ) : (
-          <>
-            <p>Review each draft or add your own answer.</p>
-            <p className="muted">{TYPED_WORDS.company}</p>
-            {hasPendingApproval(found.body.questions) ? <RefreshWhileWorking /> : null}
-            <ul className="typed-answers">
-              {found.body.questions.map((q) => (
-                <li key={q.fieldName}>
-                  <TypedAnswerForm key={q.choiceVersion} applicationId={id} question={q} inline />
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
+        <AnswerUpdates key={id}>
+          {found.kind === "unreachable" ? (
+            // The server is down: say so and show nothing else (web.md).
+            <CantReach />
+          ) : found.kind !== "ok" ? (
+            <Unreadable what="These questions" />
+          ) : found.body.questions.length === 0 ? (
+            <p>{TYPED_WORDS.none}</p>
+          ) : (
+            <>
+              <p>Review each draft or add your own answer.</p>
+              <p className="muted">{TYPED_WORDS.company}</p>
+              {hasPendingApproval(found.body.questions) ? <RefreshWhileWorking /> : null}
+              <ul className="typed-answers">
+                {found.body.questions.map((q) => (
+                  <li key={q.fieldName}>
+                    <TypedAnswerForm
+                      key={q.confirmationVersion ?? q.choiceVersion}
+                      applicationId={id}
+                      question={q}
+                      inline
+                    />
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </AnswerUpdates>
       </div>
     </AppShell>
   );

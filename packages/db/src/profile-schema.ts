@@ -256,6 +256,8 @@ export const profileLink = pgTable(
 export const PROFILE_SETTING_FIELDS = [
   "work_authorization",
   "needs_sponsorship",
+  "needs_sponsorship_now",
+  "needs_sponsorship_future",
   "years_of_experience",
   "current_location",
   "willing_to_relocate",
@@ -281,6 +283,8 @@ export const PROFILE_SETTING_FIELDS = [
 export const QUALIFIED_SETTING_FIELDS = [
   "years_of_experience",
   "work_authorization",
+  "needs_sponsorship_now",
+  "needs_sponsorship_future",
   "previously_employed",
 ] as const;
 

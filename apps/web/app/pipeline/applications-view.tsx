@@ -37,6 +37,7 @@ import { Monogram } from "../../src/ui";
 import { applicationsPoller } from "../../src/working-now-poll";
 import { PeekDrawer } from "../peek-drawer";
 import { PutBack, QueueActions } from "../queue-actions";
+import { CommonQuestions } from "./common-questions";
 
 // Applications (NS-366, issue 746): a Live view of what Northstar is working on now and a List of
 // every application, with a switch between them. The list is asked for again every 5 seconds, so
@@ -130,6 +131,7 @@ export function ApplicationsView({
           setChip={setChip}
           search={search}
           setSearch={setSearch}
+          filtered={filtered}
         />
       )}
       {/* The review link and View options, under the list (nothing between title and view). */}
@@ -149,7 +151,9 @@ function ListView({
   setChip,
   search,
   setSearch,
+  filtered,
 }: {
+  filtered: boolean;
   apps: ApplicationView[];
   now: number | null;
   open: Open;
@@ -193,6 +197,7 @@ function ListView({
       <p className="visually-hidden" role="status">
         {rows.length === 1 ? "1 application shown" : `${rows.length} applications shown`}
       </p>
+      {chip === "needs" && !filtered && !search.trim() ? <CommonQuestions /> : null}
       {rows.length === 0 ? (
         <p className="muted m-0">
           {search.trim() ? "No applications match that search." : "None here right now."}
@@ -367,6 +372,7 @@ function QueueView({
           />
         </div>
       )}
+      {!filtered ? <CommonQuestions hideEmpty /> : null}
       {empty ? (
         <p className="muted m-0">{QUEUE_EMPTY}</p>
       ) : (

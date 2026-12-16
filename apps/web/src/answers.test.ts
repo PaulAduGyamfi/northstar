@@ -32,7 +32,13 @@ describe("the questions (NS-298)", () => {
       .filter((q) => q.keyedBy)
       .map((q) => q.field)
       .sort();
-    expect(keyed).toEqual(["previously_employed", "work_authorization", "years_of_experience"]);
+    expect(keyed).toEqual([
+      "needs_sponsorship_future",
+      "needs_sponsorship_now",
+      "previously_employed",
+      "work_authorization",
+      "years_of_experience",
+    ]);
   });
 });
 

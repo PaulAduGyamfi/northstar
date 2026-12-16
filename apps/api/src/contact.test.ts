@@ -53,7 +53,11 @@ beforeEach(async () => {
       config,
       sessions,
       // Through `ports` at call time, so a test can swap a port after the server starts.
-      extra: contactEndpoints({ read: () => ports.read(), save: (c) => ports.save(c) }),
+      extra: contactEndpoints({
+        suggest: async () => ports.suggest?.(),
+        read: () => ports.read(),
+        save: (c) => ports.save(c),
+      }),
     }),
   );
 });
@@ -85,6 +89,22 @@ describe("reading the contact details (NS-298)", () => {
   it("answers none before any are saved", async () => {
     const res = await get();
     expect([res.status, JSON.parse(res.body)]).toEqual([200, { contact: null }]);
+  });
+
+  it("suggests only before saving and keeps failed suggestions optional", async () => {
+    ports.suggest = async () => ({ firstName: ADA.firstName });
+    expect(JSON.parse((await get()).body)).toEqual({
+      contact: null,
+      suggestion: { firstName: ADA.firstName },
+    });
+    expect(saves).toEqual([]);
+    ports.suggest = async () => {
+      throw new Error("unreadable");
+    };
+    expect(JSON.parse((await get()).body)).toEqual({ contact: null });
+    await post(ADA);
+    ports.suggest = async () => ({ firstName: "Other" });
+    expect(JSON.parse((await get()).body)).toEqual({ contact: ADA });
   });
 
   it("answers the saved details", async () => {

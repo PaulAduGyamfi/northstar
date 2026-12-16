@@ -22,8 +22,13 @@ export function storyEvidence(story: {
   result: string;
 }): EvidenceItem {
   const sentence = (part: string) => part.trim().replace(/[.!?]?$/, ".");
-  const parts = [story.situation, story.task, story.action, story.result].map(sentence);
-  const text = [sentence(story.title), ...parts].join(" ");
+  // A short interview can use one resume line for both context and the
+  // result. The same fact should appear just once in the answer and its proof.
+  const parts = [
+    ...new Set([story.situation, story.task, story.action, story.result].map(sentence)),
+  ];
+  const title = sentence(story.title);
+  const text = (parts.includes(title) ? parts : [title, ...parts]).join(" ");
   return { id: story.id, kind: "story", text, checkText: parts.join(" ") };
 }
 
