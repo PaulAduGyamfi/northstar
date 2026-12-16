@@ -81,6 +81,7 @@ describe("readApplicationBlockers — approved_waiting", () => {
     expect(queued.get(fix.applicationId)).toEqual({
       stage: "approved_waiting",
       reasons: ["approved_queued"],
+      queuedApproval: { requestId: filed.value.requestId, effectiveAt: b1?.retryAt },
       retryAt: null,
     });
   });

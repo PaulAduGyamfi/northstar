@@ -27,6 +27,7 @@ import {
   type OpenFailureView,
   TimelineBody,
   type TimelineView,
+  watchPickup,
 } from "../src/pipeline";
 import { progressLine } from "../src/progress";
 import {
@@ -37,6 +38,7 @@ import {
 } from "../src/typed-answer";
 import { Monogram } from "../src/ui";
 import { TypedAnswerForm } from "./pipeline/[id]/answers/typed-answer-form";
+import { MAX_REFRESHES, REFRESH_MS } from "./refresh-while-working";
 
 // The peek drawer (NS-366, issue 746): one application in a sheet that slides up from the bottom.
 // A native modal <dialog>, so focus stays inside, Escape closes it and the page behind is inert.
@@ -97,24 +99,34 @@ export function PeekDrawer({
     setLoaded({ kind: "loading" });
     let current = true;
     let timer: number | undefined;
-    void load(applicationId).then((result) => {
+    const id = applicationId;
+    let asked = 0;
+    // Chain reads so a slow response can't overwrite a newer one. Keep the last
+    // snapshot on a transient error, and stop before touching an answer form.
+    const refresh = async (initial = false) => {
+      if (!current || asked >= MAX_REFRESHES) return;
+      if (!initial && document.hidden) {
+        timer = window.setTimeout(refresh, REFRESH_MS);
+        return;
+      }
+      asked++;
+      const result = await load(id);
       if (!current) return;
-      setLoaded(result);
-      // Refresh once after undo or a projected pass. Never poll over an answer form
-      // or discard the existing snapshot on a failed background read.
-      if (result.kind !== "ok" || result.questions?.length) return;
-      const at = undoDeadline(result.application.blocker) ?? result.application.pickup?.at;
-      if (!at) return;
-      const delay = Date.parse(at) - Date.now();
-      if (delay <= 0) return;
-      timer = window.setTimeout(async () => {
-        const update = await load(applicationId);
-        if (current && update.kind === "ok") {
-          setLoaded(update);
-          setNow(Date.now());
-        }
-      }, delay + 1500);
-    });
+      if (initial || result.kind === "ok") {
+        setLoaded(result);
+        setNow(Date.now());
+      }
+      let delay = REFRESH_MS;
+      if (result.kind === "ok") {
+        const app = result.application;
+        if (result.questions?.length || result.openFailures.length || result.turnedDown) return;
+        const until = undoDeadline(app.blocker);
+        if (!until && !watchPickup(app) && app.status !== "submitting") return;
+        if (until) delay = Math.max(1000, Date.parse(until) - Date.now() + 250);
+      } else if (initial) return;
+      timer = window.setTimeout(refresh, delay);
+    };
+    void refresh(true);
     return () => {
       window.clearTimeout(timer);
       current = false;

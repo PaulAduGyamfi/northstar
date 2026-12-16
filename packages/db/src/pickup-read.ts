@@ -8,7 +8,10 @@ import { preparationOrder } from "./pipeline-state-read.js";
 import { application } from "./schema.js";
 
 // Only candidates whose status, worker heartbeat, settings and blockers the API checked.
-export type PickupCandidates = { queued: string[]; approved: string[] };
+export type PickupCandidates = {
+  queued: string[];
+  approved: { applicationId: string; requestId: string }[];
+};
 
 // The starter starts at most ten *new* runs (MAX_PIPELINE_STARTS_PER_PASS). It can skip
 // existing workflows, but only Temporal knows which ones. Never count on a later position.
@@ -75,14 +78,18 @@ export async function readApplicationPickups(
     );
   for (const { loop, at, now } of passes) {
     if (loop !== "decision_relay" && loop !== "job_pipeline") continue;
-    const relay = loop === "decision_relay";
-    const ids = relay ? eligible.approved : eligible.queued;
     const next = new Date(at.getTime() + LOOP_SPECS[loop].everyMinutes * 60_000);
-    if (!ids.length || !(at.getTime() <= Number(now) && next.getTime() > Number(now))) continue;
-    const upcoming = relay
-      ? await upcomingApprovals(db, candidateId, at)
-      : await upcomingPreparations(db, candidateId, at, ids);
-    for (const id of ids) if (upcoming.has(id)) out.set(id, next);
+    if (!(at.getTime() <= Number(now) && next.getTime() > Number(now))) continue;
+    if (loop === "decision_relay" && eligible.approved.length) {
+      const requests = await upcomingApprovals(db, candidateId);
+      for (const { applicationId, requestId } of eligible.approved) {
+        if (requests.has(requestId)) out.set(applicationId, next);
+      }
+    }
+    if (loop === "job_pipeline" && eligible.queued.length) {
+      const upcoming = await upcomingPreparations(db, candidateId, at, eligible.queued);
+      for (const id of upcoming) out.set(id, next);
+    }
   }
   return out;
 }

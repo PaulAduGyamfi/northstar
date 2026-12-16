@@ -97,24 +97,16 @@ async function nextPage(db: Db, candidateId: CandidateId, cursor: string | null)
   return page.rows.length === 0 ? (await readPage(null)).rows : page.rows;
 }
 
-// Estimate only a first pickup. Once a pass could have delivered the decision, the workflow
-// may be in the browser pool or on a private retry timer and another relay is not its ETA.
-export async function upcomingApprovals(db: Db, candidateId: CandidateId, lastPass: Date) {
+// Preview a queue check, never a promise to start sending. The relay revisits settled
+// decisions, including those it skipped while their submission workflow wasn't waiting.
+export async function upcomingApprovals(db: Db, candidateId: CandidateId) {
   const [cursor] = await db
     .select({ after: packageSignalCursor.lastRequestId })
     .from(packageSignalCursor)
     .where(eq(packageSignalCursor.candidateId, candidateId));
   const rows = await nextPage(db, candidateId, cursor?.after ?? null);
   return new Set(
-    rows
-      .filter(
-        (r) =>
-          !r.withdrawn &&
-          r.decision === "approved" &&
-          r.effective_at !== null &&
-          new Date(r.effective_at) > lastPass,
-      )
-      .map((r) => r.application_id),
+    rows.filter((r) => !r.withdrawn && r.decision === "approved").map((r) => r.request_id),
   );
 }
 

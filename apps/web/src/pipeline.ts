@@ -4,6 +4,8 @@ import {
   AutoSubmitBlocker,
   type AutoSubmitBlockerView,
   blockerSummary,
+  isTemporaryHold,
+  undoDeadline,
 } from "./auto-submit-blockers";
 import { siteName } from "./plain-words";
 import { cardStep, Progress } from "./progress";
@@ -126,6 +128,8 @@ const OpenFailure = z.object({
 export type OpenFailureView = z.infer<typeof OpenFailure>;
 
 const Application = z.object({
+  pickedUpAt: z.iso.datetime({ offset: true }).optional().catch(undefined),
+  readySince: z.iso.datetime({ offset: true }).optional().catch(undefined),
   // A best-effort check time from the worker. Older servers may omit it.
   pickup: z
     .object({ at: z.string().datetime({ offset: true }), kind: z.enum(["estimated", "scheduled"]) })
@@ -159,6 +163,18 @@ const Application = z.object({
   skipReason: z.enum(["captcha"]).optional(),
 });
 export type ApplicationView = z.infer<typeof Application>;
+
+// Keep watching between the end of undo and a confirmed pickup, even if the next
+// queue check is unknown. A form, failure or setting that needs attention stops polling.
+export function watchPickup(app: ApplicationView): boolean {
+  if (app.openFailure) return false;
+  return (
+    !!app.pickup ||
+    (app.status === "awaiting_approval" &&
+      isTemporaryHold(app.blocker) &&
+      !undoDeadline(app.blocker))
+  );
+}
 export const ApplicationsBody = z.object({ items: z.array(Application) });
 
 const Item = z.object({

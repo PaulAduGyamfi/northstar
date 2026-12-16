@@ -70,6 +70,8 @@ export type ApplicationBlocker = {
   stage: "approved_waiting" | "needs_approval";
   reasons: AutoSubmitBlockerCode[];
   retryAt: Date | null;
+  // Only for an unblocked approval. Match the exact package round in the relay preview.
+  queuedApproval?: { requestId: string; effectiveAt: Date };
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -379,7 +381,14 @@ async function fillApprovedBlockers(
     }
 
     if (reasons.length === 0) reasons.push("approved_queued");
-    out.set(s.applicationId, { stage: "approved_waiting", reasons, retryAt });
+    out.set(s.applicationId, {
+      stage: "approved_waiting",
+      reasons,
+      retryAt,
+      ...(reasons.includes("approved_queued") && s.effectiveAt
+        ? { queuedApproval: { requestId: s.requestId, effectiveAt: s.effectiveAt } }
+        : {}),
+    });
   }
 }
 

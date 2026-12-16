@@ -19,12 +19,13 @@ import {
 } from "../../../src/job-page";
 import { fitNote } from "../../../src/jobs";
 import { PickupTime } from "../../../src/pickup-time";
-import { TimelineBody } from "../../../src/pipeline";
+import { TimelineBody, watchPickup } from "../../../src/pipeline";
 import { REMOVED_LINE } from "../../../src/queue-actions";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import { Monogram, StatusPill } from "../../../src/ui";
 import { PutBack, QueueActions } from "../../queue-actions";
+import { RefreshWhileWorking } from "../../refresh-while-working";
 import { DuplicateNotice } from "../duplicate-notice";
 import { QueueButton } from "../queue-button";
 import { JobResume } from "./job-resume";
@@ -112,6 +113,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                           <div className="application-info">
                             <StatusPill tone={status.tone}>{status.words}</StatusPill>
                             <PickupTime app={app} refreshAfterUndo />
+                            {watchPickup(app) ? <RefreshWhileWorking /> : null}
                           </div>
                         ) : (
                           <span>{job.application.words} </span>
