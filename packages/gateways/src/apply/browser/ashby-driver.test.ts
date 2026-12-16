@@ -866,6 +866,67 @@ describe.runIf(RUNS)("the general driver on Ashby's application page", () => {
     TIMEOUT_MS,
   );
   it(
+    "waits for a slow post-verification receipt and the form to disappear after the words arrive",
+    async () => {
+      const driver = await driverOn(
+        `${challenge}
+        window.onmessage = e => {
+          if (e.data !== 123) return;
+          document.querySelector("iframe").remove();
+          // Two separate SPA renders, both later than the former five-second cutoff.
+          setTimeout(() => {
+            const receipt = document.createElement("div");
+            receipt.innerText = "Your application was successfully submitted. Private text";
+            document.body.append(receipt);
+          }, 6500);
+          setTimeout(() => {
+            document.querySelector(".ashby-application-form-submit-button").remove();
+            document.querySelector(".ashby-application-form-container").remove();
+          }, 7500);
+        };`,
+        undefined,
+        undefined,
+        15000,
+      );
+      await driver.open(URL_);
+      const pending = driver.fillAndSubmit(FILLS, RESUME);
+      const candidate = "synthetic-browser-test";
+      const entry = await vi.waitFor(
+        async () => {
+          const [item] = await listVerifications(candidate);
+          if (!item) throw Error("waiting for the synthetic challenge");
+          return item;
+        },
+        { timeout: 10000, interval: 100 },
+      );
+      const view = await verificationAction(candidate, entry.id, "session", { action: "view" });
+      if (
+        typeof view !== "object" ||
+        !view ||
+        !("ticket" in view) ||
+        typeof view.ticket !== "string"
+      )
+        throw Error("no view");
+      expect(
+        await verificationAction(candidate, entry.id, "session", {
+          action: "click",
+          ticket: view.ticket,
+          x: 0.5,
+          y: 0.5,
+        }),
+      ).toEqual({ clicked: true });
+      const after = await pending;
+      expect(await tab.evaluate("window.presses")).toBe(1);
+      expect(isAshbyConfirmation(URL_, after)).toBe(true);
+      expect(after.kind === "page" && after.shown?.html).toBe(
+        "Your application was successfully submitted",
+      );
+      expect(await driver.screenshot?.()).toBeNull();
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
     "expires without pressing submit a second time",
     async () => {
       const driver = await driverOn(challenge, undefined, undefined, 500);

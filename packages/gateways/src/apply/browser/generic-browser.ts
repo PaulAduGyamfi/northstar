@@ -100,7 +100,22 @@ const DEFAULT_STEP_TIMEOUT_MS = 60_000;
 // The gateway still bounds the entire open step, including navigation.
 const ASHBY_INITIAL_FORM_WAIT_MS = 20_000;
 const ASHBY_RENDER_WAIT_MS = 5_000;
+// A cleared check can start a slow submission request. This is read-only time:
+// it grants neither another press nor extra time to interact with a challenge.
+const ASHBY_RECEIPT_WAIT_MS = 30_000;
 const ASHBY_RENDER_POLL_MS = 250;
+
+function ashbyFormGone(left: unknown): boolean {
+  return (
+    typeof left === "object" &&
+    left !== null &&
+    "forms" in left &&
+    left.forms === 0 &&
+    "buttons" in left &&
+    left.buttons === 0
+  );
+}
+
 // Short settle after Ashby's file-attachment mutation finishes so React commits its state update
 // before the final form recheck and submit click.
 const ASHBY_ATTACHMENT_SETTLE_MS = 150;
@@ -1037,16 +1052,28 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         if (ashby && !shownText(wordsBefore).includes(ASHBY_CONFIRMATION_WORDS)) {
           let until = Date.now() + ASHBY_RENDER_WAIT_MS;
           const offered = new Set<string>();
+          let waitingForClear = false;
           const deadline = Date.now() + 120000;
           while (page.url() === clickedAt) {
             guard();
             const words = shownWords(await page.evaluate(readShownWords, null));
-            if (shownText(words).includes(ASHBY_CONFIRMATION_WORDS)) break;
+            const kind = options.verifyChallenge
+              ? challengeOf(checkCollected(await page.evaluate(collectPage, null)).signals)
+              : null;
+            // The site can render the message before it removes the form. Wait for
+            // both, then re-read all the evidence below before the gateway judges it.
+            if (
+              kind === null &&
+              shownText(words).includes(ASHBY_CONFIRMATION_WORDS) &&
+              ashbyFormGone(await page.evaluate(ashbyFormsLeft, null))
+            )
+              break;
+            if (waitingForClear && kind === null) {
+              waitingForClear = false;
+              until = Date.now() + ASHBY_RECEIPT_WAIT_MS;
+            }
             // The original press is the only submission. Let the site's callback continue.
             if (options.verifyChallenge) {
-              const kind = challengeOf(
-                checkCollected(await page.evaluate(collectPage, null)).signals,
-              );
               if (
                 (kind === "captcha" || kind === "mfa") &&
                 !offered.has(kind) &&
@@ -1062,6 +1089,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
                     deadline,
                   )
                   .catch(() => {});
+                waitingForClear = true;
                 until = Date.now() + ASHBY_RENDER_WAIT_MS;
                 continue;
               }
@@ -1103,11 +1131,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         guard();
         const left = await page.evaluate(ashbyFormsLeft, null);
         // Checked, not trusted: the page's script runs alongside the reader.
-        const formGone =
-          typeof left === "object" &&
-          left !== null &&
-          (left as { forms?: unknown }).forms === 0 &&
-          (left as { buttons?: unknown }).buttons === 0;
+        const formGone = ashbyFormGone(left);
         let visibleInvalid = false;
         if (!formGone && page.url() === shownAt) {
           guard();
