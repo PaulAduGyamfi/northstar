@@ -127,6 +127,12 @@ export function deferredGenericDriver(launch: LaunchGenericDriver): GenericFormD
       if (closed || d === null || d.screenshot === undefined) return null;
       return d.screenshot();
     },
+    // Only from a browser already started: asking why a page was refused never launches one.
+    async pageProblem(): Promise<string | null> {
+      if (driver === null) return null;
+      const d = await driver.catch(() => null);
+      return d?.pageProblem === undefined ? null : d.pageProblem();
+    },
     async close(): Promise<void> {
       closed = true;
       if (driver === null) return;

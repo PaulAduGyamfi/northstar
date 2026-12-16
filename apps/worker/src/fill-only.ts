@@ -31,6 +31,7 @@ import {
   fillOnlyApplication,
   launchFormDriver,
   launchGenericDriver,
+  type ReadNotes,
   readGenericPage,
 } from "@northstar/gateways";
 import { createAnthropicClient, createLlmGateway, type LlmGateway } from "@northstar/llm";
@@ -68,6 +69,17 @@ export type FillOnlyRow = {
 };
 
 type Stop = { ok: false; reasons: string[]; cause?: string };
+
+// A general filler stop whose page read wasn't a form, with the read's reason as its cause
+// (NS-461). Only for `not_a_form`, and only a fixed code `readGenericPage` checked.
+export function readStop(
+  prepared: { kind: string; reasons?: Record<string, unknown> },
+  notes: ReadNotes,
+): Stop | null {
+  if (prepared.kind !== "needs_human" || prepared.reasons === undefined) return null;
+  if (!("not_a_form" in prepared.reasons) || notes.why === undefined) return null;
+  return { ok: false, reasons: Object.keys(prepared.reasons), cause: notes.why };
+}
 
 export type FillResult =
   | { kind: "filled"; steps: string; png: Uint8Array | null }
@@ -174,7 +186,7 @@ async function oneJob(
     if (job.created) created = job.applicationId;
     stage = "prepare";
     const prepared = await ports.prepare(job.applicationId);
-    if (!prepared.ok) return row("prepare", prepared.reasons);
+    if (!prepared.ok) return row("prepare", prepared.reasons, { cause: prepared.cause ?? null });
     stage = "fill";
     const filled = await ports.fill(job.applicationId);
     if ("ok" in filled) return row("fill", filled.reasons, { cause: filled.cause ?? null });
@@ -422,11 +434,19 @@ export function fillOnlyPorts(
       if (prepared.kind === "generic") {
         const ports = browser();
         if (ports === null) return { ok: false, reasons: ["no_browser"] };
+        // Why the page read wasn't a form (NS-461): a fixed code the table prints as the cause.
+        const notes: ReadNotes = {};
         prepared = await atStep("read", () =>
           prepareGenericPackage(db, ids(applicationId), (applyUrl) =>
-            readGenericPage(dbPorts(db, ports, config.applyLimits), { candidateId, applyUrl }),
+            readGenericPage(
+              dbPorts(db, ports, config.applyLimits),
+              { candidateId, applyUrl },
+              notes,
+            ),
           ),
         );
+        const stop = readStop(prepared, notes);
+        if (stop !== null) return stop;
       }
       if (prepared.kind === "filed") return { ok: true };
       if (prepared.kind === "needs_human")

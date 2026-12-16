@@ -82,6 +82,8 @@ export function fakeWorld(script: {
   // A generic driver (NS-316 slice 6): bound only when a page is scripted for it.
   genericOpen?: () => Promise<GenericPageState>;
   genericSubmit?: () => Promise<GenericPageState>;
+  // Why the generic driver's last open answered another page (NS-461); absent, it has no such method.
+  genericPageProblem?: () => Promise<string | null>;
   // The drivers' screenshot (NS-358); absent, the drivers have none.
   screenshot?: () => Promise<Uint8Array | null>;
   // How the diagnostic store behaves: keeps it (the default), throws, or isn't bound at all.
@@ -146,6 +148,7 @@ export function fakeWorld(script: {
       browserOrder.push("close");
     },
     ...screenshotPort,
+    ...(script.genericPageProblem ? { pageProblem: script.genericPageProblem } : {}),
   };
 
   const driver: FormDriver = {

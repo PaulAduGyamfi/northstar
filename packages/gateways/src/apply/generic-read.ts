@@ -7,7 +7,10 @@ import {
   hostedFormMatches,
 } from "@northstar/domain";
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
+import { ASHBY_READ_PROBLEMS } from "./browser/ashby-collect.js";
+import { FORM_PROBLEMS } from "./browser/collect.js";
 import { DriverError } from "./browser/driver.js";
+import { GENERIC_READ_PROBLEMS } from "./browser/generic-collect.js";
 import { PostingRefused, PostingUnavailable } from "./browser/navigation.js";
 import type { Challenge } from "./driver.js";
 import { admit, genericDependency, genericExtraSwitches } from "./guard.js";
@@ -42,17 +45,57 @@ export type GenericRead =
   // The apply host's breaker is open, or the guard couldn't be read: retried later.
   | { kind: "held"; retryAt: Date | null };
 
+// Why a read answered `not_a_form` (NS-461): the page reader's own problem code, or where the
+// page ended up. Fixed codes only, never a URL, host, label or anything the page says.
+export const NOT_A_FORM_WHY = [
+  ...GENERIC_READ_PROBLEMS,
+  ...ASHBY_READ_PROBLEMS,
+  // The driver's own check of the form it would fill (a dropdown it can't fill, no single submit).
+  ...FORM_PROBLEMS,
+  // The page ended on another host than the apply host.
+  "off_host",
+  // The page ended on another posting on the same host.
+  "other_posting",
+  // The form's action is on another host.
+  "posts_elsewhere",
+  // The site answered the page with a refusal (a 4xx other than 408 and 429).
+  "refused",
+  // The page's own navigation left the apply host, and the guard stopped it.
+  "left_host",
+  // Another page, with no reason its reader named.
+  "other_page",
+] as const;
+export type NotAFormWhy = (typeof NOT_A_FORM_WHY)[number];
+
+// What a caller may learn about a read beside its answer. Kept apart from the answer, so the
+// `GenericRead` every caller compares stays as it was.
+export type ReadNotes = { why?: NotAFormWhy };
+
+// Anything that isn't one of the fixed codes reads as `other_page`, so a driver's answer can
+// never carry text out.
+function whyOf(code: string | null | undefined): NotAFormWhy {
+  return (NOT_A_FORM_WHY as readonly string[]).includes(code ?? "")
+    ? (code as NotAFormWhy)
+    : "other_page";
+}
+
 const tracer = () => trace.getTracer("@northstar/gateways");
 
 export function readGenericPage(
   ports: GenericReadPorts,
   input: { candidateId: CandidateId; applyUrl: string },
+  notes: ReadNotes = {},
 ): Promise<GenericRead> {
   // The span holds the outcome and codes only: never the URL, host or anything the page says.
+  // A caller may pass the same notes to several reads: each read starts with no reason.
+  delete notes.why;
   return tracer().startActiveSpan("apply.generic_read", async (span) => {
     try {
-      const read = await readOnce(ports, input, span);
+      const read = await readOnce(ports, input, span, notes);
       span.setAttribute("northstar.apply.read", read.kind);
+      if (read.kind === "not_a_form" && notes.why !== undefined) {
+        span.setAttribute("northstar.apply.read_why", notes.why);
+      }
       return read;
     } catch (error) {
       span.setStatus({ code: SpanStatusCode.ERROR });
@@ -71,7 +114,12 @@ async function readOnce(
   ports: GenericReadPorts,
   input: { candidateId: CandidateId; applyUrl: string },
   span: Span,
+  notes: ReadNotes,
 ): Promise<GenericRead> {
+  const notAForm = (why: NotAFormWhy): GenericRead => {
+    notes.why = why;
+    return { kind: "not_a_form" };
+  };
   const host = genericHost(input.applyUrl);
   // A site Paul applies to himself (NS-393) is never opened, like a URL it may not open.
   if (host === null || byHandHost(host)) return { kind: "bad_url" };
@@ -108,13 +156,14 @@ async function readOnce(
     if (state.kind === "challenge") return state;
     // A form on another host, or one that posts elsewhere, is no form this package may fill: the
     // Gate would refuse its action host, and Paul approves values for the apply host only.
-    if (
-      state.kind !== "form" ||
-      genericHost(state.url) !== host ||
-      !hostedFormMatches(input.applyUrl, state.url)
-    )
-      return { kind: "not_a_form" };
-    if (state.page.actionHost !== host) return { kind: "not_a_form" };
+    if (state.kind !== "form") {
+      // A reason that can't be read is no reason: the answer stays `not_a_form` either way.
+      const problem = await (driver.pageProblem?.() ?? Promise.resolve(null)).catch(() => null);
+      return notAForm(whyOf(problem));
+    }
+    if (genericHost(state.url) !== host) return notAForm("off_host");
+    if (!hostedFormMatches(input.applyUrl, state.url)) return notAForm("other_posting");
+    if (state.page.actionHost !== host) return notAForm("posts_elsewhere");
     return { kind: "form", page: state.page };
   } catch (error) {
     // Only a timeout counts against the host's breaker, as for a submission: a browser that
@@ -130,7 +179,7 @@ async function readOnce(
     }
     if (error instanceof PostingRefused) {
       await report(OK);
-      return { kind: "not_a_form" };
+      return notAForm("refused");
     }
     if (error instanceof DriverError) return { kind: "bad_url" };
     // A browser that can't hold WebRTC to the proxy (a headless shell): this machine's setting,
@@ -142,7 +191,7 @@ async function readOnce(
     // that sends the browser to another site): the same page every time, so no form here, never a
     // retry. Our own abort code (route.abort("blockedbyclient")), read from Playwright's message.
     if (error instanceof Error && error.message.includes("net::ERR_BLOCKED_BY_CLIENT")) {
-      return { kind: "not_a_form" };
+      return notAForm("left_host");
     }
     throw error;
   } finally {

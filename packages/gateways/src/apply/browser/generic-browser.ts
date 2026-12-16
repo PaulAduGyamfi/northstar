@@ -420,7 +420,15 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
   const onAccountJob = () =>
     !accountJob || accountJob === page.url() || sameWorkdayJob(accountJob, page.url());
   let approvedPage: string | null = null;
+  // Why the last `open` answered another page (NS-461): a reader's fixed code only, never text.
+  let lastProblem: string | null = null;
   let routed = false;
+  // Another page because the page ended somewhere it shouldn't (NS-461): off the apply host, or
+  // off this posting on it. Only the fixed code is kept, never the URL.
+  const elsewhere = (at: string): GenericPageState => {
+    lastProblem = genericHost(at) !== host ? "off_host" : "other_posting";
+    return { kind: "page", url: at };
+  };
   let blockQueryNavigation = false;
   // The form `open` read: its index, the page's form count, and the page as read.
   let form: { index: number; count: number; page: GenericFormPage; getMethod: boolean } | null =
@@ -773,11 +781,12 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
 
   return {
     async open(url) {
+      lastProblem = null;
       // Keep the authenticated tab and the selected application method.
       if (accountJob === undefined) await reach(url, hosted, true);
-      else if (accountJob !== url || !onAccountJob()) return { kind: "page", url: page.url() };
+      else if (accountJob !== url || !onAccountJob()) return elsewhere(page.url());
       let formUrl = page.url();
-      if (!onEntry(formUrl)) return { kind: "page", url: formUrl };
+      if (!onEntry(formUrl)) return elsewhere(formUrl);
       const onRequestedPosting = ashby && new URL(formUrl).pathname === new URL(url).pathname;
       let now = await read(true, true);
       // Generic job descriptions can render the form late or put it behind one or
@@ -815,7 +824,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
             if (hops === 0 && !sameApplyEntry(url, formUrl)) break;
             await reach(entry, true, true);
             formUrl = page.url();
-            if (!onEntry(formUrl)) return { kind: "page", url: formUrl };
+            if (!onEntry(formUrl)) return elsewhere(formUrl);
             seen.add(formUrl);
             hops++;
           }
@@ -824,7 +833,7 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
         }
         trace.getActiveSpan()?.setAttribute("northstar.apply.entry_hops", hops);
         trace.getActiveSpan()?.setAttribute("northstar.apply.entry_polls", polls);
-        if (page.url() !== formUrl || !onEntry(formUrl)) return { kind: "page", url: page.url() };
+        if (page.url() !== formUrl || !onEntry(formUrl)) return elsewhere(page.url());
       }
       // Ashby's application tab can finish loading the document before its form fetch finishes.
       // Keep checking only while the application container is missing and the page is the same.
@@ -854,11 +863,13 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       if (now.kind === "challenge") return now.state;
       // A same-host navigation during a DOM read can land on another employer's posting.
       if (ashby && (!onRequestedPosting || page.url() !== formUrl)) {
+        lastProblem = "other_posting";
         return { kind: "page", url: page.url() };
       }
       if (now.kind === "other") {
         const problem = now.ashbyProblem ?? now.genericProblem;
         if (problem !== undefined) trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, problem);
+        lastProblem = problem ?? null;
         return { kind: "page", url: page.url() };
       }
       approvedPage = formUrl;
@@ -1318,6 +1329,10 @@ export function createGenericDriver(options: GenericDriverOptions): GenericFormD
       }
       form = { index: next.index, count: next.count, page: next.page, getMethod: next.getMethod };
       return { kind: "form", url: page.url(), page: next.page };
+    },
+
+    async pageProblem() {
+      return lastProblem;
     },
 
     async screenshot() {

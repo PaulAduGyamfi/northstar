@@ -368,4 +368,5 @@ NS-459: `bin.ts fill-only` (`src/fill-only.ts`) runs the real pipeline steps the
 `fillOnlyApplication`. It refuses while a saved application rule exists, pauses
 `agent:profile-send` for the run and restores it in a `finally`, binds the tailor with no
 rewording, takes every application it created back out of the queue before resuming the rule
-(never resume it over one left queued), and prints codes only (screenshots to `private/fill-only/`).
+(never resume it over one left queued), and prints codes only (screenshots to `private/fill-only/`). Since NS-461 a prepare stop at
+`not_a_form` prints the read's checked reason (`readStop`) as its cause.
