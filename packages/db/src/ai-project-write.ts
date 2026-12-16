@@ -12,6 +12,7 @@ import {
 import { and, desc, eq, sql } from "drizzle-orm";
 import { growthAiProject, growthAiProjectRemoval } from "./ai-project-schema.js";
 import type { Db } from "./db.js";
+import { GrowthStorageError } from "./growth-storage-error.js";
 import {
   type GrowthTrackInput,
   readGrowthKeysEverUsed,
@@ -43,8 +44,8 @@ export type StoredAiProject = {
 async function guarded<T>(name: string, fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
-  } catch {
-    throw new Error(`${name} failed`);
+  } catch (error) {
+    throw new GrowthStorageError(name, error);
   }
 }
 
@@ -379,6 +380,13 @@ async function syncAiProjectLocked(
       )
       .limit(1),
   );
+
+  // A GitHub evidence sync only needs the stable project ID. The candidate
+  // lock and removal check above still apply. Leave manual progress, the
+  // linked track and the event log untouched when no project edit was sent.
+  if (existing && provider === "github" && !hasProgress && !incomingTitle && !incomingNotes) {
+    return { ok: true, project: toView(existing), created: false };
+  }
 
   if (existing) {
     const nextTitle = incomingTitle ?? existing.title;

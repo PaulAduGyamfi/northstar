@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
+import { GrowthStorageError } from "@northstar/db";
 import type { GitHubSnapshot } from "@northstar/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type GitHubProjectPorts, githubProjectEndpoints } from "./github-projects.js";
@@ -215,3 +216,52 @@ it.each([
   expect([result.status, JSON.parse(result.body)]).toEqual([503, { error: code }]);
   expect(p.refresh).not.toHaveBeenCalled();
 });
+
+it("retries a rolled-back save once using the same snapshot without reading GitHub again", async () => {
+  const p = ports();
+  await start(p);
+  vi.mocked(p.save).mockRejectedValueOnce(
+    new GrowthStorageError("save", { cause: { code: "40P01" } }),
+  );
+  const result = await send(server, {
+    method: "POST",
+    path: "/growth/github-sync",
+    headers: ext,
+    body: body(),
+  });
+  expect(result.status).toBe(200);
+  expect(p.read).toHaveBeenCalledOnce();
+  expect(vi.mocked(p.save).mock.calls).toEqual([[snapshot], [snapshot]]);
+  expect(p.refresh).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ["42P01", "project_schema", 1],
+  ["42501", "project_access", 1],
+  ["53100", "project_disk", 1],
+  ["23505", "project_constraint", 1],
+  ["40001", "project_busy", 2],
+  ["55P03", "project_busy", 2],
+  ["unknown", "project_save", 1],
+] as const)(
+  "maps %s to a safe storage message and bounds retries",
+  async (code, issue, attempts) => {
+    const p = ports();
+    await start(p);
+    const error = new GrowthStorageError("save", {
+      cause: { code, detail: "sensitive project name" },
+    });
+    expect(error.cause).toBeUndefined();
+    expect(JSON.stringify(error)).not.toContain("sensitive");
+    vi.mocked(p.save).mockRejectedValue(error);
+    const res = await send(server, {
+      method: "POST",
+      path: "/growth/github-sync",
+      headers: ext,
+      body: body(),
+    });
+    expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: issue }]);
+    expect(p.save).toHaveBeenCalledTimes(attempts);
+    expect(p.refresh).not.toHaveBeenCalled();
+  },
+);

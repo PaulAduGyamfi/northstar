@@ -61,10 +61,20 @@ function syncResult(status: number, body: unknown): string {
   if (status === 503) {
     const code = body && typeof body === "object" && "error" in body ? body.error : null;
     switch (code) {
+      case "project_schema":
+        return "Northstar is missing a database update. Restart Northstar on your computer to apply it, then sync again.";
+      case "project_access":
+        return "Northstar was denied access to project data. Check the database permissions on the computer running Northstar, then sync again.";
+      case "project_disk":
+        return "The database is out of space. Free up disk space on the computer running Northstar, then sync again.";
+      case "project_busy":
+        return "Another update is using the project. Wait a few seconds and sync again.";
+      case "project_constraint":
+        return "The database rejected the project details. Check the existing project in Grow before syncing again.";
       case "project_history":
-        return "Northstar couldn’t open your saved projects. Restart Northstar to check for database updates.";
+        return "Northstar couldn’t open your saved projects. Check Status for database problems, then sync again.";
       case "project_save":
-        return "GitHub replied, but Northstar couldn’t save this project. Restart Northstar and check its database.";
+        return "GitHub replied, but Northstar couldn’t confirm the save. Check Career DNA for the project before syncing again.";
       case "github_network":
         return "Northstar couldn’t reach GitHub. Check the connection on the computer running Northstar and sync again.";
       case "github_busy":

@@ -1,4 +1,4 @@
-import type { StoredGitHubProject } from "@northstar/db";
+import { GrowthStorageError, type StoredGitHubProject } from "@northstar/db";
 import { GitHubSnapshot, GitHubUsername, githubRepository } from "@northstar/domain";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
@@ -91,7 +91,14 @@ export function githubProjectEndpoints(ports: GitHubProjectPorts): AnyEndpoint[]
               error: read.reason === "unavailable" ? stage : read.reason,
             };
           stage = "project_save";
-          const saved = await ports.save(read.snapshot);
+          // Only retry a transaction PostgreSQL has definitively aborted.
+          // Reuse the verified snapshot without another public GitHub read.
+          const saved = await ports.save(read.snapshot).catch((error: unknown) => {
+            if (!(error instanceof GrowthStorageError) || error.issue !== "project_busy")
+              throw error;
+            span.setAttribute("github.save_retried", true);
+            return ports.save(read.snapshot);
+          });
           if (!saved.ok)
             return {
               ok: false,
@@ -112,9 +119,10 @@ export function githubProjectEndpoints(ports: GitHubProjectPorts): AnyEndpoint[]
               careerDnaLater: !refreshed,
             },
           };
-        } catch {
+        } catch (error) {
           span.setAttribute("github.failure_stage", stage);
-          return { ok: false, status: 503, error: stage };
+          const issue = error instanceof GrowthStorageError ? error.issue : null;
+          return { ok: false, status: 503, error: issue ?? stage };
         }
       },
     }),

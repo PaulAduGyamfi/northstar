@@ -87,3 +87,16 @@ it("separates GitHub connection and local storage failures using fixed messages"
   expect(githubProjectResult(503, { error: "project_save" })).toContain("GitHub replied");
   expect(githubProjectResult(503, { error: "private detail" })).not.toContain("private detail");
 });
+
+it.each([
+  ["project_schema", "missing a database update"],
+  ["project_access", "permissions"],
+  ["project_disk", "disk space"],
+  ["project_busy", "Wait a few seconds"],
+  ["project_constraint", "Grow"],
+  ["project_save", "Check Career DNA"],
+])("gives a next step for %s without showing database details", (error, expected) => {
+  const text = githubProjectResult(503, { error, detail: "private details" });
+  expect(text).toContain(expected);
+  expect(text).not.toContain("private details");
+});

@@ -139,3 +139,44 @@ it("saves and reads a first stats-only sync as the runtime role", async () => {
   });
   expect(await readGitHubProjects(db, candidateId)).toMatchObject([snapshot]);
 });
+
+it("reuses the linked project without editing Grow on repeat or changed GitHub evidence", async () => {
+  const first = await saveGitHubProject(db, { candidateId, snapshot: SNAPSHOT });
+  if (!first.ok) throw new Error("fixture failed");
+  const before = await readAiProjects(db, candidateId);
+  const events = await db.select().from(domainEvent);
+  await db.execute(sql`revoke update on growth_ai_project from northstar_app`);
+  try {
+    await db.execute(sql`set role northstar_app`);
+    expect(await saveGitHubProject(db, { candidateId, snapshot: SNAPSHOT })).toEqual({
+      ...first,
+      saved: false,
+    });
+    expect(await db.select().from(domainEvent)).toHaveLength(events.length);
+    expect(
+      await saveGitHubProject(db, { candidateId, snapshot: { ...SNAPSHOT, stars: 17 } }),
+    ).toEqual(first);
+    expect(await readAiProjects(db, candidateId)).toEqual(before);
+    expect(await db.select().from(domainEvent)).toHaveLength(events.length + 1);
+    expect((await readGitHubProjects(db, candidateId))[0]?.stars).toBe(17);
+  } finally {
+    await db.execute(sql`reset role`);
+    await db.execute(sql`grant update on growth_ai_project to northstar_app`);
+  }
+});
+
+it("reports a denied nested track write without leaking data or leaving a partial project", async () => {
+  await db.execute(sql`revoke insert on growth_track from northstar_app`);
+  try {
+    await db.execute(sql`set role northstar_app`);
+    await expect(saveGitHubProject(db, { candidateId, snapshot: SNAPSHOT })).rejects.toMatchObject({
+      message: "github.project_save failed",
+      issue: "project_access",
+    });
+    expect(await readAiProjects(db, candidateId)).toEqual([]);
+    expect(await readGitHubProjects(db, candidateId)).toEqual([]);
+  } finally {
+    await db.execute(sql`reset role`);
+    await db.execute(sql`grant insert on growth_track to northstar_app`);
+  }
+});

@@ -12,6 +12,7 @@ import {
   growthTrack,
   growthTrackSet,
 } from "./growth-schema.js";
+import { GrowthStorageError } from "./growth-storage-error.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
 
 // The growth tracker's only write path (NS-210, GRW-001…004). Tracks come from Paul's file
@@ -78,8 +79,8 @@ const sha256 = (tracks: readonly GrowthTrackInput[]) =>
 async function guarded<T>(name: string, fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
-  } catch {
-    throw new Error(`${name} failed`);
+  } catch (error) {
+    throw new GrowthStorageError(name, error);
   }
 }
 

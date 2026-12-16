@@ -3,6 +3,7 @@ import { type CandidateId, GitHubSnapshot } from "@northstar/domain";
 import { sql } from "drizzle-orm";
 import { syncAiProject } from "./ai-project-write.js";
 import type { Db } from "./db.js";
+import { GrowthStorageError } from "./growth-storage-error.js";
 import { domainEvent } from "./schema.js";
 
 export type StoredGitHubProject = GitHubSnapshot & {
@@ -31,8 +32,8 @@ export async function readGitHubProjects(
       snapshotId: row.id,
       savedAt: new Date(row.created_at).toISOString(),
     }));
-  } catch {
-    throw new Error("github.project_read failed");
+  } catch (error) {
+    throw new GrowthStorageError("github.project_read", error);
   }
 }
 
@@ -48,9 +49,8 @@ export async function saveGitHubProject(
   const contentSha = createHash("sha256").update(JSON.stringify(snapshot)).digest("hex");
   try {
     return await db.transaction(async (tx) => {
-      const scoped = tx as unknown as Db;
       await tx.execute(sql`select id from candidate where id=${input.candidateId} for update`);
-      const linked = await syncAiProject(scoped, {
+      const linked = await syncAiProject(tx, {
         candidateId: input.candidateId,
         snapshot: {
           projectUrl: snapshot.repositoryUrl,
@@ -91,8 +91,8 @@ export async function saveGitHubProject(
       });
       return { ok: true as const, projectId: linked.project.id, saved: true };
     });
-  } catch {
-    throw new Error("github.project_save failed");
+  } catch (error) {
+    throw new GrowthStorageError("github.project_save", error);
   }
 }
 
