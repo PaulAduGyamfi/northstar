@@ -248,7 +248,27 @@ export async function tailorForJob(
     return { kind: "invalid", failures };
   }
   const original = input.value.original;
-  const selected = original ? await preserveLayout(original, master, resume) : null;
+  const selected = original
+    ? await preserveLayout(original, master, resume).catch(() => null)
+    : null;
+  // The reviewed scan belongs to the profile. It cannot stand in for
+  // independently reparsing the actual file before sending.
+  if (original && !selected) {
+    await deps.refused?.({
+      profileSourceId: input.value.profileSourceId,
+      page: resume,
+      failures: 1,
+    });
+    return {
+      kind: "invalid",
+      failures: [
+        {
+          item: original.format,
+          problem: "Upload a searchable file so Northstar can check it before sending",
+        },
+      ],
+    };
+  }
   const score = selected
     ? preSendScore({ master, job, rendered: selected.expected, reparsed: selected.text })
     : await preSendScoreFromPdf({ master, job, resume, pdf: pdf.bytes });

@@ -143,7 +143,14 @@ export function dataUrlBase64(url: string): string | null {
   return url.slice(at + marker.length);
 }
 
+export type ScanReview = { text: string; ticket: string; confirmed: boolean };
 export const DocumentInspectionBody = z.object({
+  scan: z
+    .union([
+      z.object({ kind: z.enum(["damaged", "protected", "limit", "missing", "failed", "digital"]) }),
+      z.object({ kind: z.enum(["scan", "mixed"]), text: z.string(), ticket: z.uuid() }),
+    ])
+    .optional(),
   checked: z.boolean(),
   comments: z.boolean(),
   hiddenText: z.boolean(),

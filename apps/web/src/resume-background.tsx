@@ -5,7 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { watchMotion } from "./motion-visibility";
-import { fileProblem, READING, resumeResultWords, resumeSaved, SIGNED_OUT } from "./resume";
+import {
+  fileProblem,
+  READING,
+  resumeResultWords,
+  resumeSaved,
+  type ScanReview,
+  SIGNED_OUT,
+} from "./resume";
 import { readResumeStatus, rememberedUpload, rememberUpload, startResume } from "./resume-task";
 
 type Tone = "idle" | "working" | "review" | "success" | "error";
@@ -18,6 +25,7 @@ const unknown = "Could not confirm the upload. Check your saved resume before ad
 function useBackgroundUpload() {
   const router = useRouter();
   const [selected, setSelected] = useState<File | null>(null);
+  const [scan, setScan] = useState<ScanReview>();
   const [reviewed, setReviewed] = useState(false);
   const [notice, setNotice] = useState<Notice>(idle);
   const [dismissed, setDismissed] = useState(false);
@@ -52,6 +60,7 @@ function useBackgroundUpload() {
       setRefresh((n) => n + 1);
       if (result.tone === "success") {
         setSelected(null);
+        setScan(undefined);
         setReviewed(false);
         router.refresh();
         window.dispatchEvent(new Event("ns:changed"));
@@ -78,6 +87,7 @@ function useBackgroundUpload() {
         if (response.state === "missing") {
           if (response.status === 401) {
             setSelected(null);
+            setScan(undefined);
             setReviewed(false);
             finish({ tone: "error", message: SIGNED_OUT });
             return;
@@ -117,12 +127,14 @@ function useBackgroundUpload() {
   function select(file: File | null) {
     if (busy || starting.current || removingSaved) return;
     setSelected(file);
+    setScan(undefined);
     setReviewed(false);
     setDismissed(false);
     setNotice(idle);
   }
 
   async function send() {
+    if (scan && (!scan.confirmed || scan.text.trim().length < 40)) return;
     if (!selected || busy || starting.current || removingSaved) return;
     setDismissed(false);
     const problem = fileProblem(selected);
@@ -133,16 +145,25 @@ function useBackgroundUpload() {
     starting.current = true;
     setNotice(working(READING));
     try {
-      const result = await startResume(selected, reviewed, (words) => setNotice(working(words)));
+      const result = await startResume(
+        selected,
+        reviewed,
+        (words) => setNotice(working(words)),
+        scan,
+      );
       if (result.state === "poll") {
         setNotice(working("Checking your resume upload…"));
         setTask(result.id);
       } else if (result.state === "signedOut") {
         setReviewed(false);
         setSelected(null);
+        setScan(undefined);
         setNotice({ tone: "error", message: SIGNED_OUT });
       } else {
-        if (result.state === "review") setReviewed(true);
+        if (result.state === "review") {
+          setReviewed(true);
+          setScan(result.scan);
+        }
         setNotice({ tone: result.state, message: result.message });
       }
     } catch {
@@ -153,6 +174,8 @@ function useBackgroundUpload() {
   }
   return {
     selected,
+    scan,
+    setScan,
     select,
     send,
     busy,

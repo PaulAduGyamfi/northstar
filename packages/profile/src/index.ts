@@ -253,6 +253,7 @@ export {
   validateReplyDraft,
 } from "./reply/validate.js";
 export { PROFILE_EXTRACT_VERSION, profileExtractRoute } from "./route.js";
+export { scanResume } from "./scan.js";
 export { ProfileExtract } from "./schema.js";
 export {
   renderAnswers,
