@@ -56,3 +56,13 @@ None changed.
 
 ## Open questions
 None.
+
+## Issue #1019 follow-up
+
+Complete the setup audit by validating weekly growth plans, returning 503 for unavailable database reads and routing runtime settings through configuration loaders.
+
+### Plan and verification
+
+Retain earlier setup and concurrency fixes. Share path defaults between command entry points. Keep the API settings parse in the API and avoid logging sensitive values.
+
+API failure and configuration tests, domain and profile plan cases, workspace type checks. Existing setup work covers the laptop concurrency cap, company-source check and setup guidance.
