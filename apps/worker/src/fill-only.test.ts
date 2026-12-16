@@ -109,7 +109,7 @@ describe("runFillOnly (NS-459)", () => {
     });
     const run = await runFillOnly(["https://example.com/a"], ports);
     expect(run.kind === "done" && run.rows.map((r) => [r.stage, r.reasons, r.cause])).toEqual([
-      ["prepare", ["threw:read"], "TimeoutError@page.goto"],
+      ["prepare", ["threw:read"], "TimeoutError:page.goto"],
     ]);
   });
 

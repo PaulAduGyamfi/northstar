@@ -212,7 +212,7 @@ export function errorName(error: unknown): string {
   const inner = error instanceof StepFailed ? error.original : error;
   if (!(inner instanceof Error)) return "Error";
   const call = /^([a-z][A-Za-z]*\.[a-z][A-Za-z]*): /.exec(inner.message)?.[1];
-  return call === undefined ? inner.name : `${inner.name}@${call}`;
+  return call === undefined ? inner.name : `${inner.name}:${call}`;
 }
 
 // The kind of site a link is on, by its host alone (the table's first column).
