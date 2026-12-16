@@ -9,6 +9,8 @@ export type Action = { action: string; selector?: string; value?: unknown };
 
 export type FakePage = DriverPage & {
   actions: Action[];
+  navigations: { waitUntil: string; timeout: number }[];
+  loadWaits: { state: string; timeout: number }[];
   routeHandler: () => ((route: DriverRoute) => Promise<void>) | null;
   popups: { closed: boolean }[];
   firePopup: () => void;
@@ -28,6 +30,10 @@ export function fakePage(script: {
   submitButtons?: number;
 }): FakePage {
   const actions: Action[] = [];
+  // How each navigation waited and each `load` wait's limit (NS-460), apart from `actions` so the
+  // tests that compare recorded actions exactly are unchanged.
+  const navigations: { waitUntil: string; timeout: number }[] = [];
+  const loadWaits: { state: string; timeout: number }[] = [];
   const before = new Map<string, () => Promise<void> | void>();
   const popupListeners: ((p: { close(): Promise<void> }) => void)[] = [];
   const popups: { closed: boolean }[] = [];
@@ -105,6 +111,8 @@ export function fakePage(script: {
 
   return {
     actions,
+    navigations,
+    loadWaits,
     before,
     popups,
     routeHandler: () => handler,
@@ -124,7 +132,8 @@ export function fakePage(script: {
         });
       }
     },
-    goto: async (to) => {
+    goto: async (to, options) => {
+      navigations.push({ waitUntil: options.waitUntil, timeout: options.timeout });
       await step("goto", undefined, to);
       const landed = script.redirects?.[to] ?? to;
       const page = script.pages[landed];
@@ -155,7 +164,10 @@ export function fakePage(script: {
     },
     mainFrame: () => MAIN_FRAME,
     locator,
-    waitForLoadState: async (state) => step("waitForLoadState", undefined, state),
+    waitForLoadState: async (state, options) => {
+      loadWaits.push({ state, timeout: options.timeout });
+      return step("waitForLoadState", undefined, state);
+    },
     // No real navigation happens: the page is already wherever the script put it.
     waitForURL: async () => step("waitForURL"),
     // No real time passes: the in-page reads that follow see the stand-in DOM as it is now.

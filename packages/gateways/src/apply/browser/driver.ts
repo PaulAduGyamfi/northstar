@@ -50,7 +50,10 @@ export interface DriverRoute {
   fallback(): Promise<void>;
 }
 export interface DriverPage {
-  goto(url: string, options: { waitUntil: "load"; timeout: number }): Promise<unknown>;
+  goto(
+    url: string,
+    options: { waitUntil: "load" | "domcontentloaded"; timeout: number },
+  ): Promise<unknown>;
   url(): string;
   evaluate<R, Arg>(fn: (arg: Arg) => R, arg: Arg): Promise<R>;
   content(): Promise<string>;
@@ -58,7 +61,7 @@ export interface DriverPage {
   route(url: string, handler: (route: DriverRoute) => Promise<void>): Promise<unknown>;
   mainFrame(): unknown;
   locator(selector: string): DriverLocator;
-  waitForLoadState(state: "networkidle", options: { timeout: number }): Promise<void>;
+  waitForLoadState(state: "networkidle" | "load", options: { timeout: number }): Promise<void>;
   // After submit: until the page leaves the form's URL (#794 item 8).
   waitForURL(
     url: (url: URL) => boolean,
