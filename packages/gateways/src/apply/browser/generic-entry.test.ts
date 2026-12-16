@@ -20,6 +20,18 @@ describe("read-only application navigation", () => {
       expect(nextApplyEntry(job, [url, url])).toBe(url);
     },
   );
+  it("retains the full tenant, job id and query when a router puts apply before the id", () => {
+    const path = "https://careers.example.com/team/jobs/";
+    const from = `${path}321?office=2`;
+    const to = `${path}apply/321?office=2`;
+    expect(nextApplyEntry(from, [to])).toBe(to);
+    for (const wrong of [
+      to.replace("team", "other"),
+      to.replace("321", "12"),
+      to.replace("=2", "=3"),
+    ])
+      expect(nextApplyEntry(from, [wrong])).toBeNull();
+  });
   it("retains the posting identity on the second hop", () => {
     expect(nextApplyEntry(apply, [`${apply}/manual`])).toBe(`${apply}/manual`);
     expect(nextApplyEntry(`${job}?jobId=42`, [`${apply}?jobId=42`])).toBe(`${apply}?jobId=42`);

@@ -1,5 +1,6 @@
 import type { JobFormQuestion, SaveJobFormResult } from "@northstar/db";
-import { detectAts } from "./ats/detect.js";
+import { isGreenhouseEmbedSource, type PreparableSource } from "@northstar/domain";
+import { greenhouseFormTarget } from "./ats/detect.js";
 
 // `jobs form <job-id>` (NS-227, APPLY-001): read a saved job's application form from its ATS's
 // public API and store it with the job. Only Greenhouse publishes its questions; Lever's and
@@ -7,7 +8,7 @@ import { detectAts } from "./ats/detect.js";
 // labels (the employer's own words, shown back to Paul in his terminal).
 
 export type FormCliDeps = {
-  sources: (jobId: string) => Promise<{ ats: string | null; url: string }[]>;
+  sources: (jobId: string) => Promise<PreparableSource[]>;
   readGreenhouse: (t: { board: string; postingId: string }) => Promise<JobFormQuestion[] | null>;
   save: (jobId: string, questions: JobFormQuestion[]) => Promise<SaveJobFormResult>;
 };
@@ -33,17 +34,17 @@ export async function formCommand(
     deps.print(FORM_USAGE);
     return 1;
   }
-  // The first Greenhouse source whose link names its board and posting.
-  const target = (await deps.sources(jobId))
-    .map((s) => detectAts(s.url))
-    .find((t) => t?.ats === "greenhouse");
-  if (target?.ats !== "greenhouse") {
+  const sources = await deps.sources(jobId);
+  const target = greenhouseFormTarget(sources);
+  if (!target) {
     deps.print(
-      `Job ${jobId} has no Greenhouse link. Only Greenhouse publishes its application questions; other forms wait for the browser driver.`,
+      sources.some(isGreenhouseEmbedSource)
+        ? `Couldn't verify one Greenhouse posting for job ${jobId}. Check the job links.`
+        : `Job ${jobId} has no Greenhouse link. Only Greenhouse publishes its application questions; other forms wait for the browser driver.`,
     );
     return 1;
   }
-  const questions = await deps.readGreenhouse({ board: target.board, postingId: target.postingId });
+  const questions = await deps.readGreenhouse(target);
   if (questions === null) {
     deps.print(
       "Couldn't read the form: Greenhouse didn't answer, or the form has a field type Northstar doesn't know. Nothing stored.",

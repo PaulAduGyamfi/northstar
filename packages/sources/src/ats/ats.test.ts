@@ -248,3 +248,14 @@ describe("workday", () => {
     expect(postedOn("Posted 30+ Days Ago", NOW)).toBeNull();
   });
 });
+
+it("reads the same board identity from the corporate job page and the API's public application link", () => {
+  const target = { ats: "greenhouse", board: "databricks", postingId: "12345" };
+  expect(
+    detectAts("https://databricks.com/company/careers/open-positions/job?gh_jid=12345"),
+  ).toEqual(target);
+  expect(detectAts("https://www.databricks.com/company/careers/teams/example-role-12345")).toEqual(
+    target,
+  );
+  expect(detectAts("https://example.com/careers/job?gh_jid=12345")).toBeNull();
+});

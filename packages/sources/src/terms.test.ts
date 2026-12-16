@@ -4,6 +4,12 @@ import { termsFor } from "./terms.js";
 // Terms status per source (ADR-0003). Synthetic links only; nothing is fetched.
 
 describe("termsFor", () => {
+  it("treats the regionless and verified branded Oracle hosts as public career feeds", () => {
+    for (const host of ["acme.fa.oraclecloud.com", "careers.americanexpress.com"]) {
+      expect(termsFor(`https://${host}/`)).toEqual({ source: "oracle", terms: "public-feed" });
+    }
+  });
+
   it("names an Oracle Recruiting Cloud candidate site as oracle, read like a careers page (NS-391)", () => {
     expect(
       [

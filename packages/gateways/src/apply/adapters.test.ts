@@ -1,4 +1,4 @@
-import { APPLY_ATS, DETERMINISTIC_ADAPTER_ATS } from "@northstar/domain";
+import { APPLY_ATS, DETERMINISTIC_ADAPTER_ATS, greenhouseSelectionId } from "@northstar/domain";
 import { describe, expect, it } from "vitest";
 import { shownText } from "./adapters/adapter.js";
 import { ADAPTER_ATS, adapterFor, hostAllowed } from "./adapters/index.js";
@@ -75,6 +75,25 @@ describe("mapPackage", () => {
         { field: "question_1002", value: "Synthetic answer for a test." },
       ],
       files: [{ field: "resume", kind: "resume" }],
+    });
+  });
+
+  it("passes the approved checkbox identity to the driver and refuses unbound selections", () => {
+    const name = "question_123[]";
+    const options = ["Option A", "Option B"];
+    const form = [
+      ...FORMS.greenhouse,
+      { name, type: "checkbox" as const, required: true, options },
+    ];
+    const original = makePackage("greenhouse");
+    const pkg = { ...original, fields: { ...original.fields, [name]: ["Option A"] } };
+    expect(mapPackage(greenhouse, form, pkg).ok).toBe(false);
+    const id = greenhouseSelectionId(name, "Choose", options);
+    const result = mapPackage(greenhouse, form, { ...pkg, selectionIds: { [name]: id } });
+    expect(result.ok && result.value.fills.at(-1)).toEqual({
+      field: name,
+      value: ["Option A"],
+      selectionId: id,
     });
   });
 

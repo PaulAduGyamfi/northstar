@@ -50,7 +50,13 @@ export function stubCareerSite() {
   const fault = { changed: false, unavailable: 0 };
   // Serve an invented hosted posting or a multi-hop career site on the same
   // loopback stub. No request can reach a real employer.
-  const entry = { applyPath: APPLY_PATH, hosted: false, discover: false, gets: 0 };
+  const entry = {
+    applyPath: APPLY_PATH,
+    hosted: false,
+    discover: false,
+    getButton: false,
+    gets: 0,
+  };
   // Outgoing connections the checking proxy tried to make (it is given none to make).
   const state = { dials: 0 };
   const server = createServer((req: IncomingMessage, res) => {
@@ -68,7 +74,11 @@ export function stubCareerSite() {
         res.statusCode = 503;
         res.end("Unavailable");
       } else if (req.method === "GET" && entry.discover && path === APPLY_PATH) {
-        res.end(`<a href="${APPLY_PATH}/application">Apply now</a>`);
+        res.end(
+          entry.getButton
+            ? `<form method="get" action="${APPLY_PATH}/application"><button>Apply to this position</button></form>`
+            : `<a href="${APPLY_PATH}/application">Apply now</a>`,
+        );
       } else if (req.method === "GET" && entry.discover && path === `${APPLY_PATH}/application`) {
         res.end(`<button data-apply-url="${formPath}">Start application</button>`);
       } else if (req.method === "GET" && entry.hosted && path === receipt) {

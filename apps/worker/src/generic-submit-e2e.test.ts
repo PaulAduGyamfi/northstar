@@ -229,7 +229,7 @@ withBrowser(
 );
 
 const id = "00000000-0000-4000-8000-000000000011";
-const cases: (Hosted | undefined)[] = [
+const cases: (Hosted | undefined | "GET button")[] = [
   {
     ats: "lever",
     url: `https://jobs.lever.co/globex/${id}`,
@@ -243,13 +243,16 @@ const cases: (Hosted | undefined)[] = [
     applyPath: "/globex/j/A210/apply/",
   },
   undefined,
+  "GET button",
 ];
-for (const source of cases) {
+for (const entry of cases) {
+  const source = entry === "GET button" ? undefined : entry;
   withBrowser(
-    `${source?.ats ?? "two Apply links"} survives a transient outage, sends once, and saves one receipt`,
+    `${source?.ats ?? entry ?? "two Apply links"} survives a transient outage, sends once, and saves one receipt`,
     async () => {
       site.fault.unavailable = 1;
       site.entry.discover = !source;
+      site.entry.getButton = entry === "GET button";
       const { candidateId, l, applicationId, run } = await approvedRound(true, undefined, source);
       expect(run.kind).toBe("submission_started");
       expect(site.received).toHaveLength(0);

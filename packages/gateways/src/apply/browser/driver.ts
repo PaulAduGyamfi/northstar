@@ -1,15 +1,19 @@
+import { greenhouseSelectionId } from "@northstar/domain";
 import { trace } from "@opentelemetry/api";
 import type { Fill, FormDriver, FormField, PageState, Upload } from "../driver.js";
 import {
   challengeOf,
+  checkboxQuestion,
   checkCollected,
   chooseOptions,
   collectPage,
   comboShows,
+  embeddedFormIsLocal,
   formProblem,
   pickComboOption,
   pickForm,
 } from "./collect.js";
+import { greenhouseEmbed } from "./greenhouse-embed.js";
 import { openPosting } from "./navigation.js";
 
 // Why a form was refused (NS-255), on the gateway's active `apply.submit` span: a fixed code only.
@@ -27,12 +31,21 @@ export interface DriverLocator {
   locator(selector: string): DriverLocator;
   count(): Promise<number>;
   fill(value: string): Promise<void>;
+  press?(key: "ArrowDown"): Promise<void>;
   selectOption(values: { label: string }[]): Promise<string[]>;
   setInputFiles(files: { name: string; mimeType: string; buffer: Buffer }[]): Promise<void>;
   click(): Promise<void>;
 }
 export interface DriverRoute {
-  request(): { method(): string; url(): string; isNavigationRequest(): boolean; frame(): unknown };
+  request(): {
+    method(): string;
+    url(): string;
+    isNavigationRequest(): boolean;
+    frame(): unknown;
+    response?(): Promise<{ status(): number } | null>;
+    postDataBuffer?(): Buffer | null;
+    headers?(): Record<string, string>;
+  };
   abort(errorCode?: string): Promise<void>;
   fallback(): Promise<void>;
 }
@@ -60,6 +73,7 @@ export interface DriverPage {
 }
 
 export type DriverOptions = {
+  forwardEmbedPost?: (route: DriverRoute) => Promise<void>;
   page: DriverPage;
   // The adapter's own hosts (`AtsAdapter.hosts`): the only ones the page may navigate to.
   hosts: readonly string[];
@@ -186,15 +200,21 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
     getMethod: boolean;
   } | null = null;
   // Comboboxes filled in this submit, with their labels: checked again just before the click.
-  let picked: { field: FormField; label: string }[] = [];
+  let picked: { field: FormField; label: string; country?: { flag: string; dial: string } }[] = [];
   // From the click on a `method="get"` form, a main-frame navigation with a query string is the
   // browser's native submit putting the answers in the URL: it is aborted (NS-316).
   let blockQueryNavigation = false;
+  let embed: ReturnType<typeof greenhouseEmbed> = null;
 
   // Called before every browser action: after close or a screenshot, nothing more happens on the
   // page.
   const guard = (): void => {
     if (closed || stopped) throw new DriverError("the driver was closed");
+  };
+
+  const checkForm = (): void => {
+    guard();
+    if (embed && page.url() !== embed.form) throw new DriverError("the embedded posting changed");
   };
 
   // Aborts any main-frame navigation off the hosts. Subresources (scripts, fonts) may come
@@ -207,10 +227,21 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
     });
     await page.route("**/*", async (route) => {
       const request = route.request();
+      if (embed && (closed || stopped || !embed.allow(request, page.mainFrame()))) {
+        await route.abort("blockedbyclient");
+        return;
+      }
+      if (embed && request.method() === "POST") {
+        if (!options.forwardEmbedPost || page.url() !== embed.form)
+          await route.abort("blockedbyclient");
+        else await options.forwardEmbedPost(route);
+        return;
+      }
       if (
         request.isNavigationRequest() &&
         request.frame() === page.mainFrame() &&
-        (!onHosts(hosts, request.url()) || (blockQueryNavigation && hasQuery(request.url())))
+        (!onHosts(hosts, request.url()) ||
+          (!embed && blockQueryNavigation && hasQuery(request.url())))
       ) {
         await route.abort("blockedbyclient");
         return;
@@ -241,9 +272,19 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
       if (!onHosts(hosts, page.url())) throw new DriverError("the page left the adapter's hosts");
       collected = checkCollected(await page.evaluate(collectPage, null));
     }
+    const capturedAt = page.url();
     const challenge = challengeOf(collected.signals);
     if (challenge !== null) return { kind: "challenge", challenge };
+    if (
+      !formAllowed &&
+      embed &&
+      (collected.forms.length !== 0 ||
+        !(await embed.confirmed(capturedAt)) ||
+        capturedAt !== page.url())
+    )
+      throw new DriverError("no verified embedded application receipt");
     if (formAllowed) {
+      checkForm();
       const picked = pickForm(collected.forms);
       // A form the driver can't fill or submit safely is no form (NS-255): the gateway hands off
       // with form_changed, before anything is typed or pressed. Only the code goes on the span.
@@ -251,6 +292,9 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
       const problem = facts === undefined ? null : formProblem(facts);
       if (problem !== null) trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, problem);
       if (picked !== null && problem === null) {
+        if (embed && !(await page.evaluate(embeddedFormIsLocal, picked.index)))
+          throw new DriverError("the embedded form has a different target");
+        checkForm();
         form = {
           index: picked.index,
           count: collected.forms.length,
@@ -266,6 +310,13 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
     const visibleText = shownWords(await page.evaluate(readShownWords, null));
     guard();
     const screenshot = await page.screenshot({ fullPage: true, type: "png" });
+    if (
+      embed &&
+      !formAllowed &&
+      (checkCollected(await page.evaluate(collectPage, "facts")).forms.length !== 0 ||
+        page.url() !== capturedAt)
+    )
+      throw new DriverError("the embedded receipt changed");
     return {
       kind: "page",
       url: page.url(),
@@ -280,7 +331,7 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
   async function targetOf(index: number, field: FormField) {
     const target = page.locator(FORMS).nth(index).locator(selectorOf(field));
     if (field.by === "id") {
-      guard();
+      checkForm();
       const n = await target.count();
       if (n !== 1) throw new DriverError(`${field.name} matches ${n} elements, not one`);
     }
@@ -291,15 +342,34 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
   // combobox's own list whose text is exactly that label, then check the combobox shows it.
   async function pickCombo(index: number, field: FormField, label: string): Promise<void> {
     const target = await targetOf(index, field);
-    guard();
+    checkForm();
     await target.fill(label);
-    const arg = { formIndex: index, control: field.name, by: field.by ?? "name", label } as const;
+    // Greenhouse opens its controlled menu on key-up. Filling alone only
+    // updates the search text. A down arrow opens it without committing.
+    if (embed) {
+      checkForm();
+      await target.press?.("ArrowDown");
+    }
+    const arg = {
+      formIndex: index,
+      control: field.name,
+      by: field.by ?? "name",
+      label,
+      ...(embed && field.name === "country" ? { phoneCountry: true } : {}),
+    } as const;
+    let country: { flag: string; dial: string } | undefined;
     let exact = -1;
     for (let attempt = 0; attempt < COMBO_TRIES; attempt++) {
-      guard();
-      exact = await page.evaluate(pickComboOption, arg);
+      checkForm();
+      const result = await page.evaluate(pickComboOption, arg);
+      if (typeof result === "object") {
+        country = result;
+        exact = 1;
+        break;
+      }
+      exact = result;
       if (exact >= 1 || exact === -2) break;
-      guard();
+      checkForm();
       await page.waitForTimeout(COMBO_WAIT_MS);
     }
     if (exact === -1) throw new DriverError(`${field.name} showed no options`);
@@ -307,14 +377,34 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
     if (exact !== 1) {
       throw new DriverError(`${field.name} has ${exact} options matching its value, not one`);
     }
-    guard();
-    if (!(await page.evaluate(comboShows, arg))) {
+    checkForm();
+    const choice = country ? { ...arg, country } : arg;
+    if (!(await page.evaluate(comboShows, choice))) {
       throw new DriverError(`${field.name} doesn't show the picked option`);
     }
-    picked.push({ field, label });
+    picked.push({ field, label, ...(country ? { country } : {}) });
+  }
+
+  async function checkGroup(fill: Fill, index: number, field: FormField, after: boolean) {
+    checkForm();
+    const options = field.options ?? [];
+    const question = await page.evaluate(checkboxQuestion, {
+      index,
+      name: field.name,
+      options,
+      pinned: Boolean(fill.selectionId),
+      ...(after && typeof fill.value !== "string" ? { selected: fill.value } : {}),
+    });
+    if (
+      question === null ||
+      (fill.selectionId &&
+        greenhouseSelectionId(field.name, question, options) !== fill.selectionId)
+    )
+      throw new DriverError("the checked options changed");
   }
 
   async function fillOne(fill: Fill, index: number, field: FormField): Promise<void> {
+    if (fill.selectionId) await checkGroup(fill, index, field, false);
     const values = typeof fill.value === "string" ? [fill.value] : [...fill.value];
     if (field.type === "combobox") {
       // One value only: a multi-select combobox isn't handled (NS-316), so it is refused.
@@ -325,7 +415,7 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
     const target = await targetOf(index, field);
     if (TEXT_LIKE.has(field.type)) {
       if (typeof fill.value !== "string") throw new DriverError(`${field.name} takes one value`);
-      guard();
+      checkForm();
       await target.fill(fill.value);
       return;
     }
@@ -337,7 +427,7 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
       if (!values.every((v) => options.includes(v))) {
         throw new DriverError(`a value for ${field.name} isn't one of its options`);
       }
-      guard();
+      checkForm();
       if (field.type === "select") {
         await target.selectOption(values.map((label) => ({ label })));
         return;
@@ -361,19 +451,29 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
       form = null;
       await keepOnHosts();
       guard();
-      await openPosting(page, url, timeout, guard);
+      embed = greenhouseEmbed(url);
+      const start = embed?.form ?? url;
+      if (!onHosts(hosts, start)) throw new DriverError("the form host is not approved");
+      await openPosting(page, start, timeout, guard);
+      checkForm();
       return snapshot(true);
     },
 
     async fillAndSubmit(fills: readonly Fill[], uploads: readonly Upload[], beforeClick) {
-      guard();
+      checkForm();
       if (form === null) throw new DriverError("no form is open");
       const { index, count, fields, getMethod } = form;
       picked = [];
-      guard();
+      checkForm();
       const forms = await page.locator(FORMS).count();
       if (forms !== count) throw new DriverError(`the page now has ${forms} forms, not ${count}`);
-      for (const fill of fills) {
+      // Wait for the form script to initialize its upload controls before
+      // interacting. Plain server-rendered inputs can lose values on hydration.
+      if (embed && uploads.length > 0 && !(await embed.uploads.ready()))
+        throw new DriverError("the attachment controls did not load");
+      const country = embed && fills.find((fill) => fill.field === "country");
+      const ordered = country ? [country, ...fills.filter((f) => f !== country)] : fills;
+      for (const fill of ordered) {
         const field = fields.get(fill.field);
         if (!field) throw new DriverError(`the form has no field ${fill.field}`);
         await fillOne(fill, index, field);
@@ -383,7 +483,8 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
         if (field?.type !== "file")
           throw new DriverError(`the form has no file field ${upload.field}`);
         const target = await targetOf(index, field);
-        guard();
+        checkForm();
+        embed?.uploads.begin(upload);
         await target.setInputFiles([
           {
             name: upload.fileName,
@@ -391,16 +492,18 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
             buffer: Buffer.from(upload.bytes),
           },
         ]);
+        if (embed && !(await embed.uploads.completed()))
+          throw new DriverError("Greenhouse did not acknowledge the attachment");
       }
       // Record the marker only after filling, then re-read the page after the write in case
       // the site changed it while the database was responding.
-      guard();
+      checkForm();
       const formUrl = page.url();
       await beforeClick?.();
       // The page's own script may have changed the form since `open` (NS-256): read it again just
       // before the one step that can't be taken back, and refuse a challenge, a different number
       // of forms, or a form that now has a problem. Nothing has been pressed yet.
-      guard();
+      checkForm();
       if (!onHosts(hosts, page.url())) throw new DriverError("the page left the adapter's hosts");
       if (page.url() !== formUrl)
         throw new DriverError("the application page changed before submit");
@@ -421,28 +524,42 @@ export function createPlaywrightDriver(options: DriverOptions): FormDriver {
         trace.getActiveSpan()?.setAttribute(FORM_PROBLEM, nowProblem);
         throw new DriverError(`the form changed before submit: ${nowProblem}`);
       }
+      if (embed && !(await page.evaluate(embeddedFormIsLocal, index)))
+        throw new DriverError("the embedded form has a different target");
+      for (const fill of fills) {
+        const field = fields.get(fill.field);
+        if (field?.type !== "checkbox" || typeof fill.value === "string") continue;
+        await checkGroup(fill, index, field, true);
+      }
       // A script may have reset a combobox since it was picked (NS-316): each must still show it.
-      for (const { field, label } of picked) {
-        guard();
+      const phone = fills.find((f) => f.field === "phone")?.value;
+      for (const { field, label, country } of picked) {
+        checkForm();
         const arg = {
           formIndex: index,
           control: field.name,
           by: field.by ?? "name",
           label,
+          ...(country ? { country, ...(typeof phone === "string" ? { phone } : {}) } : {}),
         } as const;
         if (!(await page.evaluate(comboShows, arg))) {
           throw new DriverError(`${field.name} no longer shows the picked option`);
         }
       }
       const submit = page.locator(FORMS).nth(index).locator(SUBMIT_SELECTOR);
-      guard();
+      checkForm();
       const buttons = await submit.count();
       if (buttons !== 1) throw new DriverError(`the form has ${buttons} submit buttons, not one`);
       // The last check before the one step that can't be taken back.
-      guard();
+      checkForm();
       // A get form's native submit would carry the answers in its URL: from here on, such a
       // navigation is aborted, so only the page's own script can send the form (NS-316).
       blockQueryNavigation = getMethod;
+      if (embed) {
+        const before = shownWords(await page.evaluate(readShownWords, null));
+        checkForm();
+        embed.arm(before);
+      }
       await submit.click();
       form = null;
       // A form its own script sends navigates only once its post answers, so the page may still

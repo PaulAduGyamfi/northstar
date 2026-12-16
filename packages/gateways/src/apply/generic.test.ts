@@ -307,6 +307,29 @@ describe("submitApplication with a general filler package", () => {
     expect(world.driverCalls.open).toBe(0);
   });
 
+  it.each([
+    "https://careers.americanexpress.com/en/sites/CX_1/job/1001",
+    "https://careers.americanexpress.com/en/sites/CX_2/job/1001",
+    "https://jpmc.fa.oraclecloud.com/jobs/1001",
+    "https://www.databricks.com/company/careers/open-positions/job?gh_jid=1001",
+    "https://www.mongodb.com/careers/jobs/1001?gh_jid=1002",
+    "https://boards.greenhouse.io/databricks/jobs/1001",
+    "https://job-boards.greenhouse.io/embed/job_app?for=databricks&token=1001",
+  ])("refuses a legacy general filler approval for %s before claiming", async (applyUrl) => {
+    const world = fakeWorld({ genericOpen: form });
+    const p = pkg({
+      applyUrl,
+      firstPage: { ...pkg().firstPage, page: { ...PAGE, actionHost: new URL(applyUrl).hostname } },
+    });
+    const result = await submitApplication(world.ports, {
+      candidateId,
+      decisionId: world.approveGeneric(p),
+      package: p,
+    });
+    expect(result).toEqual({ ok: false, error: { kind: "HostNotAllowed" } });
+    expect([world.submissions, world.generic.hosts, world.driverCalls.open]).toEqual([[], [], 0]);
+  });
+
   it("holds a generic package back with nothing claimed while no generic browser is bound", async () => {
     const world = fakeWorld({});
     const p = pkg();
@@ -718,10 +741,9 @@ describe("the generic path's own guards", () => {
     expect([world.submissions, world.generic.fills]).toEqual([[], []]);
   });
 
-  it("never drives an Oracle site's package before its steps are wired: it would send a code email (NS-391 slice 4)", async () => {
-    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+  function oraclePackage() {
     const oracleHost = "acme.fa.us2.oraclecloud.com";
-    const p = pkg({
+    return pkg({
       applyUrl: `https://${oracleHost}/hcmUI/CandidateExperience/en/sites/CX_1/job/1001`,
       firstPage: {
         page: oracleEmailPage(oracleHost),
@@ -741,6 +763,29 @@ describe("the generic path's own guards", () => {
       ],
       oracle: { tenantKey: "oracle:acme", signature: "Ada Example" },
     });
+  }
+
+  it("rejects a mismatched Oracle tenant or a later application step before claiming", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    const approved = oraclePackage();
+    for (const p of [
+      { ...approved, oracle: { tenantKey: "oracle:other", signature: "Ada Example" } },
+      { ...approved, applyUrl: `${approved.applyUrl}/apply/email` },
+      { ...approved, applyUrl: `${approved.applyUrl}?job=2002` },
+    ]) {
+      const result = await submitApplication(world.ports, {
+        candidateId,
+        decisionId: world.approveGeneric(p),
+        package: p,
+      });
+      expect(result).toEqual({ ok: false, error: { kind: "PostingMismatch" } });
+    }
+    expect([world.submissions, world.generic.hosts, world.driverCalls.open]).toEqual([[], [], 0]);
+  });
+
+  it("never drives an Oracle site's package before its steps are wired: it would send a code email (NS-391 slice 4)", async () => {
+    const world = fakeWorld({ genericOpen: form, genericSubmit: thanks });
+    const p = oraclePackage();
     const refused = submitApplication(world.ports, {
       candidateId,
       decisionId: world.approveGeneric(p),

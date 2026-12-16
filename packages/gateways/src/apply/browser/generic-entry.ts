@@ -3,6 +3,7 @@ import { genericHost } from "@northstar/domain";
 type EntryElement = {
   tagName: string;
   innerText?: string;
+  form?: (EntryElement & { elements: ArrayLike<EntryElement> }) | null;
   getAttribute(name: string): string | null;
   closest(selector: string): unknown;
   checkVisibility(options: { opacityProperty: true; visibilityProperty: true }): boolean;
@@ -36,12 +37,21 @@ export function collectApplyEntries(_arg: null, doc?: EntryDocument): string[] |
   const controls = d.querySelectorAll("a[href], button, [role=button], [role=link]");
   if (controls.length > 300) return null;
   const targets: string[] = [];
+  const add = (raw: string | null): boolean => {
+    if (!raw || raw.length > 2000 || targets.length >= 16) return false;
+    try {
+      targets.push(new URL(raw, d.baseURI).href);
+      return true;
+    } catch {
+      return false;
+    }
+  };
   for (let i = 0; i < controls.length; i++) {
     const item = controls[i];
     if (
       !item ||
       item.closest(
-        "form, [form], [formaction], [hidden], [inert], [disabled], [aria-disabled=true], [aria-hidden=true], [download], [type=submit]",
+        "[hidden], [inert], [disabled], [aria-disabled=true], [aria-hidden=true], [download]",
       )
     )
       continue;
@@ -51,23 +61,59 @@ export function collectApplyEntries(_arg: null, doc?: EntryDocument): string[] |
       " ",
     );
     if (
-      !/^(?:apply(?: now| online| manually| for this (?:job|role|position))?|(?:start|begin|continue)(?: your)? application)$/i.test(
+      !/^(?:apply(?: now| online| manually| (?:for|to) (?:this |the )?(?:job|role|position))?|(?:start|begin|continue)(?: your| my)? application)$/i.test(
         label,
       )
     )
       continue;
     if (!item.checkVisibility?.({ opacityProperty: true, visibilityProperty: true })) continue;
-    const raw =
-      item.getAttribute("href") ??
-      item.getAttribute("data-apply-url") ??
-      item.getAttribute("data-href") ??
-      item.getAttribute("data-url");
-    if (!raw || raw.length > 2000 || targets.length >= 16) return null;
-    try {
-      targets.push(new URL(raw, d.baseURI).href);
-    } catch {
-      return null;
+    if (item.form || item.closest("form, [form], [formaction], [type=submit]")) {
+      // A standalone GET button with no fields sometimes replaces a normal
+      // link. Read its action as a URL. Never run the form or its listeners.
+      const form = item.form;
+      if (
+        !form ||
+        item.tagName !== "BUTTON" ||
+        item.closest("[form], [formaction], [formmethod], [formenctype], [formtarget], [name]") ||
+        form.elements.length !== 1 ||
+        form.elements[0] !== item ||
+        (form.getAttribute("method") ?? "get").toLowerCase() !== "get" ||
+        (item.getAttribute("type") ?? "submit").toLowerCase() !== "submit" ||
+        !add(form.getAttribute("action"))
+      )
+        return null;
+      continue;
     }
+    if (
+      !add(
+        item.getAttribute("href") ??
+          item.getAttribute("data-apply-url") ??
+          item.getAttribute("data-href") ??
+          item.getAttribute("data-url"),
+      )
+    )
+      return null;
+  }
+  // Some job descriptions embed the same posting's application as a separate
+  // document. Only consider a declared application, never an arbitrary frame
+  // or srcdoc. The host, posting path and query are checked again in Node.
+  const frames = d.querySelectorAll("iframe[src]");
+  if (frames.length > 16) return null;
+  for (let i = 0; i < frames.length; i++) {
+    const frame = frames[i];
+    if (
+      !frame ||
+      frame.closest("[hidden], [inert], [aria-hidden=true], [srcdoc], [sandbox]") ||
+      !frame.checkVisibility?.({ opacityProperty: true, visibilityProperty: true })
+    )
+      continue;
+    const title = frame.getAttribute("title") ?? frame.getAttribute("aria-label");
+    if (
+      title &&
+      /^(?:job )?application(?: form)?$/i.test(title.trim()) &&
+      !add(frame.getAttribute("src"))
+    )
+      return null;
   }
   return targets;
 }
@@ -114,7 +160,14 @@ export function nextApplyEntry(current: string, entries: unknown): string | "wai
     if (!from.search && /^\?apply=(?:1|true|now|manual)$/i.test(next.search)) return next.href;
     return null;
   }
-  if (next.search !== from.search || !to.startsWith(`${path}/`)) return null;
+  if (next.search !== from.search) return null;
+  // Some routers put the verb before the job id. Keep the entire tenant and
+  // jobs path and the literal id. Never infer an id from a position title.
+  const job = /^(.*\/(?:jobs?|positions?|openings?|requisitions?))\/([a-zA-Z0-9_-]{1,120})$/.exec(
+    path,
+  );
+  if (job && to === `${job[1]}/apply/${job[2]}`) return next.href;
+  if (!to.startsWith(`${path}/`)) return null;
   const step = to.slice(path.length + 1);
   if (/^(?:apply|application|apply-now|application-form)$/i.test(step)) return next.href;
   if (

@@ -139,6 +139,99 @@ const ok = (output: Partial<JobExtract>): LlmOutcome<JobExtract> => ({
   },
 });
 
+describe("a pasted Oracle Candidate Experience posting", () => {
+  const shell = "/hcmUI/CandidateExperience/en/sites/";
+  const amex = "https://careers.americanexpress.com/en/sites/CX_1/job/1001";
+  const jpmc = `https://jpmc.fa.oraclecloud.com${shell}CX_1001/job/1001`;
+  const api = (host: string, site: string) =>
+    `https://${host}/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails?onlyData=true&finder=ById;Id=1001,siteNumber=${site}`;
+  const posting = {
+    Id: "1001",
+    Title: "Accounts Assistant",
+    PrimaryLocation: "Austin, TX",
+    WorkplaceType: "Hybrid",
+    ExternalDescriptionStr: "<p>Join the team.</p>",
+    ExternalQualificationsStr: "<p>Two years of experience.</p>",
+    ExternalPostedStartDate: "2026-11-22T12:00:00Z",
+    InternalQualificationsStr: "Internal text",
+    ApplyUrl: "https://elsewhere.example.com/",
+  };
+  it.each([
+    [amex, "egug.fa.us2.oraclecloud.com", "CX_1", "American Express"],
+    [jpmc, "jpmc.fa.oraclecloud.com", "CX_1001", "JPMorgan Chase"],
+  ])(
+    "reads the public details once for %s and retains its source for approval",
+    async (link, host, site, company) => {
+      const endpoint = api(host, site);
+      const { deps, asked, calls, store } = setup({
+        [endpoint]: { body: { items: [posting], hasMore: false } },
+      });
+      const url = `${link}?utm_source=newsletter`;
+      expect(await ingestUrl(deps, url)).toMatchObject({ status: "created", method: "ats_api" });
+      expect(await ingestUrl(deps, link)).toMatchObject({ status: "unchanged" });
+      expect(asked).toEqual([endpoint]);
+      expect(calls).toEqual([]);
+      expect(store.saves[0]?.source).toEqual({
+        method: "ats_api",
+        ats: null,
+        atsPostingId: null,
+        url: link,
+      });
+      expect(store.saves[0]?.fields).toMatchObject({
+        title: posting.Title,
+        company,
+        location: posting.PrimaryLocation,
+        remote: "hybrid",
+        postedAt: new Date(posting.ExternalPostedStartDate),
+        description: "Join the team.\n\nTwo years of experience.",
+        applyUrl: `https://${host}${shell}${site}/job/1001`,
+      });
+    },
+  );
+
+  it("keeps one job across Oracle and branded links after the description changes", async () => {
+    const host = "egug.fa.us2.oraclecloud.com";
+    const direct = `https://${host}${shell}CX_1/job/1001`;
+    const { deps, store } = setup({
+      [api(host, "CX_1")]: { body: { items: [posting], hasMore: false } },
+    });
+    const first = await ingestUrl(deps, amex);
+    const saved = store.jobs[0];
+    if (!saved || first.status !== "created") throw new Error("missing job");
+    saved.description = "An older version of the position description.";
+    expect(await ingestUrl(deps, `${direct}/apply/email?language=en`)).toMatchObject({
+      status: "merged",
+      jobId: first.jobId,
+    });
+    expect(store.jobs).toHaveLength(1);
+    expect(saved.sources.map((s) => s.url)).toEqual([amex, `${direct}/apply/email?language=en`]);
+  });
+
+  it("refuses credential-bearing links before they can become valid posting sources", async () => {
+    const { deps, asked, calls, store } = setup({});
+    const link = amex.replace("careers.", `user${"@"}careers.`);
+    expect((await ingestUrl(deps, link)).status).toBe("refused");
+    expect((await ingestText(deps, link, "Sample job")).status).toBe("refused");
+    expect([asked, calls, store.saves]).toEqual([[], [], []]);
+  });
+
+  it("never follows a redirect or substitutes another, ambiguous, or closed posting", async () => {
+    const endpoint = api("jpmc.fa.oraclecloud.com", "CX_1001");
+    for (const response of [
+      { status: 302, location: "https://elsewhere.example.com/" },
+      { body: { items: [{ ...posting, Id: "1002" }], hasMore: false } },
+      { body: { items: [posting, posting], hasMore: false } },
+      { body: { items: [posting], hasMore: true } },
+      { body: { items: [{ ...posting, ExternalPostedEndDate: "2026-10-01" }], hasMore: false } },
+    ]) {
+      const { deps, asked, calls, store } = setup({ [endpoint]: response });
+      expect((await ingestUrl(deps, jpmc)).status).toBe("failed");
+      expect(asked).toEqual([endpoint]);
+      expect([calls, store.saves]).toEqual([[], []]);
+    }
+  });
+});
+
 describe("ingestUrl", () => {
   it("reads a Greenhouse link through its API, with no model call", async () => {
     const { deps, store, calls } = setup({ [GH_API]: { body: ghPosting } });
@@ -151,6 +244,35 @@ describe("ingestUrl", () => {
       atsPostingId: "4012345",
     });
     expect(calls).toEqual([]);
+  });
+
+  it("does not read an ambiguous branded posting through the generic fallback", async () => {
+    const url = "https://www.mongodb.com/careers/jobs/123?gh_jid=456";
+    const { deps, store, asked, calls } = setup({ [url]: { body: careersPage() } });
+    expect((await ingestUrl(deps, url)).status).toBe("refused");
+    expect([asked, calls, store.saves]).toEqual([[], [], []]);
+  });
+
+  it("only imports a branded Greenhouse job when the official board verifies its ID", async () => {
+    const url = "https://www.databricks.com/company/careers/teams/example-role-4012345";
+    const api = GH_API.replace("globex", "databricks");
+    for (const id of [4012345, 123]) {
+      const { deps, store, asked, calls } = setup({
+        [api]: { body: { ...ghPosting, absolute_url: url, id } },
+        [url]: { body: careersPage() },
+      });
+      const matches = id === ghPosting.id;
+      expect((await ingestUrl(deps, url)).status).toBe(matches ? "created" : "failed");
+      expect(asked).toEqual([api]);
+      expect(calls).toEqual([]);
+      expect(store.saves).toHaveLength(matches ? 1 : 0);
+      if (matches)
+        expect(store.saves[0]?.source).toMatchObject({
+          url,
+          ats: "greenhouse",
+          atsPostingId: String(id),
+        });
+    }
   });
 
   it("a pasted SmartRecruiters link is read from its page but stored with its ATS posting id", async () => {
@@ -386,6 +508,18 @@ describe("findDuplicate", () => {
     expect(findDuplicate(existing, fields, source("https://globex.example/x"))).toEqual({
       jobId: "j1",
       by: "content",
+    });
+  });
+
+  it("keeps separate Oracle tenants, sites and requisitions apart even with identical text", () => {
+    const url = "https://egug.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1";
+    const job = { ...fields, jobId: "j1", sources: [source(url)] };
+    for (const other of [url.replace("egug.", "other."), url.replace("CX_1", "CX_2"), `${url}2`])
+      expect(findDuplicate([job], fields, source(other))).toBeNull();
+    const branded = "https://careers.americanexpress.com/en/sites/CX_1/job/1";
+    expect(findDuplicate([job], emptyFields(), source(branded))).toEqual({
+      jobId: "j1",
+      by: "url",
     });
   });
 

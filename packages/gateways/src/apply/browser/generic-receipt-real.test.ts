@@ -185,6 +185,42 @@ describe.runIf(RUNS)("discovering application forms on a real Chromium page", ()
     );
   }, 15_000);
 
+  it.each([
+    '<form method="GET" action="/jobs/42/apply" onsubmit="location.href=\'/wrong\'"><button>Apply to this job</button></form>',
+    '<iframe title="Job application form" src="/jobs/42/apply"></iframe>',
+  ])(
+    "reads a same-job entry and submits from the standalone page once: %s",
+    async (html) => {
+      await fixture({ [posting]: html, [APPLY]: HTML }, async (driver, visits) => {
+        expect(await driver.open(posting)).toMatchObject({ kind: "form", url: APPLY });
+        expect(visits.every((v) => v === `GET ${posting}` || v === `GET ${APPLY}`)).toBe(true);
+        let presses = 0;
+        const after = await driver.fillAndSubmit(submitted, [], async () => {
+          presses++;
+        });
+        expect(presses).toBe(1);
+        expect(isGenericConfirmation(posting, after)).toBe(true);
+      });
+    },
+    15000,
+  );
+  it.each([
+    '<form action="/jobs/42/apply"><input type=hidden name=role value=43><button>Apply</button></form>',
+    '<form action="/jobs/42/apply"><button formmethod="post">Apply</button></form>',
+    '<form action="/jobs/42/apply"><button>Apply</button></form><a href="/jobs/42/application">Apply now</a>',
+    '<iframe title="Application" src="/jobs/43/apply"></iframe>',
+  ])(
+    "does not navigate to an unverified action: %s",
+    async (html) => {
+      await fixture({ [posting]: html }, async (driver, visits) => {
+        expect(await driver.open(posting)).toMatchObject({ kind: "page", url: posting });
+        expect(visits).not.toContain(`GET ${APPLY}`);
+        expect(visits.some((v) => v.startsWith("POST"))).toBe(false);
+      });
+    },
+    15000,
+  );
+
   it("waits for an application tab to render after a fragment navigation", async () => {
     await fixture(
       {

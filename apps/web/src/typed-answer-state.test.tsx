@@ -27,6 +27,56 @@ it("keeps a waiting dropdown draft editable instead of claiming it is approved",
   expect(html).not.toContain("Approved.");
 });
 const decisionId = "00000000-0000-4000-8000-0000000000b1";
+const checkbox = {
+  ...question,
+  multiple: true,
+  waiting: false,
+  choiceVersion: "field-0123456789abcdef",
+  confirmationVersion: "field-0123456789abcdef",
+  question: "Which languages do you speak?",
+  options: ["English", "French"],
+} as const;
+
+it("presents an unchecked group even when an unconfirmed draft named an option", () => {
+  const input = QuestionsBody.parse({ questions: [checkbox] }).questions[0];
+  if (!input) throw new Error("Missing question");
+  const html = renderToStaticMarkup(
+    <TypedAnswerForm applicationId="example" question={input} inline />,
+  );
+  expect(html).toContain("<fieldset");
+  expect(html).toContain(checkbox.question);
+  expect(html).toContain("only for this job");
+  expect(html.match(/type="checkbox"/g)).toHaveLength(2);
+  expect(html).not.toContain("checked=");
+  expect(html).not.toContain("<select");
+  expect(html).not.toContain("<textarea");
+  expect(html).toMatch(/<button[^>]*disabled/);
+});
+
+it("keeps saved selections behind a disclosure without asking for another confirmation", () => {
+  const html = renderToStaticMarkup(
+    <TypedAnswerForm
+      applicationId="example"
+      inline
+      question={{
+        ...checkbox,
+        options: [...checkbox.options],
+        savedAnswer: {
+          answerId: "00000000-0000-4000-8000-0000000000c1",
+          fieldName: checkbox.fieldName,
+          canonicalId: checkbox.confirmationVersion,
+          question: checkbox.question,
+          text: "English\nFrench",
+        },
+      }}
+    />,
+  );
+  expect(html).toContain("<details><summary>Show saved choices for this job");
+  expect(html).toContain("<li>English</li><li>French</li>");
+  expect(html).not.toContain('type="checkbox"');
+  expect(html).not.toContain("Save and use this answer");
+});
+
 const effectiveAt = "2026-11-28T07:03:14.789Z";
 it("refreshes a page of answers only while a decision is pending", () => {
   const ready = { ...question, approval: { decisionId, effective: true, effectiveAt } };

@@ -15,10 +15,13 @@ import {
   genericRequisitionTarget,
   hostedFormHost,
   hostedFormMatches,
+  isBrandedGreenhouseSource,
+  isOracleCareersHost,
   MAX_GENERIC_PAGES,
   mapProblems,
   type NeedsHumanReason,
   ok,
+  oraclePostingUrl,
   oracleTenantOf,
   PROFILE_RULE_NAME,
   parseGenericPackage,
@@ -31,6 +34,7 @@ import {
 import type { Span } from "@opentelemetry/api";
 import { ACCOUNT_CREATE_SUBSYSTEM } from "./accounts/ports.js";
 import { nextUtcDay } from "./accounts/precheck.js";
+import { greenhouse } from "./adapters/greenhouse.js";
 import { isAshbyConfirmation } from "./ashby-confirmation.js";
 import { type Diagnostic, keepDiagnostic, lastScreenshot } from "./diagnostic.js";
 import { isGenericConfirmation } from "./generic-confirmation.js";
@@ -78,9 +82,22 @@ export async function submitGeneric(
   if (host === null || target === null || pkg.firstPage.page.actionHost !== host) {
     return err({ kind: "HostNotAllowed" });
   }
-  // A site Paul applies to himself (NS-393): never driven, so refused before anything is claimed,
-  // even for a package filed before the rule existed.
-  if (byHandHost(host)) return err({ kind: "HostNotAllowed" });
+  // Old approvals can predate the routing rules. The general filler must never
+  // open a by-hand site, a Greenhouse board or an Oracle vanity domain.
+  const tenant = oracleTenantOf(pkg.applyUrl);
+  if (
+    byHandHost(host) ||
+    isBrandedGreenhouseSource(pkg.applyUrl) ||
+    greenhouse.hosts.includes(host.replace(/\.+$/, "")) ||
+    (isOracleCareersHost(host) && !tenant)
+  )
+    return err({ kind: "HostNotAllowed" });
+  // Only the canonical posting may start Oracle's email and signature flow.
+  if (
+    pkg.oracle &&
+    (tenant?.tenantKey !== pkg.oracle.tenantKey || oraclePostingUrl(pkg.applyUrl) !== pkg.applyUrl)
+  )
+    return err({ kind: "PostingMismatch" });
 
   // 1. The Gate, now: the id must approve exactly this package, past its undo window.
   const contentSha256 = genericPackageSha256(pkg);
@@ -125,7 +142,7 @@ export async function submitGeneric(
   // the general driver must never open its email step (slice 4a's review).
   const oracle = pkg.oracle ?? null;
   const oracleSteps = oracle === null ? null : (ports.oracleSteps ?? null);
-  if (oracle === null && oracleTenantOf(pkg.applyUrl) !== null) {
+  if (oracle === null && tenant !== null) {
     throw new NotApprovedError("OracleNotBuilt");
   }
   if (oracle !== null && oracleSteps === null) throw new NotApprovedError("OracleNotBuilt");

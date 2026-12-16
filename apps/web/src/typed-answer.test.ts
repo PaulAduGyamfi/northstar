@@ -1,9 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { answerLimit, answerProblem, limitLine, questionPlace, savedWords } from "./typed-answer";
+import {
+  answerLimit,
+  answerProblem,
+  limitLine,
+  questionPlace,
+  savedWords,
+  updateSelection,
+} from "./typed-answer";
 
 // Typing an answer for a question an application stopped at (NS-341): the page's words and checks.
 
 describe("typed answers", () => {
+  it("keeps the employer's order when checking and unchecking more than one answer", () => {
+    const choices = ["First shift", "Second shift", "Overnight"];
+    const one = updateSelection(choices, "", "Overnight", true);
+    const two = updateSelection(choices, one, "First shift", true);
+    const back = updateSelection(choices, two, "Overnight", false);
+    expect([one, two, back, updateSelection(choices, back, "First shift", false)]).toEqual([
+      "Overnight",
+      "First shift\nOvernight",
+      "First shift",
+      "",
+    ]);
+  });
+
+  it("never describes a changed choice as saved", () => {
+    expect(savedWords(409, "answer_changed")).toContain("changed");
+  });
+
   it("takes the form's own limit, never more than the bank holds", () => {
     expect([answerLimit(300), answerLimit(null), answerLimit(9000)]).toEqual([300, 5000, 5000]);
   });

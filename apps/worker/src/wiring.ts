@@ -177,13 +177,13 @@ import {
   type DraftStep,
   dbDiscover,
   dbPollGuard,
-  detectAts,
   EmbeddingSettingError,
   type EmbeddingSettings,
   embeddingSettings,
   embedPass,
   type FetchDeps,
   freshSince,
+  greenhouseFormTarget,
   isPublicAddress,
   jobExtractRoute,
   LISTING_CLOSED_GAP_MS,
@@ -875,15 +875,8 @@ export function pipelinePorts(
         ? { kind: "refused", reason: run.reason }
         : { kind: "bad_toggle", reason: "bad_toggle" };
     },
-    formTarget: async (candidateId, jobId) => {
-      // The first Greenhouse source whose link names its board and posting (as `jobs form`).
-      for (const source of await readJobAtsSources(db, candidateId, jobId)) {
-        const target = detectAts(source.url);
-        if (target?.ats === "greenhouse")
-          return { board: target.board, postingId: target.postingId };
-      }
-      return null;
-    },
+    formTarget: async (candidateId, jobId) =>
+      greenhouseFormTarget(await readJobAtsSources(db, candidateId, jobId)),
     guard: (candidateId) => dbPollGuard(db, candidateId),
     readForm: (t) => readGreenhouseFormResult(deps, t),
     saveForm: (candidateId, jobId, questions) =>

@@ -17,6 +17,7 @@ export type DomElement = {
   // A radio's or checkbox's labels.
   labels?: ArrayLike<{ textContent: string | null }> | null;
   checked?: boolean;
+  value?: string;
   click?(): void;
   // For react-select comboboxes (NS-316): the option list's options, the displayed value's text,
   // and the way up to the control that shows it.
@@ -380,6 +381,64 @@ export function collectPage(mode: null | "facts", doc?: DomDocument): CollectedP
   };
 }
 
+// An embed has no reason to navigate another frame, a named window or a popup.
+export function embeddedFormIsLocal(index: number, doc?: DomDocument): boolean {
+  const d = doc ?? document;
+  const form = d.forms[index];
+  return (
+    !!form &&
+    !form.getAttribute?.("target") &&
+    !Array.from(d.getElementsByTagName("base")).some((base) => base.hasAttribute("target"))
+  );
+}
+
+// Read the complete question at fill and right before pressing Submit.
+// Every checkbox description and its visible group legend must agree.
+export function checkboxQuestion(
+  arg: {
+    index: number;
+    name: string;
+    options: readonly string[];
+    selected?: readonly string[];
+    pinned: boolean;
+  },
+  doc?: DomDocument,
+): string | null {
+  const form = (doc ?? document).forms[arg.index];
+  if (!form) return null;
+  const clean = (s: string) => s.replace(/\s+/g, " ").trim();
+  let count = 0;
+  let question = "";
+  for (const el of Array.from(form.elements)) {
+    if (el.getAttribute("name") !== arg.name) continue;
+    if (el.getAttribute("type")?.toLowerCase() !== "checkbox" || el.hasAttribute("disabled"))
+      return null;
+    const label = clean(el.labels?.[0]?.textContent || el.getAttribute("value") || "");
+    if (
+      arg.options[count] !== label ||
+      (arg.selected && Boolean(el.checked) !== arg.selected.includes(label))
+    )
+      return null;
+    if (arg.pinned) {
+      const description = el.getAttribute("description")?.trim();
+      if (!description || description.length > 1000 || (question && description !== question))
+        return null;
+      let group = el.parentElement;
+      while (group && group.tagName !== "FIELDSET") group = group.parentElement;
+      const legends = group?.getElementsByTagName?.("legend");
+      const shown = clean(legends?.[0]?.textContent ?? "");
+      if (
+        legends?.length !== 1 ||
+        (shown !== clean(description) && shown.replace(/\s*\*$/, "") !== clean(description))
+      )
+        return null;
+      question = description;
+    }
+    count++;
+  }
+  return count === arg.options.length && count > 0 ? question : null;
+}
+
 // Runs in the page: in form `formIndex`, makes exactly the radios/checkboxes named `name` whose
 // label is in `labels` checked (clicking, so the page's own handlers see it), and the rest
 // unchecked. Returns how many of `labels` it found. `doc` is only for tests.
@@ -410,10 +469,18 @@ export function chooseOptions(
 // Returns -1 while the list isn't showing options yet, -2 when the one match isn't a plain
 // element (it is, or sits inside, a button, link, label or other control), else the number of
 // exact matches.
+// A phone country shows just a flag and a shared calling code after selection.
+// Return both from the one explicitly named option so the driver can verify them.
 export function pickComboOption(
-  arg: { formIndex: number; control: string; by: "name" | "id"; label: string },
+  arg: {
+    formIndex: number;
+    control: string;
+    by: "name" | "id";
+    label: string;
+    phoneCountry?: boolean;
+  },
   doc?: DomDocument,
-): number {
+): number | { flag: string; dial: string } {
   const d = doc ?? document;
   const clean = (s: string | null | undefined): string => (s ?? "").replace(/\s+/g, " ").trim();
   const form = d.forms[arg.formIndex];
@@ -442,7 +509,12 @@ export function pickComboOption(
     if (el && el.getAttribute("role") === "option") options.push(el);
   }
   if (options.length === 0) return -1;
-  const exact = options.filter((o) => clean(o.textContent) === arg.label);
+  const exact = options.filter((o) => {
+    const label = clean(o.textContent);
+    return (
+      label === arg.label || (arg.phoneCountry && label.replace(/ \+\d{1,4}$/, "") === arg.label)
+    );
+  });
   // The click must only pick an option: a page may make the "option" a submit button, a link, or
   // put it inside one (or a label), and a click there would submit or navigate before every check
   // the driver makes before its one submit. Only a plain element outside any control is clicked.
@@ -460,6 +532,16 @@ export function pickComboOption(
   if (exact.length === 1) {
     const only = exact[0];
     if (!only || !inert(only)) return -2;
+    if (arg.phoneCountry) {
+      const dial = / (\+\d{1,4})$/.exec(clean(only.textContent))?.[1];
+      const flags = Array.from(only.getElementsByTagName?.("*") ?? [])
+        .map((el) => /(?:^| )iti__([a-z]{2})(?: |$)/.exec(clean(el.getAttribute("class")))?.[1])
+        .filter(Boolean);
+      const flag = flags[0];
+      if (!dial || flags.length !== 1 || !flag) return -2;
+      only.click?.();
+      return { flag, dial };
+    }
     only.click?.();
   }
   return exact.length;
@@ -469,7 +551,14 @@ export function pickComboOption(
 // shown value is the text of the nearest ancestor (up to 5 up) with a class ending in "control",
 // react-select's own control box. No such box, or other text, is false.
 export function comboShows(
-  arg: { formIndex: number; control: string; by: "name" | "id"; label: string },
+  arg: {
+    formIndex: number;
+    control: string;
+    by: "name" | "id";
+    label: string;
+    country?: { flag: string; dial: string };
+    phone?: string;
+  },
   doc?: DomDocument,
 ): boolean {
   const d = doc ?? document;
@@ -485,7 +574,33 @@ export function comboShows(
   let node = found[0]?.parentElement ?? null;
   for (let up = 0; node && up < 5; up++) {
     const classes = clean(node.getAttribute("class")).split(" ");
-    if (classes.some((c) => /control$/i.test(c))) return clean(node.textContent) === arg.label;
+    if (classes.some((c) => /control$/i.test(c))) {
+      if (!arg.country) return clean(node.textContent) === arg.label;
+      const { flag, dial } = arg.country;
+      const shown = Array.from(node.getElementsByTagName?.("*") ?? []).filter((el) =>
+        /(?:^| )select__single-value(?: |$)/.test(clean(el.getAttribute("class"))),
+      );
+      const value = shown[0];
+      if (shown.length !== 1 || !value || clean(value.textContent) !== dial) return false;
+      const flags = Array.from(value.getElementsByTagName?.("*") ?? []).filter((el) =>
+        clean(el.getAttribute("class")).split(" ").includes("iti__flag"),
+      );
+      if (
+        flags.length !== 1 ||
+        !flags[0]?.getAttribute("class")?.split(/\s+/).includes(`iti__${flag}`)
+      )
+        return false;
+      if (!arg.phone) return true;
+      // Formatting may drop the dial code for a national number. A reset
+      // or an unrelated number after changing country must stop the press.
+      const phones = Array.from(form.elements).filter((el) => el.getAttribute("id") === "phone");
+      const digits = phones[0]?.value?.replace(/\D/g, "");
+      const expected = arg.phone.replace(/\D/g, "");
+      if (phones.length !== 1 || !digits) return false;
+      return (
+        digits === expected || (arg.phone.startsWith("+") && dial.slice(1) + digits === expected)
+      );
+    }
     node = node.parentElement ?? null;
   }
   return false;

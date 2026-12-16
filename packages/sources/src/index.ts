@@ -32,7 +32,7 @@ export {
   alertReset,
   alertSettingsView,
 } from "./alerts-cli.js";
-export { type AtsTarget, detectAts } from "./ats/detect.js";
+export { type AtsTarget, detectAts, greenhouseFormTarget } from "./ats/detect.js";
 // A Greenhouse posting's application form (NS-227), for the job pipeline's form step (NS-280).
 export {
   type GreenhouseFormRead,

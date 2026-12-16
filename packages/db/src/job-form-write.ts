@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { CandidateId } from "@northstar/domain";
+import type { CandidateId, PreparableSource } from "@northstar/domain";
 import { and, desc, eq } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { type JobFormQuestion, jobForm } from "./job-form-schema.js";
@@ -128,15 +128,14 @@ export async function readJobForm(
   return row ?? null;
 }
 
-// A job's sources (its ATS and link), oldest first, so a caller can find the one whose
-// API publishes the form.
+// The same sources and order as package preparation, including the stored posting ID.
 export async function readJobAtsSources(
   db: Pick<Db, "select">,
   candidateId: CandidateId,
   jobId: string,
-): Promise<{ ats: string | null; url: string }[]> {
+): Promise<PreparableSource[]> {
   return db
-    .select({ ats: jobSource.ats, url: jobSource.url })
+    .select({ ats: jobSource.ats, url: jobSource.url, postingId: jobSource.atsPostingId })
     .from(jobSource)
     .where(and(eq(jobSource.candidateId, candidateId), eq(jobSource.jobId, jobId)))
     .orderBy(jobSource.fetchedAt, jobSource.id);

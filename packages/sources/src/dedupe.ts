@@ -1,4 +1,5 @@
 import type { DedupeCandidate, JobFields, JobSourceInput } from "@northstar/db";
+import { oraclePostingUrl } from "@northstar/domain";
 
 // One job per role (SRC-006), decided by plain code, most certain match first:
 // 1. the same ATS posting id; 2. the same canonical URL; 3. the same company, title and location
@@ -66,6 +67,15 @@ export function findDuplicate(
   const byUrl = existing.find((j) => j.sources.some((s) => s.url === source.url));
   if (byUrl) return { jobId: byUrl.jobId, by: "url" };
 
+  // Oracle sources keep their original links and have no typed ATS id.
+  // Match the same employer, site and job across branded and direct links
+  // even when the posting text has changed (SRC-006, APPLY-009).
+  const oracle = oraclePostingUrl(source.url);
+  if (oracle) {
+    const hit = existing.find((j) => j.sources.some((s) => oraclePostingUrl(s.url) === oracle));
+    if (hit) return { jobId: hit.jobId, by: "url" };
+  }
+
   // Content: company, title and description must be present, company and title equal, and the
   // descriptions alike, so two thin postings aren't merged on a guess. Location is softer: the
   // same place is often written longer on one source ("San Francisco, CA" and "San Francisco,
@@ -80,6 +90,8 @@ export function findDuplicate(
       nameKey(j.title) === title &&
       samePlace(j.location, fields.location) &&
       j.description !== null &&
+      // Identical descriptions can belong to different Oracle requisitions.
+      !(oracle && j.sources.some((s) => oraclePostingUrl(s.url) !== null)) &&
       similarity(j.description, fields.description ?? "") >= SIMILARITY,
   );
   return hit ? { jobId: hit.jobId, by: "content" } : null;

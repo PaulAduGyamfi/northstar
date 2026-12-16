@@ -26,3 +26,39 @@ export function usableChoiceLabels(labels: readonly string[]): boolean {
     new Set(labels.map((label) => label.toLowerCase().replace(/\s+/g, " "))).size === labels.length
   );
 }
+
+// Greenhouse's checkbox groups have separate identities from text and
+// single-choice answers. The complete ordered option list is part of consent.
+export function greenhouseSelectionId(
+  field: string,
+  question: string,
+  options: readonly string[],
+): string {
+  const hash = createHash("sha256")
+    .update(JSON.stringify(["greenhouse-checkboxes", field, question, options]))
+    .digest("hex");
+  return `field-${hash.slice(0, 16)}`;
+}
+
+export function greenhouseCheckboxes(field: string, options: readonly string[]): boolean {
+  return (
+    /^question_\d+\[\]$/.test(field) &&
+    usableChoiceLabels(options) &&
+    options.length <= 50 &&
+    options.every((x) => x.length <= 500 && !/[\p{Zl}\p{Zp}]/u.test(x))
+  );
+}
+
+// The answer store holds text. One unambiguous visible label per line, in
+// the posted order, permits no duplicates, untrusted labels or empty picks.
+export function decodeGreenhouseSelection(
+  options: readonly string[],
+  text: string,
+): string[] | null {
+  if (!text || text.length > 5000 || !usableChoiceLabels(options) || options.length > 50)
+    return null;
+  const selected = new Set(text.split("\n"));
+  const values = options.filter((option) => selected.has(option));
+  if (values.some((x) => x.length > 500 || /[\p{Zl}\p{Zp}]/u.test(x))) return null;
+  return values.join("\n") === text ? values : null;
+}

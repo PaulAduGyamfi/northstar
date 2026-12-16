@@ -22,7 +22,7 @@ export const DNS_TIMEOUT_MS = 5_000;
 
 // `json` sends that value as a POST body (NS-260: Workday's public job search is a POST). A POST
 // never follows a redirect: the 3xx is returned, so a search can't be re-sent somewhere else.
-export type FetchOptions = { maxBytes?: number; json?: unknown };
+export type FetchOptions = { maxBytes?: number; json?: unknown; followRedirects?: boolean };
 
 export type FetchDeps = {
   // All addresses a host name resolves to.
@@ -92,7 +92,7 @@ export async function safeFetch(
   return tracer.startActiveSpan("source.fetch", async (span) => {
     try {
       span.setAttribute("server.address", hostOf(start));
-      const r = await fetchHops(deps, start, opts.maxBytes ?? MAX_BYTES, opts.json);
+      const r = await fetchHops(deps, start, opts);
       span.setAttribute("http.response.status_code", r.status);
       span.setAttribute("source.bytes", Buffer.byteLength(r.body));
       span.setAttribute("source.redirects", r.redirects);
@@ -117,8 +117,7 @@ const hostOf = (raw: string) => {
 async function fetchHops(
   deps: FetchDeps,
   start: string,
-  maxBytes: number,
-  json: unknown,
+  { maxBytes = MAX_BYTES, json, followRedirects = true }: FetchOptions,
 ): Promise<Fetched> {
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   const post = json !== undefined;
@@ -139,7 +138,7 @@ async function fetchHops(
     });
     const location = res.headers.get("location");
     // A POST's redirect is returned as it is (see FetchOptions).
-    if (!post && res.status >= 300 && res.status < 400 && location) {
+    if (followRedirects && !post && res.status >= 300 && res.status < 400 && location) {
       if (redirects >= MAX_REDIRECTS)
         throw new FetchRefused(`more than ${MAX_REDIRECTS} redirects`, "too_many_redirects");
       // Relative locations resolve against the current URL.

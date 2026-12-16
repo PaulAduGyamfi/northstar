@@ -26,7 +26,7 @@ export async function greenhouse(
   const res = await safeFetch(deps, url);
   if (res.status !== 200) return null;
   const parsed = GreenhousePosting.safeParse(safeJson(res.body));
-  if (!parsed.success) return null;
+  if (!parsed.success || String(parsed.data.id) !== t.postingId) return null;
   return fromGreenhouse(parsed.data);
 }
 
