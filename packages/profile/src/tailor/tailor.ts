@@ -179,6 +179,10 @@ function tailorSkills(master: MasterResume, reqs: Requirement[]): TailoredResume
     for (const s of master.skills) if (mentions(r.text, s)) take(s, [], false);
     for (const p of proven.values()) if (mentions(r.text, p.name)) take(p.name, p.atomIds, true);
   }
-  for (const s of master.skills) take(s, [], false);
+  // Keep all requested skills. Fill at most 20 slots with the rest.
+  for (const s of master.skills) {
+    if (out.length >= 20) break;
+    take(s, [], false);
+  }
   return out;
 }

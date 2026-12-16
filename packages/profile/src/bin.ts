@@ -259,6 +259,7 @@ try {
             return view === null ? null : { version: view.version, entries: view.entries };
           },
           // Paul's stored contact heads the resume (NS-333), so an employer knows whose it is.
+          readFacts: () => readEmploymentFacts(db, candidateId),
           readContact: () => readContact(db, candidateId),
           readThesis: () => readCurrentThesis(db, candidateId),
           // Paul's choices for this job's resume from the app (NS-413), so a tailoring here
