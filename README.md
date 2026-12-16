@@ -341,3 +341,7 @@ one after 30 complete checks without a match. Boards you add yourself stay on yo
 ## Batch application notifications and offer a personal cover letter (NS-427)
 
 Schedule one application approval notification per hour. Keep Approve for a single item. Group submitted applications and checked receipts at the first pass from 19:00 in ALERT_TIME_ZONE or UTC. Include unchecked receipts in attention. Offer a letter in Activity after two distinct drafts and remember dismissal.
+
+## Handle calendar cancellations and distinguish Oracle sign-in from Submit (NS-429)
+
+Offer manual completion for four additional site stops. Keep account attempts in pacing and record Oracle Submit at its own final press. Recognize a security code field. Show matching roles as proposals and accept at most one. Retire cancelled events and stale prep, including a missing calendar id.

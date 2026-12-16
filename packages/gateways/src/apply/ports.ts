@@ -95,6 +95,7 @@ export type ApplyPorts = {
   recordSubmitPressed: (
     candidateId: CandidateId,
     submissionId: string,
+    phase?: "account" | "submit",
   ) => ReturnType<typeof recordSubmitPressed>;
   // Whether the application's job posting has closed (NS-218, SRC-010), asked right before the
   // claim so nothing goes to a dead posting.
@@ -213,7 +214,7 @@ export function dbPorts(
       recordNeedsHuman(db, c, s, r, url, missing, stage, openHandoffCard),
     recordDiagnostic: (c, s, d) => recordDiagnostic(db, c, s, d),
     transitionApplication: (input) => transitionApplication(db, input),
-    recordSubmitPressed: (c, s) => recordSubmitPressed(db, c, s),
+    recordSubmitPressed: (c, s, phase) => recordSubmitPressed(db, c, s, phase),
     isPostingClosed: (c, applicationId) => isPostingClosed(db, c, applicationId),
     isSubsystemOn: (c, subsystem) => isSubsystemOn(db, c, subsystem),
     acquireCall: (c, dependency) => acquireCall(db, { candidateId: c, dependency }),

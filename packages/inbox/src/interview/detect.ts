@@ -88,13 +88,20 @@ export function detectInterview(
   candidates: readonly InterviewCandidate[],
 ): InterviewDetection {
   if (event.status === "cancelled") return { kind: "none", reason: "cancelled" };
-  if (!INTERVIEW.test(event.title)) return { kind: "none", reason: "not_interview" };
+  const named = INTERVIEW.test(event.title);
+  if (
+    !named &&
+    !/^(?:\d{1,3}\s*(?:min(?:ute)?s?)\s+meeting|intro chat|[^<>]{1,80}\s*<>\s*[^<>]{1,80})$/i.test(
+      event.title.trim(),
+    )
+  )
+    return { kind: "none", reason: "not_interview" };
 
   // The organizer and attendees are claims the invite's author made, not evidence: hence
   // `confirmed: false` below.
   const attendees = event.attendees.map(bareAddress).filter((a): a is string => a !== null);
   const organizer = event.organizer === null ? null : bareAddress(event.organizer);
-  const domains = [...(organizer ? [organizer] : []), ...attendees].map(domainOf);
+  const domains = [...(named && organizer ? [organizer] : []), ...attendees].map(domainOf);
   const matched = candidates.filter((c) => {
     const own = ownDomains(c);
     return inWindow(c, event.start) && domains.some((d) => own.some((o) => underDomain(d, o)));

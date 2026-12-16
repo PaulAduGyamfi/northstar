@@ -214,11 +214,38 @@ export async function readNorthstarCalendar(
   db: Db,
   candidateId: CandidateId,
 ): Promise<string | null> {
+  const row = await latestCalendar(db, candidateId);
+  return row && !row.forgotten ? row.calendarId : null;
+}
+
+async function latestCalendar(db: Db, candidateId: CandidateId) {
   const [row] = await db
-    .select({ calendarId: northstarCalendar.calendarId })
+    .select()
     .from(northstarCalendar)
-    .where(eq(northstarCalendar.candidateId, candidateId));
-  return row?.calendarId ?? null;
+    .where(eq(northstarCalendar.candidateId, candidateId))
+    .orderBy(desc(northstarCalendar.generation))
+    .limit(1);
+  return row;
+}
+
+// Keep the historical ledger intact and invalidate only the id Google refused.
+export async function forgetNorthstarCalendar(
+  db: Db,
+  candidateId: CandidateId,
+  calendarId: string,
+) {
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select id from candidate where id=${candidateId} for update`);
+    const row = await latestCalendar(tx, candidateId);
+    if (!row || row.forgotten || row.calendarId !== calendarId) return;
+    await tx.insert(northstarCalendar).values({
+      candidateId,
+      calendarId,
+      generation: row.generation + 1,
+      forgotten: true,
+      savedAt: await gateNow(tx),
+    });
+  });
 }
 
 // Stores the calendar's id as soon as Google names it, once per candidate, with a
@@ -231,17 +258,22 @@ export async function saveNorthstarCalendar(
   if (!CALENDAR_ID.test(calendarId)) throw new Error("invalid calendar id");
   await inSpan("db.northstar_calendar.save", {}, (span) =>
     db.transaction(async (tx) => {
-      const [row] = await tx
-        .insert(northstarCalendar)
-        .values({ candidateId, calendarId, savedAt: await gateNow(tx) })
-        .onConflictDoNothing({ target: northstarCalendar.candidateId })
-        .returning({ id: northstarCalendar.id, savedAt: northstarCalendar.savedAt });
-      if (!row) {
-        const stored = await readNorthstarCalendar(tx as unknown as Db, candidateId);
-        if (stored !== calendarId) throw new NorthstarCalendarConflict();
-        span.setAttribute("northstar.northstar_calendar.save", "already");
+      await tx.execute(sql`select id from candidate where id=${candidateId} for update`);
+      const prior = await latestCalendar(tx, candidateId);
+      if (prior && !prior.forgotten) {
+        if (prior.calendarId !== calendarId) throw new NorthstarCalendarConflict();
         return;
       }
+      const [row] = await tx
+        .insert(northstarCalendar)
+        .values({
+          candidateId,
+          calendarId,
+          generation: (prior?.generation ?? 0) + 1,
+          savedAt: await gateNow(tx),
+        })
+        .returning();
+      if (!row) throw new NorthstarCalendarConflict();
       span.setAttribute("northstar.northstar_calendar.save", "saved");
       await appendEvent(tx, span, {
         candidateId,
@@ -251,7 +283,7 @@ export async function saveNorthstarCalendar(
         // Fixed words; never the calendar's id.
         reason: "Set up your Northstar calendar for prep blocks",
         payload: {},
-        idempotencyKey: `northstar_calendar:${candidateId}`,
+        idempotencyKey: `northstar_calendar:${row.id}`,
         at: row.savedAt,
       });
     }),
@@ -261,6 +293,21 @@ export async function saveNorthstarCalendar(
 // Binds the ledger to writePrepPlan's ports.
 export function dbCalendarLedger(db: Db) {
   return {
+    prepStillCurrent: async (id: CandidateId, detectionId: string) => {
+      const [row] = await db
+        .select({ id: interviewDetection.id })
+        .from(interviewDetection)
+        .where(
+          and(
+            eq(interviewDetection.candidateId, id),
+            eq(interviewDetection.id, detectionId),
+            eq(interviewDetection.cancelled, false),
+            gt(interviewDetection.startsAt, sql`northstar_gate_now()`),
+            sql`not exists (select 1 from interview_detection newer where newer.candidate_id=${id} and newer.application_id=${interviewDetection.applicationId} and newer.calendar_event_id=${interviewDetection.calendarEventId} and newer.version>${interviewDetection.version})`,
+          ),
+        );
+      return Boolean(row);
+    },
     claimPrepWrite: (candidateId: CandidateId, decisionId: string, round?: number) =>
       claimPrepWrite(db, candidateId, decisionId, round),
     recordPrepWrite: (
@@ -268,6 +315,8 @@ export function dbCalendarLedger(db: Db) {
       input: { decisionId: string; proposalId: string; blockCount: number },
     ) => recordPrepWrite(db, candidateId, input),
     readNorthstarCalendar: (candidateId: CandidateId) => readNorthstarCalendar(db, candidateId),
+    forgetNorthstarCalendar: (id: CandidateId, calendarId: string) =>
+      forgetNorthstarCalendar(db, id, calendarId),
     saveNorthstarCalendar: (candidateId: CandidateId, calendarId: string) =>
       saveNorthstarCalendar(db, candidateId, calendarId),
   };

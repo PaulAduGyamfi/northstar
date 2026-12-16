@@ -183,6 +183,17 @@ describe.runIf(RUNS)("fillOracleSections on a walk built like the recording", ()
     TIMEOUT_MS,
   );
 
+  it("does not press Oracle Submit when its final record fails", async () => {
+    const site = await open(walk([signatureSection()]));
+    const ready = await fillOracleSections(site, APPROVED, keyFor);
+    if (ready.kind !== "ready_to_submit") throw Error("not ready");
+    await expect(
+      site.submit(ready.actions, async () => {
+        throw Error("record refused");
+      }),
+    ).rejects.toThrow("record refused");
+    expect(await read("__submitted")).not.toBe(true);
+  }, 30000);
   it(
     "presses Submit once on the last section, and nothing when a value changed since the fill",
     async () => {

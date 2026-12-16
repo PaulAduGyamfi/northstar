@@ -1275,6 +1275,13 @@
       "when": 1797420200000,
       "tag": "0181_board_history",
       "breakpoints": true
+    },
+    {
+      "idx": 182,
+      "version": "7",
+      "when": 1797429900000,
+      "tag": "0182_calendar_versions",
+      "breakpoints": true
     }
   ]
 }

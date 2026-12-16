@@ -617,7 +617,7 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
       const words = (await heading.innerText()).trim();
       return page.url() === at && receiptWords.test(words) ? words : null;
     },
-    async submit(actions) {
+    async submit(actions, beforeSubmit) {
       // Read again right before the press (NS-256), on the last section only.
       const before = await readSection();
       if (!before.ok) return before;
@@ -625,6 +625,7 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
       if (!(await holds(actions)) || !(await honeypotEmpty())) return UNKNOWN;
       const button = await only(S.sectionSubmit);
       if (!button || submittedFrom || !onHost()) return UNKNOWN;
+      await beforeSubmit?.();
       submittedFrom = new URL(page.url()).pathname.replace(/\/$/, "");
       await button.press("Enter");
       // Once pressed it is never pressed again: the page either leaves the section or keeps it.

@@ -366,7 +366,9 @@ export function collectPage(mode: null | "facts", doc?: DomDocument): CollectedP
       const key = `${el.getAttribute("name") ?? ""} ${id}`;
       if (
         el.getAttribute("autocomplete") === "one-time-code" ||
-        /(^|[^a-z])(otp|mfa|2fa)([^a-z]|$)|one[-_ ]?time|verification[-_ ]?code/i.test(key)
+        /(^|[^a-z])(otp|mfa|2fa)([^a-z]|$)|one[-_ ]?time|verification[-_ ]?code|(^|[^a-z])security[-_ ]?code([^a-z]|$)/i.test(
+          key,
+        )
       ) {
         oneTimeCode = true;
       }

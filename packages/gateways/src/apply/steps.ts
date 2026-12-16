@@ -81,9 +81,10 @@ export function pressRecorder(
   ports: Pick<ApplyPorts, "recordSubmitPressed">,
   candidateId: Parameters<ApplyPorts["recordSubmitPressed"]>[0],
   submissionId: string,
+  phase: "account" | "submit" = "submit",
 ): () => Promise<void> {
   return async () => {
-    const pressed = await ports.recordSubmitPressed(candidateId, submissionId);
+    const pressed = await ports.recordSubmitPressed(candidateId, submissionId, phase);
     if (!pressed.ok) throw new PressNotRecorded(pressed.error.kind);
   };
 }

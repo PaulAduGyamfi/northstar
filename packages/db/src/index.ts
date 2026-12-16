@@ -611,6 +611,7 @@ export {
 } from "./interview-prep-write.js";
 export * as interviewSchema from "./interview-schema.js";
 export {
+  cancelInterview,
   type DecisionError,
   type DetectionError,
   DetectionInput,

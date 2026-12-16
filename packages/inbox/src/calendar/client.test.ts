@@ -384,3 +384,9 @@ describe("CalendarAccess", () => {
     expect(true).toBe(true);
   });
 });
+it("keeps an id-only cancellation when reading deleted events", async () => {
+  const cal = fakeCalendar([[{ id: "abc123", status: "cancelled" }]]);
+  const events = await client(cal).listEvents({ timeMin: FROM, timeMax: TO, showDeleted: true });
+  expect(cal.requests[0]?.url.searchParams.get("showDeleted")).toBe("true");
+  expect(events).toMatchObject([{ id: "abc123", status: "cancelled" }]);
+});

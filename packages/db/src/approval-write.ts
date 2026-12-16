@@ -1197,7 +1197,7 @@ export type WithdrawInput =
   | { candidateId: CandidateId; requestId: string; by: "gateway"; newContentSha256: string }
   // The job's posting closed, so the application can never go out (NS-239). Only an
   // application_package request, and never Paul's withdrawal for the policy rule.
-  | { candidateId: CandidateId; requestId: string; by: "system" };
+  | { candidateId: CandidateId; requestId: string; by: "system"; cancelledInterview?: boolean };
 
 // Why each withdrawer closes a request: the only reason the database pairs with it.
 const WITHDRAW_REASON = {
@@ -1275,7 +1275,10 @@ async function withdrawOnce(
     if (!request || request.kind === "vault_reveal") return err({ kind: "NotFound" } as const);
     span.setAttribute("northstar.approval.kind", request.kind);
     // Only an application can have a posting that closed (the trigger refuses it too).
-    if (input.by === "system" && request.kind !== "application_package") {
+    if (
+      input.by === "system" &&
+      request.kind !== (input.cancelledInterview ? "prep_plan" : "application_package")
+    ) {
       return err({ kind: "NotFound" } as const);
     }
     if (await isWithdrawn(tx, request.id)) return err({ kind: "AlreadyClosed" } as const);
@@ -1300,7 +1303,10 @@ async function withdrawOnce(
         candidateId: input.candidateId,
         requestId: request.id,
         withdrawnBy: input.by,
-        reason: WITHDRAW_REASON[input.by],
+        reason:
+          input.by === "system" && input.cancelledInterview
+            ? "interview_cancelled"
+            : WITHDRAW_REASON[input.by],
         withdrawnAt: now,
       })
       .returning({ id: approvalWithdrawal.id, withdrawnAt: approvalWithdrawal.withdrawnAt });
@@ -1313,7 +1319,10 @@ async function withdrawOnce(
       aggregate: `approval:${request.id}`,
       type: "approval.withdrawn",
       actor: input.by === "user" ? "user" : "system",
-      reason: WITHDRAW_SENTENCE[input.by],
+      reason:
+        input.by === "system" && input.cancelledInterview
+          ? "The interview was cancelled"
+          : WITHDRAW_SENTENCE[input.by],
       // Ids and codes only: never content or its hashes.
       payload: {
         withdrawalId: row.id,

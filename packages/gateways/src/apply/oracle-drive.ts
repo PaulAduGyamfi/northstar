@@ -124,6 +124,7 @@ export async function oracleCodePrompt(
 
 export async function driveOracle(input: {
   ports: NonNullable<ApplyPorts["oracleSteps"]>;
+  beforeSubmit: () => Promise<void>;
   driver: GenericFormDriver;
   pkg: GenericApplicationPackage;
   oracle: OraclePart;
@@ -224,7 +225,7 @@ export async function driveOracle(input: {
     ensureTime();
     trace.start("submit");
     submitting = true;
-    const pressed = await site.submit(filled.actions);
+    const pressed = await site.submit(filled.actions, input.beforeSubmit);
     if (!pressed.ok) {
       // `submit` answers not-ok only from its read before the press: nothing was pressed.
       return "challenge" in pressed

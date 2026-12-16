@@ -21,3 +21,13 @@ When an application is at `needs_human` but has no open handoff card, its detail
 - Render the detail page with a stored stop and no card, then with neither reason nor card.
 - Check a newer stop wins over an older one.
 - Check that a handoff detail renders a single modal trigger.
+
+## Issue #1015 follow-up
+
+Offer manual completion for four additional site stops. Keep account attempts in pacing and record Oracle Submit at its own final press. Recognize a security code field. Show matching roles as proposals and accept at most one. Retire cancelled events and stale prep, including a missing calendar id.
+
+### Plan and verification
+
+Migration 0182 keeps the ledgers append-only. It permits withdrawal of a prep request only with a matching newer cancellation. A 404 invalidates only the calendar id used for that attempt. The next approved run can discover its replacement. Multiple packages change together to preserve the checks at each boundary.
+
+PGlite approval, prep, interview and application ledgers. Synthetic Calendar responses and Oracle Chromium sessions. No live application. Pre-fill already rejects recorded presses. Greenhouse receipt evidence remains separate in #1154.

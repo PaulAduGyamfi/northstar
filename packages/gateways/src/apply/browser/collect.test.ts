@@ -108,6 +108,12 @@ describe("challengeOf", () => {
 
 describe("challenge signals from the page", () => {
   const signals = (page: ReturnType<typeof doc>) => collectPage(null, page).signals;
+  it("recognizes a security code challenge without matching a job preference", () => {
+    expect([
+      signals(doc([[el("input", { name: "security_code" })]])).oneTimeCode,
+      signals(doc([[el("input", { name: "security_coder" })]])).oneTimeCode,
+    ]).toEqual([true, false]);
+  });
 
   it("counts a visible reCAPTCHA widget but not an invisible one", () => {
     const visible = doc([], { others: [el("div", { class: "form g-recaptcha" })] });

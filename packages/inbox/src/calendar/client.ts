@@ -50,7 +50,7 @@ export type CalendarBusy =
   | { start: Date; end: Date }
   | { allDay: { startDate: string; endDate: string } };
 
-type Window = { timeMin: Date; timeMax: Date };
+type Window = { timeMin: Date; timeMax: Date; showDeleted?: boolean };
 
 export type CalendarClient = {
   listEvents: (window: Window) => Promise<CalendarEvent[]>;
@@ -93,6 +93,19 @@ function toEvent(raw: unknown): CalendarEvent | null {
     const d = new Date(dateTime);
     return Number.isNaN(d.getTime()) ? null : d;
   };
+  // Google may return only the id for a deleted instance. Its timestamps
+  // are never used. The stored version supplies the original times.
+  if (item.status === "cancelled" && typeof item.id === "string" && item.id)
+    return {
+      id: item.id,
+      status: "cancelled",
+      start: new Date(0),
+      end: new Date(0),
+      title: "",
+      description: null,
+      organizer: null,
+      attendees: [],
+    };
   const start = time(item.start);
   const end = time(item.end);
   const status = item.status;
@@ -122,6 +135,7 @@ function toEvent(raw: unknown): CalendarEvent | null {
 const ALLOWED_PARAMS = new Set([
   "timeMin",
   "timeMax",
+  "showDeleted",
   "singleEvents",
   "orderBy",
   "maxResults",
@@ -172,7 +186,7 @@ export function createCalendarClient(deps: CalendarDeps): CalendarClient {
   // Reads one window of the primary calendar, page by page, keeping what `read` makes of each item.
   const list = <T>(
     spanName: string,
-    { timeMin, timeMax }: Window,
+    { timeMin, timeMax, showDeleted }: Window,
     read: (raw: unknown) => T | null,
   ) =>
     tracer.startActiveSpan(spanName, async (span) => {
@@ -190,6 +204,7 @@ export function createCalendarClient(deps: CalendarDeps): CalendarClient {
           const url = new URL(EVENTS);
           url.searchParams.set("timeMin", timeMin.toISOString());
           url.searchParams.set("timeMax", timeMax.toISOString());
+          if (showDeleted) url.searchParams.set("showDeleted", "true");
           url.searchParams.set("singleEvents", "true");
           url.searchParams.set("orderBy", "startTime");
           url.searchParams.set("maxResults", String(PAGE_SIZE));

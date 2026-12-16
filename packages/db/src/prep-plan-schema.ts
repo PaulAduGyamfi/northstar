@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   foreignKey,
   integer,
@@ -110,11 +111,13 @@ export const northstarCalendar = pgTable(
       .notNull()
       .references(() => candidate.id),
     // A secondary calendar's id as calendars.insert makes it (the writer's own CALENDAR_ID rule).
+    generation: integer("generation").notNull().default(1),
+    forgotten: boolean("forgotten").notNull().default(false),
     calendarId: text("calendar_id").notNull(),
     savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    unique("northstar_calendar_one_per_candidate").on(t.candidateId),
+    unique("northstar_calendar_generation").on(t.candidateId, t.generation),
     check(
       "northstar_calendar_id_shape",
       sql`${t.calendarId} ~ '^[a-z0-9_]{1,128}@group[.]calendar[.]google[.]com$'`,

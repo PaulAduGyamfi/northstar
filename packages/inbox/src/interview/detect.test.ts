@@ -168,3 +168,12 @@ describe("interviewFromMail", () => {
     ]).toEqual([{ kind: "none" }, { kind: "none" }]);
   });
 });
+
+it("only proposes broader titles with a company attendee", () => {
+  for (const title of ["30 Minute Meeting", "Intro chat", "Acme <> Pat"]) {
+    expect(
+      detectInterview(event({ title, attendees: ["hr@initech.example"] }), [INITECH]),
+    ).toMatchObject({ kind: "interview", confirmed: false });
+    expect(detectInterview(event({ title, attendees: [] }), [INITECH]).kind).toBe("none");
+  }
+});

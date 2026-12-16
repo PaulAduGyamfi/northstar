@@ -221,3 +221,23 @@ export const applySubmissionPress = pgTable(
     }),
   ],
 );
+
+// Sign-in attempts count toward pacing independently of final submission.
+export const applyAccountPress = pgTable(
+  "apply_account_press",
+  {
+    submissionId: uuid("submission_id").primaryKey(),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidate.id),
+    pressedAt: timestamp("pressed_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    // The submission is the candidate's own.
+    foreignKey({
+      name: "apply_account_press_submission_same_candidate_fk",
+      columns: [t.submissionId, t.candidateId],
+      foreignColumns: [applySubmission.id, applySubmission.candidateId],
+    }),
+  ],
+);
