@@ -4,6 +4,7 @@ import {
   errorName,
   type FillOnlyRunPorts,
   notPressed,
+  readStop,
   renderTable,
   runFillOnly,
   StepFailed,
@@ -143,6 +144,28 @@ describe("runFillOnly (NS-459)", () => {
       ["save", ["not_a_job"], null],
       ["prepare", ["no_ats_source"], null],
       ["fill", ["form_changed"], "combobox"],
+    ]);
+  });
+});
+
+describe("a preparation stop's cause (NS-461)", () => {
+  it("takes the read's reason as the cause only for a stop at not_a_form", () => {
+    const why = { why: "other_posting" as const };
+    expect([
+      readStop({ kind: "needs_human", reasons: { not_a_form: 1 } }, why),
+      readStop({ kind: "needs_human", reasons: { page_challenge: 1 } }, why),
+      readStop({ kind: "needs_human", reasons: { not_a_form: 1 } }, {}),
+      readStop({ kind: "filed" }, why),
+    ]).toEqual([{ ok: false, reasons: ["not_a_form"], cause: "other_posting" }, null, null, null]);
+  });
+
+  it("prints why the page read was not a form as the stop's cause", async () => {
+    const { ports } = fakes({
+      prepare: async () => ({ ok: false, reasons: ["not_a_form"], cause: "no_application" }),
+    });
+    const run = await runFillOnly(["https://example.com/a"], ports);
+    expect(run.kind === "done" && run.rows.map((r) => [r.stage, r.reasons, r.cause])).toEqual([
+      ["prepare", ["not_a_form"], "no_application"],
     ]);
   });
 });

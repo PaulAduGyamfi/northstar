@@ -3,7 +3,7 @@ import { CandidateId, type GenericFormPage } from "@northstar/domain";
 import { describe, expect, it } from "vitest";
 import { DriverError } from "./browser/driver.js";
 import { PostingRefused, PostingUnavailable } from "./browser/navigation.js";
-import { readGenericPage } from "./generic-read.js";
+import { type ReadNotes, readGenericPage } from "./generic-read.js";
 import { genericDependency } from "./guard.js";
 import { StepTimeout } from "./steps.js";
 import { fakeWorld } from "./test/fakes.js";
@@ -200,6 +200,89 @@ describe("readGenericPage", () => {
     const world = fakeWorld({});
     const read = await readGenericPage(world.ports, { candidateId, applyUrl: URL });
     expect([read, world.checks]).toEqual([{ kind: "off", what: "browser" }, []]);
+  });
+
+  // NS-461: each read that isn't a form says why, out of band, so its answer stays the same.
+  const whyOf = async (script: Parameters<typeof fakeWorld>[0], applyUrl = URL) => {
+    const notes: ReadNotes = {};
+    const read = await readGenericPage(fakeWorld(script).ports, { candidateId, applyUrl }, notes);
+    return [read, notes.why];
+  };
+  const thrown = (e: Error) => async () => {
+    throw e;
+  };
+
+  it("says why a read that found a form somewhere else is not a form", async () => {
+    expect(
+      await Promise.all([
+        whyOf({
+          genericOpen: async () => ({
+            kind: "form",
+            url: "https://other.example.com/apply",
+            page: PAGE,
+          }),
+        }),
+        whyOf({
+          genericOpen: async () => ({
+            kind: "form",
+            url: `${URL}/apply`,
+            page: { ...PAGE, actionHost: "collect.example.net" },
+          }),
+        }),
+        whyOf({ genericOpen: thrown(new PostingRefused()) }),
+        whyOf({
+          genericOpen: thrown(
+            new Error("page.goto: net::ERR_BLOCKED_BY_CLIENT at https://x.example.org/"),
+          ),
+        }),
+      ]),
+    ).toEqual([
+      [{ kind: "not_a_form" }, "off_host"],
+      [{ kind: "not_a_form" }, "posts_elsewhere"],
+      [{ kind: "not_a_form" }, "refused"],
+      [{ kind: "not_a_form" }, "left_host"],
+    ]);
+  });
+
+  it("says another posting's form on a shared job site is not this job's form", async () => {
+    const applyUrl = "https://jobs.lever.co/example/00000000-0000-4000-8000-000000000011/apply";
+    expect(
+      await whyOf(
+        {
+          genericOpen: async () => ({
+            kind: "form",
+            url: applyUrl.replace("example", "other"),
+            page: { ...PAGE, actionHost: "jobs.lever.co" },
+          }),
+        },
+        applyUrl,
+      ),
+    ).toEqual([{ kind: "not_a_form" }, "other_posting"]);
+  });
+
+  it("passes on the page reader's own reason for another page, and only a listed one", async () => {
+    const page = async () => ({ kind: "page" as const, url: URL });
+    expect(
+      await Promise.all([
+        whyOf({ genericOpen: page, genericPageProblem: async () => "no_application" }),
+        whyOf({ genericOpen: page, genericPageProblem: async () => "no_form" }),
+        whyOf({ genericOpen: page, genericPageProblem: async () => "<script>" }),
+        whyOf({ genericOpen: page, genericPageProblem: async () => null }),
+        whyOf({ genericOpen: page, genericPageProblem: thrown(new Error("gone")) }),
+        whyOf({ genericOpen: page }),
+      ]),
+    ).toEqual([
+      [{ kind: "not_a_form" }, "no_application"],
+      [{ kind: "not_a_form" }, "no_form"],
+      [{ kind: "not_a_form" }, "other_page"],
+      [{ kind: "not_a_form" }, "other_page"],
+      [{ kind: "not_a_form" }, "other_page"],
+      [{ kind: "not_a_form" }, "other_page"],
+    ]);
+  });
+
+  it("leaves the reason unset when the read found the form", async () => {
+    expect(await whyOf({ genericOpen: form })).toEqual([{ kind: "form", page: PAGE }, undefined]);
   });
 
   // Ashby's own page (NS-373) is read by the general filler, but pausing Ashby pauses it too.

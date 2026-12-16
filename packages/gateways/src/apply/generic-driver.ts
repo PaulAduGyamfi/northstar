@@ -59,6 +59,11 @@ export interface GenericFormDriver {
   // after close. An action already under way runs on, so the gateway takes none after a timeout.
   // Call it only when the submission is ending. Optional, so a driver without it records the steps only.
   screenshot?(): Promise<Uint8Array | null>;
+  // Why the last `open` answered another page, when its reader named a reason (NS-461): one of
+  // the readers' fixed problem codes, else null. Only ever a code, never the page's text or URL,
+  // and kept apart from the page state so the states the gateway compares stay as they were.
+  // Optional, so a driver without it just gives no reason.
+  pageProblem?(): Promise<string | null>;
   // The account steps' view of the same session (NS-322 slice 3d-2b): loads the apply URL through
   // the same checks as `open` and answers the site's account pages. Only for a Workday apply URL
   // whose tenant is `tenantKey` (the Gate already holds the tenant to the apply host); anything

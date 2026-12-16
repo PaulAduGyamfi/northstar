@@ -78,6 +78,9 @@ export type {
 export {
   type GenericRead,
   type GenericReadPorts,
+  NOT_A_FORM_WHY,
+  type NotAFormWhy,
+  type ReadNotes,
   readGenericPage,
 } from "./apply/generic-read.js";
 export { type FieldPlan, type MapError, mapPackage } from "./apply/map.js";

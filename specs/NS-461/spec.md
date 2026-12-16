@@ -25,25 +25,28 @@ Without it, each `not_a_form` costs a separate diagnostic run, for every site ty
 
 ## Behavior
 
-- Every `not_a_form` read carries `why`, one fixed code:
-  - a reader problem code (`GENERIC_READ_PROBLEMS`, `ASHBY_READ_PROBLEMS`);
+- Every `not_a_form` read gives `why`, one fixed code (`NOT_A_FORM_WHY`):
+  - a reader problem code (`GENERIC_READ_PROBLEMS`, `ASHBY_READ_PROBLEMS`) or the driver's own
+    form check (`FORM_PROBLEMS`: a dropdown it can't fill, no single submit);
   - `off_host`: the page ended on another host;
   - `other_posting`: the page ended on another posting on the same host;
   - `posts_elsewhere`: the form's action is on another host;
-  - `refused`: the driver refused the URL (`PostingRefused`);
+  - `refused`: the site answered the page with a 4xx (`PostingRefused`);
   - `left_host`: the page's own navigation left the apply host;
-  - `other_page`: another page, with no reader code.
-- The driver's `page` state carries the reader's code as `problem` when it has one.
+  - `other_page`: another page, with no code on the list.
+- `why` travels beside the answer, never in it, so every caller's `GenericRead` stays the same:
+  `readGenericPage(ports, input, notes?)` sets `notes.why`. The driver gains an optional
+  `pageProblem()`, the reason its last `open` answered another page (reset on each open).
 - `readGenericPage` puts `why` on its `apply.generic_read` span (`northstar.apply.read_why`).
-- `GenericPageRead` (`packages/pipeline`) passes `why` through. The `package.needs_human` codes
-  and basis are unchanged, so nothing stored changes.
-- The fill-only command keeps the last read's `why` and prints it in the row's cause column
-  (`not_a_form` with cause `no_application`, say).
+- The `package.needs_human` codes and basis are unchanged, so nothing stored changes.
+- The fill-only command passes its own `notes` to the read and prints `why` in the row's cause
+  column (`not_a_form` with cause `no_application`, say).
 
 ## Acceptance criteria
 
 - Each `not_a_form` path in `readGenericPage` answers its own `why` (tests, one per path).
-- The driver's `page` state names the reader's problem (a fake-page test).
+- The driver's `pageProblem()` names the reader's problem, and clears on the next open (a
+  fake-page test).
 - A fill-only row for a prepare stop shows the read's `why` as its cause (a worker test).
 - Never a URL, host, label or page text: codes from fixed lists only.
 - Re-run fill-only on the two Ashby jobs and fix what `why` names (a follow-up issue if needed).

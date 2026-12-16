@@ -467,3 +467,8 @@ Keep it that way, never open an account or Oracle step from it, and keep the rea
 NS-460: a page opens at `DOMContentLoaded` (`openPosting`, the general filler's `reach`), then
 `settle` gives `load` at most `LOAD_SETTLE_MS` within the budget. A `load` that never comes is never
 an error or a reload: the readers poll for late forms. Never go back to waiting for `load`.
+
+NS-461: a `not_a_form` read says why only beside its answer (`ReadNotes.why`, one of
+`NOT_A_FORM_WHY`; the driver's `pageProblem()` feeds it). Anything off that list reads as
+`other_page`: never pass a URL, host, label or page text through it, and never fold it into the
+`GenericRead` answer or `package.needs_human`.

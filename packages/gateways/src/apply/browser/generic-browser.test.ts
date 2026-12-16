@@ -158,6 +158,24 @@ describe("open", () => {
   });
 });
 
+describe("pageProblem (NS-461)", () => {
+  it("names why the last open answered another page, and clears it on the next open", async () => {
+    let shown = [el("input", { type: "text" }), el("button", { type: "submit" })];
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: page(() => shown),
+      host: HOST,
+      checks: checks(),
+    });
+    expect(await driver.pageProblem?.()).toBeNull();
+    await driver.open(APPLY);
+    expect(await driver.pageProblem?.()).toBe("unnamed_fields");
+    shown = form();
+    await driver.open(APPLY);
+    expect(await driver.pageProblem?.()).toBeNull();
+  });
+});
+
 describe("open refuses what it can't fill", () => {
   it("reports a form with a named dropdown it can't fill as another page, never a form without it", async () => {
     const combo = el("input", { name: "country", role: "combobox", required: "" });
@@ -867,6 +885,18 @@ describe("hosted posting identity", () => {
       expect((await driver.open(url)).kind).toBe("page");
       expect(p.actions.some((a) => a.action === "fill" || a.action === "click")).toBe(false);
     }
+  });
+  it.each(paths)("names a same-host redirect to another posting at %s (NS-461)", async (url) => {
+    const other = url.replace("/example/", "/other/");
+    const body = () => doc([form()], { formAttrs: { method: "post" } });
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: fakePage({ pages: { [other]: body }, redirects: { [url]: other } }),
+      host: new URL(url).hostname,
+      checks: checks(),
+    });
+    await driver.open(url);
+    expect(await driver.pageProblem?.()).toBe("other_posting");
   });
   it.each(paths)("rechecks the action after the final gate at %s", async (url) => {
     let action = url;
