@@ -1,6 +1,11 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { HeldBack } from "@northstar/llm";
-import { docxLayoutAvailable, type ImportResult, inspectDocument } from "@northstar/profile";
+import {
+  docxLayoutAvailable,
+  type ImportResult,
+  inspectDocument,
+  scanResume,
+} from "@northstar/profile";
 import { type Span, trace } from "@opentelemetry/api";
 import { z } from "zod";
 import { type AnyEndpoint, endpoint, type Result } from "./endpoint.js";
@@ -40,6 +45,21 @@ export type ResumeUploadPorts = {
   hasClaudeKey?: boolean;
 };
 
+// The session can attest corrections only for the same inspected PDF. Retain
+// a digest and a short-lived opaque reference here, never the text or bytes.
+const tickets = new Map<string, { binding: string; expires: number }>();
+function binding(session: string, digest: string) {
+  return createHash("sha256").update(session).update(digest).digest("hex");
+}
+const Review = z.object({
+  ticket: z.uuid(),
+  text: z.string().trim().min(40).max(40000),
+  confirmed: z.literal(true),
+});
+const Scan = z.union([
+  z.object({ kind: z.enum(["damaged", "protected", "limit", "missing", "failed", "digital"]) }),
+  z.object({ kind: z.enum(["scan", "mixed"]), text: z.string(), ticket: z.uuid() }),
+]);
 const Upload = z.object({
   fileName: z.string().min(1).max(255),
   contentBase64: z.string().max(MAX_BASE64_CHARS),
@@ -132,7 +152,7 @@ export function looksLike(kind: Kind, bytes: Uint8Array): boolean {
   }
 }
 
-type PreparedUpload = { name: string; kind: Kind; bytes: Uint8Array };
+type PreparedUpload = { reviewedText?: string; name: string; kind: Kind; bytes: Uint8Array };
 
 // Validate before accepting the work. Neither entry point starts a reader on a rejected file.
 function prepareUpload(
@@ -183,7 +203,7 @@ function mismatch(result: Extract<ImportResult, { kind: "rejected" | "model" }>)
 }
 
 async function importPrepared(
-  { name, kind, bytes }: PreparedUpload,
+  { name, kind, bytes, reviewedText }: PreparedUpload,
   ports: ResumeUploadPorts,
   span: Span,
   mode: "background" | "immediate",
@@ -194,7 +214,7 @@ async function importPrepared(
   };
   let text: string;
   try {
-    text = await ports.readText(name, bytes);
+    text = reviewedText ?? (await ports.readText(name, bytes));
   } catch {
     // No text found, or the reader failed: its message names the file, so it isn't passed on.
     return answer({ outcome: "unreadable" });
@@ -332,8 +352,8 @@ export function resumeUploadEndpoints(ports: ResumeUploadPorts, now = Date.now):
       method: "POST",
       path: "/profile/resume-start",
       auth: "session",
-      maxBodyBytes: RESUME_MAX_BODY,
-      input: Upload.extend({ uploadId: z.uuid() }),
+      maxBodyBytes: RESUME_MAX_BODY + 240000,
+      input: Upload.extend({ uploadId: z.uuid(), review: Review.optional() }),
       output: Working,
       handler: async (input, { session, span }) => {
         if (!session) return UNKNOWN;
@@ -342,10 +362,24 @@ export function resumeUploadEndpoints(ports: ResumeUploadPorts, now = Date.now):
         if (!previous && busy) return BUSY;
         const file = prepareUpload(input, ports, span);
         if (!file.ok) return file;
+        if (input.review) {
+          const entry = tickets.get(input.review.ticket);
+          const digest = createHash("sha256").update(file.body.bytes).digest("hex");
+          if (
+            file.body.kind !== "pdf" ||
+            !entry ||
+            entry.expires < Date.now() ||
+            entry.binding !== binding(session, digest)
+          )
+            return { ok: false, status: 400, error: "review_expired" };
+          file.body.reviewedText = input.review.text;
+        }
         const fingerprint = createHash("sha256")
           .update(file.body.name)
           .update("\0")
           .update(file.body.bytes)
+          .update("\0")
+          .update(file.body.reviewedText ?? "")
           .digest("hex");
         // Repeat the acknowledgement even when the original response was lost. The
         // status endpoint remains the sole source of the final result.
@@ -418,12 +452,13 @@ export function resumeReadinessEndpoints(): AnyEndpoint[] {
       maxBodyBytes: RESUME_MAX_BODY,
       input: Upload,
       output: z.object({
+        scan: Scan.optional(),
         checked: z.boolean(),
         comments: z.boolean(),
         hiddenText: z.boolean(),
         metadata: z.boolean(),
       }),
-      handler: async ({ fileName, contentBase64 }) => {
+      handler: async ({ fileName, contentBase64 }, { session }) => {
         const name = uploadName(fileName);
         if (
           !name ||
@@ -437,7 +472,21 @@ export function resumeReadinessEndpoints(): AnyEndpoint[] {
         const kind = kindOf(name);
         if (kind === null || !looksLike(kind, bytes))
           return { ok: false, status: 400, error: "invalid_file" };
-        return { ok: true, body: await inspectDocument(name, bytes) };
+        const inspected = await inspectDocument(name, bytes);
+        if (kind !== "pdf" || !session) return { ok: true, body: inspected };
+        const scan = await scanResume(bytes);
+        if (!("text" in scan)) return { ok: true, body: { ...inspected, scan } };
+        const ticket = randomUUID();
+        for (const [id, data] of tickets)
+          if (data.expires < Date.now() || tickets.size >= 32) tickets.delete(id);
+        tickets.set(ticket, {
+          binding: binding(session, scan.sha256),
+          expires: Date.now() + 30 * 60000,
+        });
+        return {
+          ok: true,
+          body: { ...inspected, scan: { kind: scan.kind, text: scan.text, ticket } },
+        };
       },
     }),
   ];

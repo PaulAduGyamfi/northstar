@@ -446,6 +446,15 @@ describe("background resume import (NS-452)", () => {
     expect([modelCalls, stored.length]).toEqual([1, 1]);
   });
 
+  it("refuses an invented scan review ticket before reading, extracting or saving", async () => {
+    const forged = {
+      fileName: "scan.pdf",
+      contentBase64: b64("%PDF-1.7 synthetic"),
+      review: { ticket: second, text: RESUME, confirmed: true },
+    };
+    expect((await start(id, forged)).status).toBe(400);
+    expect([reads.length, modelCalls, stored.length]).toEqual([0, 0, 0]);
+  });
   it("keeps starts and uncached status private to the signed-in session and expires results", async () => {
     const untrusted: Record<string, string>[] = [
       {},

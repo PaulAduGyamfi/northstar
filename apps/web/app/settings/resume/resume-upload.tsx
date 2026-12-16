@@ -11,6 +11,8 @@ import { ResumeMode } from "./resume-mode";
 export function ResumeUpload() {
   const {
     selected,
+    scan,
+    setScan,
     select,
     send,
     notice,
@@ -79,7 +81,44 @@ export function ResumeUpload() {
             </button>
           </div>
         )}
-        <button type="submit" className="primary" disabled={busy || removingSaved || !selected}>
+        {selected && scan && (
+          <fieldset disabled={busy}>
+            <legend>Check the text read from your PDF</legend>
+            <label>
+              Resume text
+              <textarea
+                rows={14}
+                maxLength={40000}
+                className="w-full"
+                value={scan.text}
+                onChange={(event) =>
+                  setScan({ ...scan, text: event.target.value, confirmed: false })
+                }
+              />
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={scan.confirmed}
+                onChange={(event) => setScan({ ...scan, confirmed: event.target.checked })}
+              />{" "}
+              I checked this text against my PDF and approve it for profile extraction.
+            </label>
+            {scan.text.trim().length < 40 && (
+              <p>Check the text. At least 40 characters are needed.</p>
+            )}
+          </fieldset>
+        )}
+        <button
+          type="submit"
+          className="primary"
+          disabled={
+            busy ||
+            removingSaved ||
+            !selected ||
+            Boolean(scan && (!scan.confirmed || scan.text.trim().length < 40))
+          }
+        >
           {busy
             ? tone === "error"
               ? "Waiting for status"

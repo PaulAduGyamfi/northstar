@@ -6,6 +6,7 @@ import {
   needsFileReview,
   ResumeResult,
   resumeResultWords,
+  type ScanReview,
 } from "./resume";
 
 const storageKey = "ns-resume-upload";
@@ -58,7 +59,7 @@ function readAsDataUrl(file: File): Promise<string> {
 }
 
 type StartResult =
-  | { state: "error" | "review"; message: string }
+  | { state: "error" | "review"; message: string; scan?: ScanReview }
   | { state: "signedOut" }
   | { state: "poll"; id: string };
 
@@ -66,6 +67,7 @@ export async function startResume(
   file: File,
   reviewed: boolean,
   progress: (words: string) => void,
+  review?: ScanReview,
 ): Promise<StartResult> {
   const contentBase64 = dataUrlBase64(await readAsDataUrl(file));
   if (!contentBase64)
@@ -74,11 +76,16 @@ export async function startResume(
   const headers = { "content-type": "application/json" };
   if (!reviewed && !/\.(txt|md)$/i.test(file.name)) {
     progress("Checking your file…");
-    const checked = await apiFetch("/api/profile/resume-inspect", {
-      method: "POST",
-      headers,
-      body: JSON.stringify(document),
-    });
+    const checked = await apiFetch(
+      "/api/profile/resume-inspect",
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify(document),
+      },
+      fetch,
+      30000,
+    );
     if (checked.status === 401) return { state: "signedOut" };
     const parsed = DocumentInspectionBody.safeParse(await checked.json());
     if (!checked.ok || !parsed.success) {
@@ -88,6 +95,28 @@ export async function startResume(
       };
     }
     const info = parsed.data;
+    if (info.scan && "ticket" in info.scan) {
+      return {
+        state: "review",
+        scan: { text: info.scan.text, ticket: info.scan.ticket, confirmed: false },
+        message:
+          (info.scan.kind === "mixed" ? "Some pages are scans." : "This looks like a scan.") +
+          " Check each line. Look for errors in names, employers, dates and numbers. Corrections change the profile text only. Check your PDF for hidden details. To apply, add a PDF with text you can select.",
+      };
+    }
+    if (info.scan && info.scan.kind !== "digital") {
+      const reason = {
+        protected: "Unlock this PDF and save a new copy.",
+        damaged: "This PDF looks damaged. Export a new copy.",
+        limit: "This file exceeded the local reading limit. Choose a smaller or searchable PDF.",
+        missing: "Local scan tools are missing. Add a searchable PDF instead.",
+        failed: "A page could not be read. Check for blank pages or export a searchable PDF.",
+      };
+      return {
+        state: "error",
+        message: `${reason[info.scan.kind]} Your saved profile is unchanged.`,
+      };
+    }
     if (needsFileReview(file.name, info)) {
       const flags = [
         info.comments && "comments",
@@ -109,12 +138,17 @@ export async function startResume(
     const response = await apiFetch("/api/profile/resume-start", {
       method: "POST",
       headers,
-      body: JSON.stringify({ ...document, uploadId: id }),
+      body: JSON.stringify({ ...document, uploadId: id, review }),
     });
     if ([400, 401, 403, 409, 413, 503].includes(response.status)) {
       const body = await response.json().catch(() => null);
       rememberUpload(null);
       if (response.status === 401) return { state: "signedOut" };
+      if (body?.error === "review_expired")
+        return {
+          state: "error",
+          message: "This review expired. Remove the selection and choose the PDF again.",
+        };
       return {
         state: "error",
         message:

@@ -1,7 +1,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { basename, extname } from "node:path";
 import mammoth from "mammoth";
-import { extractText, getDocumentProxy } from "unpdf";
+import { extractText, getDocumentProxy, getResolvedPDFJS } from "unpdf";
 import { type PositionedText, pageText } from "./pdf-layout.js";
 import { zipWithinLimit } from "./zip-limit.js";
 
@@ -55,7 +55,7 @@ export async function resumeBytesToText(fileName: string, bytes: Uint8Array): Pr
     }
   } else {
     try {
-      text = await pdfToText(bytes);
+      text = await pdfToText(bytes, true);
     } catch {
       throw new Error(`${name}: could not read the PDF`);
     }
@@ -71,7 +71,7 @@ function isResumeExtension(ext: string): ext is (typeof RESUME_EXTENSIONS)[numbe
 // A PDF's text, the way the resume import reads it: one string per page, pages joined by a blank
 // line. The pre-send check (TLR-004) reads rendered resumes back through this same function, so
 // it sees what an import would.
-export async function pdfToText(bytes: Uint8Array): Promise<string> {
+export async function pdfToText(bytes: Uint8Array, requireAllPages = false): Promise<string> {
   // The same cap fileToText puts on files, so bytes from anywhere can't exhaust pdf.js.
   if (bytes.byteLength > MAX_BYTES) throw new Error("PDF larger than 10 MB");
   // A copy: pdf.js detaches the buffer it is given, which would leave the caller's bytes empty
@@ -84,8 +84,11 @@ export async function pdfToText(bytes: Uint8Array): Promise<string> {
   // A two-column page reads one column at a time (NS-134); any other page keeps extractText's
   // reading byte for byte, so imports of single-column PDFs don't change. That reads each page
   // twice, which is cheap at resume size.
+
   const read: string[] = [];
   for (const [index, plain] of pages.entries()) {
+    if (requireAllPages && (await scanNeeded(pdf, index + 1, plain)))
+      throw Error("Check scanned pages in Settings");
     read.push((await columnText(pdf, index + 1)) ?? plain);
   }
   return read.join("\n\n");
@@ -104,4 +107,18 @@ async function columnText(pdf: PdfDocument, pageNumber: number): Promise<string 
     items.push({ str: item.str, x: item.transform[4], y: item.transform[5], width: item.width });
   }
   return pageText(items, page.getViewport({ scale: 1 }).width);
+}
+
+// Short digital text can be a complete page. Only a blank text layer or
+// sparse text alongside an image needs the separate scan review.
+export async function scanNeeded(pdf: PdfDocument, n: number, text: string) {
+  if (!text.trim()) return true;
+  if (text.replace(/\s/g, "").length >= 40) return false;
+  const { OPS } = await getResolvedPDFJS();
+  const images = new Set<number>([
+    OPS.paintImageXObject,
+    OPS.paintInlineImageXObject,
+    OPS.paintImageXObjectRepeat,
+  ]);
+  return (await (await pdf.getPage(n)).getOperatorList()).fnArray.some((op) => images.has(op));
 }
