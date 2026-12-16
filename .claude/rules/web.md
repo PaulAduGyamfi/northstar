@@ -561,12 +561,12 @@ are CSS variables in `apps/web/app/globals.css`.
 - Jobs (NS-130 slice 10, `/jobs`, `src/jobs.ts`) owns the scan controls since #1067.
   `ScanStatus` (`app/scan-status.tsx`) checks `GET /system/manual-scan` on mount and on tab
   return. While visible, poll it every 10 seconds with `GET /system/loops` at rest and
-  every 2 seconds on its own during a scan. "Check now" requests due boards and a
+  every second after the previous read during a scan. "Check now" requests due boards and a
   separate 30-day Gmail search for LinkedIn job alerts through
   `POST /system/manual-scan`. Forward only a successful start's scan ID to the extension
   via `ns:resolve-linkedin` (ADR-0068). A 409 joins the existing check without starting
   another lookup. Let people pause the radar animation without interrupting the check.
-  Refresh the visible Recent page as Gmail imports and company links arrive. Keep existing
+  Refresh the visible rows when links or job details arrive, even at a stable count. Keep existing
   rows during slow or failed reads. Refresh Jobs after every run, including a partial
   failure. "Scan details" opens Status.
   Show recent strong matches through `jobRow`. Apply age, role, source and fit filters before
@@ -729,7 +729,9 @@ are CSS variables in `apps/web/app/globals.css`.
 - Jobs → Recent shows only alerts with a validated employer link under Jobs found for you.
   Deduplicate and filter before pagination. Both the Recent endpoint and the legacy
   /jobs/linkedin read are owner-only. Show the email date without a score or queue
-  button until a job is linked. Use **Open company posting** and omit manual link prompts.
+  button until a job is linked. Use the same JobListItem for scored alerts, ordinary
+  jobs and saved jobs, with a grade, match evidence, **See the job** and preparation.
+  Use **Open company posting** and omit manual link prompts.
   Count usable links separately from Gmail progress. Never expose a scan ID in status.
   Keep message IDs, raw cards, headers, bodies and tracking URLs out of API
   responses. Never prefetch external postings.

@@ -183,19 +183,46 @@ export type ScorableJob = {
   description: string | null;
 };
 
-// Every ready job (drafts lack a title or company and aren't scored) whose posting isn't known
-// to be closed (NS-173, SRC-010), oldest first.
-export async function readScorableJobs(db: Db, candidateId: CandidateId): Promise<ScorableJob[]> {
-  const closed = await readClosedJobIds(db, candidateId);
+function scorable(db: Db, candidateId: CandidateId, jobId?: string) {
   // Suppress expired feed-only matches without manufacturing an ATS closure.
   const expired = db
     .select({ id: jobChannel.jobId })
     .from(jobChannel)
-    .where(eq(jobChannel.candidateId, candidateId))
+    .where(
+      and(eq(jobChannel.candidateId, candidateId), jobId ? eq(jobChannel.jobId, jobId) : undefined),
+    )
     .groupBy(jobChannel.jobId)
     .having(
       sql`bool_and(${jobChannel.channel} = 'feed') and max(${jobChannel.expiresAt}) <= now()`,
     );
+  return and(
+    eq(job.candidateId, candidateId),
+    jobId ? eq(job.id, jobId) : undefined,
+    eq(job.status, "ready"),
+    notInArray(job.id, expired),
+  );
+}
+
+// A live Jobs refresh needs only membership and work arrangement, never the
+// full text and requirements of every posting already in the database.
+export async function readOpenJobs(db: Db, candidateId: CandidateId) {
+  const [rows, closed] = await Promise.all([
+    db.select({ id: job.id, remote: job.remote }).from(job).where(scorable(db, candidateId)),
+    readClosedJobIds(db, candidateId),
+  ]);
+  return rows
+    .filter((r) => !closed.has(r.id))
+    .map((r) => ({ id: r.id, remote: r.remote as ScorableJob["remote"] }));
+}
+
+// Every ready job (drafts lack a title or company and aren't scored) whose posting isn't known
+// to be closed (NS-173, SRC-010), oldest first.
+export async function readScorableJobs(
+  db: Db,
+  candidateId: CandidateId,
+  jobId?: string,
+): Promise<ScorableJob[]> {
+  const closed = await readClosedJobIds(db, candidateId, jobId ? [jobId] : undefined);
   const rows = await db
     .select({
       id: job.id,
@@ -212,9 +239,7 @@ export async function readScorableJobs(db: Db, candidateId: CandidateId): Promis
       description: job.description,
     })
     .from(job)
-    .where(
-      and(eq(job.candidateId, candidateId), eq(job.status, "ready"), notInArray(job.id, expired)),
-    )
+    .where(scorable(db, candidateId, jobId))
     .orderBy(job.firstSeenAt);
   return rows
     .filter((r) => !closed.has(r.id))
@@ -229,7 +254,12 @@ export async function readScorableJobs(db: Db, candidateId: CandidateId): Promis
 // import: scoring skips those (they'd be identical).
 export async function readScoreKeys(
   db: Db,
-  input: { candidateId: CandidateId; preferenceId: string; profileSourceId: string },
+  input: {
+    candidateId: CandidateId;
+    preferenceId: string;
+    profileSourceId: string;
+    jobId?: string;
+  },
 ): Promise<Set<string>> {
   const rows = await db
     .select({ jobId: fitScore.jobId, fingerprint: fitScore.jobFingerprint })
@@ -239,6 +269,7 @@ export async function readScoreKeys(
         eq(fitScore.candidateId, input.candidateId),
         eq(fitScore.preferenceId, input.preferenceId),
         eq(fitScore.profileSourceId, input.profileSourceId),
+        input.jobId ? eq(fitScore.jobId, input.jobId) : undefined,
       ),
     );
   return new Set(rows.map((r) => `${r.jobId}:${r.fingerprint}`));

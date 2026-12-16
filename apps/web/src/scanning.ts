@@ -114,7 +114,7 @@ export function scanMessage(
         phase === "running"
           ? linkedin.links?.state === "checking" &&
             (linkedin.links.pending || linkedin.state !== "running")
-            ? "Finding company links"
+            ? "Checking LinkedIn jobs"
             : linkedin.state === "running"
               ? "Checking for jobs"
               : "Scanning job boards"

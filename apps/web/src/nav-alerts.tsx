@@ -107,13 +107,19 @@ export function useNavAlerts(current: string) {
     }
     void refresh();
     const timer = setInterval(refresh, 90000);
-    document.addEventListener("visibilitychange", refresh);
+    function onVisibility() {
+      // JobsFound already refreshes its page on return from an extension
+      // save. Avoid a second full route request for the same change.
+      if (current === "/jobs" && !document.hidden) jobsChanged();
+      void refresh();
+    }
+    document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("ns:jobs-changed", jobsChanged);
     window.addEventListener("ns:changed", refresh);
     return () => {
       live = false;
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", refresh);
+      document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("ns:jobs-changed", jobsChanged);
       window.removeEventListener("ns:changed", refresh);
     };

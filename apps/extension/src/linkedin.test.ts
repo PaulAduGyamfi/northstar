@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { companyDestination } from "./capture.js";
 import { canStartCheck, resolveLinks } from "./linkedin.js";
+import { readCompanyAction } from "./linkedin-posting.js";
 import { checkSettings } from "./settings.js";
 
 const scanId = "ab28d7ad-c2cb-48f3-a088-a02c1dc2d403";
@@ -96,7 +97,7 @@ describe("Northstar's Check now bridge", () => {
       getAttribute: () => redirect,
     });
     const querySelectorAll = vi.fn((selector: string) =>
-      selector === "link[rel]" ? [] : [anchor(false), anchor(true)],
+      selector.includes("Apply on company website") ? [anchor(false), anchor(true)] : [],
     );
     const template = { content: { querySelector, querySelectorAll } };
     Object.assign(document, {
@@ -108,10 +109,11 @@ describe("Northstar's Check now bridge", () => {
     expect(querySelectorAll).toHaveBeenCalledWith(
       'a[href][aria-label="Apply on company website" i]:not([aria-disabled="true" i])',
     );
+    querySelectorAll.mockClear();
     querySelector.mockReturnValue({});
     parse({ id: "123", html: "<html>" });
     expect(postMessage).toHaveBeenLastCalledWith(null);
-    expect(querySelectorAll).toHaveBeenCalledTimes(2);
+    expect(querySelectorAll).not.toHaveBeenCalled();
   });
 });
 
@@ -123,6 +125,39 @@ describe("company link reader", () => {
       expect(companyDestination([wrapped])).toBe(base + route);
     }
     expect(companyDestination([`${base}#tracking`])).toBe(base);
+  });
+
+  it("reads only visible company Apply links in the expected document", () => {
+    vi.stubGlobal("location", new URL(first));
+    vi.stubGlobal("performance", { getEntriesByType: () => [{ responseStatus: 200 }] });
+    const querySelectorAll = vi
+      .fn()
+      .mockReturnValueOnce([])
+      .mockReturnValueOnce([
+        { href: redirect, checkVisibility: () => true, closest: () => null },
+        { href: "https://other.example.com", checkVisibility: () => false },
+      ])
+      .mockReturnValue([]);
+    vi.stubGlobal("document", { querySelectorAll });
+    expect(readCompanyAction(`${first}other`, "123")).toBe("stop");
+    expect(readCompanyAction(first, "123")).toEqual({ hrefs: [redirect] });
+    expect(querySelectorAll).toHaveBeenCalledWith(
+      'a[href][aria-label="Apply on company website" i]:not([aria-disabled="true" i])',
+    );
+  });
+
+  it("stops on sign-in, verification and rate limits", () => {
+    vi.stubGlobal("location", new URL(first));
+    const nav = { responseStatus: 429 };
+    vi.stubGlobal("performance", { getEntriesByType: () => [nav] });
+    expect(readCompanyAction(first, "123")).toBe("stop");
+    nav.responseStatus = 410;
+    vi.stubGlobal("document", { querySelectorAll: () => [] });
+    expect(readCompanyAction(first, "123")).toBe("missing");
+    vi.stubGlobal("document", { querySelectorAll: () => [{ checkVisibility: () => true }] });
+    expect(readCompanyAction(first, "123")).toBe("stop");
+    nav.responseStatus = 200;
+    expect(readCompanyAction(first, "123")).toBe("stop");
   });
 });
 
@@ -181,6 +216,20 @@ function session(...steps: unknown[]) {
 }
 
 describe("extension-driven company links", () => {
+  it("includes posting details only with an unambiguous employer link", async () => {
+    const s = session(next, { state: "next", postingId: "789" });
+    const details = { title: "Engineer", description: "Build apps." };
+    s.parse
+      .mockReturnValueOnce({ canonical: first, links: [redirect], details })
+      .mockReturnValueOnce({ links: [employer, "https://other.example.com/jobs/1"], details });
+    await s.finish();
+    expect(s.requests).toEqual([
+      { scanId },
+      { scanId, result: { postingId: "123", url: employer, details } },
+      { scanId, result: { postingId: "789", url: null } },
+    ]);
+  });
+
   it("returns only clean links without opening tabs, windows or injecting scripts", async () => {
     const s = session(
       { state: "wait" },

@@ -3762,7 +3762,8 @@ Exists now:
   API and `https://www.linkedin.com/*` for Check now (ADR-0068). On Save this job it reads
   the visible page and posts it to the API's
   `POST /jobs/capture` with its own token (`NORTHSTAR_EXTENSION_TOKEN_SHA256`, `auth:
-  "extension"`, which never opens a session endpoint). The API reads the link only for a known
+  "extension"`, which never opens a session endpoint). Scoped LinkedIn saves follow ADR-0069.
+  For other captures the API reads the link only for a known
   ATS (`detectAts`), through the same path as `jobs add <url>`; every other page is saved from its
   text (untrusted, the `job-extract` route only), so the server never fetches a host the page's
   owner controls. Since NS-186 a capture that saves a job runs a Fit Score pass (`scorePending`) before
@@ -4751,10 +4752,15 @@ Never follow a URL from email. Test only with synthetic fixtures (ADR-0063).
 
 [ADR-0068](docs/adr/0068-linkedin-company-links.md) permits one browser lookup run
 per trusted Check now click on local Activity or Jobs. `alert-link-scan.ts` requires
-a live session's scan ID plus extension authentication. Issue one unresolved posting
-ID at a time, including earlier imports. No timer or scheduled worker starts a run.
-Use background requests only. Stop on sign-in, challenge, redirect or cancellation. Save only a validated employer URL
-from the lookup. Only a unique employer match or explicit capture can attach a job.
+a live session's scan ID plus extension authentication. Issue one posting ID at a time,
+including earlier imports missing a company link or description. No timer or scheduled
+worker starts a run.
+Use background requests only. Parse the response in an inert template without opening
+tabs or running page scripts. Stop on sign-in, challenge, redirect or cancellation.
+[ADR-0069](docs/adr/0069-linkedin-job-details.md) permits the selected posting's
+description, title, company and location alongside a validated employer link.
+Save and score each complete posting in one transaction and publish progress as
+counts. Never create a new scored job from a link alone.
 Migration 0178 preserves captures made before import and tracks unsuccessful checks.
 Filter unresolved listings before pagination and show usable destinations as they arrive.
 

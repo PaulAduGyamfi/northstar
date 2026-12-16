@@ -101,7 +101,7 @@ it("only offers usable destinations and refreshes as Chrome resolves older alert
   const status = { state: "running", linkedin: complete, links };
   const before = scanUpdate(true, ManualStatus.parse(status));
   const empty = scanMessage(before.phase, null, "UTC", before.linkedin);
-  expect(empty.headline).toBe("Finding company links");
+  expect(empty.headline).toBe("Checking LinkedIn jobs");
   expect(empty.link).toBeUndefined();
   expect(empty.detail).not.toMatch(/12 listings/);
   const after = scanUpdate(
@@ -135,4 +135,35 @@ it("explains an interrupted link check and keeps Gmail recovery accessible", () 
   expect(message("checking", { state: "done", total: 0, listings: 0 }).detail).not.toContain(
     "No LinkedIn",
   );
+});
+
+it("refreshes a linked posting when its details arrive after Gmail, even if no new URL was found", () => {
+  const scan = (enriched: number) =>
+    ManualStatus.parse({
+      state: "running",
+      linkedin: complete,
+      links: { state: "checking", checked: 1, found: 1, ready: 1, pending: 0, enriched },
+    });
+  const first = scanUpdate(true, scan(0)).linkedin;
+  const next = scanUpdate(true, scan(1)).linkedin;
+  if (!first || !next) throw new Error("missing scan progress");
+  expect(alertPageChanged(first, next)).toBe(true);
+  expect(alertPageChanged(next, next)).toBe(false);
+  expect(scanMessage("running", null, "UTC", next).detail).toContain("Details added for 1 job");
+  expect(() => scan(-1)).toThrow();
+});
+
+it("avoids reloading Jobs for every checked email while the visible results stay the same", () => {
+  const scan = {
+    state: "running",
+    checked: 3,
+    total: 399,
+    listings: 1,
+    links: { state: "checking", checked: 1, found: 1, ready: 1 },
+  } as const;
+  expect(alertPageChanged(scan, { ...scan, checked: 23 })).toBe(false);
+  expect(
+    alertPageChanged(scan, { ...scan, checked: 23, links: { ...scan.links, enriched: 1 } }),
+  ).toBe(true);
+  expect(alertPageChanged(scan, { ...scan, state: "done" })).toBe(true);
 });

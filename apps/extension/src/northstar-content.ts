@@ -1,3 +1,5 @@
+import { readCompanyAction } from "./linkedin-posting.js";
+
 // Isolated, top-level Northstar page only. A real click arms one short-lived
 // scan. A scheduled Gmail pass or a page event alone cannot start a lookup.
 (() => {
@@ -27,26 +29,10 @@
         ?.getAttribute("href") ??
       root.querySelector('meta[property="og:url"]')?.getAttribute("content") ??
       undefined;
-    const anchors = root.querySelectorAll(
-      'a[href][aria-label="Apply on company website" i]:not([aria-disabled="true" i])',
-    );
-    const links: string[] = [];
-    if (anchors.length <= 10) {
-      for (const anchor of Array.from(anchors)) {
-        if (
-          anchor.closest(
-            '[hidden], [inert], [aria-hidden="true" i], [style*="display:none" i], [style*="display: none" i], [style*="visibility:hidden" i], [style*="visibility: hidden" i]',
-          )
-        )
-          continue;
-        const posting = anchor.closest("[data-job-id]")?.getAttribute("data-job-id");
-        if (posting && posting !== id) continue;
-        const href = anchor.getAttribute("href");
-        if (!href || href.length > 8192) return { canonical, links: [] };
-        links.push(href.startsWith("/safety/go/") ? `https://www.linkedin.com${href}` : href);
-      }
-    }
-    return { canonical, links };
+    const result = readCompanyAction(root, id);
+    if (result === "stop") return null;
+    if (result === "missing") return { canonical, links: [] };
+    return { canonical, links: result.hrefs, details: result.details };
   }
   let port: chrome.runtime.Port | undefined;
   let clicked: number | undefined;

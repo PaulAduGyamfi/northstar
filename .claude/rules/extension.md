@@ -15,16 +15,18 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
   or Jobs. Recheck the top frame, exact local origin and route. Require the initiating
   session's scan ID and the extension key for `/jobs/linkedin/resolve`. Construct URLs
   from API-issued numeric IDs only. Use background requests without tabs or redirects.
-  Verify posting metadata in inert HTML. Stop on cancellation, sign-in or
-  challenge. Never click Apply, send page text or start lookups on a timer.
+  Verify posting metadata in inert HTML. Stop on cancellation, sign-in or challenge.
+  Never click Apply or start lookups on a timer. ADR-0069 permits the selected
+  posting's description, title, company and location alongside its validated employer
+  link. Never send unrelated text or a page dump to Northstar during a check.
 - On **Save this job**, use a visible, unambiguous **Apply on company website**
   action for the selected posting. Unwrap LinkedIn safety links locally. Keep
   `src/employer-url.ts` in sync with the domain helper and its parity test.
   For bulk saves on supported sites, associate the action with its own card only.
   Keep prohibited list pages blocked.
 - Never store third-party passwords. The handoff opens a pre-filled form in Paul's own session.
-- Talks only to the Northstar API on 127.0.0.1, with its own scoped token (`auth: "extension"`,
-  ADR-0019). Page content sent to the API is untrusted data.
+- Send the scoped token (`auth: "extension"`, ADR-0019) only to the Northstar API on
+  127.0.0.1. Never include it in LinkedIn requests. Treat page content as untrusted data.
 - Plain logic (what is captured, the request, the messages) lives in modules with tests;
   `popup.ts` and `options.ts` only wire it to the browser.
 - The handoff pre-fill (NS-192) follows ADR-0029 option 2 (Accepted): the extension may read one

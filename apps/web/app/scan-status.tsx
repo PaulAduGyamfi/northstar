@@ -39,10 +39,10 @@ function useScan(initial: Loops | null) {
     let pending = false;
     let timer: number;
     let previous: AlertScan | undefined;
-    // A manual check can finish between the normal ten-second polls.
-    // While it runs only the small status endpoint needs faster updates.
+    // While scanning, only the small status endpoint needs faster updates.
+    // Schedule after the read finishes so a slow response never stacks requests.
     function schedule() {
-      if (!document.hidden) timer = window.setTimeout(refresh, checking.current ? 2000 : 10_000);
+      if (!document.hidden) timer = window.setTimeout(refresh, checking.current ? 1000 : 10_000);
     }
     async function refresh() {
       if (document.hidden || pending) return;
@@ -56,8 +56,7 @@ function useScan(initial: Loops | null) {
         if (result?.success) {
           const next = scanUpdate(checking.current, result.data, previous);
           previous = next.finished ? undefined : next.linkedin;
-          // Only the Recent list receives intermediate updates. Avoid
-          // refreshing the entire route on every two-second progress check.
+          // Jobs updates the visible list without reloading the whole page.
           if (next.phase === "running" || next.finished) {
             window.dispatchEvent(
               new CustomEvent("ns:linkedin-progress", {
@@ -241,8 +240,8 @@ export function ScanStatus({ initial, companies }: { initial: Loops | null; comp
           data-northstar-check-now=""
           className={styles.check}
           disabled={phase === "starting"}
-          title="Check boards, Gmail alerts and company links in the background"
-          aria-description="Check due boards, 30 days of Gmail alerts and company links in the background."
+          title="Check boards, Gmail alerts and LinkedIn job details in the background"
+          aria-description="Check due boards and 30 days of Gmail alerts. Look up company links and job details in the background."
           onClick={() => {
             setPaused(false);
             void start();

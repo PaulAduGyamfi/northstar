@@ -86,19 +86,16 @@ export function freshMatch(job: JobView) {
   );
 }
 
-// A job Paul added himself (NS-338): shown whatever its state, so a job he added never vanishes.
-const AddedJob = z.object({
-  id: z.string(),
-  state: z.enum(["ready", "draft", "closed"]),
-  application: ExistingApplication.nullable(),
-  appliedAtCompany: z.boolean().optional(),
-  duplicateOf: DuplicateOf.nullable().optional(),
-  notQueued: z.enum(["cant_prepare", "too_old", "needs_google"]).nullable().optional(),
-  title: z.string().nullable(),
-  company: z.string().nullable(),
-  fit: z.object({ score: z.number(), band: z.enum(["queue", "suggest", "skip"]) }).nullable(),
-  url: z.string().nullable(),
-});
+// Saved jobs share the match evidence and metadata of ranked jobs. Older
+// servers returned only the score and band, without location or posting age.
+const AddedJob = Job.omit({ rank: true, alert: true })
+  .partial({ location: true, remote: true, ageHours: true })
+  .extend({
+    id: z.string(),
+    state: z.enum(["ready", "draft", "closed"]),
+    application: ExistingApplication.nullable(),
+    fit: Job.shape.fit.unwrap().partial({ reason: true, stretch: true }).nullable(),
+  });
 export type AddedJobView = z.infer<typeof AddedJob>;
 
 export const JobsBody = z.object({
@@ -399,25 +396,33 @@ export const notQueuedLine = (j: {
   return null;
 };
 
-export function jobLocation(j: JobView): string {
-  const mode = j.remote === null ? null : REMOTE_WORDS[j.remote];
+export function jobLocation(j: JobView | AddedJobView): string {
+  const mode = j.remote ? REMOTE_WORDS[j.remote] : null;
   return [j.location, mode === j.location ? null : mode].filter(Boolean).join(" · ");
 }
 
 // One job in words: what it is, where, how fresh and how well it fits.
-export function jobRow(j: JobView, block: ScoreBlock = null): JobRow {
+export function jobRow(j: JobView, block: ScoreBlock = null, checkingDetails = false): JobRow {
   const place = [j.company, jobLocation(j)].filter(Boolean);
+  // A company link can arrive before the full job. It cannot back a score,
+  // a description or an application by itself.
+  const waiting = j.alert && !j.id;
   return {
     key: String(j.rank),
     title: j.title ?? "Untitled job",
     where: place.length === 0 ? "Company and place unknown" : place.join(" · "),
     posted: postedWords(j),
-    fit: j.alert && !j.id ? "Not scored yet" : fitWords(j.fit, block, j.why),
-    why: whyLines(j.why),
+    fit: !waiting
+      ? fitWords(j.fit, block, j.why)
+      : j.alert?.capturedDraft
+        ? "Complete the missing details in Saved jobs."
+        : checkingDetails
+          ? "Checking LinkedIn for job details…"
+          : "Choose Check now in Chrome to retry, or open the company posting for details.",
+    why: waiting ? [] : whyLines(j.why),
     link: safeLink(j.url),
-    page: j.id === undefined ? null : jobPage(j.id),
-    queueId:
-      j.id !== undefined && j.application === null && !j.duplicateOf?.confirmed ? j.id : null,
+    page: j.id ? jobPage(j.id) : null,
+    queueId: j.id && j.application === null && !j.duplicateOf?.confirmed ? j.id : null,
     application: j.application
       ? {
           words: applicationWords(j.application),
@@ -557,32 +562,29 @@ export function addedStateWords(a: AddedJobView): string {
   return `Fit ${a.fit.score} out of 100 · ${BAND_WORDS[a.fit.band]}`;
 }
 
-export type AddedRow = {
-  key: string;
+export type AddedRow = JobRow & {
   anchor: string;
-  title: string;
-  where: string;
   state: string;
-  link: string | null;
-  // The job's own page (the job queue, slice 1).
   page: string;
-  queueId: string | null;
-  application: { words: string; link: string } | null;
-  sameCompany: string | null;
-  duplicate: ReturnType<typeof duplicateLine>;
-  notQueued: string | null;
   // A draft: Paul fills in its title and company here (NS-338 slice 3), starting from what it has.
   fill: { jobId: string; title: string; company: string } | null;
 };
 
 // One job Paul added in words: its name, company, where it stands and what he can do next.
-export function addedRow(a: AddedJobView): AddedRow {
+export function addedRow(a: AddedJobView, block: ScoreBlock = null): AddedRow {
+  const fit = a.fit ? { reason: null, stretch: false, ...a.fit } : null;
   return {
     key: a.id,
     anchor: jobAnchor(a.id),
     title: a.title ?? "Job without a title",
     where: a.company ?? "Company unknown",
     state: addedStateWords(a),
+    posted:
+      a.ageHours === undefined
+        ? ""
+        : postedWords({ ageHours: a.ageHours, firstSeenOnly: a.firstSeenOnly }),
+    fit: fitWords(fit, block, a.why),
+    why: a.state === "ready" && a.fit ? whyLines(a.why) : [],
     link: safeLink(a.url),
     page: jobPage(a.id),
     // Only a ready job can be prepared; a draft or closed posting can't get an application.

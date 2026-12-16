@@ -1,6 +1,7 @@
 // Copies the manifest and the HTML pages next to the compiled scripts, so dist/ is the folder
 // Paul loads in chrome://extensions ("Load unpacked"). No bundler: tsc writes the scripts.
 import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { readCompanyAction } from "../dist/linkedin-posting.js";
 
 const from = new URL("../static/", import.meta.url);
 const to = new URL("../dist/", import.meta.url);
@@ -11,7 +12,13 @@ for (const name of await readdir(from)) await copyFile(new URL(name, from), new 
 // Strip TypeScript's empty `export {};` footer from each content script so Chrome loads it cleanly.
 for (const name of ["northstar-content.js", "udemy-content.js", "ai-project-content.js"]) {
   const script = new URL(name, to);
-  const js = await readFile(script, "utf8");
+  let js = await readFile(script, "utf8");
+  // Inline the same standalone function Chrome serializes for an active-tab save.
+  if (name === "northstar-content.js") {
+    const statement = 'import { readCompanyAction } from "./linkedin-posting.js";';
+    if (!js.includes(statement)) throw new Error("Missing LinkedIn posting reader import");
+    js = js.replace(statement, () => readCompanyAction.toString());
+  }
   await writeFile(script, js.replace(/^export \{\};\r?\n?/m, ""));
 }
 

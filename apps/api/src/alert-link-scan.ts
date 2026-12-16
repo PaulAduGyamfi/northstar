@@ -2,9 +2,14 @@ import { randomUUID } from "node:crypto";
 import { employerJobUrl } from "@northstar/domain";
 import { z } from "zod";
 import { endpoint } from "./endpoint.js";
+import { PostingDetails } from "./linkedin-posting.js";
 
 const postingId = z.string().regex(/^[1-9]\d{0,19}$/);
-const result = z.strictObject({ postingId, url: z.string().min(1).max(8192).nullable() });
+const result = z.strictObject({
+  postingId,
+  url: z.string().min(1).max(8192).nullable(),
+  details: PostingDetails.optional(),
+});
 const input = z.strictObject({
   scanId: z.uuid(),
   result: result.optional(),
@@ -19,6 +24,7 @@ export const LinkProgress = z.object({
   state: z.enum(["connecting", "checking", "done", "unavailable", "stopped", "paused"]),
   checked: count,
   found: count,
+  enriched: count.optional(),
   ready: count.optional(),
   pending: count.optional(),
 });
@@ -29,7 +35,12 @@ type Ports = {
   live: (session: string) => boolean;
   allowed: () => Promise<boolean>;
   next: (started: Date, now: Date) => Promise<string | null>;
-  record: (id: string, url: string | null, now: Date) => Promise<boolean>;
+  record: (
+    id: string,
+    url: string | null,
+    now: Date,
+    details?: PostingDetails,
+  ) => Promise<{ linked: boolean; saved: { jobId: string } | null }>;
 };
 type Run = {
   id: string;
@@ -82,6 +93,7 @@ export function createLinkScan(ports: Ports, mailRunning: () => boolean) {
     method: "POST",
     path: "/jobs/linkedin/resolve",
     auth: "extension",
+    maxBodyBytes: 80 * 1024,
     input,
     output: reply,
     handler: async ({ scanId, result, stop }) => {
@@ -108,7 +120,8 @@ export function createLinkScan(ports: Ports, mailRunning: () => boolean) {
         return done;
       }
       const url = result?.url ? employerJobUrl(result.url) : null;
-      if (result?.url && !url) return { ok: false, status: 400, error: "invalid_company_link" };
+      if ((result?.url || result?.details) && !url)
+        return { ok: false, status: 400, error: "invalid_company_link" };
       ticket.busy = true;
       ticket.deadline = now() + 45000;
       progress.state = "checking";
@@ -119,7 +132,14 @@ export function createLinkScan(ports: Ports, mailRunning: () => boolean) {
         }
         if (ticket !== run || !active()) return done;
         if (result) {
-          if (await ports.record(result.postingId, url, new Date(now()))) progress.found++;
+          const { linked, saved } = await ports.record(
+            result.postingId,
+            url,
+            new Date(now()),
+            result.details,
+          );
+          if (linked) progress.found++;
+          if (saved) progress.enriched = (progress.enriched ?? 0) + 1;
           progress.checked++;
           ticket.issued = null;
         }

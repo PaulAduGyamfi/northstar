@@ -1000,5 +1000,6 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   from email. Select the four card fields explicitly in the mail writer.
   Migration 0177 stores validated employer URLs. Migration 0178 tracks misses and
   saves made before import by owner and posting ID (ADR-0068). Use `alert-links.ts`
-  for Check now lookups. An automatic result can fill a missing URL only while the
-  lead remains unresolved. Never turn a URL alone into a job match.
+  for Check now lookups. With trusted posting identity and scoped details, use
+  saveLinkedInJob to add the employer source and fill missing fields under the
+  owner lock (ADR-0069). Never turn a URL alone into a job match.

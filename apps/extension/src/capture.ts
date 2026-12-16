@@ -1,4 +1,5 @@
 import { employerJobUrl } from "./employer-url.js";
+import { DETAILS_GRACE_MS, type JobDetails, readCompanyAction } from "./linkedin-posting.js";
 import type { Settings } from "./settings.js";
 
 // The plain logic behind "Save to Northstar" (NS-128): what is taken from the page, the request
@@ -11,7 +12,11 @@ const MAX_TITLE = 500;
 const MAX_URL = 2048;
 
 type TabPage = { url: string; title: string; text: string };
-export type Page = TabPage & { linkedinPostingId?: string; externalApply?: true };
+export type Page = TabPage & {
+  linkedinPostingId?: string;
+  externalApply?: true;
+  details?: JobDetails;
+};
 type Snapshot = TabPage & { applyHrefs?: string[] };
 
 // Runs once in the active tab on Save. Chrome serializes this function, so it
@@ -85,6 +90,50 @@ export function pageCapture(page: Snapshot): Page | null {
   const title = page.title.trim();
   const posting = employerPosting(page) ?? { url: page.url };
   return { ...posting, title: title.length <= MAX_TITLE ? title : "", text };
+}
+
+// On an explicit save use the same scoped job description as Check now.
+// Preserve the usual active-tab capture when no structured posting is available.
+export async function captureTab(tabId: number, raw?: string): Promise<Page | null> {
+  const page = raw ? URL.parse(raw) : null;
+  const id =
+    page?.origin === "https://www.linkedin.com" && !page.username && !page.password
+      ? selectedLinkedinId(page)
+      : null;
+  let destination: string | null = null;
+  if (page && id) {
+    const deadline = Date.now() + DETAILS_GRACE_MS;
+    while (true) {
+      const [frame] = await chrome.scripting.executeScript({
+        target: { tabId, frameIds: [0] },
+        func: readCompanyAction,
+        args: [page.href, id],
+      });
+      const result = frame?.result;
+      if (!result || result === "stop" || result === "missing") return null;
+      const url = companyDestination(result.hrefs);
+      if (destination && destination !== url) return null;
+      if (!url) break;
+      destination = url;
+      const { details } = result;
+      if (details) {
+        return {
+          url,
+          linkedinPostingId: id,
+          title: details.title ?? "",
+          text: details.description,
+          details,
+        };
+      }
+      if (Date.now() >= deadline) break;
+      await new Promise<void>((resolve) => setTimeout(resolve, 500));
+    }
+  }
+  const [injected] = await chrome.scripting.executeScript({ target: { tabId }, func: readPage });
+  if (!injected?.result || (id && page?.href !== injected.result.url)) return null;
+  const captured = pageCapture(injected.result);
+  const applyUrl = captured?.linkedinPostingId ? captured.url : null;
+  return id && applyUrl !== destination ? null : captured;
 }
 
 // A signal that aborts after `ms`. Plain setTimeout (not AbortSignal.timeout) so tests can drive

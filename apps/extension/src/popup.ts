@@ -7,7 +7,7 @@ import {
   saveProjectSnapshot,
 } from "./ai-project.js";
 import { fillByLabel, type LabelFillResult } from "./by-hand.js";
-import { captureRequest, type Page, pageCapture, readPage, resultMessage } from "./capture.js";
+import { captureRequest, captureTab, type Page, resultMessage } from "./capture.js";
 import {
   cardsToSend,
   foundWords,
@@ -33,7 +33,7 @@ import {
 } from "./udemy.js";
 
 // The popup's "Save to Northstar" button (NS-128). Nothing runs until Paul clicks it; then
-// activeTab lets this read the one page he is looking at, once.
+// activeTab lets this read the one page he is looking at.
 
 const button = document.getElementById("save") as HTMLButtonElement;
 const status = document.getElementById("status") as HTMLParagraphElement;
@@ -57,11 +57,7 @@ async function save(): Promise<void> {
   if (tab?.id === undefined) return show("There is no page to save.");
   let page: Page | null = null;
   try {
-    const [injected] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: readPage,
-    });
-    page = injected?.result ? pageCapture(injected.result) : null;
+    page = await captureTab(tab.id, tab.url);
   } catch {
     // Chrome refuses its own pages and the Web Store; nothing is read there.
   }

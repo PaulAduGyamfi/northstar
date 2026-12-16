@@ -147,6 +147,13 @@ describe("the full application page", () => {
     },
   );
 
+  it("links to the job description and match evidence when the application names a job", async () => {
+    expect(await page("queued", 404)).toContain(
+      'href="/jobs/7b509e39-7d81-4376-b974-33d171ebfc74"',
+    );
+    expect(await page("submitted", BODY, false)).not.toContain("See the job");
+  });
+
   it.each([true, false, null])(
     "prefers the receipt to the current job file (match %s)",
     async (sameResume) => {

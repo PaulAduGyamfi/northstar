@@ -5,6 +5,7 @@ const LinkProgress = z.object({
   state: z.enum(["connecting", "checking", "done", "unavailable", "stopped", "paused"]),
   checked: z.int().nonnegative(),
   found: z.int().nonnegative(),
+  enriched: count,
   ready: count,
   pending: count,
 });
@@ -75,7 +76,9 @@ export function scanUpdate(wasRunning: boolean, status: ManualStatus, previous?:
 export function alertPageChanged(previous: AlertScan | undefined, next: AlertScan) {
   if (
     next.links &&
-    (next.listings !== previous?.listings || next.links.found !== previous?.links?.found)
+    (next.listings !== previous?.listings ||
+      next.links.found !== previous?.links?.found ||
+      next.links.enriched !== previous?.links?.enriched)
   )
     return true;
   if (next.state !== "running") {
@@ -83,6 +86,10 @@ export function alertPageChanged(previous: AlertScan | undefined, next: AlertSca
       previous?.state !== next.state && (previous?.state === "running" || next.state === "done")
     );
   }
+  // A link-aware scan reports usable results separately. A Gmail count
+  // change alone only moves the progress display. The final read also
+  // catches changes in duplicate order or board attribution.
+  if (next.links?.ready !== undefined && previous?.links?.ready !== undefined) return false;
   return (
     (next.checked !== undefined && next.checked > 0 && next.checked !== previous?.checked) ||
     (next.listings !== undefined && next.listings !== previous?.listings)
@@ -105,7 +112,7 @@ export const alertHelp = {
 export function alertMessage(scan: AlertScan): Detail {
   const { links } = scan;
   if (!links) return mailMessage(scan);
-  const { state, pending, found, checked } = links;
+  const { state, pending, found, checked, enriched } = links;
   const ready = links.ready ?? scan.listings;
   const showLink = ready
     ? { href: ALERTS_HREF, label: `View ${ready} ${ready === 1 ? "listing" : "listings"}` }
@@ -117,7 +124,12 @@ export function alertMessage(scan: AlertScan): Detail {
       ? `Gmail · ${scan.total} LinkedIn ${scan.total === 1 ? "email" : "emails"} checked`
       : status.detail;
   const link = help ? status.link : showLink;
-  const resolved = `${found} company ${found === 1 ? "link" : "links"} found`;
+  const resolved = [
+    found || !enriched ? `${found} company ${found === 1 ? "link" : "links"} found` : null,
+    enriched ? `Details added for ${enriched} ${enriched === 1 ? "job" : "jobs"}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   let detail = gmail;
   if (state === "checking" && (pending || checked))
     detail += `\n${checked} ${checked === 1 ? "job" : "jobs"} checked · ${resolved}`;
@@ -125,8 +137,8 @@ export function alertMessage(scan: AlertScan): Detail {
   else if (pending && state === "unavailable")
     detail += " · Set up or reload the Northstar extension, then refresh this page.";
   else if (pending && state === "stopped")
-    detail += " · Company link check stopped. Check LinkedIn in Chrome and try again.";
-  else if (pending && state === "paused" && !help) detail += " · Company link checks are paused.";
+    detail += " · Job check stopped. Check LinkedIn in Chrome and try again.";
+  else if (pending && state === "paused" && !help) detail += " · LinkedIn checks are paused.";
   else if (checked) detail += ` · ${resolved}`;
   return { detail, link };
 }

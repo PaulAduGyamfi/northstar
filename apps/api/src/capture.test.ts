@@ -42,6 +42,10 @@ beforeEach(async () => {
   byUrl = async () => created("job-1", "ats_api");
   byText = async () => created("job-2", "text");
   const ports: CapturePorts = {
+    byLinkedIn: async (id, url, details) => {
+      calls.push(`posting ${id} ${url} ${details.description.length}`);
+      return created("job-3", "text");
+    },
     linkAlert: async (postingId, jobId, employerUrl) => {
       calls.push(`link ${postingId} ${jobId} ${employerUrl}`);
     },
@@ -139,8 +143,8 @@ describe("POST /jobs/capture: who may call it", () => {
     expect(calls).toEqual([]);
   });
 
-  it("refuses a body over 96 KB with 413", async () => {
-    const res = await capture({ ...page, text: "x".repeat(100 * 1024) });
+  it("refuses a body over 128 KB with 413", async () => {
+    const res = await capture({ ...page, text: "x".repeat(130 * 1024) });
     expect(res.status).toBe(413);
     expect(calls).toEqual([]);
   });
@@ -348,4 +352,20 @@ describe("POST /jobs/capture: what it stores", () => {
     const res = await capture({ ...page, text: "x".repeat(20_001) });
     expect(res.status).toBe(400);
   });
+});
+
+it("accepts a bounded scoped LinkedIn save without re-reading the host or exposing the text", async () => {
+  const description = "界".repeat(16000);
+  const post = {
+    ...page,
+    url: OWN_SITE,
+    text: description,
+    details: { description, company: "Globex", title: "Engineer" },
+  };
+  expect((await capture(post)).status).toBe(400);
+  expect((await capture({ ...post, linkedinPostingId: "17", url: LINKEDIN })).status).toBe(400);
+  const response = await capture({ ...post, linkedinPostingId: "17" });
+  expect(response.status).toBe(200);
+  expect(response.body).not.toContain("界");
+  expect(calls).toEqual([`posting 17 ${OWN_SITE} 16000`]);
 });

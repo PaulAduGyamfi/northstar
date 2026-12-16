@@ -5,18 +5,13 @@ import { redirect } from "next/navigation";
 import { AppShell } from "../../src/app-shell";
 import { Unreadable } from "../../src/cant-reach";
 import { webConfig } from "../../src/config";
-import { JobGrade } from "../../src/job-grade";
-import { OPEN_POSTING } from "../../src/job-page";
 import {
-  ADDED_HEADING,
-  addedRow,
   JOB_VIEWS,
   JOBS_INTRO,
   JobsBody,
   jobSearch,
   matchesView,
   roleHeading,
-  SEE_IN_PIPELINE,
   scoreBlock,
 } from "../../src/jobs";
 import { LoopsBody } from "../../src/loops";
@@ -24,14 +19,9 @@ import { radarCompanies } from "../../src/scanning";
 import { SESSION_COOKIE } from "../../src/session";
 import { SetupBody } from "../../src/setup";
 import { dotStatus, HealthBody, readApi } from "../../src/system";
-import { Monogram, StatusPill } from "../../src/ui";
 import { ScanStatus } from "../scan-status";
 import { AddJobForm } from "./add-job-form";
-import { DuplicateNotice } from "./duplicate-notice";
-import { FillDraftForm } from "./fill-draft-form";
 import { JobsFound } from "./jobs-found";
-import { QueueButton } from "./queue-button";
-import { RemoveSavedJob } from "./remove-saved-job";
 
 // Asked for on every request: a new or re-scored strong match shows at once, behind Paul's session.
 export const dynamic = "force-dynamic";
@@ -65,8 +55,6 @@ export default async function JobsPage({
       : pagination
         ? jobs.body.jobs
         : jobs.body.jobs.filter((job) => matchesView(job, view));
-  // Jobs Paul added himself (NS-338): undefined from an older API, null when unreadable.
-  const added = jobs.kind === "ok" ? jobs.body.added : undefined;
   // Unreadable setup blocks nothing, so an unknown never asks for what Paul added (NS-312).
   const block = scoreBlock(setup.kind === "ok" ? setup.body : null);
   return (
@@ -135,77 +123,6 @@ export default async function JobsPage({
         </details>
       ) : null}
       {jobs.kind === "ok" && <JobsFound key={path} initial={jobs.body} block={block} path={path} />}
-      {/* Saved jobs and source drafts, excluding explicit removals. */}
-      {added === undefined || (added !== null && added.length === 0) ? null : (
-        <section className="card job-panel" aria-labelledby="added-by-you">
-          <header className="job-list-header">
-            <h2 id="added-by-you">{ADDED_HEADING}</h2>
-            {added !== null && <span>Fit score</span>}
-          </header>
-          <p className="muted">
-            Jobs you saved and up to 50 recent postings with missing details appear here. Check the
-            source posting before filling anything in.
-          </p>
-          {added === null ? (
-            <Unreadable what="Your saved jobs" />
-          ) : (
-            <ul className="job-list">
-              {added.map((raw) => {
-                const a = addedRow(raw);
-                return (
-                  // The anchor "See it in Jobs" opens; :target marks the row it lands on.
-                  <li key={a.key} id={a.anchor} className="job-list-item added-job">
-                    <Monogram name={raw.company ?? raw.title ?? ""} />
-                    <div className="job-list-body">
-                      <div className="job-list-top">
-                        <div className="job-list-heading">
-                          <span className="employer">{a.where}</span>
-                          <Link href={a.page} className="job-list-title">
-                            {a.title}
-                          </Link>
-                        </div>
-                        <JobGrade
-                          score={raw.fit?.score}
-                          band={raw.fit?.band}
-                          words={raw.state === "ready" ? a.state : undefined}
-                        />
-                      </div>
-                      {raw.state !== "ready" && (
-                        <StatusPill tone={raw.state === "closed" ? "closed" : "queue"}>
-                          {a.state}
-                        </StatusPill>
-                      )}
-                      {a.duplicate || a.sameCompany || a.notQueued ? (
-                        <div className="job-list-notes">
-                          <DuplicateNotice match={a.duplicate} label={a.title} />
-                          {a.sameCompany === null ? null : <p className="muted">{a.sameCompany}</p>}
-                          {a.notQueued === null ? null : <p className="muted">{a.notQueued}</p>}
-                        </div>
-                      ) : null}
-                      <div className="job-list-footer">
-                        {a.application !== null ? (
-                          <span>
-                            {a.application.words} <a href={a.application.link}>{SEE_IN_PIPELINE}</a>
-                          </span>
-                        ) : a.queueId !== null ? (
-                          <QueueButton jobId={a.queueId} label={a.title} />
-                        ) : null}
-                        <RemoveSavedJob jobId={raw.id} label={a.title} />
-                        {a.link === null ? null : (
-                          <a href={a.link} target="_blank" rel="noopener noreferrer">
-                            {OPEN_POSTING}
-                          </a>
-                        )}
-                      </div>
-                      {a.fill === null ? null : <FillDraftForm {...a.fill} />}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-      )}
     </AppShell>
   );
 }
