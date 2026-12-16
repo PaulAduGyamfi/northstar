@@ -19,6 +19,7 @@ import {
   setManualRows,
   soleCandidate,
 } from "@northstar/db";
+import { commandPaths } from "@northstar/domain";
 import {
   authorizeCalendar,
   authorizeGmail,
@@ -56,6 +57,7 @@ import {
 // Entry point for `pnpm --filter @northstar/funnel funnel …`. The only place in this package that
 // reads process.env (DATABASE_URL, GOOGLE_OAUTH_CLIENT_*, ANTHROPIC_API_KEY from .env.app, NS-235). Paul runs
 // it; agents never do (it reads his real mail and calendar and prints his real funnel).
+const paths = commandPaths(process.env, process.cwd());
 const { db, close } = connectDb(loadDbConfig(process.env));
 // Paul's keyboard, opened only when `review` asks (an open readline keeps the process waiting).
 let asker: ReturnType<typeof createAsker> | undefined;
@@ -77,17 +79,11 @@ try {
   // ADR-0021): low routes such as mail-classify pause first, fresh ones run longest.
   const gateway = () =>
     createLlmGateway({
-      client: createAnthropicClient(
-        loadLlmConfig({ ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY }),
-      ),
+      client: createAnthropicClient(loadLlmConfig(process.env)),
       now: () => performance.now(),
       guard,
       budget: {
-        caps: loadLlmBudget({
-          LLM_DAILY_CAP_USD: process.env.LLM_DAILY_CAP_USD,
-          LLM_MONTHLY_CAP_USD: process.env.LLM_MONTHLY_CAP_USD,
-          LLM_ROUTE_DAILY_CAPS_USD: process.env.LLM_ROUTE_DAILY_CAPS_USD,
-        }),
+        caps: loadLlmBudget(process.env),
         meter: dbSpendMeter(db, () => candidateId),
       },
     });
@@ -260,7 +256,7 @@ try {
       return runInboxWith({ db, candidateId, guard, gateway, access, steps, linkedinAlerts: true });
     },
     // pnpm runs scripts from the package folder; resolve the path from where Paul ran pnpm.
-    readText: (path) => readFile(resolve(process.env.INIT_CWD ?? process.cwd(), path), "utf8"),
+    readText: (path) => readFile(resolve(paths.base, path), "utf8"),
     setManualRows: (input) => setManualRows(db, { candidateId, ...input }),
     readMessages: () => readFunnelMessages(db, candidateId),
     readManualRows: () => readManualRows(db, candidateId),
@@ -286,7 +282,7 @@ function openInBrowser(url: string): void {
       : process.platform === "win32"
         ? // A full path: Windows searches the current folder first, so a bare name could pick up
           // a planted program.
-          `${process.env.SystemRoot ?? "C:\\Windows"}\\explorer.exe`
+          `${paths.windows}\\explorer.exe`
         : "xdg-open";
   execFile(command, [url], () => {});
 }

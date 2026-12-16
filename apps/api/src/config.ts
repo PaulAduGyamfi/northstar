@@ -91,3 +91,35 @@ export function loadBriefSummary(env: Record<string, string | undefined>): boole
   if (raw === "on") return true;
   throw new Error("INTERVIEW_BRIEF_SUMMARY must be on or off");
 }
+
+// The settings bin.ts used to read from the environment one by one (NS-430): picked here by name,
+// once, so the rest of the app reads them only through this result. Values are passed on as they
+// are; each one's own loader or check (loadLlmBudget, loadLlmConfig, isRealKey, the vault's key
+// reader) still decides what it means.
+export type ApiRuntime = {
+  anthropicKey: string | undefined;
+  vaultKeyFile: string | undefined;
+  // True when the vault key's file is named, not the example's placeholder (as the worker reads it).
+  vaultKeyNamed: boolean;
+  alertTimeZone: string;
+  llmCaps: {
+    LLM_DAILY_CAP_USD: string | undefined;
+    LLM_MONTHLY_CAP_USD: string | undefined;
+    LLM_ROUTE_DAILY_CAPS_USD: string | undefined;
+  };
+};
+
+export function loadApiRuntime(env: Record<string, string | undefined>): ApiRuntime {
+  const vaultKeyFile = env.VAULT_MASTER_KEY_FILE;
+  return {
+    anthropicKey: env.ANTHROPIC_API_KEY,
+    vaultKeyFile,
+    vaultKeyNamed: vaultKeyFile !== undefined && vaultKeyFile !== "change-me",
+    alertTimeZone: (env.ALERT_TIME_ZONE ?? "").trim(),
+    llmCaps: {
+      LLM_DAILY_CAP_USD: env.LLM_DAILY_CAP_USD,
+      LLM_MONTHLY_CAP_USD: env.LLM_MONTHLY_CAP_USD,
+      LLM_ROUTE_DAILY_CAPS_USD: env.LLM_ROUTE_DAILY_CAPS_USD,
+    },
+  };
+}

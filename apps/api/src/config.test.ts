@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   loadApiConfig,
+  loadApiRuntime,
   loadBriefSummary,
   loadExtensionTokenHash,
   loadGoogleReadsClient,
@@ -175,5 +176,39 @@ describe("loadBriefSummary (NS-283 slice 6)", () => {
     expect(() => loadBriefSummary({ INTERVIEW_BRIEF_SUMMARY: "yes-secret" })).toThrow(
       /^INTERVIEW_BRIEF_SUMMARY must be on or off$/,
     );
+  });
+});
+
+describe("loadApiRuntime (NS-430)", () => {
+  it("picks each setting by name and passes its value on as it is", () => {
+    expect(
+      loadApiRuntime({
+        ANTHROPIC_API_KEY: "test-key",
+        VAULT_MASTER_KEY_FILE: "/home/example/vault.key",
+        ALERT_TIME_ZONE: " Europe/Paris ",
+        LLM_DAILY_CAP_USD: "5",
+        LLM_MONTHLY_CAP_USD: "50",
+        LLM_ROUTE_DAILY_CAPS_USD: "answer-draft=1",
+        UNRELATED: "left out",
+      }),
+    ).toEqual({
+      anthropicKey: "test-key",
+      vaultKeyFile: "/home/example/vault.key",
+      vaultKeyNamed: true,
+      alertTimeZone: "Europe/Paris",
+      llmCaps: {
+        LLM_DAILY_CAP_USD: "5",
+        LLM_MONTHLY_CAP_USD: "50",
+        LLM_ROUTE_DAILY_CAPS_USD: "answer-draft=1",
+      },
+    });
+  });
+
+  it("says the vault key isn't named while it is unset or still the placeholder", () => {
+    expect([
+      loadApiRuntime({}).vaultKeyNamed,
+      loadApiRuntime({ VAULT_MASTER_KEY_FILE: "change-me" }).vaultKeyNamed,
+      loadApiRuntime({}).alertTimeZone,
+    ]).toEqual([false, false, ""]);
   });
 });

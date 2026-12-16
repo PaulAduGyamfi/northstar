@@ -77,3 +77,7 @@ export async function discoverCommand(
     }
   }
 }
+
+export function loadDiscoverySeed(env: Record<string, string | undefined>) {
+  return parseDiscoverySeed(env.DISCOVERY_SEED);
+}

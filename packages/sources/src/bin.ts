@@ -51,6 +51,7 @@ import {
   takePollLease,
   withdrawClosedApplications,
 } from "@northstar/db";
+import { commandPaths } from "@northstar/domain";
 import {
   createAnthropicClient,
   createEmbedClient,
@@ -71,7 +72,7 @@ import { readGreenhouseForm } from "./ats/greenhouse-form.js";
 import { dbDiscover } from "./boards/discover-db.js";
 import { SEED_DAILY_CAP, seedBoards } from "./boards/seed.js";
 import { main } from "./cli.js";
-import { parseDiscoverySeed } from "./discover-cli.js";
+import { loadDiscoverySeed } from "./discover-cli.js";
 import { suggestDuplicates } from "./dupes.js";
 import { embedAfterScore, embedPass } from "./embed-pass.js";
 import { blockedLine, EmbeddingSettingError, embeddingSettings } from "./embed-settings.js";
@@ -85,13 +86,10 @@ import { dbPollGuard } from "./poll-guard.js";
 // Entry point for `pnpm --filter @northstar/sources jobs …`. The only place in this package that
 // reads process.env (DATABASE_URL, and ANTHROPIC_API_KEY only when a page needs the model; from
 // .env.app, NS-235).
+const paths = commandPaths(process.env, process.cwd());
 const { db, close } = connectDb(loadDbConfig(process.env));
 // The LLM spend caps, read at startup so a bad value shows at once (NS-176, ADR-0021).
-const llmBudget = loadLlmBudget({
-  LLM_DAILY_CAP_USD: process.env.LLM_DAILY_CAP_USD,
-  LLM_MONTHLY_CAP_USD: process.env.LLM_MONTHLY_CAP_USD,
-  LLM_ROUTE_DAILY_CAPS_USD: process.env.LLM_ROUTE_DAILY_CAPS_USD,
-});
+const llmBudget = loadLlmBudget(process.env);
 // Set on `jobs run`'s first wait (waitOrStop below). Declared before main runs: a `let` declared
 // later in the module isn't initialized yet while the top-level await is still running.
 let stop: AbortController | undefined;
@@ -104,9 +102,7 @@ try {
   const lazyGateway: LlmGateway = {
     call: (route, input) => {
       gateway ??= createLlmGateway({
-        client: createAnthropicClient(
-          loadLlmConfig({ ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY }),
-        ),
+        client: createAnthropicClient(loadLlmConfig(process.env)),
         now: () => performance.now(),
         // The route's agent:<route> switch and the anthropic breaker (NS-174), on the same
         // stored switches and breakers board polling uses.
@@ -183,7 +179,7 @@ try {
   // On in the app but missing the key or threshold: one line, and nothing is sent.
   if (embeddingState.kind === "blocked") console.log(blockedLine(embeddingState.missing));
   // DISCOVERY_SEED (NS-330): on or off, named when anything else.
-  const discoverySeed = parseDiscoverySeed(process.env.DISCOVERY_SEED);
+  const discoverySeed = loadDiscoverySeed(process.env);
   if (discoverySeed === null) throw new AlertSettingError("DISCOVERY_SEED");
   const embedClient =
     embeddings === null
@@ -228,7 +224,7 @@ try {
     addUrl: (url) => ingestUrl(deps, url),
     addText: (url, text) => ingestText(deps, url, text),
     // pnpm runs scripts from the package folder; resolve the path from where Paul ran pnpm.
-    readText: (path) => readFile(resolve(process.env.INIT_CWD ?? process.cwd(), path), "utf8"),
+    readText: (path) => readFile(resolve(paths.base, path), "utf8"),
     list: () => listJobs(db, candidateId),
     set: (jobId, field, value) => setJobField(db, { candidateId, jobId, field, value }),
     alerts: {

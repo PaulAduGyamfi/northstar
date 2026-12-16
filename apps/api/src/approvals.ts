@@ -971,7 +971,13 @@ export function approvalEndpoints(
     input: z.object({ requestId: z.uuid() }),
     output: PackageAnswers,
     handler: async ({ requestId }, { session }) => {
-      const found = await ports.readPackage(requestId);
+      let found: Awaited<ReturnType<ApprovalPorts["readPackage"]>>;
+      try {
+        found = await ports.readPackage(requestId);
+      } catch {
+        // The package can't be read (Postgres down): a 503 the page words, never a 500 (NS-430).
+        return { ok: false, status: 503, error: "unavailable" };
+      }
       if (found === null) return { ok: false, status: 404, error: "not_found" };
       const [review] = await ports.ruleBankedAnswers([requestId.toLowerCase()]);
       const lockFor = (a: PackageAnswer) => {
