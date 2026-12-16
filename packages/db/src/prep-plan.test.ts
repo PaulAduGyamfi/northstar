@@ -456,7 +456,7 @@ it("forgets a missing calendar without invalidating its replacement", async () =
   await saveNorthstarCalendar(db, candidateId, CALENDAR);
   await forgetNorthstarCalendar(db, candidateId, CALENDAR);
   expect(await readNorthstarCalendar(db, candidateId)).toBeNull();
-  const next = "c_abcd@group.calendar.google.com";
+  const next = CALENDAR.replace("0a1b2c3d", "abcd");
   await saveNorthstarCalendar(db, candidateId, next);
   await forgetNorthstarCalendar(db, candidateId, CALENDAR);
   expect(await readNorthstarCalendar(db, candidateId)).toBe(next);
