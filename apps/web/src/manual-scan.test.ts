@@ -95,3 +95,44 @@ it("keeps a live result link during a missed count but resets on a new pass or a
       .linkedin?.listings,
   ).toBe(0);
 });
+
+it("only offers usable destinations and refreshes as Chrome resolves older alerts after mail", () => {
+  const links = { state: "checking", checked: 0, found: 0, ready: 0, pending: 12 } as const;
+  const status = { state: "running", linkedin: complete, links };
+  const before = scanUpdate(true, ManualStatus.parse(status));
+  const empty = scanMessage(before.phase, null, "UTC", before.linkedin);
+  expect(empty.headline).toBe("Finding company links");
+  expect(empty.link).toBeUndefined();
+  expect(empty.detail).not.toMatch(/12 listings/);
+  const after = scanUpdate(
+    true,
+    ManualStatus.parse({
+      ...status,
+      links: { ...links, found: 1, checked: 1, ready: 1, pending: 11 },
+    }),
+  );
+  const message = scanMessage(after.phase, null, "UTC", after.linkedin);
+  expect(message.link?.label).toBe("View 1 listing");
+  expect(message.detail).toContain("1 job checked · 1 company link found");
+  if (!after.linkedin) throw new Error("missing progress");
+  expect(alertPageChanged(before.linkedin, after.linkedin)).toBe(true);
+  expect(alertPageChanged(after.linkedin, after.linkedin)).toBe(false);
+});
+
+it("explains an interrupted link check and keeps Gmail recovery accessible", () => {
+  const links = { state: "unavailable", checked: 0, found: 0, ready: 0, pending: 4 };
+  const message = (state: string, linkedin: object = complete) => {
+    const result = scanUpdate(
+      true,
+      ManualStatus.parse({ state: "done", linkedin, links: { ...links, state } }),
+    );
+    return scanMessage(result.phase, null, "UTC", result.linkedin);
+  };
+  expect(message("unavailable").detail).toContain("extension");
+  expect(message("unavailable").link).toBeUndefined();
+  expect(message("stopped").detail).toContain("stopped");
+  expect(message("paused", { state: "reconnect" }).link?.href).toBe("/settings/google");
+  expect(message("checking", { state: "done", total: 0, listings: 0 }).detail).not.toContain(
+    "No LinkedIn",
+  );
+});

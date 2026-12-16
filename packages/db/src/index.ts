@@ -23,6 +23,7 @@ export {
   syncAiProject,
   updateAiProject,
 } from "./ai-project-write.js";
+export { alertLinkCounts, nextAlertLink, recordAlertLink } from "./alert-links.js";
 export { countAlertListings, readAlertPage, setAlertEmployerUrl } from "./alert-page.js";
 // Paul's fresh-job alert settings, stored over the ALERT_* defaults (NS-199 slice 2).
 export {

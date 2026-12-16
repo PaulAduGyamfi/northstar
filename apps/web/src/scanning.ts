@@ -112,9 +112,12 @@ export function scanMessage(
       tone: phase === "failed" || linkedin.state === "failed" ? "trouble" : "working",
       headline:
         phase === "running"
-          ? linkedin.state === "running"
-            ? "Checking for jobs"
-            : "Scanning job boards"
+          ? linkedin.links?.state === "checking" &&
+            (linkedin.links.pending || linkedin.state !== "running")
+            ? "Finding company links"
+            : linkedin.state === "running"
+              ? "Checking for jobs"
+              : "Scanning job boards"
           : boardResult[phase],
       ...alertMessage(linkedin),
     };

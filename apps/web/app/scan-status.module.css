@@ -49,6 +49,7 @@
   color: var(--coral-text);
 }
 .message p {
+  white-space: pre-line;
   color: var(--muted);
   font-size: var(--text-sm);
   line-height: 1.45;
@@ -206,7 +207,7 @@
     text-align: start;
   }
   .scan[data-manual="running"] .message {
-    flex: 0 1 260px;
+    flex: 0 1 320px;
   }
 }
 

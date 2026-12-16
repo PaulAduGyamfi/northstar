@@ -1,11 +1,16 @@
 import { randomUUID } from "node:crypto";
 import type { CandidateId } from "@northstar/domain";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { domainEvent, job } from "./schema.js";
 
 export const JOB_ADDED_BY_YOU = "job.added_by_you";
 const REMOVED = "job.removed_from_saved";
+// Apply the same latest-event rule as readSavedJobs to a candidate job in SQL.
+export const notRemovedFromSaved = sql`(select ${domainEvent.type} from ${domainEvent}
+  where ${domainEvent.candidateId} = ${job.candidateId} and ${domainEvent.aggregate} = 'job:' || ${job.id}::text
+    and ${domainEvent.type} in (${JOB_ADDED_BY_YOU}, ${REMOVED})
+  order by ${domainEvent.position} desc limit 1) is distinct from ${REMOVED}`;
 export const MAX_ADDED_BY_YOU = 50;
 const changes = (owner: CandidateId) =>
   and(eq(domainEvent.candidateId, owner), inArray(domainEvent.type, [JOB_ADDED_BY_YOU, REMOVED]));

@@ -11,16 +11,21 @@ describe("manifest.json", () => {
     expect(manifest.permissions).toEqual(["activeTab", "scripting", "storage"]);
   });
 
-  it("can reach only the local API, on any port", () => {
-    expect(manifest.host_permissions).toEqual(["http://127.0.0.1/*"]);
+  it("allows the local server and the exact HTTPS host needed to inspect company Apply links", () => {
+    expect(manifest.host_permissions).toEqual(["http://127.0.0.1/*", "https://www.linkedin.com/*"]);
   });
 
-  it("scopes content scripts strictly to Udemy courses and Claude Artifacts and forwards via its service worker", () => {
+  it("scopes content scripts to Northstar, Udemy courses and Claude Artifacts and forwards via its service worker", () => {
     expect(manifest.background).toEqual({
       service_worker: "background.js",
       type: "module",
     });
     expect(manifest.content_scripts).toEqual([
+      {
+        matches: ["http://northstar.localhost/*", "http://localhost/*", "http://127.0.0.1/*"],
+        js: ["northstar-content.js"],
+        run_at: "document_start",
+      },
       {
         matches: ["https://www.udemy.com/course/*/learn/*"],
         js: ["udemy-content.js"],

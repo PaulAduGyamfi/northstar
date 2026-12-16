@@ -1,4 +1,4 @@
-// SRC-002, SRC-006. Interpret only a link the user captured or pasted. This
+// SRC-002, SRC-006. Interpret a captured or pasted application link. This
 // checks the shape of a destination, never its ownership or permission to fetch.
 // Keep the standalone extension copy identical (employer-url.test.ts).
 export function employerJobUrl(raw: string): string | null {
@@ -39,6 +39,7 @@ export function employerJobUrl(raw: string): string | null {
     if (tracking.test(key)) url.searchParams.delete(key);
     else if (/^(?:https?:)?\/\//i.test(value.trim())) return null;
   }
-  url.hash = "";
+  // A client-routed careers site can put the entire job ID in its hash.
+  if (!/^#!?\/(?!\/)/.test(url.hash)) url.hash = "";
   return url.href.length <= 2048 ? url.href : null;
 }

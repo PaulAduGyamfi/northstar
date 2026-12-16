@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Northstar",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "icons": {
     "16": "northstar-16.png",
     "24": "northstar-24.png",
@@ -11,12 +11,17 @@
   },
   "description": "Save job postings and sync public GitHub projects, Udemy courses and AI projects to your own Northstar.",
   "permissions": ["activeTab", "scripting", "storage"],
-  "host_permissions": ["http://127.0.0.1/*"],
+  "host_permissions": ["http://127.0.0.1/*", "https://www.linkedin.com/*"],
   "background": {
     "service_worker": "background.js",
     "type": "module"
   },
   "content_scripts": [
+    {
+      "matches": ["http://northstar.localhost/*", "http://localhost/*", "http://127.0.0.1/*"],
+      "js": ["northstar-content.js"],
+      "run_at": "document_start"
+    },
     {
       "matches": ["https://www.udemy.com/course/*/learn/*"],
       "js": ["udemy-content.js"],

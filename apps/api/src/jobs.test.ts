@@ -326,7 +326,7 @@ describe("GET /jobs", () => {
     expect((await body("?view=suggested")).jobs.map((j: Row) => j.id)).toEqual(["ok"]);
   });
 
-  it("mixes saved alerts and matched employer jobs before paging without duplicate matches", async () => {
+  it("pages only actionable alerts, mixing them with employer jobs without duplicate matches", async () => {
     jobs = [job("board"), job("matched"), job("closed"), job("draft", { status: "draft" })];
     open = [
       { id: "board", remote: null },
@@ -347,16 +347,21 @@ describe("GET /jobs", () => {
     });
     coverage = {
       messages: 5,
-      unique: 29,
+      unique: 56,
       duplicates: 1,
       jobIds: new Set(["matched", "closed", "draft"]),
       listings: [
-        lead("1", null, "https://www.linkedin.com/jobs/view/1/"),
+        ...Array.from({ length: 25 }, (_, i) => lead(String(i + 30))),
+        lead("55", null, "https://www.linkedin.com/jobs/view/55/"),
+        lead("56", null, "https://127.0.0.1/56"),
+        lead("1", null, "https://jobs.example.com/1"),
         lead("2", "matched", "https://jobs.example.com/job?jobId=15&source=SN_LinkedIn"),
         lead("3", "matched"),
         lead("4", "closed"),
         lead("5", "draft", "https://jobs.example.com/4"),
-        ...Array.from({ length: 24 }, (_, i) => lead(String(i + 6))),
+        ...Array.from({ length: 24 }, (_, i) =>
+          lead(String(i + 6), null, `https://jobs.example.com/${i + 6}`),
+        ),
       ],
     };
     const first = await body("?view=recent&page=1");
@@ -369,7 +374,7 @@ describe("GET /jobs", () => {
       title: "Support Specialist",
       alert: { postingId: "1", seen: hoursAgo(1).toISOString() },
       fit: null,
-      url: null,
+      url: "https://jobs.example.com/1",
       application: null,
     });
     expect(first.jobs[1]).not.toHaveProperty("id");
@@ -386,6 +391,8 @@ describe("GET /jobs", () => {
     expect(first.jobs[3]).not.toHaveProperty("id");
     expect(whyAsked).toEqual([["board", "matched"], []]);
     expect([...first.jobs, ...second.jobs].filter((j) => j.id)).toHaveLength(2);
+    expect(first.linkedin.unique).toBe(56);
+    expect([...first.jobs, ...second.jobs].map((j) => j.alert?.postingId)).not.toContain("55");
     expect((await body("?view=recent&role=Other")).jobs).toEqual([]);
     for (const query of [
       "?view=recent&direct=true",
@@ -396,6 +403,79 @@ describe("GET /jobs", () => {
       "",
     ]) {
       expect((await body(query)).jobs.some((j: { alert?: unknown }) => j.alert)).toBe(false);
+    }
+  });
+
+  it("requires a validated company link on every alert and reuses the employer score", async () => {
+    const linkedin = "https://www.linkedin.com/jobs/view/123/";
+    const destination = "https://jobs.example.com/job?jobId=42&source=SN_LinkedIn";
+    const redirect = `https://www.linkedin.com/safety/go/?url=${encodeURIComponent(destination)}`;
+    jobs = [
+      job("unresolved", { url: linkedin }),
+      job("draft", { status: "draft", url: linkedin }),
+      job("unsafe", { url: "http://example.com/job/123" }),
+      job("board"),
+      job("scored", { url: linkedin }),
+      job("direct"),
+    ];
+    open = jobs.filter((j) => j.status === "ready").map(({ id }) => ({ id, remote: null }));
+    const lead = (postingId: string, jobId: string | null, employerUrl: string | null) => ({
+      postingId,
+      jobId,
+      employerUrl,
+      title: "Analyst",
+      company: "Example",
+      location: "Boston",
+      seen: NOW,
+    });
+    coverage = {
+      messages: 2,
+      unique: 9,
+      duplicates: 0,
+      jobIds: new Set(["unresolved", "draft", "unsafe", "scored", "board"]),
+      listings: [
+        lead("1", "unresolved", null),
+        lead("2", "draft", linkedin),
+        lead("3", "unsafe", null),
+        lead("4", null, destination),
+        lead("5", "scored", null),
+        lead("6", "scored", redirect),
+        lead("7", "board", null),
+        lead("8", null, job("direct").url),
+        lead("9", null, destination),
+      ],
+    };
+    const result = await body("?view=recent");
+    expect(result.pagination).toEqual({ page: 1, pages: 1, total: 3 });
+    expect(result.jobs).toMatchObject([
+      { id: "direct", url: job("direct").url },
+      { id: "scored", alert: { postingId: "6" }, url: destination, fit: { score: 80 } },
+      { id: "board", alert: { postingId: "7" }, url: job("board").url, fit: { score: 80 } },
+    ]);
+  });
+
+  it("keeps raw LinkedIn saves out of all rankings while displaying resolved redirects", async () => {
+    const linkedin = "https://www.linkedin.com/jobs/view/123/";
+    const target = "https://jobs.example.com/job/42";
+    jobs = [
+      job("direct", { url: linkedin }),
+      job("short", { url: "https://lnkd.in/123" }),
+      job("old", { url: linkedin, postedAt: hoursAgo(721) }),
+      job("suggest", {
+        url: linkedin,
+        fit: { score: 65, band: "suggest", reason: "ok", stretch: true },
+      }),
+      job("redirect", {
+        url: `https://www.linkedin.com/safety/go/?url=${encodeURIComponent(target)}`,
+      }),
+    ];
+    open = jobs.map(({ id }) => ({ id, remote: null }));
+    for (const query of ["?view=recent", "?view=fresh", "?strong=true", ""]) {
+      const result = await body(query);
+      expect(result.jobs).toMatchObject([{ id: "redirect", url: target }]);
+    }
+    for (const query of ["?view=recent&direct=true", "?view=suggested", "?view=older"]) {
+      expect((await body(query)).jobs).toEqual([]);
     }
   });
 

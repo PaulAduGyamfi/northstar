@@ -9,12 +9,12 @@ import {
   acquireCall,
   addWatch,
   alertCoverage,
+  alertLinkCounts,
   answerDomainSuggestion,
   canPrepareAgain,
   changeWorkSample,
   confirmDuplicateSuggestion,
   connectDb,
-  countAlertListings,
   countLivePushSubscriptions,
   countOpenDeadLetters,
   currentResumeHash,
@@ -45,6 +45,7 @@ import {
   loadDbConfig,
   markAccountPaulOwned,
   markAppliedByHand,
+  nextAlertLink,
   nextAtomForInterview,
   pageSha256,
   previewPolicy,
@@ -156,6 +157,7 @@ import {
   readWeekReview,
   readWorkerHeartbeats,
   readWorkSamples,
+  recordAlertLink,
   recordAnswer,
   recordByHandPrefill,
   recordCallOutcome,
@@ -294,6 +296,7 @@ import { addJobEndpoint } from "./add-job.js";
 import { addressEndpoints } from "./address.js";
 import { fetchProjectFromLink } from "./ai-project-fetch.js";
 import { aiProjectEndpoints } from "./ai-projects.js";
+import { createLinkScan } from "./alert-link-scan.js";
 import { alertSettingsEndpoints } from "./alert-settings.js";
 import { answerEndpoints } from "./answers.js";
 import { applicationFileEndpoints } from "./application-files.js";
@@ -693,8 +696,28 @@ try {
     readLastBoardScan: async () => readLastBoardScan(db, await candidateId()),
     readPasses: async () => readLoopPasses(db, await candidateId()),
   });
-  const manualScan = manualScanEndpoints(createManualScan(pollBoards, scanAlerts), async () =>
-    countAlertListings(db, await candidateId(), new Date()),
+  const scan = createManualScan(pollBoards, scanAlerts);
+  const linkScan = createLinkScan(
+    {
+      configured: extensionTokenSha256 !== null,
+      now: Date.now,
+      live: (session) => sessions.isLive(session),
+      allowed: async () => {
+        const owner = await candidateId();
+        return (
+          (await isSubsystemOn(db, owner, "source:feed")) &&
+          (await isSubsystemOn(db, owner, "google_reads"))
+        );
+      },
+      next: async (started, now) => nextAlertLink(db, await candidateId(), started, now),
+      record: async (id, url, now) => recordAlertLink(db, await candidateId(), id, url, now),
+    },
+    () => scan.linkedin()?.state === "running",
+  );
+  const manualScan = manualScanEndpoints(
+    scan,
+    async () => alertLinkCounts(db, await candidateId(), new Date()),
+    linkScan,
   );
   const featureSettings = featureSettingsEndpoints({
     envText: featureEnvText(process.env),

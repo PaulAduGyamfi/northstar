@@ -1,14 +1,21 @@
 import { employerJobUrl } from "@northstar/domain";
 import { sql } from "drizzle-orm";
-import { job, jobSource } from "./schema.js";
+import { job, jobSource, postingCheck } from "./schema.js";
 
-// Only LinkedIn-first jobs need alternate links. A later extension capture
-// adds a source without changing the job URL used for dedupe and submission.
-export const linkedInSources = sql<string[] | null>`case
+// A capture can add a canonicalized source while the lookup still has
+// tracking parameters. Use lookup results only when no usable source exists.
+type Links = { sources: string[]; recovered: string[] };
+export const linkedInSources = sql`case
   when ${job.url} ~* '^https?://([a-z0-9-]+[.])*(linkedin[.]com|lnkd[.]in)[.]?([:/?#]|$)'
-  then array(select ${jobSource.url} from ${jobSource}
-    where ${jobSource.candidateId} = ${job.candidateId} and ${jobSource.jobId} = ${job.id})
-  end`;
+  then jsonb_build_object(
+    'sources', array(select ${jobSource.url} from ${jobSource}
+      where ${jobSource.candidateId} = ${job.candidateId} and ${jobSource.jobId} = ${job.id}),
+    'recovered', array(select ${postingCheck.employerUrl} from ${postingCheck}
+      where ${postingCheck.candidateId} = ${job.candidateId} and ${postingCheck.jobId} = ${job.id}))
+  end`.mapWith(
+  (links: Links | null) =>
+    links && (links.sources.some((url) => employerJobUrl(url)) ? links.sources : links.recovered),
+);
 
 // A direct link and its safety/go wrapper can denote the same job. Never
 // guess between distinct destinations or treat the form's apply URL as a posting.

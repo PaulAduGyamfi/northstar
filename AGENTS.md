@@ -2056,8 +2056,9 @@ Exists now:
 - `packages/sources/` (NS-114): adding a job from a link (SRC-001). A safe fetcher (https only,
   public addresses only on every redirect, 2 MB, 15 s), the Greenhouse, Lever, Ashby and Workday
   public job APIs, schema.org JSON-LD, and only then the `job-extract` route with a provenance
-  check. Each source declares its terms status; LinkedIn, Indeed and Glassdoor are never fetched
-  (ADR-0003). Deterministic dedupe (SRC-006). Jobs and their sources live in `packages/db`
+  check. Each source declares its terms status. The server never fetches LinkedIn, Indeed or
+  Glassdoor (ADR-0003). ADR-0068 covers a browser-only lookup. Deterministic dedupe (SRC-006).
+  Jobs and their sources live in `packages/db`
   (`job`, `job_source`, `job-write.ts`).
   Since NS-115 also board polling (ADR-0015: a plain scheduler, no Temporal yet): a watchlist of
   company boards (`company_watch`, `watch-write.ts`) on Greenhouse, Lever, Ashby,
@@ -3757,8 +3758,9 @@ Exists now:
   and "Add a passkey" in the signed-in header menu (`src/account-menu.tsx`) appear only
   where the browser has WebAuthn. `src/passkey.ts` converts values for `navigator.credentials`.
 - `apps/extension/` (NS-128): "Save to Northstar", a Chrome MV3 extension compiled by `tsc` (no
-  bundler or framework). Permissions `activeTab`, `scripting`, `storage` and the local API host
-  only; nothing runs until Paul clicks. It reads the visible page and posts it to the API's
+  bundler or framework). Permissions include `activeTab`, `scripting`, `storage`, the local
+  API and `https://www.linkedin.com/*` for Check now (ADR-0068). On Save this job it reads
+  the visible page and posts it to the API's
   `POST /jobs/capture` with its own token (`NORTHSTAR_EXTENSION_TOKEN_SHA256`, `auth:
   "extension"`, which never opens a session endpoint). The API reads the link only for a known
   ATS (`detectAts`), through the same path as `jobs add <url>`; every other page is saved from its
@@ -4555,8 +4557,9 @@ version on a release at least 14 days old (cooldown against hijacked releases) a
 - **Credentials stay in the vault.** Tenant passwords (Workday etc.) are decrypted only inside the
   Apply Gateway. Verification codes and links are never logged, stored or put in the feed
   (ADR-0010, requirements 15).
-- **No evasion.** No CAPTCHA solving, stealth plugins, fingerprint spoofing or background scraping
-  of sites whose terms forbid it. A challenge requires the user (ADR-0003). See the live Ashby handoff below.
+- **No evasion.** No CAPTCHA solving, stealth plugins, fingerprint spoofing or scheduled crawling
+  of sites whose terms forbid it. Only the user-started LinkedIn lookup below may load posting
+  pages under ADR-0068. Stop on a challenge (ADR-0003). See the live Ashby handoff below.
 - **Freshness first.** Sourcing and queue order favor newly posted jobs (SRC-012…016).
 - **Safe to repeat.** Every external side effect carries an idempotency key. Retries never
   double-submit or double-send (RES-006).
@@ -4740,16 +4743,20 @@ Keep the Jobs direct-only filter ahead of pagination and intersect it with open 
 
 For PDF and DOCX imports retain the candidate-scoped original via migration 0171. The existing pdfSha256 field can name a Word attachment. Carry the format through preparation, approval, previews and upload. The editor in packages/profile/src/tailor/layout.ts only accepts verified in-place changes. Otherwise submit the approved, untouched original. Require a fresh upload for legacy PDF and DOCX sources. Text and Markdown keep the generated PDF. Never expose document bytes or source text in logs or traces.
 
-## LinkedIn job alerts (SRC-004–006, INB-001–002)
+## LinkedIn job alerts (SRC-002, SRC-004–006, INB-001–002)
 
-See ADR-0063. Scheduled Gmail reads and the manual inbox command import alert leads
-separately from application mail. Check now runs the worker's read-only
-`scan-alerts` command alongside the board poll. It checks the full 30-day
-window and sends only progress counts and outcomes back to the API. Use
-synthetic fixtures only. Never follow alert links. The signed-in Recent jobs
-list mixes saved alerts with employer matches as the check advances. Only a
-unique match or explicit job capture can link an alert to a job. Migration
-0177 stores a user-supplied employer link. Never set that field from email.
+Scheduled reads and the inbox command import alerts separately from application mail.
+Check now runs the read-only 30-day `scan-alerts` command alongside the board poll.
+Never follow a URL from email. Test only with synthetic fixtures (ADR-0063).
+
+[ADR-0068](docs/adr/0068-linkedin-company-links.md) permits one browser lookup run
+per trusted Check now click on local Activity or Jobs. `alert-link-scan.ts` requires
+a live session's scan ID plus extension authentication. Issue one unresolved posting
+ID at a time, including earlier imports. No timer or scheduled worker starts a run.
+Stop on sign-in, challenge or user takeover. Save only a validated employer URL
+from the lookup. Only a unique employer match or explicit capture can attach a job.
+Migration 0178 preserves captures made before import and tracks unsuccessful checks.
+Filter unresolved listings before pagination and show usable destinations as they arrive.
 
 ## Confirmed application input (NS-446)
 

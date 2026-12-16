@@ -8,15 +8,20 @@ paths:
 `apps/extension` exists since NS-128 ("Save to Northstar"). Plain TypeScript compiled by `tsc`,
 no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
 
-- Minimal permissions: today `activeTab`, `scripting`, `storage` and `http://127.0.0.1/*` (the
-  local API, any port). `manifest.test.ts` pins them; any new permission needs a reason in the plan.
-- Capture is user-initiated: no background page, no content scripts, no crawling of LinkedIn or
-  Indeed (ADR-0003). The page is read only when Paul clicks.
+- `manifest.test.ts` pins `activeTab`, `scripting`, `storage`, the local API and
+  `https://www.linkedin.com/*` for Check now. Keep the local Northstar content script
+  separate from Udemy and Claude progress sync. Justify any new permission in the plan.
+- ADR-0068 permits one LinkedIn lookup run per trusted Check now click on local Activity
+  or Jobs. Recheck the top frame, exact local origin and route. Require the initiating
+  session's scan ID and the extension key for `/jobs/linkedin/resolve`. Construct URLs
+  from API-issued numeric IDs only. Use one temporary inactive tab, verify the posting
+  again before reading and relinquish the tab on user takeover. Stop on sign-in or
+  challenge. Never click Apply, send page text or start lookups on a timer.
 - On **Save this job**, use a visible, unambiguous **Apply on company website**
   action for the selected posting. Unwrap LinkedIn safety links locally. Keep
   `src/employer-url.ts` in sync with the domain helper and its parity test.
-  Never visit LinkedIn to find a missing link. For bulk saves on supported sites,
-  associate the action with its own card only. Keep prohibited list pages blocked.
+  For bulk saves on supported sites, associate the action with its own card only.
+  Keep prohibited list pages blocked.
 - Never store third-party passwords. The handoff opens a pre-filled form in Paul's own session.
 - Talks only to the Northstar API on 127.0.0.1, with its own scoped token (`auth: "extension"`,
   ADR-0019). Page content sent to the API is untrusted data.

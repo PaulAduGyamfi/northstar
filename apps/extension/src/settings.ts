@@ -5,7 +5,7 @@ export type Settings = { apiOrigin: string; token: string };
 
 export const DEFAULT_API_ORIGIN = "http://127.0.0.1:8787";
 
-// Loopback only: the manifest can reach nothing else, and the token must never leave the machine.
+// Loopback only: the extension key must never leave the machine.
 const LOCAL_API = /^http:\/\/127\.0\.0\.1:\d{1,5}$/;
 
 export function checkSettings(

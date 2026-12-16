@@ -116,6 +116,15 @@ function useScan(initial: Loops | null) {
         headers: { "content-type": "application/json" },
         body: "{}",
       });
+      if (response.ok) {
+        // A single-use scan ID is delivered only to the page that started it.
+        // The Chrome bridge also requires a recent trusted button click.
+        const started = ManualStatus.safeParse(await response.json());
+        if (started.success && started.data.scanId)
+          document.dispatchEvent(
+            new CustomEvent("ns:resolve-linkedin", { detail: started.data.scanId }),
+          );
+      }
       checking.current = response.ok || response.status === 409;
       setPhase(checking.current ? "running" : "failed");
     } catch {
@@ -193,7 +202,7 @@ export function ScanStatus({ initial, companies }: { initial: Loops | null; comp
           {detail}{" "}
           {link ? (
             <Link
-              className="inline-block"
+              className={running ? "block w-fit mx-auto md:mx-0 mt-1" : "inline-block"}
               href={link.href}
               prefetch={false}
               onNavigate={(event) => {
@@ -210,6 +219,10 @@ export function ScanStatus({ initial, companies }: { initial: Loops | null; comp
             </Link>
           ) : null}
         </p>
+        {linkedin?.links?.state === "checking" &&
+        (linkedin.links.pending || linkedin.links.checked) ? (
+          <p>Close the new LinkedIn tab to stop.</p>
+        ) : null}
       </div>
       {running ? (
         <button
@@ -223,9 +236,11 @@ export function ScanStatus({ initial, companies }: { initial: Loops | null; comp
       ) : (
         <button
           type="button"
+          data-northstar-check-now=""
           className={styles.check}
           disabled={phase === "starting"}
-          aria-description="Check due job boards and 30 days of LinkedIn alerts in Gmail."
+          title="Check boards, Gmail alerts and company links in a new LinkedIn tab"
+          aria-description="Check due boards, 30 days of Gmail alerts and company links in a new LinkedIn tab."
           onClick={() => {
             setPaused(false);
             void start();

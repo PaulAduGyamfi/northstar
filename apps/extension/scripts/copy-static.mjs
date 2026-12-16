@@ -9,7 +9,7 @@ for (const name of await readdir(from)) await copyFile(new URL(name, from), new 
 
 // MV3 content scripts declared in manifest.json run as classic scripts, not ES modules.
 // Strip TypeScript's empty `export {};` footer from each content script so Chrome loads it cleanly.
-for (const name of ["udemy-content.js", "ai-project-content.js"]) {
+for (const name of ["northstar-content.js", "udemy-content.js", "ai-project-content.js"]) {
   const script = new URL(name, to);
   const js = await readFile(script, "utf8");
   await writeFile(script, js.replace(/^export \{\};\r?\n?/m, ""));
