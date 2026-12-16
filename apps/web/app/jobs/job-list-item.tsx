@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react";
+import { ArrowUpRight, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { JobGrade } from "../../src/job-grade";
 import { OPEN_POSTING } from "../../src/job-page";
@@ -37,9 +37,7 @@ export function JobListItem({
   const alert = "alert" in job && job.alert;
   const fit = alert && !job.id ? null : job.fit;
   const note = fit && fitNote({ reason: null, stretch: false, ...fit }, job.why);
-  const metadata = [jobLocation(job), alert && "LinkedIn alert", row.posted]
-    .filter(Boolean)
-    .join(" · ");
+  const metadata = [jobLocation(job), alert && "LinkedIn alert"].filter(Boolean).join(" · ");
   const company = saved ? saved.where : job.company;
   return (
     <li id={saved?.anchor} className={saved ? "job-list-item added-job" : "job-list-item"}>
@@ -55,7 +53,12 @@ export function JobListItem({
                 {row.title}
               </Link>
             )}
-            {metadata && <p className="job-list-meta">{metadata}</p>}
+            {(metadata || row.posted) && (
+              <p className="job-list-meta">
+                {metadata && <span>{metadata}</span>}
+                {row.posted && <span>{row.posted}</span>}
+              </p>
+            )}
           </div>
           {fit || !saved || saved.savedState === "ready" ? (
             <JobGrade score={fit?.score} band={fit?.band} words={row.fit} />
@@ -109,6 +112,7 @@ export function JobListItem({
           {row.link === null ? null : (
             <a href={row.link} target="_blank" rel="noopener noreferrer">
               {alert ? "Open company posting" : OPEN_POSTING}
+              <ArrowUpRight size={14} aria-hidden="true" />
             </a>
           )}
         </div>

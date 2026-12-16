@@ -1,5 +1,7 @@
 "use client";
 
+import { Plus, Settings2, X } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
@@ -151,5 +153,39 @@ export function AddJobForm({ main }: { main: boolean }) {
         <QueueButton jobId={view.jobId} label="the job you added" />
       ) : null}
     </form>
+  );
+}
+
+export function JobsHeader({ title, canAdd }: { title: string; canAdd: boolean }) {
+  const [adding, setAdding] = useState(false);
+  return (
+    <>
+      <div className="jobs-heading">
+        <h1>{title}</h1>
+        <div className="job-tools">
+          <Link href="/settings/jobs">
+            <Settings2 size={16} aria-hidden="true" />
+            Job preferences
+          </Link>
+          {canAdd && (
+            <button
+              className="job-add-toggle"
+              type="button"
+              aria-controls="job-intake"
+              aria-expanded={adding}
+              onClick={() => setAdding(!adding)}
+            >
+              {adding ? <X size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
+              Add a job
+            </button>
+          )}
+        </div>
+      </div>
+      {canAdd && (
+        <div className="job-intake" id="job-intake" hidden={!adding}>
+          <AddJobForm main={false} />
+        </div>
+      )}
+    </>
   );
 }
