@@ -4743,7 +4743,9 @@ extend it to attempted submissions or manufacture approvals.
 ## Source coverage (SRC-005, SRC-006, SRC-010)
 
 See ADR-0060. Both board poll entry points record channel evidence even for known links.
-Keep the Jobs direct-only filter ahead of pagination and intersect it with open jobs.
+The Jobs source filter **Employer boards only** uses `direct=true` and intersects
+direct-only evidence with open jobs. Filter and sort the full view before pagination.
+Keep application queue priority independent of the browsing order.
 
 ## Preserving imported résumé layouts (ADR-0062)
 

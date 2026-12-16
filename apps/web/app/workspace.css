@@ -284,63 +284,48 @@ textarea {
 }
 .job-tools {
   display: flex;
-  border: 1px solid var(--chrome-edge);
-  border-radius: var(--radius-tile);
-  background: var(--surface);
-  box-shadow: var(--shadow-press);
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
-.job-tools a {
-  position: relative;
-  flex: 1 1 auto;
-  display: flex;
+.job-tools :is(a, button) {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   min-height: var(--tap);
-  padding: var(--space-2) var(--space-3);
-  border-radius: inherit;
-  color: var(--ink);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-tile);
   font-size: var(--text-sm);
   font-weight: 600;
-  line-height: 1.3;
+  color: var(--ink);
   text-decoration: none;
+  cursor: pointer;
 }
-.job-tools a + a::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  height: var(--space-5);
-  border-left: 1px solid var(--line);
+.job-tools a:where(:hover) {
+  background: var(--hover);
 }
-.job-tools svg,
-.job-intake > summary svg {
-  color: var(--iris);
-  flex: none;
+.job-tools button {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
 }
-.job-tools a:where(:hover, [data-direct="true"]) {
-  background: var(--nav-active);
+.job-tools button:where(:hover, [aria-expanded="true"]) {
   color: var(--on-accent);
+  background: var(--nav-active);
 }
 .job-intake {
-  margin-block: var(--space-3);
-  padding-inline: var(--space-4);
+  margin-top: var(--space-3);
+  padding: var(--space-4);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-tile);
   background: var(--surface);
 }
-.job-intake[open] {
-  padding-bottom: var(--space-4);
-}
-.job-intake > summary,
 .job-list-why > summary {
   font-size: var(--text-sm);
   font-weight: 600;
-}
-.job-list-why > summary {
   color: var(--iris);
 }
-.job-list-why > summary:where(:hover),
-.job-intake > summary:where(:hover) {
+.job-list-why > summary:where(:hover) {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -819,7 +804,7 @@ progress::-moz-progress-bar {
 .job-list-why:where([open]) > summary svg {
   transform: rotate(180deg);
 }
-details:is(.job-fit-evidence, .job-list-why, .job-intake):not(.fold) > summary::before {
+details:is(.job-fit-evidence, .job-list-why):not(.fold) > summary::before {
   content: none;
 }
 .job-facts-grid {
@@ -1004,10 +989,37 @@ a.job-list-title::after {
   text-decoration: underline;
 }
 .job-list-meta {
+  text-wrap: pretty;
   margin: var(--space-1) 0 0;
   font-size: var(--text-sm);
   color: var(--muted);
   overflow-wrap: anywhere;
+}
+.job-list-meta > span + span::before {
+  content: " · ";
+}
+@media (max-width: 520px) {
+  /* Let long locations use the space beneath the score on small screens. */
+  .job-list-top:has(> .job-grade[data-view="ring"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0;
+  }
+  .job-list-top:has(> .job-grade[data-view="ring"]) .job-list-heading {
+    display: contents;
+  }
+  .job-list-top > .job-grade[data-view="ring"] {
+    grid-area: 1 / 2 / 3;
+  }
+  .job-list-top .job-list-meta {
+    grid-column: 1 / -1;
+  }
+  .job-list-meta > span {
+    display: block;
+  }
+  .job-list-meta > span + span::before {
+    content: none;
+  }
 }
 .job-list-notes {
   display: flex;
@@ -1025,6 +1037,74 @@ a.job-list-title::after {
   gap: var(--space-2) var(--space-4);
   margin-top: var(--space-1);
 }
+/* Keep the visible actions together on wide rows. Open match evidence,
+   notices and form responses can use the full row. */
+.job-list-footer > :any-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: var(--tap);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+.job-list-footer > a:hover {
+  text-decoration: underline;
+}
+.job-list-footer > a svg {
+  flex: none;
+}
+.job-list-footer > :where(.job-prepare) > button {
+  border-radius: 10px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+@media (min-width: 830px) {
+  .job-list-body:has(> .job-list-why + .job-list-footer:not(:empty)) {
+    display: grid;
+    align-items: center;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--space-4);
+  }
+  .job-list-body > * {
+    grid-column: 1 / -1;
+  }
+  .job-list-body > .job-list-why:not([open]):has(+ .job-list-footer:not(:empty)) {
+    grid-column: 1;
+  }
+  .job-list-why + .job-list-footer {
+    justify-content: flex-end;
+  }
+  .job-list-why:not([open]) + .job-list-footer {
+    grid-column: 2;
+  }
+}
+@media (max-width: 520px) {
+  .job-list-item:not(.added-job) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 2px;
+  }
+  .job-list-item:not(.added-job) .job-list-body {
+    display: contents;
+  }
+  .job-list-item:not(.added-job) .job-list-body > * {
+    grid-column: 2;
+  }
+  .job-list-item:not(.added-job) .job-list-body > .job-list-footer {
+    grid-column: 1 / -1;
+    margin-top: 0;
+    justify-content: space-evenly;
+    gap: 0 var(--space-2);
+  }
+  .job-list-footer > .job-prepare {
+    flex-basis: 100%;
+  }
+  .job-list-footer > :where(.job-prepare) > button {
+    width: 100%;
+  }
+}
 .job-list-footer:empty {
   display: none;
 }
@@ -1035,17 +1115,16 @@ a.job-list-title::after {
 .job-list-why:has(+ .job-list-footer:empty) {
   margin-bottom: calc(-1 * var(--space-2));
 }
-@media (max-width: 359px) {
-  .job-tools svg {
-    display: none;
-  }
-}
 @media (max-width: 520px) {
   .job-tools {
-    width: 100%;
+    gap: var(--space-1);
   }
-  .job-tools a {
-    padding-inline: var(--space-1);
+  .job-tools :is(a, button) {
+    padding-inline: var(--space-2);
+    font-size: var(--text-xs);
+  }
+  .job-tools a svg {
+    display: none;
   }
   .detail-header {
     gap: var(--space-3);

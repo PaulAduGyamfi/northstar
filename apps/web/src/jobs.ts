@@ -517,8 +517,41 @@ export const JOBS_INTRO: Record<MatchView, string> = {
   older: "Strong matches over 30 days old. Northstar won’t queue them on its own.",
 };
 
-// Only forward known filters. Changing a filter starts at page one. Preserve the
-// existing ?fresh=true links from Activity, bookmarks and notifications.
+export const JOB_SORT = {
+  "": "Recommended",
+  fit: "Highest fit",
+  newest: "Newest first",
+  company: "Company A–Z",
+};
+export const JOB_FILTERS = {
+  source: { "": "All sources", direct: "Employer boards only", linkedin: "LinkedIn alerts" },
+  work: { "": "All work types", remote: "Remote", hybrid: "Hybrid", onsite: "On-site" },
+  score: { "": "Any score", "70": "70+", "80": "80+", "90": "90+", unscored: "Unscored" },
+  age: { "": "Any time", "1": "Last 24 hours", "7": "Last 7 days", "14": "Last 14 days" },
+};
+type Filters = Record<keyof typeof JOB_FILTERS | "q", string>;
+const option = (value: unknown, options: Record<string, string>) =>
+  typeof value === "string" && Object.hasOwn(options, value) ? value : "";
+
+// Only the mixed Recent view includes alerts still waiting for a grade.
+export function canShowUnscored(view: MatchView, source: string) {
+  return view === "recent" && source !== "direct";
+}
+
+function readFilters(params: Record<string, unknown>, view: MatchView): Filters {
+  const source = params.direct === "true" ? "direct" : option(params.source, JOB_FILTERS.source);
+  const score = option(params.score, JOB_FILTERS.score);
+  return {
+    q: typeof params.q === "string" ? params.q.trim().slice(0, 100) : "",
+    source: source === "linkedin" && view !== "recent" ? "" : source,
+    work: option(params.work, JOB_FILTERS.work),
+    score: score === "unscored" && !canShowUnscored(view, source) ? "" : score,
+    age: view === "older" ? "" : option(params.age, JOB_FILTERS.age),
+  };
+}
+
+// Keep navigation and live refreshes on the same filters. Changing a sort,
+// tab or filter starts at page one. Preserve old direct and fresh bookmarks.
 export function jobSearch(params: Record<string, string | string[] | undefined>) {
   const view: MatchView =
     params.fresh === "true" || params.view === "fresh"
@@ -527,24 +560,50 @@ export function jobSearch(params: Record<string, string | string[] | undefined>)
         ? params.view
         : "recent";
   const role = typeof params.role === "string" && params.role ? params.role : null;
-  const direct = params.direct === "true";
   const page =
     typeof params.page === "string" && /^[1-9]\d{0,7}$/.test(params.page) ? Number(params.page) : 1;
-  function href(next: { view?: MatchView; direct?: boolean; page?: number } = {}) {
-    const query = new URLSearchParams();
-    const selected = next.view ?? view;
+  const sort = option(params.sort, JOB_SORT);
+  const filters = readFilters(params, view);
+  function queryFor(order: string, active: Filters, query = new URLSearchParams()) {
     if (role) query.set("role", role);
-    if (next.direct ?? direct) query.set("direct", "true");
+    if (active.source === "direct") query.set("direct", "true");
+    else if (active.source) query.set("source", active.source);
+    for (const key of ["q", "work", "score", "age"] as const) {
+      if (active[key]) query.set(key, active[key]);
+    }
+    if (order) query.set("sort", order);
+    return query;
+  }
+  function href(
+    next: {
+      view?: MatchView;
+      direct?: boolean;
+      page?: number;
+      sort?: string;
+      filters?: Partial<Filters>;
+    } = {},
+  ) {
+    const selected = next.view ?? view;
+    const active = readFilters(next.filters ?? filters, selected);
+    if (next.direct !== undefined) active.source = next.direct ? "direct" : "";
+    const query = queryFor(option(next.sort ?? sort, JOB_SORT), active);
     if (selected === "fresh") query.set("fresh", "true");
     else if (selected !== "recent") query.set("view", selected);
     if (next.page && next.page > 1) query.set("page", String(next.page));
     return query.size ? `/jobs?${query}` : "/jobs";
   }
-  const query = new URLSearchParams({ view, page: String(page) });
-  if (role) query.set("role", role);
-  if (direct) query.set("direct", "true");
-  return { view, role, direct, href, path: `/jobs?${query}` };
+  const query = queryFor(sort, filters, new URLSearchParams({ view, page: String(page) }));
+  return {
+    view,
+    role,
+    direct: filters.source === "direct",
+    sort,
+    filters,
+    href,
+    path: `/jobs?${query}`,
+  };
 }
+export type JobSearch = ReturnType<typeof jobSearch>;
 export const NO_ROLE_JOBS = "No strong matches in this role right now.";
 // The page's one line when no job can get a score until Paul adds something (NS-312): the
 // sentence itself is the link, so its words aren't said twice.

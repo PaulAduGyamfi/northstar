@@ -1,0 +1,40 @@
+# Browse Jobs found for you
+
+This change covers SRC-005, SRC-013, UX-014 and UX-019. It follows ADR-0060
+for employer board coverage and the web rules for accessible controls.
+
+## Why
+
+Long searches need a direct way to reach a specific page. Sorting a single
+page would leave better matches hidden further down the list.
+
+## Behavior
+
+Use the existing 25 rows per page. Offer first, nearby and last numbers, previous
+and next links and a numeric field at both ends of the list. Show the current page
+with a bold number and folded ribbon, and expose it to screen readers.
+Keep the default recommendation order and the existing role and view constraints.
+
+## Acceptance criteria
+
+- [x] Search titles, companies and locations across the selected view. Apply source,
+  work type, score and recency filters before counting and slicing results.
+- [x] Sort by fit, time or company. Use posting time when known, otherwise the
+  first sighting or alert time. Preserve choices across pages and scan updates.
+- [x] Start at page one after changing a selection. Keep old direct and fresh links.
+  Explain the employer-only rule next to the source selector. Exclude the
+  Unscored option when a view only shows graded jobs.
+- [x] Hide pagination for zero or one page. Offer a way to clear an empty search.
+- [x] Allow keyboard navigation and keep controls within the screen on phones
+  in both themes. Respect reduced motion.
+
+## Failure modes
+
+An invalid page falls back to page one or the last available page. Invalid filters
+are omitted by the web client and rejected by the API. A failed live refresh
+keeps visible rows and offers a retry.
+
+## Observability and scope
+
+Reuse the existing jobs read and scan progress. No new telemetry, changes to
+application priority, writes to saved preferences or changes to the saved list.
