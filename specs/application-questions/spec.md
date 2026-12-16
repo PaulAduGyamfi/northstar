@@ -17,3 +17,10 @@ On revision 4d7e3c5, six required Greenhouse dropdowns produce six no_choice_ans
 ## Observability and scope
 
 Keep the application-scoped answer.approved event and package status events. Keep answers out of logs. Preserve submission approvals and undo. Never assume an uncertain send failed. No live application changes.
+
+## Quick view follow-up
+
+The application drawer must use the same confirmed save as the full page. A successful
+save refreshes the drawer without dropping edits to the remaining questions. After the
+last answer, check for pickup while the stored stop is still visible. Keep previous edits
+through temporary read failures. Test with a waiting draft and with unanswered choices.

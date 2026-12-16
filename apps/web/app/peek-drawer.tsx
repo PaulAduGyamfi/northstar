@@ -56,6 +56,7 @@ type Loaded =
       items: TimelineView[];
       postingUrl: string | null;
       questions: WaitingQuestion[] | null;
+      waitingForAnswers: boolean;
       settings: { field: string; reason: string }[];
       blockedFields: { fieldName: string; question: string; reason: string }[];
       openFailures: OpenFailureView[];
@@ -82,6 +83,7 @@ export function PeekDrawer({
   onClose: () => void;
 }) {
   const backdropPointer = useRef<number | null>(null);
+  const reloadAnswers = useRef<(() => void) | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   // Time words are worked out in the browser only.
@@ -101,6 +103,7 @@ export function PeekDrawer({
     let timer: number | undefined;
     const id = applicationId;
     let asked = 0;
+    let revision = 0;
     // Chain reads so a slow response can't overwrite a newer one. Keep the last
     // snapshot on a transient error, and stop before touching an answer form.
     const refresh = async (initial = false) => {
@@ -110,8 +113,19 @@ export function PeekDrawer({
         return;
       }
       asked++;
+      const read = ++revision;
       const result = await load(id);
-      if (!current) return;
+      if (!current || read !== revision) return;
+      // A temporary read failure after saving must not discard the other edits.
+      if (
+        !initial &&
+        result.kind === "ok" &&
+        asksQuestions(result.application) &&
+        result.questions === null
+      ) {
+        timer = window.setTimeout(refresh, REFRESH_MS);
+        return;
+      }
       if (initial || result.kind === "ok") {
         setLoaded(result);
         setNow(Date.now());
@@ -121,14 +135,20 @@ export function PeekDrawer({
         const app = result.application;
         if (result.questions?.length || result.openFailures.length || result.turnedDown) return;
         const until = undoDeadline(app.blocker);
-        if (!until && !watchPickup(app) && app.status !== "submitting") return;
+        if (!until && !result.waitingForAnswers && !watchPickup(app) && app.status !== "submitting")
+          return;
         if (until) delay = Math.max(1000, Date.parse(until) - Date.now() + 250);
       } else if (initial) return;
       timer = window.setTimeout(refresh, delay);
     };
+    reloadAnswers.current = () => {
+      window.clearTimeout(timer);
+      void refresh();
+    };
     void refresh(true);
     return () => {
       window.clearTimeout(timer);
+      reloadAnswers.current = null;
       current = false;
     };
   }, [applicationId]);
@@ -172,6 +192,7 @@ export function PeekDrawer({
         ) : (
           <PeekBody
             loaded={loaded}
+            reloadAnswers={() => reloadAnswers.current?.()}
             titleId={titleId}
             now={now}
             close={() => dialog.current?.close()}
@@ -184,10 +205,12 @@ export function PeekDrawer({
 
 function PeekBody({
   loaded,
+  reloadAnswers,
   titleId,
   now,
   close,
 }: {
+  reloadAnswers: () => void;
   loaded: Extract<Loaded, { kind: "ok" }>;
   titleId: string;
   now: number | null;
@@ -206,7 +229,11 @@ function PeekBody({
   const actions = peekActions(app, postingUrl);
   const fullPage = `/pipeline/${encodeURIComponent(app.applicationId)}`;
   const next = nextAfterSent(app);
-  const needsLine = app.progress?.step === "needs_you" ? progressLine(app.progress) : null;
+  const needsLine = loaded.waitingForAnswers
+    ? "Your answers are saved. Checking for an update from Northstar."
+    : app.progress?.step === "needs_you"
+      ? progressLine(app.progress)
+      : null;
   const prepBlocker =
     !app.pickup && (app.progress?.step === "not_started" || app.progress?.step === "not_running")
       ? progressLine(app.progress)
@@ -358,18 +385,11 @@ function PeekBody({
           {questions && questions.length > 0 ? (
             <section className="needs-box gap-3">
               <h3 className="m-0 text-sub font-semibold">Northstar needs your answer</h3>
-              {needsLine ? <p className="m-0 text-sub text-ink">{needsLine}</p> : null}
-              <p className="m-0 text-sub text-ink">
-                Your answer goes to Review. Nothing is sent until you say yes there.
-              </p>
-              {questions.map((q, i) => (
-                <TypedAnswerForm
-                  key={q.fieldName}
-                  applicationId={app.applicationId}
-                  question={q}
-                  place={questionPlace(i, questions.length)}
-                />
-              ))}
+              <DrawerAnswers
+                applicationId={app.applicationId}
+                questions={questions}
+                reloadAnswers={reloadAnswers}
+              />
               {missingSettings.length > 0 ? (
                 <>
                   <p className="m-0 text-meta font-semibold text-muted">
@@ -437,6 +457,37 @@ function PeekBody({
   );
 }
 
+// The drawer owns its data, so refreshing the Next route alone cannot update it.
+export function DrawerAnswers({
+  applicationId,
+  questions,
+  reloadAnswers,
+}: {
+  applicationId: string;
+  questions: WaitingQuestion[];
+  reloadAnswers: () => void;
+}) {
+  return (
+    <>
+      {questions.map((q, i) => (
+        <TypedAnswerForm
+          key={JSON.stringify([
+            applicationId,
+            q.fieldName,
+            q.confirmationVersion,
+            q.draft?.requestId,
+          ])}
+          applicationId={applicationId}
+          question={q}
+          inline
+          onRefresh={reloadAnswers}
+          place={questionPlace(i, questions.length)}
+        />
+      ))}
+    </>
+  );
+}
+
 // One application's timeline and, when it stopped at questions, its questions. A questions read
 // that fails only leaves the questions out (the full page still has them).
 async function load(applicationId: string): Promise<Loaded> {
@@ -448,6 +499,7 @@ async function load(applicationId: string): Promise<Loaded> {
     if (!body.success) return { kind: "unreadable" };
     const application = body.data.application;
     let questions: WaitingQuestion[] | null = null;
+    let waitingForAnswers = false;
     let settings: { field: string; reason: string }[] = [];
     let blockedFields: { fieldName: string; question: string; reason: string }[] = [];
     if (asksQuestions(application)) {
@@ -458,6 +510,11 @@ async function load(applicationId: string): Promise<Loaded> {
           questions = parsed.data.questions;
           settings = parsed.data.settings ?? [];
           blockedFields = parsed.data.blockedFields ?? [];
+          waitingForAnswers =
+            questions.length === 0 &&
+            !settings.length &&
+            !blockedFields.length &&
+            Boolean(parsed.data.saved?.length);
         }
       } catch {
         questions = null;
@@ -470,6 +527,7 @@ async function load(applicationId: string): Promise<Loaded> {
       turnedDown: body.data.canPrepareAgain === true,
       postingUrl: body.data.postingUrl ?? null,
       questions,
+      waitingForAnswers,
       settings,
       blockedFields,
       openFailures: body.data.openFailures ?? [],

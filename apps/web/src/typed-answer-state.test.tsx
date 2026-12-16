@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
+import { DrawerAnswers } from "../app/peek-drawer";
 import { TypedAnswerForm } from "../app/pipeline/[id]/answers/typed-answer-form";
 import {
   AnswerSaveBody,
@@ -95,4 +96,17 @@ it("restores a persisted confirmed answer on reload without another approval but
   expect(html).toContain("Saved for this job. Northstar can use this answer now.");
   expect(html).not.toContain("<select");
   expect(html).not.toContain("Save and use this answer");
+});
+
+it("uses immediate job-specific confirmation in quick view, even with a pending draft", () => {
+  const html = renderToStaticMarkup(
+    <DrawerAnswers
+      applicationId="example"
+      questions={[question, { ...question, fieldName: "other", waiting: false, draft: undefined }]}
+      reloadAnswers={vi.fn()}
+    />,
+  );
+  expect(html.match(/Save and use this answer/g)).toHaveLength(2);
+  expect(html).not.toContain("Save my answer");
+  expect(html).toContain("Question 2 of 2");
 });
