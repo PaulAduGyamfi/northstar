@@ -459,6 +459,11 @@ NS-436: Ashby's post-click `visibleInvalid` flag carries only a boolean for a vi
 control. The gateway records `validation_failed` or `unconfirmed`, retaining `no_confirmation`
 and the press ledger. These diagnostics never authorize a second click or prove rejection.
 
+NS-459: `fillOnlyApplication` fills a stored package and never presses: its press is
+`fillOnlyPress`, which always throws, and its ports exclude the Gate, the ledger and every write.
+Keep it that way, never open an account or Oracle step from it, and keep the real paths'
+`ApplyInvariantError` if they ever end `filled`.
+
 NS-460: a page opens at `DOMContentLoaded` (`openPosting`, the general filler's `reach`), then
 `settle` gives `load` at most `LOAD_SETTLE_MS` within the budget. A `load` that never comes is never
 an error or a reload: the readers poll for late forms. Never go back to waiting for `load`.

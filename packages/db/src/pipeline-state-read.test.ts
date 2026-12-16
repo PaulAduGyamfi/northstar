@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { CandidateId, type GenericApplicationPackage } from "@northstar/domain";
+import {
+  CandidateId,
+  type GenericApplicationPackage,
+  genericPackageSha256,
+  parseGenericPackage,
+} from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { requestApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
@@ -11,6 +16,7 @@ import { readApplicationPickups } from "./pickup-read.js";
 import { readPipelineState, readPipelineWork } from "./pipeline-state-read.js";
 import { setKept } from "./queue-actions-write.js";
 import { setOriginalOnly } from "./resume-mode.js";
+import { readRoundPackage } from "./round-package-read.js";
 import * as schema from "./schema.js";
 import { packageFixture } from "./test/package-fixture.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
@@ -206,4 +212,151 @@ it("wakes a stopped application once when resume mode changes", async () => {
   expect(wake).toBeTruthy();
   await setOriginalOnly(db, candidateId, false);
   expect(await key()).toBe(wake);
+});
+
+describe("readRoundPackage (NS-459)", () => {
+  // Opens a round the way the package step's move does: its key names the round's package id.
+  const openRound = (candidateId: CandidateId, applicationId: string, packageId: string) =>
+    db.insert(schema.domainEvent).values({
+      id: randomUUID(),
+      candidateId,
+      aggregate: `application:${applicationId}`,
+      type: "application.package_ready",
+      actor: "system",
+      reason: "test",
+      inputsSummary: "",
+      payload: {},
+      links: [],
+      idempotencyKey: `application:${applicationId}:package:${packageId}:package_ready`,
+      occurredAt: new Date(),
+    });
+
+  it("gives the newest round's stored package, whole and as the Gate pinned it", async () => {
+    const [c] = await db.insert(schema.candidate).values({ displayName: "Test" }).returning();
+    const candidateId = CandidateId.parse(c?.id);
+    const fx = await packageFixture(db, candidateId);
+    const packageId = randomUUID();
+    const filed = await fx.file({ packageId });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    await openRound(candidateId, fx.applicationId, packageId);
+    const read = await readRoundPackage(db, candidateId, fx.applicationId);
+    expect([read?.kind, read?.package.packageId, read?.package.applicationId]).toEqual([
+      "deterministic",
+      packageId,
+      fx.applicationId,
+    ]);
+  });
+
+  it("gives nothing for another candidate's application or before any round", async () => {
+    const [c] = await db.insert(schema.candidate).values({ displayName: "Test" }).returning();
+    const candidateId = CandidateId.parse(c?.id);
+    const fx = await packageFixture(db, candidateId);
+    const packageId = randomUUID();
+    const filed = await fx.file({ packageId });
+    if (!filed.ok) throw new Error(filed.error.kind);
+    const before = await readRoundPackage(db, candidateId, fx.applicationId);
+    await openRound(candidateId, fx.applicationId, packageId);
+    const other = await seedApplication(db, "queued");
+    expect([
+      before,
+      await readRoundPackage(db, CandidateId.parse(other.candidateId), fx.applicationId),
+    ]).toEqual([null, null]);
+  });
+
+  it("gives a general filler round's package as generic, whole and as stored", async () => {
+    const [c] = await db.insert(schema.candidate).values({ displayName: "Test" }).returning();
+    const candidateId = CandidateId.parse(c?.id);
+    const fx = await packageFixture(db, candidateId);
+    const packageId = randomUUID();
+    const applyUrl = "https://careers.example.com/jobs/42/apply";
+    const pkg: GenericApplicationPackage = {
+      packageId,
+      applicationId: fx.applicationId,
+      ats: "generic",
+      applyUrl,
+      contact: { firstName: "Ada", lastName: "Example", email: "ada@example.com", phone: null },
+      resume: { fileName: "Ada-Example-resume.pdf", sha256: "a".repeat(64) },
+      firstPage: {
+        page: {
+          actionHost: "careers.example.com",
+          method: "post",
+          fields: [
+            {
+              locator: "cv",
+              kind: "file",
+              required: true,
+              label: "Resume",
+              options: [],
+              maxLength: null,
+            },
+          ],
+        },
+        fields: [
+          {
+            locator: "cv",
+            key: { source: "file", file: "resume" },
+            optionIndex: null,
+            value: "Ada-Example-resume.pdf",
+          },
+        ],
+      },
+      laterPageValues: [],
+    };
+    const parsed = parseGenericPackage(pkg);
+    if (!parsed.ok) throw new Error("fixture: generic package doesn't parse");
+    const sha = genericPackageSha256(parsed.value);
+    const request = await requestApproval(db, {
+      candidateId,
+      kind: "application_package",
+      subject: `application_package:${randomUUID()}`,
+      contentSha256: sha,
+      facts: null,
+      actor: "system",
+      idempotencyKey: randomUUID(),
+    });
+    if (!request.ok) throw new Error(request.error.kind);
+    await db.insert(genericApplicationPackage).values({
+      candidateId,
+      requestId: request.value.requestId,
+      applicationId: fx.applicationId,
+      contentSha256: sha,
+      package: parsed.value,
+    });
+    await openRound(candidateId, fx.applicationId, packageId);
+    const read = await readRoundPackage(db, candidateId, fx.applicationId);
+    expect([
+      read?.kind,
+      read && genericPackageSha256(read.package as GenericApplicationPackage),
+    ]).toEqual(["generic", sha]);
+  });
+
+  it("gives nothing when the stored generic package doesn't hash to what its row pins", async () => {
+    const [c] = await db.insert(schema.candidate).values({ displayName: "Test" }).returning();
+    const candidateId = CandidateId.parse(c?.id);
+    const fx = await packageFixture(db, candidateId);
+    const packageId = randomUUID();
+    const sha = "b".repeat(64);
+    const request = await requestApproval(db, {
+      candidateId,
+      kind: "application_package",
+      subject: `application_package:${randomUUID()}`,
+      contentSha256: sha,
+      facts: null,
+      actor: "system",
+      idempotencyKey: randomUUID(),
+    });
+    if (!request.ok) throw new Error(request.error.kind);
+    await db.insert(genericApplicationPackage).values({
+      candidateId,
+      requestId: request.value.requestId,
+      applicationId: fx.applicationId,
+      contentSha256: sha,
+      package: { ats: "generic", packageId } as unknown as GenericApplicationPackage,
+    });
+    await openRound(candidateId, fx.applicationId, packageId);
+    expect([
+      (await readPipelineState(db, candidateId, fx.applicationId))?.packageKind,
+      await readRoundPackage(db, candidateId, fx.applicationId),
+    ]).toEqual(["generic", null]);
+  });
 });

@@ -363,3 +363,9 @@ Schedule one application approval notification per hour. Keep Approve for a sing
 ## Validate stored plans and report read failures consistently (NS-430)
 
 Complete the setup audit by validating weekly growth plans, returning 503 for unavailable database reads and routing runtime settings through configuration loaders.
+
+NS-459: `bin.ts fill-only` (`src/fill-only.ts`) runs the real pipeline steps then the gateway's
+`fillOnlyApplication`. It refuses while a saved application rule exists, pauses
+`agent:profile-send` for the run and restores it in a `finally`, binds the tailor with no
+rewording, takes every application it created back out of the queue before resuming the rule
+(never resume it over one left queued), and prints codes only (screenshots to `private/fill-only/`).

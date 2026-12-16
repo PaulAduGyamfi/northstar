@@ -30,6 +30,20 @@ describe("traceRecorder", () => {
     });
   });
 
+  it("gives the steps reached without a reason, a running one read as failed", () => {
+    const trace = traceRecorder();
+    trace.start("open");
+    trace.end("done");
+    trace.start("fill");
+    trace.end("done");
+    trace.start("submit");
+    expect(trace.steps()).toEqual([
+      { step: "open", outcome: "done" },
+      { step: "fill", outcome: "done" },
+      { step: "submit", outcome: "failed" },
+    ]);
+  });
+
   it("reads a step still running when the driver threw as failed, never as finished", () => {
     const trace = traceRecorder();
     trace.start("open");

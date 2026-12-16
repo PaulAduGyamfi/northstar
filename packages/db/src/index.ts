@@ -1117,6 +1117,8 @@ export {
 } from "./resume-choices-write.js";
 export { readOriginalOnly, setOriginalOnly } from "./resume-mode.js";
 export { rewordedPackageRequests } from "./reworded-resume-read.js";
+// The newest round's stored package, for a fill-only run that never presses (NS-459).
+export { type RoundPackage, readRoundPackage } from "./round-package-read.js";
 // Which waiting requests To approve gathers into its daily digest (NS-353).
 export { routineRequests } from "./routine-read.js";
 export {

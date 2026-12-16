@@ -730,7 +730,7 @@ export function browserPorts(
 // would hold the threads the worker's file, crypto and database work needs. Every A and AAAA
 // answer; a name with neither throws.
 const genericResolver = new Resolver({ timeout: 3_000, tries: 2 });
-async function caresResolve(host: string): Promise<string[]> {
+export async function caresResolve(host: string): Promise<string[]> {
   const [v4, v6] = await Promise.allSettled([
     genericResolver.resolve4(host),
     genericResolver.resolve6(host),

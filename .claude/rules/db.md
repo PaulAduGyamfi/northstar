@@ -1021,3 +1021,7 @@ Inspect the separate demographic, compliance and data consent groups on Greenhou
 ## Suggest likely reposts from local job details (NS-458)
 
 Compare recent roles with existing applications before scoring. Offer one clear match for user review. Never merge based on the local score. Preserve dismissals and application history across detectors.
+
+NS-459: `readRoundPackage` (`round-package-read.ts`, read-only) gives the newest round's stored
+package of either table, only when it parses and hashes to its row's pin. Its one caller is the
+worker's fill-only command, which hands it to the browser only.
