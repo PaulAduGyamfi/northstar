@@ -718,9 +718,14 @@ export function ashbyVerification(
         if (!box || !(await visible()) || !live() || moved) return false;
         // Target the document inside the provider's frame. Playwright also
         // checks that no other element in the parent intercepts the click.
-        await frame
-          .locator("html")
-          .click({ position: { x: x * box.width, y: y * box.height }, timeout: 1200 });
+        // The final user click may remove this frame immediately. Acknowledge
+        // the input without waiting for navigation inside a disappearing
+        // frame. The parent driver independently waits for the actual receipt.
+        await frame.locator("html").click({
+          position: { x: x * box.width, y: y * box.height },
+          timeout: 1200,
+          noWaitAfter: true,
+        });
         return true;
       },
     });
