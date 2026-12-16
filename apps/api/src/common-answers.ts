@@ -177,6 +177,8 @@ function affected(inputs: PackageInputs, needs: Record<string, number>, change: 
       before = { ...inputs, contact: { ...inputs.contact, phone: null } };
       break;
     case "address":
+      // Oracle asks for the postal address before a question form exists.
+      if (needs.no_address && inputs.address) return true;
       before = { ...inputs, address: null };
       break;
     case "answer":

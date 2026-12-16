@@ -12,6 +12,7 @@ import {
   saveJobForm,
   saveTailoredResume,
   schema,
+  setAddress,
   setContact,
   setEligibility,
   setProfileSetting,
@@ -19,7 +20,7 @@ import {
 } from "@northstar/db";
 import { createReusableTestDb, setGateClock } from "@northstar/db/testing";
 import { CandidateId, fieldAnswerId, UNDO_WINDOW_MS } from "@northstar/domain";
-import { preparePackage } from "@northstar/pipeline";
+import { prepareApplication, preparePackage } from "@northstar/pipeline";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { commonAnswerPorts } from "./common-answers.js";
 
@@ -103,6 +104,7 @@ const prepare = (applicationId: string) => preparePackage(db, { candidateId, app
 async function application(
   labels: string[],
   status: "queued" | "needs_human" | "submitted" = "queued",
+  oracle = false,
 ) {
   const id = String(posting++);
   const [company] = await db
@@ -110,10 +112,18 @@ async function application(
     .values({ candidateId, name: `Example ${id}` })
     .returning();
   if (!company) throw new Error("missing test company");
-  const url = `https://boards.greenhouse.io/example/jobs/${id}`;
+  const url = oracle
+    ? `https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/${id}`
+    : `https://boards.greenhouse.io/example/jobs/${id}`;
   const [job] = await db
     .insert(schema.job)
-    .values({ candidateId, companyId: company.id, title: "Engineer", url, ats: "greenhouse" })
+    .values({
+      candidateId,
+      companyId: company.id,
+      title: "Engineer",
+      url,
+      ats: oracle ? null : "greenhouse",
+    })
     .returning();
   if (!job) throw new Error("missing test job");
   const jobId = job.id;
@@ -126,11 +136,12 @@ async function application(
     candidateId,
     jobId,
     url,
-    method: "ats_api",
-    ats: "greenhouse",
-    atsPostingId: id,
+    method: oracle ? "jsonld" : "ats_api",
+    ats: oracle ? null : "greenhouse",
+    atsPostingId: oracle ? null : id,
   });
-  await saveJobForm(db, { candidateId, jobId, ats: "greenhouse", questions: questions(labels) });
+  if (!oracle)
+    await saveJobForm(db, { candidateId, jobId, ats: "greenhouse", questions: questions(labels) });
   await saveTailoredResume(db, {
     candidateId,
     jobId,
@@ -154,7 +165,7 @@ async function application(
     },
     pdf: new TextEncoder().encode("%PDF-1.7 synthetic"),
   });
-  if (status === "queued") expect((await prepare(app.id)).kind).toBe("needs_human");
+  if (!oracle && status === "queued") expect((await prepare(app.id)).kind).toBe("needs_human");
   return { jobId, applicationId: app.id };
 }
 
@@ -173,6 +184,35 @@ function harness(start = true) {
 
 // Each case prepares several applications twice against the full migrated database.
 describe("questions in common pickup", { timeout: 30_000 }, () => {
+  it("resumes an Oracle job waiting only for a postal address, including after an unavailable wake", async () => {
+    const { applicationId } = await application([], "queued", true);
+    const input = { candidateId, applicationId };
+    expect(await prepareApplication(db, input)).toMatchObject({
+      kind: "needs_human",
+      reasons: { no_address: 1 },
+    });
+    const ports = harness(false);
+    expect((await readPipelineWork(db, candidateId)).toPrepare[0]?.resumeKey).toBeUndefined();
+    expect(
+      await setAddress(db, {
+        candidateId,
+        address: {
+          country: "United States",
+          addressLine1: "1 Example Street",
+          addressLine2: null,
+          city: "Springfield",
+          region: "NY",
+          postalCode: "10001",
+          county: null,
+        },
+      }),
+    ).toMatchObject({ ok: true, value: { saved: true } });
+    expect(await ports.afterSave({ kind: "address" })).toEqual({ matched: 1, started: 0 });
+    expect(ports.woke).toEqual([applicationId]);
+    expect((await readPipelineWork(db, candidateId)).toPrepare[0]?.resumeKey).toMatch(/^\d+$/);
+    expect((await prepareApplication(db, input)).kind).toBe("filed");
+  });
+
   it("wakes both waiting jobs and only files the one with no further gaps for approval", async () => {
     const ready = await application([linkedin]);
     const partial = await application([bio, linkedin]);
