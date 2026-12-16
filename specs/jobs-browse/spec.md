@@ -12,7 +12,9 @@ page would leave better matches hidden further down the list.
 
 Use the existing 25 rows per page. Offer first, nearby and last numbers, previous
 and next links and a numeric field at both ends of the list. Show the current page
-with a bold number and folded ribbon, and expose it to screen readers.
+with a white number on indigo glass and expose it to screen readers. Animate the
+glass and reflection once when the page changes. Keep the digits still, respect
+reduced motion and use an outline in forced colors.
 Keep the default recommendation order and the existing role and view constraints.
 
 ## Acceptance criteria
