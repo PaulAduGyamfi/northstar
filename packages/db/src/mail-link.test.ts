@@ -210,8 +210,15 @@ describe("mail tag and link tables", () => {
     expect([
       await sqlState(db.update(mailLink).set({ queueReason: "ambiguous" })),
       await sqlState(db.delete(mailLink)),
-      await sqlState(db.execute(sql`truncate mail_link`)),
+      // Include the new referencing receipt table so PostgreSQL reaches the trigger.
+      await sqlState(db.execute(sql`truncate mail_link cascade`)),
     ]).toEqual([RESTRICT_VIOLATION, RESTRICT_VIOLATION, RESTRICT_VIOLATION]);
+  });
+  it("protects receipt history even from a cascading truncate", async () => {
+    // Without cascade PostgreSQL rejects the reference before firing the guard.
+    expect(await sqlState(db.execute(sql`truncate mail_link`))).toBe("0A000");
+    expect(await sqlState(db.execute(sql`truncate mail_receipt_check`))).toBe(RESTRICT_VIOLATION);
+    expect(await sqlState(db.execute(sql`truncate handoff_receipt_scan`))).toBe(RESTRICT_VIOLATION);
   });
 });
 

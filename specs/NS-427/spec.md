@@ -150,3 +150,13 @@ Slices 2 and 3: tests named in their PRs.
 ## Open questions
 
 - The evening hour (19:00) is a choice made without Paul. It is recorded in the PR.
+
+## Follow-up for existing and new receipts (INB-004, INB-011, APPLY-006)
+
+Revisit still-open form handoffs independently of the normal mail window. Authenticated
+shared job-site mail needs the application's own tag, an independent deterministic receipt
+check against the employer and any stated role, and delivery after the latest press.
+The same evidence can settle a post-submit CAPTCHA or MFA stop. Never act on a model label
+alone. Cache only the link id, verdict and check time. Respect the mail status switch,
+retry transient read failures and commit both moves together with the handoff closure.
+Ordinary proposals, account setup, manual resolutions and pre-submit stops stay unchanged.

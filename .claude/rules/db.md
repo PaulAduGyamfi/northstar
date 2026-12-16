@@ -838,7 +838,10 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
   `MAY_HAVE_GONE_REASONS`, and `transitionApplication` takes `needs_human` → `submitted` by
   `system` only with reason code `mail_confirmed_handoff` and a key naming an email linked to the
   application by its tag or thread, after the stop, whose newest submission's handoff closed so
-  (`NotMailConfirmed`). It releases nothing: the form went out.
+  (`NotMailConfirmed`). Migration 0179 adds a second proof path. A positive, append-only
+  `mail_receipt_check` on the exact authenticated application tag allows shared ATS senders
+  and post-press CAPTCHA/MFA stops. Use the latest press as the time boundary. The handoff and
+  both moves commit together. No email text is stored and the submission stays held.
   Since NS-361 a handoff also opens for `unmapped_required` (`HANDOFF_REASONS`), and that stop's
   `apply_submission.needs_human` event keeps `missingFields` (the form's field names only, at most
   20, `keptMissingFields`), read back with the job's stored form labels by

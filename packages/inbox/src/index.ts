@@ -151,6 +151,7 @@ export {
   recruiterExtractRoute,
 } from "./recruiter/route.js";
 export { RED_FLAGS, RecruiterFacts, type RedFlag } from "./recruiter/schema.js";
+export { matchesTaggedReceipt } from "./tagged-receipt.js";
 export {
   classifyLinkedMail,
   NeedsModel,

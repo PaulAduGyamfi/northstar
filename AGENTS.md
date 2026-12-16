@@ -131,7 +131,11 @@ Exists now:
   by sender alone, which can't tell two jobs at one company apart), that the application's newest
   submission pressed submit and stopped
   as `no_confirmation`, `driver_error` or `outcome_unknown` (`MAY_HAVE_GONE_REASONS`), that its
-  form handoff is still open and opened before the email came. Then it closes the handoff as
+  form handoff is still open and its last press preceded the email. Migration 0179 also permits
+  an authenticated ATS or company message with an independent deterministic receipt check
+  (`matchesTaggedReceipt`), the exact application tag and a matching employer. This second
+  path covers post-press CAPTCHA and MFA stops too. The inbox revisits indexed mail without
+  an age limit for those open stops. Then it closes the handoff as
   `mail_confirmed` by `system` and moves `needs_human` → `submitted` (reason code
   `mail_confirmed_handoff`, `submittedVia` from the stopped run's decision, keyed
   `mail:<id>:status_submitted`) and then → `confirmed` (`mail_verified`, the email's own move key).
