@@ -4931,3 +4931,7 @@ Schedule one application approval notification per hour. Keep Approve for a sing
 ## Handle calendar cancellations and distinguish Oracle sign-in from Submit (NS-429)
 
 Offer manual completion for four additional site stops. Keep account attempts in pacing and record Oracle Submit at its own final press. Recognize a security code field. Show matching roles as proposals and accept at most one. Retire cancelled events and stale prep, including a missing calendar id.
+
+## Validate stored plans and report read failures consistently (NS-430)
+
+Complete the setup audit by validating weekly growth plans, returning 503 for unavailable database reads and routing runtime settings through configuration loaders.

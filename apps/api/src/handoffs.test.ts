@@ -45,6 +45,7 @@ let open: HandoffView[];
 let leftNeedsHuman: boolean;
 let missingFields: Map<string, MissingFields>;
 let missingFails: boolean;
+let listFails: boolean;
 let finished: string[];
 let finishRefusal: FinishAccountRefusal | null;
 let retried: string[];
@@ -61,6 +62,7 @@ beforeEach(async () => {
   leftNeedsHuman = false;
   missingFields = new Map();
   missingFails = false;
+  listFails = false;
   finished = [];
   finishRefusal = null;
   retried = [];
@@ -73,7 +75,10 @@ beforeEach(async () => {
     get extensionReady() {
       return extensionReady;
     },
-    listOpen: async () => open,
+    listOpen: async () => {
+      if (listFails) throw new Error("database down");
+      return open;
+    },
     missing: async () => {
       if (missingFails) throw new Error("read failed");
       return missingFields;
@@ -151,6 +156,12 @@ describe("who may call them", () => {
 });
 
 describe("GET /handoffs", () => {
+  it("answers 503, never 500, when the handoffs can't be read (NS-430)", async () => {
+    listFails = true;
+    const res = await list();
+    expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
+  });
+
   it("lists the open handoffs with their https link and time as ISO text", async () => {
     const res = await list();
     expect(res.status).toBe(200);

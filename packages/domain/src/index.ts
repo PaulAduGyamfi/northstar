@@ -26,6 +26,7 @@ export {
 export * from "./autonomy-presets.js";
 export * from "./breaker.js";
 export * from "./by-hand-site.js";
+export * from "./command-paths.js";
 export * from "./company-name.js";
 // The Research Service's company snapshot and the interview brief (NS-283 slice 1).
 export * from "./company-snapshot.js";

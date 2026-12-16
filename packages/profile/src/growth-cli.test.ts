@@ -135,6 +135,22 @@ describe("profile growth plan", () => {
     ]);
   });
 
+  it("prints nothing of a stored plan of another shape, and says it can't be read (NS-430)", async () => {
+    const { d, printed } = deps({
+      saveWeekPlan: async (input) => ({
+        weekStart: input.weekStart,
+        trackSetVersion: 1,
+        plan: { focus: "not a list" },
+        status: "existing",
+      }),
+    });
+    const code = await growthCommand(d, ["plan"]);
+    expect([code, printed]).toEqual([
+      1,
+      ["This week's stored plan can't be read. Nothing was changed."],
+    ]);
+  });
+
   it("says how to start when there are no tracks", async () => {
     const { d, printed, plans } = deps({ readGrowthTracks: async () => null });
     await growthCommand(d, ["plan"]);

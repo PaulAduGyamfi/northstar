@@ -48,6 +48,7 @@ let health: () => Promise<SystemHealth>;
 let stuck: () => Promise<number>;
 let switchResult: SetKillSwitchResult;
 let page: FeedItem[];
+let feedFails = false;
 let feedNames: SystemPorts["feedNames"];
 
 beforeEach(async () => {
@@ -57,11 +58,13 @@ beforeEach(async () => {
   switchResult = { ok: true, changed: true };
   page = [item(9n, "You switched off auto_apply"), item(8n, "Paused anthropic")];
   feedNames = async () => new Map();
+  feedFails = false;
   const ports: SystemPorts = {
     health: () => health(),
     stuckCount: () => stuck(),
     feedBefore: async (before, limit) => {
       calls.push(["before", before, limit]);
+      if (feedFails) throw new Error("database down");
       return page;
     },
     feedAfter: async (after, limit) => {
@@ -274,6 +277,12 @@ describe("errorFacts", () => {
 });
 
 describe("GET /feed", () => {
+  it("answers 503, never 500, when the feed can't be read (NS-430)", async () => {
+    feedFails = true;
+    const res = await get("/feed");
+    expect([res.status, JSON.parse(res.body)]).toEqual([503, { error: "unavailable" }]);
+  });
+
   it("returns the newest page with positions as text", async () => {
     const res = await get("/feed");
     expect(JSON.parse(res.body)).toEqual({

@@ -359,3 +359,7 @@ sends and workflows started after an earlier pass. Undo and withdrawal precedenc
 ## Batch application notifications and offer a personal cover letter (NS-427)
 
 Schedule one application approval notification per hour. Keep Approve for a single item. Group submitted applications and checked receipts at the first pass from 19:00 in ALERT_TIME_ZONE or UTC. Include unchecked receipts in attention. Offer a letter in Activity after two distinct drafts and remember dismissal.
+
+## Validate stored plans and report read failures consistently (NS-430)
+
+Complete the setup audit by validating weekly growth plans, returning 503 for unavailable database reads and routing runtime settings through configuration loaders.

@@ -57,6 +57,7 @@ import {
   startInterview,
   writeProfileImport,
 } from "@northstar/db";
+import { commandPaths } from "@northstar/domain";
 import {
   type CallGuard,
   createAnthropicClient,
@@ -78,24 +79,19 @@ import { draftTheses } from "./thesis-draft.js";
 
 // Entry point for `pnpm --filter @northstar/profile profile …`. The only place in this package
 // that reads process.env (DATABASE_URL, ANTHROPIC_API_KEY from .env.app, NS-235).
+const paths = commandPaths(process.env, process.cwd());
 const { db, close } = connectDb(loadDbConfig(process.env));
 // The model gateway, built only by commands that call the model, behind the stored kill
 // switches and breakers (NS-206): agent:<route> and the anthropic breaker, read from Postgres on
 // every call, so a switch flipped in the app holds the next call.
 const gatewayWith = (guard: CallGuard, meter: SpendMeter) =>
   createLlmGateway({
-    client: createAnthropicClient(
-      loadLlmConfig({ ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY }),
-    ),
+    client: createAnthropicClient(loadLlmConfig(process.env)),
     now: () => performance.now(),
     guard,
     budget: {
       // The LLM spend cap (NS-176, ADR-0021): low routes pause first, fresh ones run longest.
-      caps: loadLlmBudget({
-        LLM_DAILY_CAP_USD: process.env.LLM_DAILY_CAP_USD,
-        LLM_MONTHLY_CAP_USD: process.env.LLM_MONTHLY_CAP_USD,
-        LLM_ROUTE_DAILY_CAPS_USD: process.env.LLM_ROUTE_DAILY_CAPS_USD,
-      }),
+      caps: loadLlmBudget(process.env),
       meter,
     },
   });
@@ -130,9 +126,9 @@ try {
     argv: process.argv.slice(2),
     print: (line) => console.log(printable(line)),
     // pnpm runs scripts from the package folder; resolve the path from where Paul ran pnpm.
-    readText: (path) => fileToText(resolve(process.env.INIT_CWD ?? process.cwd(), path)),
+    readText: (path) => fileToText(resolve(paths.base, path)),
     readOriginal: async (path) => {
-      const file = resolve(process.env.INIT_CWD ?? process.cwd(), path);
+      const file = resolve(paths.base, path);
       if ((await stat(file)).size > 5 * 1024 * 1024) throw new Error("Resume exceeds 5 MB");
       return new Uint8Array(await readFile(file));
     },
@@ -200,7 +196,7 @@ try {
     setGrowthSettings: (settings) => setGrowthSettings(db, { candidateId, settings }),
     saveWeekPlan: (input) => saveWeekPlan(db, { candidateId, ...input }),
     // The voice profile (NS-222): Paul's samples read like his resume, from where he ran pnpm.
-    readSample: (path) => fileToText(resolve(process.env.INIT_CWD ?? process.cwd(), path)),
+    readSample: (path) => fileToText(resolve(paths.base, path)),
     saveVoiceProfile: async (measures) => saveVoiceProfile(db, { candidateId, measures }),
     readNewestVoice: () => readNewestVoice(db, candidateId),
     reviewVoiceProfile: (input) => reviewVoiceProfile(db, { candidateId, ...input }),
@@ -227,7 +223,7 @@ try {
     readThesis: () => readCurrentThesis(db, candidateId),
     month: () => new Date().toISOString().slice(0, 7),
     readLinkedinExport: async (folder) => {
-      const dir = resolve(process.env.INIT_CWD ?? process.cwd(), folder);
+      const dir = resolve(paths.base, folder);
       const positions = await readOptional(join(dir, "Positions.csv"));
       if (positions === undefined) return null;
       const education = await readOptional(join(dir, "Education.csv"));
