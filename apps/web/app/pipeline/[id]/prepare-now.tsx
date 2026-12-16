@@ -9,18 +9,22 @@ import { RetryLabel } from "../../../src/loading-wire";
 import { prepareNowResult } from "../../../src/pipeline";
 import { RefreshWhileWorking } from "../../refresh-while-working";
 
+import { ByHandActions } from "./by-hand-actions";
 export function PrepareNow({
   applicationId,
   answersOnPage,
   missingForm,
+  allowManual = false,
   posting,
 }: {
   applicationId: string;
   answersOnPage?: boolean;
   missingForm: boolean;
+  allowManual?: boolean;
   posting: string | null;
 }) {
   const router = useRouter();
+  const [manual, setManual] = useState(false);
   const [state, setState] = useState<
     "idle" | "starting" | "unchanged" | "timeout" | ReturnType<typeof prepareNowResult>
   >("idle");
@@ -62,7 +66,9 @@ export function PrepareNow({
             {posting
               ? "Look for an Apply button."
               : "Check the company’s careers page for this job."}{" "}
-            If you apply yourself, remove this job from your queue first to avoid sending it twice.
+            {allowManual
+              ? "If this post is closed, remove this job from your queue first. If you find the form, you can apply by hand."
+              : "If you apply yourself, remove this job from your queue first to avoid sending it twice."}
           </p>
         </>
       ) : (
@@ -86,12 +92,18 @@ export function PrepareNow({
           type="button"
           className={posting ? "secondary" : "primary"}
           aria-busy={busy}
-          disabled={busy}
+          disabled={busy || manual}
           onClick={() => void start()}
         >
           <RetryLabel phase={phase}>Try again now</RetryLabel>
         </button>
       </div>
+      {allowManual && !manual && (
+        <button className="secondary" type="button" disabled={busy} onClick={() => setManual(true)}>
+          I found the form. Apply by hand
+        </button>
+      )}
+      {allowManual && manual && <ByHandActions applicationId={applicationId} />}
       <div role="status">
         {state === "starting" && <span className="visually-hidden">Starting the retry…</span>}
         {state === "started" && (

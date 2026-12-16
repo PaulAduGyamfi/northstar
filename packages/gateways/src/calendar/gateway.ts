@@ -17,7 +17,7 @@ import {
 } from "@northstar/domain";
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import type { CalendarWriteAccess } from "./access.js";
-import { type CalendarWriteGuard, CalendarWriteHeldBack } from "./errors.js";
+import { CalendarWriteError, type CalendarWriteGuard, CalendarWriteHeldBack } from "./errors.js";
 import {
   CALENDAR_WRITE_DEPENDENCY,
   CALENDAR_WRITE_SUBSYSTEM,
@@ -34,6 +34,7 @@ const MAX_PREP_BLOCKS = 3;
 export type { PrepClaim };
 
 export type CalendarPorts = {
+  prepStillCurrent?: (candidateId: CandidateId, detectionId: string) => Promise<boolean>;
   readPrepPlan: (candidateId: CandidateId, requestId: string) => ReturnType<typeof readPrepPlan>;
   verifyApproval: (
     input: Parameters<typeof verifyApproval>[1],
@@ -56,6 +57,7 @@ export type CalendarPorts = {
     input: { decisionId: string; proposalId: string; blockCount: number },
   ) => Promise<void>;
   readNorthstarCalendar: (candidateId: CandidateId) => Promise<string | null>;
+  forgetNorthstarCalendar?: (id: CandidateId, calendarId: string) => Promise<void>;
   saveNorthstarCalendar: (candidateId: CandidateId, calendarId: string) => Promise<void>;
   // The kill switch and breaker, scoped to the candidate.
   guard: (candidateId: CandidateId) => CalendarWriteGuard;
@@ -154,10 +156,14 @@ export async function writePrepPlan(
       // 3. The interview as it is now (ADR-0031 item 4): a reschedule makes a new detection
       // version, so the plan's hash over the current one differs and the approval no longer fits.
       const current = plan.current;
+      const stale = async () =>
+        ports.prepStillCurrent &&
+        !(await ports.prepStillCurrent(candidateId, plan.filedFor.detectionId));
       if (
         current === null ||
         current.detectionId !== plan.filedFor.detectionId ||
-        !current.confirmed
+        !current.confirmed ||
+        (await stale())
       ) {
         const now = current ? hashOver(plan, current) : null;
         let withdrawn = false;
@@ -216,7 +222,15 @@ export async function writePrepPlan(
       // 7. Each block once: its id comes from the decision, so a retry's insert answers 409.
       let created = 0;
       for (const event of events) {
-        const answer = await client.insertPrepEvent(calendarId, event, span);
+        if (await stale())
+          return done(err({ kind: "Rescheduled" as const, withdrawn: false }), "expired");
+        const answer = await client
+          .insertPrepEvent(calendarId, event, span)
+          .catch(async (error: unknown) => {
+            if (error instanceof CalendarWriteError && error.status === 404)
+              await ports.forgetNorthstarCalendar?.(candidateId, calendarId);
+            throw error;
+          });
         if (answer === "created") created += 1;
       }
       // 8. The ledger, with the feed event.

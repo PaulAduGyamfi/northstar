@@ -42,6 +42,7 @@ export const interviewDetection = pgTable(
     applicationId: uuid("application_id").notNull(),
     // Google's event id (base32hex, or an instance id with `_<time>`).
     calendarEventId: text("calendar_event_id").notNull(),
+    cancelled: boolean("cancelled").notNull().default(false),
     format: text("format").notNull(),
     startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
     endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
@@ -64,7 +65,10 @@ export const interviewDetection = pgTable(
       t.applicationId,
       t.version,
     ),
-    check("interview_detection_version_range", sql`${t.version} between 1 and 10`),
+    check(
+      "interview_detection_version_range",
+      sql`${t.version} between 1 and 10 or (${t.version}=11 and ${t.cancelled})`,
+    ),
     check(
       "interview_detection_event_id_shape",
       sql`${t.calendarEventId} ~ '^[A-Za-z0-9_]{1,200}$'`,

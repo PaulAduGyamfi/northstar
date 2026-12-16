@@ -409,3 +409,27 @@ describe("writePrepPlan (NS-241 slice 4, ADR-0031)", () => {
     expect([google.calls, records]).toEqual([[], []]);
   });
 });
+
+it("forgets a missing calendar only on a 404 and does not replay the insert", async () => {
+  const { ports } = fakePorts({ calendar: CAL_ID });
+  const missing = vi.fn(async () => new Response("{}", { status: 404 }));
+  const forget = vi.fn(async () => {});
+  vi.stubGlobal("fetch", missing);
+  await expect(
+    writePrepPlan({ ...ports, forgetNorthstarCalendar: forget }, access(), input),
+  ).rejects.toMatchObject({ status: 404 });
+  expect(forget).toHaveBeenCalledWith(CANDIDATE, CAL_ID);
+  expect(missing).toHaveBeenCalledTimes(1);
+});
+it("checks for a stale interview again before inserting a block", async () => {
+  const google = fakeGoogle();
+  const { ports } = fakePorts({ calendar: CAL_ID });
+  let calls = 0;
+  const result = await writePrepPlan(
+    { ...ports, prepStillCurrent: async () => ++calls === 1 },
+    access(),
+    input,
+  );
+  expect(result.ok).toBe(false);
+  expect(google.calls).toEqual([]);
+});

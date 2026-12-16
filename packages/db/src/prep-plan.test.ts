@@ -434,3 +434,40 @@ describe("append-only", () => {
     ]).toEqual([CHECK_VIOLATION, CHECK_VIOLATION]);
   });
 });
+
+it("cancels a confirmed event once and withdraws the outstanding plan", async () => {
+  const { cancelInterview, listInterviews } = await import("./interview-write.js");
+  const { approvalWithdrawal } = await import("./approval-schema.js");
+  const { proposalId } = await proposal();
+  const filed = await file(proposalId);
+  if (!filed.ok) throw Error("filing failed");
+  await cancelInterview(db, candidateId, EVENT_ID);
+  await cancelInterview(db, candidateId, EVENT_ID);
+  expect(await listInterviews(db, candidateId)).toEqual([]);
+  expect(await db.select().from(approvalWithdrawal)).toHaveLength(1);
+  expect((await readPrepPlan(db, candidateId, filed.value.requestId))?.current).toMatchObject({
+    version: 2,
+    confirmed: false,
+  });
+});
+
+it("forgets a missing calendar without invalidating its replacement", async () => {
+  const { forgetNorthstarCalendar } = await import("./prep-ledger-write.js");
+  await saveNorthstarCalendar(db, candidateId, CALENDAR);
+  await forgetNorthstarCalendar(db, candidateId, CALENDAR);
+  expect(await readNorthstarCalendar(db, candidateId)).toBeNull();
+  const next = "c_abcd@group.calendar.google.com";
+  await saveNorthstarCalendar(db, candidateId, next);
+  await forgetNorthstarCalendar(db, candidateId, CALENDAR);
+  expect(await readNorthstarCalendar(db, candidateId)).toBe(next);
+});
+
+it("blocks calendar writes at the start of the interview", async () => {
+  const { dbCalendarLedger } = await import("./prep-ledger-write.js");
+  const id = await detect();
+  const ports = dbCalendarLedger(db);
+  await setGateClock(db, new Date(START.getTime() - 1000));
+  expect(await ports.prepStillCurrent(candidateId, id)).toBe(true);
+  await setGateClock(db, START);
+  expect(await ports.prepStillCurrent(candidateId, id)).toBe(false);
+});

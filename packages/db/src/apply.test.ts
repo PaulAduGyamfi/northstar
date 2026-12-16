@@ -674,3 +674,13 @@ describe("only submissions that pressed count toward pacing (NS-389)", () => {
     ]);
   });
 });
+
+it("keeps an Oracle sign-in attempt separate from the actual submit marker", async () => {
+  const { applySubmissionPress, applyAccountPress } = await import("./apply-schema.js");
+  const id = await claimOk(await claimInput());
+  await recordSubmitPressed(db, candidateId, id, "account");
+  expect(await db.select().from(applyAccountPress)).toHaveLength(1);
+  expect(await db.select().from(applySubmissionPress)).toHaveLength(0);
+  await recordSubmitPressed(db, candidateId, id);
+  expect(await db.select().from(applySubmissionPress)).toHaveLength(1);
+});

@@ -1,4 +1,5 @@
 import {
+  cancelInterview,
   type Db,
   readLinkCandidates,
   recordDeadLetter,
@@ -41,6 +42,16 @@ export async function runInterviewsWith(deps: InterviewsRunDeps): Promise<Interv
       applications = rows.length;
       withDomains = rows.filter((r) => (r.companyDomains ?? []).length > 0).length;
       return toInterviewCandidates(rows);
+    },
+    cancel: (id) => cancelInterview(db, candidateId, id),
+    offerRoles: async (options) => {
+      for (const detection of options) {
+        const result = await recordInterviewDetection(db, { candidateId, detection });
+        if (!result.ok) {
+          if (result.error.kind === "DailyLimit") break;
+          throw Error(result.error.kind);
+        }
+      }
     },
     record: (detection) => recordInterviewDetection(db, { candidateId, detection }),
     deadLetter: (letter) => recordDeadLetter(db, { candidateId, ...letter }),

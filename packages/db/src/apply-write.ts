@@ -14,6 +14,7 @@ import { isSpanContextValid, type Span, SpanStatusCode, trace } from "@opentelem
 import { and, desc, eq, inArray, notInArray, or, sql } from "drizzle-orm";
 import { type ApplyLimits, checkApplyLimits, DEFAULT_APPLY_LIMITS } from "./apply-config.js";
 import {
+  applyAccountPress,
   applySubmission,
   applySubmissionPress,
   type SubmissionStatus,
@@ -247,6 +248,7 @@ const countsForPacing = or(
   eq(applySubmission.status, "in_progress"),
   eq(applySubmission.status, "submitted"),
   eq(applySubmission.reason, "outcome_unknown"),
+  sql`exists (select 1 from ${applyAccountPress} where ${applyAccountPress.submissionId}=${applySubmission.id})`,
   sql`exists (select 1 from ${applySubmissionPress}
     where ${applySubmissionPress.submissionId} = ${applySubmission.id})`,
 );
@@ -391,6 +393,7 @@ export async function recordSubmitPressed(
   db: Db,
   candidateId: CandidateId,
   submissionId: string,
+  phase: "account" | "submit" = "submit",
 ): Promise<Result<{ replayed: boolean }, PressError>> {
   type Out = Result<{ replayed: boolean }, PressError>;
   return inSpan("db.apply.press", { "northstar.apply.submission_id": submissionId }, () =>
@@ -406,11 +409,12 @@ export async function recordSubmitPressed(
       if (!row) return err({ kind: "NotFound" as const });
       if (row.status !== "in_progress") return err({ kind: "NotInProgress" as const });
       const now = await gateNow(tx);
+      const ledger = phase === "account" ? applyAccountPress : applySubmissionPress;
       const stored = await tx
-        .insert(applySubmissionPress)
+        .insert(ledger)
         .values({ submissionId, candidateId, pressedAt: now })
-        .onConflictDoNothing({ target: applySubmissionPress.submissionId })
-        .returning({ id: applySubmissionPress.submissionId });
+        .onConflictDoNothing({ target: ledger.submissionId })
+        .returning({ id: ledger.submissionId });
       return ok({ replayed: stored.length === 0 });
     }),
   );

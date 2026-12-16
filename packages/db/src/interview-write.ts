@@ -1,8 +1,10 @@
 import { type CandidateId, INTERVIEW_FORMATS, type Result } from "@northstar/domain";
 import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
+import { withdrawApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { interviewDecision, interviewDetection } from "./interview-schema.js";
+import { prepPlanRequest } from "./prep-plan-schema.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
 import { application } from "./schema.js";
 
@@ -96,6 +98,7 @@ export async function recordInterviewDetection(
           .where(and(sameEvent, eq(interviewDecision.decision, "dismissed")))
           .limit(1);
         const unchanged =
+          !current.cancelled &&
           current.startsAt.getTime() === d.start.getTime() &&
           current.endsAt.getTime() === d.end.getTime() &&
           current.format === d.format &&
@@ -205,6 +208,7 @@ export async function decideInterview(
         .where(
           and(
             eq(interviewDetection.id, input.detectionId),
+            eq(interviewDetection.cancelled, false),
             eq(interviewDetection.candidateId, input.candidateId),
           ),
         );
@@ -221,6 +225,16 @@ export async function decideInterview(
           ),
         )
         .limit(1);
+      if (
+        input.decision === "confirmed" &&
+        (await listInterviews(tx, input.candidateId)).some(
+          (o) =>
+            o.calendarEventId === detection.calendarEventId &&
+            o.applicationId !== detection.applicationId &&
+            o.decision === "confirmed",
+        )
+      )
+        return { ok: false as const, error: { kind: "Superseded" as const } };
       if (newer) return { ok: false as const, error: { kind: "Superseded" as const } };
       const [row] = await tx
         .insert(interviewDecision)
@@ -286,7 +300,7 @@ export async function listInterviews(db: Db, candidateId: CandidateId): Promise<
   const current = new Map<string, (typeof rows)[number]>();
   // Lowest version first, so the highest per event and application is the one left.
   for (const r of rows) current.set(`${r.calendarEventId}|${r.applicationId}`, r);
-  const kept = [...current.values()];
+  const kept = [...current.values()].filter((r) => !r.cancelled);
   const decisions =
     kept.length === 0
       ? []
@@ -308,7 +322,11 @@ export async function listInterviews(db: Db, candidateId: CandidateId): Promise<
   const decided = new Map(
     decisions.map((d) => [d.detectionId, d.decision as InterviewDecisionKind]),
   );
+  const chosen = new Set(
+    kept.filter((r) => decided.get(r.id) === "confirmed").map((r) => r.calendarEventId),
+  );
   return kept
+    .filter((r) => !chosen.has(r.calendarEventId) || decided.get(r.id) === "confirmed")
     .map((r) => ({
       detectionId: r.id,
       applicationId: r.applicationId,
@@ -320,4 +338,72 @@ export async function listInterviews(db: Db, candidateId: CandidateId): Promise<
       decision: decided.get(r.id) ?? null,
     }))
     .sort((a, b) => a.start.getTime() - b.start.getTime());
+}
+
+// Google can return only the id of a deleted event. Copy the last known time
+// and supersede every matching role atomically, including stale approvals.
+export async function cancelInterview(db: Db, candidateId: CandidateId, eventId: string) {
+  if (!EVENT_ID.test(eventId)) return;
+  await inSpan("db.interview.cancel", {}, (span) =>
+    db.transaction(async (tx) => {
+      await lockCandidate(tx, candidateId);
+      const rows = await tx
+        .selectDistinctOn([interviewDetection.applicationId])
+        .from(interviewDetection)
+        .where(
+          and(
+            eq(interviewDetection.candidateId, candidateId),
+            eq(interviewDetection.calendarEventId, eventId),
+          ),
+        )
+        .orderBy(interviewDetection.applicationId, desc(interviewDetection.version));
+      for (const d of rows) {
+        if (d.cancelled) continue;
+        const [next] = await tx
+          .insert(interviewDetection)
+          .values({
+            candidateId,
+            calendarEventId: eventId,
+            applicationId: d.applicationId,
+            format: d.format,
+            startsAt: d.startsAt,
+            endsAt: d.endsAt,
+            interviewerCount: d.interviewerCount,
+            version: d.version + 1,
+            cancelled: true,
+          })
+          .returning();
+        if (!next) throw Error("Missing cancellation");
+        await appendEvent(tx, span, {
+          candidateId,
+          actor: "system",
+          aggregate: `application:${d.applicationId}`,
+          type: "interview.cancelled",
+          reason: "The calendar event was cancelled",
+          payload: { detectionId: next.id },
+          idempotencyKey: `interview.cancelled:${next.id}`,
+          at: next.detectedAt,
+        });
+        const requests = await tx
+          .select({ id: prepPlanRequest.requestId })
+          .from(prepPlanRequest)
+          .where(
+            and(
+              eq(prepPlanRequest.candidateId, candidateId),
+              eq(prepPlanRequest.detectionId, d.id),
+            ),
+          );
+        for (const { id } of requests) {
+          const closed = await withdrawApproval(tx, {
+            candidateId,
+            requestId: id,
+            by: "system",
+            cancelledInterview: true,
+          });
+          if (!closed.ok && closed.error.kind !== "AlreadyClosed")
+            throw Error("Could not retire cancelled prep");
+        }
+      }
+    }),
+  );
 }

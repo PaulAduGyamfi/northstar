@@ -273,3 +273,22 @@ describe("runInterviewDetection", () => {
     ]);
   });
 });
+
+it("delivers ambiguous options for a person to choose and routes cancellation by id", async () => {
+  const { deps, stored } = fakeRun({
+    events: [event(), event({ id: "gone", status: "cancelled" })],
+    candidates: [INITECH, { ...INITECH, applicationId: OTHER }],
+  });
+  const choices: string[] = [];
+  const gone: string[] = [];
+  await runInterviewDetection({
+    ...deps,
+    offerRoles: async (options) => {
+      choices.push(...options.map((o) => o.applicationId));
+    },
+    cancel: async (id) => {
+      gone.push(id);
+    },
+  });
+  expect([choices, gone, stored]).toEqual([[APP, OTHER], ["gone"], []]);
+});

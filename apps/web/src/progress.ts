@@ -362,6 +362,10 @@ export const NO_FIX_CODES = [
   "missing_slot",
   "unsafe_company",
   "no_choice_answer",
+  "page_challenge",
+  "not_a_form",
+  "no_apply_page",
+  "account_wall_not_ready",
 ];
 
 // Whether to offer Paul the job site for a question stop. A by-hand site's stop has its own section.

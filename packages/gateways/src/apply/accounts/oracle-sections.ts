@@ -38,7 +38,10 @@ export type OracleSectionSite = {
   // honeypot empty), presses Submit once with Enter and waits for the page to leave the section.
   // `left`: it left (to any page, a challenge included); `stayed`: the site kept the section (a
   // field it refused). A not-ok answer only ever comes from the read before the press. Never pressed twice.
-  submit(actions: readonly OracleAction[]): Promise<SiteStep<"left" | "stayed">>;
+  submit(
+    actions: readonly OracleAction[],
+    beforeSubmit?: () => Promise<void>,
+  ): Promise<SiteStep<"left" | "stayed">>;
 };
 
 export type OracleSectionsOutcome =

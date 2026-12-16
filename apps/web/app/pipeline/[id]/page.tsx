@@ -126,7 +126,6 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
   // A missing form is a site check, not a missing answer or a submission handoff.
   const missingForm =
     canRetry &&
-    !stoppedOnQuestions(needs) &&
     ["not_a_form", "no_form", "no_apply_page"].some((code) => Object.hasOwn(needs, code));
   const posting =
     found.kind === "ok" && missingForm && found.body.postingUrl
@@ -451,7 +450,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               <ByHandActions applicationId={id} />
             ) : null}
             {/* A stop on form questions (#794): the posting, the resume, then "I applied". */}
-            {stoppedOnQuestions(needs) && !waitingForPickup ? (
+            {!missingForm && stoppedOnQuestions(needs) && !waitingForPickup ? (
               <section>
                 <h2>{APPLY_YOURSELF_HEADING}</h2>
                 <p>{APPLY_YOURSELF_HINT}</p>
@@ -479,6 +478,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                   (questions.body.questions.length > 0 || waitingForPickup)
                 }
                 missingForm={missingForm}
+                allowManual={missingForm && stoppedOnQuestions(needs)}
                 posting={posting}
               />
             ) : null}

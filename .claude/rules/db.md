@@ -1009,3 +1009,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
 - Migration 0180 adds a role name to saved resume sources and permits self-reported
   certifications. Use changeResumeTrack under the candidate lock with the expected
   active source. Never reactivate an unnamed or removed file.
+
+## Handle calendar cancellations and distinguish Oracle sign-in from Submit (NS-429)
+
+Offer manual completion for four additional site stops. Keep account attempts in pacing and record Oracle Submit at its own final press. Recognize a security code field. Show matching roles as proposals and accept at most one. Retire cancelled events and stale prep, including a missing calendar id.

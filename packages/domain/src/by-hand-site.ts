@@ -23,6 +23,10 @@ export const NO_FIX_QUESTION_REASONS = [
   "unsafe_company",
   // A required list or radio group nothing stored answers (#794): no typed answer fills one.
   "no_choice_answer",
+  "page_challenge",
+  "not_a_form",
+  "no_apply_page",
+  "account_wall_not_ready",
 ] as const;
 
 // Whether a package stop's reasons let Paul say he applied himself: a by-hand site's stop, or a

@@ -60,6 +60,8 @@ export type DetectionRunDeps = {
   // Open applications with their company domains: Paul enters those with `jobs domains`
   // (NS-252); the caller (`funnel interviews`) reads them through readLinkCandidates.
   candidates: () => Promise<readonly InterviewCandidate[]>;
+  cancel?: (eventId: string) => Promise<void>;
+  offerRoles?: (options: StoredDetection[]) => Promise<void>;
   record: (detection: StoredDetection) => Promise<DetectionRecordResult>;
   // The caller adds the candidate id and passes the rest to recordDeadLetter unchanged.
   deadLetter: (letter: DetectionLetter) => Promise<DetectionLetterResult>;
@@ -133,6 +135,7 @@ async function detect(deps: DetectionRunDeps, report: DetectionRunReport): Promi
   let candidates: readonly InterviewCandidate[];
   try {
     events = await deps.calendar.listEvents({
+      ...(deps.cancel ? { showDeleted: true } : {}),
       timeMin: now,
       timeMax: new Date(now.getTime() + DETECTION_WINDOW_DAYS * DAY_MS),
     });
@@ -160,11 +163,42 @@ async function detect(deps: DetectionRunDeps, report: DetectionRunReport): Promi
     const found = detectInterview(event, candidates);
     if (found.kind === "ambiguous") {
       report.ambiguous++;
+      if (deps.offerRoles) {
+        const options: StoredDetection[] = [];
+        for (const applicationId of found.candidateIds) {
+          const one = detectInterview(
+            event,
+            candidates.filter((c) => c.applicationId === applicationId),
+          );
+          if (one.kind === "interview")
+            options.push({
+              applicationId,
+              calendarEventId: event.id,
+              format: one.format,
+              start: one.start,
+              end: one.end,
+              interviewerCount: Math.min(one.interviewers.length, MAX_INTERVIEWERS),
+            });
+        }
+        try {
+          await deps.offerRoles(options);
+        } catch {
+          report.stoppedBy = "record";
+          return;
+        }
+      }
       continue;
     }
     if (found.kind === "none") {
-      if (found.reason === "cancelled") report.cancelled++;
-      else if (found.reason === "not_interview") report.notInterview++;
+      if (found.reason === "cancelled") {
+        report.cancelled++;
+        try {
+          await deps.cancel?.(event.id);
+        } catch {
+          report.stoppedBy = "record";
+          return;
+        }
+      } else if (found.reason === "not_interview") report.notInterview++;
       else report.noMatch++;
       continue;
     }

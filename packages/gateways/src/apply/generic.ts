@@ -344,7 +344,7 @@ export async function submitGeneric(
   // presses nothing. Only the posting's confirmed receipt can finish the submission.
   if (oracle !== null && oracleSteps !== null) {
     try {
-      await pressRecorder(ports, input.candidateId, id)();
+      await pressRecorder(ports, input.candidateId, id, "account")();
     } catch (error) {
       span.setAttribute(
         "northstar.apply.press_error",
@@ -355,6 +355,7 @@ export async function submitGeneric(
     }
     const driven = await driveOracle({
       ports: oracleSteps,
+      beforeSubmit: pressRecorder(ports, input.candidateId, id),
       driver,
       pkg,
       oracle,
