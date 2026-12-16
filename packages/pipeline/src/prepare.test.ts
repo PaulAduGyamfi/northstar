@@ -1418,3 +1418,12 @@ describe("the question-confirm step (NS-374 item 10)", () => {
     expect(port.asked).toEqual([]);
   });
 });
+
+it("does not file an application when a separate disclosure needs the applicant", async () => {
+  await complete(STANDARD.map((q) => ({ ...q, disclosureReview: true })));
+  expect(await prepare()).toMatchObject({
+    kind: "needs_human",
+    reasons: { required_disclosure: 1 },
+  });
+  expect(await listPendingApprovals(db, candidateId)).toHaveLength(0);
+});

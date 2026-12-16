@@ -222,3 +222,25 @@ it("keeps ordinary boards readable without location questions", async () => {
   const deps = fakeWeb({ [URL]: { body: { questions: [POSTING.questions[0]] } } }).deps;
   expect(await readGreenhouseForm(deps, TARGET)).toMatchObject([{ fieldName: "first_name" }]);
 });
+
+it.each([
+  { demographic_questions: { questions: [{ required: true, label: "Private question" }] } },
+  { compliance: [{ questions: [{ required: true, fields: [] }] }] },
+  { data_compliance: [{ requires_processing_consent: true }] },
+])("flags required disclosure groups without copying their choices", async (extra) => {
+  const web = fakeWeb({ [URL]: { body: { ...POSTING, ...extra } } });
+  const form = await readGreenhouseForm(web.deps, TARGET);
+  expect(form?.[0]?.disclosureReview).toBe(true);
+  expect(JSON.stringify(form)).not.toContain("Private question");
+});
+it("leaves optional disclosure groups unanswered", async () => {
+  const web = fakeWeb({
+    [URL]: {
+      body: {
+        ...POSTING,
+        demographic_questions: { questions: [{ required: false, label: "Optional" }] },
+      },
+    },
+  });
+  expect((await readGreenhouseForm(web.deps, TARGET))?.some((q) => q.disclosureReview)).toBe(false);
+});

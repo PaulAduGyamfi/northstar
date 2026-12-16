@@ -7,7 +7,7 @@ import { BY_HAND_OFFER_CODES } from "./by-hand-offered-read.js";
 // names them through these constants. A rename in one place only would let the two disagree.
 describe("the profile rule's database check", () => {
   const sqlText = readFileSync(
-    new URL("../migrations/0182_calendar_versions.sql", import.meta.url),
+    new URL("../migrations/0183_disclosure_review.sql", import.meta.url),
     "utf8",
   );
 

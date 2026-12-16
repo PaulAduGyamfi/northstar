@@ -168,6 +168,8 @@ export function needsLinks(
 // these codes, the first listed here is the one the page says.
 const STOP_SENTENCES: Record<string, string> = {
   no_ats_source: "Northstar can't fill forms on this job site yet.",
+  required_disclosure:
+    "The job site needs a personal choice or consent. Review it on the job site.",
   no_form: "Northstar could not read this job's form.",
   invalid_package: "Northstar could not finish the form for this job.",
   // The general filler's stops (NS-316 slice 8b).
@@ -366,6 +368,7 @@ export const NO_FIX_CODES = [
   "not_a_form",
   "no_apply_page",
   "account_wall_not_ready",
+  "required_disclosure",
 ];
 
 // Whether to offer Paul the job site for a question stop. A by-hand site's stop has its own section.

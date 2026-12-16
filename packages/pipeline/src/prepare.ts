@@ -187,7 +187,9 @@ export async function preparePackage(
   if (!form) add("no_form");
   if (!contact) add("no_contact");
   if (!pdf) add(resumeStop(inputs));
-  const fields = form ? formQuestions(form.questions) : null;
+  const disclosureReview = form?.questions.some((q) => q.disclosureReview);
+  if (disclosureReview) add("required_disclosure");
+  const fields = form && !disclosureReview ? formQuestions(form.questions) : null;
   // assemblePackage doesn't see these two: they must stop the package here (slice 4).
   if (fields?.phoneRequired && contact && contact.phone === null) add("no_phone");
   // A required upload stops the package until Paul adds its file (#794 item 11).
