@@ -1,10 +1,12 @@
 import {
   acquireCall,
+  claimApplicationDigest,
   claimAppliedNotification,
   claimApprovalNotification,
   claimApprovalNotifications,
   claimAttentionNotifications,
   claimConfirmedNotification,
+  claimEveningDigest,
   claimFreshJobNotification,
   claimHandoffNotification,
   claimReplyNotification,
@@ -38,7 +40,7 @@ import type { NotifyPorts } from "./activities/notify.js";
 // stored switch and breaker (ADR-0007), so a flip on /health takes effect on the next push. No VAPID settings: no sender, and the pass does
 // nothing.
 
-export function dbNotifyPorts(db: Db, vapid: VapidConfig | null): NotifyPorts {
+export function dbNotifyPorts(db: Db, vapid: VapidConfig | null, digestZone?: string): NotifyPorts {
   const senderFor = (candidateId: CandidateId) =>
     vapid === null
       ? null
@@ -76,14 +78,21 @@ export function dbNotifyPorts(db: Db, vapid: VapidConfig | null): NotifyPorts {
     confirmedToNotify: (candidateId) => readConfirmedToNotify(db, candidateId),
     claimConfirmed: (candidateId, applicationId) =>
       claimConfirmedNotification(db, candidateId, applicationId),
+    // A supplied schedule selects batched delivery. Unscheduled callers retain immediate delivery.
+    ...(digestZone
+      ? {
+          claimApplicationDigest: (id, ids) => claimApplicationDigest(db, id, ids),
+          claimEveningDigest: (id) => claimEveningDigest(db, id, digestZone),
+        }
+      : {}),
     approvalsToNotify: (candidateId) => readApprovalsToNotify(db, candidateId),
     claimApproval: (candidateId, requestId) =>
       claimApprovalNotification(db, candidateId, requestId),
     claimApprovals: (candidateId, requestIds) =>
       claimApprovalNotifications(db, candidateId, requestIds),
-    attentionToNotify: (candidateId) => readAttentionToNotify(db, candidateId),
+    attentionToNotify: (candidateId) => readAttentionToNotify(db, candidateId, Boolean(digestZone)),
     claimAttention: (candidateId, eventIds) =>
-      claimAttentionNotifications(db, candidateId, eventIds),
+      claimAttentionNotifications(db, candidateId, eventIds, Boolean(digestZone)),
     recordAttention: async (candidateId, input) => {
       await recordAttentionPushResult(db, { candidateId, ...input });
     },

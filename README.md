@@ -336,3 +336,7 @@ New watches may bring in older jobs. Northstar keeps undated inventory out of fr
 A board shows how many postings Northstar couldn't read on the last successful check.
 Northstar keeps up to 500 automatically discovered boards per person. It stops watching
 one after 30 complete checks without a match. Boards you add yourself stay on your list.
+
+## Batch application notifications and offer a personal cover letter (NS-427)
+
+Schedule one application approval notification per hour. Keep Approve for a single item. Group submitted applications and checked receipts at the first pass from 19:00 in ALERT_TIME_ZONE or UTC. Include unchecked receipts in attention. Offer a letter in Activity after two distinct drafts and remember dismissal.

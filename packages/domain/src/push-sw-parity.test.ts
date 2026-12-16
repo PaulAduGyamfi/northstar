@@ -452,3 +452,12 @@ describe("the service worker's notification buttons", () => {
     ]);
   });
 });
+
+it("routes application digests using only counts", () => {
+  const sw = serviceWorker();
+  for (const p of [
+    { v: 1, kind: "application_summary", sent: 2, confirmed: 3 },
+    { v: 1, kind: "application_waiting", count: 3 },
+  ] as const)
+    expect([sw.words(p), sw.path(p)]).toEqual([pushWords(p), pushPath(p)]);
+});

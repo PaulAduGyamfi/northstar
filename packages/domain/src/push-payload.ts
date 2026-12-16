@@ -203,6 +203,21 @@ export const AttentionPush = z
 export type AttentionPush = z.infer<typeof AttentionPush>;
 
 export const PushPayload = z.discriminatedUnion("kind", [
+  z
+    .object({
+      v: z.literal(1),
+      kind: z.literal("application_summary"),
+      sent: z.number().int().min(0).max(1000),
+      confirmed: z.number().int().min(0).max(1000),
+    })
+    .strict(),
+  z
+    .object({
+      v: z.literal(1),
+      kind: z.literal("application_waiting"),
+      count: z.number().int().min(2).max(MAX_WAITING_MORE),
+    })
+    .strict(),
   HandoffPush,
   ApprovalPush,
   ApprovalsWaitingPush,
@@ -249,6 +264,19 @@ export function ageText(minutes: number): string {
 // push replace the earlier notification instead of stacking. The service worker keeps a copy of
 // these words (apps/web/public/sw.js, with a test that they agree).
 export function pushWords(payload: PushPayload): PushWords {
+  if (payload.kind === "application_summary")
+    return {
+      title: "Application update",
+      body: `Today: ${payload.sent} sent, ${payload.confirmed} confirmed`,
+      tag: "application_summary",
+    };
+  if (payload.kind === "application_waiting")
+    return {
+      title: "Waiting for your approval",
+      body: `${payload.count} applications are waiting.`,
+      tag: "application_waiting",
+    };
+
   if (payload.kind === "approval") {
     return {
       title: "Waiting for your approval",
@@ -359,6 +387,7 @@ export function pushPath(payload: PushPayload): string {
   if (payload.kind === "reply") return "/inbox";
   if (payload.kind === "confirmed") return payload.checked ? `/pipeline/${payload.id}` : "/inbox";
   if (payload.kind === "attention") return "/health";
+  if (payload.kind === "application_waiting") return "/approvals";
   return payload.kind === "approvals_waiting" || payload.kind === "quick_items"
     ? "/approvals"
     : "/";

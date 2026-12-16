@@ -16,6 +16,8 @@ const MAX_BASE64_CHARS = Math.ceil(MAX_LETTER_BYTES / 3) * 4;
 const LETTER_MAX_BODY = MAX_BASE64_CHARS + 4096;
 
 export type CoverLetterPorts = {
+  offer?: () => Promise<boolean>;
+  dismiss?: () => Promise<void>;
   read: () => Promise<{ byteSize: number; setAt: Date } | null>;
   save: (bytes: Uint8Array) => Promise<{ saved: boolean }>;
   remove: () => Promise<{ removed: boolean }>;
@@ -105,5 +107,35 @@ export function coverLetterEndpoints(ports: CoverLetterPorts): AnyEndpoint[] {
     },
   });
 
-  return [read, save, remove];
+  const offer = endpoint({
+    method: "GET",
+    path: "/profile/cover-letter/offer",
+    auth: "session",
+    input: z.object({}),
+    output: z.object({ show: z.boolean() }),
+    handler: async () => {
+      try {
+        return ports.offer ? { ok: true, body: { show: await ports.offer() } } : unavailable;
+      } catch {
+        return unavailable;
+      }
+    },
+  });
+  const dismiss = endpoint({
+    method: "POST",
+    path: "/profile/cover-letter/offer/dismiss",
+    auth: "session",
+    input: z.object({}),
+    output: z.object({ dismissed: z.boolean() }),
+    handler: async () => {
+      if (!ports.dismiss) return unavailable;
+      try {
+        await ports.dismiss();
+        return { ok: true, body: { dismissed: true } };
+      } catch {
+        return unavailable;
+      }
+    },
+  });
+  return [read, save, remove, offer, dismiss];
 }

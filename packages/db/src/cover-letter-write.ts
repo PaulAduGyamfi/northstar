@@ -4,7 +4,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Db } from "./db.js";
 import { storeFileIn } from "./file-write.js";
 import { appendEvent, inSpan } from "./resilience-event.js";
-import { domainEvent } from "./schema.js";
+import { candidate, domainEvent } from "./schema.js";
 
 // Paul's own cover letter (NS-390 slice 2a): a PDF he uploads in Settings, for a form that
 // requires a cover letter. No table of its own: the bytes go in stored_file (PDF only, the
@@ -109,6 +109,54 @@ export async function removeCoverLetter(
         at: input.now ?? new Date(),
       });
       return { removed: true };
+    }),
+  );
+}
+
+const DISMISS = "profile.cover_letter_offer_dismissed";
+export async function offerCoverLetter(db: Db, candidateId: CandidateId) {
+  const [ended] = await db
+    .select({ type: domainEvent.type })
+    .from(domainEvent)
+    .where(
+      and(
+        eq(domainEvent.candidateId, candidateId),
+        eq(domainEvent.actor, "user"),
+        eq(domainEvent.aggregate, `candidate:${candidateId}`),
+        inArray(domainEvent.type, [COVER_LETTER_SET, DISMISS]),
+      ),
+    )
+    .limit(1);
+  if (ended) return false;
+  const drafts = await db
+    .selectDistinct({ application: domainEvent.aggregate })
+    .from(domainEvent)
+    .where(
+      and(eq(domainEvent.candidateId, candidateId), eq(domainEvent.type, "cover_letter.drafted")),
+    )
+    .limit(2);
+  return drafts.length === 2;
+}
+
+export async function dismissCoverLetterOffer(db: Db, candidateId: CandidateId) {
+  await inSpan(DISMISS, {}, (span) =>
+    db.transaction(async (tx) => {
+      await tx
+        .select({ id: candidate.id })
+        .from(candidate)
+        .where(eq(candidate.id, candidateId))
+        .for("update");
+      if (await offerCoverLetter(tx, candidateId))
+        await appendEvent(tx, span, {
+          candidateId,
+          aggregate: `candidate:${candidateId}`,
+          type: DISMISS,
+          actor: "user",
+          reason: "You dismissed the cover letter offer",
+          payload: {},
+          idempotencyKey: `${DISMISS}:${candidateId}`,
+          at: new Date(),
+        });
     }),
   );
 }

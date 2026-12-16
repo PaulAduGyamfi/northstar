@@ -107,6 +107,7 @@ export {
   saveApprovedAnswer,
   saveProfileAnswer,
 } from "./answer-write.js";
+export { claimApplicationDigest, claimEveningDigest } from "./application-digest.js";
 // Files Paul adds for one application's other upload fields (#794 item 11).
 export {
   type ApplicationFileField,
@@ -348,6 +349,8 @@ export {
   COVER_LETTER_REMOVED,
   COVER_LETTER_SET,
   type CurrentCoverLetter,
+  dismissCoverLetterOffer,
+  offerCoverLetter,
   readCoverLetter,
   removeCoverLetter,
   setCoverLetter,

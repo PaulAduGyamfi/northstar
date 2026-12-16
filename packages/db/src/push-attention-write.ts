@@ -30,17 +30,17 @@ type Rows<T> = { rows: T[] };
 // - stuck work (a dead letter), except a push that didn't arrive (`push.notify`): pushing about a
 //   failed push could loop, and Status already lists it;
 // - an email that may change an application, waiting for his yes or no in the Inbox (but one that
-//   may confirm it, which has its own push, NS-406);
+//   may confirm it, which has its own push in immediate mode, NS-406);
 // - an application package stopped for him, except "apply on the job site yourself", which he
 //   already sees on the application and which isn't Northstar asking him for anything;
 // - a Google sign-in that broke.
-function attentionRule(candidateId: CandidateId): SQL {
+function attentionRule(candidateId: CandidateId, proposals: boolean): SQL {
   return sql`e.candidate_id = ${candidateId}
     and e.occurred_at > northstar_gate_now() - make_interval(hours => ${ATTENTION_PUSH_WINDOW_HOURS})
     and (
       (e.type = 'dead_letter.recorded' and coalesce(e.payload ->> 'kind', '') <> 'push.notify')
-      -- A proposal toward confirmed has its own push (NS-406), so it isn't pushed twice.
-      or (e.type = 'mail.status_proposed' and coalesce(e.payload ->> 'to', '') <> 'confirmed')
+      -- Scheduled delivery counts unchecked proposals here. Immediate delivery handles them separately.
+      or (e.type = 'mail.status_proposed' and (${proposals}::boolean or coalesce(e.payload ->> 'to', '') <> 'confirmed'))
       or (e.type = 'package.needs_human' and (e.payload -> 'reasons' -> 'apply_by_hand') is null)
       or e.type = 'google.grant_broken'
     )
@@ -66,12 +66,13 @@ function recentPush(candidateId: CandidateId): SQL {
 export async function readAttentionToNotify(
   db: Db,
   candidateId: CandidateId,
+  proposals = false,
 ): Promise<Array<{ eventId: string }>> {
   return inSpan("db.push.read_attention", {}, async (span) => {
     const { rows } = (await db.execute(sql`
       select e.id::text as "eventId"
       from domain_event e
-      where ${attentionRule(candidateId)}
+      where ${attentionRule(candidateId, proposals)}
         and not ${recentPush(candidateId)}
       order by e.occurred_at asc, e.id asc
       limit ${MAX_ATTENTION_PER_PUSH}
@@ -90,6 +91,7 @@ export async function claimAttentionNotifications(
   db: Db,
   candidateId: CandidateId,
   eventIds: readonly string[],
+  proposals = false,
 ): Promise<Array<{ notificationId: string; eventId: string }>> {
   const wanted = [...new Set(eventIds)].filter((id) => UUID.test(id));
   if (wanted.length === 0) return [];
@@ -101,7 +103,7 @@ export async function claimAttentionNotifications(
       const { rows } = (await tx.execute(sql`
         select e.id::text as "eventId"
         from domain_event e
-        where ${attentionRule(candidateId)}
+        where ${attentionRule(candidateId, proposals)}
           and not ${recentPush(candidateId)}
           and e.id in (${sql.join(
             wanted.map((id) => sql`${id}::uuid`),

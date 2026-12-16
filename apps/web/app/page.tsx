@@ -32,6 +32,8 @@ import {
   SUGGESTIONS_TITLE,
 } from "../src/company-domains";
 import { webConfig } from "../src/config";
+import { LetterOffer } from "../src/cover-letter";
+import { CoverLetterOffer } from "../src/cover-letter-offer";
 import { DeadLettersBody } from "../src/dead-letters";
 import { HandoffsBody, handoffCards } from "../src/handoffs";
 import { statusView } from "../src/health";
@@ -109,6 +111,7 @@ export default async function ActivityPage() {
     results,
     proposals,
     loops,
+    offer,
   ] = await Promise.all([
     readSession(deps),
     readApi(deps, "/system/health", HealthBody),
@@ -132,6 +135,7 @@ export default async function ActivityPage() {
     // Emails that may change an application (NS-321), so "Heard back" says they wait (NS-425).
     readApi(deps, "/inbox/status-proposals", ProposalsBody),
     readApi(deps, "/system/loops", LoopsBody),
+    readApi(deps, "/profile/cover-letter/offer", LetterOffer),
   ]);
   const view = todayView(session);
   if ("redirect" in view) redirect(view.redirect);
@@ -250,6 +254,7 @@ export default async function ActivityPage() {
           See progress <ArrowUpRight size={17} aria-hidden="true" />
         </Link>
       </MotionSurface>
+      {offer.kind === "ok" && offer.body.show && <CoverLetterOffer />}
 
       <section className="kpi-grid" aria-label="At a glance">
         <Link href="/jobs?fresh=true" className="kpi-card" data-accent="sky">

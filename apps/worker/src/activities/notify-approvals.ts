@@ -23,6 +23,7 @@ type ApprovalPorts = Pick<
   | "approvalsToNotify"
   | "claimApproval"
   | "claimApprovals"
+  | "claimApplicationDigest"
   | "recordApproval"
   | "routine"
   | "quickItemsToday"
@@ -39,7 +40,29 @@ export async function pushApprovals(
   pushOne: (item: ClaimedItem) => Promise<boolean>,
 ): Promise<"done" | "switched_off" | "held"> {
   // Only a kind a push has words for; anything else (a reveal) is never pushed or claimed.
-  const all = (await ports.approvalsToNotify(candidateId)).filter((r) => KINDS.has(r.kind));
+  const pending = (await ports.approvalsToNotify(candidateId)).filter((r) => KINDS.has(r.kind));
+  const all = ports.claimApplicationDigest
+    ? pending.filter((r) => r.kind !== "application_package")
+    : pending;
+  const ids = pending.filter((r) => r.kind === "application_package").map((r) => r.requestId);
+  if (ports.claimApplicationDigest && ids.length) {
+    if (!(await ports.isOn(candidateId))) return "switched_off";
+    const covered = await ports.claimApplicationDigest(candidateId, ids);
+    const first = covered[0];
+    if (first) {
+      const one = covered.length === 1;
+      const go = await pushOne({
+        notificationId: first.notificationId,
+        payload: one
+          ? { v: 1, kind: "approval", id: first.requestId, request: "application_package" }
+          : { v: 1, kind: "application_waiting", count: covered.length },
+        record: (counts) =>
+          ports.recordApproval(candidateId, { covered, overflow: !one, ...counts }),
+        letterSubject: one ? `approval:${first.requestId}` : `candidate:${candidateId}`,
+      });
+      if (!go) return "held";
+    }
+  }
   // Routine ones wait for the day's quick-items push; a failed read makes none routine, so each is
   // pushed as before rather than never, and the failure is logged by class. (Those one-by-one
   // claims count as the day's quick push, so later routine requests wait for the next day.)

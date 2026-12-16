@@ -738,3 +738,25 @@ describe("notifyPass: things that need Paul's attention (NS-374 item 23)", () =>
     ]);
   });
 });
+
+it("delivers one scheduled digest for a send and a checked receipt across two passes", async () => {
+  const now = new Date();
+  await setGateClock(db, now);
+  await sentApplication("approved");
+  await confirmedApplication(true);
+  await subscribe();
+  const { ports: p, sent } = ports();
+  const digest = { ...dbNotifyPorts(db, null, "UTC"), send: p.send };
+  const evening = new Date(now);
+  if (now.getUTCHours() < 19) {
+    await notifyPass(digest, candidateId);
+    expect(sent).toEqual([]);
+    evening.setUTCHours(19);
+    await setGateClock(db, evening);
+  }
+  await notifyPass(digest, candidateId);
+  await notifyPass(digest, candidateId);
+  expect(sent.map((s) => s.payload)).toEqual([
+    { v: 1, kind: "application_summary", sent: 1, confirmed: 1 },
+  ]);
+});

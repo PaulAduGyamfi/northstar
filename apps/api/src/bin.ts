@@ -26,6 +26,7 @@ import {
   decideQueuedThread,
   deleteGoogleGrant,
   deleteGoogleWriteGrant,
+  dismissCoverLetterOffer,
   dismissDuplicateSuggestion,
   fileTypedAnswer,
   fillDraftJob,
@@ -49,6 +50,7 @@ import {
   markAppliedByHand,
   nextAlertLink,
   nextAtomForInterview,
+  offerCoverLetter,
   pageSha256,
   previewPolicy,
   putBackInQueue,
@@ -843,6 +845,8 @@ try {
   // `setCoverLetter`. No package uses it until slice 2b.
   const coverLetter = coverLetterEndpoints({
     read: async () => readCoverLetter(db, await candidateId()),
+    offer: async () => offerCoverLetter(db, await candidateId()),
+    dismiss: async () => dismissCoverLetterOffer(db, await candidateId()),
     save: async (bytes) => setCoverLetter(db, { candidateId: await candidateId(), bytes }),
     remove: async () => removeCoverLetter(db, { candidateId: await candidateId() }),
   });

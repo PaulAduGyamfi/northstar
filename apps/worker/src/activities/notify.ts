@@ -55,6 +55,13 @@ export type NotifyPorts = {
   // to answer kinds on Paul's applications and to Northstar's own submissions, within a day.
   repliesToNotify: (candidateId: CandidateId) => Promise<ReplyToNotify[]>;
   claimReply: (candidateId: CandidateId, replyId: string) => Promise<EventClaimResult>;
+  claimApplicationDigest?: (
+    id: CandidateId,
+    ids: string[],
+  ) => Promise<{ notificationId: string; requestId: string }[]>;
+  claimEveningDigest?: (
+    id: CandidateId,
+  ) => Promise<{ notificationId: string; subject: PushSubject }[]>;
   appliedToNotify: (candidateId: CandidateId) => Promise<AppliedToNotify[]>;
   claimApplied: (candidateId: CandidateId, applicationId: string) => Promise<EventClaimResult>;
   // A company confirming an application (#794): the reader keeps to the inbox run's verified move
@@ -295,45 +302,63 @@ export async function notifyPass(
     if (!go) return counts;
   }
 
-  // Then an application Northstar sent (NS-374 item 23): news, never a request.
-  for (const applied of await ports.appliedToNotify(candidateId)) {
+  if (ports.claimEveningDigest) {
     if (!(await ports.isOn(candidateId))) return { ...counts, idle: "switched_off" };
-    const claim = await ports.claimApplied(candidateId, applied.applicationId);
-    if (claim.kind !== "claimed") continue;
-    const go = await pushOne({
-      notificationId: claim.notificationId,
-      payload: { v: 1, kind: "applied", id: applied.applicationId },
-      record: recordOne(ports, candidateId, claim.notificationId, {
-        appliedApplicationId: applied.applicationId,
-      }),
-      letterSubject: `application:${applied.applicationId}`,
-    });
-    if (!go) return counts;
-  }
+    const batch = await ports.claimEveningDigest(candidateId);
+    const first = batch[0];
+    if (first) {
+      const sent = batch.filter((e) => "appliedApplicationId" in e.subject).length;
+      const go = await pushOne({
+        notificationId: first.notificationId,
+        payload: { v: 1, kind: "application_summary", sent, confirmed: batch.length - sent },
+        record: async (counts) => {
+          for (const claim of batch)
+            await recordOne(ports, candidateId, claim.notificationId, claim.subject)(counts);
+        },
+        letterSubject: `candidate:${candidateId}`,
+      });
+      if (!go) return counts;
+    }
+  } else {
+    // Then an application Northstar sent (NS-374 item 23): news, never a request.
+    for (const applied of await ports.appliedToNotify(candidateId)) {
+      if (!(await ports.isOn(candidateId))) return { ...counts, idle: "switched_off" };
+      const claim = await ports.claimApplied(candidateId, applied.applicationId);
+      if (claim.kind !== "claimed") continue;
+      const go = await pushOne({
+        notificationId: claim.notificationId,
+        payload: { v: 1, kind: "applied", id: applied.applicationId },
+        record: recordOne(ports, candidateId, claim.notificationId, {
+          appliedApplicationId: applied.applicationId,
+        }),
+        letterSubject: `application:${applied.applicationId}`,
+      });
+      if (!go) return counts;
+    }
 
-  // Then a company confirming an application (#794): checked when the company's own domain
-  // vouched for the email (it opens the application), else an email that may confirm it (the
-  // Inbox). One push per application, ever.
-  for (const confirmed of await ports.confirmedToNotify(candidateId)) {
-    if (!(await ports.isOn(candidateId))) return { ...counts, idle: "switched_off" };
-    const claim = await ports.claimConfirmed(candidateId, confirmed.applicationId);
-    if (claim.kind !== "claimed") continue;
-    const go = await pushOne({
-      notificationId: claim.notificationId,
-      payload: {
-        v: 1,
-        kind: "confirmed",
-        id: confirmed.applicationId,
-        checked: confirmed.checked,
-      },
-      record: recordOne(ports, candidateId, claim.notificationId, {
-        confirmedApplicationId: confirmed.applicationId,
-      }),
-      letterSubject: `application:${confirmed.applicationId}`,
-    });
-    if (!go) return counts;
+    // Then a company confirming an application (#794): checked when the company's own domain
+    // vouched for the email (it opens the application), else an email that may confirm it (the
+    // Inbox). One push per application, ever.
+    for (const confirmed of await ports.confirmedToNotify(candidateId)) {
+      if (!(await ports.isOn(candidateId))) return { ...counts, idle: "switched_off" };
+      const claim = await ports.claimConfirmed(candidateId, confirmed.applicationId);
+      if (claim.kind !== "claimed") continue;
+      const go = await pushOne({
+        notificationId: claim.notificationId,
+        payload: {
+          v: 1,
+          kind: "confirmed",
+          id: confirmed.applicationId,
+          checked: confirmed.checked,
+        },
+        record: recordOne(ports, candidateId, claim.notificationId, {
+          confirmedApplicationId: confirmed.applicationId,
+        }),
+        letterSubject: `application:${confirmed.applicationId}`,
+      });
+      if (!go) return counts;
+    }
   }
-
   // Then fresh-job alerts (NS-199): only alerts the alert pass sent (never a held one), from the
   // last hour, so quiet hours stay exactly what that pass decided.
   for (const alert of await ports.freshToNotify(candidateId)) {
