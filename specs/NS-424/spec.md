@@ -78,3 +78,10 @@ and unseen, even under the built-in "Your profile only" rule:
 
 - Refuse or route to Paul? The issue allows either. This spec refuses: one path, and no Gate
   change.
+
+## Remaining work for #1010
+
+Use the licensed Noto Sans subsets for generated PDFs. Sort dated roles newest first,
+distinguish an unknown end from current employment, indent continuation lines and limit
+generated skills. Compare stated work history with saved employment facts before saving.
+Preserve original PDF and DOCX layouts. Verify with synthetic names, dates and mismatches.
