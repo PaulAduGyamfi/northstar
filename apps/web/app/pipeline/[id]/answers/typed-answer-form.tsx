@@ -22,15 +22,18 @@ export function TypedAnswerForm({
   applicationId,
   question,
   inline = false,
+  onRefresh,
   place = null,
 }: {
   applicationId: string;
   question: WaitingQuestion;
   inline?: boolean;
+  onRefresh?: () => void;
   // "Question 1 of 2" when more than one waits (`questionPlace`).
   place?: string | null;
 }) {
   const router = useRouter();
+  const refresh = onRefresh ?? (() => router.refresh());
   const dirty = useRef(false);
   const [stale, setStale] = useState(false);
   const [text, setText] = useState(question.savedAnswer?.text ?? question.draft?.text ?? "");
@@ -63,19 +66,19 @@ export function TypedAnswerForm({
     if (stored) {
       setConfirmedSaved(true);
       dirty.current = false;
-      if (inline) router.refresh();
+      if (inline) refresh();
       return true;
     }
     const fresh = parsed.data.questions.find((q) => q.fieldName === question.fieldName);
     if (!fresh) {
-      router.refresh();
+      refresh();
       return false;
     }
     const confirmed = Boolean(fresh.approval && fresh.draft?.text === text.trim());
     if (confirmed) {
       setCurrent(fresh);
       dirty.current = false;
-      if (inline && !fresh.approval?.effective) router.refresh();
+      if (inline && !fresh.approval?.effective) refresh();
     }
     return confirmed;
   }
@@ -83,7 +86,7 @@ export function TypedAnswerForm({
   // Only the server can say the answer is effective. The drawer owns its question
   // data, so refresh this answer in place without losing edits to other questions.
   async function checkApproval() {
-    if (inline) return router.refresh();
+    if (inline) return refresh();
     if (!(await reconcile().catch(() => false))) setCheckFailed(true);
   }
   const approval = confirmedSaved || checkFailed ? undefined : current.approval;
@@ -128,7 +131,7 @@ export function TypedAnswerForm({
         ) {
           setConfirmedSaved(true);
           dirty.current = false;
-          if (parsed.data.startedNow) router.refresh();
+          if (parsed.data.startedNow) refresh();
           setMessage(
             parsed.data.startedNow
               ? "Saved. Northstar was asked to try this job again now."
@@ -257,7 +260,7 @@ export function TypedAnswerForm({
           onClick={() => {
             setStale(false);
             dirty.current = false;
-            router.refresh();
+            refresh();
           }}
         >
           Load latest answer
