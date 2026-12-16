@@ -45,6 +45,7 @@ describe("an authenticated application tag and a receipt", () => {
   });
   it.each([
     "Thanks for applying to Example Corp. We received your application for the Finance Manager role.",
+    "Thanks for applying for the Finance Manager role at Example Corp!",
     "We just received your application for Finance Manager, and we're excited!",
     "We received your application for the Finance Manager.",
     "We can't wait to review your application for Finance Manager.",
@@ -52,6 +53,18 @@ describe("an authenticated application tag and a receipt", () => {
     expect(matchesTaggedReceipt({ ...mail, body }, expected)).toBe(true);
   });
   it.each([
+    { body: "Your application for Accountant has been received." },
+    { body: "Thank you for applying for Accountant at Example Corp." },
+    { body: "We haven’t received your application." },
+    { body: "We couldn't submit your application. Please try again." },
+    { body: "Please complete the application to submit it." },
+    { body: "We received your application for Finance Manager at Another Corp." },
+    { body: "Thank you for applying for the Accountant opening." },
+    { body: "You haven't submitted your application yet. Click here to submit your application." },
+    { body: "Your application is still in draft. Please sign in to submit your application." },
+    { body: "Thanks for applying to Example Corp! Your application is still in draft." },
+    { body: "Thank you for applying. We haven't received your application." },
+    { body: "" },
     { body: "We received your application for Accountant." },
     { body: "We received your application for Finance Manager II." },
     { body: "We did not receive your application." },

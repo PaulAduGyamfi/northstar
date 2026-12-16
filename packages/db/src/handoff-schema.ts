@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { check, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { applySubmission } from "./apply-schema.js";
 import { candidate } from "./schema.js";
 
@@ -81,9 +81,21 @@ export const applyHandoffDone = pgTable(
 );
 
 // One bounded historical mailbox search per stopped attempt. No addresses or Gmail text.
-export const handoffReceiptScan = pgTable("handoff_receipt_scan", {
-  handoffId: uuid("handoff_id")
-    .primaryKey()
-    .references(() => applyHandoff.id),
-  scannedAt: timestamp("scanned_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const handoffReceiptScan = pgTable(
+  "handoff_receipt_scan",
+  {
+    handoffId: uuid("handoff_id")
+      .notNull()
+      .references(() => applyHandoff.id),
+    // The last examined Gmail id in ascending order, including skipped verification mail.
+    through: text("through").notNull(),
+    scannedAt: timestamp("scanned_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.handoffId, t.through] }),
+    check(
+      "handoff_receipt_scan_progress",
+      sql`${t.through} = 'done' or ${t.through} ~ '^[0-9a-f]{1,32}$'`,
+    ),
+  ],
+);

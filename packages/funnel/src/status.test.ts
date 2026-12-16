@@ -391,9 +391,16 @@ describe("runStatusMoves on PGlite", () => {
           listIds: async (query) => {
             searches++;
             expect(query).toContain("deliveredto:test+ns-abcdef@example.com");
-            return [message];
+            // A full first page of verification mail is skipped without a mail_link.
+            return [
+              message,
+              ...Array.from({ length: 10 }, (_, i) => ({ ...message, id: `a0${i}` })),
+            ];
           },
-          getHeaders: async () => headers,
+          getHeaders: async (id) =>
+            id === message.id
+              ? headers
+              : { ...headers, id, subject: "Verify your email for your application" },
         },
         step: {
           mailbox: "test@example.com",
@@ -407,13 +414,15 @@ describe("runStatusMoves on PGlite", () => {
     );
     expect((await runStatusMoves({ ...deps, isOn: async () => false })).paused).toBe(true);
     expect(reads).toBe(0);
+    expect((await runStatusMoves(deps)).moreWaiting).toBe(true);
+    expect(reads).toBe(0);
     expect((await runStatusMoves(deps)).stoppedBy).toBe("TypeError");
     expect(await status()).toBe("needs_human");
     expect(await runStatusMoves(deps)).toMatchObject({ cleared: 1, stoppedBy: null });
     expect(await status()).toBe("confirmed");
     expect((await runStatusMoves(deps)).cleared).toBe(0);
     expect(reads).toBe(2);
-    expect(searches).toBe(1);
+    expect(searches).toBe(2);
   });
 
   it("a verified rejection closes the application by itself, once", async () => {

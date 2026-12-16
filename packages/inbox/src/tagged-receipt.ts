@@ -7,7 +7,34 @@ const normalize = (s: string) => s.normalize("NFKC").replace(/\s+/g, " ").trim()
 // Ashby imports the board slug (example-corp or examplecorp). Ignore only slug separators.
 const companyKey = (s: string) => s.replace(/[ _-]/g, "");
 const negative =
-  /\b(?:unfortunately|regret to|not (?:yet )?(?:been |be )?(?:receive|submit|accept|process|complete)\w*|not (?:be )?(?:proceeding|moving forward|selected|received|submitted|complete)|other candidates|decided (?:to|not)|unsuccessful|incomplete|withdrawn|rejected|finish (?:your|the) application|complete your application|verify your email|verification code)\b/i;
+  /\b(?:unfortunately|regret to|not (?:yet )?(?:been |be )?(?:receiv|submit|accept|process|complet|proceed|moving forward|select)\w*|other candidates|decided (?:to|not)|unsuccessful|incomplete|withdrawn|rejected|in draft|saved as a draft|(?:finish|complete|submit) (?:your|the|this) application|verify your email|verification code)\b/i;
+const acknowledgement =
+  /\b(?:we(?: have|'ve)? (?:just |successfully )?received your application|your application (?:has been|was|is) (?:successfully )?(?:received|submitted)|(?:thank you|thanks)(?: so much)? for applying\b|we(?:'ll| will| can't wait to| are excited to) review your application)/;
+
+// Inspect each explicit role, including passive "your application for … has been received".
+// Never interpolate job text in a regular expression. A prefix alone could match level II.
+function matchingRoles(
+  body: string,
+  title: string,
+  company: string,
+): "none" | "match" | "conflict" {
+  const mentions = /\b(?:your application for (?:the )?|applying for (?:the )?|applying to the )/g;
+  let found = false;
+  for (const mention of body.matchAll(mentions)) {
+    const rest = body.slice(mention.index + mention[0].length);
+    if (!rest.startsWith(title)) return "conflict";
+    const after = rest.slice(title.length).replace(/^ (?:role|opening|position)\b/, "");
+    const employer = /^ (?:at|with) (.+?)(?:[.!?](?: |$)|, |$)/.exec(after)?.[1];
+    if (
+      employer
+        ? companyKey(employer) !== companyKey(company)
+        : !/^(?:$|[.!?]|, (?:and|we)| [—–-] | (?:has been|was|is)\b)/.test(after)
+    )
+      return "conflict";
+    found = true;
+  }
+  return found ? "match" : "none";
+}
 
 // Use only after the link step authenticated the sender for this application. Require the
 // original Delivered-To tag again, plus receipt wording naming the employer. A general
@@ -27,35 +54,22 @@ export function matchesTaggedReceipt(
   )
     return false;
   const subject = normalize(mail.subject).replace(/[.!]$/, "");
-  const body = normalize(mail.body);
+  const body = normalize(mail.body).replaceAll("’", "'");
   const company = normalize(expected.company).replace(/[.!]$/, "");
   const title = normalize(expected.title);
   if (
     !companyKey(company) ||
     !title ||
     hasVerificationSubject(body) ||
-    negative.test(body) ||
+    !acknowledgement.test(body) ||
+    negative.test(body.replace(/n't\b/g, " not")) ||
     negative.test(subject)
   )
     return false;
-  const role =
-    /(?:thank you|thanks)(?: so much)? for applying (?:to|for) (?:the )?([^.!?]{1,180}?) (?:role|position)\b/.exec(
-      body,
-    )?.[1];
-  if (role && role !== title) return false;
-  // A company-only subject may name the role in the body instead. Match the whole
-  // title, including commas and punctuation. A different role at this employer is unsafe.
-  const named = /(?:received|review) your application for (?:the )?(.+)/.exec(body)?.[1];
-  if (
-    named &&
-    !(
-      named.startsWith(title) &&
-      /^(?:$|[.!?]|, (?:and|we)| (?:role|position|at)\b)/.test(named.slice(title.length))
-    )
-  )
-    return false;
+  const roles = matchingRoles(body, title, company);
+  if (roles === "conflict") return false;
   const interest = /^(?:thanks|thank you) for your interest in (.+)$/.exec(subject)?.[1];
-  if (interest) return companyKey(interest) === companyKey(company) && role === title;
+  if (interest) return companyKey(interest) === companyKey(company) && roles === "match";
   const prefix = `confirmation- your ${title} application with `;
   if (subject.startsWith(prefix))
     return companyKey(subject.slice(prefix.length)) === companyKey(company);

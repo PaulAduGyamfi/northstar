@@ -50,22 +50,28 @@ const unresolved = sql`
 // addressed Gmail search per tag, independently of the ordinary mail cursor.
 export async function receiptSearchTargets(db: Db, candidateId: CandidateId, before: Date) {
   const result = await db.execute(sql`
-    select h.id as "handoffId", t.tag
+    select h.id as "handoffId", t.tag,
+      (select max(x.through collate "C") from handoff_receipt_scan x where x.handoff_id = h.id) as "through"
     ${openAttempt}
     join mail_tag t on t.candidate_id = a.candidate_id and t.application_id = a.id
     where a.candidate_id = ${candidateId} and ${unresolved}
       and (select max(p.pressed_at) from apply_submission_press p where p.submission_id = s.id) < ${before}
-      and not exists (select 1 from handoff_receipt_scan x where x.handoff_id = h.id)
+      and not exists (select 1 from handoff_receipt_scan x where x.handoff_id = h.id and x.through = 'done')
     order by h.created_at, h.id limit 5
   `);
-  return (result as { rows: { handoffId: string; tag: string }[] }).rows;
+  return (result as { rows: { handoffId: string; tag: string; through: string | null }[] }).rows;
 }
 
-export async function finishReceiptSearch(db: Db, candidateId: CandidateId, handoffId: string) {
+export async function recordReceiptProgress(
+  db: Db,
+  candidateId: CandidateId,
+  handoffId: string,
+  through: string,
+) {
   await db.execute(sql`
-    insert into handoff_receipt_scan (handoff_id)
-    select h.id from apply_handoff h where h.id = ${handoffId} and h.candidate_id = ${candidateId}
-    on conflict (handoff_id) do nothing
+    insert into handoff_receipt_scan (handoff_id, through)
+    select h.id, ${through} from apply_handoff h where h.id = ${handoffId} and h.candidate_id = ${candidateId}
+    on conflict (handoff_id, through) do nothing
   `);
 }
 

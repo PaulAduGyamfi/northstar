@@ -534,9 +534,7 @@ describe("clearHandoffByMail", () => {
       .select()
       .from(domainEvent)
       .where(eq(domainEvent.idempotencyKey, mailClearKey(MAIL)));
-    expect(sent ? feedLine(sent) : null).toBe(
-      "Application sent (confirmed by a verified email receipt)",
-    );
+    expect(sent ? feedLine(sent) : null).toBe("Application sent (the email shows it went through)");
   });
 });
 

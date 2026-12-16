@@ -1,8 +1,8 @@
 import {
   type Db,
-  finishReceiptSearch,
   readRecordedMessageIds,
   receiptSearchTargets,
+  recordReceiptProgress,
 } from "@northstar/db";
 import type { CandidateId } from "@northstar/domain";
 import {
@@ -33,19 +33,29 @@ export async function findOlderReceipts(
   if (!/^[a-z0-9._-]+@[a-z0-9.-]+$/i.test(step.mailbox)) return "done";
   const targets = await receiptSearchTargets(db, candidateId, before);
   let budget = 10;
-  for (const { handoffId, tag } of targets) {
+  for (const { handoffId, tag, through } of targets) {
+    if (budget === 0) return "more";
     if (!(await isOn())) return "paused";
     const address = taggedAddress(step.mailbox, tag);
     const ids = (
       await gmail.listIds(
         `deliveredto:${address} {subject:applying subject:application subject:interest} -in:spam -in:trash`,
       )
-    ).map((m) => m.id);
+    )
+      .map((m) => m.id)
+      .filter((id) => /^[0-9a-f]{1,32}$/.test(id) && (through === null || id > through))
+      .sort();
     const known = await readRecordedMessageIds(db, candidateId, ids);
+    let last = through;
     for (const id of ids) {
       if (known.has(id)) continue;
-      if (budget-- <= 0) return "more";
       if (!(await isOn())) return "paused";
+      if (budget === 0 && last) {
+        await recordReceiptProgress(db, candidateId, handoffId, last);
+        return "more";
+      }
+      last = id;
+      budget--;
       let headers: MessageHeaders;
       try {
         headers = await gmail.getHeaders(id);
@@ -59,7 +69,7 @@ export async function findOlderReceipts(
       await linkNewMessage(step, headers);
     }
     if (!(await isOn())) return "paused";
-    await finishReceiptSearch(db, candidateId, handoffId);
+    await recordReceiptProgress(db, candidateId, handoffId, "done");
   }
   return "done";
 }

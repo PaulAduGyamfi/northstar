@@ -435,7 +435,7 @@ const TEMPLATES: Record<string, Template> = {
     }
     // A stop a verified confirmation email cleared (NS-427).
     if (to === "submitted" && p.reasonCode === "mail_confirmed_handoff") {
-      return "Application sent (confirmed by a verified email receipt)";
+      return "Application sent (the email shows it went through)";
     }
     // An email moved it (NS-321): by itself from a verified sender, or after Paul confirmed.
     const moved = to !== undefined && Object.hasOwn(MOVE_WORDS, to) ? MOVE_WORDS[to] : undefined;

@@ -1,5 +1,5 @@
 {
-  "id": "c796034b-6d51-4521-92a0-da86f75bc6fe",
+  "id": "4dd71d18-fd9e-4e87-97b2-2ab0acb02685",
   "prevId": "881b77f4-f916-41e9-a23a-b4e1f1841470",
   "version": "7",
   "dialect": "postgresql",
@@ -6641,7 +6641,13 @@
         "handoff_id": {
           "name": "handoff_id",
           "type": "uuid",
-          "primaryKey": true,
+          "primaryKey": false,
+          "notNull": true
+        },
+        "through": {
+          "name": "through",
+          "type": "text",
+          "primaryKey": false,
           "notNull": true
         },
         "scanned_at": {
@@ -6668,10 +6674,23 @@
           "onUpdate": "no action"
         }
       },
-      "compositePrimaryKeys": {},
+      "compositePrimaryKeys": {
+        "handoff_receipt_scan_handoff_id_through_pk": {
+          "name": "handoff_receipt_scan_handoff_id_through_pk",
+          "columns": [
+            "handoff_id",
+            "through"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "handoff_receipt_scan_progress": {
+          "name": "handoff_receipt_scan_progress",
+          "value": "\"handoff_receipt_scan\".\"through\" = 'done' or \"handoff_receipt_scan\".\"through\" ~ '^[0-9a-f]{1,32}$'"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.employer_tenant": {

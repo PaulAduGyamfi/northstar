@@ -5,8 +5,11 @@ CREATE TABLE "mail_receipt_check" (
 );
 --> statement-breakpoint
 CREATE TABLE "handoff_receipt_scan" (
-	"handoff_id" uuid PRIMARY KEY NOT NULL,
-	"scanned_at" timestamp with time zone DEFAULT now() NOT NULL
+	"handoff_id" uuid NOT NULL,
+	"through" text NOT NULL,
+	"scanned_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "handoff_receipt_scan_handoff_id_through_pk" PRIMARY KEY("handoff_id","through"),
+	CONSTRAINT "handoff_receipt_scan_progress" CHECK ("handoff_receipt_scan"."through" = 'done' or "handoff_receipt_scan"."through" ~ '^[0-9a-f]{1,32}$')
 );
 --> statement-breakpoint
 ALTER TABLE "mail_receipt_check" ADD CONSTRAINT "mail_receipt_check_link_id_mail_link_id_fk" FOREIGN KEY ("link_id") REFERENCES "public"."mail_link"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
