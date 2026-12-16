@@ -804,3 +804,96 @@ describe("a later page after a press (NS-162, ADR-0034 item 6)", () => {
     });
   });
 });
+
+it("discards mixed reads when a form mounts between two opening snapshots", async () => {
+  let mounted = false;
+  const p = fakePage({
+    pages: {
+      [APPLY]: () => doc(mounted ? [form()] : [], { formAttrs: { method: "post" } }),
+    },
+  });
+  let reads = 0;
+  p.before.set("evaluate", async () => {
+    if (++reads !== 2) return;
+    mounted = true;
+    await p.goto(APPLY, { waitUntil: "load", timeout: 5 });
+  });
+  const driver = createGenericDriver({
+    context: fakeContext(),
+    page: p,
+    host: HOST,
+    checks: checks(),
+  });
+  expect((await driver.open(APPLY)).kind).toBe("form");
+  expect(reads).toBe(4);
+  expect(p.actions.some((a) => a.action === "click")).toBe(false);
+});
+
+describe("hosted posting identity", () => {
+  const paths = [
+    "https://jobs.lever.co/example/12345678-aaaa-4444-9999-111111111111/apply",
+    "https://jobs.eu.lever.co/example/12345678-aaaa-4444-9999-111111111111/apply",
+    "https://apply.workable.com/example/j/ABC123/apply/",
+  ];
+  it.each(paths)("rejects a same-host redirect and another posting's action at %s", async (url) => {
+    const other = url.replace("/example/", "/other/");
+    const body = () => doc([form()], { formAttrs: { method: "post" } });
+    const host = new URL(url).hostname;
+    for (const p of [
+      fakePage({ pages: { [other]: body }, redirects: { [url]: other } }),
+      fakePage({
+        pages: { [url]: () => doc([form()], { formAttrs: { method: "post", action: other } }) },
+      }),
+      fakePage({ pages: { [url]: () => doc([form()], { formAttrs: { method: "get" } }) } }),
+    ]) {
+      const driver = createGenericDriver({
+        context: fakeContext(),
+        page: p,
+        host,
+        checks: checks(),
+      });
+      expect((await driver.open(url)).kind).toBe("page");
+      expect(p.actions.some((a) => a.action === "fill" || a.action === "click")).toBe(false);
+    }
+  });
+  it.each(paths)("rechecks the action after the final gate at %s", async (url) => {
+    let action = url;
+    const p = fakePage({
+      pages: { [url]: () => doc([form()], { formAttrs: { method: "post", action } }) },
+    });
+    const driver = createGenericDriver({
+      context: fakeContext(),
+      page: p,
+      host: new URL(url).hostname,
+      checks: checks(),
+    });
+    expect((await driver.open(url)).kind).toBe("form");
+    const swapAction = async () => {
+      action = url.replace("/example/", "/other/");
+      await p.goto(url, { waitUntil: "load", timeout: 5 });
+    };
+    await expect(driver.fillAndSubmit(FILLS, UPLOADS, swapAction)).rejects.toThrow(/form changed/);
+    expect(p.actions.some((a) => a.action === "click")).toBe(false);
+  });
+  it.each(paths)("refuses navigation during filling and rechecks at press on %s", async (url) => {
+    const other = url.replace("/example/", "/other/");
+    const context = fakeContext();
+    const body = () => doc([form()], { formAttrs: { method: "post" } });
+    const p = fakePage({ pages: { [url]: body, [other]: body } });
+    const driver = createGenericDriver({
+      context,
+      page: p,
+      host: new URL(url).hostname,
+      checks: checks(),
+    });
+    expect((await driver.open(url)).kind).toBe("form");
+    const { route, result } = fakeRoute(other, true);
+    await context.handler()?.(route);
+    expect(result.aborted).toBe("blockedbyclient");
+    const changed = async () => {
+      await p.goto(other, { waitUntil: "load", timeout: 5 });
+    };
+    await expect(driver.fillAndSubmit(FILLS, UPLOADS, changed)).rejects.toThrow(/page changed/);
+    expect(p.actions.some((a) => a.action === "click")).toBe(false);
+  });
+});

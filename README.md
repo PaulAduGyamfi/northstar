@@ -146,7 +146,8 @@ Under **Next steps**, review strengths missing from your resume or turn a sugges
 
 - **Resume tailoring.** Northstar checks wording changes against the layout of your uploaded PDF or DOCX. If it can't verify the changes, it keeps the original file. Text and Markdown imports produce a PDF. [Choose which file to send](#resume-setup).
 - **Answer bank.** Draft screening answers from your stories and reuse approved answers for matching questions. Application-specific answers stay with that application.
-- **Form filling.** Northstar uses dedicated integrations for supported applicant tracking systems and an isolated browser for general job forms. A local proxy checks public network addresses and limits repeated failures per site.
+- **Form filling.** Northstar can follow up to two unambiguous Apply links for the same job, wait for a late form and retry a temporary page load failure once. It checks contact details and profile answers against the form, including exact country and state choices. A local proxy checks public network addresses.
+- **Hosted applications.** Northstar checks the employer and posting before preparing a recognized Lever or Workable link. Only compatible forms that post directly to that application qualify for this path. Custom widgets, a different destination or an unverified receipt can still require your help. Northstar never retries a submit click because a receipt is slow.
 - **Retry.** After supplying missing details, use **Try again now**. Northstar checks that the worker is running. Repeated clicks share the same attempt.
 - **Human handoff.** On supported Ashby applications, you can [complete a reCAPTCHA or enter an email code](docs/runbooks/beta.md#live-verification-on-ashby) in the signed-in app before the countdown ends. Northstar waits for the receipt without pressing Submit again. Other challenges go to manual review. For eligible handoffs, use a short-lived code to let the extension prefill approved values.
 

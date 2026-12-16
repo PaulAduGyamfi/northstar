@@ -84,6 +84,48 @@ describe("mapLaterPage", () => {
     });
   });
 
+  it("uses only the approved address on a later page with reworded labels", () => {
+    const address = {
+      country: "United States",
+      region: "NY",
+      city: "Example City",
+      postalCode: "10001",
+      county: null,
+      addressLine1: "1 Example Street",
+      addressLine2: null,
+    };
+    const p = page(
+      field({
+        locator: "country",
+        kind: "select",
+        label: "Country / Region",
+        options: ["Canada", "United States"],
+      }),
+      field({
+        locator: "region",
+        kind: "select",
+        label: "State or province",
+        options: ["NY", "NJ"],
+      }),
+      field({ locator: "postal", label: "ZIP / Postal Code" }),
+    );
+    const values = [
+      listed({ source: "address", field: "country" }, "United States"),
+      listed({ source: "address", field: "region" }, "NJ"),
+    ];
+    expect(mapLaterPage(p, values, NONE, { ...ctx, address })).toEqual({
+      fields: [
+        {
+          locator: "country",
+          key: { source: "address", field: "country" },
+          optionIndex: 1,
+          value: "United States",
+        },
+      ],
+      missing: ["region", "postal"],
+    });
+  });
+
   it("leaves a required field missing when its key isn't on the list, though Paul's settings could answer it", () => {
     const p = page(
       field({ locator: "auth", kind: "select", label: AUTH_LABEL, options: ["Yes", "No"] }),

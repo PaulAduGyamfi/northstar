@@ -106,7 +106,9 @@ export type CollectedPage = {
 };
 
 // Runs in the page. `doc` is only for tests: in the browser it is undefined and `document` is used.
-export function collectPage(_arg: null, doc?: DomDocument): CollectedPage {
+// The generic driver needs only form facts, control types and challenge signals from this
+// pass. Its own reader collects and validates the full option lists, with country limits.
+export function collectPage(mode: null | "facts", doc?: DomDocument): CollectedPage {
   const d = doc ?? document;
   const clean = (s: string | null | undefined): string => (s ?? "").replace(/\s+/g, " ").trim();
   const forms: RawControl[][] = [];
@@ -297,13 +299,13 @@ export function collectPage(_arg: null, doc?: DomDocument): CollectedPage {
       // A combobox is its own kind: its options show only once it is opened, so it has none here.
       const type = combobox ? "combobox" : rawType || (tag === "input" ? "text" : tag);
       const options: string[] = [];
-      if (tag === "select" && el.options) {
+      if (mode !== "facts" && tag === "select" && el.options) {
         for (let o = 0; o < el.options.length; o++) {
           const opt = el.options[o];
           // An empty value is the "Please select" placeholder, not a choice.
           if (opt && opt.value !== "") options.push(clean(opt.text));
         }
-      } else if (type === "radio" || type === "checkbox") {
+      } else if (mode !== "facts" && (type === "radio" || type === "checkbox")) {
         const label = el.labels && el.labels.length > 0 ? el.labels[0]?.textContent : null;
         options.push(clean(label) || clean(el.getAttribute("value")));
       }

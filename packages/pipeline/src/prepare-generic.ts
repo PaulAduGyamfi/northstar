@@ -15,6 +15,7 @@ import {
   fieldListSha256,
   type GenericFormPage,
   genericPackageSha256,
+  hostedFormHost,
   ok,
   POSTAL_ADDRESS_FIELDS,
   parseGenericPackage,
@@ -175,7 +176,13 @@ export async function prepareGenericPackage(
       ? { kind: "form", page: { actionHost: new URL(applyUrl).host, method: "post", fields: [] } }
       : (publicRead ?? (await readPage(applyUrl)));
   if (read.kind === "held") return { kind: "held", retryAt: read.retryAt };
-  if (read.kind === "challenge" && read.challenge === "captcha") {
+  // A shared board may present a check on every application page. Keep this
+  // posting available for the user instead of withdrawing it on the first read.
+  if (
+    read.kind === "challenge" &&
+    read.challenge === "captcha" &&
+    !hostedFormHost(new URL(applyUrl).hostname)
+  ) {
     const from = inputs.application.status === "package_ready" ? "package_ready" : "queued";
     const moved = await transitionApplication(db, {
       candidateId: input.candidateId,
@@ -199,8 +206,8 @@ export async function prepareGenericPackage(
   pageSha = fieldListSha256(read.page);
   // The page is kept with the job (NS-374 item 10), so the draft step and the typed-answer page,
   // which open no browser, find the questions it leaves for Paul. The same page stores nothing. A
-  // read page is always within the store's bounds (the reader's own limits are lower: 200 fields,
-  // 200 characters, 100 options), so the save is never refused.
+  // read page fits the store's bounds (up to 200 fields, 200 characters per label or option,
+  // and 300 choices for a country select, 100 otherwise).
   if (!workday && !portal)
     await saveJobForm(db, {
       candidateId: input.candidateId,

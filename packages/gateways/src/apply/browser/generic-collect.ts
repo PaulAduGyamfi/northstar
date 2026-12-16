@@ -1,8 +1,10 @@
 import {
   GenericFormPage,
+  genericOptionLimit,
+  hostedFormHost,
+  hostedFormMatches,
   isDisguisedLabel,
   MAX_GENERIC_FIELDS,
-  MAX_GENERIC_OPTIONS,
   MAX_LABEL_CHARS,
 } from "@northstar/domain";
 import type { DomDocument, DomElement } from "./collect.js";
@@ -32,7 +34,7 @@ export type GenericRawControl = {
   maxLength: number | null;
 };
 export type GenericRawForm = {
-  // The form's own `action` and `method` attributes, as written (null when absent).
+  // The browser-resolved action for an explicit target and the method as written.
   action: string | null;
   method: string | null;
   controls: GenericRawControl[];
@@ -234,8 +236,11 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
         control.label = control.options[0] ?? "";
       }
     }
+    // A <base> element can change a relative action even on a correctly pinned page.
+    // Preserve the resolved destination; the fallback is for stand-in documents.
+    const action = form.getAttribute?.("action") ?? null;
     forms.push({
-      action: form.getAttribute?.("action") ?? null,
+      action: action ? ((form as { action?: string }).action ?? action) : action,
       method: form.getAttribute?.("method") ?? null,
       controls,
       unreachable,
@@ -404,7 +409,10 @@ export function checkGenericCollected(
   let actionHost: string;
   try {
     const action = new URL(form.action ?? "", pageUrl);
-    if (action.protocol !== "https:") return { ok: false, problem: "insecure_action" };
+    if (action.protocol !== "https:" || !hostedFormMatches(pageUrl, action.href))
+      return { ok: false, problem: "insecure_action" };
+    if (hostedFormHost(new URL(pageUrl).hostname) && form.method?.toLowerCase() !== "post")
+      return { ok: false, problem: "bad_method" };
     actionHost = action.hostname.toLowerCase();
     // A dotted host name only: no single label or trailing dot, and no IP address (an IPv6 one
     // keeps its brackets, so the pattern refuses it; an IPv4 one ends in an all-digit label).
@@ -421,7 +429,8 @@ export function checkGenericCollected(
   }
   const fields = [];
   for (const control of form.controls) {
-    if (control.options.length > MAX_GENERIC_OPTIONS) {
+    const label = shownLabel(control.label);
+    if (control.options.length > genericOptionLimit(control.kind, label)) {
       return { ok: false, problem: "too_many_options" };
     }
     // An option is picked by its index, so a dropped, cut or blanked one would shift or blur the
@@ -432,7 +441,7 @@ export function checkGenericCollected(
       locator: control.locator,
       kind: control.kind as GenericFormPage["fields"][number]["kind"],
       required: control.required,
-      label: shownLabel(control.label),
+      label,
       options,
       maxLength: control.maxLength,
     });

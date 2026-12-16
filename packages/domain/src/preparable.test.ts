@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { portalTenant } from "./generic-package.js";
+import { hostedFormMatches, hostedPostingPath } from "./hosted-form.js";
 import {
   ashbyApplyUrlOf,
   genericApplyUrlOf,
@@ -259,4 +261,46 @@ it("keeps a Workday requisition on its approved site and removes referral parame
   expect(genericApplyUrlOf([source])).toBe(url);
   expect(genericApplyUrlOf([source, { ...source, url: url.replace("acme", "other") }])).toBeNull();
   expect(genericApplyUrlOf([source, { ...source, url: url.replace("123", "124") }])).toBeNull();
+});
+
+describe("hosted applications", () => {
+  const id = "00000000-0000-4000-8000-000000000011";
+  it.each([
+    { ats: "lever", postingId: id, url: `https://jobs.lever.co/globex/${id}`, suffix: "/apply" },
+    { ats: "lever", postingId: id, url: `https://jobs.eu.lever.co/globex/${id}`, suffix: "/apply" },
+    {
+      ats: "workable",
+      postingId: "globex/A210",
+      url: "https://apply.workable.com/globex/j/A210",
+      suffix: "/apply/",
+    },
+  ])("checks posting identity and canonicalizes $url", ({ suffix, ...source }) => {
+    const apply = source.url + suffix;
+    const sources = [source, { ...source, url: `${apply}?utm_source=jobs#apply` }, page];
+    expect(genericApplyUrlOf(sources)).toBe(apply);
+    expect(preparableKind(sources)).toBe("generic");
+    expect(preparableKind(sources, { mayOpen: () => false })).toBeNull();
+    expect(portalTenant(apply)).toBeNull();
+    expect(hostedPostingPath(apply)).toBe(new URL(source.url).pathname);
+    expect(hostedFormMatches(apply, apply)).toBe(true);
+    for (const url of [
+      `${apply}?org=other`,
+      `${apply}#other`,
+      apply.replace("globex", "other"),
+      `${apply}x`,
+    ]) {
+      expect(hostedFormMatches(apply, url)).toBe(false);
+    }
+    const other = { ...source, url: source.url.replace("globex", "other") };
+    expect(genericApplyUrlOf([source, other])).toBeNull();
+    expect(genericApplyUrlOf([source, ashby])).toBeNull();
+    for (const bad of [
+      { ...source, postingId: `${source.postingId}0` },
+      { ...source, ats: null },
+      { ...source, url: `${source.url}/more` },
+      { ...source, url: source.url.replace("https", "http") },
+      { ...source, url: source.url.replace(".co/", ".co./").replace(".com/", ".com./") },
+    ])
+      expect(genericApplyUrlOf([bad])).toBeNull();
+  });
 });

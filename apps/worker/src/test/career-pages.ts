@@ -47,7 +47,10 @@ export function stubCareerSite() {
   // the career site.
   const browserRequests: string[] = [];
   // Whether the page now asks one more question than when it was read before approval.
-  const fault = { changed: false };
+  const fault = { changed: false, unavailable: 0 };
+  // Serve an invented hosted posting or a multi-hop career site on the same
+  // loopback stub. No request can reach a real employer.
+  const entry = { applyPath: APPLY_PATH, hosted: false, discover: false, gets: 0 };
   // Outgoing connections the checking proxy tried to make (it is given none to make).
   const state = { dials: 0 };
   const server = createServer((req: IncomingMessage, res) => {
@@ -56,11 +59,29 @@ export function stubCareerSite() {
     req.on("end", () => {
       const path = (req.url ?? "/").split("?")[0];
       res.setHeader("content-type", "text/html; charset=utf-8");
-      if (req.method === "GET" && path === APPLY_PATH) {
-        res.end(formPage(fault.changed));
-      } else if (req.method === "POST" && path === SUBMIT_PATH) {
-        received.push(Buffer.concat(chunks));
+      const formPath = entry.discover ? `${APPLY_PATH}/application/start` : entry.applyPath;
+      const action = entry.hosted ? formPath : SUBMIT_PATH;
+      const receipt = formPath.replace(/apply\/?$/, "thanks");
+      if (req.method === "GET" && path === entry.applyPath) entry.gets++;
+      if (req.method === "GET" && path === entry.applyPath && fault.unavailable > 0) {
+        fault.unavailable--;
+        res.statusCode = 503;
+        res.end("Unavailable");
+      } else if (req.method === "GET" && entry.discover && path === APPLY_PATH) {
+        res.end(`<a href="${APPLY_PATH}/application">Apply now</a>`);
+      } else if (req.method === "GET" && entry.discover && path === `${APPLY_PATH}/application`) {
+        res.end(`<button data-apply-url="${formPath}">Start application</button>`);
+      } else if (req.method === "GET" && entry.hosted && path === receipt) {
         res.end(THANKS_PAGE);
+      } else if (req.method === "GET" && path === formPath) {
+        res.end(formPage(fault.changed).replace(SUBMIT_PATH, action));
+      } else if (req.method === "POST" && path === action) {
+        received.push(Buffer.concat(chunks));
+        if (entry.hosted) {
+          // A server redirect would leave Playwright's network interception.
+          // A fresh document navigation stays inside the loopback test site.
+          res.end(`<!doctype html><script>location.replace(${JSON.stringify(receipt)})</script>`);
+        } else res.end(THANKS_PAGE);
       } else {
         res.statusCode = 404;
         res.end("not found");
@@ -71,6 +92,7 @@ export function stubCareerSite() {
   return {
     received,
     browserRequests,
+    entry,
     fault,
     get dials() {
       return state.dials;
@@ -115,6 +137,7 @@ function routedChromium(site: RoutedSite, host: string): GenericBrowserLauncher 
             try {
               const answer = await fetch(`${site.origin()}${url.pathname}${url.search}`, {
                 method: request.method(),
+                redirect: "manual",
                 headers: { "content-type": (await request.allHeaders())["content-type"] ?? "" },
                 ...(body === null ? {} : { body }),
               });

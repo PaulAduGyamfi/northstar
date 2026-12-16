@@ -60,6 +60,14 @@ describe("prepareGenericPackage (NS-316 slice 8b)", () => {
     ]);
   });
 
+  it("passes the site's retry time to Temporal without sleeping in the browser pool", async () => {
+    const retryAt = new Date(Date.now() + 120_000);
+    await expect(activity({ kind: "held", retryAt })(args)).rejects.toMatchObject({
+      type: "HeldBack",
+      nextRetryDelay: expect.any(Number),
+    });
+  });
+
   it("refuses ids that aren't uuids for good, and keeps a raw error's message out", async () => {
     const raw = new Error("insert failed: test@example.com");
     expect([

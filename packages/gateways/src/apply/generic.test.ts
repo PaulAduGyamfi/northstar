@@ -198,6 +198,22 @@ describe("submitApplication with a general filler package", () => {
     expect(world.driverCalls.submit).toBe(0);
   });
 
+  it("keeps a hosted CAPTCHA actionable after approval without a second press", async () => {
+    const host = "jobs.lever.co";
+    const p = pkg({
+      applyUrl: `https://${host}/globex/00000000-0000-4000-8000-000000000011/apply`,
+      firstPage: { ...pkg().firstPage, page: { ...PAGE, actionHost: host } },
+    });
+    const world = fakeWorld({
+      genericOpen: async () => ({ kind: "form", url: p.applyUrl, page: p.firstPage.page }),
+      genericSubmit: async () => ({ kind: "challenge", challenge: "captcha" }),
+    });
+    const input = { candidateId, decisionId: world.approveGeneric(p), package: p };
+    expect(reasonOf(await submitApplication(world.ports, input))).toBe("captcha");
+    expect(world.status()).toBe("needs_human");
+    expect(reasonOf(await submitApplication(world.ports, input))).toBe("captcha");
+    expect(world.driverCalls.submit).toBe(1);
+  });
   it("hands a challenge to Paul, before or after submit", async () => {
     const before = fakeWorld({
       genericOpen: async () => ({ kind: "challenge", challenge: "captcha" }),

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   type CandidateId,
   err,
+  hostedAdapter,
   isOracleHost,
   ok,
   type Result,
@@ -19,7 +20,7 @@ export const AUTO_APPLY_SWITCH = "auto_apply";
 // An adapter's switch: a submission ATS's own, or a site the general filler drives with its own
 // steps (`ashby`, `oracle`), which Paul can pause on its own.
 export const adapterSwitch = (adapter: SubmissionAts | ExtraAdapter) => `adapter:${adapter}`;
-export type ExtraAdapter = "ashby" | "oracle";
+export type ExtraAdapter = "ashby" | "oracle" | "lever" | "workable";
 export const atsDependency = (ats: SubmissionAts) => `ats:${ats}`;
 // The general filler's breaker is per apply host (NS-316 slice 6, ADR-0034 item 5): one site that
 // fails never pauses the others. Named by the first 16 hex of the host's SHA-256, not the host:
@@ -33,8 +34,12 @@ export const genericDependency = (host: string) =>
 export const ASHBY_APPLY_HOST = "jobs.ashbyhq.com";
 // An Oracle Recruiting Cloud tenant (NS-391 slice 3d) is driven by its own steps: pausing Oracle
 // (`adapter:oracle`) pauses every employer's Oracle site, on the send.
-export const genericExtraSwitches = (host: string): readonly ExtraAdapter[] =>
-  host === ASHBY_APPLY_HOST ? ["ashby"] : isOracleHost(host) ? ["oracle"] : [];
+export function genericExtraSwitches(host: string): readonly ExtraAdapter[] {
+  if (host === ASHBY_APPLY_HOST) return ["ashby"];
+  const adapter = hostedAdapter(host);
+  if (adapter) return [adapter];
+  return isOracleHost(host) ? ["oracle"] : [];
+}
 
 type GuardPorts = Pick<ApplyPorts, "isSubsystemOn" | "acquireCall">;
 

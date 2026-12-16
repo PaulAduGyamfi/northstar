@@ -1,5 +1,7 @@
 // Moved from packages/profile (NS-407, ADR-0050) so the Gate can read a form label against Paul's
 // settings itself before a package goes out with no tap. packages/profile re-exports it.
+
+import { profileLabel } from "./profile-label.js";
 import {
   CANONICAL_QUESTIONS,
   type CanonicalQuestion,
@@ -179,9 +181,43 @@ function render(field: FactualField, question: string, value: string): string | 
   return value;
 }
 
+// Short form labels often carry a required marker or a portal's own punctuation.
+// Resolve only these whole, non-sensitive phrases. Do not add words to the fuzzy
+// catalog, where they could also change the interpretation of unrelated questions.
+const PROFILE_PROMPTS: ReadonlyMap<string, FactualField> = new Map([
+  ["linkedin", "linkedin_url"],
+  ["linkedin url", "linkedin_url"],
+  ["linkedin profile", "linkedin_url"],
+  ["linkedin profile url", "linkedin_url"],
+  ["linkedin profile link", "linkedin_url"],
+  ["linkedin profile (url)", "linkedin_url"],
+  ["portfolio", "portfolio_url"],
+  ["portfolio link", "portfolio_url"],
+  ["portfolio url", "portfolio_url"],
+  ["portfolio website", "portfolio_url"],
+  ["website url", "portfolio_url"],
+  ["website/portfolio", "portfolio_url"],
+  ["website/portfolio url", "portfolio_url"],
+  ["personal website", "portfolio_url"],
+  ["personal website url", "portfolio_url"],
+  ["notice period", "notice_period"],
+  ["earliest start date", "earliest_start_date"],
+  ["earliest available start date", "earliest_start_date"],
+  ["available start date", "earliest_start_date"],
+  ["first available start date", "earliest_start_date"],
+  ["current location", "current_location"],
+  ["how did you hear about this opportunity", "referral_source"],
+  ["how did you hear about this position", "referral_source"],
+]);
+
+function profilePrompt(label: string): CanonicalQuestion | undefined {
+  const field = PROFILE_PROMPTS.get(profileLabel(label));
+  return field && CANONICAL_QUESTIONS.find((q) => q.factualField === field);
+}
+
 // Answers a form question from Paul's settings, or says why it can't.
 export function answerFactual(question: string, settings: readonly Setting[]): FactualAnswer {
-  const { kind, factualField, match } = classifyQuestion(question);
+  const { kind, factualField, match } = classifyQuestion(profilePrompt(question)?.text ?? question);
   if (kind !== "factual" || factualField === null || match.status !== "matched")
     return { status: "unanswered", reason: "not_factual", canonical: null };
   // An eligibility question asked in words none of its wordings use is another question (NS-397).
@@ -240,6 +276,8 @@ export function knownWording(
   company: string,
   qualifier = "",
 ): boolean {
+  const alias = profilePrompt(label);
+  if (alias) return alias.id === canonicalId;
   const canonical = CANONICAL_QUESTIONS.find((q) => q.id === canonicalId);
   if (canonical === undefined) return false;
   const escaped = qualifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

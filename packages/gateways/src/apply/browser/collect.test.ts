@@ -15,6 +15,26 @@ import { ASHBY_PAGE, doc, el, GREENHOUSE_PAGE, LEVER_PAGE } from "./test/dom.js"
 // Reading an application page (NS-142) on synthetic pages in a stand-in DOM.
 
 describe("reading a form", () => {
+  it("preserves facts, types and challenges when a second reader collects choices", () => {
+    const page = doc(
+      [
+        [
+          el("select", { name: "place" }, { options: [["ca", "Canada"]] }),
+          el("input", { type: "radio", name: "answer" }, { label: "Yes" }),
+          el("button", { type: "submit" }),
+        ],
+      ],
+      { others: [el("div", { class: "h-captcha" })] },
+    );
+    const full = checkCollected(collectPage(null, page));
+    const facts = checkCollected(collectPage("facts", page));
+    expect(facts).toEqual({
+      ...full,
+      forms: full.forms.map((form) => form.map((field) => ({ ...field, options: [] }))),
+    });
+    expect(challengeOf(facts.signals)).toBe("captcha");
+  });
+
   it.each([
     ["greenhouse", GREENHOUSE_PAGE, 1],
     ["lever", LEVER_PAGE, 0],

@@ -58,3 +58,20 @@ describe("isGenericConfirmation", () => {
     ).toBe(false);
   });
 });
+
+it.each([
+  "https://jobs.lever.co/example/00000000-0000-4000-8000-000000000011/apply",
+  "https://apply.workable.com/example/j/A210/apply/",
+])("only trusts new receipt text on this posting's receipt route at %s", (apply) => {
+  const target = apply.replace(/apply\/?$/, "thanks");
+  expect(isGenericConfirmation(apply, page(target))).toBe(true);
+  for (const state of [
+    page(target.replace("example", "other")),
+    page(`${target}?role=other`),
+    page(target.replace("thanks", "support")),
+    page(target, "Thank you for applying! Your submission failed."),
+    page(target, "Thanks for applying.", "Thanks for applying."),
+    page(target, undefined, undefined, false),
+  ])
+    expect(isGenericConfirmation(apply, state)).toBe(false);
+});

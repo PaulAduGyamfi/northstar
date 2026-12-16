@@ -32,6 +32,7 @@ import {
   type PostalAddress,
   parseGenericPackage,
   postalAddressFieldOf,
+  postalAddressOption,
   type Result,
   type ValueKey,
   yesNoOption,
@@ -192,7 +193,7 @@ function resolve(field: GenericField, label: string, key: ValueKey, ctx: MapCont
       return { ok: true, value: ctx.resume.fileName };
     }
     case "address": {
-      if (field.kind !== "text") return { ok: false, reason: "kind_mismatch" };
+      if (field.kind !== "text" && !isChoice(field)) return { ok: false, reason: "kind_mismatch" };
       if (postalAddressFieldOf(label) !== key.field) return { ok: false, reason: "not_matched" };
       const value = ctx.address?.[key.field] ?? null;
       return value === null ? { ok: false, reason: "no_value" } : { ok: true, value };
@@ -328,6 +329,13 @@ export function checkFieldMap(
         miss("kind_mismatch");
         continue;
       }
+    } else if (isChoice(field) && key.source === "address") {
+      optionIndex = postalAddressOption(key.field, value, field.kind, field.options);
+      if (optionIndex === null) {
+        miss("no_option");
+        continue;
+      }
+      value = field.options[optionIndex] ?? value;
     } else if (isChoice(field)) {
       // An equal option first; else, for a factual Yes or No only, the one option starting with
       // that word (ADR-0047), by the rule the Gate checks it with.
@@ -383,7 +391,11 @@ function codeKey(field: GenericField, ctx: MapContext): ValueKey | null {
   const contact = contactFieldOf(label);
   if (contact !== null) return { source: "contact", field: contact };
   const address = postalAddressFieldOf(label);
-  if (field.kind === "text" && address !== null) return { source: "address", field: address };
+  if (
+    address !== null &&
+    (field.kind === "text" || (isChoice(field) && (address === "country" || address === "region")))
+  )
+    return { source: "address", field: address };
   if (officeAttendance(label, field.kind, field.options, ctx.settings))
     return { source: "setting", field: "work_arrangement", qualifier: null };
   const factual = answerFactual(label, ctx.settings);

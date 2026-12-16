@@ -4,9 +4,11 @@ import {
   type CandidateId,
   type GenericFormPage,
   genericHost,
+  hostedFormMatches,
 } from "@northstar/domain";
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
 import { DriverError } from "./browser/driver.js";
+import { PostingRefused, PostingUnavailable } from "./browser/navigation.js";
 import type { Challenge } from "./driver.js";
 import { admit, genericDependency, genericExtraSwitches } from "./guard.js";
 import type { ApplyPorts } from "./ports.js";
@@ -106,7 +108,12 @@ async function readOnce(
     if (state.kind === "challenge") return state;
     // A form on another host, or one that posts elsewhere, is no form this package may fill: the
     // Gate would refuse its action host, and Paul approves values for the apply host only.
-    if (state.kind !== "form" || genericHost(state.url) !== host) return { kind: "not_a_form" };
+    if (
+      state.kind !== "form" ||
+      genericHost(state.url) !== host ||
+      !hostedFormMatches(input.applyUrl, state.url)
+    )
+      return { kind: "not_a_form" };
     if (state.page.actionHost !== host) return { kind: "not_a_form" };
     return { kind: "form", page: state.page };
   } catch (error) {
@@ -117,6 +124,14 @@ async function readOnce(
       error instanceof StepTimeout || (error instanceof Error && error.name === "TimeoutError");
     if (timedOut) await report({ ok: false, error: "StepTimeout" });
     // The driver's own refusal of the page: Paul's to look at, never retried.
+    if (error instanceof PostingUnavailable) {
+      await report({ ok: false, error: "PostingUnavailable" });
+      return { kind: "held", retryAt: error.retryAt };
+    }
+    if (error instanceof PostingRefused) {
+      await report(OK);
+      return { kind: "not_a_form" };
+    }
     if (error instanceof DriverError) return { kind: "bad_url" };
     // A browser that can't hold WebRTC to the proxy (a headless shell): this machine's setting,
     // so the same as no browser. Matched by name, so this file never loads the launcher.

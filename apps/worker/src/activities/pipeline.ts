@@ -278,8 +278,14 @@ export function packageStep(
       return { kind: "stopped", reasonCode: "oracle_not_prepared" };
     // The apply host's breaker held the read back: the attempt fails and is retried later (the
     // workflow's retry policy), then becomes a dead letter.
-    case "held":
-      throw ApplicationFailure.retryable("the apply host's breaker is open", "HeldBack");
+    case "held": {
+      const delay = prepared.retryAt ? prepared.retryAt.getTime() - Date.now() : 0;
+      throw ApplicationFailure.create({
+        message: "the apply host is temporarily unavailable",
+        type: "HeldBack",
+        ...(delay > 0 ? { nextRetryDelay: delay } : {}),
+      });
+    }
   }
 }
 

@@ -91,6 +91,16 @@ describe("open", () => {
     expect(page.defaultTimeout()).toBe(12_000);
   });
 
+  it("reads a form mounted after load without reopening the posting", async () => {
+    const shared = doc([]);
+    const { driver, page } = greenhouseDriver({ pages: { [URL_GH]: () => shared } });
+    page.before.set("waitForTimeout", () => {
+      Object.assign(shared, GREENHOUSE_PAGE());
+    });
+    expect(await driver.open(URL_GH)).toMatchObject({ kind: "form", fields: FORMS.greenhouse });
+    expect(page.actions.filter((a) => a.action === "goto")).toHaveLength(1);
+  });
+
   it("returns a page with no form as proof material", async () => {
     const { driver } = greenhouseDriver({ pages: { [URL_GH]: () => doc([], { text: "Closed" }) } });
     expect(await driver.open(URL_GH)).toEqual({

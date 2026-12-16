@@ -1,4 +1,11 @@
-import { ASHBY_HOST, genericHost, sameWorkdayJob, workdayApplication } from "@northstar/domain";
+import {
+  ASHBY_HOST,
+  genericHost,
+  hostedFormHost,
+  hostedReceiptPath,
+  sameWorkdayJob,
+  workdayApplication,
+} from "@northstar/domain";
 import { shownText } from "./adapters/adapter.js";
 import type { GenericPageState } from "./generic-driver.js";
 
@@ -22,6 +29,15 @@ export function isGenericConfirmation(applyUrl: string, after: GenericPageState)
     now = new URL(after.url);
   } catch {
     return false;
+  }
+  if (hostedFormHost(host)) {
+    if (!hostedReceiptPath(applyUrl, after.url)) return false;
+    if (
+      /\b(?:failed|error|incomplete|not submitted|not received|could not|please (?:finish|complete|retry|try again))\b/.test(
+        shownText(after.shown.visibleText),
+      )
+    )
+      return false;
   }
   if (workdayApplication(applyUrl)) {
     if (!after.shown.workdaySubmitted || !sameWorkdayJob(applyUrl, after.url)) return false;

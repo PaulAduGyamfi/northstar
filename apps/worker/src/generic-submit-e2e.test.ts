@@ -23,11 +23,14 @@ import { FEED_URL, fakeAts, loop, seedCandidate } from "./test/loop-harness.js";
 // route; only the fake ATS, Temporal and the site's DNS answer are stand-ins. In CI a missing
 // browser fails these tests instead of skipping them.
 
+type Hosted = { ats: "lever" | "workable"; url: string; atsPostingId: string; applyPath: string };
+let host = CAREER_HOST;
 let db: Db;
 let close: () => Promise<void>;
 let site: ReturnType<typeof stubCareerSite>;
 beforeEach(async () => {
   ({ db, close } = await createTestDb());
+  host = CAREER_HOST;
   site = stubCareerSite();
   await site.start();
 });
@@ -37,7 +40,7 @@ afterEach(async () => {
     // guard runs first and aborts what it refuses before this test's route sees it).
     const asked = new Set(site.browserRequests);
     expect(asked.size).toBeGreaterThan(0);
-    expect([...asked].filter((o) => o !== `https://${CAREER_HOST}`)).toEqual([]);
+    expect([...asked].filter((o) => o !== `https://${host}`)).toEqual([]);
     // And the checking proxy never dialled out: nothing reached the network.
     expect(site.dials).toBe(0);
   } finally {
@@ -63,7 +66,7 @@ function fileName(body: Buffer | undefined, name: string): string | null {
 
 // One job from the watched feed to an approved round whose run was signalled. Paul approves it
 // himself unless `profileRule` leaves ADR-0050's built-in rule on, which then approves it at filing.
-async function approvedRound(profileRule = false, word?: Uint8Array) {
+async function approvedRound(profileRule = false, word?: Uint8Array, hosted?: Hosted) {
   if (CHROMIUM === null) throw new Error("no Chromium for the general filler: install it first");
   const candidateId = await seedCandidate(db, [], { profileRule, ...(word ? { word } : {}) });
   await addWatch(db, {
@@ -73,14 +76,28 @@ async function approvedRound(profileRule = false, word?: Uint8Array) {
   });
   // Sending is on, so the general filler's read may open a browser (`genericReady`).
   await setFeatureSetting(db, { candidateId, key: "apply_browser", value: true });
+  if (hosted) {
+    host = new URL(hosted.url).host;
+    site.entry.applyPath = hosted.applyPath;
+    site.entry.hosted = true;
+  }
   const l = loop(db, candidateId, fakeAts(), {
     chromiumPath: CHROMIUM,
     launch: async () => {
       throw new Error("no job-site form in this test");
     },
-    launchGeneric: routedGenericLaunch(site),
+    launchGeneric: routedGenericLaunch(site, host),
   });
   await l.poll();
+  if (hosted) {
+    // Polling may merge a typed source with the same role from a feed.
+    const [job] = await db.select().from(schema.job);
+    if (!job) throw new Error("no job from feed");
+    const { ats, atsPostingId, url } = hosted;
+    await db
+      .insert(schema.jobSource)
+      .values({ candidateId, jobId: job.id, ats, atsPostingId, url, method: "ats_api" });
+  }
   await l.startPass();
   const applicationId = l.applicationOf();
   const run = await l.runOnce(applicationId, RUN_1);
@@ -210,3 +227,50 @@ withBrowser(
   },
   90000,
 );
+
+const id = "00000000-0000-4000-8000-000000000011";
+const cases: (Hosted | undefined)[] = [
+  {
+    ats: "lever",
+    url: `https://jobs.lever.co/globex/${id}`,
+    atsPostingId: id,
+    applyPath: `/globex/${id}/apply`,
+  },
+  {
+    ats: "workable",
+    url: "https://apply.workable.com/globex/j/A210",
+    atsPostingId: "globex/A210",
+    applyPath: "/globex/j/A210/apply/",
+  },
+  undefined,
+];
+for (const source of cases) {
+  withBrowser(
+    `${source?.ats ?? "two Apply links"} survives a transient outage, sends once, and saves one receipt`,
+    async () => {
+      site.fault.unavailable = 1;
+      site.entry.discover = !source;
+      const { candidateId, l, applicationId, run } = await approvedRound(true, undefined, source);
+      expect(run.kind).toBe("submission_started");
+      expect(site.received).toHaveLength(0);
+      expect(await l.submit(applicationId)).toMatchObject({ kind: "done", outcome: "submitted" });
+      expect(await l.submit(applicationId)).toMatchObject({
+        kind: "done",
+        outcome: "submitted",
+        replayed: true,
+      });
+      expect(site.entry.gets).toBe(3);
+      expect(site.received).toHaveLength(1);
+      expect(["fname", "lname", "visa"].map((n) => part(site.received[0], n))).toEqual([
+        "Test",
+        "Person",
+        "no",
+      ]);
+      expect(fileName(site.received[0], "cv")).toBe("Test-Person-resume.pdf");
+      expect(await listOpenHandoffs(db, candidateId)).toEqual([]);
+      expect(await db.select().from(applySchema.submissionProof)).toHaveLength(1);
+      expect((await db.select().from(schema.application))[0]?.status).toBe("submitted");
+    },
+    120_000,
+  );
+}

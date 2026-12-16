@@ -486,8 +486,9 @@ describe("listHalfFinishedClaims (NS-376)", () => {
 
   it("lists a stop after the browser opened whose application is still at submitting", async () => {
     const { id } = await submittingClaim();
-    await recordNeedsHuman(db, candidateId, id, "captcha");
+    await recordNeedsHuman(db, candidateId, id, "captcha", "https://careers.example.com/jobs/42");
     const half = await listHalfFinishedClaims(db, candidateId);
+    expect(half[0]?.hasHandoff).toBe(true);
     expect(half.map((h) => [h.submission.submissionId, h.submission.reason])).toEqual([
       [id, "captcha"],
     ]);

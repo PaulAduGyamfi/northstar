@@ -8,6 +8,8 @@ const email = 'form input[type="email"]';
 const password = 'form input[type="password"]';
 const box = 'form input[type="checkbox"]';
 const submit = 'form button[type="submit"]';
+const enabledSubmit = `${submit}:enabled:not([aria-disabled=true])`;
+const challenge = 'iframe,[data-sitekey],.g-recaptcha,.h-captcha,[role="dialog"]';
 const code = 'form input[autocomplete="one-time-code"]';
 const unknown = { ok: false, unknown: true } as const;
 
@@ -17,8 +19,7 @@ export function portalSite(page: WorkdayPage, url: string) {
   const one = async (selector: string) => onPage() && (await page.locator(selector).count()) === 1;
   const view = async (ticked = false): Promise<PortalView> => {
     if (!onPage()) return "unknown";
-    if (await page.locator('iframe,[data-sitekey],.g-recaptcha,.h-captcha,[role="dialog"]').count())
-      return "challenge";
+    if (await page.locator(challenge).count()) return "challenge";
     if (
       !(await one("form")) ||
       !(await one('form:visible[method="post" i]:not([target])')) ||
@@ -87,6 +88,26 @@ export function portalSite(page: WorkdayPage, url: string) {
       return "create";
     return "unknown";
   };
+  // A fresh, approved visit can finish loading before the portal has rendered
+  // any controls. Wait only for the initial panel. A challenge or an unrelated
+  // form must be evaluated immediately, never waited out.
+  const initialView = async () => {
+    for (let i = 0; i < 20 && onPage(); i++) {
+      if (await page.locator(`${challenge},form :is(button,input,select,textarea)`).count()) break;
+      await page.waitForTimeout(200);
+    }
+    return view();
+  };
+  // A portal can validate the password or consent asynchronously. Only poll
+  // the original panel. The caller rechecks every value before a single click.
+  const waitForEnabled = async (mode: "login" | "create", ticked: boolean) => {
+    for (let i = 0; i < 12 && onPage(); i++) {
+      if (await one(enabledSubmit)) return true;
+      if ((await view(ticked)) !== mode) return false;
+      await page.waitForTimeout(200);
+    }
+    return one(enabledSubmit);
+  };
   let notice: string | null = null;
   const terms = async () =>
     // biome-ignore lint/performance/useDomNodeTextContent: visible checkbox label only.
@@ -113,9 +134,11 @@ export function portalSite(page: WorkdayPage, url: string) {
       if (!(await page.locator(box).isChecked()) || (await terms()) !== notice) return "unknown";
     }
     if (
+      !(await waitForEnabled(mode, tick)) ||
       !onPage() ||
       (await view(tick)) !== mode ||
-      (mode === "create" && tick !== (notice !== null)) ||
+      (mode === "create" &&
+        (tick !== (notice !== null) || ((await one(box)) ? await terms() : null) !== notice)) ||
       (await page.locator(email).inputValue()) !== address ||
       (await page.locator(password).count()) !== n
     )
@@ -124,7 +147,7 @@ export function portalSite(page: WorkdayPage, url: string) {
       if (!onPage() || (await page.locator(password).nth(i).inputValue()) !== secret())
         return "unknown";
     }
-    if (!(await one(`${submit}:enabled:not([aria-disabled=true])`))) return "unknown";
+    if (!(await one(enabledSubmit)) || !onPage()) return "unknown";
     await page.locator(submit).click();
     return waitForChange(mode);
   };
@@ -154,8 +177,7 @@ export function portalSite(page: WorkdayPage, url: string) {
     const current = await view();
     return current === "login" && (await opener("create")) ? "create" : current;
   };
-  const show = async (target: "create" | "login") => {
-    const current = await view();
+  const show = async (target: "create" | "login", current: PortalView) => {
     if (current === target) return true;
     if (current !== "create" && current !== "login") return false;
     const button = await opener(target);
@@ -170,7 +192,7 @@ export function portalSite(page: WorkdayPage, url: string) {
     tenantLabel: host.slice(0, 64),
     ats: "candidate portal",
     async openSignUp() {
-      if (!(await show("create"))) return unknown;
+      if (!(await show("create", await initialView()))) return unknown;
       notice = (await one(box)) ? await terms() : null;
       if (notice !== null && (!notice || noticeKind(notice) !== "terms")) return unknown;
       return {
@@ -188,8 +210,9 @@ export function portalSite(page: WorkdayPage, url: string) {
       return next === "code" ? { ok: true, value: "sent" } : unknown;
     },
     async signIn({ email, password }) {
-      if ((await view()) === "application") return { ok: true, value: "signed_in" };
-      if (!(await show("login"))) return unknown;
+      const current = await initialView();
+      if (current === "application") return { ok: true, value: "signed_in" };
+      if (!(await show("login", current))) return unknown;
       const next = await send("login", email, () => password.reveal(), false);
       if (next === "application") return { ok: true, value: "signed_in" };
       return next === "code" ? { ok: true, value: "verify" } : unknown;
@@ -201,7 +224,7 @@ export function portalSite(page: WorkdayPage, url: string) {
       if (
         (await view()) !== "code" ||
         (await page.locator(code).inputValue()) !== secret.reveal() ||
-        !(await one(`${submit}:enabled:not([aria-disabled=true])`))
+        !(await one(enabledSubmit))
       )
         return unknown;
       await page.locator(submit).click();

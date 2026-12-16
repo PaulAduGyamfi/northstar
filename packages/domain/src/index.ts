@@ -47,6 +47,8 @@ export * from "./google-reads-client.js";
 export * from "./growth.js";
 export * from "./growth-progress.js";
 export * from "./health.js";
+// Whether a job's sources can become an application package (NS-380).
+export * from "./hosted-form.js";
 export * from "./ids.js";
 export * from "./interview-brief.js";
 export * from "./interview-prep.js";
@@ -59,7 +61,6 @@ export * from "./part-names.js";
 export * from "./pipeline-metrics.js";
 export * from "./postal-address.js";
 export * from "./prep-plan.js";
-// Whether a job's sources can become an application package (NS-380).
 export * from "./preparable.js";
 export * from "./push-endpoint.js";
 export * from "./push-payload.js";
