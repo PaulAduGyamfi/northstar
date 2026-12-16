@@ -1,4 +1,4 @@
-import { fieldAnswerId } from "@northstar/domain";
+import { decodeGreenhouseSelection, fieldAnswerId } from "@northstar/domain";
 import { z } from "zod";
 import { unhiddenText } from "./career-directions.js";
 import { type AnyEndpoint, endpoint } from "./endpoint.js";
@@ -12,6 +12,7 @@ import { type AnyEndpoint, endpoint } from "./endpoint.js";
 export type WaitingQuestion = {
   fieldName: string;
   options?: string[];
+  multiple?: true;
   unavailableReason?: string;
   canonicalId: string;
   // The known question's own wording.
@@ -99,6 +100,7 @@ const AnswerApproval = z.object({
 const Question = z.object({
   fieldName: z.string(),
   options: z.array(z.string()).optional(),
+  multiple: z.literal(true).optional(),
   choiceVersion: z.string().optional(),
   confirmationVersion: z.string().optional(),
   savedAnswer: SavedAnswerShape.optional(),
@@ -124,7 +126,12 @@ const unavailable = { ok: false, status: 503, error: "unavailable" } as const;
 
 // Only the questions with a known kind: the bank stores no other.
 const answerable = (qs: WaitingQuestion[]) =>
-  qs.filter((q) => q.kind !== null && q.unavailableReason === undefined);
+  qs.filter(
+    (q) =>
+      q.kind !== null &&
+      q.unavailableReason === undefined &&
+      (!q.multiple || (q.kind === "this_application" && q.options !== undefined)),
+  );
 
 // What the page shows as the question: the known question's wording, or for an answer for this
 // application only (NS-374 item 10) the employer's own words with hidden characters removed.
@@ -200,6 +207,7 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
               return {
                 fieldName: q.fieldName,
                 confirmationVersion: confirmationVersion(q),
+                ...(q.multiple ? { multiple: true as const } : {}),
                 ...(savedAnswer ? { savedAnswer } : {}),
                 question: shownQuestion(q),
                 maxLength: q.maxLength,
@@ -279,9 +287,16 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
         if (choiceVersion !== (question.options === undefined ? undefined : question.canonicalId)) {
           return { ok: false, status: 409, error: "answer_changed" };
         }
-        const trimmed = text.trim();
+        // A checkbox answer binds the exact labels and their order. Even surrounding
+        // whitespace would change the answer the applicant confirmed.
+        const trimmed = question.multiple ? text : text.trim();
         if (trimmed.length === 0) return { ok: false, status: 400, error: "invalid:empty" };
-        if (question.options !== undefined && !question.options.includes(text)) {
+        if (
+          question.options !== undefined &&
+          (question.multiple
+            ? decodeGreenhouseSelection(question.options, text) === null
+            : !question.options.includes(text))
+        ) {
           return { ok: false, status: 400, error: "invalid:option" };
         }
         if (trimmed.length > answerLimit(question.maxLength)) {

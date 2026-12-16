@@ -394,6 +394,31 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
   // Candidate Experience loads its posting asynchronously. Open only the approved
   // job's own Apply Now action, once, after the registry check. A direct email
   // page needs no press. Never treat a different job on the same host as ours.
+  // Candidate Experience can render the same action above and below the description.
+  // Only collapse Oracle's matching, standalone pair. Never pick among different actions.
+  const applyAction = async (): Promise<OracleLocator | null> => {
+    const selector = "button.apply-now-button:visible:enabled";
+    const buttons = page.locator(selector);
+    const count = await buttons.count();
+    if (count === 1) return only(selector);
+    if (count !== 2) return null;
+    const mirrored = page.locator(
+      ".job-details__section-apply-button > button.apply-now-button--apply-now.apply-now-button:visible:enabled:not([form],[formaction],[formmethod],[aria-disabled=true],form *)",
+    );
+    if ((await mirrored.count()) !== 2) return null;
+    for (const index of [0, 1]) {
+      const action = mirrored.nth(index);
+      const binding = await action.getAttribute("data-bind");
+      // biome-ignore lint/performance/useDomNodeTextContent: require visible text on both controls.
+      const label = (await action.innerText()).trim();
+      if (
+        binding?.replace(/\s/g, "") !== "click:click,enable:isEnable,class:buttonStatusClass" ||
+        !/^apply now$/i.test(label)
+      )
+        return null;
+    }
+    return mirrored.nth(0);
+  };
   let opened = false;
   let submittedFrom: string | null = null;
   const receiptWords =
@@ -409,7 +434,7 @@ export function createOracleSite(options: OracleSiteOptions): OracleSignInSite &
         const now = await view().catch((): View => UNKNOWN);
         if (now.ok || "challenge" in now) return now;
         if (opened || path !== posting) continue;
-        const button = await only("button.apply-now-button:visible:enabled");
+        const button = await applyAction();
         if (!button || (await button.getAttribute("aria-disabled")) === "true") continue;
         // biome-ignore lint/performance/useDomNodeTextContent: match the visible action only.
         if (!/^apply now$/i.test((await button.innerText()).trim())) return UNKNOWN;

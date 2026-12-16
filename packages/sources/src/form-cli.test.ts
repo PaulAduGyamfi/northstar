@@ -28,8 +28,12 @@ function deps(over: Partial<FormCliDeps> = {}) {
   const d: FormCliDeps & { print: (line: string) => void } = {
     print: (line) => printed.push(line),
     sources: async () => [
-      { ats: "lever", url: "https://jobs.lever.co/globex/0c9a4b1e-1111-4222-8333-444455556666" },
-      { ats: "greenhouse", url: GH },
+      {
+        ats: "lever",
+        url: "https://jobs.lever.co/globex/0c9a4b1e-1111-4222-8333-444455556666",
+        postingId: "0c9a4b1e-1111-4222-8333-444455556666",
+      },
+      { ats: "greenhouse", url: GH, postingId: "4012345" },
     ],
     readGreenhouse: async (t) => {
       asked.push(t);
@@ -61,6 +65,25 @@ describe("jobs form", () => {
     });
     await formCommand(d, ["form", "j1"]);
     expect(printed[0]).toBe("Job j1's form is unchanged: 3 questions, 4 fields.");
+  });
+
+  it("never reads another board's questions for a merged corporate posting", async () => {
+    const { d, printed, asked, saved } = deps({
+      sources: async () => [
+        { ats: null, url: GH, postingId: null },
+        {
+          ats: null,
+          url: "https://www.databricks.com/company/careers/team/example-role-101",
+          postingId: null,
+        },
+      ],
+    });
+    expect([await formCommand(d, ["form", "j1"]), asked, saved, printed]).toEqual([
+      1,
+      [],
+      [],
+      ["Couldn't verify one Greenhouse posting for job j1. Check the job links."],
+    ]);
   });
 
   it("refuses a job with no Greenhouse link, asking nothing", async () => {

@@ -10,6 +10,7 @@ import {
   contactFieldOf,
   contactValue,
   coverLetterFileName,
+  embeddedGreenhouseJob,
   fieldAnswerId,
   type GenericApplicationPackage,
   genericApplyUrlOf,
@@ -18,15 +19,19 @@ import {
   genericPackageSha256,
   hostedApplyUrlOf,
   hostedFormHost,
+  isBrandedGreenhouseSource,
   isCoverLetterLabel,
   isDisguisedLabel,
   isNegatedQuestion,
+  isOracleCareersHost,
+  isOracleSource,
   isResumeLabel,
   isSingleChoiceKind,
   knownWording,
   labelReuse,
   laterValueNeedsTick,
   officeAttendance,
+  oracleApplyUrlOf,
   oracleSettingAllowed,
   oracleTenantOf,
   type PackageFacts,
@@ -156,9 +161,8 @@ export async function deriveGenericPackage(
       ? await readTenantTag(db, candidateId, oracleTenant.tenantKey)
       : null;
   const mismatched = [
-    // The apply URL is on a host one of the job's own stored sources is on: a package can't send
-    // Paul's details to a site the job never named.
-    sameHostAsSource(pkg.applyUrl, inputs.sources) &&
+    // Re-derive the destination from the job's own sources before approving any data transfer.
+    matchesSource(pkg.applyUrl, inputs.sources) &&
     (!pkg.account?.tenantKey.startsWith("portal:") ||
       (portalTenant(pkg.applyUrl)?.tenantKey === pkg.account.tenantKey &&
         genericApplyUrlOf(inputs.sources) === pkg.applyUrl))
@@ -514,26 +518,36 @@ function oracleMismatches(pkg: GenericApplicationPackage, company: string | null
   return wrong;
 }
 
-// The apply URL's host is one the job reached as a plain page (a source with no ATS). A host a
-// job's ATS source is on belongs to the deterministic path, and on a shared board host
-// (boards.greenhouse.io, jobs.lever.co) a URL may name another company's board entirely.
-function sameHostAsSource(applyUrl: string, sources: PackageInputs["sources"]): boolean {
+// Hosted jobs must match their platform's posting rules. Only a plain careers page
+// can use another application path on the original host.
+function matchesSource(applyUrl: string, sources: PackageInputs["sources"]): boolean {
   // A host the driver could ever be sent to (genericHost, ADR-0034 item 7), checked early here so
   // Paul is never asked to approve one. The prohibited-site list (packages/sources terms.ts) and
   // the address check stay the driver's: this package can't depend on sources.
   const host = genericHost(applyUrl);
   if (host === null) return false;
+  // Older Greenhouse postings can be saved as plain links. A second source
+  // or a missing ATS tag must never authorize the generic driver for these.
+  if (
+    isBrandedGreenhouseSource(applyUrl) ||
+    embeddedGreenhouseJob(applyUrl) ||
+    sources.some((s) => isBrandedGreenhouseSource(s.url) || embeddedGreenhouseJob(s.url))
+  )
+    return false;
   if (hostedFormHost(host)) return hostedApplyUrlOf(sources) === applyUrl;
-  // An Ashby posting (NS-401): Ashby's host is every company's, so only the exact application page
-  // of one of this job's own Ashby sources, and only for a job whose every ATS source is Ashby.
   if (workdayApplication(applyUrl)) {
     const source = genericApplyUrlOf(sources);
     return source !== null && workdayApplication(source) === workdayApplication(applyUrl);
   }
+  // Ashby's shared host accepts only this job's own Ashby application page.
   const ashby = ashbyPageOf(sources);
   if (ashby !== null) return applyUrl === ashby;
-  // Ashby's host is every company's: only an Ashby source's own posting page goes there.
   if (host === ASHBY_HOST) return false;
+  // Oracle's signed package is valid only for the exact employer, site and requisition.
+  // A branded board can resolve to another host. Never fall back to a generic form
+  // on the branded host or on a second source when the Oracle links disagree.
+  if (isOracleCareersHost(host) || sources.some(isOracleSource))
+    return oracleApplyUrlOf(sources) === applyUrl;
   const onHost = sources.filter((s) => genericHost(s.url) === host);
   return onHost.length > 0 && onHost.every((s) => s.ats === null);
 }

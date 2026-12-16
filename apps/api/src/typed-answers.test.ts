@@ -1,5 +1,5 @@
 import { createServer, type Server } from "node:http";
-import { fieldAnswerId } from "@northstar/domain";
+import { fieldAnswerId, greenhouseSelectionId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ApiConfig } from "./config.js";
 import { createApi } from "./server.js";
@@ -412,6 +412,86 @@ it("reports approval only after reading the matching saved decision", async () =
   expect(JSON.parse((await get()).body).questions[0].approval.effective).toBe(true);
   review = async () => false;
   expect((await save(input)).status).toBe(409);
+});
+
+describe("checkbox answers scoped to one application", () => {
+  const fieldName = "question_90[]";
+  const question = "Which schedules can you work?";
+  const options = ["Morning", "Afternoon", "Evening"];
+  const version = greenhouseSelectionId(fieldName, question, options);
+  const item: WaitingQuestion = {
+    fieldName,
+    question,
+    options,
+    multiple: true,
+    kind: "this_application",
+    canonicalId: version,
+    confidence: 0,
+    maxLength: null,
+  };
+  const answer = {
+    applicationId: APP,
+    fieldName,
+    text: "Morning\nEvening",
+    choiceVersion: version,
+    confirmationVersion: version,
+    saveNow: true,
+  };
+  beforeEach(() => {
+    questions = [item];
+  });
+
+  it("returns the version and exact selections and asks the worker to retry after saving", async () => {
+    const response = await save(answer);
+    expect(response.status).toBe(200);
+    expect(JSON.parse((await get()).body).questions).toMatchObject([
+      {
+        question,
+        multiple: true,
+        options,
+        choiceVersion: version,
+        confirmationVersion: version,
+        savedAnswer: { fieldName, canonicalId: version, text: answer.text },
+      },
+    ]);
+    expect(wakeCalls).toEqual([APP]);
+    expect(filed).toEqual([]);
+  });
+
+  it("rejects missing, repeated, altered or reordered labels without saving or waking", async () => {
+    for (const text of [
+      "",
+      "Morning\nMorning",
+      "Evening\nMorning",
+      "Morning\nOther",
+      " Morning",
+      "Morning\n",
+      "Morning\r\nEvening",
+    ]) {
+      expect((await save({ ...answer, text })).status).toBe(400);
+    }
+    expect((await save({ ...answer, choiceVersion: undefined })).status).toBe(409);
+    const changed = [...options, "Weekend"];
+    questions = [
+      {
+        ...item,
+        options: changed,
+        canonicalId: greenhouseSelectionId(fieldName, question, changed),
+      },
+    ];
+    expect((await save(answer)).status).toBe(409);
+    expect([saveCalls, wakeCalls, filed]).toEqual([[], [], []]);
+  });
+
+  it("does not let a client turn one choice into several or use the answer bank", async () => {
+    const single = { ...item };
+    delete single.multiple;
+    questions = [single];
+    expect((await save({ ...answer, multiple: true })).status).toBe(400);
+    questions = [{ ...item, kind: "reusable_narrative" }];
+    expect((await save(answer)).status).toBe(404);
+    expect([saveCalls, wakeCalls, filed]).toEqual([[], [], []]);
+  });
 });
 
 describe("confirmed application input takes effect now", () => {

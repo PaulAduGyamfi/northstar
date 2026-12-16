@@ -23,6 +23,7 @@ export const QuestionsBody = z.object({
     z.object({
       fieldName: z.string(),
       options: z.array(z.string()).optional(),
+      multiple: z.literal(true).optional(),
       choiceVersion: z.string().optional(),
       confirmationVersion: z.string().optional(),
       savedAnswer: SavedApplicationAnswer.optional(),
@@ -40,6 +41,20 @@ export const QuestionsBody = z.object({
     .optional(),
 });
 export type WaitingQuestion = z.infer<typeof QuestionsBody>["questions"][number];
+
+// Checkbox answers are specific to this exact list. Keep its order even when
+// someone checks the last option first. The API validates the selection again.
+export function updateSelection(
+  options: readonly string[],
+  text: string,
+  option: string,
+  checked: boolean,
+): string {
+  const selected = new Set(text.split("\n"));
+  if (checked) selected.add(option);
+  else selected.delete(option);
+  return options.filter((item) => selected.has(item)).join("\n");
+}
 
 // The bank's own limit; a form may set a lower one.
 export const MAX_ANSWER_CHARS = 5000;
@@ -91,6 +106,8 @@ export function answerProblem(text: string, maxLength: number | null): string | 
 // A save's answer, in words. Codes never show.
 export function savedWords(status: number, error: string | null): string {
   if (status === 200) return "Saved. It is waiting for your OK in Review.";
+  if (status === 409 && (error === "answer_changed" || error === "question_changed"))
+    return "This question changed. Load the latest version before saving.";
   if (status === 409) return "An answer for this question is already waiting in Review.";
   if (status === 404) return "This application isn't waiting on that question any more.";
   if (status === 400 && error === "invalid:too_long")

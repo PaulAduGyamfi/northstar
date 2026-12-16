@@ -1,11 +1,13 @@
 import type { JobFormQuestion } from "@northstar/db";
+import { usesGreenhouseEmbed } from "@northstar/domain";
 import { z } from "zod";
 import { type FetchDeps, safeFetch } from "../fetch.js";
 import { safeJson } from "./greenhouse.js";
 
 // A Greenhouse posting's application questions (NS-227, APPLY-001), from the public job-board API
-// with `?questions=true`: the same JSON its hosted application form is built from. Only
-// `questions` is read: location, compliance and voluntary demographic questions are left out.
+// with `?questions=true`: the same JSON its hosted application form is built from. The required city
+// lookup can live in a separate group. Hidden coordinates are the site's
+// own. Never infer compliance or voluntary demographic answers.
 // Labels and choices are the employer's text: they are stored and compared by plain code only.
 
 const GreenhouseField = z.object({
@@ -16,14 +18,15 @@ const GreenhouseField = z.object({
     .optional(),
 });
 
+const Question = z.object({
+  required: z.boolean(),
+  label: z.string(),
+  fields: z.array(GreenhouseField),
+});
 const GreenhouseForm = z.object({
-  questions: z.array(
-    z.object({
-      required: z.boolean(),
-      label: z.string(),
-      fields: z.array(GreenhouseField),
-    }),
-  ),
+  id: z.number().int().optional(),
+  questions: z.array(Question),
+  location_questions: z.unknown().optional(),
 });
 
 // Greenhouse's field types and what each one is. Anything else makes the form unreadable.
@@ -63,6 +66,11 @@ export async function readGreenhouseFormResult(
   if (res.status !== 200) return { kind: "unreadable" };
   const parsed = GreenhouseForm.safeParse(safeJson(res.body));
   if (!parsed.success) return { kind: "unreadable" };
+  if (
+    (usesGreenhouseEmbed(t.board) || parsed.data.id !== undefined) &&
+    String(parsed.data.id) !== t.postingId
+  )
+    return { kind: "unreadable" };
   const out: JobFormQuestion[] = [];
   for (const [group, q] of parsed.data.questions.entries()) {
     for (const f of q.fields) {
@@ -81,6 +89,38 @@ export async function readGreenhouseFormResult(
         group,
       });
     }
+  }
+  // Verified corporate embeds expose these as separate required comboboxes.
+  // The phone region isn't necessarily the applicant's residence. It takes
+  // an explicit answer, never a guess from a shared calling code.
+  if (usesGreenhouseEmbed(t.board)) {
+    const groupData = z.array(Question).nullish().safeParse(parsed.data.location_questions);
+    if (!groupData.success) return { kind: "unreadable" };
+    const location = groupData.data?.some(
+      (q) => q.required && q.fields.some((f) => f.name === "location" && f.type === "input_text"),
+    );
+    let group = parsed.data.questions.length;
+    if (location && !out.some((q) => q.fieldName === "candidate-location"))
+      out.push({
+        group: group++,
+        fieldName: "candidate-location",
+        label: "Current location",
+        kind: "text",
+        required: true,
+        choices: null,
+      });
+    if (
+      out.some((q) => q.fieldName === "phone" && q.required) &&
+      !out.some((q) => q.fieldName === "country")
+    )
+      out.push({
+        group,
+        fieldName: "country",
+        label: "Phone country",
+        kind: "text",
+        required: true,
+        choices: null,
+      });
   }
   return { kind: "form", questions: out };
 }

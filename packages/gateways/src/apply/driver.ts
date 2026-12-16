@@ -38,7 +38,7 @@ export type PageState =
   // (`innerText`, NS-395): the confirmation markers read it, never the HTML.
   | { kind: "page"; url: string; html: string; visibleText: string; screenshotPng: Uint8Array };
 
-export type Fill = { field: string; value: string | readonly string[] };
+export type Fill = { field: string; value: string | readonly string[]; selectionId?: string };
 export type Upload = { field: string; fileName: string; bytes: Uint8Array };
 
 // One browser session for one submission. The gateway puts its own time limits around open and

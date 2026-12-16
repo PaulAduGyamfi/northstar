@@ -4,6 +4,8 @@ import { accountTenantOf, workdayApplication } from "./account-tenant.js";
 import { ContactDetails, PackageFile } from "./apply-package.js";
 import { canonicalJson } from "./canonical-json.js";
 import type { Setting } from "./factual-answer.js";
+import { isBrandedGreenhouseSource } from "./greenhouse-careers.js";
+import { isOracleCareersHost } from "./oracle-tenant.js";
 import { PackageAccount } from "./package-account.js";
 import { POSTAL_ADDRESS_FIELDS, postalAddressFieldOf } from "./postal-address.js";
 import { CANONICAL_QUESTIONS, FACTUAL_FIELDS, KNOWN_WORDING_FIELDS } from "./question-canon.js";
@@ -24,6 +26,8 @@ export function portalTenant(url: string) {
   const host = genericHost(url);
   if (
     !host ||
+    isOracleCareersHost(host) ||
+    isBrandedGreenhouseSource(url) ||
     hostedAdapter(host) !== null ||
     host.length > 180 ||
     !/^[a-z0-9]+(?:[.-][a-z0-9]+)+$/.test(host) ||

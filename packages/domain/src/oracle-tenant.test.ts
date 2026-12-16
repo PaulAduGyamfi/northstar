@@ -1,9 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { adapterKindOf } from "./apply-package.js";
-import { isOracleHost, oracleTenantOf } from "./oracle-tenant.js";
+import { isOracleHost, oraclePostingUrl, oracleTenantOf } from "./oracle-tenant.js";
 
 // The Oracle Recruiting Cloud site a link names (NS-391 slice 2). Synthetic tenants only.
 describe("oracleTenantOf", () => {
+  it("keeps one employer identity with or without a region", () => {
+    const root = "https://acme.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/";
+    const tenant = oracleTenantOf(`${root}job/1001`);
+    expect(tenant).toEqual({ tenantKey: "oracle:acme", siteUrl: root });
+    expect(oracleTenantOf(root.replace(".fa.", ".fa.us2."))?.tenantKey).toBe(tenant?.tenantKey);
+    expect(isOracleHost("acme.fa.oraclecloud.com")).toBe(true);
+  });
+
   it("reads a posting link as its tenant and keeps only the candidate site's root", () => {
     expect(
       oracleTenantOf(
@@ -94,6 +102,40 @@ describe("oracleTenantOf", () => {
 
   it("keeps Oracle sites generic for the Gate until a recorded adapter exists", () => {
     expect(adapterKindOf("oracle")).toBe("generic");
+  });
+});
+
+describe("oraclePostingUrl", () => {
+  const job = "https://acme.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/1001";
+  const alias = "https://careers.americanexpress.com/en/sites/CX_1/job/1001";
+  it("reduces only known entry paths to one job and discards query and fragment data", () => {
+    for (const url of [job, job.replace(".fa.", ".fa.us2.")]) {
+      for (const suffix of ["", "/", "/apply/", "/apply/email"]) {
+        expect(oraclePostingUrl(`${url}${suffix}?job=999&src=sample#apply`)).toBe(url);
+      }
+    }
+  });
+
+  it("does not treat alternate hosts, application steps or other sites as the verified board", () => {
+    for (const link of [
+      job.replace(".fa.", ".fa.foo."),
+      job.replace(".fa.", ".other.fa."),
+      job.replace(".com", ".com.example.com"),
+      job.replace("job/1001", "jobs/1001"),
+      `${job}/apply/submit`,
+      alias.replace("https:", "http:"),
+      alias.replace(".com/", ".com:8443/"),
+      alias.replace("careers.", `user${"@"}careers.`),
+      alias.replace("careers.", "other.careers."),
+      alias.replace(".com/", ".com.example.com/"),
+      alias.replace("/en/", "/fr/"),
+      alias.replace("CX_1", "CX_2"),
+      alias.replace("1001", "ABC"),
+      `${alias}%2Fapply`,
+      `${alias}/apply`,
+    ]) {
+      expect(oraclePostingUrl(link), link).toBeNull();
+    }
   });
 });
 

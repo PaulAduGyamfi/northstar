@@ -15,7 +15,14 @@ export * from "./application-status.js";
 export * from "./apply-package.js";
 export * from "./approval.js";
 // How an answer for one application names its question (NS-374 item 10).
-export { askedAs, fieldAnswerId, usableChoiceLabels } from "./asked-as.js";
+export {
+  askedAs,
+  decodeGreenhouseSelection,
+  fieldAnswerId,
+  greenhouseCheckboxes,
+  greenhouseSelectionId,
+  usableChoiceLabels,
+} from "./asked-as.js";
 export * from "./autonomy-presets.js";
 export * from "./breaker.js";
 export * from "./by-hand-site.js";
@@ -44,6 +51,7 @@ export * from "./follow-up.js";
 export * from "./generic-package.js";
 export * from "./github-project.js";
 export * from "./google-reads-client.js";
+export * from "./greenhouse-careers.js";
 export * from "./growth.js";
 export * from "./growth-progress.js";
 export * from "./health.js";

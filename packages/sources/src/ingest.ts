@@ -1,11 +1,12 @@
 import type { DedupeCandidate, JobFields, JobSourceInput, SaveResult } from "@northstar/db";
-import { ashbyApplyUrlOf } from "@northstar/domain";
+import { ashbyApplyUrlOf, isBrandedGreenhouseSource, usesGreenhouseEmbed } from "@northstar/domain";
 import type { CallRecord, LlmGateway, Route } from "@northstar/llm";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { ashby } from "./ats/ashby.js";
 import { type AtsTarget, detectAts } from "./ats/detect.js";
 import { greenhouse } from "./ats/greenhouse.js";
 import { lever } from "./ats/lever.js";
+import { oracle, oracleDetails } from "./ats/oracle.js";
 import { workday } from "./ats/workday.js";
 import type { BoardTarget } from "./boards/detect.js";
 import { boardsIn } from "./boards/discover.js";
@@ -83,10 +84,20 @@ export function ingestUrl(deps: IngestDeps, rawUrl: string): Promise<IngestResul
   return traced("url", () => ingestUrlInner(deps, rawUrl));
 }
 
+// Check before canonicalUrl removes user info. A link with credentials must
+// never be normalized into a valid job or sign-in link.
+function sourceUrl(raw: string): string {
+  const url = new URL(raw);
+  if (url.username || url.password) {
+    throw new FetchRefused("links with credentials are not accepted", "credentials");
+  }
+  return canonicalUrl(raw);
+}
+
 async function ingestUrlInner(deps: IngestDeps, rawUrl: string): Promise<IngestResult> {
   let url: string;
   try {
-    url = canonicalUrl(rawUrl.trim());
+    url = sourceUrl(rawUrl.trim());
   } catch {
     return { status: "refused", reason: "not a valid link" };
   }
@@ -104,11 +115,25 @@ async function ingestUrlInner(deps: IngestDeps, rawUrl: string): Promise<IngestR
   if (known) return done({ status: "unchanged", jobId: known.jobId }, null, [], [], [], null);
 
   try {
+    // Read the exact public posting only. A missing or mismatched job must
+    // never be replaced by an extraction of the employer's generic shell.
+    const details = terms.source === "oracle" ? oracleDetails(url) : null;
+    if (details) {
+      const posting = await oracle(deps, details);
+      if (!posting) return { status: "failed", reason: "Oracle could not verify this open job." };
+      return store(deps, existing, url, posting, [], null);
+    }
     const target = detectAts(url);
+    if (!target && isBrandedGreenhouseSource(url))
+      return { status: "refused", reason: "Use a single job link with a matching posting ID." };
     // A failing API (refused, too big, timed out) falls through to the page (spec failure modes):
     // Ashby returns a company's whole board, which can pass the size cap.
     const viaApi = target ? await fromAts(deps, target).catch(fallThrough) : null;
     if (viaApi) return store(deps, existing, url, viaApi, [], null);
+    // A branded redirect can land on a different role or the careers index.
+    // Do not pair a page extraction with an unverified original posting ID.
+    if (target?.ats === "greenhouse" && usesGreenhouseEmbed(target.board))
+      return { status: "failed", reason: "Greenhouse could not verify this job." };
 
     const page = await safeFetch(deps, url);
     if (page.status !== 200)
@@ -141,7 +166,7 @@ async function ingestTextInner(
 ): Promise<IngestResult> {
   let url: string;
   try {
-    url = canonicalUrl(rawUrl.trim());
+    url = sourceUrl(rawUrl.trim());
   } catch {
     return { status: "refused", reason: "--url isn't a valid link" };
   }

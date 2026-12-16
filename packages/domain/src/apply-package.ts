@@ -78,6 +78,18 @@ export const ApplicationPackage = z
         message: "one file per field",
       })
       .optional(),
+    // Only for confirmed Greenhouse checkbox groups. Binds the wording and
+    // the entire ordered list, including options the applicant did not pick.
+    selectionIds: z
+      .record(
+        z
+          .string()
+          .regex(/^question_\d+\[\]$/)
+          .max(200),
+        z.string().regex(/^field-[0-9a-f]{16}$/),
+      )
+      .refine((ids) => Object.keys(ids).length <= 200)
+      .optional(),
     // The field map: one value per form field the package fills beyond the standard ones, keyed
     // by the form's own field name (`question_123`, `cards[…]`, an Ashby field id).
     fields: z

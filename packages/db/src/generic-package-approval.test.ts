@@ -948,25 +948,73 @@ describe("an Ashby posting and a full name (NS-401)", () => {
   });
 });
 
+describe("branded Greenhouse postings", () => {
+  it("cannot turn a company careers page into an unrelated Greenhouse application", async () => {
+    await db.insert(jobSource).values({
+      candidateId,
+      jobId,
+      url: "https://databricks.com/company/careers",
+      method: "jsonld",
+      ats: null,
+      atsPostingId: null,
+    });
+    const pkg = genericPkg(undefined, {
+      applyUrl: "https://databricks.com/company/careers/open-positions/job?gh_jid=4012345",
+      firstPage: {
+        page: { ...PAGE, actionHost: "databricks.com" },
+        fields: [NAME, AUTHORIZED, CV],
+      },
+    });
+    expect(await refusal(pkg)).toEqual({ kind: "InvalidRequest", fields: ["package.applyUrl"] });
+  });
+
+  it.each([
+    "https://databricks.com/company/careers/open-positions/job?gh_jid=4012345",
+    "https://job-boards.greenhouse.io/databricks/jobs/4012345",
+    "https://www.databricks.com/company/careers/team/job-4012345?gh_jid=23",
+    "https://www.mongodb.com/careers/jobs/4012345?gh_jid=23",
+  ])("refuses a generic package for a saved link without an ATS tag at %s", async (url) => {
+    await db.insert(jobSource).values({
+      candidateId,
+      jobId,
+      url,
+      method: "jsonld",
+      ats: null,
+      atsPostingId: null,
+    });
+    const direct = genericPkg(undefined, {
+      applyUrl: url,
+      firstPage: {
+        page: { ...PAGE, actionHost: new URL(url).hostname },
+        fields: [NAME, AUTHORIZED, CV],
+      },
+    });
+    for (const pkg of [direct, genericPkg()]) {
+      expect(await refusal(pkg)).toEqual({ kind: "InvalidRequest", fields: ["package.applyUrl"] });
+    }
+  });
+});
+
 describe("an Oracle site's package (NS-391 slice 4)", () => {
   const HOST = "acme.fa.us2.oraclecloud.com";
   const POSTING = `https://${HOST}/hcmUI/CandidateExperience/en/sites/CX_1/job/1001`;
-  const oracleSource = () =>
+  const oracleSource = (url = POSTING) =>
     db.insert(jobSource).values({
       candidateId,
       jobId,
-      url: POSTING,
+      url,
       method: "jsonld",
       ats: null,
       atsPostingId: null,
     });
   const oraclePkg = (
     oracle = { tenantKey: "oracle:acme", signature: "Test Person" as string | null },
+    applyUrl = POSTING,
   ) =>
     genericPkg(undefined, {
-      applyUrl: POSTING,
+      applyUrl,
       firstPage: {
-        page: oracleEmailPage(HOST),
+        page: oracleEmailPage(new URL(applyUrl).hostname),
         fields: [
           {
             locator: ORACLE_EMAIL_LOCATOR,
@@ -987,6 +1035,51 @@ describe("an Oracle site's package (NS-391 slice 4)", () => {
   it("files the email step and the sections' values at the job's own Oracle site", async () => {
     await oracleSource();
     expect(await refusal(oraclePkg())).toBe("filed");
+  });
+
+  it("binds the branded Amex posting to its exact Oracle tenant and job, pending approval", async () => {
+    const source = "https://careers.americanexpress.com/en/sites/CX_1/job/1001";
+    const target = POSTING.replace("acme.fa.", "egug.fa.");
+    await oracleSource(source);
+    const oracle = { tenantKey: "oracle:egug", signature: "Test Person" };
+    const wrongUrl = { kind: "InvalidRequest", fields: ["package.applyUrl"] };
+    expect(await refusal(oraclePkg())).toEqual(wrongUrl);
+    expect(await refusal(oraclePkg(oracle, target.replace("1001", "1002")))).toEqual(wrongUrl);
+    expect(
+      await refusal(
+        genericPkg(undefined, {
+          applyUrl: source,
+          firstPage: {
+            page: { ...PAGE, actionHost: new URL(source).hostname },
+            fields: [NAME, AUTHORIZED, CV],
+          },
+        }),
+      ),
+    ).toEqual(wrongUrl);
+    const filed = await request(oraclePkg(oracle, target));
+    expect(filed.ok ? filed.value.decision : filed.error).toBeNull();
+  });
+
+  it("checks the site and job on a regionless Oracle host even when the tenant matches", async () => {
+    const target =
+      "https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/4001";
+    const oracle = { tenantKey: "oracle:jpmc", signature: "Test Person" };
+    await oracleSource(`${target}/?utm_source=example`);
+    for (const url of [target.replace("CX_1001", "CX_2"), target.replace("4001", "4002")]) {
+      expect(await refusal(oraclePkg(oracle, url))).toEqual({
+        kind: "InvalidRequest",
+        fields: ["package.applyUrl"],
+      });
+    }
+    expect(await refusal(oraclePkg(oracle, target))).toBe("filed");
+  });
+
+  it("refuses both Oracle and generic packages for conflicting Oracle jobs", async () => {
+    await oracleSource();
+    await oracleSource(POSTING.replace("1001", "1002"));
+    for (const pkg of [oraclePkg(), genericPkg()]) {
+      expect(await refusal(pkg)).toEqual({ kind: "InvalidRequest", fields: ["package.applyUrl"] });
+    }
   });
 
   it("keeps an Oracle package waiting for Paul with the built-in rule on, in the queue band (NS-416)", async () => {

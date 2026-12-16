@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import {
+  askedAs,
   CandidateId,
+  fieldAnswerId,
+  greenhouseSelectionId,
   type PackageFacts,
   PROFILE_SEND_SWITCH,
   packageSha256,
@@ -13,6 +16,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { bankApprovedAnswer, fileAnswerDraft } from "./answer-draft-write.js";
 import { setAnswerLock } from "./answer-locks.js";
 import { answerContentSha256, saveApprovedAnswer, saveProfileAnswer } from "./answer-write.js";
+import { saveApplicationAnswer } from "./application-answer-write.js";
 import {
   readDecisionPackage,
   readHandoffFill,
@@ -33,7 +37,7 @@ import { type JobFormQuestion, jobForm } from "./job-form-schema.js";
 import { saveJobForm } from "./job-form-write.js";
 import { setKillSwitch } from "./kill-switch-write.js";
 import { assignTag } from "./mail-link-write.js";
-import { type BankClaim, requestPackageApproval } from "./package-approval.js";
+import { type BankClaim, derivePackage, requestPackageApproval } from "./package-approval.js";
 import { readPackageInputs } from "./package-read.js";
 import { experienceAtom, profileSource } from "./profile-schema.js";
 import { writeProfileImport } from "./profile-write.js";
@@ -66,15 +70,15 @@ beforeEach(async () => {
   await reset();
 });
 
-beforeEach(async () => {
-  const seeded = await seedApplication(db, "awaiting_approval");
+async function seedJob(status: "queued" | "awaiting_approval"): Promise<void> {
+  const seeded = await seedApplication(db, status);
   candidateId = CandidateId.parse(seeded.candidateId);
   applicationId = seeded.applicationId;
   jobId = seeded.jobId;
   companyId = seeded.companyId;
   await setClock(NOW);
   await storeJobInputs();
-});
+}
 
 let clock = NOW;
 async function setClock(at: Date): Promise<void> {
@@ -110,8 +114,10 @@ let resumeSha = "";
 let letterSha = "";
 let sourceId = "";
 
-// What a package must match: the job's Greenhouse source, Paul's contact and a tailored resume.
-async function storeJobInputs(): Promise<void> {
+// Most tests use the standard board. Corporate links have their own source fixture.
+const storeBoardSource = () => seedBoardJob("awaiting_approval");
+async function seedBoardJob(status: "queued" | "awaiting_approval"): Promise<void> {
+  await seedJob(status);
   await db.insert(jobSource).values({
     candidateId,
     jobId,
@@ -120,6 +126,9 @@ async function storeJobInputs(): Promise<void> {
     ats: "greenhouse",
     atsPostingId: "4012345",
   });
+}
+
+async function storeJobInputs(): Promise<void> {
   await setContact(db, { candidateId, contact: CONTACT });
   await writeProfileImport(db, {
     candidateId,
@@ -326,7 +335,181 @@ async function pauseProfileRule(on = false): Promise<void> {
   if (!set.ok) throw new Error(set.error.kind);
 }
 
+describe("branded Greenhouse postings", () => {
+  beforeEach(() => seedJob("awaiting_approval"));
+  it("refuses a board package when a merged corporate link has conflicting IDs", async () => {
+    const target = "https://boards.greenhouse.io/databricks/jobs/4012345";
+    await db.insert(jobSource).values([
+      {
+        candidateId,
+        jobId,
+        url: target,
+        method: "jsonld",
+        ats: "greenhouse",
+        atsPostingId: "4012345",
+      },
+      {
+        candidateId,
+        jobId,
+        url: "https://www.databricks.com/company/careers/team/job-4012345?gh_jid=23",
+        method: "jsonld",
+        ats: null,
+        atsPostingId: null,
+      },
+    ]);
+    expect(await request({ ...pkg({}), applyUrl: target })).toEqual({
+      ok: false,
+      error: { kind: "InvalidRequest", fields: ["package.postingId"] },
+    });
+  });
+  it.each([
+    { kind: "legacy", ats: null, atsPostingId: null },
+    { kind: "typed", ats: "greenhouse", atsPostingId: "4012345" },
+  ] as const)(
+    "binds a $kind corporate link to its exact board and posting",
+    async ({ ats, atsPostingId }) => {
+      await db.insert(jobSource).values({
+        candidateId,
+        jobId,
+        url: "https://databricks.com/company/careers/open-positions/job?gh_jid=4012345",
+        method: "jsonld",
+        ats,
+        atsPostingId,
+      });
+      const target = "https://boards.greenhouse.io/databricks/jobs/4012345";
+      for (const applyUrl of [
+        target.replace("databricks", "other"),
+        target.replace("4012345", "4012346"),
+      ]) {
+        expect(await request({ ...pkg({}), applyUrl })).toEqual({
+          ok: false,
+          error: { kind: "InvalidRequest", fields: ["package.postingId"] },
+        });
+      }
+      expect((await request({ ...pkg({}), applyUrl: target })).ok).toBe(true);
+    },
+  );
+});
+
+describe("confirmed Greenhouse checkbox selections", () => {
+  beforeEach(() => seedBoardJob("queued"));
+  const fieldName = "question_123[]";
+  const question = "Which offices would you consider?";
+  const options = ["Denver", "Boston", "Austin"];
+  const selected = ["Denver", "Austin"];
+  const group: JobFormQuestion = {
+    fieldName,
+    label: question,
+    kind: "multi_select",
+    required: true,
+    group: 1,
+    choices: options.map((label, i) => ({ label, value: String(i) })),
+  };
+  const form = (...questions: JobFormQuestion[]) =>
+    saveJobForm(db, { candidateId, jobId, ats: "greenhouse", questions });
+  async function confirm(
+    current = group,
+    canonicalId = greenhouseSelectionId(current.fieldName, askedAs(current.label), options),
+    text = selected.join("\n"),
+  ) {
+    const saved = await saveApplicationAnswer(db, {
+      candidateId,
+      applicationId,
+      fieldName: current.fieldName,
+      canonicalId,
+      draftCanonicalId: canonicalId,
+      question: askedAs(current.label),
+      text,
+    });
+    if (!saved) throw new Error("could not save selection");
+    return (value: string | string[], claims: BankClaim[] = []) =>
+      derivePackage(
+        db,
+        candidateId,
+        {
+          ...pkg({ [current.fieldName]: value }),
+          ...(current.fieldName === fieldName
+            ? { selectionIds: { [fieldName]: canonicalId } }
+            : {}),
+        },
+        claims,
+        [saved],
+      );
+  }
+  const refused = { ok: false, error: { kind: "InvalidRequest", fields: ["ownAnswers"] } };
+
+  it("recognizes only the saved array in the same order as the form", async () => {
+    await form(group);
+    await scoreJob(82);
+    const check = await confirm();
+    const accepted = await check(selected);
+    expect(accepted.ok && accepted.value.facts.profileOnly).toBe(true);
+    expect(accepted.ok && accepted.value.facts.answers).toEqual([
+      { source: "new", freeTextWords: 0 },
+    ]);
+    for (const picked of [
+      [],
+      ["Denver"],
+      ["Boston", "Austin"],
+      [...selected].reverse(),
+      options,
+      selected.join("\n"),
+    ])
+      expect(await check(picked)).toEqual(refused);
+    expect(await check(selected, [claim(fieldName, randomUUID())])).toEqual(refused);
+  });
+
+  it("refuses changed choices, wording, kinds and duplicate fields", async () => {
+    const check = await confirm();
+    for (const q of [
+      { ...group, choices: [...(group.choices ?? [])].reverse() },
+      { ...group, label: "Which offices must be excluded?" },
+      { ...group, kind: "select" as const },
+    ]) {
+      await form(q);
+      expect(await check(selected)).toEqual(refused);
+    }
+    await form(group, group);
+    expect(await check(selected)).toEqual(refused);
+    await saveJobForm(db, { candidateId, jobId, ats: "lever", questions: [group] });
+    expect(await check(selected)).toEqual(refused);
+  });
+
+  it("never treats banked text as a confirmed checkbox answer", async () => {
+    await form({ ...group, label: "Why us?" });
+    await scoreJob(82);
+    const answerId = await bankAnswer("Denver");
+    for (const value of ["Denver", ["Denver"]]) {
+      const derived = await derivePackage(db, candidateId, pkg({ [fieldName]: value }), [
+        claim(fieldName, answerId),
+      ]);
+      expect(derived.ok && derived.value.facts).toMatchObject({
+        profileOnly: false,
+        answers: [{ source: "new" }],
+      });
+    }
+  });
+
+  it("rejects a text answer or a malformed saved selection, even if the field name matches", async () => {
+    await form(group);
+    const text = await confirm(group, fieldAnswerId(fieldName, question));
+    expect(await text(selected)).toEqual(refused);
+    const malformed = await confirm(group, undefined, "Denver\nDenver\nAustin");
+    expect(await malformed(selected)).toEqual(refused);
+  });
+
+  it.each([
+    { ...group, fieldName: "other_123[]" },
+    { ...group, label: "Q".repeat(1001) },
+  ])("refuses a non-Greenhouse field or truncated label", async (q) => {
+    await form(q);
+    const check = await confirm(q);
+    expect(await check(selected)).toEqual(refused);
+  });
+});
+
 describe("requestPackageApproval", () => {
+  beforeEach(storeBoardSource);
   it("refuses a cover letter that isn't Paul's current one (NS-390)", async () => {
     const other = { ...pkg({}), coverLetter: { fileName: "cover.pdf", sha256: "c".repeat(64) } };
     expect(await request(other)).toEqual({
@@ -795,6 +978,7 @@ describe("requestPackageApproval", () => {
 // The package store (NS-192): filing a package keeps the package itself, so a handoff's
 // pre-fill can read exactly what was approved.
 describe("the stored package", () => {
+  beforeEach(storeBoardSource);
   it("is stored with its request, and filing it again stores nothing new", async () => {
     const p = pkg({ question_1: "Synthetic answer." });
     const key = randomUUID();
@@ -886,6 +1070,7 @@ describe("the stored package", () => {
 
 // The handoff pre-fill's read (NS-192): one open handoff's approved package, checked on read.
 describe("readHandoffPackage", () => {
+  beforeEach(storeBoardSource);
   const APPLY_URL = "https://boards.greenhouse.io/example/jobs/4012345";
 
   // Paul approves the request; the clock moves past the undo window unless told not to.
@@ -1138,6 +1323,7 @@ describe("readHandoffPackage", () => {
 });
 
 describe("readDecisionPackage", () => {
+  beforeEach(storeBoardSource);
   // Paul approves the request (inside the undo window: this reader doesn't verify the approval).
   async function approvedPackage(p = pkg({ question_1: "Synthetic answer." })) {
     const filed = await request(p);
@@ -1243,6 +1429,7 @@ describe("readDecisionPackage", () => {
 });
 
 describe("the built-in 'Your profile only' rule on a Greenhouse package (ADR-0050, NS-407)", () => {
+  beforeEach(storeBoardSource);
   it("sends a package whose every field is an answer Paul banked himself, with no rule of his", async () => {
     await saveJobForm(db, { candidateId, jobId, ats: "greenhouse", questions: FORM });
     const id = await bankAnswer("I want to build at {company}.");

@@ -111,6 +111,49 @@ async function open(html: string) {
 const sent = () => tab.evaluate("window.__sent ?? null");
 
 describe.runIf(RUNS)("createOracleSite on a flow built like the recording", () => {
+  it("opens a mirrored posting action exactly once and waits for the email screen", async () => {
+    const postingUrl = URL_.replace("/apply/email", "");
+    const apply = `<div class="job-details__section-apply-button">
+      <button class="apply-now-button apply-now-button--apply-now"
+        data-bind="click: click, enable: isEnable, class: buttonStatusClass">
+        <span>APPLY NOW</span>
+      </button></div>`;
+    served = `${apply}<h1>Role</h1>${apply}<script>
+      window.presses=0;
+      for (const button of document.querySelectorAll("button")) button.onclick=()=>{
+        window.presses++;
+        history.pushState(null,"",location.pathname+"/apply/email");
+        document.body.innerHTML=${JSON.stringify(bodyOf(emailView()))};
+      };
+    </script>`;
+    await tab.goto(postingUrl);
+    const site = createOracleSite({ page: tab as unknown as OraclePage, host: HOST, postingUrl });
+    expect(await site.view()).toEqual({ ok: true, view: "email" });
+    expect(await tab.evaluate("window.presses")).toBe(1);
+    expect(await sent()).toBeNull();
+  });
+
+  it("never chooses between a posting action and a different action", async () => {
+    const postingUrl = URL_.replace("/apply/email", "");
+    const apply = `<div class="job-details__section-apply-button">
+      <button class="apply-now-button apply-now-button--apply-now"
+        data-bind="click: click, enable: isEnable, class: buttonStatusClass">Apply now</button></div>`;
+    served = `${apply}${apply.replace("click: click", "click: wrong")}<script>
+      window.presses=0;
+      document.onclick=()=>window.presses++;
+    </script>`;
+    await tab.goto(postingUrl);
+    const page = {
+      url: () => tab.url(),
+      locator: tab.locator.bind(tab),
+      evaluate: tab.evaluate.bind(tab),
+      waitForTimeout: async () => {},
+    };
+    const site = createOracleSite({ page: page as unknown as OraclePage, host: HOST, postingUrl });
+    expect(await site.view()).toEqual({ ok: false, unknown: true });
+    expect(await tab.evaluate("window.presses")).toBe(0);
+  });
+
   it("opens an asynchronously rendered Apply Now once, on the approved posting only", async () => {
     const postingUrl = URL_.replace("/apply/email", "");
     served = `<button class="apply-now-button" disabled>Apply Now</button><script>

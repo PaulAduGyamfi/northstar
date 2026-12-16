@@ -6,9 +6,12 @@ import {
   type ContactKeyField,
   contactFieldOf,
   contactValue,
+  decodeGreenhouseSelection,
   err,
   fieldAnswerId,
   genericChoiceAnswerId,
+  greenhouseCheckboxes,
+  greenhouseSelectionId,
   type InvalidPackage,
   isDisguisedLabel,
   isExactWording,
@@ -189,6 +192,7 @@ function narrativeMatch(q: FormQuestion, input: AssemblyInput): NarrativeMatch |
 export type DraftableQuestion = {
   fieldName: string;
   options?: string[];
+  multiple?: true;
   // For the manual view only. The field is identified so the user can see what stopped the form.
   unavailableReason?: string;
   canonicalId: string;
@@ -260,6 +264,21 @@ export function draftableQuestions(
   return [...out, ...forThisApplication];
 }
 
+// An application-specific checkbox answer is never drafted from prose or
+// picked from a partial match. A stale, reordered or truncated list cannot
+// inherit consent from a previous question.
+function checkboxId(q: FormQuestion): string | null {
+  const question = askedAs(q.label);
+  return q.choices &&
+    question &&
+    q.fieldName.length <= 200 &&
+    question === q.label.trim() &&
+    !isDisguisedLabel(q.label) &&
+    greenhouseCheckboxes(q.fieldName, q.choices)
+    ? greenhouseSelectionId(q.fieldName, question, q.choices)
+    : null;
+}
+
 // Add questions only a person can answer, without sending those labels to a drafter.
 export function manualQuestions(
   input: AssemblyInput,
@@ -278,6 +297,22 @@ export function manualQuestions(
     if (draft && !invalid && q.fieldName.length <= 200) {
       result.push(draft);
       continue;
+    }
+    if (input.ats === "greenhouse" && q.multiple && q.choices && !invalid) {
+      const id = checkboxId(q);
+      if (id) {
+        result.push({
+          fieldName: q.fieldName,
+          question,
+          canonicalId: id,
+          thisApplication: true,
+          confidence: 0,
+          maxLength: null,
+          options: [...q.choices],
+          multiple: true,
+        });
+        continue;
+      }
     }
     const unavailableReason = invalid
       ? "label_refused"
@@ -358,6 +393,10 @@ function answer(q: FormQuestion, input: AssemblyInput): Answer {
   if (isDisguisedLabel(q.label)) return { ok: false, reason: "not_matched" };
   const own = fieldAnswer(q, input);
   if (own !== null) return own;
+  // The embedded phone selector asks which country the phone belongs to,
+  // not a postal address or a work location. Do not offer this for drafting.
+  if (input.ats === "greenhouse" && q.fieldName === "country" && q.label === "Phone country")
+    return { ok: false, reason: "no_setting" };
   // Greenhouse can repeat a contact detail under a custom question id. Keep the
   // application's tagged email and any answer approved for this exact question.
   if (input.ats === "greenhouse" && q.required && q.choices === null) {
@@ -458,7 +497,8 @@ export function assemblePackage(
   const duplicates = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
   if (duplicates.length > 0) return err({ kind: "InvalidPackage", fields: duplicates });
   // A Map, so a field named like an Object property ("__proto__") is kept as data.
-  const fields = new Map<string, string>();
+  const fields = new Map<string, string | string[]>();
+  const selectionIds = new Map<string, string>();
   const sources: AnswerSource[] = [];
   const factsAnswers: PackageFacts["answers"] = [];
   // No cover-letter drafting exists yet, so any cover letter is new text Paul must review.
@@ -466,6 +506,23 @@ export function assemblePackage(
   // So is each file Paul added (#794 item 11): never reuse.
   for (const _ of input.extraFiles ?? []) factsAnswers.push({ source: "new", freeTextWords: 0 });
   for (const q of input.questions) {
+    if (q.multiple && input.ats === "greenhouse") {
+      const own = input.fieldAnswers?.get(q.fieldName);
+      const id = checkboxId(q);
+      const choices =
+        id && own && own.question === askedAs(q.label) && own.canonicalId === id && q.choices
+          ? decodeGreenhouseSelection(q.choices, own.text)
+          : null;
+      if (!choices || !own || !id) {
+        if (q.required) unanswered.push({ fieldName: q.fieldName, reason: "no_choice_answer" });
+        continue;
+      }
+      selectionIds.set(q.fieldName, id);
+      fields.set(q.fieldName, choices);
+      sources.push({ fieldName: q.fieldName, from: "this_application", answerId: own.answerId });
+      factsAnswers.push({ source: "new", freeTextWords: 0 });
+      continue;
+    }
     const found = answer(q, input);
     let value: string | null = null;
     let reason: Unanswered["reason"] | null = found.ok ? null : found.reason;
@@ -505,6 +562,7 @@ export function assemblePackage(
     coverLetter: input.coverLetter,
     // Absent when none, so a package without them hashes as before.
     ...(input.extraFiles && input.extraFiles.length > 0 ? { extraFiles: input.extraFiles } : {}),
+    ...(selectionIds.size ? { selectionIds: Object.fromEntries(selectionIds) } : {}),
     fields: Object.fromEntries(fields),
   });
   if (!parsed.ok) return parsed;

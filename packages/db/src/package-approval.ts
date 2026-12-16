@@ -4,8 +4,14 @@ import {
   answerFactual,
   askedAs,
   type CandidateId,
+  decodeGreenhouseSelection,
+  embeddedGreenhouseJob,
   fieldAnswerId,
   genericChoiceAnswerId,
+  greenhouseCheckboxes,
+  greenhouseSelectionId,
+  greenhouseSourceOf,
+  isBrandedGreenhouseSource,
   isDisguisedLabel,
   isSafeCompany,
   isTaggableAddress,
@@ -31,6 +37,7 @@ import {
   requestApprovalWithFacts,
 } from "./approval-write.js";
 import type { Db } from "./db.js";
+import type { JobFormQuestion } from "./job-form-schema.js";
 import { readApplicationTag } from "./mail-link-write.js";
 import { type PackageInputs, readPackageInputs } from "./package-read.js";
 import { refuseRequeuedRound } from "./transition-application.js";
@@ -61,16 +68,50 @@ export type OwnAnswer = { fieldName: string; answerId: string };
 // ever drift, a claim fails to verify and counts as new, which only sends more to Paul.
 const SLOT = /\{([^{}]*)\}/g;
 const CHOICE_KINDS: ReadonlySet<string> = new Set(["select", "multi_select"]);
-// Fields a banked answer can fill: no hidden or upload field, as formQuestions (packages/pipeline).
-const ANSWERABLE_KINDS: ReadonlySet<string> = new Set([
-  "text",
-  "textarea",
-  "select",
-  "multi_select",
-]);
+// A banked text cannot stand in for a checkbox selection, a hidden value or a file.
+const ANSWERABLE_KINDS: ReadonlySet<string> = new Set(["text", "textarea", "select"]);
 const OWN_ANSWER_KINDS: ReadonlySet<string> = new Set(["text", "textarea"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const words = (text: string) => text.split(/\s+/).filter((w) => w.length > 0).length;
+
+// A checkbox selection belongs to the exact question, including every option
+// the candidate saw. Never use a text answer or a subset of the saved choices.
+function ownAnswerMatches(
+  ats: ApplicationPackage["ats"],
+  question: JobFormQuestion,
+  row: PackageInputs["fieldAnswers"][number],
+  value: string | string[] | undefined,
+  company: string,
+): boolean {
+  if (isDisguisedLabel(question.label) || row.question !== askedAs(question.label)) return false;
+  const options = question.choices?.map((c) => c.label);
+  if (question.kind === "multi_select") {
+    if (
+      ats !== "greenhouse" ||
+      !Array.isArray(value) ||
+      row.question !== question.label.trim() ||
+      !options ||
+      !greenhouseCheckboxes(question.fieldName, options) ||
+      row.canonicalId !== greenhouseSelectionId(question.fieldName, row.question, options)
+    )
+      return false;
+    const selected = decodeGreenhouseSelection(options, row.text);
+    return (
+      selected !== null &&
+      selected.length === value.length &&
+      selected.every((v, i) => v === value[i])
+    );
+  }
+  if (typeof value !== "string") return false;
+  return question.kind === "select" && options
+    ? usableChoiceLabels(options) &&
+        row.canonicalId === genericChoiceAnswerId(question.fieldName, row.question, options) &&
+        options.includes(value) &&
+        row.text === value
+    : OWN_ANSWER_KINDS.has(question.kind) &&
+        row.canonicalId === fieldAnswerId(question.fieldName, row.question) &&
+        fill(row.text, company) === value;
+}
 
 // A banked template with its company slot filled, or null when it has another slot, or the
 // company is missing or not a plain short name (job data is untrusted: isSafeCompany). Shared with
@@ -166,10 +207,20 @@ export async function derivePackage(
   // form-seen-before are read for that job, and an auto-approved package goes out unseen. Its
   // email may carry this application's own tag (VER-007, NS-248), never another one's.
   const tag = await readApplicationTag(db, candidateId, pkg.applicationId);
+  const branded =
+    pkg.ats === "greenhouse" &&
+    (isBrandedGreenhouseSource(pkg.applyUrl) ||
+      embeddedGreenhouseJob(pkg.applyUrl) ||
+      inputs.sources.some((s) => isBrandedGreenhouseSource(s.url) || embeddedGreenhouseJob(s.url)));
+  const board = branded ? greenhouseSourceOf(inputs.sources) : null;
   const mismatched = [
     // The posting is one of the job's stored sources, compared as the Apply Gateway does.
-    inputs.sources.some(
-      (s) => s.ats === pkg.ats && s.postingId?.toLowerCase() === pkg.postingId.toLowerCase(),
+    (
+      branded
+        ? board?.url === pkg.applyUrl && board.postingId === pkg.postingId
+        : inputs.sources.some(
+            (s) => s.ats === pkg.ats && s.postingId?.toLowerCase() === pkg.postingId.toLowerCase(),
+          )
     )
       ? null
       : "package.postingId",
@@ -210,8 +261,8 @@ export async function derivePackage(
   const ownFields = new Set<string>();
   for (const own of ownAnswers) {
     const value = pkg.fields[own.fieldName];
-    const question = form?.questions.find((q) => q.fieldName === own.fieldName);
-    const options = question?.choices?.map((c) => c.label);
+    const named = form?.questions.filter((q) => q.fieldName === own.fieldName);
+    const question = named?.length === 1 ? named[0] : undefined;
     const row = inputs.fieldAnswers.find(
       (a) => a.fieldName === own.fieldName && a.answerId === own.answerId,
     );
@@ -221,22 +272,19 @@ export async function derivePackage(
       UUID.test(own.answerId) &&
       !ownFields.has(own.fieldName) &&
       !claims.has(own.fieldName) &&
-      typeof value === "string" &&
       question !== undefined &&
       row !== undefined &&
-      !isDisguisedLabel(question.label) &&
-      row.question === askedAs(question.label) &&
-      (question.kind === "select" && options
-        ? usableChoiceLabels(options) &&
-          row.canonicalId === genericChoiceAnswerId(own.fieldName, row.question, options) &&
-          options.includes(value) &&
-          row.text === value
-        : OWN_ANSWER_KINDS.has(question.kind) &&
-          row.canonicalId === fieldAnswerId(own.fieldName, row.question) &&
-          fill(row.text, company) === value);
+      (question.kind !== "multi_select" || pkg.selectionIds?.[own.fieldName] === row.canonicalId) &&
+      ownAnswerMatches(pkg.ats, question, row, value, company);
     if (!ok) return { ok: false, error: { kind: "InvalidRequest", fields: ["ownAnswers"] } };
     ownFields.add(own.fieldName);
   }
+  if (
+    Object.keys(pkg.selectionIds ?? {}).some(
+      (name) => !ownFields.has(name) || kinds.get(name) !== "multi_select",
+    )
+  )
+    return { ok: false, error: { kind: "InvalidRequest", fields: ["ownAnswers"] } };
   // A rule-banked draft is approved for storage, but its words have never been reviewed by Paul.
   // Read the immutable decision behind each bank row; even an exact form label earns no reuse
   // credit for a policy-origin answer (ADR-0043 item 7).
@@ -282,7 +330,7 @@ export async function derivePackage(
     const named = form?.questions.filter((q) => q.fieldName === fieldName) ?? [];
     const question = named.length === 1 ? named[0] : undefined;
     if (question === undefined || typeof value !== "string") return false;
-    if (!ANSWERABLE_KINDS.has(question.kind) || question.kind === "multi_select") return false;
+    if (!ANSWERABLE_KINDS.has(question.kind)) return false;
     // A label that can hide a "not" is never answered from settings (the producer's own rule).
     if (isDisguisedLabel(question.label)) return false;
     const read = answerFactual(question.label, inputs.settings);

@@ -1,3 +1,5 @@
+import { isOracleCareersHost } from "@northstar/domain";
+
 // Every job source declares its terms status (.claude/rules/gateways.md, ADR-0003). `prohibited`
 // sites are never fetched: Paul captures them himself (`jobs add --text`, later the extension).
 
@@ -38,12 +40,7 @@ const ATS_HOSTS: [RegExp, string][] = [
 ];
 
 // Public, but not a documented API: the endpoint behind Workable's embeddable jobs widget.
-const PUBLIC_FEEDS: [RegExp, string][] = [
-  [/^apply\.workable\.com$/, "workable"],
-  // Oracle Recruiting Cloud candidate sites (NS-391): each employer's own careers site, on its own
-  // `<tenant>.fa.<region>.oraclecloud.com` host, read at Paul's request like any careers page.
-  [/^[a-z0-9]+(?:-[a-z0-9]+)*\.fa\.[a-z]{2,4}\d{1,3}\.oraclecloud\.com$/, "oracle"],
-];
+const PUBLIC_FEEDS: [RegExp, string][] = [[/^apply\.workable\.com$/, "workable"]];
 
 export function termsFor(url: string): SourceTerms {
   let host: string;
@@ -54,6 +51,7 @@ export function termsFor(url: string): SourceTerms {
     return { source: "invalid", terms: "prohibited" };
   }
   if (PROHIBITED.some((re) => re.test(host))) return { source: host, terms: "prohibited" };
+  if (isOracleCareersHost(host)) return { source: "oracle", terms: "public-feed" };
   for (const [re, source] of ATS_HOSTS) {
     // The ATSs publish these job-board endpoints for anyone to read.
     if (re.test(host)) return { source, terms: "official-api" };

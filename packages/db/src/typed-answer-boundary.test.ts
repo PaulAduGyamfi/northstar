@@ -43,6 +43,8 @@ const ALLOWED = new Set([
   "packages/db/src/answer-draft.test.ts",
   "packages/db/src/application-answer-write.ts",
   "packages/db/src/application-answer.test.ts",
+  // Synthetic, per-application checkbox confirmations used to test the Gate.
+  "packages/db/src/package-approval.test.ts",
   "packages/pipeline/src/generic.test.ts",
   // Synthetic Greenhouse form confirmations in the preparation test only.
   "packages/pipeline/src/prepare.test.ts",

@@ -12,6 +12,7 @@ import {
   QuestionsBody,
   savedWords,
   TYPED_WORDS,
+  updateSelection,
   type WaitingQuestion,
 } from "../../../../src/typed-answer";
 import { UndoCountdown } from "../../../../src/undo-countdown";
@@ -36,7 +37,11 @@ export function TypedAnswerForm({
   const refresh = onRefresh ?? (() => router.refresh());
   const dirty = useRef(false);
   const [stale, setStale] = useState(false);
-  const [text, setText] = useState(question.savedAnswer?.text ?? question.draft?.text ?? "");
+  // An unapproved draft may never check a box on someone's behalf.
+  const choices = question.multiple ? question.options : undefined;
+  const initial = question.savedAnswer?.text ?? (choices ? "" : (question.draft?.text ?? ""));
+  const [text, setText] = useState(initial);
+  const selected = new Set(choices && text ? text.split("\n") : []);
   const [busy, setBusy] = useState(false);
   const [confirmedSaved, setConfirmedSaved] = useState(question.savedAnswer !== undefined);
   const [saved, setSaved] = useState(!inline && question.waiting);
@@ -46,10 +51,10 @@ export function TypedAnswerForm({
     if (dirty.current) return;
     setCurrent(question);
     setCheckFailed(false);
-    setText(question.savedAnswer?.text ?? question.draft?.text ?? "");
+    setText(initial);
     setConfirmedSaved(question.savedAnswer !== undefined);
     setSaved(!inline && question.waiting);
-  }, [question, inline]);
+  }, [question, inline, initial]);
 
   async function reconcile() {
     const res = await apiFetch(
@@ -74,7 +79,11 @@ export function TypedAnswerForm({
       refresh();
       return false;
     }
-    const confirmed = Boolean(fresh.approval && fresh.draft?.text === text.trim());
+    const confirmed = Boolean(
+      fresh.approval &&
+        fresh.choiceVersion === question.choiceVersion &&
+        fresh.draft?.text === text.trim(),
+    );
     if (confirmed) {
       setCurrent(fresh);
       dirty.current = false;
@@ -120,6 +129,12 @@ export function TypedAnswerForm({
       });
       const body: unknown = await res.json().catch(() => null);
       const parsed = AnswerSaveBody.safeParse(body);
+      const error = body && typeof body === "object" && "error" in body ? body.error : null;
+      if (res.status === 409 && (error === "answer_changed" || error === "question_changed")) {
+        setMessage(savedWords(res.status, error));
+        setStale(true);
+        return;
+      }
       if (inline) {
         if (
           res.ok &&
@@ -152,7 +167,6 @@ export function TypedAnswerForm({
         }
         return;
       }
-      const error = body && typeof body === "object" && "error" in body ? body.error : null;
       setMessage(savedWords(res.status, typeof error === "string" ? error : null));
       if ((res.ok && parsed.success && parsed.data.status === "filed") || res.status === 409)
         setSaved(true);
@@ -189,6 +203,16 @@ export function TypedAnswerForm({
         <>
           {/* No box once saved, so the question isn't a label for one. */}
           <p>{question.question}</p>
+          {choices && confirmedSaved ? (
+            <details>
+              <summary>Show saved choices for this job</summary>
+              <ul className="answer-list">
+                {[...selected].map((option) => (
+                  <li key={option}>{option}</li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
           <p>
             {confirmedSaved
               ? "Saved for this job. Northstar can use this answer now."
@@ -205,8 +229,30 @@ export function TypedAnswerForm({
         </>
       ) : (
         <>
-          <label htmlFor={boxId}>{question.question}</label>
-          {question.options ? (
+          {choices ? null : <label htmlFor={boxId}>{question.question}</label>}
+          {choices ? (
+            <fieldset className="choice-line" disabled={busy || stale}>
+              <legend className="font-semibold">{question.question}</legend>
+              <p className="muted">
+                Select all that apply. These choices may be sensitive. Northstar will use them only
+                for this job.
+              </p>
+              {choices.map((option) => (
+                <label key={option}>
+                  <input
+                    type="checkbox"
+                    checked={selected.has(option)}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      dirty.current = true;
+                      setText((value) => updateSelection(choices, value, option, checked));
+                    }}
+                  />
+                  <span className="min-w-0 wrap-anywhere">{option}</span>
+                </label>
+              ))}
+            </fieldset>
+          ) : question.options ? (
             <select
               disabled={busy || stale}
               id={boxId}
@@ -246,7 +292,11 @@ export function TypedAnswerForm({
             </p>
           ) : null}
           {/* Outlined: one of several saves on the page, so none is the main button (#574). */}
-          <button type="submit" className="secondary" disabled={busy || stale}>
+          <button
+            type="submit"
+            className="secondary"
+            disabled={busy || stale || (choices !== undefined && !text)}
+          >
             {inline ? "Save and use this answer" : TYPED_WORDS.save}
           </button>
         </>

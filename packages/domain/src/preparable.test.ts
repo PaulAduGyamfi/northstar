@@ -252,6 +252,39 @@ describe("Oracle postings (NS-391 slice 4b)", () => {
   it("names nothing when the Oracle site's terms forbid opening it", () => {
     expect(preparableKind([oracle], { mayOpen: () => false })).toBeNull();
   });
+
+  it("routes the exact branded board through the same Oracle tenant and approval", () => {
+    const branded = {
+      ...oracle,
+      url: "https://careers.americanexpress.com/en/sites/CX_1/job/1001/?job=999#apply",
+    };
+    const canonical = oracle.url.replace("acme.", "egug.");
+    const sources = [page, branded, { ...oracle, url: canonical }];
+    expect(oracleApplyUrlOf([branded])).toBe(canonical);
+    expect(oracleApplyUrlOf(sources)).toBe(canonical);
+    expect(preparableKind(sources)).toBe("oracle");
+    expect(preparableKind(sources, { mayOpen: (url) => url !== canonical })).toBeNull();
+    expect(genericApplyUrlOf(sources)).toBeNull();
+    expect(portalTenant(branded.url)).toBeNull();
+  });
+
+  it("keeps conflicting postings and unbound board links out of both submission paths", () => {
+    const url = oracle.url.replace(".fa.us2.", ".fa.");
+    const source = { ...oracle, url };
+    expect(preparableKind([source])).toBe("oracle");
+    for (const other of [
+      { ...source, url: url.replace("1001", "2001") },
+      { ...source, url: url.replace("acme", "other") },
+      { ...source, url: url.replace("CX_1", "CX_2") },
+      { ...source, postingId: "2001" },
+      { ...source, url: "https://careers.americanexpress.com/en/sites/CX_2/job/1001" },
+    ]) {
+      const sources = [page, source, other];
+      expect(oracleApplyUrlOf(sources)).toBeNull();
+      expect(genericApplyUrlOf(sources)).toBeNull();
+      expect(preparableKind(sources)).toBeNull();
+    }
+  });
 });
 
 it("keeps a Workday requisition on its approved site and removes referral parameters", () => {

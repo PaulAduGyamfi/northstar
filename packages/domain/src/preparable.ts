@@ -1,8 +1,15 @@
 import { workdayApplication } from "./account-tenant.js";
 import { byHandSite } from "./by-hand-site.js";
 import { genericHost } from "./generic-package.js";
+import {
+  brandedGreenhouseJob,
+  embeddedGreenhouseJob,
+  greenhouseBoardUrl,
+  isBrandedGreenhouseSource,
+  isGreenhouseBoardSource,
+} from "./greenhouse-careers.js";
 import { hostedApplyUrlOf, hostedFormHost } from "./hosted-form.js";
-import { oracleTenantOf } from "./oracle-tenant.js";
+import { isOracleCareersHost, oraclePostingUrl } from "./oracle-tenant.js";
 
 // Whether Northstar can build an application package from a job's sources, and how (NS-380,
 // #794 item 3). Plain code, no I/O. The queueing rule asks it before a job uses up a day's slot,
@@ -25,8 +32,33 @@ export type PreparableSource = { ats: string | null; url: string; postingId: str
 // the site is read before he approves (its email step's Next sends a real email).
 export type PreparableKind = "greenhouse" | "by_hand" | "oracle" | "generic";
 
-// The Greenhouse source the package goes through: the first with a posting id, oldest first.
-export function greenhouseSourceOf<S extends PreparableSource>(sources: readonly S[]): S | null {
+export function isGreenhouseEmbedSource(source: PreparableSource): boolean {
+  return isBrandedGreenhouseSource(source.url) || embeddedGreenhouseJob(source.url) !== null;
+}
+
+// The worker and package producer must use the same board and posting.
+export function greenhouseSourceOf(sources: readonly PreparableSource[]): PreparableSource | null {
+  // Previously saved corporate links can predate ATS detection.
+  let canonical: PreparableSource | null = null;
+  let otherBoard = false;
+  for (const s of sources) {
+    const job = brandedGreenhouseJob(s.url) ?? embeddedGreenhouseJob(s.url);
+    if (!job) {
+      if (isBrandedGreenhouseSource(s.url)) return null;
+      if (s.ats !== null || isGreenhouseBoardSource(s.url) || isOracleSource(s)) otherBoard = true;
+      continue;
+    }
+    if (
+      (s.ats !== null && s.ats !== "greenhouse") ||
+      (s.postingId !== null && s.postingId !== job.postingId)
+    )
+      return null;
+    const url = greenhouseBoardUrl(job);
+    if (canonical && canonical.url !== url) return null;
+    canonical = { ats: "greenhouse", postingId: job.postingId, url };
+  }
+  // Never pair an embedded job with another board's questions after a merge.
+  if (canonical) return otherBoard ? null : canonical;
   return sources.find((s) => s.ats === "greenhouse" && Boolean(s.postingId)) ?? null;
 }
 
@@ -81,12 +113,28 @@ export function byHandUrlOf(sources: readonly PreparableSource[]): string | null
   return sources.find((s) => byHandSite(s.url) !== null)?.url ?? null;
 }
 
-// The Oracle posting Northstar applies through (NS-391 slice 4): only for a job none of whose
-// sources has an ATS (a job site's own host is never this path's), the first source
-// `oracleTenantOf` reads, as it was saved. Null for any other job.
+export function isOracleSource(source: PreparableSource): boolean {
+  try {
+    return isOracleCareersHost(new URL(source.url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+// Merged sources can include a careers page. Every Oracle source must name
+// the very same employer, site and job before it can be signed for.
 export function oracleApplyUrlOf(sources: readonly PreparableSource[]): string | null {
-  if (sources.length === 0 || sources.some((s) => s.ats !== null)) return null;
-  return sources.find((s) => oracleTenantOf(s.url) !== null)?.url ?? null;
+  let target: string | null = null;
+  for (const source of sources) {
+    if (isGreenhouseEmbedSource(source)) return null;
+    if (source.ats !== null) return null;
+    if (!isOracleSource(source)) continue;
+    const posting = oraclePostingUrl(source.url);
+    if (!posting || (target && target !== posting)) return null;
+    if (source.postingId !== null && posting.split("/").at(-1) !== source.postingId) return null;
+    target = posting;
+  }
+  return target;
 }
 
 // Choose a verified hosted or Workday application when available. Otherwise allow a page only
@@ -96,6 +144,7 @@ export function oracleApplyUrlOf(sources: readonly PreparableSource[]): string |
 export function genericApplyUrlOf(sources: readonly PreparableSource[]): string | null {
   // Ashby has no package step of its own: its application page goes to the general filler, which
   // reads it with Ashby's own reader (NS-373, NS-401).
+  if (sources.some(isGreenhouseEmbedSource)) return null;
   const ashby = ashbyPageOf(sources);
   if (ashby !== null) return ashby;
   const hosted = hostedApplyUrlOf(sources);
@@ -107,8 +156,8 @@ export function genericApplyUrlOf(sources: readonly PreparableSource[]): string 
   }
   if (sources.length === 0 || sources.some((s) => s.ats !== null)) return null;
   if (byHandUrlOf(sources) !== null) return null;
-  // An Oracle posting has its own producer and is never opened before approval (NS-391 slice 4b).
-  if (oracleApplyUrlOf(sources) !== null) return null;
+  // Even an ambiguous Oracle target may never fall back to a generic package.
+  if (sources.some(isOracleSource)) return null;
   // A plain link on Ashby's shared host (a feed or HN item stores no ATS) is no page of its own:
   // only an Ashby source's posting is (above), so To approve's host always names the posting.
   return (

@@ -388,6 +388,8 @@ Exists now:
     checks below. An account step or Oracle part always requires Paul's approval.
 
   For public preparation, follow at most two unambiguous, same-posting Apply destinations.
+  A same-job, titled application iframe and a standalone fieldless GET button can name
+  a destination. Read the URL without activating a button or running a form handler.
   Only repeat a public read. Never retry a press, registration, verification or upload on
   a timeout. Typed Lever and Workable postings use `hostedApplyUrlOf`. Pin the employer
   and job through the Gate, browser POST and extension handoff. No host-wide account on
@@ -2314,6 +2316,15 @@ Exists now:
   `job_form`, a new row whenever the form differs from the job's newest, which is current; `saveJobForm`, `readJobForm`,
   `readJobAtsSources`) by `jobs form <job-id>`. Lever's and Ashby's public APIs publish no
   questions. `preparePackage` (`packages/pipeline`, slice 6) builds a package from it (no caller yet, #230).
+  Databricks and MongoDB branded links map to a fixed board and job ID. The Gate checks
+  the same identity against the stored sources. A required checkbox group accepts only the
+  applicant's explicit choices for this application, wording and ordered option list. A
+  changed list invalidates them. Never infer citizenship or export-control answers.
+  The browser uses Greenhouse's official embed on these boards. Check the exact uploaded
+  bytes and file reference, the phone country and chosen values before the one application
+  POST. Require a successful response, the same job's confirmation URL, new visible receipt
+  text and no remaining application form. Upload success alone proves nothing about submission.
+
   Since NS-163 also fresh-job alerts (`alerts.ts`, SRC-015, plain code): after every scoring
   pass, a job whose latest score is in the queue band and that is under an hour old gets one
   `job.fresh_alert` event, its feed line "Posted 12 min ago · Fit 88 · ready to approve". Inside
@@ -3206,10 +3217,14 @@ Exists now:
     failed check reads as yes), and Reveal password shows only where it is true.
   - Since NS-391 (#817, slice 2) also Oracle Recruiting Cloud sites: `oracleTenantOf`
     (`packages/domain`, `oracle-tenant.ts`, plain code, never fetched) reads
-    `<tenant>.fa.<region>.oraclecloud.com` links on `/hcmUI/CandidateExperience/<locale>/sites/<site>/`
+    `<tenant>.fa.[<region>.]oraclecloud.com` links on `/hcmUI/CandidateExperience/<locale>/sites/<site>/`
     as `oracle:<tenant>` with the site's root, and `termsFor` names those hosts `oracle`
     (`public-feed`, a careers page read at Paul's request; `companySiteTerms` refuses them as a
-    job site). No caller yet. `oracle` is not a deterministic adapter, so it reads as `generic` and
+    job site). American Express's English CX_1 link maps only to its verified Oracle tenant.
+    The public detail reader pins the tenant, site and requisition for that board and
+    JPMorgan Chase CX_1001. Check for one open posting and refuse redirects. Two mirrored
+    Apply buttons may represent one Oracle action only if their bindings agree.
+    `oracle` is not a deterministic adapter, so it reads as `generic` and
     no policy approves it. Slice 1 recorded the posting and the email page, structure only
     (`specs/NS-391/recorded-oracle.md`: Knockout `data-bind` markers, a honeypot never to fill, a
     required terms box whose notice opens in an `oj-dialog`); the code step and the form pages

@@ -132,7 +132,13 @@ describe("readJobAtsSources", () => {
       await readJobAtsSources(db, candidateId, jobId),
       await readJobAtsSources(db, CandidateId.parse("00000000-0000-4000-8000-000000000009"), jobId),
     ]).toEqual([
-      [{ ats: "greenhouse", url: "https://boards.greenhouse.io/globex/jobs/4012345" }],
+      [
+        {
+          ats: "greenhouse",
+          url: "https://boards.greenhouse.io/globex/jobs/4012345",
+          postingId: "4012345",
+        },
+      ],
       [],
     ]);
   });

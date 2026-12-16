@@ -1,4 +1,10 @@
 import type { Ats } from "@northstar/db";
+import {
+  brandedGreenhouseJob,
+  greenhouseSourceOf,
+  isGreenhouseEmbedSource,
+  type PreparableSource,
+} from "@northstar/domain";
 
 // Which ATS a posting URL belongs to, and the ids its public API needs. Plain URL parsing: no
 // request is made to decide this.
@@ -21,6 +27,8 @@ export function detectAts(raw: string): AtsTarget | null {
   } catch {
     return null;
   }
+  const job = brandedGreenhouseJob(raw);
+  if (job) return { ats: "greenhouse", ...job };
   const host = u.hostname.toLowerCase();
   const parts = u.pathname.split("/").filter(Boolean);
 
@@ -94,3 +102,19 @@ export function detectAts(raw: string): AtsTarget | null {
 }
 
 export const atsOf = (t: AtsTarget): Ats => t.ats;
+
+// The worker and `jobs form` must read questions for the same posting as the package.
+// Ordinary untyped links can still supply a form. A conflicting corporate posting
+// must never fall back to another board on the merged job.
+export function greenhouseFormTarget(
+  sources: readonly PreparableSource[],
+): { board: string; postingId: string } | null {
+  const chosen = greenhouseSourceOf(sources);
+  if (!chosen && sources.some(isGreenhouseEmbedSource)) return null;
+  for (const source of chosen ? [chosen] : sources) {
+    const target = detectAts(source.url);
+    if (target?.ats === "greenhouse" && (!chosen || target.postingId === chosen.postingId))
+      return { board: target.board, postingId: target.postingId };
+  }
+  return null;
+}

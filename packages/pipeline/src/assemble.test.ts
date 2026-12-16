@@ -830,3 +830,49 @@ it("explains fields with ambiguous or multiple choices instead of dropping them"
     "ambiguous_choices",
   ]);
 });
+
+it("uses the confirmed city while requiring an explicit phone region instead of a drafted answer", () => {
+  const input = base({
+    questions: [q("candidate-location", "Current location"), q("country", "Phone country")],
+    settings: [{ field: "current_location", qualifier: "", value: "Example, Ohio, United States" }],
+  });
+  const result = assemblePackage(input);
+  if (result.ok || result.error.kind !== "NeedsHuman") throw Error("expected missing phone region");
+  expect(result.error.unanswered).toEqual([{ fieldName: "country", reason: "no_setting" }]);
+  expect(draftableQuestions(input, result.error.unanswered, { unmatched: true })).toEqual([]);
+  expect(manualQuestions(input, result.error.unanswered)).toMatchObject([{ fieldName: "country" }]);
+});
+
+it("uses only a confirmed Greenhouse checkbox set for this application and option list", () => {
+  const field = "question_123[]";
+  const label = "Select the applicable items";
+  const options = ["Option A", "Option B", "Option C"];
+  const input = base({ questions: [q(field, label, { multiple: true, choices: options })] });
+  const missing = assemblePackage(input);
+  if (missing.ok || missing.error.kind !== "NeedsHuman")
+    throw new Error("expected unanswered checkboxes");
+  const [row] = manualQuestions(input, missing.error.unanswered);
+  expect(row).toMatchObject({ multiple: true, thisApplication: true, options });
+  if (!row?.canonicalId) throw Error("missing question");
+  const { canonicalId } = row;
+  const approved = (text: string) =>
+    new Map([[field, { text, question: label, canonicalId, answerId: "own" }]]);
+  const text = "Option A\nOption C";
+  const built = assemblePackage({ ...input, fieldAnswers: approved(text) });
+  expect(built).toMatchObject({
+    ok: true,
+    value: {
+      package: {
+        fields: { [field]: ["Option A", "Option C"] },
+        selectionIds: { [field]: canonicalId },
+      },
+      sources: [{ fieldName: field, from: "this_application", answerId: "own" }],
+    },
+  });
+  for (const bad of ["", "Option A\nOption A", "Option C\nOption A", "Option D", "Option A\n"])
+    expect(assemblePackage({ ...input, fieldAnswers: approved(bad) }).ok).toBe(false);
+  const changed = q(field, label, { multiple: true, choices: ["Option A", "Option C"] });
+  expect(assemblePackage({ ...input, questions: [changed], fieldAnswers: approved(text) }).ok).toBe(
+    false,
+  );
+});

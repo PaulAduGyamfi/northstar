@@ -188,3 +188,37 @@ describe("readGreenhouseForm", () => {
     ]);
   });
 });
+
+it("binds the official question set to the requested job id", async () => {
+  const web = fakeWeb({ [URL]: { body: { ...POSTING, id: 888 } } });
+  expect(await readGreenhouseForm(web.deps, TARGET)).toBeNull();
+});
+
+it("includes required phone country and city for corporate embeds while leaving out hidden coordinates", async () => {
+  const target = { ...TARGET, board: "databricks" };
+  const url = URL.replace("globex", "databricks");
+  const web = fakeWeb({
+    [url]: {
+      body: {
+        ...POSTING,
+        questions: [{ label: "Phone", required: true, fields: [field("phone", "input_text")] }],
+        location_questions: [
+          { label: "Longitude", required: true, fields: [field("longitude", "input_hidden")] },
+          { label: "Location", required: true, fields: [field("location", "input_text")] },
+        ],
+      },
+    },
+  });
+  expect(
+    (await readGreenhouseForm(web.deps, target))?.map((q) => [q.fieldName, q.required, q.group]),
+  ).toEqual([
+    ["phone", true, 0],
+    ["candidate-location", true, 1],
+    ["country", true, 2],
+  ]);
+});
+
+it("keeps ordinary boards readable without location questions", async () => {
+  const deps = fakeWeb({ [URL]: { body: { questions: [POSTING.questions[0]] } } }).deps;
+  expect(await readGreenhouseForm(deps, TARGET)).toMatchObject([{ fieldName: "first_name" }]);
+});

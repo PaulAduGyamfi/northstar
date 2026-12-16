@@ -37,7 +37,16 @@ export function mapPackage(
       changed.push(name);
       continue;
     }
-    fills.push({ field: name, value });
+    const selectionId = pkg.selectionIds?.[name];
+    if (
+      pkg.ats === "greenhouse" &&
+      /^question_\d+\[\]$/.test(name) &&
+      (!selectionId || field.type !== "checkbox" || !Array.isArray(value))
+    ) {
+      changed.push(name);
+      continue;
+    }
+    fills.push({ field: name, value, ...(selectionId ? { selectionId } : {}) });
   }
   const files: FilePlan[] = [{ field: adapter.resumeField, kind: "resume" }];
   if (pkg.coverLetter !== null) {

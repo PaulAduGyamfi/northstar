@@ -1,6 +1,6 @@
 import { createSocket } from "node:dgram";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
-import { chromium, type Page, type Request, type Response } from "playwright-core";
+import { chromium, type Page, type Request, type Response, type Route } from "playwright-core";
 import { offerVerification, type Puzzle } from "../../verification.js";
 import type { OraclePage } from "../accounts/oracle-site.js";
 import type { WorkdayPage } from "../accounts/workday-site.js";
@@ -11,7 +11,7 @@ import {
   type CheckingProxyOptions,
   startCheckingProxy,
 } from "./checking-proxy.js";
-import { createPlaywrightDriver, type DriverPage } from "./driver.js";
+import { createPlaywrightDriver, type DriverPage, type DriverRoute } from "./driver.js";
 import { type AddressChecks, createGenericDriver, type GuardContext } from "./generic-browser.js";
 
 // Starts one browser for one submission (NS-142, ADR-0028): headless Chromium through
@@ -42,6 +42,24 @@ export type LaunchOptions = {
   onLeftRunning?: (errorClass: string) => void | Promise<void>;
 };
 
+// A 307 or 308 can otherwise replay the POST body at another destination
+// without a second Playwright route callback. Only called for the guarded
+// embed POST after the press. Never pass a redirect back to Chromium.
+export async function forwardEmbedPost(input: DriverRoute): Promise<void> {
+  const route = input as Route;
+  try {
+    const response = await route.fetch({ maxRedirects: 0, maxRetries: 0, timeout: 30_000 });
+    try {
+      if (response.status() >= 300 && response.status() < 400) await route.abort("blockedbyclient");
+      else await route.fulfill({ response });
+    } finally {
+      await response.dispose();
+    }
+  } catch {
+    await route.abort("failed").catch(() => {});
+  }
+}
+
 export async function launchFormDriver(
   options: LaunchOptions,
   launcher: BrowserLauncher = chromium,
@@ -55,6 +73,7 @@ export async function launchFormDriver(
     const page = await context.newPage();
     return createPlaywrightDriver({
       page,
+      forwardEmbedPost,
       hosts: options.hosts,
       ...(options.stepTimeoutMs === undefined ? {} : { stepTimeoutMs: options.stepTimeoutMs }),
       // Closing the browser closes its context and every page at once: a context close that
@@ -699,9 +718,14 @@ export function ashbyVerification(
         if (!box || !(await visible()) || !live() || moved) return false;
         // Target the document inside the provider's frame. Playwright also
         // checks that no other element in the parent intercepts the click.
-        await frame
-          .locator("html")
-          .click({ position: { x: x * box.width, y: y * box.height }, timeout: 1200 });
+        // The final user click may remove this frame immediately. Acknowledge
+        // the input without waiting for navigation inside a disappearing
+        // frame. The parent driver independently waits for the actual receipt.
+        await frame.locator("html").click({
+          position: { x: x * box.width, y: y * box.height },
+          timeout: 1200,
+          noWaitAfter: true,
+        });
         return true;
       },
     });
