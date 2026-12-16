@@ -22,7 +22,7 @@
     "@northstar/llm": "workspace:*",
     "@northstar/prompts": "workspace:*",
     "@opentelemetry/api": "1.10.0",
-    "docx": "9.16.1",
+    "docx": "9.16.2",
     "drizzle-orm": "0.45.4",
     "jszip": "3.10.2",
     "mammoth": "1.13.0",
