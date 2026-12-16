@@ -160,3 +160,13 @@ The same evidence can settle a post-submit CAPTCHA or MFA stop. Never act on a m
 alone. Cache only the link id, verdict and check time. Respect the mail status switch,
 retry transient read failures and commit both moves together with the handoff closure.
 Ordinary proposals, account setup, manual resolutions and pre-submit stops stay unchanged.
+
+## Issue #1013 follow-up
+
+Schedule one application approval notification per hour. Keep Approve for a single item. Group submitted applications and checked receipts at the first pass from 19:00 in ALERT_TIME_ZONE or UTC. Include unchecked receipts in attention. Offer a letter in Activity after two distinct drafts and remember dismissal.
+
+### Plan and verification
+
+Worker scheduling uses the existing push ledger and candidate locks. Direct, unscheduled callers retain immediate mode. No schema change. The cross-package diff includes the browser service worker and both sides of the Activity offer.
+
+Synthetic scheduled and immediate deliveries, claim windows, service worker parity, cover letter eligibility, session isolation and type checks. Receipt handoffs were addressed in #1027 and #1146. The prep default remains pending approval to change the existing default-off assertion.
