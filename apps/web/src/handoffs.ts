@@ -170,6 +170,9 @@ export type CardAction =
   | { kind: "submitted"; label: string }
   | { kind: "account_done"; label: string };
 
+export const CHECK_AFTER_SEND =
+  "The site showed a check after send. Check the site or your email before you send it again.";
+
 export const FORWARD_WORDS = {
   answer: "Answer it",
   verified: "I've verified it, try again",
@@ -397,6 +400,8 @@ export function handoffCards(
     // Only when submit was pressed, or may have been: a claim the sweep closed before any press
     // can't have sent the form, so it gets Pre-fill like any stop before the press.
     const checkSubmission = MAY_HAVE_GONE.includes(h.reason) && h.pressed !== false;
+    const checkedAfterPress =
+      h.stage === "form" && h.pressed === true && (h.reason === "captcha" || h.reason === "mfa");
     const account = h.stage === "account";
     const href = safeHref(h.applyUrl);
     // An older server that doesn't say reads as pressed, so the warning is never lost.
@@ -436,7 +441,11 @@ export function handoffCards(
       kind,
       // An account step's card says its own lead (ACCOUNT_WORDS), and a stop that may have gone
       // its check-first line.
-      lead: account || checkSubmission ? null : (detail.lead ?? KIND_LEADS[kind]),
+      lead: checkedAfterPress
+        ? CHECK_AFTER_SEND
+        : account || checkSubmission
+          ? null
+          : (detail.lead ?? KIND_LEADS[kind]),
       ...(account ? { account: true } : {}),
       ...(checkSubmission ? { checkSubmission } : {}),
       actions: cardActions({

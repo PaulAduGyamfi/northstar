@@ -44,6 +44,15 @@ describe("safeHref", () => {
   });
 });
 
+it("puts receipt review first when a check followed a form press", () => {
+  for (const reason of ["captcha", "mfa"]) {
+    const [card] = handoffCards([item({ stage: "form", reason, pressed: true })], false);
+    expect(card?.lead).toContain("check after send");
+    expect(card?.actions[0]?.kind).toBe("link");
+    expect(card?.actions.find((a) => a.kind === "retry")).toMatchObject({ notSent: true });
+  }
+});
+
 describe("browserSawHref", () => {
   it("opens the application's page at what the browser saw, its id encoded", () => {
     expect([browserSawHref("5c1e2a7d"), browserSawHref("../x?y")]).toEqual([

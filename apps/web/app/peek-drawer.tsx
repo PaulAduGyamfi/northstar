@@ -4,7 +4,7 @@ import { ArrowUpRight, ChevronRight, Maximize2, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { MISSING_ANSWERS_HEADING, missingAnswerRows } from "../src/answers";
-import { ApplicationHistory } from "../src/application-history";
+import { ApplicationHistory, RelatedEmail } from "../src/application-history";
 import { ApplicationProgress } from "../src/application-progress";
 import {
   blockerHeading,
@@ -310,6 +310,7 @@ function PeekBody({
                 {stopReasonSummary(app.stop.reason, app.stop.steps)}
               </h3>
               <p className="m-0 text-sub text-ink">{leadLine(app.stop.reason, app.stop.pressed)}</p>
+              <RelatedEmail app={app} />
               {stopSteps.length > 0 ? (
                 <ol className="m-0 flex flex-col gap-1 pl-5 text-sub text-ink">
                   {stopSteps.map((line, i) => (

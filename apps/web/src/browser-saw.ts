@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAY_HAVE_GONE } from "./handoffs";
+import { CHECK_AFTER_SEND, MAY_HAVE_GONE } from "./handoffs";
 
 // "What the browser saw" on an application's page (NS-358, APPLY-006): when Northstar's try at
 // sending stopped, the steps it got through and a picture of the last page, from the API's
@@ -41,7 +41,7 @@ export function stepLines(reason: string, steps: BrowserSawBody["steps"]): strin
     if (s.step === "submit" && reason === "no_confirmation") {
       if (s.outcome === "validation_failed")
         return [
-          "The site marked an answer invalid after send. Review the highlighted field in the saved picture, and check the site or your email before sending again.",
+          "The site marked an answer invalid after send. If you see a picture, look for the marked field. Check the site or your email before sending again.",
         ];
       if (s.outcome === "unconfirmed")
         return [
@@ -63,6 +63,7 @@ export function stepLines(reason: string, steps: BrowserSawBody["steps"]): strin
 // could send it twice: only a stop with no press recorded (`pressed: false`, NS-389's row, written
 // before the click) says it never pressed send, the same rule as the "Finish it yourself" card.
 export function leadLine(reason: string, pressed?: boolean): string {
+  if (pressed === true && (reason === "captcha" || reason === "mfa")) return CHECK_AFTER_SEND;
   if (!MAY_HAVE_GONE.includes(reason)) {
     return "Northstar stopped before this went out. Here is how far it got.";
   }

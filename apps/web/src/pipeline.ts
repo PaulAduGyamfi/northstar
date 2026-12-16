@@ -112,6 +112,11 @@ export function nextStep(
 }
 
 const SubmissionStop = z.object({
+  relatedThreadId: z
+    .string()
+    .regex(/^[0-9a-f]{1,32}$/)
+    .optional()
+    .catch(undefined),
   reason: z.string(),
   pressed: z.boolean(),
   steps: z.array(z.object({ step: z.string(), outcome: z.string() })).optional(),

@@ -8,7 +8,7 @@ import {
 } from "../../../src/answers";
 import { AppShell } from "../../../src/app-shell";
 import { FilesView } from "../../../src/application-files";
-import { ApplicationHistory } from "../../../src/application-history";
+import { ApplicationHistory, RelatedEmail } from "../../../src/application-history";
 import { ApplicationProgress } from "../../../src/application-progress";
 import {
   blockerHeading,
@@ -297,6 +297,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
                 </p>
               </section>
             ) : null}
+            <RelatedEmail app={found.body.application} />
             {found.body.application.status === "needs_human" && cards.length === 0 ? (
               found.body.application.stop ? (
                 <section className="needs-box">

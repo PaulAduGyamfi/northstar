@@ -291,6 +291,7 @@ export async function listOpenHandoffs(db: Db, candidateId: CandidateId): Promis
 }
 
 export type ApplicationStopView = {
+  relatedThreadId?: string;
   reason: NeedsHumanReason;
   pressed: boolean;
   steps: SubmissionTrace["steps"] | null;
@@ -300,7 +301,9 @@ const STOP_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 const MAX_STOP_APPS = 500;
 
 // The newest needs_human submission stop for each given application (reason, press state, and fixed
-// diagnostic step codes only). Read-only, scoped to the candidate.
+// diagnostic step codes), plus a link to inspect. A message to this application's
+// tag after the press can help the user check a missing receipt. Even authenticated
+// job-site mail is never proof on its own (NS-335). No email content leaves Gmail.
 export async function readApplicationStops(
   db: Db,
   candidateId: CandidateId,
@@ -323,6 +326,22 @@ export async function readApplicationStops(
           pressed: sql<boolean>`exists (select 1 from ${applySubmissionPress}
           where ${applySubmissionPress.submissionId} = ${applySubmission.id})`,
           steps: submissionDiagnostic.steps,
+          relatedThreadId: sql<string | null>`(
+            select l.gmail_thread_id
+              from mail_link l
+              join apply_submission_press p on p.submission_id = ${applySubmission.id}
+                and p.candidate_id = l.candidate_id
+              join apply_handoff h on h.submission_id = p.submission_id
+                and h.candidate_id = p.candidate_id and h.stage = 'form'
+              left join mail_classification c on c.candidate_id = l.candidate_id
+                and c.gmail_message_id = l.gmail_message_id
+              where l.candidate_id = ${applySubmission.candidateId}
+                and l.application_id = ${applySubmission.applicationId}
+                and l.step = 'tag' and l.sender_verified and l.verified_by in ('company', 'ats')
+                and l.received_at > p.pressed_at
+              order by (c.kind = 'confirmation') desc nulls last, l.received_at desc, l.gmail_message_id
+              limit 1
+          )`,
         })
         .from(applySubmission)
         .leftJoin(
@@ -349,6 +368,7 @@ export async function readApplicationStops(
         out.set(r.applicationId, {
           reason: r.reason as NeedsHumanReason,
           pressed: r.pressed === true,
+          ...(r.relatedThreadId ? { relatedThreadId: r.relatedThreadId } : {}),
           steps: parseDiagnosticSteps(r.steps),
         });
       }

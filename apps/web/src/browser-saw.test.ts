@@ -65,6 +65,11 @@ describe("leadLine", () => {
     );
   });
 
+  it("does not rule out submission for a check after send", () => {
+    for (const reason of ["captcha", "mfa"])
+      expect(leadLine(reason, true)).toContain("check after send");
+  });
+
   it("says it stopped before going out for a check or a form problem", () => {
     expect(["captcha", "form_changed", "unmapped_required"].map((r) => leadLine(r))).toEqual([
       "Northstar stopped before this went out. Here is how far it got.",
@@ -93,7 +98,7 @@ describe("BROWSER_SAW_WORDS", () => {
         { step: "submit", outcome: "unconfirmed" },
       ]),
     ).toEqual([
-      "The site marked an answer invalid after send. Review the highlighted field in the saved picture, and check the site or your email before sending again.",
+      "The site marked an answer invalid after send. If you see a picture, look for the marked field. Check the site or your email before sending again.",
       "Northstar pressed send, but the site showed no clear receipt. Check the site or your email before sending again.",
     ]);
   });

@@ -150,7 +150,7 @@ const INTRO: Record<HandoffKind, string> = {
   code: "A code or link sent to your email stopped these. Each card says what to do next.",
   account: "A sign-in or an account on the job site stopped these. Each card says what to do next.",
   person_check:
-    "A check only you can pass stopped these. Open the page, finish it yourself, then say what happened.",
+    "A check only you can pass stopped these. Check for a receipt before you send again.",
   page: "The job site's page changed, or Northstar couldn't read it. Each card says what to do next.",
   maybe_sent:
     "These may have gone out already. Check your email or the job site before you send one again.",
