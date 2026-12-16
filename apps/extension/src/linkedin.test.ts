@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { companyDestination } from "./capture.js";
-import { canStartCheck, readCompanyAction, resolveLinks } from "./linkedin.js";
+import { canStartCheck, resolveLinks } from "./linkedin.js";
 import { checkSettings } from "./settings.js";
 
 const scanId = "ab28d7ad-c2cb-48f3-a088-a02c1dc2d403";
@@ -61,9 +61,15 @@ describe("Northstar's Check now bridge", () => {
       }
     }
     const win = {};
-    const sendMessage = vi.fn().mockResolvedValue(undefined);
+    const onMessage = vi.fn();
+    const postMessage = vi.fn();
+    const connect = vi.fn(() => ({
+      onMessage: { addListener: onMessage },
+      onDisconnect: { addListener: vi.fn() },
+      postMessage,
+    }));
     const handlers = new Map<string, (event: object) => void>();
-    vi.stubGlobal("chrome", { runtime: { sendMessage } });
+    vi.stubGlobal("chrome", { runtime: { connect } });
     vi.stubGlobal("window", Object.assign(win, { top: win }));
     vi.stubGlobal("location", new URL(sender.url));
     vi.stubGlobal("Element", Target);
@@ -71,18 +77,41 @@ describe("Northstar's Check now bridge", () => {
     await import("./northstar-content.js");
     const click = (isTrusted: boolean) =>
       handlers.get("click")?.({ isTrusted, target: new Target() });
-    const dispatch = () => handlers.get("ns:resolve-linkedin")?.({ detail: scanId, url: first });
+    const dispatch = () =>
+      handlers.get("ns:resolve-linkedin-background")?.({ detail: scanId, url: first });
     dispatch();
     click(false);
     dispatch();
     click(true);
     await vi.advanceTimersByTimeAsync(10_001);
     dispatch();
-    expect(sendMessage).not.toHaveBeenCalled();
+    expect(connect).not.toHaveBeenCalled();
     click(true);
     dispatch();
     dispatch();
-    expect(sendMessage.mock.calls).toEqual([[{ type: "linkedin_check", scanId }]]);
+    expect(connect.mock.calls).toEqual([[{ name: scanId }]]);
+    const querySelector = vi.fn().mockReturnValue(null);
+    const anchor = (hidden: boolean) => ({
+      closest: () => (hidden ? {} : null),
+      getAttribute: () => redirect,
+    });
+    const querySelectorAll = vi.fn((selector: string) =>
+      selector === "link[rel]" ? [] : [anchor(false), anchor(true)],
+    );
+    const template = { content: { querySelector, querySelectorAll } };
+    Object.assign(document, {
+      implementation: { createHTMLDocument: () => ({ createElement: () => template }) },
+    });
+    const parse = onMessage.mock.calls[0]?.[0];
+    parse({ id: "123", html: "<html>" });
+    expect(postMessage).toHaveBeenCalledWith({ links: [redirect] });
+    expect(querySelectorAll).toHaveBeenCalledWith(
+      'a[href][aria-label="Apply on company website" i]:not([aria-disabled="true" i])',
+    );
+    querySelector.mockReturnValue({});
+    parse({ id: "123", html: "<html>" });
+    expect(postMessage).toHaveBeenLastCalledWith(null);
+    expect(querySelectorAll).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -95,105 +124,76 @@ describe("company link reader", () => {
     }
     expect(companyDestination([`${base}#tracking`])).toBe(base);
   });
-
-  it("checks a Jobs redirect only for visible challenges, never for another job's Apply links", () => {
-    const target = "https://www.linkedin.com/jobs/";
-    vi.stubGlobal("location", new URL(target));
-    vi.stubGlobal("performance", { getEntriesByType: () => [{ responseStatus: 200 }] });
-    const querySelectorAll = vi
-      .fn()
-      .mockReturnValueOnce([])
-      .mockReturnValue([{ checkVisibility: () => true }]);
-    vi.stubGlobal("document", { querySelectorAll });
-    expect(readCompanyAction(target, false)).toBe("missing");
-    expect(readCompanyAction(target, false)).toBe("stop");
-    expect(querySelectorAll.mock.calls).toHaveLength(2);
-    for (const [selector] of querySelectorAll.mock.calls) expect(selector).not.toContain("Apply");
-  });
-
-  it("reads only visible company Apply links in the expected document", () => {
-    vi.stubGlobal("location", new URL(first));
-    vi.stubGlobal("performance", { getEntriesByType: () => [{ responseStatus: 200 }] });
-    const querySelectorAll = vi
-      .fn()
-      .mockReturnValueOnce([])
-      .mockReturnValueOnce([
-        { href: redirect, checkVisibility: () => true },
-        { href: "https://other.example.com", checkVisibility: () => false },
-      ]);
-    vi.stubGlobal("document", { querySelectorAll });
-    expect(readCompanyAction(`${first}other`)).toBe("stop");
-    expect(readCompanyAction(first)).toEqual([redirect]);
-    expect(querySelectorAll).toHaveBeenLastCalledWith(
-      'a[href][aria-label="Apply on company website" i]:not([aria-disabled="true" i])',
-    );
-  });
-
-  it("stops on sign-in, verification and rate limits", () => {
-    vi.stubGlobal("location", new URL(first));
-    const nav = { responseStatus: 429 };
-    vi.stubGlobal("performance", { getEntriesByType: () => [nav] });
-    expect(readCompanyAction(first)).toBe("stop");
-    nav.responseStatus = 410;
-    vi.stubGlobal("document", { querySelectorAll: () => [] });
-    expect(readCompanyAction(first)).toBe("missing");
-    vi.stubGlobal("document", { querySelectorAll: () => [{ checkVisibility: () => true }] });
-    expect(readCompanyAction(first)).toBe("stop");
-    nav.responseStatus = 200;
-    expect(readCompanyAction(first)).toBe("stop");
-  });
 });
 
-// No browser, network or real credentials. The simulated server alone issues IDs.
+// Synthetic server and isolated parser. Any browser interaction fails the test.
 function session(...steps: unknown[]) {
   const requests: unknown[] = [];
-  const fetch = vi.fn(async (_url: string, init: RequestInit) => {
+  const times: number[] = [];
+  const navigate = vi.fn();
+  vi.stubGlobal("chrome", {
+    tabs: { create: navigate, get: navigate, update: navigate, remove: navigate },
+    windows: { create: navigate },
+    scripting: { executeScript: navigate },
+  });
+  const get = vi.fn(
+    async (_url: string, _init: RequestInit) =>
+      new Response("<html>", { headers: { "content-type": "text/html" } }),
+  );
+  const fetch = vi.fn(async (url: string, init: RequestInit) => {
+    if (init.method === "GET") {
+      times.push(Date.now());
+      return get(url, init);
+    }
     requests.push(JSON.parse(String(init.body)));
     return Response.json(steps.shift() ?? { state: "done" });
   });
-  const tab = { id: 2, url: first, active: false, status: "complete" };
-  const times: number[] = [];
-  const tabs = {
-    create: vi.fn(async () => {
-      times.push(Date.now());
-      return tab;
-    }),
-    get: vi.fn(async () => tab),
-    update: vi.fn(async (_id: number, { url }: { url: string }) => {
-      times.push(Date.now());
-      tab.url = url;
-      return tab;
-    }),
-    remove: vi.fn(async () => {}),
-    onActivated: { addListener: vi.fn(), removeListener: vi.fn() },
-  };
-  const executeScript = vi.fn().mockResolvedValue([{ result: [redirect] }]);
   vi.stubGlobal("fetch", fetch);
-  vi.stubGlobal("chrome", { tabs, scripting: { executeScript } });
-  return { tab, tabs, fetch, executeScript, requests, times };
-}
-
-async function finish() {
-  const check = resolveLinks(scanId, read);
-  await vi.runAllTimersAsync();
-  await check;
+  let answer: (message: unknown) => void;
+  let cancel: () => void;
+  const parse = vi.fn<() => unknown>(() => ({ links: [employer] }));
+  const port = {
+    name: scanId,
+    onDisconnect: {
+      addListener(fn: () => void) {
+        cancel = fn;
+      },
+    },
+    onMessage: {
+      addListener(fn: (message: unknown) => void) {
+        answer = fn;
+      },
+    },
+    postMessage() {
+      answer(parse());
+    },
+    disconnect() {
+      cancel();
+    },
+  };
+  async function finish(settings = read) {
+    const run = resolveLinks(port, settings);
+    await vi.runAllTimersAsync();
+    await run;
+    expect(navigate).not.toHaveBeenCalled();
+  }
+  return { port, finish, get, parse, fetch, requests, times };
 }
 
 describe("extension-driven company links", () => {
-  it("resolves an older and a newly imported ID, reuses the same tab and returns only clean links", async () => {
+  it("returns only clean links without opening tabs, windows or injecting scripts", async () => {
     const s = session(
       { state: "wait" },
       next,
       { state: "next", postingId: "789" },
       { state: "next", postingId: "790" },
     );
-    s.executeScript
-      .mockResolvedValueOnce([{ result: [] }])
-      .mockResolvedValueOnce([{ result: [redirect, employer] }])
-      .mockResolvedValueOnce([{ result: [employer, "https://other.example.com/jobs/1"] }])
-      .mockResolvedValue([{ result: [] }]);
-    const ongoing = finish();
-    await resolveLinks(scanId, read); // a repeated click cannot start a parallel batch
+    s.parse
+      .mockReturnValueOnce({ canonical: first, links: [redirect, employer] })
+      .mockReturnValueOnce({ links: [employer, "https://other.example.com/jobs/1"] })
+      .mockReturnValueOnce({ links: [] });
+    const ongoing = s.finish();
+    await resolveLinks(s.port, read);
     await ongoing;
     expect(s.requests).toEqual([
       { scanId },
@@ -212,86 +212,91 @@ describe("extension-driven company links", () => {
         headers: { "content-type": "application/json", authorization: "Bearer test-key" },
       }),
     );
-    expect(s.tabs.create.mock.calls).toEqual([[{ active: false, url: first }]]);
-    expect(s.executeScript).toHaveBeenCalledWith({
-      target: { tabId: 2, frameIds: [0] },
-      func: readCompanyAction,
-      args: [first, true],
-    });
-    expect(s.tabs.update.mock.calls).toEqual([
-      [2, { url: "https://www.linkedin.com/jobs/view/789/" }],
-      [2, { url: "https://www.linkedin.com/jobs/view/790/" }],
+
+    expect(s.get.mock.calls.map(([url]) => url)).toEqual([
+      first,
+      "https://www.linkedin.com/jobs/view/789/",
+      "https://www.linkedin.com/jobs/view/790/",
     ]);
+    for (const [, init] of s.get.mock.calls)
+      expect(init).toEqual({
+        method: "GET",
+        credentials: "include",
+        redirect: "manual",
+        referrerPolicy: "no-referrer",
+        cache: "no-store",
+        signal: expect.any(AbortSignal),
+      });
     expect(Number(s.times[1]) - Number(s.times[0])).toBeGreaterThanOrEqual(2500);
-    expect(s.tabs.remove.mock.calls).toEqual([[2]]);
   });
 
   it.each([0, "123/../45", "012", "123?tracking=1", "https://example.com/1"])(
-    "never navigates to %s",
+    "never fetches %s",
     async (postingId) => {
       const s = session({ state: "next", postingId });
-      await finish();
-      expect(s.tabs.create).not.toHaveBeenCalled();
+      await s.finish();
+      expect(s.get).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([404, 410])("continues past expired responses (%s)", async (status) => {
+    const s = session(next, { state: "next", postingId: "789" });
+    s.get.mockResolvedValueOnce(new Response(null, { status }));
+    await s.finish();
+    expect(s.requests).toEqual([
+      { scanId },
+      { scanId, result: { postingId: "123", url: null } },
+      { scanId, result: { postingId: "789", url: employer } },
+    ]);
+  });
+
+  it.each([302, 401, 403, 429, 500, 999])(
+    "stops without parsing a redirect or blocked response (%s)",
+    async (status) => {
+      const s = session(next);
+      s.get.mockResolvedValueOnce(
+        status === 999 ? Response.error() : new Response(null, { status }),
+      );
+      await s.finish();
+      expect(s.parse).not.toHaveBeenCalled();
+      expect(s.requests).toEqual([{ scanId }, { scanId, stop: true }]);
     },
   );
 
   it.each([
+    null,
     "/jobs/",
     "/jobs/search/",
     "/jobs/collections/recommended/?currentJobId=42",
     "/jobs/view/different-role-42/",
-  ])(
-    "skips a stale posting redirected to %s, then resolves the next ID in the same tab",
-    async (path) => {
-      const s = session(next, { state: "next", postingId: "789" });
-      s.tab.url = `https://www.linkedin.com${path}`;
-      await finish();
-      expect(s.requests).toEqual([
-        { scanId },
-        { scanId, result: { postingId: "123", url: null } },
-        { scanId, result: { postingId: "789", url: employer } },
-      ]);
-      expect(s.executeScript.mock.calls[0]?.[0].args).toEqual([
-        `https://www.linkedin.com${path}`,
-        false,
-      ]);
-      expect(s.tabs.update.mock.calls).toEqual([
-        [2, { url: "https://www.linkedin.com/jobs/view/789/" }],
-      ]);
-    },
-  );
-
-  it("stops the batch if the generic Jobs page presents a challenge", async () => {
-    const s = session(next);
-    s.tab.url = "https://www.linkedin.com/jobs/";
-    s.executeScript.mockResolvedValueOnce([{ result: "stop" }]);
-    await finish();
-    expect(s.requests).toEqual([{ scanId }, { scanId, stop: true }]);
-  });
-
-  it.each([
     "https://www.linkedin.com/login",
     "https://www.linkedin.com/checkpoint/challenge",
     `${first}?currentJobId=42`,
     "https://www.linkedin.com.example.com/jobs/view/123/",
-  ])("never reads a redirected page at %s", async (url) => {
+  ])("rejects challenges and mismatched canonical URLs (%s)", async (canonical) => {
     const s = session(next);
-    s.tab.url = url;
-    await finish();
-    expect(s.executeScript).not.toHaveBeenCalled();
+    s.parse.mockReturnValueOnce(canonical ? { canonical, links: [employer] } : null);
+    await s.finish();
     expect(s.requests).toEqual([{ scanId }, { scanId, stop: true }]);
   });
 
-  it("never closes or navigates the tab once the user claims it", async () => {
+  it("aborts a request on disconnect and never starts the next lookup", async () => {
     const s = session(next, { state: "next", postingId: "456" });
-    const running = resolveLinks(scanId, read);
-    await vi.advanceTimersByTimeAsync(250);
-    s.tabs.onActivated.addListener.mock.calls[0]?.[0]({ tabId: 2 });
-    await vi.runAllTimersAsync();
-    await running;
-    expect(s.executeScript).not.toHaveBeenCalled();
-    expect(s.tabs.remove).not.toHaveBeenCalled();
-    expect(s.tabs.update).not.toHaveBeenCalled();
+    s.get.mockImplementationOnce(async (_, init) => {
+      s.port.disconnect();
+      init.signal?.throwIfAborted();
+      return Response.error();
+    });
+    await s.finish();
+    expect(s.get.mock.calls[0]?.[1].signal?.aborted).toBe(true);
+    expect(s.get).toHaveBeenCalledTimes(1);
+    expect(s.requests).toEqual([{ scanId }, { scanId, stop: true }]);
+  });
+
+  it("stops on timeout", async () => {
+    const s = session(next);
+    s.get.mockRejectedValueOnce(new DOMException("timeout", "TimeoutError"));
+    await s.finish();
     expect(s.requests).toEqual([{ scanId }, { scanId, stop: true }]);
   });
 
@@ -300,25 +305,14 @@ describe("extension-driven company links", () => {
     const readSettings = vi
       .fn(read)
       .mockResolvedValueOnce(checkSettings({ ...settings, apiOrigin: "http://127.0.0.1:8999" }));
-    const check = resolveLinks(scanId, readSettings);
-    await vi.runAllTimersAsync();
-    await check;
+    await s.finish(readSettings);
     expect(s.requests).toEqual([{ scanId }]);
-    expect(s.tabs.remove.mock.calls).toEqual([[2]]);
-  });
-
-  it("stops on a load timeout and cleans up the owned tab", async () => {
-    const s = session(next);
-    s.tab.status = "loading";
-    await finish();
-    expect(s.requests).toEqual([{ scanId }, { scanId, stop: true }]);
-    expect(s.tabs.remove.mock.calls).toEqual([[2]]);
   });
 
   it("does not revisit an ID if a response repeats it", async () => {
     const s = session(next, next);
-    await finish();
-    expect(s.tabs.update).not.toHaveBeenCalled();
+    await s.finish();
+    expect(s.get).toHaveBeenCalledTimes(1);
     expect(s.requests).toEqual([
       { scanId },
       { scanId, result: { postingId: "123", url: employer } },

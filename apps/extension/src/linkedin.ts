@@ -32,114 +32,50 @@ export function canStartCheck(
   );
 }
 
-// Chrome serializes this function. No outside references, no clicks, no form
-// values, no page text. Recheck the location inside the exact document read.
-export function readCompanyAction(expected: string, readLinks = true) {
-  if (location.href !== expected || location.origin !== "https://www.linkedin.com") return "stop";
-  const nav = performance.getEntriesByType("navigation")[0] as
-    | PerformanceNavigationTiming
-    | undefined;
-  const expired = nav?.responseStatus === 404 || nav?.responseStatus === 410;
-  if (!expired && nav && nav.responseStatus >= 400) return "stop";
-  const visible = (el: Element) =>
-    el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-  const blocked = document.querySelectorAll(
-    'input[type="password"], iframe[src*="captcha" i], form[action*="/checkpoint/"], .authwall',
-  );
-  if (Array.from(blocked).some(visible)) return "stop";
-  if (expired || !readLinks) return "missing";
-  const links = document.querySelectorAll<HTMLAnchorElement>(
-    'a[href][aria-label="Apply on company website" i]:not([aria-disabled="true" i])',
-  );
-  if (links.length > 10) return "missing";
-  const hrefs: string[] = [];
-  for (const link of Array.from(links)) {
-    if (!visible(link)) continue;
-    if (link.href.length > 8192) return "missing";
-    hrefs.push(link.href);
-  }
-  return hrefs;
-}
-
-function jobPage(raw: string, id: string) {
-  const page = URL.parse(raw);
-  if (!page || page.origin !== LINKEDIN || page.username || page.password) return "stop";
-  // LinkedIn can redirect an expired posting to a generic Jobs page or
-  // another opening. Do not read Apply links on either destination.
-  const jobs = /^\/jobs(?:\/(?:search|collections(?:\/[\w-]+)?))?\/?$/.test(page.pathname);
-  const posting = /^\/jobs\/view\/(?:[^/]+-)?[1-9]\d{0,19}\/?$/.test(page.pathname);
-  if (!jobs && !posting) return "stop";
-  const selected = selectedLinkedinId(page);
-  if (selected === id) return "selected";
-  if (!selected && (posting || page.searchParams.has("currentJobId"))) return "stop";
-  return "redirected";
-}
-
-// One extension-created, inactive tab for this click only. If the user opens
-// it, relinquish it permanently, even if they immediately switch back.
-class LookupTab {
-  private tabId?: number;
-  private lastUrl?: string;
-  private claimed = false;
-  private activated = ({ tabId }: { tabId: number }) => {
-    if (tabId === this.tabId) this.claimed = true;
-  };
-
-  async read(id: string): Promise<string | null | "stop"> {
-    const url = `${LINKEDIN}/jobs/view/${id}/`;
-    if (this.tabId === undefined) {
-      const tab = await chrome.tabs.create({ active: false, url });
-      if (tab.id === undefined || tab.active) return "stop";
-      this.tabId = tab.id;
-      chrome.tabs.onActivated.addListener(this.activated);
-    } else {
-      const tab = await chrome.tabs.get(this.tabId);
-      if (this.claimed || tab.active || tab.pendingUrl || !tab.url || tab.url !== this.lastUrl)
-        return "stop";
-      await chrome.tabs.update(this.tabId, { url });
-    }
-    const deadline = Date.now() + 15_000;
-    let loaded: number | undefined;
-    while (Date.now() < deadline) {
-      await pause(500);
-      const tab = await chrome.tabs.get(this.tabId);
-      if (this.claimed || tab.active) return "stop";
-      if (tab.pendingUrl || tab.status === "loading") continue;
-      // This also stops the batch on account, sign-in and challenge redirects.
-      if (!tab.url) return "stop";
-      const page = jobPage(tab.url, id);
-      if (page === "stop") return "stop";
-      this.lastUrl = tab.url;
-      loaded ??= Date.now();
-      const [frame] = await chrome.scripting.executeScript({
-        target: { tabId: this.tabId, frameIds: [0] },
-        func: readCompanyAction,
-        args: [tab.url, page === "selected"],
-      });
-      const result = frame?.result;
-      if (this.claimed || !result || result === "stop") return "stop";
-      if (page === "redirected" || result === "missing") return null;
-      if (result.length) return companyDestination(result);
-      // Give the client-rendered action time to appear. Easy Apply can have
-      // no external destination at all.
-      if (Date.now() - loaded >= 5_000) return null;
-    }
+// Fetch only the issued posting. Never follow a redirect, run page scripts,
+// or open a browser surface, even when the static response lacks an action.
+async function lookup(id: string, signal: AbortSignal, parse: (html: string) => Promise<unknown>) {
+  if (signal.aborted) return "stop";
+  const url = `${LINKEDIN}/jobs/view/${id}/`;
+  const response = await fetch(url, {
+    method: "GET",
+    credentials: "include",
+    redirect: "manual",
+    referrerPolicy: "no-referrer",
+    cache: "no-store",
+    signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+  });
+  if (response.redirected || (response.url && response.url !== url)) return "stop";
+  if (response.status === 404 || response.status === 410) return null;
+  if (
+    response.status !== 200 ||
+    !response.body ||
+    response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "text/html"
+  )
     return "stop";
-  }
-
-  async close() {
-    try {
-      if (this.tabId === undefined) return;
-      const tab = await chrome.tabs.get(this.tabId);
-      const url = tab.pendingUrl ?? tab.url;
-      if (this.claimed || tab.active || !url || URL.parse(url)?.origin !== LINKEDIN) return;
-      await chrome.tabs.remove(this.tabId);
-    } catch {
-      // The user may have closed the tab.
-    } finally {
-      chrome.tabs.onActivated.removeListener(this.activated);
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let remaining = 4 * 1024 * 1024;
+  let html = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    remaining -= value.length;
+    if (remaining < 0) {
+      await reader.cancel();
+      return "stop";
     }
+    html += decoder.decode(value, { stream: true });
   }
+  html += decoder.decode();
+  if (!html.trim() || signal.aborted) return "stop";
+  const result = (await parse(html)) as { canonical?: string; links?: unknown } | null;
+  if (!result || !Array.isArray(result.links)) return "stop";
+  if (result.canonical !== undefined) {
+    const page = URL.parse(result.canonical, LINKEDIN);
+    if (!page || page.origin !== LINKEDIN || selectedLinkedinId(page) !== id) return "stop";
+  }
+  return companyDestination(result.links);
 }
 
 type Reply = { state: "wait" | "done" } | { state: "next"; postingId: string };
@@ -173,12 +109,29 @@ async function exchange(settings: Settings, scanId: string, update?: Update): Pr
 // posting IDs from the page or read other LinkedIn tabs. No scheduled work.
 let running = false;
 export async function resolveLinks(
-  scanId: string,
+  port: chrome.runtime.Port,
   readSettings: () => Promise<ReturnType<typeof checkSettings>>,
 ) {
   if (running) return;
   running = true;
-  const tab = new LookupTab();
+  const scanId = port.name;
+  const controller = new AbortController();
+  let pending: ((message: unknown) => void) | undefined;
+  port.onMessage.addListener((message) => pending?.(message));
+  port.onDisconnect.addListener(() => {
+    controller.abort();
+    pending?.(null);
+  });
+  function parse(html: string, id: string) {
+    return new Promise<unknown>((resolve) => {
+      const timeout = setTimeout(() => resolve(null), 5000);
+      pending = (message) => {
+        clearTimeout(timeout);
+        resolve(message);
+      };
+      port.postMessage({ html, id });
+    });
+  }
   const seen = new Set<string>();
   const end = Date.now() + 2 * 60 * 60_000;
   let nextRead = 0;
@@ -191,10 +144,11 @@ export async function resolveLinks(
       const settings = checked.settings;
       initial ??= settings;
       if (initial.token !== settings.token || initial.apiOrigin !== settings.apiOrigin) return;
+      if (controller.signal.aborted) update = { stop: true };
       const next = await exchange(settings, scanId, update);
-      if (next.state === "done") return;
+      if (next.state === "done" || (update && "stop" in update)) return;
       update = undefined;
-      if (next.state === "wait" && Date.now() < end) {
+      if (!controller.signal.aborted && next.state === "wait" && Date.now() < end) {
         await pause(2_000);
         continue;
       }
@@ -203,7 +157,10 @@ export async function resolveLinks(
         seen.add(id);
         if (nextRead > Date.now()) await pause(nextRead - Date.now());
         nextRead = Date.now() + 2_500;
-        const url = await tab.read(id).catch(() => "stop" as const);
+        const url = await lookup(id, controller.signal, (html) => parse(html, id)).catch(
+          () => "stop" as const,
+        );
+        pending = undefined;
         if (url !== "stop") {
           update = { result: { postingId: id, url } };
           continue;
@@ -213,7 +170,6 @@ export async function resolveLinks(
       return;
     }
   } finally {
-    await tab.close();
     running = false;
   }
 }

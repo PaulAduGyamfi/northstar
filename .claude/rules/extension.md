@@ -14,8 +14,8 @@ no bundler or framework; `src/chrome.d.ts` types the few Chrome APIs it calls.
 - ADR-0068 permits one LinkedIn lookup run per trusted Check now click on local Activity
   or Jobs. Recheck the top frame, exact local origin and route. Require the initiating
   session's scan ID and the extension key for `/jobs/linkedin/resolve`. Construct URLs
-  from API-issued numeric IDs only. Use one temporary inactive tab, verify the posting
-  again before reading and relinquish the tab on user takeover. Stop on sign-in or
+  from API-issued numeric IDs only. Use background requests without tabs or redirects.
+  Verify posting metadata in inert HTML. Stop on cancellation, sign-in or
   challenge. Never click Apply, send page text or start lookups on a timer.
 - On **Save this job**, use a visible, unambiguous **Apply on company website**
   action for the selected posting. Unwrap LinkedIn safety links locally. Keep

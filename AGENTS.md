@@ -4753,7 +4753,7 @@ Never follow a URL from email. Test only with synthetic fixtures (ADR-0063).
 per trusted Check now click on local Activity or Jobs. `alert-link-scan.ts` requires
 a live session's scan ID plus extension authentication. Issue one unresolved posting
 ID at a time, including earlier imports. No timer or scheduled worker starts a run.
-Stop on sign-in, challenge or user takeover. Save only a validated employer URL
+Use background requests only. Stop on sign-in, challenge, redirect or cancellation. Save only a validated employer URL
 from the lookup. Only a unique employer match or explicit capture can attach a job.
 Migration 0178 preserves captures made before import and tracks unsuccessful checks.
 Filter unresolved listings before pagination and show usable destinations as they arrive.
