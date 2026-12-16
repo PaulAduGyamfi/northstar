@@ -25,6 +25,7 @@ import {
   SOURCES,
   sourceWords,
   tableRows,
+  watchPickup,
 } from "../../src/pipeline";
 import { isWorking } from "../../src/progress";
 import { SESSION_COOKIE } from "../../src/session";
@@ -204,7 +205,7 @@ export default async function PipelinePage({
       apps.kind === "ok" &&
       apps.body.items.some((item) => {
         const until = undoDeadline(item.blocker);
-        return item.pickup || isWorking(item.progress) || (until && Date.parse(until) > now);
+        return watchPickup(item) || isWorking(item.progress) || (until && Date.parse(until) > now);
       }) ? (
         <RefreshWhileWorking />
       ) : null}

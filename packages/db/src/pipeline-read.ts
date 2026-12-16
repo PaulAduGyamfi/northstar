@@ -11,8 +11,9 @@ import {
   type ResumeVariant,
   type SubmittedVia,
 } from "@northstar/domain";
-import { and, asc, desc, eq, gte, inArray, isNull, lt, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, max, or, type SQL, sql } from "drizzle-orm";
 import { latestFit } from "./application-fit.js";
+import { applySubmission } from "./apply-schema.js";
 import type { Db } from "./db.js";
 import { feedShown } from "./feed-read.js";
 import type { FitBand } from "./fit-write.js";
@@ -36,6 +37,7 @@ export type ApplicationRow = {
   fitBand: FitBand | null;
   createdAt: Date;
   updatedAt: Date;
+  pickedUpAt?: Date | null;
 };
 
 // What the pipeline can be narrowed by (NS-207, DSH-001), applied in SQL. All optional; the API
@@ -70,6 +72,36 @@ const columns = {
   createdAt: application.createdAt,
   updatedAt: application.updatedAt,
 };
+
+// Group once for the whole list. A resolved account step can have an earlier claim,
+// so keep the latest and never carry it into a new preparation or approval round.
+function latestClaims(db: Db, candidateId: CandidateId) {
+  return db
+    .select({
+      appId: applySubmission.applicationId,
+      pickedUpAt: max(applySubmission.startedAt).as("picked_up_at"),
+    })
+    .from(applySubmission)
+    .where(eq(applySubmission.candidateId, candidateId))
+    .groupBy(applySubmission.applicationId)
+    .as("claims");
+}
+
+function afterPickup(claims: ReturnType<typeof latestClaims>) {
+  return and(
+    eq(claims.appId, application.id),
+    inArray(application.status, [
+      "submitting",
+      "needs_human",
+      "submitted",
+      "confirmed",
+      "in_process",
+      "offer",
+      "rejected",
+      "ghosted",
+    ]),
+  );
+}
 
 const toRow = (
   r: Omit<ApplicationRow, "status" | "fitBand"> & { status: string; fitBand: string | null },
@@ -107,11 +139,13 @@ export async function listApplications(
     "db.pipeline.list",
     { "northstar.pipeline.filters": conditions.length },
     async (span) => {
+      const claims = latestClaims(db, candidateId);
       const rows = await db
-        .select(columns)
+        .select({ ...columns, pickedUpAt: claims.pickedUpAt })
         .from(application)
         .innerJoin(job, eq(job.id, application.jobId))
         .leftJoin(company, eq(company.id, job.companyId))
+        .leftJoin(claims, afterPickup(claims))
         .where(and(eq(application.candidateId, candidateId), ...conditions))
         .orderBy(desc(application.updatedAt), asc(application.id))
         .limit(MAX_APPLICATIONS);
@@ -135,11 +169,13 @@ export async function readApplicationTimeline(
   byHandUrl: string | null;
 } | null> {
   return inSpan("db.pipeline.timeline", {}, async (span) => {
+    const claims = latestClaims(db, candidateId);
     const [row] = await db
-      .select({ ...columns, postingUrl: job.url })
+      .select({ ...columns, pickedUpAt: claims.pickedUpAt, postingUrl: job.url })
       .from(application)
       .innerJoin(job, eq(job.id, application.jobId))
       .leftJoin(company, eq(company.id, job.companyId))
+      .leftJoin(claims, afterPickup(claims))
       .where(and(eq(application.id, applicationId), eq(application.candidateId, candidateId)));
     if (!row) return null;
     const events = await db

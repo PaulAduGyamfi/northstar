@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { CandidateId } from "@northstar/domain";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { applicationPackage } from "./application-package-schema.js";
 import { applySubmission } from "./apply-schema.js";
@@ -16,6 +17,8 @@ import { workerLoopPass } from "./loop-pass-schema.js";
 import { readPackageSignals } from "./package-signal-read.js";
 import { packageSignalCursor } from "./package-signal-schema.js";
 import { readApplicationPickups } from "./pickup-read.js";
+import { listApplications, readApplicationTimeline } from "./pipeline-read.js";
+import { application } from "./schema.js";
 import { createTestDb, seedApplication, setGateClock } from "./test/pglite.js";
 
 // The relay's read of settled package outcomes (NS-213 slice 2), on PGlite. Synthetic ids only.
@@ -76,11 +79,14 @@ async function decide(requestId: string, decision: "approve" | "reject"): Promis
 }
 
 describe("readPackageSignals", () => {
-  it("previews only a newly effective approval without advancing the worker's cursor", async () => {
+  it("previews each upcoming check of the same effective approval without advancing the worker's cursor", async () => {
     const now = Date.now();
     const pass = new Date(now - 25_000);
-    const preview = () =>
-      readApplicationPickups(db, candidateId, { queued: [], approved: [applicationId] });
+    const preview = (requestId: string) =>
+      readApplicationPickups(db, candidateId, {
+        queued: [],
+        approved: [{ applicationId, requestId }],
+      });
     await db.insert(workerLoopPass).values({
       candidateId,
       loop: "decision_relay",
@@ -91,15 +97,42 @@ describe("readPackageSignals", () => {
     await setGateClock(db, new Date(pass.getTime() - 110_000));
     const request = await fileRound(sha("e"), true);
     await decide(request, "approve");
-    expect(await preview()).toEqual(new Map());
+    expect(await preview(request)).toEqual(new Map());
     await setGateClock(db, new Date(now));
-    expect(await preview()).toEqual(new Map([[applicationId, new Date(pass.getTime() + 60_000)]]));
+    expect(await preview(request)).toEqual(
+      new Map([[applicationId, new Date(pass.getTime() + 60_000)]]),
+    );
     expect(await db.select().from(packageSignalCursor)).toEqual([]);
     expect(await readPackageSignals(db, candidateId)).toHaveLength(1);
-    // Later passes can see the same approval but it may already have reached the workflow.
+    // A pass can skip an approval. Only the same round on the next page gets another check.
     await db.update(workerLoopPass).set({ lastPassAt: new Date(now) });
-    expect(await preview()).toEqual(new Map());
+    expect(await preview(request)).toEqual(new Map([[applicationId, new Date(now + 60_000)]]));
+    expect(await preview(randomUUID())).toEqual(new Map());
+    await db.update(workerLoopPass).set({ lastPassAt: new Date(now - 70_000) });
+    expect(await preview(request)).toEqual(new Map());
     expect((await db.select().from(packageSignalCursor))[0]?.lastRequestId).toBe(request);
+  });
+
+  it("shows the gateway claim time on both views without reusing it on a new approval", async () => {
+    const decisionId = await decide(await fileRound(sha("a")), "approve");
+    await db.insert(applySubmission).values({
+      candidateId,
+      applicationId,
+      decisionId,
+      ats: "greenhouse",
+      requisitionKey: "greenhouse:example",
+      idempotencyKey: "example-submit",
+      status: "in_progress",
+      startedAt: minutes(3),
+    });
+    for (const status of ["submitting", "submitted", "awaiting_approval"]) {
+      await db.update(application).set({ status }).where(eq(application.id, applicationId));
+      const time = status === "awaiting_approval" ? null : minutes(3);
+      expect((await listApplications(db, candidateId))[0]?.pickedUpAt).toEqual(time);
+      expect(
+        (await readApplicationTimeline(db, candidateId, applicationId))?.application.pickedUpAt,
+      ).toEqual(time);
+    }
   });
 
   it("leaves out a decision inside its undo window, then relays the approval once it takes effect", async () => {

@@ -163,6 +163,8 @@ const Application = z.object({
   updatedAt: z.string(),
   // Where it is right now (NS-318 slice 2b); null when that couldn't be read.
   progress: Progress.nullable(),
+  pickedUpAt: z.iso.datetime().optional(),
+  readySince: z.iso.datetime().optional(),
   pickup: z.object({ at: z.iso.datetime(), kind: z.enum(["estimated", "scheduled"]) }).optional(),
   // Paul starred it to keep it in his queue (NS-405 slice 2); false when that couldn't be read.
   kept: z.boolean(),
@@ -247,7 +249,11 @@ const toApplication = (
   fitBand: a.fitBand,
   createdAt: a.createdAt.toISOString(),
   updatedAt: a.updatedAt.toISOString(),
-  // A predicted first pickup and elapsed work describe different things.
+  ...(a.pickedUpAt ? { pickedUpAt: a.pickedUpAt.toISOString() } : {}),
+  ...(a.status === "awaiting_approval" && blocker?.queuedApproval
+    ? { readySince: blocker.queuedApproval.effectiveAt.toISOString() }
+    : {}),
+  // A predicted queue check and elapsed work describe different things.
   progress: pickupAt && progress ? { step: progress.step, needs: progress.needs } : progress,
   ...(pickupAt ? { pickup: { at: pickupAt.toISOString(), kind: "estimated" as const } } : {}),
   kept,
@@ -352,7 +358,7 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
     }
   };
 
-  // One projection for the list and timeline. Estimate only the first worker check while all
+  // One projection for the list and timeline. Estimate only the next queue check while all
   // the relevant reads are healthy. A timer for a blocker is not a worker appointment.
   const applicationViews = async (rows: ApplicationRow[]) => {
     const ids = rows.map((r) => r.applicationId);
@@ -378,9 +384,13 @@ export function pipelineEndpoints(ports: PipelinePorts): AnyEndpoint[] {
           blocker?.stage === "approved_waiting" &&
           blocker.reasons.length === 1 &&
           blocker.reasons[0] === "approved_queued" &&
-          !blocker.retryAt
+          !blocker.retryAt &&
+          blocker.queuedApproval
         )
-          eligible.approved.push(id);
+          eligible.approved.push({
+            applicationId: id,
+            requestId: blocker.queuedApproval.requestId,
+          });
       });
     }
     const pickups =

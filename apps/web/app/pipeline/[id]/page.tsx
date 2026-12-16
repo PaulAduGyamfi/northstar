@@ -23,7 +23,13 @@ import { webConfig } from "../../../src/config";
 import { letterLine } from "../../../src/dead-letters";
 import { HandoffsBody, handoffCards, safeHref, stopReasonSummary } from "../../../src/handoffs";
 import { JobGrade } from "../../../src/job-grade";
-import { detailAction, latestStopLine, nextStep, TimelineBody } from "../../../src/pipeline";
+import {
+  detailAction,
+  latestStopLine,
+  nextStep,
+  TimelineBody,
+  watchPickup,
+} from "../../../src/pipeline";
 import {
   ALL_QUESTION_CODES,
   APPLY_YOURSELF_HEADING,
@@ -195,6 +201,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               <ProgressBar progress={found.body.application.progress} />
             ) : null}
             {working ||
+            (application && questions === null && watchPickup(application)) ||
             (questions?.kind === "ok" && hasPendingApproval(questions.body.questions)) ? (
               <RefreshWhileWorking />
             ) : null}

@@ -73,7 +73,10 @@ const BLOCKER_WORDS: Record<string, { text: string; link?: BlockerLink }> = {
   daily_cap_reached: { text: "Today's sending limit is full." },
   site_busy: { text: "Another application is going to this job site right now." },
   pacing_wait: { text: "Waiting a short gap before sending to this site again." },
-  approved_queued: { text: "Approved and lined up to send next." },
+  approved_queued: {
+    text: "Approved. Northstar hasn’t started sending yet.",
+    link: LINKS.checkStatus,
+  },
   // Waiting for manual OK (why auto-send did not send it):
   account_step: { text: "It makes or signs in to an account on this site." },
   oracle_signature: { text: "It signs the company's statement with your name." },

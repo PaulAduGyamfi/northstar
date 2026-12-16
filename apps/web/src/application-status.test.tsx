@@ -7,8 +7,8 @@ import { ApplicationRow } from "./application-row";
 import { liveMarks, liveRows, liveTone, workingCount } from "./applications";
 import { secondsLeft, undoTime } from "./approvals";
 import { JobGrade } from "./job-grade";
-import { pickupClock } from "./pickup-time";
-import { ApplicationsBody, type ApplicationView } from "./pipeline";
+import { pickupClock, pickupLabel } from "./pickup-time";
+import { ApplicationsBody, type ApplicationView, watchPickup } from "./pipeline";
 
 const at = "2026-12-11T15:18:39.000Z";
 const queued: ApplicationView = {
@@ -51,7 +51,44 @@ describe("application status and timing", () => {
     expect(segmentOf({ ...approved, pickup: undefined, blocker: undefined })).toBe("needs");
     expect(
       renderToStaticMarkup(<ApplicationProgress app={{ ...approved, pickup: undefined }} />),
-    ).toContain("Pickup time pending");
+    ).toContain("Next check unavailable");
+  });
+
+  it("keeps refreshing after undo and distinguishes a check, a waiting time and a confirmed pickup", () => {
+    const start = Date.parse(at);
+    const readySince = new Date(start - 75_000).toISOString();
+    const app: ApplicationView = {
+      ...queued,
+      status: "awaiting_approval",
+      readySince,
+      blocker: { stage: "approved_waiting", reasons: ["approved_queued"] },
+    };
+    expect(pickupLabel(app, start - 5000)).toMatchObject({ label: "Next check around", at });
+    expect(pickupLabel(app, start)).toMatchObject({ label: "Ready since", at: readySince });
+    const waiting = { ...app, pickup: undefined };
+    expect(watchPickup(waiting)).toBe(true);
+    expect(
+      watchPickup({
+        ...waiting,
+        blocker: { stage: "approved_waiting", reasons: ["sending_paused"] },
+      }),
+    ).toBe(false);
+    const sending: ApplicationView = {
+      ...queued,
+      pickup: undefined,
+      status: "submitting",
+      pickedUpAt: at,
+      progress: { step: "sending", needs: null },
+    };
+    expect(watchPickup(sending)).toBe(false);
+    expect(pickupLabel(sending, start + 1)).toEqual({
+      label: "Picked up at",
+      at,
+      clock: pickupClock(at, start - 1),
+    });
+    expect(workingCount([sending])).toBe(1);
+    expect(rowPill(sending).tone).toBe("sending");
+    expect(pickupLabel({ ...sending, pickedUpAt: undefined }, start + 1)).toBeNull();
   });
 
   it("shows one timer in a row or the progress strip, keeping any other reason visible", () => {
@@ -68,7 +105,7 @@ describe("application status and timing", () => {
     ]) {
       const html = renderToStaticMarkup(view);
       expect(html.match(/role="timer"/g)).toHaveLength(1);
-      expect(html).not.toContain("Pickup time pending");
+      expect(html).not.toContain("Next check unavailable");
       expect(html).not.toContain(at);
     }
     const paused: ApplicationView = {
@@ -92,10 +129,17 @@ describe("application status and timing", () => {
   it("retains the application if its time is absent or unreadable, and never advances expired checks", () => {
     const list = ApplicationsBody.parse({
       items: [
-        { ...queued, pickup: { at: "bad", kind: "estimated" } },
+        {
+          ...queued,
+          pickup: { at: "bad", kind: "estimated" },
+          pickedUpAt: "bad",
+          readySince: "bad",
+        },
         { ...queued, pickup: undefined },
       ],
     });
+    expect(list.items[0]?.pickedUpAt).toBeUndefined();
+    expect(list.items[0]?.readySince).toBeUndefined();
     expect(list.items.map((app) => app.pickup)).toEqual([undefined, undefined]);
     const start = Date.parse(at);
     expect(pickupClock(at, start - 1000)).toBe(

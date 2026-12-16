@@ -834,6 +834,7 @@ describe("estimated worker pickup on the application list and timeline", () => {
           {
             stage: "approved_waiting",
             reasons: ["approved_queued"],
+            queuedApproval: { requestId: "current-round", effectiveAt: T },
             retryAt: null,
           },
         ],
@@ -841,9 +842,32 @@ describe("estimated worker pickup on the application list and timeline", () => {
     ports.pickups = async () => new Map([[A1, at]]);
   });
 
-  it("includes an estimated first relay check for a ready approval on both routes", async () => {
+  it("includes an estimated next relay check for a ready approval on both routes", async () => {
     expect((await listRow()).pickup).toEqual(pickup);
     expect((await timelineRow()).pickup).toEqual(pickup);
+  });
+
+  it("keeps the ready time when there is no forecast, then reports actual pickup separately", async () => {
+    const previews: unknown[] = [];
+    ports.pickups = async (eligible) => {
+      previews.push(eligible.approved);
+      return new Map();
+    };
+    for (const item of [await listRow(), await timelineRow()]) {
+      expect(item.readySince).toBe(T.toISOString());
+      expect(item).not.toHaveProperty("pickedUpAt");
+      expect(item).not.toHaveProperty("pickup");
+      expect(JSON.stringify(item)).not.toContain("current-round");
+    }
+    const expected = [{ applicationId: A1, requestId: "current-round" }];
+    expect(previews).toEqual([expected, expected]);
+    row = { ...ROW, status: "submitting", pickedUpAt: at };
+    for (const item of [await listRow(), await timelineRow()]) {
+      expect(item.pickedUpAt).toBe(at.toISOString());
+      expect(item).not.toHaveProperty("readySince");
+      expect(item).not.toHaveProperty("pickup");
+      expect(item.progress.step).toBe("sending");
+    }
   });
 
   it("omits timing after any stop, a lost heartbeat, a failed read or a hold", async () => {
