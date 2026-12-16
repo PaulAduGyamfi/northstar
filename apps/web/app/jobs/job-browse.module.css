@@ -1,5 +1,4 @@
-/* Keep the field in place when a short search would otherwise clamp scroll.
-   Saved jobs share this space so they still immediately follow the matches. */
+/* Keep the field in place when a short search would otherwise clamp scroll. */
 .browsing {
   min-height: 100svh;
 }

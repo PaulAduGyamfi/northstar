@@ -42,15 +42,17 @@ Start with **Up next** for the highest-priority action. **Finish setting up** op
 
 Select **Check now** on Jobs or Activity. Northstar checks employer boards that are due and searches your connected Gmail account for LinkedIn job alerts from the past 30 days. Select the listing count on the radar to see results while the scan continues.
 
-**Jobs → Recent** combines strong matches and alerts in **Jobs found for you**, up to 25 per page. Choose a page number or enter one in **Go to** and press Enter. You can jump from either end of the list.
+**Jobs → For you** combines recent matches, LinkedIn jobs, incomplete postings and jobs you saved in one list. Each page shows up to 25 jobs. Choose a page number or type one in **Go to** at either end of the list.
+
+**Saved by you** marks a job you added. **LinkedIn** shows where Northstar found a posting. A job can have both labels. The ring shows its fit score. Select the job title for details or **Open posting** for the original listing.
 
 Type a title, company or location to see matches from the first letter. Northstar updates the list as you type and searches across all pages. Clearing the search keeps your filters and sort order. Sort by recommendation, fit, date or company. **Filters** lets you narrow the entire view by source, work type, score and recency. Changing a search, filter or sort returns you to page 1. **Clear all** keeps your sort order.
 
-**Check now** also revisits [incomplete LinkedIn imports](#linkedin-job-alerts-in-gmail), even if no new email arrives. With a resume and job preferences saved, Northstar scores each complete posting as it arrives. Expand **Why this match**, choose **See the job** for the full description or **Prepare an application** to start a draft. Expand **LinkedIn alerts → LinkedIn only** for the latest 20 unresolved postings. The 30-day totals separate repeat mentions, unchecked links, missing details and jobs without a score.
+**Check now** also revisits [incomplete LinkedIn imports](#linkedin-job-alerts-in-gmail), even if no new email arrives. With a resume and job preferences saved, Northstar scores each complete posting as it arrives. Expand **Why this match** to see what went into a score. Select **Prepare an application** to start a draft. Expand **LinkedIn alerts → LinkedIn only** for the latest 20 unresolved postings. The 30-day totals separate repeat mentions, unchecked links, missing details and jobs without a score.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/jobs-dark.png">
-  <img src="docs/screenshots/jobs.png" width="100%" alt="Jobs found for you shows Figma and a Cloudflare LinkedIn alert during a scan. Search, sort, filters and a jump to any of 31 pages sit above the results.">
+  <img src="docs/screenshots/jobs.png" width="100%" alt="Browse jobs shows a saved Figma role and a Cloudflare LinkedIn job during a scan. Search, sort, filters and a jump to any of 31 pages sit above the results.">
 </picture>
 
 | To find | Choose |
@@ -58,7 +60,8 @@ Type a title, company or location to see matches from the first letter. Northsta
 | Recent strong matches without an application or confirmed duplicate | **Not applied** |
 | Other recent roles that match your resume | **Worth a look** |
 | Strong matches more than 30 days old | **Older** |
-| Jobs you saved and incomplete postings you can fill in from the source | **Saved jobs** |
+| All the jobs you saved, including older jobs and drafts | **For you → Filters → Source → Saved by you** |
+| Jobs from LinkedIn | **Filters → Source → LinkedIn** |
 
 **Received** shows when the alert arrived. **Posted** uses the employer's date. **First seen** tells you when Northstar found an undated posting.
 
@@ -260,7 +263,7 @@ In **Account → Resume**, choose a PDF, Word document (`.docx`), text file or M
 1. Follow the [Google read setup](docs/runbooks/beta.md#turning-things-on). Go to **Account → Connections → Gmail and Calendar** and connect the mailbox that receives your alerts. Read access is enough for importing.
 2. [Set up the Chrome extension](#chrome-extension) and choose **Check now** on Activity or Jobs. Northstar checks Gmail for alerts from the last 30 days, even if no employer boards are due. The extension checks earlier imports, directly saved LinkedIn jobs and new arrivals in that window for missing company links and job details.
 3. Watch the radar for progress. The extension reads one LinkedIn posting at a time without opening tabs or clicking Apply. If the **Apply on company website** link is missing, Northstar can still use the description with a previously verified link. In parallel, Northstar checks saved links against existing jobs and can read missing details from the public employer posting, even without Chrome. **Stop checking links** cancels both checks. Gmail and board scans continue.
-4. In **Jobs → Recent**, open **Filters** and choose **All sources** or **LinkedIn alerts** under **Source**, then **Apply filters**. If a listing still has only a link, select **Open company posting** and use **Save this job** in Chrome on the employer's page. Expand **LinkedIn alerts → LinkedIn only** to open postings without an external destination. Importing a job never starts an application.
+4. In **Jobs → For you**, open **Filters** and choose **All sources** or **LinkedIn** under **Source**, then **Apply filters**. If a listing still has only a link, select **Open posting** and use **Save this job** in Chrome on the employer's page. Expand **LinkedIn alerts → LinkedIn only** to open postings without an external destination. Importing a job never starts an application.
 
 LinkedIn can associate visits with your account. Automated access may violate its terms and lead to account restrictions. Sign-in, verification or a redirect stops the LinkedIn check. Disabling the extension prevents LinkedIn visits. **Check now** can still [read saved employer postings](docs/adr/0070-linkedin-recovery.md) without browser cookies. Scheduled inbox checks only import and match alerts.
 

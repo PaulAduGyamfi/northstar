@@ -223,8 +223,8 @@ can see the request, including your IP address. Northstar sends no browser cooki
    The extension never opens a tab or runs LinkedIn's page scripts. If a link
    or description needs those scripts, open the posting and use **Save this job**.
 3. Follow the radar as Northstar also checks saved postings. Select the listing count
-   to open **Jobs → Recent → Jobs found for you**. Under **Filters → Source**, select
-   **All sources** or **LinkedIn alerts** and choose **Apply filters**. The
+   to open **Jobs → For you**. Under **Filters → Source**, select
+   **All sources** or **LinkedIn** and choose **Apply filters**. The
    **Employer boards only** filter hides jobs also found in alerts. Results appear
    as company links arrive.
 
@@ -232,7 +232,7 @@ can see the request, including your IP address. Northstar sends no browser cooki
 Closing the initiating tab stops only the LinkedIn check. Gmail and board scans
 run independently. Scheduled inbox checks never start either lookup.
 
-**Open company posting** goes straight to the employer. The extension reads a
+**Open posting** goes straight to the employer. The extension reads a
 clear **Apply on company website** link without clicking Apply. Open **LinkedIn alerts → LinkedIn only** for up to 20 recent
 postings without an employer link. Waiting counts include unchecked links and
 missing details. Scoring is a separate step.

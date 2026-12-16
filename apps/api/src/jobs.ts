@@ -53,6 +53,7 @@ export type JobsPorts = {
       | "backlog"
       | "firstSeenAt"
       | "url"
+      | "linkedin"
       | "fit"
     >[]
   >;
@@ -66,7 +67,9 @@ export type JobsPorts = {
   applications?: () => Promise<
     { jobId: string; applicationId: string; open: boolean; status?: string; ats?: string | null }[]
   >;
-  saved?: () => Promise<{ added: { jobId: string }[]; removed: Set<string> }>;
+  saved?: (
+    scope: "recent" | "all",
+  ) => Promise<{ added: { jobId: string }[]; removed: Set<string> }>;
   removeSaved?: (jobId: string) => Promise<"exists" | "recorded" | "not_found">;
   // Paul's own "Queue it" (NS-293, queueJobForUser). Absent: POST /jobs/queue answers 503.
   queue?: (jobId: string) => Promise<QueueAnswer>;
@@ -143,6 +146,10 @@ const Job = z.object({
   rank: z.number().int(),
   // The job's id, for "Apply to this job" only (NS-293); the page never shows it.
   id: z.string().min(1).optional(),
+  // A draft may need details even when nobody explicitly saved it.
+  state: z.enum(["ready", "draft", "closed"]).optional(),
+  saved: z.literal(true).optional(),
+  linkedin: z.literal(true).optional(),
   // An alert alone has no job ID, grade or application.
   alert: z
     .object({
@@ -204,24 +211,10 @@ const Job = z.object({
     .nullable(),
 });
 
-// A job Paul added himself (NS-338), shown whatever its status, score or place in the ranking:
-// ready (with its score, or none yet), a draft missing its title or company, or a closed posting.
-const Added = z.object({
-  id: z.string().min(1),
-  state: z.enum(["ready", "draft", "closed"]),
-  application: ExistingApplication.nullable(),
-  appliedAtCompany: z.boolean(),
-  duplicateOf: Job.shape.duplicateOf,
-  notQueued: z.enum(["cant_prepare", "too_old", "needs_google"]).nullable(),
-  title: z.string().nullable(),
-  company: z.string().nullable(),
-  location: Job.shape.location,
-  remote: Job.shape.remote,
-  ageHours: Job.shape.ageHours,
-  firstSeenOnly: Job.shape.firstSeenOnly,
-  fit: Job.shape.fit,
-  why: Job.shape.why,
-  url: z.string().nullable(),
+// Clients without a view still receive a separate, bounded list of saves and drafts.
+const Added = Job.omit({ rank: true, alert: true, saved: true, linkedin: true }).required({
+  id: true,
+  state: true,
 });
 
 const Output = z.object({
@@ -508,10 +501,16 @@ function jobsFeed(
   role: string | undefined,
   now: Date,
   local: ReturnType<typeof localPostings>,
-  matches: (row: FeedRow) => boolean,
+  rules: {
+    saved: ReadonlySet<string>;
+    retain: (j: EmployerJob) => boolean;
+    hasApplicationOrTwin: (id: string) => boolean;
+    matches: (row: FeedRow) => boolean;
+  },
 ): FeedRow[] {
   if (!listings.length) return ranked;
-  const destinations = new Map<string, FeedRow>();
+  const { saved, retain, hasApplicationOrTwin, matches } = rules;
+  const destinations = new Map<string, FeedRow & { alert: LinkedListing }>();
   const seen = new Set<string>();
   for (const alert of listings) {
     const linked = alert.jobId ? named.get(alert.jobId) : undefined;
@@ -525,27 +524,53 @@ function jobsFeed(
     const candidate = !alert.jobId && local.get(key);
     const job = candidate && sameRole(alert, candidate) ? candidate : linked;
     if (job && seen.has(job.id)) continue;
-    if (job?.status === "ready" && !open.has(job.id)) continue;
+    const keep = job && retain(job);
+    if (job?.status === "ready" && !open.has(job.id) && !keep) continue;
+    const j = job && (job.status === "ready" || keep) ? job : null;
     const family = role === undefined ? null : roleFamily(job?.title ?? alert.title);
     if (role !== undefined && (!family || postingText(family) !== role)) continue;
-    if (job) seen.add(job.id);
-    const j = job?.status === "ready" ? job : null;
     const existing = destinations.get(key);
-    if (existing && (!j || existing.j)) continue;
-    destinations.set(key, {
+    // Never let a second ID for the same destination hide an application
+    // or duplicate decision behind a different job's preparation action.
+    const separate =
+      existing?.j &&
+      j &&
+      (saved.has(j.id) || saved.has(existing.j.id)) &&
+      (hasApplicationOrTwin(j.id) || hasApplicationOrTwin(existing.j.id));
+    if (!separate && existing && (!j || existing.j)) {
+      // A separate save still needs its own identity checked against the winner.
+      if (job && !saved.has(job.id)) seen.add(job.id);
+      continue;
+    }
+    if (job) seen.add(job.id);
+    destinations.set(separate && j ? `job:${j.id}` : key, {
       j,
       age: j ? ageHours(j.postedAt, j.firstSeenAt, now) : ageHours(null, alert.seen, now),
       alert: { ...alert, employerUrl },
     });
   }
   if (!destinations.size) return ranked;
-  // An exact URL may already be on the board. Keep the employer's scored
-  // row without treating an unlinked bookmark as proof of a job match.
-  const jobs = ranked.filter(({ j }) => {
+  // An employer link can also be a personal save. Use the save's own
+  // fields and application only when the destination and role both match.
+  const jobs = ranked.filter(({ j, age }) => {
     if (seen.has(j.id)) return false;
     const key = employerPostingKey(j.url);
     if (!key) return true;
-    if (destinations.get(key)?.j) return false;
+    const existing = destinations.get(key);
+    if (!existing) return true;
+    if (
+      saved.has(j.id) &&
+      (!existing.j || (!saved.has(existing.j.id) && !hasApplicationOrTwin(existing.j.id))) &&
+      !hasApplicationOrTwin(j.id) &&
+      (existing.alert.jobId || local.get(key) !== null) &&
+      matches(existing) &&
+      sameRole(j, existing.j ?? existing.alert)
+    ) {
+      destinations.set(key, { j, age, alert: existing.alert });
+      return false;
+    }
+    // A shared careers URL alone cannot merge a different saved role.
+    if (existing.j) return saved.has(j.id) || hasApplicationOrTwin(j.id) || j.status === "draft";
     destinations.delete(key);
     return true;
   });
@@ -564,7 +589,7 @@ function jobsFeed(
 
 const Browse = z.object({
   sort: z.enum(["fit", "newest", "company"]).optional(),
-  source: z.literal("linkedin").optional(),
+  source: z.enum(["linkedin", "saved"]).optional(),
   work: Job.shape.remote.unwrap().optional(),
   score: z.enum(["70", "80", "90", "unscored"]).optional(),
   age: z.enum(["1", "7", "14"]).optional(),
@@ -577,6 +602,8 @@ function browseJobs(
   rows: FeedRow[],
   { sort, source, work, score, age, q }: z.infer<typeof Browse>,
   remoteOf: ReadonlyMap<string, ScorableJob["remote"]>,
+  saved: ReadonlySet<string>,
+  linkedin: (j: EmployerJob) => boolean,
 ) {
   if (!sort && !source && !work && !score && !age && !q) return rows;
   const query = unhiddenText(q ?? "").toLowerCase();
@@ -584,7 +611,8 @@ function browseJobs(
   const minimum = score && score !== "unscored" ? Number(score) : undefined;
   const grade = ({ j }: FeedRow) => (j?.fit ? Math.round(j.fit.score) : -1);
   const filtered = rows.filter((row) => {
-    if (source && !row.alert) return false;
+    if (source === "linkedin" && !row.alert && !(row.j && linkedin(row.j))) return false;
+    if (source === "saved" && !(row.j && saved.has(row.j.id))) return false;
     if (work && (!row.j || remoteOf.get(row.j.id) !== work)) return false;
     if (row.age > maxHours) return false;
     if (score === "unscored" && row.j?.fit) return false;
@@ -623,13 +651,17 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       direct: z.enum(["true"]).optional(),
       strong: z.enum(["true"]).optional(),
       view: z.enum(["recent", "fresh", "suggested", "older"]).optional(),
+      focus: z
+        .string()
+        .regex(/^[A-Za-z0-9-]{1,100}$/)
+        .optional(),
       page: z
         .string()
         .regex(/^[1-9]\d{0,7}$/)
         .optional(),
     }),
     output: Output,
-    handler: async ({ role, strong, direct, view, page, ...browse }) => {
+    handler: async ({ role, strong, direct, view, page, focus, ...browse }) => {
       let directIds: Set<string> | undefined;
       let all: Awaited<ReturnType<JobsPorts["jobs"]>>;
       let open: Awaited<ReturnType<JobsPorts["open"]>>;
@@ -687,12 +719,25 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
         const twin = twins.get(id);
         return !applied.has(id) && !(twin && "confirmed" in twin && twin.confirmed);
       };
+      const saved = await ports.saved?.(view ? "all" : "recent").catch(() => null);
+      const savedIds = new Set(saved?.added.map((entry) => entry.jobId));
+      const visibleDraft = (j: EmployerJob) =>
+        j.status === "draft" && saved !== null && !saved?.removed.has(j.id);
+      const includeSavedOrDraft = (j: EmployerJob) =>
+        view === "recent" && !direct && !strong && (savedIds.has(j.id) || visibleDraft(j));
+      const linkedin = (j: EmployerJob) =>
+        !!j.linkedin ||
+        !!coverage?.jobIds.has(j.id) ||
+        LINKEDIN_HOST.test(URL.parse(j.url)?.hostname ?? "");
+      const displayLink = (j: EmployerJob) =>
+        linkedin(j) ? employerJobUrl(j.url) : postingLink(j.url);
       // Every filter runs before pagination. Otherwise one page of old, high-scoring
       // or already applied jobs can hide every fresh match, including on Activity.
       const ranked = all
-        .filter((j) => j.status === "ready" && remoteOf.has(j.id))
+        .filter((j) => includeSavedOrDraft(j) || (j.status === "ready" && remoteOf.has(j.id)))
         .filter((j) => !directIds || directIds.has(j.id))
         .filter((j) => {
+          if (includeSavedOrDraft(j)) return true;
           if (view === "suggested") return j.fit?.band === "suggest" && j.fit.reason === "ok";
           return (!view && !strong) || j.fit?.band === "queue";
         })
@@ -705,49 +750,52 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
         .map((j) => {
           const age = ageHours(j.postedAt, j.firstSeenAt, now);
           const score = j.fit?.score ?? -1;
-          const priority = view ? queueScore(j.backlog ? 0 : freshness(age), score / 100) : score;
+          const priority = view
+            ? queueScore(j.backlog ? 0 : freshness(age), j.fit ? score / 100 : null)
+            : score;
           return { j, age, priority };
         })
-        .filter(({ age }) => {
-          if (!view) return true;
+        .filter(({ j, age }) => {
+          if (!view || includeSavedOrDraft(j)) return true;
           const recent = age <= MAX_QUEUE_AGE_DAYS * 24;
           return view === "older" ? !recent : recent;
         })
-        .filter(({ j }) => {
-          if (coverage?.jobIds.has(j.id) || LINKEDIN_HOST.test(URL.parse(j.url)?.hostname ?? ""))
-            return employerJobUrl(j.url) !== null;
-          return true;
-        })
+        .filter(({ j }) => !linkedin(j) || employerJobUrl(j.url) !== null)
         .sort((a, b) => b.priority - a.priority || a.age - b.age || a.j.id.localeCompare(b.j.id));
-      const saved = await ports.saved?.().catch(() => null);
       const listings = includeListings ? (coverage?.listings ?? []) : [];
       const local = localPostings(listings, named, remoteOf, now, saved?.removed, view === "older");
-      const rows = jobsFeed(
-        ranked,
-        listings,
-        named,
-        remoteOf,
-        role,
-        now,
-        local,
-        ({ j, age, alert }) => {
+      const rows = jobsFeed(ranked, listings, named, remoteOf, role, now, local, {
+        saved: savedIds,
+        retain: (j) => visibleDraft(j) || includeSavedOrDraft(j),
+        hasApplicationOrTwin: (id) => applied.has(id) || twins.has(id),
+        matches: ({ j, age, alert }) => {
           const id = j?.id ?? alert?.jobId;
           if (id && saved?.removed.has(id)) return false;
           if (view === "recent") return true;
-          if (age > MAX_QUEUE_AGE_DAYS * 24) return view === "older";
+          // Draft alerts were already browsable by receipt date. Exposing
+          // their local fields must not move them into a different view.
+          const viewAge = j?.status === "draft" && alert ? ageHours(null, alert.seen, now) : age;
+          if (viewAge > MAX_QUEUE_AGE_DAYS * 24) return view === "older";
           if (view === "fresh") return !id || unapplied(id);
-          return view === "suggested" && j?.fit?.band === "suggest" && j.fit.reason === "ok";
+          return (
+            view === "suggested" &&
+            j?.status === "ready" &&
+            j.fit?.band === "suggest" &&
+            j.fit.reason === "ok"
+          );
         },
-      );
-      const feed = browseJobs(rows, browse, remoteOf);
+      });
+      const feed = browseJobs(rows, browse, remoteOf, savedIds, linkedin);
       const size = view || page ? JOBS_PAGE_SIZE : JOBS_PAGE_MAX;
       const pages = Math.ceil(feed.length / size);
       // A scan can close the last positions while the user is looking at them.
-      const current = Math.min(Number(page ?? 1), pages || 1);
+      const target = view === "recent" && focus ? feed.findIndex(({ j }) => j?.id === focus) : -1;
+      const current =
+        target >= 0 ? Math.floor(target / size) + 1 : Math.min(Number(page ?? 1), pages || 1);
       const offset = (current - 1) * size;
       const shown = feed.slice(offset, offset + size);
       const visible = new Set(shown.flatMap(({ j }) => (j ? [j.id] : [])));
-      for (const entry of saved?.added ?? []) visible.add(entry.jobId);
+      if (!view) for (const id of savedIds) visible.add(id);
       // Why the queue leaves out a strong match with no application (NS-374 finding 6): the
       // queueing rule's own checks, age first as the pass checks it. A job at a company Paul
       // already applied to has its own line (NS-354), so it gets none here.
@@ -793,7 +841,19 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
         // The list still answers; each job shows its score without a why.
         whys = new Map();
       }
-      const matchFields = (j: EmployerJob) => ({
+      const stateOf = (j: EmployerJob): z.infer<typeof Added>["state"] =>
+        j.status === "draft" ? "draft" : remoteOf.has(j.id) ? "ready" : "closed";
+      const jobFields = (j: EmployerJob) => ({
+        id: j.id,
+        application: applied.get(j.id) ?? null,
+        appliedAtCompany: appliedAt.has(j.id),
+        duplicateOf: duplicateOf(j.id, applied.has(j.id), twins, named),
+        notQueued: notQueued.get(j.id) ?? null,
+        title: text(j.title),
+        company: text(j.company),
+        location: text(j.location),
+        remote: remoteOf.get(j.id) ?? null,
+        ...(j.postedAt === null ? { firstSeenOnly: true as const } : {}),
         fit: j.fit
           ? {
               score: Math.round(j.fit.score),
@@ -804,43 +864,29 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
           : null,
         why: j.fit ? jobWhy(whys.get(j.id)) : null,
       });
-      // Saved jobs plus incomplete source drafts; never invent missing employer fields.
-      let added: z.infer<typeof Added>[] | null = null;
-      if (saved !== null) {
-        const { added: mine, removed } = saved ?? {
-          added: [],
-          removed: new Set<string>(),
-        };
+      // View requests already contain their visible saves. Keep the failure
+      // signal so a live refresh can retain the previous page on a partial read.
+      let added: z.infer<typeof Added>[] | null = saved === null ? null : [];
+      if (!view && saved !== null) {
         const drafts = all
-          .filter((j) => j.status === "draft" && !removed.has(j.id))
+          .filter(visibleDraft)
           .sort(
             (a, b) => b.firstSeenAt.getTime() - a.firstSeenAt.getTime() || a.id.localeCompare(b.id),
           )
           .slice(0, 50);
-        const ids = [...new Set([...drafts.map((j) => j.id), ...mine.map((j) => j.jobId)])];
+        const ids = [...new Set([...drafts.map((j) => j.id), ...savedIds])];
         added = ids.flatMap((jobId) => {
           const j = named.get(jobId);
           if (!j || (LINKEDIN_HOST.test(URL.parse(j.url)?.hostname ?? "") && !postingLink(j.url)))
             return [];
           // A job is a draft or ready (job_status_valid); a status this list doesn't know is left out.
           if (j.status !== "ready" && j.status !== "draft") return [];
-          const state = j.status === "draft" ? "draft" : remoteOf.has(j.id) ? "ready" : "closed";
           return [
             {
-              id: j.id,
-              state,
-              application: applied.get(j.id) ?? null,
-              appliedAtCompany: appliedAt.has(j.id),
-              duplicateOf: duplicateOf(j.id, applied.has(j.id), twins, named),
-              notQueued: notQueued.get(j.id) ?? null,
-              title: text(j.title),
-              company: text(j.company),
-              location: text(j.location),
-              remote: remoteOf.get(j.id) ?? null,
+              ...jobFields(j),
+              state: stateOf(j),
               ageHours: Math.max(0, Math.floor(ageHours(j.postedAt, j.firstSeenAt, now))),
-              ...(j.postedAt === null ? { firstSeenOnly: true as const } : {}),
-              ...matchFields(j),
-              url: postingLink(j.url),
+              url: displayLink(j),
             },
           ];
         });
@@ -877,7 +923,9 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
                     alert: {
                       postingId: alert.postingId,
                       seen: alert.seen.toISOString(),
-                      ...(!j && alert.jobId ? { capturedDraft: true as const } : {}),
+                      ...(j?.status !== "ready" && alert.jobId
+                        ? { capturedDraft: true as const }
+                        : {}),
                     },
                   }
                 : {}),
@@ -899,18 +947,11 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
               };
             return {
               ...common,
-              id: j.id,
-              application: applied.get(j.id) ?? null,
-              appliedAtCompany: appliedAt.has(j.id),
-              duplicateOf: duplicateOf(j.id, applied.has(j.id), twins, named),
-              notQueued: notQueued.get(j.id) ?? null,
-              title: text(j.title),
-              company: text(j.company),
-              location: text(j.location),
-              remote: remoteOf.get(j.id) ?? null,
-              ...(j.postedAt === null ? { firstSeenOnly: true as const } : {}),
-              ...matchFields(j),
-              url: alert?.employerUrl ?? postingLink(j.url),
+              ...jobFields(j),
+              ...(view && savedIds.has(j.id) ? { saved: true as const } : {}),
+              ...(view && (savedIds.has(j.id) || visibleDraft(j)) ? { state: stateOf(j) } : {}),
+              ...(view && !alert && linkedin(j) ? { linkedin: true as const } : {}),
+              url: alert?.employerUrl ?? displayLink(j),
             };
           }),
           more: current < pages,

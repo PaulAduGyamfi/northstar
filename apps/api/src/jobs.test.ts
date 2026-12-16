@@ -435,7 +435,12 @@ describe("GET /jobs", () => {
   });
 
   it("pages only actionable alerts, mixing them with employer jobs without duplicate matches", async () => {
-    jobs = [job("board"), job("matched"), job("closed"), job("draft", { status: "draft" })];
+    jobs = [
+      job("board"),
+      job("matched"),
+      job("closed"),
+      job("draft", { status: "draft", title: null, fit: null }),
+    ];
     open = [
       { id: "board", remote: null },
       { id: "matched", remote: null },
@@ -493,12 +498,21 @@ describe("GET /jobs", () => {
       url: "https://jobs.example.com/job?jobId=15&source=SN_LinkedIn",
     });
     expect(first.jobs[3]).toMatchObject({
+      id: "draft",
+      state: "draft",
+      title: null,
+      fit: null,
+      application: null,
       alert: { postingId: "5", capturedDraft: true },
       url: "https://jobs.example.com/4",
     });
-    expect(first.jobs[3]).not.toHaveProperty("id");
+    expect(first.jobs[3]).not.toHaveProperty("saved");
     expect(whyAsked).toEqual([["board", "matched"]]);
-    expect([...first.jobs, ...second.jobs].filter((j) => j.id)).toHaveLength(2);
+    expect([...first.jobs, ...second.jobs].flatMap((j) => j.id ?? [])).toEqual([
+      "board",
+      "matched",
+      "draft",
+    ]);
     expect(first.linkedin.unique).toBe(56);
     expect(first.linkedin.progress).toMatchObject({
       unchecked: 27,
@@ -869,7 +883,7 @@ describe("Recent jobs for earlier link-only LinkedIn imports", () => {
       suggested("old", { url: `${target}/old`, postedAt: hoursAgo(721) }),
       suggested("closed", { url: `${target}/closed` }),
       suggested("removed", { url: `${target}/removed` }),
-      suggested("draft", { url: `${target}/draft`, status: "draft" }),
+      suggested("draft", { url: `${target}/draft`, status: "draft", company: null, fit: null }),
       suggested("company", { url: `${target}/company`, company: "Another" }),
       suggested("title", { url: `${target}/title`, title: "Senior Backend Engineer" }),
     ];
@@ -877,8 +891,10 @@ describe("Recent jobs for earlier link-only LinkedIn imports", () => {
     open = jobs.filter((j) => j.id !== "closed").map(({ id }) => ({ id, remote: null }));
     const result = await body("?view=recent");
     expect(result.jobs).toHaveLength(8);
+    expect(result.jobs[0]).toMatchObject({ id: "draft", state: "draft", company: null });
+    expect(result.jobs[0]).not.toHaveProperty("alert");
     for (const row of result.jobs) {
-      expect(row).not.toHaveProperty("id");
+      if (row.alert) expect(row).not.toHaveProperty("id");
       expect(row).toMatchObject({ fit: null, why: null, application: null });
     }
   });
@@ -1302,8 +1318,173 @@ describe("jobs Paul added (NS-338)", () => {
     expect((await body()).added).toHaveLength(1);
   });
   const mine = (...ids: string[]) => ids.map((jobId) => ({ jobId, addedAt: NOW }));
+  const linkedAlerts = (jobId: string, ids = ["29"], seen = NOW) => ({
+    messages: ids.length,
+    unique: ids.length,
+    duplicates: 0,
+    jobIds: new Set([jobId]),
+    listings: ids.map((postingId) => ({
+      postingId,
+      jobId,
+      employerUrl: null,
+      title: "Backend Engineer",
+      company: "Initech",
+      location: "Boston",
+      seen,
+    })),
+  });
 
-  it("bounds newly surfaced source drafts to the50 freshest", async () => {
+  it("keeps a saved draft editable when its alert is in a filtered view", async () => {
+    jobs = [job("draft", { status: "draft", title: null, fit: null })];
+    added = mine("draft");
+    for (const view of ["fresh", "older"]) {
+      coverage = linkedAlerts("draft", ["29"], view === "older" ? hoursAgo(721) : NOW);
+      const result = await body(`?view=${view}&source=saved`);
+      expect(result.jobs).toMatchObject([
+        {
+          id: "draft",
+          title: null,
+          saved: true,
+          state: "draft",
+          ageHours: 1,
+          alert: { postingId: "29" },
+        },
+      ]);
+    }
+  });
+
+  it("keeps a save sharing a destination and only attributes the alert to the same role", async () => {
+    const url = "https://jobs.example.com/opening/15";
+    jobs = [job("found", { url }), job("mine", { url, fit: null })];
+    open = jobs.map(({ id }) => ({ id, remote: null }));
+    added = mine("mine");
+    coverage = linkedAlerts("found");
+    expect((await body("?view=recent")).jobs).toMatchObject([
+      {
+        id: "mine",
+        saved: true,
+        fit: null,
+        alert: { postingId: "29" },
+      },
+    ]);
+    applied = [{ jobId: "found", applicationId: APP, open: true }];
+    expect((await body("?view=recent")).jobs).toMatchObject([
+      { id: "mine", saved: true, application: null },
+      { id: "found", application: { id: APP }, alert: { postingId: "29" } },
+    ]);
+    applied = [];
+    jobs[1] = job("mine", { url, title: "Accountant", fit: null });
+    const saved = await body("?view=recent&source=saved");
+    expect(saved.jobs).toMatchObject([{ id: "mine", title: "Accountant", fit: null }]);
+    expect(saved.jobs[0]).not.toHaveProperty("alert");
+    expect((await body("?view=recent&source=linkedin")).jobs).toMatchObject([{ id: "found" }]);
+  });
+
+  it("keeps one ranked save and its evidence when two alerts point to the same job", async () => {
+    jobs = [job("linked")];
+    open = [{ id: "linked", remote: "hybrid" }];
+    added = mine("linked");
+    whys.set("linked", evidence());
+    coverage = linkedAlerts("linked", ["29", "28"]);
+    for (const source of ["", "&source=saved", "&source=linkedin"]) {
+      const result = await body(`?view=recent${source}`);
+      expect(result.jobs).toMatchObject([
+        {
+          id: "linked",
+          saved: true,
+          state: "ready",
+          alert: { postingId: "29" },
+          fit: { score: 80 },
+          why: { mustHave: { matched: 1, total: 3 } },
+        },
+      ]);
+      expect(result.pagination.total).toBe(1);
+    }
+    removed.add("linked");
+    added = [];
+    expect((await body("?view=recent")).jobs).toEqual([]);
+  });
+
+  it("requires a safe company link for a LinkedIn save without an email alert", async () => {
+    const url = "https://jobs.example.com/apply/23";
+    jobs = [
+      job("hidden", { url: "https://linkedin.com/jobs/view/23/" }),
+      job("safe", { url: `https://linkedin.com/safety/go/?url=${encodeURIComponent(url)}` }),
+      job("saved", { url: `${url}?jobId=22&trk=source#detail`, linkedin: true }),
+      job("fake", { url: "https://example.com/posting?source=LinkedIn" }),
+    ];
+    added = mine("hidden", "safe", "saved", "fake");
+    const result = await body("?view=recent&source=linkedin");
+    expect(result.jobs).toMatchObject([
+      { id: "safe", url, linkedin: true, saved: true },
+      { id: "saved", url: `${url}?jobId=22`, linkedin: true, saved: true },
+    ]);
+    expect(result.jobs[0]).not.toHaveProperty("alert");
+    expect((await body("?view=recent&source=saved")).pagination.total).toBe(3);
+  });
+
+  it("pages saves and source drafts with ranked jobs, keeping their own state and evidence", async () => {
+    jobs = [
+      job("found"),
+      job("ranked", { postedAt: hoursAgo(2) }),
+      job("saved", { postedAt: hoursAgo(3), fit: null, linkedin: true }),
+      job("draft", { postedAt: hoursAgo(4), status: "draft", title: null, fit: null }),
+      job("removed", { status: "draft", company: null, fit: null }),
+      job("closed", { postedAt: hoursAgo(5) }),
+      job("old", { postedAt: hoursAgo(721) }),
+    ];
+    open = ["found", "ranked", "saved", "old"].map((id) => ({ id, remote: "remote" }));
+    added = mine("ranked", "saved", "closed", "old");
+    removed.add("removed");
+    whys.set("ranked", evidence());
+    applied = [{ jobId: "closed", applicationId: APP, open: false }];
+    const result = await body("?view=recent&sort=newest");
+    expect(result.added).toEqual([]);
+    expect(result.pagination).toEqual({ page: 1, pages: 1, total: 6 });
+    expect(result.jobs).toMatchObject([
+      { id: "found" },
+      { id: "ranked", saved: true, state: "ready", why: { mustHave: { matched: 1, total: 3 } } },
+      { id: "saved", saved: true, state: "ready", fit: null, linkedin: true },
+      { id: "draft", state: "draft", title: null, fit: null },
+      { id: "closed", saved: true, state: "closed", application: { id: APP } },
+      { id: "old", saved: true, state: "ready", notQueued: "too_old" },
+    ]);
+    expect(result.jobs[3]).not.toHaveProperty("saved");
+    expect(cantAsked).toEqual([["found", "ranked", "old"]]);
+    const ids = async (query: string) =>
+      (await body(`?view=${query}&sort=newest`)).jobs.map((j: Row) => j.id);
+    expect(await ids("recent&source=saved")).toEqual(["ranked", "saved", "closed", "old"]);
+    expect(await ids("recent&source=linkedin")).toEqual(["saved"]);
+    expect(await ids("recent&source=saved&work=remote&score=80&age=7")).toEqual(["ranked"]);
+    expect(await ids("fresh&strong=true")).toEqual(["found", "ranked"]);
+    expect(await ids("recent&direct=true")).toEqual([]);
+  });
+
+  it("finds the page of a saved job after filtering and loads evidence only for that page", async () => {
+    jobs = Array.from({ length: 50 }, (_, i) => job(String(i)));
+    jobs.push(job(JOB, { postedAt: hoursAgo(721) }), job("found"));
+    open = jobs.map(({ id }) => ({ id, remote: null }));
+    added = mine(...jobs.slice(0, 51).map((j) => j.id));
+    const result = await body(`?view=recent&source=saved&focus=${JOB}&page=1`);
+    expect(result.pagination).toEqual({ page: 3, pages: 3, total: 51 });
+    expect(result.jobs).toMatchObject([{ id: JOB, rank: 51, saved: true }]);
+    expect(result.added).toEqual([]);
+    expect(whyAsked).toEqual([[JOB]]);
+    expect(cantAsked).toEqual([[JOB]]);
+    expect((await body(`?view=recent&focus=${JOB}&age=1`)).pagination.page).toBe(1);
+    expect((await get("?view=recent&focus=%3Ctag%3E")).status).toBe(400);
+  });
+
+  it("keeps a partial paginated response distinguishable from a successful saved read", async () => {
+    jobs = [job("found"), job("draft", { status: "draft", title: null, fit: null })];
+    open = [{ id: "found", remote: null }];
+    added = "throw";
+    const result = await body("?view=recent");
+    expect(result.added).toBeNull();
+    expect(result.jobs).toMatchObject([{ id: "found" }]);
+  });
+
+  it("bounds the legacy list to 50 source drafts and pages all of them in Jobs", async () => {
     jobs = Array.from({ length: 60 }, (_, i) =>
       job(String(i), { status: "draft", title: null, firstSeenAt: hoursAgo(i) }),
     );
@@ -1312,6 +1493,12 @@ describe("jobs Paul added (NS-338)", () => {
     expect(shown).toHaveLength(50);
     expect(shown[0].id).toBe("0");
     expect(shown.at(-1).id).toBe("49");
+    expect((await body("?view=recent&page=3")).pagination).toEqual({
+      page: 3,
+      pages: 3,
+      total: 60,
+    });
+    expect((await body("?view=recent&source=saved")).pagination.total).toBe(0);
   });
 
   it("lists a ready, scored job he added with its score", async () => {

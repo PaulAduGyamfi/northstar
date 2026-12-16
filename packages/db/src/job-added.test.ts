@@ -9,6 +9,9 @@ import {
   removeSavedJob,
 } from "./job-added-write.js";
 import { readJobDetail } from "./job-detail-read.js";
+import { listJobs } from "./job-write.js";
+import { linkAlert } from "./linkedin-alerts.js";
+import { job } from "./schema.js";
 import { createTestDb, seedApplication } from "./test/pglite.js";
 
 // Jobs Paul added himself (NS-338), on PGlite. Synthetic ids only.
@@ -51,6 +54,33 @@ describe("jobs Paul added", () => {
 
   it("lists nothing before Paul adds a job", async () => {
     expect(await readJobsAddedByUser(db, candidateId)).toEqual([]);
+  });
+
+  it("keeps older saves for pagination while bounding the legacy list", async () => {
+    const jobs = await db
+      .insert(job)
+      .values(
+        Array.from({ length: 50 }, (_, i) => ({
+          candidateId,
+          status: "draft",
+          url: `https://jobs.example.com/${i}`,
+        })),
+      )
+      .returning({ id: job.id });
+    await recordJobAddedByUser(db, { candidateId, jobId, now: new Date(0) });
+    for (const { id } of jobs) await recordJobAddedByUser(db, { candidateId, jobId: id });
+    const full = await readSavedJobs(db, candidateId, "all");
+    expect(full.added).toHaveLength(51);
+    expect(full.added.at(-1)?.jobId).toBe(jobId);
+    expect(await readJobsAddedByUser(db, candidateId)).toEqual(full.added.slice(0, 50));
+  });
+
+  it("remembers LinkedIn provenance for a capture with an employer URL and no email", async () => {
+    const url = "https://jobs.example.com/backend-engineer";
+    await recordJobAddedByUser(db, { candidateId, jobId });
+    expect((await listJobs(db, candidateId))[0]).not.toHaveProperty("linkedin");
+    await linkAlert(db, candidateId, "415", jobId, url);
+    expect(await listJobs(db, candidateId)).toMatchObject([{ id: jobId, url, linkedin: true }]);
   });
 });
 

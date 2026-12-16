@@ -60,7 +60,6 @@ export function FillDraftForm({
 
   return (
     <form className="fill-draft" onSubmit={save} aria-label={FILL_HEADING}>
-      <p className="muted">{FILL_HEADING}</p>
       <label>
         {FILL_TITLE}
         <input
