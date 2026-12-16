@@ -9,6 +9,7 @@ import { createTestDb, seedApplication } from "@northstar/db/testing";
 import { CandidateId } from "@northstar/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MAX_SUGGESTIONS_PER_JOB, suggestDuplicates } from "./dupes.js";
+import { emptyFields } from "./extraction.js";
 
 // Duplicate suggestions from stored vectors (NS-129 slice 2). Synthetic jobs, made-up vectors.
 
@@ -120,3 +121,61 @@ describe("suggestDuplicates (NS-129)", () => {
     expect(await listJobs(db, candidateId)).toEqual(before);
   });
 });
+
+const work = {
+  title: "Clinic Coordinator",
+  company: "Example Corp",
+  location: "Austin, TX",
+  description:
+    "Maintain scheduling records for outpatient treatment rooms and coordinate follow-up visits with attending nurses and families.",
+  requirements: [
+    "Clinic scheduling software experience",
+    "Bilingual communication with patients and medical staff",
+    "Maintain accurate insurance records",
+  ],
+};
+it.each(["dismiss", "confirm"])(
+  "supports %s on a new local repost and preserves the application",
+  async (action) => {
+    const { schema, readDuplicateContext, confirmDuplicateSuggestion, dismissDuplicateSuggestion } =
+      await import("@northstar/db");
+    const { suggestLocalReposts } = await import("./local-reposts.js");
+    const { eq } = await import("drizzle-orm");
+    const { company, ...fields } = work;
+    await db
+      .update(schema.job)
+      .set({ ...fields, status: "ready" })
+      .where(eq(schema.job.id, jobId));
+    const saved = await saveIngestedJob(db, {
+      candidateId,
+      fields: { ...emptyFields(), ...work, description: `New listing. ${work.description}` },
+      source: {
+        url: "https://jobs.example.com/clinic-2",
+        method: "text",
+        ats: null,
+        atsPostingId: null,
+      },
+      mergeInto: null,
+    });
+    const before = await db.select().from(schema.application);
+    expect(await suggestLocalReposts(db, candidateId)).toBe(1);
+    const link = (await readDuplicateContext(db, candidateId)).get(saved.jobId);
+    if (!link) throw Error("no local match");
+    expect((await db.select().from(jobDuplicateSuggestion))[0]?.model).toBe("local-repost-v1");
+    const other = CandidateId.parse((await seedApplication(db, "queued")).candidateId);
+    expect(await suggestLocalReposts(db, other)).toBe(0);
+    expect((await readDuplicateContext(db, other)).size).toBe(0);
+    const resolve = action === "dismiss" ? dismissDuplicateSuggestion : confirmDuplicateSuggestion;
+    await resolve(db, { candidateId, suggestionId: link.suggestionId });
+    expect(await suggestLocalReposts(db, candidateId)).toBe(0);
+    const after = (await readDuplicateContext(db, candidateId)).get(saved.jobId);
+    if (action === "dismiss") expect(after).toBeUndefined();
+    else expect(after?.confirmed).toBe(true);
+    expect(
+      await db
+        .select()
+        .from(schema.application)
+        .where(eq(schema.application.candidateId, candidateId)),
+    ).toEqual(before);
+  },
+);

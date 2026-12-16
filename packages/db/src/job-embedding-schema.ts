@@ -62,7 +62,7 @@ export const jobEmbedding = pgTable(
   ],
 );
 
-// One suggestion per pair of the candidate's own jobs and model: "these two look like the same
+// One suggestion per pair of the candidate's own jobs: "these two look like the same
 // role". The pair is stored in one order (job_a < job_b), so a pair can't be suggested twice.
 export const jobDuplicateSuggestion = pgTable(
   "job_duplicate_suggestion",
@@ -81,7 +81,7 @@ export const jobDuplicateSuggestion = pgTable(
   },
   (t) => [
     unique("job_duplicate_suggestion_position_unique").on(t.position),
-    unique("job_duplicate_suggestion_pair_unique").on(t.candidateId, t.jobA, t.jobB, t.model),
+    unique("job_duplicate_suggestion_pair_unique").on(t.candidateId, t.jobA, t.jobB),
     foreignKey({
       name: "job_duplicate_suggestion_job_a_same_candidate_fk",
       columns: [t.jobA, t.candidateId],
@@ -93,7 +93,10 @@ export const jobDuplicateSuggestion = pgTable(
       foreignColumns: [job.id, job.candidateId],
     }),
     check("job_duplicate_suggestion_pair_ordered", sql`${t.jobA} < ${t.jobB}`),
-    check("job_duplicate_suggestion_model_valid", sql`${t.model} = 'text-embedding-3-small'`),
+    check(
+      "job_duplicate_suggestion_model_valid",
+      sql`${t.model} in ('text-embedding-3-small','local-repost-v1')`,
+    ),
     check(
       "job_duplicate_suggestion_similarity_range",
       sql`${t.similarity} >= 0 AND ${t.similarity} <= 1`,

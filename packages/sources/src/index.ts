@@ -151,6 +151,7 @@ export {
   checkPass,
   checkWindow,
 } from "./liveness.js";
+export { repostScore, suggestLocalReposts } from "./local-reposts.js";
 // Each ATS's stored kill switch and breaker (`source:<ats>`), shared with the pipeline's form step.
 export type { PollGuard } from "./poll.js";
 // One poll pass over the due boards (NS-115), for the worker's board poll (NS-294).

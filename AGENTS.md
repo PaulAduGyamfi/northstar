@@ -4947,3 +4947,7 @@ Use optional Linux prlimit, Poppler pdftoppm and English Tesseract via pipes. Li
 ## Hold forms with required Greenhouse disclosures before approval (NS-457)
 
 Inspect the separate demographic, compliance and data consent groups on Greenhouse forms. Keep voluntary questions optional. Stop required external disclosures before package assembly and at approval, and offer a link to finish by hand.
+
+## Suggest likely reposts from local job details (NS-458)
+
+Compare recent roles with existing applications before scoring. Offer one clear match for user review. Never merge based on the local score. Preserve dismissals and application history across detectors.
