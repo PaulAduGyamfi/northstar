@@ -44,6 +44,8 @@ const ALLOWED = new Set([
   "packages/db/src/application-answer-write.ts",
   "packages/db/src/application-answer.test.ts",
   "packages/pipeline/src/generic.test.ts",
+  // Synthetic Greenhouse form confirmations in the preparation test only.
+  "packages/pipeline/src/prepare.test.ts",
   "packages/db/src/typed-answer-boundary.test.ts",
   "apps/api/src/bin.ts",
   // The API's port test, which files one to read it back.
