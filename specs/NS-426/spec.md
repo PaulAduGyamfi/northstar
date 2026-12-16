@@ -87,3 +87,15 @@ No new events. The pass span keeps its counts.
 - Slice 3: six hours between the two missed listings, at most 200 answers a board a poll; HN and
   feeds never close a job by listing.
 - 90 days for content dedupe (the audit's figure; the queue already ignores jobs over 30 days).
+
+## Remaining sourcing work for #1012
+
+Migration 0181 marks undated first-poll inventory and undated feed and Workday
+items as backlog. Suppress alerts and freshness boosts for that inventory.
+A Workday 30+ label supplies a lower bound. Ignore Greenhouse edit times.
+Show dropped records on each board. Retire only discovered boards after 30
+successful complete checks without a match. Count no misses without preferences.
+Cap discovered watches at 500 per person and keep manual watches independent.
+Sort oversize listings before truncation and keep distinct requisitions separate.
+Allow up to ten drafts per pass for 48 hours after a new HN thread starts, within
+the existing daily budget. Keep closure rules for partial reads unchanged.

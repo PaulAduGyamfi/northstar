@@ -253,3 +253,9 @@ describe("ageText", () => {
     expect(ageText(-5)).toBe("0 min ago");
   });
 });
+
+it("excludes backlog from fresh alerts even when discovered just now", async () => {
+  const id = await seedScoredJob([{ score: 95, band: "queue", at: NOW }]);
+  await db.update(job).set({ postedAt: null, backlog: true }).where(eq(job.id, id));
+  expect(await readAlertCandidates(db, candidateId, FRESH_SINCE)).toEqual([]);
+});

@@ -99,7 +99,7 @@ const board = () => ({
       location: { name: "Remote" },
       content:
         "<p>Requirements:</p><ul><li>Experience with TypeScript</li><li>Experience with PostgreSQL</li></ul>",
-      updated_at: new Date(Date.now() - 10 * 60_000).toISOString(),
+      first_published: new Date(Date.now() - 10 * 60_000).toISOString(),
     },
   ],
 });

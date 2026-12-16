@@ -13,6 +13,7 @@ const WatchRow = z.object({
   board: z.string(),
   tier: Tier,
   status: z.enum(["ok", "backing_off", "quarantined"]),
+  droppedPostings: z.number().optional(),
   lastReadMinutesAgo: z.number().nullable(),
   jobsFound: z.number(),
   foundByNorthstar: z.boolean(),
@@ -84,6 +85,9 @@ export const DISCOVERY_NOTE =
 export function watchLines(w: WatchRow): { status: string; detail: string } {
   // The API's time is the last read that worked, so a board having trouble says so plainly: it
   // was tried more recently than that.
+  const dropped = w.droppedPostings
+    ? ` Northstar couldn’t read ${w.droppedPostings} ${w.droppedPostings === 1 ? "posting" : "postings"}.`
+    : "";
   const read =
     w.lastReadMinutesAgo === null ? "Not checked yet" : `Last checked ${ago(w.lastReadMinutesAgo)}`;
   const lastWorked =
@@ -93,14 +97,17 @@ export function watchLines(w: WatchRow): { status: string; detail: string } {
   if (w.status === "quarantined")
     return {
       status: "Checked now and then",
-      detail: `Its checks didn't work, so Northstar checks it once a day or less. Choose Try again to check it now. ${jobs(w.jobsFound)}.`,
+      detail: `Its checks didn't work, so Northstar checks it once a day or less. Choose Try again to check it now. ${jobs(w.jobsFound)}.${dropped}`,
     };
   if (w.status === "backing_off")
     return {
       status: "Having trouble",
-      detail: `The last tries didn't work; Northstar keeps trying, less often for now. ${lastWorked}. ${jobs(w.jobsFound)}.`,
+      detail: `The last tries didn't work; Northstar keeps trying, less often for now. ${lastWorked}. ${jobs(w.jobsFound)}.${dropped}`,
     };
-  return { status: "Checking", detail: `Checked ${EVERY[w.tier]}. ${read}. ${jobs(w.jobsFound)}.` };
+  return {
+    status: "Checking",
+    detail: `Checked ${EVERY[w.tier]}. ${read}. ${jobs(w.jobsFound)}.${dropped}`,
+  };
 }
 
 const NOT_A_BOARD =

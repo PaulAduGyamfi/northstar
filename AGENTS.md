@@ -2280,6 +2280,10 @@ Exists now:
   `posting_closed`; feed "An approval request was closed because the job's posting closed"),
   found from its own package rounds, so it leaves the Queue and `verifyApproval` refuses it; a
   request it couldn't close counts in the pass's `failed`.
+  NS-426 migration 0181 keeps undated inventory out of fresh alerts and records dropped
+  rows. Discovery caps watches at 500 and retires a discovered board after 30 complete
+  polls with no match. HN threads younger than 48 hours allow ten draft reads per pass
+  within the existing daily budget. Different IDs on one ATS block a content merge.
   Since NS-426 the check reads only each job's newest attempt and two newest answers
   (`readChecks` ranks them in SQL), stops re-checking a job closed over `CLOSED_RECHECK_DAYS` (30)
   ago, counted from its first closed answer, and a board's own listing closes jobs too: a complete

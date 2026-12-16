@@ -29,6 +29,7 @@ export type JobFields = {
   applyUrl: string | null;
   ats: Ats | null;
   description: string | null;
+  backlog?: boolean;
   postedAt: Date | null;
 };
 
@@ -420,6 +421,7 @@ export type JobListItem = {
   company: string | null;
   location: string | null;
   postedAt: Date | null;
+  backlog?: boolean;
   firstSeenAt: Date;
   // Display link. A merged employer posting can supersede the original LinkedIn link.
   url: string;
@@ -443,6 +445,7 @@ export async function listJobs(db: Db, candidateId: CandidateId): Promise<JobLis
       title: job.title,
       company: company.name,
       location: job.location,
+      backlog: job.backlog,
       postedAt: job.postedAt,
       firstSeenAt: job.firstSeenAt,
       url: job.url,

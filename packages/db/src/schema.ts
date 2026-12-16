@@ -90,6 +90,7 @@ export const job = pgTable(
     // The posting's public description (not personal data); used for dedupe and later scoring.
     description: text("description"),
     // When the source says it was posted, and when Northstar first saw it (freshness, SRC-009).
+    backlog: boolean("backlog").notNull().default(false),
     postedAt: timestamp("posted_at", { withTimezone: true }),
     firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -243,6 +244,9 @@ export const companyWatch = pgTable(
     status: text("status").notNull().default("ok"),
     nextPollAt: timestamp("next_poll_at", { withTimezone: true }).notNull().defaultNow(),
     lastPolledAt: timestamp("last_polled_at", { withTimezone: true }),
+    unmatchedPolls: integer("unmatched_polls").notNull().default(0),
+    droppedPostings: integer("dropped_postings").notNull().default(0),
+    threadStartedAt: timestamp("thread_started_at", { withTimezone: true }),
     lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
     consecutiveFailures: integer("consecutive_failures").notNull().default(0),
     // Polls in a row that answered OK with no postings at all (NS-356): Status flags a board

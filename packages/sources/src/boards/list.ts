@@ -2,7 +2,7 @@ import { z } from "zod";
 import { AshbyJob, fromAshby } from "../ats/ashby.js";
 import { fromGreenhouse, GreenhousePosting, safeJson } from "../ats/greenhouse.js";
 import { fromLever, LeverPosting } from "../ats/lever.js";
-import { postedOn } from "../ats/workday.js";
+import { postingAgeBound } from "../ats/workday.js";
 import { dateOrNull, type Extraction, emptyFields, htmlToText, remoteFrom } from "../extraction.js";
 import { BOARD_MAX_BYTES, type FetchDeps, safeFetch } from "../fetch.js";
 import type { BoardTarget } from "./detect.js";
@@ -45,7 +45,7 @@ export async function listBoard(
 
 // What a read left out (NS-426): postings that didn't match their schema or whose mapping threw
 // (`dropped`), and whether a cap or a failed later page cut the listing short (`truncated`).
-export type ReadTally = { dropped: number; truncated: boolean };
+export type ReadTally = { threadStartedAt?: Date; dropped: number; truncated: boolean };
 
 // A board's postings, with whether the read was complete: every posting the board listed was read
 // and none was dropped. Only a complete read may close a saved posting the board no longer lists.
@@ -55,14 +55,24 @@ export async function listBoardRead(
   t: Board,
   now: Date = new Date(),
   opts: { firstPageOnly?: boolean } = {},
-): Promise<{ postings: BoardPosting[]; complete: boolean; dropped: number }> {
+): Promise<{
+  postings: BoardPosting[];
+  complete: boolean;
+  threadStartedAt?: Date;
+  dropped: number;
+}> {
   const tally: ReadTally = { dropped: 0, truncated: false };
   const postings = await listInto(deps, t, now, opts, tally);
   // An empty answer is never the board's whole list: a board that moved or broke answers that way
   // too (NS-356's empty streak), and it must not close every saved job of the board.
   const complete =
     t.ats !== "feed" && postings.length > 0 && !tally.truncated && tally.dropped === 0;
-  return { postings, complete, dropped: tally.dropped };
+  return {
+    postings,
+    complete,
+    dropped: tally.dropped,
+    ...(tally.threadStartedAt ? { threadStartedAt: tally.threadStartedAt } : {}),
+  };
 }
 
 async function listInto(
@@ -279,7 +289,7 @@ async function listWorkday(
             location,
             remote: remoteFrom(p.remoteType, location),
             ats: "workday",
-            postedAt: postedOn(p.postedOn, now),
+            postedAt: postingAgeBound(p.postedOn, now),
           },
         },
       };
@@ -352,7 +362,7 @@ function each<S extends z.ZodTypeAny>(
   tally: ReadTally,
 ): BoardPosting[] {
   if (items.length > MAX_POSTINGS) tally.truncated = true;
-  return items.slice(0, MAX_POSTINGS).flatMap((item) => {
+  const postings = items.flatMap((item) => {
     const parsed = schema.safeParse(item);
     if (!parsed.success) {
       tally.dropped++;
@@ -365,6 +375,19 @@ function each<S extends z.ZodTypeAny>(
       return [];
     }
   });
+  return newestAtCap(postings);
+}
+
+// Preserve board order for short reads. Only the cap should affect selection.
+function newestAtCap(postings: BoardPosting[]) {
+  if (postings.length <= MAX_POSTINGS) return postings;
+  return postings
+    .sort(
+      (a, b) =>
+        (b.extraction.fields.postedAt?.getTime() ?? 0) -
+        (a.extraction.fields.postedAt?.getTime() ?? 0),
+    )
+    .slice(0, MAX_POSTINGS);
 }
 
 // SmartRecruiters' public postings list (api.smartrecruiters.com). No description in the list.

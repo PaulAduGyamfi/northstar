@@ -329,3 +329,10 @@ CI also runs repository scans, boundary and parity tests, replay evaluations and
 <div align="center">
   <sub>Built with care under the <a href="LICENSE">Apache-2.0 License</a>. Public repository — all screenshots and fixtures use 100% synthetic data.</sub>
 </div>
+
+### Board checks and freshness
+
+New watches may bring in older jobs. Northstar keeps undated inventory out of fresh alerts.
+A board shows how many postings Northstar couldn't read on the last successful check.
+Northstar keeps up to 500 automatically discovered boards per person. It stops watching
+one after 30 complete checks without a match. Boards you add yourself stay on your list.

@@ -51,7 +51,7 @@ export async function workday(
       applyUrl: p.externalUrl ?? null,
       ats: "workday",
       description: p.jobDescription ? htmlToText(p.jobDescription) : null,
-      postedAt: postedOn(p.postedOn, deps.now()),
+      postedAt: postingAgeBound(p.postedOn, deps.now()),
     },
   };
 }
@@ -64,6 +64,13 @@ export function postedOn(text: string | undefined, now: Date): Date | null {
   if (/^posted yesterday$/i.test(text)) return new Date(now.getTime() - day);
   const n = /^posted (\d+) days? ago$/i.exec(text)?.[1];
   return n ? new Date(now.getTime() - Number(n) * day) : null;
+}
+
+// A lower bound for freshness, never a claim that the relative date is exact.
+export function postingAgeBound(text: string | undefined, now: Date) {
+  return /^posted 30\+ days ago$/i.test(text ?? "")
+    ? new Date(now.getTime() - 30 * 86400000)
+    : postedOn(text, now);
 }
 
 // URL path parts arrive percent-encoded; decode before encoding again so %2C stays %2C.

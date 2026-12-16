@@ -30,6 +30,7 @@ export type Watch = WatchInput & {
   // OK polls in a row with no postings (NS-356).
   consecutiveEmpty: number;
   lastError: string | null;
+  droppedPostings?: number;
   jobsFound: number;
   // Who added it (NS-317): Paul, or Northstar's automatic discovery.
   origin: "paul" | "northstar";
@@ -48,6 +49,7 @@ const toWatch = (r: typeof companyWatch.$inferSelect): Watch => ({
   consecutiveFailures: r.consecutiveFailures,
   consecutiveEmpty: r.consecutiveEmpty,
   lastError: r.lastError,
+  ...(r.droppedPostings ? { droppedPostings: r.droppedPostings } : {}),
   jobsFound: r.jobsFound,
   origin: r.origin === "northstar" ? "northstar" : "paul",
 });
@@ -147,6 +149,11 @@ export async function discoverBoard(
         .values({ candidateId, ats: board.ats, board: board.board, added: false });
       return "already_watched";
     }
+    const [active] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(companyWatch)
+      .where(and(eq(companyWatch.candidateId, candidateId), eq(companyWatch.origin, "northstar")));
+    if ((active?.n ?? 0) >= 500) return "capped";
     const [today] = await tx
       .select({ n: sql<number>`count(*)::int` })
       .from(boardDiscovery)
@@ -227,6 +234,9 @@ export async function dueWatches(db: Db, candidateId: CandidateId, now: Date): P
 }
 
 export type PollResult = {
+  dropped?: number;
+  matched?: boolean;
+  threadStartedAt?: Date;
   outcome: "ok" | "failed";
   seen: number;
   added: number;
@@ -258,22 +268,57 @@ export async function savePollResult(
   const { result, next } = input;
   await db.transaction(async (tx) => {
     const [before] = await tx
-      .select({ status: companyWatch.status, ats: companyWatch.ats, tier: companyWatch.tier })
+      .select({
+        status: companyWatch.status,
+        ats: companyWatch.ats,
+        tier: companyWatch.tier,
+        origin: companyWatch.origin,
+        unmatched: companyWatch.unmatchedPolls,
+      })
       .from(companyWatch)
       .where(
         and(eq(companyWatch.id, input.watchId), eq(companyWatch.candidateId, input.candidateId)),
-      );
+      )
+      .for("update");
     if (!before) return;
+    const counted =
+      before.origin === "northstar" && result.outcome === "ok" && result.matched !== undefined;
+    const unmatched = !counted ? before.unmatched : result.matched ? 0 : before.unmatched + 1;
+    if (unmatched >= 30 && counted) {
+      await tx
+        .delete(companyWatch)
+        .where(
+          and(
+            eq(companyWatch.id, input.watchId),
+            eq(companyWatch.candidateId, input.candidateId),
+            eq(companyWatch.origin, "northstar"),
+          ),
+        );
+      await insertEvent(
+        tx,
+        input.candidateId,
+        input.watchId,
+        input.now,
+        "source.unwatched",
+        "Northstar stopped checking a board after 30 checks without a match",
+        { ats: before.ats },
+      );
+      return;
+    }
     await tx
       .update(companyWatch)
       .set({
         status: next.status,
+        unmatchedPolls: unmatched,
+        ...(before.ats === "hn_hiring" && result.threadStartedAt
+          ? { threadStartedAt: result.threadStartedAt }
+          : {}),
         nextPollAt: next.nextPollAt,
         consecutiveFailures: next.consecutiveFailures,
         consecutiveEmpty: next.consecutiveEmpty,
         lastPolledAt: input.now,
         ...(result.outcome === "ok"
-          ? { lastSuccessAt: input.now, lastError: null }
+          ? { lastSuccessAt: input.now, lastError: null, droppedPostings: result.dropped ?? 0 }
           : { lastError: result.errorName }),
         jobsFound: sql`${companyWatch.jobsFound} + ${result.added}`,
       })
@@ -291,6 +336,7 @@ export async function savePollResult(
         seen: result.seen,
         added: result.added,
         failed: result.failed,
+        ...(result.dropped ? { dropped: result.dropped } : {}),
         tier: before.tier,
         // The empty streak (NS-356), a count only.
         empty: next.consecutiveEmpty,

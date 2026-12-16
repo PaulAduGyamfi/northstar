@@ -12,6 +12,7 @@ import {
   discoverBoard,
   dueWatches,
   fileAnswerDraft,
+  hiringThreadNew,
   isSubsystemOn,
   listWatches,
   markGoogleGrantBroken,
@@ -1088,6 +1089,7 @@ export function draftExtractStep(
     }
     const bound = gateway;
     return completeDrafts({
+      newHiringThread: () => hiringThreadNew(db, candidateId),
       read: (limit) => readExtractableDrafts(db, candidateId, limit),
       extract: (input) => bound.call(route, input),
       record: (jobId, outcome) => recordDraftExtract(db, { candidateId, jobId, outcome }),

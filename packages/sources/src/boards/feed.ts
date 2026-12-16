@@ -48,12 +48,15 @@ export async function listFeed(deps: FetchDeps, board: string, now: Date): Promi
   if (res.status !== 200) {
     throw new BoardUnavailable(`the feed answered ${res.status}`, res.status);
   }
-  return parseFeed(res.body)
-    .slice(0, MAX_POSTINGS)
-    .flatMap((item) => {
-      const posting = postingFrom(item, now);
-      return posting === null ? [] : [posting];
-    });
+  const items = parseFeed(res.body);
+  if (items.length > MAX_POSTINGS) {
+    const time = (item: Item) => postedAt(item.date, now)?.getTime() ?? 0;
+    items.sort((a, b) => time(b) - time(a));
+  }
+  return items.slice(0, MAX_POSTINGS).flatMap((item) => {
+    const posting = postingFrom(item, now);
+    return posting === null ? [] : [posting];
+  });
 }
 
 // The feed's items, whichever of the three formats it is. Anything else is unavailable.
@@ -76,7 +79,7 @@ function jsonFeed(body: string): Item[] {
   const graph = feed["@graph"];
   if (Array.isArray(graph) || Array.isArray(feed.data)) {
     const rows = Array.isArray(graph) ? graph : (feed.data as unknown[]);
-    const jobs = rows.slice(0, MAX_POSTINGS).flatMap((raw) => {
+    const jobs = rows.flatMap((raw) => {
       const r = record(raw);
       const p = Array.isArray(graph) ? (r["@type"] === "JobPosting" ? r : null) : arbeitnow(r);
       if (!p) return [];
@@ -100,7 +103,7 @@ function jsonFeed(body: string): Item[] {
   ) {
     throw new BoardUnavailable("the feed isn't a JSON Feed");
   }
-  return feed.items.slice(0, MAX_POSTINGS).map((raw) => {
+  return feed.items.map((raw) => {
     const i = record(raw);
     return {
       link: str(i.url) || null,
@@ -114,8 +117,7 @@ function jsonFeed(body: string): Item[] {
 
 // Entities are never expanded by the parser (`processEntities: false`), and a feed that declares a
 // DOCTYPE is refused outright, so no entity a feed defines can grow it (billion laughs). The check
-// runs on the whole body, so even a `<!DOCTYPE html>` inside an item's CDATA refuses the feed: the
-// safe direction (the watch backs off). The XML layer is decoded in `text`, the HTML layer after.
+// ignores literal HTML inside complete CDATA blocks. Entity processing remains disabled.
 const parser = new XMLParser({
   processEntities: false,
   ignoreAttributes: false,
@@ -131,7 +133,8 @@ const parser = new XMLParser({
 });
 
 function xmlFeed(body: string): Item[] {
-  if (/<!(DOCTYPE|ENTITY)/i.test(body)) throw new BoardUnavailable("the feed declares a DOCTYPE");
+  if (/<!(DOCTYPE|ENTITY)/i.test(body.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, "")))
+    throw new BoardUnavailable("the feed declares a DOCTYPE");
   let doc: Record<string, unknown>;
   try {
     doc = record(parser.parse(body));
@@ -140,7 +143,7 @@ function xmlFeed(body: string): Item[] {
   }
   const rss = record(record(doc.rss).channel);
   if (Array.isArray(rss.item)) {
-    return rss.item.slice(0, MAX_POSTINGS).map((raw) => {
+    return rss.item.map((raw) => {
       const i = record(raw);
       return {
         link: firstText(i.link) || null,
@@ -153,7 +156,7 @@ function xmlFeed(body: string): Item[] {
   }
   const atom = record(doc.feed);
   if (Array.isArray(atom.entry)) {
-    return atom.entry.slice(0, MAX_POSTINGS).map((raw) => {
+    return atom.entry.map((raw) => {
       const e = record(raw);
       return {
         link: atomLink(e.link),

@@ -404,6 +404,14 @@ describe("findDuplicate", () => {
     ).toBeNull();
   });
 
+  it("does not merge by text with an unknown location or distinct same-board ID", () => {
+    const other = source("https://example.org/another");
+    expect(findDuplicate(existing, { ...fields, location: null }, other)).toBeNull();
+    expect(
+      findDuplicate(existing, fields, { ...other, ats: "greenhouse", atsPostingId: "4012346" }),
+    ).toBeNull();
+  });
+
   it("matches the same ATS posting first, whatever the content", () => {
     const s: JobSourceInput = {
       url: "https://other.example/x",

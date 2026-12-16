@@ -35,6 +35,7 @@ export function plainName(value: string | null): string | null {
 }
 
 export type DraftPorts = {
+  newHiringThread?: () => Promise<boolean>;
   read: (limit: number) => Promise<ExtractableDraft[]>;
   // One `job-extract` call through the gateway (its switch, breaker and spend cap): a held-back
   // call throws `HeldBack`, a transport failure throws, the rest are outcomes.
@@ -64,7 +65,7 @@ export function isDuplicateDraft(
   const others = existing.filter((j) => j.jobId !== d.jobId);
   const fields = { ...emptyFields(), title, company: outcome.company, description: d.description };
   const source = { url: d.url, method: "text" as const, ats: null, atsPostingId: null };
-  return findDuplicate(others, fields, source) !== null;
+  return findDuplicate(others, fields, source, "hold_draft") !== null;
 }
 
 export type DraftStep =
@@ -92,7 +93,11 @@ export function completeDrafts(ports: DraftPorts): Promise<DraftStep> {
     .startActiveSpan("job.draft_extract", async (span): Promise<DraftStep> => {
       try {
         const used = await ports.callsToday();
-        const room = Math.min(DRAFTS_PER_PASS, MAX_DRAFT_EXTRACTS_PER_DAY - used);
+        const room = Math.min(
+          DRAFTS_PER_PASS *
+            (used < MAX_DRAFT_EXTRACTS_PER_DAY && (await ports.newHiringThread?.()) ? 2 : 1),
+          MAX_DRAFT_EXTRACTS_PER_DAY - used,
+        );
         if (room <= 0) {
           span.setAttribute("job.draft_extract.outcome", "capped");
           return { kind: "capped" };
