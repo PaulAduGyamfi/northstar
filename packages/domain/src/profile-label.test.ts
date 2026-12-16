@@ -47,6 +47,25 @@ describe("reading profile labels", () => {
   ])("checks the full postal label %s", (label, field) => {
     expect(postalAddressFieldOf(label)).toBe(field);
   });
+  it("does not send an unrelated portfolio URL to a GitHub-only field", () => {
+    const ask = (question: string, value: string) =>
+      answerFactual(question, [{ field: "portfolio_url", value, qualifier: "" }]);
+    const site = "https://example.com/portfolio";
+    for (const label of ["Github", "GitHub Profile"]) {
+      for (const value of [
+        site,
+        "https://github.com.example.com/user",
+        "https://github.com/example/project",
+      ]) {
+        expect(ask(label, value)).toMatchObject({ status: "unanswered" });
+      }
+      expect(ask(label, "https://github.com/example")).toMatchObject({ status: "answered" });
+    }
+    expect(ask("Link to your GitHub or portfolio", site)).toMatchObject({
+      status: "answered",
+      answer: site,
+    });
+  });
   it("only accepts one exact country or region on a fixed single-choice list", () => {
     expect(
       postalAddressOption("country", "United States", "combobox", ["Canada", "UNITED STATES"]),

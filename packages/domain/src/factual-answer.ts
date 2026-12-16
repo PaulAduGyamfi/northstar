@@ -215,6 +215,25 @@ function profilePrompt(label: string): CanonicalQuestion | undefined {
   return field && CANONICAL_QUESTIONS.find((q) => q.factualField === field);
 }
 
+// The canonical portfolio question also covers GitHub. A portfolio website is
+// only interchangeable when the question actually offers that alternative.
+function matchesPortfolioPrompt(question: string, value: string): boolean {
+  const label = profileLabel(question);
+  if (!/\bgithub\b/.test(label)) return true;
+  if (/^(?:link to )?(?:your )?github or (?:other )?portfolio(?: of past work)?$/.test(label))
+    return true;
+  if (!/^(?:link to )?(?:your )?github(?: profile)?(?: url| link)?$/.test(label)) return false;
+  if (!httpsUrl(value)) return false;
+  const url = new URL(value);
+  return (
+    url.hostname === "github.com" &&
+    !url.port &&
+    !url.search &&
+    !url.hash &&
+    /^\/[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?\/?$/i.test(url.pathname)
+  );
+}
+
 // Answers a form question from Paul's settings, or says why it can't.
 export function answerFactual(question: string, settings: readonly Setting[]): FactualAnswer {
   const { kind, factualField, match } = classifyQuestion(profilePrompt(question)?.text ?? question);
@@ -251,6 +270,9 @@ export function answerFactual(question: string, settings: readonly Setting[]): F
     !isExactWording(question, match.canonical, "")
   )
     return { status: "unanswered", reason: "not_factual", canonical: null };
+  if (factualField === "portfolio_url" && !matchesPortfolioPrompt(question, setting.value)) {
+    return { status: "unanswered", reason: "form_mismatch", canonical };
+  }
   const answer = render(factualField, question, setting.value);
   if (answer === null) return { status: "unanswered", reason: "form_mismatch", canonical };
   return {
