@@ -11,6 +11,7 @@ import { type AnyEndpoint, endpoint } from "./endpoint.js";
 // packages/db, tests fake it. The details are Paul's data: never in a log, span or error.
 
 export type ContactPorts = {
+  suggest?: () => Promise<Partial<ContactDetails> | undefined>;
   read: () => Promise<ContactDetails | null>;
   save: (
     contact: ContactDetails,
@@ -41,10 +42,20 @@ export function contactEndpoints(ports: ContactPorts): AnyEndpoint[] {
     path: "/settings/contact",
     auth: "session",
     input: z.object({}),
-    output: z.object({ contact: Details.nullable() }),
+    output: z.object({ contact: Details.nullable(), suggestion: Details.partial().optional() }),
     handler: async () => {
       try {
-        return { ok: true, body: { contact: await ports.read() } };
+        const contact = await ports.read();
+        // A missing or unreadable original never blocks manual entry.
+        const suggestion =
+          contact === null ? await ports.suggest?.().catch(() => undefined) : undefined;
+        return {
+          ok: true,
+          body: {
+            contact,
+            ...(suggestion && Object.keys(suggestion).length ? { suggestion } : {}),
+          },
+        };
       } catch {
         return unavailable;
       }

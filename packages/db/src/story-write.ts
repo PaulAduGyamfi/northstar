@@ -459,3 +459,82 @@ export async function readStories(db: Db, candidateId: CandidateId): Promise<Sto
     atomIds: links.filter((l) => l.storyId === r.id).map((l) => l.atomId),
   }));
 }
+
+// Quick interview (CPG-003). Only the selected current resume line and the
+// person's own facts become reusable. Edited prose and AI output never enter
+// this path. Use the interview transaction so a partial save cannot leak facts.
+export async function rememberStoryFacts(
+  db: Db,
+  input: {
+    candidateId: CandidateId;
+    atomId: string;
+    contribution: string;
+    outcome: string;
+    role: "ownership" | "collaboration" | "leadership" | "learning";
+    traceId: string | null;
+  },
+): Promise<"saved" | "changed" | "open"> {
+  const { candidateId, atomId, contribution, outcome, traceId } = input;
+  return db.transaction(async (tx) => {
+    const [source] = await tx
+      .select({ line: experienceAtom.sourceQuote })
+      .from(experienceAtom)
+      .innerJoin(profileSource, eq(profileSource.id, experienceAtom.sourceId))
+      .where(
+        and(
+          eq(experienceAtom.id, atomId),
+          eq(experienceAtom.candidateId, candidateId),
+          eq(profileSource.kind, "resume"),
+          isNull(profileSource.supersededAt),
+        ),
+      )
+      .for("update");
+    if (!source) return "changed";
+    const scoped: Db = tx;
+    const task = {
+      ownership: "I owned this work.",
+      collaboration: "I worked with others.",
+      leadership: "I led the team.",
+      learning: "I learned a new skill.",
+    }[input.role];
+    const result = outcome || source.line;
+    // A repeated confirmation, including a retry after a lost HTTP response.
+    const match = (await readStories(scoped, candidateId)).some(
+      (s) =>
+        s.atomIds.includes(atomId) &&
+        s.situation === source.line &&
+        s.task === task &&
+        s.action === contribution &&
+        s.result === result,
+    );
+    if (match) return "saved";
+    const opened = await startInterview(scoped, { candidateId, atomId, traceId });
+    if (opened.resumed) return "open";
+    const interviewId = opened.interviewId;
+    const entries = [
+      { question: "Which part was yours?", answer: task },
+      { question: "What did you do?", answer: contribution },
+      ...(outcome ? [{ question: "What changed?", answer: outcome }] : []),
+    ];
+    for (const [position, entry] of entries.entries()) {
+      await recordAnswer(scoped, { candidateId, interviewId, traceId, position, ...entry });
+    }
+    await saveApprovedStory(scoped, {
+      candidateId,
+      interviewId,
+      traceId,
+      atomIds: [atomId],
+      promptVersion: 1,
+      model: "confirmed-facts",
+      story: {
+        title: Array.from(contribution).slice(0, 90).join(""),
+        situation: source.line,
+        task,
+        action: contribution,
+        result,
+        competencies: [input.role],
+      },
+    });
+    return "saved";
+  });
+}

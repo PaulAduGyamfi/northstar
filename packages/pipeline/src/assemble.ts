@@ -416,6 +416,8 @@ function answer(q: FormQuestion, input: AssemblyInput): Answer {
   }
   const factual = answerFactual(q.label, input.settings);
   if (factual.status === "answered") {
+    if (q.maxLength !== null && factual.answer.length > q.maxLength)
+      return { ok: false, reason: "too_long" };
     const { field, qualifier } = factual.setting;
     return {
       ok: true,

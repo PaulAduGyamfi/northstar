@@ -4951,3 +4951,12 @@ Inspect the separate demographic, compliance and data consent groups on Greenhou
 ## Suggest likely reposts from local job details (NS-458)
 
 Compare recent roles with existing applications before scoring. Offer one clear match for user review. Never merge based on the local score. Preserve dismissals and application history across detectors.
+
+## Guided setup and reusable answers (ADR-0075)
+
+Activity and My profile use the same signed-in editors. The setup cookie controls
+visibility only. Migration 0185 adds country-scoped sponsorship answers. Keep
+single-job confirmation separate from explicit reuse. Re-read the current group
+and retain the ordinary preparation, disclosure, approval and send checks.
+Store only the selected source and confirmed facts as story evidence, never
+the model's suggested wording as an answer written by the user.

@@ -51,7 +51,7 @@ export default async function ContactSettingsPage() {
         </div>
         {contact.kind !== "ok" ? null : (
           <div className={`card ${styles.panel} ${styles.contact}`}>
-            <ContactForm contact={contact.body.contact} />
+            <ContactForm contact={contact.body.contact} suggestion={contact.body.suggestion} />
           </div>
         )}
         {contact.kind !== "ok" ? null : (

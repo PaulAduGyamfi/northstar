@@ -51,7 +51,7 @@ export type StoryInterviewPorts = {
   }) => Promise<string>;
   abandon: (interviewId: string, traceId: string | null) => Promise<void>;
   // Paul's approved stories, for the page's list.
-  stories: () => Promise<{ title: string; competencies: string[] }[]>;
+  stories: () => Promise<{ title: string; competencies: string[]; facts?: string }[]>;
   // The script, asked in order; the first `required` need an answer (SCRIPT, REQUIRED).
   script: readonly string[];
   required: number;
@@ -127,7 +127,13 @@ const View = z.object({
   followUps: z.array(z.object({ position: z.number(), question: z.string() })).nullable(),
   // A checked draft waiting for Approve, or null.
   draft: DraftView.nullable(),
-  stories: z.array(z.object({ title: z.string(), competencies: z.array(z.string()) })),
+  stories: z.array(
+    z.object({
+      title: z.string(),
+      competencies: z.array(z.string()),
+      facts: z.string().optional(),
+    }),
+  ),
 });
 
 const Drafted = z.discriminatedUnion("kind", [

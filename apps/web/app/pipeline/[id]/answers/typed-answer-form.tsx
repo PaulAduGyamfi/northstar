@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { apiFetch, isTimeout, TIMED_OUT_MESSAGE } from "../../../../src/client-fetch";
+import { COMMON_ERROR, commonResult, saveCommonAnswer } from "../../../../src/common-questions";
 import {
   AnswerSaveBody,
   answerLimit,
@@ -16,6 +17,8 @@ import {
   type WaitingQuestion,
 } from "../../../../src/typed-answer";
 import { UndoCountdown } from "../../../../src/undo-countdown";
+import { canUseStory, StoryHelper } from "../../../settings/stories/story-helper";
+import { RememberChoice, Remembered } from "../../remember-answer";
 
 // One question's box (NS-341). Saving goes only through the API's session route, which reads the
 // question again on the server and files the answer for Paul's OK in Review.
@@ -29,12 +32,21 @@ export function TypedAnswerForm({
   applicationId: string;
   question: WaitingQuestion;
   inline?: boolean;
-  onRefresh?: () => void;
+  onRefresh?: (shared?: boolean) => void;
   // "Question 1 of 2" when more than one waits (`questionPlace`).
   place?: string | null;
 }) {
   const router = useRouter();
   const refresh = onRefresh ?? (() => router.refresh());
+  const onRemembered = useContext(Remembered);
+  const [fromStory, setFromStory] = useState(false);
+  const [rememberId, setRememberId] = useState<string | null>(null);
+  // Opt-in applies to this exact group only, never to a draft, even after an edit.
+  const reuse =
+    inline && !question.multiple && !question.draft && !question.waiting && !fromStory
+      ? question.reuse
+      : undefined;
+  const remember = Boolean(reuse && rememberId === reuse.id);
   const dirty = useRef(false);
   const [stale, setStale] = useState(false);
   // An unapproved draft may never check a box on someone's behalf.
@@ -48,7 +60,7 @@ export function TypedAnswerForm({
   const [current, setCurrent] = useState(question);
   const [checkFailed, setCheckFailed] = useState(false);
   useEffect(() => {
-    if (dirty.current) return;
+    if (dirty.current && !question.savedAnswer) return;
     setCurrent(question);
     setCheckFailed(false);
     setText(initial);
@@ -102,6 +114,7 @@ export function TypedAnswerForm({
   const boxId = `answer-${question.fieldName}`;
 
   async function save() {
+    if (busy || stale) return;
     const problem = answerProblem(text, question.maxLength);
     if (problem !== null) {
       setMessage(problem);
@@ -110,6 +123,21 @@ export function TypedAnswerForm({
     setBusy(true);
     setMessage(null);
     try {
+      if (reuse && remember) {
+        const result = await saveCommonAnswer(reuse.id, text);
+        setRememberId(null);
+        if (result.kind === "saved") {
+          setConfirmedSaved(true);
+          dirty.current = false;
+          if (onRemembered) onRemembered(result);
+          else setMessage(commonResult(result));
+          refresh(true);
+        } else {
+          setMessage(COMMON_ERROR[result.kind]);
+          setStale(result.kind === "changed" || result.kind === "unknown");
+        }
+        return;
+      }
       const res = await apiFetch("/api/applications/answer", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -136,6 +164,17 @@ export function TypedAnswerForm({
         return;
       }
       if (inline) {
+        if ([400, 401, 404].includes(res.status)) {
+          setMessage(savedWords(res.status, typeof error === "string" ? error : null));
+          setStale(
+            res.status === 404 ||
+              (res.status === 400 &&
+                error !== "invalid:too_long" &&
+                error !== "invalid:empty" &&
+                error !== "invalid:names_company"),
+          );
+          return;
+        }
         if (
           res.ok &&
           parsed.success &&
@@ -146,25 +185,22 @@ export function TypedAnswerForm({
         ) {
           setConfirmedSaved(true);
           dirty.current = false;
-          if (parsed.data.startedNow) refresh();
+          onRemembered?.(null);
+          refresh();
           setMessage(
             parsed.data.startedNow
               ? "Saved. Northstar was asked to try this job again now."
-              : "Saved. Northstar could not start this job now. Check the job's status and try again.",
+              : "Saved. Northstar will check again when it can start.",
           );
           return;
         }
         const confirmed = await reconcile();
-        if (confirmed) {
-          setMessage(null);
-        } else {
-          setMessage(
-            confirmed
-              ? null
-              : "We could not confirm this answer was saved. Check for changes before trying again.",
-          );
-          setStale(!confirmed);
-        }
+        setMessage(
+          confirmed
+            ? null
+            : "We could not confirm this answer was saved. Check for changes before trying again.",
+        );
+        setStale(!confirmed);
         return;
       }
       setMessage(savedWords(res.status, typeof error === "string" ? error : null));
@@ -183,7 +219,9 @@ export function TypedAnswerForm({
       setMessage(
         isTimeout(error)
           ? TIMED_OUT_MESSAGE
-          : "That did not save because Northstar is not answering. Check that it is running, then try again.",
+          : inline
+            ? "We could not confirm this answer was saved. Check for changes before trying again."
+            : "That did not save because Northstar is not answering. Check that it is running, then try again.",
       );
     } finally {
       setBusy(false);
@@ -283,9 +321,36 @@ export function TypedAnswerForm({
                 }}
               />
               <p className="muted">{limitLine(question.maxLength)}</p>
+              {canUseStory(question) ? (
+                <StoryHelper
+                  question={question.question}
+                  maxLength={question.maxLength}
+                  disabled={busy || stale}
+                  onUse={(draft: string) => {
+                    dirty.current = true;
+                    setFromStory(true);
+                    setRememberId(null);
+                    setText(draft);
+                  }}
+                />
+              ) : null}
             </>
           )}
-          {inline ? (
+          {reuse ? (
+            <RememberChoice
+              scope={reuse.scope}
+              count={reuse.count}
+              hint={reuse.hint}
+              checked={remember}
+              disabled={busy || stale}
+              onChange={(checked) => setRememberId(checked ? reuse.id : null)}
+            />
+          ) : null}
+          {remember ? (
+            <p className="muted">
+              Northstar will try matching jobs again. Your rules for sending still apply.
+            </p>
+          ) : inline ? (
             <p className="muted">
               Saving confirms this answer for this job. Northstar will try to get it ready now.
               Sending still follows your application approval rules.
@@ -297,7 +362,11 @@ export function TypedAnswerForm({
             className="secondary"
             disabled={busy || stale || (choices !== undefined && !text)}
           >
-            {inline ? "Save and use this answer" : TYPED_WORDS.save}
+            {remember
+              ? "Save and remember this answer"
+              : inline
+                ? "Save and use this answer"
+                : TYPED_WORDS.save}
           </button>
         </>
       )}
@@ -309,7 +378,7 @@ export function TypedAnswerForm({
           className="secondary"
           onClick={() => {
             setStale(false);
-            dirty.current = false;
+            setMessage(null);
             refresh();
           }}
         >

@@ -92,6 +92,7 @@ export {
   type PrepareResult,
   packageIdFor,
   preparePackage,
+  questionsForInputs,
   resumeFileName,
 } from "./prepare.js";
 export { prepareApplication } from "./prepare-application.js";

@@ -1,14 +1,14 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../../src/client-fetch";
 import { RESUME_ACCEPT, savedResumeBody } from "../../../src/resume";
 import { useResumeUpload } from "../../../src/resume-background";
 
 import { ResumeMode } from "./resume-mode";
 
-export function ResumeUpload() {
+export function ResumeUpload({ onSaved }: { onSaved?: () => void }) {
   const {
     selected,
     scan,
@@ -24,17 +24,28 @@ export function ResumeUpload() {
   } = useResumeUpload();
   const { tone, message } = notice;
   const [removed, setRemoved] = useState(false);
+  // The app-wide upload survives navigation. Ignore an old success when reopening setup.
+  const previousUpload = useRef(refresh);
+  useEffect(() => {
+    if (previousUpload.current === refresh) return;
+    previousUpload.current = refresh;
+    if (tone === "success") onSaved?.();
+  }, [refresh, onSaved, tone]);
   return (
     <>
-      <ResumeMode />
-      <SavedResume
-        refresh={refresh}
-        disabled={busy}
-        onRemovingChange={(value) => {
-          if (value && tone === "success") dismiss();
-          setRemovingSaved(value);
-        }}
-      />
+      {!onSaved && (
+        <>
+          <ResumeMode />
+          <SavedResume
+            refresh={refresh}
+            disabled={busy}
+            onRemovingChange={(value) => {
+              if (value && tone === "success") dismiss();
+              setRemovingSaved(value);
+            }}
+          />
+        </>
+      )}
       <form
         aria-busy={busy}
         onSubmit={(event) => {
@@ -127,7 +138,9 @@ export function ResumeUpload() {
               ? "Add reviewed file"
               : tone === "error" && selected
                 ? "Try again"
-                : "Add"}
+                : onSaved
+                  ? "Add resume"
+                  : "Add"}
         </button>
         <p role="status" aria-live="polite" data-state={tone}>
           {(tone === "error" && !busy) || tone === "review"

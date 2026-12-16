@@ -1296,6 +1296,13 @@
       "when": 1797430100000,
       "tag": "0184_local_reposts",
       "breakpoints": true
+    },
+    {
+      "idx": 185,
+      "version": "7",
+      "when": 1797436981706,
+      "tag": "0185_country_sponsorship",
+      "breakpoints": true
     }
   ]
 }

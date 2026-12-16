@@ -793,13 +793,13 @@ describe("the setup check's strict items (NS-378)", () => {
     ]).toEqual([1, true, false, ["/opt/chromium/chrome"]]);
   });
 
-  it("counts the factual answers as to set up until both questions every form asks are answered", async () => {
+  it("explains the country and sponsorship periods needed to finish setup", async () => {
     const db = { ...FINISHED_DB, profile: { ...FINISHED_DB.profile, requiredAnswers: false } };
     const r = await report(finished({ database: async () => db }));
-    expect([todoCount(r.text), r.text.includes("whether you need a visa sponsor")]).toEqual([
-      1,
-      true,
-    ]);
+    expect([
+      todoCount(r.text),
+      r.text.includes("whether you need a visa sponsor now or in the future"),
+    ]).toEqual([1, true]);
   });
 
   it("counts notifications as to set up while the PUSH_VAPID_* pair isn't set", async () => {

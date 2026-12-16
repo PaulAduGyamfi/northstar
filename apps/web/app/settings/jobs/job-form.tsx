@@ -23,7 +23,7 @@ import { PreferencePicker } from "./preference-picker";
 // The "What jobs you want" form: searchable title/place choices, the ways
 // of working, pay and currency, and Save. It goes only through the API's session endpoint, which
 // checks each field like `jobs prefs set` and re-scores your jobs; the save shows in the feed.
-export function JobForm({ values }: { values: JobPreferences }) {
+export function JobForm({ values, onSaved }: { values: JobPreferences; onSaved?: () => void }) {
   const router = useRouter();
   const [form, setForm] = useState<Form>(initialJobForm(values));
   const [busy, setBusy] = useState(false);
@@ -80,6 +80,11 @@ export function JobForm({ values }: { values: JobPreferences }) {
       }
       next[field] = addPreference(selected, query).join("\n");
     }
+    if (onSaved && !next.titles.trim()) {
+      setFailed(true);
+      setLines(["Add at least one job title, or skip this step for now."]);
+      return;
+    }
     setForm(next);
     setTitleQuery("");
     setLocationQuery("");
@@ -98,7 +103,13 @@ export function JobForm({ values }: { values: JobPreferences }) {
       };
       setFailed(!res.ok);
       setLines(jobSaveWords(res.status, body));
-      if (res.ok) router.refresh();
+      if (res.status === 200 && typeof body.saved === "boolean") {
+        onSaved?.();
+        router.refresh();
+      } else if (res.ok) {
+        setFailed(true);
+        setLines(["Couldn’t confirm your choices. Check your profile before trying again."]);
+      }
     } catch (error) {
       setFailed(true);
       setLines([isTimeout(error) ? TIMED_OUT_MESSAGE : "Couldn't reach Northstar. Not saved."]);
@@ -119,7 +130,11 @@ export function JobForm({ values }: { values: JobPreferences }) {
         <PreferencePicker
           id="jobs-titles"
           label="Job titles you want"
-          hint="Search by title, field or specialty. Try AI Engineer, nursing or HVAC."
+          hint={
+            onSaved
+              ? "Search or type a title, like Backend Engineer."
+              : "Search by title, field or specialty. Try AI Engineer, nursing or HVAC."
+          }
           selected={preferenceItems(form.titles)}
           query={titleQuery}
           field="titles"
@@ -130,18 +145,26 @@ export function JobForm({ values }: { values: JobPreferences }) {
           }}
           onChange={(values) => changed({ ...form, titles: values.join("\n") })}
         />
-        <label htmlFor="jobs-seniority">Level, like Senior or Lead (one per line)</label>
-        <textarea
-          id="jobs-seniority"
-          className="field"
-          rows={2}
-          value={form.seniority}
-          onChange={setText("seniority")}
-        />
+        {!onSaved && (
+          <>
+            <label htmlFor="jobs-seniority">Level, like Senior or Lead (one per line)</label>
+            <textarea
+              id="jobs-seniority"
+              className="field"
+              rows={2}
+              value={form.seniority}
+              onChange={setText("seniority")}
+            />
+          </>
+        )}
         <PreferencePicker
           id="jobs-locations"
           label="Places you'd work"
-          hint="Search by city, borough, state or country. Try Dallas, Texas or Bronx, NY. Northstar looks for the full place name you save."
+          hint={
+            onSaved
+              ? "Choose a city, region or country if you have a preference."
+              : "Search by city, borough, state or country. Try Dallas, Texas or Bronx, NY. Northstar looks for the full place name you save."
+          }
           selected={preferenceItems(form.locations)}
           query={locationQuery}
           field="locations"
@@ -165,47 +188,51 @@ export function JobForm({ values }: { values: JobPreferences }) {
             </label>
           ))}
         </fieldset>
-        <div className={styles.pay}>
-          <div>
-            <label htmlFor="jobs-floor">Minimum annual pay (optional)</label>
-            <input
-              id="jobs-floor"
+        {!onSaved && (
+          <>
+            <div className={styles.pay}>
+              <div>
+                <label htmlFor="jobs-floor">Minimum annual pay (optional)</label>
+                <input
+                  id="jobs-floor"
+                  className="field"
+                  inputMode="numeric"
+                  value={form.compFloor}
+                  onChange={setText("compFloor")}
+                />
+              </div>
+              <div>
+                <label htmlFor="jobs-target">Target annual pay (optional)</label>
+                <input
+                  id="jobs-target"
+                  className="field"
+                  inputMode="numeric"
+                  value={form.compTarget}
+                  onChange={setText("compTarget")}
+                />
+              </div>
+              <div>
+                <label htmlFor="jobs-currency">Currency</label>
+                <input
+                  id="jobs-currency"
+                  className="field"
+                  maxLength={3}
+                  placeholder="USD or EUR"
+                  value={form.currency}
+                  onChange={setText("currency")}
+                />
+              </div>
+            </div>
+            <label htmlFor="jobs-dealbreakers">Words that rule a job out (one per line)</label>
+            <textarea
+              id="jobs-dealbreakers"
               className="field"
-              inputMode="numeric"
-              value={form.compFloor}
-              onChange={setText("compFloor")}
+              rows={2}
+              value={form.dealbreakers}
+              onChange={setText("dealbreakers")}
             />
-          </div>
-          <div>
-            <label htmlFor="jobs-target">Target annual pay (optional)</label>
-            <input
-              id="jobs-target"
-              className="field"
-              inputMode="numeric"
-              value={form.compTarget}
-              onChange={setText("compTarget")}
-            />
-          </div>
-          <div>
-            <label htmlFor="jobs-currency">Currency</label>
-            <input
-              id="jobs-currency"
-              className="field"
-              maxLength={3}
-              placeholder="USD or EUR"
-              value={form.currency}
-              onChange={setText("currency")}
-            />
-          </div>
-        </div>
-        <label htmlFor="jobs-dealbreakers">Words that rule a job out (one per line)</label>
-        <textarea
-          id="jobs-dealbreakers"
-          className="field"
-          rows={2}
-          value={form.dealbreakers}
-          onChange={setText("dealbreakers")}
-        />
+          </>
+        )}
       </fieldset>
       {busy ? <p role="status">Saving your choices…</p> : null}
       {lines.length > 0 ? (
@@ -216,7 +243,7 @@ export function JobForm({ values }: { values: JobPreferences }) {
         </div>
       ) : null}
       <button type="submit" className="primary" disabled={busy}>
-        {busy ? "Saving…" : "Save choices"}
+        {busy ? "Saving…" : onSaved ? "Save and continue" : "Save choices"}
       </button>
     </form>
   );

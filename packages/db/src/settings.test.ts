@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "./db.js";
 import { profileSetting } from "./profile-schema.js";
 import { candidate, domainEvent } from "./schema.js";
-import { readProfileSettings, recordFactualAnswer, setProfileSetting } from "./settings-write.js";
+import {
+  readProfileSettings,
+  recordFactualAnswer,
+  setEligibility,
+  setProfileSetting,
+} from "./settings-write.js";
 import { createTestDb, sqlState } from "./test/pglite.js";
 
 // Profile settings (NS-141, ANS-001). Synthetic values only.
@@ -121,7 +126,53 @@ describe("setProfileSetting", () => {
   });
 });
 
+describe("setEligibility", () => {
+  it("updates all confirmed aliases for one country, without answering skipped periods", async () => {
+    await set("work_authorization", "yes", "US");
+    await set("work_authorization", "no", "United States");
+    await set("work_authorization", "no", "Canada");
+    const answers = { work_authorization: "yes", needs_sponsorship_now: "no" } as const;
+    expect(await setEligibility(db, candidateId, "U.S.", answers)).toBe(true);
+    expect(await setEligibility(db, candidateId, "US", answers)).toBe(false);
+    expect(await readProfileSettings(db, candidateId)).toEqual([
+      { field: "needs_sponsorship_now", qualifier: "U.S.", value: "no" },
+      { field: "work_authorization", qualifier: "Canada", value: "no" },
+      { field: "work_authorization", qualifier: "United States", value: "yes" },
+      { field: "work_authorization", qualifier: "US", value: "yes" },
+    ]);
+    expect((await db.select().from(domainEvent)).length).toBe(5);
+  });
+
+  it("rolls back the entire batch and its events if the final insert fails", async () => {
+    await db.execute(
+      sql`alter table profile_setting add constraint test_failure check (field <> 'needs_sponsorship_future')`,
+    );
+    await expect(
+      setEligibility(db, candidateId, "Canada", {
+        work_authorization: "yes",
+        needs_sponsorship_now: "no",
+        needs_sponsorship_future: "yes",
+      }),
+    ).rejects.toThrow("profile.setting_set failed");
+    expect(await readProfileSettings(db, candidateId)).toEqual([]);
+    expect(await db.select().from(domainEvent)).toEqual([]);
+  });
+});
+
 describe("profile_setting in the database", () => {
+  it("requires a country on each new sponsorship period and keeps the legacy key unqualified", async () => {
+    const insert = (field: string, qualifier: string) =>
+      sqlState(db.insert(profileSetting).values({ candidateId, field, qualifier, value: "no" }));
+    expect([
+      await insert("needs_sponsorship", ""),
+      await insert("needs_sponsorship", "Canada"),
+      await insert("needs_sponsorship_now", ""),
+      await insert("needs_sponsorship_future", ""),
+      await insert("needs_sponsorship_now", "Canada"),
+      await insert("needs_sponsorship_future", "Canada"),
+    ]).toEqual([null, CHECK_VIOLATION, CHECK_VIOLATION, CHECK_VIOLATION, null, null]);
+  });
+
   it("takes an eligibility field and still refuses a field it doesn't list (NS-397)", async () => {
     const insert = (field: string) =>
       sqlState(db.insert(profileSetting).values({ candidateId, field, value: "no" }));

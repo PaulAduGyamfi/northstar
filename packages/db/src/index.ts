@@ -853,6 +853,7 @@ export {
   type ApplicationSkipReason,
   listApplications,
   MAX_APPLICATIONS,
+  queuedAnswerJobs,
   readApplicationHistories,
   readApplicationSkipReasons,
   readApplicationTimeline,
@@ -905,6 +906,7 @@ export { PROFILE_SETTING_FIELDS, QUALIFIED_SETTING_FIELDS } from "./profile-sche
 export {
   changeResumeTrack,
   currentResumeHash,
+  currentResumeHeaderSource,
   type EditLockedFactError,
   type EditLockedFactInput,
   editLockedFact,
@@ -1142,10 +1144,12 @@ export {
   recordFactualAnswer,
   type SettingField,
   type SettingRefusal,
+  setEligibility,
   setProfileSetting,
 } from "./settings-write.js";
 // What's set up, for the first-run checklist (NS-297): booleans only.
 export {
+  hasRequiredAnswers,
   REQUIRED_FACTUAL_FIELDS,
   readSetupFacts,
   type SetupEnvText,
@@ -1175,6 +1179,7 @@ export {
   readStories,
   recordAnswer,
   recordDraftOutcome,
+  rememberStoryFacts,
   type StoryView,
   saveApprovedStory,
   startInterview,

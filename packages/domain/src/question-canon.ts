@@ -14,6 +14,8 @@ export type QuestionKind = (typeof QUESTION_KINDS)[number];
 export const FACTUAL_FIELDS = [
   "work_authorization",
   "needs_sponsorship",
+  "needs_sponsorship_now",
+  "needs_sponsorship_future",
   "years_of_experience",
   "current_location",
   "willing_to_relocate",

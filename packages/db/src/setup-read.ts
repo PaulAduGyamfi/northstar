@@ -1,7 +1,9 @@
 import {
   type CandidateId,
+  countryKey,
   effectiveFeature,
   type FeatureKey,
+  isWorkCountry,
   WORKER_STALE_SECONDS,
 } from "@northstar/domain";
 import { readAddress } from "./address-write.js";
@@ -12,14 +14,13 @@ import { readPreferences, readScoringProfile } from "./fit-write.js";
 import { readGoogleGrantStatus } from "./google-grant-write.js";
 import { isSubsystemOn } from "./kill-switch-write.js";
 import { readLivePushSubscriptions } from "./push-write.js";
-import { readProfileSettings } from "./settings-write.js";
+import { type ProfileSettingView, readProfileSettings } from "./settings-write.js";
 import { listWatches } from "./watch-write.js";
 import { readWorkerHeartbeats } from "./worker-health-write.js";
 
 // What's set up for the first-run checklist (NS-297, #506): yes or no per step, read-only. Only
 // booleans leave this module, never a value, id or count, so the page can't show Paul's data by
-// mistake. Not yet shared with `pnpm beta:check`, which counts any one factual answer as done
-// where this needs both REQUIRED_FACTUAL_FIELDS; making the check reuse this is a follow-up.
+// mistake. The beta check uses the same eligibility rule.
 
 export type SetupFacts = {
   // A current resume import.
@@ -28,7 +29,7 @@ export type SetupFacts = {
   contact: boolean;
   // A postal address, which some job sites' forms ask for (NS-391).
   address: boolean;
-  // The two answers every form asks (REQUIRED_FACTUAL_FIELDS).
+  // Work authorization and sponsorship for at least one country.
   factualAnswers: boolean;
   // Search preferences naming at least one job title, as `pnpm beta:check` counts them.
   preferences: boolean;
@@ -64,7 +65,30 @@ export type SetupEnvText = Partial<Record<FeatureKey, string>>;
 
 // The factual answers nearly every application form asks: whether Paul may work there, and
 // whether he needs a visa sponsor. The rest are asked by some forms only.
-export const REQUIRED_FACTUAL_FIELDS = ["work_authorization", "needs_sponsorship"] as const;
+export const REQUIRED_FACTUAL_FIELDS = [
+  "work_authorization",
+  "needs_sponsorship_now",
+  "needs_sponsorship_future",
+] as const;
+
+export function hasRequiredAnswers(settings: readonly ProfileSettingView[]): boolean {
+  const countries = new Set(
+    settings.filter((s) => s.field === "work_authorization").map((s) => countryKey(s.qualifier)),
+  );
+  // A legacy sponsorship answer has no country or period. It cannot complete either step.
+  return [...countries].some(
+    (country) =>
+      isWorkCountry(country) &&
+      REQUIRED_FACTUAL_FIELDS.every((field) => {
+        const values = new Set(
+          settings
+            .filter((s) => s.field === field && countryKey(s.qualifier) === country)
+            .map((s) => s.value),
+        );
+        return values.size === 1 && (values.has("yes") || values.has("no"));
+      }),
+  );
+}
 
 export async function readSetupFacts(
   db: Db,
@@ -99,7 +123,6 @@ export async function readSetupFacts(
     listWatches(db, candidateId),
   ]);
   const on = (key: FeatureKey) => effectiveFeature(key, features[key], envText[key]).value === true;
-  const answered = new Set(settings.map((s) => s.field));
   // Only the pipeline pool runs whenever Northstar does; the browser pool is off by default.
   const pipeline = beats.find((b) => b.queue === "pipeline");
   const browser = beats.find((b) => b.queue === "apply-browser");
@@ -107,7 +130,7 @@ export async function readSetupFacts(
     resume: resume !== null,
     contact: contact !== null,
     address: address !== null,
-    factualAnswers: REQUIRED_FACTUAL_FIELDS.every((f) => answered.has(f)),
+    factualAnswers: hasRequiredAnswers(settings),
     preferences: (preferences?.titles.length ?? 0) > 0,
     companySource: (on("discovery_seed") && discovery) || watches.length > 0,
     notifications: subscriptions.length > 0,

@@ -1,6 +1,12 @@
 // Moved from packages/profile (NS-407, ADR-0050) so the Gate can read a form label against Paul's
 // settings itself before a package goes out with no tap. packages/profile re-exports it.
 
+import {
+  countryKey,
+  countryQuestion,
+  countrySetting,
+  generalSponsorship,
+} from "./country-eligibility.js";
 import { profileLabel } from "./profile-label.js";
 import {
   CANONICAL_QUESTIONS,
@@ -12,6 +18,7 @@ import {
 } from "./question-canon.js";
 import { classifyQuestion } from "./question-match.js";
 import { isExactWording, isKnownWording } from "./question-reuse.js";
+import { reusableFact } from "./reusable-fact.js";
 
 // Factual questions answered from Paul's profile settings (NS-141, ANS-001). Plain code, no
 // model: a setting is a typed value Paul stored; the answer is that value in the question's own
@@ -21,6 +28,8 @@ import { isExactWording, isKnownWording } from "./question-reuse.js";
 const YES_NO_FIELDS: ReadonlySet<FactualField> = new Set([
   "work_authorization",
   "needs_sponsorship",
+  "needs_sponsorship_now",
+  "needs_sponsorship_future",
   "willing_to_relocate",
   "previously_employed",
   // The eligibility questions (NS-397).
@@ -36,6 +45,8 @@ const YES_NO_FIELDS: ReadonlySet<FactualField> = new Set([
 // would be invented for most of them. Matches QUALIFIED_SETTING_FIELDS in packages/db.
 export const QUALIFIED_FIELDS: ReadonlySet<FactualField> = new Set([
   "work_authorization",
+  "needs_sponsorship_now",
+  "needs_sponsorship_future",
   "years_of_experience",
   "previously_employed",
 ]);
@@ -185,33 +196,12 @@ function render(field: FactualField, question: string, value: string): string | 
 // Resolve only these whole, non-sensitive phrases. Do not add words to the fuzzy
 // catalog, where they could also change the interpretation of unrelated questions.
 const PROFILE_PROMPTS: ReadonlyMap<string, FactualField> = new Map([
-  ["linkedin", "linkedin_url"],
-  ["linkedin url", "linkedin_url"],
-  ["linkedin profile", "linkedin_url"],
-  ["linkedin profile url", "linkedin_url"],
-  ["linkedin profile link", "linkedin_url"],
-  ["linkedin profile (url)", "linkedin_url"],
-  ["portfolio", "portfolio_url"],
-  ["portfolio link", "portfolio_url"],
-  ["portfolio url", "portfolio_url"],
-  ["portfolio website", "portfolio_url"],
-  ["website url", "portfolio_url"],
-  ["website/portfolio", "portfolio_url"],
-  ["website/portfolio url", "portfolio_url"],
-  ["personal website", "portfolio_url"],
-  ["personal website url", "portfolio_url"],
-  ["notice period", "notice_period"],
-  ["earliest start date", "earliest_start_date"],
-  ["earliest available start date", "earliest_start_date"],
-  ["available start date", "earliest_start_date"],
-  ["first available start date", "earliest_start_date"],
-  ["current location", "current_location"],
   ["how did you hear about this opportunity", "referral_source"],
   ["how did you hear about this position", "referral_source"],
 ]);
 
 function profilePrompt(label: string): CanonicalQuestion | undefined {
-  const field = PROFILE_PROMPTS.get(profileLabel(label));
+  const field = reusableFact(label)?.field ?? PROFILE_PROMPTS.get(profileLabel(label));
   return field && CANONICAL_QUESTIONS.find((q) => q.factualField === field);
 }
 
@@ -236,7 +226,11 @@ function matchesPortfolioPrompt(question: string, value: string): boolean {
 
 // Answers a form question from Paul's settings, or says why it can't.
 export function answerFactual(question: string, settings: readonly Setting[]): FactualAnswer {
-  const { kind, factualField, match } = classifyQuestion(profilePrompt(question)?.text ?? question);
+  const scope = countryQuestion(question);
+  const requested = scope
+    ? CANONICAL_QUESTIONS.find((q) => q.factualField === scope.field)
+    : profilePrompt(question);
+  const { kind, factualField, match } = classifyQuestion(requested?.text ?? question);
   if (kind !== "factual" || factualField === null || match.status !== "matched")
     return { status: "unanswered", reason: "not_factual", canonical: null };
   // An eligibility question asked in words none of its wordings use is another question (NS-397).
@@ -247,10 +241,37 @@ export function answerFactual(question: string, settings: readonly Setting[]): F
     return { status: "unanswered", reason: "not_factual", canonical: null };
   const canonical = canonicalOf(match.canonical);
   const forField = settings.filter((s) => s.field === factualField);
-  if (forField.length === 0) return { status: "unanswered", reason: "no_setting", canonical };
+  // A general sponsorship answer has no country or period. As soon as a person starts
+  // specifying those, never fall back to their older general answer, even for another country.
+  const scoped =
+    factualField === "needs_sponsorship" &&
+    settings.some(
+      (s) => s.field === "needs_sponsorship_now" || s.field === "needs_sponsorship_future",
+    );
+  if (!scoped && forField.length === 0)
+    return { status: "unanswered", reason: "no_setting", canonical };
+  // A general preference cannot commit someone to a particular city. Likewise, a
+  // near-match such as "where are you currently located in Canada?" adds scope.
+  if (
+    (factualField === "willing_to_relocate" && !requested) ||
+    (factualField === "current_location" &&
+      !requested &&
+      !isExactWording(question, match.canonical, "")) ||
+    (factualField === "needs_sponsorship" && !scoped && !generalSponsorship(question))
+  )
+    return { status: "unanswered", reason: "form_mismatch", canonical };
   let setting: Setting | undefined;
-  if (QUALIFIED_FIELDS.has(factualField)) {
-    const named = forField.filter((s) => s.qualifier.length > 0 && names(question, s.qualifier));
+  if (factualField === "work_authorization" || scoped) {
+    setting = scope && scope.field === factualField ? countrySetting(scope, settings) : undefined;
+    if (!setting) return { status: "unanswered", reason: "no_qualifier", canonical };
+  } else if (QUALIFIED_FIELDS.has(factualField)) {
+    // A whole skill such as Go-Gin cannot take a setting for just Go.
+    const exact = reusableFact(question)?.qualifier;
+    const named = forField.filter(
+      (s) =>
+        s.qualifier.length > 0 &&
+        (exact ? exact.toLowerCase() === s.qualifier.toLowerCase() : names(question, s.qualifier)),
+    );
     // No stored qualifier named, or two different ones ("Go and Rust"): never pick one.
     const distinct = new Set(named.map((s) => s.qualifier.toLowerCase()));
     if (distinct.size !== 1) return { status: "unanswered", reason: "no_qualifier", canonical };
@@ -298,6 +319,16 @@ export function knownWording(
   company: string,
   qualifier = "",
 ): boolean {
+  if (canonicalId === "sponsorship" && qualifier === "") return generalSponsorship(label);
+  if (canonicalId === "work-authorization" || canonicalId === "sponsorship") {
+    const scope = countryQuestion(label);
+    return (
+      scope !== null &&
+      scope.field ===
+        (canonicalId === "sponsorship" ? "needs_sponsorship" : "work_authorization") &&
+      scope.country === countryKey(qualifier)
+    );
+  }
   const alias = profilePrompt(label);
   if (alias) return alias.id === canonicalId;
   const canonical = CANONICAL_QUESTIONS.find((q) => q.id === canonicalId);

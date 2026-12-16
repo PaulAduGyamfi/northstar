@@ -29,3 +29,6 @@ ce54646fd3bfd23de66795d2b0404358108e228a:apps/api/src/profile-answers.test.ts:ge
 # Replaced with a computed fixture in the next commit. Exact historical finding only, following
 # the synthetic-fixture precedent above under the user's continuous fix/PR/merge authorization.
 de144ea8f578ef6c5bf8018f5a08de4e83b66772:apps/api/src/github-projects.test.ts:generic-api-key:46
+
+# SHA-256 of the public "test-key" fixture in the original eligibility test, now computed at runtime.
+445ee8047848da6b28973b688a8d8d9da474a487:apps/api/src/eligibility.test.ts:generic-api-key:9

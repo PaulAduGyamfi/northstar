@@ -34,6 +34,9 @@ type SavedAnswer = {
   text: string;
 };
 export type TypedAnswerPorts = {
+  reuse?: (
+    applicationId: string,
+  ) => Promise<Map<string, { id: string; scope: string; count: number; hint?: string }>>;
   saved?: (applicationId: string) => Promise<SavedAnswer[]>;
   saveNow?: (input: {
     applicationId: string;
@@ -44,7 +47,7 @@ export type TypedAnswerPorts = {
     draftCanonicalId: string;
     requestId?: string | undefined;
   }) => Promise<SavedAnswer | null>;
-  wake?: (applicationId: string) => Promise<boolean>;
+  wake?: (applicationId: string, fieldName: string) => Promise<boolean>;
   // The questions the application is waiting on that Paul can answer, or [] when none (or it
   // isn't his, or it isn't waiting any more).
   questions: (applicationId: string) => Promise<WaitingQuestion[]>;
@@ -104,6 +107,14 @@ const Question = z.object({
   choiceVersion: z.string().optional(),
   confirmationVersion: z.string().optional(),
   savedAnswer: SavedAnswerShape.optional(),
+  reuse: z
+    .object({
+      id: z.string(),
+      scope: z.string(),
+      hint: z.string().optional(),
+      count: z.number().int().positive(),
+    })
+    .optional(),
   question: z.string(),
   maxLength: z.number().int().nullable(),
   waiting: z.boolean(),
@@ -160,6 +171,24 @@ export function namesCompany(text: string, company: string | null): boolean {
 export const answerLimit = (maxLength: number | null) =>
   Math.min(maxLength ?? MAX_ANSWER_CHARS, MAX_ANSWER_CHARS);
 
+// An optional count of other matches must never block the job's questions.
+async function reuseFor(ports: TypedAnswerPorts, id: string) {
+  if (!ports.reuse) return undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      ports.reuse(id),
+      new Promise<undefined>((done) => {
+        timer = setTimeout(() => done(undefined), 900);
+      }),
+    ]);
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
   const list = endpoint({
     method: "GET",
@@ -183,6 +212,8 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
           ports.settings?.(id) ?? [],
           ports.saved?.(id) ?? [],
         ]);
+        // Common answers are optional. A failed lookup cannot hide a job's own questions.
+        const reusable = answerable(qs).length ? await reuseFor(ports, id) : undefined;
         const byQuestion = new Map(drafts.map((draft) => [draft.canonicalId, draft]));
         const blockedFields = qs.flatMap((q) =>
           q.unavailableReason === undefined
@@ -204,7 +235,12 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
               const savedAnswer = saved.find(
                 (a) => a.fieldName === q.fieldName && a.canonicalId === confirmationVersion(q),
               );
+              const reuse =
+                !draft && !savedAnswer && !waiting.has(q.canonicalId)
+                  ? reusable?.get(confirmationVersion(q))
+                  : undefined;
               return {
+                ...(reuse ? { reuse } : {}),
                 fieldName: q.fieldName,
                 confirmationVersion: confirmationVersion(q),
                 ...(q.multiple ? { multiple: true as const } : {}),
@@ -341,7 +377,7 @@ export function typedAnswerEndpoints(ports: TypedAnswerPorts): AnyEndpoint[] {
             requestId,
           });
           if (!answer) return { ok: false, status: 409, error: "answer_changed" };
-          const startedNow = await ports.wake?.(applicationId).catch(() => false);
+          const startedNow = await ports.wake?.(applicationId, fieldName).catch(() => false);
           return {
             ok: true,
             body: { status: "saved" as const, answer, startedNow: startedNow === true },

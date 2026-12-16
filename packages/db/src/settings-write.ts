@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { CandidateId } from "@northstar/domain";
-import { asc, eq } from "drizzle-orm";
+import { type CandidateId, countryKey } from "@northstar/domain";
+import { asc, eq, sql } from "drizzle-orm";
 import type { Db } from "./db.js";
 import {
   PROFILE_SETTING_FIELDS,
@@ -114,6 +114,45 @@ export async function setProfileSetting(
     // A fresh error with no cause: the driver's message lists the query's parameters (the value).
     throw new Error("profile.setting_set failed");
   }
+}
+
+const ELIGIBILITY_FIELDS = [
+  "work_authorization",
+  "needs_sponsorship_now",
+  "needs_sponsorship_future",
+] as const;
+type EligibilityAnswers = Partial<
+  Record<(typeof ELIGIBILITY_FIELDS)[number], "yes" | "no" | undefined>
+>;
+
+// No worker should see a changed answer for "now" with the old answer for "later".
+// Write each confirmed answer via the normal append-only writer, on one candidate lock.
+export async function setEligibility(
+  db: Db,
+  candidateId: CandidateId,
+  country: string,
+  answers: EligibilityAnswers,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select id from candidate where id = ${candidateId} for update`);
+    const existing = (await readProfileSettings(tx, candidateId)).filter(
+      (s) => countryKey(s.qualifier) === countryKey(country),
+    );
+    let saved = false;
+    for (const field of ELIGIBILITY_FIELDS) {
+      const value = answers[field];
+      if (value === undefined) continue;
+      // Keep every original key. An explicit edit repairs conflicting older aliases
+      // without changing another country's answer or silently filling a skipped period.
+      const aliases = existing.filter((s) => s.field === field).map((s) => s.qualifier);
+      for (const qualifier of aliases.length ? aliases : [country]) {
+        const result = await setProfileSetting(tx, { candidateId, field, qualifier, value });
+        if (!result.ok) throw new Error("profile.eligibility_save failed");
+        if (result.value.saved) saved = true;
+      }
+    }
+    return saved;
+  });
 }
 
 export type FactualUse = {

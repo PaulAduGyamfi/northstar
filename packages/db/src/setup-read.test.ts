@@ -109,7 +109,14 @@ async function setUpEverything(id: CandidateId): Promise<void> {
     qualifier: "United States",
     value: "yes",
   });
-  await setProfileSetting(db, { candidateId: id, field: "needs_sponsorship", value: "no" });
+  for (const field of ["needs_sponsorship_now", "needs_sponsorship_future"]) {
+    await setProfileSetting(db, {
+      candidateId: id,
+      field,
+      qualifier: "United States",
+      value: "no",
+    });
+  }
   await savePreferences(db, {
     candidateId: id,
     values: { ...PREFERENCE_DEFAULTS, titles: ["Backend Engineer"] },
@@ -164,7 +171,7 @@ describe("readSetupFacts (NS-297)", () => {
     });
   });
 
-  it("counts the factual answers only once both answers forms need are given", async () => {
+  it("keeps setup open with just a legacy sponsorship answer and work authorization", async () => {
     await setProfileSetting(db, { candidateId, field: "needs_sponsorship", value: "no" });
     const one = (await readSetupFacts(db, candidateId)).factualAnswers;
     await setProfileSetting(db, {
@@ -174,7 +181,21 @@ describe("readSetupFacts (NS-297)", () => {
       value: "yes",
     });
     const both = (await readSetupFacts(db, candidateId)).factualAnswers;
-    expect([one, both]).toEqual([false, true]);
+    expect([one, both]).toEqual([false, false]);
+  });
+
+  it("requires both periods in a single authorized country and stops counting conflicting aliases", async () => {
+    const save = (field: string, qualifier: string, value = "no") =>
+      setProfileSetting(db, { candidateId, field, qualifier, value });
+    await save("work_authorization", "US", "yes");
+    await save("needs_sponsorship", "");
+    await save("needs_sponsorship_now", "United States");
+    await save("needs_sponsorship_future", "Canada");
+    expect((await readSetupFacts(db, candidateId)).factualAnswers).toBe(false);
+    await save("needs_sponsorship_future", "U.S.");
+    expect((await readSetupFacts(db, candidateId)).factualAnswers).toBe(true);
+    await save("needs_sponsorship_now", "USA", "yes");
+    expect((await readSetupFacts(db, candidateId)).factualAnswers).toBe(false);
   });
 
   it("doesn't count search preferences that name no job title", async () => {

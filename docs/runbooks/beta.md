@@ -64,18 +64,28 @@ Then:
    also approve interview prep, follow-ups and recruiter replies. You send emails yourself
    from Gmail. Review items waiting for your OK under **Review**.
 
-4. Open **Activity** → **Get started**. Follow the links for
-   missing details.
+4. Open **Activity**. The profile guide starts with what you still need.
+   **Finish later** puts it away. Choose **Resume setup** or go to
+   **Account** → **My profile** to come back. You can still use the rest of the app.
 
    - **Your resume**: pick the file (PDF, Word or text, up to 5 MB) and press Add. Northstar sends
      your resume's text to Claude to read it, and nowhere else. It needs your Claude key: if you
      skipped it, stop Northstar with Ctrl-C and run `pnpm start` again, and it asks.
-   - **Your contact details** and **your postal address**, on one page.
-   - **Two questions every form asks**: whether you can work in the country, and whether you need a
-     visa sponsor.
+   - Check the name, email and phone found on your resume. Correct them before you save.
+     A street address can wait until a job asks for it.
+   - Choose your work country and check your right to work there. Answer separately for
+     visa sponsorship now and in the future. Save each country on its own.
+   - Add an optional work story. Choose a resume line and tell Northstar what you did.
+     You decide which facts to keep for future drafts.
    - **Job preferences**: the job titles and places. Northstar finds companies hiring for them
      on its own, so you don't have to name any. To watch a company yourself as well, paste the
      link to its job list under **Account** → **Job preferences** → **Companies to watch**.
+
+   Under **Applications** → **Needs you**, look for **Questions in common**.
+   Check the jobs listed before you choose to remember an answer. You can also open
+   one job to answer just for that role. Saving asks Northstar to check matching jobs
+   again. If it cannot start right away, the saved answer stays in place for the next
+   run. Sending follows your existing rules.
 
    **Get started** also points out switches that are off or services that need setup.
 

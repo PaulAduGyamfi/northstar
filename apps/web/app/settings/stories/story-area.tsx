@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { apiFetch } from "../../../src/client-fetch";
 import type { InterviewView, Post } from "../../../src/stories";
+import { StoryHelper } from "./story-helper";
 import { StoryInterview } from "./story-interview";
 
 // The story interview's area (NS-324 slice 4b). It stays mounted when the page reloads its data,
@@ -29,28 +30,32 @@ export function StoryArea({ view }: { view: InterviewView }) {
   };
   return (
     <>
-      <div role="status" aria-live="polite">
-        {notice.map((line) => (
-          <p key={line}>{line}</p>
-        ))}
-      </div>
-      {view.atom === null ? (
-        <p>
-          No line of your resume is waiting for a story. Each one has a story or was skipped, or no
-          resume is added yet. <Link href="/settings/resume">Add your resume</Link>
-        </p>
-      ) : (
-        <StoryInterview
-          key={view.atom.id}
-          view={view}
-          post={post}
-          onDone={(lines) => {
-            setNotice(lines);
-            // The next line, and the updated list of stories.
-            router.refresh();
-          }}
-        />
-      )}
+      <StoryHelper onDone={() => router.refresh()} />
+      <details open={view.interviewId !== null}>
+        <summary>Take the full story interview</summary>
+        <div role="status" aria-live="polite">
+          {notice.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
+        {view.atom === null ? (
+          <p>
+            No line of your resume is waiting for a story. Each one has a story or was skipped, or
+            no resume is added yet. <Link href="/settings/resume">Add your resume</Link>
+          </p>
+        ) : (
+          <StoryInterview
+            key={view.atom.id}
+            view={view}
+            post={post}
+            onDone={(lines) => {
+              setNotice(lines);
+              // The next line, and the updated list of stories.
+              router.refresh();
+            }}
+          />
+        )}
+      </details>
     </>
   );
 }

@@ -86,9 +86,11 @@ describe("answerFactual", () => {
     "Do you now or in the future require visa sponsorship to continue working in the United States?",
     "Will you now or in the future require sponsorship to legally work in the U.S.?",
     "Do you now or will you in the future require work sponsorship to work full-time in the U.S.?",
-  ])("reuses the sponsorship setting for %s", (question) => {
-    const setting = s("needs_sponsorship", "no");
-    expect(answerFactual(question, [setting])).toMatchObject({
+  ])("reuses both US sponsorship periods and refuses an old general answer for %s", (question) => {
+    const now = s("needs_sponsorship_now", "no", "United States");
+    const setting = s("needs_sponsorship_future", "no", "United States");
+    expect(answerFactual(question, [s("needs_sponsorship", "no")]).status).toBe("unanswered");
+    expect(answerFactual(question, [now, setting])).toMatchObject({
       status: "answered",
       answer: "No",
       setting,

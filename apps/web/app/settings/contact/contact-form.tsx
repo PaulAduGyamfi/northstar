@@ -13,9 +13,17 @@ import {
 
 // The contact details form (NS-298 slice 1): four boxes and Save. It goes only through the API's
 // session endpoint, which checks the values like `profile contact set`; the save shows in the feed.
-export function ContactForm({ contact }: { contact: Contact | null }) {
+export function ContactForm({
+  contact,
+  suggestion,
+  onSaved,
+}: {
+  contact: Contact | null;
+  suggestion?: Partial<Contact> | undefined;
+  onSaved?: () => void;
+}) {
   const router = useRouter();
-  const [form, setForm] = useState<Form>(initialForm(contact));
+  const [form, setForm] = useState<Form>(initialForm(contact ?? suggestion ?? null));
   const [busy, setBusy] = useState(false);
   const [lines, setLines] = useState<string[]>([]);
   const [failed, setFailed] = useState(false);
@@ -33,9 +41,17 @@ export function ContactForm({ contact }: { contact: Contact | null }) {
         body: contactBody(form),
       });
       const body = (await res.json().catch(() => ({}))) as { saved?: unknown; error?: unknown };
+      if (res.ok && typeof body.saved !== "boolean") {
+        setFailed(true);
+        setLines(["We couldn’t check the save. Your edits are still here."]);
+        return;
+      }
       setFailed(!res.ok);
       setLines(saveWords(res.status, res.ok ? body.saved === true : null, body.error));
-      if (res.ok) router.refresh();
+      if (res.ok) {
+        router.refresh();
+        onSaved?.();
+      }
     } catch (error) {
       setFailed(true);
       setLines([isTimeout(error) ? TIMED_OUT_MESSAGE : "Couldn't reach Northstar. Not saved."]);
@@ -51,6 +67,9 @@ export function ContactForm({ contact }: { contact: Contact | null }) {
         void save();
       }}
     >
+      {!contact && suggestion ? (
+        <p className="muted">We found these details on your resume. Check them before you save.</p>
+      ) : null}
       <label htmlFor="contact-first">First name</label>
       <input
         id="contact-first"
@@ -100,7 +119,7 @@ export function ContactForm({ contact }: { contact: Contact | null }) {
         </div>
       ) : null}
       <button type="submit" className="primary" disabled={busy}>
-        Save
+        {busy ? "Saving…" : onSaved ? "Save and continue" : "Save"}
       </button>
     </form>
   );

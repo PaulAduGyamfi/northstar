@@ -35,8 +35,8 @@ export default async function StoriesPage() {
             <h1>Your stories</h1>
           </div>
           <p className="muted">
-            Northstar asks about one line of your resume at a time. You answer in your own words. It
-            drafts a short story using only what you said, and you choose whether to keep it.
+            Pick one line from your resume. Add a few words about your part. Northstar can use the
+            facts you keep to draft answers for jobs.
           </p>
           {view === null ? (
             <Unreadable what="Your stories" unreachable={interview.kind === "unreachable"} />
@@ -55,7 +55,14 @@ export default async function StoriesPage() {
                 // Titles can repeat; the order is the saved order.
                 // biome-ignore lint/suspicious/noArrayIndexKey: see above.
                 <li key={i}>
-                  {story.title}
+                  {story.facts ? (
+                    <details>
+                      <summary>{story.title}</summary>
+                      <p>{story.facts}</p>
+                    </details>
+                  ) : (
+                    story.title
+                  )}
                   {tagWords(story.competencies).length > 0 ? (
                     <span className="muted"> · {tagWords(story.competencies).join(", ")}</span>
                   ) : null}

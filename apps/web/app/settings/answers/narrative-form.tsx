@@ -46,7 +46,11 @@ export function NarrativeForm({ items }: { items: ProfileAnswer[] }) {
         });
         if (result.ok) {
           const body = (await result.json().catch(() => ({}))) as { saved?: unknown };
-          if (body.saved === true) saved++;
+          if (typeof body.saved !== "boolean") {
+            failed++;
+            continue;
+          }
+          if (body.saved) saved++;
           setSavedTexts((current) => ({ ...current, [item.canonicalId]: text }));
         } else failed++;
       } catch {
@@ -54,7 +58,7 @@ export function NarrativeForm({ items }: { items: ProfileAnswer[] }) {
       }
     }
     setMessage(
-      `${saved} answers saved for future forms.${failed ? ` ${failed} could not be saved; try again.` : ""}`,
+      `${saved} answers saved. Northstar will check waiting jobs again.${failed ? ` ${failed} could not be saved. Check them and try again.` : ""}`,
     );
     setBusy(false);
   }
@@ -64,7 +68,7 @@ export function NarrativeForm({ items }: { items: ProfileAnswer[] }) {
       <h2 id="short-answers-heading">Short answers to prepare</h2>
       <p className="muted">
         Write answers once for common application questions. Northstar reuses your words when a form
-        asks the same question. Review each application before it is sent.
+        asks the same question. Your sending rules still apply.
       </p>
       <p>
         <label htmlFor="answer-import">Import draft answers (JSON)</label>{" "}

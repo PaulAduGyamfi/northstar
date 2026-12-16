@@ -10,6 +10,8 @@ import { REACH_FAILED } from "./plain-words";
 export const FIELDS = [
   "work_authorization",
   "needs_sponsorship",
+  "needs_sponsorship_now",
+  "needs_sponsorship_future",
   "years_of_experience",
   "current_location",
   "willing_to_relocate",
@@ -60,7 +62,7 @@ export type FieldInfo = {
 
 const info = (f: FieldInfo) => f;
 
-// The two questions almost every form asks, first; the rest some forms ask.
+// Preserve the old global answer for review only. New sponsorship choices are per country.
 export const MAIN_QUESTIONS: FieldInfo[] = [
   info({
     field: "work_authorization",
@@ -72,6 +74,18 @@ export const MAIN_QUESTIONS: FieldInfo[] = [
     field: "needs_sponsorship",
     question: "Will you need a company to sponsor your visa?",
     input: "yes_no",
+  }),
+  info({
+    field: "needs_sponsorship_now",
+    question: "Do you need visa sponsorship now?",
+    input: "yes_no",
+    keyedBy: { label: "Country", placeholder: "United States" },
+  }),
+  info({
+    field: "needs_sponsorship_future",
+    question: "Will you need visa sponsorship in the future?",
+    input: "yes_no",
+    keyedBy: { label: "Country", placeholder: "United States" },
   }),
 ];
 
@@ -312,7 +326,7 @@ export async function saveAnswers(
   for (const answer of toSave) {
     try {
       const { status, body } = await post(answer);
-      if (status === 200) {
+      if (status === 200 && typeof body.saved === "boolean") {
         if (body.saved === true) tally.saved += 1;
         else tally.unchanged += 1;
         cleared.push(answer.field);

@@ -25,7 +25,7 @@ export type ProfileFacts = {
   resume: boolean;
   contact: boolean;
   settings: number;
-  // Both answers nearly every form asks are given (REQUIRED_FACTUAL_FIELDS, NS-378), not just any.
+  // Work authorization and both periods of sponsorship for one country (NS-378).
   requiredAnswers: boolean;
   // At least one browser gets notifications (NS-378); null when its table isn't there yet.
   pushSubscribed: boolean | null;
@@ -344,11 +344,11 @@ function profileItems(p: ProfileFacts | null, findingCompanies: boolean): CheckI
     "Add your contact details for application forms.",
     "Open Northstar, then Settings, Your contact details (http://northstar.localhost:3100/settings/contact).",
   );
-  // Both questions nearly every form asks, not just any one answer (NS-378).
+  // One country with all three eligibility details (NS-378).
   todo(
     p.requiredAnswers,
     `You've answered ${p.settings} common application question${p.settings === 1 ? "" : "s"}.`,
-    "Answer the two questions nearly every form asks: whether you can work in the country, and whether you need a visa sponsor.",
+    "Choose a country and confirm whether you can work there and whether you need a visa sponsor now or in the future.",
     "Open Northstar, then Settings, Answers for application forms (http://northstar.localhost:3100/settings/answers).",
   );
   todo(

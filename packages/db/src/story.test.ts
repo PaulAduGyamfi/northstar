@@ -16,6 +16,7 @@ import {
   readStories,
   recordAnswer,
   recordDraftOutcome,
+  rememberStoryFacts,
   saveApprovedStory,
   startInterview,
 } from "./story-write.js";
@@ -462,5 +463,48 @@ describe("readStories", () => {
         atomIds: [atomId],
       },
     ]);
+  });
+});
+
+describe("rememberStoryFacts", () => {
+  it("keeps only confirmed facts for one candidate and is safe to repeat", async () => {
+    const [atomId = ""] = await importAtoms(candidateId, 1);
+    const facts = {
+      candidateId,
+      atomId,
+      contribution: "I mapped the handoffs.",
+      outcome: "Calls were faster.",
+      role: "collaboration" as const,
+      traceId: null,
+    };
+    expect(await rememberStoryFacts(db, { ...facts, candidateId: await newCandidate() })).toBe(
+      "changed",
+    );
+    expect(await rememberStoryFacts(db, facts)).toBe("saved");
+    expect(await rememberStoryFacts(db, facts)).toBe("saved");
+    expect(await readStories(db, candidateId)).toEqual([
+      expect.objectContaining({
+        atomIds: [atomId],
+        action: facts.contribution,
+        result: facts.outcome,
+      }),
+    ]);
+    await importAtoms(candidateId, 1, "b");
+    expect(await rememberStoryFacts(db, facts)).toBe("changed");
+  });
+  it("preserves a full interview already underway", async () => {
+    const [atomId = ""] = await importAtoms(candidateId, 1);
+    await startInterview(db, { candidateId, atomId, traceId: null });
+    expect(
+      await rememberStoryFacts(db, {
+        candidateId,
+        atomId,
+        contribution: "I mapped the handoffs.",
+        outcome: "",
+        role: "ownership",
+        traceId: null,
+      }),
+    ).toBe("open");
+    expect(await readStories(db, candidateId)).toEqual([]);
   });
 });

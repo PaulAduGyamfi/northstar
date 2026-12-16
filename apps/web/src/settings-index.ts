@@ -11,6 +11,11 @@ export const SETTINGS_GROUPS = [
     heading: "Profile & documents",
     pages: [
       {
+        href: "/settings/profile",
+        title: "My profile",
+        line: "Review setup, saved details and work stories.",
+      },
+      {
         href: "/settings/resume",
         title: "Resume and tailoring",
         line: "Upload a resume and choose whether to use it as is.",

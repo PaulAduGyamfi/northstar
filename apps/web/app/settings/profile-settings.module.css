@@ -143,6 +143,7 @@
     margin: 0;
   }
 
+  .contact form > p,
   .contact form > div {
     grid-column: 1 / -1;
   }

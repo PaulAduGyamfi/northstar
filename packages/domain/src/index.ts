@@ -33,6 +33,7 @@ export * from "./company-snapshot.js";
 export * from "./consent.js";
 // NS-407 (ADR-0050): label readers the Gate shares with the producers.
 export { contactFieldOf } from "./contact-label.js";
+export { countryKey, countryQuestion, isWorkCountry } from "./country-eligibility.js";
 export * from "./domain-event.js";
 export * from "./employer-url.js";
 export {
@@ -121,6 +122,7 @@ export * from "./recruiter-reply.js";
 export * from "./reply-draft.js";
 export * from "./reply-need.js";
 export * from "./result.js";
+export { reusableFact } from "./reusable-fact.js";
 export * from "./stats.js";
 export * from "./step-timing.js";
 export * from "./submission-diagnostic.js";
