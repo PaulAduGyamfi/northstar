@@ -33,6 +33,48 @@
   --fit-rose-light: #ff8992;
   --fit-rose-glint: #ffb4c2;
 
+  /* The Jobs marker has its own indigo face in both themes. Concentrate
+     the light on the edges so the number sits on a dark, quiet center. */
+  --page-number: #ffffff;
+  --page-number-shadow: 0 1px 2px #14076bb3;
+  --page-glass:
+    radial-gradient(
+      70% 39% at 50% 96%,
+      #fff9fe,
+      #ffc7f6 14%,
+      #f24ef9 29%,
+      #ba42ff 48%,
+      transparent 93%
+    )
+    padding-box,
+    radial-gradient(68% 79% at 0 0, #ffc087, #ff8f96 15%, #6353f4 34%, transparent 61%) padding-box,
+    radial-gradient(72% 110% at 106% 90%, #ffd6c4, #fa54b1 21%, transparent 61%) padding-box,
+    linear-gradient(155deg, #1089ff 9%, #2042ca 32%, #4210b2 64%, #4c2ccc 91%) padding-box,
+    conic-gradient(
+      #59b5ff,
+      #004acf 14%,
+      #8436ee 25%,
+      #ffad75,
+      #ff43d0 43%,
+      #6530e3 54%,
+      #2c1bb4,
+      #002ebe,
+      #54dcfb 72%,
+      #ff8c47,
+      #ffefd2 93%,
+      #59b5ff
+    )
+    border-box;
+  --page-bevel:
+    inset 1px 1px 1px #ffffff9e, inset -1px -2px 1px #3e0c9f85, inset 0 0 4px #191279b0,
+    0 2px 4px #4413dd45;
+  --page-reflection: radial-gradient(
+    ellipse 49% 31% at 50% 76%,
+    #ff59ea97,
+    #924cfb38 57%,
+    transparent
+  );
+
   --signal-send: #00e49a;
   --signal-prepare: #00b7ff;
   --signal-needs: #ff9616;

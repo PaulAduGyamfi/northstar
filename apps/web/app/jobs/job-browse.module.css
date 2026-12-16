@@ -339,21 +339,45 @@ details.alerts[open] > summary::before {
   border-radius: 8px;
 }
 .numbers .current {
+  isolation: isolate;
+  padding-inline: 10px;
   font-size: 16px;
-  font-weight: 780;
-  color: var(--iris);
+  font-weight: 750;
+  color: var(--page-number);
+  font-variant-numeric: tabular-nums;
+  text-shadow: var(--page-number-shadow);
 }
-/* The two faces of a folded ribbon cross just below the active number. */
+/* Keep the number still while the glass and its reflection settle beneath it. */
+.current::before,
 .current::after {
-  position: absolute;
   content: "";
-  width: 36px;
-  height: 10px;
-  bottom: 0;
-  background: center / contain no-repeat url("/page-ribbon.svg");
+  position: absolute;
+  pointer-events: none;
+}
+.current::before {
+  z-index: -1;
+  inset: 3px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-tile);
+  background: var(--page-glass);
+  box-shadow: var(--page-bevel);
+}
+.current::after {
+  z-index: -2;
+  inset: 0 -12px -9px;
+  background: var(--page-reflection);
+  transform-origin: 50% 76%;
 }
 @media (forced-colors: active) {
-  .numbers .current,
+  .current::before,
+  .current::after {
+    display: none;
+  }
+  .numbers .current {
+    text-shadow: none;
+    outline: 2px solid CanvasText;
+    outline-offset: -4px;
+  }
   .tabs [aria-current] {
     text-decoration: underline;
   }
@@ -387,8 +411,11 @@ details.alerts[open] > summary::before {
   border-radius: 8px;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .current::before {
+    animation: settle var(--duration-spring) var(--ease-spring);
+  }
   .current::after {
-    animation: unfold var(--duration-spring) var(--ease-spring);
+    animation: reflect 450ms var(--ease-out);
   }
   .jump .iconButton svg {
     transition: transform var(--duration-fast) var(--ease-spring);
@@ -397,14 +424,28 @@ details.alerts[open] > summary::before {
     transform: translateX(3px);
   }
 }
-@keyframes unfold {
+@keyframes settle {
   from {
-    transform: scaleX(0.16);
-    opacity: 0.4;
+    transform: scale(1.14, 0.94);
+  }
+  55% {
+    transform: scale(0.97, 1.05);
   }
   to {
-    transform: scaleX(1);
+    transform: none;
+  }
+}
+@keyframes reflect {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  45% {
+    transform: scale(1.22, 1.12);
     opacity: 1;
+  }
+  to {
+    transform: none;
   }
 }
 @container (max-width: 935px) {
