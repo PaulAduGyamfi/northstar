@@ -4935,3 +4935,8 @@ Offer manual completion for four additional site stops. Keep account attempts in
 ## Validate stored plans and report read failures consistently (NS-430)
 
 Complete the setup audit by validating weekly growth plans, returning 503 for unavailable database reads and routing runtime settings through configuration loaders.
+
+## Check Applications overflow in real Chromium (NS-431)
+
+Verify that Live, Queue and List stay within 320, 390 and 1280 pixel viewports, including the full segmented control. Use the actual view with compiled CSS in an offline browser.
+Install Chromium with `pnpm --filter @northstar/gateways exec playwright-core install chromium` before running the browser tests.
