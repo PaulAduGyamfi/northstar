@@ -148,11 +148,18 @@ describe("the worker's Greenhouse form target", () => {
         }),
     };
   };
+  // The first PGlite write initializes the database. Keep fixture creation
+  // on the suite's setup budget and time the actual form lookups separately.
+  let fixture: Awaited<ReturnType<typeof setup>>;
+  beforeEach(async () => {
+    fixture = await setup();
+  });
+
   const branded = "https://www.databricks.com/company/careers/open-positions/job?gh_jid=101";
   const other = "https://boards.greenhouse.io/other/jobs/222";
 
   it("accepts ordinary untyped links but follows the package's posting when one is stored", async () => {
-    const { save, target } = await setup();
+    const { save, target } = fixture;
     await save(other);
     expect(await target()).toEqual({ board: "other", postingId: "222" });
     await save("https://boards.greenhouse.io/globex/jobs/101", "101");
@@ -160,7 +167,7 @@ describe("the worker's Greenhouse form target", () => {
   });
 
   it("reads the job's canonical posting and stops when a merged board disagrees", async () => {
-    const { save, target } = await setup();
+    const { save, target } = fixture;
     await save(branded);
     expect(await target()).toEqual({ board: "databricks", postingId: "101" });
     await save(other);
@@ -168,7 +175,7 @@ describe("the worker's Greenhouse form target", () => {
   });
 
   it("never reads questions for a corporate URL contradicting its stored posting ID", async () => {
-    const { save, target } = await setup();
+    const { save, target } = fixture;
     await save(branded, "222");
     expect(await target()).toBeNull();
   });
