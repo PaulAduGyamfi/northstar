@@ -42,7 +42,7 @@ export function QueueButton({ jobId, label }: { jobId: string; label: string }) 
   }
 
   return (
-    <span>
+    <span className="job-prepare">
       <button
         type="button"
         disabled={busy || added}

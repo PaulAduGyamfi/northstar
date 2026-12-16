@@ -561,13 +561,63 @@ function jobsFeed(
   return result;
 }
 
+const Browse = z.object({
+  sort: z.enum(["fit", "newest", "company"]).optional(),
+  source: z.literal("linkedin").optional(),
+  work: Job.shape.remote.unwrap().optional(),
+  score: z.enum(["70", "80", "90", "unscored"]).optional(),
+  age: z.enum(["1", "7", "14"]).optional(),
+  q: z.string().max(100).optional(),
+});
+
+// Filter the same deduplicated rows the user sees. A linked alert takes its
+// fields from the employer job, while a link-only alert has no grade or work mode.
+function browseJobs(
+  rows: FeedRow[],
+  { sort, source, work, score, age, q }: z.infer<typeof Browse>,
+  remoteOf: ReadonlyMap<string, ScorableJob["remote"]>,
+) {
+  if (!sort && !source && !work && !score && !age && !q) return rows;
+  const query = unhiddenText(q ?? "").toLowerCase();
+  const maxHours = age ? Number(age) * 24 : Infinity;
+  const minimum = score && score !== "unscored" ? Number(score) : undefined;
+  const grade = ({ j }: FeedRow) => (j?.fit ? Math.round(j.fit.score) : -1);
+  const filtered = rows.filter((row) => {
+    if (source && !row.alert) return false;
+    if (work && (!row.j || remoteOf.get(row.j.id) !== work)) return false;
+    if (row.age > maxHours) return false;
+    if (score === "unscored" && row.j?.fit) return false;
+    if (minimum !== undefined && grade(row) < minimum) return false;
+    if (!query) return true;
+    const fields = row.j ?? row.alert;
+    return [fields.title, fields.company, fields.location].some((s) =>
+      text(s)?.toLowerCase().includes(query),
+    );
+  });
+
+  // Keep full timestamp precision until after paging. Ties retain the
+  // original recommendation order. Missing grades and employer names come last.
+  if (sort === "newest") return filtered.sort((a, b) => a.age - b.age);
+  if (sort === "fit") return filtered.sort((a, b) => grade(b) - grade(a) || a.age - b.age);
+  if (sort === "company") {
+    const names = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+    return filtered
+      .map((row) => ({ row, name: text((row.j ?? row.alert).company) }))
+      .sort((a, b) =>
+        a.name && b.name ? names.compare(a.name, b.name) : Number(!a.name) - Number(!b.name),
+      )
+      .map(({ row }) => row);
+  }
+  return filtered;
+}
+
 export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
   const list = endpoint({
     method: "GET",
     path: "/jobs",
     auth: "session",
     // A direction's role, as /career-dna/directions shows it (postingText of a role family).
-    input: z.object({
+    input: Browse.extend({
       role: z.string().min(1).max(POSTING_TEXT_MAX).optional(),
       direct: z.enum(["true"]).optional(),
       strong: z.enum(["true"]).optional(),
@@ -578,7 +628,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
         .optional(),
     }),
     output: Output,
-    handler: async ({ role, strong, direct, view, page }) => {
+    handler: async ({ role, strong, direct, view, page, ...browse }) => {
       let directIds: Set<string> | undefined;
       let all: Awaited<ReturnType<JobsPorts["jobs"]>>;
       let open: Awaited<ReturnType<JobsPorts["open"]>>;
@@ -671,7 +721,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
       const saved = await ports.saved?.().catch(() => null);
       const listings = includeListings ? (coverage?.listings ?? []) : [];
       const local = localPostings(listings, named, remoteOf, now, saved?.removed, view === "older");
-      const feed = jobsFeed(
+      const rows = jobsFeed(
         ranked,
         listings,
         named,
@@ -688,6 +738,7 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
           return view === "suggested" && j?.fit?.band === "suggest" && j.fit.reason === "ok";
         },
       );
+      const feed = browseJobs(rows, browse, remoteOf);
       const size = view || page ? JOBS_PAGE_SIZE : JOBS_PAGE_MAX;
       const pages = Math.ceil(feed.length / size);
       // A scan can close the last positions while the user is looking at them.

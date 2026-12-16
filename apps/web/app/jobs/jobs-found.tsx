@@ -1,12 +1,14 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronDown, Mail } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Unreadable } from "../../src/cant-reach";
 import { apiFetch } from "../../src/client-fetch";
 import {
   ADDED_HEADING,
+  JOB_VIEWS,
+  JOBS_INTRO,
   JobsBody,
   type JobsView,
   jobRow,
@@ -21,6 +23,8 @@ import {
 } from "../../src/jobs";
 import { type AlertScan, alertPageChanged } from "../../src/manual-scan";
 import { ViewedJobs } from "../../src/nav-alerts";
+import { JobControls, JobPages } from "./job-browse";
+import styles from "./job-browse.module.css";
 import { JobListItem } from "./job-list-item";
 
 export function JobsFound({
@@ -33,7 +37,9 @@ export function JobsFound({
   path: string;
 }) {
   const query = new URLSearchParams(path.split("?")[1]);
-  const { view, direct, role, href } = jobSearch(Object.fromEntries(query));
+  const search = jobSearch(Object.fromEntries(query));
+  const { view, direct, role, href, filters } = search;
+  const filtered = Object.values(filters).some(Boolean);
   const [data, setData] = useState(initial);
   const [scanning, setScanning] = useState(false);
   const [checkingDetails, setCheckingDetails] = useState(false);
@@ -55,14 +61,19 @@ export function JobsFound({
   const list = pagination ? jobs : jobs.filter((job) => matchesView(job, view));
   const help = scoreHelp(list, block);
   const hasResults = list.length > 0;
+  const paging = { pagination, href, first: list[0]?.rank ?? 0, last: list.at(-1)?.rank ?? 0 };
 
   useEffect(() => {
-    if (hasResults && location.hash === "#matched-jobs") {
+    // An arrow key changes a native select immediately. Keep it focused
+    // across the results refresh so the next key can continue through its options.
+    if (location.hash === "#job-sort") {
+      document.getElementById("job-sort")?.focus({ preventScroll: true });
+    } else if (location.hash === "#matched-jobs") {
       const heading = document.getElementById("matched-jobs");
       heading?.focus({ preventScroll: true });
       heading?.scrollIntoView({ block: "start" });
     }
-  }, [hasResults]);
+  }, []);
 
   // A partial refresh must not erase previously visible jobs.
   const updatePage = useCallback((next: JobsView) => {
@@ -165,26 +176,56 @@ export function JobsFound({
       {view === "recent" && !direct && data.linkedin?.progress && (
         <AlertBreakdown summary={data.linkedin} checking={checkingDetails} />
       )}
-      {hasResults ? (
-        <>
-          {help ? (
-            <p>
-              <a href={help.href}>{help.text}</a>
-            </p>
-          ) : null}
-
-          <section className="card job-panel" aria-labelledby="matched-jobs">
-            <header className="job-list-header">
-              <h2 id="matched-jobs" className="scroll-mt-24" tabIndex={-1}>
-                Jobs found for you
-              </h2>
-              {pagination && (
-                <span>
-                  {pagination.total} {pagination.total === 1 ? "job" : "jobs"}
-                </span>
-              )}
-            </header>
-            <JobPages pagination={pagination} href={href} />
+      <section className={`card job-panel ${styles.results}`} aria-labelledby="matched-jobs">
+        <header className={styles.heading}>
+          <h2 id="matched-jobs" tabIndex={-1}>
+            {hasResults || filtered ? "Jobs found for you" : "Job matches"}
+          </h2>
+          <nav aria-label="Job matches" className={styles.tabs}>
+            {JOB_VIEWS.map(([key, label]) => (
+              <Link
+                key={key}
+                href={`${href({ view: key })}#matched-jobs`}
+                aria-current={key === view ? "page" : undefined}
+                prefetch={false}
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
+        </header>
+        <p className={styles.caption}>
+          {pagination && pagination.pages < 2 && hasResults && (
+            <strong>
+              {pagination.total} {pagination.total === 1 ? "job" : "jobs"} ·{" "}
+            </strong>
+          )}
+          {view === "recent"
+            ? filters.source === "linkedin"
+              ? "LinkedIn alerts with a company link from the last 30 days."
+              : direct
+                ? "Strong matches from employer boards in the last 30 days."
+                : "Strong matches and LinkedIn alerts from the last 30 days."
+            : direct
+              ? JOBS_INTRO[view]
+              : {
+                  fresh:
+                    "Jobs from the last 30 days you haven’t applied to yet. Includes LinkedIn jobs.",
+                  suggested:
+                    "Jobs from the last 30 days that match some of your experience, including LinkedIn listings.",
+                  older:
+                    "Jobs over 30 days old, including LinkedIn listings. Northstar won’t queue them on its own.",
+                }[view]}
+        </p>
+        {help && (
+          <p>
+            <a href={help.href}>{help.text}</a>
+          </p>
+        )}
+        <JobControls search={search} />
+        {hasResults ? (
+          <div className={styles.sheet}>
+            <JobPages {...paging} />
             <ul className="job-list">
               {list.map((job) => (
                 <JobListItem
@@ -195,35 +236,41 @@ export function JobsFound({
                 />
               ))}
             </ul>
-            <JobPages pagination={pagination} href={href} />
-          </section>
-        </>
-      ) : error ? null : scanning ? (
-        <p role="status">
-          Checking for jobs… LinkedIn jobs show up here once we find a company link.
-        </p>
-      ) : view === "fresh" ? (
-        <p>No fresh matches in this view.</p>
-      ) : view === "older" ? (
-        <p>No older matches in this view.</p>
-      ) : view === "suggested" ? (
-        <p>No other matches in this view.</p>
-      ) : direct ? (
-        <p>No direct-only matches yet.</p>
-      ) : role !== null ? (
-        <p className="muted">{NO_ROLE_JOBS}</p>
-      ) : (
-        <>
-          <p>
-            {NO_JOBS} <Link href={href({ view: "suggested" })}>See other recent matches</Link>
+            <JobPages {...paging} bottom />
+          </div>
+        ) : error ? null : filtered ? (
+          <div className={styles.empty} role="status">
+            <strong>No jobs match these filters.</strong>
+            <p>
+              Try a broader search or{" "}
+              <Link href={`${href({ filters: {} })}#matched-jobs`}>clear your filters</Link>.
+            </p>
+          </div>
+        ) : scanning ? (
+          <p role="status">
+            Checking for jobs… LinkedIn jobs show up here once we find a company link.
           </p>
-          <p>
-            <a className="primary" href={WATCH_COMPANIES_LINK}>
-              {WATCH_COMPANIES}
-            </a>
-          </p>
-        </>
-      )}
+        ) : view === "fresh" ? (
+          <p>No fresh matches in this view.</p>
+        ) : view === "older" ? (
+          <p>No older matches in this view.</p>
+        ) : view === "suggested" ? (
+          <p>No other matches in this view.</p>
+        ) : role !== null ? (
+          <p className="muted">{NO_ROLE_JOBS}</p>
+        ) : (
+          <>
+            <p>
+              {NO_JOBS} <Link href={href({ view: "suggested" })}>See other recent matches</Link>
+            </p>
+            <p>
+              <a className="primary" href={WATCH_COMPANIES_LINK}>
+                {WATCH_COMPANIES}
+              </a>
+            </p>
+          </>
+        )}
+      </section>
       <SavedJobs added={data.added} block={block} />
     </>
   );
@@ -240,8 +287,14 @@ function AlertBreakdown({
   if (!p) return null;
   const missing = p.unchecked + p.skipped;
   return (
-    <section className="card alert-breakdown" aria-label="LinkedIn alert progress">
-      <strong>LinkedIn · Last 30 days · All roles</strong>
+    <details className={`alert-breakdown ${styles.alerts}`}>
+      <summary>
+        <Mail size={17} aria-hidden="true" />
+        LinkedIn alerts
+        <span>{checking ? "Checking…" : `${summary.unique.toLocaleString("en-US")} postings`}</span>
+        <ChevronDown size={16} aria-hidden="true" />
+      </summary>
+      <strong>Last 30 days · All roles</strong>
       <p>
         {summary.messages} emails · {summary.unique} distinct postings · {summary.duplicates} repeat
         mentions
@@ -291,7 +344,7 @@ function AlertBreakdown({
           </ul>
         </details>
       )}
-    </section>
+    </details>
   );
 }
 
@@ -317,37 +370,5 @@ function SavedJobs({ added, block }: { added: JobsView["added"]; block: ScoreBlo
         </ul>
       )}
     </section>
-  );
-}
-
-function JobPages({
-  pagination,
-  href,
-}: {
-  pagination: JobsView["pagination"];
-  href: ReturnType<typeof jobSearch>["href"];
-}) {
-  if (!pagination || pagination.pages < 2) return null;
-  const { page, pages } = pagination;
-  const style = "inline-flex min-h-(--tap) items-center gap-1 font-semibold no-underline";
-  return (
-    <nav
-      aria-label="Job pages"
-      className="flex flex-wrap items-center justify-between gap-2 text-sub"
-    >
-      {page > 1 ? (
-        <Link className={style} href={href({ page: page - 1 })} prefetch={false} rel="prev">
-          <ChevronLeft size={16} aria-hidden="true" /> Previous
-        </Link>
-      ) : null}
-      <span className="muted">
-        Page {page} of {pages}
-      </span>
-      {page < pages ? (
-        <Link className={style} href={href({ page: page + 1 })} prefetch={false} rel="next">
-          Next <ChevronRight size={16} aria-hidden="true" />
-        </Link>
-      ) : null}
-    </nav>
   );
 }

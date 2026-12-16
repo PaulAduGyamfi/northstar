@@ -723,8 +723,11 @@ are CSS variables in `apps/web/app/globals.css`.
   Applications' Confirmed chip (`inChip`, `src/applications.ts`) lists the Sent applications a
   company confirmed; they stay under Sent too, so Sent's number matches Activity's.
 
-- Jobs uses direct=true for observed employer-only matches (ADR-0060). Keep role
+- Jobs uses direct=true for **Employer boards only** (ADR-0060). Keep role
   and strong filters when querying, and explain the limits of configured feed coverage.
+  Use `jobSearch` for both page links and live reads. Keep browsing choices when
+  paging, reset the page on a change and keep keyboard focus on the sort selector
+  when it changes. Only Recent with alerts can include unscored postings.
 
 - Jobs → Recent shows only alerts with a validated employer link under Jobs found for you.
   Deduplicate and filter before pagination. Both the Recent endpoint and the legacy

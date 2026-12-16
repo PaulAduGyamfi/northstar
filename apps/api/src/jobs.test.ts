@@ -289,6 +289,114 @@ describe("GET /jobs", () => {
       expect((await get(`?view=recent&page=${invalid}`)).status).toBe(400);
   });
 
+  it("filters the full matching set and sorts before paging or fetching explanations", async () => {
+    const count = JOBS_PAGE_SIZE + 2;
+    jobs = [
+      ...Array.from({ length: JOBS_PAGE_SIZE }, (_, i) => job(`other-${i}`)),
+      ...Array.from({ length: count }, (_, i) =>
+        job(`hit-${i}`, {
+          location: "Austin, TX",
+          postedAt: hoursAgo(i + 1),
+          fit: { score: 70 + i, band: "queue", reason: "ok", stretch: false },
+        }),
+      ),
+      job("too-old", { location: "Austin", postedAt: hoursAgo(168.1) }),
+      job("office", { location: "Austin" }),
+      job("low", {
+        location: "Austin",
+        fit: { score: 69, band: "queue", reason: "ok", stretch: false },
+      }),
+    ];
+    open = jobs.map(({ id }) => ({ id, remote: id === "office" ? "onsite" : "remote" }));
+    const query = "?view=recent&work=remote&q=aUsTiN&age=7&score=70&sort=fit";
+    const second = await body(`${query}&page=2`);
+    expect(second.pagination).toEqual({ total: count, pages: 2, page: 2 });
+    expect(second.jobs.map((j: Row) => j.id)).toEqual(["hit-1", "hit-0"]);
+    expect(second.jobs[0].rank).toBe(JOBS_PAGE_SIZE + 1);
+    expect(whyAsked).toEqual([["hit-1", "hit-0"]]);
+    expect((await body(query)).jobs[0].id).toBe(`hit-${count - 1}`);
+  });
+
+  it("uses precise posting or first seen times, and keeps unknown companies last in A–Z", async () => {
+    jobs = [
+      job("a", { company: "  beta  ", postedAt: hoursAgo(1.9) }),
+      job("b", { company: null, postedAt: null, firstSeenAt: hoursAgo(1.2) }),
+      job("c", { company: "Cyan", postedAt: hoursAgo(1.1) }),
+      job("d", { company: "al\u200Bpha", postedAt: hoursAgo(24.01) }),
+    ];
+    open = jobs.map(({ id }) => ({ id, remote: "hybrid" }));
+    const newest = await body("?view=fresh&sort=newest&age=1");
+    expect(newest.jobs.map((j: Row) => j.id)).toEqual(["c", "b", "a"]);
+    const az = await body("?view=fresh&sort=company");
+    expect(az.jobs.map((j: Row) => j.id)).toEqual(["d", "a", "c", "b"]);
+    expect((await body("?view=fresh&q=ALPHA")).jobs.map((j: Row) => j.id)).toEqual(["d"]);
+  });
+
+  it("filters LinkedIn alerts by the displayed fields without losing grades, deduplication or progress", async () => {
+    jobs = [
+      job("direct"),
+      job("linked", {
+        title: "Design Manager",
+        fit: { score: 89.7, band: "queue", reason: "ok", stretch: false },
+      }),
+      job("zero", { fit: { score: 0, band: "skip", reason: "dealbreaker", stretch: false } }),
+    ];
+    open = jobs.map(({ id }) => ({ id, remote: "hybrid" }));
+    const lead = (postingId: string, jobId: string | null, employerUrl: string | null) => ({
+      postingId,
+      jobId,
+      employerUrl,
+      title: "Product    Designer",
+      company: "Alpha",
+      location: "Boston",
+      seen: hoursAgo(0.5),
+    });
+    coverage = {
+      messages: 3,
+      unique: 5,
+      duplicates: 0,
+      jobIds: new Set(["linked", "zero"]),
+      listings: [
+        lead("1", null, "https://jobs.example.com/posting/1"),
+        lead("2", null, "https://jobs.example.com/posting/1"),
+        lead("3", "linked", null),
+        lead("4", null, null),
+        lead("5", "zero", null),
+      ],
+    };
+    const query = "?view=recent&source=linkedin";
+    const sorted = await body(`${query}&sort=fit`);
+    expect(sorted.jobs).toMatchObject([
+      { id: "linked", alert: { postingId: "3" }, fit: { score: 90 } },
+      { id: "zero", alert: { postingId: "5" }, fit: { score: 0 } },
+      { alert: { postingId: "1" }, fit: null },
+    ]);
+    const scored = await body(`${query}&work=hybrid&score=90&q=MANAGER`);
+    expect(scored.jobs.map((j: Row) => j.id)).toEqual(["linked"]);
+    const waiting = await body(`${query}&score=unscored`);
+    expect(waiting.jobs).toMatchObject([{ alert: { postingId: "1" } }]);
+    expect((await body(`${query}&q=product+designer`)).jobs).toEqual(waiting.jobs);
+    expect(waiting.linkedin).toEqual(sorted.linkedin);
+    expect((await body(`${query}&work=remote`)).jobs).toEqual([]);
+    expect((await body("?view=recent&direct=true&score=80")).jobs.map((j: Row) => j.id)).toEqual([
+      "direct",
+    ]);
+  });
+
+  it("rejects unsupported browsing filters before reading jobs", async () => {
+    for (const query of [
+      "sort=bad",
+      "score=-1",
+      "age=3",
+      "work=any",
+      "source=bad",
+      `q=${"x".repeat(101)}`,
+    ]) {
+      expect((await get(`?view=recent&${query}`)).status).toBe(400);
+    }
+    expect(reads).toBe(0);
+  });
+
   it("excludes applied jobs, confirmed duplicates and stale roles before the fresh page cut", async () => {
     jobs = Array.from({ length: JOBS_PAGE_MAX + 1 }, (_, i) => job(String(i)));
     applied = jobs.map(({ id }) => ({ jobId: id, applicationId: APP, open: true }));
