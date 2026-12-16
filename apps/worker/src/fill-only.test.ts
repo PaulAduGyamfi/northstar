@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  atStep,
+  errorName,
   type FillOnlyRunPorts,
   notPressed,
   renderTable,
   runFillOnly,
+  StepFailed,
   siteKind,
 } from "./fill-only.js";
 
@@ -93,6 +96,27 @@ describe("runFillOnly (NS-459)", () => {
       ["save", ["threw"], "TypeError"],
       ["filled", [], null],
     ]);
+  });
+
+  it("names the sub-step a preparation threw in, with the browser call but no message", async () => {
+    const { ports } = fakes({
+      prepare: () =>
+        atStep("read", async () => {
+          const timeout = new Error("page.goto: Timeout 30000ms exceeded at https://example.com/x");
+          timeout.name = "TimeoutError";
+          throw timeout;
+        }),
+    });
+    const run = await runFillOnly(["https://example.com/a"], ports);
+    expect(run.kind === "done" && run.rows.map((r) => [r.stage, r.reasons, r.cause])).toEqual([
+      ["prepare", ["threw:read"], "TimeoutError@page.goto"],
+    ]);
+  });
+
+  it("names only the class when a message doesn't start with a plain call name", () => {
+    expect(errorName(new StepFailed("tailor", new RangeError("value 42 at /home/x: bad")))).toBe(
+      "RangeError",
+    );
   });
 
   it("records where each job stopped: saving, preparing or filling", async () => {
