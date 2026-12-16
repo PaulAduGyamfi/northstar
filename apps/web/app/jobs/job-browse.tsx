@@ -42,13 +42,10 @@ export function JobControls({
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    // Clear all and history can change the query without replacing this form.
+    // Clear all and history can reuse the form. Never write back to a focused
+    // input: the browser may already have inserted the next character.
     const field = input.current;
-    if (
-      field &&
-      field.value.trim() !== filters.q &&
-      (new URLSearchParams(location.search).get("q") ?? "") === filters.q
-    ) {
+    if (field && field !== document.activeElement && field.value !== filters.q) {
       field.value = filters.q;
     }
   }, [filters.q]);
