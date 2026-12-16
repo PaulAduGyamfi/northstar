@@ -425,3 +425,21 @@ describe("the approval push window (#180 follow-up)", () => {
     ]).toEqual([{ kind: "resolved" }, [], []]);
   });
 });
+
+it("keeps a second application waiting until the hourly digest opens", async () => {
+  const { claimApplicationDigest } = await import("./application-digest.js");
+  const now = new Date();
+  await setClock(now);
+  const fx = await packageFixture(db, candidateId, { now });
+  async function file() {
+    const filed = await fx.file({ packageId: randomUUID() });
+    if (!filed.ok) throw Error(filed.error.kind);
+    return filed.value.requestId;
+  }
+  const first = await file();
+  expect(await claimApplicationDigest(db, candidateId, [first])).toHaveLength(1);
+  const second = await file();
+  expect(await claimApplicationDigest(db, candidateId, [second])).toEqual([]);
+  await setClock(new Date(now.getTime() + 61 * 60000));
+  expect(await claimApplicationDigest(db, candidateId, [second])).toHaveLength(1);
+});

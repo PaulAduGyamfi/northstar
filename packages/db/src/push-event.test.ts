@@ -282,3 +282,13 @@ describe("the claim key (migration 0147)", () => {
     expect(refused).toBe(CHECK_VIOLATION);
   });
 });
+
+it("waits for the candidate's evening before claiming a sent application once", async () => {
+  const { claimEveningDigest } = await import("./application-digest.js");
+  await submit("approved");
+  expect(await claimEveningDigest(db, candidateId, "UTC")).toEqual([]);
+  expect(await claimEveningDigest(db, candidateId, "Asia/Tokyo")).toMatchObject([
+    { subject: { appliedApplicationId: applicationId } },
+  ]);
+  expect(await claimEveningDigest(db, candidateId, "Asia/Tokyo")).toEqual([]);
+});

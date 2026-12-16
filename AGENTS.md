@@ -4908,3 +4908,7 @@ saved again. Neither removal nor a possible duplicate changes an existing applic
   unfetched, with removal history. These are separate from GitHub attribution and resume facts.
   Migration 0180 includes self-reported certifications and named base resumes. Only the owner
   can switch to a named original under the candidate lock. Review keeps its pinned file.
+
+## Batch application notifications and offer a personal cover letter (NS-427)
+
+Schedule one application approval notification per hour. Keep Approve for a single item. Group submitted applications and checked receipts at the first pass from 19:00 in ALERT_TIME_ZONE or UTC. Include unchecked receipts in attention. Offer a letter in Activity after two distinct drafts and remember dismissal.

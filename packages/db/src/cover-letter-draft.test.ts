@@ -114,3 +114,22 @@ describe("readCoverLetterTarget", () => {
     expect(await readCoverLetterTarget(db, candidateId, other.applicationId)).toBeNull();
   });
 });
+
+it("offers after two distinct applications and records Not now only once", async () => {
+  const { offerCoverLetter, dismissCoverLetterOffer } = await import("./cover-letter-write.js");
+  await saveDraftedCoverLetter(db, letter());
+  expect(await offerCoverLetter(db, candidateId)).toBe(false);
+  const { packageFixture } = await import("./test/package-fixture.js");
+  const fx = await packageFixture(db, candidateId, { now: new Date() });
+  await saveDraftedCoverLetter(db, letter({ applicationId: fx.applicationId }));
+  expect(await offerCoverLetter(db, candidateId)).toBe(true);
+  await dismissCoverLetterOffer(db, candidateId);
+  await dismissCoverLetterOffer(db, candidateId);
+  expect(await offerCoverLetter(db, candidateId)).toBe(false);
+  expect(
+    await db
+      .select({ actor: domainEvent.actor })
+      .from(domainEvent)
+      .where(eq(domainEvent.type, "profile.cover_letter_offer_dismissed")),
+  ).toEqual([{ actor: "user" }]);
+});

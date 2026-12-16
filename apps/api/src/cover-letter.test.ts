@@ -49,6 +49,8 @@ beforeEach(async () => {
       config,
       sessions,
       extra: coverLetterEndpoints({
+        offer: async () => ports.offer?.() ?? false,
+        dismiss: async () => ports.dismiss?.(),
         read: () => ports.read(),
         save: (b) => ports.save(b),
         remove: () => ports.remove(),
@@ -166,4 +168,20 @@ describe("reading and removing it (NS-390)", () => {
       JSON.parse((await get()).body),
     ]).toEqual([{ removed: true }, { removed: false }, { letter: null }]);
   });
+});
+
+it("keeps Activity's offer and dismissal private to the session", async () => {
+  const path = "/profile/cover-letter/offer";
+  let show = true;
+  ports.offer = async () => show;
+  ports.dismiss = async () => {
+    show = false;
+  };
+  const read = async () =>
+    JSON.parse((await send(server, { method: "GET", path, headers: { cookie } })).body);
+  expect((await send(server, { method: "GET", path, headers: {} })).status).toBe(401);
+  expect((await post(path + "/dismiss", {}, false)).status).toBe(401);
+  expect(await read()).toEqual({ show: true });
+  expect((await post(path + "/dismiss", {})).status).toBe(200);
+  expect(await read()).toEqual({ show: false });
 });

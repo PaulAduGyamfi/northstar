@@ -355,3 +355,7 @@ sends and workflows started after an earlier pass. Undo and withdrawal precedenc
   Daily discovery only reorders indexed boards and retains all existing caps.
   No worker or timer may initiate LinkedIn visits. ADR-0068 covers only the
   extension's response to a trusted Check now click in the local web app.
+
+## Batch application notifications and offer a personal cover letter (NS-427)
+
+Schedule one application approval notification per hour. Keep Approve for a single item. Group submitted applications and checked receipts at the first pass from 19:00 in ALERT_TIME_ZONE or UTC. Include unchecked receipts in attention. Offer a letter in Activity after two distinct drafts and remember dismissal.

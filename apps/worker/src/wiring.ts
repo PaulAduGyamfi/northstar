@@ -319,6 +319,7 @@ export function workerActivities(
         WorkerConfig,
         | "draftingLlm"
         | "boardPoll"
+        | "pushZone"
         | "featureEnv"
         | "googleReads"
         | "googleWrites"
@@ -359,7 +360,7 @@ export function workerActivities(
       ...createRelayActivities(dbReadSignals(db), temporal, db),
       // Registered even while push is off, so a notifier started earlier finds its activity and its
       // pass does nothing (NS-193 slice 3).
-      ...createNotifyActivities(dbNotifyPorts(db, config.push)),
+      ...createNotifyActivities(dbNotifyPorts(db, config.push, config.pushZone ?? "UTC")),
       // The job pipeline (NS-280 slice 2): registered always; nothing starts a run yet (slice 3).
       ...createPipelineActivities(
         pipelinePorts(

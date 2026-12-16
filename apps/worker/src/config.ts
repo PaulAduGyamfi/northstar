@@ -32,6 +32,7 @@ export type WorkerConfig = {
   applyLimits: ApplyLimits;
   // Web push (NS-193, ADR-0032): Paul's VAPID key pair, or null while push is off (unset).
   push: VapidConfig | null;
+  pushZone?: string;
   // The job pipeline's starter (NS-280 slice 3): on by default since NS-398. On, it queues ready
   // jobs in the queue band (at most dailyCap a UTC day, never over APPLY-007's 25) and starts a
   // pipeline run per queued application. Nothing is submitted without the Gate's approval.
@@ -319,6 +320,9 @@ export function loadWorkerConfig(
     pools: loadPoolLimits(env),
     applyLimits: loadApplyLimits(env),
     push: loadVapidConfig(env),
+    ...(raw(env, "ALERT_TIME_ZONE")
+      ? { pushZone: boardPoll(env, machineZone).alerts?.timeZone ?? "UTC" }
+      : {}),
     jobPipeline: jobPipeline(env),
     answerDrafts: drafts,
     draftingLlm: draftingLlm(env, drafts),

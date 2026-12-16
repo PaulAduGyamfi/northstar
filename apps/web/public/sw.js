@@ -58,6 +58,24 @@ function isApproval(data) {
 const MAX_WAITING_MORE = 200;
 
 // An overflow push (NS-204 slice 2): a whole count in range and nothing else, else false.
+function isApplicationWaiting(data) {
+  return (
+    data?.v === 1 &&
+    data.kind === "application_waiting" &&
+    Object.keys(data).length === 3 &&
+    Number.isInteger(data.count) &&
+    data.count >= 2 &&
+    data.count <= MAX_WAITING_MORE
+  );
+}
+function isSummary(data) {
+  return (
+    data?.v === 1 &&
+    data.kind === "application_summary" &&
+    Object.keys(data).length === 4 &&
+    [data.sent, data.confirmed].every((n) => Number.isInteger(n) && n >= 0 && n <= 1000)
+  );
+}
 function isWaiting(data) {
   return (
     data &&
@@ -157,7 +175,7 @@ function path(data) {
   if (isReply(data)) return "/inbox";
   if (isConfirmed(data)) return data.checked ? `/pipeline/${data.id}` : "/inbox";
   if (isAttention(data)) return "/health";
-  return isWaiting(data) || isQuickItems(data) ? "/approvals" : "/";
+  return isApplicationWaiting(data) || isWaiting(data) || isQuickItems(data) ? "/approvals" : "/";
 }
 
 // An application's notification has "Approve" and "See it" (NS-325, ADR-0041; pushActions in
@@ -194,6 +212,19 @@ function ageText(minutes) {
 // The words for a push, from known codes only. Anything else shows the generic line: the browser
 // requires a notification for every push, and no text from a push is ever shown as it came.
 function words(data) {
+  if (isSummary(data))
+    return {
+      title: "Application update",
+      body: `Today: ${data.sent} sent, ${data.confirmed} confirmed`,
+      tag: "application_summary",
+    };
+  if (isApplicationWaiting(data))
+    return {
+      title: "Waiting for your approval",
+      body: `${data.count} applications are waiting.`,
+      tag: "application_waiting",
+    };
+
   if (
     data &&
     data.v === 1 &&

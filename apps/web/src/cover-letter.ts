@@ -79,3 +79,4 @@ export function removeResultWords(status: number, removed: boolean | null): stri
 }
 
 export { dataUrlBase64 };
+export const LetterOffer = z.object({ show: z.boolean() });

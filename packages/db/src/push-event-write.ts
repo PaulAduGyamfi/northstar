@@ -58,6 +58,7 @@ type Rows<T> = { rows: T[] };
 export async function readAppliedToNotify(
   db: Db,
   candidateId: CandidateId,
+  limit = MAX_NOTIFY_PER_PASS,
 ): Promise<AppliedToNotify[]> {
   return inSpan("db.push.read_applied", {}, async (span) => {
     const { rows } = (await db.execute(sql`
@@ -79,7 +80,7 @@ export async function readAppliedToNotify(
             and p.item_key = 'application_submitted:' || substring(e.aggregate from 13) || ':notify'
         )
       order by e.occurred_at asc, e.id asc
-      limit ${MAX_NOTIFY_PER_PASS}
+      limit ${limit}
     `)) as unknown as Rows<AppliedToNotify>;
     const applied = rows.filter((r) => UUID.test(r.applicationId));
     span.setAttribute("northstar.push.applied", applied.length);
@@ -255,6 +256,8 @@ const confirmedRule = sql`e.aggregate ~ ${APPLICATION_AGGREGATE}
 export async function readConfirmedToNotify(
   db: Db,
   candidateId: CandidateId,
+  limit = MAX_NOTIFY_PER_PASS,
+  checkedOnly = false,
 ): Promise<ConfirmedToNotify[]> {
   return inSpan("db.push.read_confirmed", {}, async (span) => {
     const { rows } = (await db.execute(sql`
@@ -262,7 +265,7 @@ export async function readConfirmedToNotify(
         bool_or(e.type = 'application.confirmed') as checked
       from domain_event e
       where e.candidate_id = ${candidateId}
-        and ${confirmedRule}
+        and ${confirmedRule} and (not ${checkedOnly}::boolean or e.type='application.confirmed')
         and not exists (
           select 1 from push_notification p
           where p.candidate_id = e.candidate_id
@@ -270,7 +273,7 @@ export async function readConfirmedToNotify(
         )
       group by e.aggregate
       order by min(e.occurred_at) asc, e.aggregate asc
-      limit ${MAX_NOTIFY_PER_PASS}
+      limit ${limit}
     `)) as unknown as Rows<ConfirmedToNotify>;
     const confirmed = rows
       .filter((r) => UUID.test(r.applicationId))
