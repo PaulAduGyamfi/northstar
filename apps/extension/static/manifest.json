@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Northstar",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "icons": {
     "16": "northstar-16.png",
     "24": "northstar-24.png",

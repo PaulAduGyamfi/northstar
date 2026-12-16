@@ -18,6 +18,7 @@ import { newestLines } from "./tailor-write.js";
 // back to the caller only, never into a span, an event or an error.
 
 export type PackageResume = {
+  jobId?: string;
   // The stored PDF the package names; null when the file isn't stored (a hand-made package).
   pdf: Uint8Array | null;
   // The tailored version behind that PDF (TailoredResume, packages/profile), or null when no
@@ -80,7 +81,7 @@ export async function readPackageResume(
     .orderBy(desc(tailoredResume.version))
     .limit(1);
   if (!version) return emptyView(pdf);
-  return versionView(db, candidateId, version, pdf);
+  return { ...(await versionView(db, candidateId, version, pdf)), jobId };
 }
 
 // The resume a job sends now (NS-413, the job's own page): its usable tailored version

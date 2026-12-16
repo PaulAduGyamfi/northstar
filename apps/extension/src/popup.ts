@@ -660,6 +660,15 @@ async function showPage() {
     return;
   }
   if (page.kind !== "github") return;
+  const selected =
+    tab?.url &&
+    /^\/[^/]+\/[^/]+\/(commit\/[a-f0-9]{40}|pull\/[1-9]\d{0,11})\/?$/i.exec(
+      new URL(tab.url).pathname,
+    )?.[1];
+  if (selected)
+    githubButton.textContent = selected.startsWith("pull/")
+      ? "Sync this pull request"
+      : "Sync this commit";
   githubButton.onclick = () => {
     githubButton.disabled = true;
     githubStatus.textContent = "Syncing with Career DNA…";
@@ -690,6 +699,16 @@ async function syncGithub(url: string | undefined) {
     return;
   }
   const response = await fetch(request.url, request.init);
+  if (
+    response.status === 400 &&
+    githubUsername &&
+    url &&
+    /^\/[^/]+\/[^/]+\/(commit\/[a-f0-9]{40}|pull\/[1-9]\d{0,11})\/?$/i.test(new URL(url).pathname)
+  ) {
+    githubStatus.textContent =
+      "Couldn’t link this change to your selected GitHub name. Choose a public change you authored or add a work sample in Career DNA.";
+    return;
+  }
   if (response.status === 400 && !githubUsername) {
     githubStatus.textContent =
       "Open your own GitHub profile and choose it in Northstar, then sync again.";

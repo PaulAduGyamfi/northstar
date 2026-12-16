@@ -29,10 +29,15 @@ export type ResumeChoicesPorts = {
 const ChoiceLine = z.object({
   id: z.string(),
   text: z.string(),
+  proposed: z.string().optional(),
   state: z.enum(["auto", "keep", "leave_out"]),
 });
 const ChoiceSkill = z.object({ id: z.string(), name: z.string(), off: z.boolean() });
-const ChoicesView = z.object({ lines: z.array(ChoiceLine), skills: z.array(ChoiceSkill) });
+const ChoicesView = z.object({
+  preservesLayout: z.literal(true).optional(),
+  lines: z.array(ChoiceLine),
+  skills: z.array(ChoiceSkill),
+});
 type ChoicesView = z.infer<typeof ChoicesView>;
 
 // Control and invisible formatting characters out of a line shown as text (as postingText does).
@@ -51,9 +56,31 @@ export function choicesView(
 ): ChoicesView {
   const keep = new Set(choices.keep);
   const leaveOut = new Set(choices.leaveOut);
+  const preservesLayout = found.resume?.layout === "edited" || found.resume?.layout === "original";
+  const proposed = new Map<string, string>();
+  if (preservesLayout) {
+    const sections = z
+      .array(
+        z.object({ lines: z.array(z.object({ atomIds: z.array(z.string()), text: z.string() })) }),
+      )
+      .safeParse(found.resume?.sections);
+    if (sections.success)
+      for (const section of sections.data)
+        for (const line of section.lines) {
+          const id = line.atomIds[0];
+          if (
+            id &&
+            line.atomIds.length === 1 &&
+            found.sourceLines[id] &&
+            plain(line.text) !== plain(found.sourceLines[id] ?? "")
+          )
+            proposed.set(id, plain(line.text));
+        }
+  }
   const lines = Object.entries(found.sourceLines).map(([id, text]) => ({
     id,
     text: plain(text),
+    ...(proposed.has(id) ? { proposed: proposed.get(id) } : {}),
     state: keep.has(id)
       ? ("keep" as const)
       : leaveOut.has(id)
@@ -73,7 +100,7 @@ export function choicesView(
     seen.add(id);
     skills.push({ id, name: plain(name), off });
   }
-  return { lines, skills };
+  return { lines, skills, ...(preservesLayout ? { preservesLayout: true as const } : {}) };
 }
 
 const Ids = z.array(z.string().max(100)).max(200);

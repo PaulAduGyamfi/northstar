@@ -213,7 +213,7 @@ can see the request, including your IP address. Northstar sends no browser cooki
 1. [Set up the extension](../../README.md#chrome-extension) in Chrome. After an update,
    run `pnpm start` to rebuild `apps/extension/dist` and start Northstar. If Chrome
    loaded a different folder, load this checkout's `apps/extension/dist` instead.
-   Click **Reload** in `chrome://extensions`, confirm version **0.5.2** and refresh
+   Click **Reload** in `chrome://extensions`, confirm version **0.5.3** and refresh
    the local Northstar page. Check that Chrome allows the extension to access
    Northstar and `https://www.linkedin.com`.
 2. In the same Chrome profile, open `http://northstar.localhost:3100` and click
@@ -231,8 +231,9 @@ Closing the initiating tab stops only the LinkedIn check. Gmail and board scans
 run independently. Scheduled inbox checks never start either lookup.
 
 **Open company posting** goes straight to the employer. The extension reads a
-clear **Apply on company website** link without clicking Apply. Unresolved
-alerts, including Easy Apply jobs without an employer link, stay hidden.
+clear **Apply on company website** link without clicking Apply. Open **LinkedIn only** for up to 20 recent
+postings without an employer link. Waiting counts include unchecked links and
+missing details. Scoring is a separate step.
 **Received** refers to the email date. The extension also reads the description,
 title, company and location when available in the selected posting.
 With a saved resume and preferences, each complete job gains its grade and

@@ -843,7 +843,16 @@ function RequestDetails({
           requestId={item.requestId}
           jobTitle={item.jobTitle}
         />
-        {/* Paul's own cover letter, when the package sends one (NS-390). */}
+        <p className="muted">
+          Open the resume to review lines and added skills.{" "}
+          <a href="/settings/resume">Manage base resumes</a>
+        </p>
+        {!item.coverLetter && (
+          <p className="muted">
+            No cover letter attached. Northstar can draft one if the form calls for a letter file.{" "}
+            <a href="/settings/cover-letter">Review letter settings</a>
+          </p>
+        )}
         {item.coverLetter ? (
           <CoverLetterPreview
             key={`letter-${item.requestId}`}

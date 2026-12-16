@@ -21,9 +21,11 @@ import { REACH_FAILED } from "../../../src/plain-words";
 export function GoogleControls({
   state,
   grant = "read",
+  connectOnly = false,
 }: {
   state: GoogleState;
   grant?: "read" | "write";
+  connectOnly?: boolean;
 }) {
   const base = grant === "read" ? "/api/settings/google" : "/api/settings/google/writes";
   const router = useRouter();
@@ -95,7 +97,7 @@ export function GoogleControls({
           {view.button}
         </button>
       ) : null}
-      {view.canDisconnect ? (
+      {!connectOnly && view.canDisconnect ? (
         <button type="button" disabled={busy} onClick={() => void disconnect()}>
           Disconnect
         </button>

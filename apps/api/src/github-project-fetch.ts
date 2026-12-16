@@ -108,7 +108,11 @@ export function createGitHubReader(deps: FetchDeps, now: () => number = Date.now
     if (res.status !== 200) throw new ReadFailure("unavailable");
     return JSON.parse(res.body) as unknown;
   }
-  async function load(url: string, username: string | null): Promise<GitHubRead> {
+  async function load(
+    url: string,
+    username: string | null,
+    milestone?: string,
+  ): Promise<GitHubRead> {
     const repository = githubRepository(url);
     if (!repository || (username !== null && !GitHubUsername.safeParse(username).success))
       return { ok: false, reason: "invalid" };
@@ -152,16 +156,29 @@ export function createGitHubReader(deps: FetchDeps, now: () => number = Date.now
       let attribution: GitHubSnapshot["attribution"] = metadata.fork ? "fork" : "none";
       if (!metadata.fork && username) {
         try {
-          const recent = z
-            .array(Commit)
-            .max(2)
-            .parse(
-              await json(
-                `${canonicalPath}/commits?author=${encodeURIComponent(username)}&per_page=2`,
-              ),
-            );
+          // Explicit selections bypass the recent-commit window. Always
+          // verify author and SHA again on the commit detail response.
+          const [kind, ref] = milestone?.split("/") ?? [];
+          const recent =
+            kind === "commit"
+              ? [{ sha: ref ?? "", author: { login: username } }]
+              : kind === "pull"
+                ? z
+                    .array(Commit)
+                    .max(100)
+                    .parse(await json(`${canonicalPath}/pulls/${ref}/commits?per_page=100`))
+                : z
+                    .array(Commit)
+                    .max(2)
+                    .parse(
+                      await json(
+                        `${canonicalPath}/commits?author=${encodeURIComponent(username)}&per_page=2`,
+                      ),
+                    );
+          let inspected = 0;
           for (const commit of recent) {
             if (commit.author?.login.toLowerCase() !== username.toLowerCase()) continue;
+            if (inspected++ >= 5 || commits.length >= 2) break;
             const detail = Details.parse(
               await json(`${canonicalPath}/commits/${commit.sha}?per_page=100`),
             );
@@ -179,6 +196,7 @@ export function createGitHubReader(deps: FetchDeps, now: () => number = Date.now
                 }),
               ),
             ].sort();
+            if (kind === "pull" && !used.length) continue;
             commits.push({ sha: commit.sha, languages: used });
           }
           attribution = commits.length > 0 ? "matched" : "none";
@@ -187,6 +205,9 @@ export function createGitHubReader(deps: FetchDeps, now: () => number = Date.now
           commits.length = 0;
         }
       }
+      // An unrelated selection must not replace earlier project evidence.
+      if (milestone && attribution !== "matched")
+        return { ok: false, reason: attribution === "unavailable" ? "github_response" : "invalid" };
       const snapshot = GitHubSnapshot.parse({
         repositoryUrl: canonical.url,
         username: username?.toLowerCase() ?? null,
@@ -216,14 +237,18 @@ export function createGitHubReader(deps: FetchDeps, now: () => number = Date.now
     const repo = githubRepository(url);
     if (!repo || (username !== null && !GitHubUsername.safeParse(username).success))
       return { ok: false, reason: "invalid" };
-    const key = `${repo.url}:${username?.toLowerCase() ?? ""}`;
+    const milestone = /^\/[^/]+\/[^/]+\/(commit\/[a-f0-9]{40}|pull\/[1-9]\d{0,11})\/?$/i
+      .exec(new URL(url).pathname)?.[1]
+      ?.toLowerCase();
+    if (milestone && !username) return { ok: false, reason: "invalid" };
+    const key = `${repo.url}:${milestone ?? ""}:${username?.toLowerCase() ?? ""}`;
     const existing = cache.get(key);
     if (existing && existing.until > now()) {
       const result = await existing.value;
       return result.ok ? { ...result, cached: true } : result;
     }
     if (cache.size >= 100) cache.delete(cache.keys().next().value ?? "");
-    const entry = { until: now() + 300_000, value: load(repo.url, username) };
+    const entry = { until: now() + 300_000, value: load(repo.url, username, milestone) };
     cache.set(key, entry);
     const result = await entry.value;
     if (!result.ok && (result.reason === "rate_limit" || result.reason === "not_public")) {

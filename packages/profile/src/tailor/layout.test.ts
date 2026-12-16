@@ -91,3 +91,23 @@ it("never changes one of two identical Word lines", async () => {
   );
   expect(result.bytes).toBe(bytes);
 });
+
+it("reuses only accepted edits from the same base and renders the original on rejection", async () => {
+  const { baseSha256, reviewedSubstitutions } = await import("./run.js");
+  const { REWORDED_RESUME_KEY } = await import("@northstar/domain");
+  const base = tailored(before);
+  const latest = {
+    ...tailored("Built payment systems"),
+    layout: "edited",
+    [REWORDED_RESUME_KEY]: baseSha256(base),
+  };
+  const file = { format: "pdf" as const, bytes: await makePdf() };
+  const keep = reviewedSubstitutions(latest, base, master, new Set());
+  expect(keep.sections[0]?.lines[0]?.text).toBe("Built payment systems");
+  const restored = reviewedSubstitutions(latest, base, master, new Set(["one"]));
+  expect((await preserveLayout(file, master, restored)).bytes).toEqual(file.bytes);
+  expect(
+    reviewedSubstitutions(latest, tailored("Different source"), master, new Set()).sections[0]
+      ?.lines,
+  ).toEqual([]);
+});

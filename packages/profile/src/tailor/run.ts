@@ -164,7 +164,15 @@ export async function tailorForJob(
   const atomIds = new Set(master.atoms.map((a) => a.id));
   const keep = new Set((choices?.keep ?? []).filter((id) => atomIds.has(id)));
   const leaveOut = new Set((choices?.leaveOut ?? []).filter((id) => atomIds.has(id)));
-  const fitted = await fitWithThesis(master, job, thesis ?? null, { keep, leaveOut });
+  // A layout-preserving file keeps every original line. These choices
+  // select substitutions only, so its deterministic base must stay stable.
+  const substitutions = !!input.value.original && !!(keep.size || leaveOut.size);
+  const fitted = await fitWithThesis(
+    master,
+    job,
+    thesis ?? null,
+    substitutions ? { keep: new Set(), leaveOut: new Set() } : { keep, leaveOut },
+  );
   const addedSkills = fitted.resume.skills.filter((s) => s.added);
   const added = new Set(addedSkills.map((s) => s.name.toLowerCase()));
   const bad = drop.filter((name) => !added.has(name.toLowerCase()));
@@ -187,7 +195,14 @@ export async function tailorForJob(
       : steered
         ? { fitted, outcome: "toggles" as const }
         : await rewordOrReuse(deps, deps.reword, input.value.job.id, master, job, fitted);
-  const resume = applySkillToggles(worded.fitted.resume, [...drop]);
+  const resume = substitutions
+    ? reviewedSubstitutions(
+        await deps.readLatest?.(input.value.job.id),
+        fitted.resume,
+        master,
+        leaveOut,
+      )
+    : applySkillToggles(worded.fitted.resume, [...drop]);
   // Toggles change the page: score what will actually be sent.
   const pdf = drop.length === 0 ? worded.fitted.pdf : await renderResumePdf(resume, master);
   const validation = validateTailoredResume(resume, master, job);
@@ -378,8 +393,47 @@ export function renderFailures(pdf: RenderedPdf, score: PreSendScore): TailorFai
   return out;
 }
 
+// Reuse only the stored edits for this exact base. The browser supplies IDs,
+// never replacement text. The regular validation and layout checks still run.
+export function reviewedSubstitutions(
+  latest: Record<string, unknown> | null | undefined,
+  base: TailoredResume,
+  master: MasterResume,
+  rejected: ReadonlySet<string>,
+): TailoredResume {
+  const parsed = TailoredResume.safeParse(latest);
+  const reusable =
+    latest?.layout === "edited" &&
+    latest[REWORDED_RESUME_KEY] === baseSha256(base) &&
+    parsed.success;
+  const atoms = new Map(master.atoms.map((atom) => [atom.id, atom]));
+  // The renderer starts from the original file. Supply only the accepted
+  // substitutions and preserve the role order for validation.
+  return {
+    ...base,
+    sections: base.sections.map((section) => ({
+      roleId: section.roleId,
+      lines: reusable
+        ? parsed.data.sections
+            .filter((s) => s.roleId === section.roleId)
+            .flatMap((s) => s.lines)
+            .filter((line) => {
+              const atom = atoms.get(line.atomIds[0] ?? "");
+              return (
+                atom &&
+                atom.roleId === section.roleId &&
+                line.atomIds.length === 1 &&
+                !rejected.has(atom.id) &&
+                line.text !== atom.sourceQuote
+              );
+            })
+        : [],
+    })),
+  };
+}
+
 // The SHA-256 of a deterministic page (sorted keys), which a reworded version is stamped with.
-function baseSha256(resume: TailoredResume): string {
+export function baseSha256(resume: TailoredResume): string {
   return createHash("sha256").update(stableJson(resume)).digest("hex");
 }
 

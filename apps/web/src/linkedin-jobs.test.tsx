@@ -185,3 +185,30 @@ it("hides unresolved or LinkedIn-only alerts even from an older API", () => {
   expect(html).toContain("1 job");
   expect(html).toContain("Account manager");
 });
+
+it("explains unresolved postings even when there are no ranked results", () => {
+  const linkedin = {
+    messages: 399,
+    unique: 20,
+    duplicates: 50,
+    strong: 0,
+    matched: 0,
+    progress: {
+      skipped: 6,
+      unchecked: 8,
+      details: 6,
+      scoring: 0,
+      examples: [{ postingId: "321", title: "Example role", company: "Example", checked: true }],
+    },
+  };
+  const initial = JobsBody.parse({ ...page([]), linkedin });
+  const html = renderToStaticMarkup(
+    <JobsFound path="/jobs?view=recent" block={null} initial={initial} />,
+  );
+  expect(html).toContain("399 emails");
+  expect(html).toContain("14 without a direct company link");
+  expect(html).toContain("8 awaiting a company link check");
+  expect(html).toContain("6 linked but missing full details");
+  expect(html).toContain("https://www.linkedin.com/jobs/view/321/");
+  expect(html).not.toContain("Jobs found for you");
+});

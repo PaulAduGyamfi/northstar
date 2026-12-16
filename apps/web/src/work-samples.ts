@@ -4,6 +4,7 @@ export const SAMPLE_KINDS = {
   sample: "Work sample",
   portfolio: "Portfolio",
   case_study: "Case study",
+  certification: "Certification",
   writing: "Writing",
   commit: "GitHub commit",
   pull: "GitHub pull request",

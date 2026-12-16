@@ -41,6 +41,7 @@ export const profileSource = pgTable(
     candidateId: candidateId(),
     kind: text("kind").notNull(),
     fileName: text("file_name").notNull(),
+    trackName: text("track_name"),
     originalSha256: text("original_sha256"),
     textSha256: text("text_sha256").notNull(),
     importedAt: timestamp("imported_at", { withTimezone: true }).notNull().defaultNow(),

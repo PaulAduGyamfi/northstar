@@ -10,6 +10,9 @@ export function githubProjectRequest(
     const [owner, rawRepo] = url.pathname.split("/").filter(Boolean);
     const repo = rawRepo?.replace(/\.git$/i, "");
     const username = rawUsername?.trim();
+    const milestone = /^\/[^/]+\/[^/]+\/(commit\/[a-f0-9]{40}|pull\/[1-9]\d{0,11})\/?$/i
+      .exec(url.pathname)?.[1]
+      ?.toLowerCase();
     const login = /^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/i;
     if (
       url.protocol !== "https:" ||
@@ -32,7 +35,7 @@ export function githubProjectRequest(
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${settings.token}` },
         body: JSON.stringify({
-          repositoryUrl: `https://github.com/${owner.toLowerCase()}/${repo.toLowerCase()}`,
+          repositoryUrl: `https://github.com/${owner.toLowerCase()}/${repo.toLowerCase()}${milestone ? `/${milestone}` : ""}`,
           username,
         }),
         signal: AbortSignal.timeout(35_000),

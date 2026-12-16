@@ -48,6 +48,7 @@ const Checks = z.object({
 });
 
 const ResumeView = z.object({
+  jobId: z.uuid().optional(),
   // The PDF's bytes, base64, or null when the file isn't stored.
   pdfBase64: z.string().nullable(),
   format: z.literal("docx").optional(),
@@ -219,6 +220,7 @@ async function viewOf(found: PackageResume, ports: PackageResumePorts): Promise<
     }
   }
   return {
+    ...(found.jobId ? { jobId: found.jobId } : {}),
     ...(docx ? { format: "docx" as const } : {}),
     ...(layout === "original" || layout === "edited" ? { layout } : {}),
     pdfBase64: found.pdf === null ? null : Buffer.from(found.pdf).toString("base64"),

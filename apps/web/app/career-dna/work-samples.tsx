@@ -96,7 +96,27 @@ export function WorkSamples({ items }: { items: SampleList }) {
           </button>
         )}
       </div>
-      <p>Show what you did with a case study, writing, a portfolio or a GitHub change.</p>
+      {!adding && (
+        <div className="sample-types">
+          {(["case_study", "portfolio", "certification", "writing", "commit", "pull"] as const).map(
+            (type) => (
+              <button
+                key={type}
+                className="quiet"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setKind(type);
+                  setNotice("");
+                  setAdding(true);
+                }}
+              >
+                + {SAMPLE_KINDS[type]}
+              </button>
+            ),
+          )}
+        </div>
+      )}
       <p>
         Your notes stay on this device. Northstar won't open links or change your resume. Removing a
         sample keeps its history here.
@@ -130,11 +150,13 @@ export function WorkSamples({ items }: { items: SampleList }) {
               name="title"
               required
               maxLength={100}
-              placeholder="Patient intake redesign"
+              placeholder={
+                kind === "certification" ? "Credential and issuer" : "Patient intake redesign"
+              }
             />
           </label>
           <label className={styles.sampleWide}>
-            What did you do?
+            {kind === "certification" ? "What did you demonstrate to earn it?" : "What did you do?"}
             <textarea
               disabled={busy}
               name="contribution"

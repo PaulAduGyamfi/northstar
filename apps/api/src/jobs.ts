@@ -232,6 +232,24 @@ const Output = z.object({
       duplicates: z.number().int().nonnegative(),
       matched: z.number().int().nonnegative(),
       strong: z.number().int().nonnegative(),
+      progress: z
+        .object({
+          unchecked: z.number().int().nonnegative(),
+          skipped: z.number().int().nonnegative(),
+          details: z.number().int().nonnegative(),
+          scoring: z.number().int().nonnegative(),
+          examples: z
+            .array(
+              z.object({
+                postingId: z.string().regex(/^[1-9]\d{0,19}$/),
+                title: z.string(),
+                company: z.string(),
+                checked: z.boolean(),
+              }),
+            )
+            .max(20),
+        })
+        .optional(),
     })
     .optional(),
   role: z.string().nullable(),
@@ -408,6 +426,47 @@ type FeedRow =
   | { j: EmployerJob; age: number; alert?: LinkedListing }
   | { j: null; age: number; alert: LinkedListing };
 
+// Counts are distinct alert posting IDs across the whole 30-day window,
+// independent of ranking, the selected role and the current page.
+function alertProgress(
+  listings: Listing[],
+  named: Map<string, EmployerJob>,
+  open: ReadonlyMap<string, unknown>,
+  local: ReturnType<typeof localPostings>,
+) {
+  let unchecked = 0,
+    skipped = 0,
+    details = 0,
+    scoring = 0;
+  const examples = [];
+  for (const row of listings) {
+    const key = !row.jobId && row.employerUrl && employerPostingKey(row.employerUrl);
+    const candidate = key && local.get(key);
+    const job = row.jobId
+      ? named.get(row.jobId)
+      : candidate && sameRole(row, candidate)
+        ? candidate
+        : undefined;
+    if (job?.status === "ready" && !open.has(job.id)) continue;
+    if (
+      !(row.employerUrl && employerJobUrl(row.employerUrl)) &&
+      !(job && employerJobUrl(job.url))
+    ) {
+      if (row.checked) skipped++;
+      else unchecked++;
+      if (examples.length < 20)
+        examples.push({
+          postingId: row.postingId,
+          title: postingText(row.title),
+          company: postingText(row.company),
+          checked: !!row.checked,
+        });
+    } else if (row.incomplete || job?.status !== "ready") details++;
+    else if (!job.fit) scoring++;
+  }
+  return { unchecked, skipped, details, scoring, examples };
+}
+
 // Older Chrome checks saved a destination but no job ID. Reuse an existing
 // open job even if its grade puts it outside the strong-match ranking. Index
 // only destinations still needed by a card, once per Recent request.
@@ -446,10 +505,9 @@ function jobsFeed(
   open: ReadonlyMap<string, unknown>,
   role: string | undefined,
   now: Date,
-  removed: ReadonlySet<string> | undefined,
+  local: ReturnType<typeof localPostings>,
 ): FeedRow[] {
   if (!listings.length) return ranked;
-  const local = localPostings(listings, named, open, now, removed);
   const destinations = new Map<string, FeedRow>();
   const seen = new Set<string>();
   for (const alert of listings) {
@@ -607,15 +665,9 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
         })
         .sort((a, b) => b.priority - a.priority || a.age - b.age || a.j.id.localeCompare(b.j.id));
       const saved = await ports.saved?.().catch(() => null);
-      const feed = jobsFeed(
-        ranked,
-        includeListings ? (coverage?.listings ?? []) : [],
-        named,
-        remoteOf,
-        role,
-        now,
-        saved?.removed,
-      );
+      const listings = includeListings ? (coverage?.listings ?? []) : [];
+      const local = localPostings(listings, named, remoteOf, now, saved?.removed);
+      const feed = jobsFeed(ranked, listings, named, remoteOf, role, now, local);
       const size = view || page ? JOBS_PAGE_SIZE : JOBS_PAGE_MAX;
       const pages = Math.ceil(feed.length / size);
       // A scan can close the last positions while the user is looking at them.
@@ -732,6 +784,9 @@ export function jobsEndpoints(ports: JobsPorts): AnyEndpoint[] {
           ...(coverage?.messages
             ? {
                 linkedin: {
+                  ...(includeListings && coverage.listings
+                    ? { progress: alertProgress(coverage.listings, named, remoteOf, local) }
+                    : {}),
                   messages: coverage.messages,
                   unique: coverage.unique,
                   duplicates: coverage.duplicates,

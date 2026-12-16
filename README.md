@@ -42,7 +42,7 @@ Start with **Up next** for the highest-priority action. **Finish setting up** op
 
 Select **Check now** on Jobs or Activity. Northstar checks employer boards that are due and searches your connected Gmail account for LinkedIn job alerts from the past 30 days. Select the listing count on the radar to see results while the scan continues.
 
-**Jobs → Recent** combines strong matches and alerts in **Jobs found for you**, up to 25 per page. **Check now** also revisits [incomplete LinkedIn imports](#linkedin-job-alerts-in-gmail), even if no new email arrives. With a resume and job preferences saved, Northstar scores each complete posting as it arrives. Expand **Why this match**, choose **See the job** for the full description or **Prepare an application** to start a draft. Alerts without a company link stay hidden.
+**Jobs → Recent** combines strong matches and alerts in **Jobs found for you**, up to 25 per page. **Check now** also revisits [incomplete LinkedIn imports](#linkedin-job-alerts-in-gmail), even if no new email arrives. With a resume and job preferences saved, Northstar scores each complete posting as it arrives. Expand **Why this match**, choose **See the job** for the full description or **Prepare an application** to start a draft. Expand **LinkedIn only** for the latest 20 unresolved postings. The 30-day totals separate repeat mentions, unchecked links, missing details and jobs without a score.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/jobs-dark.png">
@@ -91,7 +91,7 @@ In **Review**, check the destination, open the resume and choose **Show the answ
 
 **Inbox** groups messages by application and shows recruiter grades and reply drafts. In **Inbox → Interviews**, confirm or dismiss calendar invites and open interview briefs.
 
-With [separate Google permissions](docs/runbooks/beta.md#turning-things-on), approved replies go to Gmail Drafts and approved prep blocks go to Northstar's calendar. **You send each email yourself in Gmail.** If approved work is waiting, check **Status** for a disconnected account, a pause or a stopped worker.
+With [separate Google permissions](docs/runbooks/beta.md#turning-things-on), approved replies go to Gmail Drafts and approved prep blocks go to Northstar's calendar. **You send each email yourself in Gmail.** If approved work is waiting, **Inbox** and **Interviews** show how to reconnect Google, resume paused writes or check again after a restart.
 
 <p align="center">
   <picture>
@@ -118,8 +118,8 @@ Open **Career DNA** or **Grow** from the top of **Account** or the shortcuts on 
 Under **Next steps**, review strengths missing from your resume or turn a suggestion into a growth track. **Career DNA → Growth plan** brings tracks, weekly plans and check-ins together.
 
 - **Projects and courses.** The [Chrome extension](#chrome-extension) can sync supported projects and Udemy progress. Removing a project link keeps past check-ins and stops updates. Paste the link again and choose **Track project** to restore it.
-- **GitHub projects.** To attribute commits, open your public profile and select **Use this as my GitHub profile** in the extension. On a public repository, choose **Sync GitHub project**. Northstar checks up to two recent commits for evidence. It skips private repositories and excludes stars, forks and language shares from skill ratings.
-- **Work samples.** Add a commit, pull request, portfolio piece, writing sample or case study. Describe private work without a link. Northstar stores these self-reported contributions locally and never fetches the links.
+- **GitHub projects.** To attribute commits, open your public profile and select **Use this as my GitHub profile** in the extension. On a public repository, choose **Sync GitHub project**. Northstar checks up to two recent commits for evidence. To choose a milestone, sync a public commit or pull request page instead. For a pull request, Northstar inspects up to five of your commits from the first 100 and keeps up to two with code changes. Each sync updates the project snapshot. It skips private repositories and excludes stars, forks and language shares from skill ratings.
+- **Work samples.** Add a commit, pull request, portfolio piece, certification, writing sample or case study. Describe private work without a link. Northstar stores these self-reported contributions locally and never fetches the links.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/grow-dark.png">
@@ -229,6 +229,10 @@ pnpm start
 
 ### Resume setup
 
+In **Account → Resume**, save your current file under a role name before uploading another. **Use this resume** changes the active base across roles for future preparation. **Forget profile** removes the shortcut and keeps existing attachments.
+
+In **Review**, open the resume to keep edits, restore your own wording or turn off added skills when present. A saved choice rebuilds the job resume. A waiting request keeps its file, so decline it and prepare again to use changes. Northstar can draft a letter when a supported form requires a letter file. Review shows which letter is attached.
+
 In **Account → Resume**, choose a PDF, Word document (`.docx`), text file or Markdown file up to 5 MB and select **Add**. Use a searchable copy for scans. Keep Northstar running while you use other pages. If an older import kept only the text, upload the PDF or DOCX again to preserve its layout.
 
 - **Tailor the wording.** Word edits require LibreOffice (`soffice` on your path) for local layout checks. Check availability under Resume or Status. Without it, Northstar uses the original DOCX.
@@ -250,7 +254,7 @@ In **Account → Resume**, choose a PDF, Word document (`.docx`), text file or M
 1. Follow the [Google read setup](docs/runbooks/beta.md#turning-things-on). Go to **Account → Connections → Gmail and Calendar** and connect the mailbox that receives your alerts. Read access is enough for importing.
 2. [Set up the Chrome extension](#chrome-extension) and choose **Check now** on Activity or Jobs. Northstar checks Gmail for alerts from the last 30 days, even if no employer boards are due. The extension checks earlier imports, directly saved LinkedIn jobs and new arrivals in that window for missing company links and job details.
 3. Watch the radar for progress. The extension reads one LinkedIn posting at a time without opening tabs or clicking Apply. If the **Apply on company website** link is missing, Northstar can still use the description with a previously verified link. In parallel, Northstar checks saved links against existing jobs and can read missing details from the public employer posting, even without Chrome. **Stop checking links** cancels both checks. Gmail and board scans continue.
-4. In **Jobs → Recent**, choose **Show all sources**. If a listing still has only a link, select **Open company posting** and use **Save this job** in Chrome on the employer's page. Easy Apply alerts without an external destination stay hidden. Importing a job never starts an application.
+4. In **Jobs → Recent**, choose **Show all sources**. If a listing still has only a link, select **Open company posting** and use **Save this job** in Chrome on the employer's page. Expand **LinkedIn only** to open postings without an external destination. Importing a job never starts an application.
 
 LinkedIn can associate visits with your account. Automated access may violate its terms and lead to account restrictions. Sign-in, verification or a redirect stops the LinkedIn check. Disabling the extension prevents LinkedIn visits. **Check now** can still [read saved employer postings](docs/adr/0070-linkedin-recovery.md) without browser cookies. Scheduled inbox checks only import and match alerts.
 
@@ -263,7 +267,7 @@ LinkedIn can associate visits with your account. Automated access may violate it
 3. In the extension's options, paste the corresponding **Extension key** and choose **Save settings**. Keep the key private.
 4. Open a specific posting and select **Save this job**. On LinkedIn, the extension uses the visible **Apply on company website** link when it identifies one clear destination. For Easy Apply or a missing link, save from the employer's job page if available.
 
-**Updating from an earlier version?** Restart the updated Northstar with `pnpm start`. If Chrome uses this checkout's `apps/extension/dist`, you can skip the ZIP. Click **Reload** in `chrome://extensions`, confirm version **0.5.2** and access to `www.linkedin.com`, then refresh the Northstar tab. Select **Check now** to retry missing details and grades on eligible imports from the last 30 days. Updating the extension alone won't run this check.
+**Updating from an earlier version?** Restart the updated Northstar with `pnpm start`. If Chrome uses this checkout's `apps/extension/dist`, you can skip the ZIP. Click **Reload** in `chrome://extensions`, confirm version **0.5.3** and access to `www.linkedin.com`, then refresh the Northstar tab. Select **Check now** to retry missing details and grades on eligible imports from the last 30 days. Updating the extension alone won't run this check.
 
 On other supported sites, you can still review and save up to 50 detected job cards at once.
 

@@ -119,6 +119,7 @@ beforeEach(async () => {
             originalOnly = value;
           },
           current: async () => ({ sourceId: candidateId, fileName: "example.docx" }),
+          track: async (input) => input.current === candidateId,
           remove: async () => {
             removals++;
             return removalResult;
@@ -680,6 +681,22 @@ describe("resume inspection", () => {
 });
 
 describe("saved resume management", () => {
+  it("requires the session and a current, valid profile for track changes", async () => {
+    const update = (body: object, auth = true) =>
+      send(server, {
+        method: "POST",
+        path: "/profile/resume/track",
+        headers: { origin: WEB, "content-type": "application/json", ...(auth ? { cookie } : {}) },
+        body: JSON.stringify(body),
+      });
+    const change = { action: "name", current: candidateId, id: candidateId, name: "Operations" };
+    expect((await update(change, false)).status).toBe(401);
+    expect((await update({ ...change, name: "   " })).status).toBe(400);
+    expect(
+      (await update({ ...change, action: "activate", name: undefined, current: null })).status,
+    ).toBe(409);
+    expect((await update(change)).status).toBe(200);
+  });
   const remove = (headers: Record<string, string> = { cookie }) =>
     send(server, {
       method: "POST",

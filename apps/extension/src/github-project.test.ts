@@ -100,3 +100,14 @@ it.each([
   expect(text).toContain(expected);
   expect(text).not.toContain("private details");
 });
+
+it("only forwards a canonical milestone path and drops tracking data", () => {
+  for (const ref of ["pull/82", `commit/${"a".repeat(40)}`]) {
+    const url = `https://github.com/org/project/${ref}`;
+    expect(
+      JSON.parse(
+        String(githubProjectRequest(settings, `${url}?token=ignored#anchor`, "coder")?.init.body),
+      ),
+    ).toEqual({ repositoryUrl: url, username: "coder" });
+  }
+});

@@ -754,3 +754,38 @@ describe("removeActiveResume", () => {
     expect((await readActiveResume(db, candidateId))?.sourceId).toBe(next.sourceId);
   });
 });
+
+it("switches only named, owned originals and rejects stale selections", async () => {
+  const { changeResumeTrack, readResumeTracks } = await import("./profile-write.js");
+  const a = await writeProfileImport(db, { ...importInput(), original: Buffer.from("first") });
+  const name = { action: "name" as const, current: a.sourceId, id: a.sourceId, name: "Operations" };
+  expect(await changeResumeTrack(db, candidateId, name)).toBe(true);
+  const b = await writeProfileImport(db, {
+    ...importInput(SHA_B),
+    original: Buffer.from("second"),
+  });
+  expect(await changeResumeTrack(db, candidateId, name)).toBe(false);
+  expect(
+    await changeResumeTrack(db, candidateId, { ...name, current: b.sourceId, id: b.sourceId }),
+  ).toBe(false);
+  expect(
+    await changeResumeTrack(db, candidateId, {
+      ...name,
+      current: b.sourceId,
+      id: b.sourceId,
+      name: "Design",
+    }),
+  ).toBe(true);
+  const activate = { action: "activate" as const, current: b.sourceId, id: a.sourceId };
+  expect(await changeResumeTrack(db, candidateId, activate)).toBe(true);
+  expect((await readActiveResume(db, candidateId))?.sourceId).toBe(a.sourceId);
+  expect((await readResumeTracks(db, candidateId)).map((t) => t.name)).toEqual([
+    "Design",
+    "Operations",
+  ]);
+  expect(await removeActiveResume(db, { candidateId, sourceId: a.sourceId })).toBe("removed");
+  expect(await changeResumeTrack(db, candidateId, { ...activate, current: null })).toBe(false);
+  expect(
+    await changeResumeTrack(db, candidateId, { ...activate, current: null, id: b.sourceId }),
+  ).toBe(true);
+});

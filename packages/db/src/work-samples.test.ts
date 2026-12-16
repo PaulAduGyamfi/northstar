@@ -57,3 +57,23 @@ it("keeps samples local, idempotent, removable and separate from synced attribut
     close();
   }
 });
+
+it("accepts a certificate as self-reported evidence without a public link", async () => {
+  const { db, close } = await createTestDb();
+  try {
+    const owner = CandidateId.parse((await seedApplication(db, "discovered")).candidateId);
+    const sample = {
+      kind: "certification" as const,
+      url: null,
+      title: "Project planning",
+      contribution: "Completed the course",
+      skills: ["Planning"],
+    };
+    expect(
+      await changeWorkSample(db, owner, { action: "add", requestId: randomUUID(), sample }),
+    ).toBe("changed");
+    expect((await readWorkSamples(db, owner))[0]?.sample).toEqual(sample);
+  } finally {
+    await close();
+  }
+});

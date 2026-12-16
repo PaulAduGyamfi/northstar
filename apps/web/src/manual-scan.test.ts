@@ -129,6 +129,7 @@ it("explains an interrupted link check and keeps Gmail recovery accessible", () 
     return scanMessage(result.phase, null, "UTC", result.linkedin);
   };
   expect(message("unavailable").detail).toContain("extension");
+  expect(message("unavailable").detail).toContain("4 postings need a link or job details");
   expect(message("unavailable").link).toBeUndefined();
   expect(message("stopped").detail).toContain("stopped");
   expect(message("paused", { state: "reconnect" }).link?.href).toBe("/settings/google");

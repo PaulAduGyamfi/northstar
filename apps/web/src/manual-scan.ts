@@ -162,6 +162,8 @@ export function alertMessage(scan: AlertScan): Detail {
   else if (pending && state === "stopped")
     detail += " · Job check stopped. Check LinkedIn in Chrome and try again.";
   else if (pending && state === "paused" && !help) detail += " · LinkedIn checks are paused.";
+  if (pending && !help)
+    detail += ` · ${pending} ${pending === 1 ? "posting needs" : "postings need"} a link or job details`;
   return { detail, link };
 }
 

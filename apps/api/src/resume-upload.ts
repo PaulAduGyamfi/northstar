@@ -444,10 +444,31 @@ export function resumeReadinessEndpoints(): AnyEndpoint[] {
 }
 
 // Retirement changes future profile/tailoring reads, never historical attachments.
+const TrackChange = z.discriminatedUnion("action", [
+  z.strictObject({
+    action: z.literal("name"),
+    current: z.uuid(),
+    id: z.uuid(),
+    name: z
+      .string()
+      .trim()
+      .min(1)
+      .max(60)
+      .regex(/^[^\p{Cc}\p{Cf}]+$/u),
+  }),
+  z.strictObject({
+    action: z.enum(["activate", "forget"]),
+    current: z.uuid().nullable(),
+    id: z.uuid(),
+  }),
+]);
+
 export function resumeManagementEndpoints(ports: {
   readMode: () => Promise<boolean>;
   saveMode: (originalOnly: boolean) => Promise<void>;
-  current: () => Promise<{ sourceId: string; fileName: string } | null>;
+  tracks?: () => Promise<{ id: string; name: string | null; fileName: string }[]>;
+  track?: (input: z.infer<typeof TrackChange>) => Promise<boolean>;
+  current: () => Promise<{ sourceId: string; fileName: string; canName?: boolean } | null>;
   remove: (sourceId: string) => Promise<"removed" | "already" | "changed" | "not_found">;
 }): AnyEndpoint[] {
   return [
@@ -457,11 +478,40 @@ export function resumeManagementEndpoints(ports: {
       auth: "session",
       input: z.object({}),
       output: z.object({
-        resume: z.object({ sourceId: z.uuid(), fileName: z.string() }).nullable(),
+        resume: z
+          .object({ sourceId: z.uuid(), fileName: z.string(), canName: z.boolean().optional() })
+          .nullable(),
+        tracks: z
+          .array(z.object({ id: z.uuid(), name: z.string(), fileName: z.string() }))
+          .optional(),
       }),
       handler: async () => {
         try {
-          return { ok: true, body: { resume: await ports.current() } };
+          const tracks = await ports.tracks?.();
+          return {
+            ok: true,
+            body: {
+              resume: await ports.current(),
+              ...(tracks
+                ? { tracks: tracks.map((t) => ({ ...t, name: t.name ?? t.fileName })) }
+                : {}),
+            },
+          };
+        } catch {
+          return { ok: false, status: 503, error: "unavailable" };
+        }
+      },
+    }),
+    endpoint({
+      method: "POST",
+      path: "/profile/resume/track",
+      auth: "session",
+      input: TrackChange,
+      output: z.object({ saved: z.literal(true) }),
+      handler: async (input) => {
+        try {
+          if (!(await ports.track?.(input))) return { ok: false, status: 409, error: "changed" };
+          return { ok: true, body: { saved: true as const } };
         } catch {
           return { ok: false, status: 503, error: "unavailable" };
         }

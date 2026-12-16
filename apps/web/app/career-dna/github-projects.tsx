@@ -9,8 +9,10 @@ export function GitHubProjects({ projects }: { projects: GitHubProject[] }) {
         work, open your own GitHub profile and choose it in the extension.
       </p>
       <p>
-        We check up to two recent changes linked to your GitHub name. Stars and the full project
-        language mix are stats, not skill ratings. To pick a specific commit or pull request,{" "}
+        Stars and the full project language mix are stats, not skill ratings. Open a public commit
+        or pull request. Sync it to pick that milestone. For a pull request we check up to five of
+        your commits among the first 100 and keep up to two with code changes. Sync the main project
+        page to use your two latest commits. To keep a separate record,{" "}
         <a href="#work-samples">add a work sample</a>.
       </p>
       {projects.length === 0 ? (
