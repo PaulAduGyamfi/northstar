@@ -1,7 +1,7 @@
 # 04 — Answer Bank & Voice
 Covers user asks **#2** (save answers that reappear) and **#7** (draft short answers in my voice from real experience, approve before submit, reuse later).
 
-**In the beta**, users can also save their own reusable answers ahead of time in **Account**. These need no separate approval. Saving a missing answer requests a fresh preparation run for matching waiting jobs. See [ADR-0074](../adr/0074-activity-setup-and-shared-answers.md).
+**In the beta**, users can also save their own reusable answers ahead of time in **Account**. These need no separate approval. Saving a missing answer requests a fresh preparation run for matching waiting jobs. See [ADR-0075](../adr/0075-activity-setup-and-shared-answers.md).
 
 ## Concepts
 - **Question canon.** Application questions vary in wording but repeat in intent ("Why do you want to work here?", "Describe a challenging project", "Years of experience with X", "Are you authorized to work…"). Each incoming question is mapped to a **canonical question** (embedding similarity + LLM confirm).
