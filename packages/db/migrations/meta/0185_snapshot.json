@@ -14210,8 +14210,7 @@
           "columns": [
             "candidate_id",
             "job_a",
-            "job_b",
-            "model"
+            "job_b"
           ]
         }
       },
@@ -14223,7 +14222,7 @@
         },
         "job_duplicate_suggestion_model_valid": {
           "name": "job_duplicate_suggestion_model_valid",
-          "value": "\"job_duplicate_suggestion\".\"model\" = 'text-embedding-3-small'"
+          "value": "\"job_duplicate_suggestion\".\"model\" in ('text-embedding-3-small','local-repost-v1')"
         },
         "job_duplicate_suggestion_similarity_range": {
           "name": "job_duplicate_suggestion_similarity_range",

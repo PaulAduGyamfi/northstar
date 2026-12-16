@@ -400,6 +400,7 @@ export {
   readDuplicateContext,
   readDuplicatePairs,
   readDuplicatesOfApplied,
+  readRepostCandidates,
 } from "./duplicate-hold-read.js";
 export type { StoredEvent } from "./events.js";
 export {

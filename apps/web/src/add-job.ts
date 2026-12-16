@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { jobAnchor } from "./jobs";
+import { jobAnchor, jobFocus } from "./jobs";
 
 // "Paste a job link" (NS-323, SRC-001) on Jobs and Today: the server's answer and the page's
 // words, in everyday language (#574). The server decides everything; the checks here only keep an
@@ -51,10 +51,11 @@ function fitWords(fit: Added["fit"]): string {
   return `It is not a close match: ${fit.score} out of 100.`;
 }
 
-// Where a saved job is (NS-338): its row under "Saved jobs" in Jobs, through the row's own
-// anchor, so the link and the row can never disagree.
+// Resolve the page before the browser scrolls to the row (NS-338).
 export const SEE_IT = "See it in Jobs";
-export const jobHref = (jobId: string): string => `/jobs#${jobAnchor(jobId)}`;
+export function jobHref(jobId: string): string {
+  return `/jobs?focus=${jobFocus(jobId)}#${jobAnchor(jobId)}`;
+}
 
 export type AddedView =
   | {
@@ -77,7 +78,7 @@ export function addedView(a: Added): AddedView {
         a.status === "saved" ? `Added: ${jobName(a)}.` : `You already added ${jobName(a)}.`,
         // A draft has no score coming until its title and company are known.
         a.draft === true
-          ? "Northstar couldn't read its title or company. It is under Saved jobs in Jobs."
+          ? "Northstar couldn't read its title or company. Open the job to fill in the missing details."
           : fitWords(a.fit),
       ];
       if (a.applied) lines.push("This job already has an application. See it in Applications.");

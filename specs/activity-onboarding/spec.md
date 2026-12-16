@@ -1,7 +1,7 @@
 # Guided setup on Activity and shared application answers
 
 Requirements include UX-001, APPLY-001, APPLY-004, ANS-001, ANS-003–006 and CPG-003.
-See ADR-0058, ADR-0064 and ADR-0074, plus the web, database, worker and model rules.
+See ADR-0058, ADR-0064 and ADR-0075, plus the web, database, worker and model rules.
 
 ## Why
 

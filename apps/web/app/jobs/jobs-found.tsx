@@ -4,9 +4,7 @@ import { ChevronDown, Mail } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Unreadable } from "../../src/cant-reach";
 import {
-  ADDED_HEADING,
   JOB_VIEWS,
   JOBS_INTRO,
   type JobsView,
@@ -29,7 +27,6 @@ import { JobListItem } from "./job-list-item";
 
 // Previewing a shorter list should not redraw every grade or saved job.
 const ResultRow = memo(JobListItem);
-const SavedList = memo(SavedJobs);
 
 export function JobsFound({
   initial,
@@ -57,7 +54,9 @@ export function JobsFound({
   }));
   const [scanning, setScanning] = useState(false);
   const [checkingDetails, setCheckingDetails] = useState(false);
-  const [error, setError] = useState(!!initial.alertsUnavailable);
+  const [error, setError] = useState<"jobs" | "saved" | null>(
+    initial.alertsUnavailable ? "jobs" : initial.added === null ? "saved" : null,
+  );
   const serverPage = useRef(initial);
   const { data, base } = received;
   const pending = search.path !== received.path;
@@ -102,25 +101,35 @@ export function JobsFound({
       const heading = document.getElementById("matched-jobs");
       heading?.focus({ preventScroll: true });
       heading?.scrollIntoView({ block: "start" });
+    } else if (location.hash.startsWith("#job-")) {
+      // A streamed page can finish its initial scroll before the row arrives.
+      // Only jump on entry, never on a scan or a live search refresh.
+      const target = document.getElementById(location.hash.slice(1));
+      if (target?.classList.contains("added-job")) {
+        target.scrollIntoView({ block: "center" });
+        target.querySelector<HTMLAnchorElement>("a.job-list-title")?.focus({ preventScroll: true });
+      }
     }
   }, []);
 
   // A partial refresh must not erase previously visible jobs.
   const updatePage = useCallback((requestedPath: string, next: JobsView) => {
     if (active.current !== requestedPath) return;
-    if (next.alertsUnavailable) {
-      setError(true);
+    // Saved jobs now contribute to ranks and page boundaries. A partial
+    // response cannot be combined with the previous page's saves.
+    if (next.alertsUnavailable || next.added === null) {
+      setError(next.alertsUnavailable ? "jobs" : "saved");
       return;
     }
-    setError(next.added === null && Array.isArray(serverPage.current.added));
+    setError(null);
     setReceived((shown) => ({
       path: requestedPath,
-      data: next.added === null && shown.data.added ? { ...next, added: shown.data.added } : next,
+      data: next,
       base: jobPathParams(requestedPath).has("q") ? shown.base : next,
     }));
   }, []);
 
-  const reader = useMemo(() => createJobReader(updatePage, () => setError(true)), [updatePage]);
+  const reader = useMemo(() => createJobReader(updatePage, () => setError("jobs")), [updatePage]);
   function changeQuery(value: string) {
     const next = liveQuery(path, value);
     // Update useSearchParams without navigating, replacing the input or adding
@@ -137,7 +146,7 @@ export function JobsFound({
     serverPage.current = initial;
     if (refreshed && search.path === path) updatePage(path, initial);
     else if (changed || search.path !== path) {
-      setError(false);
+      setError(null);
       reader.search(search.path, refreshed || !filters.q);
     }
     return reader.cancel;
@@ -153,8 +162,7 @@ export function JobsFound({
         next?.links?.state === "checking" || next?.links?.recovery?.state === "running";
       setCheckingDetails(mixed && checking);
       setScanning(mixed && (next?.state === "running" || checking));
-      // Saved jobs appear on every tab. Only refresh Direct only when
-      // the scan actually found a destination or filled in a posting.
+      // Refresh employer-only results when a scan resolves a link or fills a posting.
       const changed =
         next?.links &&
         ((next.links.enriched ?? 0) > (previous?.links?.enriched ?? 0) ||
@@ -191,7 +199,7 @@ export function JobsFound({
       {!pending && <ViewedJobs ids={list.flatMap((job) => (job.id ? [job.id] : []))} />}
       {error && (
         <p role="alert">
-          Couldn’t refresh jobs.{" "}
+          {error === "saved" ? "Couldn’t load saved jobs." : "Couldn’t refresh jobs."}{" "}
           <button type="button" onClick={() => void reader.refresh(active.current)}>
             Try again
           </button>
@@ -203,7 +211,7 @@ export function JobsFound({
       <section className={`card job-panel ${styles.results}`} aria-labelledby="matched-jobs">
         <header className={styles.heading}>
           <h2 id="matched-jobs" tabIndex={-1}>
-            {hasResults || filtered ? "Jobs found for you" : "Job matches"}
+            Browse jobs
           </h2>
           <nav aria-label="Job matches" className={styles.tabs}>
             {JOB_VIEWS.map(([key, label]) => (
@@ -219,22 +227,13 @@ export function JobsFound({
           </nav>
         </header>
         <p className={styles.caption}>
-          {view === "recent"
-            ? filters.source === "linkedin"
-              ? "LinkedIn alerts with a company link from the last 30 days."
-              : direct
-                ? "Strong matches from employer boards in the last 30 days."
-                : "Strong matches and LinkedIn alerts from the last 30 days."
-            : direct
-              ? JOBS_INTRO[view]
-              : {
-                  fresh:
-                    "Jobs from the last 30 days you haven’t applied to yet. Includes LinkedIn jobs.",
-                  suggested:
-                    "Jobs from the last 30 days that match some of your experience, including LinkedIn listings.",
-                  older:
-                    "Jobs over 30 days old, including LinkedIn listings. Northstar won’t queue them on its own.",
-                }[view]}
+          {view === "recent" && !direct
+            ? filters.source === "saved"
+              ? "Jobs you saved, including older postings and drafts."
+              : filters.source === "linkedin"
+                ? "Jobs from LinkedIn alerts and links you saved."
+                : "Recent matches, LinkedIn jobs and your saved postings."
+            : JOBS_INTRO[view]}
         </p>
         <JobControls search={search} onQuery={changeQuery} searching={searching} />
         {help && (
@@ -308,7 +307,6 @@ export function JobsFound({
           </>
         )}
       </section>
-      <SavedList added={data.added} block={block} />
     </div>
   );
 }
@@ -382,30 +380,5 @@ function AlertBreakdown({
         </details>
       )}
     </details>
-  );
-}
-
-function SavedJobs({ added, block }: { added: JobsView["added"]; block: ScoreBlock }) {
-  if (added === undefined || added?.length === 0) return null;
-  return (
-    <section className="card job-panel" aria-labelledby="added-by-you">
-      <header className="job-list-header">
-        <h2 id="added-by-you">{ADDED_HEADING}</h2>
-        {added !== null && <span>Fit score</span>}
-      </header>
-      <p className="muted">
-        Jobs you saved and up to 50 recent postings with missing details appear here. Check the
-        source posting before filling anything in.
-      </p>
-      {added === null ? (
-        <Unreadable what="Your saved jobs" />
-      ) : (
-        <ul className="job-list">
-          {added.map((job) => (
-            <JobListItem key={job.id} job={job} block={block} />
-          ))}
-        </ul>
-      )}
-    </section>
   );
 }
