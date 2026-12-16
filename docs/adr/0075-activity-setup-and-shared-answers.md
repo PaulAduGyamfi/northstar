@@ -1,4 +1,4 @@
-# ADR-0074 — Guide setup on Activity and recheck jobs after confirmation
+# ADR-0075 — Guide setup on Activity and recheck jobs after confirmation
 
 ## Context
 
@@ -8,7 +8,7 @@ A checklist records which facts exist, but a particular employer can ask a narro
 
 Use Activity as the first-run guide and the existing signed-in editors as the permanent record. A display preference may collapse the guide. Only accepted saves count as progress. Derive contact suggestions from the current resume header locally. Keep at most one volatile suggestion associated with an owner and a source digest. Never change contact details during import.
 
-Migration 0184 extends profile settings with country-qualified present and future sponsorship. Keep any general answer in history. Match a country through explicit names and verified aliases, and combine the two periods only where the wording permits it. Leave unclear scope for review.
+Migration 0185 extends profile settings with country-qualified present and future sponsorship. Keep any general answer in history. Match a country through explicit names and verified aliases, and combine the two periods only where the wording permits it. Leave unclear scope for review.
 
 Keep ADR-0064 job-specific confirmation as the ordinary action. Offer explicit profile reuse for a narrow set of recognizable questions. Bind a proposed group to the current candidate, jobs, forms, field identities, prompts, limits and choices. The server reconstructs this scope on save. Confirming reusable text is a separate decision from accepting a machine draft. The story helper preserves verified source facts and the person's own contribution separately from generated prose.
 

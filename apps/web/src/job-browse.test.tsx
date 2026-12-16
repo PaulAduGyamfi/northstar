@@ -102,3 +102,21 @@ it("keeps direct results graded and leaves unscored available for alerts", () =>
   expect(renderToStaticMarkup(<JobControls search={direct} />)).not.toContain("Unscored");
   expect(renderToStaticMarkup(<JobControls search={alerts} />)).toContain("Unscored");
 });
+
+it("keeps saved jobs searchable across pages and exposes the selected filter", () => {
+  const search = jobSearch({ source: "saved", q: "editor", sort: "fit", page: "2" });
+  expect(search.path).toBe("/jobs?view=recent&page=2&source=saved&q=editor&sort=fit");
+  expect(search.href({ page: 3 })).toBe("/jobs?source=saved&q=editor&sort=fit&page=3");
+  const html = renderToStaticMarkup(<JobControls search={search} />);
+  expect(html).toContain('aria-label="Remove Saved by you filter"');
+  expect(html).toContain('href="/jobs?q=editor&amp;sort=fit#matched-jobs"');
+});
+
+it("resolves the page of a saved job once without locking further navigation", () => {
+  const search = jobSearch({ focus: "job-21" });
+  expect(search.path).toBe("/jobs?view=recent&page=1&focus=job-21");
+  expect(search.href({ page: 5 })).toBe("/jobs?page=5");
+  expect(search.href({ sort: "fit" })).toBe("/jobs?sort=fit");
+  expect(jobSearch({ focus: "job&role=else" }).path).not.toContain("focus=");
+  expect(jobSearch({ focus: "job-21", view: "older" }).path).not.toContain("focus=");
+});

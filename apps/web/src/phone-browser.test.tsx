@@ -6,19 +6,25 @@ import { chromium } from "playwright-core";
 import postcss from "postcss";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
+import { JobListItem } from "../app/jobs/job-list-item";
 import { ApplicationsView } from "../app/pipeline/applications-view";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
-it("keeps every Applications switch inside the phone without sideways scrolling", async () => {
+async function webStyles() {
   const app = resolve(import.meta.dirname, "../app");
   const css = (file: string) => readFileSync(resolve(app, file), "utf8");
   const utilities = await postcss([tailwind({ base: app })]).process(css("tailwind.css"), {
     from: resolve(app, "tailwind.css"),
   });
-  const styles =
+  return (
     ["globals.css", "workspace.css", "applications.css", "job-grade.css"].map(css).join("\n") +
-    utilities.css;
+    utilities.css
+  );
+}
+
+it("keeps every Applications switch inside the phone without sideways scrolling", async () => {
+  const styles = await webStyles();
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ offline: true });
@@ -119,3 +125,60 @@ it("stars, cancels removal, removes and restores one queue item", async () => {
     await browser.close();
   }
 }, 15000);
+
+it("keeps both source labels, fit evidence and actions usable on a narrow Jobs row", async () => {
+  const styles = await webStyles();
+  const html = renderToStaticMarkup(
+    <ul className="job-list">
+      <JobListItem
+        block={null}
+        job={{
+          id: "sample",
+          rank: 1,
+          saved: true,
+          linkedin: true,
+          state: "ready",
+          application: null,
+          title: "Director of community partnerships and public programs",
+          company: "Example".repeat(10),
+          remote: "hybrid",
+          location: "Portland, OR",
+          ageHours: 10,
+          url: "https://jobs.example.com/posting",
+          fit: { score: 85, band: "queue", reason: "ok", stretch: false },
+          why: {
+            title: "exact",
+            levelMismatch: false,
+            pay: "ok",
+            place: "ok",
+            mustHave: { matched: 1, total: 1 },
+            missing: [],
+            dealbreaker: false,
+          },
+        }}
+      />
+    </ul>,
+  );
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ offline: true });
+    await page.setContent(
+      `<!doctype html><style>${styles}</style><main style="padding: 16px">${html}</main>`,
+    );
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 840 });
+      const row = page.locator(".job-list-item");
+      expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      const actions = row.locator("a, summary, button");
+      expect(await actions.count()).toBe(5);
+      for (const action of await actions.all()) await action.click({ trial: true, timeout: 1500 });
+      const why = row.locator("summary");
+      await why.press("Enter");
+      expect(await row.getByLabel("Why this score").isVisible()).toBe(true);
+      expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await why.press("Enter");
+    }
+  } finally {
+    await browser.close();
+  }
+}, 30000);

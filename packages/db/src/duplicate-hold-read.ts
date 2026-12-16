@@ -18,7 +18,7 @@ import {
   jobDuplicateDismissal,
   jobDuplicateSuggestion,
 } from "./job-embedding-schema.js";
-import { application, job } from "./schema.js";
+import { application, company, job } from "./schema.js";
 
 // Duplicates do no repeated work (NS-409, #980, SRC-006): which of the candidate's jobs a stored
 // duplicate suggestion (NS-129) pairs with a job he already applied to. The queueing rule leaves
@@ -189,4 +189,70 @@ export async function hasLinkedApplication(
     )
     .limit(1);
   return linked !== undefined;
+}
+
+// Bounded local comparisons against applications with standing. A pair
+// already suggested, including a dismissed one, is never recreated.
+export async function readRepostCandidates(db: Db, candidateId: CandidateId) {
+  const fields = {
+    id: job.id,
+    company: company.name,
+    title: job.title,
+    location: job.location,
+    requirements: job.requirements,
+    description: sql<string>`left(${job.description},6000)`,
+  };
+  const ready = and(
+    eq(job.candidateId, candidateId),
+    eq(job.status, "ready"),
+    isNotNull(job.description),
+    isNotNull(job.location),
+    sql`cardinality(${job.requirements}) > 0`,
+  );
+  const employer = and(eq(job.companyId, company.id), eq(company.candidateId, candidateId));
+  const applied = await db
+    .select(fields)
+    .from(job)
+    .innerJoin(company, employer)
+    .innerJoin(
+      application,
+      and(eq(application.jobId, job.id), eq(application.candidateId, candidateId)),
+    )
+    .where(and(ready, notInArray(application.status, [...CLOSED_FOR_DUPLICATES])))
+    .orderBy(desc(application.createdAt), job.id)
+    .limit(500);
+  if (!applied.length) return { applied, postings: [] };
+  const postings = await db
+    .select(fields)
+    .from(job)
+    .innerJoin(company, employer)
+    .where(
+      and(
+        ready,
+        sql`${job.firstSeenAt} >= northstar_gate_now() - interval '90 days'`,
+        notExists(
+          db
+            .select({ id: application.id })
+            .from(application)
+            .where(and(eq(application.candidateId, candidateId), eq(application.jobId, job.id))),
+        ),
+        notExists(
+          db
+            .select({ id: jobDuplicateSuggestion.id })
+            .from(jobDuplicateSuggestion)
+            .where(
+              and(
+                eq(jobDuplicateSuggestion.candidateId, candidateId),
+                or(
+                  eq(jobDuplicateSuggestion.jobA, job.id),
+                  eq(jobDuplicateSuggestion.jobB, job.id),
+                ),
+              ),
+            ),
+        ),
+      ),
+    )
+    .orderBy(desc(job.firstSeenAt), job.id)
+    .limit(1000);
+  return { applied, postings };
 }

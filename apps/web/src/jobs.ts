@@ -24,7 +24,13 @@ const ExistingApplication = z.object({
   status: z.string().optional(),
   source: z.string().nullable().optional(),
 });
+const ListingState = z.enum(["ready", "draft", "closed"]);
 const Job = z.object({
+  // A posting can be both a personal save and a LinkedIn import. A draft
+  // alone is not evidence that the person chose to save it.
+  saved: z.literal(true).optional(),
+  linkedin: z.literal(true).optional(),
+  state: ListingState.optional(),
   // Its place in the queue, 1 first: the row key.
   rank: z.number(),
   alert: z
@@ -92,7 +98,7 @@ const AddedJob = Job.omit({ rank: true, alert: true })
   .partial({ location: true, remote: true, ageHours: true })
   .extend({
     id: z.string(),
-    state: z.enum(["ready", "draft", "closed"]),
+    state: ListingState,
     application: ExistingApplication.nullable(),
     fit: Job.shape.fit.unwrap().partial({ reason: true, stretch: true }).nullable(),
   });
@@ -435,12 +441,18 @@ export function jobRow(j: JobView, block: ScoreBlock = null, checkingDetails = f
       : checkingDetails
         ? "Checking for the job description…"
         : j.alert?.capturedDraft
-          ? "Complete the missing details in Saved jobs."
+          ? "Open the company posting to check the missing details."
           : "A score needs the job description. Try Check now or open the company posting and choose Save this job in the extension.",
     why: waiting ? [] : whyLines(j.why),
     link: safeLink(j.url),
     page: j.id ? jobPage(j.id) : null,
-    queueId: j.id && j.application === null && !j.duplicateOf?.confirmed ? j.id : null,
+    queueId:
+      j.id &&
+      (!j.state || j.state === "ready") &&
+      j.application === null &&
+      !j.duplicateOf?.confirmed
+        ? j.id
+        : null,
     application: j.application
       ? {
           words: applicationWords(j.application),
@@ -492,7 +504,7 @@ export const NO_JOBS =
 export const WATCH_COMPANIES = "Choose companies to watch";
 export const WATCH_COMPANIES_LINK = "/settings/companies";
 export const JOB_VIEWS = [
-  ["recent", "Recent"],
+  ["recent", "For you"],
   ["fresh", "Not applied"],
   ["suggested", "Worth a look"],
   ["older", "Older"],
@@ -501,7 +513,7 @@ type MatchView = (typeof JOB_VIEWS)[number][0];
 
 // Guard against an older API that ignores the view and returns all fit bands.
 export function matchesView(job: JobView, view: MatchView) {
-  if (job.alert && view === "recent") return true;
+  if ((job.alert || job.state) && view === "recent") return true;
   if (job.alert && view === "older") return job.ageHours > RECENT_HOURS;
   if (view === "fresh") return freshMatch(job);
   if (view === "suggested")
@@ -511,11 +523,11 @@ export function matchesView(job: JobView, view: MatchView) {
 }
 
 export const JOBS_INTRO: Record<MatchView, string> = {
-  recent: "Strong matches from the last 30 days, ranked by recency and fit.",
-  fresh: "Strong matches from the last 30 days without an application.",
+  recent: "Strong matches from employer boards in the last 30 days.",
+  fresh: "Jobs from the last 30 days you haven’t applied to yet.",
   suggested:
     "Jobs from the last 30 days that match some of your experience but scored below a strong match.",
-  older: "Strong matches over 30 days old. Northstar won’t queue them on its own.",
+  older: "Jobs over 30 days old. Northstar won’t queue them on its own.",
 };
 
 export const JOB_SORT = {
@@ -525,7 +537,12 @@ export const JOB_SORT = {
   company: "Company A–Z",
 };
 export const JOB_FILTERS = {
-  source: { "": "All sources", direct: "Employer boards only", linkedin: "LinkedIn alerts" },
+  source: {
+    "": "All sources",
+    saved: "Saved by you",
+    linkedin: "LinkedIn",
+    direct: "Employer boards only",
+  },
   work: { "": "All work types", remote: "Remote", hybrid: "Hybrid", onsite: "On-site" },
   score: { "": "Any score", "70": "70+", "80": "80+", "90": "90+", unscored: "Unscored" },
   age: { "": "Any time", "1": "Last 24 hours", "7": "Last 7 days", "14": "Last 14 days" },
@@ -593,6 +610,14 @@ export function jobSearch(params: Record<string, string | string[] | undefined>)
     return query.size ? `/jobs?${query}` : "/jobs";
   }
   const query = queryFor(sort, filters, new URLSearchParams({ view, page: String(page) }));
+  // Resolve a newly saved job to its actual page. Never carry its focus
+  // over to the next filter, sort or page selection.
+  if (
+    view === "recent" &&
+    typeof params.focus === "string" &&
+    /^[a-zA-Z0-9-]{1,100}$/.test(params.focus)
+  )
+    query.set("focus", params.focus);
   return {
     view,
     role,
@@ -620,11 +645,9 @@ export const scoreHelp = (jobs: readonly JobView[], block: ScoreBlock): ScoreHel
     ? SCORE_HELP[block]
     : null;
 
-// Saved jobs (NS-338/444): manual additions and recent incomplete source postings.
-export const ADDED_HEADING = "Saved jobs";
-
 // The page's anchor for one job, from its id's safe characters only: "See it in Jobs" links here.
-export const jobAnchor = (id: string): string => `job-${id.replace(/[^A-Za-z0-9-]/g, "")}`;
+export const jobFocus = (id: string): string => id.replace(/[^A-Za-z0-9-]/g, "");
+export const jobAnchor = (id: string): string => `job-${jobFocus(id)}`;
 
 // Where a job Paul added stands, in words.
 export function addedStateWords(a: AddedJobView): string {
