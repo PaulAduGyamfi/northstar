@@ -36,6 +36,19 @@ it("paginates only this owner's recent listings, newest first with stable ties",
     await saveAlert(db, owner, "e".repeat(64), new Date(now.getTime() + 1), [job(2020)]);
     await saveAlert(db, owner, "f".repeat(64), now, [job(0)]);
     expect(await countAlertListings(db, owner, now)).toBe(21);
+    expect(
+      await setAlertEmployerUrl(
+        db,
+        owner,
+        "2010",
+        "https://jobs.example.com/2010",
+        new Date("2026-10-02"),
+      ),
+    ).toBe(true);
+    const history = await alertCoverage(db, owner, now, "older");
+    expect(history.listings?.map((row) => row.postingId)).toEqual(["2010"]);
+    expect(history.unique).toBe(21);
+    expect((await alertCoverage(db, owner, now, true)).listings).toHaveLength(21);
     const first = await readAlertPage(db, owner, now, 1);
     const second = await readAlertPage(db, owner, now, 2);
     expect(first.more).toBe(true);

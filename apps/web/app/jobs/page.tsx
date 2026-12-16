@@ -89,9 +89,17 @@ export default async function JobsPage({
           ))}
         </nav>
         <p className="muted">
-          {view === "recent" && !direct
-            ? "Strong matches and LinkedIn job alerts from the past 30 days."
-            : JOBS_INTRO[view]}
+          {direct
+            ? JOBS_INTRO[view]
+            : {
+                recent: "Strong matches and LinkedIn job alerts from the past 30 days.",
+                fresh:
+                  "Strong matches and LinkedIn jobs from the last 30 days without an application.",
+                suggested:
+                  "Jobs from the last 30 days that match some of your experience, including LinkedIn listings.",
+                older:
+                  "Strong matches and LinkedIn jobs over 30 days old. Northstar won’t queue them on its own.",
+              }[view]}
         </p>
         {direct ? (
           <p className="muted">

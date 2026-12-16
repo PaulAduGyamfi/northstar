@@ -403,9 +403,12 @@ describe("GET /jobs", () => {
     expect((await body("?view=recent&direct=true")).linkedin.progress).toBeUndefined();
     expect([...first.jobs, ...second.jobs].map((j) => j.alert?.postingId)).not.toContain("55");
     expect((await body("?view=recent&role=Other")).jobs).toEqual([]);
+    const fresh = await body("?view=fresh");
+    expect(fresh.pagination).toEqual(first.pagination);
+    expect(fresh.jobs).toEqual(first.jobs);
     for (const query of [
       "?view=recent&direct=true",
-      "?view=fresh",
+      "?view=fresh&direct=true",
       "?view=suggested",
       "?view=older",
       "?strong=true",
@@ -488,14 +491,14 @@ describe("GET /jobs", () => {
     }
   });
 
-  it("marks a partial Recent response so a refresh keeps the last good page", async () => {
+  it("marks a partial jobs response so a refresh keeps the last good page", async () => {
     jobs = [job("board")];
     open = [{ id: "board", remote: null }];
     coverageFailed = true;
     const partial = await body("?view=recent");
     expect(partial.alertsUnavailable).toBe(true);
     expect(partial.jobs[0].id).toBe("board");
-    expect(await body("?view=fresh")).not.toHaveProperty("alertsUnavailable");
+    expect((await body("?view=fresh")).alertsUnavailable).toBe(true);
     coverageFailed = false;
     expect(await body("?view=recent")).not.toHaveProperty("alertsUnavailable");
   });
@@ -642,6 +645,53 @@ describe("Recent jobs for earlier link-only LinkedIn imports", () => {
       })),
     };
   };
+
+  it("filters LinkedIn alerts by application, fit and posting age before pagination", async () => {
+    jobs = [
+      suggested("match"),
+      suggested("past", { url: `${target}/past`, postedAt: hoursAgo(721) }),
+      suggested("waiting", { url: `${target}/waiting`, fit: null }),
+      suggested("twin", { url: `${target}/twin` }),
+    ];
+    open = jobs.map(({ id }) => ({ id, remote: null }));
+    twins = new Map([
+      [
+        "twin",
+        {
+          jobId: "match",
+          applicationId: APP,
+          ats: null,
+          status: "queued",
+          suggestionId: JOB,
+          confirmed: true,
+        },
+      ],
+    ]);
+    alerts(
+      target,
+      `${target}?source=duplicate`,
+      `${target}/past`,
+      `${target}/waiting`,
+      `${target}/twin`,
+      `${target}/link`,
+      `${target}/archive`,
+    );
+    for (const row of coverage?.listings ?? []) {
+      if (row.postingId === "3") row.jobId = "past";
+      if (row.postingId === "7") row.seen = hoursAgo(721);
+    }
+    const ids = async (query: string) =>
+      (await body(`?view=${query}`)).jobs.map(
+        (j: { alert?: { postingId: string } }) => j.alert?.postingId,
+      );
+    expect(await ids("fresh")).toEqual(["1", "4", "6"]);
+    expect(await ids("suggested")).toEqual(["1", "5"]);
+    expect(await ids("older")).toEqual(["3", "7"]);
+    applied = [{ jobId: "match", applicationId: APP, open: true }];
+    expect(await ids("fresh")).toEqual(["4", "6"]);
+    for (const view of ["fresh", "older", "suggested"])
+      expect(await ids(`${view}&direct=true`)).toEqual([]);
+  });
 
   it("uses the existing job page, evidence and application even below the normal queue band", async () => {
     const tracked = `${target}?source=SN_LinkedIn`;

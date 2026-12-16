@@ -45,6 +45,23 @@ const render = (jobs: unknown[]) =>
     <JobsFound path="/jobs?view=recent&page=1" block={null} initial={page(jobs)} />,
   );
 
+it.each(["fresh", "suggested", "older"])("renders LinkedIn jobs in the %s list", (view) => {
+  const listing = {
+    ...posting,
+    url: employer.url,
+    ageHours: view === "older" ? 721 : 1,
+    ...(view === "suggested"
+      ? { id: employer.id, fit: { ...employer.fit, score: 70, band: "suggest" } }
+      : {}),
+  };
+  const html = renderToStaticMarkup(
+    <JobsFound path={`/jobs?view=${view}&page=1`} block={null} initial={page([listing])} />,
+  );
+  expect(html).toContain("Jobs found for you");
+  expect(html).toContain(listing.title);
+  expect(html).toContain(listing.company);
+});
+
 it("renders alerts with scored matches in one Jobs list and one count", () => {
   const html = render([{ ...posting, url: "https://jobs.example.com/job/1001" }, employer]);
   expect(html).toContain("Jobs found for you");
