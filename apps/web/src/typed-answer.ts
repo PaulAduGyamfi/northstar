@@ -44,6 +44,8 @@ export type WaitingQuestion = z.infer<typeof QuestionsBody>["questions"][number]
 // The bank's own limit; a form may set a lower one.
 export const MAX_ANSWER_CHARS = 5000;
 const FIELD_REASONS: ReadonlyMap<string, string> = new Map([
+  ["multiple", "This field may take more than one choice. Check it on the job site."],
+  ["ambiguous_choices", "Northstar could not read a clear list of choices. Check the job site."],
   ["no_label", "The employer’s form gives this field no usable label."],
   ["label_refused", "Northstar cannot reliably read what this field asks for."],
   ["no_value", "There is no usable saved value for this field."],

@@ -9,6 +9,7 @@ import {
   draftableQuestions,
   type FormQuestion,
   fieldAnswerId,
+  manualQuestions,
 } from "./assemble.js";
 
 const sha = (c: string) => c.repeat(64);
@@ -811,4 +812,21 @@ describe("Greenhouse contact questions", () => {
       ],
     });
   });
+});
+
+it("explains fields with ambiguous or multiple choices instead of dropping them", () => {
+  const input = base({
+    questions: [
+      q("field_1", SUBMARINE, { choices: ["Red", "RED"] }),
+      q("field_2", SUBMARINE, { choices: ["Red", "Blue"], multiple: true }),
+      q("field_3", SUBMARINE, { choices: [] }),
+    ],
+  });
+  const result = assemblePackage(input);
+  if (result.ok || result.error.kind !== "NeedsHuman") throw new Error("missing stop");
+  expect(manualQuestions(input, result.error.unanswered).map((q) => q.unavailableReason)).toEqual([
+    "ambiguous_choices",
+    "multiple",
+    "ambiguous_choices",
+  ]);
 });
