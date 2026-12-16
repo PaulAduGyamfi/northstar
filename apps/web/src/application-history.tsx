@@ -3,7 +3,25 @@
 import { ChevronDown, History } from "lucide-react";
 import { useEffect, useState } from "react";
 import { feedDays } from "./feed-cards";
-import { type TimelineView, timelineItems } from "./pipeline";
+import { type ApplicationView, type TimelineView, timelineItems } from "./pipeline";
+
+// An email may help check a press, but only the user can judge a shared sender.
+export function RelatedEmail({ app }: { app: ApplicationView }) {
+  if (app.status !== "needs_human" || !app.stop?.pressed || !app.stop.relatedThreadId) return null;
+  return (
+    <p className="m-0 text-sub text-ink">
+      A message came in for this application after Northstar pressed send.{" "}
+      <a
+        className="link-arrow"
+        href={`https://mail.google.com/mail/u/0/#all/${app.stop.relatedThreadId}`}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Check for a receipt in Gmail
+      </a>
+    </p>
+  );
+}
 
 // Use the same chronology, duplicate suppression and grouping in both views. Keep
 // recorded times precise even when a number of steps took less than a minute.

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { rowDetail, rowPill, segmentOf } from "./activity-feed";
-import { ApplicationHistory } from "./application-history";
+import { ApplicationHistory, RelatedEmail } from "./application-history";
 import { ApplicationProgress } from "./application-progress";
 import { ApplicationRow } from "./application-row";
 import { liveMarks, liveRows, liveTone, workingCount } from "./applications";
@@ -166,6 +166,24 @@ describe("application status and timing", () => {
     expect(html).not.toContain('aria-hidden="true">Sending</span>');
   });
 
+  it("shows only a valid Gmail thread after a recorded press", () => {
+    const show = (relatedThreadId: string, pressed: boolean) => {
+      const [app] = ApplicationsBody.parse({
+        items: [
+          {
+            ...queued,
+            status: "needs_human",
+            stop: { reason: "no_confirmation", pressed, relatedThreadId },
+          },
+        ],
+      }).items;
+      if (!app) throw Error("missing application");
+      return renderToStaticMarkup(<RelatedEmail app={app} />);
+    };
+    expect(show("abc123", true)).toContain('href="https://mail.google.com/mail/u/0/#all/abc123"');
+    expect(show("abc123", false)).toBe("");
+    expect(show("bad/link", true)).toBe("");
+  });
   it("limits the orbit without dropping the remaining graded rows", () => {
     const apps = Array.from({ length: 13 }, (_, index) => ({
       ...queued,

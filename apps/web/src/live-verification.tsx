@@ -4,12 +4,71 @@ import { CircleCheck, Clock3, Info } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { livePuzzle, type PendingPick, type Point } from "./live-puzzle";
-import { TimelineBody } from "./pipeline";
+import { type ApplicationView, TimelineBody } from "./pipeline";
 
 type Pending = { id: string; applicationId: string; kind: "captcha" | "code"; expiresAt: number };
 type View = { ticket: string; digits?: number };
 const path = "/api/verification";
-type VerificationResult = "checking" | "sent" | "unconfirmed";
+type VerificationResult =
+  | "checking"
+  | "sent"
+  | "unconfirmed"
+  | "delayed"
+  | "unavailable"
+  | "invalid"
+  | "challenge"
+  | "withdrawn";
+
+function outcomeOf(app: ApplicationView): VerificationResult {
+  if (app.status === "submitted" || app.status === "confirmed") return "sent";
+  if (app.status === "withdrawn") return "withdrawn";
+  if (app.status !== "needs_human") return "checking";
+  if (app.stop?.reason === "captcha" || app.stop?.reason === "mfa") return "challenge";
+  if (
+    app.stop?.reason === "no_confirmation" &&
+    app.stop.steps?.some((s) => s.step === "submit" && s.outcome === "validation_failed")
+  )
+    return "invalid";
+  return "unconfirmed";
+}
+
+// Closing a challenge says nothing about submission. Allow the browser's 30-second
+// receipt wait plus time to persist the result. A read timeout is never a rejection.
+export function watchVerification(
+  applicationId: string,
+  report: (result: VerificationResult) => void,
+) {
+  const controller = new AbortController();
+  const until = Date.now() + 60_000;
+  let timer: ReturnType<typeof setTimeout>;
+  async function check() {
+    let app: ApplicationView | undefined;
+    try {
+      const response = await fetch(
+        `/api/applications/timeline?id=${encodeURIComponent(applicationId)}`,
+        {
+          cache: "no-store",
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]),
+        },
+      );
+      const timeline = response.ok ? TimelineBody.safeParse(await response.json()) : null;
+      if (timeline?.success && timeline.data.application.applicationId === applicationId)
+        app = timeline.data.application;
+    } catch {
+      // A transient read failure can recover on the next poll.
+    }
+    if (controller.signal.aborted) return;
+    const result = app && outcomeOf(app);
+    if (result && result !== "checking") report(result);
+    else if (Date.now() >= until) report(app ? "delayed" : "unavailable");
+    else timer = setTimeout(check, 1500);
+  }
+  void check();
+  return () => {
+    controller.abort();
+    clearTimeout(timer);
+  };
+}
 
 export function verificationEnding(
   result: VerificationResult,
@@ -23,11 +82,33 @@ export function verificationEnding(
       tone: "success",
     } as const;
   }
-  if (expired) {
+  if (result === "delayed" || result === "unavailable") {
+    return {
+      title: result === "delayed" ? "Still waiting for a result" : "Couldn’t read the application",
+      detail:
+        "Open the application for the latest status. Don’t submit again while the result is unclear.",
+      tone: "neutral",
+    } as const;
+  }
+  if (result === "withdrawn") {
+    return {
+      title: "Application closed",
+      detail: "Open the application to see its history.",
+      tone: "neutral",
+    } as const;
+  }
+  if (result === "invalid" || result === "challenge") {
+    return {
+      title: result === "invalid" ? "Ashby flagged an answer" : "Ashby still showed a check",
+      detail:
+        "Northstar didn’t see a receipt. Check the application and your email before sending again.",
+      tone: "neutral",
+    } as const;
+  }
+  if (expired && result === "checking") {
     return {
       title: "Time ran out",
-      detail:
-        "The time to verify ran out. Open the application to see what happened before you try again.",
+      detail: "The time to verify ended. Northstar is still checking for a receipt.",
       tone: "timeout",
     } as const;
   }
@@ -41,7 +122,7 @@ export function verificationEnding(
   return {
     title: "Submission unconfirmed",
     detail:
-      "Ashby’s check closed before Northstar saw a receipt. Check the application or your email before trying again.",
+      "Northstar couldn’t confirm receipt. Check the application and your email before sending again.",
     tone: "neutral",
   } as const;
 }
@@ -171,43 +252,8 @@ function Panel({ item, live, close }: { item: Pending; live: boolean; close: () 
 
   useEffect(() => {
     if (active) return;
-    const controller = new AbortController();
-    const until = Date.now() + 15_000;
-    let timer: ReturnType<typeof setTimeout>;
-    async function check() {
-      try {
-        const response = await fetch(
-          `/api/applications/timeline?id=${encodeURIComponent(item.applicationId)}`,
-          {
-            cache: "no-store",
-            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]),
-          },
-        );
-        const timeline = response.ok ? TimelineBody.safeParse(await response.json()) : null;
-        if (controller.signal.aborted) return;
-        if (timeline?.success) {
-          const status = timeline.data.application.status;
-          if (status === "submitted" || status === "confirmed") {
-            setResult("sent");
-            return;
-          }
-          if (status === "needs_human" || status === "withdrawn") {
-            setResult("unconfirmed");
-            return;
-          }
-        }
-      } catch {
-        // Keep checking briefly while the application record catches up.
-      }
-      if (controller.signal.aborted) return;
-      if (Date.now() >= until) setResult("unconfirmed");
-      else timer = setTimeout(check, 1000);
-    }
-    void check();
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
+    setResult("checking");
+    return watchVerification(item.applicationId, setResult);
   }, [active, item.applicationId]);
 
   const canvas = useRef<HTMLCanvasElement>(null);

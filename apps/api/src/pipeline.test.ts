@@ -164,6 +164,7 @@ beforeEach(async () => {
           if (requeueAnswer === "throw") throw new Error("connection refused (secret detail)");
           return requeueAnswer;
         },
+        stops: async (ids) => ports.stops?.(ids) ?? new Map(),
         blockers: async (ids) => ports.blockers?.(ids) ?? new Map(),
         failures: async (ids) => ports.failures?.(ids) ?? new Map(),
         pickups: async (eligible) => ports.pickups?.(eligible) ?? new Map(),
@@ -938,6 +939,22 @@ describe("estimated worker pickup on the application list and timeline", () => {
 });
 
 describe("submission stops and open failures on GET /applications and /applications/timeline", () => {
+  it("links a related thread for a pressed stop without marking the application submitted", async () => {
+    row = { ...ROW, status: "needs_human" };
+    ports.timeline = async () => ({ application: row, items: [] });
+    ports.stops = async () =>
+      new Map([
+        [A1, { reason: "no_confirmation", pressed: true, steps: null, relatedThreadId: "abcdef" }],
+      ]);
+    const app = JSON.parse((await get(`/applications/timeline?id=${A1}`)).body).application;
+    expect(app.status).toBe("needs_human");
+    expect(app.stop).toEqual({
+      reason: "no_confirmation",
+      pressed: true,
+      relatedThreadId: "abcdef",
+    });
+  });
+
   it("includes diagnostic stop codes and open failures when ports are bound", async () => {
     const stopServer = createServer();
     await new Promise<void>((done) => stopServer.listen(0, "127.0.0.1", done));

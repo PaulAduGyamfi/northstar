@@ -128,6 +128,10 @@ const ResultsBody = z.object({
 });
 
 const SubmissionStop = z.object({
+  relatedThreadId: z
+    .string()
+    .regex(/^[0-9a-f]{1,32}$/)
+    .optional(),
   reason: z.enum(NEEDS_HUMAN_REASONS),
   pressed: z.boolean(),
   steps: z
@@ -262,6 +266,9 @@ const toApplication = (
         stop: {
           reason: stop.reason,
           pressed: stop.pressed,
+          ...(stop.pressed && stop.relatedThreadId
+            ? { relatedThreadId: stop.relatedThreadId }
+            : {}),
           ...(stop.steps && stop.steps.length > 0
             ? { steps: stop.steps.map((s) => ({ step: s.step, outcome: s.outcome })) }
             : {}),

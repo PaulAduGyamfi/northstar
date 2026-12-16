@@ -15,7 +15,7 @@ import { decideApprovals, requestApproval } from "./approval-write.js";
 import type { Db } from "./db.js";
 import { clearHandoffByMail, mailClearKey } from "./handoff-mail-write.js";
 import { applyHandoff, applyHandoffDone } from "./handoff-schema.js";
-import { MAY_HAVE_GONE_REASONS, resolveHandoff } from "./handoff-write.js";
+import { MAY_HAVE_GONE_REASONS, readApplicationStops, resolveHandoff } from "./handoff-write.js";
 import { recordMailClassification } from "./mail-classification-write.js";
 import { recordMailLink } from "./mail-link-write.js";
 import { mailStatusKeys, readMailStatusCandidates } from "./mail-status-write.js";
@@ -179,6 +179,27 @@ const eventsNamed = async (key: string) =>
     .where(and(eq(domainEvent.candidateId, candidateId), eq(domainEvent.idempotencyKey, key)));
 
 describe("clearHandoffByMail", () => {
+  it("offers a tagged job-site message for inspection without clearing the stop", async () => {
+    const handoffId = await stopped();
+    const read = async () =>
+      (await readApplicationStops(db, candidateId, [applicationId])).get(applicationId)
+        ?.relatedThreadId;
+    await email({ id: "abc1", by: "ats", receivedAt: EARLIER });
+    await email({ id: "abc2", by: "ats", step: "sender" });
+    expect(await read()).toBeUndefined();
+    await email({ by: "ats" });
+    await email({
+      id: "abc3",
+      by: "ats",
+      kind: "rejection",
+      receivedAt: new Date(LATER.getTime() + 5000),
+    });
+    expect(await read()).toBe(MAIL);
+    expect((await clear()).ok).toBe(false);
+    expect(await outcomeOf(handoffId)).toBeUndefined();
+    expect(await statusNow()).toBe("needs_human");
+  });
+
   it("closes a pressed no_confirmation stop and moves the application to submitted, then confirmed, by the system", async () => {
     const handoffId = await stopped();
     await email();
@@ -312,6 +333,10 @@ describe("clearHandoffByMail", () => {
   it("does nothing for an account step's stop, before the form was opened", async () => {
     const handoffId = await stopped({ stage: "account" });
     await email();
+    expect(
+      (await readApplicationStops(db, candidateId, [applicationId])).get(applicationId)
+        ?.relatedThreadId,
+    ).toBeUndefined();
     expect([await clear(), await outcomeOf(handoffId), await statusNow()]).toEqual([
       { ok: false, error: { kind: "NotEligible" } },
       undefined,
@@ -322,6 +347,10 @@ describe("clearHandoffByMail", () => {
   it("does nothing for a stop that was never pressed", async () => {
     const handoffId = await stopped({ pressed: false });
     await email();
+    expect(
+      (await readApplicationStops(db, candidateId, [applicationId])).get(applicationId)
+        ?.relatedThreadId,
+    ).toBeUndefined();
     expect([await clear(), await outcomeOf(handoffId), await statusNow()]).toEqual([
       { ok: false, error: { kind: "NotEligible" } },
       undefined,
