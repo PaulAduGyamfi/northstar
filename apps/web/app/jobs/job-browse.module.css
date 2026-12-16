@@ -1,3 +1,8 @@
+/* Keep the field in place when a short search would otherwise clamp scroll.
+   Saved jobs share this space so they still immediately follow the matches. */
+.browsing {
+  min-height: 100svh;
+}
 .results {
   container-type: inline-size;
   --edge: color-mix(in srgb, var(--line) 84%, var(--dna-grid));
@@ -64,8 +69,12 @@
   margin: 0 0 var(--space-4);
   font-size: var(--text-sm);
 }
-.caption strong {
-  color: var(--ink);
+.count {
+  display: block;
+  margin-block: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 .alerts {
   background: color-mix(in srgb, var(--surface) 70%, transparent);
@@ -98,6 +107,12 @@ details.alerts[open] > summary::before {
 }
 .alerts[open] > summary svg:last-child {
   transform: rotate(180deg);
+}
+.searching {
+  margin: 0;
+  padding: var(--space-5);
+  font-size: var(--text-sm);
+  color: var(--muted);
 }
 .empty {
   padding: var(--space-6);
@@ -137,6 +152,20 @@ details.alerts[open] > summary::before {
   position: absolute;
   inset: 0 auto 0 0;
   color: var(--muted);
+}
+/* Fast responses finish before the search icon switches to the busy mark. */
+.search .iconButton > * {
+  grid-area: 1 / 1;
+}
+.search .iconButton[aria-busy="true"] :where(svg) {
+  opacity: 0;
+  transition: opacity 0s 200ms;
+}
+.search .iconButton span {
+  transition: opacity 0s 200ms;
+  @starting-style {
+    opacity: 0;
+  }
 }
 .toolbar,
 .panel {
@@ -285,6 +314,9 @@ details.alerts[open] > summary::before {
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
 }
+.sheet[data-live] :global(.job-list-item:nth-child(-n + 5)) {
+  animation: none;
+}
 .sheet :global(.job-list) {
   background: transparent;
   box-shadow: none;
@@ -298,6 +330,10 @@ details.alerts[open] > summary::before {
   font-size: var(--text-sm);
   font-weight: 500;
   color: var(--muted);
+}
+.pager[inert] :is(.numbers, .jump) {
+  opacity: 0.45;
+  transition: opacity var(--duration-fast) ease 120ms;
 }
 .pager:first-child {
   border-bottom: 1px solid var(--hairline);

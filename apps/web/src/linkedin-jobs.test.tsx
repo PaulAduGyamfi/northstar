@@ -5,7 +5,11 @@ import { JobListItem } from "../app/jobs/job-list-item";
 import { JobsFound } from "../app/jobs/jobs-found";
 import { JobsBody, jobRow, scoreHelp } from "./jobs";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+const query = vi.hoisted(() => vi.fn<() => URLSearchParams | null>(() => null));
+vi.mock("next/navigation", () => ({
+  useSearchParams: query,
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => ({ value: "s".repeat(43) }) }),
 }));
@@ -44,6 +48,22 @@ const render = (jobs: unknown[]) =>
   renderToStaticMarkup(
     <JobsFound path="/jobs?view=recent&page=1" block={null} initial={page(jobs)} />,
   );
+
+it("previews the current URL over a cached Jobs page, hiding stale counts until the read finishes", () => {
+  const mixed = [{ ...posting, url: "https://jobs.example.com/job/1001" }, employer];
+  query.mockReturnValueOnce(new URLSearchParams("q=sales"));
+  const html = render(mixed);
+  expect(html).toContain('value="sales"');
+  expect(html).toContain('aria-busy="true"');
+  expect(html).toContain(posting.title);
+  expect(html).not.toContain(employer.title);
+  expect(html).not.toContain("2 jobs found");
+
+  query.mockReturnValueOnce(new URLSearchParams("q=another"));
+  const pending = render(mixed);
+  expect(pending).toContain("Searching all jobs");
+  expect(pending).not.toContain("No jobs match");
+});
 
 it.each(["fresh", "suggested", "older"])("renders LinkedIn jobs in the %s list", (view) => {
   const listing = {
