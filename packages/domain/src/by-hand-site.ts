@@ -27,6 +27,7 @@ export const NO_FIX_QUESTION_REASONS = [
   "not_a_form",
   "no_apply_page",
   "account_wall_not_ready",
+  "required_disclosure",
 ] as const;
 
 // Whether a package stop's reasons let Paul say he applied himself: a by-hand site's stop, or a

@@ -1013,3 +1013,7 @@ profile graph (NS-110) is in `src/profile-schema.ts`, the story bank (NS-111) in
 ## Handle calendar cancellations and distinguish Oracle sign-in from Submit (NS-429)
 
 Offer manual completion for four additional site stops. Keep account attempts in pacing and record Oracle Submit at its own final press. Recognize a security code field. Show matching roles as proposals and accept at most one. Retire cancelled events and stale prep, including a missing calendar id.
+
+## Hold forms with required Greenhouse disclosures before approval (NS-457)
+
+Inspect the separate demographic, compliance and data consent groups on Greenhouse forms. Keep voluntary questions optional. Stop required external disclosures before package assembly and at approval, and offer a link to finish by hand.

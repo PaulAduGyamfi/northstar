@@ -254,6 +254,8 @@ export async function derivePackage(
   // The stored form says which fields exist and which are choices; a form on another ATS isn't
   // this package's form.
   const form = inputs.form?.ats === pkg.ats ? inputs.form : null;
+  if (form?.questions.some((q) => q.disclosureReview))
+    return { ok: false, error: { kind: "InvalidRequest", fields: ["package.disclosure"] } };
   const kinds = new Map(form?.questions.map((q) => [q.fieldName, q.kind]) ?? []);
   const labels = new Map(form?.questions.map((q) => [q.fieldName, q.label]) ?? []);
   const company = inputs.companyName?.trim() ?? "";

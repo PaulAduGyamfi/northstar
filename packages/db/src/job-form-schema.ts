@@ -30,6 +30,9 @@ export type JobFormQuestion = {
   // A page the general filler read (ats `generic`, NS-374 item 10): the reader's own kind and the
   // field's length limit, so the page can be mapped again. Absent on an ATS's form, which hashes
   // as before.
+  // A required group outside the normal questions, stored once on the first
+  // field. No sensitive answers, choices or labels are persisted for it.
+  disclosureReview?: true;
   genericKind?: string;
   maxLength?: number | null;
 };

@@ -27,7 +27,29 @@ const GreenhouseForm = z.object({
   id: z.number().int().optional(),
   questions: z.array(Question),
   location_questions: z.unknown().optional(),
+  compliance: z.unknown().optional(),
+  demographic_questions: z.unknown().optional(),
+  data_compliance: z.unknown().optional(),
 });
+
+// Check group metadata without retaining sensitive labels or possible answers.
+function needsDisclosure(value: unknown, depth = 0): boolean {
+  if (value == null) return false;
+  if (depth > 5) return true;
+  if (Array.isArray(value)) return value.some((item) => needsDisclosure(item, depth + 1));
+  if (typeof value !== "object") return true;
+  const group = value as Record<string, unknown>;
+  for (const key of [
+    "required",
+    "required_to_apply",
+    "requires_consent",
+    "requires_processing_consent",
+    "requires_retention_consent",
+  ]) {
+    if (group[key] !== undefined && group[key] !== false) return true;
+  }
+  return needsDisclosure(group.questions, depth + 1) || needsDisclosure(group.fields, depth + 1);
+}
 
 // Greenhouse's field types and what each one is. Anything else makes the form unreadable.
 const KINDS: Record<string, JobFormQuestion["kind"]> = {
@@ -121,6 +143,16 @@ export async function readGreenhouseFormResult(
         required: true,
         choices: null,
       });
+  }
+  // A required disclosure is never a factual answer or a generic draft.
+  // Hold the entire form until a supported explicit answer path is available.
+  if (
+    [parsed.data.compliance, parsed.data.demographic_questions, parsed.data.data_compliance].some(
+      (group) => needsDisclosure(group),
+    )
+  ) {
+    if (!out[0]) return { kind: "unreadable" };
+    out[0].disclosureReview = true;
   }
   return { kind: "form", questions: out };
 }
