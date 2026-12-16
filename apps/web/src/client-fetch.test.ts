@@ -2,6 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiFetch, CLIENT_TIMEOUT_MS, isTimeout } from "./client-fetch";
 
 // The web app's browser calls (NS-176, RES-005). A fake fetch; no network.
+const hanging = ((_: string, init?: RequestInit) =>
+  new Promise<Response>((_, reject) => {
+    init?.signal?.throwIfAborted();
+    init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+  })) as unknown as typeof fetch;
+
 afterEach(() => {
   vi.useRealTimers();
 });
@@ -19,14 +25,33 @@ describe("apiFetch", () => {
 
   it("aborts a request that hangs past CLIENT_TIMEOUT_MS", async () => {
     vi.useFakeTimers();
-    const hanging = ((_: string, init?: RequestInit) =>
-      new Promise<Response>((_, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
-      })) as unknown as typeof fetch;
     const call = apiFetch("/api/feed", {}, hanging);
     const result = call.catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(CLIENT_TIMEOUT_MS);
     expect(isTimeout(await result)).toBe(true);
+  });
+
+  it("cancels a superseded search immediately and clears its timeout", async () => {
+    vi.useFakeTimers();
+    const caller = new AbortController();
+    const result = apiFetch("/api/jobs?q=s", { signal: caller.signal }, hanging).catch(
+      (e: unknown) => e,
+    );
+    caller.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(await result).toBe(caller.signal.reason);
+  });
+
+  it("still times out a cancellable search without aborting the caller", async () => {
+    vi.useFakeTimers();
+    const caller = new AbortController();
+    const result = apiFetch("/api/jobs?q=stripe", { signal: caller.signal }, hanging).catch(
+      (e: unknown) => e,
+    );
+    await vi.advanceTimersByTimeAsync(CLIENT_TIMEOUT_MS);
+    expect(isTimeout(await result)).toBe(true);
+    expect(caller.signal.aborted).toBe(false);
   });
 
   it("waits for a caller's longer limit before giving up", async () => {

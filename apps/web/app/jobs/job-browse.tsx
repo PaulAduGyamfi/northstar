@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   canShowUnscored,
   JOB_FILTERS,
@@ -19,6 +19,7 @@ import {
   type JobSearch,
   type JobsView,
 } from "../../src/jobs";
+import { watchMotion } from "../../src/motion-visibility";
 import styles from "./job-browse.module.css";
 
 const fields = [
@@ -28,9 +29,29 @@ const fields = [
   ["age", "Recency"],
 ] as const;
 
-export function JobControls({ search }: { search: JobSearch }) {
+export function JobControls({
+  search,
+  onQuery,
+  searching = false,
+}: {
+  search: JobSearch;
+  onQuery?: (value: string) => void;
+  searching?: boolean;
+}) {
   const { filters, href, sort, view } = search;
   const router = useRouter();
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    // Clear all and history can change the query without replacing this form.
+    const field = input.current;
+    if (
+      field &&
+      field.value.trim() !== filters.q &&
+      (new URLSearchParams(location.search).get("q") ?? "") === filters.q
+    ) {
+      field.value = filters.q;
+    }
+  }, [filters.q]);
   const [open, setOpen] = useState(false);
   const [source, setSource] = useState(filters.source);
   const active = fields.filter(([key]) => filters[key]);
@@ -46,7 +67,9 @@ export function JobControls({ search }: { search: JobSearch }) {
         const order = String(data.get("sort"));
         const target = order === sort ? "matched-jobs" : "job-sort";
         setOpen(false);
-        router.push(`${href({ filters: Object.fromEntries(data), sort: order })}#${target}`, {
+        const next = href({ filters: Object.fromEntries(data), sort: order });
+        if (onQuery && next === location.pathname + location.search) return;
+        router.push(`${next}#${target}`, {
           scroll: false,
         });
       }}
@@ -57,11 +80,16 @@ export function JobControls({ search }: { search: JobSearch }) {
             className={styles.iconButton}
             type="submit"
             aria-label="Search jobs"
+            aria-busy={searching}
             title="Search jobs"
           >
             <Search size={18} aria-hidden="true" />
+            {searching && (
+              <span ref={watchMotion} className="progress-spinner" aria-hidden="true" />
+            )}
           </button>
           <input
+            ref={input}
             type="search"
             name="q"
             aria-label="Search jobs by title, company or location"
@@ -69,6 +97,11 @@ export function JobControls({ search }: { search: JobSearch }) {
             enterKeyHint="search"
             maxLength={100}
             defaultValue={filters.q}
+            onChange={(event) => {
+              if (!(event.nativeEvent as InputEvent).isComposing)
+                onQuery?.(event.currentTarget.value);
+            }}
+            onCompositionEnd={(event) => onQuery?.(event.currentTarget.value)}
           />
         </div>
         <label className={styles.sort}>
@@ -189,12 +222,14 @@ export function JobPages({
   first,
   last,
   bottom = false,
+  waiting = false,
 }: {
   pagination: JobsView["pagination"];
   href: JobSearch["href"];
   first: number;
   last: number;
   bottom?: boolean;
+  waiting?: boolean;
 }) {
   const router = useRouter();
   if (!pagination || pagination.pages < 2) return null;
@@ -262,13 +297,23 @@ export function JobPages({
     );
   };
   return (
-    <nav className={styles.pager} aria-label={bottom ? "Job pages below results" : "Job pages"}>
+    <nav
+      inert={waiting}
+      className={styles.pager}
+      aria-label={bottom ? "Job pages below results" : "Job pages"}
+    >
       <span className={styles.range}>
-        <strong>
-          {first.toLocaleString("en-US")}
-          {first === last ? "" : `–${last.toLocaleString("en-US")}`}
-        </strong>{" "}
-        of {total.toLocaleString("en-US")} jobs
+        {waiting ? (
+          "Searching…"
+        ) : (
+          <>
+            <strong>
+              {first.toLocaleString("en-US")}
+              {first === last ? "" : `–${last.toLocaleString("en-US")}`}
+            </strong>{" "}
+            of {total.toLocaleString("en-US")} jobs
+          </>
+        )}
       </span>
       <div className={styles.numbers}>
         {arrow(true)}

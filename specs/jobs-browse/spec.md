@@ -15,12 +15,20 @@ and next links and a numeric field at both ends of the list. Show the current pa
 with a white number on indigo glass and expose it to screen readers. Animate the
 glass and reflection once when the page changes. Keep the digits still, respect
 reduced motion and use an outline in forced colors.
+Show matches from the loaded jobs on each edit. Group rapid edits into a single
+read across the full view. Keep the search field focused, preserve its caret and
+replace the current URL so Back restores a search without stepping through letters.
 Keep the default recommendation order and the existing role and view constraints.
 
 ## Acceptance criteria
 
 - [x] Search titles, companies and locations across the selected view. Apply source,
   work type, score and recency filters before counting and slicing results.
+- [x] Narrow results from the first character without submitting the form. Keep
+  matching rows visible on backspace and restore the unsearched page when available
+  on clear. Preserve the current filters and sort order.
+- [x] Supersede older requests, including scan refreshes, and ignore late responses.
+  Show an empty result only after the full search finishes.
 - [x] Sort by fit, time or company. Use posting time when known, otherwise the
   first sighting or alert time. Preserve choices across pages and scan updates.
 - [x] Start at page one after changing a selection. Keep old direct and fresh links.

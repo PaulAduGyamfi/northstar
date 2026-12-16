@@ -25,7 +25,10 @@ export async function apiFetch(
         }, 450)
       : undefined;
   try {
-    const response = await fetchFn(path, { ...init, signal: controller.signal });
+    const signal = init.signal
+      ? AbortSignal.any([init.signal, controller.signal])
+      : controller.signal;
+    const response = await fetchFn(path, { ...init, signal });
     if (write && response.ok) window.dispatchEvent(new Event("ns:changed"));
     return response;
   } finally {

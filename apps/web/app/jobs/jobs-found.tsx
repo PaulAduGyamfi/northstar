@@ -2,14 +2,13 @@
 
 import { ChevronDown, Mail } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Unreadable } from "../../src/cant-reach";
-import { apiFetch } from "../../src/client-fetch";
 import {
   ADDED_HEADING,
   JOB_VIEWS,
   JOBS_INTRO,
-  JobsBody,
   type JobsView,
   jobRow,
   jobSearch,
@@ -21,11 +20,16 @@ import {
   WATCH_COMPANIES,
   WATCH_COMPANIES_LINK,
 } from "../../src/jobs";
+import { createJobReader, jobPathParams, liveQuery, previewJobs } from "../../src/live-job-search";
 import { type AlertScan, alertPageChanged } from "../../src/manual-scan";
 import { ViewedJobs } from "../../src/nav-alerts";
 import { JobControls, JobPages } from "./job-browse";
 import styles from "./job-browse.module.css";
 import { JobListItem } from "./job-list-item";
+
+// Previewing a shorter list should not redraw every grade or saved job.
+const ResultRow = memo(JobListItem);
+const SavedList = memo(SavedJobs);
 
 export function JobsFound({
   initial,
@@ -36,32 +40,58 @@ export function JobsFound({
   block: ScoreBlock;
   path: string;
 }) {
-  const query = new URLSearchParams(path.split("?")[1]);
-  const search = jobSearch(Object.fromEntries(query));
+  // The URL owns the query, including when Back restores a cached server page.
+  const params = useSearchParams();
+  const search = useMemo(
+    () => jobSearch(Object.fromEntries(params ?? jobPathParams(path))),
+    [params, path],
+  );
+  const active = useRef(path);
   const { view, direct, role, href, filters } = search;
   const filtered = Object.values(filters).some(Boolean);
-  const [data, setData] = useState(initial);
+  const [received, setReceived] = useState(() => ({
+    path,
+    data: initial,
+    // Keep just the last unsearched page in this view for instant clearing.
+    base: jobPathParams(path).has("q") ? null : initial,
+  }));
   const [scanning, setScanning] = useState(false);
   const [checkingDetails, setCheckingDetails] = useState(false);
   const [error, setError] = useState(!!initial.alertsUnavailable);
-  const retry = useRef<(() => void) | null>(null);
   const serverPage = useRef(initial);
+  const { data, base } = received;
+  const pending = search.path !== received.path;
+  const rows = pending ? previewJobs(data.jobs, filters.q, base?.jobs) : data.jobs;
+  // Counts and page links must correspond to the current query, never a partial preview.
+  const page = pending
+    ? !filters.q && base?.pagination?.page === 1
+      ? base.pagination
+      : undefined
+    : data.pagination;
   // Also hide unresolved alerts when refreshing against an older API.
-  const jobs = data.jobs.filter((job) => {
+  const jobs = rows.filter((job) => {
     if (!job.alert) return true;
     const link = jobRow(job).link;
     return link !== null && !/(^|\.)(linkedin\.com|lnkd\.in)\.?$/i.test(new URL(link).hostname);
   });
-  const pagination = data.pagination
+  const pagination = page
     ? {
-        ...data.pagination,
-        total: Math.max(0, data.pagination.total - (data.jobs.length - jobs.length)),
+        ...page,
+        total: Math.max(0, page.total - (rows.length - jobs.length)),
       }
     : undefined;
-  const list = pagination ? jobs : jobs.filter((job) => matchesView(job, view));
+  const list = data.pagination ? jobs : jobs.filter((job) => matchesView(job, view));
   const help = scoreHelp(list, block);
   const hasResults = list.length > 0;
-  const paging = { pagination, href, first: list[0]?.rank ?? 0, last: list.at(-1)?.rank ?? 0 };
+  const searching = pending && !error;
+  const paging = {
+    // Reserve the previous pager's space without exposing stale counts or links.
+    pagination: pagination ?? (searching ? data.pagination : undefined),
+    waiting: searching && !pagination,
+    href,
+    first: list[0]?.rank ?? 0,
+    last: list.at(-1)?.rank ?? 0,
+  };
 
   useEffect(() => {
     // An arrow key changes a native select immediately. Keep it focused
@@ -76,50 +106,47 @@ export function JobsFound({
   }, []);
 
   // A partial refresh must not erase previously visible jobs.
-  const updatePage = useCallback((next: JobsView) => {
+  const updatePage = useCallback((requestedPath: string, next: JobsView) => {
+    if (active.current !== requestedPath) return;
     if (next.alertsUnavailable) {
       setError(true);
       return;
     }
     setError(next.added === null && Array.isArray(serverPage.current.added));
-    setData((shown) =>
-      next.added === null && shown.added ? { ...next, added: shown.added } : next,
-    );
+    setReceived((shown) => ({
+      path: requestedPath,
+      data: next.added === null && shown.data.added ? { ...next, added: shown.data.added } : next,
+      base: jobPathParams(requestedPath).has("q") ? shown.base : next,
+    }));
   }, []);
 
+  const reader = useMemo(() => createJobReader(updatePage, () => setError(true)), [updatePage]);
+  function changeQuery(value: string) {
+    const next = liveQuery(path, value);
+    // Update useSearchParams without navigating, replacing the input or adding
+    // one history item per letter. Keep the raw text and caret in the input.
+    if (next.href() !== location.pathname + location.search) {
+      window.history.replaceState(null, "", next.href());
+    }
+  }
+
   useEffect(() => {
+    const refreshed = serverPage.current !== initial;
+    const changed = active.current !== search.path;
+    active.current = search.path;
     serverPage.current = initial;
-    updatePage(initial);
-  }, [initial, updatePage]);
+    if (refreshed && search.path === path) updatePage(path, initial);
+    else if (changed || search.path !== path) {
+      setError(false);
+      reader.search(search.path, refreshed || !filters.q);
+    }
+    return reader.cancel;
+  }, [initial, path, search.path, filters.q, reader, updatePage]);
 
   useEffect(() => {
     const mixed = !direct;
-    let current = true;
-    let pending = false;
-    let again = false;
     let previous: AlertScan | undefined;
-    // Poll only the visible page on progress. Leave current rows interactive,
-    // and collapse any number of changes during a slow read into one follow-up.
-    async function load() {
-      if (pending) {
-        again = true;
-        return;
-      }
-      pending = true;
-      do {
-        again = false;
-        const page = serverPage.current;
-        try {
-          const res = await apiFetch(`/api${path}`, { cache: "no-store" });
-          if (!res.ok) throw new Error("ReadFailed");
-          const result = JobsBody.parse(await res.json());
-          if (current && page === serverPage.current) updatePage(result);
-        } catch {
-          if (current && page === serverPage.current) setError(true);
-        }
-      } while (current && again && !document.hidden);
-      pending = false;
-    }
+    const load = () => reader.refresh(active.current);
     function progress(event: Event) {
       const next = (event as CustomEvent<AlertScan | null>).detail ?? undefined;
       const checking =
@@ -151,24 +178,21 @@ export function JobsFound({
     function onReturn() {
       if (!document.hidden) void load();
     }
-    retry.current = load;
     document.addEventListener("visibilitychange", onReturn);
     window.addEventListener("ns:linkedin-progress", progress);
     return () => {
-      current = false;
-      retry.current = null;
       document.removeEventListener("visibilitychange", onReturn);
       window.removeEventListener("ns:linkedin-progress", progress);
     };
-  }, [path, direct, updatePage]);
+  }, [direct, reader]);
 
   return (
     <>
-      <ViewedJobs ids={list.flatMap((job) => (job.id ? [job.id] : []))} />
+      {!pending && <ViewedJobs ids={list.flatMap((job) => (job.id ? [job.id] : []))} />}
       {error && (
         <p role="alert">
           Couldn’t refresh jobs.{" "}
-          <button type="button" onClick={() => retry.current?.()}>
+          <button type="button" onClick={() => void reader.refresh(active.current)}>
             Try again
           </button>
         </p>
@@ -222,13 +246,22 @@ export function JobsFound({
             <a href={help.href}>{help.text}</a>
           </p>
         )}
-        <JobControls search={search} />
+        <JobControls search={search} onQuery={changeQuery} searching={searching} />
+        <span className="visually-hidden" role="status">
+          {!pending && pagination && hasResults
+            ? `${pagination.total} ${pagination.total === 1 ? "job" : "jobs"} found`
+            : ""}
+        </span>
         {hasResults ? (
-          <div className={styles.sheet}>
+          <div
+            className={styles.sheet}
+            data-live={search.path !== path || undefined}
+            aria-busy={searching}
+          >
             <JobPages {...paging} />
             <ul className="job-list">
               {list.map((job) => (
-                <JobListItem
+                <ResultRow
                   key={job.id ?? job.alert?.postingId ?? job.rank}
                   job={job}
                   block={block}
@@ -238,7 +271,11 @@ export function JobsFound({
             </ul>
             <JobPages {...paging} bottom />
           </div>
-        ) : error ? null : filtered ? (
+        ) : error ? null : pending ? (
+          <p className={styles.searching} role="status">
+            Searching all jobs…
+          </p>
+        ) : filtered ? (
           <div className={styles.empty} role="status">
             <strong>No jobs match these filters.</strong>
             <p>
@@ -271,7 +308,7 @@ export function JobsFound({
           </>
         )}
       </section>
-      <SavedJobs added={data.added} block={block} />
+      <SavedList added={data.added} block={block} />
     </>
   );
 }

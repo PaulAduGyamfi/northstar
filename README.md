@@ -44,7 +44,7 @@ Select **Check now** on Jobs or Activity. Northstar checks employer boards that 
 
 **Jobs → Recent** combines strong matches and alerts in **Jobs found for you**, up to 25 per page. Choose a page number or enter one in **Go to** and press Enter. You can jump from either end of the list.
 
-Search by title, company or location. Sort by recommendation, fit, date or company. **Filters** lets you narrow the entire view by source, work type, score and recency. Changing a search, filter or sort returns you to page 1. **Clear all** keeps your sort order.
+Type a title, company or location to see matches from the first letter. Northstar updates the list as you type and searches across all pages. Clearing the search keeps your filters and sort order. Sort by recommendation, fit, date or company. **Filters** lets you narrow the entire view by source, work type, score and recency. Changing a search, filter or sort returns you to page 1. **Clear all** keeps your sort order.
 
 **Check now** also revisits [incomplete LinkedIn imports](#linkedin-job-alerts-in-gmail), even if no new email arrives. With a resume and job preferences saved, Northstar scores each complete posting as it arrives. Expand **Why this match**, choose **See the job** for the full description or **Prepare an application** to start a draft. Expand **LinkedIn alerts → LinkedIn only** for the latest 20 unresolved postings. The 30-day totals separate repeat mentions, unchecked links, missing details and jobs without a score.
 
