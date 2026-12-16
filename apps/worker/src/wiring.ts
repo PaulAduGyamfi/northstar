@@ -195,6 +195,7 @@ import {
   scorePending,
   seedBoards,
   suggestDuplicates,
+  suggestLocalReposts,
   termsFor,
 } from "@northstar/sources";
 import { type Span, SpanStatusCode, trace } from "@opentelemetry/api";
@@ -1724,15 +1725,19 @@ export function boardPollPorts(
         },
         new Date(),
       ),
-    score: (candidateId) =>
-      scorePending({
+    score: async (candidateId) => {
+      await suggestLocalReposts(db, candidateId).catch(() =>
+        console.warn("Local repost check unavailable"),
+      );
+      return scorePending({
         preferences: () => readPreferences(db, candidateId),
         profile: () => readScoringProfile(db, candidateId),
         jobs: () => readScorableJobs(db, candidateId),
         keys: (preferenceId, profileSourceId) =>
           readScoreKeys(db, { candidateId, preferenceId, profileSourceId }),
         save: (input) => saveFitScore(db, { ...input, candidateId, now: new Date() }),
-      }),
+      });
+    },
     alertPass: (candidateId, defaults) => {
       // One clock for the pass: the read's window and every decision use the same now.
       const now = new Date();

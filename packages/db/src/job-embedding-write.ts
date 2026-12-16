@@ -164,52 +164,55 @@ export const DUPLICATE_SUGGESTED_REASON = "Northstar spotted a possible repeat p
 // event. The pair is stored in one order, so suggesting it again (either way round) stores nothing.
 export async function recordDuplicateSuggestion(
   db: Db,
-  input: { candidateId: CandidateId; jobIds: [string, string]; similarity: number },
+  input: {
+    candidateId: CandidateId;
+    jobIds: [string, string];
+    similarity: number;
+    source?: "local";
+  },
 ): Promise<{ status: "stored" | "exists" }> {
+  const model = input.source === "local" ? "local-repost-v1" : STORED_EMBED_MODEL;
   const [jobA, jobB] = [...input.jobIds].sort() as [string, string];
   if (jobA === jobB) throw new RangeError("a job can't duplicate itself");
   if (!(input.similarity >= 0 && input.similarity <= 1)) {
     throw new RangeError("similarity must be between 0 and 1");
   }
   try {
-    return await inSpan(
-      "job.duplicate_suggest",
-      { "northstar.embed.model": STORED_EMBED_MODEL },
-      (span) =>
-        db.transaction(async (tx) => {
-          const [row] = await tx
-            .insert(jobDuplicateSuggestion)
-            .values({
-              candidateId: input.candidateId,
-              jobA,
-              jobB,
-              model: STORED_EMBED_MODEL,
-              similarity: input.similarity,
-            })
-            .onConflictDoNothing()
-            .returning({
-              id: jobDuplicateSuggestion.id,
-              createdAt: jobDuplicateSuggestion.createdAt,
-            });
-          if (row === undefined) return { status: "exists" } as const;
-          await appendEvent(tx, span, {
+    return await inSpan("job.duplicate_suggest", { "northstar.embed.model": model }, (span) =>
+      db.transaction(async (tx) => {
+        const [row] = await tx
+          .insert(jobDuplicateSuggestion)
+          .values({
             candidateId: input.candidateId,
-            aggregate: `job:${jobA}`,
-            type: "job.duplicate_suggested",
-            actor: "system",
-            reason: DUPLICATE_SUGGESTED_REASON,
-            // Ids and the similarity only: never a title, company or the text compared.
-            payload: {
-              suggestionId: row.id,
-              jobA,
-              jobB,
-              similarity: Math.round(input.similarity * 1000) / 1000,
-            },
-            idempotencyKey: `job_duplicate_suggestion:${row.id}`,
-            at: row.createdAt,
+            jobA,
+            jobB,
+            model,
+            similarity: input.similarity,
+          })
+          .onConflictDoNothing()
+          .returning({
+            id: jobDuplicateSuggestion.id,
+            createdAt: jobDuplicateSuggestion.createdAt,
           });
-          return { status: "stored" } as const;
-        }),
+        if (row === undefined) return { status: "exists" } as const;
+        await appendEvent(tx, span, {
+          candidateId: input.candidateId,
+          aggregate: `job:${jobA}`,
+          type: "job.duplicate_suggested",
+          actor: "system",
+          reason: DUPLICATE_SUGGESTED_REASON,
+          // Ids and the similarity only: never a title, company or the text compared.
+          payload: {
+            suggestionId: row.id,
+            jobA,
+            jobB,
+            similarity: Math.round(input.similarity * 1000) / 1000,
+          },
+          idempotencyKey: `job_duplicate_suggestion:${row.id}`,
+          at: row.createdAt,
+        });
+        return { status: "stored" } as const;
+      }),
     );
   } catch (error) {
     if (error instanceof RangeError) throw error;
