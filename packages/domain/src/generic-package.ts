@@ -96,6 +96,10 @@ export function genericOptionLimit(kind: string, label: string | null): number {
     : MAX_GENERIC_OPTIONS;
 }
 export const MAX_LABEL_CHARS = 200;
+// A field's label (its question) may be longer than an option (NS-490): consent and legal
+// questions often run past 200 characters. 1,000 is the most a stored question keeps (`askedAs`,
+// answer_draft.question's bound), so a label this long is still compared whole.
+export const MAX_QUESTION_LABEL_CHARS = 1000;
 // At most this many pages a run fills (item 6); also the most fields one later-page value may fill.
 export const MAX_GENERIC_PAGES = 10;
 // At most this many values Paul allows for later pages: a form's usual questions, with room.
@@ -128,7 +132,7 @@ export const GenericField = z
     locator: Locator,
     kind: GenericFieldKind,
     required: z.boolean(),
-    label: shownText(MAX_LABEL_CHARS).nullable(),
+    label: shownText(MAX_QUESTION_LABEL_CHARS).nullable(),
     options: z.array(shownText(MAX_LABEL_CHARS)).max(MAX_COUNTRY_OPTIONS),
     maxLength: z.number().int().positive().max(1_000_000).nullable(),
   })

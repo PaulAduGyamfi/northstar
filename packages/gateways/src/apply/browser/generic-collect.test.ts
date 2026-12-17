@@ -1,4 +1,4 @@
-import { genericOptionLimit } from "@northstar/domain";
+import { genericOptionLimit, MAX_LABEL_CHARS } from "@northstar/domain";
 import { describe, expect, it } from "vitest";
 import type { DomElement } from "./collect.js";
 import {
@@ -373,8 +373,52 @@ describe("collectGenericPage and checkGenericCollected", () => {
   });
 
   it("reads a label longer than the limit as no label, never a cut one that could drop its last words", () => {
-    const long = `Do you require sponsorship ${"to work here ".repeat(20)}not`;
+    // Over the question label limit (1,000 since NS-490): the reader cuts it, so it's read as none.
+    const long = `Do you require sponsorship ${"to work here ".repeat(80)}not`;
     const result = read([[el("input", { name: "a" }, { label: long })]]);
+    expect(result.ok && result.page.fields[0]?.label).toBe(null);
+  });
+
+  it("keeps a whole consent question longer than an option may be (NS-490)", () => {
+    const consent =
+      "Stay Connected | To ensure you receive status updates and interview invitations, please add no-reply@hire.example.com and the @example.com domain to your safe sender list and check your spam/junk folders regularly.";
+    expect(consent.length).toBeGreaterThan(MAX_LABEL_CHARS);
+    const result = read([[el("input", { name: "a" }, { label: consent })]]);
+    expect(result.ok && result.page.fields[0]?.label).toBe(consent);
+  });
+
+  it("reads a cut label ending in a space as none, judging its length before trimming (NS-490)", () => {
+    // What the page's reader sends when its cut falls on a space: 1,000 characters, the last a space.
+    const cut = `Do you agree ${"x".repeat(GENERIC_COLLECT_LIMITS.chars - 15)} `;
+    expect(cut.length).toBe(GENERIC_COLLECT_LIMITS.chars - 1);
+    const label = `${cut} `;
+    expect(label.length).toBe(GENERIC_COLLECT_LIMITS.chars);
+    const control = {
+      locator: "a",
+      kind: "text",
+      required: false,
+      label,
+      options: [],
+      maxLength: null,
+    };
+    const form = { action: null, method: null, unreachable: 0, controls: [control] };
+    const result = checkGenericCollected({ forms: [form] }, URL_);
+    expect(result.ok && result.page.fields[0]?.label).toBe(null);
+  });
+
+  it("reads a label named by aria-labelledby and cut on a space as none (NS-490)", () => {
+    const words = `Do you agree ${"x".repeat(GENERIC_COLLECT_LIMITS.chars - 14)} not`;
+    const named = text("span", words, { id: "q" });
+    const result = read([[el("input", { name: "a", "aria-labelledby": "q" })]], {
+      others: [named],
+    });
+    expect(result.ok && result.page.fields[0]?.label).toBe(null);
+  });
+
+  it("reads a label exactly as long as the reader's cut as none, since it may have been cut (NS-490)", () => {
+    const atCut = `Do you agree ${"x".repeat(GENERIC_COLLECT_LIMITS.chars - 13)}`;
+    expect(atCut.length).toBe(GENERIC_COLLECT_LIMITS.chars);
+    const result = read([[el("input", { name: "a" }, { label: atCut })]]);
     expect(result.ok && result.page.fields[0]?.label).toBe(null);
   });
 

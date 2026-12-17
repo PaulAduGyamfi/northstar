@@ -327,6 +327,31 @@ describe("isNegatedQuestion", () => {
   });
 });
 
+describe("a no-reply address in a question (NS-490)", () => {
+  it.each([
+    "Please add no-reply@hire.example.com to your safe sender list.",
+    "Please add noreply@example.com and check your spam folder.",
+    "Please add do-not-reply@mail.example.co.uk to your contacts.",
+    "Please add DoNotReply@example.com to your contacts.",
+  ])("doesn't read the mailbox's name as a negation (%s)", (label) => {
+    expect(isNegatedQuestion(label)).toBe(false);
+  });
+
+  it.each([
+    "Do you not need sponsorship? Write to no-reply@example.com.",
+    "Please add no-reply@localhost to your list.",
+    "Will you do-not@example.com relocate?",
+    "Please add xno-reply@example.com, or not.",
+    "Would you n@t join us? Mail no-reply@example.com.",
+    "Contact no-reply@example.com.Isn't sponsorship required?",
+    "Contact no-reply@example.com.Not authorized to work?",
+    "Please add no-reply@not.example.com to your list.",
+    "Please add no-reply@x.never.com to your list.",
+  ])("still reads every other negation (%s)", (label) => {
+    expect(isNegatedQuestion(label)).toBe(true);
+  });
+});
+
 describe("negationSkeleton", () => {
   it("strips marks, lowercases and maps lookalikes to their letters", () => {
     expect(negationSkeleton("Why WOULDN`T y\u00f8u n0t j\u00f3in?")).toBe(
