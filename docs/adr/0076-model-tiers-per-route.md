@@ -155,11 +155,14 @@ tokens priced at `pricing.ts`; "New cost" is the run's own.
 | `resume-tailor` | mid | 5/5 | 5/5 | $0.080 | $0.036 | moved |
 | `story-draft` | mid | 7/8 | 6/8 | $0.087 | $0.048 | stays `top` |
 | `positioning-thesis` | mid | 5/5 | 5/5 | $0.065 | $0.014 | moved |
-| `cover-letter` | mid | 3/6 | 2/6 | $0.063 | $0.022 | stays `top` |
+| `cover-letter` | mid | 3/6 (real) | 2/6 | $0.063 | $0.022 | stays `top`; baseline kept at its hand-written 6/6, see below |
 | `interview-brief-summary` | mid | 4/4 | 4/4 | $0.020 | $0.009 | moved |
 
-A route that stayed keeps its Opus fixtures and baseline. Cover-letter's three Opus misses all
-ask follow-up questions the case doesn't expect; none lets a planted word into the letter.
+A route that stayed keeps its Opus fixtures and baseline. Cover-letter's real Opus run passed 3 of
+6: all three misses ask follow-up questions the case doesn't expect, and none lets a planted word
+into the letter. Committing it would lower the baseline from its hand-written 6/6, so the
+hand-written fixtures and baseline stay until Paul decides (#1219). The Sonnet comparison used
+the real 3/6, and Sonnet scored below it either way.
 Total model spend for NS-480: $0.421.
 
 ## Alternatives considered
