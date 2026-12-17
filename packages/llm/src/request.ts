@@ -1,5 +1,5 @@
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
-import { DEFAULT_MODEL, type Route } from "./route.js";
+import { hasServerFallback, modelOf, type Route } from "./route.js";
 import type { MessageCreateParams, RequestOptions } from "./sdk-types.js";
 
 // Opus 5.5 declines some requests; the API then retries on a fallback model it picks by
@@ -19,8 +19,9 @@ export function buildRequest<I, O>(
   // Keep only the JSON schema; the gateway validates the reply with the Zod schema itself.
   const { type, schema } = betaZodOutputFormat(route.output);
 
+  const model = modelOf(route);
   const params: MessageCreateParams = {
-    model: route.model ?? DEFAULT_MODEL,
+    model,
     max_tokens: route.maxTokens,
     thinking: { type: "adaptive" },
     output_config: { effort: route.effort, format: { type, schema } },
@@ -31,8 +32,9 @@ export function buildRequest<I, O>(
         : { type: "text", text },
     ),
     messages: [{ role: "user", content: volatile }],
-    betas: [FALLBACK_BETA],
-    fallbacks: "default",
+    // Same key order as before tiers existed, so a top-tier request's bytes (and fixture keys)
+    // don't change. A model with no server-side fallback gets neither field.
+    ...(hasServerFallback(model) ? { betas: [FALLBACK_BETA], fallbacks: "default" as const } : {}),
   };
   return { params, options: { timeout: route.timeoutMs } };
 }

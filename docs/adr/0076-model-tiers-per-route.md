@@ -1,0 +1,144 @@
+# ADR-0076 — Model tiers per route, and how to estimate model spend per application
+
+**Status:** Proposed · **Date:** 2026-12-17 · **Amends:** ADR-0006
+
+## Context
+ADR-0006 runs every route on one default model, `claude-opus-5-5`. It allows a cheaper model
+only on a high-volume route, after an eval shows equal quality, with an amendment recorded there.
+The SaaS plan (#1191) targets at most $0.05 of model spend per application. That is RES-009's
+spend cap applied per unit of work. Meeting the target needs three things:
+- a way for a route to name a cheaper model;
+- prices for each model, so the spend cap and `llm_spend` stay right;
+- a repeatable way to estimate what one application costs today.
+
+Before any route moves, Paul approves an eval budget, and each moved route's eval is re-recorded
+on its new model (NS-475, #1196).
+
+Prices per million tokens, from Anthropic's model table (cached 2026-11-03). The input, output and
+cache-read figures are from that table. Cache writes are 1.25× input (5-minute TTL), and Haiku's
+cache reads are 0.1× its input. Haiku 5.5 has a second rate card for prompts over 100K tokens.
+
+| Tier | Model | Input | Output | Cache read | Cache write |
+|---|---|---|---|---|---|
+| top | `claude-opus-5-5` | $4.00 | $20.00 | $0.20 | $5.00 |
+| mid | `claude-sonnet-5-5` | $2.00 | $10.00 | $0.10 | $2.50 |
+| small | `claude-haiku-5-5`, prompts ≤ 100K | $0.10 | $0.50 | $0.01 | $0.125 |
+| small | `claude-haiku-5-5`, prompts > 100K | $0.50 | $2.50 | $0.05 | $0.625 |
+
+## Decision
+1. **Three tiers.** `packages/llm` (`route.ts`) defines `ModelTier` (`small`, `mid`, `top`) and
+   `MODEL_TIERS`: `small` is `claude-haiku-5-5`, `mid` is `claude-sonnet-5-5`, `top` is
+   `claude-opus-5-5`. `DEFAULT_MODEL` is `MODEL_TIERS.top`.
+2. **A route names its tier.** `Route` gets an optional `tier`.
+   - `modelOf(route)` picks the model: the route's exact `model` if set, then its tier's model,
+     then the default.
+   - `buildRequest`, `callRecord` (`modelRequested`) and the eval report all use `modelOf`.
+   - The tier is code, never a setting. Moving a route is a reviewed change with its eval
+     (ADR-0006).
+3. **No server-side fallback on the small tier.** Haiku 5.5 has none, so a request naming one is
+   refused. `hasServerFallback` leaves out `betas` and `fallbacks` for that model only. A refusal
+   there is the route's existing `Refused` outcome, which every caller already handles.
+   Top-tier and mid-tier requests keep the fallback. A top-tier request is byte for byte what it
+   was before tiers existed, so its fixture keys don't change.
+4. **Every tier is priced.** `pricing.ts` has an entry for each tier's model. Haiku 5.5's entry
+   has both rate cards. The long card applies once input, cache-read and cache-write tokens
+   together pass 100,000. A test fails if a tier's model has no price; an unpriced model would be
+   metered at the ceiling (ADR-0021).
+5. **No route moves in this change.** Every route stays on `top`, and a test pins every
+   registered eval route there.
+6. **How a route moves.** For one route at a time:
+   - set its `tier`;
+   - Paul runs `eval <route> --record --update-baseline` on the new model, inside an eval budget
+     he approved;
+   - the new baseline must pass at least as many cases as the old one;
+   - the move is recorded under "Moves" below, with the eval's pass count and cost per case on
+     both models.
+
+   A failing eval keeps the route on its tier. Before any move, try Opus at a lower `effort`
+   (ADR-0006); one model keeps one prompt cache.
+7. **Proposed tier per route.** These are not applied. Each needs the eval in item 6.
+
+   | Route | Today's effort | Proposed tier | Why |
+   |---|---|---|---|
+   | `mail-classify` | low | small | Picks one kind from a fixed list. The provenance check catches invented names. High volume: every job email. |
+   | `job-extract` | low | small | Extraction. `checkJobProvenance` drops any value not on the page. Runs per saved job and per draft. |
+   | `recruiter-extract` | low | small | Extraction. `checkRecruiterFacts` drops any value not in the email. Grading is plain code. |
+   | `verification-extract` | low | small | Answers an index into candidates code found. The catcher checks the pick. |
+   | `question-confirm` | low | small | Answers an index into at most three candidates. A pick always counts as new for the Gate. |
+   | `form-map` | low | small | Answers menu indexes. `checkFieldMap` decides every pick. Off today. |
+   | `job-match` | medium | small | Proposes an atom and a quote. `checkJobMatches` keeps only verbatim quotes. Off today. |
+   | `profile-extract` | medium | mid | Long, structured extraction of the whole resume. Runs once per import, so volume is low. A miss costs Paul's profile, and verbatim provenance limits the damage. |
+   | `answer-draft` | medium | mid | Drafting. `validateAnswerDraft` checks citations, but tone and selection matter, and Paul reads it. |
+   | `cover-letter` | medium | mid | Drafting in Paul's voice, under the same answer and claim-word checks. |
+   | `reply-draft` | medium | mid | Drafting with fixed framing sentences and claim checks. |
+   | `resume-tailor` | medium | mid | Rewording under `checkModelResume` and `meaningChanges`. Its eval grades meaning markers. |
+   | `story-draft` | medium | mid | Drafting from Paul's answers, quote-checked. Low volume. |
+   | `positioning-thesis` | medium | mid | One sentence, checked by `thesisProblems`. Low volume. |
+   | `interview-brief-summary` | medium | mid | Summary checked for names and numbers, not meaning. Paul reads it next to its lines. |
+
+   `top` is kept only where a route's eval shows the cheaper tier passes fewer cases than Opus
+   does.
+8. **The method for estimating model spend per application.** This ADR gives the method only. The
+   numbers come from Paul's own `llm_spend` (it lives in his database, never this repo).
+   `llm_spend` holds one row per model reply: the route, the cost in micro-dollars and the time.
+   It has no application id, so per-application cost is estimated by ratio over a window, for
+   example the last 30 days. The steps:
+
+   1. **Cost per call, by route.** `sum(cost_micro_usd) / count(*)` grouped by `route` in the
+      window. `readLlmSpendByRoute` gives the sums and counts behind Status's "What each kind of
+      help cost".
+   2. **Applications in the window.** Count the moves into `submitted` in the window, from
+      `application.*` events (`readApplicationHistories`). Applications Paul sent by hand on the
+      job site count too: their mail and drafts cost the same.
+   3. **Fully loaded cost per application.** All `llm_spend` in the window ÷ the applications
+      from step 2. This charges every model call, including those spent on jobs never applied to,
+      such as extracting drafts and scoring. That share is the real cost of finding something to
+      apply to.
+   4. **Per-route breakdown.** Each route's share of step 3 is its window spend ÷ the
+      applications. Group the routes as:
+      - **per application:** `resume-tailor`, `question-confirm`, `answer-draft`, `cover-letter`,
+        `form-map`;
+      - **per email:** `mail-classify`, `recruiter-extract`, `reply-draft`,
+        `verification-extract`;
+      - **per job found:** `job-extract`, `job-match`;
+      - **one-off setup:** `profile-extract`, `story-draft`, `positioning-thesis`. Leave these out
+        of the steady-state figure and report them separately.
+      - **Interview prep:** `interview-brief-summary`.
+   5. **Projection for a tier change.** For a route moving tiers, take the per-case cost from its
+      eval report on each model (`eval <route>` prints tokens and cost). Scale that route's
+      current spend by new cost ÷ old cost, then recompute step 3. A projection is not a result:
+      record the measured figure after the route has run on the new tier for a window.
+   6. **Leave out embeddings.** `llm_spend` also holds the OpenAI embedding route (`job-embed`,
+      ADR-0033). Report it on its own line; it is not part of the Claude tier choice.
+
+   Report each figure with its window and its counts (calls, applications), never a bare figure.
+   Under 20 applications in the window, call the figure "too few yet". This is the same rule the
+   pipeline metrics use (`rate`).
+
+### Moves
+None yet.
+
+## Alternatives considered
+- **A per-route model setting in `.env.app`.** It would let a typo or a copied file move a route
+  with no eval. ADR-0006 makes a model change an eval-backed code change, so the tier stays in
+  code.
+- **Moving the classification routes now.** That would skip the eval ADR-0006 requires, and Paul
+  hasn't approved the eval budget.
+- **Adding an application id to `llm_spend` for exact attribution.** That needs a migration, and
+  every gateway caller would have to know its application. Many calls, such as job extraction and
+  mail sorting, serve no single application. The ratio method answers the target question without
+  a schema change. Reopen this if the estimate and the target disagree.
+- **Client-side fallback middleware on Haiku.** Haiku 5.5 has no server-side fallback, but a
+  refusal is already the `Refused` outcome, which every caller handles. Adding a second model
+  path is not worth it for routes whose output code checks anyway.
+
+## Consequences
+- + A route moves by setting one field, with its eval, and its cost shows per call in `llm_spend`
+  at the right price.
+- + Cost per application can be estimated from data already stored, with no migration.
+- − The small tier has no server-side fallback. A route moved there refuses where Opus would have
+  fallen back, so its eval must include the refusal-prone cases.
+- − Prompt caches are per model. A route that moves loses cache reuse with routes still on `top`,
+  though its own cache still works.
+- We must keep: one eval re-recording per move, the "Moves" record, a price for every tier, and
+  `hasServerFallback` in line with each model's real API surface.
