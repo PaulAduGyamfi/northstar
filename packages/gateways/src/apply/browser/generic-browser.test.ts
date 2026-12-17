@@ -1050,4 +1050,59 @@ describe("Lever's application form", () => {
     await expect(driver.fillAndSubmit(NAME, [])).rejects.toThrow(/changed/);
     expect(p.actions.some((a) => a.action === "fill" || a.action === "click")).toBe(false);
   });
+
+  // NS-480: Lever's script asks hCaptcha's service before it sends the form. Only those requests,
+  // and only on Lever's host while the session is open, pass the guard's one-POST rule.
+  it("lets hCaptcha's own requests through on Lever's host, and nothing else that isn't the form's POST", async () => {
+    const context = fakeContext();
+    const driver = createGenericDriver({
+      context,
+      page: leverPage(LEVER_HOST, LEVER_APPLY),
+      host: LEVER_HOST,
+      checks: checks(),
+    });
+    await driver.open(LEVER_APPLY);
+    const handler = context.handler();
+    if (!handler) throw new Error("no guard");
+    const outcome = async (url: string, method: string) => {
+      const { route, result } = fakeRoute(url, false, undefined, method);
+      await handler(route);
+      return result.aborted === null ? "through" : "aborted";
+    };
+    const before = [
+      await outcome("https://api.hcaptcha.com/checksiteconfig?v=1", "POST"),
+      await outcome("https://api.hcaptcha.com/getcaptcha/abc", "POST"),
+      await outcome("https://hcaptcha.com.example.net/getcaptcha", "POST"),
+      await outcome("http://api.hcaptcha.com/getcaptcha", "POST"),
+      await outcome(`https://${LEVER_HOST}/example/track`, "POST"),
+    ];
+    await driver.close();
+    const after = await outcome("https://api.hcaptcha.com/getcaptcha/abc", "POST");
+    expect([before, after]).toEqual([
+      ["through", "through", "aborted", "aborted", "aborted"],
+      "aborted",
+    ]);
+  });
+
+  it("keeps hCaptcha's requests to the one-POST rule on any other hosted job site", async () => {
+    const context = fakeContext();
+    const apply = "https://apply.workable.com/example/j/ABC123DEF4/apply/";
+    const driver = createGenericDriver({
+      context,
+      page: fakePage({ pages: { [apply]: () => doc([leverForm()]) } }),
+      host: "apply.workable.com",
+      checks: checks(),
+    });
+    await driver.open(apply);
+    const handler = context.handler();
+    if (!handler) throw new Error("no guard");
+    const { route, result } = fakeRoute(
+      "https://api.hcaptcha.com/getcaptcha/abc",
+      false,
+      undefined,
+      "POST",
+    );
+    await handler(route);
+    expect(result.aborted).toBe("blockedbyclient");
+  });
 });
