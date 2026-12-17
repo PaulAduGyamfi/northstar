@@ -347,7 +347,7 @@ function AlertBreakdown({
       {p.scoring > 0 && <p>Ready for scoring · {p.scoring} without a fit score</p>}
       {missing > 0 && (
         <details>
-          <summary>No company link · {missing} without a direct company link</summary>
+          <summary>No company link yet · {missing} postings</summary>
           <p>
             {p.skipped} checked without a usable link. Postings with no company page and links that
             require sign-in may stay here. Open a posting and choose Save this job in the extension

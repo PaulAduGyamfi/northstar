@@ -34,6 +34,7 @@ Kinds of source:
 | `apps/web/app/jobs/job-browse.tsx` | Source filter descriptions | A, F |
 | `apps/web/app/jobs/job-list-item.tsx` | A badge naming the provider on a job | A |
 | `apps/web/src/jobs.ts` | Source filter option; "Try Check now" for a missing description | A, L |
+| `packages/db/src/watch-write.ts` | The stored reason of the discovery event (shown nowhere today: the feed template replaces it) | W |
 
 Kept on purpose:
 - The job sites a user applies on, which also name the site on Paul's own boards page and in
@@ -53,6 +54,7 @@ Kept on purpose:
   - "Check for new jobs".
 - A job from an alert email with no company link says it shows its details once you open the
   posting and save it with the extension. Nothing promises Check now will find the link.
+- "From an alert" shows only on a job an alert email brought, never on one saved by hand.
 - A job's own posting link, the employer's name and the site to apply on stay visible.
 - Internal codes, event types, switch keys and logs are unchanged.
 

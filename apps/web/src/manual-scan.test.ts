@@ -125,7 +125,9 @@ it("asks the user to save a posting that still needs a link and keeps Gmail reco
     return scanMessage(result.phase, null, "UTC", result.linkedin);
   };
   expect(message().detail).toContain("4 postings need a link or job details");
-  expect(message().detail).toContain("once you open the posting and save it with the extension");
+  expect(message().detail).toContain(
+    "Open a posting and save it with the extension to add its details.",
+  );
   expect(message().detail).not.toMatch(/Chrome|reload/);
   expect(message().link).toBeUndefined();
   expect(message({ state: "reconnect" }).link?.href).toBe("/settings/google");

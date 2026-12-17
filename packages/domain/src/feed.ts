@@ -342,7 +342,7 @@ const TEMPLATES: Record<string, Template> = {
   // Automatic discovery (NS-317): always tier 3, checked every hour.
   // Since NS-330 also from Common Crawl's public index (`via: "crawl"`).
   "source.discovered": () =>
-    "Northstar found a company hiring for roles like yours. It checks its jobs every hour.",
+    "Northstar found a company's job list and started checking it every hour",
 
   "job.ingested": (p) => {
     // From the company's job site (NS-328 slice 4j). A board read and a pasted link both store

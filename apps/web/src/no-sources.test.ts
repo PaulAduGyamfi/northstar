@@ -99,6 +99,18 @@ function shownText(): { where: string; text: string }[] {
   return [...fromCode, ...pages, ...domain];
 }
 
+// On the screens about finding jobs, the alert provider's name can only mean a source, so there
+// even its bare name ("a badge reading the provider", a filter option) fails. Elsewhere it may be
+// a person's own profile.
+const JOB_SCREENS = [
+  "apps/web/app/jobs",
+  "apps/web/app/scan-status.tsx",
+  "apps/web/src/jobs.ts",
+  "apps/web/src/manual-scan.ts",
+  "apps/web/src/scanning.ts",
+];
+const BARE_NAME = /\blinked\s*in\b/i;
+
 describe("no job sources on screen", () => {
   it("catches each kind of source a person must never see named", () => {
     for (const planted of [
@@ -139,6 +151,17 @@ describe("no job sources on screen", () => {
   it("finds no source named in any text the app, the extension or the shown lines can show", () => {
     const hits = shownText()
       .filter(({ text }) => namesSource(text))
+      .map(({ where, text }) => `${where}: ${text}`);
+    expect(hits).toEqual([]);
+  });
+
+  it("never shows the alert provider's name at all on the screens about finding jobs", () => {
+    expect(BARE_NAME.test("From an alert")).toBe(false);
+    expect(BARE_NAME.test("LinkedIn")).toBe(true);
+    const hits = shownText()
+      .filter(
+        ({ where, text }) => JOB_SCREENS.some((s) => where.startsWith(s)) && BARE_NAME.test(text),
+      )
       .map(({ where, text }) => `${where}: ${text}`);
     expect(hits).toEqual([]);
   });

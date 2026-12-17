@@ -110,7 +110,7 @@ export const alertHelp = {
   connect: { detail: "Connect Gmail to read new job alerts.", link: settings },
   reconnect: { detail: "Reconnect Gmail to resume reading job alerts.", link: settings },
   reads_paused: { detail: "Gmail checks are paused.", link: switches },
-  feeds_paused: { detail: "Some job checks are paused.", link: switches },
+  feeds_paused: { detail: "New jobs from job lists and alert emails are paused.", link: switches },
 };
 
 export function alertMessage(scan: AlertScan): Detail {
@@ -150,7 +150,7 @@ export function alertMessage(scan: AlertScan): Detail {
   else if (recovery?.state === "paused" && !help)
     detail += " · Checks for saved postings are paused.";
   if (pending && !help)
-    detail += ` · ${pending} ${pending === 1 ? "posting needs" : "postings need"} a link or job details. It shows them once you open the posting and save it with the extension.`;
+    detail += ` · ${pending} ${pending === 1 ? "posting needs" : "postings need"} a link or job details. Open a posting and save it with the extension to add its details.`;
   return { detail, link };
 }
 

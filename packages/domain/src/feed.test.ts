@@ -300,8 +300,7 @@ describe("feedLine: sourcing and scoring", () => {
       "You stopped watching a company's job list",
     );
     // NS-484: the line never says where the company was found, whichever way it was.
-    const found =
-      "Northstar found a company hiring for roles like yours. It checks its jobs every hour.";
+    const found = "Northstar found a company's job list and started checking it every hour";
     expect(feedLine(ev("source.discovered", { ats: "ashby", tier: 3 }))).toBe(found);
     expect(feedLine(ev("source.discovered", { ats: "lever", tier: 3, via: "crawl" }))).toBe(found);
   });
