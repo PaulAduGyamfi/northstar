@@ -77,9 +77,43 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
     }
     return clean(parts.join(" "));
   };
+  const hasClass = (el: DomElement, name: string): boolean =>
+    ` ${clean(el.getAttribute("class")).toLowerCase()} `.includes(` ${name} `);
+  // Lever's form (NS-468, recorded 2026-12-17): each question is an `application-question` block
+  // whose words sit in its own `div.application-label`, apart from the field, so a custom question's
+  // field has no <label> and a standard one's wraps the whole block. The nearest ancestor holding
+  // exactly one such label as a direct child, itself or its parent the question block, names the
+  // control; Lever's required mark (✱) is left out. Anything else gives no label here.
+  const questionLabelOf = (el: DomElement): string => {
+    let up = el.parentElement ?? null;
+    for (let depth = 0; up && depth < 8; depth++) {
+      const kids = up.children;
+      let found: DomElement | null = null;
+      let count = 0;
+      for (let k = 0; kids && k < kids.length; k++) {
+        const kid = kids[k];
+        if (kid && kid.tagName.toLowerCase() === "div" && hasClass(kid, "application-label")) {
+          found = kid;
+          count++;
+        }
+      }
+      if (count > 1) return "";
+      if (found) {
+        const block =
+          hasClass(up, "application-question") ||
+          (up.parentElement ? hasClass(up.parentElement, "application-question") : false);
+        return block ? clean((found.textContent ?? "").replace(/\u2731/g, " ")) : "";
+      }
+      if (hasClass(up, "application-question")) return "";
+      up = up.parentElement ?? null;
+    }
+    return "";
+  };
   // A control's own label, in ADR-0034's order: its <label>, aria-label, aria-labelledby, then
   // its placeholder.
   const labelOf = (el: DomElement): string => {
+    const question = questionLabelOf(el);
+    if (question) return question;
     const own = el.labels && el.labels.length > 0 ? clean(el.labels[0]?.textContent) : "";
     return (
       own ||
@@ -92,6 +126,8 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
   // (role="radiogroup" or "group": its aria-label or aria-labelledby), else the legend of the
   // fieldset around it. A member's own aria-label names that member's option, never the group.
   const groupLabelOf = (el: DomElement): string => {
+    const question = questionLabelOf(el);
+    if (question) return question;
     let up = el.parentElement ?? null;
     for (let depth = 0; up && depth < 10; depth++) {
       const role = up.getAttribute("role");
@@ -122,6 +158,9 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
     const nameCount = new Map<string, number>();
     const idCount = new Map<string, number>();
     const nameKinds = new Map<string, string>();
+    // The same, leaving out hidden inputs: a box paired with a hidden input of its name (the value
+    // sent while it is unticked) is still one kind of control.
+    const shownKinds = new Map<string, string>();
     for (let i = 0; i < form.elements.length; i++) {
       const el = form.elements[i];
       if (!el) continue;
@@ -132,6 +171,10 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
         nameCount.set(n, (nameCount.get(n) ?? 0) + 1);
         const seen = nameKinds.get(n);
         nameKinds.set(n, seen === undefined || seen === kindHere ? kindHere : "mixed");
+        if (kindHere !== "input:hidden") {
+          const shownSeen = shownKinds.get(n);
+          shownKinds.set(n, shownSeen === undefined || shownSeen === kindHere ? kindHere : "mixed");
+        }
       }
       if (id !== null) idCount.set(id, (idCount.get(id) ?? 0) + 1);
     }
@@ -162,6 +205,9 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
         // A group is tied together only by its name, and every element with that name must be
         // the same kind of control.
         if (!usable(name) || nameKinds.get(name) === "mixed") {
+          // An optional box whose name only a hidden input shares (Lever's marketing consent,
+          // NS-468) is left alone: it is never ticked, so the form needn't be refused for it.
+          if (!required && usable(name) && shownKinds.get(name) !== "mixed") continue;
           unreachable++;
           continue;
         }
@@ -212,6 +258,10 @@ export function collectGenericPage(_arg: null, doc?: DomDocument): GenericCollec
         for (let o = 0; o < el.options.length; o++) {
           const opt = el.options[o] as { text: string; value: string; disabled?: boolean };
           if (opt && opt.value !== "" && opt.disabled !== true) options.push(clean(opt.text));
+          // The answer's own bound (GENERIC_COLLECT_LIMITS.options): a longer list is still too
+          // long for any field, and the check says so (`too_many_options`) instead of refusing the
+          // whole answer.
+          if (options.length >= 500) break;
         }
       }
       const max = clean(el.getAttribute("maxlength"));

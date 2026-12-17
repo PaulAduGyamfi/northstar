@@ -24,6 +24,8 @@ export type DomElement = {
   getElementsByTagName?(name: string): ArrayLike<DomElement>;
   textContent?: string | null;
   parentElement?: DomElement | null;
+  // An element's own child elements (NS-468: a Lever question block's label).
+  children?: ArrayLike<DomElement>;
   // In-browser geometry, used to tell a visible reCAPTCHA challenge popup from a pre-mounted
   // hidden or offscreen bframe.
   getBoundingClientRect?(): {

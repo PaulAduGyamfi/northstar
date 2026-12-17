@@ -499,3 +499,95 @@ describe("checkGenericCollected's kinds", () => {
     expect(() => checkGenericCollected(answer, URL_)).toThrow(GenericCollectedError);
   });
 });
+
+// NS-468: Lever's form (recorded 2026-12-17) keeps each question's words in its block's own
+// `div.application-label`, apart from the field. Synthetic text; the recorded structure only.
+describe("Lever's question blocks", () => {
+  // An element with child elements, each pointing back at it.
+  const node = (tag: string, cls: string, kids: FakeElement[], words = ""): FakeElement => {
+    const n = Object.assign(el(tag, cls ? { class: cls } : {}), {
+      children: kids,
+      textContent: words,
+    });
+    for (const k of kids) k.parentElement = n;
+    return n;
+  };
+  const label = (words: string) => node("div", "application-label full-width", [], words);
+  const field = (control: FakeElement) => node("div", "application-field", [control]);
+  const radio = (name: string, option: string) => {
+    const input = el(
+      "input",
+      { type: "radio", name, value: option, required: "" },
+      { label: option },
+    );
+    node("label", "", [input], option);
+    return input;
+  };
+
+  it("reads each question's words from its block's own label, without Lever's required mark", () => {
+    const name = el(
+      "input",
+      { type: "text", name: "name", required: "" },
+      { label: "Full name ✱ x" },
+    );
+    node("li", "application-question", [node("label", "", [label("Full name ✱"), field(name)])]);
+    const why = el("textarea", { name: "cards[a][field0]", required: "" });
+    node("li", "application-question custom-question", [
+      node("div", "", [label("Why us? ✱"), field(why)]),
+    ]);
+    const yes = radio("cards[b][field0]", "Yes");
+    const no = radio("cards[b][field0]", "No");
+    const list = node("ul", "", [
+      node("li", "", [yes.parentElement as FakeElement]),
+      node("li", "", [no.parentElement as FakeElement]),
+    ]);
+    node("li", "application-question custom-question", [
+      node("div", "", [label("Authorized to work? ✱"), node("div", "application-field", [list])]),
+    ]);
+    const result = read([[name, why, yes, no]]);
+    expect(result.ok && result.page.fields.map((f) => [f.locator, f.label, f.options])).toEqual([
+      ["name", "Full name", []],
+      ["cards[a][field0]", "Why us?", []],
+      ["cards[b][field0]", "Authorized to work?", ["Yes", "No"]],
+    ]);
+  });
+
+  it("takes no question label from a block with two labels, or from a label outside a question block", () => {
+    const two = el("textarea", { name: "two" }, { label: "Own words" });
+    node("li", "application-question", [node("div", "", [label("One"), label("Two"), field(two)])]);
+    const outside = el("textarea", { name: "outside" }, { label: "Its own label" });
+    node("li", "something-else", [node("div", "", [label("Not Lever's"), field(outside)])]);
+    const result = read([[two, outside]]);
+    expect(result.ok && result.page.fields.map((f) => f.label)).toEqual([
+      "Own words",
+      "Its own label",
+    ]);
+  });
+
+  it("leaves alone an optional box sharing its name with a hidden input, but refuses a required one", () => {
+    const form = (required: boolean) => [
+      el("input", { name: "first" }, { label: "First name" }),
+      el("input", { type: "hidden", name: "consent[marketing]" }),
+      el(
+        "input",
+        { type: "checkbox", name: "consent[marketing]", ...(required ? { required: "" } : {}) },
+        { label: "Contact me about other jobs" },
+      ),
+    ];
+    const optional = read([form(false)]);
+    expect([optional.ok && optional.page.fields.map((f) => f.locator), read([form(true)])]).toEqual(
+      [["first"], { ok: false, problem: "unreachable_field" }],
+    );
+  });
+
+  it("says a list of thousands of choices has too many options, rather than refusing the whole answer", () => {
+    const options: [string, string][] = [["", "Select..."]];
+    for (let i = 0; i < 3302; i++) options.push([`u${i}`, `University ${i}`]);
+    expect(
+      read([[el("select", { name: "school", required: "" }, { options, label: "School" })]]),
+    ).toEqual({
+      ok: false,
+      problem: "too_many_options",
+    });
+  });
+});
