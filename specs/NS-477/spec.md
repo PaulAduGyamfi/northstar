@@ -3,7 +3,7 @@
 Status: draft
 Requirements: APPLY-001, APPLY-006, APPLY-009 (#1198, parent #1191, Paul's SaaS Phase 1)
 Rules that apply: ADR-0002, ADR-0003, ADR-0034, ADR-0048, ADR-0051, the new freeze ADR (draft,
-`docs/adr/0077-headless-sending-on-four-job-sites.md`), `.claude/rules/db.md`
+`docs/adr/0078-headless-sending-on-four-job-sites.md`), `.claude/rules/db.md`
 
 ## Why
 Directive A on #1198: Northstar sends an application with no one at the screen only where it can

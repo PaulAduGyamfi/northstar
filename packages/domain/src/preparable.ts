@@ -170,7 +170,7 @@ export function genericApplyUrlOf(sources: readonly PreparableSource[]): string 
 }
 
 // Headless sending is frozen to the job sites where a receipt can be proven (NS-477, #1198,
-// ADR-0077): Greenhouse (its own deterministic path), Ashby, Lever and SmartRecruiters (no headless
+// ADR-0078): Greenhouse (its own deterministic path), Ashby, Lever and SmartRecruiters (no headless
 // path yet). Every other site's job goes to the extension Copilot: Northstar prepares the resume
 // and answers, the extension fills the form by label, and Paul presses Submit. The other sites'
 // code stays, gated by this rule, never deleted.
