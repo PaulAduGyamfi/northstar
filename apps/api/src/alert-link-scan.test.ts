@@ -18,8 +18,7 @@ afterEach(async () => {
 });
 
 async function setup(recover?: (context: RecoveryContext) => Promise<void>) {
-  let clock = 1000;
-  const now = () => clock;
+  const now = () => 1000;
   const sessions = createSessions(now);
   const session = sessions.open().token;
   const cookie = `ns_session=${session}`;
@@ -70,7 +69,6 @@ async function setup(recover?: (context: RecoveryContext) => Promise<void>) {
     resolve,
     start,
     status,
-    allowed,
     counts,
     cancel: (other = false) =>
       send(server, {
@@ -83,9 +81,6 @@ async function setup(recover?: (context: RecoveryContext) => Promise<void>) {
         },
         body: "{}",
       }),
-    advance: (ms: number) => {
-      clock += ms;
-    },
   };
 }
 

@@ -332,8 +332,12 @@ function AlertBreakdown({
       </p>
       {p.unchecked + p.details > 0 && (
         <p role="status">
-          {checking ? "Checking saved postings." : "Check now to retry saved links."} {p.unchecked}{" "}
-          without a company link · {p.details} linked but missing full details.
+          {checking
+            ? "Checking saved postings. "
+            : p.details
+              ? "Check now to retry saved links. "
+              : ""}
+          {p.unchecked} without a company link · {p.details} linked but missing full details.
         </p>
       )}
       {!checking && p.unchecked > 0 && (

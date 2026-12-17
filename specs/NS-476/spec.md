@@ -20,7 +20,7 @@ Northstar as a service this risks LinkedIn's terms and the user's account (issue
   content script (`src/northstar-content.ts`), which existed only to start that lookup. The
   service worker no longer accepts a lookup connection.
 - The manifest drops `https://www.linkedin.com/*` from `host_permissions` and the Northstar
-  content script. **Save to Northstar** on a LinkedIn posting the user has open still reads that
+  content script. **Save this job** on a LinkedIn posting the user has open still reads that
   tab through `activeTab` and `scripting` after the user's click (ADR-0069's selected-posting
   capture, `src/linkedin-posting.ts`); it fetches nothing.
 - The API drops `POST /jobs/linkedin/resolve` and the scan's Chrome states (`connecting`,
@@ -29,7 +29,7 @@ Northstar as a service this risks LinkedIn's terms and the user's account (issue
   posting, never LinkedIn. **Stop checking links** still stops it.
 - The Jobs page no longer dispatches `ns:resolve-linkedin-background`. While imports still lack an
   employer link it says how many, and that the user can open one on LinkedIn and choose
-  **Save to Northstar**.
+  **Save this job**.
 - ADR-0076 (proposed, for Paul to accept) supersedes ADR-0068 and the background parts of
   ADR-0069 and ADR-0070.
 
@@ -56,9 +56,11 @@ No new events. The removed endpoint's span goes with it.
 
 ## Out of scope
 
-- The database readers that served the lookup (`nextAlertLink`, `knownLinkedInUrl`) and
-  migration 0178's tables stay: other tests and the recovery use them. A later ticket may remove
-  `nextAlertLink`.
+- `nextAlertLink`, the database reader that queued the lookup, has no caller left but is asserted
+  throughout other tests; a follow-up issue removes it. `knownLinkedInUrl` and migration 0178's
+  tables stay: recovery and saves use them.
+- In scope after review: `readCompanyAction` loses its inert-fragment mode (the background
+  parser), keeping only the open-tab read.
 - No migration.
 
 ## Open questions
