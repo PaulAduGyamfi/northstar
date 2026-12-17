@@ -11,8 +11,13 @@ import {
   webRtcHeld,
 } from "@northstar/gateways";
 import { isPublicAddress } from "@northstar/sources";
-import { chromium } from "playwright-core";
+import { chromium, type LaunchOptions } from "playwright-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { deadProxy } from "./test/dead-proxy.js";
+
+// The shared browser guard's marker for a named positive control (NS-491,
+// packages/gateways/src/test/browser-proxy.ts): only the names on its list launch with no proxy.
+const POSITIVE_CONTROL = Symbol.for("northstar.test.positiveControl");
 
 // The general filler's browser in a real Chromium (NS-316 slice 7c, ADR-0042 item 8): every
 // connection goes through the session's checking proxy, so neither a direct request to this
@@ -114,7 +119,11 @@ let checksOff: Promise<ChecksOff> | null = null;
 function localNetworkChecksOff(): Promise<ChecksOff> {
   checksOff ??= (async () => {
     if (CHROMIUM === null) throw new Error("no Chromium for the general filler: install it first");
-    const browser = await chromium.launch({ headless: true, executablePath: CHROMIUM });
+    const browser = await chromium.launch({
+      headless: true,
+      executablePath: CHROMIUM,
+      proxy: { server: await deadProxy() },
+    });
     try {
       const page = await browser.newPage();
       await page.goto("chrome://version");
@@ -391,7 +400,12 @@ describe("the general filler's browser behind its checking proxy", () => {
       // The check must see packets reach its local STUN port, or it could never catch one.
       if (CHROMIUM === null)
         throw new Error("no Chromium for the general filler: install it first");
-      const browser = await chromium.launch({ headless: true, executablePath: CHROMIUM });
+      // Named in the shared guard's list (NS-491): it must run with no proxy at all.
+      const browser = await chromium.launch({
+        headless: true,
+        executablePath: CHROMIUM,
+        [POSITIVE_CONTROL]: "webrtc-without-proxy",
+      } as LaunchOptions);
       try {
         const page = await (await browser.newContext()).newPage();
         expect(await webRtcHeld(page)).toBe(false);
@@ -430,12 +444,14 @@ describe("the general filler's browser behind its checking proxy", () => {
       if (CHROMIUM === null)
         throw new Error("no Chromium for the general filler: install it first");
       const off = await localNetworkChecksOff();
+      // Named in the shared guard's list (NS-491): it must run with no proxy at all.
       const browser = await chromium.launch({
         headless: true,
         executablePath: CHROMIUM,
         ignoreDefaultArgs: off.ignoreDefaultArgs,
         args: [...GENERIC_BROWSER_ARGS, "--no-proxy-server", ...off.args],
-      });
+        [POSITIVE_CONTROL]: "webtransport-without-proxy",
+      } as LaunchOptions);
       try {
         const context = await browser.newContext({
           acceptDownloads: false,

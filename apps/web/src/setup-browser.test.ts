@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { build } from "esbuild";
 import { chromium } from "playwright-core";
 import { it } from "vitest";
+import { deadProxy } from "./test/dead-proxy.js";
 
 // Synthetic data and a fast refresh to reproduce an upload finishing in the same render
 // as the new profile facts. No requests leave the browser.
@@ -49,7 +50,7 @@ createRoot(document.querySelector("main")).render(<Fixture/>);`,
       },
     ],
   });
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ proxy: { server: await deadProxy() } });
   try {
     const page = await browser.newPage({ viewport: { width: 320, height: 860 } });
     page.setDefaultTimeout(10000);

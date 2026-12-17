@@ -7,6 +7,7 @@ import {
   launchFormDriver as launchReal,
 } from "@northstar/gateways";
 import { chromium } from "playwright-core";
+import { deadProxy } from "./dead-proxy.js";
 
 // The ATS's web pages for the fault-injection test's browser slice (NS-372 slice 2), as the beta
 // test serves them (`beta-e2e.test.ts`): a Greenhouse-shaped form on 127.0.0.1 behind a browser
@@ -235,7 +236,9 @@ export function stubAtsPages() {
 function routedChromium(stubOrigin: () => string, requests: string[]): BrowserLauncher {
   return {
     async launch(options) {
-      const browser = await chromium.launch(options);
+      // A dead loopback proxy too (NS-491): the route answers first, and anything it misses
+      // (the browser's own background requests) goes nowhere.
+      const browser = await chromium.launch({ ...options, proxy: { server: await deadProxy() } });
       return {
         async newContext(contextOptions) {
           const context = await browser.newContext(contextOptions);

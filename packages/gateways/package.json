@@ -11,7 +11,7 @@
   },
   "scripts": {
     "lint": "biome check .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p test",
     "test": "vitest run",
     "build": "tsc -p tsconfig.build.json"
   },

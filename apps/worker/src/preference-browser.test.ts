@@ -12,6 +12,7 @@ import { chromium } from "playwright-core";
 import { createServer as createVite } from "vite";
 import { expect, it } from "vitest";
 import { CHROMIUM, IN_CI } from "./test/ats-pages.js";
+import { deadProxy } from "./test/dead-proxy.js";
 
 // Actual React -> session API -> append-only preferences, with synthetic data and no network.
 async function harness(db: Db, candidateId: CandidateId) {
@@ -98,6 +99,8 @@ it.runIf(CHROMIUM !== null || IN_CI)(
     const candidateId = CandidateId.parse((await seedApplication(db, "queued")).candidateId);
     const app = await harness(db, candidateId);
     const browser = await chromium.launch({
+      // The app is on 127.0.0.1, which Playwright otherwise sends to the proxy too.
+      proxy: { server: await deadProxy(), bypass: "127.0.0.1" },
       executablePath: CHROMIUM,
       headless: true,
       args: ["--no-sandbox"],

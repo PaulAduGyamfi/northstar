@@ -19,6 +19,28 @@ const PROXY_SWITCHES = [
   "--proxy-auto-detect",
 ];
 
+// The key a deliberate positive control puts in its launch options, with one of the names below,
+// to start a browser with no dead proxy (NS-491). It proves the real protection is what blocks:
+// the same page with no proxy reaches a local listener. Each name is one control, talking only to
+// a listener on this machine; a name not listed here is refused like any other launch.
+export const POSITIVE_CONTROL = Symbol.for("northstar.test.positiveControl");
+export const POSITIVE_CONTROLS: Readonly<Record<string, string>> = {
+  // apps/worker/src/generic-browser-e2e.test.ts: with the general filler's args and no proxy,
+  // WebRTC sends UDP to a local STUN listener, so the proxied launch is what stops it.
+  "webrtc-without-proxy": "WebRTC reaches a local listener when no proxy holds it back",
+  // apps/worker/src/generic-browser-e2e.test.ts: with --no-proxy-server, WebTransport sends
+  // datagrams to a local listener, so the checking proxy is what stops them.
+  "webtransport-without-proxy": "WebTransport reaches a local listener when no proxy holds it back",
+};
+
+// The named positive control a launch's options carry, or null when they carry none or an
+// unknown name.
+export function positiveControl(options: unknown): string | null {
+  if (typeof options !== "object" || options === null) return null;
+  const name = (options as Record<symbol, unknown>)[POSITIVE_CONTROL];
+  return typeof name === "string" && Object.hasOwn(POSITIVE_CONTROLS, name) ? name : null;
+}
+
 type LaunchOptions = {
   proxy?: { server?: unknown; bypass?: unknown };
   args?: unknown;
@@ -47,8 +69,17 @@ export function proxyProblem(options: unknown): string | null {
   const args = Array.isArray(launch?.args) ? launch.args : [];
   if (args.some((arg) => typeof arg === "string" && PROXY_SWITCHES.some((s) => arg.startsWith(s))))
     return "an argument that changes the proxy";
+  // Leaving out all defaults, or any proxy switch among them, may drop the proxy. Leaving out
+  // another one (the general filler's own `--disable-features=` list, replaced by a longer one)
+  // keeps it.
   const ignored = launch?.ignoreDefaultArgs;
-  if (ignored === true || (Array.isArray(ignored) && ignored.length > 0))
+  if (
+    ignored === true ||
+    (Array.isArray(ignored) &&
+      ignored.some(
+        (arg) => typeof arg !== "string" || PROXY_SWITCHES.some((s) => arg.startsWith(s)),
+      ))
+  )
     return "default arguments left out, which may drop the proxy";
   return null;
 }

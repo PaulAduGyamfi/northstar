@@ -51,6 +51,7 @@ import { createStarterActivities } from "./activities/starter.js";
 import { browserPool } from "./browser-pool.js";
 import type { TemporalPort } from "./client.js";
 import { applyBrowserOn } from "./features.js";
+import { deadProxy } from "./test/dead-proxy.js";
 import { pauseProfileRule } from "./test/loop-harness.js";
 import { boardPollPorts, pipelinePorts, starterPorts, workerActivities } from "./wiring.js";
 import { runPipeline } from "./workflows/pipeline-run.js";
@@ -180,7 +181,9 @@ function stubAts() {
 function routedChromium(stubOrigin: () => string, browserRequests: string[]): BrowserLauncher {
   return {
     async launch(options) {
-      const browser = await chromium.launch(options);
+      // A dead loopback proxy too (NS-491): the route answers first, and anything it misses
+      // (the browser's own background requests) goes nowhere.
+      const browser = await chromium.launch({ ...options, proxy: { server: await deadProxy() } });
       return {
         async newContext(contextOptions) {
           const context = await browser.newContext(contextOptions);
