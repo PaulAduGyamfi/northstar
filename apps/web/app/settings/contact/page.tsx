@@ -6,11 +6,13 @@ import { CantReach, Unreadable } from "../../../src/cant-reach";
 import { webConfig } from "../../../src/config";
 import { ContactBody } from "../../../src/contact-settings";
 import { Icon } from "../../../src/icons";
+import { PLAIN_EMAIL_WORDS, PlainEmailBody } from "../../../src/plain-email";
 import { SESSION_COOKIE } from "../../../src/session";
 import { dotStatus, HealthBody, readApi } from "../../../src/system";
 import styles from "../profile-settings.module.css";
 import { AddressForm } from "./address-form";
 import { ContactForm } from "./contact-form";
+import { PlainEmailSwitch } from "./plain-email-switch";
 
 // Asked for on every request: it needs Paul's session, and a save must show at once.
 export const dynamic = "force-dynamic";
@@ -21,8 +23,9 @@ export const dynamic = "force-dynamic";
 export default async function ContactSettingsPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const deps = { apiOrigin: webConfig().apiOrigin, token, fetch };
-  const [contact, address, health] = await Promise.all([
+  const [contact, plainEmail, address, health] = await Promise.all([
     readApi(deps, "/settings/contact", ContactBody),
+    readApi(deps, "/settings/plain-email", PlainEmailBody),
     readApi(deps, "/settings/address", AddressBody),
     readApi(deps, "/system/health", HealthBody),
   ]);
@@ -52,6 +55,18 @@ export default async function ContactSettingsPage() {
         {contact.kind !== "ok" ? null : (
           <div className={`card ${styles.panel} ${styles.contact}`}>
             <ContactForm contact={contact.body.contact} suggestion={contact.body.suggestion} />
+          </div>
+        )}
+        {contact.kind !== "ok" ? null : (
+          // NS-479: whether forms get the saved email as it is or tagged per application. Read
+          // apart, so a failed read here leaves the details above usable.
+          <div className={`card ${styles.panel} ${styles.contact}`} id="plain-email">
+            <h2>{PLAIN_EMAIL_WORDS.title}</h2>
+            {plainEmail.kind === "ok" ? (
+              <PlainEmailSwitch on={plainEmail.body.on} />
+            ) : (
+              <Unreadable what={PLAIN_EMAIL_WORDS.title} />
+            )}
           </div>
         )}
         {contact.kind !== "ok" ? null : (
