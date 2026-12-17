@@ -413,6 +413,34 @@ function codeKey(field: GenericField, ctx: MapContext): ValueKey | null {
   return null;
 }
 
+// The saved answers a generic page's required questions wait on (NS-463): for each required field
+// code's map leaves unmapped, the canonical question's setting key once, when `answerFactual` says
+// the answer is missing (`no_setting`), lacks the country, skill or company the question names
+// (`no_qualifier`) or doesn't fit the field (`form_mismatch`). Keys and reasons only, never a
+// label, value or qualifier. A negated or disguised label is never asked about.
+export type GenericMissingReason = "no_setting" | "no_qualifier" | "form_mismatch";
+export function genericMissingSettings(
+  page: Pick<GenericFormPage, "fields">,
+  ctx: MapContext,
+): { field: string; reason: GenericMissingReason }[] {
+  const picks = codePicks(page, ctx).map((p) => ({ locator: p.locator, key: p.key }));
+  const checked = checkFieldMap(page, picks, ctx);
+  const fields = new Map(page.fields.map((f) => [f.locator, f]));
+  const out = new Map<string, GenericMissingReason>();
+  for (const miss of checked.unmapped) {
+    const label = fields.get(miss.locator)?.label ?? null;
+    if (!miss.required || label === null) continue;
+    if (isNegatedQuestion(label) || isDisguisedLabel(label)) continue;
+    const answer = answerFactual(label, ctx.settings);
+    if (answer.status !== "unanswered" || answer.canonical === null) continue;
+    if (answer.reason === "not_factual") continue;
+    const field = CANONICAL_QUESTIONS.find((q) => q.id === answer.canonical?.id)?.factualField;
+    if (field === undefined || field === null || out.has(field)) continue;
+    out.set(field, answer.reason);
+  }
+  return [...out].map(([field, reason]) => ({ field, reason }));
+}
+
 // The required free-text questions of a generic page a drafter may draft for (NS-374 item 10),
 // as `draftableQuestions` gives them for a Greenhouse form. A narrative question with no banked
 // answer is asked in the canonical wording, its answer banked for reuse; any other question code

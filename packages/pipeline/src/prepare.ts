@@ -47,7 +47,7 @@ import {
 import { type ConfirmPort, confirmedFor, worthConfirming } from "./confirm.js";
 import { filePackage } from "./file.js";
 import { type FormQuestions, formQuestions } from "./form.js";
-import { genericDraftable } from "./generic.js";
+import { genericDraftable, genericMissingSettings, type MapContext } from "./generic.js";
 import { GENERIC_FORM_ATS, storedPage } from "./generic-form-store.js";
 import { genericApplyUrl } from "./generic-source.js";
 
@@ -492,7 +492,13 @@ export async function missingSettingsForApplication(
   db: Db,
   input: { candidateId: CandidateId; applicationId: string },
 ): Promise<{ field: string; reason: MissingSettingReason }[]> {
-  const stopped = storedStop(await readPackageInputs(db, input.candidateId, input.applicationId));
+  const inputs = await readPackageInputs(db, input.candidateId, input.applicationId);
+  // A general filler job (NS-463): its stored page, mapped again as the producer maps it.
+  if (inputs?.application.status === "queued" && inputs.form?.ats === GENERIC_FORM_ATS) {
+    const mapped = genericPageAndContext(inputs);
+    return mapped === null ? [] : genericMissingSettings(mapped.page, mapped.ctx);
+  }
+  const stopped = storedStop(inputs);
   if (stopped === null) return [];
   const labels = new Map(stopped.assembly.questions.map((q) => [q.fieldName, q.label]));
   const out = new Map<string, MissingSettingReason>();
@@ -564,13 +570,22 @@ function storedStop(
 // otherwise be built from what he stored (the producer's own checks: an apply page, his contact and
 // the tailored PDF). The resume and letter names don't change which questions are left.
 function genericDraftableFor(inputs: PackageInputs, manual: boolean): DraftableQuestion[] {
+  const mapped = genericPageAndContext(inputs);
+  return mapped === null ? [] : genericDraftable(mapped.page, mapped.ctx, manual);
+}
+
+// A general filler job's stored page and the map context the producer would use, when its
+// package could otherwise be built from what Paul stored. Null otherwise.
+function genericPageAndContext(
+  inputs: PackageInputs,
+): { page: NonNullable<ReturnType<typeof storedPage>>; ctx: MapContext } | null {
   const page = inputs.form === null ? null : storedPage(inputs.form.questions);
   const contact = inputs.contact;
   const pdf = inputs.resume?.pdfSha256 ?? null;
-  if (page === null || genericApplyUrl(inputs.sources) === null || !contact || !pdf) return [];
-  return genericDraftable(
+  if (page === null || genericApplyUrl(inputs.sources) === null || !contact || !pdf) return null;
+  return {
     page,
-    {
+    ctx: {
       contact,
       address: inputs.address,
       resume: { fileName: resumeFileName(contact, inputs.resume?.format), sha256: pdf },
@@ -583,8 +598,7 @@ function genericDraftableFor(inputs: PackageInputs, manual: boolean): DraftableQ
       company: inputs.companyName,
       fieldAnswers: fieldAnswersOf(inputs),
     },
-    manual,
-  );
+  };
 }
 
 // Paul's contact details with the application's own tag on his address.

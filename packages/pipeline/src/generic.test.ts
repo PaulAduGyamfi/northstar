@@ -42,6 +42,7 @@ import {
   codePicks,
   type GenericBuildInput,
   genericDraftable,
+  genericMissingSettings,
   type MapContext,
 } from "./generic.js";
 import { GENERIC_FORM_ATS, pageQuestions, storedPage } from "./generic-form-store.js";
@@ -1343,4 +1344,66 @@ it("maps alternate contact labels without taking a referrer's number", () => {
     ["b", CONTACT.phone],
   ]);
   expect(mapped.unmapped.map((f) => f.locator)).toEqual(["c"]);
+});
+
+// NS-463: the saved answers a general filler job's required questions wait on, by key only.
+describe("genericMissingSettings", () => {
+  const yesNo = { kind: "radio_group" as const, options: ["Yes", "No"] };
+  // A work-authorization question naming no country is no saved answer's: it stays on the job's
+  // own question list for Paul, so it is named nothing here.
+  it("names the setting each required question waits on, once, with why", () => {
+    const p = page(
+      field({ locator: "first", label: "First name" }),
+      field({ locator: "last", label: "Last name" }),
+      field({ locator: "email", label: "Email" }),
+      field({ locator: "li", label: "LinkedIn Profile" }),
+      field({ locator: "li2", label: "LinkedIn profile URL" }),
+      field({
+        locator: "auth",
+        label: "Are you legally authorized to work in the location where this role is based?",
+        ...yesNo,
+      }),
+    );
+    expect(genericMissingSettings(p, ctx())).toEqual([
+      { field: "linkedin_url", reason: "no_setting" },
+    ]);
+  });
+
+  it("names the country a keyed answer lacks", () => {
+    const p = page(
+      field({ locator: "first", label: "First name" }),
+      field({ locator: "last", label: "Last name" }),
+      field({ locator: "email", label: "Email" }),
+      field({
+        locator: "auth",
+        label: "Are you legally authorized to work in Canada?",
+        ...yesNo,
+      }),
+    );
+    expect(genericMissingSettings(p, ctx())).toEqual([
+      { field: "work_authorization", reason: "no_qualifier" },
+    ]);
+  });
+
+  it("names nothing for a question that isn't factual, one already answered, or an optional one", () => {
+    const p = page(
+      field({ locator: "first", label: "First name" }),
+      field({ locator: "last", label: "Last name" }),
+      field({ locator: "email", label: "Email" }),
+      field({ locator: "company", label: "Current/Most Recent Company Name" }),
+      field({ locator: "auth", label: AUTH_LABEL, ...yesNo }),
+      field({ locator: "li", label: "LinkedIn Profile", required: false }),
+    );
+    expect(genericMissingSettings(p, ctx())).toEqual([]);
+  });
+
+  it("never asks about a negated question", () => {
+    const p = page(
+      field({ locator: "first", label: "First name" }),
+      field({ locator: "last", label: "Last name" }),
+      field({ locator: "email", label: "Email" }),
+      field({ locator: "li", label: "Do you not have a LinkedIn profile URL?", ...yesNo }),
+    );
+    expect(genericMissingSettings(p, ctx())).toEqual([]);
+  });
 });

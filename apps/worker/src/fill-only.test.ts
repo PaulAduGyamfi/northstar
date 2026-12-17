@@ -4,6 +4,7 @@ import {
   errorName,
   type FillOnlyRunPorts,
   notPressed,
+  questionsCause,
   readStop,
   renderTable,
   runFillOnly,
@@ -166,6 +167,22 @@ describe("a preparation stop's cause (NS-461)", () => {
     const run = await runFillOnly(["https://example.com/a"], ports);
     expect(run.kind === "done" && run.rows.map((r) => [r.stage, r.reasons, r.cause])).toEqual([
       ["prepare", ["not_a_form"], "no_application"],
+    ]);
+  });
+});
+
+describe("a stop for Paul's answers (NS-463)", () => {
+  it("names the saved answers by key and counts the questions left to type", () => {
+    expect([
+      questionsCause(["linkedin_url", "work_authorization"], 3),
+      questionsCause(["linkedin_url"], 0),
+      questionsCause([], 2),
+      questionsCause([], 0),
+    ]).toEqual([
+      "missing:linkedin_url,work_authorization; type:3",
+      "missing:linkedin_url",
+      "type:2",
+      null,
     ]);
   });
 });
