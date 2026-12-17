@@ -563,9 +563,8 @@ are CSS variables in `apps/web/app/globals.css`.
   return. While visible, poll it every 10 seconds with `GET /system/loops` at rest and
   every second after the previous read during a scan. "Check now" requests due boards and a
   separate 30-day Gmail search for LinkedIn job alerts through
-  `POST /system/manual-scan`. Forward only a successful start's scan ID to the extension
-  via `ns:resolve-linkedin` (ADR-0068). A 409 joins the existing check without starting
-  another lookup. Let people pause the radar animation without interrupting the check.
+  `POST /system/manual-scan`. It hands the extension nothing: nothing loads LinkedIn in the
+  background (ADR-0077). A 409 joins the existing check. Let people pause the radar animation without interrupting the check.
   Refresh the visible rows when links or job details arrive, even at a stable count. Keep existing
   rows during slow or failed reads. Refresh Jobs after every run, including a partial
   failure. "Scan details" opens Status.
@@ -579,7 +578,7 @@ are CSS variables in `apps/web/app/globals.css`.
   `whyLines` (codes in words, an unknown one left out): the checks, must-haves backed of total and
   the unmatched must-haves the API sends. Never show which atom backs a requirement or Paul's
   dealbreaker words on the page; `jobs why <id>` keeps those.
-  Jobs offers "Add a job by link" in a disclosure. Activity also offers `AddJobForm` under
+  Jobs offers "Add a job" in a disclosure. Activity also offers `AddJobForm` under
   "Setup & notifications" when the feed is readable and empty. Since NS-323 the form saves
   only through `POST /jobs/add` and words the answer with `addedView` (`src/add-job.ts`).
   Never fetch the pasted link from the browser or show the server's ingest reason.

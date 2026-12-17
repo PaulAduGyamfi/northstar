@@ -499,3 +499,8 @@ NS-468: the general reader takes a Lever question's words only from the one `div
 of its `application-question` block (never from two, one outside such a block, a hidden one, one
 over more than one control, or one the field's own label contradicts), and leaves out, never fills,
 an optional unticked box whose name only a hidden input shares; a ticked one refuses the form.
+
+NS-480: on `jobs.lever.co` only, while the session is open, the guard lets non-navigation requests
+to hCaptcha's own service (`isHcaptchaService`: https, default port, hcaptcha.com or a subdomain)
+through, so Lever's invisible check can run; they are never the form's one POST. Never widen it to
+another host or service.

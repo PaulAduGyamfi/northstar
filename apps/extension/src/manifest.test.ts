@@ -11,21 +11,24 @@ describe("manifest.json", () => {
     expect(manifest.permissions).toEqual(["activeTab", "scripting", "storage"]);
   });
 
-  it("allows the local server and the exact HTTPS host needed to inspect company Apply links", () => {
-    expect(manifest.host_permissions).toEqual(["http://127.0.0.1/*", "https://www.linkedin.com/*"]);
+  // NS-476: nothing loads LinkedIn in the background, so the extension holds no LinkedIn host.
+  // Saving a posting the user has open reads that tab through activeTab after the click.
+  it("allows only the local server as a host", () => {
+    expect(manifest.host_permissions).toEqual(["http://127.0.0.1/*"]);
   });
 
-  it("scopes content scripts to Northstar, Udemy courses and Claude Artifacts and forwards via its service worker", () => {
+  it("asks for no optional hosts or permissions and accepts no connection from a web page", () => {
+    expect(manifest.optional_host_permissions).toBeUndefined();
+    expect(manifest.optional_permissions).toBeUndefined();
+    expect(manifest.externally_connectable).toBeUndefined();
+  });
+
+  it("scopes content scripts to Udemy courses and Claude Artifacts and forwards via its service worker", () => {
     expect(manifest.background).toEqual({
       service_worker: "background.js",
       type: "module",
     });
     expect(manifest.content_scripts).toEqual([
-      {
-        matches: ["http://northstar.localhost/*", "http://localhost/*", "http://127.0.0.1/*"],
-        js: ["northstar-content.js"],
-        run_at: "document_start",
-      },
       {
         matches: ["https://www.udemy.com/course/*/learn/*"],
         js: ["udemy-content.js"],

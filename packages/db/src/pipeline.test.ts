@@ -93,6 +93,32 @@ describe("an application's job (NS-405)", () => {
 });
 
 describe("listApplications", () => {
+  it("keeps the submission event time after confirmation on both views", async () => {
+    const submittedAt = new Date("2026-01-02T12:34:56Z");
+    await db
+      .update(application)
+      .set({ status: "confirmed" })
+      .where(eq(application.id, applicationId));
+    await db.insert(domainEvent).values({
+      id: randomUUID(),
+      candidateId,
+      aggregate: `application:${applicationId}`,
+      type: "application.submitted",
+      actor: "agent:apply",
+      reason: "",
+      inputsSummary: "",
+      payload: { from: "submitting", to: "submitted" },
+      links: [],
+      traceId: null,
+      idempotencyKey: randomUUID(),
+      occurredAt: submittedAt,
+    });
+    expect((await listApplications(db, candidateId))[0]?.submittedAt).toEqual(submittedAt);
+    expect(
+      (await readApplicationTimeline(db, candidateId, applicationId))?.application.submittedAt,
+    ).toEqual(submittedAt);
+  });
+
   it("lists the candidate's applications with title, company and status, newest change first", async () => {
     const second = await secondApplication();
     await move(applicationId, "queued", "package_ready");

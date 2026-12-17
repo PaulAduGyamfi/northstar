@@ -35,7 +35,6 @@ import {
   finishAccountHandoff,
   hasTenantSecret,
   isSubsystemOn,
-  knownLinkedInUrl,
   linkAlert,
   listApplications,
   listConsentRecords,
@@ -50,7 +49,6 @@ import {
   loadDbConfig,
   markAccountPaulOwned,
   markAppliedByHand,
-  nextAlertLink,
   nextAtomForInterview,
   offerCoverLetter,
   pageSha256,
@@ -135,6 +133,7 @@ import {
   readPackageInputs,
   readPackageResume,
   readPasskey,
+  readPlainEmail,
   readPreferences,
   readPrepPlanView,
   readProfileSettings,
@@ -227,6 +226,7 @@ import {
   setKept,
   setKillSwitch,
   setOriginalOnly,
+  setPlainEmail,
   setProfileSetting,
   setResumeChoices,
   soleCandidate,
@@ -375,6 +375,7 @@ import { packageCoverLetterEndpoints } from "./package-cover-letter.js";
 import { packageResumeEndpoints } from "./package-resume.js";
 import { type PasskeyStore, passkeyAssertion, passkeyEndpoints } from "./passkeys.js";
 import { pipelineEndpoints } from "./pipeline.js";
+import { plainEmailEndpoints } from "./plain-email.js";
 import { createPrefillGrants, prefillEndpoints } from "./prefill.js";
 import { prepPlanEndpoints } from "./prep-plan-view.js";
 import { profileAnswerEndpoints } from "./profile-answers.js";
@@ -732,26 +733,18 @@ try {
     readPasses: async () => readLoopPasses(db, await candidateId()),
   });
   const scan = createManualScan(pollBoards, scanAlerts);
-  const linkScan = createLinkScan(
-    {
-      configured: extensionTokenSha256 !== null,
-      now: Date.now,
-      live: (session) => sessions.isLive(session),
-      allowed: async () => {
-        const owner = await candidateId();
-        return (
-          (await isSubsystemOn(db, owner, "source:feed")) &&
-          (await isSubsystemOn(db, owner, "google_reads"))
-        );
-      },
-      recover: async (context) => recoverLinkedInJobs(db, await candidateId(), context),
-      known: async (id, now) => knownLinkedInUrl(db, await candidateId(), id, now),
-      next: async (started, now) => nextAlertLink(db, await candidateId(), started, now),
-      record: async (id, url, now, details) =>
-        importLinkedInPosting(db, await candidateId(), id, url, now, details),
+  const linkScan = createLinkScan({
+    now: Date.now,
+    live: (session) => sessions.isLive(session),
+    allowed: async () => {
+      const owner = await candidateId();
+      return (
+        (await isSubsystemOn(db, owner, "source:feed")) &&
+        (await isSubsystemOn(db, owner, "google_reads"))
+      );
     },
-    () => scan.linkedin()?.state === "running",
-  );
+    recover: async (context) => recoverLinkedInJobs(db, await candidateId(), context),
+  });
   const manualScan = manualScanEndpoints(
     scan,
     async () => alertLinkCounts(db, await candidateId(), new Date()),
@@ -876,6 +869,11 @@ try {
       if (result.ok && result.value.saved) await commonAnswers.afterSave({ kind: "contact" });
       return result;
     },
+  });
+  // "Use my plain email on applications" (NS-479): Paul's choice, an event on his candidate.
+  const plainEmail = plainEmailEndpoints({
+    read: async () => readPlainEmail(db, await candidateId()),
+    save: async (on) => setPlainEmail(db, { candidateId: await candidateId(), on }),
   });
   // "Your postal address" on Settings (NS-391, Paul's decision 5): read and saved through
   // `setAddress`, behind Paul's session.
@@ -1690,6 +1688,7 @@ try {
       ...sendForMe,
       ...typedAnswers,
       ...contact,
+      ...plainEmail,
       ...address,
       ...coverLetter,
       ...applicationFiles,

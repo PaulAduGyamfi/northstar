@@ -1,4 +1,4 @@
-# Commit checks (ADR-0011). Same framework as countersign. Install once per clone:
+# Commit checks (ADR-0011). Same framework as Paul's earlier project. Install once per clone:
 #   pre-commit install
 # CI runs `pre-commit run --all-files` too, so skipping locally doesn't skip the check.
 # Versions are bumped with `pre-commit autoupdate`, respecting the 14-day cooldown.

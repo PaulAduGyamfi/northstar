@@ -25,9 +25,20 @@ function localClock(date: Date, now: number) {
   });
 }
 
+function outcome(app: ApplicationView) {
+  if (app.submittedAt || app.status === "submitted")
+    return { label: "Submitted at", at: app.submittedAt ?? app.updatedAt };
+  if (app.openFailure) return { label: "Stopped at", at: app.openFailure.deadAt };
+  if (app.status === "needs_human" || app.skipReason === "captcha")
+    return { label: "Stopped at", at: app.updatedAt };
+  return null;
+}
+
 // A queue check can recur or be skipped. Only the recorded claim is a pickup.
 export function pickupLabel(app: ApplicationView, now: number) {
-  if (app.pickedUpAt) {
+  const result = outcome(app);
+  if (result) return { ...result, clock: localClock(new Date(result.at), now) };
+  if (app.status === "submitting" && app.pickedUpAt) {
     return {
       label: "Picked up at",
       at: app.pickedUpAt,
@@ -67,7 +78,7 @@ export function PickupTime({
   app: ApplicationView;
   refreshAfterUndo?: boolean;
 }) {
-  const at = app.pickup?.at ?? app.pickedUpAt ?? app.readySince;
+  const at = outcome(app)?.at ?? app.pickup?.at ?? app.pickedUpAt ?? app.readySince;
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     if (!at) return;
