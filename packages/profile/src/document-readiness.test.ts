@@ -2,9 +2,12 @@ import { crc32, deflateRawSync } from "node:zlib";
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import { inspectDocument, probeDocxLayout } from "./document-readiness.js";
+import { zipWithinLimit } from "./zip-limit.js";
 
 // One deflated entry in a plain zip, built with Node's native zlib (NS-485): JSZip's JavaScript
-// deflate took seconds on a loaded CI runner to compress the 21 MiB the size check needs.
+// deflate took seconds on a loaded CI runner to compress the 21 MiB the size check needs. Three
+// records: the local file header with the data, the central directory record and the end record.
+// Unlike zip-limit.test.ts's builder it writes a real CRC-32, which JSZip checks when it reads.
 const nativeDocx = (name: string, data: Buffer) => {
   const body = deflateRawSync(data);
   const file = Buffer.from(name);
@@ -61,6 +64,8 @@ describe("document readiness", () => {
   it("refuses an oversized expanded archive before reading XML", async () => {
     const bytes = nativeDocx("word/document.xml", Buffer.alloc(21 * 1024 * 1024, "x"));
     expect((await inspectDocument("resume.docx", bytes)).checked).toBe(false);
+    // The same archive passes the guard under a limit above its 21 MiB: only the size refused it.
+    expect(zipWithinLimit(bytes, 22 * 1024 * 1024)).toBe(true);
   });
   it("reads the same hand-built archive when it is small, so the size is what refused it", async () => {
     const small = nativeDocx("word/document.xml", Buffer.from("<w:document/>"));
