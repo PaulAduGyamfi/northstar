@@ -8,7 +8,7 @@ Rules that apply: ADR-0004 (no fabrication), ADR-0012 (events), `.claude/rules/d
 
 ## Why
 Paul's employment dates must say the same thing everywhere. A resume, LinkedIn or application form
-that disagrees with his employer's records (most of all the Mastercard end date) can fail a
+that disagrees with his employer's records (most of all the Initech end date) can fail a
 background check late in the process, and the mismatch itself reads worse than the layoff does
 (13-search-diagnostics, "A specific risk to check right away"). DX-011 asks for one source of
 truth, the official HR record, and a check of every other place against it.
@@ -51,7 +51,7 @@ truth, the official HR record, and a check of every other place against it.
 - [ ] A resume role marked current for a job the official record ended is reported as a
       `current` mismatch (test).
 - [ ] `2021` and `2021-06` agree with an official `2021-06-14`; `2021-07` doesn't (test).
-- [ ] `Mastercard Inc.` matches `Mastercard`; `Sr. Software Engineer` matches
+- [ ] `Initech Inc.` matches `Initech`; `Sr. Software Engineer` matches
       `Senior Software Engineer` (test).
 - [ ] DX-011's criterion, at the checker level: an `application_form` claim with an end date that
       differs from the official one makes `blocksAutoSubmit` true; a resume mismatch alone doesn't
@@ -95,7 +95,7 @@ truth, the official HR record, and a check of every other place against it.
 - Education dates: DX-011 is about employment.
 
 ## Open questions
-- Q-14 is still open: Paul's official Mastercard end date. This ticket gives him the place to
+- Q-14 is still open: Paul's official Initech end date. This ticket gives him the place to
   record it; it doesn't guess it.
 - Inferred, not read: the record file format, the suffix and abbreviation lists, and that a date a
   claim omits isn't a mismatch.
