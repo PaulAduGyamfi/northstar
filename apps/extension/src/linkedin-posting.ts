@@ -9,8 +9,8 @@ export type JobDetails = {
 
 type Posting = { hrefs: string[]; details?: JobDetails };
 
-// Chrome serializes this function for a manual save. Check now uses the same
-// reader on an inert fragment without layout, scripts or a LinkedIn tab.
+// Chrome serializes this function for a manual save on the posting the user has open (NS-476:
+// nothing fetches LinkedIn in the background any more).
 // Keep this function self-contained. Never read the surrounding page text.
 export function readCompanyAction(
   source: string | DocumentFragment,

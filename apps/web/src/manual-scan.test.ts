@@ -96,46 +96,46 @@ it("keeps a live result link during a missed count but resets on a new pass or a
   ).toBe(0);
 });
 
-it("only offers usable destinations and refreshes as Chrome resolves older alerts after mail", () => {
-  const links = { state: "checking", checked: 0, found: 0, ready: 0, pending: 12 } as const;
+it("only offers usable destinations and refreshes when a saved posting gains details", () => {
+  const links = { state: "done", ready: 0, pending: 12 } as const;
   const status = { state: "running", linkedin: complete, links };
   const before = scanUpdate(true, ManualStatus.parse(status));
   const empty = scanMessage(before.phase, null, "UTC", before.linkedin);
-  expect(empty.headline).toBe("Checking LinkedIn jobs");
+  expect(empty.headline).toBe("Scanning job boards");
   expect(empty.link).toBeUndefined();
   expect(empty.detail).not.toMatch(/12 listings/);
   const after = scanUpdate(
     true,
-    ManualStatus.parse({
-      ...status,
-      links: { ...links, found: 1, checked: 1, ready: 1, pending: 11 },
-    }),
+    ManualStatus.parse({ ...status, links: { ...links, ready: 1, pending: 11, enriched: 1 } }),
   );
   const message = scanMessage(after.phase, null, "UTC", after.linkedin);
   expect(message.link?.label).toBe("View 1 listing");
-  expect(message.detail).toContain("1 job checked · 1 company link found");
+  expect(message.detail).toContain("Details added for 1 job");
   if (!after.linkedin) throw new Error("missing progress");
   expect(alertPageChanged(before.linkedin, after.linkedin)).toBe(true);
   expect(alertPageChanged(after.linkedin, after.linkedin)).toBe(false);
 });
 
-it("explains an interrupted link check and keeps Gmail recovery accessible", () => {
-  const links = { state: "unavailable", checked: 0, found: 0, ready: 0, pending: 4 };
-  const message = (state: string, linkedin: object = complete) => {
-    const result = scanUpdate(
-      true,
-      ManualStatus.parse({ state: "done", linkedin, links: { ...links, state } }),
-    );
+// NS-476: nothing reads LinkedIn in the background, so a posting without a link waits for the
+// user to save it from a tab they have open; the words never ask to set up Chrome for a check.
+it("asks the user to save a posting that still needs a link and keeps Gmail recovery accessible", () => {
+  const links = { state: "done", ready: 0, pending: 4 } as const;
+  const message = (linkedin: object = complete) => {
+    const result = scanUpdate(true, ManualStatus.parse({ state: "done", linkedin, links }));
     return scanMessage(result.phase, null, "UTC", result.linkedin);
   };
-  expect(message("unavailable").detail).toContain("extension");
-  expect(message("unavailable").detail).toContain("4 postings need a link or job details");
-  expect(message("unavailable").link).toBeUndefined();
-  expect(message("stopped").detail).toContain("stopped");
-  expect(message("paused", { state: "reconnect" }).link?.href).toBe("/settings/google");
-  expect(message("checking", { state: "done", total: 0, listings: 0 }).detail).not.toContain(
-    "No LinkedIn",
-  );
+  expect(message().detail).toContain("4 postings need a link or job details");
+  expect(message().detail).toContain("Open one on LinkedIn and save it with the extension");
+  expect(message().detail).not.toMatch(/Chrome|reload/);
+  expect(message().link).toBeUndefined();
+  expect(message({ state: "reconnect" }).link?.href).toBe("/settings/google");
+});
+
+it("refuses a link step in a lookup state Northstar no longer has", () => {
+  for (const state of ["connecting", "checking", "unavailable", "stopped", "paused"])
+    expect(
+      ManualStatus.safeParse({ state: "running", linkedin: complete, links: { state } }).success,
+    ).toBe(false);
 });
 
 it("refreshes a linked posting when its details arrive after Gmail, even if no new URL was found", () => {
@@ -143,7 +143,7 @@ it("refreshes a linked posting when its details arrive after Gmail, even if no n
     ManualStatus.parse({
       state: "running",
       linkedin: complete,
-      links: { state: "checking", checked: 1, found: 1, ready: 1, pending: 0, enriched },
+      links: { state: "done", ready: 1, pending: 0, enriched },
     });
   const first = scanUpdate(true, scan(0)).linkedin;
   const next = scanUpdate(true, scan(1)).linkedin;
@@ -160,7 +160,7 @@ it("avoids reloading Jobs for every checked email while the visible results stay
     checked: 3,
     total: 399,
     listings: 1,
-    links: { state: "checking", checked: 1, found: 1, ready: 1 },
+    links: { state: "done", ready: 1 },
   } as const;
   expect(alertPageChanged(scan, { ...scan, checked: 23 })).toBe(false);
   expect(
@@ -169,8 +169,8 @@ it("avoids reloading Jobs for every checked email while the visible results stay
   expect(alertPageChanged(scan, { ...scan, state: "done" })).toBe(true);
 });
 
-it("reports updates from saved postings even if Chrome never connects", () => {
-  const links = { state: "unavailable", checked: 0, found: 0, ready: 6, pending: 2 };
+it("reports updates from saved postings", () => {
+  const links = { state: "done", ready: 6, pending: 2 } as const;
   const progress = (checked: number, added: number, running = true) =>
     scanUpdate(
       true,
@@ -197,7 +197,7 @@ it("reports updates from saved postings even if Chrome never connects", () => {
     link: { label: "View 6 listings" },
   });
   expect(message.detail).toContain("1 saved posting checked · Details added for 1 job");
-  expect(message.detail).not.toMatch(/extension|0 company links|Checking LinkedIn/);
+  expect(message.detail).not.toMatch(/extension|company links found|Checking LinkedIn/);
   const done = progress(2, 1, false);
   expect(done.finished).toBe(true);
   const result = scanMessage(done.phase, null, "UTC", done.linkedin);
@@ -215,10 +215,8 @@ it("distinguishes stopped and failed checks for saved postings from a LinkedIn b
       state: "done",
       total: 2,
       links: {
-        state: "stopped",
-        checked: 1,
+        state: "done",
         pending: 2,
-        found: 0,
         enriched: 3,
         recovery: { state, checked: 3, added: 2 },
       },

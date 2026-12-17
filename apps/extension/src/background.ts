@@ -5,7 +5,6 @@ import {
   mergeAiProjectFrames,
   saveProjectSnapshot,
 } from "./ai-project.js";
-import { canStartCheck, resolveLinks } from "./linkedin.js";
 import { checkSettings, DEFAULT_API_ORIGIN } from "./settings.js";
 import {
   isUdemyCourseUrl,
@@ -79,13 +78,6 @@ async function handleAiProjectFrame(
   // snapshot. A removal or a rejected key must never trigger repeated writes.
   return status === 0 || status === 503;
 }
-
-chrome.runtime.onConnect.addListener((port) => {
-  if (!port.sender || !canStartCheck(port.sender, port.name)) return port.disconnect();
-  void resolveLinks(port, readSavedSettings)
-    .catch(() => {})
-    .finally(() => port.disconnect());
-});
 
 chrome.runtime.onMessage.addListener((raw, sender, reply) => {
   const msg = raw as BackgroundMessage | null;

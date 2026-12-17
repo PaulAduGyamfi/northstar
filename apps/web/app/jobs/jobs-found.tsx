@@ -158,17 +158,13 @@ export function JobsFound({
     const load = () => reader.refresh(active.current);
     function progress(event: Event) {
       const next = (event as CustomEvent<AlertScan | null>).detail ?? undefined;
-      const checking =
-        next?.links?.state === "checking" || next?.links?.recovery?.state === "running";
+      const checking = next?.links?.recovery?.state === "running";
       setCheckingDetails(mixed && checking);
       setScanning(mixed && (next?.state === "running" || checking));
-      // Refresh employer-only results when a scan resolves a link or fills a posting.
-      const changed =
-        next?.links &&
-        ((next.links.enriched ?? 0) > (previous?.links?.enriched ?? 0) ||
-          next.links.found > (previous?.links?.found ?? 0));
+      // Refresh employer-only results when a scan fills a posting.
+      const changed = next?.links && (next.links.enriched ?? 0) > (previous?.links?.enriched ?? 0);
       if (
-        (mixed && previous?.links?.checked !== next?.links?.checked) ||
+        (mixed && previous?.links?.recovery?.checked !== next?.links?.recovery?.checked) ||
         changed ||
         (mixed &&
           next &&
@@ -336,18 +332,14 @@ function AlertBreakdown({
       </p>
       {p.unchecked + p.details > 0 && (
         <p role="status">
-          {checking
-            ? "Checking postings."
-            : p.unchecked
-              ? "Waiting for the Chrome extension."
-              : "Check now to retry saved links."}{" "}
-          {p.unchecked} awaiting a company link check · {p.details} linked but missing full details.
+          {checking ? "Checking saved postings." : "Check now to retry saved links."} {p.unchecked}{" "}
+          without a company link · {p.details} linked but missing full details.
         </p>
       )}
       {!checking && p.unchecked > 0 && (
         <p className="muted">
-          Sign in to LinkedIn in Chrome, enable the Northstar extension and choose Check now. Keep
-          Northstar open.
+          To add a company link, open the posting on LinkedIn and choose Save this job in the
+          extension.
         </p>
       )}
       {p.scoring > 0 && <p>Ready for scoring · {p.scoring} without a fit score</p>}
@@ -372,7 +364,7 @@ function AlertBreakdown({
                 </a>
                 <span className="muted">
                   {" "}
-                  · {row.checked ? "No company link" : "Awaiting check"}
+                  · {row.checked ? "No company link" : "No company link yet"}
                 </span>
               </li>
             ))}

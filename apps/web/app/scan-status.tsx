@@ -115,15 +115,6 @@ function useScan(initial: Loops | null) {
         headers: { "content-type": "application/json" },
         body: "{}",
       });
-      if (response.ok) {
-        // A single-use scan ID is delivered only to the page that started it.
-        // The Chrome bridge also requires a recent trusted button click.
-        const started = ManualStatus.safeParse(await response.json());
-        if (started.success && started.data.scanId)
-          document.dispatchEvent(
-            new CustomEvent("ns:resolve-linkedin-background", { detail: started.data.scanId }),
-          );
-      }
       checking.current = response.ok || response.status === 409;
       setPhase(checking.current ? "running" : "failed");
     } catch {
@@ -133,8 +124,8 @@ function useScan(initial: Loops | null) {
   return { phase, loops, linkedin, start };
 }
 
-// The click also disconnects the extension via its trusted click listener.
-// The server can still be checking saved postings without a Chrome connection.
+// Stops the server's check of saved employer postings (ADR-0070). Nothing reads LinkedIn in the
+// background since NS-476 (ADR-0076).
 function StopLinkChecks() {
   const [state, setState] = useState<"idle" | "stopping" | "failed">("idle");
   async function stop() {
@@ -153,13 +144,7 @@ function StopLinkChecks() {
   }
   return (
     <>
-      <button
-        type="button"
-        className={styles.check}
-        data-northstar-stop-links
-        disabled={state === "stopping"}
-        onClick={stop}
-      >
+      <button type="button" className={styles.check} disabled={state === "stopping"} onClick={stop}>
         {state === "stopping" ? "Stopping…" : "Stop checking links"}
       </button>
       {state === "failed" && <p role="alert">Couldn’t confirm the stop. Try again.</p>}
@@ -252,11 +237,7 @@ export function ScanStatus({ initial, companies }: { initial: Loops | null; comp
             </Link>
           ) : null}
         </p>
-        {linkedin?.links?.recovery?.state === "running" ||
-        (linkedin?.links?.state === "checking" &&
-          (linkedin.links.pending || linkedin.links.checked)) ? (
-          <StopLinkChecks />
-        ) : null}
+        {linkedin?.links?.recovery?.state === "running" ? <StopLinkChecks /> : null}
       </div>
       {running ? (
         <button
@@ -270,11 +251,10 @@ export function ScanStatus({ initial, companies }: { initial: Loops | null; comp
       ) : (
         <button
           type="button"
-          data-northstar-check-now=""
           className={styles.check}
           disabled={phase === "starting"}
-          title="Check boards, Gmail alerts and LinkedIn job details in the background"
-          aria-description="Check due boards and 30 days of Gmail alerts. Look up company links and job details in the background."
+          title="Check boards and Gmail alerts"
+          aria-description="Check due boards and 30 days of Gmail alerts. Saved company links get their job details."
           onClick={() => {
             setPaused(false);
             void start();

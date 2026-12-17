@@ -213,64 +213,48 @@ no employer boards are due. It reuses successful imports and retries missed emai
 The scheduled inbox check reads up to 20 messages every 15 minutes, newest first.
 Scheduled checks and the manual inbox command never open LinkedIn.
 
-**Before checking company links**, be aware that the Chrome extension requests
-LinkedIn postings in the background. LinkedIn may associate visits with your
-account. Automated reads may violate its terms and lead to account restrictions.
-Disabling the extension prevents LinkedIn visits. **Check now** can still read a
-saved public employer posting or the employer's recruiting platform. Those sites
-can see the request, including your IP address. Northstar sends no browser cookies.
+**Northstar never opens LinkedIn in the background** (NS-476, ADR-0076). An alert
+gives a posting's LinkedIn ID, not always the employer's link. To add the company
+link and the job's details, open the posting on LinkedIn yourself and choose
+**Save this job** in the extension. It reads only that open tab, after your click.
+**Check now** can still read a saved public employer posting or the employer's
+recruiting platform. Those sites can see the request, including your IP address.
+Northstar sends no browser cookies.
 
 1. [Set up the extension](../../README.md#chrome-extension) in Chrome. After an update,
-   run `pnpm start` to rebuild `apps/extension/dist` and start Northstar. If Chrome
-   loaded a different folder, load this checkout's `apps/extension/dist` instead.
-   Click **Reload** in `chrome://extensions`, confirm version **0.5.3** and refresh
-   the local Northstar page. Check that Chrome allows the extension to access
-   Northstar and `https://www.linkedin.com`.
-2. In the same Chrome profile, open `http://northstar.localhost:3100` and click
-   **Check now**. The extension checks one posting at a time in the background,
-   including earlier imports missing a company link or description. A saved link
-   lets it recover details even when LinkedIn omits the Apply button.
-   The extension never opens a tab or runs LinkedIn's page scripts. If a link
-   or description needs those scripts, open the posting and use **Save this job**.
-3. Follow the radar as Northstar also checks saved postings. Select the listing count
-   to open **Jobs → For you**. Under **Filters → Source**, select
-   **All sources** or **LinkedIn** and choose **Apply filters**. The
-   **Employer boards only** filter hides jobs also found in alerts. Results appear
-   as company links arrive.
+   run `pnpm start` to rebuild `apps/extension/dist` and start Northstar.
+   Click **Reload** in `chrome://extensions` and confirm version **0.6.0**. It no
+   longer asks for access to `https://www.linkedin.com`.
+2. Click **Check now** on **Jobs** or **Activity**. Northstar reads Gmail and checks
+   saved employer postings for missing details.
+3. Select the listing count to open **Jobs → For you**. Under **Filters → Source**,
+   select **All sources** or **LinkedIn** and choose **Apply filters**. The
+   **Employer boards only** filter hides jobs also found in alerts.
 
-**Stop checking links** cancels both the LinkedIn and saved employer checks.
-Closing the initiating tab stops only the LinkedIn check. Gmail and board scans
-run independently. Scheduled inbox checks never start either lookup.
+**Stop checking links** cancels the saved employer checks. Gmail and board scans
+run independently. Scheduled inbox checks never start them.
 
-**Open posting** goes straight to the employer. The extension reads a
-clear **Apply on company website** link without clicking Apply. Open **LinkedIn alerts → LinkedIn only** for up to 20 recent
-postings without an employer link. Waiting counts include unchecked links and
-missing details. Scoring is a separate step.
-**Received** refers to the email date. The extension also reads the description,
-title, company and location when available in the selected posting.
-With a saved resume and preferences, each complete job gains its grade and
-**Why this match** while the scan continues. **See the job** opens the
+**Open posting** goes straight to the employer. Open **LinkedIn alerts → LinkedIn
+only** for up to 20 recent postings without an employer link, each linked to
+LinkedIn for you to open and save. Scoring is a separate step.
+**Received** refers to the email date. With a saved resume and preferences, each
+complete job gains its grade and **Why this match**. **See the job** opens the
 description. **Prepare an application** adds the job to the usual queue.
-A link alone never starts an application. The radar counts usable
-alert destinations across the 30 days. The list also includes board jobs and
+A link alone never starts an application. The list also includes board jobs and
 combines duplicates before showing up to 25 jobs per page.
 
-- **Company link but no job details** — Update Northstar and the extension together.
-  **Check now** retries active imports and incomplete saves from the last 30 days
-  even with no new mail. Northstar can reuse an existing job when its role,
-  company and posting match. Otherwise it looks for a public job description.
-  If the page needs scripts or a sign-in, open the company posting yourself and
-  choose **Save this job** there. A link alone cannot support a grade.
+- **No company link** — Open the posting on LinkedIn and choose **Save this job**.
+  A later import of the same posting reuses the saved link.
+- **Company link but no job details** — **Check now** retries incomplete saves from
+  the last 30 days. Northstar can reuse an existing job when its role, company and
+  posting match. Otherwise it looks for a public job description on the employer's
+  site. If the page needs scripts or a sign-in, open the company posting yourself
+  and choose **Save this job** there. A link alone cannot support a grade.
 - **No grade on a complete job** — Check your saved resume and job preferences.
   Once both are saved, choose **Check now**. Northstar retries missing grades
   for recent, complete LinkedIn imports locally without another visit.
-- **Company link check stopped** — Open LinkedIn yourself to check for a sign-in
-  or verification request. After resolving it, select **Check now** again.
-  Completed links remain available. A later check tries unseen postings first.
 - **Extension unavailable** — Check the extension key in Options, then reload
-  the extension and refresh Northstar. You can also use **Save this job** on an
-  individual posting. If the extension finds the company link, a later import
-  can reuse it.
+  the extension and refresh Northstar.
 - **No alerts found** — Confirm that the connected Gmail account has recent
   messages from LinkedIn Job Alerts outside Spam and Trash.
 - **Check failed or paused** — Follow the link to **Status** or **Google settings**.
@@ -284,14 +268,14 @@ combines duplicates before showing up to 25 jobs per page.
   Discovery prioritizes employer names among indexed boards and still checks
   your search preferences. You can also add an employer's board manually.
   A later inbox pass checks for a unique employer, role and location match.
-  A match can supply job details when the extension can't read them.
+  A match can supply job details for a posting you haven't saved.
 
-Pausing job feeds or Google reads stops new alert reads and company lookups.
+Pausing job feeds or Google reads stops new alert reads and saved posting checks.
 Pausing the radar animation only changes the display. See the
 [Gmail import rules](../adr/0063-linkedin-email-alerts.md),
-[browser lookup rules](../adr/0068-linkedin-company-links.md),
-[job detail and scoring rules](../adr/0069-linkedin-job-details.md) and
-[saved posting checks](../adr/0070-linkedin-recovery.md).
+[job detail and scoring rules](../adr/0069-linkedin-job-details.md),
+[saved posting checks](../adr/0070-linkedin-recovery.md) and
+[why nothing opens LinkedIn in the background](../adr/0076-no-background-linkedin.md).
 
 ## Steps you run yourself
 
