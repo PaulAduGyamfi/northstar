@@ -1,8 +1,8 @@
 {
-  "requestSha256": "06ef53d47551af478d0bc3f1ef21053377c28e4ad59fa2e99d53241c17f784c4",
+  "requestSha256": "70342ca341fc1edebd1b73b8780c5012ca2248540fb87afe035450238e1c560c",
   "response": {
-    "model": "claude-haiku-5-5",
-    "id": "msg_011Ci7Zf7qMX5eqWjeNQMquM",
+    "model": "claude-opus-5-5",
+    "id": "msg_011Ci7XebcgfmNBep6SA9Z3U",
     "type": "message",
     "role": "assistant",
     "content": [
@@ -23,6 +23,20 @@
         "ephemeral_5m_input_tokens": 0,
         "ephemeral_1h_input_tokens": 0
       },
+      "iterations": [
+        {
+          "input_tokens": 338,
+          "output_tokens": 54,
+          "cache_read_input_tokens": 1208,
+          "cache_creation_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "type": "message",
+          "model": null
+        }
+      ],
       "output_tokens": 54,
       "output_tokens_details": {
         "thinking_tokens": 0

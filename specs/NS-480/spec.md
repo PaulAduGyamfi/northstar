@@ -1,6 +1,6 @@
 # NS-480: Re-record evals on cheaper model tiers within a $20 ceiling
 
-Status: draft
+Status: done (recordings 2026-12-17; results in ADR-0076 "Moves")
 Requirements: RES-009 (spend caps), the SaaS target of at most $0.05 of model spend per
 application (#1191).
 Rules that apply: ADR-0006 (one default model; a cheaper tier needs an eval and an ADR amendment),

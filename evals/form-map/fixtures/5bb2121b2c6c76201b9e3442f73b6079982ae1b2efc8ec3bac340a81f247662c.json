@@ -1,14 +1,14 @@
 {
-  "requestSha256": "fd9022530a5f7a9b9b8e82fe34e65a6ea1266354f6f342d972673306dd1f0b6f",
+  "requestSha256": "5bb2121b2c6c76201b9e3442f73b6079982ae1b2efc8ec3bac340a81f247662c",
   "response": {
-    "model": "claude-sonnet-5-5",
-    "id": "msg_011Ci7Zk5tfHMV2QeBGyzQzm",
+    "model": "claude-opus-5-5",
+    "id": "msg_011Ci7XeEA6eaY5HFkzTdkGd",
     "type": "message",
     "role": "assistant",
     "content": [
       {
         "type": "text",
-        "text": "{\"sentences\":[{\"text\":\"Hello,\",\"cites\":[]},{\"text\":\"Thank you for the next step.\",\"cites\":[]},{\"text\":\"Thanks again.\",\"cites\":[]}],\"followUps\":[]}"
+        "text": "{\"picks\":[{\"field\":0,\"key\":0},{\"field\":1,\"key\":1},{\"field\":2,\"key\":3},{\"field\":3,\"key\":4},{\"field\":4,\"key\":8},{\"field\":5,\"key\":null}]}"
       }
     ],
     "container": null,
@@ -16,28 +16,28 @@
     "stop_sequence": null,
     "stop_details": null,
     "usage": {
-      "input_tokens": 303,
-      "cache_creation_input_tokens": 0,
-      "cache_read_input_tokens": 2011,
+      "input_tokens": 412,
+      "cache_creation_input_tokens": 1208,
+      "cache_read_input_tokens": 0,
       "cache_creation": {
-        "ephemeral_5m_input_tokens": 0,
+        "ephemeral_5m_input_tokens": 1208,
         "ephemeral_1h_input_tokens": 0
       },
       "iterations": [
         {
-          "input_tokens": 303,
-          "output_tokens": 73,
-          "cache_read_input_tokens": 2011,
-          "cache_creation_input_tokens": 0,
+          "input_tokens": 412,
+          "output_tokens": 76,
+          "cache_read_input_tokens": 0,
+          "cache_creation_input_tokens": 1208,
           "cache_creation": {
-            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_5m_input_tokens": 1208,
             "ephemeral_1h_input_tokens": 0
           },
           "type": "message",
           "model": null
         }
       ],
-      "output_tokens": 73,
+      "output_tokens": 76,
       "output_tokens_details": {
         "thinking_tokens": 0
       },

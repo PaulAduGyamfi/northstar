@@ -1,14 +1,14 @@
 {
-  "requestSha256": "ab207bf61ce53ff20ef925ff6de90fd4b6deb94bf31951be0e16cf939bb1aacd",
+  "requestSha256": "098158d0b727f5d944ba3e54b3fcc8c1a2f365df57c527eedc777fe1a0a6129c",
   "response": {
-    "model": "claude-sonnet-5-5",
-    "id": "msg_011Ci7ZkcTBaTYmrYXGC32DH",
+    "model": "claude-opus-5-5",
+    "id": "msg_011ChTxRr6jjWvLQFj36E73M",
     "type": "message",
     "role": "assistant",
     "content": [
       {
         "type": "text",
-        "text": "{\"sentences\":[{\"text\":\"Hi Dana, thanks for following up.\",\"cites\":[]},{\"text\":\"I'll get back to you soon.\",\"cites\":[]}],\"followUps\":[\"Do you have a portfolio link or code samples you'd like to send Dana? The evidence doesn't include one.\"]}"
+        "text": "{\"sentences\":[{\"text\":\"Hello,\",\"cites\":[]},{\"text\":\"Thank you for the next step.\",\"cites\":[]},{\"text\":\"I'll get back to you soon.\",\"cites\":[]}],\"followUps\":[]}"
       }
     ],
     "container": null,
@@ -16,7 +16,7 @@
     "stop_sequence": null,
     "stop_details": null,
     "usage": {
-      "input_tokens": 331,
+      "input_tokens": 303,
       "cache_creation_input_tokens": 0,
       "cache_read_input_tokens": 2011,
       "cache_creation": {
@@ -25,8 +25,8 @@
       },
       "iterations": [
         {
-          "input_tokens": 331,
-          "output_tokens": 101,
+          "input_tokens": 303,
+          "output_tokens": 77,
           "cache_read_input_tokens": 2011,
           "cache_creation_input_tokens": 0,
           "cache_creation": {
@@ -37,7 +37,7 @@
           "model": null
         }
       ],
-      "output_tokens": 101,
+      "output_tokens": 77,
       "output_tokens_details": {
         "thinking_tokens": 0
       },
