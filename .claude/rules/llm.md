@@ -78,7 +78,8 @@ route (`profile-extract` in `packages/profile`) since NS-110, `story-draft` sinc
   through `draftCoverLetter`, and use only a body `validateCoverLetter` passed, inside the frame
   `coverLetterParagraphs` builds in plain code. Never give the route the company, the role or
   Paul's name: they belong to the frame alone. It is off by default (`enabled: true` turns it on)
-  and has no caller; its fixtures are hand-written until Paul records real ones.
+  and has no caller. Since NS-483 its prompt is v2 (follow-ups only when the evidence doesn't say
+  what the person did), and its fixtures are real Opus recordings (6/6).
 - The `form-map` route (NS-162 item 3, ADR-0034 item 3) lives in `packages/pipeline/src/form-map.ts`.
   Call it only through `modelPicks`. It answers menu indexes only (`formMenu`: descriptions,
   never a value), and its picks go through `mapPicks` (code's pick first) and then `checkFieldMap`,

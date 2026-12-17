@@ -1,6 +1,6 @@
 # NS-483: Cover-letter prompt v2, so a concrete resume line asks no follow-ups
 
-Status: in progress
+Status: done (recorded 2026-12-17, 6/6 on Opus, $0.0554)
 Parent: #1211 (NS-480) · Issue: #1219 · Requirements: none new (NS-390's route)
 Rules that apply: ADR-0004 (provenance), ADR-0013 (evals), ADR-0076 (model tiers), AGENTS.md
 "never loosen a threshold".
@@ -25,11 +25,11 @@ the model was right to ask. Paul chose option 3 on #1219: fix the prompt, not th
 5. The route stays on `top` (ADR-0076 "Moves": Sonnet scored 2/6 on v1).
 
 ## Acceptance criteria
-- [ ] v2's real Opus recording passes 6 of 6. Below that, nothing is committed as the baseline,
+- [x] v2's real Opus recording passes 6 of 6. Below that, nothing is committed as the baseline,
       and Paul is told instead (the bar is never lowered).
-- [ ] v1 and the lock entry for v1 are unchanged.
-- [ ] No case expectation, grader or threshold changed (`git diff`).
-- [ ] `eval --all` passes in CI.
+- [x] v1 and the lock entry for v1 are unchanged.
+- [x] No case expectation, grader or threshold changed (`git diff`).
+- [x] `eval --all` passes in CI.
 
 ## Out of scope
 Moving the route to another tier; changing cases; the drafting caller.
